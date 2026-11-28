@@ -11,8 +11,8 @@ import { createWorldNavigation, type NavPoint } from "../shared/navigation";
 import { loadBspCollision } from "../shared/bsp-collision";
 import { createMotion } from "../shared/motion";
 import {
-  DEFAULT_ROOM_ID,
   getRoom,
+  resolveClientRoomId,
   resolveRoomId,
   type RoomId,
 } from "../shared/rooms";
@@ -76,11 +76,11 @@ function saveIdentity(identity: PlayerIdentity): void {
 }
 
 function roomFromLocation(root: HTMLElement): RoomId {
-  if (location.pathname.startsWith("/rooms/")) {
-    const id = resolveRoomId(location.pathname.slice("/rooms/".length));
-    if (id) return id;
-  }
-  return resolveRoomId(root.dataset.room) ?? DEFAULT_ROOM_ID;
+  return resolveClientRoomId(
+    location.pathname,
+    location.search,
+    root.dataset.room,
+  );
 }
 
 export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
@@ -148,7 +148,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     }
     const def = getRoom(targetRoom);
     currentRoomId = def.id;
-    if (pushHistory && location.pathname !== def.route) {
+    if (pushHistory && (location.pathname !== def.route || location.search)) {
       history.pushState({ roomId: def.id }, "", def.route);
     }
     syncRoomChrome(def.id);

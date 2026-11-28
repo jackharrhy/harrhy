@@ -3,16 +3,30 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createBundleMotion } from "../app/gurgur/bundle-motion.ts";
 import {
+  createBundleSession,
+  type BundleSessionView,
+} from "../app/gurgur/bundle-session.ts";
+import { PresentationBuffer } from "../app/gurgur/presentation.ts";
+import { createBundleRoomRuntime } from "../celld/bundle-room.ts";
+import {
   addMissingAuthoredIds,
   compileWorld,
 } from "../shared/gurgur/compiler.ts";
-import { PHYSICS_DT, PHYSICS_SUBSTEPS } from "../shared/gurgur/config.ts";
+import {
+  NETWORK_FLAG_HELD,
+  PHYSICS_DT,
+  PHYSICS_SUBSTEPS,
+} from "../shared/gurgur/config.ts";
 import { stepPlayerController } from "../shared/gurgur/controller.ts";
 import type {
   GameEngine,
   HostMechanismEngine,
 } from "../shared/gurgur/engine-api.ts";
-import { createPropGrab, stepPropGrab } from "../shared/gurgur/grab.ts";
+import {
+  createPropGrab,
+  grabDistanceFor,
+  stepPropGrab,
+} from "../shared/gurgur/grab.ts";
 import { PhysicsWorld } from "../shared/gurgur/physics.ts";
 import {
   createRuntimeBodies,
@@ -20,10 +34,15 @@ import {
 } from "../shared/gurgur/runtime-bodies.ts";
 import { createGameSimulation } from "../shared/gurgur/simulation.ts";
 import type {
+  BundleInputCommand,
+  ManipulationDropMessage,
+  ManipulationRequestMessage,
   NetworkBodyState,
+  NetworkObjectState,
   NetworkPlayerState,
   Quat,
   RuntimeId,
+  UseRequestMessage,
 } from "../shared/gurgur/types.ts";
 import { decodeWorldBundle, type WorldBundle } from "../shared/gurgur/world.ts";
 
@@ -498,5 +517,493 @@ ${boxBrush(-16, -80, 16, 16, -48, 80, "GURGUR/METAL")}
     }
   } finally {
     h.physics.dispose();
+  }
+});
+
+test("func_door with wait: -1 stays open indefinitely across >100 ticks", async () => {
+  const rawMap = `// Game: Gurgur
+// Format: Valve
+{
+"classname" "worldspawn"
+"mapversion" "220"
+"gravity" "10"
+${boxBrush(-512, -512, -32, 512, 512, 0)}
+}
+{
+"classname" "info_player_start"
+"origin" "0 0 0"
+}
+{
+"classname" "func_door"
+"targetname" "stay_open_door"
+"moveDirection" "0 0 1"
+"distance" "64"
+"speed" "256"
+"wait" "-1"
+${boxBrush(-32, 96, 0, 32, 128, 64, "GURGUR/DOOR")}
+}
+{
+"classname" "func_button"
+"target" "stay_open_door"
+"wait" "0.2"
+${boxBrush(-16, 48, 32, 16, 64, 64, "GURGUR/BUTTON")}
+}`;
+  const { source } = addMissingAuthoredIds(
+    rawMap,
+    "wait-forever.map",
+    (c) => `id.${c}`,
+  );
+  const bundle = compileWorld(source, "wait-forever.map");
+  const h = await createHarness(bundle);
+  try {
+    h.sim.players.connect("p1");
+    const doorIdx = bundle.entities.findIndex((e) => e.kind === "linear-mover");
+    const btnIdx = bundle.entities.findIndex((e) => e.kind === "button");
+    const doorHandle = h.engine.bodies.forEntity(doorIdx)!.id;
+    const btnHandle = h.engine.bodies.forEntity(btnIdx)!.id;
+    const closedY = h.physics.state(doorHandle).position.y;
+    const btnPos = h.physics.state(btnHandle).position;
+
+    assert.equal(
+      h.sim.use(
+        btnHandle,
+        { x: btnPos.x, y: btnPos.y, z: btnPos.z + 1 },
+        { x: 0, y: 0, z: -2 },
+      ),
+      true,
+    );
+    h.step(30);
+    const openY = h.physics.state(doorHandle).position.y;
+    assert.ok(openY > closedY + 1.4, `door opened (${closedY} -> ${openY})`);
+
+    // wait: -1 must stay open indefinitely (>100 ticks without closing).
+    h.step(140);
+    const laterY = h.physics.state(doorHandle).position.y;
+    assert.ok(
+      laterY >= openY - 0.05,
+      `door stayed open (${openY} -> ${laterY})`,
+    );
+
+    // Explicit trigger toggles a wait: -1 door back closed.
+    assert.equal(
+      h.sim.use(
+        btnHandle,
+        { x: btnPos.x, y: btnPos.y, z: btnPos.z + 1 },
+        { x: 0, y: 0, z: -2 },
+      ),
+      true,
+    );
+    h.step(30);
+    assert.ok(h.physics.state(doorHandle).position.y < closedY + 0.05);
+  } finally {
+    h.physics.dispose();
+  }
+});
+
+test("grabbed func_physics prop sets NETWORK_FLAG_HELD, releases local track on drop, and resumes pushNetwork updates", async () => {
+  const rawMap = `// Game: Gurgur
+// Format: Valve
+{
+"classname" "worldspawn"
+"mapversion" "220"
+"gravity" "10"
+${boxBrush(-512, -512, -32, 512, 512, 0)}
+}
+{
+"classname" "info_player_start"
+"origin" "0 -128 0"
+}
+{
+"classname" "func_physics"
+"targetname" "grab_box"
+"grabbable" "1"
+${boxBrush(-16, -80, 16, 16, -48, 80, "GURGUR/METAL")}
+}`;
+  const { source } = addMissingAuthoredIds(
+    rawMap,
+    "grab-release.map",
+    (c) => `id.${c}`,
+  );
+  const bytes = new Uint8Array(
+    await (async () => {
+      const { encodeWorldBundle } = await import("../shared/gurgur/world.ts");
+      return encodeWorldBundle(compileWorld(source, "grab-release.map"));
+    })(),
+  );
+  const runtime = await createBundleRoomRuntime(bytes);
+  const presentation = new PresentationBuffer();
+  const releasedCalls: Array<{
+    id: RuntimeId;
+    fallback?: NetworkBodyState;
+  }> = [];
+  const localBodyCalls: NetworkObjectState[] = [];
+  let nowMs = 100;
+
+  const view: BundleSessionView = {
+    setWorld(msg) {
+      presentation.reset(msg.states, nowMs);
+    },
+    applyNetworkStates(states, serverTick) {
+      if (serverTick !== undefined)
+        presentation.updateClock(serverTick, nowMs, 0);
+      presentation.pushNetwork(states, nowMs);
+    },
+    applyLocalStates(states, reconciled = false) {
+      localBodyCalls.push(...states);
+      presentation.pushLocal(states, nowMs, reconciled);
+    },
+    releaseLocalState(id, fallback) {
+      releasedCalls.push({ id, fallback });
+      presentation.releaseLocal(id, fallback, nowMs);
+    },
+    applyLifecycle() {},
+    applyManipulationState() {},
+    setViewAngles() {},
+    interactionTarget: () => null,
+    updateAudio() {},
+  };
+
+  const sent: Record<string, unknown>[] = [];
+  const session = createBundleSession({
+    bundle: runtime.bundle,
+    view,
+    send: (msg) => sent.push(msg),
+    onTransition: () => {},
+  });
+
+  try {
+    const joined = runtime.join("p1");
+    session.handleMessage(joined.world);
+    await session.whenReady();
+
+    // Grab the box via primary click (KeyF) and step one tick.
+    session.triggerGrabOrManipulate();
+    nowMs += 16;
+    session.stepTick({ moveX: 0, moveZ: 0 });
+    const grabbedBody = localBodyCalls.find(
+      (state): state is NetworkBodyState => state.kind === "body",
+    );
+    assert.ok(grabbedBody, "grab emitted local body state");
+    assert.notEqual(
+      grabbedBody.flags & NETWORK_FLAG_HELD,
+      0,
+      "grabbed body includes NETWORK_FLAG_HELD",
+    );
+    assert.ok(presentation.latestLocal(grabbedBody.id));
+
+    // Authoritative network updates are held back while local track is active.
+    nowMs += 16;
+    const serverMovedWhileHeld: NetworkBodyState = {
+      ...grabbedBody,
+      stateSequence: 10,
+      sourceTick: 10,
+      position: { x: 9, y: 2, z: 9 },
+    };
+    session.handleMessage({
+      type: "bundle-states",
+      worldEpoch: runtime.worldEpoch,
+      serverTick: 10,
+      states: [serverMovedWhileHeld],
+      acks: {},
+    });
+    const sampledWhileHeld = presentation
+      .sample(nowMs)
+      .find((s) => s.id.index === grabbedBody.id.index);
+    assert.ok(sampledWhileHeld);
+    assert.ok(sampledWhileHeld.position.x < 5);
+
+    // Drop the box and step; releaseLocalState must move it back out of #localTracks.
+    session.triggerGrabOrManipulate();
+    nowMs += 16;
+    session.stepTick({ moveX: 0, moveZ: 0 });
+    assert.equal(releasedCalls.length, 1);
+    assert.deepEqual(releasedCalls[0]!.id, grabbedBody.id);
+    assert.equal(releasedCalls[0]!.fallback?.stateSequence, 10);
+    assert.equal(presentation.latestLocal(grabbedBody.id), null);
+
+    // Subsequent authoritative updates must resume driving the dropped prop.
+    nowMs += 32;
+    const afterDropUpdate: NetworkBodyState = {
+      ...grabbedBody,
+      stateSequence: 11,
+      sourceTick: 11,
+      position: { x: 4.5, y: 1.5, z: -2.5 },
+    };
+    session.handleMessage({
+      type: "bundle-states",
+      worldEpoch: runtime.worldEpoch,
+      serverTick: 11,
+      states: [afterDropUpdate],
+      acks: {},
+    });
+    const sampledAfterDrop = presentation
+      .sample(nowMs + 200)
+      .find((s) => s.id.index === grabbedBody.id.index);
+    assert.ok(sampledAfterDrop);
+    assert.ok(
+      Math.abs(sampledAfterDrop.position.x - 4.5) < 0.01,
+      `dropped prop resumed network tracking (x=${sampledAfterDrop.position.x})`,
+    );
+  } finally {
+    session.dispose();
+    runtime.dispose();
+  }
+});
+
+test("manipulate resolves target entityIndex and clears dropped target RuntimeId", async () => {
+  // Verify systems-garden.bin test_box_1 entityIndex differs from entities[0].
+  const binBytes = await readFile(
+    new URL("../content/systems-garden.bin", import.meta.url),
+  );
+  const decoded = decodeWorldBundle(binBytes);
+  const testBoxIdx = decoded.entities.findIndex(
+    (e) => e.kind === "physics-prop" && e.targetName === "test_box_1",
+  );
+  assert.ok(testBoxIdx > 0);
+  assert.notEqual(
+    grabDistanceFor(decoded, testBoxIdx),
+    grabDistanceFor(decoded, 0),
+  );
+
+  // Build map where entities[0] is a small func_door and entities[>0] is a large manipulate box.
+  const rawMap = `// Game: Gurgur
+// Format: Valve
+{
+"classname" "worldspawn"
+"mapversion" "220"
+"gravity" "10"
+${boxBrush(-512, -512, -32, 512, 512, 0)}
+}
+{
+"classname" "info_player_start"
+"origin" "0 -128 0"
+}
+{
+"classname" "func_door"
+"targetname" "small_door"
+"moveDirection" "0 0 1"
+"distance" "32"
+"speed" "64"
+${boxBrush(200, 200, 0, 208, 208, 8, "GURGUR/DOOR")}
+}
+{
+"classname" "func_physics"
+"targetname" "test_box_1"
+"grabbable" "0"
+"manipulable" "1"
+${boxBrush(-28, -90, 0, 28, -34, 80, "GURGUR/WOOD")}
+}`;
+  const { encodeWorldBundle } = await import("../shared/gurgur/world.ts");
+  const { source } = addMissingAuthoredIds(
+    rawMap,
+    "manip.map",
+    (c) => `id.${c}`,
+  );
+  const bundle = compileWorld(source, "manip.map");
+  const runtime = await createBundleRoomRuntime(encodeWorldBundle(bundle));
+  const manipIdx = bundle.entities.findIndex(
+    (e) => e.kind === "physics-prop" && e.targetName === "test_box_1",
+  );
+  assert.ok(manipIdx > 0);
+  const expectedHoldDistance = grabDistanceFor(bundle, manipIdx);
+  assert.notEqual(expectedHoldDistance, grabDistanceFor(bundle, 0));
+
+  const manipCalls: Array<{ target: RuntimeId; local: boolean }> = [];
+  const sent: Record<string, unknown>[] = [];
+  const view: BundleSessionView = {
+    setWorld() {},
+    applyNetworkStates() {},
+    applyLocalStates() {},
+    releaseLocalState() {},
+    applyLifecycle() {},
+    applyManipulationState(target, local) {
+      manipCalls.push({ target, local });
+    },
+    setViewAngles() {},
+    interactionTarget: () => null,
+    updateAudio() {},
+  };
+  const session = createBundleSession({
+    bundle: runtime.bundle,
+    view,
+    send: (msg) => sent.push(msg),
+    onTransition: () => {},
+  });
+
+  try {
+    const joined = runtime.join("p1");
+    session.handleMessage(joined.world);
+    await session.whenReady();
+
+    session.triggerGrabOrManipulate();
+    const req = sent.find(
+      (m): m is ManipulationRequestMessage => m.type === "manipulation-request",
+    );
+    assert.ok(req, "sent manipulation-request");
+    assert.equal(req.holdDistance, expectedHoldDistance);
+
+    const changed = runtime.beginManipulation("p1", req);
+    assert.equal(changed.type, "manipulation-changed");
+    session.handleMessage(changed);
+    assert.deepEqual(manipCalls.at(-1), { target: req.target, local: true });
+
+    // Dropping must call applyManipulationState with req.target (not playerId).
+    session.triggerGrabOrManipulate();
+    assert.deepEqual(manipCalls.at(-1), { target: req.target, local: false });
+    const dropMsg = sent.find(
+      (m): m is ManipulationDropMessage => m.type === "manipulation-drop",
+    );
+    assert.ok(dropMsg);
+    const serverDrop = runtime.dropManipulation("p1", dropMsg);
+    assert.ok(serverDrop);
+    session.handleMessage(serverDrop);
+    assert.deepEqual(manipCalls.at(-1), { target: req.target, local: false });
+  } finally {
+    session.dispose();
+    runtime.dispose();
+  }
+});
+
+test("triggerUse fires wait: 0 button once per keypress and bundle-world clears stale pending on respawn", async () => {
+  const rawMap = `// Game: Gurgur
+// Format: Valve
+{
+"classname" "worldspawn"
+"mapversion" "220"
+"gravity" "10"
+${boxBrush(-512, -512, -32, 512, 512, 0)}
+}
+{
+"classname" "info_player_start"
+"origin" "0 -96 0"
+}
+{
+"classname" "func_door"
+"targetname" "toggle_door"
+"moveDirection" "0 0 1"
+"distance" "64"
+"speed" "256"
+"wait" "-1"
+${boxBrush(-32, 96, 0, 32, 128, 64, "GURGUR/DOOR")}
+}
+{
+"classname" "func_button"
+"target" "toggle_door"
+"wait" "0"
+${boxBrush(-16, -48, 24, 16, -32, 64, "GURGUR/BUTTON")}
+}`;
+  const { encodeWorldBundle } = await import("../shared/gurgur/world.ts");
+  const { source } = addMissingAuthoredIds(
+    rawMap,
+    "single-use.map",
+    (c) => `id.${c}`,
+  );
+  const runtime = await createBundleRoomRuntime(
+    encodeWorldBundle(compileWorld(source, "single-use.map")),
+  );
+  const sent: Record<string, unknown>[] = [];
+  let latestPlayer: NetworkPlayerState | undefined;
+  const view: BundleSessionView = {
+    setWorld() {},
+    applyNetworkStates() {},
+    applyLocalStates(states) {
+      const p = states.find(
+        (s): s is NetworkPlayerState => s.kind === "player",
+      );
+      if (p) latestPlayer = p;
+    },
+    releaseLocalState() {},
+    applyLifecycle() {},
+    applyManipulationState() {},
+    setViewAngles() {},
+    interactionTarget: () => null,
+    updateAudio() {},
+  };
+  const session = createBundleSession({
+    bundle: runtime.bundle,
+    view,
+    send: (msg) => sent.push(msg),
+    onTransition: () => {},
+  });
+
+  try {
+    const joined = runtime.join("p1");
+    session.handleMessage(joined.world);
+    await session.whenReady();
+
+    // Press E once and step input tick: must fire button once (door opens and stays open).
+    session.triggerUse();
+    session.stepTick({ moveX: 0, moveZ: 0 });
+
+    const useMsgs = sent.filter(
+      (m): m is UseRequestMessage => m.type === "use-request",
+    );
+    const inputMsgs = sent.filter(
+      (m): m is BundleInputCommand => m.type === "input",
+    );
+    assert.equal(useMsgs.length, 1);
+    assert.equal(inputMsgs.length, 1);
+    assert.equal(inputMsgs[0]!.interactCounter, 0);
+    assert.equal(inputMsgs[0]!.interactTarget, null);
+
+    assert.equal(runtime.use("p1", useMsgs[0]!), true);
+    assert.equal(runtime.acceptInput("p1", inputMsgs[0]!), true);
+    for (let i = 0; i < 25; i++) runtime.step();
+
+    const doorRef = joined.world.runtimeEntities.find(
+      (r) =>
+        r.kind === "world-entity" &&
+        runtime.bundle.entities[r.entityIndex]?.kind === "linear-mover",
+    )!;
+    const doorAfterUse = runtime
+      .snapshotStates(true)
+      .find((s) => s.kind === "body" && s.id.index === doorRef.id.index)!;
+    assert.ok(
+      doorAfterUse.position.y > 2.0,
+      `wait: 0 button opened door once without double-toggling (y=${doorAfterUse.position.y})`,
+    );
+
+    const initialPlayer = joined.world.states.find(
+      (s): s is NetworkPlayerState =>
+        s.kind === "player" && s.id.index === joined.playerId.index,
+    )!;
+    // Queue pending movement inputs before respawn.
+    for (let i = 0; i < 10; i++) session.stepTick({ moveX: 0, moveZ: 1 });
+    assert.ok(
+      latestPlayer && latestPlayer.position.z < initialPlayer.position.z - 0.1,
+    );
+
+    // Respawn resets client sequence & pending inputs cleanly.
+    const respawned = runtime.respawn("p1");
+    assert.ok(respawned);
+    const rejoined = runtime.join("p1");
+    session.handleMessage(rejoined.world);
+    await session.whenReady();
+
+    const spawnPlayer = rejoined.world.states.find(
+      (s): s is NetworkPlayerState =>
+        s.kind === "player" && s.id.index === rejoined.playerId.index,
+    )!;
+    session.handleMessage({
+      type: "bundle-states",
+      worldEpoch: runtime.worldEpoch,
+      serverTick: runtime.serverTick,
+      states: [spawnPlayer],
+      acks: {},
+    });
+    sent.length = 0;
+    session.stepTick({ moveX: 0, moveZ: 0 });
+    const postRespawnInput = sent.find(
+      (m): m is BundleInputCommand => m.type === "input",
+    )!;
+    assert.equal(postRespawnInput.sequence, 1);
+    assert.equal(runtime.acceptInput("p1", postRespawnInput), true);
+    assert.ok(
+      Math.abs(latestPlayer!.position.z - spawnPlayer.position.z) < 0.05,
+      "stale pending inputs were cleared on respawn bundle-world",
+    );
+  } finally {
+    session.dispose();
+    runtime.dispose();
   }
 });

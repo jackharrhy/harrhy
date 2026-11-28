@@ -968,12 +968,27 @@ export class WorldRenderer {
   }
 
   releaseLocalState(
-    state: NetworkObjectState,
+    id: RuntimeId,
+    fallback?: NetworkObjectState,
     receivedAtMs = performance.now(),
   ): void {
-    this.#queuePredictionCorrection(state);
-    this.#presentation.replaceReliable(state, receivedAtMs);
-    this.applyNetworkInteractionState([state]);
+    const identity = idKey(id);
+    this.#predictedBodyIds.delete(identity);
+    if (this.#predictedHeldId && idKey(this.#predictedHeldId) === identity) {
+      this.#heldTarget = null;
+      this.#predictedHeldId = null;
+    }
+    const released = this.#presentation.releaseLocal(
+      id,
+      fallback,
+      receivedAtMs,
+    );
+    if (released) {
+      this.#queuePredictionCorrection(released);
+      this.applyNetworkInteractionState([released]);
+    } else {
+      this.#updateInteractionOutline();
+    }
   }
 
   applyManipulationState(target: RuntimeId, local: boolean): void {

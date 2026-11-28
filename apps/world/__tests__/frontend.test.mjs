@@ -96,6 +96,20 @@ test(
     assert.equal(gardenHtml.status, 200);
     assert.match(await gardenHtml.text(), /Systems Garden/);
 
+    const queryGardenHtml = await fetch(`${base}/?room=systems-garden`);
+    assert.equal(queryGardenHtml.status, 200);
+    const queryGardenText = await queryGardenHtml.text();
+    assert.match(queryGardenText, /data-room="systems-garden"/);
+    assert.match(queryGardenText, /Systems Garden/);
+
+    const hallQueryGardenHtml = await fetch(
+      `${base}/rooms/hall?room=systems-garden`,
+    );
+    assert.equal(hallQueryGardenHtml.status, 200);
+    const hallQueryGardenText = await hallQueryGardenHtml.text();
+    assert.match(hallQueryGardenText, /data-room="systems-garden"/);
+    assert.match(hallQueryGardenText, /Systems Garden/);
+
     const streetHtml = await fetch(`${base}/rooms/street`);
     assert.equal(streetHtml.status, 200);
     assert.match(await streetHtml.text(), /Exterior street view arrives in M4/);

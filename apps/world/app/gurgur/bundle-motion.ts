@@ -1,4 +1,9 @@
-import { PHYSICS_DT, PHYSICS_SUBSTEPS } from "../../shared/gurgur/config.ts";
+import {
+  NETWORK_FLAG_AWAKE,
+  NETWORK_FLAG_HELD,
+  PHYSICS_DT,
+  PHYSICS_SUBSTEPS,
+} from "../../shared/gurgur/config.ts";
 import {
   stepPlayerController,
   type PlayerControllerState,
@@ -55,6 +60,7 @@ export interface BundleMotion {
     lookPitch: number,
   ): {
     target: RuntimeId;
+    entityIndex: number;
     interaction: "use" | "grab" | "manipulate";
     point: Vec3;
     distance: number;
@@ -230,32 +236,36 @@ export async function createBundleMotion(
     lastSequence = command.sequence & 0xffff;
   }
 
+  function currentLocalStates(): NetworkObjectState[] {
+    const states: NetworkObjectState[] = [currentNetworkPlayer()];
+    if (grab) {
+      const body = bodyByKey.get(key(grab.target));
+      if (body) {
+        const state = physics.state(body.handle);
+        states.push({
+          kind: "body",
+          id: { ...body.id },
+          authorityVersion: body.authorityVersion,
+          stateSequence: lastSequence,
+          sourceTick: lastSequence,
+          position: state.position,
+          rotation: state.rotation,
+          linearVelocity: state.linearVelocity,
+          angularVelocity: state.angularVelocity,
+          flags: NETWORK_FLAG_HELD | (state.awake ? NETWORK_FLAG_AWAKE : 0),
+        });
+      }
+    }
+    return states;
+  }
+
   return {
     playerId: { ...initialPlayer.id },
     pose: currentNetworkPlayer,
     step(command) {
       if (disposed) return [];
       stepSingle(command);
-      const states: NetworkObjectState[] = [currentNetworkPlayer()];
-      if (grab) {
-        const body = bodyByKey.get(key(grab.target));
-        if (body) {
-          const state = physics.state(body.handle);
-          states.push({
-            kind: "body",
-            id: { ...body.id },
-            authorityVersion: body.authorityVersion,
-            stateSequence: lastSequence,
-            sourceTick: lastSequence,
-            position: state.position,
-            rotation: state.rotation,
-            linearVelocity: state.linearVelocity,
-            angularVelocity: state.angularVelocity,
-            flags: 0,
-          });
-        }
-      }
-      return states;
+      return currentLocalStates();
     },
     reconcile(authoritativePlayer, authoritativeBodies, pending) {
       if (disposed) return [];
@@ -291,7 +301,7 @@ export async function createBundleMotion(
         };
         for (const cmd of pending) stepSingle(cmd);
       }
-      return [currentNetworkPlayer()];
+      return currentLocalStates();
     },
     raycastInteractable(lookYaw, lookPitch) {
       if (disposed) return null;
@@ -331,6 +341,7 @@ export async function createBundleMotion(
       };
       return {
         target: { ...body.id },
+        entityIndex: body.entityIndex,
         interaction: entity.interaction,
         point: hit.point,
         distance: hit.fraction * PLAYER_GRAB_REACH,

@@ -23,6 +23,7 @@ import {
   getRoom,
   listRooms,
   parseRoomRoute,
+  resolveDocumentTarget,
   resolveMapRoomId,
   resolveRoomId,
   roomFromQueryOrHeader,
@@ -97,12 +98,12 @@ export default {
         publicUrl.origin !== origin
       )
         return new Response("World origin is not configured", { status: 503 });
-      const queryRoom = url.searchParams.get("room");
-      const explicitRoom =
-        queryRoom !== null ? resolveRoomId(queryRoom) : undefined;
-      if (queryRoom !== null && !explicitRoom)
-        return new Response(null, { status: 404 });
-      const roomId = explicitRoom ?? roomRoute.roomId;
+      const docTarget = resolveDocumentTarget(
+        roomRoute.roomId,
+        url.searchParams.get("room"),
+      );
+      if (!docTarget) return new Response(null, { status: 404 });
+      const { roomId, docPath } = docTarget;
       const isWsUpgrade =
         roomRoute.kind === "ws" ||
         request.headers.get("Upgrade")?.toLowerCase() === "websocket";
@@ -132,10 +133,7 @@ export default {
         );
       }
       // Use the browser-facing origin rather than the listener address for CSP.
-      const docUrl = new URL(
-        roomRoute.roomId === DEFAULT_ROOM_ID ? "/" : `/rooms/${roomId}`,
-        publicUrl.origin,
-      );
+      const docUrl = new URL(docPath, publicUrl.origin);
       const response = await router.fetch(new Request(docUrl.href));
       response.headers.set("Cache-Control", "private, no-store");
       return head ? new Response(null, response) : response;
@@ -556,6 +554,7 @@ export class WorldRoomCell extends DurableObject<Env> {
         } else if (bundleRoom) {
           const result = bundleRoom.respawn(id);
           if (result) {
+            for (const msg of result.manipulations) this.broadcast(msg);
             if (result.removedId) {
               this.broadcast({
                 type: "bundle-lifecycle",

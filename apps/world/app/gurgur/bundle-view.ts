@@ -5,6 +5,7 @@ import {
 } from "../../shared/gurgur/assets";
 import { PROTOCOL_VERSION } from "../../shared/gurgur/config";
 import type {
+  NetworkBodyState,
   NetworkObjectState,
   RuntimeId,
   Vec3,
@@ -28,6 +29,7 @@ export type BundleView = {
     states: readonly NetworkObjectState[],
     reconciled?: boolean,
   ): void;
+  releaseLocalState(id: RuntimeId, fallback?: NetworkBodyState): void;
   applyLifecycle(message: BundleLifecycleMessage): void;
   applyManipulationState(target: RuntimeId, local: boolean): void;
   setViewAngles(yaw: number, pitch: number): void;
@@ -75,6 +77,9 @@ export async function createBundleView(
     },
     applyLocalStates(states, reconciled = false) {
       renderer.applyLocalStates(states, performance.now(), reconciled);
+    },
+    releaseLocalState(id, fallback) {
+      renderer.releaseLocalState(id, fallback);
     },
     applyLifecycle(message) {
       renderer.applyLifecycle({

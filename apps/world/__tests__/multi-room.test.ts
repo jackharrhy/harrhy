@@ -15,6 +15,8 @@ import {
   getRoom,
   listRooms,
   parseRoomRoute,
+  resolveClientRoomId,
+  resolveDocumentTarget,
   resolveMapRoomId,
   resolveRoomId,
   roomFromQueryOrHeader,
@@ -239,6 +241,107 @@ test("BundleRoomRuntime boots systems-garden.bin, isolates players, and steps Bo
     assert.ok(respawned);
     const left = runtime.leave("peer-b");
     assert.ok(left.removedId);
+  } finally {
+    runtime.dispose();
+  }
+});
+
+test("resolveDocumentTarget and resolveClientRoomId honor ?room= query overrides on / and /rooms/hall", () => {
+  assert.deepEqual(resolveDocumentTarget("hall", null), {
+    roomId: "hall",
+    docPath: "/",
+  });
+  assert.deepEqual(resolveDocumentTarget("hall", "systems-garden"), {
+    roomId: "systems-garden",
+    docPath: "/rooms/systems-garden",
+  });
+  assert.deepEqual(resolveDocumentTarget("hall", "street"), {
+    roomId: "street",
+    docPath: "/rooms/street",
+  });
+  assert.deepEqual(resolveDocumentTarget("systems-garden", "hall"), {
+    roomId: "hall",
+    docPath: "/",
+  });
+  assert.equal(resolveDocumentTarget("hall", "nonexistent"), null);
+
+  assert.equal(
+    resolveClientRoomId("/", "?room=systems-garden", "hall"),
+    "systems-garden",
+  );
+  assert.equal(
+    resolveClientRoomId("/rooms/hall", "?room=systems-garden", "hall"),
+    "systems-garden",
+  );
+  assert.equal(resolveClientRoomId("/", "", "systems-garden"), "hall");
+  assert.equal(
+    resolveClientRoomId("/rooms/systems-garden", "", "hall"),
+    "systems-garden",
+  );
+});
+
+test("BundleRoomRuntime.respawn returns manipulation-changed(null) for active manipulations", async () => {
+  const binBytes = await readFile(
+    new URL("../content/systems-garden.bin", import.meta.url),
+  );
+  const runtime = await createBundleRoomRuntime(binBytes);
+  try {
+    const peerA = runtime.join("peer-a");
+    runtime.join("peer-b");
+    for (let i = 0; i < 30; i++) runtime.step();
+    const spawnPlayer = runtime
+      .snapshotStates(true)
+      .find((s) => s.kind === "player" && s.id.index === peerA.playerId.index)!;
+    const bodyStates = runtime
+      .snapshotStates(true)
+      .filter((s) => s.kind === "body");
+    const boxRef = peerA.world.runtimeEntities.find((ref) => {
+      if (ref.kind !== "world-entity") return false;
+      const entity = runtime.bundle.entities[ref.entityIndex];
+      if (entity?.kind !== "physics-prop" || entity.interaction === "none")
+        return false;
+      const body = bodyStates.find((b) => b.id.index === ref.id.index);
+      if (!body) return false;
+      return (
+        Math.hypot(
+          body.position.x - spawnPlayer.position.x,
+          body.position.y - spawnPlayer.position.y,
+          body.position.z - spawnPlayer.position.z,
+        ) < 3.5
+      );
+    })!;
+    assert.ok(boxRef, "found nearby physics-prop in systems-garden.bin");
+    const claimed = runtime.beginManipulation("peer-a", {
+      type: "manipulation-request",
+      protocolVersion: 7,
+      worldEpoch: runtime.worldEpoch,
+      requestId: 1,
+      target: boxRef.id,
+      authorityVersion: boxRef.authorityVersion,
+      localAnchor: { x: 0, y: 0, z: 0 },
+      holdDistance: 1.5,
+    });
+    assert.equal(claimed.type, "manipulation-changed");
+
+    const respawned = runtime.respawn("peer-a");
+    assert.ok(respawned);
+    assert.equal(respawned.manipulations.length, 1);
+    assert.equal(respawned.manipulations[0]!.type, "manipulation-changed");
+    assert.deepEqual(respawned.manipulations[0]!.target, boxRef.id);
+    assert.equal(respawned.manipulations[0]!.manipulatorPlayerId, null);
+
+    // Peer B can immediately claim the prop after Peer A respawns.
+    const reclaimed = runtime.beginManipulation("peer-b", {
+      type: "manipulation-request",
+      protocolVersion: 7,
+      worldEpoch: runtime.worldEpoch,
+      requestId: 2,
+      target: boxRef.id,
+      authorityVersion: boxRef.authorityVersion,
+      localAnchor: { x: 0, y: 0, z: 0 },
+      holdDistance: 1.5,
+    });
+    assert.equal(reclaimed.type, "manipulation-changed");
   } finally {
     runtime.dispose();
   }

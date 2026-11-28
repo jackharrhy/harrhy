@@ -310,7 +310,10 @@ export function createGameSimulation(
       if (mechanism.progress !== 0 && mechanism.progress !== 1) continue;
       const reachedOpen = mechanism.progress === 1;
       mechanism.direction = 0;
-      if (mechanism.mode === "platform" || reachedOpen) {
+      if (
+        (mechanism.mode === "platform" || reachedOpen) &&
+        mechanism.waitTicks >= 0
+      ) {
         mechanism.resumeAtTick = tick + mechanism.waitTicks;
       }
       engine.requestSave();
@@ -878,7 +881,10 @@ function populate(options: Population): void {
         z: start.z + direction.z * distance,
       },
       speed: entity.speed,
-      waitTicks: Math.max(0, Math.ceil(entity.waitSeconds / engine.dt)),
+      waitTicks:
+        entity.waitSeconds < 0
+          ? -1
+          : Math.max(0, Math.ceil(entity.waitSeconds / engine.dt)),
       progress: saved?.progress ?? (entity.startOpen ? 1 : 0),
       direction: saved?.direction ?? 0,
       resumeAtTick: saved?.resumeAtTick ?? 0,

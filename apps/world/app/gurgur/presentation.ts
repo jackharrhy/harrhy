@@ -4,18 +4,18 @@ import {
   PHYSICS_HZ,
   RENDER_INTERPOLATION_MAX_TICKS,
   RENDER_INTERPOLATION_MIN_TICKS,
-} from "../../shared/gurgur/config";
+} from "../../shared/gurgur/config.ts";
 import {
   cloneNetworkState,
   isStaleNetworkState,
-} from "../../shared/gurgur/network-state";
-import { unwrapTick32 } from "../../shared/gurgur/source-tick";
+} from "../../shared/gurgur/network-state.ts";
+import { unwrapTick32 } from "../../shared/gurgur/source-tick.ts";
 import type {
   BodySnapshot,
   NetworkObjectState,
   RuntimeId,
   Vec3,
-} from "../../shared/gurgur/types";
+} from "../../shared/gurgur/types.ts";
 import { Quaternion } from "three";
 
 type TimedState = {
@@ -244,6 +244,30 @@ export class PresentationBuffer {
       createNetworkTrack(snapshot, receivedAtMs),
     );
     this.#latestNetwork.set(identity, snapshot);
+  }
+
+  releaseLocal(
+    id: RuntimeId,
+    fallback?: NetworkObjectState,
+    receivedAtMs = performance.now(),
+  ): NetworkObjectState | null {
+    const identity = idKey(id);
+    this.#localTracks.delete(identity);
+    const networkLatest = this.#latestNetwork.get(identity);
+    const resolved =
+      networkLatest && fallback
+        ? isStaleNetworkState(fallback, networkLatest)
+          ? networkLatest
+          : fallback
+        : (networkLatest ?? fallback ?? null);
+    if (!resolved) return null;
+    const snapshot = cloneNetworkState(resolved);
+    this.#networkTracks.set(
+      identity,
+      createNetworkTrack(snapshot, receivedAtMs),
+    );
+    this.#latestNetwork.set(identity, snapshot);
+    return snapshot;
   }
 
   remove(id: RuntimeId): void {

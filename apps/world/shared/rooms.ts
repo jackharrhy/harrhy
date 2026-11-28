@@ -119,3 +119,30 @@ export function roomFromQueryOrHeader(
   if (queryRoom !== null) return resolveRoomId(queryRoom);
   return undefined;
 }
+
+export function resolveDocumentTarget(
+  routeRoomId: RoomId,
+  queryRoom: string | null,
+): { roomId: RoomId; docPath: string } | null {
+  const explicitRoom =
+    queryRoom !== null ? resolveRoomId(queryRoom) : undefined;
+  if (queryRoom !== null && !explicitRoom) return null;
+  const roomId = explicitRoom ?? routeRoomId;
+  return {
+    roomId,
+    docPath: roomId === DEFAULT_ROOM_ID ? "/" : `/rooms/${roomId}`,
+  };
+}
+
+export function resolveClientRoomId(
+  pathname: string,
+  search: string,
+  datasetRoom?: string,
+): RoomId {
+  const queryRoom = new URLSearchParams(search).get("room");
+  const explicit = resolveRoomId(queryRoom);
+  if (explicit) return explicit;
+  const route = parseRoomRoute(pathname);
+  if (route?.kind === "document") return route.roomId;
+  return resolveRoomId(datasetRoom) ?? DEFAULT_ROOM_ID;
+}

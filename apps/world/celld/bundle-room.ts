@@ -55,6 +55,7 @@ export interface BundleRoomRuntime {
     removedId: RuntimeId | null;
     playerId: RuntimeId;
     playerRef: BundleWorldMessage["runtimeEntities"][number];
+    manipulations: ManipulationChangedMessage[];
   } | null;
   acceptInput(peerId: string, command: BundleInputCommand): boolean;
   use(peerId: string, request: UseRequestMessage): boolean;
@@ -314,7 +315,7 @@ export async function createBundleRoomRuntime(
     respawn(peerId) {
       const existing = peerPlayers.get(peerId);
       if (!existing) return null;
-      endManipulationsFor(existing);
+      const manipulations = endManipulationsFor(existing);
       peerPlayers.delete(peerId);
       simulation.players.disconnect(existing, { persist: false });
       const playerId = simulation.players.connect(peerId);
@@ -322,7 +323,7 @@ export async function createBundleRoomRuntime(
       const playerRef = simulation.players
         .runtimeRefs()
         .find((ref) => sameId(ref.id, playerId))!;
-      return { removedId: existing, playerId, playerRef };
+      return { removedId: existing, playerId, playerRef, manipulations };
     },
     acceptInput(peerId, command) {
       const playerId = peerPlayers.get(peerId);
