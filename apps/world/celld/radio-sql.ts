@@ -7,7 +7,7 @@ export interface RadioSqlCursor<T> extends Iterable<T> {
   one(): T;
 }
 
-export interface RadioSqlStorage {
+interface RadioSqlStorage {
   exec<T extends Record<string, RadioSqlValue>>(
     query: string,
     ...bindings: RadioSqlValue[]
@@ -38,7 +38,7 @@ export interface RadioCellContext {
   createUpgradeResponse(client: unknown): Response;
 }
 
-export interface RadioR2Object {
+interface RadioR2Object {
   size: number;
   httpEtag: string;
   range?: MediaRange;
@@ -72,7 +72,7 @@ export interface RadioCellStub {
   fetch(input: Request | string, init?: RequestInit): Promise<Response>;
 }
 
-export interface RadioCellNamespace {
+interface RadioCellNamespace {
   getByName(name: string): RadioCellStub;
 }
 

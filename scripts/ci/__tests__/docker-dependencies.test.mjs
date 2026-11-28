@@ -39,13 +39,7 @@ function selectedWorkspaces(workspace) {
 }
 
 const bundledApps = new Set();
-const celldApps = new Set([
-  "ref",
-  "radio",
-  "worldview",
-  "maps-collaboration",
-  "world",
-]);
+const celldApps = new Set(["ref", "worldview", "maps-collaboration", "world"]);
 const rootToolsApps = new Set([
   "world",
   "artbin",
@@ -124,15 +118,7 @@ for (const [name, workspace] of workspaces) {
       prefix,
       /^ARG (?:APP_REVISION|VCS_REF|HARRHY_\w+_VERSION)\b/m,
     );
-    if (app === "radio") {
-      assert.ok(
-        prefix.includes(
-          "COPY apps/radio/scripts/sync-icon-font.mjs ./apps/radio/scripts/",
-        ),
-      );
-    } else {
-      assert.ok(!dockerfile.includes("apps/radio"));
-    }
+    assert.ok(!dockerfile.includes("apps/radio"));
 
     const runtime = dockerfile.slice(dockerfile.lastIndexOf("\nFROM "));
     assert.doesNotMatch(runtime, /^COPY --from=\S+ .*\/app \/app$/m);

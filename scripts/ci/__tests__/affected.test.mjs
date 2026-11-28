@@ -108,8 +108,8 @@ test("request body changes reach every consumer", () => {
 
 test("an independently checked workspace is picked up automatically", () => {
   const extra = {
-    path: "apps/radio",
-    name: "@harrhy/radio",
+    path: "apps/extra",
+    name: "@harrhy/extra",
     manifest: {
       scripts: { check: "npm test" },
       dependencies: { "@harrhy/result": "0.1.0" },
@@ -122,7 +122,7 @@ test("an independently checked workspace is picked up automatically", () => {
       "@harrhy/mcp",
       "@harrhy/json-schema",
       "@harrhy/result",
-      "@harrhy/radio",
+      "@harrhy/extra",
     ),
   );
 });

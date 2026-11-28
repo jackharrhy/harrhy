@@ -19,7 +19,6 @@ on: # jactionlint ignore=concurrency-limits
       - apps/maps-compiler/**
       - apps/maps-service/**
       - apps/marky/**
-      - apps/radio/**
       - apps/ref/**
       - apps/rotund/**
       - apps/worldview/**
@@ -48,7 +47,6 @@ on: # jactionlint ignore=concurrency-limits
           - maps-compiler
           - maps-service
           - marky
-          - radio
           - ref
           - rotund
           - worldview
@@ -143,10 +141,6 @@ jobs:
         run: pnpm --filter @harrhy/lists run check
       - if: matrix.app == 'marky'
         run: pnpm run marky:check
-      - if: matrix.app == 'radio'
-        run: pnpm --filter @harrhy/radio exec playwright install --only-shell chromium
-      - if: matrix.app == 'radio'
-        run: pnpm run radio:check
       - if: matrix.app == 'ref'
         run: pnpm --filter @harrhy/ref exec playwright install --with-deps --only-shell chromium
       - if: matrix.app == 'ref'

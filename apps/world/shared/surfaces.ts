@@ -1,6 +1,6 @@
 import type { RoomId } from "./rooms.ts";
 
-export type SurfaceStatus = "ok" | "unconfigured" | "offline" | "unauthorized";
+type SurfaceStatus = "ok" | "unconfigured" | "offline" | "unauthorized";
 
 export type FourmCard = {
   username: string;
@@ -124,7 +124,7 @@ export type HallSurfaceId =
 
 export type SurfaceId = HallSurfaceId | "4orm-kiosk";
 
-export type SurfaceKind =
+type SurfaceKind =
   | "slides"
   | "ref"
   | "4orm-cards"
@@ -143,7 +143,7 @@ export type AuthoredSurface = {
   stand: { x: number; y: number; z: number };
 };
 
-export const AUTHORED_SURFACES: readonly AuthoredSurface[] = [
+const AUTHORED_SURFACES: readonly AuthoredSurface[] = [
   {
     id: "slides-projector",
     roomId: "hall",

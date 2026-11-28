@@ -28,7 +28,7 @@ Run `pnpm run ci:preflight` after a frozen install to reproduce CI’s formattin
 
 Run `docker compose up --build -d` to start the default services behind Traefik. [Compose](../compose.yml) defines the local hostnames, ports, and profiles. Production DNS, TLS, and host setup are managed in the infrastructure repository.
 
-- [Ref](ref/guide.md) uses a disposable local Auth issuer. [Radio](radio/guide.md) renders the lobby without real Auth; interactive sign-in requires a registered HTTPS callback.
+- [Ref](ref/guide.md) uses a disposable local Auth issuer.
 - [Worldview](worldview/guide.md) documents its local UI, hosted service, and collaboration setup. Maps collaboration uses port 8787, so stop a separate Ref dev server before using that port.
 - [Auth](../apps/auth/README.md) has an opt-in Compose profile and requires separate provider configuration for real sign-in.
 - [Lists](lists/local-development.md) has a separate profile with Moto and Mailpit.

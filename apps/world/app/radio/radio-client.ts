@@ -39,7 +39,7 @@ export interface RadioClientState {
   status: string;
 }
 
-export const DEFAULT_SYNC_DIAGNOSTICS = {
+const DEFAULT_SYNC_DIAGNOSTICS = {
   clockSkewPpm: 0,
   syncUncertaintyMs: Infinity,
   outputLatencyMs: 0,

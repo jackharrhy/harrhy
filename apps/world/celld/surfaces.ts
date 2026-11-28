@@ -60,7 +60,7 @@ export function clearSurfacesCache(): void {
   cachedFourm = null;
 }
 
-export function decodeHtmlEntities(input: string): string {
+function decodeHtmlEntities(input: string): string {
   return input
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
@@ -262,6 +262,10 @@ export function normalizeFourmPayload(options: {
   };
 }
 
+function finiteNumber(value: unknown, fallback = 0): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
 export function normalizeRefSnapshot(options: {
   boardId: string;
   snapshot: unknown;
@@ -283,8 +287,6 @@ export function normalizeRefSnapshot(options: {
     const id = typeof item.id === "string" ? item.id : "";
     const assetId = typeof item.assetId === "string" ? item.assetId : "";
     if (!id || !isValidSurfaceId(assetId)) continue;
-    const num = (value: unknown, fallback = 0) =>
-      typeof value === "number" && Number.isFinite(value) ? value : fallback;
     const linkObj =
       item.link && typeof item.link === "object"
         ? (item.link as Record<string, unknown>)
@@ -294,12 +296,12 @@ export function normalizeRefSnapshot(options: {
       id,
       assetId,
       filename: stripHtmlToText(item.filename, 120) || assetId,
-      x: num(item.x, 0),
-      y: num(item.y, 0),
-      width: Math.max(16, num(item.width, 200)),
-      height: Math.max(16, num(item.height, 200)),
-      rotation: num(item.rotation, 0),
-      z: Math.trunc(num(item.z, 0)),
+      x: finiteNumber(item.x, 0),
+      y: finiteNumber(item.y, 0),
+      width: Math.max(16, finiteNumber(item.width, 200)),
+      height: Math.max(16, finiteNumber(item.height, 200)),
+      rotation: finiteNumber(item.rotation, 0),
+      z: Math.trunc(finiteNumber(item.z, 0)),
       mediaUrl: `/surfaces/ref/media/${encodeURIComponent(boardId)}/${encodeURIComponent(assetId)}`,
       ...(safeLinkUrl
         ? {
@@ -402,7 +404,7 @@ export function parseSlidesDeckHtml(html: string): SlideEntry[] {
   return slides;
 }
 
-export function normalizeSlidePosition(raw: unknown): SlidePosition | null {
+function normalizeSlidePosition(raw: unknown): SlidePosition | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
   if (typeof obj.position !== "number" || !Number.isFinite(obj.position))
@@ -425,7 +427,7 @@ export function normalizeSlidePosition(raw: unknown): SlidePosition | null {
 
 export function normalizeSlidesPayload(options: {
   position: unknown;
-  deckBody: string | unknown;
+  deckBody: unknown;
   fetchedAt?: number;
 }): SlidesSurfacePayload | null {
   const position = normalizeSlidePosition(options.position);

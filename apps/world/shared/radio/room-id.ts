@@ -17,7 +17,3 @@ export function roomSlugFromName(name: string): string | null {
     .replace(/-+$/g, "");
   return normalizeRoomSlug(normalized);
 }
-
-export function radioRoomPath(roomSlug: string): string {
-  return `/radio/rooms/${encodeURIComponent(roomSlug)}`;
-}

@@ -2,8 +2,9 @@
 
 Multi-room 3D multiplayer space on Celld serving the Remix 3 shell, static assets, and room-scoped `WorldRoomCell` Durable Objects.
 
-- **Rooms**: `/rooms/hall` (Pool Hall BSP30 with surf/bhop, pool, and chess), `/rooms/systems-garden` (Systems Garden Box3D physics, `func_door`/`func_button`/`trigger_*`, prop grab, and ambient audio), and `/rooms/street` (Burger Street 2D plaza with bidirectional building doors).
-- **Entry points**: `celld/worker.ts` (HTTP/WebSocket + `WorldRoomCell`), `celld/bundle-room.ts` (`world-bundle` physics runtime), `shared/rooms.ts` (room registry), `app/router.tsx` & `app/client.ts` (Remix 3 SSR & WebGPU client).
+- **Rooms**: `/rooms/hall` (Pool Hall BSP30 with surf/bhop, pool, chess, and 3D `4orm`/`ref`/`slides` surfaces), `/rooms/systems-garden` (Systems Garden Box3D physics, `func_door`/`func_button`/`trigger_*`, prop grab, and ambient audio), and `/rooms/street` (Burger Street 2D plaza with bidirectional building doors and `4orm` noticeboard).
+- **In-world Radio & Surfaces**: Synchronized `/radio/*` stations (`RadioRoomCell`, `RoomDirectoryCell`, `TRACKS` R2) and read-only `/surfaces/*` proxies (`HARRHY_WORLD_4ORM_ORIGIN`, `HARRHY_WORLD_REF_ORIGIN`, `HARRHY_WORLD_SLIDES_ORIGIN`).
+- **Entry points**: `celld/worker.ts` (HTTP/WebSocket + `WorldRoomCell` + `RadioRoomCell` + `RoomDirectoryCell`), `celld/bundle-room.ts` (`world-bundle` physics runtime), `celld/surfaces.ts` (surface proxies), `shared/rooms.ts` (room registry), `app/router.tsx` & `app/client.ts` (Remix 3 SSR & WebGPU client).
 
 ## Local checks & run
 

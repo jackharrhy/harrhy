@@ -13,7 +13,7 @@ type ClientCrypto = {
   randomUUID?: () => string;
 };
 
-export function createRadioClientId(source: ClientCrypto = crypto): string {
+function createRadioClientId(source: ClientCrypto = crypto): string {
   if (typeof source.randomUUID === "function") return source.randomUUID();
   const bytes = source.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6]! & 0x0f) | 0x40;

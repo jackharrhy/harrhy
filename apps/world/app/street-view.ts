@@ -81,6 +81,19 @@ function applyPredictedCommand(pose: Pose, cmd: InputCommand): Pose {
   };
 }
 
+function isKioskAtWorld(point: StreetNavPoint): boolean {
+  return (
+    Math.abs(point.x - STREET_KIOSK.pos.x) <= 0.7 &&
+    Math.abs(point.z - STREET_KIOSK.pos.z) <= 0.7
+  );
+}
+
+function isNearKiosk(pose: { x: number; z: number }): boolean {
+  return (
+    Math.hypot(pose.x - STREET_KIOSK.pos.x, pose.z - STREET_KIOSK.pos.z) <= 2.0
+  );
+}
+
 export async function runStreetRoom({
   root,
   canvas,
@@ -243,20 +256,6 @@ export async function runStreetRoom({
       }
     }
     return undefined;
-  }
-
-  function isKioskAtWorld(point: StreetNavPoint): boolean {
-    return (
-      Math.abs(point.x - STREET_KIOSK.pos.x) <= 0.7 &&
-      Math.abs(point.z - STREET_KIOSK.pos.z) <= 0.7
-    );
-  }
-
-  function isNearKiosk(pose: { x: number; z: number }): boolean {
-    return (
-      Math.hypot(pose.x - STREET_KIOSK.pos.x, pose.z - STREET_KIOSK.pos.z) <=
-      2.0
-    );
   }
 
   function resetConnectionState() {

@@ -34,7 +34,7 @@ test("CI builds images only on manual dispatch and does not pull images on PRs",
   for (const output of ["apps", "runtime"]) {
     assert.ok(ci.includes(`steps.node_images.outputs.${output} || '[]'`));
   }
-  for (const app of ["radio", "ref"]) {
+  for (const app of ["ref"]) {
     assert.ok(
       ci.includes(
         `github.event_name != 'pull_request' && needs.select.outputs.${app} == 'true'\n        run: |\n          set -eu\n          ${app}_celld_image=`,

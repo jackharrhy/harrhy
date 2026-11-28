@@ -350,27 +350,6 @@ services:
     networks:
       - web
 
-  radio:
-    build:
-      context: .
-      dockerfile: apps/radio/Dockerfile
-    environment:
-      CELLD_VAR_AUTH_ISSUER: ${RADIO_AUTH_ISSUER:-https://auth.jackharrhy.dev}
-      CELLD_VAR_AUTH_CLIENT_ID: ${RADIO_AUTH_CLIENT_ID:-local-unregistered}
-      CELLD_VAR_AUTH_PROJECT_ID: ${RADIO_AUTH_PROJECT_ID:-local-unregistered}
-      CELLD_VAR_AUTH_ORGANIZATION_ID: ${RADIO_AUTH_ORGANIZATION_ID:-local-unregistered}
-      CELLD_VAR_AUTH_PUBLIC_ORIGIN: ${RADIO_AUTH_PUBLIC_ORIGIN:-https://radio.localhost}
-      CELLD_VAR_RADIO_SESSION_SECRET: ${RADIO_SESSION_SECRET:-tea-radio-local-session-secret-change-me}
-    volumes:
-      - radio-data:/app/.celld
-    labels:
-      traefik.enable: "true"
-      traefik.http.routers.radio.rule: "Host(`radio.localhost`)"
-      traefik.http.routers.radio.entrypoints: web
-      traefik.http.services.radio.loadbalancer.server.port: "44100"
-    networks:
-      - web
-
   worldview:
     build:
       context: .
@@ -470,7 +449,6 @@ volumes:
   lists-mailpit-data:
   marky-data:
   ref-data:
-  radio-data:
   maps-data:
   maps-collaboration-data:
   maps-service-data:

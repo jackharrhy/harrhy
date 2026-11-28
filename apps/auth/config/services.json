@@ -151,14 +151,14 @@
   {
     "id": "radio",
     "name": "Radio",
-    "category": "Apps & creative tools",
-    "url": "https://radio.jackharrhy.dev",
-    "applicationId": "radio",
-    "kind": "join",
-    "roles": ["admin", "member"],
-    "description": "Verified humans may explicitly join. Durable denial history prevents removed membership being silently recreated.",
+    "category": "Retired",
+    "url": null,
+    "applicationId": null,
+    "kind": "retired",
+    "roles": [],
+    "description": "Retired standalone listening room app; synchronized playback moved into World.",
     "assignmentGuard": null,
-    "nativeCleanup": "Existing app sessions, local permissions and native credentials may need separate review.",
+    "nativeCleanup": "Application-specific cleanup must be verified.",
     "directorySection": "apps"
   },
   {

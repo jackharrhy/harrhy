@@ -13,7 +13,7 @@ export interface RadioRouteEnv extends RadioRuntimeEnv {
 const noStore = { "Cache-Control": "no-store" };
 const TRACK_ID_PATTERN = /^[a-zA-Z0-9-]{1,64}$/;
 
-export function parseConfiguredWorldOrigin(raw?: string): string | null {
+function parseConfiguredWorldOrigin(raw?: string): string | null {
   if (!raw) return null;
   const parsed = URL.parse(raw);
   if (
@@ -26,7 +26,7 @@ export function parseConfiguredWorldOrigin(raw?: string): string | null {
   return parsed.origin;
 }
 
-export function checkSameOrigin(
+function checkSameOrigin(
   request: Request,
   rawOrigin?: string,
 ): Response | null {

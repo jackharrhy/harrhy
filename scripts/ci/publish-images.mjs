@@ -14,7 +14,6 @@ const checkedApps = [
   "letters-to-steve",
   "lists",
   "marky",
-  "radio",
   "ref",
   "rotund",
   "world",
@@ -79,10 +78,7 @@ function selectApps({ BEFORE: before, EVENT: event, IMAGE: image }, sha) {
   // Keep the old per-workflow path gates before running dependency selection.
   return groups.flatMap((apps) => {
     const usesCelld =
-      apps === worldview ||
-      apps.includes("radio") ||
-      apps.includes("ref") ||
-      apps.includes("world");
+      apps === worldview || apps.includes("ref") || apps.includes("world");
     const triggered = paths.some(
       (path) =>
         sharedPaths.has(path) ||

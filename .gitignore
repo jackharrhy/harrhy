@@ -5,7 +5,6 @@ node_modules/
 **/.cloudflare/
 apps/ref/worker-configuration.d.ts
 apps/slides/worker-configuration.d.ts
-apps/radio/worker-configuration.d.ts
 apps/maps-collaboration/worker-configuration.d.ts
 **/.env
 **/.env.*
@@ -14,9 +13,6 @@ apps/maps-collaboration/worker-configuration.d.ts
 !**/.dev.vars.example
 **/dist/
 **/.celld/
-apps/radio/public/fonts/*.woff2
-apps/radio/public/uploads/
-apps/radio/tmp/
 apps/cms/data/
 apps/cms/tmp/
 apps/cms/uploads/

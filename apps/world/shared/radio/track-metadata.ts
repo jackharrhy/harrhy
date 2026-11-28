@@ -1,6 +1,6 @@
 export const MAX_UPLOAD_SIZE_BYTES = 1024 * 1024 * 1024;
 
-export const allowedMediaTypes = new Set([
+const allowedMediaTypes = new Set([
   "audio/mpeg",
   "audio/mp3",
   "audio/wav",
