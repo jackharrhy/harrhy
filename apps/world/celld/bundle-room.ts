@@ -290,7 +290,9 @@ export async function createBundleRoomRuntime(
       if (!playerId) {
         const namedSpawn =
           spawnName && spawnName !== "default"
-            ? bundle.playerSpawns.find((candidate) => candidate.name === spawnName)
+            ? bundle.playerSpawns.find(
+                (candidate) => candidate.name === spawnName,
+              )
             : undefined;
         const initial = namedSpawn
           ? {

@@ -1,5 +1,4 @@
 import {
-  getPortal,
   getRoomPortals,
   isWithinPortalRange,
   resolveRoomSpawn,
@@ -59,10 +58,25 @@ export type StreetRoomContext = {
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.addEventListener("load", () => resolve(img), { once: true });
+    img.addEventListener("error", () => resolve(null), { once: true });
     img.src = src;
   });
+}
+
+function applyPredictedCommand(pose: Pose, cmd: InputCommand): Pose {
+  const moved = moveStreetAndSlide(pose, cmd, TICK_SECONDS);
+  return {
+    ...pose,
+    x: moved.x,
+    z: moved.z,
+    yaw: cmd.yaw,
+    pitch: cmd.pitch,
+    ack: cmd.seq,
+    velocityX: moved.vx,
+    velocityZ: moved.vz,
+    jumpHeld: cmd.jump,
+  };
 }
 
 export async function runStreetRoom({
@@ -184,7 +198,10 @@ export async function runStreetRoom({
     if (statusEl.textContent !== value) statusEl.textContent = value;
   }
 
-  function screenToWorld(clientX: number, clientY: number): StreetNavPoint | null {
+  function screenToWorld(
+    clientX: number,
+    clientY: number,
+  ): StreetNavPoint | null {
     const rect = layer.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
     const cssX = clientX - rect.left;
@@ -197,7 +214,9 @@ export async function runStreetRoom({
     };
   }
 
-  function portalAtWorld(point: StreetNavPoint): RoomPortalDefinition | undefined {
+  function portalAtWorld(
+    point: StreetNavPoint,
+  ): RoomPortalDefinition | undefined {
     for (const portal of portals) {
       if (
         Math.abs(point.x - portal.position.x) <= 0.75 &&
@@ -258,7 +277,9 @@ export async function runStreetRoom({
       if (!point) return;
       const portal = portalAtWorld(point);
       if (portal) {
-        if (isWithinPortalRange(predicted, portal, portal.thresholdRadius + 0.35)) {
+        if (
+          isWithinPortalRange(predicted, portal, portal.thresholdRadius + 0.35)
+        ) {
           sendPortalEnter(portal);
           return;
         }
@@ -388,10 +409,7 @@ export async function runStreetRoom({
           updateStatus();
           break;
         case "joined":
-          roster.set(
-            message.id,
-            message.displayName ?? message.id.slice(0, 6),
-          );
+          roster.set(message.id, message.displayName ?? message.id.slice(0, 6));
           updateStatus();
           break;
         case "left":
@@ -445,21 +463,6 @@ export async function runStreetRoom({
       }
       reconnectTimer = window.setTimeout(connect, 1500);
     });
-  }
-
-  function applyPredictedCommand(pose: Pose, cmd: InputCommand): Pose {
-    const moved = moveStreetAndSlide(pose, cmd, TICK_SECONDS);
-    return {
-      ...pose,
-      x: moved.x,
-      z: moved.z,
-      yaw: cmd.yaw,
-      pitch: cmd.pitch,
-      ack: cmd.seq,
-      velocityX: moved.vx,
-      velocityZ: moved.vz,
-      jumpHeld: cmd.jump,
-    };
   }
 
   tickTimer = window.setInterval(() => {
@@ -596,7 +599,9 @@ export async function runStreetRoom({
     if (kind === "facade" || kind === "wall") {
       if (building === "hall") {
         ctx!.fillStyle =
-          kind === "wall" ? "rgba(138, 63, 43, 0.78)" : "rgba(94, 42, 31, 0.85)";
+          kind === "wall"
+            ? "rgba(138, 63, 43, 0.78)"
+            : "rgba(94, 42, 31, 0.85)";
         ctx!.fillRect(px, py, s, s);
       } else if (building === "systems-garden") {
         ctx!.fillStyle =
@@ -832,5 +837,3 @@ export async function runStreetRoom({
   frameId = requestAnimationFrame(paint);
   connect();
 }
-
-export { getPortal };

@@ -26,14 +26,6 @@ const configs = {
     ],
   },
   "maps-collaboration": { port: 44100, paths: [["/health", 200]] },
-  burger: {
-    port: 5000,
-    paths: [
-      ["/api/atlas", 200],
-      ["/", 200],
-    ],
-    bun: true,
-  },
   lists: {
     port: 8080,
     paths: [["/health", 200]],

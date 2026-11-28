@@ -65,7 +65,11 @@ export function createStreetRoom(): StreetRoomRuntime {
       if (!player) return undefined;
       const ack = player.pending.at(-1)?.seq ?? player.pose.ack;
       player.pending = [];
-      player.pose = makeSpawnPose(id, ack, resolveRoomSpawn("street", "default"));
+      player.pose = makeSpawnPose(
+        id,
+        ack,
+        resolveRoomSpawn("street", "default"),
+      );
       return { ...player.pose };
     },
     leave(id: string): boolean {

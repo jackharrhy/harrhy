@@ -19,7 +19,7 @@ const checkedApps = [
   "rotund",
   "world",
 ];
-const games = ["pool", "burger"];
+const games = ["pool"];
 const worldview = [
   "worldview",
   "maps-service",

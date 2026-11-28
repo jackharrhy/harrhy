@@ -145,7 +145,7 @@ export function resolvePortalTransition(options: {
   };
 }
 
-export const STREET_SPAWNS: Readonly<Record<string, SpawnPose>> = {
+const STREET_SPAWNS: Readonly<Record<string, SpawnPose>> = {
   default: { x: 0, y: 0, z: 2.5, yaw: 0 },
   "hall-door": { x: -6, y: 0, z: 0.6, yaw: Math.PI },
   "systems-garden-door": { x: 6, y: 0, z: 0.6, yaw: Math.PI },

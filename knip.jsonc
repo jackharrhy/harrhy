@@ -130,9 +130,6 @@
     "apps/cms-edge": {
       "entry": ["cloudflare.config.ts", "worker.ts"],
     },
-    "apps/burger": {
-      "entry": ["server/server.ts"],
-    },
     "apps/garden": {
       // Local R2 recovery invokes the operator-installed rclone executable.
       "ignoreBinaries": ["rclone"],

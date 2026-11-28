@@ -30,7 +30,7 @@ Run `docker compose up --build -d` to start the default services behind Traefik.
 
 - [Ref](ref/guide.md) uses a disposable local Auth issuer. [Radio](radio/guide.md) renders the lobby without real Auth; interactive sign-in requires a registered HTTPS callback.
 - [Worldview](worldview/guide.md) documents its local UI, hosted service, and collaboration setup. Maps collaboration uses port 8787, so stop a separate Ref dev server before using that port.
-- [Auth](../apps/auth/README.md) and [Burger](../apps/burger/README.md) have opt-in Compose profiles and require separate provider configuration for real sign-in.
+- [Auth](../apps/auth/README.md) has an opt-in Compose profile and requires separate provider configuration for real sign-in.
 - [Lists](lists/local-development.md) has a separate profile with Moto and Mailpit.
 
 ## Further reading

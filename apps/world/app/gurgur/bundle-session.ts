@@ -504,7 +504,10 @@ export function createBundleSession({
             portalId: streetPortal.id,
             targetRoom: streetPortal.targetRoom,
           });
-        } else if (!hint && isWithinPortalRange(currentPose.position, streetPortal)) {
+        } else if (
+          !hint &&
+          isWithinPortalRange(currentPose.position, streetPortal)
+        ) {
           hint = `Press E to enter ${streetPortal.label}`;
         }
       }

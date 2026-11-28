@@ -1126,7 +1126,11 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
               );
             } else {
               enteringPortal = portal;
-              navigate({ x: portal.stand.x, y: portal.stand.y, z: portal.stand.z });
+              navigate({
+                x: portal.stand.x,
+                y: portal.stand.y,
+                z: portal.stand.z,
+              });
             }
             gesture = undefined;
             return;

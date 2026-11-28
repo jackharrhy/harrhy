@@ -26,7 +26,6 @@ jobs:
       ref: ${{ steps.affected.outputs.ref }}
       radio: ${{ steps.affected.outputs.radio }}
       pool: ${{ steps.affected.outputs.pool }}
-      burger: ${{ steps.affected.outputs.burger }}
       maps_hosted: ${{ steps.affected.outputs.maps_hosted }}
       jobs: ${{ steps.plan.outputs.jobs }}
       node_matrix: ${{ steps.plan.outputs.node_matrix }}
@@ -80,7 +79,7 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: needs.select.outputs.pool == 'true' || needs.select.outputs.burger == 'true' || contains(fromJSON(needs.select.outputs.selected), '@harrhy/lists')
+        if: needs.select.outputs.pool == 'true' || contains(fromJSON(needs.select.outputs.selected), '@harrhy/lists')
         with:
           bun-version: 1.4.4
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -151,8 +150,6 @@ jobs:
         run: pnpm --filter @harrhy/cms run test:browser
       - if: needs.select.outputs.pool == 'true'
         run: pnpm --filter @harrhy/pool-app run test:browser
-      - if: needs.select.outputs.burger == 'true'
-        run: pnpm --filter @harrhy/burger run test:browser
       - if: needs.select.outputs.ref == 'true'
         run: |
           set -eu

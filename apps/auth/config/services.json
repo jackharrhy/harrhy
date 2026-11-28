@@ -73,12 +73,12 @@
   {
     "id": "burger",
     "name": "Burger",
-    "category": "Apps & creative tools",
-    "url": "https://burger.jackharrhy.dev",
-    "applicationId": "burger",
-    "kind": "central",
-    "roles": ["member", "admin"],
-    "description": "Existing local user IDs and content ownership are preserved. Browser and WebSocket sessions are app-owned.",
+    "category": "Retired",
+    "url": null,
+    "applicationId": null,
+    "kind": "retired",
+    "roles": [],
+    "description": "Retired standalone 2D street world; street view and building transitions moved into World.",
     "assignmentGuard": null,
     "nativeCleanup": "Existing app sessions, local permissions and native credentials may need separate review.",
     "directorySection": "apps"

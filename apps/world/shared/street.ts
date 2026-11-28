@@ -2,10 +2,10 @@ import type { RoomPortalId } from "./portals.ts";
 import { TICK_SECONDS, type InputCommand } from "./protocol.ts";
 
 export const STREET_REVISION = "street-v1";
-export const STREET_COLS = 29;
-export const STREET_ROWS = 19;
-export const STREET_ORIGIN_X = -14;
-export const STREET_ORIGIN_Z = -5;
+const STREET_COLS = 29;
+const STREET_ROWS = 19;
+const STREET_ORIGIN_X = -14;
+const STREET_ORIGIN_Z = -5;
 export const STREET_MIN_X = STREET_ORIGIN_X - 0.5;
 export const STREET_MAX_X = STREET_ORIGIN_X + STREET_COLS - 0.5;
 export const STREET_MIN_Z = STREET_ORIGIN_Z - 0.5;
@@ -13,13 +13,13 @@ export const STREET_MAX_Z = STREET_ORIGIN_Z + STREET_ROWS - 0.5;
 
 export const STREET_TILE_PX = 32;
 export const STREET_PLAYER_PX = 24;
-export const STREET_PLAYER_SIZE = STREET_PLAYER_PX / STREET_TILE_PX;
+const STREET_PLAYER_SIZE = STREET_PLAYER_PX / STREET_TILE_PX;
 export const STREET_PLAYER_HALF = STREET_PLAYER_SIZE / 2;
-export const STREET_PLAYER_SPEED = 5.0;
+const STREET_PLAYER_SPEED = 5.0;
 const STREET_CORNER_CORRECTION = 2 / STREET_TILE_PX;
 const STREET_CORNER_STEP = 1 / STREET_TILE_PX;
 
-export type StreetTileKind =
+type StreetTileKind =
   | "sky"
   | "facade"
   | "wall"
@@ -30,7 +30,7 @@ export type StreetTileKind =
   | "lamp"
   | "door";
 
-export type StreetBuildingId = "hall" | "systems-garden";
+type StreetBuildingId = "hall" | "systems-garden";
 
 export type StreetTile = {
   col: number;
@@ -91,7 +91,6 @@ function classifyTile(
   row: number,
 ): Omit<StreetTile, "col" | "row" | "x" | "z"> {
   const x = STREET_ORIGIN_X + col;
-  const z = STREET_ORIGIN_Z + row;
 
   if (
     row === 0 ||
@@ -308,7 +307,7 @@ function resolveStreetMotionAxes(
   };
 }
 
-export function streetInputVelocity(
+function streetInputVelocity(
   cmd?: Pick<InputCommand, "forward" | "strafe" | "yaw">,
 ): { vx: number; vz: number } {
   if (!cmd) return { vx: 0, vz: 0 };
@@ -341,6 +340,10 @@ export function moveStreetAndSlide(
 }
 
 export type StreetNavPoint = { x: number; z: number };
+
+function cellKey(col: number, row: number): string {
+  return `${col}:${row}`;
+}
 
 export function findStreetPath(
   from: StreetNavPoint,
@@ -393,7 +396,6 @@ export function findStreetPath(
     f: number;
     parent?: Node;
   };
-  const key = (c: number, r: number) => `${c}:${r}`;
   const open: Node[] = [
     {
       col: startTile.col,
@@ -403,7 +405,7 @@ export function findStreetPath(
     },
   ];
   const bestG = new Map<string, number>([
-    [key(startTile.col, startTile.row), 0],
+    [cellKey(startTile.col, startTile.row), 0],
   ]);
   const closed = new Set<string>();
 
@@ -416,7 +418,7 @@ export function findStreetPath(
     open[bestIdx] = open[open.length - 1]!;
     open.pop();
 
-    const currentKey = key(current.col, current.row);
+    const currentKey = cellKey(current.col, current.row);
     if (closed.has(currentKey)) continue;
     closed.add(currentKey);
 
@@ -452,7 +454,7 @@ export function findStreetPath(
           const adjB = streetTileAt(current.col, current.row + dr);
           if (!adjA || adjA.solid || !adjB || adjB.solid) continue;
         }
-        const nextKey = key(nc, nr);
+        const nextKey = cellKey(nc, nr);
         if (closed.has(nextKey)) continue;
         const stepCost = dc !== 0 && dr !== 0 ? Math.SQRT2 : 1;
         const g = current.g + stepCost;

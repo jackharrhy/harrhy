@@ -557,58 +557,6 @@ importers:
         specifier: ^0.25.0-ts7.1.0-beta
         version: 0.25.0-ts7.1.0-beta
 
-  apps/burger:
-    dependencies:
-      '@elysiajs/eden':
-        specifier: 1.4.9
-        version: 1.4.9(elysia@1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.4)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@10.2.2))(openapi-types@12.1.3)(typescript@7.0.2))
-      '@elysiajs/static':
-        specifier: 1.4.12
-        version: 1.4.12(elysia@1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.4)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@10.2.2))(openapi-types@12.1.3)(typescript@7.0.2))
-      '@harrhy/burger-core':
-        specifier: 0.1.0
-        version: link:../../packages/burger-core
-      bitecs:
-        specifier: 0.4.0
-        version: 0.4.0
-      debug:
-        specifier: 4.4.3
-        version: 4.4.3(supports-color@10.2.2)
-      elysia:
-        specifier: 1.4.32
-        version: 1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.4)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@10.2.2))(openapi-types@12.1.3)(typescript@7.0.2)
-      jose:
-        specifier: 6.2.17
-        version: 6.2.17
-      pixi.js:
-        specifier: 8.23.0
-        version: 8.23.0
-      remix:
-        specifier: 3.2.0
-        version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
-      tiny-invariant:
-        specifier: 1.3.3
-        version: 1.3.3
-      zustand:
-        specifier: 5.1.0
-        version: 5.1.0(@types/react@19.3.0)(react@19.3.1)
-    devDependencies:
-      '@types/bun':
-        specifier: 1.4.4
-        version: 1.4.4
-      '@types/debug':
-        specifier: 4.1.13
-        version: 4.1.13
-      '@types/node':
-        specifier: ^26.6.6
-        version: 26.6.6
-      playwright:
-        specifier: ^1.65.0
-        version: 1.65.0
-      vite:
-        specifier: ^8.3.8
-        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-
   apps/clank:
     dependencies:
       '@harrhy/board':
@@ -1610,16 +1558,6 @@ importers:
         specifier: 26.6.6
         version: 26.6.6
 
-  packages/burger-core:
-    dependencies:
-      bitecs:
-        specifier: 0.4.0
-        version: 0.4.0
-    devDependencies:
-      '@types/bun':
-        specifier: 1.4.4
-        version: 1.4.4
-
   packages/dev-auth: {}
 
   packages/diagrams:
@@ -2296,16 +2234,6 @@ packages:
 
   '@electric-sql/pglite@0.5.17':
     resolution: {integrity: sha512-8SvKjiUjaU+0O0dbxjOfN+jXz14TEqDWbwDkYOW1aQ11y/ph2JvFVI27ABBo5nfw+ZfSqy4hKCNlbnbB1TDE+g==}
-
-  '@elysiajs/eden@1.4.9':
-    resolution: {integrity: sha512-3CKVD4ycVjB8nCNssfmhnUuq3SzSHkUES3v5PNCFr9LxIrx39/HVRAZ8z2sLxrFqzUs48dCBZaxoZzJ5UUVHDA==}
-    peerDependencies:
-      elysia: '>=1.4.19'
-
-  '@elysiajs/static@1.4.12':
-    resolution: {integrity: sha512-u9KnwjG+ZX6lOg95QudHqphBvHv8DiqY3/AYrvEDjTcJ1HH/innCwo/ssAgF2LZ66bKBkt7MrXPk+GZgDC2XZw==}
-    peerDependencies:
-      elysia: '>= 1.4.0'
 
   '@emnapi/core@1.11.2':
     resolution: {integrity: sha512-TC8MkTuZUtcTSiFeuC0ksCh9QIJ5+F21MvZ4Wn4ORfYaFJ/0dsiudv5tVkejgwZlwQ39jL9WWDe2lz8x0WglOA==}
@@ -9015,9 +8943,6 @@ packages:
   three@0.187.0:
     resolution: {integrity: sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==}
 
-  tiny-invariant@1.3.3:
-    resolution: {integrity: sha512-+FbBPE1o9QAYvviau/qC5SE3caw21q3xkvWKBtja5vgqOWIHHJ3ioaq1VPfn/Szqctz2bU/oYeKd9/z5BL+PVg==}
-
   tiny-lru@11.4.7:
     resolution: {integrity: sha512-w/Te7uMUVeH0CR8vZIjr+XiN41V+30lkDdK+NRIDCUYKKuL9VcmaUEmaPISuwGhLlrTGh5yu18lENtR9axSxYw==}
     engines: {node: '>=12'}
@@ -9595,24 +9520,6 @@ packages:
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
-
-  zustand@5.1.0:
-    resolution: {integrity: sha512-ciJZlP48M1PTQbVQq81CGVFxHTLpZNrFjKqwjtCU34AWuXTZT/jrF3p9+fI84Cf1eSCMLapxqBy/SNTfwOBuqA==}
-    engines: {node: '>=12.20.0'}
-    peerDependencies:
-      '@types/react': '>=18.0.0'
-      immer: '>=9.0.6'
-      react: '>=18.0.0'
-      use-sync-external-store: '>=1.2.0'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      immer:
-        optional: true
-      react:
-        optional: true
-      use-sync-external-store:
-        optional: true
 
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
@@ -10234,14 +10141,6 @@ snapshots:
   '@drizzle-team/brocli@0.10.2': {}
 
   '@electric-sql/pglite@0.5.17': {}
-
-  '@elysiajs/eden@1.4.9(elysia@1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.4)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@10.2.2))(openapi-types@12.1.3)(typescript@7.0.2))':
-    dependencies:
-      elysia: 1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.4)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@10.2.2))(openapi-types@12.1.3)(typescript@7.0.2)
-
-  '@elysiajs/static@1.4.12(elysia@1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.4)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@10.2.2))(openapi-types@12.1.3)(typescript@7.0.2))':
-    dependencies:
-      elysia: 1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.4)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@10.2.2))(openapi-types@12.1.3)(typescript@7.0.2)
 
   '@emnapi/core@1.11.2':
     dependencies:
@@ -11978,7 +11877,8 @@ snapshots:
     dependencies:
       '@simple-git/args-pathspec': 1.0.4
 
-  '@sinclair/typebox@0.34.52': {}
+  '@sinclair/typebox@0.34.52':
+    optional: true
 
   '@sindresorhus/is@7.2.0': {}
 
@@ -13718,19 +13618,6 @@ snapshots:
       typescript: 5.9.3
     optional: true
 
-  elysia@1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.4)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@10.2.2))(openapi-types@12.1.3)(typescript@7.0.2):
-    dependencies:
-      '@sinclair/typebox': 0.34.52
-      cookie: 1.1.1
-      exact-mirror: 0.2.9(@sinclair/typebox@0.34.52)
-      fast-decode-uri-component: 1.0.1
-      file-type: 22.3.0(supports-color@10.2.2)
-      memoirist: 0.4.0
-      openapi-types: 12.1.3
-    optionalDependencies:
-      '@types/bun': 1.4.4
-      typescript: 7.0.2
-
   emoji-regex@8.0.0: {}
 
   encodeurl@2.0.1: {}
@@ -13942,6 +13829,7 @@ snapshots:
   exact-mirror@0.2.9(@sinclair/typebox@0.34.52):
     optionalDependencies:
       '@sinclair/typebox': 0.34.52
+    optional: true
 
   expect-type@1.4.0: {}
 
@@ -13996,7 +13884,8 @@ snapshots:
     dependencies:
       pure-rand: 8.4.2
 
-  fast-decode-uri-component@1.0.1: {}
+  fast-decode-uri-component@1.0.1:
+    optional: true
 
   fast-deep-equal@3.1.3: {}
 
@@ -14903,7 +14792,8 @@ snapshots:
       '@types/dom-mediacapture-transform': 0.1.12
       '@types/dom-webcodecs': 0.1.13
 
-  memoirist@0.4.0: {}
+  memoirist@0.4.0:
+    optional: true
 
   mensch@0.3.4: {}
 
@@ -15753,7 +15643,8 @@ snapshots:
       powershell-utils: 0.2.1
       wsl-utils: 1.0.1
 
-  openapi-types@12.1.3: {}
+  openapi-types@12.1.3:
+    optional: true
 
   openid-client@6.8.9:
     dependencies:
@@ -17055,8 +16946,6 @@ snapshots:
 
   three@0.187.0: {}
 
-  tiny-invariant@1.3.3: {}
-
   tiny-lru@11.4.7: {}
 
   tinybench@6.2.3: {}
@@ -17658,10 +17547,5 @@ snapshots:
   zod@4.6.6: {}
 
   zod@4.6.7: {}
-
-  zustand@5.1.0(@types/react@19.3.0)(react@19.3.1):
-    optionalDependencies:
-      '@types/react': 19.3.0
-      react: 19.3.1
 
   zwitch@2.0.4: {}

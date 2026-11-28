@@ -24,7 +24,10 @@ test("createStreetRoom handles default, hall-door, systems-garden-door spawns, f
       resolveRoomSpawn("street", "default"),
     );
 
-    const hallPose = room.join("p-hall", resolveRoomSpawn("street", "hall-door"));
+    const hallPose = room.join(
+      "p-hall",
+      resolveRoomSpawn("street", "hall-door"),
+    );
     assert.equal(hallPose.x, -6);
     assert.equal(hallPose.z, 0.6);
     assert.equal(hallPose.yaw, Math.PI);
