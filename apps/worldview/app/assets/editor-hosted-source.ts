@@ -92,7 +92,12 @@ export async function replaceHostedSource(
     throw new Error("Hosted maps are limited to 2 MiB of source");
   }
   const document = parseMapSource(source).document;
-  if (document.faceSyntax !== baseline.format) {
+  const hasFaces = document.entities.some((entity) =>
+    entity.primitives.some(
+      (primitive) => primitive.kind === "brush" && primitive.faces.length > 0,
+    ),
+  );
+  if (hasFaces && document.faceSyntax !== baseline.format) {
     throw new Error("Map face syntax does not match the hosted map");
   }
   const request = ReplaceHostedMapSourceRequestSchema.parse({

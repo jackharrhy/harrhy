@@ -241,6 +241,7 @@ export class ArtbinClient {
     const token = await this.accessToken();
     const fetcher = this.fetcher;
     const response = await fetcher(new URL(path, this.config.url), {
+      redirect: "manual",
       headers: { Authorization: `Bearer ${token}` },
     }).catch(() => {
       throw Object.assign(new Error("Artbin is unavailable"), { status: 503 });

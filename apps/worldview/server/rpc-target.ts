@@ -26,7 +26,10 @@ import { R2BlobStore } from "./blob-store.ts";
 import { createHostedMap } from "./create-hosted-map.ts";
 import { hostedBuildProfile } from "./hosted-game-profiles.ts";
 import { signRealtimeTicket } from "./realtime-ticket.ts";
-import { MAX_RESOURCE_FILE_BYTES } from "./resource-limits.ts";
+import {
+  MAX_PROJECT_ASSET_BYTES,
+  MAX_RESOURCE_FILE_BYTES,
+} from "./resource-limits.ts";
 import type {
   HostedArtbinCatalog,
   HostedBuildCapability,
@@ -300,7 +303,14 @@ export class WorldviewRpcTarget extends RpcTarget implements WorldviewApi {
       );
     }
     try {
-      if (parseMapSource(parsed.source).document.faceSyntax !== map.format) {
+      const document = parseMapSource(parsed.source).document;
+      const hasFaces = document.entities.some((entity) =>
+        entity.primitives.some(
+          (primitive) =>
+            primitive.kind === "brush" && primitive.faces.length > 0,
+        ),
+      );
+      if (hasFaces && document.faceSyntax !== map.format) {
         throw new ServiceHttpError(
           400,
           "Map face syntax does not match the hosted map",
@@ -436,13 +446,27 @@ export class WorldviewRpcTarget extends RpcTarget implements WorldviewApi {
         "Project assets must be at most 512 MiB per file",
       );
     }
-    if (!asset.sha256 || !/^[a-f0-9]{64}$/.test(asset.sha256)) {
+    const expectedSha256 = asset.sha256.toLowerCase();
+    if (!expectedSha256 || !/^[a-f0-9]{64}$/.test(expectedSha256)) {
       throw new ServiceHttpError(422, "Artbin asset has no stable SHA-256");
+    }
+    const existingMounts = await service.listResourceMounts(projectId, user.id);
+    const alreadyMounted = existingMounts?.some(
+      (mount) => mount.expectedSha256 === expectedSha256,
+    );
+    if (!alreadyMounted) {
+      const usedBytes = await service.projectAssetBytes(projectId);
+      if (usedBytes + asset.size > MAX_PROJECT_ASSET_BYTES) {
+        throw new ServiceHttpError(
+          413,
+          "Project assets exceed the 1 GiB quota",
+        );
+      }
     }
     const blobs = new R2BlobStore(this.env.BLOBS);
     const stored = await blobs.putKnownStream(
-      await artbin.contentStream(asset.id, asset.sha256),
-      asset.sha256,
+      await artbin.contentStream(asset.id, expectedSha256),
+      expectedSha256,
       asset.size,
       MAX_RESOURCE_FILE_BYTES,
     );
@@ -451,7 +475,7 @@ export class WorldviewRpcTarget extends RpcTarget implements WorldviewApi {
       userId: user.id,
       provider: "artbin",
       providerAssetId: asset.id,
-      expectedSha256: asset.sha256,
+      expectedSha256,
       kind: asset.kind,
       displayName: asset.name,
       size: stored.size,

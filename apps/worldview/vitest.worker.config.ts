@@ -6,6 +6,11 @@ const STUB_ASSET_BYTES = new TextEncoder().encode("wad-bytes-for-worker-test");
 const STUB_ASSET_SHA256 = createHash("sha256")
   .update(STUB_ASSET_BYTES)
   .digest("hex");
+const UPPER_ASSET_BYTES = new TextEncoder().encode("upper-sha-wad-bytes");
+const UPPER_ASSET_SHA256 = createHash("sha256")
+  .update(UPPER_ASSET_BYTES)
+  .digest("hex")
+  .toUpperCase();
 
 export default defineConfig({
   plugins: [
@@ -34,6 +39,7 @@ export default defineConfig({
             modules: true,
             script: `
               const ASSET_TEXT = "wad-bytes-for-worker-test";
+              const UPPER_ASSET_TEXT = "upper-sha-wad-bytes";
               const ASSET = {
                 id: "artbin-asset-1",
                 name: "textures/brick.wad",
@@ -46,6 +52,14 @@ export default defineConfig({
                 height: null,
                 folder: { id: "folder-1", name: "Textures", slug: "textures" },
                 tags: [{ id: "tag-1", name: "Quake", slug: "quake" }],
+              };
+              const ASSET_UPPER = {
+                ...ASSET,
+                id: "artbin-asset-upper",
+                name: "textures/upper.wad",
+                path: "textures/upper.wad",
+                size: UPPER_ASSET_TEXT.length,
+                sha256: ${JSON.stringify(UPPER_ASSET_SHA256)},
               };
               export default {
                 async fetch(request) {
@@ -74,6 +88,15 @@ export default defineConfig({
                     }
                     if (url.pathname === "/api/assets/artbin-asset-1/content") {
                       return new Response(ASSET_TEXT, {
+                        status: 200,
+                        headers: { "Content-Type": "application/octet-stream" },
+                      });
+                    }
+                    if (url.pathname === "/api/assets/artbin-asset-upper") {
+                      return Response.json({ asset: ASSET_UPPER });
+                    }
+                    if (url.pathname === "/api/assets/artbin-asset-upper/content") {
+                      return new Response(UPPER_ASSET_TEXT, {
                         status: 200,
                         headers: { "Content-Type": "application/octet-stream" },
                       });

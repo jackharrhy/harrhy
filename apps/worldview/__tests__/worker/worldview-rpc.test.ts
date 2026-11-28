@@ -271,6 +271,30 @@ describe("Worldview Cap'n Web RPC and @harrhy/live-state", () => {
       });
       expect(valveEmpty.format).toBe("valve-220");
 
+      // replaceMapSource also accepts brush-less valve-220 source and rejects mismatched brush faces.
+      const replacedEmpty = await rpcClient(cookieHeader).replaceMapSource(
+        project.id,
+        valveEmpty.id,
+        {
+          expectedMapVersion: valveEmpty.mapVersion,
+          expectedSourceSha256: valveEmpty.sourceSha256,
+          source:
+            '{\n"classname" "worldspawn"\n"message" "Updated empty map"\n}\n',
+        },
+      );
+      expect(replacedEmpty.status).toBe("replaced");
+      if (replacedEmpty.status !== "replaced") {
+        throw new Error("Expected replaceMapSource to succeed");
+      }
+
+      await expect(
+        rpcClient(cookieHeader).replaceMapSource(project.id, valveEmpty.id, {
+          expectedMapVersion: replacedEmpty.map.mapVersion,
+          expectedSourceSha256: replacedEmpty.map.sourceSha256,
+          source: SAMPLE_QUAKE_MAP,
+        }),
+      ).rejects.toThrow("Map face syntax does not match the hosted map");
+
       // Mismatched faceSyntax with brush faces must be rejected.
       await expect(
         rpcClient(cookieHeader).createMap(project.id, {
