@@ -1,6 +1,6 @@
 # Harrhy contributor guidance
 
-Before editing a workspace, read its README and any local `AGENTS.md`. See the [workspace index](README.md) and [architecture and workspace conventions](docs/architecture.md).
+Read the [Harrhy vision and pruning guide](.agents/skills/harrhy-vision/SKILL.md) before adding features, refactoring apps, pruning code or docs, or proposing new workspaces. Before editing a workspace, read its README and any local `AGENTS.md`. See the [workspace index](README.md) and [architecture and workspace conventions](docs/architecture.md).
 
 ## Worktrees and pull requests
 

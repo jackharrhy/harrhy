@@ -1,6 +1,6 @@
 # Harry Sluggers direction
 
-[Harry Sluggers](../apps/harry-sluggers/README.md) is a read-only Remix site over the historical PostgreSQL data. It does not replace the original runtime or write to that database. The [visual research](ui/sluggers-research.md) records the reference sources and asset boundaries.
+[Harry Sluggers](../apps/harry-sluggers/README.md) is a read-only Remix site over the historical PostgreSQL data. It does not replace the original runtime or write to that database.
 
 ## Future league workflows
 

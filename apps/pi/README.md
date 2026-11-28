@@ -30,8 +30,6 @@ Owners can use **Settings → Theme** to tint the web interface independently of
 
 The [Pi Inbox](../../docs/pi-inbox.md) and Atlas feedback are optional host plugins. See [Optional integrations](integrations/README.md). A base start does not register their endpoints.
 
-Features taken out of Pi, with what each did and what is worth bringing back, are in [removed features](../../docs/pi-removed-features.md).
-
 The retained settings/model APIs use the selected instance's data directory, not Harrhy repository files. Read `plugins/models/model-config.ts` and `src/runtime/settings.ts` before changing settings. Never point a fixture or preview at live `P2_DATA_DIR`, copy production auth/configuration, or treat `P2_FAKE` alone as isolation. The preview and fixture wrappers must supply an explicit reviewed plugin selection and network/filesystem boundary.
 
 `HARRHY_PI_HTTP_PROXY` explicitly opts server and session-worker fetch into the supplied HTTP proxy URL for both HTTP and HTTPS destinations. Without it, fetch retains its direct HTTP/1.1 dispatcher and ignores ambient proxy variables. Both modes disable HTTP/2. Proxy mode always bypasses `localhost`, `127.0.0.1` and `[::1]`; ambient `NO_PROXY` does not override that fixed bypass list. This is an outbound fetch setting: it does not enforce destination restrictions. A preview's restricting proxy and sandbox own that boundary; this setting does not authorize access to live data.
