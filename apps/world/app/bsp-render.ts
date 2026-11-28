@@ -15,6 +15,8 @@ import type { PoolState, PoolTable } from "../shared/pool-wire";
 import { FELT_Y } from "@harrhy/pool/table";
 import { ViewCamera } from "@harrhy/pool/presentation";
 import { createTableLayer } from "./pool-overlay";
+import type { SurfacesClientState } from "./surfaces-layer.ts";
+import type { HallSurfaceId } from "../shared/surfaces.ts";
 import type { LocalPlacement } from "./table-presence.ts";
 import { updateTableCamera } from "./table-camera";
 
@@ -51,6 +53,10 @@ type View = {
   hitTable(x: number, y: number): string | undefined;
   hitPortal(x: number, y: number): RoomPortalId | undefined;
   setPortalHighlight(active: boolean): void;
+  hitSurface(x: number, y: number): HallSurfaceId | undefined;
+  setSurfaceHighlight(id?: HallSurfaceId): void;
+  getSurfaceState(): SurfacesClientState;
+  refreshSurfaces(): Promise<void>;
   orbitTable(dx: number, dy: number): void;
   zoomTable(delta: number): void;
   projectPool(
@@ -191,6 +197,30 @@ export async function createBspView(
     },
     setPortalHighlight(active) {
       poolLayer.setDoorHighlight(active);
+    },
+    hitSurface(x, y) {
+      if (tableView || !pointerRay(x, y)) return;
+      const nearestWall = hall.pick(ray)?.distance ?? Infinity;
+      const hits = ray.intersectObjects(poolLayer.surfaceObjects(), true);
+      const hit = hits[0];
+      if (!hit || hit.distance > nearestWall + 0.15) return undefined;
+      let cur: THREE.Object3D | null = hit.object;
+      while (cur) {
+        if (typeof cur.userData.surfaceId === "string") {
+          return cur.userData.surfaceId as HallSurfaceId;
+        }
+        cur = cur.parent;
+      }
+      return undefined;
+    },
+    setSurfaceHighlight(id) {
+      poolLayer.setSurfaceHighlight(id);
+    },
+    getSurfaceState() {
+      return poolLayer.getSurfaceState();
+    },
+    refreshSurfaces() {
+      return poolLayer.refreshSurfaces();
     },
     pickFloor(x, y) {
       if (tableView || !pointerRay(x, y)) return;

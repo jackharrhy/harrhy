@@ -209,6 +209,21 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                 <Text id="radio-status" tone="muted" mix={hintStyles} />
               </div>
             </Panel>
+            <aside id="surface-drawer" aria-label="Surface details" hidden>
+              <div className="surface-drawer-header">
+                <div>
+                  <Text id="surface-title">Surface</Text>
+                  <Text id="surface-status" tone="muted" />
+                </div>
+                <Inline>
+                  <Button id="surface-refresh">Refresh</Button>
+                  <Button id="surface-close" aria-label="Close surface">
+                    Close
+                  </Button>
+                </Inline>
+              </div>
+              <div id="surface-body" />
+            </aside>
             <div id="room-stub" mix={stubStyles} hidden={room.ready}>
               <Panel aria-label="Room status">
                 <Text id="room-stub-title">{room.title}</Text>

@@ -17,6 +17,8 @@ import { UNITS_PER_METRE as scale } from "../shared/bsp-collision";
 import { billboardAtlasPath } from "./player-billboard";
 import { TablePresence, type LocalPlacement } from "./table-presence.ts";
 import { fixtureOpacity } from "./fixture-visibility.ts";
+import { createSurfacesLayer } from "./surfaces-layer.ts";
+import type { HallSurfaceId } from "../shared/surfaces.ts";
 
 function plaque(text: string, width: number) {
   const map = canvasTexture(768, 192, (ctx) => {
@@ -266,6 +268,8 @@ export async function createTableLayer(
   streetDoor.add(leftJamb, rightJamb, lintel, doorPanel, handle, signMesh);
   scene.add(streetDoor);
 
+  const surfacesLayer = createSurfacesLayer(scene);
+
   canvas.after(layer);
 
   let spriteCapacity = 0;
@@ -322,6 +326,11 @@ export async function createTableLayer(
       trimMat.emissiveIntensity = highlighted ? 1.15 : 0.25;
       panelMat.emissiveIntensity = highlighted ? 0.85 : 0.35;
     },
+    surfaceObjects: () => surfacesLayer.objects(),
+    setSurfaceHighlight: (id?: HallSurfaceId) =>
+      surfacesLayer.setHighlighted(id),
+    getSurfaceState: () => surfacesLayer.getState(),
+    refreshSurfaces: () => surfacesLayer.refreshAll(),
     draw(
       camera: THREE.Camera,
       pools: readonly PoolState[],
@@ -554,6 +563,7 @@ export async function createTableLayer(
       renderer.render(scene, camera);
     },
     dispose() {
+      surfacesLayer.dispose();
       tablePresence.dispose();
       cueTemplate.traverse((object) => {
         if (object instanceof THREE.Mesh) {

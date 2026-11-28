@@ -47,6 +47,12 @@ import {
 } from "../shared/protocol";
 import { runBundleRoom } from "./gurgur/bundle-client";
 import { createWorldRadioController } from "./radio/radio-hud";
+import { createSurfaceHud } from "./surface-hud";
+import {
+  getAuthoredSurface,
+  nearestSurfaceInRange,
+  type AuthoredSurface,
+} from "../shared/surfaces";
 
 const movementKeys = new Set([
   "KeyW",
@@ -329,6 +335,12 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     const { createBspView } = await import("./bsp-render");
     const view = await createBspView(canvas, bytes);
     if (signal.aborted) return view.dispose();
+    const surfaceHud = createSurfaceHud(root, signal, {
+      onRefresh: async () => {
+        await view.refreshSurfaces();
+        return view.getSurfaceState();
+      },
+    });
     let frame = 0,
       reconnect = 0;
     let ws: WebSocket | undefined;
@@ -581,6 +593,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     }
     let joiningTable: { tableId: string; withBot?: boolean } | undefined;
     let enteringPortal: RoomPortalDefinition | undefined;
+    let openingSurface: AuthoredSurface | undefined;
     let portalArmed = false;
     let portalPending = false;
     let portalPendingTimer = 0;
@@ -612,6 +625,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       gesture = undefined;
       joiningTable = undefined;
       enteringPortal = undefined;
+      openingSurface = undefined;
     }
     let keyboardCharge: { at: number; token: number } | undefined;
     let lastCuePacket = -Infinity;
@@ -1302,8 +1316,12 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         }
         if (!tableFocused() && mode === "walk") {
           const hitDoor = view.hitPortal(event.clientX, event.clientY);
+          const hitSurf = hitDoor
+            ? undefined
+            : view.hitSurface(event.clientX, event.clientY);
           view.setPortalHighlight(Boolean(hitDoor));
-          canvas.style.cursor = hitDoor ? "pointer" : "";
+          view.setSurfaceHighlight(hitSurf);
+          canvas.style.cursor = hitDoor || hitSurf ? "pointer" : "";
         }
       },
       { signal },
@@ -1449,8 +1467,27 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             gesture = undefined;
             return;
           }
+          const hitSurfId = view.hitSurface(event.clientX, event.clientY);
+          const hitSurf = hitSurfId ? getAuthoredSurface(hitSurfId) : null;
+          if (hitSurf && !tableFocused() && predicted) {
+            joiningTable = undefined;
+            enteringPortal = undefined;
+            const pose = predicted.pose();
+            if (
+              Math.hypot(pose.x - hitSurf.pos.x, pose.z - hitSurf.pos.z) <= 4.0
+            ) {
+              openingSurface = undefined;
+              void surfaceHud.open(hitSurf.id, view.getSurfaceState());
+            } else {
+              openingSurface = hitSurf;
+              navigate(hitSurf.stand);
+            }
+            gesture = undefined;
+            return;
+          }
           joiningTable = undefined;
           enteringPortal = undefined;
+          openingSurface = undefined;
           const point = view.pickFloor(event.clientX, event.clientY);
           if (point) navigate(point);
           else destination = undefined;
@@ -1541,6 +1578,17 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             e.preventDefault();
             clearTravel();
             sendPortalEnter(streetPortal);
+            return;
+          }
+          const nearbySurf = nearestSurfaceInRange(
+            "hall",
+            predicted.pose(),
+            3.2,
+          );
+          if (nearbySurf) {
+            e.preventDefault();
+            clearTravel();
+            void surfaceHud.open(nearbySurf.id, view.getSurfaceState());
           }
           return;
         }
@@ -1571,6 +1619,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           return;
         }
         if (e.key === "Escape") {
+          if (surfaceHud.isOpen()) {
+            surfaceHud.close();
+            return;
+          }
           if (pendingPromotion || selectedSquare) {
             clearChessSelection();
             showTables();
@@ -1727,6 +1779,21 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           enteringPortal = undefined;
         }
       }
+      if (openingSurface) {
+        const pose = predicted.pose();
+        if (
+          destination &&
+          !destination.remaining.length &&
+          Math.hypot(pose.x - destination.x, pose.z - destination.z) < 0.35
+        ) {
+          const target = openingSurface;
+          openingSurface = undefined;
+          destination = undefined;
+          void surfaceHud.open(target.id, view.getSurfaceState());
+        } else if (!destination) {
+          openingSurface = undefined;
+        }
+      }
       if (streetPortal && !tableFocused()) {
         const pose = predicted.pose();
         if (
@@ -1750,7 +1817,13 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             interactHint.hidden = false;
             interactHint.textContent = `Press E to enter ${streetPortal.label}`;
           } else {
-            interactHint.hidden = true;
+            const nearbySurf = nearestSurfaceInRange("hall", pose, 3.2);
+            if (nearbySurf) {
+              interactHint.hidden = false;
+              interactHint.textContent = `Press E to inspect ${nearbySurf.title}`;
+            } else {
+              interactHint.hidden = true;
+            }
           }
         }
       } else if (interactHint) {

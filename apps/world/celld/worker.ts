@@ -3,6 +3,7 @@ import type { Env } from "./env";
 import { RadioRoomCell } from "./radio-room-cell";
 import { RoomDirectoryCell } from "./room-directory-cell";
 import { handleRadioRequest } from "./radio-routes";
+import { handleSurfacesRequest } from "./surfaces";
 import { createChessTable } from "./chess-table";
 import { type ChessState } from "../shared/chess-wire";
 import type { AuthoredTable } from "../shared/table-placement";
@@ -102,6 +103,9 @@ export default {
     const head = request.method === "HEAD";
     if (request.method !== "GET" && !head)
       return new Response(null, { status: 405 });
+    if (pathname.startsWith("/surfaces/")) {
+      return handleSurfacesRequest(request, env);
+    }
     const roomRoute = parseRoomRoute(pathname);
     if (roomRoute) {
       const origin = env.HARRHY_WORLD_ORIGIN;

@@ -1,0 +1,949 @@
+import {
+  isValidSurfaceId,
+  isValidSurfaceMediaId,
+  parseSurfaceOrigin,
+  resolveRefBoardId,
+} from "../shared/surface-config.ts";
+import type {
+  FourmCard,
+  FourmPage,
+  FourmRecentPost,
+  FourmSurfacePayload,
+  FourmThread,
+  RefSurfaceItem,
+  RefSurfacePayload,
+  SlideEntry,
+  SlideKind,
+  SlidePosition,
+  SlidesSurfacePayload,
+} from "../shared/surfaces.ts";
+
+export interface SurfacesEnv {
+  HARRHY_WORLD_4ORM_ORIGIN?: string;
+  HARRHY_WORLD_REF_ORIGIN?: string;
+  HARRHY_WORLD_REF_BOARD_ID?: string;
+  HARRHY_WORLD_REF_TOKEN?: string;
+  HARRHY_WORLD_SLIDES_ORIGIN?: string;
+}
+
+const CACHE_TTL_MS = 15_000;
+const MAX_REF_MEDIA_BYTES = 20 * 1024 * 1024;
+const MAX_SLIDES_MEDIA_BYTES = 16 * 1024 * 1024;
+
+const ALLOWED_REF_IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+
+const ALLOWED_SLIDES_MEDIA_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "video/mp4",
+]);
+
+const BASE_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+} as const;
+
+let cachedFourm: {
+  origin: string;
+  expiresAt: number;
+  payload: FourmSurfacePayload;
+} | null = null;
+
+export function clearSurfacesCache(): void {
+  cachedFourm = null;
+}
+
+export function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#(\d+);/g, (_match, dec: string) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 && code < 0x110000
+        ? String.fromCodePoint(code)
+        : "";
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_match, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code < 0x110000
+        ? String.fromCodePoint(code)
+        : "";
+    })
+    .replace(/&amp;/g, "&");
+}
+
+export function stripHtmlToText(input: unknown, maxLength = 220): string {
+  if (typeof input !== "string") return "";
+  const withoutScripts = input
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ");
+  const withoutTags = withoutScripts.replace(/<[^>]*>/g, " ");
+  const decoded = decodeHtmlEntities(withoutTags)
+    .replace(/\p{Cc}/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (decoded.length <= maxLength) return decoded;
+  return `${decoded.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
+}
+
+function safeOriginLink(raw: unknown, origin: string): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const resolved = trimmed.startsWith("/")
+    ? URL.parse(trimmed, origin)
+    : URL.parse(trimmed);
+  if (!resolved || resolved.origin !== origin) return null;
+  return resolved.href;
+}
+
+function safeExternalUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const parsed = URL.parse(raw.trim());
+  if (!parsed || !["http:", "https:"].includes(parsed.protocol)) return null;
+  return parsed.href;
+}
+
+function sanitizeColor(raw: unknown, fallback = "#d99b43"): string {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  return /^#[0-9a-fA-F]{3,8}$/.test(trimmed) ? trimmed : fallback;
+}
+
+export function parseFourmRssPages(
+  xml: string,
+  origin: string,
+  limit = 12,
+): FourmPage[] {
+  const pages: FourmPage[] = [];
+  const itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = itemRegex.exec(xml)) !== null && pages.length < limit) {
+    const block = match[1] ?? "";
+    const titleRaw = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(block)?.[1];
+    const linkRaw = /<link\b[^>]*>([\s\S]*?)<\/link>/i.exec(block)?.[1];
+    const pubDateRaw = /<pubDate\b[^>]*>([\s\S]*?)<\/pubDate>/i.exec(
+      block,
+    )?.[1];
+    if (!linkRaw) continue;
+    const linkText = decodeHtmlEntities(
+      linkRaw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1"),
+    ).trim();
+    const safeUrl = safeOriginLink(linkText, origin);
+    if (!safeUrl) continue;
+    const parsedUrl = new URL(safeUrl);
+    const pageMatch = /^\/u\/([^/]+)\/page\/(.+)$/.exec(parsedUrl.pathname);
+    if (!pageMatch) continue;
+    const username = decodeURIComponent(pageMatch[1]!);
+    const slug = decodeURIComponent(pageMatch[2]!);
+    const titleText = stripHtmlToText(
+      (titleRaw ?? "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1"),
+      120,
+    );
+    pages.push({
+      title: titleText || slug,
+      username,
+      slug,
+      url: safeUrl,
+      publishedAt: pubDateRaw ? stripHtmlToText(pubDateRaw, 64) : null,
+    });
+  }
+  return pages;
+}
+
+export function normalizeFourmPayload(options: {
+  origin: string;
+  homeData: unknown;
+  forumData: unknown;
+  feedXml: string | null;
+  fetchedAt?: number;
+}): FourmSurfacePayload {
+  const { origin, homeData, forumData, feedXml } = options;
+  const fetchedAt = options.fetchedAt ?? Date.now();
+  const home =
+    homeData && typeof homeData === "object"
+      ? (homeData as Record<string, unknown>)
+      : {};
+  const forum =
+    forumData && typeof forumData === "object"
+      ? (forumData as Record<string, unknown>)
+      : {};
+
+  const rawCards = Array.isArray(home.cards) ? home.cards : [];
+  const cards: FourmCard[] = [];
+  for (const raw of rawCards.slice(0, 12)) {
+    if (!raw || typeof raw !== "object") continue;
+    const card = raw as Record<string, unknown>;
+    const username = stripHtmlToText(card.username, 48);
+    if (!username) continue;
+    const profileUrl =
+      safeOriginLink(`/u/${encodeURIComponent(username)}`, origin) ?? origin;
+    cards.push({
+      username,
+      headline: stripHtmlToText(card.headline, 90),
+      excerpt: stripHtmlToText(card.rendered_content ?? card.content, 180),
+      accentColor: sanitizeColor(card.accent_color),
+      borderStyle: stripHtmlToText(card.border_style, 24) || "solid",
+      profileUrl,
+    });
+  }
+
+  const rawRecent = Array.isArray(home.recent_forum_posts)
+    ? home.recent_forum_posts
+    : [];
+  const recentPosts: FourmRecentPost[] = [];
+  for (const raw of rawRecent.slice(0, 6)) {
+    if (!raw || typeof raw !== "object") continue;
+    const post = raw as Record<string, unknown>;
+    const id = String(post.id ?? "").trim();
+    const threadId = String(post.thread_id ?? "").trim();
+    if (!id || !threadId) continue;
+    const url =
+      safeOriginLink(
+        `/forum/${encodeURIComponent(threadId)}#post-${encodeURIComponent(id)}`,
+        origin,
+      ) ?? `${origin}/forum`;
+    recentPosts.push({
+      id,
+      threadId,
+      threadTitle: stripHtmlToText(post.thread_title, 96) || "Thread",
+      authorUsername: stripHtmlToText(post.author_username, 48) || "member",
+      excerpt: stripHtmlToText(post.rendered_content ?? post.content, 160),
+      url,
+    });
+  }
+
+  const rawThreads = Array.isArray(forum.threads) ? forum.threads : [];
+  const threads: FourmThread[] = [];
+  for (const raw of rawThreads.slice(0, 8)) {
+    if (!raw || typeof raw !== "object") continue;
+    const thread = raw as Record<string, unknown>;
+    const id = String(thread.id ?? "").trim();
+    if (!id) continue;
+    const url =
+      safeOriginLink(`/forum/${encodeURIComponent(id)}`, origin) ??
+      `${origin}/forum`;
+    threads.push({
+      id,
+      title: stripHtmlToText(thread.title, 96) || "Untitled thread",
+      authorUsername: stripHtmlToText(thread.author_username, 48) || "member",
+      authorDisplayName: stripHtmlToText(thread.author_display_name, 64),
+      replyCount:
+        typeof thread.reply_count === "number" &&
+        Number.isFinite(thread.reply_count)
+          ? thread.reply_count
+          : 0,
+      isPinned: Boolean(thread.is_pinned),
+      url,
+    });
+  }
+
+  const pages = feedXml ? parseFourmRssPages(feedXml, origin, 12) : [];
+  return {
+    ok: true,
+    configured: true,
+    status: "ok",
+    origin,
+    cards,
+    pages,
+    threads,
+    recentPosts,
+    fetchedAt,
+  };
+}
+
+export function normalizeRefSnapshot(options: {
+  boardId: string;
+  snapshot: unknown;
+  fetchedAt?: number;
+}): RefSurfacePayload | null {
+  const { boardId, snapshot } = options;
+  if (!snapshot || typeof snapshot !== "object") return null;
+  const obj = snapshot as Record<string, unknown>;
+  if (!Array.isArray(obj.items)) return null;
+  const sequence =
+    typeof obj.sequence === "number" && Number.isFinite(obj.sequence)
+      ? obj.sequence
+      : 0;
+
+  const items: RefSurfaceItem[] = [];
+  for (const raw of obj.items.slice(0, 64)) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const id = typeof item.id === "string" ? item.id : "";
+    const assetId = typeof item.assetId === "string" ? item.assetId : "";
+    if (!id || !isValidSurfaceId(assetId)) continue;
+    const num = (value: unknown, fallback = 0) =>
+      typeof value === "number" && Number.isFinite(value) ? value : fallback;
+    const linkObj =
+      item.link && typeof item.link === "object"
+        ? (item.link as Record<string, unknown>)
+        : null;
+    const safeLinkUrl = linkObj ? safeExternalUrl(linkObj.url) : null;
+    items.push({
+      id,
+      assetId,
+      filename: stripHtmlToText(item.filename, 120) || assetId,
+      x: num(item.x, 0),
+      y: num(item.y, 0),
+      width: Math.max(16, num(item.width, 200)),
+      height: Math.max(16, num(item.height, 200)),
+      rotation: num(item.rotation, 0),
+      z: Math.trunc(num(item.z, 0)),
+      mediaUrl: `/surfaces/ref/media/${encodeURIComponent(boardId)}/${encodeURIComponent(assetId)}`,
+      ...(safeLinkUrl
+        ? {
+            link: {
+              url: safeLinkUrl,
+              title: stripHtmlToText(linkObj?.title, 120),
+              siteName: stripHtmlToText(linkObj?.siteName, 64),
+            },
+          }
+        : {}),
+    });
+  }
+
+  return {
+    ok: true,
+    configured: true,
+    status: "ok",
+    boardId,
+    sequence,
+    items,
+    fetchedAt: options.fetchedAt ?? Date.now(),
+  };
+}
+
+function parseSlideKind(classAttr: string): SlideKind {
+  const tokens = classAttr.split(/\s+/);
+  if (tokens.includes("cover") || tokens.includes("poster")) return "poster";
+  if (tokens.includes("stretch")) return "stretch";
+  if (tokens.includes("image")) return "image";
+  if (tokens.includes("video")) return "video";
+  if (tokens.includes("windows")) return "windows";
+  return "text";
+}
+
+function parseMediaIdFromAttr(attr: string | undefined): string | null {
+  if (!attr) return null;
+  const decoded = decodeHtmlEntities(attr).trim();
+  const match = /^\/media\/([^/?#]+)$/.exec(decoded);
+  if (!match) return null;
+  const id = decodeURIComponent(match[1]!);
+  return isValidSurfaceMediaId(id) ? id : null;
+}
+
+export function parseSlidesDeckHtml(html: string): SlideEntry[] {
+  const slides: SlideEntry[] = [];
+  const sectionRegex =
+    /<section\b([^>]*\bclass=["'][^"']*\bslide\b[^"']*["'][^>]*)>([\s\S]*?)<\/section>/gi;
+  let match: RegExpExecArray | null;
+  let index = 0;
+  while ((match = sectionRegex.exec(html)) !== null && slides.length < 100) {
+    const attrs = match[1] ?? "";
+    const inner = match[2] ?? "";
+    const classMatch = /\bclass=["']([^"']*)["']/i.exec(attrs);
+    const idMatch = /\bdata-slide-id=["']([^"']*)["']/i.exec(attrs);
+    const kind = parseSlideKind(classMatch?.[1] ?? "");
+    const id = idMatch?.[1]?.trim() || `slide-${index}`;
+    const headingMatch = /<h[12]\b[^>]*>([\s\S]*?)<\/h[12]>/i.exec(inner);
+    const title = stripHtmlToText(headingMatch?.[1] ?? "", 140);
+
+    const bodyTag =
+      kind === "windows"
+        ? /<pre\b[^>]*>([\s\S]*?)<\/pre>/i.exec(inner)
+        : /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(inner);
+    const body = stripHtmlToText(bodyTag?.[1] ?? "", 360);
+
+    const mediaTag = /<(?:img|video)\b([^>]*)>/i.exec(inner);
+    const mediaAttrs = mediaTag?.[1] ?? "";
+    const srcMatch = /\bsrc=["']([^"']*)["']/i.exec(mediaAttrs);
+    const styleMatch = /\bstyle=["']([^"']*)["']/i.exec(mediaAttrs);
+    const mediaId = parseMediaIdFromAttr(srcMatch?.[1]);
+
+    let x = 10;
+    let y = 18;
+    let width = 80;
+    if (styleMatch?.[1]) {
+      const style = styleMatch[1];
+      const leftVal = /left\s*:\s*([0-9.]+)%/i.exec(style)?.[1];
+      const topVal = /top\s*:\s*([0-9.]+)%/i.exec(style)?.[1];
+      const widthVal = /width\s*:\s*([0-9.]+)%/i.exec(style)?.[1];
+      if (leftVal && Number.isFinite(Number(leftVal))) x = Number(leftVal);
+      if (topVal && Number.isFinite(Number(topVal))) y = Number(topVal);
+      if (widthVal && Number.isFinite(Number(widthVal)))
+        width = Number(widthVal);
+    }
+
+    slides.push({
+      id,
+      kind,
+      title: title || `Slide ${index + 1}`,
+      body,
+      mediaUrl: mediaId
+        ? `/surfaces/slides/media/${encodeURIComponent(mediaId)}`
+        : null,
+      x,
+      y,
+      width,
+    });
+    index++;
+  }
+  return slides;
+}
+
+export function normalizeSlidePosition(raw: unknown): SlidePosition | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.position !== "number" || !Number.isFinite(obj.position))
+    return null;
+  return {
+    scope: typeof obj.scope === "string" ? obj.scope : "default",
+    cursor:
+      typeof obj.cursor === "number" && Number.isFinite(obj.cursor)
+        ? obj.cursor
+        : 0,
+    position: Math.max(0, Math.trunc(obj.position)),
+    slideId: typeof obj.slideId === "string" ? obj.slideId : null,
+    alternate: Boolean(obj.alternate),
+    revision:
+      typeof obj.revision === "number" && Number.isFinite(obj.revision)
+        ? obj.revision
+        : 0,
+  };
+}
+
+export function normalizeSlidesPayload(options: {
+  position: unknown;
+  deckBody: string | unknown;
+  fetchedAt?: number;
+}): SlidesSurfacePayload | null {
+  const position = normalizeSlidePosition(options.position);
+  let slides: SlideEntry[] = [];
+  if (typeof options.deckBody === "string") {
+    const trimmed = options.deckBody.trim();
+    if (trimmed.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(trimmed) as { slides?: unknown[] };
+        if (Array.isArray(parsed.slides)) {
+          slides = normalizeJsonSlides(parsed.slides);
+        }
+      } catch {
+        slides = parseSlidesDeckHtml(options.deckBody);
+      }
+    } else {
+      slides = parseSlidesDeckHtml(options.deckBody);
+    }
+  } else if (
+    options.deckBody &&
+    typeof options.deckBody === "object" &&
+    Array.isArray((options.deckBody as { slides?: unknown[] }).slides)
+  ) {
+    slides = normalizeJsonSlides(
+      (options.deckBody as { slides: unknown[] }).slides,
+    );
+  }
+  if (!position && slides.length === 0) return null;
+  return {
+    ok: true,
+    configured: true,
+    status: "ok",
+    position,
+    slides,
+    fetchedAt: options.fetchedAt ?? Date.now(),
+  };
+}
+
+function normalizeJsonSlides(rawSlides: unknown[]): SlideEntry[] {
+  const result: SlideEntry[] = [];
+  rawSlides.slice(0, 100).forEach((raw, index) => {
+    if (!raw || typeof raw !== "object") return;
+    const s = raw as Record<string, unknown>;
+    const rawKind = typeof s.kind === "string" ? s.kind : "text";
+    const kind: SlideKind =
+      rawKind === "poster" ||
+      rawKind === "stretch" ||
+      rawKind === "image" ||
+      rawKind === "video" ||
+      rawKind === "windows"
+        ? rawKind
+        : "text";
+    const mediaRaw =
+      typeof s.media === "string"
+        ? s.media
+        : typeof s.mediaUrl === "string"
+          ? s.mediaUrl
+          : undefined;
+    const mediaId = mediaRaw
+      ? (parseMediaIdFromAttr(mediaRaw) ??
+        (isValidSurfaceMediaId(mediaRaw) ? mediaRaw : null))
+      : null;
+    result.push({
+      id: typeof s.id === "string" ? s.id : `slide-${index}`,
+      kind,
+      title: stripHtmlToText(s.title, 140) || `Slide ${index + 1}`,
+      body: stripHtmlToText(s.body, 360),
+      mediaUrl: mediaId
+        ? `/surfaces/slides/media/${encodeURIComponent(mediaId)}`
+        : null,
+      x: typeof s.x === "number" && Number.isFinite(s.x) ? s.x : 10,
+      y: typeof s.y === "number" && Number.isFinite(s.y) ? s.y : 18,
+      width:
+        typeof s.width === "number" && Number.isFinite(s.width) ? s.width : 80,
+    });
+  });
+  return result;
+}
+
+function jsonResponse(body: unknown, head: boolean, status = 200): Response {
+  return new Response(head ? null : JSON.stringify(body), {
+    status,
+    headers: {
+      ...BASE_HEADERS,
+      "Content-Type": "application/json",
+    },
+  });
+}
+
+async function fetchJsonSafe(
+  fetchImpl: typeof fetch,
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<{ ok: boolean; status: number; data: unknown }> {
+  try {
+    const response = await fetchImpl(url, {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return { ok: false, status: response.status, data: null };
+    const data = (await response.json().catch(() => null)) as unknown;
+    return { ok: data !== null, status: response.status, data };
+  } catch {
+    return { ok: false, status: 0, data: null };
+  }
+}
+
+async function fetchTextSafe(
+  fetchImpl: typeof fetch,
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<{ ok: boolean; status: number; text: string | null }> {
+  try {
+    const response = await fetchImpl(url, {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return { ok: false, status: response.status, text: null };
+    const text = await response.text();
+    return { ok: true, status: response.status, text };
+  } catch {
+    return { ok: false, status: 0, text: null };
+  }
+}
+
+export async function handleSurfacesRequest(
+  request: Request,
+  env: SurfacesEnv,
+  options?: { fetchImpl?: typeof fetch; now?: () => number },
+): Promise<Response> {
+  const method = request.method;
+  const head = method === "HEAD";
+  if (method !== "GET" && !head) {
+    return new Response(null, { status: 405, headers: BASE_HEADERS });
+  }
+  const fetchImpl = options?.fetchImpl ?? fetch;
+  const now = options?.now ?? Date.now;
+  const url = new URL(request.url);
+  const { pathname } = url;
+
+  if (pathname === "/surfaces/4orm") {
+    const origin = parseSurfaceOrigin(env.HARRHY_WORLD_4ORM_ORIGIN);
+    if (!origin) {
+      return jsonResponse(
+        {
+          ok: false,
+          configured: false,
+          status: "unconfigured",
+          origin: null,
+          cards: [],
+          pages: [],
+          threads: [],
+          recentPosts: [],
+          fetchedAt: now(),
+        } satisfies FourmSurfacePayload,
+        head,
+      );
+    }
+
+    if (
+      cachedFourm &&
+      cachedFourm.origin === origin &&
+      cachedFourm.expiresAt > now()
+    ) {
+      return jsonResponse(cachedFourm.payload, head);
+    }
+
+    const [homeRes, forumRes, feedRes] = await Promise.all([
+      fetchJsonSafe(
+        fetchImpl,
+        `${origin}/`,
+        { Accept: "application/json" },
+        2500,
+      ),
+      fetchJsonSafe(
+        fetchImpl,
+        `${origin}/forum`,
+        { Accept: "application/json" },
+        2500,
+      ),
+      fetchTextSafe(
+        fetchImpl,
+        `${origin}/feed.xml`,
+        { Accept: "application/rss+xml, application/xml, text/xml" },
+        2500,
+      ),
+    ]);
+
+    if (!homeRes.ok && !forumRes.ok && !feedRes.ok) {
+      return jsonResponse(
+        {
+          ok: false,
+          configured: true,
+          status: "offline",
+          origin,
+          cards: [],
+          pages: [],
+          threads: [],
+          recentPosts: [],
+          fetchedAt: now(),
+        } satisfies FourmSurfacePayload,
+        head,
+      );
+    }
+
+    const payload = normalizeFourmPayload({
+      origin,
+      homeData: homeRes.data,
+      forumData: forumRes.data,
+      feedXml: feedRes.text,
+      fetchedAt: now(),
+    });
+    cachedFourm = {
+      origin,
+      expiresAt: now() + CACHE_TTL_MS,
+      payload,
+    };
+    return jsonResponse(payload, head);
+  }
+
+  if (pathname === "/surfaces/ref") {
+    const origin = parseSurfaceOrigin(env.HARRHY_WORLD_REF_ORIGIN);
+    const boardId = resolveRefBoardId(env.HARRHY_WORLD_REF_BOARD_ID);
+    if (!origin) {
+      return jsonResponse(
+        {
+          ok: false,
+          configured: false,
+          status: "unconfigured",
+          boardId,
+          sequence: 0,
+          items: [],
+          fetchedAt: now(),
+        } satisfies RefSurfacePayload,
+        head,
+      );
+    }
+
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (env.HARRHY_WORLD_REF_TOKEN) {
+      headers.Authorization = `Bearer ${env.HARRHY_WORLD_REF_TOKEN}`;
+    }
+
+    const res = await fetchJsonSafe(
+      fetchImpl,
+      `${origin}/api/boards/${encodeURIComponent(boardId)}/snapshot`,
+      headers,
+      2500,
+    );
+    if (res.status === 401 || res.status === 403) {
+      return jsonResponse(
+        {
+          ok: false,
+          configured: true,
+          status: "unauthorized",
+          boardId,
+          sequence: 0,
+          items: [],
+          fetchedAt: now(),
+        } satisfies RefSurfacePayload,
+        head,
+      );
+    }
+    const normalized = res.ok
+      ? normalizeRefSnapshot({
+          boardId,
+          snapshot: res.data,
+          fetchedAt: now(),
+        })
+      : null;
+    if (!normalized) {
+      return jsonResponse(
+        {
+          ok: false,
+          configured: true,
+          status: "offline",
+          boardId,
+          sequence: 0,
+          items: [],
+          fetchedAt: now(),
+        } satisfies RefSurfacePayload,
+        head,
+      );
+    }
+    return jsonResponse(normalized, head);
+  }
+
+  const refMediaMatch = /^\/surfaces\/ref\/media\/([^/]+)\/([^/]+)$/.exec(
+    pathname,
+  );
+  if (refMediaMatch) {
+    const origin = parseSurfaceOrigin(env.HARRHY_WORLD_REF_ORIGIN);
+    if (!origin)
+      return new Response(null, { status: 404, headers: BASE_HEADERS });
+    const boardId = decodeURIComponent(refMediaMatch[1]!);
+    const assetId = decodeURIComponent(refMediaMatch[2]!);
+    const configuredBoardId = resolveRefBoardId(env.HARRHY_WORLD_REF_BOARD_ID);
+    if (
+      !isValidSurfaceId(boardId) ||
+      !isValidSurfaceId(assetId) ||
+      boardId !== configuredBoardId
+    ) {
+      return new Response(null, { status: 404, headers: BASE_HEADERS });
+    }
+    const headers: Record<string, string> = {};
+    if (env.HARRHY_WORLD_REF_TOKEN) {
+      headers.Authorization = `Bearer ${env.HARRHY_WORLD_REF_TOKEN}`;
+    }
+    try {
+      const upstream = await fetchImpl(
+        `${origin}/media/${encodeURIComponent(boardId)}/${encodeURIComponent(assetId)}`,
+        {
+          method: head ? "HEAD" : "GET",
+          headers,
+          redirect: "error",
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      if (!upstream.ok) {
+        return new Response(null, {
+          status: upstream.status === 404 ? 404 : 502,
+          headers: BASE_HEADERS,
+        });
+      }
+      const contentType = (upstream.headers.get("Content-Type") ?? "")
+        .split(";")[0]!
+        .trim()
+        .toLowerCase();
+      if (!ALLOWED_REF_IMAGE_TYPES.has(contentType)) {
+        return new Response(null, { status: 502, headers: BASE_HEADERS });
+      }
+      const declaredLength = Number(upstream.headers.get("Content-Length"));
+      if (
+        Number.isFinite(declaredLength) &&
+        declaredLength > MAX_REF_MEDIA_BYTES
+      ) {
+        return new Response(null, { status: 502, headers: BASE_HEADERS });
+      }
+      const outHeaders = new Headers(BASE_HEADERS);
+      outHeaders.set("Content-Type", contentType);
+      const lengthHeader = upstream.headers.get("Content-Length");
+      if (lengthHeader) outHeaders.set("Content-Length", lengthHeader);
+      const etag = upstream.headers.get("ETag");
+      if (etag) outHeaders.set("ETag", etag);
+      return new Response(head ? null : upstream.body, {
+        status: 200,
+        headers: outHeaders,
+      });
+    } catch {
+      return new Response(null, { status: 502, headers: BASE_HEADERS });
+    }
+  }
+
+  if (pathname === "/surfaces/slides") {
+    const origin = parseSurfaceOrigin(env.HARRHY_WORLD_SLIDES_ORIGIN);
+    if (!origin) {
+      return jsonResponse(
+        {
+          ok: false,
+          configured: false,
+          status: "unconfigured",
+          position: null,
+          slides: [],
+          fetchedAt: now(),
+        } satisfies SlidesSurfacePayload,
+        head,
+      );
+    }
+
+    const [posRes, deckRes] = await Promise.all([
+      fetchJsonSafe(
+        fetchImpl,
+        `${origin}/position`,
+        { Accept: "application/json" },
+        2500,
+      ),
+      fetchTextSafe(
+        fetchImpl,
+        `${origin}/`,
+        { Accept: "text/html, application/json" },
+        2500,
+      ),
+    ]);
+
+    const normalized =
+      posRes.ok || deckRes.ok
+        ? normalizeSlidesPayload({
+            position: posRes.data,
+            deckBody: deckRes.text ?? "",
+            fetchedAt: now(),
+          })
+        : null;
+
+    if (!normalized) {
+      return jsonResponse(
+        {
+          ok: false,
+          configured: true,
+          status: "offline",
+          position: null,
+          slides: [],
+          fetchedAt: now(),
+        } satisfies SlidesSurfacePayload,
+        head,
+      );
+    }
+    return jsonResponse(normalized, head);
+  }
+
+  if (pathname === "/surfaces/slides/position") {
+    const origin = parseSurfaceOrigin(env.HARRHY_WORLD_SLIDES_ORIGIN);
+    if (!origin) {
+      return jsonResponse(
+        {
+          ok: false,
+          configured: false,
+          status: "unconfigured",
+          position: null,
+        },
+        head,
+      );
+    }
+    const posRes = await fetchJsonSafe(
+      fetchImpl,
+      `${origin}/position`,
+      { Accept: "application/json" },
+      2000,
+    );
+    const position = posRes.ok ? normalizeSlidePosition(posRes.data) : null;
+    if (!position) {
+      return jsonResponse(
+        {
+          ok: false,
+          configured: true,
+          status: "offline",
+          position: null,
+        },
+        head,
+      );
+    }
+    return jsonResponse(
+      {
+        ok: true,
+        configured: true,
+        status: "ok",
+        position,
+      },
+      head,
+    );
+  }
+
+  const slidesMediaMatch = /^\/surfaces\/slides\/media\/([^/]+)$/.exec(
+    pathname,
+  );
+  if (slidesMediaMatch) {
+    const origin = parseSurfaceOrigin(env.HARRHY_WORLD_SLIDES_ORIGIN);
+    if (!origin)
+      return new Response(null, { status: 404, headers: BASE_HEADERS });
+    const mediaId = decodeURIComponent(slidesMediaMatch[1]!);
+    if (!isValidSurfaceMediaId(mediaId)) {
+      return new Response(null, { status: 404, headers: BASE_HEADERS });
+    }
+    const headers: Record<string, string> = {};
+    const range = request.headers.get("Range");
+    if (range) headers.Range = range;
+    try {
+      const upstream = await fetchImpl(
+        `${origin}/media/${encodeURIComponent(mediaId)}`,
+        {
+          method: head ? "HEAD" : "GET",
+          headers,
+          redirect: "error",
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      if (!upstream.ok) {
+        return new Response(null, {
+          status: upstream.status === 404 ? 404 : 502,
+          headers: BASE_HEADERS,
+        });
+      }
+      const contentType = (upstream.headers.get("Content-Type") ?? "")
+        .split(";")[0]!
+        .trim()
+        .toLowerCase();
+      if (!ALLOWED_SLIDES_MEDIA_TYPES.has(contentType)) {
+        return new Response(null, { status: 502, headers: BASE_HEADERS });
+      }
+      const declaredLength = Number(upstream.headers.get("Content-Length"));
+      if (
+        Number.isFinite(declaredLength) &&
+        declaredLength > MAX_SLIDES_MEDIA_BYTES
+      ) {
+        return new Response(null, { status: 502, headers: BASE_HEADERS });
+      }
+      const outHeaders = new Headers(BASE_HEADERS);
+      outHeaders.set("Content-Type", contentType);
+      for (const name of [
+        "Content-Length",
+        "Content-Range",
+        "Accept-Ranges",
+        "ETag",
+      ]) {
+        const val = upstream.headers.get(name);
+        if (val) outHeaders.set(name, val);
+      }
+      return new Response(head ? null : upstream.body, {
+        status: upstream.status === 206 ? 206 : 200,
+        headers: outHeaders,
+      });
+    } catch {
+      return new Response(null, { status: 502, headers: BASE_HEADERS });
+    }
+  }
+
+  return new Response(null, { status: 404, headers: BASE_HEADERS });
+}

@@ -14,6 +14,8 @@ import {
   type ServerMessage,
 } from "../shared/protocol";
 import type { RoomDefinition, RoomId } from "../shared/rooms";
+import { createSurfaceHud } from "./surface-hud";
+import { STREET_KIOSK } from "../shared/surfaces";
 import {
   findStreetPath,
   moveStreetAndSlide,
@@ -126,6 +128,7 @@ export async function runStreetRoom({
   }
 
   const portals = getRoomPortals("street");
+  const surfaceHud = createSurfaceHud(root, signal);
   const keys = new Set<string>();
   const roster = new Map<string, string>();
   const samples: Array<{ at: number; players: Pose[] }> = [];
@@ -142,7 +145,9 @@ export async function runStreetRoom({
   let correction: Pose | undefined;
   let pathQueue: StreetNavPoint[] = [];
   let targetPortal: RoomPortalDefinition | undefined;
+  let openingKiosk = false;
   let hoveredPortalId: RoomPortalId | undefined;
+  let hoveredKiosk = false;
   let transitionSent = false;
   let transitionTimer = 0;
   const armedPortals = new Set<RoomPortalId>();
@@ -240,6 +245,20 @@ export async function runStreetRoom({
     return undefined;
   }
 
+  function isKioskAtWorld(point: StreetNavPoint): boolean {
+    return (
+      Math.abs(point.x - STREET_KIOSK.pos.x) <= 0.7 &&
+      Math.abs(point.z - STREET_KIOSK.pos.z) <= 0.7
+    );
+  }
+
+  function isNearKiosk(pose: { x: number; z: number }): boolean {
+    return (
+      Math.hypot(pose.x - STREET_KIOSK.pos.x, pose.z - STREET_KIOSK.pos.z) <=
+      2.0
+    );
+  }
+
   function resetConnectionState() {
     me = "";
     seq = 0;
@@ -275,7 +294,8 @@ export async function runStreetRoom({
       const point = screenToWorld(event.clientX, event.clientY);
       const portal = point ? portalAtWorld(point) : undefined;
       hoveredPortalId = portal?.id;
-      layer.style.cursor = portal ? "pointer" : "default";
+      hoveredKiosk = !portal && point ? isKioskAtWorld(point) : false;
+      layer.style.cursor = portal || hoveredKiosk ? "pointer" : "default";
     },
     { signal },
   );
@@ -289,6 +309,7 @@ export async function runStreetRoom({
       if (!point) return;
       const portal = portalAtWorld(point);
       if (portal) {
+        openingKiosk = false;
         if (
           isWithinPortalRange(predicted, portal, portal.thresholdRadius + 0.35)
         ) {
@@ -302,6 +323,21 @@ export async function runStreetRoom({
           return;
         }
       }
+      if (isKioskAtWorld(point)) {
+        targetPortal = undefined;
+        if (isNearKiosk(predicted)) {
+          openingKiosk = false;
+          void surfaceHud.open(STREET_KIOSK.id);
+          return;
+        }
+        const path = findStreetPath(predicted, STREET_KIOSK.stand);
+        if (path) {
+          pathQueue = path;
+          openingKiosk = true;
+          return;
+        }
+      }
+      openingKiosk = false;
       targetPortal = undefined;
       const path = findStreetPath(predicted, point);
       if (path) pathQueue = path;
@@ -339,7 +375,16 @@ export async function runStreetRoom({
         if (portal) {
           event.preventDefault();
           sendPortalEnter(portal);
+          return;
         }
+        if (isNearKiosk(predicted)) {
+          event.preventDefault();
+          void surfaceHud.open(STREET_KIOSK.id);
+        }
+        return;
+      }
+      if (event.key === "Escape" && surfaceHud.isOpen()) {
+        surfaceHud.close();
         return;
       }
       if (!MOVEMENT_KEYS.has(event.code)) return;
@@ -520,6 +565,9 @@ export async function runStreetRoom({
         pathQueue.shift();
         if (pathQueue.length === 0 && targetPortal) {
           sendPortalEnter(targetPortal);
+        } else if (pathQueue.length === 0 && openingKiosk) {
+          openingKiosk = false;
+          void surfaceHud.open(STREET_KIOSK.id);
         }
       } else {
         dx = wx / dist;
@@ -556,6 +604,9 @@ export async function runStreetRoom({
       if (nearby) {
         interactHint.hidden = false;
         interactHint.textContent = `Press E to enter ${nearby.label}`;
+      } else if (isNearKiosk(predicted)) {
+        interactHint.hidden = false;
+        interactHint.textContent = `Press E to inspect ${STREET_KIOSK.title}`;
       } else {
         interactHint.hidden = true;
       }
@@ -791,6 +842,19 @@ export async function runStreetRoom({
         ctx!.fillStyle = "#fff8ea";
         ctx!.fillText(building.name.toUpperCase(), cx, cy);
       }
+
+      const kx = STREET_KIOSK.pos.x * STREET_TILE_PX;
+      const ky = STREET_KIOSK.pos.z * STREET_TILE_PX;
+      ctx!.fillStyle = hoveredKiosk ? "#4f321e" : "#342114";
+      ctx!.fillRect(kx - 13, ky - 11, 26, 22);
+      ctx!.strokeStyle = hoveredKiosk ? "#ffd778" : "#d99b43";
+      ctx!.lineWidth = 1.5;
+      ctx!.strokeRect(kx - 13, ky - 11, 26, 22);
+      ctx!.fillStyle = "#f2dfb8";
+      ctx!.font = "bold 7px monospace";
+      ctx!.textAlign = "center";
+      ctx!.textBaseline = "middle";
+      ctx!.fillText("4ORM", kx, ky);
 
       if (pathQueue.length > 0) {
         const dest = pathQueue[pathQueue.length - 1]!;
