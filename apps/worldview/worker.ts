@@ -22,6 +22,14 @@ import {
   webError,
 } from "./server/service-http.ts";
 
+function decodeParam(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 async function handleMapSyncRoute(
   request: Request,
   env: Env,
@@ -33,13 +41,23 @@ async function handleMapSyncRoute(
     );
   if (!match) return null;
 
-  const mapId = decodeURIComponent(match[1]!);
+  const mapId = decodeParam(match[1]!);
+  if (mapId === null) {
+    return Response.json({ error: "Invalid map ID" }, { status: 400 });
+  }
   if (mapId.length > 128) {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
 
   const tail = match[2]!;
-  const checkpointId = match[3] ? decodeURIComponent(match[3]) : undefined;
+  let checkpointId: string | undefined;
+  if (match[3]) {
+    const decoded = decodeParam(match[3]);
+    if (decoded === null) {
+      return Response.json({ error: "Invalid checkpoint ID" }, { status: 400 });
+    }
+    checkpointId = decoded;
+  }
   const method = request.method;
 
   let action:

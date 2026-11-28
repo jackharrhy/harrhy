@@ -3,6 +3,11 @@ import type { HostedProjectSummary } from "@harrhy/maps-protocol";
 import { newHttpBatchRpcSession, newWebSocketRpcSession } from "capnweb";
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { sha256Hex } from "../../server/crypto-helpers.ts";
+import {
+  MAX_PROJECT_ASSET_BYTES,
+  MAX_RESOURCE_FILE_BYTES,
+} from "../../server/resource-limits.ts";
 import type {
   HostedMapLiveState,
   WorldviewApi,
@@ -10,6 +15,23 @@ import type {
 } from "../../server/rpc-api.ts";
 
 const ORIGIN = "https://worldview.harrhy.xyz";
+
+const SAMPLE_QUAKE_MAP = [
+  "// Game: Quake",
+  "// Format: Standard",
+  "{",
+  '"classname" "worldspawn"',
+  "{",
+  "( 0 0 0 ) ( 0 64 0 ) ( 64 0 0 ) GROUND1_6 0 0 0 1 1",
+  "( 0 0 64 ) ( 64 0 64 ) ( 0 64 64 ) GROUND1_6 0 0 0 1 1",
+  "( 0 0 0 ) ( 64 0 0 ) ( 0 0 64 ) GROUND1_6 0 0 0 1 1",
+  "( 0 64 0 ) ( 0 64 64 ) ( 64 64 0 ) GROUND1_6 0 0 0 1 1",
+  "( 0 0 0 ) ( 0 0 64 ) ( 0 64 0 ) GROUND1_6 0 0 0 1 1",
+  "( 64 0 0 ) ( 64 64 0 ) ( 64 0 64 ) GROUND1_6 0 0 0 1 1",
+  "}",
+  "}",
+  "",
+].join("\n");
 
 async function withSelfFetch<T>(run: () => Promise<T>): Promise<T> {
   const originalFetch = globalThis.fetch;
@@ -215,6 +237,138 @@ describe("Worldview Cap'n Web RPC and @harrhy/live-state", () => {
       await expect(
         rpcClient(autoCookie).getProject(otherProject.id),
       ).rejects.toThrow();
+    });
+  });
+
+  it("validates startBuild, searchArtbinAssets, and createMap faceSyntax inputs and pre-checks R2 quota", async () => {
+    await withSelfFetch(async () => {
+      const service = env.MAPS_SERVICE.getByName("main");
+      const owner = await service.upsertUser({
+        authSubject: "sub-validation-owner",
+        username: "validation-owner",
+        displayName: "Validation Owner",
+        isAdmin: false,
+      });
+      const session = await service.createSession(
+        owner.id,
+        Math.floor(Date.now() / 1000) + 3600,
+      );
+      const cookieHeader = `tea_maps_session=${encodeURIComponent(session.token)}`;
+
+      const project = await rpcClient(cookieHeader).createProject({
+        name: "Validation Project",
+        game: "quake",
+      });
+      const map = await rpcClient(cookieHeader).createMap(project.id, {
+        name: "dm2",
+        format: "quake",
+      });
+
+      // Default EMPTY_MAP still succeeds for valve-220 when no brush faces exist.
+      const valveEmpty = await rpcClient(cookieHeader).createMap(project.id, {
+        name: "dm2-valve-empty",
+        format: "valve-220",
+      });
+      expect(valveEmpty.format).toBe("valve-220");
+
+      // Mismatched faceSyntax with brush faces must be rejected.
+      await expect(
+        rpcClient(cookieHeader).createMap(project.id, {
+          name: "mismatch-format",
+          format: "valve-220",
+          source: SAMPLE_QUAKE_MAP,
+        }),
+      ).rejects.toThrow("Map face syntax does not match the hosted map");
+
+      // Unparseable source must be rejected cleanly.
+      await expect(
+        rpcClient(cookieHeader).createMap(project.id, {
+          name: "bad-source",
+          format: "quake",
+          source: "not a valid map",
+        }),
+      ).rejects.toThrow("Invalid map source");
+
+      // Duplicate map name must be rejected.
+      await expect(
+        rpcClient(cookieHeader).createMap(project.id, {
+          name: "dm2",
+          format: "quake",
+        }),
+      ).rejects.toThrow("A map with this name already exists");
+
+      // startBuild invalid inputs.
+      await expect(
+        rpcClient(cookieHeader).startBuild(map.id, {
+          quality: "bogus",
+        } as never),
+      ).rejects.toThrow("Request field quality is invalid");
+
+      await expect(
+        rpcClient(cookieHeader).startBuild(map.id, null as never),
+      ).rejects.toThrow("Request input is invalid");
+
+      await expect(
+        rpcClient(cookieHeader).startBuild(map.id, {
+          quality: "preview",
+          expectedMapVersion: -1,
+        }),
+      ).rejects.toThrow("Request field expectedMapVersion is invalid");
+
+      // searchArtbinAssets invalid inputs.
+      await expect(
+        rpcClient(cookieHeader).searchArtbinAssets({ limit: 0 }),
+      ).rejects.toThrow("Request field limit is invalid");
+
+      await expect(
+        rpcClient(cookieHeader).searchArtbinAssets({ limit: 101 }),
+      ).rejects.toThrow("Request field limit is invalid");
+
+      await expect(
+        rpcClient(cookieHeader).searchArtbinAssets(null as never),
+      ).rejects.toThrow("Request input is invalid");
+
+      // Resource upload pre-checks Content-Length against remaining 1 GiB quota before writing to R2.
+      const chunkSize = MAX_RESOURCE_FILE_BYTES;
+      await service.createResourceMount({
+        projectId: project.id,
+        userId: owner.id,
+        provider: "upload",
+        providerAssetId: "quota-fill-1",
+        expectedSha256: await sha256Hex("quota-fill-1"),
+        kind: "wad",
+        displayName: "textures/fill1.wad",
+        size: chunkSize,
+        metadata: { mimeType: "application/octet-stream" },
+      });
+      await service.createResourceMount({
+        projectId: project.id,
+        userId: owner.id,
+        provider: "upload",
+        providerAssetId: "quota-fill-2",
+        expectedSha256: await sha256Hex("quota-fill-2"),
+        kind: "wad",
+        displayName: "textures/fill2.wad",
+        size: MAX_PROJECT_ASSET_BYTES - chunkSize,
+        metadata: { mimeType: "application/octet-stream" },
+      });
+
+      const overQuotaPayload = new TextEncoder().encode("over-quota-blob-123");
+      const overQuotaSha = await sha256Hex(overQuotaPayload);
+      const uploadResponse = await SELF.fetch(
+        `${ORIGIN}/api/projects/${project.id}/resources/upload?name=${encodeURIComponent("textures/overflow.wad")}&kind=wad`,
+        {
+          method: "PUT",
+          headers: {
+            Origin: ORIGIN,
+            Cookie: cookieHeader,
+            "Content-Length": String(overQuotaPayload.byteLength),
+          },
+          body: overQuotaPayload,
+        },
+      );
+      expect(uploadResponse.status).toBe(413);
+      expect(await env.BLOBS.head(`blobs/${overQuotaSha}`)).toBeNull();
     });
   });
 });

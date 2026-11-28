@@ -5,7 +5,10 @@ import {
   resourceName,
   resourcePathMatchesKind,
 } from "./resource-input.ts";
-import { MAX_RESOURCE_FILE_BYTES } from "./resource-limits.ts";
+import {
+  MAX_PROJECT_ASSET_BYTES,
+  MAX_RESOURCE_FILE_BYTES,
+} from "./resource-limits.ts";
 import {
   AUTOMATION_COOKIE,
   cookie,
@@ -85,6 +88,12 @@ export async function handleResourceBinaryRoute(
           declaredSize > MAX_RESOURCE_FILE_BYTES)
       ) {
         return webError(413, "Project assets must be at most 512 MiB per file");
+      }
+      if (declaredSize !== null) {
+        const usedBytes = await service.projectAssetBytes(projectId);
+        if (usedBytes + declaredSize > MAX_PROJECT_ASSET_BYTES) {
+          return webError(413, "Project assets exceed the 1 GiB quota");
+        }
       }
       if (!request.body) {
         return webError(400, "Request body is required");

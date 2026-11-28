@@ -23,6 +23,7 @@ import {
 import { z } from "zod";
 import { ArtbinClient } from "./artbin.ts";
 import { R2BlobStore } from "./blob-store.ts";
+import { createHostedMap } from "./create-hosted-map.ts";
 import { hostedBuildProfile } from "./hosted-game-profiles.ts";
 import { signRealtimeTicket } from "./realtime-ticket.ts";
 import { MAX_RESOURCE_FILE_BYTES } from "./resource-limits.ts";
@@ -44,7 +45,19 @@ import {
   type AuthContext,
 } from "./service-http.ts";
 
-const EMPTY_MAP = '{\n"classname" "worldspawn"\n}\n';
+const StartBuildRequestSchema = z.strictObject({
+  quality: z.enum(["preview", "final"]),
+  expectedMapVersion: z.number().int().nonnegative().optional(),
+});
+
+const SearchArtbinAssetsRequestSchema = z.strictObject({
+  q: z.string().max(120).optional(),
+  kind: z.string().max(128).optional(),
+  folderId: z.string().max(256).optional(),
+  tag: z.string().max(160).optional(),
+  cursor: z.string().max(4_096).optional(),
+  limit: z.number().int().positive().max(100).optional(),
+});
 
 function parseInput<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -209,29 +222,15 @@ export class WorldviewRpcTarget extends RpcTarget implements WorldviewApi {
       throw new ServiceHttpError(403, "Editor access required");
     }
     const parsed = parseInput(CreateHostedMapRequestSchema, input);
-    if (await service.hasMapNamed(projectId, parsed.name)) {
-      throw new ServiceHttpError(409, "A map with this name already exists");
-    }
-    const source = parsed.source ?? EMPTY_MAP;
-    if (new TextEncoder().encode(source).byteLength > MAX_HOSTED_MAP_BYTES) {
-      throw new ServiceHttpError(
-        413,
-        "Hosted maps are limited to 2 MiB of source",
-      );
-    }
-    const mapId = await service.createMapId();
-    const snapshot = (await this.env.MAP_CELLS.getByName(mapId).initialize(
-      mapId,
-      source,
-    )) as unknown as HostedMapSnapshot;
-    const map = await service.createMap({
-      id: mapId,
+    return createHostedMap({
+      env: this.env,
+      service,
       projectId,
       userId: user.id,
       name: parsed.name,
       format: parsed.format,
+      source: parsed.source,
     });
-    return { ...map, ...snapshot };
   }
 
   private async requireMap(mapId: string) {
@@ -400,17 +399,18 @@ export class WorldviewRpcTarget extends RpcTarget implements WorldviewApi {
     limit?: number;
   }): Promise<HostedArtbinCatalog> {
     this.requireUser();
+    const parsed = parseInput(SearchArtbinAssetsRequestSchema, params);
     const config = resolveArtbinConfig(this.env);
     if (!config) {
       throw new ServiceHttpError(503, "Artbin integration is not configured");
     }
     const query = new URLSearchParams();
-    if (params.q) query.set("q", params.q);
-    if (params.kind) query.set("kind", params.kind);
-    if (params.folderId) query.set("folderId", params.folderId);
-    if (params.tag) query.set("tag", params.tag);
-    if (params.cursor) query.set("cursor", params.cursor);
-    if (params.limit !== undefined) query.set("limit", String(params.limit));
+    if (parsed.q) query.set("q", parsed.q);
+    if (parsed.kind) query.set("kind", parsed.kind);
+    if (parsed.folderId) query.set("folderId", parsed.folderId);
+    if (parsed.tag) query.set("tag", parsed.tag);
+    if (parsed.cursor) query.set("cursor", parsed.cursor);
+    if (parsed.limit !== undefined) query.set("limit", String(parsed.limit));
     return new ArtbinClient(config).search(query);
   }
 
@@ -497,12 +497,13 @@ export class WorldviewRpcTarget extends RpcTarget implements WorldviewApi {
     input: { quality: "preview" | "final"; expectedMapVersion?: number },
   ): Promise<HostedBuild> {
     const { user } = await this.requireMap(mapId);
+    const parsed = parseInput(StartBuildRequestSchema, input);
     return this.service().enqueueBuild({
       mapId,
       userId: user.id,
-      quality: input.quality,
-      ...(input.expectedMapVersion !== undefined
-        ? { expectedMapVersion: input.expectedMapVersion }
+      quality: parsed.quality,
+      ...(parsed.expectedMapVersion !== undefined
+        ? { expectedMapVersion: parsed.expectedMapVersion }
         : {}),
     });
   }

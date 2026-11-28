@@ -340,4 +340,150 @@ describe("MapCell Durable Object and realtime tickets", () => {
     expect(snapJson.mapVersion).toBe(1);
     expect(snapJson.source).toContain("Updated Over WS");
   });
+
+  it("returns 400 on malformed percent-encoding in /sync/maps/:mapId/* paths", async () => {
+    const badMapId = await SELF.fetch(`${ORIGIN}/sync/maps/%E0%A4%A/snapshot`);
+    expect(badMapId.status).toBe(400);
+
+    const badCheckpointId = await SELF.fetch(
+      `${ORIGIN}/sync/maps/valid-map/checkpoints/%E0%A4%A`,
+    );
+    expect(badCheckpointId.status).toBe(400);
+  });
+
+  it("rejects WebSocket operation frames whose operation.actorId spoofs another actor", async () => {
+    const mapId = "map-sync-spoof-1";
+    const ownerTicket = await signRealtimeTicket(
+      {
+        version: 2,
+        mapId,
+        principalId: "user-owner",
+        actorId: "owner-user",
+        role: "owner",
+        expiresAt: Date.now() + 60_000,
+      },
+      SECRET,
+    );
+    const editorTicket = await signRealtimeTicket(
+      {
+        version: 2,
+        mapId,
+        principalId: "user-editor",
+        actorId: "editor-user",
+        role: "editor",
+        expiresAt: Date.now() + 60_000,
+      },
+      SECRET,
+    );
+
+    const initResponse = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/initialize`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${ownerTicket}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ source: SAMPLE_MAP }),
+      },
+    );
+    expect(initResponse.status).toBe(200);
+    const initialized = (await initResponse.json()) as {
+      document: { entities: Array<{ id: string }> };
+    };
+    const worldId = initialized.document.entities[0]!.id;
+
+    const ownerWsResp = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/live?access_token=${encodeURIComponent(ownerTicket)}`,
+      { headers: { Upgrade: "websocket" } },
+    );
+    expect(ownerWsResp.status).toBe(101);
+    const ownerWs = ownerWsResp.webSocket!;
+    ownerWs.accept();
+    const peerMessages: unknown[] = [];
+    ownerWs.addEventListener("message", (event) => {
+      peerMessages.push(JSON.parse(String(event.data)));
+    });
+
+    const editorWsResp = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/live?access_token=${encodeURIComponent(editorTicket)}`,
+      { headers: { Upgrade: "websocket" } },
+    );
+    expect(editorWsResp.status).toBe(101);
+    const editorWs = editorWsResp.webSocket!;
+    editorWs.accept();
+
+    const errorFrame = await new Promise<{ type: string; message?: string }>(
+      (resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("Timed out waiting for spoof error frame")),
+          5000,
+        );
+        editorWs.addEventListener("message", (event) => {
+          const frame = JSON.parse(String(event.data)) as {
+            type: string;
+            message?: string;
+          };
+          if (frame.type === "ready") return;
+          clearTimeout(timer);
+          resolve(frame);
+        });
+        editorWs.send(
+          JSON.stringify({
+            type: "operation",
+            operation: {
+              schemaVersion: 1,
+              operationId: "ws-spoof-op-1",
+              transactionId: "tx-spoof-1",
+              actorId: "owner-user",
+              baseMapVersion: 0,
+              label: "Spoofed edit",
+              edits: [
+                {
+                  kind: "replace-entity-properties",
+                  entityId: worldId,
+                  baseProperties: {
+                    classname: "worldspawn",
+                    message: "Initial Room",
+                  },
+                  properties: {
+                    classname: "worldspawn",
+                    message: "Spoofed Room",
+                  },
+                },
+              ],
+            },
+          }),
+        );
+      },
+    );
+
+    expect(errorFrame.type).toBe("error");
+    expect(errorFrame.message).toContain("actor");
+
+    ownerWs.close();
+    editorWs.close();
+
+    expect(
+      peerMessages.some(
+        (frame) =>
+          typeof frame === "object" &&
+          frame !== null &&
+          (frame as { type?: string }).type === "operation",
+      ),
+    ).toBe(false);
+
+    const snapAfter = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/snapshot`,
+      {
+        headers: { Authorization: `Bearer ${ownerTicket}` },
+      },
+    );
+    const snapJson = (await snapAfter.json()) as {
+      mapVersion: number;
+      source: string;
+    };
+    expect(snapJson.mapVersion).toBe(0);
+    expect(snapJson.source).toContain("Initial Room");
+  });
 });

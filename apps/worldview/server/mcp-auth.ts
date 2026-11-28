@@ -31,7 +31,7 @@ export async function requireMcpAdmin(
   authorization: string | undefined,
   config: MapsMcpAuthConfig | undefined,
   service: DurableObjectStub<MapsServiceCell>,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
 ): Promise<MapsUser> {
   if (!config) {
     throw new ServiceHttpError(503, "Worldview MCP is not configured");

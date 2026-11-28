@@ -164,7 +164,11 @@ export class R2BlobStore implements BlobStore {
       if (existing.size !== expectedSize) {
         throw new Error("Blob hash collision");
       }
-      const { size, sha256 } = await this.hashStream(source, expectedSize);
+      const { size, sha256 } = await this.hashStream(
+        source,
+        maxBytes,
+        expectedSize,
+      );
       if (size !== expectedSize || sha256 !== expectedSha256) {
         throw Object.assign(new Error("Artbin asset size or digest mismatch"), {
           status: 422,
@@ -174,19 +178,36 @@ export class R2BlobStore implements BlobStore {
     }
 
     if (expectedSize <= SINGLE_PUT_MAX_BYTES) {
-      const { size, sha256 } = await this.streamFixedPut(
-        source,
-        key,
-        expectedSize,
-        maxBytes,
-      );
-      if (size !== expectedSize || sha256 !== expectedSha256) {
+      let written: StoredBlob;
+      try {
+        written = await this.streamFixedPut(
+          source,
+          key,
+          expectedSize,
+          maxBytes,
+        );
+      } catch (error) {
+        await this.bucket.delete(key).catch(() => undefined);
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "status" in error &&
+          error.status === 400
+        ) {
+          throw Object.assign(
+            new Error("Artbin asset size or digest mismatch"),
+            { status: 422 },
+          );
+        }
+        throw error;
+      }
+      if (written.size !== expectedSize || written.sha256 !== expectedSha256) {
         await this.bucket.delete(key).catch(() => undefined);
         throw Object.assign(new Error("Artbin asset size or digest mismatch"), {
           status: 422,
         });
       }
-      return { sha256, size };
+      return written;
     }
 
     const { size, sha256 } = await this.streamMultipart(source, key, maxBytes);
@@ -242,6 +263,7 @@ export class R2BlobStore implements BlobStore {
   private async hashStream(
     source: ReadableStream<Uint8Array>,
     maxBytes: number,
+    exactSize?: number,
   ): Promise<StoredBlob> {
     const hash = createHash("sha256");
     let size = 0;
@@ -252,6 +274,12 @@ export class R2BlobStore implements BlobStore {
         if (done) break;
         size += value.byteLength;
         if (size > maxBytes) throw tooLargeError();
+        if (exactSize !== undefined && size > exactSize) {
+          throw Object.assign(
+            new Error("Artbin asset size or digest mismatch"),
+            { status: 422 },
+          );
+        }
         hash.update(value);
       }
       return { sha256: hash.digest("hex"), size };

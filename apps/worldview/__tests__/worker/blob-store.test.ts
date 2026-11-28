@@ -60,6 +60,40 @@ describe("R2BlobStore", () => {
       ),
     ).rejects.toThrow("Artbin asset size or digest mismatch");
 
+    const shortData = new TextEncoder().encode("short-data");
+    const shortStored = await store.put(shortData);
+    await expect(
+      store.putKnownStream(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(shortData);
+            controller.enqueue(new TextEncoder().encode("-extra"));
+            controller.close();
+          },
+        }),
+        shortStored.sha256,
+        shortData.byteLength,
+        1024,
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+
+    const uncachedMismatch = new TextEncoder().encode("uncached-mismatch-data");
+    const uncachedSha = await sha256Hex(uncachedMismatch);
+    await expect(
+      store.putKnownStream(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(uncachedMismatch);
+            controller.close();
+          },
+        }),
+        uncachedSha,
+        uncachedMismatch.byteLength - 2,
+        1024,
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(await env.BLOBS.head(`blobs/${uncachedSha}`)).toBeNull();
+
     await expect(store.putStream(makeStream(), 8)).rejects.toMatchObject({
       status: 413,
     });

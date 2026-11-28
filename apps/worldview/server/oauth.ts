@@ -28,7 +28,7 @@ export async function beginAuthorization(
   service: DurableObjectStub<MapsServiceCell>,
   config: OAuthConfig,
   returnTo: string,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
 ): Promise<{ url: string; state: string }> {
   const transaction = createLoginTransaction();
   await service.beginOauth(safeReturnTo(returnTo), transaction);

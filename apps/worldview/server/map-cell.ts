@@ -415,6 +415,8 @@ export class MapCell extends DurableObject<Env> {
         throw new Error("Viewer connections cannot edit maps");
       if (!attachment)
         throw new Error("Collaboration connection is missing its identity");
+      if (attachment.actorId !== frame.operation.actorId)
+        throw new Error("Operation actor does not match the connection");
       this.rateLimit(socket, attachment);
       const response = await this.applyOperation(frame.operation);
       if (response.type === "operation") {

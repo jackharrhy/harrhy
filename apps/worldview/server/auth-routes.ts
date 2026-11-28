@@ -86,7 +86,7 @@ export async function handleAuthRoute(
         state,
         code,
         cookieState,
-        fetch: globalThis.fetch,
+        fetch: (input, init) => globalThis.fetch(input, init),
       });
       const session = await service.createSession(
         completed.user.id,

@@ -1,6 +1,7 @@
 import { HostedGameSchema } from "@harrhy/maps-protocol";
 import { z } from "zod";
 import { R2BlobStore } from "./blob-store.ts";
+import { createHostedMap } from "./create-hosted-map.ts";
 import { bytesToBase64 } from "./crypto-helpers.ts";
 import type { MapsServiceCell } from "./maps-service-cell.ts";
 import {
@@ -123,29 +124,17 @@ const mcpOperations = [
       if (!canEditProject(role)) {
         throw new ServiceHttpError(403, "Editor access required");
       }
-      if (await context.service.hasMapNamed(input.projectId, input.name)) {
-        throw new ServiceHttpError(409, "A map with this name already exists");
-      }
-      const source = input.source ?? '{\n"classname" "worldspawn"\n}\n';
-      if (new TextEncoder().encode(source).byteLength > MAX_HOSTED_MAP_BYTES) {
-        throw new ServiceHttpError(
-          413,
-          "Hosted maps are limited to 2 MiB of source",
-        );
-      }
-      const id = await context.service.createMapId();
-      const snapshot = await context.env.MAP_CELLS.getByName(id).initialize(
-        id,
-        source,
-      );
-      const map = await context.service.createMap({
-        id,
-        projectId: input.projectId,
-        userId: user.id,
-        name: input.name,
-        format: input.format,
-      });
-      return { map: { ...map, ...snapshot } };
+      return {
+        map: await createHostedMap({
+          env: context.env,
+          service: context.service,
+          projectId: input.projectId,
+          userId: user.id,
+          name: input.name,
+          format: input.format,
+          source: input.source,
+        }),
+      };
     },
   ),
   operation(

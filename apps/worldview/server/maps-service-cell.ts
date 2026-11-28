@@ -179,6 +179,10 @@ export class MapsServiceCell extends DurableObject<Env> {
     this.bumpMap(mapId);
   }
 
+  public notifyProjectChanged(projectId: string): void {
+    this.bumpProject(projectId);
+  }
+
   public async beginOauth(
     returnTo: string,
     transaction: LoginTransaction,
@@ -765,11 +769,29 @@ export class MapsServiceCell extends DurableObject<Env> {
     name: string;
     format: "valve-220" | "quake";
   }): HostedMapSummary {
+    const created = this.tryCreateMap(input);
+    if (!created) {
+      throw new ServiceHttpError(409, "A map with this name already exists");
+    }
+    this.bumpProject(input.projectId);
+    return created;
+  }
+
+  public tryCreateMap(input: {
+    id: string;
+    projectId: string;
+    userId: string;
+    name: string;
+    format: "valve-220" | "quake";
+  }): HostedMapSummary | null {
     if (!isHostedId(input.id)) {
       throw new Error("Map ID does not satisfy the hosted ID contract");
     }
     const now = Date.now();
-    this.ctx.storage.transactionSync(() => {
+    const inserted = this.ctx.storage.transactionSync(() => {
+      if (this.hasMapNamed(input.projectId, input.name)) {
+        return false;
+      }
       this.ctx.storage.sql.exec(
         `INSERT INTO maps(id,project_id,name,format,created_by,created_at,updated_at)
          VALUES(?,?,?,?,?,?,?)`,
@@ -786,8 +808,9 @@ export class MapsServiceCell extends DurableObject<Env> {
         now,
         input.projectId,
       );
+      return true;
     });
-    this.bumpProject(input.projectId);
+    if (!inserted) return null;
     return {
       id: input.id,
       slug: hostedSlug(input.name, "map"),
@@ -795,6 +818,10 @@ export class MapsServiceCell extends DurableObject<Env> {
       format: input.format,
       updatedAt: now,
     };
+  }
+
+  public rollbackMap(mapId: string): void {
+    this.ctx.storage.sql.exec("DELETE FROM maps WHERE id=?", mapId);
   }
 
   public map(

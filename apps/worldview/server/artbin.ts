@@ -139,8 +139,9 @@ export class ArtbinClient {
 
   public constructor(
     private readonly config: ArtbinConfig,
-    private readonly fetcher: typeof globalThis.fetch = globalThis.fetch,
-    private readonly now: () => number = Date.now,
+    private readonly fetcher: typeof globalThis.fetch = (input, init) =>
+      globalThis.fetch(input, init),
+    private readonly now: () => number = () => Date.now(),
   ) {
     const issuer = new URL(config.issuer);
     if (
@@ -170,11 +171,12 @@ export class ArtbinClient {
     const credentials = textToBase64(
       `${encodeURIComponent(this.config.clientId)}:${encodeURIComponent(this.config.clientSecret)}`,
     );
-    const response = await this.fetcher(
+    const fetcher = this.fetcher;
+    const response = await fetcher(
       new URL("/oauth/v2/token", this.config.issuer),
       {
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(5000),
         headers: {
           Authorization: `Basic ${credentials}`,
@@ -237,7 +239,8 @@ export class ArtbinClient {
     retryInvalidToken = true,
   ): Promise<Response> {
     const token = await this.accessToken();
-    const response = await this.fetcher(new URL(path, this.config.url), {
+    const fetcher = this.fetcher;
+    const response = await fetcher(new URL(path, this.config.url), {
       headers: { Authorization: `Bearer ${token}` },
     }).catch(() => {
       throw Object.assign(new Error("Artbin is unavailable"), { status: 503 });
