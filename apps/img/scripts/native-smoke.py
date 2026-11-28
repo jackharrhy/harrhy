@@ -1,4 +1,4 @@
-"""Linux/Xvfb native-window smoke test; run from the repository root."""
+"""Linux/Xvfb native-window smoke test; run from apps/img."""
 import os
 from pathlib import Path
 import subprocess
