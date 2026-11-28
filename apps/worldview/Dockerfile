@@ -20,6 +20,7 @@ COPY packages/mcp/package.json ./packages/mcp/
 COPY packages/request-body/package.json ./packages/request-body/
 COPY packages/result/package.json ./packages/result/
 COPY packages/schmovement/package.json ./packages/schmovement/
+COPY packages/ui/package.json ./packages/ui/
 COPY packages/webmcp/package.json ./packages/webmcp/
 
 FROM manifests AS dependencies
@@ -40,6 +41,7 @@ COPY packages/mcp ./packages/mcp
 COPY packages/request-body ./packages/request-body
 COPY packages/result ./packages/result
 COPY packages/schmovement ./packages/schmovement
+COPY packages/ui ./packages/ui
 COPY packages/webmcp ./packages/webmcp
 RUN pnpm --filter @harrhy/worldview-renderer run build \
   && pnpm --filter @harrhy/maps-editor run build \
@@ -86,6 +88,8 @@ COPY --from=dependencies --chown=node:node /app/packages/result /app/packages/re
 COPY --from=build --chown=node:node /app/packages/result /app/packages/result
 COPY --from=dependencies --chown=node:node /app/packages/schmovement /app/packages/schmovement
 COPY --from=build --chown=node:node /app/packages/schmovement /app/packages/schmovement
+COPY --from=dependencies --chown=node:node /app/packages/ui /app/packages/ui
+COPY --from=build --chown=node:node /app/packages/ui /app/packages/ui
 COPY --from=dependencies --chown=node:node /app/packages/webmcp /app/packages/webmcp
 COPY --from=build --chown=node:node /app/packages/webmcp /app/packages/webmcp
 RUN mkdir -p /app/.celld \
