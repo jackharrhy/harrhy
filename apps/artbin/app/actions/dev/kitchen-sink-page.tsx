@@ -572,7 +572,7 @@ export function KitchenSinkPage(handle: Handle<{ user: User | null }>) {
           />
           <div mix={previewFrameStyle}>
             <div mix={controlRowStyle}>
-              <UploadControl isAdmin label="Open upload dialog" />
+              <UploadControl label="Open upload dialog" />
               <LuckyButton sourceLabel="all assets" />
             </div>
           </div>

@@ -34,7 +34,7 @@ export type UploadMetadata = {
 );
 
 export type UploadResult =
-  | { purpose: "file"; path: string; fileId: string; pendingUpload: boolean }
+  | { purpose: "file"; path: string; fileId: string }
   | { purpose: "archive"; archiveAnalysis: ArchiveAnalysis };
 
 async function pause(ms: number, signal?: AbortSignal): Promise<void> {

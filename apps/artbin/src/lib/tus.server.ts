@@ -4,7 +4,7 @@ import { Server } from "@tus/server";
 import { FileStore } from "@tus/file-store";
 import { z } from "zod";
 import { TEMP_DIR } from "./files.server.ts";
-import { requireSessionUser } from "./session-auth.server.ts";
+import { requireSessionAdmin } from "./session-auth.server.ts";
 import { cleanFolderPath } from "@harrhy/artbin-core/detection/filenames";
 import { eq } from "drizzle-orm";
 import { db } from "#db/connection.server";
@@ -60,7 +60,7 @@ export function getTusServer(): Server {
     maxSize: 512 * 1024 * 1024,
     relativeLocation: true,
     async onIncomingRequest(request, id) {
-      const user = await requireSessionUser(request);
+      const user = await requireSessionAdmin(request);
       if (request.method !== "POST" && id) {
         if (!tusUploadId.test(id))
           throw { status_code: 404, body: "Upload not found" };
@@ -70,7 +70,7 @@ export function getTusServer(): Server {
       }
     },
     async onUploadCreate(request, upload) {
-      const user = await requireSessionUser(request);
+      const user = await requireSessionAdmin(request);
       const parsed = uploadMetadataSchema.safeParse(upload.metadata);
       if (!parsed.success || upload.size === undefined) {
         throw {
@@ -78,11 +78,6 @@ export function getTusServer(): Server {
           body: "Invalid upload metadata or missing Upload-Length",
         };
       }
-      if (parsed.data.purpose === "archive" && !user.isAdmin)
-        throw {
-          status_code: 403,
-          body: "Admin access required for archive uploads",
-        };
       return { metadata: { ...parsed.data, userId: user.id } };
     },
   });

@@ -178,14 +178,15 @@ function DirectoryPage(
                 >
                   Download ZIP
                 </ButtonLink>
-                <UploadControl
-                  currentFolder={{
-                    id: folder.id,
-                    slug: folder.slug,
-                    name: folder.name,
-                  }}
-                  isAdmin={!!user.isAdmin}
-                />
+                {user.isAdmin ? (
+                  <UploadControl
+                    currentFolder={{
+                      id: folder.id,
+                      slug: folder.slug,
+                      name: folder.name,
+                    }}
+                  />
+                ) : null}
               </div>
             }
           />

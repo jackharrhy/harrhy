@@ -102,7 +102,7 @@ it("resumes chunks, enforces ownership, commits once, and ingests in a durable j
     const id = location.split("/").pop()!;
     assert.equal(
       (await send(location, "HEAD", { Cookie: "artbin_session=other" })).status,
-      404,
+      403,
     );
     assert.equal(
       (
@@ -156,7 +156,7 @@ it("resumes chunks, enforces ownership, commits once, and ingests in a durable j
     assert.equal(
       (await send(commitPath, "POST", { Cookie: "artbin_session=other" }))
         .status,
-      404,
+      403,
     );
     const committed = await send(commitPath, "POST");
     assert.equal(committed.status, 202);
@@ -188,7 +188,7 @@ it("resumes chunks, enforces ownership, commits once, and ingests in a durable j
     assert.equal(
       (await send(statusPath, "GET", { Cookie: "artbin_session=other" }))
         .status,
-      404,
+      403,
     );
     assert.equal(
       ((await (await send(statusPath, "GET")).json()) as { status: string })
@@ -307,45 +307,15 @@ it("resumes chunks, enforces ownership, commits once, and ingests in a durable j
       ),
       bytes,
     );
-    const pendingJob = await createAndQueue(
-      "member.txt",
-      Buffer.from("pending"),
-      "other",
-    );
-    assert.equal((await processJob(pendingJob)).isOk(), true);
-    // Re-running after a process interruption reuses the same inbox folder and file path.
-    assert.equal((await processJob(pendingJob)).isOk(), true);
-    const memberFiles = (await database.db.select().from(files)).filter(
-      (file) => file.uploaderId === "other",
-    );
-    assert.equal(memberFiles.length, 1);
-    assert.equal(memberFiles[0]!.status, "pending");
-    assert.match(memberFiles[0]!.path, /^_inbox\//);
-    const batchId = "de8000cc-434e-4023-8d91-650c69a544a6";
-    const nested = await createAndQueue(
-      "Textures/a.txt",
-      Buffer.from("a"),
-      "other",
-      { batchId },
-    );
-    const sibling = await createAndQueue(
-      "Textures/b.txt",
-      Buffer.from("b"),
-      "other",
-      { batchId },
-    );
-    assert.equal((await processJob(nested)).isOk(), true);
-    assert.equal((await processJob(sibling)).isOk(), true);
-    const batchFiles = (await database.db.select().from(files)).filter((file) =>
-      file.path.includes(batchId),
-    );
-    assert.equal(batchFiles.length, 2);
-    assert.equal(batchFiles[0]!.folderId, batchFiles[1]!.folderId);
     assert.equal(
-      batchFiles.every(
-        (file) => file.status === "pending" && file.path.includes("/textures/"),
-      ),
-      true,
+      (
+        await send(routes.api.uploads.href(), "POST", {
+          Cookie: "artbin_session=other",
+          "Upload-Length": String(bytes.length),
+          "Upload-Metadata": encoded,
+        })
+      ).status,
+      403,
     );
 
     // A small real PAK exercises analysis, owned extraction and staged-byte retention.

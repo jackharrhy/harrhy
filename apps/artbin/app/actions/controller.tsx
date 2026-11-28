@@ -10,8 +10,6 @@ import { loadFoldersPage } from "../data/folders-page.ts";
 import { FoldersPage } from "./folders-page.tsx";
 import { loadFilePage } from "../data/file-page.ts";
 import { FileRoutePage } from "./file-page.tsx";
-import { loadMyUploadsPage } from "../data/my-uploads-page.ts";
-import { MyUploadsPage } from "./my-uploads-page.tsx";
 import { Alert, ButtonLink } from "../ui/primitives.tsx";
 import { theme } from "../ui/styles.ts";
 import { serveFolderPreview, serveMediaFile } from "./media.ts";
@@ -104,11 +102,6 @@ export default createController(routes, {
           </main>
         </Document>,
       );
-    },
-    async myUploads(context) {
-      if (!context.user) return redirect(routes.login.href(), 303);
-      const data = await loadMyUploadsPage(context.url, context.user.id);
-      return context.render(<MyUploadsPage data={data} user={context.user} />);
     },
     async folders(context) {
       if (!context.user) return redirect(routes.login.href(), 303);
