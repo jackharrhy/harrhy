@@ -227,6 +227,7 @@ export async function exportMapsServiceBundle(options) {
   const db = new DatabaseSync(dbPath, { readOnly: true });
   let exportBundle;
   let droppedEphemeralCounts;
+  const projectMountHashes = new Map();
 
   try {
     assertIntegrity(db, "maps.db");
@@ -355,7 +356,6 @@ export async function exportMapsServiceBundle(options) {
       .all();
 
     const referencedBlobs = new Map();
-    const projectBytes = new Map();
 
     for (const mount of resourceMounts) {
       const mountId = String(mount.id);
@@ -369,7 +369,8 @@ export async function exportMapsServiceBundle(options) {
         metadata &&
         typeof metadata === "object" &&
         "size" in metadata &&
-        metadata.size !== undefined
+        metadata.size !== undefined &&
+        metadata.size !== null
           ? metadata.size
           : null;
       addBlobReference(
@@ -378,15 +379,39 @@ export async function exportMapsServiceBundle(options) {
         declaredSize,
         `resource_mount:${mountId}`,
       );
+
+      let projectBlobs = projectMountHashes.get(mountProjectId);
+      if (!projectBlobs) {
+        projectBlobs = new Map();
+        projectMountHashes.set(mountProjectId, projectBlobs);
+      }
+      const prevSize = projectBlobs.get(expectedSha256);
+      if (
+        declaredSize !== null &&
+        prevSize !== undefined &&
+        prevSize !== null &&
+        prevSize !== declaredSize
+      ) {
+        throw new Error(
+          `Conflicting declared sizes for blob ${expectedSha256} in project ${mountProjectId}: ${prevSize} vs ${declaredSize}`,
+        );
+      }
+      if (!projectBlobs.has(expectedSha256) || prevSize === null) {
+        projectBlobs.set(expectedSha256, declaredSize);
+      }
+
       if (declaredSize !== null) {
-        const nextBytes =
-          (projectBytes.get(mountProjectId) ?? 0) + Number(declaredSize);
-        if (nextBytes > MAX_PROJECT_ASSET_BYTES) {
+        let knownBytes = 0;
+        for (const size of projectBlobs.values()) {
+          if (size !== null) {
+            knownBytes += Number(size);
+          }
+        }
+        if (knownBytes > MAX_PROJECT_ASSET_BYTES) {
           throw new Error(
             `Project ${mountProjectId} exceeds MAX_PROJECT_ASSET_BYTES (${MAX_PROJECT_ASSET_BYTES})`,
           );
         }
-        projectBytes.set(mountProjectId, nextBytes);
       }
     }
 
@@ -507,6 +532,7 @@ export async function exportMapsServiceBundle(options) {
   const diskBlobSet = new Set(diskBlobs);
 
   const verifiedBlobs = [];
+  const verifiedSizeByHash = new Map();
   const sortedHashes = [...exportBundle.referencedBlobs.keys()].toSorted(
     (a, b) => a.localeCompare(b),
   );
@@ -538,6 +564,7 @@ export async function exportMapsServiceBundle(options) {
       );
     }
 
+    verifiedSizeByHash.set(expectedHash, actual.size);
     verifiedBlobs.push({
       sha256: expectedHash,
       size: actual.size,
@@ -548,6 +575,24 @@ export async function exportMapsServiceBundle(options) {
         actual.size <= SINGLE_PUT_MAX_BYTES ? "single-put" : "multipart",
       references: refInfo.references,
     });
+  }
+
+  for (const [projectId, projectBlobs] of projectMountHashes.entries()) {
+    let projectActualBytes = 0;
+    for (const expectedSha256 of projectBlobs.keys()) {
+      const actualSize = verifiedSizeByHash.get(expectedSha256);
+      if (actualSize === undefined) {
+        throw new Error(
+          `Missing verified size for blob ${expectedSha256} in project ${projectId}`,
+        );
+      }
+      projectActualBytes += actualSize;
+    }
+    if (projectActualBytes > MAX_PROJECT_ASSET_BYTES) {
+      throw new Error(
+        `Project ${projectId} exceeds MAX_PROJECT_ASSET_BYTES (${projectActualBytes} > ${MAX_PROJECT_ASSET_BYTES})`,
+      );
+    }
   }
 
   const orphanBlobs = diskBlobs
@@ -615,16 +660,27 @@ export async function exportMapsServiceBundle(options) {
   };
 }
 
-function parseCliArgs(argv) {
+function readFlagValue(argv, index, flag) {
+  const value = argv[index + 1];
+  if (value === undefined || value === "" || value.startsWith("--")) {
+    throw new Error(`Flag ${flag} requires a value`);
+  }
+  return value;
+}
+
+export function parseCliArgs(argv) {
   const parsed = { copyBlobs: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--db") {
-      parsed.dbPath = argv[++index];
+      parsed.dbPath = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--blobs") {
-      parsed.blobsDir = argv[++index];
+      parsed.blobsDir = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--out") {
-      parsed.outDir = argv[++index];
+      parsed.outDir = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--copy-blobs") {
       parsed.copyBlobs = true;
     } else {

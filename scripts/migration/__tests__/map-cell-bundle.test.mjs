@@ -11,6 +11,7 @@ import {
   exportMapCellSnapshot,
   MAX_CHECKPOINTS,
   MAX_MAP_SOURCE_BYTES,
+  parseCliArgs,
   validateMapCellBundle,
 } from "../map-cell-bundle.mjs";
 
@@ -241,4 +242,23 @@ test("map-cell-bundle CLI runs offline end-to-end", async (t) => {
   assert.equal(run.status, 0, run.stderr);
   const summary = JSON.parse(run.stdout);
   assert.equal(summary.mapVersion, 7);
+});
+
+test("map-cell-bundle parseCliArgs and CLI reject missing flag values", () => {
+  assert.throws(
+    () => parseCliArgs(["--db", "mapcell.sqlite", "--out"]),
+    /Flag --out requires a value/,
+  );
+  assert.throws(
+    () => parseCliArgs(["--db", "--map-id", "01jmap567xyz"]),
+    /Flag --db requires a value/,
+  );
+
+  const run = spawnSync(
+    process.execPath,
+    [CLI_PATH, "--db", "mapcell.sqlite", "--out"],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /Flag --out requires a value/);
 });

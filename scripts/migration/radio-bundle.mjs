@@ -49,12 +49,10 @@ async function resolveRoomDbPath(roomsDir, slug) {
   for (const candidate of candidates) {
     const details = await stat(candidate).catch(() => null);
     if (details?.isFile()) {
-      return candidate;
+      return { path: candidate, candidates };
     }
   }
-  throw new Error(
-    `Missing RadioRoomCell SQLite file for room '${slug}' in ${roomsDir} (checked ${candidates.join(", ")})`,
-  );
+  return { path: null, candidates };
 }
 
 export function planRadioTracksMigration(manifest, options = {}) {
@@ -136,6 +134,7 @@ export async function exportRadioBundle(options) {
     sourceBucket = "tea-radio-tracks",
     targetBucket = "tea-radio-tracks",
     allowIncomplete = false,
+    allowUnopenedRooms = false,
     outDir,
   } = options;
 
@@ -189,7 +188,21 @@ export async function exportRadioBundle(options) {
 
   for (const directoryEntry of directoryRooms) {
     const slug = String(directoryEntry.slug);
-    const roomDbPath = await resolveRoomDbPath(roomsDir, slug);
+    const resolvedRoomDb = await resolveRoomDbPath(roomsDir, slug);
+    if (!resolvedRoomDb.path) {
+      if (!allowUnopenedRooms) {
+        throw new Error(
+          `Missing RadioRoomCell SQLite file for room '${slug}' in ${roomsDir} (checked ${resolvedRoomDb.candidates.join(", ")})`,
+        );
+      }
+      warnings.push({
+        slug,
+        message:
+          "Skipped unopened RoomDirectoryCell entry without RadioRoomCell SQLite file",
+      });
+      continue;
+    }
+    const roomDbPath = resolvedRoomDb.path;
     const roomDb = new DatabaseSync(roomDbPath, { readOnly: true });
 
     let roomRow;
@@ -377,7 +390,7 @@ export async function exportRadioBundle(options) {
     manifest,
     tracksPlan,
     summary: {
-      roomsCount: directoryRooms.length,
+      roomsCount: exportedRooms.length,
       tracksCount: tracksPlan.objectCount,
       totalBytes: tracksPlan.totalBytes,
       sourceBucket,
@@ -388,24 +401,40 @@ export async function exportRadioBundle(options) {
   };
 }
 
-function parseCliArgs(argv) {
-  const parsed = { allowIncomplete: false };
+function readFlagValue(argv, index, flag) {
+  const value = argv[index + 1];
+  if (value === undefined || value === "" || value.startsWith("--")) {
+    throw new Error(`Flag ${flag} requires a value`);
+  }
+  return value;
+}
+
+export function parseCliArgs(argv) {
+  const parsed = { allowIncomplete: false, allowUnopenedRooms: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--directory-db") {
-      parsed.directoryDbPath = argv[++index];
+      parsed.directoryDbPath = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--rooms-dir") {
-      parsed.roomsDir = argv[++index];
+      parsed.roomsDir = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--tracks-dir") {
-      parsed.tracksDir = argv[++index];
+      parsed.tracksDir = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--source-bucket") {
-      parsed.sourceBucket = argv[++index];
+      parsed.sourceBucket = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--target-bucket") {
-      parsed.targetBucket = argv[++index];
+      parsed.targetBucket = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--allow-incomplete") {
       parsed.allowIncomplete = true;
+    } else if (arg === "--allow-unopened-rooms") {
+      parsed.allowUnopenedRooms = true;
     } else if (arg === "--out") {
-      parsed.outDir = argv[++index];
+      parsed.outDir = readFlagValue(argv, index, arg);
+      index += 1;
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
@@ -420,7 +449,7 @@ if (
   const args = parseCliArgs(process.argv.slice(2));
   if (!args.directoryDbPath || !args.roomsDir || !args.tracksDir) {
     throw new Error(
-      "Usage: node scripts/migration/radio-bundle.mjs --directory-db <dir.sqlite> --rooms-dir <rooms-dir> --tracks-dir <tracks-dir> [--source-bucket <name>] [--target-bucket <name>] [--allow-incomplete] [--out <out-dir>]",
+      "Usage: node scripts/migration/radio-bundle.mjs --directory-db <dir.sqlite> --rooms-dir <rooms-dir> --tracks-dir <tracks-dir> [--source-bucket <name>] [--target-bucket <name>] [--allow-incomplete] [--allow-unopened-rooms] [--out <out-dir>]",
     );
   }
   const result = await exportRadioBundle(args);

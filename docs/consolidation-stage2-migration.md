@@ -26,7 +26,8 @@ scheduled cutover.
 ## 2. Celld Durable Storage Mechanics
 
 All containerized Celld apps (`worldview`, `maps-collaboration`, `radio`,
-`world`, `ref`, `4orm`) use the pinned runtime (`celld.json`) with SQLite
+`world`, `ref`) and host-Celld apps (`4orm`, which has no `Dockerfile` and runs
+via host Celld `.celld`) use the pinned runtime (`celld.json`) with SQLite
 bucket durability:
 
 - **Authoritative store (`CELLD_BUCKET`)**:

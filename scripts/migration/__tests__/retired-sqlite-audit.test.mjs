@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   auditRetiredSqlite,
+  parseCliArgs,
   verifyConsolidatedWorldAssets,
 } from "../retired-sqlite-audit.mjs";
 
@@ -303,4 +304,23 @@ test("retired-sqlite-audit CLI runs offline end-to-end", async (t) => {
   const report = JSON.parse(run.stdout);
   assert.equal(report.integrityCheck, "ok");
   assert.equal(report.rowCounts.tiles, 1);
+});
+
+test("retired-sqlite-audit parseCliArgs and CLI reject missing flag values", () => {
+  assert.throws(
+    () => parseCliArgs(["--kind", "burger", "--db", "burger.db", "--out"]),
+    /Flag --out requires a value/,
+  );
+  assert.throws(
+    () => parseCliArgs(["--kind", "--db", "burger.db"]),
+    /Flag --kind requires a value/,
+  );
+
+  const run = spawnSync(
+    process.execPath,
+    [CLI_PATH, "--kind", "burger", "--db", "burger.db", "--out"],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /Flag --out requires a value/);
 });

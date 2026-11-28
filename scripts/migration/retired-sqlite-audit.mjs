@@ -345,18 +345,30 @@ export async function auditRetiredSqlite(options) {
   };
 }
 
-function parseCliArgs(argv) {
+function readFlagValue(argv, index, flag) {
+  const value = argv[index + 1];
+  if (value === undefined || value === "" || value.startsWith("--")) {
+    throw new Error(`Flag ${flag} requires a value`);
+  }
+  return value;
+}
+
+export function parseCliArgs(argv) {
   const parsed = { requireConsolidatedAssets: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--kind") {
-      parsed.kind = argv[++index];
+      parsed.kind = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--db") {
-      parsed.dbPath = argv[++index];
+      parsed.dbPath = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--out") {
-      parsed.outDir = argv[++index];
+      parsed.outDir = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--repo-root") {
-      parsed.repoRoot = argv[++index];
+      parsed.repoRoot = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--require-consolidated-assets") {
       parsed.requireConsolidatedAssets = true;
     } else {

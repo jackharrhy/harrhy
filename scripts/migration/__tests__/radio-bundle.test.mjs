@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   exportRadioBundle,
+  parseCliArgs,
   planRadioTracksMigration,
 } from "../radio-bundle.mjs";
 
@@ -301,4 +302,91 @@ test("radio-bundle CLI runs offline end-to-end", async (t) => {
   const summary = JSON.parse(run.stdout);
   assert.equal(summary.bucketReconciliationRequired, true);
   assert.equal(summary.tracksCount, 1);
+});
+
+test("exportRadioBundle rejects unopened directory rooms by default and warns when allowUnopenedRooms=true", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "radio-bundle-unopened-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const { directoryDbPath, roomsDir, tracksDir } = await seedRadioFixture(dir);
+  const dirDb = new DatabaseSync(directoryDbPath);
+  try {
+    dirDb
+      .prepare("INSERT INTO rooms VALUES (?, ?, ?)")
+      .run("lobby", "lobby", 10);
+  } finally {
+    dirDb.close();
+  }
+
+  await assert.rejects(
+    exportRadioBundle({ directoryDbPath, roomsDir, tracksDir }),
+    /Missing RadioRoomCell SQLite file for room 'lobby'/,
+  );
+
+  const allowed = await exportRadioBundle({
+    directoryDbPath,
+    roomsDir,
+    tracksDir,
+    allowUnopenedRooms: true,
+  });
+  assert.equal(allowed.summary.roomsCount, 1);
+  assert.equal(allowed.summary.warningsCount, 1);
+  assert.equal(allowed.manifest.rooms.length, 1);
+  assert.equal(allowed.manifest.warnings[0].slug, "lobby");
+
+  const cliRun = spawnSync(
+    process.execPath,
+    [
+      CLI_PATH,
+      "--directory-db",
+      directoryDbPath,
+      "--rooms-dir",
+      roomsDir,
+      "--tracks-dir",
+      tracksDir,
+      "--allow-unopened-rooms",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(cliRun.status, 0, cliRun.stderr);
+  const cliSummary = JSON.parse(cliRun.stdout);
+  assert.equal(cliSummary.roomsCount, 1);
+  assert.equal(cliSummary.warningsCount, 1);
+});
+
+test("radio-bundle parseCliArgs and CLI reject missing flag values", () => {
+  assert.throws(
+    () =>
+      parseCliArgs([
+        "--directory-db",
+        "dir.sqlite",
+        "--rooms-dir",
+        "rooms",
+        "--tracks-dir",
+        "tracks",
+        "--out",
+      ]),
+    /Flag --out requires a value/,
+  );
+  assert.throws(
+    () => parseCliArgs(["--directory-db", "--rooms-dir", "rooms"]),
+    /Flag --directory-db requires a value/,
+  );
+
+  const run = spawnSync(
+    process.execPath,
+    [
+      CLI_PATH,
+      "--directory-db",
+      "dir.sqlite",
+      "--rooms-dir",
+      "rooms",
+      "--tracks-dir",
+      "tracks",
+      "--out",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /Flag --out requires a value/);
 });

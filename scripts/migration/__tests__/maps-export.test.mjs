@@ -9,6 +9,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   exportMapsServiceBundle,
+  MAX_PROJECT_ASSET_BYTES,
+  parseCliArgs,
   sortFoldersTopologically,
 } from "../maps-export.mjs";
 
@@ -441,4 +443,206 @@ test("maps-export CLI runs offline end-to-end", async (t) => {
   assert.equal(run.status, 0, run.stderr);
   const summary = JSON.parse(run.stdout);
   assert.equal(summary.verifiedBlobsCount, 2);
+});
+
+test("exportMapsServiceBundle deduplicates shared expected_sha256 per project and enforces MAX_PROJECT_ASSET_BYTES even when metadata_json omits size", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "maps-export-quota-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const userId = "00000000-0000-4000-8000-000000000001";
+  const projectId = "01jabc234def";
+
+  function createQuotaDb(dbPath, mounts) {
+    const db = new DatabaseSync(dbPath);
+    try {
+      createMapsSchema(db);
+      db.prepare("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        userId,
+        "oidc|alice",
+        "alice",
+        "Alice",
+        1,
+        100,
+        100,
+      );
+      db.prepare("INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        projectId,
+        "Quota Project",
+        "quake",
+        userId,
+        null,
+        200,
+        200,
+      );
+      const insertMount = db.prepare(
+        "INSERT INTO resource_mounts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      );
+      for (const mount of mounts) {
+        insertMount.run(
+          mount.id,
+          projectId,
+          mount.ordinal,
+          "upload",
+          `asset-${mount.ordinal}`,
+          mount.sha256,
+          "wad",
+          `asset-${mount.ordinal}.wad`,
+          mount.metadataJson,
+          userId,
+          400 + mount.ordinal,
+        );
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  // (a) 3 mounts in the same project sharing one 400 MiB expected_sha256 succeed (400 MiB unique <= 1 GiB)
+  const sharedDir = join(dir, "shared-400mib");
+  const sharedBlobsDir = join(sharedDir, "blobs");
+  await mkdir(sharedBlobsDir, { recursive: true });
+  const fourHundredMiB = 400 * 1024 * 1024;
+  const sharedBlob = await writeFileBlob(
+    sharedBlobsDir,
+    Buffer.alloc(fourHundredMiB, 7),
+  );
+  const sharedDbPath = join(sharedDir, "maps.db");
+  createQuotaDb(sharedDbPath, [
+    {
+      id: "mount-0",
+      ordinal: 0,
+      sha256: sharedBlob.sha256,
+      metadataJson: JSON.stringify({ size: fourHundredMiB }),
+    },
+    {
+      id: "mount-1",
+      ordinal: 1,
+      sha256: sharedBlob.sha256,
+      metadataJson: JSON.stringify({ size: fourHundredMiB }),
+    },
+    {
+      id: "mount-2",
+      ordinal: 2,
+      sha256: sharedBlob.sha256,
+      metadataJson: "{}",
+    },
+  ]);
+
+  const sharedResult = await exportMapsServiceBundle({
+    dbPath: sharedDbPath,
+    blobsDir: sharedBlobsDir,
+  });
+  assert.equal(sharedResult.summary.resourceMounts, 3);
+  assert.equal(sharedResult.summary.verifiedBlobsCount, 1);
+  assert.equal(sharedResult.blobsPlan.objects[0].references.length, 3);
+
+  // Clean up large shared blob early to keep disk usage small
+  await rm(sharedDir, { recursive: true, force: true });
+
+  // (b1) 3 distinct expected_sha256 blobs totaling > 1 GiB via declared metadata_json.size reject
+  const distinctDeclaredDir = join(dir, "distinct-declared");
+  const distinctDeclaredBlobsDir = join(distinctDeclaredDir, "blobs");
+  await mkdir(distinctDeclaredBlobsDir, { recursive: true });
+  const distinctDeclaredDbPath = join(distinctDeclaredDir, "maps.db");
+  createQuotaDb(distinctDeclaredDbPath, [
+    {
+      id: "mount-a",
+      ordinal: 0,
+      sha256: "a".repeat(64),
+      metadataJson: JSON.stringify({ size: fourHundredMiB }),
+    },
+    {
+      id: "mount-b",
+      ordinal: 1,
+      sha256: "b".repeat(64),
+      metadataJson: JSON.stringify({ size: fourHundredMiB }),
+    },
+    {
+      id: "mount-c",
+      ordinal: 2,
+      sha256: "c".repeat(64),
+      metadataJson: JSON.stringify({ size: fourHundredMiB }),
+    },
+  ]);
+  await assert.rejects(
+    exportMapsServiceBundle({
+      dbPath: distinctDeclaredDbPath,
+      blobsDir: distinctDeclaredBlobsDir,
+    }),
+    new RegExp(
+      `exceeds MAX_PROJECT_ASSET_BYTES \\(${MAX_PROJECT_ASSET_BYTES}\\)`,
+    ),
+  );
+
+  // (b2) 3 distinct expected_sha256 blobs totaling > 1 GiB when metadata_json omits size reject after disk verification
+  const distinctOmittedDir = join(dir, "distinct-omitted");
+  const distinctOmittedBlobsDir = join(distinctOmittedDir, "blobs");
+  await mkdir(distinctOmittedBlobsDir, { recursive: true });
+  const chunkBuf = Buffer.alloc(360 * 1024 * 1024);
+  const omittedMounts = [];
+  for (let index = 0; index < 3; index += 1) {
+    chunkBuf[0] = index + 1;
+    const blob = await writeFileBlob(distinctOmittedBlobsDir, chunkBuf);
+    omittedMounts.push({
+      id: `omitted-${index}`,
+      ordinal: index,
+      sha256: blob.sha256,
+      metadataJson: "{}",
+    });
+  }
+  const distinctOmittedDbPath = join(distinctOmittedDir, "maps.db");
+  createQuotaDb(distinctOmittedDbPath, omittedMounts);
+  await assert.rejects(
+    exportMapsServiceBundle({
+      dbPath: distinctOmittedDbPath,
+      blobsDir: distinctOmittedBlobsDir,
+    }),
+    /exceeds MAX_PROJECT_ASSET_BYTES/,
+  );
+
+  // (c) Conflicting declared sizes for the same expected_sha256 reject
+  const conflictDir = join(dir, "conflict-size");
+  const conflictBlobsDir = join(conflictDir, "blobs");
+  await mkdir(conflictBlobsDir, { recursive: true });
+  const conflictDbPath = join(conflictDir, "maps.db");
+  createQuotaDb(conflictDbPath, [
+    {
+      id: "c-0",
+      ordinal: 0,
+      sha256: "d".repeat(64),
+      metadataJson: JSON.stringify({ size: 100 }),
+    },
+    {
+      id: "c-1",
+      ordinal: 1,
+      sha256: "d".repeat(64),
+      metadataJson: JSON.stringify({ size: 200 }),
+    },
+  ]);
+  await assert.rejects(
+    exportMapsServiceBundle({
+      dbPath: conflictDbPath,
+      blobsDir: conflictBlobsDir,
+    }),
+    /Conflicting declared sizes/,
+  );
+});
+
+test("maps-export parseCliArgs and CLI reject missing flag values", () => {
+  assert.throws(
+    () => parseCliArgs(["--db", "maps.db", "--blobs", "blobs", "--out"]),
+    /Flag --out requires a value/,
+  );
+  assert.throws(
+    () => parseCliArgs(["--db", "--blobs", "blobs"]),
+    /Flag --db requires a value/,
+  );
+
+  const run = spawnSync(
+    process.execPath,
+    [CLI_PATH, "--db", "maps.db", "--blobs", "blobs", "--out"],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /Flag --out requires a value/);
 });

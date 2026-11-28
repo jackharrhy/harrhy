@@ -250,18 +250,30 @@ export async function exportMapCellSnapshot(options) {
   return { bundle, validation };
 }
 
-function parseCliArgs(argv) {
+function readFlagValue(argv, index, flag) {
+  const value = argv[index + 1];
+  if (value === undefined || value === "" || value.startsWith("--")) {
+    throw new Error(`Flag ${flag} requires a value`);
+  }
+  return value;
+}
+
+export function parseCliArgs(argv) {
   const parsed = {};
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--db") {
-      parsed.dbPath = argv[++index];
+      parsed.dbPath = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--map-id") {
-      parsed.mapId = argv[++index];
+      parsed.mapId = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--maps-export") {
-      parsed.mapsExportPath = argv[++index];
+      parsed.mapsExportPath = readFlagValue(argv, index, arg);
+      index += 1;
     } else if (arg === "--out") {
-      parsed.outPath = argv[++index];
+      parsed.outPath = readFlagValue(argv, index, arg);
+      index += 1;
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
