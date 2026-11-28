@@ -10,7 +10,6 @@
     "apps/pi/plugins/**",
     "apps/pi/integrations/**",
     "apps/pi/scripts/**",
-    "apps/pi/docs/**",
     "apps/pi/public/**",
     "apps/pi/__tests__/p2/**",
     "apps/pi/__tests__/fixtures/**",
