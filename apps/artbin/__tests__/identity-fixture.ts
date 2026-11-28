@@ -138,6 +138,6 @@ export function identityFetch(
         });
       throw new Error("Unexpected identity endpoint");
     },
-    { preconnect: fetch.preconnect },
+    fetch,
   );
 }

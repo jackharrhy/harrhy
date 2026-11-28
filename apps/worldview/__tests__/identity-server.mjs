@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { createServer } from "node:https";
+import { createServer } from "node:http";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const encode = (value) =>
@@ -16,11 +16,11 @@ const roles = {
   },
 };
 
-export function createIdentityServer({ origin, mapsOrigin, key, cert }) {
+export function createIdentityServer({ origin, mapsOrigin }) {
   const transactions = new Map();
   const issued = new Map();
   let authorizationCount = 0;
-  const server = createServer({ key, cert }, async (request, response) => {
+  const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url, origin);
       const json = (body) => {

@@ -1566,7 +1566,7 @@ export class MapsServiceCell extends DurableObject<Env> {
         );
       }
 
-      public map(mapId: string) {
+      public mapState(mapId: string) {
         return startChannel<HostedMapLiveState>(
           () => this.service.mapRevision.get(mapId) ?? 0,
           async (current) => {

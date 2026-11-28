@@ -1,0 +1,343 @@
+import { env, SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import {
+  signRealtimeTicket,
+  verifyHostedRealtimeTicket,
+} from "../../server/realtime-ticket.ts";
+
+const SAMPLE_MAP = [
+  "// Game: Quake",
+  "// Format: Standard",
+  "{",
+  '"classname" "worldspawn"',
+  '"message" "Initial Room"',
+  "{",
+  "( 0 0 0 ) ( 0 64 0 ) ( 64 0 0 ) GROUND1_6 0 0 0 1 1",
+  "( 0 0 64 ) ( 64 0 64 ) ( 0 64 64 ) GROUND1_6 0 0 0 1 1",
+  "( 0 0 0 ) ( 64 0 0 ) ( 0 0 64 ) GROUND1_6 0 0 0 1 1",
+  "( 0 64 0 ) ( 0 64 64 ) ( 64 64 0 ) GROUND1_6 0 0 0 1 1",
+  "( 0 0 0 ) ( 0 0 64 ) ( 0 64 0 ) GROUND1_6 0 0 0 1 1",
+  "( 64 0 0 ) ( 64 64 0 ) ( 64 0 64 ) GROUND1_6 0 0 0 1 1",
+  "}",
+  "}",
+  "{",
+  '"classname" "info_player_start"',
+  '"origin" "32 32 24"',
+  "}",
+  "",
+].join("\n");
+
+const SECRET = "test-maps-realtime-ticket-secret-0001";
+const ORIGIN = "https://worldview.harrhy.xyz";
+
+describe("MapCell Durable Object and realtime tickets", () => {
+  it("signs and verifies realtime tickets with WebCrypto HMAC-SHA256", async () => {
+    const token = await signRealtimeTicket(
+      {
+        version: 2,
+        mapId: "map-123",
+        principalId: "user-1",
+        actorId: "actor-1",
+        role: "editor",
+        expiresAt: Date.now() + 60_000,
+      },
+      SECRET,
+    );
+    const verified = await verifyHostedRealtimeTicket(token, SECRET);
+    expect(verified).toMatchObject({
+      version: 2,
+      mapId: "map-123",
+      principalId: "user-1",
+      actorId: "actor-1",
+      role: "editor",
+    });
+
+    expect(
+      await verifyHostedRealtimeTicket(`${token}tampered`, SECRET),
+    ).toBeNull();
+
+    const expired = await signRealtimeTicket(
+      {
+        version: 2,
+        mapId: "map-123",
+        principalId: "user-1",
+        actorId: "actor-1",
+        role: "editor",
+        expiresAt: Date.now() - 10_000,
+      },
+      SECRET,
+    );
+    expect(await verifyHostedRealtimeTicket(expired, SECRET)).toBeNull();
+  });
+
+  it("persists operations, enforces idempotency and base versions, and handles checkpoints and source replacement", async () => {
+    const stub = env.MAP_CELLS.getByName("map-cell-unit-1");
+    const initialized = await stub.initialize("map-cell-unit-1", SAMPLE_MAP);
+    expect(initialized.mapVersion).toBe(0);
+    expect(initialized.document.entities.length).toBe(2);
+
+    const worldId = initialized.document.entities[0]!.id;
+    const spawnId = initialized.document.entities[1]!.id;
+
+    const first = await stub.submit("actor-a", {
+      schemaVersion: 1,
+      operationId: "op-1",
+      transactionId: "tx-1",
+      actorId: "actor-a",
+      baseMapVersion: 0,
+      label: "Move spawn",
+      edits: [
+        {
+          kind: "replace-entity-properties",
+          entityId: spawnId,
+          baseProperties: {
+            classname: "info_player_start",
+            origin: "32 32 24",
+          },
+          properties: {
+            classname: "info_player_start",
+            origin: "40 40 24",
+          },
+        },
+      ],
+    });
+    expect(first.type).toBe("ack");
+    if (first.type === "ack") {
+      expect(first.mapVersion).toBe(1);
+    }
+
+    const replay = await stub.submit("actor-a", {
+      schemaVersion: 1,
+      operationId: "op-1",
+      transactionId: "tx-1",
+      actorId: "actor-a",
+      baseMapVersion: 0,
+      label: "Move spawn",
+      edits: [
+        {
+          kind: "replace-entity-properties",
+          entityId: spawnId,
+          baseProperties: {
+            classname: "info_player_start",
+            origin: "32 32 24",
+          },
+          properties: {
+            classname: "info_player_start",
+            origin: "40 40 24",
+          },
+        },
+      ],
+    });
+    expect(replay.type).toBe("ack");
+    if (replay.type === "ack") {
+      expect(replay.mapVersion).toBe(1);
+    }
+
+    const stale = await stub.submit("actor-b", {
+      schemaVersion: 1,
+      operationId: "op-2",
+      transactionId: "tx-2",
+      actorId: "actor-b",
+      baseMapVersion: 0,
+      label: "Stale rename",
+      edits: [
+        {
+          kind: "replace-entity-properties",
+          entityId: worldId,
+          baseProperties: {
+            classname: "worldspawn",
+            message: "Initial Room",
+          },
+          properties: {
+            classname: "worldspawn",
+            message: "Accepted concurrently",
+          },
+        },
+      ],
+    });
+    expect(stale.type).toBe("ack");
+
+    const conflictingSpawnEdit = await stub.submit("actor-b", {
+      schemaVersion: 1,
+      operationId: "op-3",
+      transactionId: "tx-3",
+      actorId: "actor-b",
+      baseMapVersion: 1,
+      label: "Conflicting spawn edit",
+      edits: [
+        {
+          kind: "replace-entity-properties",
+          entityId: spawnId,
+          baseProperties: {
+            classname: "info_player_start",
+            origin: "32 32 24",
+          },
+          properties: {
+            classname: "info_player_start",
+            origin: "99 99 24",
+          },
+        },
+      ],
+    });
+    expect(conflictingSpawnEdit.type).toBe("conflict");
+
+    const checkpoint = await stub.createCheckpoint("actor-a", "Before edit");
+    expect(checkpoint.mapVersion).toBe(2);
+    const checkpoints = await stub.listCheckpoints();
+    expect(checkpoints).toHaveLength(1);
+    expect(checkpoints[0]!.name).toBe("Before edit");
+    const checkpointSource = await stub.checkpointSource(checkpoint.id);
+    expect(checkpointSource?.source).toContain('"40 40 24"');
+
+    const snapshot = await stub.snapshot("map-cell-unit-1");
+    const replaced = await stub.replaceSource(
+      "map-cell-unit-1",
+      "actor-a",
+      snapshot.mapVersion,
+      snapshot.sourceSha256,
+      SAMPLE_MAP.replace("Initial Room", "Replaced Room"),
+    );
+    expect(replaced.status).toBe("replaced");
+    if (replaced.status === "replaced") {
+      expect(replaced.map.mapVersion).toBe(3);
+      expect(replaced.map.source).toContain("Replaced Room");
+    }
+  });
+
+  it("serves /sync/maps/:mapId/* HTTP and WebSocket collaboration routes and enforces viewer role", async () => {
+    const mapId = "map-sync-route-1";
+    const editorTicket = await signRealtimeTicket(
+      {
+        version: 2,
+        mapId,
+        principalId: "user-editor",
+        actorId: "editor-user",
+        role: "editor",
+        expiresAt: Date.now() + 60_000,
+      },
+      SECRET,
+    );
+    const viewerTicket = await signRealtimeTicket(
+      {
+        version: 2,
+        mapId,
+        principalId: "user-viewer",
+        actorId: "viewer-user",
+        role: "viewer",
+        expiresAt: Date.now() + 60_000,
+      },
+      SECRET,
+    );
+
+    const unauth = await SELF.fetch(`${ORIGIN}/sync/maps/${mapId}/snapshot`);
+    expect(unauth.status).toBe(401);
+
+    const forbiddenWrite = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/initialize`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${viewerTicket}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ source: SAMPLE_MAP }),
+      },
+    );
+    expect(forbiddenWrite.status).toBe(403);
+
+    const initResponse = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/initialize`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${editorTicket}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ source: SAMPLE_MAP }),
+      },
+    );
+    expect(initResponse.status).toBe(200);
+    const initialized = (await initResponse.json()) as {
+      document: { entities: Array<{ id: string }> };
+    };
+    const worldId = initialized.document.entities[0]!.id;
+
+    const wsResponse = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/live?access_token=${encodeURIComponent(editorTicket)}`,
+      { headers: { Upgrade: "websocket" } },
+    );
+    expect(wsResponse.status).toBe(101);
+    const ws = wsResponse.webSocket;
+    expect(ws).toBeTruthy();
+    ws!.accept();
+
+    const received: unknown[] = [];
+    const accepted = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error("Timed out waiting for WebSocket ack")),
+        5000,
+      );
+      ws!.addEventListener("message", (event) => {
+        const frame = JSON.parse(String(event.data)) as { type?: string };
+        received.push(frame);
+        if (frame.type === "ack") {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    });
+
+    ws!.send(
+      JSON.stringify({
+        type: "operation",
+        operation: {
+          schemaVersion: 1,
+          operationId: "ws-op-1",
+          transactionId: "tx-ws-1",
+          actorId: "editor-user",
+          baseMapVersion: 0,
+          label: "Rename worldspawn",
+          edits: [
+            {
+              kind: "replace-entity-properties",
+              entityId: worldId,
+              baseProperties: {
+                classname: "worldspawn",
+                message: "Initial Room",
+              },
+              properties: {
+                classname: "worldspawn",
+                message: "Updated Over WS",
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    await accepted;
+    ws!.close();
+    expect(
+      received.some(
+        (frame) =>
+          typeof frame === "object" &&
+          frame !== null &&
+          (frame as { type?: string }).type === "ack",
+      ),
+    ).toBe(true);
+
+    const snapAfter = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/snapshot`,
+      {
+        headers: { Authorization: `Bearer ${viewerTicket}` },
+      },
+    );
+    expect(snapAfter.status).toBe(200);
+    const snapJson = (await snapAfter.json()) as {
+      mapVersion: number;
+      source: string;
+    };
+    expect(snapJson.mapVersion).toBe(1);
+    expect(snapJson.source).toContain("Updated Over WS");
+  });
+});

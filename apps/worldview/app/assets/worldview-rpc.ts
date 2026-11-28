@@ -11,6 +11,7 @@ import type {
 export type {
   HostedMapLiveState,
   HostedProjectLiveState,
+  WorldviewApi,
 } from "../../server/rpc-api.ts";
 
 export function createWorldviewRpc() {
@@ -92,7 +93,7 @@ export function watchMap(
 ) {
   return openLivePort<HostedMapLiveState>(
     `map:${mapId}`,
-    (api) => api.map(mapId),
+    (api) => api.mapState(mapId),
     (items) => onUpdate(items?.[0] ?? null),
     onError,
   );

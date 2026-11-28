@@ -165,7 +165,6 @@
         "app/assets/editor.ts",
         "app/assets/viewer.ts",
         "scripts/extract-bsp-corpus.mjs",
-        "vitest.worker.config.ts",
         "__tests__/worker/**/*.test.ts",
       ],
       // tsconfig.worker.json maps #document-router to this ambient type stub;

@@ -130,5 +130,5 @@ export interface WorldviewApi {
 export interface WorldviewLiveApi {
   projects(): Port<HostedProjectSummary>;
   project(projectId: string): Port<HostedProjectLiveState>;
-  map(mapId: string): Port<HostedMapLiveState>;
+  mapState(mapId: string): Port<HostedMapLiveState>;
 }
