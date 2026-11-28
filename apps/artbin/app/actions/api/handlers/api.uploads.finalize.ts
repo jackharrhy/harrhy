@@ -1,15 +1,14 @@
 import type * as Route from "./types.ts";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { requireSessionUser } from "#lib/session-auth.server";
+import { requireSessionAdmin } from "#lib/session-auth.server";
 import { db } from "#db/connection.server";
 import { folders } from "#db";
 import { createJob } from "#lib/jobs.server";
 import { cleanFolderPath } from "@harrhy/artbin-core/detection/filenames";
 
 export async function action({ request }: Route.ActionArgs) {
-  const user = await requireSessionUser(request);
-  if (!user.isAdmin) return Response.json({ finalized: 0 });
+  const user = await requireSessionAdmin(request);
   const parsed = z
     .object({
       parentFolder: z

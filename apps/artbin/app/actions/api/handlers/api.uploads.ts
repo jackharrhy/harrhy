@@ -2,11 +2,11 @@ import { createRequestLogger } from "evlog";
 import { eq } from "drizzle-orm";
 import { db } from "#db/connection.server";
 import { jobs } from "#db";
-import { requireSessionUser } from "#lib/session-auth.server";
+import { requireSessionAdmin } from "#lib/session-auth.server";
 import { getTusServer, tusUploadId } from "#lib/tus.server";
 
 export async function handleTus(request: Request): Promise<Response> {
-  const user = await requireSessionUser(request);
+  const user = await requireSessionAdmin(request);
   if (!["POST", "PATCH", "HEAD", "OPTIONS"].includes(request.method)) {
     return new Response("Method not allowed", { status: 405 });
   }
@@ -39,7 +39,7 @@ export async function commitUpload(
   request: Request,
   uploadId: string,
 ): Promise<Response> {
-  const user = await requireSessionUser(request);
+  const user = await requireSessionAdmin(request);
   if (!tusUploadId.test(uploadId))
     return new Response("Upload not found", { status: 404 });
   const id = `process-upload-${uploadId}`;
@@ -77,7 +77,7 @@ export async function readUploadJob(
   request: Request,
   jobId: string,
 ): Promise<Response> {
-  const user = await requireSessionUser(request);
+  const user = await requireSessionAdmin(request);
   const job = await db.query.jobs.findFirst({ where: eq(jobs.id, jobId) });
   if (
     !job ||

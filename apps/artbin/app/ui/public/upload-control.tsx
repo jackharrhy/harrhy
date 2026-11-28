@@ -148,7 +148,6 @@ interface UploadFolder extends SerializableProps {
 
 interface UploadControlProps extends SerializableProps {
   currentFolder?: UploadFolder;
-  isAdmin: boolean;
   label?: string;
 }
 
@@ -270,9 +269,7 @@ export const UploadControl = clientEntry(
                     ? "Archive detected"
                     : atRoot
                       ? "Add to library"
-                      : props.isAdmin
-                        ? `Upload to ${currentFolder.name}`
-                        : `Upload to ${currentFolder.name} for review`
+                      : `Upload to ${currentFolder.name}`
               }
               onDismiss={close}
               closeControl={
@@ -326,7 +323,6 @@ export const UploadControl = clientEntry(
                             status: "pending" as const,
                           }));
                           if (
-                            props.isAdmin &&
                             next.length === 1 &&
                             isArchive(next[0]!.file.name)
                           ) {
@@ -334,9 +330,8 @@ export const UploadControl = clientEntry(
                             return;
                           }
                           if (atRoot) {
-                            error = props.isAdmin
-                              ? "At the top level, select one PAK, PK3, or ZIP archive."
-                              : "Open a folder before uploading files.";
+                            error =
+                              "At the top level, select one PAK, PK3, or ZIP archive.";
                             handle.update();
                             return;
                           }
@@ -425,7 +420,7 @@ export const UploadControl = clientEntry(
                       </div>
                     ) : (
                       <div mix={emptyZoneStyle}>
-                        {atRoot && props.isAdmin ? (
+                        {atRoot ? (
                           <>
                             <p>Import an archive to create a collection.</p>
                             <p mix={archiveNoteStyle}>
@@ -441,8 +436,6 @@ export const UploadControl = clientEntry(
                               Select archive
                             </UiButton>
                           </>
-                        ) : atRoot ? (
-                          <p>Open a folder before uploading files.</p>
                         ) : (
                           <>
                             <p>Select files or a folder to upload.</p>
@@ -506,9 +499,6 @@ export const UploadControl = clientEntry(
                                   throw new Error("Invalid file response");
                                 selected.status = "done";
                                 successes++;
-                                if (result.pendingUpload)
-                                  message =
-                                    "Upload complete. An admin will review your submission.";
                               } catch (caught) {
                                 if (signal.aborted) return;
                                 selected.status = "error";
@@ -520,7 +510,7 @@ export const UploadControl = clientEntry(
                               progress.done = index + 1;
                               await handle.update();
                             }
-                            if (successes && props.isAdmin) {
+                            if (successes) {
                               try {
                                 await client.finalize(currentFolder.slug);
                               } catch (caught) {
@@ -536,11 +526,7 @@ export const UploadControl = clientEntry(
                             )?.error;
                             if (firstError) error = firstError;
                             await handle.update();
-                            if (
-                              successes === files.length &&
-                              props.isAdmin &&
-                              !error
-                            ) {
+                            if (successes === files.length && !error) {
                               close();
                               location.reload();
                             }
@@ -552,105 +538,96 @@ export const UploadControl = clientEntry(
                           : `Upload ${files.length} file${files.length === 1 ? "" : "s"}`}
                       </UiButton>
                     ) : null}
-                    {props.isAdmin ? (
-                      <UiButton
-                        type="button"
-                        mix={[
-                          on("click", () => {
-                            view = "folder";
-                            error = null;
-                            handle.update();
-                          }),
-                        ]}
-                      >
-                        Create folder
-                      </UiButton>
-                    ) : null}
-                  </div>
-
-                  {props.isAdmin ? (
-                    <form
+                    <UiButton
+                      type="button"
                       mix={[
-                        importFormStyle,
-                        on("submit", async (event, signal) => {
-                          event.preventDefault();
-                          busy = true;
+                        on("click", () => {
+                          view = "folder";
                           error = null;
-                          message = null;
-                          await handle.update();
-                          const form = new FormData(
-                            event.currentTarget as HTMLFormElement,
-                          );
-                          if (currentFolder)
-                            form.set("targetFolderId", currentFolder.id);
-                          try {
-                            const response = await fetch(
-                              routes.api.import.href(),
-                              {
-                                method: "POST",
-                                body: form,
-                                signal,
-                              },
-                            );
-                            const result = (await response.json()) as {
-                              error?: string;
-                              count?: number;
-                            };
-                            if (!response.ok || result.error)
-                              error =
-                                result.error ?? "Import could not be queued.";
-                            else
-                              message = `Queued ${result.count ?? 0} import${result.count === 1 ? "" : "s"}.`;
-                          } catch (caught) {
-                            if (!signal.aborted)
-                              error =
-                                caught instanceof Error
-                                  ? caught.message
-                                  : "Import failed.";
-                          }
-                          busy = false;
                           handle.update();
                         }),
                       ]}
                     >
-                      <h3 mix={subheadingStyle}>Import from site</h3>
-                      <p mix={descriptionStyle}>
-                        Paste GameBanana or SCMapDB pages, or direct HTTPS
-                        archive links.
-                      </p>
-                      <Textarea
-                        aria-label="Import source URLs"
-                        name="sourceUrls"
-                        rows={4}
-                        required
-                        mix={[inputStyle, sourceInputStyle]}
-                        placeholder={
-                          "https://gamebanana.com/mods/140244\nhttps://scmapdb.wikidot.com/map:decay"
-                        }
-                      />
-                      <p mix={helpStyle}>
-                        One URL per line, up to 20. Collections are created{" "}
-                        {currentFolder
-                          ? `inside ${currentFolder.name}`
-                          : "at the top level"}
-                        .
-                      </p>
-                      <div mix={[modalActionsStyle, endActionsStyle]}>
-                        <UiButton
-                          variant="primary"
-                          type="submit"
+                      Create folder
+                    </UiButton>
+                  </div>
 
-                          disabled={busy}
-                        >
-                          {busy ? "Adding to queue..." : "Import"}
-                        </UiButton>
-                      </div>
-                    </form>
-                  ) : null}
+                  <form
+                    mix={[
+                      importFormStyle,
+                      on("submit", async (event, signal) => {
+                        event.preventDefault();
+                        busy = true;
+                        error = null;
+                        message = null;
+                        await handle.update();
+                        const form = new FormData(
+                          event.currentTarget as HTMLFormElement,
+                        );
+                        if (currentFolder)
+                          form.set("targetFolderId", currentFolder.id);
+                        try {
+                          const response = await fetch(
+                            routes.api.import.href(),
+                            {
+                              method: "POST",
+                              body: form,
+                              signal,
+                            },
+                          );
+                          const result = (await response.json()) as {
+                            error?: string;
+                            count?: number;
+                          };
+                          if (!response.ok || result.error)
+                            error =
+                              result.error ?? "Import could not be queued.";
+                          else
+                            message = `Queued ${result.count ?? 0} import${result.count === 1 ? "" : "s"}.`;
+                        } catch (caught) {
+                          if (!signal.aborted)
+                            error =
+                              caught instanceof Error
+                                ? caught.message
+                                : "Import failed.";
+                        }
+                        busy = false;
+                        handle.update();
+                      }),
+                    ]}
+                  >
+                    <h3 mix={subheadingStyle}>Import from site</h3>
+                    <p mix={descriptionStyle}>
+                      Paste GameBanana or SCMapDB pages, or direct HTTPS archive
+                      links.
+                    </p>
+                    <Textarea
+                      aria-label="Import source URLs"
+                      name="sourceUrls"
+                      rows={4}
+                      required
+                      mix={[inputStyle, sourceInputStyle]}
+                      placeholder={
+                        "https://gamebanana.com/mods/140244\nhttps://scmapdb.wikidot.com/map:decay"
+                      }
+                    />
+                    <p mix={helpStyle}>
+                      One URL per line, up to 20. Collections are created{" "}
+                      {currentFolder
+                        ? `inside ${currentFolder.name}`
+                        : "at the top level"}
+                      .
+                    </p>
+                    <div mix={[modalActionsStyle, endActionsStyle]}>
+                      <UiButton variant="primary" type="submit" disabled={busy}>
+                        {busy ? "Adding to queue..." : "Import"}
+                      </UiButton>
+                    </div>
+                  </form>
                 </>
               ) : null}
 
-              {view === "folder" && props.isAdmin ? (
+              {view === "folder" ? (
                 <form
                   mix={on("submit", async (event, signal) => {
                     event.preventDefault();
@@ -752,7 +729,7 @@ export const UploadControl = clientEntry(
                 </form>
               ) : null}
 
-              {view === "archive" && props.isAdmin && analysis ? (
+              {view === "archive" && analysis ? (
                 <>
                   <dl mix={archiveFactsStyle}>
                     <dt mix={factLabelStyle}>File</dt>

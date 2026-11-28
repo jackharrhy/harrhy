@@ -116,27 +116,16 @@ export function Header(handle: Handle<HeaderProps>) {
                 <a href={routes.folders.href()} mix={navLinkStyle}>
                   folders
                 </a>
-                <a href={routes.myUploads.href()} mix={navLinkStyle}>
-                  my uploads
-                </a>
                 <a href={routes.settings.index.href()} mix={navLinkStyle}>
                   @{user.username}
                 </a>
                 {user.isAdmin ? (
-                  <>
-                    <a
-                      href={routes.admin.inbox.index.href()}
-                      mix={navLinkStyle}
-                    >
-                      inbox
-                    </a>
-                    <a
-                      href={routes.admin.index.href()}
-                      mix={[adminBadgeStyle, adminLinkStyle]}
-                    >
-                      admin
-                    </a>
-                  </>
+                  <a
+                    href={routes.admin.index.href()}
+                    mix={[adminBadgeStyle, adminLinkStyle]}
+                  >
+                    admin
+                  </a>
                 ) : null}
               </>
             ) : (

@@ -46,19 +46,6 @@ const uploadsRoot = join(
   "uploads",
   "_remix-router-test",
 );
-const inboxUploadRoot = join(
-  process.cwd(),
-  "public",
-  "uploads",
-  "_inbox",
-  "_remix-router-test",
-);
-const inboxDestinationRoot = join(
-  process.cwd(),
-  "public",
-  "uploads",
-  "remix-router-destination",
-);
 const providedAssetsRoot = join(
   process.cwd(),
   "public",
@@ -117,8 +104,6 @@ afterEach(async () => {
   globalThis.fetch = originalFetch;
   database.close();
   await rm(uploadsRoot, { recursive: true, force: true });
-  await rm(inboxUploadRoot, { recursive: true, force: true });
-  await rm(inboxDestinationRoot, { recursive: true, force: true });
   await rm(providedAssetsRoot, { recursive: true, force: true });
   if (originalCacheDirectory === undefined) delete process.env.ARTBIN_CACHE_DIR;
   else process.env.ARTBIN_CACHE_DIR = originalCacheDirectory;
@@ -692,7 +677,6 @@ describe("native Remix router", () => {
       routes.admin.index.href(),
       routes.admin.jobs.index.href(),
       routes.admin.import.index.href(),
-      routes.admin.inbox.index.href(),
       routes.admin.archives.index.href(),
       routes.admin.scanSettings.index.href(),
       routes.admin.orphans.index.href(),
@@ -1103,48 +1087,39 @@ describe("native Remix router", () => {
     assert.equal((await database.db.select().from(jobs)).length, 0);
   });
 
-  it("reviews pending uploads through the native inbox action", async () => {
-    await database.db.insert(users).values({
-      id: "uploader",
-      username: "uploader",
-      authSubject: "fourm-uploader",
-    });
-    await database.db.insert(folders).values([
-      { id: "inbox", name: "Inbox", slug: "_inbox" },
-      {
-        id: "upload-session",
-        name: "Upload",
-        slug: "_inbox/_remix-router-test",
-        parentId: "inbox",
-        ownerId: "uploader",
-      },
-    ]);
-    await database.db.insert(files).values({
-      id: "pending-upload",
-      path: "_inbox/_remix-router-test/pending.png",
-      name: "pending.png",
-      mimeType: "image/png",
-      size: 12,
-      kind: "texture",
-      folderId: "upload-session",
-      uploaderId: "uploader",
-      status: "pending",
-    });
-    const form = new FormData();
-    form.set("intent", "reject");
-    form.set("sessionFolderId", "upload-session");
-    const response = await router.fetch(
-      request(routes.admin.inbox.action.href(), adminCookie, {
-        method: "POST",
-        body: form,
-      }),
+  it("lets authenticated viewers browse without upload controls and blocks non-admin uploads", async () => {
+    const folder = await seedFolder();
+    const browse = await router.fetch(
+      request(routes.folder.index.href({ path: folder.slug }), memberCookie),
     );
-    assert.equal(response.status, 303);
-    const record = await database.db.query.files.findFirst({
-      where: eq(files.id, "pending-upload"),
-    });
-    assert.equal(record?.status, "rejected");
-    assert.equal(record?.folderId, "inbox");
+    assert.equal(browse.status, 200);
+    const html = await browse.text();
+    assert.doesNotMatch(html, /UploadControl/);
+    assert.doesNotMatch(html, /my uploads/i);
+
+    const upload = await router
+      .fetch(
+        request(routes.api.uploads.href(), memberCookie, { method: "POST" }),
+      )
+      .catch((error) => {
+        if (error instanceof Response) return error;
+        throw error;
+      });
+    assert.equal(upload.status, 403);
+
+    const finalize = await router
+      .fetch(
+        request(routes.api.finalizeUploads.href(), memberCookie, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ parentFolder: folder.slug }),
+        }),
+      )
+      .catch((error) => {
+        if (error instanceof Response) return error;
+        throw error;
+      });
+    assert.equal(finalize.status, 403);
   });
 
   it("removes duplicate records while preserving the selected copy", async () => {

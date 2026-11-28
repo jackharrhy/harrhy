@@ -5,10 +5,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#db/connection.server";
 import { files, folders, jobs, users, type Job } from "#db";
-import {
-  cleanFolderPath,
-  cleanFolderSlug,
-} from "@harrhy/artbin-core/detection/filenames";
+import { cleanFolderSlug } from "@harrhy/artbin-core/detection/filenames";
 import { registerJobHandler, updateJobProgress } from "../jobs.server.ts";
 import { getTusServer, uploadMetadataSchema } from "../tus.server.ts";
 import {
@@ -18,7 +15,6 @@ import {
   ingestFile,
   sanitizeFilename,
 } from "../files.server.ts";
-import { createUploadSession } from "../inbox.server.ts";
 import { isBspFile } from "../game-textures.server.ts";
 import {
   parseBspTextures,
@@ -40,7 +36,8 @@ async function handleUpload(job: Job, input: Record<string, unknown>) {
   const user = await db.query.users.findFirst({
     where: eq(users.id, job.userId!),
   });
-  if (!user) throw new Error("Upload owner no longer exists");
+  if (!user || !user.isAdmin)
+    throw new Error("Admin access required for uploads");
   const upload = await getTusServer().datastore.getUpload(uploadId);
   const { userId: _owner, ...submitted } = upload.metadata!;
   void _owner;
@@ -51,8 +48,6 @@ async function handleUpload(job: Job, input: Record<string, unknown>) {
   if (createHash("sha256").update(buffer).digest("hex") !== metadata.sha256)
     throw new Error("Uploaded file checksum does not match");
   if (metadata.purpose === "archive") {
-    if (!user.isAdmin)
-      throw new Error("Admin access required for archive uploads");
     const archive = await parseArchive(upload.storage!.path);
     const entries = getFileEntries(archive.entries);
     const name = metadata.path.replace(/\.[^.]+$/, "");
@@ -72,21 +67,11 @@ async function handleUpload(job: Job, input: Record<string, unknown>) {
     };
   }
   const fileDir = dirname(metadata.path);
-  const folderSlug = cleanFolderPath(
-    fileDir === "."
-      ? metadata.parentFolder
-      : `${metadata.parentFolder}/${fileDir}`,
-  );
   const parent = await db.query.folders.findFirst({
     where: eq(folders.slug, metadata.parentFolder),
   });
   if (!parent) throw new Error(`Folder not found: ${metadata.parentFolder}`);
-  let folder = user.isAdmin
-    ? parent
-    : await createUploadSession(
-        user.id,
-        metadata.batchId ? `${user.id}-${metadata.batchId}` : uploadId,
-      );
+  let folder: { id: string; slug: string } = parent;
   if (fileDir !== ".") {
     for (const part of fileDir.split("/")) {
       const slug = `${folder.slug}/${cleanFolderSlug(part)}`;
@@ -94,9 +79,6 @@ async function handleUpload(job: Job, input: Record<string, unknown>) {
       folder = { id, slug };
     }
   }
-  const destination = await db.query.folders.findFirst({
-    where: eq(folders.slug, folderSlug),
-  });
   const targetPath = `${folder.slug}/${sanitizeFilename(basename(metadata.path))}`;
   const existing = await db.query.files.findFirst({
     where: eq(files.path, targetPath),
@@ -130,14 +112,14 @@ async function handleUpload(job: Job, input: Record<string, unknown>) {
       source: "upload",
       uploaderId: user.id,
       sourceArchive: metadata.sourceArchive,
-      status: user.isAdmin ? "approved" : "pending",
-      suggestedFolderId: user.isAdmin ? null : (destination?.id ?? parent.id),
+      status: "approved",
+      suggestedFolderId: null,
     });
     if (result.isErr()) throw result.error;
     file = result.value;
   }
   const bsp =
-    user.isAdmin && /\.bsp$/i.test(file.name) && isBspFile(buffer)
+    /\.bsp$/i.test(file.name) && isBspFile(buffer)
       ? parseBspTextures(buffer)
       : null;
   const canExtract =
@@ -166,7 +148,6 @@ async function handleUpload(job: Job, input: Record<string, unknown>) {
     purpose: "file",
     path: metadata.path,
     fileId: file.fileId,
-    pendingUpload: !user.isAdmin,
   };
 }
 

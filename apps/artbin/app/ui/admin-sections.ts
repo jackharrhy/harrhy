@@ -12,12 +12,6 @@ export const adminSections = [
           "Follow imports and maintenance tasks. Inspect failures or cancel queued work.",
       },
       {
-        id: "inbox",
-        label: "Inbox",
-        href: routes.admin.inbox.index.href(),
-        description: "Review uploaded files and choose where they belong.",
-      },
-      {
         id: "import",
         label: "Import",
         href: routes.admin.import.index.href(),

@@ -1,6 +1,6 @@
 import * as assert from "remix/assert";
 import { afterEach, beforeEach, it } from "remix/test";
-import { files, folders, jobs } from "#db";
+import { jobs } from "#db";
 import { routes } from "../../../routes.ts";
 import {
   adminCookie,
@@ -23,38 +23,12 @@ it("separates the overview from jobs and reports real queue counts", async () =>
     { id: "failed", type: "test", input: "{}", status: "failed" },
     { id: "completed", type: "test", input: "{}", status: "completed" },
   ]);
-  await harness.database.db
-    .insert(folders)
-    .values({ id: "uploads", name: "Uploads", slug: "uploads" });
-  await harness.database.db.insert(files).values([
-    {
-      id: "pending",
-      folderId: "uploads",
-      path: "pending.txt",
-      name: "pending.txt",
-      kind: "other",
-      mimeType: "text/plain",
-      size: 1,
-      status: "pending",
-    },
-    {
-      id: "approved",
-      folderId: "uploads",
-      path: "approved.txt",
-      name: "approved.txt",
-      kind: "other",
-      mimeType: "text/plain",
-      size: 1,
-      status: "approved",
-    },
-  ]);
   const response = await router.fetch(
     harness.request(routes.admin.index.href(), adminCookie),
   );
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /1 running, 1 queued, 1 failed/);
-  assert.match(html, /1 file awaiting review/);
   assert.ok(!html.includes('aria-label="Background jobs"'));
   const jobPage = await router.fetch(
     harness.request(routes.admin.jobs.index.href(), adminCookie),
@@ -68,7 +42,6 @@ it("renders an empty overview and an admin-only header link", async () => {
     await router.fetch(harness.request(routes.admin.index.href(), adminCookie))
   ).text();
   assert.match(html, /0 running, 0 queued, 0 failed/);
-  assert.match(html, /0 files awaiting review/);
   assert.match(html, /href="\/admin\/?"[^>]*>admin<\/a>/);
   const memberHtml = await (
     await router.fetch(harness.request(routes.folders.href(), memberCookie))

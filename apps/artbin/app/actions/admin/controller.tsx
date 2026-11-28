@@ -1,10 +1,10 @@
 import { mcpAuthorizationScopes } from "#lib/mcp-auth.server";
 import { identityConfig } from "#lib/oauth.server";
-import { count, desc, eq } from "drizzle-orm";
+import { count, desc } from "drizzle-orm";
 import { createController } from "remix/router";
 import { redirect } from "remix/response/redirect";
 
-import { files, jobs, users } from "#db";
+import { jobs, users } from "#db";
 import { db } from "#db/connection.server";
 
 import { mcpTools } from "../../operations/catalog.ts";
@@ -28,29 +28,22 @@ export default createController(routes.admin, {
   actions: {
     async index(context) {
       if (!context.user) return redirect(routes.login.href(), 303);
-      const [jobCounts, [inbox]] = await Promise.all([
-        db
-          .select({ status: jobs.status, count: count() })
-          .from(jobs)
-          .groupBy(jobs.status),
-        db
-          .select({ count: count() })
-          .from(files)
-          .where(eq(files.status, "pending")),
-      ]);
+      const jobCounts = await db
+        .select({ status: jobs.status, count: count() })
+        .from(jobs)
+        .groupBy(jobs.status);
       const counts = new Map(jobCounts.map((row) => [row.status, row.count]));
       return context.render(
         <AdminPage
           user={context.user}
           active="overview"
           title="Overview"
-          description="Review uploads, follow background work, and maintain the library."
+          description="Follow background work and maintain the library."
         >
           <Dashboard
             running={counts.get("running") ?? 0}
             queued={counts.get("pending") ?? 0}
             failed={counts.get("failed") ?? 0}
-            pendingFiles={inbox?.count ?? 0}
           />
         </AdminPage>,
       );

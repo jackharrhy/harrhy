@@ -51,7 +51,7 @@ export function FoldersPage(handle: Handle<FoldersPageProps>) {
           <PageHeader
             title="Browse"
             description="Explore folders and files across the archive."
-            actions={<UploadControl isAdmin={!!user.isAdmin} label="Add" />}
+            actions={user.isAdmin ? <UploadControl label="Add" /> : undefined}
           />
 
           <div mix={tabsRowStyle}>

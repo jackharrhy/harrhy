@@ -41,7 +41,6 @@ export function Dashboard(
     running: number;
     queued: number;
     failed: number;
-    pendingFiles: number;
   }>,
 ) {
   return () => (
@@ -57,13 +56,6 @@ export function Dashboard(
                 <span mix={statusStyle}>
                   {handle.props.running} running, {handle.props.queued} queued,{" "}
                   {handle.props.failed} failed
-                </span>
-              ) : null}
-              {item.id === "inbox" ? (
-                <span mix={statusStyle}>
-                  {handle.props.pendingFiles}{" "}
-                  {handle.props.pendingFiles === 1 ? "file" : "files"} awaiting
-                  review
                 </span>
               ) : null}
             </a>
