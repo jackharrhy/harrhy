@@ -113,6 +113,30 @@ export function createBundleSession({
   const streetPortal = getPortal("systems-garden-to-street");
   let portalArmed = false;
   let portalPending = false;
+  let portalPendingTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const clearPortalPending = () => {
+    if (portalPendingTimer !== undefined) {
+      clearTimeout(portalPendingTimer);
+      portalPendingTimer = undefined;
+    }
+    portalPending = false;
+  };
+
+  const sendPortalEnter = () => {
+    if (!streetPortal || portalPending) return;
+    portalPending = true;
+    if (portalPendingTimer !== undefined) clearTimeout(portalPendingTimer);
+    portalPendingTimer = setTimeout(() => {
+      portalPendingTimer = undefined;
+      portalPending = false;
+    }, 2000);
+    send({
+      type: "portal-enter",
+      portalId: streetPortal.id,
+      targetRoom: streetPortal.targetRoom,
+    });
+  };
 
   const releaseAllPredictedBodies = () => {
     for (const [key, id] of predictedLocalBodyIds) {
@@ -151,7 +175,7 @@ export function createBundleSession({
     activeManipulation = null;
     pendingManipulationRequest = null;
     portalArmed = false;
-    portalPending = false;
+    clearPortalPending();
     releaseAllPredictedBodies();
     latestAuthoritativeBodies.clear();
     roster.clear();
@@ -200,12 +224,7 @@ export function createBundleSession({
         !portalPending &&
         isWithinPortalRange(motion.pose().position, streetPortal)
       ) {
-        portalPending = true;
-        send({
-          type: "portal-enter",
-          portalId: streetPortal.id,
-          targetRoom: streetPortal.targetRoom,
-        });
+        sendPortalEnter();
       }
     },
     triggerGrabOrManipulate(): void {
@@ -227,6 +246,14 @@ export function createBundleSession({
       const hit = motion.raycastInteractable(yaw, pitch);
       if (!hit) return;
       if (hit.interaction === "grab") {
+        const latestBody = latestAuthoritativeBodies.get(idKey(hit.target));
+        if (
+          !predictedLocalBodyIds.has(idKey(hit.target)) &&
+          latestBody &&
+          (latestBody.flags & NETWORK_FLAG_HELD) !== 0
+        ) {
+          return;
+        }
         primaryCounter = (primaryCounter + 1) >>> 0;
         return;
       }
@@ -277,6 +304,7 @@ export function createBundleSession({
           onRosterChange?.(roster.size);
           break;
         case "room-transition":
+          clearPortalPending();
           onTransition(msg.targetRoom, msg.identity, msg.spawn);
           break;
         case "bundle-world": {
@@ -290,7 +318,7 @@ export function createBundleSession({
           activeManipulation = null;
           pendingManipulationRequest = null;
           portalArmed = false;
-          portalPending = false;
+          clearPortalPending();
           releaseAllPredictedBodies();
           latestAuthoritativeBodies.clear();
           const selfPlayer = msg.states.find(
@@ -498,12 +526,7 @@ export function createBundleSession({
             streetPortal.thresholdRadius,
           )
         ) {
-          portalPending = true;
-          send({
-            type: "portal-enter",
-            portalId: streetPortal.id,
-            targetRoom: streetPortal.targetRoom,
-          });
+          sendPortalEnter();
         } else if (
           !hint &&
           isWithinPortalRange(currentPose.position, streetPortal)

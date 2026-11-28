@@ -215,6 +215,9 @@ export function worldToStreetCell(
 }
 
 export function isStreetPositionClear(x: number, z: number): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) {
+    return false;
+  }
   if (
     x - STREET_PLAYER_HALF < STREET_MIN_X ||
     x + STREET_PLAYER_HALF > STREET_MAX_X ||
@@ -324,18 +327,33 @@ function streetInputVelocity(
   };
 }
 
+const MAX_STREET_SUBSTEP_DT = 1 / 30;
+const MAX_STREET_DT = 1;
+
 export function moveStreetAndSlide(
   pos: { x: number; z: number },
   input: Pick<InputCommand, "forward" | "strafe" | "yaw"> | undefined,
   dt = TICK_SECONDS,
 ): { x: number; z: number; vx: number; vz: number } {
+  if (!Number.isFinite(dt) || dt <= 0) {
+    return { x: pos.x, z: pos.z, vx: 0, vz: 0 };
+  }
+  const effectiveDt = Math.min(dt, MAX_STREET_DT);
   const { vx, vz } = streetInputVelocity(input);
-  const next = resolveStreetMotionAxes(pos.x, pos.z, vx, vz, dt);
+  const steps = Math.max(1, Math.ceil(effectiveDt / MAX_STREET_SUBSTEP_DT));
+  const stepDt = effectiveDt / steps;
+  let x = pos.x;
+  let z = pos.z;
+  for (let i = 0; i < steps; i += 1) {
+    const next = resolveStreetMotionAxes(x, z, vx, vz, stepDt);
+    x = next.x;
+    z = next.z;
+  }
   return {
-    x: next.x,
-    z: next.z,
-    vx: dt > 0 ? (next.x - pos.x) / dt : 0,
-    vz: dt > 0 ? (next.z - pos.z) / dt : 0,
+    x,
+    z,
+    vx: (x - pos.x) / effectiveDt,
+    vz: (z - pos.z) / effectiveDt,
   };
 }
 

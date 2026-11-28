@@ -21,7 +21,7 @@ export function isStaleNetworkState(
 }
 
 export function cloneNetworkState<T extends NetworkObjectState>(state: T): T {
-  return {
+  const cloned = {
     ...state,
     id: { ...state.id },
     position: { ...state.position },
@@ -29,4 +29,8 @@ export function cloneNetworkState<T extends NetworkObjectState>(state: T): T {
     linearVelocity: { ...state.linearVelocity },
     angularVelocity: { ...state.angularVelocity },
   };
+  if (cloned.kind === "player" && cloned.grabTarget) {
+    cloned.grabTarget = { ...cloned.grabTarget };
+  }
+  return cloned;
 }

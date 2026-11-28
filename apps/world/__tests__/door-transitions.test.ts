@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
 import { createBundleRoomRuntime } from "../celld/bundle-room.ts";
+import {
+  createBundleSession,
+  type BundleSessionView,
+} from "../app/gurgur/bundle-session.ts";
 import { loadBspCollision } from "../shared/bsp-collision.ts";
 import {
   getPortal,
@@ -197,5 +203,317 @@ test("hall, street, and systems-garden runtimes spawn incoming peers at target d
     hallRoom.dispose();
     streetRoom.dispose();
     gardenRuntime.dispose();
+  }
+});
+
+test("resolveRoomSpawn rejects prototype keys like constructor across all rooms and defaults.namedSpawns", () => {
+  const prototypeKeys = [
+    "constructor",
+    "toString",
+    "valueOf",
+    "hasOwnProperty",
+    "__proto__",
+  ];
+
+  for (const key of prototypeKeys) {
+    for (const roomId of ["street", "hall", "systems-garden"] as const) {
+      const pose = resolveRoomSpawn(roomId, key, {
+        namedSpawns: {},
+      });
+      assert.equal(
+        Number.isFinite(pose.x) &&
+          Number.isFinite(pose.y) &&
+          Number.isFinite(pose.z) &&
+          Number.isFinite(pose.yaw),
+        true,
+        `${roomId} spawn="${key}" must return finite coordinates`,
+      );
+      assert.deepEqual(pose, resolveRoomSpawn(roomId, "default"));
+    }
+  }
+});
+
+type FakeSocket = {
+  readyState: number;
+  sent: unknown[];
+  attachment: unknown;
+  send(data: string): void;
+  close(): void;
+  serializeAttachment(value: unknown): void;
+  deserializeAttachment(): unknown;
+};
+
+function makeFakeSocket(): FakeSocket {
+  return {
+    readyState: 1,
+    sent: [],
+    attachment: undefined,
+    send(data: string) {
+      this.sent.push(JSON.parse(data));
+    },
+    close() {
+      this.readyState = 3;
+    },
+    serializeAttachment(value: unknown) {
+      this.attachment = value;
+    },
+    deserializeAttachment() {
+      return this.attachment;
+    },
+  };
+}
+
+test("WorldRoomCell admits finite default spawn coordinates for ?spawn=constructor and hello.spawn=constructor across street, hall, and systems-garden", async () => {
+  const workerPath = fileURLToPath(
+    new URL("../celld/worker.ts", import.meta.url),
+  );
+  const built = await build({
+    entryPoints: [workerPath],
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    write: false,
+    loader: {
+      ".bsp": "binary",
+      ".bin": "binary",
+    },
+    plugins: [
+      {
+        name: "world-room-cell-node-test",
+        setup(pluginBuild) {
+          pluginBuild.onResolve({ filter: /^cloudflare:workers$/ }, () => ({
+            path: "cloudflare:workers",
+            namespace: "cf-mock",
+          }));
+          pluginBuild.onLoad({ filter: /.*/, namespace: "cf-mock" }, () => ({
+            contents: `export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }`,
+            loader: "js",
+          }));
+          pluginBuild.onResolve({ filter: /^box3d\.js($|\/)/ }, (args) => {
+            const parent = args.importer
+              ? pathToFileURL(args.importer).href
+              : pathToFileURL(workerPath).href;
+            return {
+              path: import.meta.resolve(args.path, parent),
+              external: true,
+            };
+          });
+        },
+      },
+    ],
+  });
+
+  const bundledCode = built.outputFiles[0]!.text;
+  const workerModule = (await import(
+    `data:text/javascript;base64,${Buffer.from(bundledCode, "utf8").toString("base64")}`
+  )) as {
+    default: {
+      fetch(
+        req: Request,
+        env: { HARRHY_WORLD_ORIGIN: string; ASSETS: { fetch: () => Response } },
+      ): Promise<Response>;
+    };
+    WorldRoomCell: new (
+      ctx: {
+        getWebSockets(): unknown[];
+        acceptWebSocket(socket: unknown): void;
+      },
+      env: { HARRHY_WORLD_ORIGIN: string },
+    ) => {
+      fetch(request: Request): Promise<Response & { webSocket?: unknown }>;
+      webSocketMessage(socket: unknown, payload: string): Promise<void>;
+      webSocketClose(socket: unknown): Promise<void>;
+    };
+  };
+
+  const originalGlobals = {
+    WebSocketPair: (globalThis as Record<string, unknown>).WebSocketPair,
+    WebSocket: (globalThis as Record<string, unknown>).WebSocket,
+    Response: globalThis.Response,
+  };
+
+  let lastPair: [FakeSocket, FakeSocket] | undefined;
+  (globalThis as Record<string, unknown>).WebSocketPair = class {
+    0: FakeSocket;
+    1: FakeSocket;
+    constructor() {
+      this[0] = makeFakeSocket();
+      this[1] = makeFakeSocket();
+      lastPair = [this[0], this[1]];
+    }
+  };
+  (globalThis as Record<string, unknown>).WebSocket = { OPEN: 1 };
+  const OriginalResponse = originalGlobals.Response;
+  (globalThis as Record<string, unknown>).Response = class extends (
+    OriginalResponse
+  ) {
+    webSocket?: unknown;
+    constructor(
+      body?: BodyInit | null,
+      init?: ResponseInit & { webSocket?: unknown },
+    ) {
+      if (init?.status === 101) {
+        super(body, { ...init, status: 200 });
+        Object.defineProperty(this, "status", { value: 101 });
+        this.webSocket = init.webSocket;
+      } else {
+        super(body, init);
+      }
+    }
+  };
+
+  try {
+    const origin = "https://world.example";
+    const env = {
+      HARRHY_WORLD_ORIGIN: origin,
+      ASSETS: { fetch: () => new OriginalResponse(null, { status: 404 }) },
+    };
+
+    for (const roomId of ["street", "hall", "systems-garden"] as const) {
+      const healthRes = await workerModule.default.fetch(
+        new Request(`${origin}/healthz?room=${roomId}`),
+        env,
+      );
+      assert.equal(healthRes.status, 200);
+      const health = (await healthRes.json()) as { revision: string };
+
+      const cell = new workerModule.WorldRoomCell(
+        {
+          getWebSockets: () => [],
+          acceptWebSocket() {},
+        },
+        env,
+      );
+      const upgradeRes = await cell.fetch(
+        new Request(
+          `${origin}/room?room=${roomId}&revision=${encodeURIComponent(health.revision)}&spawn=constructor`,
+          {
+            headers: {
+              Origin: origin,
+              Upgrade: "websocket",
+            },
+          },
+        ),
+      );
+      assert.equal(upgradeRes.status, 101);
+      const serverSocket = lastPair![1];
+      try {
+        await cell.webSocketMessage(
+          serverSocket,
+          JSON.stringify({
+            type: "hello",
+            resumeToken: crypto.randomUUID(),
+            spawn: "constructor",
+          }),
+        );
+
+        if (roomId === "systems-garden") {
+          const worldMsg = serverSocket.sent.find(
+            (
+              m,
+            ): m is {
+              type: "bundle-world";
+              playerId: { index: number; generation: number };
+              states: Array<{
+                kind: string;
+                id: { index: number; generation: number };
+                position: { x: number; y: number; z: number };
+                yaw: number;
+              }>;
+            } =>
+              typeof m === "object" &&
+              m !== null &&
+              (m as { type?: string }).type === "bundle-world",
+          );
+          assert.ok(worldMsg, "systems-garden sent bundle-world");
+          const self = worldMsg.states.find(
+            (s) =>
+              s.kind === "player" && s.id.index === worldMsg.playerId.index,
+          )!;
+          assert.equal(Number.isFinite(self.position.x), true);
+          assert.equal(Number.isFinite(self.position.y), true);
+          assert.equal(Number.isFinite(self.position.z), true);
+          assert.equal(Number.isFinite(self.yaw), true);
+        } else {
+          const motionMsg = serverSocket.sent.find(
+            (
+              m,
+            ): m is {
+              type: "motion";
+              players: Array<{ x: number; y: number; z: number; yaw: number }>;
+            } =>
+              typeof m === "object" &&
+              m !== null &&
+              (m as { type?: string }).type === "motion",
+          );
+          assert.ok(motionMsg && motionMsg.players[0], `${roomId} sent motion`);
+          const pose = motionMsg.players[0];
+          assert.equal(Number.isFinite(pose.x), true, `${roomId} finite x`);
+          assert.equal(Number.isFinite(pose.y), true, `${roomId} finite y`);
+          assert.equal(Number.isFinite(pose.z), true, `${roomId} finite z`);
+          assert.equal(Number.isFinite(pose.yaw), true, `${roomId} finite yaw`);
+        }
+      } finally {
+        await cell.webSocketClose(serverSocket);
+      }
+    }
+  } finally {
+    (globalThis as Record<string, unknown>).WebSocketPair =
+      originalGlobals.WebSocketPair;
+    (globalThis as Record<string, unknown>).WebSocket =
+      originalGlobals.WebSocket;
+    globalThis.Response = originalGlobals.Response;
+  }
+});
+
+test("BundleSession clears portalPending after timeout if server drops portal-enter", async (t) => {
+  const gardenBytes = await readFile(
+    new URL("../content/systems-garden.bin", import.meta.url),
+  );
+  const runtime = await createBundleRoomRuntime(gardenBytes);
+  const sent: Record<string, unknown>[] = [];
+  const view: BundleSessionView = {
+    setWorld() {},
+    applyNetworkStates() {},
+    applyLocalStates() {},
+    releaseLocalState() {},
+    applyLifecycle() {},
+    applyManipulationState() {},
+    setViewAngles() {},
+    interactionTarget: () => null,
+    updateAudio() {},
+  };
+  const session = createBundleSession({
+    bundle: runtime.bundle,
+    view,
+    send: (msg) => sent.push(msg),
+    onTransition: () => {},
+  });
+
+  try {
+    const joined = runtime.join("p1", "street-door");
+    session.handleMessage(joined.world);
+    await session.whenReady();
+
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+
+    session.triggerUse();
+    session.triggerUse();
+    assert.equal(
+      sent.filter((m) => m.type === "portal-enter").length,
+      1,
+      "duplicate portal-enter blocked while pending",
+    );
+
+    t.mock.timers.tick(2000);
+    session.triggerUse();
+    assert.equal(
+      sent.filter((m) => m.type === "portal-enter").length,
+      2,
+      "portalPending cleared after 2s timeout when no room-transition arrived",
+    );
+  } finally {
+    session.dispose();
+    runtime.dispose();
   }
 });

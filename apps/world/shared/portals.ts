@@ -145,19 +145,28 @@ export function resolvePortalTransition(options: {
   };
 }
 
-const STREET_SPAWNS: Readonly<Record<string, SpawnPose>> = {
-  default: { x: 0, y: 0, z: 2.5, yaw: 0 },
-  "hall-door": { x: -6, y: 0, z: 0.6, yaw: Math.PI },
-  "systems-garden-door": { x: 6, y: 0, z: 0.6, yaw: Math.PI },
-};
+const STREET_SPAWNS = new Map<string, SpawnPose>([
+  ["default", { x: 0, y: 0, z: 2.5, yaw: 0 }],
+  ["hall-door", { x: -6, y: 0, z: 0.6, yaw: Math.PI }],
+  ["systems-garden-door", { x: 6, y: 0, z: 0.6, yaw: Math.PI }],
+]);
 
-const HALL_SPAWNS: Readonly<Record<string, SpawnPose>> = {
-  "street-door": { x: 0, y: 0, z: 5.7, yaw: 0 },
-};
+const HALL_SPAWNS = new Map<string, SpawnPose>([
+  ["street-door", { x: 0, y: 0, z: 5.7, yaw: 0 }],
+]);
 
-const SYSTEMS_GARDEN_SPAWNS: Readonly<Record<string, SpawnPose>> = {
-  "street-door": { x: 0, y: 0.1016, z: -6.096, yaw: -Math.PI },
-};
+const SYSTEMS_GARDEN_SPAWNS = new Map<string, SpawnPose>([
+  ["street-door", { x: 0, y: 0.1016, z: -6.096, yaw: -Math.PI }],
+]);
+
+export function isFiniteSpawnPose(pose: SpawnPose): boolean {
+  return (
+    Number.isFinite(pose.x) &&
+    Number.isFinite(pose.y) &&
+    Number.isFinite(pose.z) &&
+    Number.isFinite(pose.yaw)
+  );
+}
 
 export function normalizeSpawnName(
   raw: string | null | undefined,
@@ -176,21 +185,39 @@ export function resolveRoomSpawn(
   },
 ): SpawnPose {
   const normalized = normalizeSpawnName(spawnName) ?? "default";
-  if (normalized !== "default") {
-    const authored = defaults?.namedSpawns?.[normalized];
-    if (authored) return { ...authored };
+  if (
+    normalized !== "default" &&
+    defaults?.namedSpawns &&
+    Object.hasOwn(defaults.namedSpawns, normalized)
+  ) {
+    const authored = defaults.namedSpawns[normalized];
+    if (authored && isFiniteSpawnPose(authored)) return { ...authored };
   }
   if (roomId === "street") {
-    return { ...(STREET_SPAWNS[normalized] ?? STREET_SPAWNS.default!) };
+    return {
+      ...(STREET_SPAWNS.get(normalized) ?? STREET_SPAWNS.get("default")!),
+    };
   }
   if (roomId === "hall") {
-    if (normalized !== "default" && HALL_SPAWNS[normalized]) {
-      return { ...HALL_SPAWNS[normalized]! };
+    if (normalized !== "default") {
+      const hallSpawn = HALL_SPAWNS.get(normalized);
+      if (hallSpawn) return { ...hallSpawn };
     }
-    return { ...(defaults?.defaultPose ?? { x: 0, y: 0, z: 6.1, yaw: 0 }) };
+    const fallback = defaults?.defaultPose;
+    return {
+      ...(fallback && isFiniteSpawnPose(fallback)
+        ? fallback
+        : { x: 0, y: 0, z: 6.1, yaw: 0 }),
+    };
   }
-  if (normalized !== "default" && SYSTEMS_GARDEN_SPAWNS[normalized]) {
-    return { ...SYSTEMS_GARDEN_SPAWNS[normalized]! };
+  if (normalized !== "default") {
+    const gardenSpawn = SYSTEMS_GARDEN_SPAWNS.get(normalized);
+    if (gardenSpawn) return { ...gardenSpawn };
   }
-  return { ...(defaults?.defaultPose ?? { x: 0, y: 4.064, z: 0, yaw: 0 }) };
+  const fallback = defaults?.defaultPose;
+  return {
+    ...(fallback && isFiniteSpawnPose(fallback)
+      ? fallback
+      : { x: 0, y: 4.064, z: 0, yaw: 0 }),
+  };
 }

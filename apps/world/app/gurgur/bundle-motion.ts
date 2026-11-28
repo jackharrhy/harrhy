@@ -185,6 +185,7 @@ export async function createBundleMotion(
       crouched: playerState.crouched,
       lastJumpCounter: playerState.lastJumpCounter,
       stepCooldown: playerState.stepCooldown,
+      grabTarget: grab ? { ...grab.target } : null,
     };
   }
 
@@ -293,12 +294,17 @@ export async function createBundleMotion(
           networkHeldKeys.delete(bodyKey);
         }
       }
+      const authGrabTarget = authoritativePlayer.grabTarget ?? null;
+      const localPlayerHoldsGrab =
+        grab !== null &&
+        authGrabTarget !== null &&
+        sameId(authGrabTarget, grab.target);
       if (
         grab &&
         authAck !== undefined &&
         grabStartSeq !== null &&
         authAck >= grabStartSeq &&
-        !networkHeldKeys.has(key(grab.target))
+        !localPlayerHoldsGrab
       ) {
         grab = null;
         grabStartSeq = null;

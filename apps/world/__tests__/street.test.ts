@@ -135,6 +135,36 @@ test("moveStreetAndSlide blocks solid walls, applies corner correction, and clam
   assert.ok(clamped.x >= STREET_MIN_X + STREET_PLAYER_HALF - 1e-6);
   assert.ok(clamped.z <= STREET_MAX_Z - STREET_PLAYER_HALF + 1e-6);
   assert.ok(clamped.z >= STREET_MIN_Z + STREET_PLAYER_HALF - 1e-6);
+
+  // High dt does not tunnel through a 1-tile planter or north facade wall.
+  const beforePlanter = { x: -12, z: 1 };
+  const afterPlanter = moveStreetAndSlide(
+    beforePlanter,
+    { forward: 0, strafe: 1, yaw: 0 },
+    0.5,
+  );
+  assert.ok(
+    afterPlanter.x <= -11 - 0.5 - STREET_PLAYER_HALF + 1e-6,
+    `high-dt did not tunnel past planter (x=${afterPlanter.x})`,
+  );
+  assert.equal(isStreetPositionClear(afterPlanter.x, afterPlanter.z), true);
+
+  const beforeWall = { x: -4, z: 0.2 };
+  const afterWall = moveStreetAndSlide(
+    beforeWall,
+    { forward: 1, strafe: 0, yaw: 0 },
+    0.5,
+  );
+  assert.ok(
+    afterWall.z >= -0.5 + STREET_PLAYER_HALF - 1e-6,
+    `high-dt did not tunnel into north facade (z=${afterWall.z})`,
+  );
+  assert.equal(isStreetPositionClear(afterWall.x, afterWall.z), true);
+
+  // Non-finite coordinates are never clear.
+  assert.equal(isStreetPositionClear(Number.NaN, 0), false);
+  assert.equal(isStreetPositionClear(0, Number.POSITIVE_INFINITY), false);
+  assert.equal(isStreetPositionClear(undefined as unknown as number, 0), false);
 });
 
 test("findStreetPath routes from plaza center to both Pool Hall and Systems Garden doors", () => {

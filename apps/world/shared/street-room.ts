@@ -1,4 +1,8 @@
-import { resolveRoomSpawn, type SpawnPose } from "./portals.ts";
+import {
+  isFiniteSpawnPose,
+  resolveRoomSpawn,
+  type SpawnPose,
+} from "./portals.ts";
 import {
   TICK_SECONDS,
   validateInput,
@@ -25,9 +29,10 @@ export type StreetRoomRuntime = {
 };
 
 function makeSpawnPose(id: string, ack: number, spawn: SpawnPose): Pose {
-  const safe = isStreetPositionClear(spawn.x, spawn.z)
-    ? spawn
-    : resolveRoomSpawn("street", "default");
+  const safe =
+    isFiniteSpawnPose(spawn) && isStreetPositionClear(spawn.x, spawn.z)
+      ? spawn
+      : resolveRoomSpawn("street", "default");
   return {
     id,
     x: safe.x,

@@ -355,6 +355,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       enterButton.disabled = true;
       destination = undefined;
       gesture = undefined;
+      clearPortalPending();
     }
     setMode("walk");
     let tick: number | undefined;
@@ -368,6 +369,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         ws?.close();
         if (document.pointerLockElement === canvas) document.exitPointerLock();
         delete root.dataset.looking;
+        canvas.style.cursor = "";
         view.dispose();
       },
       { once: true },
@@ -486,7 +488,29 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     let enteringPortal: RoomPortalDefinition | undefined;
     let portalArmed = false;
     let portalPending = false;
+    let portalPendingTimer = 0;
     const streetPortal = getPortal("hall-to-street");
+    function clearPortalPending() {
+      window.clearTimeout(portalPendingTimer);
+      portalPendingTimer = 0;
+      portalPending = false;
+    }
+    function sendPortalEnter(portal: RoomPortalDefinition) {
+      if (portalPending || ws?.readyState !== WebSocket.OPEN) return;
+      portalPending = true;
+      window.clearTimeout(portalPendingTimer);
+      portalPendingTimer = window.setTimeout(() => {
+        portalPendingTimer = 0;
+        portalPending = false;
+      }, 2000);
+      ws.send(
+        JSON.stringify({
+          type: "portal-enter",
+          portalId: portal.id,
+          targetRoom: portal.targetRoom,
+        }),
+      );
+    }
     function clearTravel() {
       keys.clear();
       destination = undefined;
@@ -695,9 +719,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             me = message.id;
             activeSpawn = undefined;
             portalArmed = false;
-            portalPending = false;
+            clearPortalPending();
             break;
           case "room-transition":
+            clearPortalPending();
             navigateToRoom(
               message.targetRoom,
               true,
@@ -774,7 +799,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
               clearTravel();
               pending = [];
               portalArmed = false;
-              portalPending = false;
+              clearPortalPending();
               correction = predicted ? undefined : pose;
               predicted?.reset(pose);
               yaw = facing = pose.yaw;
@@ -1116,14 +1141,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
               !portalPending &&
               ws?.readyState === WebSocket.OPEN
             ) {
-              portalPending = true;
-              ws.send(
-                JSON.stringify({
-                  type: "portal-enter",
-                  portalId: portal.id,
-                  targetRoom: portal.targetRoom,
-                }),
-              );
+              sendPortalEnter(portal);
             } else {
               enteringPortal = portal;
               navigate({
@@ -1236,15 +1254,8 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             ws?.readyState === WebSocket.OPEN
           ) {
             e.preventDefault();
-            portalPending = true;
             clearTravel();
-            ws.send(
-              JSON.stringify({
-                type: "portal-enter",
-                portalId: streetPortal.id,
-                targetRoom: streetPortal.targetRoom,
-              }),
-            );
+            sendPortalEnter(streetPortal);
           }
           return;
         }
@@ -1407,14 +1418,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           enteringPortal = undefined;
           destination = undefined;
           if (!portalPending) {
-            portalPending = true;
-            ws.send(
-              JSON.stringify({
-                type: "portal-enter",
-                portalId: portal.id,
-                targetRoom: portal.targetRoom,
-              }),
-            );
+            sendPortalEnter(portal);
           }
         } else if (!destination) {
           enteringPortal = undefined;
@@ -1436,15 +1440,8 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           !portalPending &&
           isWithinPortalRange(pose, streetPortal, streetPortal.thresholdRadius)
         ) {
-          portalPending = true;
           clearTravel();
-          ws.send(
-            JSON.stringify({
-              type: "portal-enter",
-              portalId: streetPortal.id,
-              targetRoom: streetPortal.targetRoom,
-            }),
-          );
+          sendPortalEnter(streetPortal);
         } else if (interactHint) {
           if (isWithinPortalRange(pose, streetPortal)) {
             interactHint.hidden = false;

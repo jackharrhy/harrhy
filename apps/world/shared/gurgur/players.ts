@@ -658,6 +658,7 @@ function networkState(player: Player): NetworkPlayerState {
     crouched: player.state.crouched,
     lastJumpCounter: player.state.lastJumpCounter,
     stepCooldown: player.state.stepCooldown,
+    grabTarget: player.grab ? { ...player.grab.target } : null,
   };
 }
 

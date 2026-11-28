@@ -14,7 +14,7 @@ import {
   stepMotion,
   type MotionState,
 } from "./motion.ts";
-import type { SpawnPose } from "./portals.ts";
+import { isFiniteSpawnPose, type SpawnPose } from "./portals.ts";
 import {
   validateInput,
   type InputCommand,
@@ -33,7 +33,8 @@ export async function createRoom(collision: BspCollision) {
   let disposed = false;
 
   function spawnPlayer(id: string, ack: number, initial?: SpawnPose) {
-    const start = initial ?? { ...spawn, yaw: 0 };
+    const start =
+      initial && isFiniteSpawnPose(initial) ? initial : { ...spawn, yaw: 0 };
     return motionState(
       {
         id,

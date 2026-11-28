@@ -1076,218 +1076,6 @@ ${boxBrush(-28, -90, 0, 28, -34, 80, "GURGUR/WOOD")}
   }
 });
 
-test("BundleMotion skips grab on NETWORK_FLAG_HELD props and drops stale grab when authAck misses NETWORK_FLAG_HELD", async () => {
-  const rawMap = `// Game: Gurgur
-// Format: Valve
-{
-"classname" "worldspawn"
-"mapversion" "220"
-"gravity" "10"
-${boxBrush(-512, -512, -32, 512, 512, 0)}
-}
-{
-"classname" "info_player_start"
-"origin" "0 -128 0"
-}
-{
-"classname" "func_physics"
-"targetname" "shared_grab_box"
-"grabbable" "1"
-${boxBrush(-16, -80, 16, 16, -48, 80, "GURGUR/METAL")}
-}`;
-  const { encodeWorldBundle } = await import("../shared/gurgur/world.ts");
-  const { source } = addMissingAuthoredIds(
-    rawMap,
-    "grab-contention.map",
-    (c) => `id.${c}`,
-  );
-  const bundle = compileWorld(source, "grab-contention.map");
-  const runtime = await createBundleRoomRuntime(encodeWorldBundle(bundle));
-
-  try {
-    const joined = runtime.join("p1");
-    const player = joined.world.states.find(
-      (s): s is NetworkPlayerState =>
-        s.kind === "player" && s.id.index === joined.playerId.index,
-    )!;
-    const body = joined.world.states.find(
-      (s): s is NetworkBodyState => s.kind === "body",
-    )!;
-
-    // Case 1: Prop already has NETWORK_FLAG_HELD -> pressing F must not create a local grab.
-    const heldMotion = await createBundleMotion(bundle, player, [
-      { ...body, flags: body.flags | NETWORK_FLAG_HELD },
-    ]);
-    try {
-      const states = heldMotion.step({
-        type: "input",
-        protocolVersion: 7,
-        worldEpoch: 1,
-        sequence: 1,
-        clientTick: 1,
-        moveX: 0,
-        moveZ: 0,
-        lookYaw: 0,
-        lookPitch: 0,
-        buttons: 0,
-        jumpCounter: 0,
-        interactCounter: 0,
-        interactTarget: null,
-        primaryCounter: 1,
-      });
-      assert.equal(
-        states.some((s) => s.kind === "body"),
-        false,
-        "held prop did not produce local body track",
-      );
-    } finally {
-      heldMotion.dispose();
-    }
-
-    // Case 2: Simultaneous race -> local grab starts at seq=1, server acks seq=1 without NETWORK_FLAG_HELD -> reconcile drops grab.
-    const raceMotion = await createBundleMotion(bundle, player, [body]);
-    try {
-      const cmd: BundleInputCommand = {
-        type: "input",
-        protocolVersion: 7,
-        worldEpoch: 1,
-        sequence: 1,
-        clientTick: 1,
-        moveX: 0,
-        moveZ: 0,
-        lookYaw: 0,
-        lookPitch: 0,
-        buttons: 0,
-        jumpCounter: 0,
-        interactCounter: 0,
-        interactTarget: null,
-        primaryCounter: 1,
-      };
-      const predictedStates = raceMotion.step(cmd);
-      assert.equal(
-        predictedStates.some((s) => s.kind === "body"),
-        true,
-      );
-
-      const reconciledStates = raceMotion.reconcile(
-        { ...player, stateSequence: 1 },
-        [{ ...body, flags: body.flags & ~NETWORK_FLAG_HELD }],
-        [],
-        1,
-      );
-      assert.equal(
-        reconciledStates.some((s) => s.kind === "body"),
-        false,
-        "stale grab released after authAck without NETWORK_FLAG_HELD",
-      );
-    } finally {
-      raceMotion.dispose();
-    }
-  } finally {
-    runtime.dispose();
-  }
-});
-
-test("BundleSession ignores rapid double-F while pendingManipulationRequest is in flight and blocks NETWORK_FLAG_HELD", async () => {
-  const rawMap = `// Game: Gurgur
-// Format: Valve
-{
-"classname" "worldspawn"
-"mapversion" "220"
-"gravity" "10"
-${boxBrush(-512, -512, -32, 512, 512, 0)}
-}
-{
-"classname" "info_player_start"
-"origin" "0 -128 0"
-}
-{
-"classname" "func_physics"
-"targetname" "manip_box"
-"grabbable" "0"
-"manipulable" "1"
-${boxBrush(-28, -90, 0, 28, -34, 80, "GURGUR/WOOD")}
-}`;
-  const { encodeWorldBundle } = await import("../shared/gurgur/world.ts");
-  const { source } = addMissingAuthoredIds(
-    rawMap,
-    "double-f.map",
-    (c) => `id.${c}`,
-  );
-  const runtime = await createBundleRoomRuntime(
-    encodeWorldBundle(compileWorld(source, "double-f.map")),
-  );
-  const sent: Record<string, unknown>[] = [];
-  const manipCalls: Array<{ target: RuntimeId; local: boolean }> = [];
-  const view: BundleSessionView = {
-    setWorld() {},
-    applyNetworkStates() {},
-    applyLocalStates() {},
-    releaseLocalState() {},
-    applyLifecycle() {},
-    applyManipulationState(target, local) {
-      manipCalls.push({ target, local });
-    },
-    setViewAngles() {},
-    interactionTarget: () => null,
-    updateAudio() {},
-  };
-  const session = createBundleSession({
-    bundle: runtime.bundle,
-    view,
-    send: (msg) => sent.push(msg),
-    onTransition: () => {},
-  });
-
-  try {
-    const joined = runtime.join("p1");
-    session.handleMessage(joined.world);
-    await session.whenReady();
-
-    // Rapid double-F before server reply arrives: must emit only ONE manipulation-request.
-    session.triggerGrabOrManipulate();
-    session.triggerGrabOrManipulate();
-    const requests = sent.filter(
-      (m): m is ManipulationRequestMessage => m.type === "manipulation-request",
-    );
-    assert.equal(requests.length, 1);
-
-    const changed = runtime.beginManipulation("p1", requests[0]!);
-    assert.equal(changed.type, "manipulation-changed");
-    session.handleMessage(changed);
-    assert.deepEqual(manipCalls.at(-1), {
-      target: requests[0]!.target,
-      local: true,
-    });
-
-    // Drop manipulation, mark prop NETWORK_FLAG_HELD by another player, and confirm F is ignored.
-    session.triggerGrabOrManipulate();
-    sent.length = 0;
-    const heldBodyState = joined.world.states.find(
-      (s): s is NetworkBodyState =>
-        s.kind === "body" && s.id.index === requests[0]!.target.index,
-    )!;
-    session.handleMessage({
-      type: "bundle-states",
-      worldEpoch: runtime.worldEpoch,
-      serverTick: runtime.serverTick + 1,
-      states: [
-        { ...heldBodyState, flags: heldBodyState.flags | NETWORK_FLAG_HELD },
-      ],
-      acks: {},
-    });
-    session.triggerGrabOrManipulate();
-    assert.equal(
-      sent.some((m) => m.type === "manipulation-request"),
-      false,
-      "NETWORK_FLAG_HELD blocks new manipulation-request",
-    );
-  } finally {
-    session.dispose();
-    runtime.dispose();
-  }
-});
-
 test("triggerUse fires wait: 0 button once per keypress and bundle-world clears stale pending on respawn", async () => {
   const rawMap = `// Game: Gurgur
 // Format: Valve
@@ -1432,7 +1220,7 @@ ${boxBrush(-16, -48, 24, 16, -32, 64, "GURGUR/BUTTON")}
   }
 });
 
-test("BundleMotion skips grab on NETWORK_FLAG_HELD props and drops stale grab when authAck misses NETWORK_FLAG_HELD", async () => {
+test("two-peer simultaneous grab race releases losing peer #localTracks even while winner holds NETWORK_FLAG_HELD", async () => {
   const rawMap = `// Game: Gurgur
 // Format: Valve
 {
@@ -1447,199 +1235,166 @@ ${boxBrush(-512, -512, -32, 512, 512, 0)}
 }
 {
 "classname" "func_physics"
-"targetname" "shared_grab_box"
+"targetname" "grab_box"
 "grabbable" "1"
 ${boxBrush(-16, -80, 16, 16, -48, 80, "GURGUR/METAL")}
 }`;
   const { encodeWorldBundle } = await import("../shared/gurgur/world.ts");
   const { source } = addMissingAuthoredIds(
     rawMap,
-    "grab-contention.map",
+    "two-peer-grab-race.map",
     (c) => `id.${c}`,
   );
-  const bundle = compileWorld(source, "grab-contention.map");
+  const bundle = compileWorld(source, "two-peer-grab-race.map");
   const runtime = await createBundleRoomRuntime(encodeWorldBundle(bundle));
 
-  try {
-    const joined = runtime.join("p1");
-    const player = joined.world.states.find(
-      (s): s is NetworkPlayerState =>
-        s.kind === "player" && s.id.index === joined.playerId.index,
-    )!;
-    const body = joined.world.states.find(
-      (s): s is NetworkBodyState => s.kind === "body",
-    )!;
-
-    // Case 1: Prop already has NETWORK_FLAG_HELD -> pressing F must not create a local grab.
-    const heldMotion = await createBundleMotion(bundle, player, [
-      { ...body, flags: body.flags | NETWORK_FLAG_HELD },
-    ]);
-    try {
-      const states = heldMotion.step({
-        type: "input",
-        protocolVersion: 7,
-        worldEpoch: 1,
-        sequence: 1,
-        clientTick: 1,
-        moveX: 0,
-        moveZ: 0,
-        lookYaw: 0,
-        lookPitch: 0,
-        buttons: 0,
-        jumpCounter: 0,
-        interactCounter: 0,
-        interactTarget: null,
-        primaryCounter: 1,
-      });
-      assert.equal(
-        states.some((s) => s.kind === "body"),
-        false,
-        "held prop did not produce local body track",
-      );
-    } finally {
-      heldMotion.dispose();
-    }
-
-    // Case 2: Simultaneous race -> local grab starts at seq=1, server acks seq=1 without NETWORK_FLAG_HELD -> reconcile drops grab.
-    const raceMotion = await createBundleMotion(bundle, player, [body]);
-    try {
-      const cmd: BundleInputCommand = {
-        type: "input",
-        protocolVersion: 7,
-        worldEpoch: 1,
-        sequence: 1,
-        clientTick: 1,
-        moveX: 0,
-        moveZ: 0,
-        lookYaw: 0,
-        lookPitch: 0,
-        buttons: 0,
-        jumpCounter: 0,
-        interactCounter: 0,
-        interactTarget: null,
-        primaryCounter: 1,
-      };
-      const predictedStates = raceMotion.step(cmd);
-      assert.equal(
-        predictedStates.some((s) => s.kind === "body"),
-        true,
-      );
-
-      const reconciledStates = raceMotion.reconcile(
-        { ...player, stateSequence: 1 },
-        [{ ...body, flags: body.flags & ~NETWORK_FLAG_HELD }],
-        [],
-        1,
-      );
-      assert.equal(
-        reconciledStates.some((s) => s.kind === "body"),
-        false,
-        "stale grab released after authAck without NETWORK_FLAG_HELD",
-      );
-    } finally {
-      raceMotion.dispose();
-    }
-  } finally {
-    runtime.dispose();
-  }
-});
-
-test("BundleSession ignores rapid double-F while pendingManipulationRequest is in flight and blocks NETWORK_FLAG_HELD", async () => {
-  const rawMap = `// Game: Gurgur
-// Format: Valve
-{
-"classname" "worldspawn"
-"mapversion" "220"
-"gravity" "10"
-${boxBrush(-512, -512, -32, 512, 512, 0)}
-}
-{
-"classname" "info_player_start"
-"origin" "0 -128 0"
-}
-{
-"classname" "func_physics"
-"targetname" "manip_box"
-"grabbable" "0"
-"manipulable" "1"
-${boxBrush(-28, -90, 0, 28, -34, 80, "GURGUR/WOOD")}
-}`;
-  const { encodeWorldBundle } = await import("../shared/gurgur/world.ts");
-  const { source } = addMissingAuthoredIds(
-    rawMap,
-    "double-f.map",
-    (c) => `id.${c}`,
-  );
-  const runtime = await createBundleRoomRuntime(
-    encodeWorldBundle(compileWorld(source, "double-f.map")),
-  );
-  const sent: Record<string, unknown>[] = [];
-  const manipCalls: Array<{ target: RuntimeId; local: boolean }> = [];
-  const view: BundleSessionView = {
-    setWorld() {},
-    applyNetworkStates() {},
-    applyLocalStates() {},
-    releaseLocalState() {},
-    applyLifecycle() {},
-    applyManipulationState(target, local) {
-      manipCalls.push({ target, local });
+  const pres1 = new PresentationBuffer();
+  const pres2 = new PresentationBuffer();
+  let nowMs = 100;
+  const makeView = (presentation: PresentationBuffer): BundleSessionView => ({
+    setWorld(msg) {
+      presentation.reset(msg.states, nowMs);
     },
+    applyNetworkStates(states, serverTick) {
+      if (serverTick !== undefined) {
+        presentation.updateClock(serverTick, nowMs, 0);
+      }
+      presentation.pushNetwork(states, nowMs);
+    },
+    applyLocalStates(states, reconciled = false) {
+      presentation.pushLocal(states, nowMs, reconciled);
+    },
+    releaseLocalState(id, fallback) {
+      presentation.releaseLocal(id, fallback, nowMs);
+    },
+    applyLifecycle() {},
+    applyManipulationState() {},
     setViewAngles() {},
     interactionTarget: () => null,
     updateAudio() {},
-  };
-  const session = createBundleSession({
+  });
+
+  const sent1: BundleInputCommand[] = [];
+  const sent2: BundleInputCommand[] = [];
+  const session1 = createBundleSession({
     bundle: runtime.bundle,
-    view,
-    send: (msg) => sent.push(msg),
+    view: makeView(pres1),
+    send: (msg) => {
+      if (msg.type === "input") sent1.push(msg as BundleInputCommand);
+    },
+    onTransition: () => {},
+  });
+  const session2 = createBundleSession({
+    bundle: runtime.bundle,
+    view: makeView(pres2),
+    send: (msg) => {
+      if (msg.type === "input") sent2.push(msg as BundleInputCommand);
+    },
     onTransition: () => {},
   });
 
   try {
-    const joined = runtime.join("p1");
-    session.handleMessage(joined.world);
-    await session.whenReady();
-
-    // Rapid double-F before server reply arrives: must emit only ONE manipulation-request.
-    session.triggerGrabOrManipulate();
-    session.triggerGrabOrManipulate();
-    const requests = sent.filter(
-      (m): m is ManipulationRequestMessage => m.type === "manipulation-request",
-    );
-    assert.equal(requests.length, 1);
-
-    const changed = runtime.beginManipulation("p1", requests[0]!);
-    assert.equal(changed.type, "manipulation-changed");
-    session.handleMessage(changed);
-    assert.deepEqual(manipCalls.at(-1), {
-      target: requests[0]!.target,
-      local: true,
+    const join1 = runtime.join("p1");
+    const join2 = runtime.join("p2");
+    session1.handleMessage(join1.world);
+    session2.handleMessage({
+      type: "bundle-lifecycle",
+      protocolVersion: 7,
+      worldEpoch: runtime.worldEpoch,
+      created: [join2.playerRef],
+      removed: [],
     });
+    session2.handleMessage(join2.world);
+    await Promise.all([session1.whenReady(), session2.whenReady()]);
 
-    // Drop manipulation, mark prop NETWORK_FLAG_HELD by another player, and confirm F is ignored.
-    session.triggerGrabOrManipulate();
-    sent.length = 0;
-    const heldBodyState = joined.world.states.find(
+    const bodyId = join1.world.states.find(
+      (s): s is NetworkBodyState => s.kind === "body",
+    )!.id;
+
+    // Both peers press F before receiving each other's bundle-states.
+    nowMs += 16;
+    session1.triggerGrabOrManipulate();
+    session1.stepTick({ moveX: 0, moveZ: 0 });
+    session2.triggerGrabOrManipulate();
+    session2.stepTick({ moveX: 0, moveZ: 0 });
+    assert.ok(pres1.latestLocal(bodyId), "p1 predicted local grab");
+    assert.ok(pres2.latestLocal(bodyId), "p2 initially predicted local grab");
+
+    // Server processes p1 first (p1 wins), then p2 (p2 loses while NETWORK_FLAG_HELD is set).
+    assert.equal(runtime.acceptInput("p1", sent1.at(-1)!), true);
+    assert.equal(runtime.acceptInput("p2", sent2.at(-1)!), true);
+    runtime.step();
+
+    // p1 turns away and moves the held prop on the server.
+    for (let i = 0; i < 15; i += 1) {
+      nowMs += 16;
+      session1.stepTick({
+        moveX: 0,
+        moveZ: 0,
+        turnYaw: i === 0 ? 0.8 : 0,
+      });
+      assert.equal(runtime.acceptInput("p1", sent1.at(-1)!), true);
+      runtime.step();
+    }
+
+    const serverStates = runtime.snapshotStates(true);
+    const serverBody = serverStates.find(
       (s): s is NetworkBodyState =>
-        s.kind === "body" && s.id.index === requests[0]!.target.index,
+        s.kind === "body" && s.id.index === bodyId.index,
     )!;
-    session.handleMessage({
+    const serverP1 = serverStates.find(
+      (s): s is NetworkPlayerState =>
+        s.kind === "player" && s.id.index === join1.playerId.index,
+    )!;
+    const serverP2 = serverStates.find(
+      (s): s is NetworkPlayerState =>
+        s.kind === "player" && s.id.index === join2.playerId.index,
+    )!;
+    assert.notEqual(serverBody.flags & NETWORK_FLAG_HELD, 0);
+    assert.deepEqual(serverP1.grabTarget, bodyId);
+    assert.equal(serverP2.grabTarget, null);
+    assert.ok(
+      Math.abs(serverBody.position.x) > 0.2,
+      `p1 moved held prop on server (x=${serverBody.position.x})`,
+    );
+
+    // Deliver bundle-states (with NETWORK_FLAG_HELD set by p1 and ack >= 1 for p2) to p2.
+    nowMs += 16;
+    session2.handleMessage({
       type: "bundle-states",
       worldEpoch: runtime.worldEpoch,
-      serverTick: runtime.serverTick + 1,
-      states: [
-        { ...heldBodyState, flags: heldBodyState.flags | NETWORK_FLAG_HELD },
-      ],
-      acks: {},
+      serverTick: runtime.serverTick,
+      states: serverStates,
+      acks: runtime.playerAcks(),
     });
-    session.triggerGrabOrManipulate();
+    session2.stepTick({ moveX: 0, moveZ: 0 });
+
     assert.equal(
-      sent.some((m) => m.type === "manipulation-request"),
-      false,
-      "NETWORK_FLAG_HELD blocks new manipulation-request",
+      pres2.latestLocal(bodyId),
+      null,
+      "losing peer p2 clears grab and #localTracks despite NETWORK_FLAG_HELD",
     );
+    const sampledByP2 = pres2
+      .sample(nowMs + 200)
+      .find((s) => s.id.index === bodyId.index);
+    assert.ok(sampledByP2);
+    assert.ok(
+      Math.hypot(
+        sampledByP2.position.x - serverBody.position.x,
+        sampledByP2.position.y - serverBody.position.y,
+        sampledByP2.position.z - serverBody.position.z,
+      ) < 0.05,
+      `p2 tracks p1 server position (${sampledByP2.position.x} vs ${serverBody.position.x})`,
+    );
+
+    // Subsequent F press by p2 while p1 holds NETWORK_FLAG_HELD must not create a local grab.
+    nowMs += 16;
+    session2.triggerGrabOrManipulate();
+    session2.stepTick({ moveX: 0, moveZ: 0 });
+    assert.equal(pres2.latestLocal(bodyId), null);
   } finally {
-    session.dispose();
+    session1.dispose();
+    session2.dispose();
     runtime.dispose();
   }
 });

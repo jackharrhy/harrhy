@@ -144,7 +144,14 @@ export async function runStreetRoom({
   let targetPortal: RoomPortalDefinition | undefined;
   let hoveredPortalId: RoomPortalId | undefined;
   let transitionSent = false;
+  let transitionTimer = 0;
   const armedPortals = new Set<RoomPortalId>();
+
+  function clearTransitionPending() {
+    window.clearTimeout(transitionTimer);
+    transitionTimer = 0;
+    transitionSent = false;
+  }
 
   const camera = { x: 0, y: 0, initialized: false };
 
@@ -180,6 +187,11 @@ export async function runStreetRoom({
   function sendPortalEnter(portal: RoomPortalDefinition) {
     if (transitionSent || ws?.readyState !== WebSocket.OPEN) return;
     transitionSent = true;
+    window.clearTimeout(transitionTimer);
+    transitionTimer = window.setTimeout(() => {
+      transitionTimer = 0;
+      transitionSent = false;
+    }, 2000);
     pathQueue = [];
     targetPortal = undefined;
     ws.send(
@@ -238,7 +250,7 @@ export async function runStreetRoom({
     samples.length = 0;
     pathQueue = [];
     targetPortal = undefined;
-    transitionSent = false;
+    clearTransitionPending();
     armedPortals.clear();
     if (interactHint) interactHint.hidden = true;
   }
@@ -317,7 +329,7 @@ export async function runStreetRoom({
           event.preventDefault();
           pathQueue = [];
           targetPortal = undefined;
-          transitionSent = false;
+          clearTransitionPending();
           ws.send(JSON.stringify({ type: "respawn" }));
         }
         return;
@@ -393,6 +405,7 @@ export async function runStreetRoom({
           activeSpawn = undefined;
           break;
         case "room-transition":
+          clearTransitionPending();
           onTransition(message.targetRoom, message.identity, message.spawn);
           break;
         case "roster":
@@ -422,7 +435,7 @@ export async function runStreetRoom({
             pending = [];
             pathQueue = [];
             targetPortal = undefined;
-            transitionSent = false;
+            clearTransitionPending();
             predicted = { ...pose };
             correction = undefined;
             syncArmedPortals(predicted);

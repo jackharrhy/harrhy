@@ -127,6 +127,7 @@ export type NetworkPlayerState = {
   crouched: boolean;
   lastJumpCounter: number;
   stepCooldown: number;
+  grabTarget: RuntimeId | null;
 };
 
 export type NetworkObjectState = NetworkBodyState | NetworkPlayerState;
