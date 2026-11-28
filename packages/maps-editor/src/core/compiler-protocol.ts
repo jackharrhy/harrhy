@@ -1,4 +1,4 @@
-import type { MapBuildCapabilities, MapLaunchResult } from "./compiler.js";
+import type { MapBuildCapabilities } from "./compiler.js";
 import {
   MapCompileDiagnosticSchema,
   MapCompileLogSchema,
@@ -6,7 +6,7 @@ import {
 import { z } from "zod";
 import { MapsGameProfileSchema } from "./game-profiles.js";
 
-// Shared by the remote browser adapter, hosted build queue, and native helper.
+// Shared by the hosted build queue and native compiler service.
 export const RemoteCompileRequestSchema = z.strictObject({
   mapName: z.string().min(1).max(512),
   mapText: z.string(),
@@ -24,13 +24,6 @@ export const RemoteCompileRequestSchema = z.strictObject({
     .optional(),
 });
 export type RemoteCompileRequest = z.infer<typeof RemoteCompileRequestSchema>;
-
-export const MapLaunchRequestSchema = z.strictObject({
-  buildId: z.string().min(1).max(256),
-  profileId: z.string().min(1).max(256),
-  expectedDocumentRevision: z.number().int().nonnegative(),
-});
-export type RemoteLaunchRequest = z.infer<typeof MapLaunchRequestSchema>;
 
 export const RemoteCompileArtifactSchema = z.strictObject({
   name: z.string().min(1).max(4_096),
@@ -60,17 +53,4 @@ export const MapBuildCapabilitiesSchema = z.strictObject({
       durationHint: z.string().min(1).max(256).optional(),
     }),
   ),
-  launchProfiles: z.array(
-    z.strictObject({
-      id: z.string().min(1).max(256),
-      label: z.string().min(1).max(256),
-      game: MapsGameProfileSchema,
-    }),
-  ),
 }) satisfies z.ZodType<MapBuildCapabilities>;
-export const MapLaunchResultSchema = z.strictObject({
-  buildId: z.string().min(1).max(256),
-  profileId: z.string().min(1).max(256),
-  sourceDocumentRevision: z.number().int().nonnegative(),
-  launchedAt: z.number().finite().nonnegative(),
-}) satisfies z.ZodType<MapLaunchResult>;

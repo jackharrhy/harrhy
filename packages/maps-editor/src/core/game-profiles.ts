@@ -12,6 +12,7 @@ export const MapsGameProfileSchema = z.enum([
 ]);
 export type MapsGameProfile = z.infer<typeof MapsGameProfileSchema>;
 export type MapsMaterialFormat = "wad2" | "wad3" | "wal";
+export type EntityDefinitionFormat = "fgd" | "def" | "ent";
 
 export interface MapsGameProfileDefinition {
   readonly id: MapsGameProfile;

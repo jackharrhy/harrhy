@@ -1,40 +1,21 @@
 export {
   MapBuildCapabilitiesSchema,
-  MapLaunchRequestSchema,
-  MapLaunchResultSchema,
   RemoteCompileArtifactSchema,
   RemoteCompileRequestSchema,
   RemoteCompileResultSchema,
   type RemoteCompileRequest,
   type RemoteCompileResult,
-  type RemoteLaunchRequest,
 } from "./compiler-protocol.js";
 export type {
-  MapCompileArtifact,
   MapCompileDiagnostic,
-  MapCompileInputAsset,
   MapCompileQuality,
-  MapCompileRequest,
-  MapCompileResult,
   MapCompileStatus,
   MapCompileArtifactKind,
   MapCompileLog,
-  MapCompiler,
-  MapCompilerBackend,
   MapBuildCapabilities,
   MapBuildProfileCapability,
-  MapBuildProfileSelection,
-  MapBuildService,
-  MapLaunchProfileCapability,
-  MapLaunchRequest,
-  MapLaunchResult,
 } from "./compiler.js";
-export {
-  compiledBspVersion,
-  selectMapBuildProfile,
-  selectMapLaunchProfile,
-  supportsCompiledBspPreview,
-} from "./compiler.js";
+export { compiledBspVersion } from "./compiler.js";
 export {
   applyCollaborationOperation,
   collaborationEditsBetween,
@@ -62,7 +43,6 @@ export {
   MapBrushSchema,
   MapCompileDiagnosticSchema,
   MapCompileLogSchema,
-  MapCompileResultSchema,
   MapDocumentSchema,
   MapEntitySchema,
   MapFaceSchema,
@@ -88,16 +68,6 @@ export {
   serializeObjectClipboard,
   type FaceAttributeClipboard,
 } from "./clipboard.js";
-export {
-  MapCompileCoordinator,
-  type MapCompileOutcome,
-} from "./compile-coordinator.js";
-export {
-  parseLeakPath,
-  parsePortalFile,
-  type ParsedBuildPath,
-  type ParsedPortalFile,
-} from "./build-artifacts.js";
 export {
   projectedFaceGridSegments,
   type ConstructionGridSegment,
@@ -320,11 +290,6 @@ export {
   type SimpleShapeOptions,
   type StairDirection,
 } from "./shapes.js";
-export {
-  RemoteMapCompiler,
-  type CompilerFetch,
-  type RemoteMapCompilerOptions,
-} from "./remote-compiler.js";
 export { planMapSave, rebaseMapSource } from "./map-save.js";
 export {
   serializeMap,
@@ -342,22 +307,12 @@ export type {
   ParsedMapSource,
 } from "./map-source-types.js";
 export {
-  MapsProjectManifestSchema,
-  parseMapsProject,
-  serializeMapsProject,
-  MapsProjectParseError,
-  type EntityDefinitionFormat,
-  type MapsEntityDefinitionSource,
-  type MapsProjectBuildProfile,
-  type MapsProjectManifest,
-  type MapsProjectResources,
-} from "./maps-project.js";
-export {
   MAPS_GAME_PROFILES,
   MapsGameProfileSchema,
   gameProfileSupportsFaceSyntax,
   isMapsGameProfile,
   mapsGameProfile,
+  type EntityDefinitionFormat,
   type MapsGameProfile,
   type MapsGameProfileDefinition,
   type MapsMaterialFormat,

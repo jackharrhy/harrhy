@@ -5,13 +5,10 @@ import {
   parseCompilerGameProfile,
   type NativeCompilerConfig,
 } from "./compiler.js";
-import { configuredLaunchProfile, launchBuild } from "./launch.js";
 import {
-  BoundedBuildHistory,
   helperCapabilities,
   originAllowed,
   parseCompileRequest,
-  parseLaunchRequest,
 } from "./protocol.js";
 import { routes } from "./routes.js";
 
@@ -93,10 +90,6 @@ export function createCompilerApp(
       ),
     ),
   };
-  const launchProfile = configuredLaunchProfile(environment);
-  const buildHistory = new BoundedBuildHistory(
-    Math.max(1, Number(environment.HARRHY_MAPS_COMPILER_HISTORY ?? 20)),
-  );
   let activeCompiles = 0;
 
   const compilerConfigured = () =>
@@ -128,55 +121,8 @@ export function createCompilerApp(
         },
         capabilities() {
           return Response.json(
-            helperCapabilities(
-              compilerConfigured(),
-              gameProfile,
-              launchProfile,
-            ),
+            helperCapabilities(compilerConfigured(), gameProfile),
           );
-        },
-        async launch(context) {
-          if (!launchProfile) {
-            return Response.json(
-              { error: "No external launch profile is configured" },
-              { status: 503 },
-            );
-          }
-          try {
-            const requested = parseLaunchRequest(
-              await readJson(context.request, maxRequestBytes),
-            );
-            if (requested.profileId !== launchProfile.profileId) {
-              return Response.json(
-                { error: "Unknown launch profile" },
-                { status: 400 },
-              );
-            }
-            const build = buildHistory.get(requested.buildId);
-            if (!build) {
-              return Response.json(
-                { error: "Build is unavailable or expired" },
-                { status: 404 },
-              );
-            }
-            if (
-              build.sourceDocumentRevision !==
-              requested.expectedDocumentRevision
-            ) {
-              return Response.json(
-                {
-                  error: "Build revision does not match the requested revision",
-                },
-                { status: 409 },
-              );
-            }
-            return Response.json(await launchBuild(build, launchProfile));
-          } catch (error) {
-            return Response.json(
-              { error: error instanceof Error ? error.message : String(error) },
-              { status: 400 },
-            );
-          }
         },
         async compile(context) {
           if (!compilerConfigured()) {
@@ -206,7 +152,6 @@ export function createCompilerApp(
               config,
               context.request.signal,
             );
-            buildHistory.remember(requested, result);
             return Response.json(result);
           } catch (error) {
             return Response.json(
