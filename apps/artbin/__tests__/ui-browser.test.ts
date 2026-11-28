@@ -44,7 +44,6 @@ beforeAll(async () => {
         ARTBIN_DB_PATH: join(root, "data", "artbin.db"),
         ARTBIN_PUBLIC_DIR: join(root, "public"),
         ARTBIN_TEMP_DIR: join(root, "tmp"),
-        ARTBIN_SUPPORT_LOGIN_ENABLED: "0",
       },
       stdio: "pipe",
     },

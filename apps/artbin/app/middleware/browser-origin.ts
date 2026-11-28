@@ -37,9 +37,7 @@ export function browserOriginBoundary(): Middleware {
       return new Response("Invalid path", { status: 400 });
     }
     if (
-      /^\/(?:mcp|\.well-known|auth\/(?:cli|support)|api\/(?:cli|assets))(?:\/|$)/.test(
-        path,
-      )
+      /^\/(?:mcp|\.well-known|auth\/cli|api\/(?:cli|assets))(?:\/|$)/.test(path)
     ) {
       return new Response("Not Found", { status: 404 });
     }

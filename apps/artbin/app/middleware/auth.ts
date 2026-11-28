@@ -2,7 +2,6 @@ import { createContextKey, type Middleware } from "remix/router";
 import { redirect } from "remix/response/redirect";
 
 import { getUserFromRequest, type RequestUser } from "#lib/auth.server";
-import { auditSupportMutation } from "#lib/support-login.server";
 
 import { bookmarkLogin } from "../login-destination.ts";
 import { routes } from "../routes.ts";
@@ -18,14 +17,7 @@ export function loadUser(): Middleware<{
   return async (context, next) => {
     const user = await getUserFromRequest(context.request);
     context.set(userContext, user, userProperty);
-    let status = 500;
-    try {
-      const response = await next();
-      status = response.status;
-      return response;
-    } finally {
-      auditSupportMutation(context.request, user, status);
-    }
+    return next();
   };
 }
 

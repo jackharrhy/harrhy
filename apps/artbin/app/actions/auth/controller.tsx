@@ -1,13 +1,11 @@
-import { space } from "@harrhy/ui/styles";
 import { nanoid } from "nanoid";
 import { createController } from "remix/router";
-import { css } from "remix/component";
 import { and, eq, gt } from "drizzle-orm";
 import { createRequestLogger } from "evlog";
 
 import { db } from "#db/connection.server";
 import { cliLoginHandoffs, sessions, users, type User } from "#db";
-import { getSessionCookie, getUserFromRequest } from "#lib/auth.server";
+import { getSessionCookie } from "#lib/auth.server";
 import {
   identityClient,
   createLoginTransaction,
@@ -17,13 +15,6 @@ import {
   getCliRedirectUri,
   type LoginTransaction,
 } from "#lib/oauth.server";
-import {
-  beginSupportLogin,
-  completeSupportLogin,
-  exitSupportLogin,
-  supportRecoveryToken,
-  supportTargetEligibility,
-} from "#lib/support-login.server";
 
 import {
   afterLogin,
@@ -31,99 +22,12 @@ import {
   movedNotice,
 } from "../../login-destination.ts";
 import { routes } from "../../routes.ts";
-import { Document } from "../document.tsx";
-import { Button, ButtonLink } from "../../ui/primitives.tsx";
 
 const SESSION_MAX_AGE = 60 * 60;
 const CLI_HANDOFF_MAX_AGE_MS = 2 * 60 * 1_000;
-const recoveryStyle = css({
-  margin: `${space(8)} auto`,
-  maxWidth: "32rem",
-  padding: space(2),
-});
 
 export default createController(routes.auth, {
   actions: {
-    supportStart(context) {
-      return beginSupportLogin(context.request);
-    },
-
-    supportCallback(context) {
-      return completeSupportLogin(context.request);
-    },
-
-    supportProblem(context) {
-      const missingAccount =
-        context.url.searchParams.get("reason") === "account";
-      const directory = new URL(
-        "/manage/people",
-        process.env.AUTH_SUPPORT_ORIGIN ?? "https://auth.jackharrhy.dev",
-      ).href;
-      return context.render(
-        <Document title="Artbin support login could not open">
-          <main mix={recoveryStyle}>
-            <h1>Couldn’t open Artbin support</h1>
-            <p>
-              {missingAccount
-                ? "This person does not have an Artbin account. Choose someone who has already signed in to Artbin."
-                : "The support sign-in could not be verified. Start again from the people page."}
-            </p>
-            <ButtonLink href={directory} document variant="primary">
-              Return to people
-            </ButtonLink>
-          </main>
-        </Document>,
-        {
-          status: 403,
-          headers: {
-            "Cache-Control": "no-store",
-            "Referrer-Policy": "no-referrer",
-          },
-        },
-      );
-    },
-
-    supportEligibility(context) {
-      return supportTargetEligibility(context.request);
-    },
-
-    supportRecover(context) {
-      const csrf = supportRecoveryToken(context.request);
-      if (!csrf) return redirectWithHeaders("/", {});
-      return context.render(
-        <Document title="Exit Artbin support session">
-          <main mix={recoveryStyle}>
-            <h1>Support session ended</h1>
-            <p>
-              Clear this support session to continue as yourself. You may need
-              to sign in to Artbin again.
-            </p>
-            <form method="post" action={routes.auth.supportExit.href()}>
-              <input type="hidden" name="csrf" value={csrf} />
-              <Button type="submit" variant="primary">
-                Clear support session
-              </Button>
-            </form>
-          </main>
-        </Document>,
-        {
-          headers: {
-            "Cache-Control": "no-store",
-            "Referrer-Policy": "same-origin",
-          },
-        },
-      );
-    },
-
-    async supportExit(context) {
-      const response = await exitSupportLogin(context.request);
-      if (response.status !== 303) return response;
-      const ownUser = await getUserFromRequest(context.request);
-      return ownUser
-        ? response
-        : redirectWithHeaders(routes.auth.login.href(), response.headers, 303);
-    },
-
     async login(context) {
       const redirectUri = browserRedirectUri(context.request);
       const transaction = createLoginTransaction();

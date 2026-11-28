@@ -82,10 +82,6 @@ test("isolates legacy endpoint namespaces and keeps canonical discovery and CLI 
     ["GET", "/mcp"],
     ["POST", "/mcp"],
     ["GET", "/.well-known/oauth-protected-resource/mcp"],
-    ["GET", "/auth/support/start"],
-    ["GET", "/auth/support/recover"],
-    ["POST", "/auth/support/eligibility"],
-    ["POST", "/auth/support/exit"],
   ] as const) {
     expect(
       (await router.fetch(new Request(alternate + path, { method }))).status,
