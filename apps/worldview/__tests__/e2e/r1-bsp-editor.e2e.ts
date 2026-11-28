@@ -369,6 +369,7 @@ async function createHostedProjectAndMap(
   worker: WorldviewWorkerHandle,
   mapName: string,
   initialSource?: string,
+  format: "quake" | "valve-220" = "quake",
 ): Promise<{ readonly projectId: string; readonly mapId: string }> {
   assert.ok(worker.identity, "Managed identity server required");
   await loginUserSession(worker.baseUrl, worker.identity, "owner");
@@ -387,7 +388,7 @@ async function createHostedProjectAndMap(
     {
       projectId,
       name: mapName,
-      format: "quake",
+      format,
       ...(initialSource ? { source: initialSource } : {}),
     },
   );
@@ -1035,6 +1036,7 @@ describe("Tier 3: R1.4+R1.5 Cross-Feature Pairwise Interactions", () => {
         worker,
         "seeded-collab.map",
         serializeMap(seededDoc),
+        "valve-220",
       );
 
       await ownerTab.page.goto(
@@ -1054,6 +1056,8 @@ describe("Tier 3: R1.4+R1.5 Cross-Feature Pairwise Interactions", () => {
       const editorUrl = `${worker.baseUrl}/editor?hostedMap=${encodeURIComponent(mapId)}`;
       await ownerTab.page.goto(editorUrl);
       await editorTab.page.goto(editorUrl);
+      await waitForHostedLiveEditing(ownerTab.page);
+      await waitForHostedLiveEditing(editorTab.page);
 
       await addPointEntity(editorTab.page, "light", [32, 32, 80]);
       const { source: exported, document: parsed } = await waitForExportedMap(
@@ -1068,7 +1072,13 @@ describe("Tier 3: R1.4+R1.5 Cross-Feature Pairwise Interactions", () => {
         parsed.entities.some((e) => e.properties.classname === "light"),
       );
       assert.deepEqual(ownerTab.errors.pageErrors, []);
+      assert.deepEqual(ownerTab.errors.cspErrors, []);
+      assert.deepEqual(ownerTab.errors.failedAssets, []);
+      assert.deepEqual(ownerTab.errors.serverErrors, []);
       assert.deepEqual(editorTab.errors.pageErrors, []);
+      assert.deepEqual(editorTab.errors.cspErrors, []);
+      assert.deepEqual(editorTab.errors.failedAssets, []);
+      assert.deepEqual(editorTab.errors.serverErrors, []);
     } finally {
       await ownerTab.context.close();
       await editorTab.context.close();
@@ -1096,6 +1106,7 @@ describe("Tier 3: R1.4+R1.5 Cross-Feature Pairwise Interactions", () => {
         .locator('canvas[aria-label="Perspective map viewport"], #perspective')
         .first()
         .waitFor({ state: "visible", timeout: 15_000 });
+      await waitForHostedLiveEditing(page);
       await page.goto(`${worker.baseUrl}/viewer?example=quake`);
       await page.locator("tea-map-view").waitFor({ timeout: 15_000 });
 

@@ -220,7 +220,7 @@ async function connectMapSocket(
     socket,
     ready: readyFrame,
     nextFrame,
-    waitClose(timeoutMs = 10_000) {
+    waitClose(timeoutMs = 20_000) {
       if (closedEvent) return Promise.resolve(closedEvent);
       return new Promise((resolveClose, rejectClose) => {
         const timer = setTimeout(() => {

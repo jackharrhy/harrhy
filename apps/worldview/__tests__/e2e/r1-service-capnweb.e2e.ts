@@ -812,6 +812,14 @@ describe("Tier 3: R1.2 Cross-Feature Pairwise Interactions", () => {
       body: JSON.stringify({ code: grant.code }),
     });
     assert.equal(redeemRes.status, 200);
+    const automationCookie = redeemRes.headers
+      .getSetCookie()
+      .map((header) => header.split(";")[0]?.trim() ?? "")
+      .find((pair) => pair.startsWith("tea_maps_automation="));
+    assert.ok(
+      automationCookie,
+      "Expected tea_maps_automation cookie from /api/automation/redeem",
+    );
 
     const wadBytes = makeFakeWad("pw");
     const uploadRes = await fetch(
@@ -819,7 +827,7 @@ describe("Tier 3: R1.2 Cross-Feature Pairwise Interactions", () => {
       {
         method: "PUT",
         headers: {
-          Cookie: formatCookieHeader(ownerCookies),
+          Cookie: automationCookie,
           Origin: worker.baseUrl,
         },
         body: wadBytes,
@@ -829,6 +837,16 @@ describe("Tier 3: R1.2 Cross-Feature Pairwise Interactions", () => {
     const mountId = (
       (await uploadRes.json()) as { readonly mount: { readonly id: string } }
     ).mount.id;
+
+    const grantDownloadRes = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(proj.id)}/resources/${encodeURIComponent(mountId)}/content`,
+      { headers: { Cookie: automationCookie } },
+    );
+    assert.equal(grantDownloadRes.status, 200);
+    assert.deepEqual(
+      new Uint8Array(await grantDownloadRes.arrayBuffer()),
+      wadBytes,
+    );
 
     // Logout must invalidate session cookie.
     const logoutRes = await fetch(`${worker.baseUrl}/auth/logout`, {
@@ -885,9 +903,25 @@ describe("Tier 3: R1.2 Cross-Feature Pairwise Interactions", () => {
         buffer: Buffer.from(wadBytes),
       });
       await ownerTab.page.locator("#project-resource-upload-button").click();
-      await ownerTab.page
-        .getByText(/textures\/live\.wad/i)
-        .waitFor({ timeout: 15_000 });
+      const wadLink = ownerTab.page.getByRole("link", {
+        name: /^live\.wad$/i,
+      });
+      await wadLink.waitFor({ timeout: 15_000 });
+      const wadHref = await wadLink.getAttribute("href");
+      assert.ok(
+        wadHref &&
+          wadHref.startsWith(
+            `/api/projects/${encodeURIComponent(projectId)}/resources/`,
+          ) &&
+          wadHref.endsWith("/content"),
+        `Expected project resource content URL, got ${wadHref}`,
+      );
+      const wadRes = await ownerTab.page.request.get(
+        `${worker.baseUrl}${wadHref}`,
+      );
+      assert.equal(wadRes.status(), 200);
+      assert.equal(wadRes.headers()["etag"], `"${sha256Hex(wadBytes)}"`);
+      assert.deepEqual(new Uint8Array(await wadRes.body()), wadBytes);
 
       // Create map via MCP and assert peerTab shows it live without reloading.
       assert.ok(worker.identity);
@@ -900,6 +934,15 @@ describe("Tier 3: R1.2 Cross-Feature Pairwise Interactions", () => {
       await peerTab.page
         .getByText("live-sync-map.map")
         .waitFor({ timeout: 15_000 });
+
+      assert.deepEqual(ownerTab.errors.pageErrors, []);
+      assert.deepEqual(ownerTab.errors.cspErrors, []);
+      assert.deepEqual(ownerTab.errors.failedAssets, []);
+      assert.deepEqual(ownerTab.errors.serverErrors, []);
+      assert.deepEqual(peerTab.errors.pageErrors, []);
+      assert.deepEqual(peerTab.errors.cspErrors, []);
+      assert.deepEqual(peerTab.errors.failedAssets, []);
+      assert.deepEqual(peerTab.errors.serverErrors, []);
     } finally {
       await ownerTab.context.close();
       await peerTab.context.close();
