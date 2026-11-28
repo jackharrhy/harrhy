@@ -1,5 +1,6 @@
 import type { ChessState } from "./chess-wire.ts";
 import type { PoolState } from "./pool-wire.ts";
+import type { RoomId } from "./rooms.ts";
 
 export const TICK_HZ = 60;
 export const TICK_SECONDS = 1 / TICK_HZ;
@@ -7,10 +8,27 @@ export const TICK_MS = TICK_SECONDS * 1000;
 
 export const BSP_MAP_PATH = "/maps/hall.bsp";
 
+export type PlayerIdentity = {
+  resumeToken: string;
+  subject?: string;
+  displayName?: string;
+};
+
+export type RoomSummary = {
+  id: RoomId;
+  title: string;
+  kind: "bsp30" | "world-bundle" | "stub";
+  route: string;
+  ready: boolean;
+};
+
 export type MapReady = {
-  status: "ready";
-  map: "bsp";
-  revision: string;
+  status: "ready" | "stub";
+  room: RoomId;
+  map: "bsp" | "world-bundle" | "stub";
+  mapPath: string | null;
+  revision: string | null;
+  rooms?: RoomSummary[];
 };
 
 export type InputCommand = {
@@ -50,11 +68,28 @@ export type ServerMessage =
     }
   | ChessState
   | PoolState
-  | { type: "welcome"; id: string; revision: string }
-  | { type: "joined"; id: string }
+  | {
+      type: "welcome";
+      id: string;
+      room: RoomId;
+      revision: string;
+      subject?: string;
+      displayName?: string;
+    }
+  | { type: "joined"; id: string; subject?: string; displayName?: string }
   | { type: "left"; id: string }
-  | { type: "roster"; ids: string[] }
+  | {
+      type: "roster";
+      ids: string[];
+      players?: Array<{ id: string; subject?: string; displayName?: string }>;
+    }
   | { type: "respawn"; pose: Pose }
+  | {
+      type: "room-transition";
+      targetRoom: RoomId;
+      spawn?: string;
+      identity?: { subject?: string; displayName?: string };
+    }
   | ({ type: "motion" } & Snapshot);
 
 export function parseInput(raw: string): InputCommand | null {
@@ -97,17 +132,42 @@ export function validateInput(value: unknown): InputCommand | null {
   return { seq, forward, strafe, jump, yaw: wrappedYaw, pitch };
 }
 
-export function parseResumeToken(raw: string) {
+const UUID_V4 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+export function parseHello(raw: string): PlayerIdentity | null {
   try {
-    const hello = JSON.parse(raw);
-    return hello?.type === "hello" &&
-      typeof hello.resumeToken === "string" &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
-        hello.resumeToken,
-      )
-      ? (hello.resumeToken as string)
-      : null;
+    const hello = JSON.parse(raw) as Record<string, unknown> | null;
+    if (
+      !hello ||
+      typeof hello !== "object" ||
+      hello.type !== "hello" ||
+      typeof hello.resumeToken !== "string" ||
+      !UUID_V4.test(hello.resumeToken)
+    )
+      return null;
+    const subject =
+      typeof hello.subject === "string" &&
+      hello.subject.trim().length > 0 &&
+      hello.subject.length <= 128
+        ? hello.subject.trim()
+        : undefined;
+    const displayName =
+      typeof hello.displayName === "string" &&
+      hello.displayName.trim().length > 0 &&
+      hello.displayName.length <= 64
+        ? hello.displayName.trim()
+        : undefined;
+    return {
+      resumeToken: hello.resumeToken,
+      ...(subject ? { subject } : {}),
+      ...(displayName ? { displayName } : {}),
+    };
   } catch {
     return null;
   }
+}
+
+export function parseResumeToken(raw: string) {
+  return parseHello(raw)?.resumeToken ?? null;
 }

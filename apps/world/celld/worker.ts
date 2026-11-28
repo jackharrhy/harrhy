@@ -9,12 +9,20 @@ import { loadBspCollision } from "../shared/bsp-collision";
 import { createRoom } from "../shared/room";
 import { validatePoolCommand, type PoolState } from "../shared/pool-wire";
 import {
-  BSP_MAP_PATH,
-  validateInput,
-  parseResumeToken,
+  DEFAULT_ROOM_ID,
+  getRoom,
+  listRooms,
+  resolveMapRoomId,
+  resolveRoomId,
+  type RoomId,
+} from "../shared/rooms";
+import {
+  parseHello,
   TICK_HZ,
   TICK_MS,
+  validateInput,
   type MapReady,
+  type PlayerIdentity,
   type ServerMessage,
 } from "../shared/protocol";
 
@@ -30,6 +38,8 @@ type Table =
   | ReturnType<typeof createChessTable>;
 type Peer = {
   token: string;
+  subject?: string;
+  displayName?: string;
   socket: WebSocket;
   rateStart: number;
   messages: number;
@@ -46,13 +56,47 @@ function getCollision() {
   ));
 }
 
+function parseRoomRoute(pathname: string): {
+  kind: "document" | "ws";
+  roomId: RoomId;
+} | null {
+  if (pathname === "/") return { kind: "document", roomId: DEFAULT_ROOM_ID };
+  if (pathname === "/room") return { kind: "ws", roomId: DEFAULT_ROOM_ID };
+  if (pathname.startsWith("/rooms/")) {
+    const rest = pathname.slice("/rooms/".length);
+    if (!rest) return null;
+    if (rest.endsWith("/ws")) {
+      const roomId = resolveRoomId(rest.slice(0, -"/ws".length));
+      return roomId ? { kind: "ws", roomId } : null;
+    }
+    if (rest.includes("/")) return null;
+    const roomId = resolveRoomId(rest);
+    return roomId ? { kind: "document", roomId } : null;
+  }
+  return null;
+}
+
+function roomFromQueryOrHeader(
+  url: URL,
+  headers?: Headers,
+): RoomId | null | undefined {
+  const headerRoom = headers?.get("x-world-room");
+  if (headerRoom !== null && headerRoom !== undefined)
+    return resolveRoomId(headerRoom);
+  const queryRoom = url.searchParams.get("room");
+  if (queryRoom !== null) return resolveRoomId(queryRoom);
+  return undefined;
+}
+
 export default {
   async fetch(request, env) {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
     const head = request.method === "HEAD";
     if (request.method !== "GET" && !head)
       return new Response(null, { status: 405 });
-    if (pathname === "/" || pathname === "/room") {
+    const roomRoute = parseRoomRoute(pathname);
+    if (roomRoute) {
       const origin = env.HARRHY_WORLD_ORIGIN;
       const publicUrl = origin && URL.parse(origin);
       if (
@@ -61,7 +105,16 @@ export default {
         publicUrl.origin !== origin
       )
         return new Response("World origin is not configured", { status: 503 });
-      if (pathname === "/room") {
+      const queryRoom = url.searchParams.get("room");
+      const explicitRoom =
+        queryRoom !== null ? resolveRoomId(queryRoom) : undefined;
+      if (queryRoom !== null && !explicitRoom)
+        return new Response(null, { status: 404 });
+      const roomId = explicitRoom ?? roomRoute.roomId;
+      const isWsUpgrade =
+        roomRoute.kind === "ws" ||
+        request.headers.get("Upgrade")?.toLowerCase() === "websocket";
+      if (isWsUpgrade) {
         if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
           return new Response(null, {
             status: 426,
@@ -71,7 +124,22 @@ export default {
           return new Response(null, { status: 403 });
         if (request.headers.has("Sec-WebSocket-Protocol"))
           return new Response(null, { status: 400 });
-        return env.WORLD_ROOM.getByName("hall").fetch(request);
+        const room = getRoom(roomId);
+        if (!room.ready)
+          return new Response("Room is not ready", { status: 503 });
+        if (room.kind !== "bsp30")
+          return new Response("Room runtime is not wired yet", { status: 503 });
+        const forwardedUrl = new URL("/room", url.origin);
+        forwardedUrl.search = url.search;
+        forwardedUrl.searchParams.set("room", roomId);
+        const forwardedHeaders = new Headers(request.headers);
+        forwardedHeaders.set("x-world-room", roomId);
+        return env.WORLD_ROOM.getByName(roomId).fetch(
+          new Request(forwardedUrl.href, {
+            method: request.method,
+            headers: forwardedHeaders,
+          }),
+        );
       }
       // Use the browser-facing origin rather than the listener address for CSP.
       const response = await router.fetch(new Request(publicUrl.href));
@@ -81,7 +149,9 @@ export default {
     if (
       pathname === "/world.css" ||
       pathname === "/lumen-license.txt" ||
-      /^\/(?:assets|textures|billboard|audio)\/[a-zA-Z0-9._-]+$/.test(pathname)
+      /^\/(?:assets|textures|billboard|audio|sprites|gurgur-audio)\/[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(
+        pathname,
+      )
     ) {
       const asset = await env.ASSETS.fetch(request);
       const headers = new Headers(asset.headers);
@@ -91,29 +161,81 @@ export default {
         headers,
       });
     }
-    if (pathname !== "/healthz" && pathname !== BSP_MAP_PATH)
-      return new Response(null, { status: 404 });
-    const { revision } = await getCollision();
     if (pathname === "/healthz") {
-      const ready: MapReady = { status: "ready", map: "bsp", revision };
-      return new Response(head ? null : JSON.stringify(ready), {
+      const queryRoom = url.searchParams.get("room");
+      const roomId =
+        queryRoom === null ? DEFAULT_ROOM_ID : resolveRoomId(queryRoom);
+      if (!roomId) return new Response(null, { status: 404 });
+      const room = getRoom(roomId);
+      const rooms = listRooms().map((entry) => ({
+        id: entry.id,
+        title: entry.title,
+        kind: entry.kind,
+        route: entry.route,
+        ready: entry.ready,
+      }));
+      if (room.kind === "stub") {
+        const stub: MapReady = {
+          status: "stub",
+          room: room.id,
+          map: "stub",
+          mapPath: room.mapPath,
+          revision: null,
+          rooms,
+        };
+        return new Response(head ? null : JSON.stringify(stub), {
+          headers: { ...noStore, "Content-Type": "application/json" },
+        });
+      }
+      if (room.kind === "bsp30") {
+        const { revision } = await getCollision();
+        const ready: MapReady = {
+          status: "ready",
+          room: room.id,
+          map: "bsp",
+          mapPath: room.mapPath,
+          revision,
+          rooms,
+        };
+        return new Response(head ? null : JSON.stringify(ready), {
+          headers: { ...noStore, "Content-Type": "application/json" },
+        });
+      }
+      const pending: MapReady = {
+        status: "stub",
+        room: room.id,
+        map: "world-bundle",
+        mapPath: room.mapPath,
+        revision: null,
+        rooms,
+      };
+      return new Response(head ? null : JSON.stringify(pending), {
         headers: { ...noStore, "Content-Type": "application/json" },
       });
     }
-    return new Response(head ? null : hall, {
-      headers: {
-        ...noStore,
-        "Content-Type": "application/octet-stream",
-        "Content-Length": String(hall.byteLength),
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    if (pathname.startsWith("/maps/")) {
+      const mapName = pathname.slice("/maps/".length);
+      if (!mapName || mapName.includes("/"))
+        return new Response(null, { status: 404 });
+      const roomId = resolveMapRoomId(mapName);
+      if (roomId !== "hall") return new Response(null, { status: 404 });
+      return new Response(head ? null : hall, {
+        headers: {
+          ...noStore,
+          "Content-Type": "application/octet-stream",
+          "Content-Length": String(hall.byteLength),
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+    return new Response(null, { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
 
 export class WorldRoomCell extends DurableObject<Env> {
   private readonly peers = new Map<string, Peer>();
-  private readonly room: Promise<Room>;
+  private roomId?: RoomId;
+  private room?: Promise<Room>;
   private tables = new Map<string, Table>();
   private loading?: Promise<void>;
   private pending = new Map<WebSocket, ReturnType<typeof setTimeout>>();
@@ -129,13 +251,22 @@ export class WorldRoomCell extends DurableObject<Env> {
     super(ctx, env);
     // A replacement cell cannot resume the discarded simulation.
     for (const socket of ctx.getWebSockets()) socket.close(4001, "Room reset");
-    this.room = getCollision().then(createRoom);
+  }
+
+  private getRoomPromise(): Promise<Room> {
+    return (this.room ??= getCollision().then(createRoom));
   }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (request.method !== "GET" || url.pathname !== "/room")
       return new Response(null, { status: 405 });
+    const requestedRoom = roomFromQueryOrHeader(url, request.headers);
+    if (requestedRoom === null) return new Response(null, { status: 404 });
+    const roomId = requestedRoom ?? this.roomId ?? DEFAULT_ROOM_ID;
+    if (this.roomId !== undefined && this.roomId !== roomId)
+      return new Response("Room mismatch for cell", { status: 409 });
+    this.roomId = roomId;
     if (!this.env.HARRHY_WORLD_ORIGIN)
       return new Response("World origin is not configured", { status: 503 });
     if (request.headers.get("Origin") !== this.env.HARRHY_WORLD_ORIGIN)
@@ -148,6 +279,7 @@ export class WorldRoomCell extends DurableObject<Env> {
       return new Response(null, { status: 426 });
     if (this.pending.size >= 12)
       return new Response("Handshake capacity", { status: 503 });
+    this.getRoomPromise();
     await (this.loading ??= this.loadTables(tables));
     if (this.pending.size >= 12)
       return new Response("Handshake capacity", { status: 503 });
@@ -194,9 +326,11 @@ export class WorldRoomCell extends DurableObject<Env> {
   private admit(
     room: Room,
     socket: WebSocket,
-    token: string,
+    identity: PlayerIdentity,
     revision: string,
   ) {
+    const { resumeToken: token, subject, displayName } = identity;
+    const roomId = this.roomId ?? DEFAULT_ROOM_ID;
     const now = performance.now();
     const retained = this.retained.get(token);
     if (retained && now >= retained.until) this.expire(token, false);
@@ -225,17 +359,39 @@ export class WorldRoomCell extends DurableObject<Env> {
     room.join(id);
     this.peers.set(id, {
       token,
+      subject,
+      displayName,
       socket,
       rateStart: now,
       messages: 0,
       lastInput: now,
     });
-    this.send(socket, { type: "welcome", id, revision });
+    this.send(socket, {
+      type: "welcome",
+      id,
+      room: roomId,
+      revision,
+      ...(subject ? { subject } : {}),
+      ...(displayName ? { displayName } : {}),
+    });
     for (const [peerId, peer] of this.peers) {
       if (!previous && peerId !== id)
-        this.send(peer.socket, { type: "joined", id });
+        this.send(peer.socket, {
+          type: "joined",
+          id,
+          ...(subject ? { subject } : {}),
+          ...(displayName ? { displayName } : {}),
+        });
     }
-    this.send(socket, { type: "roster", ids: [...this.peers.keys()] });
+    this.send(socket, {
+      type: "roster",
+      ids: [...this.peers.keys()],
+      players: [...this.peers.entries()].map(([peerId, peer]) => ({
+        id: peerId,
+        ...(peer.subject ? { subject: peer.subject } : {}),
+        ...(peer.displayName ? { displayName: peer.displayName } : {}),
+      })),
+    });
     this.send(socket, { type: "motion", ...room.snapshot() });
     for (const pool of this.tables.values()) this.send(socket, pool.snapshot());
     if (this.timer === undefined) {
@@ -245,21 +401,21 @@ export class WorldRoomCell extends DurableObject<Env> {
   }
 
   async webSocketMessage(socket: WebSocket, payload: string | ArrayBuffer) {
-    const room = await this.room;
+    const room = await this.getRoomPromise();
     const timer = this.pending.get(socket);
     if (timer !== undefined) {
       clearTimeout(timer);
       this.pending.delete(socket);
-      const token =
+      const identity =
         typeof payload === "string" && payload.length <= 512
-          ? parseResumeToken(payload)
+          ? parseHello(payload)
           : null;
-      if (!token) {
+      if (!identity) {
         socket.close(4003, "Invalid hello");
         this.releaseEmptyRoom();
         return;
       }
-      this.admit(room, socket, token, (await getCollision()).revision);
+      this.admit(room, socket, identity, (await getCollision()).revision);
       return;
     }
     const id = socket.deserializeAttachment() as string;
@@ -366,12 +522,12 @@ export class WorldRoomCell extends DurableObject<Env> {
   }
 
   async webSocketClose(socket: WebSocket) {
-    this.disconnect(await this.room, socket);
+    this.disconnect(await this.getRoomPromise(), socket);
     socket.close();
   }
 
   async webSocketError(socket: WebSocket) {
-    this.disconnect(await this.room, socket);
+    this.disconnect(await this.getRoomPromise(), socket);
   }
 
   private disconnect(room: Room, socket: WebSocket) {

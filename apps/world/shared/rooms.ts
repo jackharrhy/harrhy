@@ -1,0 +1,89 @@
+export type RoomId = "hall" | "systems-garden" | "street";
+export type RoomKind = "bsp30" | "world-bundle" | "stub";
+
+export interface RoomPortal {
+  targetRoom: RoomId;
+  label: string;
+}
+
+export interface RoomDefinition {
+  id: RoomId;
+  title: string;
+  kind: RoomKind;
+  mapPath: string | null;
+  route: string;
+  ready: boolean;
+  message?: string;
+  defaultPortals: readonly RoomPortal[];
+}
+
+export const DEFAULT_ROOM_ID: RoomId = "hall";
+
+export const ROOMS: readonly RoomDefinition[] = [
+  {
+    id: "hall",
+    title: "Pool Hall",
+    kind: "bsp30",
+    mapPath: "/maps/hall.bsp",
+    route: "/rooms/hall",
+    ready: true,
+    defaultPortals: [{ targetRoom: "systems-garden", label: "Systems Garden" }],
+  },
+  {
+    id: "systems-garden",
+    title: "Systems Garden",
+    kind: "world-bundle",
+    mapPath: "/maps/systems-garden.bin",
+    route: "/rooms/systems-garden",
+    ready: true,
+    defaultPortals: [{ targetRoom: "hall", label: "Pool Hall" }],
+  },
+  {
+    id: "street",
+    title: "Street",
+    kind: "stub",
+    mapPath: null,
+    route: "/rooms/street",
+    ready: false,
+    message: "Exterior street view arrives in M4.",
+    defaultPortals: [{ targetRoom: "hall", label: "Pool Hall" }],
+  },
+];
+
+const roomsById = new Map<RoomId, RoomDefinition>(
+  ROOMS.map((room) => [room.id, room]),
+);
+
+export function listRooms(): readonly RoomDefinition[] {
+  return ROOMS;
+}
+
+export function resolveRoomId(raw: string | null | undefined): RoomId | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase();
+  if (
+    normalized === "hall" ||
+    normalized === "systems-garden" ||
+    normalized === "street"
+  )
+    return normalized;
+  return null;
+}
+
+export function resolveMapRoomId(
+  raw: string | null | undefined,
+): RoomId | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "hall" || normalized === "hall.bsp") return "hall";
+  if (normalized === "systems-garden" || normalized === "systems-garden.bin")
+    return "systems-garden";
+  if (normalized === "street") return "street";
+  return null;
+}
+
+export function getRoom(id: RoomId): RoomDefinition {
+  const room = roomsById.get(id);
+  if (!room) throw new Error(`Unknown world room: ${id}`);
+  return room;
+}
