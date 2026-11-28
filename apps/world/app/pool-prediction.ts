@@ -3,6 +3,7 @@ import {
   createShotResult,
   predictionDiffers,
   type PhysicalBall,
+  type PoolSound,
 } from "@harrhy/pool";
 import { PoolPhysics } from "@harrhy/pool/engine";
 import type { PoolState, PoolBall } from "../shared/pool-wire.ts";
@@ -11,7 +12,9 @@ import { TICK_MS, TICK_SECONDS } from "../shared/protocol.ts";
 type Command = { turnToken: number; yaw: number; power: number };
 
 /** Render-only speculation. Rules, sounds and visibility remain authoritative. */
-export function createWorldShotPrediction() {
+export function createWorldShotPrediction(
+  onSound?: (tableId: string, turnToken: number, sound: PoolSound) => void,
+) {
   let shot: {
     engine: PoolPhysics;
     tableId: string;
@@ -40,6 +43,9 @@ export function createWorldShotPrediction() {
     }
     while (shot.tick < target) {
       shot.engine.step(TICK_SECONDS, shot.result);
+      for (const sound of shot.engine.sounds) {
+        onSound?.(shot.tableId, shot.token + 1, sound);
+      }
       shot.history.set(++shot.tick, copyPredictedBalls(shot.engine.balls));
       shot.history.delete(shot.tick - 120);
     }

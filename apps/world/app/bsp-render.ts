@@ -1,5 +1,5 @@
 import { CHESS_BOARD_Y, tableStand } from "../shared/table-placement";
-import type { ChessState } from "../shared/chess-wire";
+import { chessBot, type ChessState } from "../shared/chess-wire";
 import {
   createEmbeddedMapsScene,
   type EmbeddedMapsScene,
@@ -15,6 +15,7 @@ import type { PoolState, PoolTable } from "../shared/pool-wire";
 import { FELT_Y } from "@harrhy/pool/table";
 import { ViewCamera } from "@harrhy/pool/presentation";
 import { createTableLayer } from "./pool-overlay";
+import type { LocalPlacement } from "./table-presence.ts";
 import { updateTableCamera } from "./table-camera";
 
 import { UNITS_PER_METRE } from "../shared/bsp-collision";
@@ -39,7 +40,11 @@ type View = {
     },
     chessGames?: readonly ChessState[],
     selectedSquare?: string,
+    self?: string,
+    localPlacement?: LocalPlacement,
+    roster?: ReadonlyMap<string, string>,
   ): void;
+  cameraDirection(): { x: number; y: number; z: number };
   /** Convert a canvas point to table-local felt coordinates while aiming. */
   pickTable(id: string, x: number, y: number): FloorPoint | undefined;
   panTable(dx: number, dy: number): void;
@@ -105,6 +110,7 @@ export async function createBspView(
   let tables: readonly (PoolState | ChessState)[] = [];
   const ray = new THREE.Raycaster(undefined, undefined, camera.near, 60);
   const projectionView = new THREE.Matrix4();
+  const forwardVec = new THREE.Vector3(0, 0, -1);
   let floor: { point: THREE.Vector3; normal: THREE.Vector3 } | undefined;
   let drewFrame = false;
   let disposed = false;
@@ -194,6 +200,10 @@ export async function createBspView(
       floor = hit;
       return { x: hit.point.x, y: hit.point.y, z: hit.point.z };
     },
+    cameraDirection() {
+      activeCamera.getWorldDirection(forwardVec);
+      return { x: forwardVec.x, y: forwardVec.y, z: forwardVec.z };
+    },
     draw(
       local,
       remotes,
@@ -204,6 +214,9 @@ export async function createBspView(
       tableFocus,
       chessGames = [],
       selectedSquare,
+      self = "",
+      localPlacement = null,
+      roster = new Map(),
     ) {
       if (disposed || !canvas.clientWidth || !canvas.clientHeight) return;
       const ratio = Math.min(window.devicePixelRatio, 1.75);
@@ -289,7 +302,10 @@ export async function createBspView(
             [2.5, 0.45, 0.28],
           );
       for (const chess of chessGames)
-        if (chess.table.houseBot)
+        if (
+          chess.seats.includes(chessBot) ||
+          (chess.table.houseBot && chess.seats.length === 0)
+        )
           appendBillboard(
             triangles,
             activeCamera,
@@ -343,6 +359,9 @@ export async function createBspView(
         spriteLength,
         chessGames,
         selectedSquare,
+        self,
+        localPlacement,
+        roster,
       );
 
       drewFrame = true;

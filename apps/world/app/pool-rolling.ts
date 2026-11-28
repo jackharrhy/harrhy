@@ -1,15 +1,5 @@
-import type { PoolTable, PoolState } from "../shared/pool-wire.ts";
-
-type Point = { x: number; y: number; z: number };
-function poolWorldPoint(table: PoolTable, point: Point): Point {
-  const c = Math.cos(table.yaw),
-    s = Math.sin(table.yaw);
-  return {
-    x: table.x + point.x * c + point.z * s,
-    y: table.y + point.y,
-    z: table.z - point.x * s + point.z * c,
-  };
-}
+import type { PoolState } from "../shared/pool-wire.ts";
+import { poolWorldPoint } from "./audio-listener.ts";
 
 /** Feed snapshots (not repeated render frames) to the audio watchdog. */
 export function observePoolRolling(state: PoolState) {

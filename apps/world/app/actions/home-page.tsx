@@ -148,9 +148,45 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
               </Inline>
               <div id="chess-controls" hidden>
                 <Text id="chess-status" aria-live="polite" />
+                <div id="chess-captured" hidden />
+                <ol id="chess-moves" aria-label="Move history" hidden />
                 <Inline>
-                  <Button id="chess-rematch">Rematch</Button>
-                  <Button id="chess-leave">Leave table</Button>
+                  <Button id="chess-join" hidden>
+                    Join table
+                  </Button>
+                  <Button id="chess-bot" hidden>
+                    Play bot
+                  </Button>
+                  <Button id="chess-watch" hidden>
+                    Watch
+                  </Button>
+                  <Button id="chess-watch-exit" hidden>
+                    Back to hall
+                  </Button>
+                  <Button id="chess-draw-offer" hidden>
+                    Offer draw
+                  </Button>
+                  <Button id="chess-draw-accept" hidden>
+                    Accept draw
+                  </Button>
+                  <Button id="chess-draw-decline" hidden>
+                    Decline
+                  </Button>
+                  <Button id="chess-resign" hidden>
+                    Resign
+                  </Button>
+                  <Button id="chess-resign-confirm" hidden>
+                    Confirm resign
+                  </Button>
+                  <Button id="chess-resign-cancel" hidden>
+                    Cancel
+                  </Button>
+                  <Button id="chess-rematch" hidden>
+                    Rematch
+                  </Button>
+                  <Button id="chess-leave" hidden>
+                    Leave table
+                  </Button>
                 </Inline>
                 <Inline
                   id="chess-promotion"
@@ -170,6 +206,15 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                 <Inline>
                   <Button id="pool-join">Join table</Button>
                   <Button id="pool-bot">Play Moss</Button>
+                  <Button id="pool-watch" hidden>
+                    Watch
+                  </Button>
+                  <Button id="pool-watch-exit" hidden>
+                    Back to hall
+                  </Button>
+                  <Button id="pool-sound" aria-pressed="false">
+                    Sound: Off
+                  </Button>
                   <Button id="pool-rematch" hidden>
                     Rematch
                   </Button>

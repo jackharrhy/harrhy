@@ -107,7 +107,11 @@ async function finishRackByEightBall(
     }
     let state = table.snapshot();
     if (state.phase === "finished") return now;
-    if (state.phase === "ball-in-hand" && state.turn && state.turn !== "house-bot") {
+    if (
+      state.phase === "ball-in-hand" &&
+      state.turn &&
+      state.turn !== "house-bot"
+    ) {
       const eight = state.balls.find((b) => b.id === 8)!;
       const px = 0.675 - eight.x;
       const pz = 1.31 - eight.z;
@@ -274,7 +278,10 @@ test("ball-in-hand cue placement presence, expiry, bot placement preview, and po
 
   // Human ball-in-hand placement presence & expiry on east table.
   humans.command("alice", { type: "pool-join", tableId: "east" });
-  const hJoined = humans.command("bob", { type: "pool-join", tableId: "east" })!;
+  const hJoined = humans.command("bob", {
+    type: "pool-join",
+    tableId: "east",
+  })!;
   humans.command("alice", {
     type: "pool-shot",
     tableId: "east",

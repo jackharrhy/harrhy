@@ -26,6 +26,43 @@
 :is(#pool-controls, #chess-controls) [hidden] {
   display: none;
 }
+#chess-controls {
+  max-width: min(22rem, calc(100vw - 1.5rem));
+}
+#chess-captured {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
+}
+.chess-captured-row {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#chess-moves {
+  pointer-events: auto;
+  max-height: 7.5rem;
+  overflow-y: auto;
+  margin: 0.35rem 0;
+  padding: 0.25rem 0.35rem;
+  list-style: none;
+  font-size: 0.8125rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 4px;
+}
+#chess-moves > li {
+  display: grid;
+  grid-template-columns: 2.2rem 1fr 1fr;
+  gap: 0.35rem;
+}
+.chess-move-num {
+  opacity: 0.7;
+}
+#chess-moves [data-latest] {
+  font-weight: 700;
+  text-decoration: underline;
+}
 #hall[data-pool] #enter,
 #hall[data-pool] .reticle {
   display: none;

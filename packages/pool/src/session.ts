@@ -31,7 +31,9 @@ export async function createPoolSession() {
     at?: number;
   };
   let cue: Cue | undefined;
-  let strike: { id: string; yaw: number; power: number; turnToken: number } | undefined;
+  let strike:
+    | { id: string; yaw: number; power: number; turnToken: number }
+    | undefined;
   let disposed = false;
 
   function canPlay(

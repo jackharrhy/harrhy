@@ -1,12 +1,27 @@
+import {
+  BALL_RADIUS,
+  TABLE_HALF_LENGTH,
+  TABLE_HALF_WIDTH,
+  canPlaceCueAt,
+} from "@harrhy/pool";
+import { FELT_Y } from "@harrhy/pool/table";
 import { tableStand } from "../shared/table-placement";
 import { squareAt } from "./chess-model";
-import type { ChessState, ChessCommand } from "../shared/chess-wire";
+import {
+  chessBot,
+  type ChessState,
+  type ChessCommand,
+} from "../shared/chess-wire";
 import { createWorldShotPrediction } from "./pool-prediction";
 import { observePoolRolling } from "./pool-rolling";
 import { createPoolAudio } from "@harrhy/pool/audio";
 import { createPoolInterpolation } from "../shared/pool-interpolation";
 import { CueDrag } from "@harrhy/pool/cue-drag";
 import type { PoolCommand, PoolState } from "../shared/pool-wire";
+import { AudioEventGate, consumeHeard } from "./audio-mix.ts";
+import { listenerPose, poolWorldPoint } from "./audio-listener.ts";
+import { createChessHud } from "./chess-hud.ts";
+import type { LocalPlacement } from "./table-presence.ts";
 import { createWorldNavigation, type NavPoint } from "../shared/navigation";
 import { loadBspCollision } from "../shared/bsp-collision";
 import { createMotion } from "../shared/motion";
@@ -45,6 +60,14 @@ const movementKeys = new Set([
 ]);
 const turn = Math.PI * 2;
 const clampPitch = (n: number) => Math.max(-1.5, Math.min(1.5, n));
+function clampPoolPoint(point: { x: number; z: number }) {
+  const xLimit = TABLE_HALF_WIDTH - BALL_RADIUS;
+  const zLimit = TABLE_HALF_LENGTH - BALL_RADIUS;
+  return {
+    x: Math.max(-xLimit, Math.min(xLimit, point.x)),
+    z: Math.max(-zLimit, Math.min(zLimit, point.z)),
+  };
+}
 
 function noop() {}
 
@@ -103,6 +126,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   const poolAction = root.querySelector<HTMLElement>("#pool-shot-controls")!;
   const poolJoin = root.querySelector<HTMLButtonElement>("#pool-join")!;
   const poolBot = root.querySelector<HTMLButtonElement>("#pool-bot")!;
+  const poolWatch = root.querySelector<HTMLButtonElement>("#pool-watch")!;
+  const poolWatchExit =
+    root.querySelector<HTMLButtonElement>("#pool-watch-exit")!;
+  const poolSound = root.querySelector<HTMLButtonElement>("#pool-sound")!;
   const poolLeave = root.querySelector<HTMLButtonElement>("#pool-leave")!;
   const poolRematch = root.querySelector<HTMLButtonElement>("#pool-rematch")!;
   const poolAim = root.querySelector<HTMLInputElement>("#pool-aim")!;
@@ -333,7 +360,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     let starting = false;
     let correction: Pose | undefined;
     let pending: InputCommand[] = [];
-    const roster = new Set<string>();
+    const roster = new Map<string, string>();
     const samples: { at: number; players: Pose[] }[] = [];
     const keys = new Set<string>();
     const updateStatus = () => {
@@ -359,6 +386,22 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     }
     setMode("walk");
     let tick: number | undefined;
+    let pool: PoolState | undefined;
+    let chess: ChessState | undefined;
+    const chessGames = new Map<string, ChessState>();
+    let selectedSquare: string | undefined;
+    let watchingTableId: string | undefined;
+    let localPlacement: LocalPlacement = null;
+    const chessControls = root.querySelector<HTMLElement>("#chess-controls")!;
+    let pendingPromotion: string[] | undefined;
+    const promotion = root.querySelector<HTMLElement>("#chess-promotion")!;
+    const promotionButtons =
+      promotion.querySelectorAll<HTMLButtonElement>("[data-promotion]");
+    function clearChessSelection() {
+      selectedSquare = undefined;
+      pendingPromotion = undefined;
+      promotion.hidden = true;
+    }
     signal.addEventListener(
       "abort",
       () => {
@@ -369,27 +412,17 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         ws?.close();
         if (document.pointerLockElement === canvas) document.exitPointerLock();
         delete root.dataset.looking;
+        root.removeAttribute("data-pool");
+        chessControls.hidden = true;
+        poolControls.hidden = true;
+        watchingTableId = undefined;
+        localPlacement = null;
+        clearChessSelection();
         canvas.style.cursor = "";
         view.dispose();
       },
       { once: true },
     );
-
-    let pool: PoolState | undefined;
-    let chess: ChessState | undefined;
-    const chessGames = new Map<string, ChessState>();
-    let selectedSquare: string | undefined;
-    const chessControls = root.querySelector<HTMLElement>("#chess-controls")!;
-    const chessStatus = root.querySelector<HTMLElement>("#chess-status")!;
-    let pendingPromotion: string[] | undefined;
-    const promotion = root.querySelector<HTMLElement>("#chess-promotion")!;
-    const promotionButtons =
-      promotion.querySelectorAll<HTMLButtonElement>("[data-promotion]");
-    function clearChessSelection() {
-      selectedSquare = undefined;
-      pendingPromotion = undefined;
-      promotion.hidden = true;
-    }
     function playChessMove(state: ChessState, move: string) {
       clearChessSelection();
       sendCommand({
@@ -426,28 +459,75 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       },
       { signal },
     );
-    const chessButtons = (["chess-rematch", "chess-leave"] as const).map(
-      (type) => {
-        const button = root.querySelector<HTMLButtonElement>("#" + type)!;
-        button.addEventListener(
-          "click",
-          () => {
-            if (chess) {
-              clearChessSelection();
-              sendCommand({
-                type,
-                tableId: chess.table.id,
-                turnToken: chess.turnToken,
-              });
-              showTables();
-            }
-          },
-          { signal },
-        );
-        return { type, button };
+    const chessHud = createChessHud(root, {
+      signal,
+      sendCommand: (cmd) => sendCommand(cmd),
+      roster,
+      onClearSelection: clearChessSelection,
+      onWatch: (tableId) => {
+        watchingTableId = tableId;
+        clearTravel();
+        showTables();
+      },
+      onWatchExit: () => {
+        watchingTableId = undefined;
+        showTables();
+      },
+      onJoin: (targetChess) => {
+        const pose = predicted?.pose();
+        if (
+          pose &&
+          Math.hypot(
+            pose.x - targetChess.table.x,
+            pose.z - targetChess.table.z,
+          ) <= 3
+        ) {
+          sendCommand({
+            type: "chess-join",
+            tableId: targetChess.table.id,
+            withBot: false,
+          });
+        } else {
+          watchingTableId = undefined;
+          joiningTable = targetChess.table.id;
+          navigate(
+            tableStand(targetChess.table, "chess", targetChess.seats.length),
+          );
+        }
+        showTables();
+      },
+    });
+    const audioGate = new AudioEventGate();
+    const audio = createPoolAudio();
+    signal.addEventListener("abort", () => audio.dispose(), { once: true });
+    let audioError: string | undefined;
+    let soundMuted = false;
+    try {
+      soundMuted = localStorage.getItem("world-pool-sound") === "0";
+    } catch {
+      // Ignore storage failures.
+    }
+    function syncSoundButton() {
+      poolSound.textContent = audio.enabled ? "Sound: On" : "Sound: Off";
+      poolSound.setAttribute("aria-pressed", String(audio.enabled));
+    }
+    syncSoundButton();
+    audio.onError = (message) => {
+      audioError = message;
+      showTables();
+    };
+    const shotPrediction = createWorldShotPrediction(
+      (tableId, rollingTurn, sound) => {
+        const target = pools.get(tableId)?.table;
+        if (!target) return;
+        const now = performance.now();
+        const ctx = { tableId, rack: 0, turn: rollingTurn };
+        if (consumeHeard(audioGate.heard, ctx, sound, now, "server")) return;
+        if (audio.playImpact(sound, poolWorldPoint(target, sound))) {
+          audioGate.remember(ctx, sound, now, "predicted");
+        }
       },
     );
-    const shotPrediction = createWorldShotPrediction();
     signal.addEventListener("abort", () => shotPrediction.cancel(), {
       once: true,
     });
@@ -461,6 +541,9 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       const states = [...pools.values(), ...chessGames.values()];
       const chosen =
         states.find((state) => state.seats.includes(me)) ??
+        (watchingTableId
+          ? states.find((state) => state.table.id === watchingTableId)
+          : undefined) ??
         states.toSorted(
           (a, b) =>
             Math.hypot(pose.x - a.table.x, pose.z - a.table.z) -
@@ -520,18 +603,21 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     }
     let keyboardCharge: { at: number; token: number } | undefined;
     let lastCuePacket = -Infinity;
+    let lastPlacementPacket = -Infinity;
     let tablePan:
       | { id: number; x: number; y: number; orbit: boolean }
       | undefined;
-    const audio = createPoolAudio();
-    signal.addEventListener("abort", () => audio.dispose(), { once: true });
     const enableAudio = () => {
-      if (!audio.enabled) audio.toggle();
-      else void audio.resume();
+      if (soundMuted) return;
+      if (!audio.enabled) {
+        audio.toggle();
+        syncSoundButton();
+      } else void audio.resume();
     };
     root.addEventListener("pointerdown", enableAudio, { signal });
     let shotCharge: { id: number; drag: CueDrag; power: number } | undefined;
     const seated = () => (pool ?? chess)?.seats.includes(me) ?? false;
+    const tableFocused = () => seated() || watchingTableId !== undefined;
     function sendCommand(command: PoolCommand | ChessCommand) {
       if (
         command.type === "pool-shot" &&
@@ -544,75 +630,98 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     function showTables() {
       const pose = predicted?.pose();
       const isSeated = seated();
-      root.toggleAttribute("data-pool", isSeated);
-      chessControls.hidden =
-        !chess ||
-        !pose ||
-        (!isSeated &&
-          Math.hypot(pose.x - chess.table.x, pose.z - chess.table.z) > 3);
-      if (chessControls.hidden || !isSeated || chess?.turn !== me)
-        clearChessSelection();
-      if (chess && !chessControls.hidden) {
-        const color = chess.seats[0] === me ? "White" : "Black";
-        const label =
-          chess.result ??
-          (chess.seats.length < 2
-            ? "Waiting for a player"
-            : chess.turn === me
-              ? "Your move"
-              : "Opponent’s move");
-        const status =
-          (chess.table.houseBot ? "Bot chess · " : "Human chess · ") +
-          (isSeated ? color + " · " : "") +
-          label +
-          (chess.check && !chess.result ? " · Check" : "") +
-          (chess.turn === me
-            ? " · " +
-              (pendingPromotion
-                ? "Choose a promotion piece"
-                : selectedSquare
-                  ? selectedSquare + " → choose a destination"
-                  : "Select a piece")
-            : "");
-        if (chessStatus.textContent !== status)
-          chessStatus.textContent = status;
-        for (const { type, button } of chessButtons)
-          button.hidden =
-            !isSeated || (type === "chess-rematch" && !chess.result);
+      const focused = tableFocused();
+      root.toggleAttribute("data-pool", focused);
+      if (!isSeated || pool?.phase !== "ball-in-hand" || pool?.turn !== me) {
+        localPlacement = null;
       }
+      const chessWatching =
+        !!chess && !isSeated && watchingTableId === chess.table.id;
+      const chessVisible =
+        !!chess &&
+        !!pose &&
+        (isSeated ||
+          chessWatching ||
+          Math.hypot(pose.x - chess.table.x, pose.z - chess.table.z) <= 3);
+      if (!chessVisible || !isSeated || chess?.turn !== me)
+        clearChessSelection();
+      chessHud.render({
+        chess,
+        me,
+        visible: chessVisible,
+        isWatching: chessWatching,
+        selectedSquare,
+        pendingPromotion,
+      });
+
+      const poolWatching =
+        !!pool && !isSeated && watchingTableId === pool.table.id;
       poolControls.hidden =
         !pool ||
         !pose ||
         (!isSeated &&
+          !poolWatching &&
           Math.hypot(pose.x - pool.table.x, pose.z - pool.table.z) > 3);
       if (!pool || poolControls.hidden) return;
+      const botId = pool.bot?.id;
+      const hasMoss = !!botId && pool.seats.includes(botId);
+      const rematchReady = pool.rematchReady ?? [];
+      const meReady = rematchReady.includes(me);
+      const otherReady = rematchReady.some((id) => id !== me);
+      const winnerName = pool.winner
+        ? pool.winner === botId
+          ? "Moss"
+          : pool.winner === me
+            ? "You"
+            : (roster.get(pool.winner) ?? pool.winner.slice(0, 6))
+        : "";
       const label =
         pool.phase === "waiting"
           ? "Waiting for another player"
           : pool.phase === "finished"
             ? pool.winner === me
               ? "You won the rack"
-              : "Rack finished"
+              : winnerName
+                ? `${winnerName} won the rack`
+                : "Rack finished"
             : pool.phase === "rolling"
               ? "Balls rolling"
               : pool.turn === me
                 ? "Your turn"
-                : pool.bot?.id === pool.turn
+                : botId === pool.turn
                   ? "Moss is aiming"
-                  : "Opponent’s turn";
+                  : isSeated
+                    ? "Opponent’s turn"
+                    : `${pool.turn ? (roster.get(pool.turn) ?? pool.turn.slice(0, 6)) : "Player"}’s turn`;
       const group = pool.groups[pool.seats.indexOf(me)];
       const score = group
         ? ` · ${group === "solid" ? "Solids" : "Stripes"}: ${pool.remaining[group]} left`
         : isSeated && pool.phase !== "finished"
           ? " · Groups open"
           : "";
-      const description = `${label}${score}${pool.message ? ` · ${pool.message}` : ""}`;
+      const rematchNote =
+        isSeated && pool.phase === "finished" && otherReady && !meReady
+          ? " · Opponent wants a rematch"
+          : "";
+      const audioNote = audioError ? ` · ${audioError}` : "";
+      const description = `${label}${score}${pool.message ? ` · ${pool.message}` : ""}${rematchNote}${audioNote}`;
       if (poolStatus.textContent !== description)
         poolStatus.textContent = description;
       poolJoin.hidden = isSeated || pool.seats.length === 2;
-      poolBot.hidden = true;
+      poolJoin.textContent = poolWatching ? "Take seat" : "Join table";
+      const canToggleMoss =
+        !!pool.table.houseBot &&
+        ((!isSeated && pool.seats.length === 0) ||
+          (isSeated && pool.phase === "waiting" && pool.seats.length === 1) ||
+          (isSeated && hasMoss));
+      poolBot.hidden = !canToggleMoss;
+      poolBot.textContent = hasMoss ? "Remove Moss" : "Play Moss";
+      poolWatch.hidden = isSeated || poolWatching;
+      poolWatchExit.hidden = isSeated || !poolWatching;
       poolLeave.hidden = !isSeated;
       poolRematch.hidden = !isSeated || pool.phase !== "finished";
+      poolRematch.disabled = meReady;
+      poolRematch.textContent = meReady ? "Waiting for opponent" : "Rematch";
       poolAction.hidden =
         !isSeated ||
         pool.turn !== me ||
@@ -623,19 +732,78 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     poolJoin.addEventListener(
       "click",
       () => {
-        if (pool) sendCommand({ type: "pool-join", tableId: pool.table.id });
+        if (!pool) return;
+        const pose = predicted?.pose();
+        if (
+          pose &&
+          Math.hypot(pose.x - pool.table.x, pose.z - pool.table.z) <= 3
+        ) {
+          sendCommand({
+            type: "pool-join",
+            tableId: pool.table.id,
+            ...(pool.table.houseBot ? { withBot: false } : {}),
+          });
+        } else {
+          watchingTableId = undefined;
+          joiningTable = pool.table.id;
+          navigate(tableStand(pool.table, "pool", pool.seats.length));
+        }
+        showTables();
       },
       { signal },
     );
     poolBot.addEventListener(
       "click",
       () => {
-        if (pool)
+        if (!pool || !pool.table.houseBot) return;
+        if (!pool.seats.includes(me)) {
           sendCommand({
             type: "pool-join",
             tableId: pool.table.id,
             withBot: true,
           });
+        } else {
+          const hasMoss = !!pool.bot && pool.seats.includes(pool.bot.id);
+          sendCommand({
+            type: "pool-bot",
+            tableId: pool.table.id,
+            enabled: !hasMoss,
+          });
+        }
+      },
+      { signal },
+    );
+    poolWatch.addEventListener(
+      "click",
+      () => {
+        if (!pool) return;
+        watchingTableId = pool.table.id;
+        clearTravel();
+        showTables();
+      },
+      { signal },
+    );
+    poolWatchExit.addEventListener(
+      "click",
+      () => {
+        watchingTableId = undefined;
+        showTables();
+      },
+      { signal },
+    );
+    poolSound.addEventListener(
+      "click",
+      () => {
+        const next = audio.toggle();
+        audioError = undefined;
+        soundMuted = !next;
+        try {
+          localStorage.setItem("world-pool-sound", next ? "1" : "0");
+        } catch {
+          // Ignore storage failures.
+        }
+        syncSoundButton();
+        showTables();
       },
       { signal },
     );
@@ -675,14 +843,21 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     poolPlace.addEventListener(
       "click",
       () => {
-        if (pool)
-          sendCommand({
-            type: "pool-place",
-            turnToken: pool.turnToken,
-            tableId: pool.table.id,
-            x: 0,
-            z: 0.5,
-          });
+        if (!pool) return;
+        const point =
+          localPlacement?.tableId === pool.table.id
+            ? localPlacement.point
+            : canPlaceCueAt(pool.balls, 0, -0.5)
+              ? { x: 0, z: -0.5 }
+              : { x: 0, z: 0 };
+        if (!canPlaceCueAt(pool.balls, point.x, point.z)) return;
+        localPlacement = null;
+        sendCommand({
+          type: "pool-place",
+          turnToken: pool.turnToken,
+          tableId: pool.table.id,
+          ...point,
+        });
       },
       { signal },
     );
@@ -731,10 +906,23 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             );
             break;
           case "roster":
-            message.ids.forEach((id) => roster.add(id));
+            roster.clear();
+            if (message.players) {
+              for (const player of message.players) {
+                roster.set(
+                  player.id,
+                  player.displayName ?? player.id.slice(0, 6),
+                );
+              }
+            } else {
+              for (const id of message.ids) roster.set(id, id.slice(0, 6));
+            }
             break;
           case "joined":
-            roster.add(message.id);
+            roster.set(
+              message.id,
+              message.displayName ?? message.id.slice(0, 6),
+            );
             updateStatus();
             break;
           case "left":
@@ -743,14 +931,15 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             break;
           case "chess":
             chessGames.set(message.table.id, message);
-            if (predicted) chooseTable(predicted.pose());
             if (message.seats.includes(me)) {
+              watchingTableId = undefined;
               destination = undefined;
               keys.clear();
               joiningTable = undefined;
               if (document.pointerLockElement === canvas)
                 document.exitPointerLock();
             }
+            if (predicted) chooseTable(predicted.pose());
             showTables();
             break;
           case "pool":
@@ -766,20 +955,33 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
                 (interpolation = createPoolInterpolation()),
               );
             interpolation.push(message, performance.now());
+            if (message.seats.includes(me)) watchingTableId = undefined;
             if (predicted) chooseTable(predicted.pose());
-            for (const sound of message.sounds ?? []) {
-              const { x, y, z, yaw: tableYaw } = message.table;
-              audio.playImpact(sound, {
-                x:
-                  x +
-                  sound.x * Math.cos(tableYaw) +
-                  sound.z * Math.sin(tableYaw),
-                y: y + sound.y,
-                z:
-                  z -
-                  sound.x * Math.sin(tableYaw) +
-                  sound.z * Math.cos(tableYaw),
-              });
+            if (message.sounds?.length) {
+              const soundNow = performance.now();
+              audioGate.begin(soundNow, soundNow);
+              const ctx = {
+                tableId: message.table.id,
+                rack: 0,
+                turn: message.turnToken,
+              };
+              for (const sound of message.sounds) {
+                if (
+                  consumeHeard(
+                    audioGate.heard,
+                    ctx,
+                    sound,
+                    soundNow,
+                    "predicted",
+                  )
+                )
+                  continue;
+                if (
+                  audio.playImpact(sound, poolWorldPoint(message.table, sound))
+                ) {
+                  audioGate.remember(ctx, sound, soundNow, "server");
+                }
+              }
             }
             if (seated()) {
               destination = undefined;
@@ -849,15 +1051,19 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         if (signal.aborted || ws !== socket) return;
         reset();
         pool = undefined;
+        watchingTableId = undefined;
+        localPlacement = null;
         poolMotion.clear();
         shotPrediction.cancel();
         pools.clear();
         chessGames.clear();
         chess = undefined;
         clearChessSelection();
+        chessHud.resetLocalState();
         chessControls.hidden = true;
         root.removeAttribute("data-pool");
         audio.reset();
+        audioGate.reset();
         poolControls.hidden = true;
         if (document.pointerLockElement === canvas) document.exitPointerLock();
         hallStatus.textContent = "Disconnected. Rejoining…";
@@ -911,21 +1117,27 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           return;
         }
         if (pool?.phase === "ball-in-hand" && pool.turn === me) {
-          const point = view.pickTable(
+          const raw = view.pickTable(
             pool.table.id,
             event.clientX,
             event.clientY,
           );
-          if (point)
-            sendCommand({
-              type: "pool-place",
-              tableId: pool.table.id,
-              turnToken: pool.turnToken,
-              ...point,
-            });
+          if (raw) {
+            const point = clampPoolPoint(raw);
+            localPlacement = { tableId: pool.table.id, point };
+            if (canPlaceCueAt(pool.balls, point.x, point.z)) {
+              localPlacement = null;
+              sendCommand({
+                type: "pool-place",
+                tableId: pool.table.id,
+                turnToken: pool.turnToken,
+                ...point,
+              });
+            }
+          }
           return;
         }
-        if (mode === "fps" && !seated() && event.pointerType !== "touch")
+        if (mode === "fps" && !tableFocused() && event.pointerType !== "touch")
           focus();
       },
       { signal },
@@ -934,7 +1146,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       "pointerdown",
       (event) => {
         if (
-          !seated() ||
+          !tableFocused() ||
           (event.button !== 1 &&
             event.button !== 2 &&
             !(event.shiftKey && event.button === 0))
@@ -1032,7 +1244,29 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           !shotCharge
         )
           aimAt(event.clientX, event.clientY);
-        if (!seated() && mode === "walk") {
+        if (seated() && pool?.turn === me && pool.phase === "ball-in-hand") {
+          const raw = view.pickTable(
+            pool.table.id,
+            event.clientX,
+            event.clientY,
+          );
+          if (raw) {
+            const point = clampPoolPoint(raw);
+            localPlacement = { tableId: pool.table.id, point };
+            if (performance.now() - lastPlacementPacket > 50) {
+              lastPlacementPacket = performance.now();
+              sendCommand({
+                type: "pool-cue",
+                tableId: pool.table.id,
+                turnToken: pool.turnToken,
+                yaw: 0,
+                power: 0,
+                placement: point,
+              });
+            }
+          }
+        }
+        if (!tableFocused() && mode === "walk") {
           const hitDoor = view.hitPortal(event.clientX, event.clientY);
           view.setPortalHighlight(Boolean(hitDoor));
           canvas.style.cursor = hitDoor ? "pointer" : "";
@@ -1079,14 +1313,14 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       "pointerdown",
       (event) => {
         if (
-          seated() ||
+          tableFocused() ||
           !predicted ||
           !event.isPrimary ||
           (event.button !== 0 && !(mode === "walk" && event.button === 2)) ||
           document.pointerLockElement === canvas
         )
           return;
-        if (mode === "fps" && !seated() && event.pointerType !== "touch")
+        if (mode === "fps" && !tableFocused() && event.pointerType !== "touch")
           return;
         canvas.focus();
         canvas.setPointerCapture(event.pointerId);
@@ -1157,10 +1391,14 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           const selected = hitTable
             ? (pools.get(hitTable) ?? chessGames.get(hitTable))
             : undefined;
-          if (selected && !seated()) {
+          if (selected && !tableFocused()) {
             enteringPortal = undefined;
-            const capacity = selected.table.houseBot ? 1 : 2;
-            if (selected.seats.length < capacity) {
+            const hasOpenSeat =
+              selected.type === "pool"
+                ? selected.seats.length < (selected.table.houseBot ? 1 : 2)
+                : selected.seats.length < 2 &&
+                  !selected.seats.includes(chessBot);
+            if (hasOpenSeat) {
               joiningTable = selected.table.id;
               navigate(
                 tableStand(
@@ -1169,6 +1407,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
                   selected.seats.length,
                 ),
               );
+            } else {
+              watchingTableId = selected.table.id;
+              clearTravel();
+              showTables();
             }
             gesture = undefined;
             return;
@@ -1201,7 +1443,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             : event.deltaMode === 2
               ? canvas.clientHeight
               : 1;
-        if (seated()) {
+        if (tableFocused()) {
           view.zoomTable(event.deltaY * scale);
           return;
         }
@@ -1219,7 +1461,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     canvas.addEventListener(
       "contextmenu",
       (event) => {
-        if (mode === "walk" || seated()) event.preventDefault();
+        if (mode === "walk" || tableFocused()) event.preventDefault();
       },
       { signal },
     );
@@ -1246,7 +1488,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     window.addEventListener(
       "keydown",
       (e) => {
-        if (e.code === "KeyE" && !e.repeat && predicted && !seated()) {
+        if (e.code === "KeyE" && !e.repeat && predicted && !tableFocused()) {
           if (
             streetPortal &&
             !portalPending &&
@@ -1262,7 +1504,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         if (e.code === "KeyR") {
           if (
             !predicted ||
-            seated() ||
+            tableFocused() ||
             e.repeat ||
             e.isComposing ||
             e.ctrlKey ||
@@ -1285,10 +1527,22 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           ws.send(JSON.stringify({ type: "respawn" }));
           return;
         }
-        if (e.key === "Escape" && pendingPromotion) {
-          clearChessSelection();
-          showTables();
-          return;
+        if (e.key === "Escape") {
+          if (pendingPromotion || selectedSquare) {
+            clearChessSelection();
+            showTables();
+            return;
+          }
+          if (chessHud.isResignConfirming()) {
+            chessHud.cancelResignConfirm();
+            showTables();
+            return;
+          }
+          if (watchingTableId !== undefined) {
+            watchingTableId = undefined;
+            showTables();
+            return;
+          }
         }
         if (
           !predicted ||
@@ -1298,7 +1552,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         )
           return;
         e.preventDefault();
-        if (seated()) {
+        if (tableFocused()) {
           if (pool?.turn === me && pool.phase === "aiming") {
             if (e.code === "Space" && !e.repeat)
               keyboardCharge = { at: performance.now(), token: pool.turnToken };
@@ -1424,7 +1678,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           enteringPortal = undefined;
         }
       }
-      if (streetPortal && !seated()) {
+      if (streetPortal && !tableFocused()) {
         const pose = predicted.pose();
         if (
           !isWithinPortalRange(
@@ -1501,9 +1755,9 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       }
       const input = {
         seq: ++seq,
-        forward: seated() ? 0 : forward,
-        strafe: seated() ? 0 : strafe,
-        jump: !seated() && keys.has("Space"),
+        forward: tableFocused() ? 0 : forward,
+        strafe: tableFocused() ? 0 : strafe,
+        jump: !tableFocused() && keys.has("Space"),
         yaw: facing,
         pitch,
       };
@@ -1512,10 +1766,14 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       if (pending.length > 120) pending.shift();
       predicted.step(input);
     }, TICK_MS);
+    let listenerAt = 0;
+    let listenerPos: { x: number; y: number; z: number } | undefined;
+    let listenerFwd: { x: number; y: number; z: number } | undefined;
     function paint() {
       if (signal.aborted) return;
       if (predicted) {
-        const target = performance.now() - 110;
+        const now = performance.now();
+        const target = now - 110;
         const later = samples.findIndex((s) => s.at >= target);
         const a =
           samples[Math.max(0, later === -1 ? samples.length - 1 : later - 1)];
@@ -1538,54 +1796,75 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
               yaw: older.yaw + Math.atan2(Math.sin(dy), Math.cos(dy)) * weight,
             };
           });
-        chooseTable(predicted.pose());
+        const pose = predicted.pose();
+        chooseTable(pose);
         showTables();
-        const listener =
-          seated() && pool
-            ? { x: pool.table.x, y: pool.table.y + 1.6, z: pool.table.z + 1.4 }
-            : { ...predicted.pose(), y: predicted.pose().y + 1.65 };
-        audio.updateListener(listener, {
-          x: -Math.sin(yaw),
-          y: 0,
-          z: -Math.cos(yaw),
-        });
+        const isSeated = seated();
+        const focused = tableFocused();
+        const dt = listenerAt ? Math.min(0.1, (now - listenerAt) / 1000) : 0;
+        listenerAt = now;
+        const targetListener = listenerPose(
+          pose,
+          focused && pool ? pool.table : null,
+          view.cameraDirection(),
+          FELT_Y,
+        );
+        const listenerBlend = dt ? -Math.expm1(-10 * dt) : 1;
+        if (!listenerPos || !listenerFwd) {
+          listenerPos = { ...targetListener.position };
+          listenerFwd = { ...targetListener.forward };
+        } else {
+          listenerPos.x +=
+            (targetListener.position.x - listenerPos.x) * listenerBlend;
+          listenerPos.y +=
+            (targetListener.position.y - listenerPos.y) * listenerBlend;
+          listenerPos.z +=
+            (targetListener.position.z - listenerPos.z) * listenerBlend;
+          listenerFwd.x +=
+            (targetListener.forward.x - listenerFwd.x) * listenerBlend;
+          listenerFwd.y +=
+            (targetListener.forward.y - listenerFwd.y) * listenerBlend;
+          listenerFwd.z +=
+            (targetListener.forward.z - listenerFwd.z) * listenerBlend;
+        }
+        audio.updateListener(listenerPos, listenerFwd);
         try {
           view.draw(
-            { ...predicted.pose(), yaw, pitch },
+            { ...pose, yaw, pitch },
             remotes,
             destination,
-            mode === "walk" || seated() ? predicted.pose() : undefined,
+            mode === "walk" || focused ? pose : undefined,
             orbitDistance,
             [...pools.values()].map((state) => ({
               ...state,
               balls:
                 (state.seats.includes(me)
-                  ? shotPrediction.sample(performance.now())
+                  ? shotPrediction.sample(now)
                   : undefined) ??
-                poolMotion.get(state.table.id)?.sample(performance.now()) ??
+                poolMotion.get(state.table.id)?.sample(now) ??
                 state.balls,
             })),
-            seated() && pool
+            focused && pool
               ? {
                   tableId: pool.table.id,
                   aim:
-                    pool?.turn === me && pool.phase === "aiming"
+                    isSeated && pool.turn === me && pool.phase === "aiming"
                       ? angle()
                       : undefined,
                   power:
                     shotCharge?.power ??
                     (keyboardCharge
-                      ? Math.min(
-                          1,
-                          (performance.now() - keyboardCharge.at) / 1200,
-                        )
+                      ? Math.min(1, (now - keyboardCharge.at) / 1200)
                       : 0),
                 }
-              : seated() && chess
+              : focused && chess
                 ? { tableId: chess.table.id, blackSide: chess.seats[1] === me }
                 : undefined,
             [...chessGames.values()],
             selectedSquare,
+            me,
+            localPlacement,
+            roster,
           );
         } catch (error) {
           console.error(error);

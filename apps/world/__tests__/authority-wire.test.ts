@@ -144,7 +144,12 @@ test("chess command wire validation covers resign, draw, bot, and rejections", (
       turnToken: 3,
       accept: true,
     }),
-    { type: "chess-draw-respond", tableId: "chess-table", turnToken: 3, accept: true },
+    {
+      type: "chess-draw-respond",
+      tableId: "chess-table",
+      turnToken: 3,
+      accept: true,
+    },
   );
   assert.equal(
     validateChessCommand({
