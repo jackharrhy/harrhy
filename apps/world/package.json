@@ -6,6 +6,7 @@
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p celld/tsconfig.json --noEmit",
     "test": "node --test __tests__/*.test.ts",
+    "test:e2e": "node --test --test-concurrency=1 __tests__/e2e/*.e2e.ts",
     "build": "vite build",
     "test:browser": "node __tests__/browser-smoke.mjs",
     "test:pool-live": "node __tests__/pool-smoke.mjs",
