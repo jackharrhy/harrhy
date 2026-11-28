@@ -15,12 +15,20 @@ import {
   type EditorTransformDragEvent,
   type EditorTransformPivotDragEvent,
 } from "@harrhy/maps-editor/render";
-import { initEditorTransformTool } from "./editor-transform-tool-bridge.ts";
 
 type Candidate =
   | BrushEditCandidate
   | BrushBatchEditCandidate
   | DocumentEditCandidate;
+
+export interface EditorTransformToolState {
+  readonly visible: boolean;
+  readonly title: string;
+  readonly pivot: readonly [string, string, string];
+  readonly updateAngles: boolean;
+  readonly updateAnglesDisabled: boolean;
+  readonly applyDisabled: boolean;
+}
 
 function vector(values: readonly number[]): Vec3 {
   return [values[0]!, values[1]!, values[2]!];
@@ -38,25 +46,33 @@ export function createEditorTransform(options: {
   canEdit(): boolean;
   applyNumeric(tool: "rotate" | "scale" | "shear"): void;
   status(message: string): void;
+  onUpdate(): void;
 }) {
   let pivot: Vec3 | null = null;
+  let pivotDraft: [string, string, string] = ["0", "0", "0"];
+  let updateAngles = true;
   let selectionKey: string | null = null;
   let preview: Candidate | null = null;
   let prefix: string | null = null;
-  const panel = initEditorTransformTool({
-    commitPivot,
-    resetPivot,
-    apply: () => {
-      const tool = activeTool();
-      if (tool) options.applyNumeric(tool);
-    },
-  });
 
   function activeTool(): "rotate" | "scale" | "shear" | null {
     const tool = options.tool();
     return tool === "rotate" || tool === "scale" || tool === "shear"
       ? tool
       : null;
+  }
+
+  function state(): EditorTransformToolState {
+    const tool = activeTool();
+    return {
+      visible: !!tool,
+      title: tool ? tool[0]!.toUpperCase() + tool.slice(1) : "Rotate",
+      pivot: pivotDraft,
+      updateAngles,
+      updateAnglesDisabled:
+        selectedPointEntityIds(options.session().selection).length === 0,
+      applyDisabled: !pivot || !options.canEdit(),
+    };
   }
 
   function selectedBounds(): Bounds | null {
@@ -103,14 +119,13 @@ export function createEditorTransform(options: {
   }
 
   function syncPivot() {
-    panel.update({
-      pivot: [
-        String(pivot?.[0] ?? 0),
-        String(pivot?.[1] ?? 0),
-        String(pivot?.[2] ?? 0),
-      ],
-    });
+    pivotDraft = [
+      String(pivot?.[0] ?? 0),
+      String(pivot?.[1] ?? 0),
+      String(pivot?.[2] ?? 0),
+    ];
     options.renderer()?.setTransformPivot(activeTool() ? pivot : null);
+    options.onUpdate();
   }
 
   function resetPivot() {
@@ -121,20 +136,14 @@ export function createEditorTransform(options: {
 
   function refresh() {
     const tool = activeTool();
-    panel.update({ visible: !!tool });
     if (!tool) {
       options.renderer()?.setTransformPivot(null);
+      options.onUpdate();
       return;
     }
-    panel.update({ title: tool[0]!.toUpperCase() + tool.slice(1) });
     const nextKey = currentSelectionKey();
     if (selectionKey !== nextKey) resetPivot();
     else syncPivot();
-    panel.update({
-      applyDisabled: !pivot || !options.canEdit(),
-      updateAnglesDisabled:
-        selectedPointEntityIds(options.session().selection).length === 0,
-    });
   }
 
   function restore() {
@@ -168,7 +177,7 @@ export function createEditorTransform(options: {
             event.axis,
             event.angleDegrees,
             options.textureLock(),
-            panel.state.updateAngles,
+            updateAngles,
           );
     }
     if (event.tool === "scale") {
@@ -186,7 +195,7 @@ export function createEditorTransform(options: {
             event.pivot,
             event.factors,
             options.textureLock(),
-            panel.state.updateAngles,
+            updateAngles,
           );
     }
     return components
@@ -207,7 +216,7 @@ export function createEditorTransform(options: {
           event.targetAxis,
           event.factor,
           options.textureLock(),
-          panel.state.updateAngles,
+          updateAngles,
         );
   }
 
@@ -261,7 +270,7 @@ export function createEditorTransform(options: {
   }
 
   function commitPivot() {
-    const next = panel.state.pivot.map((value) =>
+    const next = pivotDraft.map((value) =>
       value.trim() === "" ? NaN : Number(value),
     );
     if (next.some((value) => !Number.isFinite(value))) {
@@ -275,12 +284,28 @@ export function createEditorTransform(options: {
   }
 
   return {
-    refresh,
+    state,
+    setPivotDraft(axis: 0 | 1 | 2, value: string) {
+      const next: [string, string, string] = [...pivotDraft];
+      next[axis] = value;
+      pivotDraft = next;
+      options.onUpdate();
+    },
+    setUpdateAngles(checked: boolean) {
+      updateAngles = checked;
+      options.onUpdate();
+    },
+    commitPivot,
     resetPivot,
+    applyNumeric() {
+      const tool = activeTool();
+      if (tool) options.applyNumeric(tool);
+    },
+    refresh,
     handleDrag,
     handlePivotDrag,
     pivot: () => (activeTool() ? pivot : null),
-    updateAngles: () => panel.state.updateAngles,
+    updateAngles: () => updateAngles,
     clear() {
       preview = null;
       prefix = null;

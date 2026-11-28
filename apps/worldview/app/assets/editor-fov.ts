@@ -7,18 +7,15 @@ function validFov(value: number): boolean {
   return Number.isFinite(value) && value >= 20 && value <= 120;
 }
 
-export interface EditorFovContext {
+export interface EditorFovState {
   readonly currentFov: number;
   readonly defaultFov: number;
-  readonly set: (value: number) => void;
-  readonly reset: () => void;
-  readonly save: () => void;
-  readonly factory: () => void;
 }
 
-export function initEditorFov(options: {
+export function createEditorFov(options: {
   readonly renderer: () => EditorSourceRenderer | null;
   readonly status: (message: string) => void;
+  readonly onUpdate: () => void;
 }) {
   let defaultFov = FACTORY_FOV;
   try {
@@ -28,36 +25,16 @@ export function initEditorFov(options: {
   } catch {}
   let currentFov = defaultFov;
   let rendererReady = false;
-  let componentReady = false;
-
-  function publish() {
-    if (!componentReady) return;
-    window.dispatchEvent(
-      new CustomEvent<EditorFovContext>("tea-maps-fov-state", {
-        detail: {
-          currentFov,
-          defaultFov,
-          set,
-          reset: () => set(defaultFov),
-          save: () => saveDefault(currentFov),
-          factory: () => {
-            saveDefault(FACTORY_FOV);
-            set(FACTORY_FOV);
-          },
-        },
-      }),
-    );
-  }
 
   function set(value: number) {
     if (!validFov(value)) {
       options.status("FOV must be between 20° and 120°");
-      publish();
+      options.onUpdate();
       return;
     }
     currentFov = value;
     options.renderer()?.setPerspectiveFieldOfView(value);
-    publish();
+    options.onUpdate();
   }
 
   function saveDefault(value: number) {
@@ -69,25 +46,29 @@ export function initEditorFov(options: {
         "FOV default applies for this session; browser storage is unavailable",
       );
     }
-    publish();
+    options.onUpdate();
   }
 
-  window.addEventListener("tea-maps-fov-ready", () => {
-    componentReady = true;
-    publish();
-  });
-  window.dispatchEvent(new Event("tea-maps-fov-bridge-ready"));
-
   return {
+    state(): EditorFovState {
+      return { currentFov, defaultFov };
+    },
+    set,
+    reset: () => set(defaultFov),
+    save: () => saveDefault(currentFov),
+    factory: () => {
+      saveDefault(FACTORY_FOV);
+      set(FACTORY_FOV);
+    },
     applyInitial(renderer: EditorSourceRenderer) {
       rendererReady = true;
       renderer.setPerspectiveFieldOfView(currentFov);
-      publish();
+      options.onUpdate();
     },
     cameraChanged(value: number) {
       if (!rendererReady || !validFov(value) || value === currentFov) return;
       currentFov = value;
-      publish();
+      options.onUpdate();
     },
   };
 }

@@ -117,7 +117,7 @@ describe("ArtbinClient and Artbin RPC integration in workerd", () => {
   });
 
   it("uses redirect: manual for Artbin requests and rejects 3xx redirects", async () => {
-    const seenRedirects: Array<RequestRedirect | undefined> = [];
+    const seenRedirects: Array<RequestInit["redirect"]> = [];
     const client = new ArtbinClient(
       {
         url: "https://artbin.example.test",

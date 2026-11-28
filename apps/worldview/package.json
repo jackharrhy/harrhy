@@ -34,6 +34,7 @@
     "@harrhy/maps-protocol": "0.1.0",
     "@harrhy/mcp": "0.1.0",
     "@harrhy/request-body": "0.1.0",
+    "@harrhy/ui": "0.1.0",
     "@harrhy/webmcp": "0.1.0",
     "@harrhy/worldview-renderer": "0.2.0",
     "@phosphor-icons/web": "^2.1.2",

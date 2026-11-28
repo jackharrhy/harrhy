@@ -5,8 +5,6 @@ import {
 
 export type EditorTheme = "dark" | "light";
 
-export const editorThemeEvent = "tea-maps-editor-theme";
-
 const lightRenderTheme: EditorRenderTheme = {
   ...DEFAULT_EDITOR_RENDER_THEME,
   background: [0.965, 0.966, 0.97, 1],

@@ -162,7 +162,6 @@
     "apps/worldview": {
       "entry": [
         "app/assets/entry.ts",
-        "app/assets/editor.ts",
         "app/assets/viewer.ts",
         "scripts/extract-bsp-corpus.mjs",
         "__tests__/worker/**/*.test.ts",

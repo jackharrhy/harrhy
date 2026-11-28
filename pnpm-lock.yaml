@@ -1454,6 +1454,9 @@ importers:
       '@harrhy/request-body':
         specifier: 0.1.0
         version: link:../../packages/request-body
+      '@harrhy/ui':
+        specifier: 0.1.0
+        version: link:../../packages/ui
       '@harrhy/webmcp':
         specifier: 0.1.0
         version: link:../../packages/webmcp

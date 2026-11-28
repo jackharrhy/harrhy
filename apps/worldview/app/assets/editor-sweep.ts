@@ -7,6 +7,7 @@ import {
   type EditorSession,
   type SweepCandidate,
   type SweepOptions,
+  type SweepPath,
   type SweepTransform,
   type Vec3,
 } from "@harrhy/maps-editor/core";
@@ -14,7 +15,40 @@ import {
   type EditorSourceRenderer,
   type EditorSweepDragEvent,
 } from "@harrhy/maps-editor/render";
-import { initEditorSweepPanel } from "./editor-sweep-bridge.ts";
+
+export type SweepField =
+  | "translateX"
+  | "translateY"
+  | "translateZ"
+  | "rotateX"
+  | "rotateY"
+  | "rotateZ"
+  | "scale"
+  | "segments"
+  | "iterations";
+
+type SweepFields = Record<SweepField, string>;
+
+export interface EditorSweepState {
+  readonly visible: boolean;
+  readonly count: string;
+  readonly applyDisabled: boolean;
+  readonly fields: SweepFields;
+  readonly path: SweepPath;
+  readonly snap: boolean;
+}
+
+const initialSweepFields: SweepFields = {
+  translateX: "0",
+  translateY: "0",
+  translateZ: "64",
+  rotateX: "0",
+  rotateY: "0",
+  rotateZ: "0",
+  scale: "1",
+  segments: "4",
+  iterations: "1",
+};
 
 function vector(values: readonly number[]): Vec3 {
   return [values[0]!, values[1]!, values[2]!];
@@ -37,6 +71,7 @@ export function createEditorSweep(options: {
   canEdit(): boolean;
   status(message: string): void;
   selectTool(): void;
+  onUpdate(): void;
 }) {
   let candidate: SweepCandidate | null = null;
   let prefix = `tea-sweep-${crypto.randomUUID()}`;
@@ -51,13 +86,22 @@ export function createEditorSweep(options: {
     iterations: 1,
     snapToInteger: false,
   };
+  let fields: SweepFields = { ...initialSweepFields };
+  let count = "0 brushes";
+  let applyDisabled = true;
   let dragBase: SweepTransform | null = null;
   let escapeReset = false;
-  const panel = initEditorSweepPanel({
-    inputChanged: handleInput,
-    apply,
-    reset,
-  });
+
+  function state(): EditorSweepState {
+    return {
+      visible: options.tool() === "sweep",
+      count,
+      applyDisabled,
+      fields,
+      path: sweepOptions.path,
+      snap: sweepOptions.snapToInteger,
+    };
+  }
 
   function initialTransform(): SweepTransform {
     const session = options.session();
@@ -78,21 +122,18 @@ export function createEditorSweep(options: {
   }
 
   function syncInputs() {
-    panel.update({
-      fields: {
-        translateX: String(transform.translation[0]),
-        translateY: String(transform.translation[1]),
-        translateZ: String(transform.translation[2]),
-        rotateX: String(transform.rotationDegrees[0]),
-        rotateY: String(transform.rotationDegrees[1]),
-        rotateZ: String(transform.rotationDegrees[2]),
-        scale: String(transform.scale),
-        segments: String(sweepOptions.segments),
-        iterations: String(sweepOptions.iterations),
-      },
-      path: sweepOptions.path,
-      snap: sweepOptions.snapToInteger,
-    });
+    fields = {
+      translateX: String(transform.translation[0]),
+      translateY: String(transform.translation[1]),
+      translateZ: String(transform.translation[2]),
+      rotateX: String(transform.rotationDegrees[0]),
+      rotateY: String(transform.rotationDegrees[1]),
+      rotateZ: String(transform.rotationDegrees[2]),
+      scale: String(transform.scale),
+      segments: String(sweepOptions.segments),
+      iterations: String(sweepOptions.iterations),
+    };
+    options.onUpdate();
   }
 
   function restoreDocument() {
@@ -105,16 +146,20 @@ export function createEditorSweep(options: {
 
   function refresh(announce = false) {
     const active = options.tool() === "sweep";
-    panel.update({ visible: active });
-    if (!active) return;
+    if (!active) {
+      options.onUpdate();
+      return;
+    }
     candidate = null;
     const session = options.session();
     const faces = selectedFaceReferences(session.selection);
     if (faces.length === 0) {
       restoreDocument();
-      panel.update({ count: "0 brushes", applyDisabled: true });
+      count = "0 brushes";
+      applyDisabled = true;
       if (announce)
         options.status("Select one or more brush faces before sweeping");
+      options.onUpdate();
       return;
     }
     try {
@@ -141,19 +186,19 @@ export function createEditorSweep(options: {
         );
       options.renderer()?.setSweepCaps(next.destinationCaps);
       const amount = next.insertions.length;
-      panel.update({
-        count: `${amount} ${amount === 1 ? "brush" : "brushes"}`,
-        applyDisabled: !options.canEdit(),
-      });
+      count = `${amount} ${amount === 1 ? "brush" : "brushes"}`;
+      applyDisabled = !options.canEdit();
       if (announce)
         options.status(
           `Sweep preview: ${faces.length} faces → ${amount} brushes`,
         );
     } catch (error) {
       restoreDocument();
-      panel.update({ count: "Invalid sweep", applyDisabled: true });
+      count = "Invalid sweep";
+      applyDisabled = true;
       options.status(error instanceof Error ? error.message : String(error));
     }
+    options.onUpdate();
   }
 
   function reset() {
@@ -178,9 +223,9 @@ export function createEditorSweep(options: {
   function leave() {
     candidate = null;
     dragBase = null;
-    panel.update({ visible: false });
     options.renderer()?.setSweepCaps([]);
     restoreDocument();
+    options.onUpdate();
   }
 
   function apply() {
@@ -237,7 +282,6 @@ export function createEditorSweep(options: {
   }
 
   function readInputs() {
-    const { fields, path, snap } = panel.state;
     const translation = vector(
       [fields.translateX, fields.translateY, fields.translateZ].map(readNumber),
     );
@@ -254,12 +298,7 @@ export function createEditorSweep(options: {
     if (!Number.isInteger(iterations) || iterations < 1 || iterations > 64)
       throw new Error("Sweep iterations must be an integer from 1 to 64");
     transform = { translation, rotationDegrees, scale };
-    sweepOptions = {
-      path,
-      segments,
-      iterations,
-      snapToInteger: snap,
-    };
+    sweepOptions = { ...sweepOptions, segments, iterations };
     escapeReset = false;
     refresh();
   }
@@ -269,13 +308,27 @@ export function createEditorSweep(options: {
       readInputs();
     } catch (error) {
       candidate = null;
-      panel.update({ applyDisabled: true });
+      applyDisabled = true;
       restoreDocument();
       options.status(error instanceof Error ? error.message : String(error));
+      options.onUpdate();
     }
   }
 
   return {
+    state,
+    setField(field: SweepField, value: string) {
+      fields = { ...fields, [field]: value };
+      handleInput();
+    },
+    setPath(path: SweepPath) {
+      sweepOptions = { ...sweepOptions, path };
+      handleInput();
+    },
+    setSnap(snapToInteger: boolean) {
+      sweepOptions = { ...sweepOptions, snapToInteger };
+      handleInput();
+    },
     enter,
     leave,
     refresh,

@@ -1,6 +1,5 @@
 import {
   SetProjectMemberRoleRequestSchema,
-  type HostedProject,
   type HostedProjectAccessUser,
 } from "@harrhy/maps-protocol";
 import { createWorldviewRpc, type WorldviewApi } from "./worldview-rpc.ts";
@@ -30,28 +29,4 @@ export async function removeHostedAccess(
   rpc: Pick<WorldviewApi, "removeProjectMember"> = createWorldviewRpc(),
 ): Promise<void> {
   await rpc.removeProjectMember(projectId, userId);
-}
-
-const projectChangeEvent = "tea-maps-hosted-access-project-change";
-type AccessWindow = Window & { teaMapsHostedAccessProject?: string | null };
-
-export function currentHostedAccessProject(): string | null {
-  return (window as AccessWindow).teaMapsHostedAccessProject ?? null;
-}
-
-export function onHostedAccessProjectChange(
-  listener: () => void,
-  signal: AbortSignal,
-): void {
-  window.addEventListener(projectChangeEvent, listener, { signal });
-}
-
-export function initHostedAccess() {
-  return {
-    setProject(next: HostedProject | null) {
-      (window as AccessWindow).teaMapsHostedAccessProject =
-        next?.role === "owner" ? next.id : null;
-      window.dispatchEvent(new Event(projectChangeEvent));
-    },
-  };
 }

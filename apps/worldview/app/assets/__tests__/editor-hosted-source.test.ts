@@ -80,16 +80,20 @@ it("rejects incompatible map syntax before sending a replacement", async () => {
 });
 
 it("allows brush-less valve-220 source replacement without failing syntax check", async () => {
+  const source = '{\n"classname" "worldspawn"\n}\n';
   const replaceMapSource = vi.fn(async () => ({
     status: "replaced" as const,
-    mapVersion: 8,
-    sourceSha256: "c".repeat(64),
+    map: {
+      mapId: baseline.id,
+      mapVersion: 8,
+      document: createStarterDocument(),
+      source,
+      sourceSha256: "c".repeat(64),
+    },
   }));
-  const result = await replaceHostedSource(
-    baseline,
-    '{\n"classname" "worldspawn"\n}\n',
-    { replaceMapSource },
-  );
+  const result = await replaceHostedSource(baseline, source, {
+    replaceMapSource,
+  });
   expect(result.status).toBe("replaced");
   expect(replaceMapSource).toHaveBeenCalledTimes(1);
 });
