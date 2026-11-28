@@ -3,7 +3,6 @@
 DirStat explores allocated disk usage in a live treemap and a paged directory
 inventory. The viewer uses Remix and PixiJS. The Linux preview walker streams
 metadata from a read-only sandbox; it never opens file contents or deletes data.
-See the [prototype architecture and access boundary](../../docs/dirstat/real-preflight.md).
 
 `scanner/` is a separate Rust NDJSON experiment, not the current viewer backend.
 Build it with `cargo build --locked --manifest-path apps/dirstat/scanner/Cargo.toml`.

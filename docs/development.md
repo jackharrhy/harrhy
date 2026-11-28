@@ -35,6 +35,6 @@ Run `docker compose up --build -d` to start the default services behind Traefik.
 
 ## Further reading
 
-- [Architecture](architecture.md), [project imports](project-imports.md), and [third-party notices](../THIRD_PARTY_NOTICES.md)
+- [Vision and pruning guide](../.agents/skills/harrhy-vision/SKILL.md), [Architecture](architecture.md), and [third-party notices](../THIRD_PARTY_NOTICES.md)
 - [npm publication](npm-publication.md), [UI direction](ui.md), and [UI package guide](../packages/ui/README.md)
-- [Ideas](ideas.md), [World](world.md), and [Sluggers](sluggers.md)
+- [World](world.md) and [Sluggers](sluggers.md)
