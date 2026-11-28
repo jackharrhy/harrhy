@@ -16,8 +16,7 @@
     "@harrhy/maps-editor": "0.1.0",
     "@harrhy/maps-protocol": "0.1.0",
     "@harrhy/request-body": "0.1.0",
-    "remix": "3.2.0",
-    "zod": "^4.6.7"
+    "remix": "3.2.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
