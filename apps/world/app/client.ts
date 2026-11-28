@@ -46,6 +46,7 @@ import {
   type ServerMessage,
 } from "../shared/protocol";
 import { runBundleRoom } from "./gurgur/bundle-client";
+import { createWorldRadioController } from "./radio/radio-hud";
 
 const movementKeys = new Set([
   "KeyW",
@@ -145,6 +146,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   let identity = loadIdentity();
   let stop = noop;
 
+  const radioController = createWorldRadioController(root, lifetime, {
+    listenerName: identity.displayName ?? "Listener",
+  });
+
   function syncRoomChrome(roomId: RoomId) {
     const def = getRoom(roomId);
     root.dataset.room = def.id;
@@ -229,7 +234,14 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       scope.abort();
     });
   }
-  lifetime.addEventListener("abort", () => stop(), { once: true });
+  lifetime.addEventListener(
+    "abort",
+    () => {
+      stop();
+      radioController.dispose();
+    },
+    { once: true },
+  );
   window.addEventListener("pagehide", () => stop(), { signal: lifetime });
   window.addEventListener(
     "pageshow",
@@ -1510,6 +1522,15 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     window.addEventListener(
       "keydown",
       (e) => {
+        const isTyping = e
+          .composedPath()
+          .some(
+            (target) =>
+              target instanceof HTMLElement &&
+              (target.isContentEditable ||
+                target.matches("input, textarea, select, [role=textbox]")),
+          );
+        if (isTyping) return;
         if (e.code === "KeyE" && !e.repeat && predicted && !tableFocused()) {
           if (
             streetPortal &&

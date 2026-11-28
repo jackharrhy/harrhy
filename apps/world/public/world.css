@@ -23,8 +23,80 @@
   pointer-events: none;
 }
 
-:is(#pool-controls, #chess-controls) [hidden] {
+:is(#pool-controls, #chess-controls, #radio-hud) [hidden] {
   display: none;
+}
+
+#radio-hud {
+  z-index: 4;
+}
+
+#radio-summary {
+  font-size: 0.8125rem;
+  max-width: 14rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#radio-drawer {
+  margin-top: 0.5rem;
+  display: grid;
+  gap: 0.45rem;
+  font-size: 0.8125rem;
+}
+
+.radio-station-row,
+.radio-create-form,
+.radio-sliders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+#radio-create-name {
+  min-width: 7rem;
+  flex: 1 1 7rem;
+}
+
+#radio-queue {
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  max-height: 9rem;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.25rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 4px;
+}
+
+.radio-queue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.radio-queue-item[data-current="true"] .radio-track-title {
+  font-weight: 700;
+}
+
+.radio-track-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.radio-track-actions {
+  display: inline-flex;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+.radio-queue-empty {
+  opacity: 0.7;
 }
 #chess-controls {
   max-width: min(22rem, calc(100vw - 1.5rem));

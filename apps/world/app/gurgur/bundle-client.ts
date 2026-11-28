@@ -163,18 +163,18 @@ export async function runBundleRoom({
   window.addEventListener(
     "keydown",
     (e) => {
+      if (
+        e
+          .composedPath()
+          .some(
+            (target) =>
+              target instanceof HTMLElement &&
+              (target.isContentEditable ||
+                target.matches("input, textarea, select, [role=textbox]")),
+          )
+      )
+        return;
       if (e.code === "KeyR" && !e.repeat && ws?.readyState === WebSocket.OPEN) {
-        if (
-          e
-            .composedPath()
-            .some(
-              (target) =>
-                target instanceof HTMLElement &&
-                (target.isContentEditable ||
-                  target.matches("input, textarea, select, [role=textbox]")),
-            )
-        )
-          return;
         e.preventDefault();
         ws.send(JSON.stringify({ type: "respawn" }));
         return;

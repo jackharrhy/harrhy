@@ -9,8 +9,19 @@
     "run_worker_first": true,
   },
   "durable_objects": {
-    "bindings": [{ "name": "WORLD_ROOM", "class_name": "WorldRoomCell" }],
+    "bindings": [
+      { "name": "WORLD_ROOM", "class_name": "WorldRoomCell" },
+      { "name": "RADIO_ROOMS", "class_name": "RadioRoomCell" },
+      { "name": "ROOM_DIRECTORY", "class_name": "RoomDirectoryCell" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorldRoomCell"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["WorldRoomCell"] },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["RadioRoomCell", "RoomDirectoryCell"],
+    },
+  ],
+  "r2_buckets": [{ "binding": "TRACKS", "bucket_name": "tea-radio-tracks" }],
   "rules": [{ "type": "Data", "globs": ["**/*.bsp", "**/*.bin"] }],
 }

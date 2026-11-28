@@ -1,4 +1,8 @@
 import { router } from "../app/router";
+import type { Env } from "./env";
+import { RadioRoomCell } from "./radio-room-cell";
+import { RoomDirectoryCell } from "./room-directory-cell";
+import { handleRadioRequest } from "./radio-routes";
 import { createChessTable } from "./chess-table";
 import { type ChessState } from "../shared/chess-wire";
 import type { AuthoredTable } from "../shared/table-placement";
@@ -50,11 +54,7 @@ import {
   type ServerMessage,
 } from "../shared/protocol";
 
-interface Env {
-  ASSETS: Fetcher;
-  WORLD_ROOM: DurableObjectNamespace<WorldRoomCell>;
-  HARRHY_WORLD_ORIGIN?: string;
-}
+export { RadioRoomCell, RoomDirectoryCell };
 
 type Room = Awaited<ReturnType<typeof createRoom>>;
 type Table =
@@ -96,6 +96,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const { pathname } = url;
+    if (pathname.startsWith("/radio/")) {
+      return handleRadioRequest(request, env);
+    }
     const head = request.method === "HEAD";
     if (request.method !== "GET" && !head)
       return new Response(null, { status: 405 });

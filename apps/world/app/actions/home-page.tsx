@@ -39,6 +39,12 @@ const navStyles = css({
   marginInlineEnd: "auto",
   "& a, & button": { pointerEvents: "auto" },
 });
+const radioHudStyles = css({
+  top: "max(0.75rem, env(safe-area-inset-top))",
+  marginInlineStart: "auto",
+  maxWidth: "min(24rem, calc(100vw - 1.5rem))",
+  "& button, & input, & select, & a": { pointerEvents: "auto" },
+});
 const roomLinkStyles = css({
   color: "inherit",
   textDecoration: "none",
@@ -119,6 +125,89 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                   </a>
                 ))}
               </Inline>
+            </Panel>
+            <Panel
+              id="radio-hud"
+              aria-label="World radio"
+              mix={[hudStyles, radioHudStyles]}
+            >
+              <Inline>
+                <Button
+                  id="radio-toggle"
+                  aria-expanded="false"
+                  aria-controls="radio-drawer"
+                >
+                  Radio
+                </Button>
+                <Text id="radio-summary" tone="muted">
+                  cozy · Idle
+                </Text>
+                <Button id="radio-wake" hidden>
+                  Wake audio
+                </Button>
+              </Inline>
+              <div id="radio-drawer" hidden>
+                <div className="radio-station-row">
+                  <label htmlFor="radio-room-select">Station</label>
+                  <select id="radio-room-select" aria-label="Radio station">
+                    <option value="cozy">cozy</option>
+                  </select>
+                </div>
+                <form id="radio-create-form" className="radio-create-form">
+                  <input
+                    id="radio-create-name"
+                    type="text"
+                    maxLength={48}
+                    placeholder="New station"
+                    aria-label="New radio station name"
+                  />
+                  <Button id="radio-create-btn" type="submit">
+                    New station
+                  </Button>
+                </form>
+                <Inline>
+                  <Button id="radio-play">Play</Button>
+                  <Button id="radio-pause" hidden>
+                    Pause
+                  </Button>
+                  <Button id="radio-sync">Sync</Button>
+                  <Button id="radio-nudge-down">-10ms</Button>
+                  <Button id="radio-nudge-up">+10ms</Button>
+                </Inline>
+                <div className="radio-sliders">
+                  <label htmlFor="radio-seek">Seek</label>
+                  <input
+                    id="radio-seek"
+                    type="range"
+                    min="0"
+                    max="0"
+                    step="0.1"
+                    value="0"
+                  />
+                  <span id="radio-time">0:00 / 0:00</span>
+                  <label htmlFor="radio-volume">Vol</label>
+                  <input
+                    id="radio-volume"
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    value="1"
+                  />
+                </div>
+                <Inline>
+                  <input
+                    id="radio-upload-input"
+                    type="file"
+                    accept="audio/*,video/webm"
+                    hidden
+                  />
+                  <Button id="radio-upload-btn">Add track</Button>
+                </Inline>
+                <ul id="radio-queue" aria-label="Radio queue" />
+                <Text id="radio-telemetry" tone="muted" mix={hintStyles} />
+                <Text id="radio-status" tone="muted" mix={hintStyles} />
+              </div>
             </Panel>
             <div id="room-stub" mix={stubStyles} hidden={room.ready}>
               <Panel aria-label="Room status">
