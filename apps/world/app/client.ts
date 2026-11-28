@@ -11,12 +11,20 @@ import { createWorldNavigation, type NavPoint } from "../shared/navigation";
 import { loadBspCollision } from "../shared/bsp-collision";
 import { createMotion } from "../shared/motion";
 import {
-  BSP_MAP_PATH,
+  DEFAULT_ROOM_ID,
+  getRoom,
+  resolveRoomId,
+  type RoomId,
+} from "../shared/rooms";
+import {
   TICK_MS,
   type InputCommand,
+  type MapReady,
+  type PlayerIdentity,
   type Pose,
   type ServerMessage,
 } from "../shared/protocol";
+import { runBundleRoom } from "./gurgur/bundle-client";
 
 const movementKeys = new Set([
   "KeyW",
@@ -34,11 +42,56 @@ const clampPitch = (n: number) => Math.max(-1.5, Math.min(1.5, n));
 
 function noop() {}
 
+function loadIdentity(): PlayerIdentity {
+  const raw = sessionStorage.getItem("world-room-identity");
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<PlayerIdentity>;
+      if (typeof parsed.resumeToken === "string" && parsed.resumeToken) {
+        return {
+          resumeToken: parsed.resumeToken,
+          ...(typeof parsed.subject === "string" && parsed.subject
+            ? { subject: parsed.subject }
+            : {}),
+          ...(typeof parsed.displayName === "string" && parsed.displayName
+            ? { displayName: parsed.displayName }
+            : {}),
+        };
+      }
+    } catch {
+      // Ignore malformed stored identity and fall back.
+    }
+  }
+  const resumeToken =
+    sessionStorage.getItem("world-room-resume") ?? crypto.randomUUID();
+  const identity: PlayerIdentity = { resumeToken };
+  sessionStorage.setItem("world-room-resume", resumeToken);
+  sessionStorage.setItem("world-room-identity", JSON.stringify(identity));
+  return identity;
+}
+
+function saveIdentity(identity: PlayerIdentity): void {
+  sessionStorage.setItem("world-room-resume", identity.resumeToken);
+  sessionStorage.setItem("world-room-identity", JSON.stringify(identity));
+}
+
+function roomFromLocation(root: HTMLElement): RoomId {
+  if (location.pathname.startsWith("/rooms/")) {
+    const id = resolveRoomId(location.pathname.slice("/rooms/".length));
+    if (id) return id;
+  }
+  return resolveRoomId(root.dataset.room) ?? DEFAULT_ROOM_ID;
+}
+
 export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   const root = canvas.closest<HTMLElement>("#hall")!;
   const hallStatus = root.querySelector<HTMLElement>("#status")!;
   const enterButton = root.querySelector<HTMLButtonElement>("#enter")!;
   const controls = root.querySelector<HTMLElement>("#controls")!;
+  const roomStub = root.querySelector<HTMLElement>("#room-stub");
+  const roomStubTitle = root.querySelector<HTMLElement>("#room-stub-title");
+  const roomStubMessage = root.querySelector<HTMLElement>("#room-stub-message");
+  const interactHint = root.querySelector<HTMLElement>("#interact-hint");
   const poolControls = root.querySelector<HTMLElement>("#pool-controls")!;
   const poolStatus = root.querySelector<HTMLElement>("#pool-status")!;
   const poolAction = root.querySelector<HTMLElement>("#pool-shot-controls")!;
@@ -51,16 +104,89 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   const poolPower = root.querySelector<HTMLInputElement>("#pool-power")!;
   const poolShoot = root.querySelector<HTMLButtonElement>("#pool-shoot")!;
   const poolPlace = root.querySelector<HTMLButtonElement>("#pool-place")!;
+
+  let currentRoomId: RoomId = roomFromLocation(root);
+  let identity = loadIdentity();
   let stop = noop;
+
+  function syncRoomChrome(roomId: RoomId) {
+    const def = getRoom(roomId);
+    root.dataset.room = def.id;
+    root.dataset.roomKind = def.kind;
+    document.title = `World | ${def.title}`;
+    for (const link of root.querySelectorAll<HTMLAnchorElement>(
+      "[data-room-target]",
+    )) {
+      if (link.dataset.roomTarget === def.id)
+        link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    if (roomStub) roomStub.hidden = def.ready;
+    if (roomStubTitle) roomStubTitle.textContent = def.title;
+    if (roomStubMessage)
+      roomStubMessage.textContent = def.message ?? "This room is not ready yet.";
+    if (interactHint) interactHint.hidden = true;
+  }
+
+  function navigateToRoom(
+    targetRoom: RoomId,
+    pushHistory = true,
+    updatedIdentity?: { subject?: string; displayName?: string },
+  ) {
+    if (updatedIdentity) {
+      identity = {
+        ...identity,
+        ...(updatedIdentity.subject
+          ? { subject: updatedIdentity.subject }
+          : {}),
+        ...(updatedIdentity.displayName
+          ? { displayName: updatedIdentity.displayName }
+          : {}),
+      };
+      saveIdentity(identity);
+    }
+    const def = getRoom(targetRoom);
+    currentRoomId = def.id;
+    if (pushHistory && location.pathname !== def.route) {
+      history.pushState({ roomId: def.id }, "", def.route);
+    }
+    syncRoomChrome(def.id);
+    start();
+  }
+
+  root.addEventListener(
+    "click",
+    (event) => {
+      const anchor = (event.target as Element | null)?.closest<HTMLAnchorElement>(
+        "a[data-room-target]",
+      );
+      if (!anchor) return;
+      const target = resolveRoomId(anchor.dataset.roomTarget);
+      if (!target) return;
+      event.preventDefault();
+      navigateToRoom(target, true);
+    },
+    { signal: lifetime },
+  );
+
+  window.addEventListener(
+    "popstate",
+    () => {
+      const target = roomFromLocation(root);
+      if (target !== currentRoomId) navigateToRoom(target, false);
+    },
+    { signal: lifetime },
+  );
+
   function start() {
     stop();
+    syncRoomChrome(currentRoomId);
     const scope = new AbortController();
     stop = () => scope.abort();
     void run(scope.signal).catch((error: unknown) => {
       if (scope.signal.aborted) return;
       console.error(error);
-      hallStatus.textContent =
-        "Cannot start the hall. Try a desktop browser with graphics acceleration enabled.";
+      hallStatus.textContent = `Cannot start ${getRoom(currentRoomId).title}. Try a desktop browser with graphics acceleration enabled.`;
       scope.abort();
     });
   }
@@ -76,12 +202,46 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   start();
 
   async function run(signal: AbortSignal) {
-    hallStatus.textContent = "Preparing the hall…";
-    const health = await fetch("/healthz", { signal, cache: "no-store" });
+    const roomDef = getRoom(currentRoomId);
+    hallStatus.textContent =
+      roomDef.id === "hall"
+        ? "Preparing the hall…"
+        : `Preparing ${roomDef.title}…`;
+    const health = await fetch(
+      `/healthz?room=${encodeURIComponent(roomDef.id)}`,
+      { signal, cache: "no-store" },
+    );
     if (!health.ok) throw Error("The room is not ready");
-    const { revision } = (await health.json()) as { revision: string };
-    const mapResponse = await fetch(BSP_MAP_PATH, { signal });
-    if (!mapResponse.ok) throw Error("Could not load the authored hall");
+    const ready = (await health.json()) as MapReady;
+    if (ready.status === "stub" || ready.map === "stub" || !ready.mapPath || !ready.revision) {
+      enterButton.disabled = true;
+      poolControls.hidden = true;
+      const chessControlsEl = root.querySelector<HTMLElement>("#chess-controls");
+      if (chessControlsEl) chessControlsEl.hidden = true;
+      hallStatus.textContent = roomDef.message ?? `${roomDef.title} is not ready yet.`;
+      controls.textContent = "Choose another room above.";
+      return;
+    }
+    if (ready.map === "world-bundle") {
+      poolControls.hidden = true;
+      const chessControlsEl = root.querySelector<HTMLElement>("#chess-controls");
+      if (chessControlsEl) chessControlsEl.hidden = true;
+      await runBundleRoom({
+        root,
+        canvas,
+        signal,
+        room: roomDef,
+        revision: ready.revision,
+        mapPath: ready.mapPath,
+        identity,
+        onTransition: (targetRoom, updatedIdentity) =>
+          navigateToRoom(targetRoom, true, updatedIdentity),
+      });
+      return;
+    }
+    const { revision, mapPath } = ready;
+    const mapResponse = await fetch(mapPath, { signal });
+    if (!mapResponse.ok) throw Error(`Could not load ${roomDef.title}`);
     const bytes = await mapResponse.arrayBuffer();
     const collision = await loadBspCollision(bytes);
     const navigation = createWorldNavigation(collision);
@@ -255,9 +415,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       string,
       ReturnType<typeof createPoolInterpolation>
     >();
-    const resumeToken =
-      sessionStorage.getItem("world-room-resume") ?? crypto.randomUUID();
-    sessionStorage.setItem("world-room-resume", resumeToken);
+    const { resumeToken, subject, displayName } = identity;
     function chooseTable(pose: Pick<Pose, "x" | "z">) {
       const states = [...pools.values(), ...chessGames.values()];
       const chosen =
@@ -464,11 +622,18 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       if (signal.aborted) return;
       hallStatus.textContent = "Connecting to the hall…";
       const socket = new WebSocket(
-        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/room?revision=${encodeURIComponent(revision)}`,
+        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/room?room=${encodeURIComponent(roomDef.id)}&revision=${encodeURIComponent(revision)}`,
       );
       ws = socket;
       socket.addEventListener("open", () =>
-        socket.send(JSON.stringify({ type: "hello", resumeToken })),
+        socket.send(
+          JSON.stringify({
+            type: "hello",
+            resumeToken,
+            ...(subject ? { subject } : {}),
+            ...(displayName ? { displayName } : {}),
+          }),
+        ),
       );
       socket.addEventListener("message", (event) => {
         if (signal.aborted || ws !== socket || typeof event.data !== "string")
@@ -477,6 +642,9 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         switch (message.type) {
           case "welcome":
             me = message.id;
+            break;
+          case "room-transition":
+            navigateToRoom(message.targetRoom, true, message.identity);
             break;
           case "roster":
             message.ids.forEach((id) => roster.add(id));

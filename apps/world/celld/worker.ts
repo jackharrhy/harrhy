@@ -5,9 +5,22 @@ import type { AuthoredTable } from "../shared/table-placement";
 import { DurableObject } from "cloudflare:workers";
 import { createWorldTable } from "./world-table";
 import hall from "../content/hall.bsp";
+import systemsGarden from "../content/systems-garden.bin";
 import { loadBspCollision } from "../shared/bsp-collision";
 import { createRoom } from "../shared/room";
 import { validatePoolCommand, type PoolState } from "../shared/pool-wire";
+import {
+  createBundleRoomRuntime,
+  type BundleRoomRuntime,
+} from "./bundle-room";
+import { decodeWorldBundle } from "../shared/gurgur/world";
+import {
+  validateBundleInput,
+  validateManipulationDrop,
+  validateManipulationRequest,
+  validateManipulationState,
+  validateUseRequest,
+} from "../shared/gurgur/wire";
 import {
   DEFAULT_ROOM_ID,
   getRoom,
@@ -49,11 +62,23 @@ const noStore = { "Cache-Control": "no-store" };
 const encoder = new TextEncoder();
 const snapshotEvery = 3;
 let collision: ReturnType<typeof loadBspCollision> | undefined;
+let systemsGardenRevision: string | undefined;
 
 function getCollision() {
   return (collision ??= loadBspCollision(
     hall.buffer.slice(hall.byteOffset, hall.byteOffset + hall.byteLength),
   ));
+}
+
+function getBundleBytes(roomId: RoomId): Uint8Array<ArrayBuffer> | null {
+  if (roomId === "systems-garden") return systemsGarden;
+  return null;
+}
+
+function getBundleRevision(roomId: RoomId): string | null {
+  const bytes = getBundleBytes(roomId);
+  if (!bytes) return null;
+  return (systemsGardenRevision ??= decodeWorldBundle(bytes).mapRevision);
 }
 
 function parseRoomRoute(pathname: string): {
@@ -127,8 +152,6 @@ export default {
         const room = getRoom(roomId);
         if (!room.ready)
           return new Response("Room is not ready", { status: 503 });
-        if (room.kind !== "bsp30")
-          return new Response("Room runtime is not wired yet", { status: 503 });
         const forwardedUrl = new URL("/room", url.origin);
         forwardedUrl.search = url.search;
         forwardedUrl.searchParams.set("room", roomId);
@@ -142,7 +165,11 @@ export default {
         );
       }
       // Use the browser-facing origin rather than the listener address for CSP.
-      const response = await router.fetch(new Request(publicUrl.href));
+      const docUrl = new URL(
+        roomRoute.roomId === DEFAULT_ROOM_ID ? "/" : `/rooms/${roomId}`,
+        publicUrl.origin,
+      );
+      const response = await router.fetch(new Request(docUrl.href));
       response.headers.set("Cache-Control", "private, no-store");
       return head ? new Response(null, response) : response;
     }
@@ -201,15 +228,17 @@ export default {
           headers: { ...noStore, "Content-Type": "application/json" },
         });
       }
-      const pending: MapReady = {
-        status: "stub",
+      const revision = getBundleRevision(room.id);
+      if (!revision) return new Response(null, { status: 404 });
+      const ready: MapReady = {
+        status: "ready",
         room: room.id,
         map: "world-bundle",
         mapPath: room.mapPath,
-        revision: null,
+        revision,
         rooms,
       };
-      return new Response(head ? null : JSON.stringify(pending), {
+      return new Response(head ? null : JSON.stringify(ready), {
         headers: { ...noStore, "Content-Type": "application/json" },
       });
     }
@@ -218,12 +247,24 @@ export default {
       if (!mapName || mapName.includes("/"))
         return new Response(null, { status: 404 });
       const roomId = resolveMapRoomId(mapName);
-      if (roomId !== "hall") return new Response(null, { status: 404 });
-      return new Response(head ? null : hall, {
+      if (!roomId) return new Response(null, { status: 404 });
+      if (roomId === "hall") {
+        return new Response(head ? null : hall, {
+          headers: {
+            ...noStore,
+            "Content-Type": "application/octet-stream",
+            "Content-Length": String(hall.byteLength),
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
+      const bundleBytes = getBundleBytes(roomId);
+      if (!bundleBytes) return new Response(null, { status: 404 });
+      return new Response(head ? null : bundleBytes, {
         headers: {
           ...noStore,
           "Content-Type": "application/octet-stream",
-          "Content-Length": String(hall.byteLength),
+          "Content-Length": String(bundleBytes.byteLength),
           "X-Content-Type-Options": "nosniff",
         },
       });
@@ -236,6 +277,7 @@ export class WorldRoomCell extends DurableObject<Env> {
   private readonly peers = new Map<string, Peer>();
   private roomId?: RoomId;
   private room?: Promise<Room>;
+  private bundleRoom?: Promise<BundleRoomRuntime>;
   private tables = new Map<string, Table>();
   private loading?: Promise<void>;
   private pending = new Map<WebSocket, ReturnType<typeof setTimeout>>();
@@ -253,8 +295,19 @@ export class WorldRoomCell extends DurableObject<Env> {
     for (const socket of ctx.getWebSockets()) socket.close(4001, "Room reset");
   }
 
+  private isBundleRoom() {
+    return getRoom(this.roomId ?? DEFAULT_ROOM_ID).kind === "world-bundle";
+  }
+
   private getRoomPromise(): Promise<Room> {
     return (this.room ??= getCollision().then(createRoom));
+  }
+
+  private getBundleRoomPromise(): Promise<BundleRoomRuntime> {
+    const roomId = this.roomId ?? DEFAULT_ROOM_ID;
+    const bytes = getBundleBytes(roomId);
+    if (!bytes) throw new Error(`Missing world bundle for room ${roomId}`);
+    return (this.bundleRoom ??= createBundleRoomRuntime(bytes));
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -267,11 +320,24 @@ export class WorldRoomCell extends DurableObject<Env> {
     if (this.roomId !== undefined && this.roomId !== roomId)
       return new Response("Room mismatch for cell", { status: 409 });
     this.roomId = roomId;
+    const def = getRoom(roomId);
+    if (!def.ready) return new Response("Room is not ready", { status: 503 });
     if (!this.env.HARRHY_WORLD_ORIGIN)
       return new Response("World origin is not configured", { status: 503 });
     if (request.headers.get("Origin") !== this.env.HARRHY_WORLD_ORIGIN)
       return new Response(null, { status: 403 });
-    const { revision, tables } = await getCollision();
+
+    let revision: string;
+    let tables: AuthoredTable[] = [];
+    if (def.kind === "bsp30") {
+      const bsp = await getCollision();
+      revision = bsp.revision;
+      tables = bsp.tables;
+    } else {
+      const bundleRev = getBundleRevision(roomId);
+      if (!bundleRev) return new Response(null, { status: 404 });
+      revision = bundleRev;
+    }
     const requested = url.searchParams.getAll("revision");
     if (requested.length !== 1 || requested[0] !== revision)
       return new Response("World map revision mismatch", { status: 409 });
@@ -279,8 +345,12 @@ export class WorldRoomCell extends DurableObject<Env> {
       return new Response(null, { status: 426 });
     if (this.pending.size >= 12)
       return new Response("Handshake capacity", { status: 503 });
-    this.getRoomPromise();
-    await (this.loading ??= this.loadTables(tables));
+    if (def.kind === "world-bundle") {
+      await this.getBundleRoomPromise();
+    } else {
+      this.getRoomPromise();
+      await (this.loading ??= this.loadTables(tables));
+    }
     if (this.pending.size >= 12)
       return new Response("Handshake capacity", { status: 503 });
     const { 0: client, 1: socket } = new WebSocketPair();
@@ -321,13 +391,19 @@ export class WorldRoomCell extends DurableObject<Env> {
       if (host.kind === "pool") host.dispose();
     this.tables.clear();
     this.loading = undefined;
+    if (this.bundleRoom) {
+      const pending = this.bundleRoom;
+      this.bundleRoom = undefined;
+      void pending.then((runtime) => runtime.dispose()).catch(() => {});
+    }
   }
 
   private admit(
-    room: Room,
     socket: WebSocket,
     identity: PlayerIdentity,
     revision: string,
+    bspRoom?: Room,
+    bundleRoom?: BundleRoomRuntime,
   ) {
     const { resumeToken: token, subject, displayName } = identity;
     const roomId = this.roomId ?? DEFAULT_ROOM_ID;
@@ -347,16 +423,29 @@ export class WorldRoomCell extends DurableObject<Env> {
     const id = previous?.[0] ?? reservation?.id ?? crypto.randomUUID();
     if (previous) {
       previous[1].socket.close(4002, "Connection replaced");
-      room.leave(id); // Reset motion input sequence for the new socket.
-      for (const pool of this.tables.values())
-        if (pool.kind === "pool") this.broadcastTable(pool.clearAim(id));
+      if (bspRoom) {
+        bspRoom.leave(id); // Reset motion input sequence for the new socket.
+        for (const pool of this.tables.values())
+          if (pool.kind === "pool") this.broadcastTable(pool.clearAim(id));
+      } else if (bundleRoom) {
+        const left = bundleRoom.leave(id);
+        for (const msg of left.manipulations) this.broadcast(msg);
+        if (left.removedId) {
+          this.broadcast({
+            type: "bundle-lifecycle",
+            protocolVersion: 7,
+            worldEpoch: bundleRoom.worldEpoch,
+            created: [],
+            removed: [left.removedId],
+          });
+        }
+      }
     }
     if (reservation) {
       clearTimeout(reservation.timer);
       this.retained.delete(token);
     }
     socket.serializeAttachment(id);
-    room.join(id);
     this.peers.set(id, {
       token,
       subject,
@@ -392,16 +481,36 @@ export class WorldRoomCell extends DurableObject<Env> {
         ...(peer.displayName ? { displayName: peer.displayName } : {}),
       })),
     });
-    this.send(socket, { type: "motion", ...room.snapshot() });
-    for (const pool of this.tables.values()) this.send(socket, pool.snapshot());
+    if (bspRoom) {
+      bspRoom.join(id);
+      this.send(socket, { type: "motion", ...bspRoom.snapshot() });
+      for (const pool of this.tables.values())
+        this.send(socket, pool.snapshot());
+    } else if (bundleRoom) {
+      const joined = bundleRoom.join(id);
+      this.send(socket, joined.world);
+      for (const [peerId, peer] of this.peers) {
+        if (peerId !== id) {
+          this.send(peer.socket, {
+            type: "bundle-lifecycle",
+            protocolVersion: 7,
+            worldEpoch: bundleRoom.worldEpoch,
+            created: [joined.playerRef],
+            removed: [],
+          });
+        }
+      }
+    }
     if (this.timer === undefined) {
       this.deadline = now + TICK_MS;
-      this.schedule(room);
+      this.schedule();
     }
   }
 
   async webSocketMessage(socket: WebSocket, payload: string | ArrayBuffer) {
-    const room = await this.getRoomPromise();
+    const isBundle = this.isBundleRoom();
+    const bspRoom = isBundle ? undefined : await this.getRoomPromise();
+    const bundleRoom = isBundle ? await this.getBundleRoomPromise() : undefined;
     const timer = this.pending.get(socket);
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -415,7 +524,10 @@ export class WorldRoomCell extends DurableObject<Env> {
         this.releaseEmptyRoom();
         return;
       }
-      this.admit(room, socket, identity, (await getCollision()).revision);
+      const revision = isBundle
+        ? (getBundleRevision(this.roomId ?? DEFAULT_ROOM_ID) ?? "")
+        : (await getCollision()).revision;
+      this.admit(socket, identity, revision, bspRoom, bundleRoom);
       return;
     }
     const id = socket.deserializeAttachment() as string;
@@ -429,7 +541,7 @@ export class WorldRoomCell extends DurableObject<Env> {
     }
     if (++peer.messages > 120) {
       socket.close(4008, "Input rate limit");
-      this.leave(room, id);
+      this.leave(id);
       return;
     }
     const size =
@@ -440,7 +552,7 @@ export class WorldRoomCell extends DurableObject<Env> {
         : payload.byteLength;
     if (size > 512) {
       socket.close(4009, "Input too large");
-      this.leave(room, id);
+      this.leave(id);
       return;
     }
     if (typeof payload !== "string") return;
@@ -450,23 +562,83 @@ export class WorldRoomCell extends DurableObject<Env> {
     } catch {
       return;
     }
-    if (
-      value &&
-      typeof value === "object" &&
-      "type" in value &&
-      value.type === "respawn"
-    ) {
-      if ([...this.tables.values()].some((table) => table.hasSeat(id))) return;
-      const pose = room.respawn(id);
-      if (pose) {
-        for (const { socket: peerSocket } of this.peers.values())
-          this.send(peerSocket, { type: "respawn", pose });
+    if (value && typeof value === "object" && "type" in value) {
+      if (value.type === "portal-enter" && "targetRoom" in value) {
+        const targetRoom =
+          typeof value.targetRoom === "string"
+            ? resolveRoomId(value.targetRoom)
+            : null;
+        if (targetRoom) {
+          this.send(socket, {
+            type: "room-transition",
+            targetRoom,
+            identity: {
+              ...(peer.subject ? { subject: peer.subject } : {}),
+              ...(peer.displayName ? { displayName: peer.displayName } : {}),
+            },
+          });
+        }
+        return;
+      }
+      if (value.type === "respawn") {
+        if (bspRoom) {
+          if ([...this.tables.values()].some((table) => table.hasSeat(id)))
+            return;
+          const pose = bspRoom.respawn(id);
+          if (pose) this.broadcast({ type: "respawn", pose });
+        } else if (bundleRoom) {
+          const result = bundleRoom.respawn(id);
+          if (result) {
+            if (result.removedId) {
+              this.broadcast({
+                type: "bundle-lifecycle",
+                protocolVersion: 7,
+                worldEpoch: bundleRoom.worldEpoch,
+                created: [result.playerRef],
+                removed: [result.removedId],
+              });
+            }
+            const rejoined = bundleRoom.join(id);
+            this.send(socket, rejoined.world);
+          }
+        }
+        return;
+      }
+    }
+    if (bundleRoom) {
+      const input = validateBundleInput(value);
+      if (input) {
+        bundleRoom.acceptInput(id, input);
+        return;
+      }
+      const useReq = validateUseRequest(value);
+      if (useReq) {
+        bundleRoom.use(id, useReq);
+        return;
+      }
+      const manipReq = validateManipulationRequest(value);
+      if (manipReq) {
+        const result = bundleRoom.beginManipulation(id, manipReq);
+        if (result.type === "manipulation-denied") this.send(socket, result);
+        else this.broadcast(result);
+        return;
+      }
+      const manipState = validateManipulationState(value);
+      if (manipState) {
+        bundleRoom.updateManipulation(id, manipState);
+        return;
+      }
+      const manipDrop = validateManipulationDrop(value);
+      if (manipDrop) {
+        const result = bundleRoom.dropManipulation(id, manipDrop);
+        if (result) this.broadcast(result);
       }
       return;
     }
+    if (!bspRoom) return;
     const input = validateInput(value);
     if (input) {
-      room.input(id, input);
+      bspRoom.input(id, input);
       return;
     }
     if (
@@ -482,7 +654,7 @@ export class WorldRoomCell extends DurableObject<Env> {
       const command = validateChessCommand(value);
       if (
         command &&
-        (command.type !== "chess-join" || this.canJoin(room, id, pool))
+        (command.type !== "chess-join" || this.canJoin(bspRoom, id, pool))
       )
         this.broadcastTable(pool.command(id, command));
       return;
@@ -490,7 +662,7 @@ export class WorldRoomCell extends DurableObject<Env> {
     const command = validatePoolCommand(value);
     if (!command) return;
     const { table } = pool;
-    if (command.type === "pool-join" && !this.canJoin(room, id, pool)) return;
+    if (command.type === "pool-join" && !this.canJoin(bspRoom, id, pool)) return;
     const update = pool.command(id, command);
     if (command.type === "pool-shot")
       this.send(this.peers.get(id)!.socket, {
@@ -513,6 +685,12 @@ export class WorldRoomCell extends DurableObject<Env> {
       )
     );
   }
+  private broadcast(message: ServerMessage) {
+    const raw = JSON.stringify(message);
+    for (const { socket } of this.peers.values()) {
+      if (socket.readyState === WebSocket.OPEN) socket.send(raw);
+    }
+  }
   private broadcastTable(state: ChessState | PoolState | undefined) {
     if (!state) return;
     const message = JSON.stringify(state);
@@ -522,30 +700,47 @@ export class WorldRoomCell extends DurableObject<Env> {
   }
 
   async webSocketClose(socket: WebSocket) {
-    this.disconnect(await this.getRoomPromise(), socket);
+    this.disconnect(socket);
     socket.close();
   }
 
   async webSocketError(socket: WebSocket) {
-    this.disconnect(await this.getRoomPromise(), socket);
+    this.disconnect(socket);
   }
 
-  private disconnect(room: Room, socket: WebSocket) {
+  private disconnect(socket: WebSocket) {
     const timer = this.pending.get(socket);
     if (timer !== undefined) clearTimeout(timer);
     this.pending.delete(socket);
     const id = socket.deserializeAttachment() as string;
-    if (this.peers.get(id)?.socket === socket) this.leave(room, id);
+    if (this.peers.get(id)?.socket === socket) this.leave(id);
     this.releaseEmptyRoom();
   }
 
-  private leave(room: Room, id: string) {
+  private leave(id: string) {
     const peer = this.peers.get(id);
     if (!peer) return;
     this.peers.delete(id);
-    room.leave(id);
-    for (const { socket } of this.peers.values())
-      this.send(socket, { type: "left", id });
+    if (this.isBundleRoom()) {
+      if (this.bundleRoom) {
+        void this.bundleRoom.then((bundleRoom) => {
+          const left = bundleRoom.leave(id);
+          for (const msg of left.manipulations) this.broadcast(msg);
+          if (left.removedId) {
+            this.broadcast({
+              type: "bundle-lifecycle",
+              protocolVersion: 7,
+              worldEpoch: bundleRoom.worldEpoch,
+              created: [],
+              removed: [left.removedId],
+            });
+          }
+        });
+      }
+    } else if (this.room) {
+      void this.room.then((bspRoom) => bspRoom.leave(id));
+    }
+    this.broadcast({ type: "left", id });
     if ([...this.tables.values()].some((pool) => pool.hasSeat(id))) {
       this.retained.set(peer.token, {
         id,
@@ -575,42 +770,56 @@ export class WorldRoomCell extends DurableObject<Env> {
       socket.send(JSON.stringify(message));
   }
 
-  private schedule(room: Room) {
+  private schedule() {
     this.timer = setTimeout(
-      () => this.step(room),
+      () => void this.step(),
       Math.max(1, Math.ceil(this.deadline - performance.now())),
     );
   }
 
-  private step(room: Room) {
+  private async step() {
     this.timer = undefined;
     const now = performance.now();
     for (const [id, peer] of this.peers) {
       if (now - peer.lastInput < 60_000) continue;
       peer.socket.close(4000, "Input idle timeout");
-      this.leave(room, id);
+      this.leave(id);
     }
     if (!this.peers.size) return;
     // Keep phase without bursting simulation steps after a stalled turn.
     const late = Math.max(0, now - this.deadline);
     const missed = Math.floor(late / TICK_MS);
     this.deadline += (1 + missed) * TICK_MS;
-    room.step();
-    for (const pool of this.tables.values()) {
-      if (pool.kind === "pool")
-        this.broadcastTable(pool.tick(now, 1 / TICK_HZ));
-      else this.broadcastTable(pool.tick(now));
-    }
-    const snapshotDue = ++this.frame % snapshotEvery === 0;
-    if (snapshotDue) {
-      const message = JSON.stringify({
-        type: "motion",
-        ...room.snapshot(),
-      } satisfies ServerMessage);
-      for (const { socket } of this.peers.values()) {
-        if (socket.readyState === WebSocket.OPEN) socket.send(message);
+    if (this.isBundleRoom()) {
+      const bundleRoom = await this.getBundleRoomPromise();
+      const { timedOutManipulations } = bundleRoom.step();
+      for (const msg of timedOutManipulations) this.broadcast(msg);
+      const snapshotDue = ++this.frame % snapshotEvery === 0;
+      if (snapshotDue) {
+        this.broadcast({
+          type: "bundle-states",
+          worldEpoch: bundleRoom.worldEpoch,
+          serverTick: bundleRoom.serverTick,
+          states: bundleRoom.snapshotStates(false),
+          acks: bundleRoom.playerAcks(),
+        });
+      }
+    } else {
+      const bspRoom = await this.getRoomPromise();
+      bspRoom.step();
+      for (const pool of this.tables.values()) {
+        if (pool.kind === "pool")
+          this.broadcastTable(pool.tick(now, 1 / TICK_HZ));
+        else this.broadcastTable(pool.tick(now));
+      }
+      const snapshotDue = ++this.frame % snapshotEvery === 0;
+      if (snapshotDue) {
+        this.broadcast({
+          type: "motion",
+          ...bspRoom.snapshot(),
+        });
       }
     }
-    this.schedule(room);
+    this.schedule();
   }
 }

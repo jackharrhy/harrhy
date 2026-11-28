@@ -1,4 +1,5 @@
 import type { ChessState } from "./chess-wire.ts";
+import type { BundleServerMessage } from "./gurgur/wire.ts";
 import type { PoolState } from "./pool-wire.ts";
 import type { RoomId } from "./rooms.ts";
 
@@ -68,6 +69,7 @@ export type ServerMessage =
     }
   | ChessState
   | PoolState
+  | BundleServerMessage
   | {
       type: "welcome";
       id: string;

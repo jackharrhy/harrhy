@@ -12,5 +12,5 @@
     "bindings": [{ "name": "WORLD_ROOM", "class_name": "WorldRoomCell" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorldRoomCell"] }],
-  "rules": [{ "type": "Data", "globs": ["**/*.bsp"] }],
+  "rules": [{ "type": "Data", "globs": ["**/*.bsp", "**/*.bin"] }],
 }

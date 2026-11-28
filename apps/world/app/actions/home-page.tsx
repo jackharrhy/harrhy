@@ -2,6 +2,12 @@ import { space } from "@harrhy/ui/styles";
 import { Button, Inline, Panel, Text } from "@harrhy/ui/native";
 import { themeRoot } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
+import {
+  DEFAULT_ROOM_ID,
+  getRoom,
+  listRooms,
+  type RoomId,
+} from "../../shared/rooms";
 import { createCanvas } from "../canvas-view";
 import { woodTheme } from "../wood";
 
@@ -28,101 +34,178 @@ const hudStyles = css({
   right: "max(0.75rem, env(safe-area-inset-right))",
   width: "fit-content",
 });
+const navStyles = css({
+  top: "max(0.75rem, env(safe-area-inset-top))",
+  marginInlineEnd: "auto",
+  "& a, & button": { pointerEvents: "auto" },
+});
+const roomLinkStyles = css({
+  color: "inherit",
+  textDecoration: "none",
+  padding: "0.25rem 0.5rem",
+  borderRadius: "4px",
+  border: "1px solid currentColor",
+  fontSize: "0.8125rem",
+  opacity: 0.8,
+  "&[aria-current='page']": {
+    opacity: 1,
+    fontWeight: 700,
+  },
+});
+const stubStyles = css({
+  position: "absolute",
+  inset: 0,
+  display: "grid",
+  placeItems: "center",
+  pointerEvents: "none",
+  "& > div": {
+    pointerEvents: "auto",
+    maxWidth: "26rem",
+  },
+});
 const inputStyles = css({
   bottom: "max(0.75rem, env(safe-area-inset-bottom))",
   marginInlineStart: "auto",
   "& button, & input": { pointerEvents: "auto" },
 });
 const hintStyles = css({ marginTop: space(0.75), fontSize: "0.8125rem" });
-export function HomePage(handle: Handle<{ nonce?: string }>) {
-  return () => (
-    <html lang="en">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <script
-          type="module"
-          nonce={handle.props.nonce}
-          src="/assets/boot.js"
-        />
-        <title>World | Pool Hall</title>
-        <link rel="stylesheet" href="/world.css" />
-      </head>
-      <body mix={[documentStyles, woodTheme, themeRoot]}>
-        <main id="hall" data-mode="walk" mix={hallStyles}>
-          <Canvas />
-          <Panel aria-label="Movement controls" mix={[hudStyles, inputStyles]}>
-            <Inline>
-              <Button id="enter" disabled>
-                Click to look
-              </Button>
-            </Inline>
-            <div id="chess-controls" hidden>
-              <Text id="chess-status" aria-live="polite" />
+export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
+  return () => {
+    const room = getRoom(handle.props.roomId ?? DEFAULT_ROOM_ID);
+    const rooms = listRooms();
+    return (
+      <html lang="en">
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <script
+            type="module"
+            nonce={handle.props.nonce}
+            src="/assets/boot.js"
+          />
+          <title>{`World | ${room.title}`}</title>
+          <link rel="stylesheet" href="/world.css" />
+        </head>
+        <body mix={[documentStyles, woodTheme, themeRoot]}>
+          <main
+            id="hall"
+            data-room={room.id}
+            data-room-kind={room.kind}
+            data-mode="walk"
+            mix={hallStyles}
+          >
+            <Canvas />
+            <Panel
+              id="room-nav"
+              aria-label="World rooms"
+              mix={[hudStyles, navStyles]}
+            >
               <Inline>
-                <Button id="chess-rematch">Rematch</Button>
-                <Button id="chess-leave">Leave table</Button>
+                {rooms.map((entry) => (
+                  <a
+                    key={entry.id}
+                    href={entry.route}
+                    data-room-target={entry.id}
+                    aria-current={entry.id === room.id ? "page" : undefined}
+                    mix={roomLinkStyles}
+                  >
+                    {entry.ready ? entry.title : `${entry.title} (soon)`}
+                  </a>
+                ))}
               </Inline>
-              <Inline
-                id="chess-promotion"
-                role="group"
-                aria-label="Promote pawn"
-                hidden
-              >
-                <Button data-promotion="q">Queen</Button>
-                <Button data-promotion="r">Rook</Button>
-                <Button data-promotion="b">Bishop</Button>
-                <Button data-promotion="n">Knight</Button>
-                <Button id="chess-promotion-cancel">Cancel</Button>
-              </Inline>
+            </Panel>
+            <div id="room-stub" mix={stubStyles} hidden={room.ready}>
+              <Panel aria-label="Room status">
+                <Text id="room-stub-title">{room.title}</Text>
+                <Text id="room-stub-message" tone="muted" mix={hintStyles}>
+                  {room.message ?? "This room is not ready yet."}
+                </Text>
+                <Inline mix={hintStyles}>
+                  <a href="/rooms/hall" data-room-target="hall" mix={roomLinkStyles}>
+                    Return to Pool Hall
+                  </a>
+                </Inline>
+              </Panel>
             </div>
-            <div id="pool-controls" hidden>
-              <Text id="pool-status" aria-live="polite" />
+            <Panel
+              aria-label="Movement controls"
+              mix={[hudStyles, inputStyles]}
+            >
               <Inline>
-                <Button id="pool-join">Join table</Button>
-                <Button id="pool-bot">Play Moss</Button>
-                <Button id="pool-rematch" hidden>
-                  Rematch
-                </Button>
-                <Button id="pool-leave" hidden>
-                  Leave table
+                <Button id="enter" disabled>
+                  Click to look
                 </Button>
               </Inline>
-              <div id="pool-shot-controls" hidden>
-                <label for="pool-aim">Aim</label>
-                <input
-                  id="pool-aim"
-                  type="range"
-                  min="-180"
-                  max="180"
-                  step="1"
-                  value="90"
-                />
-                <label for="pool-power">Power</label>
-                <input
-                  id="pool-power"
-                  type="range"
-                  min="0.08"
-                  max="1"
-                  step="0.01"
-                  value="0.55"
-                />
-                <Button id="pool-shoot">Shoot</Button>
-                <Button id="pool-place" hidden>
-                  Place cue ball
-                </Button>
+              <div id="chess-controls" hidden>
+                <Text id="chess-status" aria-live="polite" />
+                <Inline>
+                  <Button id="chess-rematch">Rematch</Button>
+                  <Button id="chess-leave">Leave table</Button>
+                </Inline>
+                <Inline
+                  id="chess-promotion"
+                  role="group"
+                  aria-label="Promote pawn"
+                  hidden
+                >
+                  <Button data-promotion="q">Queen</Button>
+                  <Button data-promotion="r">Rook</Button>
+                  <Button data-promotion="b">Bishop</Button>
+                  <Button data-promotion="n">Knight</Button>
+                  <Button id="chess-promotion-cancel">Cancel</Button>
+                </Inline>
               </div>
-            </div>
-            <Text id="status" role="status" tone="muted" mix={hintStyles}>
-              Loading the hall…
-            </Text>
-            <Text id="controls" mix={hintStyles}>
-              Right-drag to orbit · Click to walk · Scroll to zoom
-            </Text>
-          </Panel>
-          <span class="reticle" aria-hidden="true" />
-        </main>
-      </body>
-    </html>
-  );
+              <div id="pool-controls" hidden>
+                <Text id="pool-status" aria-live="polite" />
+                <Inline>
+                  <Button id="pool-join">Join table</Button>
+                  <Button id="pool-bot">Play Moss</Button>
+                  <Button id="pool-rematch" hidden>
+                    Rematch
+                  </Button>
+                  <Button id="pool-leave" hidden>
+                    Leave table
+                  </Button>
+                </Inline>
+                <div id="pool-shot-controls" hidden>
+                  <label for="pool-aim">Aim</label>
+                  <input
+                    id="pool-aim"
+                    type="range"
+                    min="-180"
+                    max="180"
+                    step="1"
+                    value="90"
+                  />
+                  <label for="pool-power">Power</label>
+                  <input
+                    id="pool-power"
+                    type="range"
+                    min="0.08"
+                    max="1"
+                    step="0.01"
+                    value="0.55"
+                  />
+                  <Button id="pool-shoot">Shoot</Button>
+                  <Button id="pool-place" hidden>
+                    Place cue ball
+                  </Button>
+                </div>
+              </div>
+              <Text id="interact-hint" tone="muted" mix={hintStyles} hidden />
+              <Text id="status" role="status" tone="muted" mix={hintStyles}>
+                {room.id === "hall"
+                  ? "Loading the hall…"
+                  : `Loading ${room.title}…`}
+              </Text>
+              <Text id="controls" mix={hintStyles}>
+                Right-drag to orbit · Click to walk · Scroll to zoom
+              </Text>
+            </Panel>
+            <span class="reticle" aria-hidden="true" />
+          </main>
+        </body>
+      </html>
+    );
+  };
 }

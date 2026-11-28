@@ -5,6 +5,11 @@
   display: none;
 }
 
+#room-stub[hidden],
+#interact-hint[hidden] {
+  display: none;
+}
+
 .reticle {
   position: absolute;
   top: 50%;

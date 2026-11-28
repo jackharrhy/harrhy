@@ -1,0 +1,2 @@
+export const MATERIAL_TEXTURE_SIZE = 64;
+export const SKIP_MATERIAL = "GURGUR/SKIP";
