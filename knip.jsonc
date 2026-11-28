@@ -46,10 +46,6 @@
     "apps/review": {
       "entry": ["worker.ts", "browser.ts"],
     },
-    "apps/maps-collaboration": {
-      // start-celld.sh resolves the compiler at runtime.
-      "ignoreDependencies": ["esbuild"],
-    },
     "packages/maps-protocol": {
       // Emitted declarations name renderer types inferred through maps-editor.
       "ignoreDependencies": ["@harrhy/worldview-renderer"],
@@ -169,12 +165,13 @@
         "app/assets/editor.ts",
         "app/assets/viewer.ts",
         "scripts/extract-bsp-corpus.mjs",
+        "vitest.worker.config.ts",
+        "__tests__/worker/**/*.test.ts",
       ],
-      // The embed test serves this URL from its in-process HTTP server.
+      // tsconfig.worker.json maps #document-router to this ambient type stub;
+      // the embed test serves /standalone.js from its in-process HTTP server.
+      "ignore": ["server/document-router-stub.d.ts"],
       "ignoreUnresolved": ["^/standalone\\.js$"],
-    },
-    "apps/maps-compiler": {
-      "entry": ["src/server.ts"],
     },
     "apps/artbin": {
       // The CLI completion browser test generates a local ephemeral TLS certificate.

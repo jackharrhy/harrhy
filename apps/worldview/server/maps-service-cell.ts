@@ -922,7 +922,10 @@ export class MapsServiceCell extends DurableObject<Env> {
         this.projectAssetBytes(input.projectId) + input.size >
           MAX_PROJECT_ASSET_BYTES
       ) {
-        throw new ServiceHttpError(413, "Project assets exceed the 1 GiB quota");
+        throw new ServiceHttpError(
+          413,
+          "Project assets exceed the 1 GiB quota",
+        );
       }
       const id = crypto.randomUUID();
       const ordinal = (
@@ -1024,7 +1027,9 @@ export class MapsServiceCell extends DurableObject<Env> {
       )
       .toArray()[0];
     if (!row) return null;
-    const metadata = ResourceMetadataSchema.parse(JSON.parse(row.metadata_json));
+    const metadata = ResourceMetadataSchema.parse(
+      JSON.parse(row.metadata_json),
+    );
     return {
       expectedSha256: row.expected_sha256,
       kind: row.kind,
@@ -1179,7 +1184,8 @@ export class MapsServiceCell extends DurableObject<Env> {
       );
     }
     if (
-      new TextEncoder().encode(snapshot.source).byteLength > MAX_HOSTED_MAP_BYTES
+      new TextEncoder().encode(snapshot.source).byteLength >
+      MAX_HOSTED_MAP_BYTES
     ) {
       throw new ServiceHttpError(
         413,
@@ -1386,7 +1392,10 @@ export class MapsServiceCell extends DurableObject<Env> {
       sessionKind === "automation" ? token : undefined,
     );
     if (!auth) {
-      return Response.json({ error: "Authentication required" }, { status: 401 });
+      return Response.json(
+        { error: "Authentication required" },
+        { status: 401 },
+      );
     }
 
     const pair = new WebSocketPair();
@@ -1399,7 +1408,7 @@ export class MapsServiceCell extends DurableObject<Env> {
     const closeAll = () => {
       if (closed) return;
       closed = true;
-      for (const cleanup of [...cleanups]) cleanup();
+      for (const cleanup of cleanups) cleanup();
       cleanups.clear();
       try {
         ws.close(4001, "Live session ended");
@@ -1513,21 +1522,24 @@ export class MapsServiceCell extends DurableObject<Env> {
       return new LivePort();
     };
 
-    const self = this;
     class WorldviewLiveTarget extends RpcTarget {
+      public constructor(private readonly service: MapsServiceCell) {
+        super();
+      }
+
       public projects() {
         return startChannel<ProjectSummary>(
-          () => self.userProjectsRevision.get(auth!.user.id) ?? 0,
+          () => this.service.userProjectsRevision.get(auth!.user.id) ?? 0,
           async (current) => {
             if (current.automationProjectId) return null;
-            return [...self.listProjects(current.user.id)];
+            return [...this.service.listProjects(current.user.id)];
           },
         );
       }
 
       public project(projectId: string) {
         return startChannel<HostedProjectLiveState>(
-          () => self.projectRevision.get(projectId) ?? 0,
+          () => this.service.projectRevision.get(projectId) ?? 0,
           async (current) => {
             if (
               current.automationProjectId &&
@@ -1535,12 +1547,19 @@ export class MapsServiceCell extends DurableObject<Env> {
             ) {
               return null;
             }
-            const project = self.project(projectId, current.user.id);
+            const project = this.service.project(projectId, current.user.id);
             if (!project) return null;
-            const resources = [...self.listResourceMountsForProject(projectId)];
+            const resources = [
+              ...this.service.listResourceMountsForProject(projectId),
+            ];
             const members =
               !current.automationProjectId && project.role === "owner"
-                ? [...(self.listProjectAccess(projectId, current.user.id) ?? [])]
+                ? [
+                    ...(this.service.listProjectAccess(
+                      projectId,
+                      current.user.id,
+                    ) ?? []),
+                  ]
                 : null;
             return [{ project, resources, members }];
           },
@@ -1549,9 +1568,9 @@ export class MapsServiceCell extends DurableObject<Env> {
 
       public map(mapId: string) {
         return startChannel<HostedMapLiveState>(
-          () => self.mapRevision.get(mapId) ?? 0,
+          () => this.service.mapRevision.get(mapId) ?? 0,
           async (current) => {
-            const map = self.map(mapId, current.user.id);
+            const map = this.service.map(mapId, current.user.id);
             if (!map) return null;
             if (
               current.automationProjectId &&
@@ -1559,13 +1578,14 @@ export class MapsServiceCell extends DurableObject<Env> {
             ) {
               return null;
             }
-            const cell = self.env.MAP_CELLS.getByName(mapId);
+            const cell = this.service.env.MAP_CELLS.getByName(mapId);
             const [snapshot, checkpoints] = await Promise.all([
               cell.snapshot(mapId),
               cell.listCheckpoints(),
             ]);
-            const builds = self.listBuilds(mapId, current.user.id) ?? [];
-            const endpoints = resolveCompilerEndpoints(self.env);
+            const builds =
+              this.service.listBuilds(mapId, current.user.id) ?? [];
+            const endpoints = resolveCompilerEndpoints(this.service.env);
             const capability = endpoints[map.game]
               ? {
                   profileId: "default",
@@ -1587,7 +1607,7 @@ export class MapsServiceCell extends DurableObject<Env> {
       }
     }
 
-    const session = newWebSocketRpcSession(ws, new WorldviewLiveTarget(), {
+    const session = newWebSocketRpcSession(ws, new WorldviewLiveTarget(this), {
       limits: { maxMessageSize: 16_384, maxDepth: 16 },
     });
     ws.addEventListener("close", () => {

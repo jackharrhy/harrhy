@@ -1,8 +1,8 @@
 import slugify from "@sindresorhus/slugify";
 import { customAlphabet } from "nanoid";
 
-export const HOSTED_ID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
-export const HOSTED_ID_LENGTH = 12;
+const HOSTED_ID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+const HOSTED_ID_LENGTH = 12;
 
 const generateHostedId = customAlphabet(HOSTED_ID_ALPHABET, HOSTED_ID_LENGTH);
 const hostedIdPattern = new RegExp(

@@ -15,8 +15,6 @@ export const nodeImageApps = [
   "artbin",
   "letters-to-steve",
   "marky",
-  "maps-service",
-  "maps-compiler",
   "rotund",
   "8mb",
 ];
@@ -28,7 +26,6 @@ export const runtimeApps = [
   "radio",
   "world",
   "worldview",
-  "maps-collaboration",
   "burger",
   "gurgur",
   "pool",

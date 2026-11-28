@@ -62,7 +62,8 @@ export async function completeAuthorization(input: {
   readonly cookieState: string | undefined;
   readonly fetch: typeof fetch;
 }): Promise<{ user: MapsUser; returnTo: string; proofExpiresAt: number }> {
-  const { transaction, returnTo } = await consumeAuthorizationTransaction(input);
+  const { transaction, returnTo } =
+    await consumeAuthorizationTransaction(input);
   const profile = await createIdentityClient(
     input.config,
     input.fetch,

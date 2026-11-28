@@ -1,8 +1,6 @@
-import {
-  HostedProjectResponseSchema,
-  HostedSessionResponseSchema,
-  type HostedProject,
-  type HostedProjectAccessUser,
+import type {
+  HostedProject,
+  HostedProjectAccessUser,
 } from "@harrhy/maps-protocol";
 import { clientEntry, on, type Handle } from "remix/component";
 import {
@@ -10,8 +8,8 @@ import {
   removeHostedAccess,
   setHostedAccessRole,
 } from "./editor-hosted-access.ts";
-import { readHostedApi } from "./hosted-api.ts";
 import { ProjectDetailHeader } from "./project-detail-header.tsx";
+import { createWorldviewRpc, watchProject } from "./worldview-rpc.ts";
 
 type AccessRole = "editor" | "viewer";
 
@@ -27,21 +25,22 @@ export const ProjectAccess = clientEntry(
     const selectedRoles = new Map<string, AccessRole>();
 
     handle.queueTask(() => {
+      let subscription: { close(): void } | null = null;
+      handle.signal.addEventListener("abort", () => subscription?.close(), {
+        once: true,
+      });
       void (async () => {
         try {
-          const session = await readHostedApi(
-            "/api/session",
-            HostedSessionResponseSchema,
-          );
+          const session = await createWorldviewRpc().session();
+          if (handle.signal.aborted) return;
           if (!session.user) {
             signInRequired = true;
             status = "Sign in to open this project";
           } else {
-            const response = await readHostedApi(
-              `/api/projects/${encodeURIComponent(handle.props.projectId)}`,
-              HostedProjectResponseSchema,
+            project = await createWorldviewRpc().getProject(
+              handle.props.projectId,
             );
-            project = response.project;
+            if (handle.signal.aborted) return;
             document.title = `${project.name} · Worldview`;
             status = project.role === "owner" ? "Loading project access" : "";
             handle.update();
@@ -49,6 +48,12 @@ export const ProjectAccess = clientEntry(
               users = await listHostedAccess(project.id);
               status = "";
             }
+            subscription = watchProject(handle.props.projectId, (next) => {
+              if (!next || handle.signal.aborted) return;
+              project = next.project;
+              if (next.members) users = next.members;
+              handle.update();
+            });
           }
         } catch (cause) {
           status = message(cause);

@@ -5,24 +5,17 @@ import {
   setHostedAccessRole,
 } from "../editor-hosted-access.ts";
 
-it("lists signed-in users and writes editor or viewer access through the project API", async () => {
-  const requests: string[] = [];
-  const fetcher = vi.fn<typeof fetch>(async (path, init) => {
-    const endpoint = String(path);
-    requests.push(`${init?.method ?? "GET"} ${endpoint}`);
-    expect(init?.credentials).toBe("same-origin");
-    if (init?.method === "PUT") {
-      expect(JSON.parse(String(init.body))).toEqual({ role: "viewer" });
-      return Response.json({ ok: true });
-    }
-    if (init?.method === "DELETE") return Response.json({ ok: true });
-    return Response.json({
-      users: [
+it("lists signed-in users and writes editor or viewer access through Cap'n Web RPC", async () => {
+  const calls: string[] = [];
+  const rpc = {
+    listProjectAccess: vi.fn(async (projectId: string) => {
+      calls.push(`listProjectAccess:${projectId}`);
+      return [
         {
           id: "owner-1",
           username: "owner",
           displayName: "Owner",
-          role: "owner",
+          role: "owner" as const,
         },
         {
           id: "user-2",
@@ -30,25 +23,35 @@ it("lists signed-in users and writes editor or viewer access through the project
           displayName: "Mapper",
           role: null,
         },
-      ],
-    });
-  });
+      ];
+    }),
+    setProjectMemberRole: vi.fn(
+      async (projectId: string, userId: string, role: "editor" | "viewer") => {
+        calls.push(`setProjectMemberRole:${projectId}:${userId}:${role}`);
+      },
+    ),
+    removeProjectMember: vi.fn(async (projectId: string, userId: string) => {
+      calls.push(`removeProjectMember:${projectId}:${userId}`);
+    }),
+  };
 
-  expect(await listHostedAccess("project-1", fetcher)).toHaveLength(2);
-  await setHostedAccessRole("project-1", "user-2", "viewer", fetcher);
-  await removeHostedAccess("project-1", "user-2", fetcher);
-  expect(requests).toEqual([
-    "GET /api/projects/project-1/members",
-    "PUT /api/projects/project-1/members/user-2",
-    "DELETE /api/projects/project-1/members/user-2",
+  expect(await listHostedAccess("project-1", rpc)).toHaveLength(2);
+  await setHostedAccessRole("project-1", "user-2", "viewer", rpc);
+  await removeHostedAccess("project-1", "user-2", rpc);
+  expect(calls).toEqual([
+    "listProjectAccess:project-1",
+    "setProjectMemberRole:project-1:user-2:viewer",
+    "removeProjectMember:project-1:user-2",
   ]);
 });
 
 it("surfaces service access denials without treating them as success", async () => {
-  const fetcher = vi.fn<typeof fetch>(async () =>
-    Response.json({ error: "Project owner access required" }, { status: 403 }),
-  );
-  await expect(listHostedAccess("project-1", fetcher)).rejects.toThrow(
+  const rpc = {
+    listProjectAccess: vi.fn(async () => {
+      throw new Error("Project owner access required");
+    }),
+  };
+  await expect(listHostedAccess("project-1", rpc)).rejects.toThrow(
     "Project owner access required",
   );
 });

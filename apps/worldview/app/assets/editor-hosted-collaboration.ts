@@ -10,7 +10,6 @@ import {
 } from "@harrhy/maps-editor/core";
 import {
   HostedMapSnapshotSchema,
-  HostedRealtimeTicketResponseSchema,
   type HostedMapLaunch,
   type HostedMapSnapshot,
   type CollaborationPresence,
@@ -25,6 +24,7 @@ import {
   reconcilePendingOperations,
   type DetachedHostedMap,
 } from "./editor-collaboration.ts";
+import { createWorldviewRpc, type WorldviewApi } from "./worldview-rpc.ts";
 
 interface HostedEditorCallbacks {
   update(document: MapDocument, source: string, mapVersion: number): void;
@@ -70,17 +70,12 @@ function collaboratorColor(actorId: string): string {
   return COLLABORATOR_COLORS[(hash >>> 0) % COLLABORATOR_COLORS.length]!;
 }
 
-async function issueTicket(mapId: string): Promise<string> {
-  const response = await fetch(
-    `/api/maps/${encodeURIComponent(mapId)}/realtime-ticket`,
-    { method: "POST", credentials: "same-origin" },
-  );
-  const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new Error(`Cannot join map room (${response.status})`);
-  const ticket = HostedRealtimeTicketResponseSchema.safeParse(payload);
-  if (!ticket.success) throw new Error("Invalid map room ticket");
-  return ticket.data.ticket;
+async function issueTicket(
+  mapId: string,
+  rpc: Pick<WorldviewApi, "createRealtimeTicket"> = createWorldviewRpc(),
+): Promise<string> {
+  const response = await rpc.createRealtimeTicket(mapId);
+  return response.ticket;
 }
 
 async function roomSnapshot(mapId: string, ticket: string) {
@@ -103,6 +98,7 @@ export async function connectHostedEditor(
   map: HostedMapLaunch,
   session: EditorSession,
   callbacks: HostedEditorCallbacks,
+  rpc?: Pick<WorldviewApi, "createRealtimeTicket">,
 ): Promise<HostedEditorConnection | null> {
   const outbox = new IndexedDbCollaborationOutbox();
   const detach = async (reason: string) => {
@@ -118,7 +114,7 @@ export async function connectHostedEditor(
     return null;
   }
 
-  const ticket = await issueTicket(map.id);
+  const ticket = await issueTicket(map.id, rpc);
   const snapshot = await roomSnapshot(map.id, ticket);
   const pending = await outbox.pending(map.id);
   const initial = reconcilePendingOperations(snapshot.document, pending);
@@ -285,7 +281,7 @@ export async function connectHostedEditor(
     endpoint: endpoint.toString(),
     mapId: map.id,
     actorId: map.actorId,
-    authorize: () => issueTicket(map.id),
+    authorize: () => issueTicket(map.id, rpc),
     controller,
     onReady: async (ready) => {
       if (stopped) return;

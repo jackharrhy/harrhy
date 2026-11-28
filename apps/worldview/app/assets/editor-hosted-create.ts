@@ -6,56 +6,20 @@ import {
 import {
   CreateHostedMapRequestSchema,
   CreateHostedProjectRequestSchema,
-  HostedErrorResponseSchema,
   HostedMapFormatSchema,
-  HostedMapCreatedResponseSchema,
-  HostedProjectCreatedResponseSchema,
   type HostedGame,
 } from "@harrhy/maps-protocol";
+import { createWorldviewRpc, type WorldviewApi } from "./worldview-rpc.ts";
 
 const MAX_MAP_BYTES = 2 * 1_024 * 1_024;
-
-async function postHosted<T>(
-  path: string,
-  request: unknown,
-  schema: {
-    safeParse(value: unknown): { success: true; data: T } | { success: false };
-  },
-  fetcher: typeof fetch,
-): Promise<T> {
-  const response = await fetcher(path, {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request),
-  });
-  const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = HostedErrorResponseSchema.safeParse(payload);
-    throw new Error(
-      error.success ? error.data.error : `Request failed (${response.status})`,
-    );
-  }
-  const parsed = schema.safeParse(payload);
-  if (!parsed.success)
-    throw new Error("Maps service returned an invalid response");
-  return parsed.data;
-}
 
 export async function createHostedProject(
   name: string,
   game: string,
-  fetcher: typeof fetch = fetch,
+  rpc: Pick<WorldviewApi, "createProject"> = createWorldviewRpc(),
 ) {
   const request = CreateHostedProjectRequestSchema.parse({ name, game });
-  return (
-    await postHosted(
-      "/api/projects",
-      request,
-      HostedProjectCreatedResponseSchema,
-      fetcher,
-    )
-  ).project;
+  return rpc.createProject(request);
 }
 
 export async function createHostedMap(
@@ -64,7 +28,7 @@ export async function createHostedMap(
   name: string,
   format: string,
   sourceFile: File | null,
-  fetcher: typeof fetch = fetch,
+  rpc: Pick<WorldviewApi, "createMap"> = createWorldviewRpc(),
 ) {
   const selectedFormat = HostedMapFormatSchema.parse(format);
   if (!gameProfileSupportsFaceSyntax(mapsGameProfile(game), selectedFormat)) {
@@ -92,12 +56,5 @@ export async function createHostedMap(
     format: selectedFormat,
     ...(source ? { source } : {}),
   });
-  return (
-    await postHosted(
-      `/api/projects/${encodeURIComponent(projectId)}/maps`,
-      request,
-      HostedMapCreatedResponseSchema,
-      fetcher,
-    )
-  ).map;
+  return rpc.createMap(projectId, request);
 }

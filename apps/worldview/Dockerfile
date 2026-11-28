@@ -10,9 +10,15 @@ RUN npm install --global --ignore-scripts pnpm@12.21.0
 ENV PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE=false
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/worldview/package.json ./apps/worldview/
+COPY packages/identity/package.json ./packages/identity/
+COPY packages/json-schema/package.json ./packages/json-schema/
+COPY packages/live-state/package.json ./packages/live-state/
 COPY packages/maps-editor/package.json ./packages/maps-editor/
 COPY packages/maps-protocol/package.json ./packages/maps-protocol/
 COPY packages/maps-renderer/package.json ./packages/maps-renderer/
+COPY packages/mcp/package.json ./packages/mcp/
+COPY packages/request-body/package.json ./packages/request-body/
+COPY packages/result/package.json ./packages/result/
 COPY packages/schmovement/package.json ./packages/schmovement/
 COPY packages/webmcp/package.json ./packages/webmcp/
 
@@ -24,9 +30,15 @@ FROM manifests AS build
 RUN pnpm --filter @harrhy/worldview... --filter . install --frozen-lockfile --config.enable-global-virtual-store=false
 COPY tsconfig.base.json ./
 COPY apps/worldview ./apps/worldview
+COPY packages/identity ./packages/identity
+COPY packages/json-schema ./packages/json-schema
+COPY packages/live-state ./packages/live-state
 COPY packages/maps-editor ./packages/maps-editor
 COPY packages/maps-protocol ./packages/maps-protocol
 COPY packages/maps-renderer ./packages/maps-renderer
+COPY packages/mcp ./packages/mcp
+COPY packages/request-body ./packages/request-body
+COPY packages/result ./packages/result
 COPY packages/schmovement ./packages/schmovement
 COPY packages/webmcp ./packages/webmcp
 RUN pnpm --filter @harrhy/worldview-renderer run build \
@@ -54,13 +66,25 @@ COPY --from=dependencies --chown=node:node /app/package.json /app/
 COPY --from=build --chown=node:node /app/tsconfig.base.json /app/
 COPY --from=dependencies --chown=node:node /app/apps/worldview /app/apps/worldview
 COPY --from=build --chown=node:node /app/apps/worldview /app/apps/worldview
+COPY --from=dependencies --chown=node:node /app/packages/identity /app/packages/identity
+COPY --from=build --chown=node:node /app/packages/identity /app/packages/identity
+COPY --from=dependencies --chown=node:node /app/packages/json-schema /app/packages/json-schema
+COPY --from=build --chown=node:node /app/packages/json-schema /app/packages/json-schema
+COPY --from=dependencies --chown=node:node /app/packages/live-state /app/packages/live-state
+COPY --from=build --chown=node:node /app/packages/live-state /app/packages/live-state
 COPY --from=dependencies --chown=node:node /app/packages/maps-editor /app/packages/maps-editor
 COPY --from=build --chown=node:node /app/packages/maps-editor /app/packages/maps-editor
 COPY --from=dependencies --chown=node:node /app/packages/maps-protocol /app/packages/maps-protocol
 COPY --from=build --chown=node:node /app/packages/maps-protocol /app/packages/maps-protocol
 COPY --from=dependencies --chown=node:node /app/packages/maps-renderer /app/packages/maps-renderer
-COPY --from=dependencies --chown=node:node /app/packages/schmovement /app/packages/schmovement
 COPY --from=build --chown=node:node /app/packages/maps-renderer /app/packages/maps-renderer
+COPY --from=dependencies --chown=node:node /app/packages/mcp /app/packages/mcp
+COPY --from=build --chown=node:node /app/packages/mcp /app/packages/mcp
+COPY --from=dependencies --chown=node:node /app/packages/request-body /app/packages/request-body
+COPY --from=build --chown=node:node /app/packages/request-body /app/packages/request-body
+COPY --from=dependencies --chown=node:node /app/packages/result /app/packages/result
+COPY --from=build --chown=node:node /app/packages/result /app/packages/result
+COPY --from=dependencies --chown=node:node /app/packages/schmovement /app/packages/schmovement
 COPY --from=build --chown=node:node /app/packages/schmovement /app/packages/schmovement
 COPY --from=dependencies --chown=node:node /app/packages/webmcp /app/packages/webmcp
 COPY --from=build --chown=node:node /app/packages/webmcp /app/packages/webmcp

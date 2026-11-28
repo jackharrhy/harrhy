@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -10,7 +17,9 @@ import {
 const roots: string[] = [];
 
 async function fixtureRoot() {
-  const root = await mkdtemp(path.join(tmpdir(), "tea-maps-fixtures-"));
+  const root = await realpath(
+    await mkdtemp(path.join(tmpdir(), "tea-maps-fixtures-")),
+  );
   roots.push(root);
   return root;
 }

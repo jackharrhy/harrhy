@@ -72,23 +72,27 @@ class TestSocket {
   }
 }
 
+const ticketRpc = {
+  createRealtimeTicket: vi.fn(async (mapId: string) => {
+    expect(mapId).toBe("map-1");
+    return {
+      ticket: "signed-ticket",
+      expiresAt: Date.now() + 60_000,
+      actorId: map.actorId,
+      displayName: map.displayName,
+    };
+  }),
+};
+
 beforeEach(async () => {
   await deleteEditorDatabase();
+  ticketRpc.createRealtimeTicket.mockClear();
   vi.stubGlobal("location", { href: "https://maps.example.test/editor" });
   vi.stubGlobal("WebSocket", TestSocket);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
-      if (url.endsWith("/realtime-ticket")) {
-        expect(init?.method).toBe("POST");
-        return Response.json({
-          ticket: "signed-ticket",
-          expiresAt: Date.now() + 60_000,
-          actorId: map.actorId,
-          displayName: map.displayName,
-        });
-      }
       expect(url).toBe("/sync/maps/map-1/snapshot");
       expect(new Headers(init?.headers).get("Authorization")).toBe(
         "Bearer signed-ticket",
@@ -115,19 +119,24 @@ describe("hosted editor room", () => {
     const session = new EditorSession(initialDocument);
     const updates: string[] = [];
     const presence = vi.fn();
-    const connection = await connectHostedEditor(map, session, {
-      update(_document, source) {
-        updates.push(source);
+    const connection = await connectHostedEditor(
+      map,
+      session,
+      {
+        update(_document, source) {
+          updates.push(source);
+        },
+        status: () => {},
+        connection: () => {},
+        presence,
+        history: () => {},
+        detached: () => {},
+        failure(error) {
+          throw error;
+        },
       },
-      status: () => {},
-      connection: () => {},
-      presence,
-      history: () => {},
-      detached: () => {},
-      failure(error) {
-        throw error;
-      },
-    });
+      ticketRpc,
+    );
     expect(connection).not.toBeNull();
     await vi.waitFor(() => expect(TestSocket.current).not.toBeNull());
     const socket = TestSocket.current!;
@@ -275,6 +284,7 @@ describe("hosted editor room", () => {
         detached,
         failure: () => {},
       },
+      ticketRpc,
     );
 
     expect(connection).toBeNull();

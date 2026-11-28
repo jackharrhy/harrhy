@@ -20,12 +20,7 @@ const checkedApps = [
   "world",
 ];
 const games = ["pool", "burger", "gurgur"];
-const worldview = [
-  "worldview",
-  "maps-service",
-  "maps-collaboration",
-  "maps-compiler",
-];
+const worldview = ["worldview"];
 const groups = [...checkedApps.map((app) => [app]), games, worldview];
 const sharedPaths = new Set([
   ".dockerignore",
@@ -99,7 +94,7 @@ function selectApps({ BEFORE: before, EVENT: event, IMAGE: image }, sha) {
 
 const sha = process.env.GITHUB_SHA || readGit(["rev-parse", "HEAD"]).trim();
 const images = selectApps(process.env, sha).map((app) => {
-  const name = app === "cms" ? "teacms" : app.replace(/^maps-/, "worldview-");
+  const name = app === "cms" ? "teacms" : app;
   const image = `ghcr.io/jackharrhy/${name}`;
   const revisionArg = games.includes(app) ? "APP_REVISION" : revisionArgs[app];
   const latest = `${image}:latest`;

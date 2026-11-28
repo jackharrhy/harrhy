@@ -30,15 +30,15 @@ it("loads hosted WAD materials and entity definitions from authenticated mounts"
   ].map((entry, ordinal) => ({
     ...entry,
     ordinal,
-    provider: "upload",
+    provider: "upload" as const,
     providerAssetId: entry.id,
     expectedSha256: "a".repeat(64),
     size: files.get(entry.id)!.byteLength,
     createdAt: 1,
   }));
+  const listResources = vi.fn(async () => mounts);
   const fetcher = vi.fn<typeof fetch>(async (path, init) => {
     expect(init?.credentials).toBe("same-origin");
-    if (String(path).endsWith("/resources")) return Response.json({ mounts });
     const id = String(path).split("/").at(-2)!;
     return new Response(files.get(id));
   });
@@ -47,6 +47,8 @@ it("loads hosted WAD materials and entity definitions from authenticated mounts"
     "project-1",
     "quake",
     fetcher,
+    undefined,
+    { listResources },
   );
   expect(resources.materials.some(({ name }) => name === "TEST_STONE")).toBe(
     true,
@@ -54,5 +56,6 @@ it("loads hosted WAD materials and entity definitions from authenticated mounts"
   expect(resources.definitions.find("light_test")?.kind).toBe("point");
   expect(resources.materialDiagnostics).toEqual([]);
   expect(resources.definitionDiagnostics).toEqual([]);
-  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(listResources).toHaveBeenCalledTimes(1);
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });

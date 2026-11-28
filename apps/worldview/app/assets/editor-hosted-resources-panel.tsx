@@ -67,7 +67,7 @@ export const EditorHostedResources = clientEntry(
       try {
         const next = await listHostedResources(
           selected.id,
-          fetch,
+          undefined,
           handle.signal,
         );
         if (request !== generation || handle.signal.aborted) return;

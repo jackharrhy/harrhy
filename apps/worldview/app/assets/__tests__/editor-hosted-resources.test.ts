@@ -9,7 +9,7 @@ import {
 const mount = {
   id: "resource-1",
   ordinal: 0,
-  provider: "upload",
+  provider: "upload" as const,
   providerAssetId: "asset-1",
   expectedSha256: "a".repeat(64),
   kind: "png",
@@ -41,26 +41,29 @@ it("keeps contained game asset paths and maps resource extensions to service kin
   );
 });
 
-it("uses authenticated resource list, upload, and removal endpoints", async () => {
+it("uses RPC for resource list/removal and HTTP PUT for binary uploads", async () => {
   const file = new File(["image"], "brick.png", { type: "image/png" });
+  const rpc = {
+    listResources: vi.fn(async (projectId: string) => {
+      expect(projectId).toBe("project-1");
+      return [mount];
+    }),
+    removeResource: vi.fn(async (projectId: string, mountId: string) => {
+      expect(projectId).toBe("project-1");
+      expect(mountId).toBe("resource-1");
+    }),
+  };
   const fetcher = vi.fn<typeof fetch>(async (path, init) => {
     const endpoint = String(path);
     expect(init?.credentials).toBe("same-origin");
-    if (init?.method === "PUT") {
-      expect(endpoint).toContain("name=textures%2Fwall%2Fbrick.png");
-      expect(endpoint).toContain("kind=png");
-      expect(init.body).toBe(file);
-      return Response.json({ mount }, { status: 201 });
-    }
-    if (init?.method === "DELETE") {
-      expect(endpoint).toBe("/api/projects/project-1/resources/resource-1");
-      return Response.json({ ok: true });
-    }
-    expect(endpoint).toBe("/api/projects/project-1/resources");
-    return Response.json({ mounts: [mount] });
+    expect(init?.method).toBe("PUT");
+    expect(endpoint).toContain("name=textures%2Fwall%2Fbrick.png");
+    expect(endpoint).toContain("kind=png");
+    expect(init?.body).toBe(file);
+    return Response.json({ mount }, { status: 201 });
   });
 
-  expect(await listHostedResources("project-1", fetcher)).toEqual([mount]);
+  expect(await listHostedResources("project-1", rpc)).toEqual([mount]);
   expect(
     await uploadHostedResource(
       "project-1",
@@ -68,6 +71,8 @@ it("uses authenticated resource list, upload, and removal endpoints", async () =
       fetcher,
     ),
   ).toEqual(mount);
-  await removeHostedResource("project-1", mount.id, fetcher);
-  expect(fetcher).toHaveBeenCalledTimes(3);
+  await removeHostedResource("project-1", mount.id, rpc);
+  expect(rpc.listResources).toHaveBeenCalledTimes(1);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(rpc.removeResource).toHaveBeenCalledTimes(1);
 });

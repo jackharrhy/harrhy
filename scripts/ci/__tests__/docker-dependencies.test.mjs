@@ -39,22 +39,8 @@ function selectedWorkspaces(workspace) {
 }
 
 const bundledApps = new Set(["burger", "gurgur", "pool"]);
-const celldApps = new Set([
-  "ref",
-  "radio",
-  "worldview",
-  "maps-collaboration",
-  "world",
-]);
-const rootToolsApps = new Set([
-  "world",
-  "artbin",
-  "cms",
-  "maps-compiler",
-  "maps-service",
-  "maps-collaboration",
-  "worldview",
-]);
+const celldApps = new Set(["ref", "radio", "worldview", "world"]);
+const rootToolsApps = new Set(["world", "artbin", "cms", "worldview"]);
 const productionApps = new Set([
   "8mb",
   "artbin",
@@ -62,8 +48,6 @@ const productionApps = new Set([
   "garden",
   "letters-to-steve",
   "lists",
-  "maps-compiler",
-  "maps-service",
   "marky",
   "rotund",
   "ui",
@@ -149,7 +133,7 @@ for (const [name, workspace] of workspaces) {
       assert.match(runtime, /\/app\/tsconfig\.base\.json \/app\//);
       assert.doesNotMatch(runtime, /--from=production-dependencies/);
     }
-    if (["cms", "maps-service", "maps-compiler"].includes(app)) {
+    if (app === "cms") {
       assert.match(runtime, /\/app\/tsconfig\.base\.json \/app\//);
       assert.match(
         runtime,

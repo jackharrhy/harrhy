@@ -84,10 +84,7 @@ export async function handleResourceBinaryRoute(
           declaredSize < 0 ||
           declaredSize > MAX_RESOURCE_FILE_BYTES)
       ) {
-        return webError(
-          413,
-          "Project assets must be at most 512 MiB per file",
-        );
+        return webError(413, "Project assets must be at most 512 MiB per file");
       }
       if (!request.body) {
         return webError(400, "Request body is required");
@@ -161,7 +158,10 @@ export async function handleResourceBinaryRoute(
     if (!auth) return webError(401, "Authentication required");
     const map = await service.map(mapId, auth.user.id);
     if (!map) return webError(404, "Build artifact not found");
-    if (auth.automationProjectId && auth.automationProjectId !== map.projectId) {
+    if (
+      auth.automationProjectId &&
+      auth.automationProjectId !== map.projectId
+    ) {
       return webError(401, "Authentication required");
     }
     const build = await service.build(mapId, buildId, auth.user.id);

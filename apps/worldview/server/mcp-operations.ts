@@ -10,7 +10,7 @@ import {
   type MapsUser,
 } from "./service-http.ts";
 
-export interface McpRuntimeContext {
+interface McpRuntimeContext {
   readonly env: Env;
   readonly service: DurableObjectStub<MapsServiceCell>;
   readonly publicOrigin: string;

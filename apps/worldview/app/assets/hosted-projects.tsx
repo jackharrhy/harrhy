@@ -1,11 +1,7 @@
-import {
-  HostedProjectsResponseSchema,
-  HostedSessionResponseSchema,
-  type HostedProjectSummary,
-} from "@harrhy/maps-protocol";
+import type { HostedProjectSummary } from "@harrhy/maps-protocol";
 import { clientEntry, on, type Handle } from "remix/component";
 import { createHostedProject } from "./editor-hosted-create.ts";
-import { readHostedApi } from "./hosted-api.ts";
+import { createWorldviewRpc, watchProjects } from "./worldview-rpc.ts";
 
 const gameNames = {
   quake: "Quake",
@@ -26,23 +22,29 @@ export const HostedProjects = clientEntry(
     let status = "Loading projects…";
 
     handle.queueTask(() => {
+      let subscription: { close(): void } | null = null;
+      handle.signal.addEventListener("abort", () => subscription?.close(), {
+        once: true,
+      });
       void (async () => {
         try {
-          const session = await readHostedApi(
-            "/api/session",
-            HostedSessionResponseSchema,
-          );
+          const rpc = createWorldviewRpc();
+          const session = await rpc.session();
+          if (handle.signal.aborted) return;
           if (!session.user) {
             signInRequired = true;
             status = "Sign in to browse hosted projects";
           } else {
             signedInName = session.user.displayName;
-            const response = await readHostedApi(
-              "/api/projects",
-              HostedProjectsResponseSchema,
-            );
-            projects = response.projects;
+            projects = await createWorldviewRpc().listProjects();
+            if (handle.signal.aborted) return;
             status = `Signed in as ${signedInName}`;
+            subscription = watchProjects((next) => {
+              if (next && !handle.signal.aborted) {
+                projects = next;
+                handle.update();
+              }
+            });
           }
         } catch (cause) {
           status = `Hosted projects are unavailable: ${message(cause)}`;

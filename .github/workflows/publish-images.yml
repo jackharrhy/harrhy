@@ -17,9 +17,6 @@ on: # jactionlint ignore=concurrency-limits
       - apps/harry-sluggers/**
       - apps/letters-to-steve/**
       - apps/lists/**
-      - apps/maps-collaboration/**
-      - apps/maps-compiler/**
-      - apps/maps-service/**
       - apps/marky/**
       - apps/pool/**
       - apps/radio/**
@@ -49,9 +46,6 @@ on: # jactionlint ignore=concurrency-limits
           - harry-sluggers
           - letters-to-steve
           - lists
-          - maps-collaboration
-          - maps-compiler
-          - maps-service
           - marky
           - pool
           - radio

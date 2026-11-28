@@ -21,9 +21,11 @@ export interface BlobStore {
     maxBytes?: number,
   ): Promise<StoredBlob>;
   get(sha256: string): Promise<Uint8Array | null>;
-  openStream(
-    sha256: string,
-  ): Promise<{ size: number; body: ReadableStream<Uint8Array>; httpEtag: string } | null>;
+  openStream(sha256: string): Promise<{
+    size: number;
+    body: ReadableStream<Uint8Array>;
+    httpEtag: string;
+  } | null>;
 }
 
 const SINGLE_PUT_MAX_BYTES = 100 * 1024 * 1024;
@@ -40,7 +42,10 @@ function tooLargeError(): Error & { status: number } {
   );
 }
 
-function concatParts(parts: readonly Uint8Array[], totalLength: number): Uint8Array {
+function concatParts(
+  parts: readonly Uint8Array[],
+  totalLength: number,
+): Uint8Array {
   const out = new Uint8Array(totalLength);
   let offset = 0;
   for (const part of parts) {
@@ -121,9 +126,11 @@ export class R2BlobStore implements BlobStore {
     return new Uint8Array(await object.arrayBuffer());
   }
 
-  public async openStream(
-    sha256: string,
-  ): Promise<{ size: number; body: ReadableStream<Uint8Array>; httpEtag: string } | null> {
+  public async openStream(sha256: string): Promise<{
+    size: number;
+    body: ReadableStream<Uint8Array>;
+    httpEtag: string;
+  } | null> {
     const object = await this.bucket.get(this.blobKey(sha256));
     if (!object) return null;
     return {
@@ -144,7 +151,11 @@ export class R2BlobStore implements BlobStore {
         status: 422,
       });
     }
-    if (!Number.isSafeInteger(expectedSize) || expectedSize < 0 || expectedSize > maxBytes) {
+    if (
+      !Number.isSafeInteger(expectedSize) ||
+      expectedSize < 0 ||
+      expectedSize > maxBytes
+    ) {
       throw tooLargeError();
     }
     const key = this.blobKey(expectedSha256);

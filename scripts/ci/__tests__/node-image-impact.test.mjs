@@ -10,7 +10,7 @@ import {
   selectNodeImagesFromCommits,
 } from "../node-image-impact.mjs";
 
-const broad = ["cms", "maps-service", "maps-compiler"];
+const broad = ["cms"];
 function fixture() {
   const beforeManifests = new Map([
     ["", { name: "root" }],

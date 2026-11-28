@@ -1,6 +1,4 @@
-export async function sha256Hex(
-  input: Uint8Array | string,
-): Promise<string> {
+export async function sha256Hex(input: Uint8Array | string): Promise<string> {
   const bytes =
     typeof input === "string"
       ? new TextEncoder().encode(input)
@@ -16,7 +14,7 @@ export function randomBase64UrlToken(byteLength = 32): string {
   return bytesToBase64Url(bytes);
 }
 
-export function bytesToBase64Url(bytes: Uint8Array): string {
+function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (let index = 0; index < bytes.length; index += 1) {
     binary += String.fromCharCode(bytes[index]!);

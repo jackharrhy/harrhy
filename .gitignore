@@ -7,7 +7,6 @@ apps/ref/worker-configuration.d.ts
 apps/slides/worker-configuration.d.ts
 apps/radio/worker-configuration.d.ts
 apps/worldview/worker-configuration.d.ts
-apps/maps-collaboration/worker-configuration.d.ts
 **/.env
 **/.env.*
 !**/.env.example
@@ -25,7 +24,6 @@ apps/cms/content/
 apps/marky/content/
 apps/marky/tmp/
 apps/marky/.coverage/
-apps/maps-service/data/
 apps/worldview/local/*
 !apps/worldview/local/.gitkeep
 **/*.db

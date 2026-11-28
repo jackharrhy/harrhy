@@ -1,19 +1,15 @@
-import {
-  HostedMapResponseSchema,
-  HostedProjectResponseSchema,
-  HostedProjectsResponseSchema,
-  HostedSessionResponseSchema,
-  type HostedMapLaunch,
-  type HostedProject,
-  type HostedProjectSummary,
+import type {
+  HostedMapLaunch,
+  HostedProject,
+  HostedProjectSummary,
 } from "@harrhy/maps-protocol";
 import { clientEntry, on, ref, type Handle } from "remix/component";
-import { readHostedApi } from "./hosted-api.ts";
 import {
   createHostedMap,
   createHostedProject,
 } from "./editor-hosted-create.ts";
 import type { HostedPickerContext } from "./editor-hosted.ts";
+import { createWorldviewRpc } from "./worldview-rpc.ts";
 
 function message(cause: unknown) {
   return cause instanceof Error ? cause.message : String(cause);
@@ -79,19 +75,15 @@ export const EditorHostedPicker = clientEntry(
       context?.setProject(null);
       handle.update();
       try {
-        const response = await readHostedApi(
-          `/api/projects/${encodeURIComponent(nextId)}`,
-          HostedProjectResponseSchema,
-        );
+        const loaded = await createWorldviewRpc().getProject(nextId);
         if (request !== requestVersion || handle.signal.aborted) return;
-        project = response.project;
+        project = loaded;
         mapFormat = "valve-220";
         mapId =
-          selectedMap &&
-          response.project.maps.some((map) => map.id === selectedMap)
+          selectedMap && loaded.maps.some((map) => map.id === selectedMap)
             ? selectedMap
-            : (response.project.maps[0]?.id ?? "");
-        context?.setProject(response.project);
+            : (loaded.maps[0]?.id ?? "");
+        context?.setProject(loaded);
         status = mapId
           ? "Choose a map to inspect"
           : "This project has no maps yet";
@@ -112,14 +104,7 @@ export const EditorHostedPicker = clientEntry(
       status = "Opening hosted map";
       handle.update();
       try {
-        const map =
-          snapshot ??
-          (
-            await readHostedApi(
-              `/api/maps/${encodeURIComponent(nextId)}`,
-              HostedMapResponseSchema,
-            )
-          ).map;
+        const map = snapshot ?? (await createWorldviewRpc().getMap(nextId));
         const opened = await context.open(map);
         status = opened
           ? `${map.projectName} / ${map.name} opened`
@@ -137,10 +122,7 @@ export const EditorHostedPicker = clientEntry(
       const initialMap = initial.get("hostedMap");
       const initialProject = initial.get("hostedProject");
       try {
-        const session = await readHostedApi(
-          "/api/session",
-          HostedSessionResponseSchema,
-        );
+        const session = await createWorldviewRpc().session();
         if (handle.signal.aborted) return;
         signedIn = Boolean(session.user);
         if (!session.user) {
@@ -148,12 +130,8 @@ export const EditorHostedPicker = clientEntry(
           handle.update();
           return;
         }
-        const response = await readHostedApi(
-          "/api/projects",
-          HostedProjectsResponseSchema,
-        );
+        projects = await createWorldviewRpc().listProjects();
         if (handle.signal.aborted) return;
-        projects = response.projects;
         if (!projects.length) {
           status = "No hosted projects are available";
           handle.update();
@@ -161,10 +139,7 @@ export const EditorHostedPicker = clientEntry(
         }
         if (initialMap) {
           try {
-            const { map } = await readHostedApi(
-              `/api/maps/${encodeURIComponent(initialMap)}`,
-              HostedMapResponseSchema,
-            );
+            const map = await createWorldviewRpc().getMap(initialMap);
             if (initialProject && map.projectId !== initialProject) {
               status = "Hosted map does not belong to this project";
               handle.update();
@@ -252,10 +227,7 @@ export const EditorHostedPicker = clientEntry(
       status = "Loading hosted source for comparison";
       handle.update();
       try {
-        const { map } = await readHostedApi(
-          `/api/maps/${encodeURIComponent(mapId)}`,
-          HostedMapResponseSchema,
-        );
+        const map = await createWorldviewRpc().getMap(mapId);
         context.compare(map);
         status = `Comparing with ${map.projectName} / ${map.name}`;
       } catch (cause) {

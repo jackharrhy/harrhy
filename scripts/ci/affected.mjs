@@ -53,7 +53,6 @@ export function selectChecks(paths, workspaces) {
         "@harrhy/radio",
         "@harrhy/world",
         "@harrhy/worldview",
-        "@harrhy/maps-collaboration",
         "@harrhy/4orm",
       ]) {
         affected.add(name);
@@ -204,8 +203,6 @@ if (
   }
   const mapsHosted = [
     "@harrhy/worldview",
-    "@harrhy/maps-service",
-    "@harrhy/maps-collaboration",
     "@harrhy/maps-editor",
     "@harrhy/worldview-renderer",
     "@harrhy/maps-protocol",

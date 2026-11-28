@@ -35,7 +35,9 @@ function decodeBase64Url(value: string): Uint8Array<ArrayBuffer> {
 
 async function importHmacKey(secret: string, usage: "sign" | "verify") {
   if (secret.length < 32) {
-    throw new Error("Realtime ticket secret must contain at least 32 characters");
+    throw new Error(
+      "Realtime ticket secret must contain at least 32 characters",
+    );
   }
   return crypto.subtle.importKey(
     "raw",

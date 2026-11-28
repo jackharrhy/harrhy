@@ -74,10 +74,7 @@ export async function handleAuthRoute(
           state,
           cookieState,
         });
-        return webRedirect(
-          `/?authError=${encodeURIComponent(error)}`,
-          headers,
-        );
+        return webRedirect(`/?authError=${encodeURIComponent(error)}`, headers);
       }
       const code = url.searchParams.get("code");
       if (!state || !code) {
