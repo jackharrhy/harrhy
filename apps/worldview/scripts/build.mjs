@@ -207,7 +207,10 @@ async function checkClientEntries() {
       `Maps client entry registry is out of sync: missing ${missing.join(", ") || "none"}; stale ${stale.join(", ") || "none"}`,
     );
 
-  const worker = await fs.readFile(path.join(root, "worker.ts"), "utf8");
+  const worker = await fs.readFile(
+    path.join(root, "app", "document-router.ts"),
+    "utf8",
+  );
   const workerMappings = new Map(
     [...worker.matchAll(/"([^"]+\.tsx?)": browserAssets\.([A-Za-z]\w*)/gu)].map(
       ([, filename, name]) => [filename, name],

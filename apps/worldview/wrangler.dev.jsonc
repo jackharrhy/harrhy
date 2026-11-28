@@ -9,9 +9,20 @@
     "binding": "ASSETS",
     "run_worker_first": true,
   },
+  "durable_objects": {
+    "bindings": [
+      { "name": "MAP_CELLS", "class_name": "MapCell" },
+      { "name": "MAPS_SERVICE", "class_name": "MapsServiceCell" },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["MapCell", "MapsServiceCell"],
+    },
+  ],
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "tea-maps-blobs" }],
   "vars": {
-    "MAPS_SERVICE_ORIGIN": "http://127.0.0.1:8792",
-    "MAPS_COLLABORATION_ORIGIN": "http://127.0.0.1:8787",
     "MAPS_LOCAL_FIXTURE_ORIGIN": "http://127.0.0.1:8793",
   },
 }

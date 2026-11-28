@@ -1,0 +1,19 @@
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [
+    cloudflareTest({
+      wrangler: { configPath: "./wrangler.jsonc" },
+      miniflare: {
+        bindings: {
+          HARRHY_MAPS_REALTIME_TICKET_SECRET:
+            "test-maps-realtime-ticket-secret-0001",
+        },
+      },
+    }),
+  ],
+  test: {
+    include: ["__tests__/worker/**/*.test.ts"],
+  },
+});

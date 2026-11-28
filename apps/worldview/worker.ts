@@ -1,164 +1,222 @@
-import { createRouter, type MiddlewareContext } from "remix/router";
-import { render } from "remix/middleware/render";
-import { csp } from "remix/middleware/csp";
-import { browserAssets } from "./app/assets/build-manifest.ts";
-import controller from "./app/controller.tsx";
-import { routes } from "./app/routes.ts";
+export { MapCell } from "./server/map-cell.ts";
+export { MapsServiceCell } from "./server/maps-service-cell.ts";
+
+import { newHttpBatchRpcResponse } from "capnweb";
+import { documentRouter } from "#document-router";
 import {
-  isCollaborationPath,
-  isServicePath,
-  proxyCollaborationRequest,
-  proxyServiceRequest,
-} from "./app/service-proxy.ts";
+  MapCellCheckpointRequestSchema,
+  MapCellInitializeRequestSchema,
+  ReplaceHostedMapSourceRequestSchema,
+} from "@harrhy/maps-protocol";
+import { handleAuthRoute } from "./server/auth-routes.ts";
+import { handleMcpRoute } from "./server/mcp-routes.ts";
+import { verifyHostedRealtimeTicket } from "./server/realtime-ticket.ts";
+import { handleResourceBinaryRoute } from "./server/resource-routes.ts";
+import { WorldviewRpcTarget } from "./server/rpc-target.ts";
+import {
+  AUTOMATION_COOKIE,
+  cookie,
+  rejectCrossOriginMutation,
+  resolvePublicOrigin,
+  SESSION_COOKIE,
+  webError,
+} from "./server/service-http.ts";
 
-type AppContext = MiddlewareContext<
-  [ReturnType<typeof csp>, ReturnType<typeof render>]
->;
+async function handleMapSyncRoute(
+  request: Request,
+  env: Env,
+): Promise<Response | null> {
+  const url = new URL(request.url);
+  const match =
+    /^\/sync\/maps\/([^/]+)\/(snapshot|live|initialize|checkpoints(?:\/([^/]+))?|source)$/.exec(
+      url.pathname,
+    );
+  if (!match) return null;
 
-declare module "remix/router" {
-  interface RouterTypes {
-    context: AppContext;
+  const mapId = decodeURIComponent(match[1]!);
+  if (mapId.length > 128) {
+    return Response.json({ error: "Not found" }, { status: 404 });
   }
+
+  const tail = match[2]!;
+  const checkpointId = match[3] ? decodeURIComponent(match[3]) : undefined;
+  const method = request.method;
+
+  let action:
+    | "snapshot"
+    | "live"
+    | "initialize"
+    | "checkpoints"
+    | "checkpointSource"
+    | "createCheckpoint"
+    | "source"
+    | null = null;
+  if (tail === "snapshot" && method === "GET") action = "snapshot";
+  else if (tail === "live" && method === "GET") action = "live";
+  else if (tail === "initialize" && method === "PUT") action = "initialize";
+  else if (tail === "source" && method === "PUT") action = "source";
+  else if (tail === "checkpoints" && method === "GET") action = "checkpoints";
+  else if (tail === "checkpoints" && method === "POST")
+    action = "createCheckpoint";
+  else if (checkpointId && method === "GET") action = "checkpointSource";
+  if (!action) return null;
+
+  const authorization = request.headers.get("Authorization");
+  const ticketValue = authorization?.startsWith("Bearer ")
+    ? authorization.slice(7)
+    : url.searchParams.get("access_token");
+  const secret = env.HARRHY_MAPS_REALTIME_TICKET_SECRET ?? "";
+  const ticket = ticketValue
+    ? await verifyHostedRealtimeTicket(ticketValue, secret)
+    : null;
+  if (!ticket || ticket.mapId !== mapId) {
+    return Response.json(
+      { error: "A valid hosted-map ticket is required" },
+      { status: 401 },
+    );
+  }
+  if (method !== "GET" && ticket.role === "viewer") {
+    return Response.json(
+      { error: "Editor access is required" },
+      { status: 403 },
+    );
+  }
+
+  const stub = env.MAP_CELLS.getByName(mapId);
+  if (action === "initialize") {
+    const input = MapCellInitializeRequestSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!input.success) {
+      return Response.json(
+        { error: "Map source is required" },
+        { status: 400 },
+      );
+    }
+    return Response.json(await stub.initialize(mapId, input.data.source));
+  }
+  if (action === "snapshot") {
+    return Response.json(await stub.snapshot(mapId));
+  }
+  if (action === "source") {
+    const input = ReplaceHostedMapSourceRequestSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!input.success) {
+      return Response.json(
+        { error: "Valid map source and version are required" },
+        { status: 400 },
+      );
+    }
+    const result = await stub.replaceSource(
+      mapId,
+      ticket.actorId,
+      input.data.expectedMapVersion,
+      input.data.expectedSourceSha256,
+      input.data.source,
+    );
+    return Response.json(result, {
+      status: result.status === "conflict" ? 409 : 200,
+    });
+  }
+  if (action === "checkpoints") {
+    return Response.json({ checkpoints: await stub.listCheckpoints() });
+  }
+  if (action === "checkpointSource") {
+    if (!checkpointId || checkpointId.length > 128) {
+      return Response.json({ error: "Checkpoint not found" }, { status: 404 });
+    }
+    const snapshot = await stub.checkpointSource(checkpointId);
+    return snapshot
+      ? Response.json(snapshot)
+      : Response.json({ error: "Checkpoint not found" }, { status: 404 });
+  }
+  if (action === "createCheckpoint") {
+    const input = MapCellCheckpointRequestSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!input.success) {
+      return Response.json(
+        { error: "Checkpoint name is required" },
+        { status: 400 },
+      );
+    }
+    return Response.json({
+      checkpoint: await stub.createCheckpoint(ticket.actorId, input.data.name),
+    });
+  }
+
+  url.searchParams.delete("access_token");
+  url.searchParams.set("actor", ticket.actorId);
+  url.searchParams.set("role", ticket.role);
+  url.searchParams.set("map", mapId);
+  return stub.fetch(new Request(url, request));
 }
 
-const clientEntryFiles = {
-  "editor-hosted-access-panel.tsx": browserAssets.editorHostedAccess,
-  "editor-hosted-presence-panel.tsx": browserAssets.editorHostedPresence,
-  "editor-pointer-readout.tsx": browserAssets.editorPointerReadout,
-  "editor-face-inspector-panel.tsx": browserAssets.editorFaceInspector,
-  "editor-readouts.tsx": browserAssets.editorReadouts,
-  "editor-theme-control.tsx": browserAssets.editorTheme,
-  "recovered-maps.tsx": browserAssets.recoveredMaps,
-  "editor-versions-panel.tsx": browserAssets.editorVersions,
-  "editor-hosted-source-panel.tsx": browserAssets.editorHostedSource,
-  "editor-source-compare-panel.tsx": browserAssets.editorSourceCompare,
-  "editor-material-browser-panel.tsx": browserAssets.editorMaterialBrowser,
-  "editor-issues-panel.tsx": browserAssets.editorIssues,
-  "editor-visibility-panel.tsx": browserAssets.editorVisibility,
-  "editor-performance-panel.tsx": browserAssets.editorPerformancePanel,
-  "editor-hosted-resources-panel.tsx": browserAssets.editorHostedResources,
-  "editor-hosted-picker-panel.tsx": browserAssets.editorHostedPicker,
-  "editor-fov-panel.tsx": browserAssets.editorFov,
-  "editor-workspace-toggle.tsx": browserAssets.editorWorkspaceToggle,
-  "editor-references-panel.tsx": browserAssets.editorReferences,
-  "editor-layers-panel.tsx": browserAssets.editorLayers,
-  "editor-groups-panel.tsx": browserAssets.editorGroups,
-  "editor-document-controls-panel.tsx": browserAssets.editorDocumentControls,
-  "editor-source-panel.tsx": browserAssets.editorSource,
-  "editor-project-context-panel.tsx": browserAssets.editorProjectContext,
-  "editor-selection-brushes-panel.tsx": browserAssets.editorSelectionBrushes,
-  "editor-selection-commands-panel.tsx": browserAssets.editorSelectionCommands,
-  "editor-edit-actions-panel.tsx": browserAssets.editorEditActions,
-  "editor-tool-settings-panel.tsx": browserAssets.editorToolSettings,
-  "editor-history-panel.tsx": browserAssets.editorHistory,
-  "editor-entity-creation-panel.tsx": browserAssets.editorEntityCreation,
-  "editor-transforms-panel.tsx": browserAssets.editorTransforms,
-  "editor-geometry-panel.tsx": browserAssets.editorGeometry,
-  "editor-entity-inspector-panel.tsx": browserAssets.editorEntityInspector,
-  "editor-face-basics-panel.tsx": browserAssets.editorFaceBasics,
-  "editor-face-texture-panel.tsx": browserAssets.editorFaceTexture,
-  "editor-surface-panel.tsx": browserAssets.editorSurface,
-  "editor-uv-controls-panel.tsx": browserAssets.editorUvControls,
-  "editor-switch-map-panel.tsx": browserAssets.editorSwitchMap,
-  "editor-clip-hull-panel.tsx": browserAssets.editorClipHull,
-  "editor-sweep-panel.tsx": browserAssets.editorSweep,
-  "editor-topology-panel.tsx": browserAssets.editorTopology,
-  "editor-shape-panel.tsx": browserAssets.editorShape,
-  "editor-transform-tool-panel.tsx": browserAssets.editorTransformTool,
-  "editor-context-menu-panel.tsx": browserAssets.editorContextMenu,
-  "editor-detached-maps-panel.tsx": browserAssets.editorDetachedMaps,
-  "hosted-projects.tsx": browserAssets.hostedProjects,
-  "hosted-viewer-panel.tsx": browserAssets.hostedViewerPanel,
-  "viewer-source-panel.tsx": browserAssets.viewerSourcePanel,
-  "viewer-camera-panel.tsx": browserAssets.viewerCameraPanel,
-  "viewer-movement-panel.tsx": browserAssets.viewerMovementPanel,
-  "viewer-overview-panel.tsx": browserAssets.viewerOverviewPanel,
-  "viewer-walkability-panel.tsx": browserAssets.viewerWalkabilityPanel,
-  "viewer-audio-panel.tsx": browserAssets.viewerAudioPanel,
-  "viewer-diagnostics-panel.tsx": browserAssets.viewerDiagnosticsPanel,
-  "viewer-chrome.tsx": browserAssets.viewerChrome,
-  "new-map-setup.tsx": browserAssets.newMap,
-  "project-maps.tsx": browserAssets.projectMaps,
-  "project-new-map.tsx": browserAssets.projectNewMap,
-  "project-access-page.tsx": browserAssets.projectAccess,
-  "project-resources-page.tsx": browserAssets.projectResources,
-};
-
-const router = createRouter<AppContext>({
-  middleware: [
-    async (_context, next) => {
-      const response = await next();
-      if (response.headers.get("Content-Type")?.startsWith("text/html"))
-        response.headers.set("Cache-Control", "private, no-store");
-      return response;
-    },
-    csp({
-      policy: ({ nonce, context }) => {
-        const url = new URL(context.request.url);
-        const socketOrigin = `${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}`;
-        return {
-          defaultSrc: ["'none'"],
-          scriptSrc: ["'self'", `'nonce-${nonce}'`],
-          styleSrc: [
-            "'self'",
-            `'nonce-${nonce}'`,
-            // Static shadow-root stylesheet in maps-renderer/src/element/index.ts.
-            "'sha256-HD0vecafCm/lfeVmae0pT6AJYp4J+T/05thskD0CXew='",
-          ],
-          styleSrcAttr: ["'unsafe-inline'"],
-          fontSrc: ["'self'", "data:"],
-          imgSrc: ["'self'", "data:", "blob:", "https:", "http:"],
-          connectSrc: [
-            "'self'",
-            socketOrigin,
-            "blob:",
-            "data:",
-            "https:",
-            "http:",
-          ],
-          workerSrc: ["'self'", "blob:"],
-          formAction: ["'self'"],
-          baseUri: ["'none'"],
-          objectSrc: ["'none'"],
-        };
-      },
-    }),
-    render({
-      assets: {
-        async getScriptEntry(sourceId) {
-          const href = Object.entries(clientEntryFiles).find(([filename]) =>
-            sourceId.endsWith(`/app/assets/${filename}`),
-          )?.[1];
-          if (!href) throw new Error(`Unknown Maps client entry ${sourceId}`);
-          return {
-            href,
-            preloads: [],
-            importMap: { imports: {} },
-          };
-        },
-      },
-    }),
-  ],
-});
-router.map(routes, controller);
-
 export default {
-  fetch(
-    request: Request,
-    env: {
-      ASSETS: { fetch(request: Request): Promise<Response> };
-      MAPS_SERVICE_ORIGIN: string;
-      MAPS_COLLABORATION_ORIGIN: string;
-      MAPS_LOCAL_FIXTURE_ORIGIN?: string;
-    },
-  ): Promise<Response> {
-    const pathname = new URL(request.url).pathname;
-    if (isServicePath(pathname)) {
-      return proxyServiceRequest(request, env.MAPS_SERVICE_ORIGIN);
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const { pathname } = url;
+
+    const authResponse = await handleAuthRoute(request, env);
+    if (authResponse) return authResponse;
+
+    const mcpResponse = await handleMcpRoute(request, env);
+    if (mcpResponse) return mcpResponse;
+
+    const resourceResponse = await handleResourceBinaryRoute(request, env);
+    if (resourceResponse) return resourceResponse;
+
+    if (pathname === "/rpc") {
+      if (request.method !== "POST") {
+        return webError(405, "Method not allowed");
+      }
+      const publicOrigin = resolvePublicOrigin(request, env);
+      const denied = rejectCrossOriginMutation(request, publicOrigin);
+      if (denied) return denied;
+      const service = env.MAPS_SERVICE.getByName("main");
+      const auth = await service.resolveAuth(
+        cookie(request, SESSION_COOKIE),
+        cookie(request, AUTOMATION_COOKIE),
+      );
+      return newHttpBatchRpcResponse(
+        request,
+        new WorldviewRpcTarget(env, auth),
+      );
     }
-    if (isCollaborationPath(pathname)) {
-      return proxyCollaborationRequest(request, env.MAPS_COLLABORATION_ORIGIN);
+
+    if (pathname === "/rpc/live") {
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return webError(426, "WebSocket upgrade required");
+      }
+      const publicOrigin = resolvePublicOrigin(request, env);
+      const origin = request.headers.get("Origin");
+      if (origin && origin !== url.origin && origin !== publicOrigin) {
+        return webError(403, "Cross-origin WebSocket rejected");
+      }
+      const sessionToken = cookie(request, SESSION_COOKIE);
+      const automationToken = cookie(request, AUTOMATION_COOKIE);
+      const service = env.MAPS_SERVICE.getByName("main");
+      const auth = await service.resolveAuth(sessionToken, automationToken);
+      if (!auth) {
+        return webError(401, "Authentication required");
+      }
+      const headers = new Headers(request.headers);
+      headers.set(
+        "x-worldview-session-kind",
+        auth.automationProjectId ? "automation" : "session",
+      );
+      headers.set("x-worldview-token", auth.sessionToken);
+      return service.fetch(
+        new Request(request.url, {
+          headers,
+        }),
+      );
     }
+
+    const syncResponse = await handleMapSyncRoute(request, env);
+    if (syncResponse) return syncResponse;
+
     if (
       env.MAPS_LOCAL_FIXTURE_ORIGIN &&
       (pathname === "/local-fixtures.json" || pathname.startsWith("/local/"))
@@ -168,6 +226,7 @@ export default {
       destination.protocol = new URL(env.MAPS_LOCAL_FIXTURE_ORIGIN).protocol;
       return fetch(new Request(destination, request));
     }
+
     if (
       pathname.startsWith("/assets/") ||
       pathname.startsWith("/icons/") ||
@@ -175,6 +234,7 @@ export default {
     ) {
       return env.ASSETS.fetch(request);
     }
-    return router.fetch(request);
+
+    return documentRouter.fetch(request);
   },
 };
