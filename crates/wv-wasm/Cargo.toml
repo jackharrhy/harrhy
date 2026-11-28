@@ -1,0 +1,22 @@
+[package]
+name = "wv-wasm"
+description = "WebAssembly / WebGPU bindings for wv-core and wv-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wv-core = { path = "../wv-core" }
+wv-render = { path = "../wv-render" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+wgpu = { version = "~30.0.1", default-features = false, features = [
+  "webgpu",
+  "wgsl",
+] }
