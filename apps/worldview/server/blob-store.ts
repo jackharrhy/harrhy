@@ -35,6 +35,14 @@ function validHash(value: string): boolean {
   return /^[a-f0-9]{64}$/.test(value);
 }
 
+async function cancelUnreadStream(
+  source: ReadableStream<Uint8Array>,
+): Promise<void> {
+  if (!source.locked) {
+    await source.cancel().catch(() => undefined);
+  }
+}
+
 function tooLargeError(): Error & { status: number } {
   return Object.assign(
     new Error("Project assets must be at most 512 MiB per file"),
@@ -147,6 +155,7 @@ export class R2BlobStore implements BlobStore {
     maxBytes = MAX_RESOURCE_FILE_BYTES,
   ): Promise<StoredBlob> {
     if (!validHash(expectedSha256)) {
+      await cancelUnreadStream(source);
       throw Object.assign(new Error("Artbin asset has no stable SHA-256"), {
         status: 422,
       });
@@ -156,12 +165,14 @@ export class R2BlobStore implements BlobStore {
       expectedSize < 0 ||
       expectedSize > maxBytes
     ) {
+      await cancelUnreadStream(source);
       throw tooLargeError();
     }
     const key = this.blobKey(expectedSha256);
     const existing = await this.bucket.head(key);
     if (existing) {
       if (existing.size !== expectedSize) {
+        await cancelUnreadStream(source);
         throw new Error("Blob hash collision");
       }
       const { size, sha256 } = await this.hashStream(
@@ -231,6 +242,7 @@ export class R2BlobStore implements BlobStore {
         declaredSize < 0 ||
         declaredSize > maxBytes)
     ) {
+      await cancelUnreadStream(source);
       throw tooLargeError();
     }
     const tempKey = `uploads/${crypto.randomUUID()}`;

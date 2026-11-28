@@ -29,6 +29,16 @@ function decodeParam(value: string): string {
   }
 }
 
+async function cancelUnreadBodyAndRespond(
+  request: Request,
+  response: Response,
+): Promise<Response> {
+  if (request.body !== null && !request.bodyUsed && !request.body.locked) {
+    await request.body.cancel().catch(() => undefined);
+  }
+  return response;
+}
+
 async function resolveAuthForProject(
   request: Request,
   env: Env,
@@ -62,21 +72,32 @@ export async function handleResourceBinaryRoute(
   if (method === "PUT" && uploadMatch) {
     const publicOrigin = resolvePublicOrigin(request, env);
     const denied = rejectCrossOriginMutation(request, publicOrigin);
-    if (denied) return denied;
+    if (denied) return cancelUnreadBodyAndRespond(request, denied);
     const projectId = decodeParam(uploadMatch[1]!);
     const authOrError = await resolveAuthForProject(request, env, projectId);
-    if (authOrError instanceof Response) return authOrError;
+    if (authOrError instanceof Response) {
+      return cancelUnreadBodyAndRespond(request, authOrError);
+    }
     try {
       if ((await service.role(projectId, authOrError.user.id)) !== "owner") {
-        return webError(403, "Owner access required");
+        return cancelUnreadBodyAndRespond(
+          request,
+          webError(403, "Owner access required"),
+        );
       }
       const name = resourceName(url.searchParams.get("name"));
       const kind = url.searchParams.get("kind");
       if (!name || !kind || !RESOURCE_KINDS.has(kind)) {
-        return webError(400, "Choose a supported resource name and kind");
+        return cancelUnreadBodyAndRespond(
+          request,
+          webError(400, "Choose a supported resource name and kind"),
+        );
       }
       if (!resourcePathMatchesKind(name, kind)) {
-        return webError(400, "Choose a safe textures/ or env/ asset path");
+        return cancelUnreadBodyAndRespond(
+          request,
+          webError(400, "Choose a safe textures/ or env/ asset path"),
+        );
       }
       const contentLengthHeader = request.headers.get("content-length");
       const declaredSize =
@@ -87,16 +108,25 @@ export async function handleResourceBinaryRoute(
           declaredSize < 0 ||
           declaredSize > MAX_RESOURCE_FILE_BYTES)
       ) {
-        return webError(413, "Project assets must be at most 512 MiB per file");
+        return cancelUnreadBodyAndRespond(
+          request,
+          webError(413, "Project assets must be at most 512 MiB per file"),
+        );
       }
       if (declaredSize !== null) {
         const usedBytes = await service.projectAssetBytes(projectId);
         if (usedBytes + declaredSize > MAX_PROJECT_ASSET_BYTES) {
-          return webError(413, "Project assets exceed the 1 GiB quota");
+          return cancelUnreadBodyAndRespond(
+            request,
+            webError(413, "Project assets exceed the 1 GiB quota"),
+          );
         }
       }
       if (!request.body) {
-        return webError(400, "Request body is required");
+        return cancelUnreadBodyAndRespond(
+          request,
+          webError(400, "Request body is required"),
+        );
       }
       const stored = await blobs.putStream(
         request.body,
@@ -117,10 +147,15 @@ export async function handleResourceBinaryRoute(
             request.headers.get("content-type") ?? "application/octet-stream",
         },
       });
-      if (!mount) return webError(403, "Owner access required");
+      if (!mount) {
+        return cancelUnreadBodyAndRespond(
+          request,
+          webError(403, "Owner access required"),
+        );
+      }
       return webJson(201, HostedResourceMountedResponseSchema, { mount });
     } catch (error) {
-      return webErrorFromUnknown(error);
+      return cancelUnreadBodyAndRespond(request, webErrorFromUnknown(error));
     }
   }
 

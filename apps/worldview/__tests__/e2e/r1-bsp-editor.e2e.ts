@@ -794,7 +794,9 @@ describe("Tier 2: R1.4 Runtime CSP & R1.5 Editor Boundary Cases", () => {
           .allTextContents()
           .then((list) => list.join(" "))
           .catch(() => "");
-        if (/error|invalid|failed|parse|unclosed/i.test(statusText)) {
+        if (
+          /error|invalid|failed|parse|unclosed|unterminated/i.test(statusText)
+        ) {
           return true;
         }
         const source = await exportCurrentMapSource(page);

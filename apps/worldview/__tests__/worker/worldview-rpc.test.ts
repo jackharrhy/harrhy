@@ -4,6 +4,7 @@ import { newHttpBatchRpcSession, newWebSocketRpcSession } from "capnweb";
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { sha256Hex } from "../../server/crypto-helpers.ts";
+import { handleResourceBinaryRoute } from "../../server/resource-routes.ts";
 import {
   MAX_PROJECT_ASSET_BYTES,
   MAX_RESOURCE_FILE_BYTES,
@@ -393,6 +394,61 @@ describe("Worldview Cap'n Web RPC and @harrhy/live-state", () => {
       );
       expect(uploadResponse.status).toBe(413);
       expect(await env.BLOBS.head(`blobs/${overQuotaSha}`)).toBeNull();
+    });
+  });
+
+  it("cancels unread upload request bodies on early 413 rejection without draining", async () => {
+    await withSelfFetch(async () => {
+      const service = env.MAPS_SERVICE.getByName("main");
+      const owner = await service.upsertUser({
+        authSubject: "sub-upload-cancel-owner",
+        username: "upload-cancel-owner",
+        displayName: "Upload Cancel Owner",
+        isAdmin: false,
+      });
+      const session = await service.createSession(
+        owner.id,
+        Math.floor(Date.now() / 1000) + 3600,
+      );
+      const cookieHeader = `tea_maps_session=${encodeURIComponent(session.token)}`;
+      const project = await rpcClient(cookieHeader).createProject({
+        name: "Upload Cancel Guard",
+        game: "quake",
+      });
+
+      let pulledChunks = 0;
+      let cancelled = false;
+      const body = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            pulledChunks += 1;
+            controller.enqueue(new Uint8Array(1024));
+          },
+          cancel() {
+            cancelled = true;
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const request = new Request(
+        `${ORIGIN}/api/projects/${project.id}/resources/upload?name=${encodeURIComponent("textures/huge.wad")}&kind=wad`,
+        {
+          method: "PUT",
+          headers: {
+            Origin: ORIGIN,
+            Cookie: cookieHeader,
+            "Content-Length": String(MAX_RESOURCE_FILE_BYTES + 1024),
+          },
+          body,
+          duplex: "half",
+        } as RequestInit,
+      );
+
+      const response = await handleResourceBinaryRoute(request, env);
+      expect(response?.status).toBe(413);
+      expect(request.bodyUsed).toBe(true);
+      expect(cancelled).toBe(true);
+      expect(pulledChunks).toBe(0);
     });
   });
 });
