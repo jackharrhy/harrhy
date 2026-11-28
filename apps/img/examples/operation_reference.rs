@@ -5,7 +5,7 @@ fn main() {
         Operation::catalog().len()
     );
     println!(
-        "Generated from the same registry as the editor: `cargo run --locked --example operation_reference > OPERATIONS.md`. Numeric ranges below are inclusive; crop rectangles and frame ranges must also fit their input. Operations can fail before rendering when dimensions, frames, delays, or retained pixels would exceed the limits in README.\n"
+        "Generated from the same registry as the editor: `cargo run --locked --example operation_reference > ../../docs/img/operations.md`. Numeric ranges below are inclusive; crop rectangles and frame ranges must also fit their input. Operations can fail before rendering when dimensions, frames, delays, or retained pixels would exceed the limits in README.\n"
     );
     let mut operations = Operation::catalog();
     operations.sort_by_key(|op| op.category());
