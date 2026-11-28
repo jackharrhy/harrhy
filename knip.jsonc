@@ -20,6 +20,8 @@
       "entry": [
         "scripts/ci/node-image-smoke.mjs",
         "scripts/ci/selected-image-smoke.mjs",
+        "scripts/migration/*.mjs",
+        "scripts/migration/__tests__/*.test.mjs",
       ],
     },
     "experiments/shared-workspace": {
