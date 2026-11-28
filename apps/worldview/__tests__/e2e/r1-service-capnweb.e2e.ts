@@ -3,6 +3,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { after, describe, it } from "node:test";
+import {
+  createBoxBrush,
+  createSequentialIdFactory,
+  insertBrush,
+  serializeMap,
+} from "@harrhy/maps-editor/core";
 import { newHttpBatchRpcSession } from "capnweb";
 import type { WorldviewApi } from "../../server/rpc-api.ts";
 import {
@@ -966,6 +972,11 @@ describe("Tier 4: R1.2 Multi-Role Project + R2 BLOBS + Worker Restart Durability
       worker.identity,
       "editor",
     );
+    const viewerCookies = await loginUserSession(
+      worker.baseUrl,
+      worker.identity,
+      "viewer",
+    );
     const token = worker.identity.mintAccessToken("owner");
     const projName = `Restart-Proj-${randomUUID().slice(0, 6)}`;
     const projectId = (
@@ -1003,7 +1014,7 @@ describe("Tier 4: R1.2 Multi-Role Project + R2 BLOBS + Worker Restart Durability
       })
     ).map as { readonly id: string };
 
-    // Add editor membership via UI.
+    // Add editor & viewer memberships via UI.
     const ownerTab = await browserSession.newTrackedPage();
     try {
       await ownerTab.context.addCookies(
@@ -1016,24 +1027,71 @@ describe("Tier 4: R1.2 Multi-Role Project + R2 BLOBS + Worker Restart Durability
       await ownerTab.page.goto(
         `${worker.baseUrl}/projects/${encodeURIComponent(projectId.id)}/access`,
       );
-      const combo = ownerTab.page.getByRole("combobox", {
-        name: /Editor Mapper/i,
-      });
-      await combo.waitFor({ timeout: 15_000 });
-      await combo.selectOption("editor");
-      await ownerTab.page
-        .locator(".project-row", { hasText: /Editor Mapper/i })
-        .getByRole("button", { name: /^(Add|Update)$/i })
-        .click();
-      await ownerTab.page.getByText(/2 members/i).waitFor({ timeout: 15_000 });
+      for (const [idx, [label, role]] of [
+        ["Editor Mapper", "editor"],
+        ["Viewer Observer", "viewer"],
+      ].entries()) {
+        const combo = ownerTab.page.getByRole("combobox", {
+          name: new RegExp(label, "i"),
+        });
+        await combo.waitFor({ timeout: 15_000 });
+        await combo.selectOption(role);
+        await ownerTab.page
+          .locator(".project-row", { hasText: new RegExp(label, "i") })
+          .getByRole("button", { name: /^(Add|Update)$/i })
+          .click();
+        await ownerTab.page
+          .getByText(idx === 0 ? /2 members/i : /3 members/i)
+          .waitFor({ timeout: 15_000 });
+      }
     } finally {
       await ownerTab.context.close();
     }
 
+    // Perform a MapCell edit + checkpoint as editor via Cap'n Web RPC before restart.
+    const makeRpc = (cookies: ReadonlyMap<string, string>) =>
+      newHttpBatchRpcSession<WorldviewApi>(
+        new Request(`${worker.baseUrl}/rpc`, {
+          headers: {
+            Cookie: formatCookieHeader(cookies),
+            Origin: worker.baseUrl,
+          },
+        }),
+      );
+
+    const beforeEditorLaunch = await makeRpc(editorCookies).getMap(
+      createdMap.id,
+    );
+    const ids = createSequentialIdFactory("t4-svc");
+    const editedDoc = insertBrush(
+      beforeEditorLaunch.document,
+      beforeEditorLaunch.document.entities[0]!.id,
+      createBoxBrush([0, 0, 0], [64, 64, 64], "T4_SVC_TEX", ids),
+    );
+    const editedSource = serializeMap(editedDoc);
+    const replaceResult = await makeRpc(editorCookies).replaceMapSource(
+      projectId.id,
+      createdMap.id,
+      {
+        expectedMapVersion: beforeEditorLaunch.mapVersion,
+        expectedSourceSha256: beforeEditorLaunch.sourceSha256,
+        source: editedSource,
+      },
+    );
+    assert.equal(replaceResult.status, "replaced");
+    assert.ok(replaceResult.map.mapVersion >= 1);
+
+    const createdCheckpoint = await makeRpc(editorCookies).createCheckpoint(
+      createdMap.id,
+      "T4 Service Checkpoint",
+    );
+    assert.equal(createdCheckpoint.name, "T4 Service Checkpoint");
+    assert.ok(createdCheckpoint.mapVersion >= 1);
+
     // Cold-restart Worker keeping the exact --persist-to state directory.
     await worker.restart();
 
-    // Verify project, map, editor access, and R2 BLOBS survive restart cleanly.
+    // Verify project, map, MapCell edits, checkpoints, editor/viewer roles, and R2 BLOBS survive restart cleanly.
     const afterMcp = await mcpToolCall(
       worker.baseUrl,
       token,
@@ -1047,6 +1105,28 @@ describe("Tier 4: R1.2 Multi-Role Project + R2 BLOBS + Worker Restart Durability
     assert.equal(recoveredProject.name, projName);
     assert.ok(recoveredProject.maps.some((m) => m.id === createdMap.id));
 
+    const editorAfterMap = await makeRpc(editorCookies).getMap(createdMap.id);
+    assert.ok(editorAfterMap.mapVersion >= 1);
+    assert.equal(editorAfterMap.mapVersion, replaceResult.map.mapVersion);
+    assert.ok(editorAfterMap.source.includes("T4_SVC_TEX"));
+
+    const editorAfterCheckpoints = await makeRpc(editorCookies).listCheckpoints(
+      createdMap.id,
+    );
+    assert.ok(
+      editorAfterCheckpoints.some(
+        (c) =>
+          c.id === createdCheckpoint.id &&
+          c.name === "T4 Service Checkpoint" &&
+          c.mapVersion === replaceResult.map.mapVersion,
+      ),
+    );
+    const editorAfterCkptSource = await makeRpc(editorCookies).checkpointSource(
+      createdMap.id,
+      createdCheckpoint.id,
+    );
+    assert.equal(editorAfterCkptSource.source, editedSource);
+
     const editorDownload = await fetch(
       `${worker.baseUrl}/api/projects/${encodeURIComponent(projectId.id)}/resources/${encodeURIComponent(mountId)}/content`,
       { headers: { Cookie: formatCookieHeader(editorCookies) } },
@@ -1057,5 +1137,42 @@ describe("Tier 4: R1.2 Multi-Role Project + R2 BLOBS + Worker Restart Durability
       new Uint8Array(await editorDownload.arrayBuffer()),
       wadBytes,
     );
+
+    const viewerAfterMap = await makeRpc(viewerCookies).getMap(createdMap.id);
+    assert.equal(viewerAfterMap.role, "viewer");
+    assert.equal(viewerAfterMap.mapVersion, replaceResult.map.mapVersion);
+    assert.ok(viewerAfterMap.source.includes("T4_SVC_TEX"));
+
+    const viewerDownload = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(projectId.id)}/resources/${encodeURIComponent(mountId)}/content`,
+      { headers: { Cookie: formatCookieHeader(viewerCookies) } },
+    );
+    assert.equal(viewerDownload.status, 200);
+    assert.deepEqual(
+      new Uint8Array(await viewerDownload.arrayBuffer()),
+      wadBytes,
+    );
+
+    await assert.rejects(
+      async () =>
+        await makeRpc(viewerCookies).createCheckpoint(
+          createdMap.id,
+          "Viewer Blocked Checkpoint",
+        ),
+      /Editor access required|403/i,
+    );
+
+    const viewerUpload = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(projectId.id)}/resources/upload?name=textures/viewer-blocked.wad&kind=wad`,
+      {
+        method: "PUT",
+        headers: {
+          Cookie: formatCookieHeader(viewerCookies),
+          Origin: worker.baseUrl,
+        },
+        body: wadBytes,
+      },
+    );
+    assert.equal(viewerUpload.status, 403);
   });
 });

@@ -1103,16 +1103,29 @@ describe("Tier 4: R1.1 Sustained Collab & Worker Restart Durability", () => {
       `${worker.baseUrl}/sync/maps/${encodeURIComponent(mapId)}/checkpoints`,
       { headers: { Authorization: `Bearer ${ticket}` } },
     );
+    assert.equal(ckptsRes.status, 200);
     const ckpts = (await ckptsRes.json()) as {
       readonly checkpoints: readonly {
+        readonly id: string;
         readonly name: string;
         readonly mapVersion: number;
       }[];
     };
-    assert.ok(
-      ckpts.checkpoints.some(
-        (c) => c.name === "Post-50 Checkpoint" && c.mapVersion === 50,
-      ),
+    const post50Ckpt = ckpts.checkpoints.find(
+      (c) => c.name === "Post-50 Checkpoint" && c.mapVersion === 50,
     );
+    assert.ok(post50Ckpt);
+
+    const ckptSourceRes = await fetch(
+      `${worker.baseUrl}/sync/maps/${encodeURIComponent(mapId)}/checkpoints/${encodeURIComponent(post50Ckpt.id)}`,
+      { headers: { Authorization: `Bearer ${ticket}` } },
+    );
+    assert.equal(ckptSourceRes.status, 200);
+    const ckptSource = (await ckptSourceRes.json()) as {
+      readonly checkpoint: { readonly sourceSha256: string };
+      readonly source: string;
+    };
+    assert.equal(ckptSource.source, recovered.source);
+    assert.equal(ckptSource.checkpoint.sourceSha256, recovered.sourceSha256);
   });
 });

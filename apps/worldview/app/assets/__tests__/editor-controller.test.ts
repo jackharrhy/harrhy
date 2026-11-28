@@ -510,4 +510,38 @@ describe("EditorController regressions", () => {
     expect(contentInputs[0]!.indeterminate).toBe(true);
     expect(flagInputs[0]!.indeterminate).toBe(true);
   });
+
+  it("does not steal focus from another open editor-topbar menu or re-open dismissed picker during initial launch", async () => {
+    const starter = createStarterDocument();
+    const source = serializeMap(starter);
+    const map = makeHostedLaunch("quake", source, "viewer");
+
+    let documentMenuOpen = true;
+    vi.stubGlobal("location", { href: "https://maps.example.test/editor" });
+    vi.stubGlobal("history", { replaceState: vi.fn() });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ resources: [] })),
+    );
+    vi.stubGlobal("document", {
+      querySelectorAll: () => [
+        { id: "", open: documentMenuOpen },
+        { id: "hosted-editor-picker", open: false },
+      ],
+    });
+
+    const controller = makeController();
+    controller.hostedPickerOpen = true;
+    expect(await controller.openHostedMap(map)).toBe(true);
+    expect(controller.hostedPickerOpen).toBe(false);
+
+    documentMenuOpen = false;
+    expect(await controller.openHostedMap(map, { openPicker: false })).toBe(
+      true,
+    );
+    expect(controller.hostedPickerOpen).toBe(false);
+
+    expect(await controller.openHostedMap(map)).toBe(true);
+    expect(controller.hostedPickerOpen).toBe(true);
+  });
 });

@@ -3968,7 +3968,19 @@ export class EditorController {
     }
   }
 
-  public async openHostedMap(map: HostedMapLaunch): Promise<boolean> {
+  private hasOtherOpenTopbarMenu(): boolean {
+    if (typeof document === "undefined") return false;
+    return [
+      ...document.querySelectorAll<HTMLDetailsElement>(
+        ".editor-header > details[name='editor-topbar']",
+      ),
+    ].some((menu) => menu.id !== "hosted-editor-picker" && menu.open);
+  }
+
+  public async openHostedMap(
+    map: HostedMapLaunch,
+    options?: { readonly openPicker?: boolean },
+  ): Promise<boolean> {
     if (!(await this.mayReplaceMap())) return false;
     this.leaveHostedMap();
     this.persistDraft();
@@ -3979,7 +3991,11 @@ export class EditorController {
     this.mapName = `${map.slug}.map`;
     this.savedSource = map.source;
     this.hostedMap = map;
-    this.hostedPickerOpen = true;
+    if (this.hasOtherOpenTopbarMenu()) {
+      this.hostedPickerOpen = false;
+    } else if (options?.openPicker !== false) {
+      this.hostedPickerOpen = true;
+    }
     this.hostedConnectionState =
       map.role === "viewer" ? "viewing" : "connecting";
     this.hostedPicker = {
@@ -4185,7 +4201,9 @@ export class EditorController {
           if (projects.some((item) => item.id === map.projectId)) {
             await this.loadHostedProject(map.projectId, map.id);
             if (this.hostedPicker.project?.id === map.projectId) {
-              await this.openSelectedHostedMap(map.id, map);
+              await this.openSelectedHostedMap(map.id, map, {
+                openPicker: false,
+              });
             }
             return;
           }
@@ -4358,6 +4376,7 @@ export class EditorController {
   public async openSelectedHostedMap(
     nextId = this.hostedPicker.mapId,
     snapshot?: HostedMapLaunch,
+    options?: { readonly openPicker?: boolean },
   ): Promise<void> {
     if (!nextId || this.hostedPicker.openingMap) return;
     this.hostedPicker = {
@@ -4368,7 +4387,7 @@ export class EditorController {
     this.notify();
     try {
       const map = snapshot ?? (await createWorldviewRpc().getMap(nextId));
-      const opened = await this.openHostedMap(map);
+      const opened = await this.openHostedMap(map, options);
       this.hostedPicker = {
         ...this.hostedPicker,
         status: opened

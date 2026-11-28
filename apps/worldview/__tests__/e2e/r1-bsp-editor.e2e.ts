@@ -276,7 +276,6 @@ async function clickControl(
 
 async function exportCurrentMapSource(page: Page): Promise<string> {
   await openMenuIfCollapsed(page, ".editor-document-menu");
-  const downloadPromise = page.waitForEvent("download", { timeout: 15_000 });
   const downloadBtn = page
     .getByRole("button", { name: /download \.map|export \.map/i })
     .or(page.locator("#download-map"))
@@ -288,6 +287,7 @@ async function exportCurrentMapSource(page: Page): Promise<string> {
     15_000,
     50,
   );
+  const downloadPromise = page.waitForEvent("download", { timeout: 15_000 });
   await downloadBtn.click();
   const download = await downloadPromise;
   const path = await download.path();
@@ -1122,10 +1122,34 @@ describe("Tier 3: R1.4+R1.5 Cross-Feature Pairwise Interactions", () => {
 
 describe("Tier 4: R1.4–R1.5 Real-World End-to-End Mapper Scenarios", () => {
   it("T4-R1-03: production build (scripts/build.mjs) loads hashed chunks under strict nonce CSP across all routes", async () => {
+    if (contextPromise !== null) {
+      const existing = await contextPromise.catch(() => null);
+      contextPromise = null;
+      if (existing) {
+        await existing.browserSession.close();
+        await existing.worker.stop();
+      }
+    }
     const prodWorker = await startWorldviewWorker({ buildMode: "prod" });
     const prodBrowser = await launchGpuBrowser({ webgpu: true });
     try {
       const { context, page, errors } = await prodBrowser.newTrackedPage();
+      const hashedChunks: string[] = [];
+      const legacyIslandRequests: string[] = [];
+      page.on("request", (req) => {
+        if (/\/editor-[^/]+-(?:bridge|panel)/i.test(req.url())) {
+          legacyIslandRequests.push(req.url());
+        }
+      });
+      page.on("response", (res) => {
+        const pathname = new URL(res.url()).pathname;
+        if (
+          res.status() === 200 &&
+          /^\/assets\/[a-zA-Z0-9_-]+-[A-Z0-9]{8}\.js$/.test(pathname)
+        ) {
+          hashedChunks.push(pathname);
+        }
+      });
       try {
         for (const path of [
           "/",
@@ -1141,8 +1165,15 @@ describe("Tier 4: R1.4–R1.5 Real-World End-to-End Mapper Scenarios", () => {
           );
           const cspHeader = response.headers()["content-security-policy"] ?? "";
           assert.match(cspHeader, /'nonce-/i);
+          assert.match(cspHeader, /object-src\s+'none'/i);
+          assert.match(cspHeader, /base-uri\s+'none'/i);
           await waitForRouteSettled(page);
         }
+        assert.ok(
+          hashedChunks.length > 0,
+          "Expected at least one hashed /assets/*-<HASH>.js chunk loaded with HTTP 200",
+        );
+        assert.deepEqual(legacyIslandRequests, []);
         assert.deepEqual(errors.pageErrors, []);
         assert.deepEqual(errors.cspErrors, []);
         assert.deepEqual(errors.failedAssets, []);
@@ -1196,6 +1227,8 @@ describe("Tier 4: R1.4–R1.5 Real-World End-to-End Mapper Scenarios", () => {
       const editorUrl = `${worker.baseUrl}/editor?hostedMap=${encodeURIComponent(mapId)}`;
       await ownerTab.page.goto(editorUrl);
       await editorTab.page.goto(editorUrl);
+      await waitForHostedLiveEditing(ownerTab.page);
+      await waitForHostedLiveEditing(editorTab.page);
 
       const initialCount = parseMapSource(
         await exportCurrentMapSource(ownerTab.page),
@@ -1203,7 +1236,7 @@ describe("Tier 4: R1.4–R1.5 Real-World End-to-End Mapper Scenarios", () => {
 
       // Owner adds brush + drags in top viewport.
       await addBoxBrush(ownerTab.page);
-      await waitForExportedMap(
+      const { source: afterBrushSource } = await waitForExportedMap(
         ownerTab.page,
         (_src, doc) => doc.entities[0]!.primitives.length === initialCount + 1,
         "owner box brush added before drag",
@@ -1220,6 +1253,20 @@ describe("Tier 4: R1.4–R1.5 Real-World End-to-End Mapper Scenarios", () => {
       await ownerTab.page.mouse.down();
       await ownerTab.page.mouse.move(cx + 32, cy, { steps: 5 });
       await ownerTab.page.mouse.up();
+
+      const { source: afterDragSource } = await waitForExportedMap(
+        ownerTab.page,
+        (src, doc) =>
+          src !== afterBrushSource &&
+          doc.entities[0]!.primitives.length === initialCount + 1,
+        "owner viewport drag updates exported .map coordinates",
+      );
+      assert.notEqual(afterDragSource, afterBrushSource);
+      await waitForExportedMap(
+        editorTab.page,
+        (src) => src === afterDragSource,
+        "editor observes owner viewport drag coordinates live",
+      );
 
       // Editor adds point entity, undoes, redoes.
       await addPointEntity(editorTab.page, "light", [64, 64, 128]);
@@ -1254,13 +1301,14 @@ describe("Tier 4: R1.4–R1.5 Real-World End-to-End Mapper Scenarios", () => {
         "editor redo restores light entity",
       );
 
-      const { document: beforeParsed } = await waitForExportedMap(
-        ownerTab.page,
-        (_src, doc) =>
-          doc.entities[0]!.primitives.length === initialCount + 1 &&
-          doc.entities.some((e) => e.properties.classname === "light"),
-        "owner converges on brush + light entity before restart",
-      );
+      const { source: beforeSource, document: beforeParsed } =
+        await waitForExportedMap(
+          ownerTab.page,
+          (_src, doc) =>
+            doc.entities[0]!.primitives.length === initialCount + 1 &&
+            doc.entities.some((e) => e.properties.classname === "light"),
+          "owner converges on brush + light entity before restart",
+        );
       assert.equal(
         beforeParsed.entities[0]!.primitives.length,
         initialCount + 1,
@@ -1269,18 +1317,36 @@ describe("Tier 4: R1.4–R1.5 Real-World End-to-End Mapper Scenarios", () => {
         beforeParsed.entities.some((e) => e.properties.classname === "light"),
       );
 
+      // Create hosted checkpoint before Worker restart.
+      await openMenuIfCollapsed(ownerTab.page, ".editor-document-menu");
+      await ownerTab.page
+        .locator("#checkpoint-label")
+        .fill("T4 Session Checkpoint");
+      await ownerTab.page.locator("#create-checkpoint").click();
+      await waitForCondition(async () => {
+        const status = await ownerTab.page
+          .locator("#editor-status")
+          .textContent()
+          .catch(() => null);
+        return Boolean(status && /T4 Session Checkpoint/i.test(status));
+      }, "hosted checkpoint saved");
+
       // Restart Worker keeping --persist-to state, then reload and verify exact preservation.
       await worker.restart();
       await ownerTab.page.reload();
       await waitForRouteSettled(ownerTab.page);
+      await waitForHostedLiveEditing(ownerTab.page);
 
-      const { document: afterParsed } = await waitForExportedMap(
-        ownerTab.page,
-        (_src, doc) =>
-          doc.entities[0]!.primitives.length === initialCount + 1 &&
-          doc.entities.some((e) => e.properties.classname === "light"),
-        "session edits survive worker restart and browser reload",
-      );
+      const { source: afterSource, document: afterParsed } =
+        await waitForExportedMap(
+          ownerTab.page,
+          (src, doc) =>
+            src === beforeSource &&
+            doc.entities[0]!.primitives.length === initialCount + 1 &&
+            doc.entities.some((e) => e.properties.classname === "light"),
+          "session edits survive worker restart and browser reload",
+        );
+      assert.equal(afterSource, beforeSource);
       assert.equal(
         afterParsed.entities[0]!.primitives.length,
         initialCount + 1,
@@ -1288,10 +1354,49 @@ describe("Tier 4: R1.4–R1.5 Real-World End-to-End Mapper Scenarios", () => {
       assert.ok(
         afterParsed.entities.some((e) => e.properties.classname === "light"),
       );
+
+      await openMenuIfCollapsed(ownerTab.page, ".editor-document-menu");
+      await ownerTab.page.locator("#show-versions").click();
+      await ownerTab.page
+        .locator("#versions-dialog #versions-list")
+        .getByText(/T4 Session Checkpoint/)
+        .waitFor({ state: "visible", timeout: 15_000 });
+      await ownerTab.page.locator("#close-versions").click();
+
+      // Verify server-side persistence on a fresh browser context (no IndexedDB outbox).
+      const freshTab = await browserSession.newTrackedPage();
+      try {
+        await loginBrowserUser(
+          freshTab.page,
+          worker.baseUrl,
+          worker.identity,
+          "owner",
+        );
+        await freshTab.page.goto(editorUrl);
+        await waitForRouteSettled(freshTab.page);
+        await waitForHostedLiveEditing(freshTab.page);
+        const { source: freshSource } = await waitForExportedMap(
+          freshTab.page,
+          (src) => src === beforeSource,
+          "fresh browser context observes persisted edits after restart",
+        );
+        assert.equal(freshSource, beforeSource);
+        assert.deepEqual(freshTab.errors.pageErrors, []);
+        assert.deepEqual(freshTab.errors.cspErrors, []);
+        assert.deepEqual(freshTab.errors.failedAssets, []);
+        assert.deepEqual(freshTab.errors.serverErrors, []);
+      } finally {
+        await freshTab.context.close();
+      }
+
       assert.deepEqual(ownerTab.errors.pageErrors, []);
       assert.deepEqual(ownerTab.errors.cspErrors, []);
+      assert.deepEqual(ownerTab.errors.failedAssets, []);
       assert.deepEqual(ownerTab.errors.serverErrors, []);
       assert.deepEqual(editorTab.errors.pageErrors, []);
+      assert.deepEqual(editorTab.errors.cspErrors, []);
+      assert.deepEqual(editorTab.errors.failedAssets, []);
+      assert.deepEqual(editorTab.errors.serverErrors, []);
     } finally {
       await ownerTab.context.close();
       await editorTab.context.close();
