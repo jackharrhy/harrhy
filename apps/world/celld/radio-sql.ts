@@ -20,6 +20,7 @@ export interface RadioCellStorage {
 }
 
 export interface RadioCellWebSocket {
+  readonly readyState?: number;
   send(data: string | ArrayBuffer | ArrayBufferView): void;
   close(code?: number, reason?: string): void;
   serializeAttachment(value: unknown): void;

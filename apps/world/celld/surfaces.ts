@@ -60,6 +60,14 @@ export function clearSurfacesCache(): void {
   cachedFourm = null;
 }
 
+function decodeUriSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
 function decodeHtmlEntities(input: string): string {
   return input
     .replace(/&lt;/g, "<")
@@ -144,8 +152,9 @@ export function parseFourmRssPages(
     const parsedUrl = new URL(safeUrl);
     const pageMatch = /^\/u\/([^/]+)\/page\/(.+)$/.exec(parsedUrl.pathname);
     if (!pageMatch) continue;
-    const username = decodeURIComponent(pageMatch[1]!);
-    const slug = decodeURIComponent(pageMatch[2]!);
+    const username = decodeUriSegment(pageMatch[1]!);
+    const slug = decodeUriSegment(pageMatch[2]!);
+    if (!username || !slug) continue;
     const titleText = stripHtmlToText(
       (titleRaw ?? "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1"),
       120,
@@ -341,8 +350,8 @@ function parseMediaIdFromAttr(attr: string | undefined): string | null {
   const decoded = decodeHtmlEntities(attr).trim();
   const match = /^\/media\/([^/?#]+)$/.exec(decoded);
   if (!match) return null;
-  const id = decodeURIComponent(match[1]!);
-  return isValidSurfaceMediaId(id) ? id : null;
+  const id = decodeUriSegment(match[1]!);
+  return id && isValidSurfaceMediaId(id) ? id : null;
 }
 
 export function parseSlidesDeckHtml(html: string): SlideEntry[] {
@@ -726,10 +735,12 @@ export async function handleSurfacesRequest(
     const origin = parseSurfaceOrigin(env.HARRHY_WORLD_REF_ORIGIN);
     if (!origin)
       return new Response(null, { status: 404, headers: BASE_HEADERS });
-    const boardId = decodeURIComponent(refMediaMatch[1]!);
-    const assetId = decodeURIComponent(refMediaMatch[2]!);
+    const boardId = decodeUriSegment(refMediaMatch[1]!);
+    const assetId = decodeUriSegment(refMediaMatch[2]!);
     const configuredBoardId = resolveRefBoardId(env.HARRHY_WORLD_REF_BOARD_ID);
     if (
+      !boardId ||
+      !assetId ||
       !isValidSurfaceId(boardId) ||
       !isValidSurfaceId(assetId) ||
       boardId !== configuredBoardId
@@ -890,8 +901,8 @@ export async function handleSurfacesRequest(
     const origin = parseSurfaceOrigin(env.HARRHY_WORLD_SLIDES_ORIGIN);
     if (!origin)
       return new Response(null, { status: 404, headers: BASE_HEADERS });
-    const mediaId = decodeURIComponent(slidesMediaMatch[1]!);
-    if (!isValidSurfaceMediaId(mediaId)) {
+    const mediaId = decodeUriSegment(slidesMediaMatch[1]!);
+    if (!mediaId || !isValidSurfaceMediaId(mediaId)) {
       return new Response(null, { status: 404, headers: BASE_HEADERS });
     }
     const headers: Record<string, string> = {};

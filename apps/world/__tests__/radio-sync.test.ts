@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { RadioAudioContextManager } from "../app/radio/audio-context.ts";
 import { localEpochToAudioTime } from "../app/radio/audio-timeline.ts";
 import { calculatePlaybackCorrection } from "../app/radio/playback-servo.ts";
+import { RadioClient } from "../app/radio/radio-client.ts";
 import {
   calculateClockEstimate,
   calculateWaitTimeMilliseconds,
@@ -225,4 +227,112 @@ test("media range, upload metadata, room slug, and client protocol validation", 
     null,
   );
   assert.equal(parseClientMessage({ type: "UNKNOWN" }), null);
+});
+
+function createFakeMedia(): HTMLMediaElement {
+  const target = new EventTarget();
+  return Object.assign(target, {
+    preload: "",
+    readyState: 0,
+    currentTime: 0,
+    duration: 0,
+    playbackRate: 1,
+    buffered: { length: 0, end: () => 0 },
+    pause() {},
+    load() {},
+    removeAttribute() {},
+  }) as unknown as HTMLMediaElement;
+}
+
+test("RadioAudioContextManager.disconnectMediaElement drops pending elements before unlockFromGesture and RadioClient.dispose invokes it", async () => {
+  const attachedElements: unknown[] = [];
+  const originalAudioContext = globalThis.AudioContext;
+
+  class FakeAudioContext {
+    state = "running";
+    currentTime = 0;
+    outputLatency = 0;
+    destination = {};
+    createGain() {
+      return {
+        gain: {
+          value: 1,
+          cancelScheduledValues() {},
+          setValueAtTime() {},
+          linearRampToValueAtTime() {},
+        },
+        connect() {},
+      };
+    }
+    createAnalyser() {
+      return {
+        fftSize: 1024,
+        minDecibels: -90,
+        maxDecibels: -24,
+        smoothingTimeConstant: 0.78,
+        connect() {},
+      };
+    }
+    createMediaElementSource(el: unknown) {
+      attachedElements.push(el);
+      return { connect() {} };
+    }
+    async resume() {}
+    async close() {
+      this.state = "closed";
+    }
+  }
+
+  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext;
+  try {
+    const manager = new RadioAudioContextManager();
+    const elDisposed = createFakeMedia();
+    const elActive = createFakeMedia();
+
+    const client1 = new RadioClient({
+      initialSnapshot: {
+        roomId: "cozy",
+        tracks: [],
+        clients: [],
+        playback: {
+          type: "paused",
+          trackId: null,
+          trackTimeSeconds: 0,
+          serverTimeToExecute: 0,
+        },
+        volume: 1,
+      },
+      clientId: "c1",
+      audioManager: manager,
+      mediaElement: elDisposed,
+    });
+    const client2 = new RadioClient({
+      initialSnapshot: {
+        roomId: "jazz",
+        tracks: [],
+        clients: [],
+        playback: {
+          type: "paused",
+          trackId: null,
+          trackTimeSeconds: 0,
+          serverTimeToExecute: 0,
+        },
+        volume: 1,
+      },
+      clientId: "c1",
+      audioManager: manager,
+      mediaElement: elActive,
+    });
+
+    client1.dispose();
+    await manager.unlockFromGesture();
+
+    assert.equal(attachedElements.includes(elDisposed), false);
+    assert.deepEqual(attachedElements, [elActive]);
+
+    client2.dispose();
+    manager.dispose();
+  } finally {
+    globalThis.AudioContext = originalAudioContext;
+  }
 });

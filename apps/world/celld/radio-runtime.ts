@@ -1,8 +1,12 @@
-import { resolveMediaRange } from "../shared/radio/media-range.ts";
+import { tryResolveMediaRange } from "../shared/radio/media-range.ts";
 import type {
   RadioRuntimeService,
   RoomRecord,
 } from "../shared/radio/radio-types.ts";
+import {
+  isAllowedMediaType,
+  normalizeMediaType,
+} from "../shared/radio/track-metadata.ts";
 import type { RadioCellStub, RadioRuntimeEnv } from "./radio-sql.ts";
 
 export function createRadioRuntime(env: RadioRuntimeEnv): RadioRuntimeService {
@@ -75,6 +79,42 @@ function requestInit(request: Request): RequestInit & { duplex?: "half" } {
   };
 }
 
+async function markUploadFailed(
+  stub: RadioCellStub,
+  roomSlug: string,
+  trackId: string,
+): Promise<void> {
+  await stub.fetch(
+    cellRequest(roomSlug, `/tracks/${encodeURIComponent(trackId)}/failed`, {
+      method: "POST",
+    }),
+  );
+}
+
+function isUnsatisfiableByteRange(
+  rangeHeader: string | null,
+  objectSize: number,
+): boolean {
+  if (!rangeHeader) return false;
+  const trimmed = rangeHeader.trim();
+  const byteMatch = /^bytes=(\d+)-(\d*)$/i.exec(trimmed);
+  if (byteMatch) {
+    const start = Number(byteMatch[1]);
+    if (!Number.isFinite(start) || start >= objectSize) return true;
+    if (byteMatch[2]) {
+      const end = Number(byteMatch[2]);
+      if (!Number.isFinite(end) || end < start) return true;
+    }
+    return false;
+  }
+  const suffixMatch = /^bytes=-(\d+)$/i.exec(trimmed);
+  if (suffixMatch) {
+    const suffix = Number(suffixMatch[1]);
+    return !Number.isFinite(suffix) || suffix <= 0 || objectSize <= 0;
+  }
+  return false;
+}
+
 async function uploadTrack(
   request: Request,
   env: RadioRuntimeEnv,
@@ -87,25 +127,55 @@ async function uploadTrack(
   );
   if (!uploadResponse.ok) return uploadResponse;
   const upload = (await uploadResponse.json()) as {
-    track: { upload: { sizeBytes: number } };
+    track: { mediaType?: string; upload: { sizeBytes: number } };
     objectKey: string;
   };
-  if (!request.body)
+  if (!request.body) {
+    await markUploadFailed(stub, roomSlug, trackId);
     return Response.json({ error: "Missing track file" }, { status: 400 });
-
-  const declaredLength = Number(request.headers.get("Content-Length"));
-  if (
-    Number.isFinite(declaredLength) &&
-    declaredLength > upload.track.upload.sizeBytes
-  ) {
-    return Response.json({ error: "File is too large" }, { status: 400 });
   }
+
+  const rawLength = request.headers.get("Content-Length");
+  if (rawLength !== null) {
+    const trimmedLength = rawLength.trim();
+    const declaredLength = /^\d+$/.test(trimmedLength)
+      ? Number(trimmedLength)
+      : Number.NaN;
+    if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+      await markUploadFailed(stub, roomSlug, trackId);
+      return Response.json(
+        { error: "Invalid Content-Length" },
+        { status: 400 },
+      );
+    }
+    if (declaredLength > upload.track.upload.sizeBytes) {
+      await markUploadFailed(stub, roomSlug, trackId);
+      return Response.json({ error: "File is too large" }, { status: 400 });
+    }
+  }
+
+  const reservedType = normalizeMediaType(upload.track.mediaType);
+  const hasContentType = request.headers.has("Content-Type");
+  const requestType = normalizeMediaType(request.headers.get("Content-Type"));
+  const isRequestAllowed =
+    (!hasContentType && requestType === "") ||
+    isAllowedMediaType(requestType) ||
+    (requestType === "application/octet-stream" &&
+      (!reservedType || isAllowedMediaType(reservedType)));
+  if (!isRequestAllowed) {
+    await markUploadFailed(stub, roomSlug, trackId);
+    return Response.json({ error: "Unsupported media type" }, { status: 415 });
+  }
+  const storedContentType = isAllowedMediaType(reservedType)
+    ? reservedType
+    : isAllowedMediaType(requestType)
+      ? requestType
+      : "application/octet-stream";
 
   try {
     const object = await env.TRACKS.put(upload.objectKey, request.body, {
       httpMetadata: {
-        contentType:
-          request.headers.get("Content-Type") ?? "application/octet-stream",
+        contentType: storedContentType,
       },
     });
     if (!object || object.size !== upload.track.upload.sizeBytes) {
@@ -120,11 +190,7 @@ async function uploadTrack(
     if (!completion.ok) await env.TRACKS.delete(upload.objectKey);
     return completion;
   } catch (error) {
-    await stub.fetch(
-      cellRequest(roomSlug, `/tracks/${encodeURIComponent(trackId)}/failed`, {
-        method: "POST",
-      }),
-    );
+    await markUploadFailed(stub, roomSlug, trackId);
     return Response.json({ error: errorMessage(error) }, { status: 400 });
   }
 }
@@ -141,24 +207,57 @@ async function serveTrack(
   if (!object) return new Response("Not Found", { status: 404 });
   const headers = new Headers();
   object.writeHttpMetadata(headers);
+  const rawContentType = normalizeMediaType(headers.get("Content-Type"));
+  headers.set(
+    "Content-Type",
+    isAllowedMediaType(rawContentType)
+      ? rawContentType
+      : "application/octet-stream",
+  );
   headers.set("Accept-Ranges", "bytes");
   headers.set("ETag", object.httpEtag);
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Cache-Control", "private, no-store");
-  if ("range" in object && object.range) {
-    const { offset, length } = resolveMediaRange(object.range, object.size);
+  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+
+  const rangeHeader = request.headers.get("Range");
+  const isRangeResponse = "range" in object && Boolean(object.range);
+  if (isRangeResponse && object.range) {
+    const resolved = tryResolveMediaRange(object.range, object.size);
+    if (!resolved || (request.method !== "HEAD" && !object.body)) {
+      headers.set("Content-Range", `bytes */${object.size}`);
+      headers.delete("Content-Length");
+      return new Response(null, { status: 416, headers });
+    }
     headers.set(
       "Content-Range",
-      `bytes ${offset}-${offset + length - 1}/${object.size}`,
+      `bytes ${resolved.offset}-${resolved.offset + resolved.length - 1}/${object.size}`,
     );
-    headers.set("Content-Length", String(length));
-  } else {
-    headers.set("Content-Length", String(object.size));
+    headers.set("Content-Length", String(resolved.length));
+    return new Response(
+      request.method === "HEAD" ? null : (object.body ?? null),
+      {
+        status: 206,
+        headers,
+      },
+    );
   }
+
+  if (
+    rangeHeader &&
+    (isUnsatisfiableByteRange(rangeHeader, object.size) ||
+      (request.method !== "HEAD" && !object.body))
+  ) {
+    headers.set("Content-Range", `bytes */${object.size}`);
+    headers.delete("Content-Length");
+    return new Response(null, { status: 416, headers });
+  }
+
+  headers.set("Content-Length", String(object.size));
   return new Response(
     request.method === "HEAD" ? null : (object.body ?? null),
     {
-      status: "range" in object && object.range ? 206 : 200,
+      status: 200,
       headers,
     },
   );

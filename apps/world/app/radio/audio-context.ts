@@ -114,6 +114,10 @@ export class RadioAudioContextManager {
     this.attachElement(element);
   }
 
+  disconnectMediaElement(element: HTMLMediaElement): void {
+    this.pendingMedia.delete(element);
+  }
+
   dispose(): void {
     this.pendingMedia.clear();
     if (this.wakeLock) {

@@ -1,6 +1,6 @@
 export const MAX_UPLOAD_SIZE_BYTES = 1024 * 1024 * 1024;
 
-const allowedMediaTypes = new Set([
+const ALLOWED_MEDIA_TYPES = new Set([
   "audio/mpeg",
   "audio/mp3",
   "audio/wav",
@@ -11,6 +11,17 @@ const allowedMediaTypes = new Set([
   "audio/flac",
   "video/webm",
 ]);
+
+export function normalizeMediaType(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return raw.split(";")[0]!.trim().toLowerCase();
+}
+
+export function isAllowedMediaType(
+  mediaType: string | null | undefined,
+): boolean {
+  return ALLOWED_MEDIA_TYPES.has(normalizeMediaType(mediaType));
+}
 
 export type UploadMetadata = {
   name: string;
@@ -41,7 +52,7 @@ export function validateUploadMetadata(input: UploadMetadata): string | null {
   if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes <= 0)
     return "File is empty";
   if (input.sizeBytes > MAX_UPLOAD_SIZE_BYTES) return "File is too large";
-  if (input.mediaType && !allowedMediaTypes.has(input.mediaType))
+  if (input.mediaType && !isAllowedMediaType(input.mediaType))
     return "Unsupported audio type";
   return null;
 }

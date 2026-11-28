@@ -62,6 +62,7 @@ export interface RadioAudioManager {
   isSuspended?(): boolean;
   setMasterGain(value: number, rampTime?: number): void;
   connectMediaElement(element: HTMLMediaElement): void;
+  disconnectMediaElement?(element: HTMLMediaElement): void;
   muteNow?(): void;
   scheduleAudibleAt?(localEpochTime: number): number;
   scheduleMuteAt?(localEpochTime: number): number;
@@ -253,6 +254,7 @@ export class RadioClient extends EventTarget {
     this.uploadControllers.clear();
     if (this.reconnectTimer) window.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+    this.audio.disconnectMediaElement?.(this.media);
     this.media.pause();
     this.media.removeAttribute("src");
     this.media.load();

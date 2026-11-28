@@ -324,3 +324,68 @@ test("authored surface coordinates fit cleanly inside hall and street without bl
     true,
   );
 });
+
+test("surfaces handle malformed percent-encoding gracefully without throwing URIError", async () => {
+  clearSurfacesCache();
+
+  // 4orm RSS with malformed percent-encoding skips bad item and returns 200
+  const rssPages = parseFourmRssPages(
+    `<?xml version="1.0"?><rss><channel>
+      <item><title>Bad</title><link>https://4orm.example/u/%E0%A4%A/page/zine</link></item>
+      <item><title>Good</title><link>https://4orm.example/u/alice/page/zine</link></item>
+    </channel></rss>`,
+    "https://4orm.example",
+  );
+  assert.equal(rssPages.length, 1);
+  assert.equal(rssPages[0]?.username, "alice");
+
+  const fourmRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/4orm"),
+    { HARRHY_WORLD_4ORM_ORIGIN: "https://4orm.example" },
+    {
+      fetchImpl: async (input) => {
+        const u = String(input);
+        if (u.endsWith("/feed.xml")) {
+          return new Response(
+            `<rss><channel>
+              <item><title>Bad</title><link>https://4orm.example/u/%E0%A4%A/page/zine</link></item>
+              <item><title>Good</title><link>https://4orm.example/u/alice/page/zine</link></item>
+            </channel></rss>`,
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ cards: [], threads: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  );
+  assert.equal(fourmRes.status, 200);
+  const fourmJson = (await fourmRes.json()) as {
+    ok: boolean;
+    pages: Array<{ slug: string }>;
+  };
+  assert.equal(fourmJson.ok, true);
+  assert.equal(fourmJson.pages.length, 1);
+
+  // ref/media and slides/media with malformed percent-encoding return 404 cleanly
+  const badRefMedia = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/ref/media/default/%E0%A4%A"),
+    { HARRHY_WORLD_REF_ORIGIN: "http://127.0.0.1:41992" },
+  );
+  assert.equal(badRefMedia.status, 404);
+
+  const badSlidesMedia = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/slides/media/%E0%A4%A"),
+    { HARRHY_WORLD_SLIDES_ORIGIN: "http://127.0.0.1:41993" },
+  );
+  assert.equal(badSlidesMedia.status, 404);
+
+  // Slides HTML with malformed media src does not throw
+  const parsedSlides = parseSlidesDeckHtml(
+    `<section class="slide image" data-slide-id="s0"><img src="/media/%E0%A4%A"></section>`,
+  );
+  assert.equal(parsedSlides.length, 1);
+  assert.equal(parsedSlides[0]?.mediaUrl, null);
+});

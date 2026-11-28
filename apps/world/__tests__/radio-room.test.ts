@@ -577,3 +577,265 @@ test("RadioRoomHost handles WS handshake, NTP probes, PLAY/TRACK_READY/alarm, qu
   await host.webSocketMessage(ws2, "x".repeat(MAX_RADIO_WS_MESSAGE_BYTES + 1));
   assert.equal(ws2.closed?.code, 4009);
 });
+
+test("uploadTrack rejects disallowed Content-Type, missing body, and oversized Content-Length while marking tracks failed", async () => {
+  const { env, tracksBucket } = createHarness();
+  const reserve = async (
+    name: string,
+    mediaType: string,
+    sizeBytes: number,
+  ) => {
+    const res = await handleRadioRequest(
+      new Request("http://127.0.0.1:3189/radio/rooms/cozy/tracks", {
+        method: "POST",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name, mediaType, sizeBytes }),
+      }),
+      env,
+    );
+    assert.equal(res.status, 201);
+    return ((await res.json()) as { track: { id: string } }).track.id;
+  };
+
+  const getTrackStatus = async (trackId: string) => {
+    const snapRes = await handleRadioRequest(
+      new Request("http://127.0.0.1:3189/radio/rooms/cozy"),
+      env,
+    );
+    const snap = (await snapRes.json()) as {
+      tracks: Array<{ id: string; upload?: { status: string } }>;
+    };
+    return snap.tracks.find((t) => t.id === trackId)?.upload?.status ?? null;
+  };
+
+  // Disallowed Content-Type (text/html, image/svg+xml) rejected with 415 and marked failed
+  const htmlTrackId = await reserve("xss.wav", "audio/wav", 12);
+  const htmlPut = await handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${htmlTrackId}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "text/html; charset=utf-8",
+        },
+        body: "<script>1</script>",
+      },
+    ),
+    env,
+  );
+  assert.equal(htmlPut.status, 415);
+  assert.equal(await getTrackStatus(htmlTrackId), "failed");
+  assert.equal(
+    tracksBucket.objects.has(`rooms/cozy/tracks/${htmlTrackId}`),
+    false,
+  );
+
+  const svgTrackId = await reserve("svg.wav", "", 5);
+  const svgPut = await handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${svgTrackId}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "image/svg+xml",
+        },
+        body: "<svg/>",
+      },
+    ),
+    env,
+  );
+  assert.equal(svgPut.status, 415);
+  assert.equal(await getTrackStatus(svgTrackId), "failed");
+
+  // Missing body marks track failed
+  const emptyBodyId = await reserve("nobody.wav", "audio/wav", 4);
+  const emptyPut = await handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${emptyBodyId}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "audio/wav",
+        },
+      },
+    ),
+    env,
+  );
+  assert.equal(emptyPut.status, 400);
+  assert.equal(await getTrackStatus(emptyBodyId), "failed");
+
+  // Oversized or malformed Content-Length marks track failed
+  const oversizedId = await reserve("oversized.wav", "audio/wav", 5);
+  const oversizedPut = await handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${oversizedId}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "audio/wav",
+          "Content-Length": "10",
+        },
+        body: new Uint8Array(10),
+      },
+    ),
+    env,
+  );
+  assert.equal(oversizedPut.status, 400);
+  assert.equal(await getTrackStatus(oversizedId), "failed");
+
+  const nanLenId = await reserve("nanlen.wav", "audio/wav", 5);
+  const nanLenPut = await handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${nanLenId}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "audio/wav",
+          "Content-Length": "not-a-number",
+        },
+        body: new Uint8Array(5),
+      },
+    ),
+    env,
+  );
+  assert.equal(nanLenPut.status, 400);
+  assert.equal(await getTrackStatus(nanLenId), "failed");
+
+  // Empty mediaType with application/octet-stream succeeds and serves safe headers + CSP sandbox
+  const octetId = await reserve("unknown-type.bin", "", 4);
+  const octetPut = await handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${octetId}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "application/octet-stream",
+        },
+        body: new Uint8Array([1, 2, 3, 4]),
+      },
+    ),
+    env,
+  );
+  assert.equal(octetPut.status, 200);
+  const octetGet = await handleRadioRequest(
+    new Request(`http://127.0.0.1:3189/radio/media/cozy/${octetId}`),
+    env,
+  );
+  assert.equal(octetGet.status, 200);
+  assert.equal(
+    octetGet.headers.get("Content-Type"),
+    "application/octet-stream",
+  );
+  assert.equal(
+    octetGet.headers.get("Content-Security-Policy"),
+    "default-src 'none'; sandbox",
+  );
+  assert.equal(octetGet.headers.get("X-Content-Type-Options"), "nosniff");
+});
+
+test("serveTrack sanitizes legacy unsafe R2 Content-Type and returns 416 on unsatisfiable Range", async () => {
+  const { env, tracksBucket } = createHarness();
+  await tracksBucket.put(
+    "rooms/cozy/tracks/legacy-xss",
+    new Uint8Array([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]),
+    { httpMetadata: { contentType: "text/html" } },
+  );
+
+  // Even if R2 holds text/html, serveTrack clamps Content-Type and adds sandbox CSP
+  const safeRes = await handleRadioRequest(
+    new Request("http://127.0.0.1:3189/radio/media/cozy/legacy-xss"),
+    env,
+  );
+  assert.equal(safeRes.status, 200);
+  assert.equal(safeRes.headers.get("Content-Type"), "application/octet-stream");
+  assert.equal(
+    safeRes.headers.get("Content-Security-Policy"),
+    "default-src 'none'; sandbox",
+  );
+
+  // Unsatisfiable Range returns 416 with Content-Range: bytes */10 (never 206 with negative Content-Length)
+  const unsatisfiableRes = await handleRadioRequest(
+    new Request("http://127.0.0.1:3189/radio/media/cozy/legacy-xss", {
+      headers: { Range: "bytes=99999-" },
+    }),
+    env,
+  );
+  assert.equal(unsatisfiableRes.status, 416);
+  assert.equal(unsatisfiableRes.headers.get("Content-Range"), "bytes */10");
+  assert.equal(unsatisfiableRes.headers.get("Accept-Ranges"), "bytes");
+  assert.equal(
+    unsatisfiableRes.headers.get("X-Content-Type-Options"),
+    "nosniff",
+  );
+  assert.match(
+    unsatisfiableRes.headers.get("Cache-Control") ?? "",
+    /private, no-store/,
+  );
+  assert.equal(
+    unsatisfiableRes.headers.get("Content-Security-Policy"),
+    "default-src 'none'; sandbox",
+  );
+  assert.equal(await unsatisfiableRes.text(), "");
+});
+
+test("RadioRoomHost.broadcast continues delivering to healthy sockets when one socket throws or is closing", async () => {
+  const { getRoomHost } = createHarness();
+  const { host, cell } = getRoomHost("cozy");
+
+  await host.fetch(
+    new Request("https://cell.internal/websocket", {
+      headers: {
+        Upgrade: "websocket",
+        "x-radio-room": "cozy",
+        "x-radio-listener-name": "Broken",
+      },
+    }),
+  );
+  await host.fetch(
+    new Request("https://cell.internal/websocket", {
+      headers: {
+        Upgrade: "websocket",
+        "x-radio-room": "cozy",
+        "x-radio-listener-name": "Healthy",
+      },
+    }),
+  );
+
+  const wsBroken = cell.sockets[0]!;
+  const wsHealthy = cell.sockets[1]!;
+
+  await host.webSocketMessage(
+    wsBroken,
+    JSON.stringify({ type: "JOIN", clientId: "c-broken" }),
+  );
+  await host.webSocketMessage(
+    wsHealthy,
+    JSON.stringify({ type: "JOIN", clientId: "c-healthy" }),
+  );
+
+  wsHealthy.sent = [];
+  wsBroken.send = () => {
+    throw new Error("Socket already closed");
+  };
+
+  await host.webSocketMessage(
+    wsHealthy,
+    JSON.stringify({ type: "SET_VOLUME", volume: 0.42 }),
+  );
+  assert.ok(
+    wsHealthy.sent.some(
+      (m) =>
+        (m as { type: string; volume?: number }).type === "VOLUME_UPDATED" &&
+        (m as { volume?: number }).volume === 0.42,
+    ),
+  );
+});

@@ -500,12 +500,32 @@ export class RadioRoomHost {
   private broadcast(message: ServerMessage): void {
     const encoded = encodeServerMessage(message);
     for (const socket of this.ctx.getWebSockets()) {
-      socket.send(encoded);
+      if (
+        socket.readyState !== undefined &&
+        socket.readyState !== WebSocket.OPEN
+      ) {
+        continue;
+      }
+      try {
+        socket.send(encoded);
+      } catch {
+        // Ignore sockets that closed or errored mid-broadcast.
+      }
     }
   }
 
   private send(socket: RadioCellWebSocket, message: ServerMessage): void {
-    socket.send(encodeServerMessage(message));
+    if (
+      socket.readyState !== undefined &&
+      socket.readyState !== WebSocket.OPEN
+    ) {
+      return;
+    }
+    try {
+      socket.send(encodeServerMessage(message));
+    } catch {
+      // Ignore sockets that closed or errored before send.
+    }
   }
 }
 
