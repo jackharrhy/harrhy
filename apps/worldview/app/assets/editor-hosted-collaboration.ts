@@ -343,7 +343,7 @@ export async function connectHostedEditor(
     onConnectionChange(state) {
       if (!stopped) {
         callbacks.connection(state);
-        callbacks.status(`Hosted map · ${state}`);
+        if (state !== "connected") callbacks.status(`Hosted map · ${state}`);
       }
     },
   });

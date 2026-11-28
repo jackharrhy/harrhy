@@ -52,6 +52,14 @@ async function sha256(value: string): Promise<string> {
     .join("");
 }
 
+function documentHasFaces(document: MapDocument): boolean {
+  return document.entities.some((entity) =>
+    entity.primitives.some(
+      (primitive) => primitive.kind === "brush" && primitive.faces.length > 0,
+    ),
+  );
+}
+
 export class MapCell extends DurableObject<Env> {
   private documentCache:
     | { readonly serialized: string; readonly document: MapDocument }
@@ -160,6 +168,7 @@ export class MapCell extends DurableObject<Env> {
     expectedMapVersion: number,
     expectedSourceSha256: string,
     source: string,
+    expectedFormat?: "valve-220" | "quake",
   ): Promise<ReplaceHostedMapSourceResult> {
     if (new TextEncoder().encode(source).byteLength > MAX_MAP_SOURCE_BYTES) {
       throw new Error("Hosted maps are limited to 2 MiB of source");
@@ -176,9 +185,22 @@ export class MapCell extends DurableObject<Env> {
         sourceSha256: before.source_sha256,
       };
     }
+    const document = parseMapSource(source).document;
+    const beforeDocument = this.document(before.document_json);
+    const effectiveFormat =
+      expectedFormat ??
+      (documentHasFaces(beforeDocument)
+        ? beforeDocument.faceSyntax
+        : undefined);
+    if (
+      effectiveFormat &&
+      documentHasFaces(document) &&
+      document.faceSyntax !== effectiveFormat
+    ) {
+      throw new Error("Map face syntax does not match the hosted map");
+    }
     if (before.source_text === source)
       return { status: "replaced", map: this.toSnapshot(before) };
-    const document = parseMapSource(source).document;
     const sourceSha256 = await sha256(source);
     const documentJson = JSON.stringify(document);
     const committed = this.ctx.storage.transactionSync(() => {

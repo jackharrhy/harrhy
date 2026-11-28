@@ -295,4 +295,40 @@ describe("hosted editor room", () => {
     expect(await outbox.listDetached()).toHaveLength(1);
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("does not overwrite live-editing status with Hosted map · connected on socket ready", async () => {
+    const session = new EditorSession(initialDocument);
+    const statuses: string[] = [];
+    const connections: string[] = [];
+    const connection = await connectHostedEditor(
+      map,
+      session,
+      {
+        update: () => {},
+        status: (message) => statuses.push(message),
+        connection: (state) => connections.push(state),
+        presence: () => {},
+        history: () => {},
+        detached: () => {},
+        failure(error) {
+          throw error;
+        },
+      },
+      ticketRpc,
+    );
+    expect(connection).not.toBeNull();
+    await vi.waitFor(() => expect(TestSocket.current).not.toBeNull());
+    TestSocket.current!.receive({
+      type: "ready",
+      mapId: map.id,
+      mapVersion: 0,
+      document: initialDocument,
+      source: initialSource,
+      sourceSha256: map.sourceSha256,
+    });
+
+    await vi.waitFor(() => expect(connections).toContain("connected"));
+    expect(statuses).not.toContain("Hosted map · connected");
+    connection!.close();
+  });
 });

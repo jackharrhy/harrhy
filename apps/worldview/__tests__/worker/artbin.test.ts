@@ -65,6 +65,22 @@ describe("ArtbinClient and Artbin RPC integration in workerd", () => {
     const bytes = await client.content("artbin-asset-1", expectedSha256);
     expect(bytes).toEqual(expectedBytes);
 
+    const upperBytes = await client.content(
+      "artbin-asset-1",
+      expectedSha256.toUpperCase(),
+    );
+    expect(upperBytes).toEqual(expectedBytes);
+
+    const upperMeta = await client.metadata("artbin-asset-upper");
+    expect(upperMeta.asset.sha256).toMatch(/^[A-F\d]{64}$/);
+    const upperAssetBytes = await client.content(
+      "artbin-asset-upper",
+      upperMeta.asset.sha256,
+    );
+    expect(upperAssetBytes).toEqual(
+      new TextEncoder().encode("upper-sha-wad-bytes"),
+    );
+
     const stream = await client.contentStream("artbin-asset-1", expectedSha256);
     const streamed = new Uint8Array(await new Response(stream).arrayBuffer());
     expect(streamed).toEqual(expectedBytes);

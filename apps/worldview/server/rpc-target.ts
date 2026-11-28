@@ -329,6 +329,7 @@ export class WorldviewRpcTarget extends RpcTarget implements WorldviewApi {
       parsed.expectedMapVersion,
       parsed.expectedSourceSha256,
       parsed.source,
+      map.format,
     )) as unknown as ReplaceHostedMapSourceResult;
   }
 

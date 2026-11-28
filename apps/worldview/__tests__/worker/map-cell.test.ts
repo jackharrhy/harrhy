@@ -1,9 +1,11 @@
+import { newHttpBatchRpcSession } from "capnweb";
 import { env, SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   signRealtimeTicket,
   verifyHostedRealtimeTicket,
 } from "../../server/realtime-ticket.ts";
+import type { WorldviewApi } from "../../server/rpc-api.ts";
 
 const SAMPLE_MAP = [
   "// Game: Quake",
@@ -485,5 +487,197 @@ describe("MapCell Durable Object and realtime tickets", () => {
     };
     expect(snapJson.mapVersion).toBe(0);
     expect(snapJson.source).toContain("Initial Room");
+  });
+
+  it("enforces map format parity, rejects malformed .map with 400, and accepts brush-less valve-220 on PUT /sync/maps/:mapId/source", async () => {
+    const SAMPLE_VALVE_MAP = [
+      "// Game: Half-Life",
+      "// Format: Valve",
+      "{",
+      '"classname" "worldspawn"',
+      '"mapversion" "220"',
+      "{",
+      "( 0 0 0 ) ( 0 64 0 ) ( 64 0 0 ) DEV_FLOOR [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 0 0 64 ) ( 64 0 64 ) ( 0 64 64 ) DEV_FLOOR [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 0 0 0 ) ( 64 0 0 ) ( 0 0 64 ) DEV_FLOOR [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1",
+      "( 0 64 0 ) ( 0 64 64 ) ( 64 64 0 ) DEV_FLOOR [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1",
+      "( 0 0 0 ) ( 0 0 64 ) ( 0 64 0 ) DEV_FLOOR [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1",
+      "( 64 0 0 ) ( 64 64 0 ) ( 64 0 64 ) DEV_FLOOR [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1",
+      "}",
+      "}",
+      "",
+    ].join("\n");
+
+    const BRUSHLESS_VALVE_SOURCE = [
+      "{",
+      '"classname" "worldspawn"',
+      '"mapversion" "220"',
+      '"message" "Brushless Valve 220"',
+      "}",
+      "",
+    ].join("\n");
+
+    // 1. Standalone MapCell (quake faces) rejects valve-220 faces and malformed .map with 400.
+    const standaloneMapId = "map-sync-source-standalone";
+    const standaloneTicket = await signRealtimeTicket(
+      {
+        version: 2,
+        mapId: standaloneMapId,
+        principalId: "user-standalone",
+        actorId: "actor-standalone",
+        role: "editor",
+        expiresAt: Date.now() + 60_000,
+      },
+      SECRET,
+    );
+    const standaloneInit = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${standaloneMapId}/initialize`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${standaloneTicket}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ source: SAMPLE_MAP }),
+      },
+    );
+    expect(standaloneInit.status).toBe(200);
+    const standaloneSnap = (await standaloneInit.json()) as {
+      mapVersion: number;
+      sourceSha256: string;
+    };
+
+    const standaloneMismatch = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${standaloneMapId}/source`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${standaloneTicket}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          expectedMapVersion: standaloneSnap.mapVersion,
+          expectedSourceSha256: standaloneSnap.sourceSha256,
+          source: SAMPLE_VALVE_MAP,
+        }),
+      },
+    );
+    expect(standaloneMismatch.status).toBe(400);
+    expect((await standaloneMismatch.json()) as { error: string }).toEqual({
+      error: "Map face syntax does not match the hosted map",
+    });
+
+    const standaloneMalformed = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${standaloneMapId}/source`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${standaloneTicket}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          expectedMapVersion: standaloneSnap.mapVersion,
+          expectedSourceSha256: standaloneSnap.sourceSha256,
+          source: "malformed {{{",
+        }),
+      },
+    );
+    expect(standaloneMalformed.status).toBe(400);
+    const malformedBody = (await standaloneMalformed.json()) as {
+      error: string;
+    };
+    expect(malformedBody.error).toContain("Invalid map source:");
+
+    // 2. Hosted MapsServiceCell empty valve-220 map rejects quake faces (400)
+    // and accepts brush-less valve-220 source (200).
+    const originalFetch = globalThis.fetch;
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        if (url.startsWith(ORIGIN)) return SELF.fetch(input, init);
+        return originalFetch(input, init);
+      });
+    try {
+      const service = env.MAPS_SERVICE.getByName("main");
+      const owner = await service.upsertUser({
+        authSubject: "sub-sync-source-owner",
+        username: "sync-source-owner",
+        displayName: "Sync Source Owner",
+        isAdmin: false,
+      });
+      const session = await service.createSession(
+        owner.id,
+        Math.floor(Date.now() / 1000) + 3600,
+      );
+      const cookieHeader = `tea_maps_session=${encodeURIComponent(session.token)}`;
+      const rpc = () =>
+        newHttpBatchRpcSession<WorldviewApi>(
+          new Request(`${ORIGIN}/rpc`, {
+            headers: { Cookie: cookieHeader },
+          }),
+        );
+
+      const project = await rpc().createProject({
+        name: "Sync Source Validation",
+        game: "quake",
+      });
+      const hostedValveMap = await rpc().createMap(project.id, {
+        name: "empty-valve",
+        format: "valve-220",
+      });
+      const ticket = await rpc().createRealtimeTicket(hostedValveMap.id);
+
+      const hostedMismatch = await SELF.fetch(
+        `${ORIGIN}/sync/maps/${hostedValveMap.id}/source`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${ticket.ticket}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            expectedMapVersion: hostedValveMap.mapVersion,
+            expectedSourceSha256: hostedValveMap.sourceSha256,
+            source: SAMPLE_MAP,
+          }),
+        },
+      );
+      expect(hostedMismatch.status).toBe(400);
+      expect((await hostedMismatch.json()) as { error: string }).toEqual({
+        error: "Map face syntax does not match the hosted map",
+      });
+
+      const brushlessOk = await SELF.fetch(
+        `${ORIGIN}/sync/maps/${hostedValveMap.id}/source`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${ticket.ticket}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            expectedMapVersion: hostedValveMap.mapVersion,
+            expectedSourceSha256: hostedValveMap.sourceSha256,
+            source: BRUSHLESS_VALVE_SOURCE,
+          }),
+        },
+      );
+      expect(brushlessOk.status).toBe(200);
+      const replaced = (await brushlessOk.json()) as {
+        status: string;
+        map: { mapVersion: number; source: string };
+      };
+      expect(replaced.status).toBe("replaced");
+      expect(replaced.map.mapVersion).toBe(1);
+      expect(replaced.map.source).toContain("Brushless Valve 220");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -377,6 +377,10 @@ export function EditorInspector(
       }[],
       unknown: string | null,
     ) {
+      for (const choice of choices) {
+        const node = surfaceFlagInputs.get(`${field}:${choice.value}`);
+        if (node) node.indeterminate = choice.indeterminate;
+      }
       return (
         <fieldset>
           <legend>{field === "contents" ? "Contents" : "Surface flags"}</legend>

@@ -278,13 +278,14 @@ export class ArtbinClient {
     assetId: string,
     expectedSha256: string,
   ): Promise<Uint8Array> {
-    const parameters = new URLSearchParams({ sha256: expectedSha256 });
+    const normalizedSha256 = expectedSha256.toLowerCase();
+    const parameters = new URLSearchParams({ sha256: normalizedSha256 });
     const response = await this.request(
       `/api/assets/${encodeURIComponent(assetId)}/content?${parameters}`,
     );
     const bytes = new Uint8Array(await response.arrayBuffer());
     const actual = await sha256Hex(bytes);
-    if (actual !== expectedSha256) {
+    if (actual !== normalizedSha256) {
       throw Object.assign(
         new Error("Artbin content failed SHA-256 verification"),
         { status: 502 },

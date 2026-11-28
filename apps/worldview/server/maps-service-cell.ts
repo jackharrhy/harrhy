@@ -872,6 +872,18 @@ export class MapsServiceCell extends DurableObject<Env> {
       : null;
   }
 
+  public mapFormat(mapId: string): "valve-220" | "quake" | null {
+    const row = this.ctx.storage.sql
+      .exec<{ format: "valve-220" | "quake" }>(
+        `SELECT m.format
+         FROM maps m JOIN projects p ON p.id=m.project_id
+         WHERE m.id=? AND p.archived_at IS NULL`,
+        mapId,
+      )
+      .toArray()[0];
+    return row?.format ?? null;
+  }
+
   public listResourceMounts(
     projectId: string,
     userId: string,

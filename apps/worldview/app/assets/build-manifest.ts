@@ -2,7 +2,7 @@
 export const browserAssets = {
   entry: "/assets/entry-4UG3EQUV.js",
   viewer: "/assets/viewer-DXRAZSPG.js",
-  editorApp: "/assets/editorApp-I7PMWSVJ.js",
+  editorApp: "/assets/editorApp-WMFYJG5S.js",
   newMap: "/assets/newMap-6I7WNE7B.js",
   recoveredMaps: "/assets/recoveredMaps-OY2NB32T.js",
   hostedProjects: "/assets/hostedProjects-6FOG5WNY.js",

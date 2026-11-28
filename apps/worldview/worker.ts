@@ -3,6 +3,7 @@ export { MapsServiceCell } from "./server/maps-service-cell.ts";
 
 import { newHttpBatchRpcResponse } from "capnweb";
 import { documentRouter } from "#document-router";
+import { parseMapSource } from "@harrhy/maps-editor/core";
 import {
   MapCellCheckpointRequestSchema,
   MapCellInitializeRequestSchema,
@@ -16,6 +17,7 @@ import { WorldviewRpcTarget } from "./server/rpc-target.ts";
 import {
   AUTOMATION_COOKIE,
   cookie,
+  MAX_HOSTED_MAP_BYTES,
   rejectCrossOriginMutation,
   resolvePublicOrigin,
   SESSION_COOKIE,
@@ -111,7 +113,18 @@ async function handleMapSyncRoute(
         { status: 400 },
       );
     }
-    return Response.json(await stub.initialize(mapId, input.data.source));
+    try {
+      return Response.json(await stub.initialize(mapId, input.data.source));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("limited to 2 MiB")) {
+        return Response.json({ error: message }, { status: 413 });
+      }
+      return Response.json(
+        { error: `Invalid map source: ${message}` },
+        { status: 400 },
+      );
+    }
   }
   if (action === "snapshot") {
     return Response.json(await stub.snapshot(mapId));
@@ -126,16 +139,93 @@ async function handleMapSyncRoute(
         { status: 400 },
       );
     }
-    const result = await stub.replaceSource(
-      mapId,
-      ticket.actorId,
-      input.data.expectedMapVersion,
-      input.data.expectedSourceSha256,
-      input.data.source,
+    if (
+      new TextEncoder().encode(input.data.source).byteLength >
+      MAX_HOSTED_MAP_BYTES
+    ) {
+      return Response.json(
+        { error: "Hosted maps are limited to 2 MiB of source" },
+        { status: 413 },
+      );
+    }
+    let document;
+    try {
+      document = parseMapSource(input.data.source).document;
+    } catch (error) {
+      return Response.json(
+        {
+          error: `Invalid map source: ${error instanceof Error ? error.message : String(error)}`,
+        },
+        { status: 400 },
+      );
+    }
+    let expectedFormat =
+      await env.MAPS_SERVICE.getByName("main").mapFormat(mapId);
+    if (!expectedFormat) {
+      try {
+        const snapshot = await stub.snapshot(mapId);
+        const snapshotHasFaces = snapshot.document.entities.some((entity) =>
+          entity.primitives.some(
+            (primitive) =>
+              primitive.kind === "brush" && primitive.faces.length > 0,
+          ),
+        );
+        if (snapshotHasFaces) {
+          expectedFormat = snapshot.document.faceSyntax;
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (
+          message.includes("not been initialized") ||
+          message.includes("identity mismatch")
+        ) {
+          return Response.json({ error: "Map not found" }, { status: 404 });
+        }
+        throw error;
+      }
+    }
+    const hasFaces = document.entities.some((entity) =>
+      entity.primitives.some(
+        (primitive) => primitive.kind === "brush" && primitive.faces.length > 0,
+      ),
     );
-    return Response.json(result, {
-      status: result.status === "conflict" ? 409 : 200,
-    });
+    if (expectedFormat && hasFaces && document.faceSyntax !== expectedFormat) {
+      return Response.json(
+        { error: "Map face syntax does not match the hosted map" },
+        { status: 400 },
+      );
+    }
+    try {
+      const result = await stub.replaceSource(
+        mapId,
+        ticket.actorId,
+        input.data.expectedMapVersion,
+        input.data.expectedSourceSha256,
+        input.data.source,
+        expectedFormat ?? undefined,
+      );
+      return Response.json(result, {
+        status: result.status === "conflict" ? 409 : 200,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("limited to 2 MiB")) {
+        return Response.json({ error: message }, { status: 413 });
+      }
+      if (
+        message.includes("not been initialized") ||
+        message.includes("identity mismatch")
+      ) {
+        return Response.json({ error: "Map not found" }, { status: 404 });
+      }
+      if (message.includes("face syntax does not match")) {
+        return Response.json({ error: message }, { status: 400 });
+      }
+      return Response.json(
+        { error: `Invalid map source: ${message}` },
+        { status: 400 },
+      );
+    }
   }
   if (action === "checkpoints") {
     return Response.json({ checkpoints: await stub.listCheckpoints() });

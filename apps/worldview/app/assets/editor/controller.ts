@@ -4017,6 +4017,9 @@ export class EditorController {
           if (generation !== this.hostedGeneration) return;
           this.hostedConnectionState = state;
           if (state !== "connected") this.remoteParticipants = [];
+          else if (this.hostedMap && this.hostedConnection) {
+            this.refreshStatusText();
+          }
           this.renderPresence();
         },
         presence: (participants) => {
@@ -4127,9 +4130,9 @@ export class EditorController {
         this.openedFingerprint = null;
         this.resetResourceContext();
         this.documentId = crypto.randomUUID();
-        this.savedSource = this.emptySource;
-        this.setMap(map.document);
-        this.workingSource = map.source;
+        this.savedSource = serializeMap(map.document);
+        const sourceState = rebaseMapSource(map.document, map.source);
+        this.setMap(map.document, sourceState);
         this.scheduleDraftSave();
         this.setStatus(`Local copy of ${map.name} · save to a file when ready`);
       } finally {
