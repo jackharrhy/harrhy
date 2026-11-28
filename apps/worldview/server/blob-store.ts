@@ -355,42 +355,44 @@ export class R2BlobStore implements BlobStore {
     key: string,
     maxBytes: number,
   ): Promise<StoredBlob> {
-    const hash = createHash("sha256");
-    let size = 0;
-    const upload = await this.bucket.createMultipartUpload(key);
-    const uploadedParts: R2UploadedPart[] = [];
-    let partNumber = 1;
-    let buffered: Uint8Array[] = [];
-    let bufferedBytes = 0;
     const reader = source.getReader();
     try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (!value.byteLength) continue;
-        size += value.byteLength;
-        if (size > maxBytes) throw tooLargeError();
-        hash.update(value);
-        buffered.push(value);
-        bufferedBytes += value.byteLength;
-        while (bufferedBytes >= MULTIPART_CHUNK_BYTES) {
-          const merged = concatParts(buffered, bufferedBytes);
-          const slice = merged.subarray(0, MULTIPART_CHUNK_BYTES);
-          const remainder = merged.subarray(MULTIPART_CHUNK_BYTES);
-          uploadedParts.push(await upload.uploadPart(partNumber++, slice));
-          buffered = remainder.byteLength ? [remainder] : [];
-          bufferedBytes = remainder.byteLength;
+      const upload = await this.bucket.createMultipartUpload(key);
+      const hash = createHash("sha256");
+      let size = 0;
+      const uploadedParts: R2UploadedPart[] = [];
+      let partNumber = 1;
+      let buffered: Uint8Array[] = [];
+      let bufferedBytes = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value.byteLength) continue;
+          size += value.byteLength;
+          if (size > maxBytes) throw tooLargeError();
+          hash.update(value);
+          buffered.push(value);
+          bufferedBytes += value.byteLength;
+          while (bufferedBytes >= MULTIPART_CHUNK_BYTES) {
+            const merged = concatParts(buffered, bufferedBytes);
+            const slice = merged.subarray(0, MULTIPART_CHUNK_BYTES);
+            const remainder = merged.subarray(MULTIPART_CHUNK_BYTES);
+            uploadedParts.push(await upload.uploadPart(partNumber++, slice));
+            buffered = remainder.byteLength ? [remainder] : [];
+            bufferedBytes = remainder.byteLength;
+          }
         }
+        if (bufferedBytes > 0 || uploadedParts.length === 0) {
+          const merged = concatParts(buffered, bufferedBytes);
+          uploadedParts.push(await upload.uploadPart(partNumber++, merged));
+        }
+        await upload.complete(uploadedParts);
+        return { sha256: hash.digest("hex"), size };
+      } catch (error) {
+        await upload.abort().catch(() => undefined);
+        throw error;
       }
-      if (bufferedBytes > 0 || uploadedParts.length === 0) {
-        const merged = concatParts(buffered, bufferedBytes);
-        uploadedParts.push(await upload.uploadPart(partNumber++, merged));
-      }
-      await upload.complete(uploadedParts);
-      return { sha256: hash.digest("hex"), size };
-    } catch (error) {
-      await upload.abort().catch(() => undefined);
-      throw error;
     } finally {
       void reader.cancel().catch(() => undefined);
       reader.releaseLock();

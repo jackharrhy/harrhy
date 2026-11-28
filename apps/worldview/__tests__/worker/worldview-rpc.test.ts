@@ -451,4 +451,88 @@ describe("Worldview Cap'n Web RPC and @harrhy/live-state", () => {
       expect(pulledChunks).toBe(0);
     });
   });
+
+  it("rejects blank or non-digit Content-Length with 400 without draining while keeping 413 for oversized integers", async () => {
+    await withSelfFetch(async () => {
+      const service = env.MAPS_SERVICE.getByName("main");
+      const owner = await service.upsertUser({
+        authSubject: "sub-upload-cl-owner",
+        username: "upload-cl-owner",
+        displayName: "Upload CL Owner",
+        isAdmin: false,
+      });
+      const session = await service.createSession(
+        owner.id,
+        Math.floor(Date.now() / 1000) + 3600,
+      );
+      const cookieHeader = `tea_maps_session=${encodeURIComponent(session.token)}`;
+      const project = await rpcClient(cookieHeader).createProject({
+        name: "Upload CL Guard",
+        game: "quake",
+      });
+
+      for (const badHeader of ["", "   ", "-10", "12.5", "not-a-number"]) {
+        let pulledChunks = 0;
+        let cancelled = false;
+        const body = new ReadableStream<Uint8Array>(
+          {
+            pull(controller) {
+              pulledChunks += 1;
+              controller.enqueue(new Uint8Array(16));
+            },
+            cancel() {
+              cancelled = true;
+            },
+          },
+          { highWaterMark: 0 },
+        );
+        const request = new Request(
+          `${ORIGIN}/api/projects/${project.id}/resources/upload?name=${encodeURIComponent("textures/bad-cl.wad")}&kind=wad`,
+          {
+            method: "PUT",
+            headers: {
+              Origin: ORIGIN,
+              Cookie: cookieHeader,
+              "Content-Length": badHeader,
+            },
+            body,
+            duplex: "half",
+          } as RequestInit,
+        );
+        const response = await handleResourceBinaryRoute(request, env);
+        expect(response?.status).toBe(400);
+        expect(request.bodyUsed).toBe(true);
+        expect(cancelled).toBe(true);
+        expect(pulledChunks).toBe(0);
+      }
+
+      const hugeBody = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            controller.enqueue(new Uint8Array(16));
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const oversizedRequest = new Request(
+        `${ORIGIN}/api/projects/${project.id}/resources/upload?name=${encodeURIComponent("textures/oversize-cl.wad")}&kind=wad`,
+        {
+          method: "PUT",
+          headers: {
+            Origin: ORIGIN,
+            Cookie: cookieHeader,
+            "Content-Length": "9999999999999999999999999",
+          },
+          body: hugeBody,
+          duplex: "half",
+        } as RequestInit,
+      );
+      const oversizedResponse = await handleResourceBinaryRoute(
+        oversizedRequest,
+        env,
+      );
+      expect(oversizedResponse?.status).toBe(413);
+      expect(oversizedRequest.bodyUsed).toBe(true);
+    });
+  });
 });

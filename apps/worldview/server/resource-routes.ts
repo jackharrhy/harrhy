@@ -100,18 +100,25 @@ export async function handleResourceBinaryRoute(
         );
       }
       const contentLengthHeader = request.headers.get("content-length");
-      const declaredSize =
-        contentLengthHeader !== null ? Number(contentLengthHeader) : null;
-      if (
-        declaredSize !== null &&
-        (!Number.isSafeInteger(declaredSize) ||
-          declaredSize < 0 ||
-          declaredSize > MAX_RESOURCE_FILE_BYTES)
-      ) {
-        return cancelUnreadBodyAndRespond(
-          request,
-          webError(413, "Project assets must be at most 512 MiB per file"),
-        );
+      let declaredSize: number | null = null;
+      if (contentLengthHeader !== null) {
+        const trimmedContentLength = contentLengthHeader.trim();
+        if (!/^\d+$/.test(trimmedContentLength)) {
+          return cancelUnreadBodyAndRespond(
+            request,
+            webError(400, "Invalid Content-Length header"),
+          );
+        }
+        declaredSize = Number(trimmedContentLength);
+        if (
+          !Number.isSafeInteger(declaredSize) ||
+          declaredSize > MAX_RESOURCE_FILE_BYTES
+        ) {
+          return cancelUnreadBodyAndRespond(
+            request,
+            webError(413, "Project assets must be at most 512 MiB per file"),
+          );
+        }
       }
       if (declaredSize !== null) {
         const usedBytes = await service.projectAssetBytes(projectId);

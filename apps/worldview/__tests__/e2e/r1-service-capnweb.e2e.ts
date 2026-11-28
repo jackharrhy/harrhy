@@ -531,14 +531,37 @@ describe("Tier 2: R1.2 Service Auth, RBAC, R2 Path & MCP Boundaries", () => {
       );
     }
 
-    // Outsider cannot read owner's private project page or download resources.
+    // Upload a real resource mount as owner and verify member read succeeds while outsider is denied.
+    const ownerUploadRes = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(projectId)}/resources/upload?name=textures/private.wad&kind=wad`,
+      {
+        method: "PUT",
+        headers: {
+          Cookie: formatCookieHeader(ownerCookies),
+          Origin: worker.baseUrl,
+          "Content-Type": "application/octet-stream",
+        },
+        body: wadBytes,
+      },
+    );
+    assert.equal(ownerUploadRes.status, 201);
+    const uploaded = (await ownerUploadRes.json()) as {
+      readonly mount: { readonly id: string };
+    };
+    const viewerReadRes = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(uploaded.mount.id)}/content`,
+      { headers: { Cookie: formatCookieHeader(viewerCookies) } },
+    );
+    assert.equal(viewerReadRes.status, 200);
+
+    // Outsider cannot read owner's private project page or download the uploaded resource.
     const outsiderRes = await fetch(
-      `${worker.baseUrl}/api/projects/${encodeURIComponent(projectId)}/resources/missing/content`,
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(uploaded.mount.id)}/content`,
       { headers: { Cookie: formatCookieHeader(outsiderCookies) } },
     );
     assert.ok(
       outsiderRes.status === 403 || outsiderRes.status === 404,
-      `Expected outsider resource access rejected, got ${outsiderRes.status}`,
+      `Expected outsider resource access rejected (403/404), got ${outsiderRes.status}`,
     );
   });
 
@@ -669,7 +692,11 @@ describe("Tier 2: R1.2 Service Auth, RBAC, R2 Path & MCP Boundaries", () => {
   it("R1.2-T2-06: automation browser grant is single-use (replay 401) and scoped to one project", async () => {
     const { worker } = await getTestContext();
     assert.ok(worker.identity, "Managed identity server required");
-    await loginUserSession(worker.baseUrl, worker.identity, "owner");
+    const ownerCookies = await loginUserSession(
+      worker.baseUrl,
+      worker.identity,
+      "owner",
+    );
     const token = worker.identity.mintAccessToken("owner");
 
     const projA = (
@@ -684,6 +711,28 @@ describe("Tier 2: R1.2 Service Auth, RBAC, R2 Path & MCP Boundaries", () => {
         game: "quake",
       })
     ).project as { readonly id: string };
+
+    const projBUpload = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(projB.id)}/resources/upload?name=textures/scoped.wad&kind=wad`,
+      {
+        method: "PUT",
+        headers: {
+          Cookie: formatCookieHeader(ownerCookies),
+          Origin: worker.baseUrl,
+          "Content-Type": "application/octet-stream",
+        },
+        body: makeFakeWad("grant-b"),
+      },
+    );
+    assert.equal(projBUpload.status, 201);
+    const projBMount = (await projBUpload.json()) as {
+      readonly mount: { readonly id: string };
+    };
+    const ownerReadProjB = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(projB.id)}/resources/${encodeURIComponent(projBMount.mount.id)}/content`,
+      { headers: { Cookie: formatCookieHeader(ownerCookies) } },
+    );
+    assert.equal(ownerReadProjB.status, 200);
 
     const grant = await mcpToolCall(
       worker.baseUrl,
@@ -718,16 +767,15 @@ describe("Tier 2: R1.2 Service Auth, RBAC, R2 Path & MCP Boundaries", () => {
     });
     assert.equal(redeem2.status, 401);
 
-    // Scoped grant cookie cannot access projB resources.
+    // Scoped grant cookie cannot access projB's real resource mount.
     const crossProj = await fetch(
-      `${worker.baseUrl}/api/projects/${encodeURIComponent(projB.id)}/resources/missing/content`,
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(projB.id)}/resources/${encodeURIComponent(projBMount.mount.id)}/content`,
       { headers: { Cookie: grantCookie } },
     );
-    assert.ok(
-      crossProj.status === 401 ||
-        crossProj.status === 403 ||
-        crossProj.status === 404,
-      `Expected cross-project access denial, got ${crossProj.status}`,
+    assert.equal(
+      crossProj.status,
+      401,
+      `Expected cross-project access denial (401), got ${crossProj.status}`,
     );
   });
 });

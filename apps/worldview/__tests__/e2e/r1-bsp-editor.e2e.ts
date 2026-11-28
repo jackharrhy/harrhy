@@ -782,6 +782,8 @@ describe("Tier 2: R1.4 Runtime CSP & R1.5 Editor Boundary Cases", () => {
     try {
       await page.goto(`${worker.baseUrl}/editor`);
       const beforeSource = await exportCurrentMapSource(page);
+      const beforeCount =
+        parseMapSource(beforeSource).document.entities[0]!.primitives.length;
 
       await importMapSource(
         page,
@@ -790,21 +792,16 @@ describe("Tier 2: R1.4 Runtime CSP & R1.5 Editor Boundary Cases", () => {
       );
       await waitForCondition(async () => {
         const statusText = await page
-          .locator("[role='status'], [role='alert'], .editor-status")
-          .allTextContents()
-          .then((list) => list.join(" "))
-          .catch(() => "");
-        if (
-          /error|invalid|failed|parse|unclosed|unterminated/i.test(statusText)
-        ) {
-          return true;
-        }
-        const source = await exportCurrentMapSource(page);
-        return (
-          parseMapSource(source).document.entities[0]!.primitives.length ===
-          parseMapSource(beforeSource).document.entities[0]!.primitives.length
+          .locator("#editor-status")
+          .textContent()
+          .catch(() => null);
+        return Boolean(
+          statusText &&
+          /expected\s*'\{'|error|invalid|failed|parse|unclosed|unterminated/i.test(
+            statusText,
+          ),
         );
-      }, "malformed .map handled gracefully");
+      }, "malformed .map error reported in #editor-status");
       assert.deepEqual(errors.pageErrors, []);
 
       // Editor remains responsive and preserves valid previous document.
@@ -812,7 +809,7 @@ describe("Tier 2: R1.4 Runtime CSP & R1.5 Editor Boundary Cases", () => {
       assert.ok(parseMapSource(afterSource).document.entities.length >= 1);
       assert.equal(
         parseMapSource(afterSource).document.entities[0]!.primitives.length,
-        parseMapSource(beforeSource).document.entities[0]!.primitives.length,
+        beforeCount,
       );
     } finally {
       await context.close();
