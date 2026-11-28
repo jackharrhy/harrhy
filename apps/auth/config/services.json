@@ -315,12 +315,12 @@
   {
     "id": "pool",
     "name": "Pool / 8ball",
-    "category": "Public & playful",
-    "url": "https://8ball.jackharrhy.dev",
+    "category": "Retired",
+    "url": null,
     "applicationId": null,
-    "kind": "unknown",
+    "kind": "retired",
     "roles": [],
-    "description": "Production route and optional OIDC source exist, but configured central login/client status is not established by the registry snapshot.",
+    "description": "Retired standalone 3D pool hall; pool tables moved into World.",
     "assignmentGuard": null,
     "nativeCleanup": "Application-specific cleanup must be verified.",
     "directorySection": "apps"

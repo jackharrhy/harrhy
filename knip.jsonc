@@ -187,16 +187,6 @@
       // Browser modules resolve this package through remix/assets.
       "ignoreDependencies": ["prosemirror-schema-basic"],
     },
-    "apps/pool": {
-      "entry": [
-        "server/index.ts",
-        "server/pre-update.ts",
-        "app/game/replay.ts",
-        "app/game/audio-lab.ts",
-        "scripts/recordings.ts",
-        "__tests__/browser/production.ts",
-      ],
-    },
     "apps/world": {
       "entry": ["celld/worker.ts", "scripts/bench-room.mjs"],
     },

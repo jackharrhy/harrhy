@@ -19,7 +19,6 @@ on: # jactionlint ignore=concurrency-limits
       - apps/maps-compiler/**
       - apps/maps-service/**
       - apps/marky/**
-      - apps/pool/**
       - apps/radio/**
       - apps/ref/**
       - apps/rotund/**
@@ -49,7 +48,6 @@ on: # jactionlint ignore=concurrency-limits
           - maps-compiler
           - maps-service
           - marky
-          - pool
           - radio
           - ref
           - rotund

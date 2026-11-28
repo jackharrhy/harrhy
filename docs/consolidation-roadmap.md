@@ -13,7 +13,7 @@ Working tracker for staged pruning, consolidation, and data migrations. Promote 
 - [ ] **Collapse `maps-*` into `worldview`**: Merge `maps-service`, `maps-collaboration`, and `maps-compiler` 100% into `worldview`; strip to bare bones and rebuild stronger (Hellforge-inspired). _(Data: migrate hosted projects)_
 - [x] **Carry `gurgur` into `world`, then retire `gurgur`**: Bring over doors, richer Box3D physics, and map the old Gurgur map into `world` (even as an easter egg), then remove standalone `gurgur` + dead packages/Dockerfile. _(Data: map asset preserved; live world state one-time/drop)_
 - [x] **Land `burger` in `world`, then retire `burger`**: Support walking out a building door into the street (burger view) and into another building, then remove standalone `burger`.
-- [ ] **Upgrade `pool` and chess in `world`, then retire `pool`**: Bring in-world pool and chess up to par, then remove standalone `pool`.
+- [x] **Upgrade `pool` and chess in `world`, then retire `pool`**: Bring in-world pool and chess up to par, then remove standalone `pool`.
 - [ ] **Move `radio` into `world`**: In-world listening without a separate web UI. _(Data: migrate or rebind `TRACKS` R2 bucket)_
 - [ ] **Connect `4orm` and `ref`/`slides` into `world`**: Keep `4orm` as its own app, referenced in `world` as places/posters; project `ref`/`slides` onto walls/projectors in `world`.
 

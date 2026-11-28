@@ -38,7 +38,7 @@ function selectedWorkspaces(workspace) {
   return [...selected].toSorted((a, b) => a.localeCompare(b));
 }
 
-const bundledApps = new Set(["pool"]);
+const bundledApps = new Set();
 const celldApps = new Set([
   "ref",
   "radio",

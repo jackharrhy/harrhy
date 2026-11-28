@@ -39,7 +39,6 @@ const configs = {
       S3_BUCKET: "image-smoke",
     },
   },
-  pool: { port: 3188, paths: [["/api/health", 200]], bun: true },
 };
 if (app === "garden" && image) {
   smokeGarden(image);

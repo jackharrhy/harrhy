@@ -29,7 +29,6 @@ export const runtimeApps = [
   "world",
   "worldview",
   "maps-collaboration",
-  "pool",
   "lists",
 ];
 
