@@ -3,6 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { after, describe, it } from "node:test";
+import { newHttpBatchRpcSession } from "capnweb";
+import type { WorldviewApi } from "../../server/rpc-api.ts";
 import {
   formatCookieHeader,
   launchGpuBrowser,
@@ -140,6 +142,14 @@ async function createProjectViaUi(
 describe("Tier 1: R1.2 Folded MapsServiceCell, R2 BLOBS, OAuth & MCP Coverage", () => {
   it("R1.2-T1-01: OAuth PKCE login establishes authenticated session inside single worldview Worker", async () => {
     const { worker } = await getTestContext();
+    const anonRpc = newHttpBatchRpcSession<WorldviewApi>(
+      new Request(`${worker.baseUrl}/rpc`, {
+        headers: { Origin: worker.baseUrl },
+      }),
+    );
+    const anonSession = await anonRpc.session();
+    assert.equal(anonSession.user, null);
+
     const cookies = await loginUserSession(
       worker.baseUrl,
       worker.identity,
@@ -147,18 +157,12 @@ describe("Tier 1: R1.2 Folded MapsServiceCell, R2 BLOBS, OAuth & MCP Coverage", 
     );
     const cookieHeader = formatCookieHeader(cookies);
 
-    const sessionRes = await fetch(`${worker.baseUrl}/api/session`, {
-      headers: { Cookie: cookieHeader },
-    });
-    assert.equal(sessionRes.status, 200);
-    const session = (await sessionRes.json()) as {
-      readonly user: {
-        readonly id: string;
-        readonly username: string;
-        readonly displayName: string;
-        readonly isAdmin: boolean;
-      } | null;
-    };
+    const rpc = newHttpBatchRpcSession<WorldviewApi>(
+      new Request(`${worker.baseUrl}/rpc`, {
+        headers: { Cookie: cookieHeader, Origin: worker.baseUrl },
+      }),
+    );
+    const session = await rpc.session();
     assert.ok(session.user, "Expected authenticated session user");
     assert.equal(session.user.username, "owner");
     assert.equal(session.user.isAdmin, true);

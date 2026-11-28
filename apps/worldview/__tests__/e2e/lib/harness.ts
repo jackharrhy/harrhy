@@ -829,9 +829,8 @@ export async function loginUserSession(
     redirect: "manual",
   });
   collectSetCookies(start, jar);
-  assert.equal(
-    start.status,
-    302,
+  assert.ok(
+    start.status === 302 || start.status === 303,
     `Expected /auth/login redirect, got ${start.status}`,
   );
   const authorizeLocation = start.headers.get("location");
@@ -853,9 +852,8 @@ export async function loginUserSession(
     headers: { Cookie: formatCookieHeader(jar) },
   });
   collectSetCookies(callbackResponse, jar);
-  assert.equal(
-    callbackResponse.status,
-    302,
+  assert.ok(
+    callbackResponse.status === 302 || callbackResponse.status === 303,
     `Expected /auth/callback redirect, got ${callbackResponse.status}`,
   );
   assert.ok(jar.size > 0, "Expected session cookie from /auth/callback");

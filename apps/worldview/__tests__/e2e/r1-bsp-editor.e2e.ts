@@ -225,6 +225,26 @@ async function waitForRouteSettled(page: Page): Promise<void> {
     .waitFor({ state: "visible", timeout: 15_000 });
 }
 
+async function waitForHostedLiveEditing(page: Page): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const statusText = await page
+        .locator("#editor-status")
+        .textContent()
+        .catch(() => null);
+      if (statusText && /live editing/i.test(statusText)) return true;
+      const presenceText = await page
+        .locator("#hosted-presence-toggle")
+        .textContent()
+        .catch(() => null);
+      return Boolean(presenceText && /Live · \d+/.test(presenceText));
+    },
+    "hosted editor live editing connected",
+    15_000,
+    100,
+  );
+}
+
 async function openMenuIfCollapsed(
   page: Page,
   selector: string,
@@ -421,6 +441,9 @@ describe("Tier 1: R1.5 Core Hellforge BSP Editor Coverage", () => {
     const { context, page, errors } = await browserSession.newTrackedPage();
     try {
       await page.goto(`${worker.baseUrl}/editor`);
+      await page
+        .locator("#perspective-only:not([disabled])")
+        .waitFor({ state: "visible", timeout: 15_000 });
       const beforeText = await exportCurrentMapSource(page);
       const beforeBrushes =
         parseMapSource(beforeText).document.entities[0]!.primitives.length;
@@ -600,6 +623,8 @@ describe("Tier 1: R1.5 Core Hellforge BSP Editor Coverage", () => {
       const editorUrl = `${worker.baseUrl}/editor?hostedMap=${encodeURIComponent(mapId)}`;
       await ownerTab.page.goto(editorUrl);
       await editorTab.page.goto(editorUrl);
+      await waitForHostedLiveEditing(ownerTab.page);
+      await waitForHostedLiveEditing(editorTab.page);
 
       const beforeCount = parseMapSource(
         await exportCurrentMapSource(ownerTab.page),
@@ -617,6 +642,7 @@ describe("Tier 1: R1.5 Core Hellforge BSP Editor Coverage", () => {
 
       await ownerTab.page.reload();
       await waitForRouteSettled(ownerTab.page);
+      await waitForHostedLiveEditing(ownerTab.page);
       await waitForExportedMap(
         ownerTab.page,
         (_src, doc) => doc.entities[0]!.primitives.length === beforeCount + 1,
