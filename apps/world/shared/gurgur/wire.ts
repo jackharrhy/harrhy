@@ -24,7 +24,7 @@ export type BundleWorldMessage = {
   states: NetworkObjectState[];
 };
 
-export type BundleStatesMessage = {
+type BundleStatesMessage = {
   type: "bundle-states";
   worldEpoch: number;
   serverTick: number;
@@ -88,9 +88,7 @@ function isQuat(value: unknown): value is Quat {
   return Math.hypot(value.x, value.y, value.z, value.w) > 1e-6;
 }
 
-export function validateBundleInput(
-  value: unknown,
-): BundleInputCommand | null {
+export function validateBundleInput(value: unknown): BundleInputCommand | null {
   if (!isRecord(value) || value.type !== "input") return null;
   if (
     value.protocolVersion !== PROTOCOL_VERSION ||
@@ -140,9 +138,7 @@ export function validateBundleInput(
     buttons: value.buttons as number,
     jumpCounter: value.jumpCounter as number,
     interactCounter: value.interactCounter as number,
-    interactTarget: value.interactTarget
-      ? { ...value.interactTarget }
-      : null,
+    interactTarget: value.interactTarget ? { ...value.interactTarget } : null,
     primaryCounter: value.primaryCounter as number,
   };
 }

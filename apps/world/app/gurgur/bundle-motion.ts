@@ -1,10 +1,9 @@
-import { PHYSICS_DT, PHYSICS_SUBSTEPS } from "../../shared/gurgur/config";
+import { PHYSICS_DT, PHYSICS_SUBSTEPS } from "../../shared/gurgur/config.ts";
 import {
-  PLAYER_HALF_HEIGHT,
   stepPlayerController,
   type PlayerControllerState,
-} from "../../shared/gurgur/controller";
-import type { GameEngine } from "../../shared/gurgur/engine-api";
+} from "../../shared/gurgur/controller.ts";
+import type { GameEngine } from "../../shared/gurgur/engine-api.ts";
 import {
   createPropGrab,
   grabDistanceFor,
@@ -13,12 +12,12 @@ import {
   playerViewDirection,
   stepPropGrab,
   type PropGrab,
-} from "../../shared/gurgur/grab";
-import { PhysicsWorld } from "../../shared/gurgur/physics";
+} from "../../shared/gurgur/grab.ts";
+import { PhysicsWorld } from "../../shared/gurgur/physics.ts";
 import {
   createRuntimeBodies,
   type RuntimeBody,
-} from "../../shared/gurgur/runtime-bodies";
+} from "../../shared/gurgur/runtime-bodies.ts";
 import type {
   BundleInputCommand,
   NetworkBodyState,
@@ -27,8 +26,8 @@ import type {
   Quat,
   RuntimeId,
   Vec3,
-} from "../../shared/gurgur/types";
-import type { WorldBundle } from "../../shared/gurgur/world";
+} from "../../shared/gurgur/types.ts";
+import type { WorldBundle } from "../../shared/gurgur/world.ts";
 
 function key(id: RuntimeId): string {
   return `${id.index}:${id.generation}`;
@@ -125,15 +124,11 @@ export async function createBundleMotion(
         const body = runtimeBodies.find(
           (candidate) => candidate.entityIndex === entityIndex,
         );
-        return body
-          ? { id: body.handle, entityIndex: body.entityIndex }
-          : null;
+        return body ? { id: body.handle, entityIndex: body.entityIndex } : null;
       },
       resolve: (id) => {
         const body = bodyByKey.get(key(id));
-        return body
-          ? { id: body.handle, entityIndex: body.entityIndex }
-          : null;
+        return body ? { id: body.handle, entityIndex: body.entityIndex } : null;
       },
       state: (id) => physics.state(id),
     },
@@ -350,5 +345,3 @@ export async function createBundleMotion(
     },
   };
 }
-
-export { PLAYER_HALF_HEIGHT };

@@ -10,5 +10,3 @@ export const NETWORK_FLAG_REVERSED = 1 << 2;
 export const NETWORK_FLAG_HELD = 1 << 4;
 export const INPUT_INTENT_TIMEOUT_TICKS = Math.ceil(0.25 / PHYSICS_DT);
 export const INPUT_QUEUE_CAPACITY = 128;
-export const PREDICTION_BODY_RADIUS_METRES = 6;
-export const PREDICTION_BODY_CAPACITY = 4;

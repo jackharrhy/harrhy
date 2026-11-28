@@ -5,11 +5,7 @@ import {
   type EntityClassname,
 } from "./entities.ts";
 import { SKIP_MATERIAL } from "./materials.ts";
-import {
-  parseValve220,
-  type MapBrush,
-  type ValveMap,
-} from "./map-format.ts";
+import { parseValve220, type MapBrush, type ValveMap } from "./map-format.ts";
 import type { Vec3 } from "./types.ts";
 import { deriveWorldBuffers } from "./world-codec.ts";
 import type {
@@ -124,7 +120,7 @@ const cross = (a: Vec3, b: Vec3): Vec3 => ({
 const length = (v: Vec3): number => Math.hypot(v.x, v.y, v.z);
 const normalize = (v: Vec3): Vec3 => scale(v, 1 / length(v));
 
-export function mapToWorld({ x, y, z }: Vec3): Vec3 {
+function mapToWorld({ x, y, z }: Vec3): Vec3 {
   return {
     x: canonicalZero(x * METRES_PER_MAP_UNIT),
     y: canonicalZero(z * METRES_PER_MAP_UNIT),

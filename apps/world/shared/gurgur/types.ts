@@ -96,7 +96,6 @@ export type PhysicsDebugFrame = {
 };
 
 export type TransferPolicy = "fixed";
-export type NetworkObjectKind = "body" | "player";
 
 export type NetworkBodyState = {
   kind: "body";

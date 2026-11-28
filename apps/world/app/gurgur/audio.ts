@@ -1,4 +1,7 @@
-import type { AmbientAudioEntity, WorldBundle } from "../../shared/gurgur/world";
+import type {
+  AmbientAudioEntity,
+  WorldBundle,
+} from "../../shared/gurgur/world";
 import type { Vec3 } from "../../shared/gurgur/types";
 import type { CompiledBrush } from "../../shared/gurgur/world-types";
 
@@ -17,7 +20,7 @@ export type WorldAudioState = {
   asset?: string;
 };
 
-export function selectAmbientAudio(
+function selectAmbientAudio(
   bundle: Pick<WorldBundle, "entities" | "brushes">,
   listener: Vec3,
 ): SelectedAudio | null {

@@ -1,7 +1,7 @@
 export type RoomId = "hall" | "systems-garden" | "street";
-export type RoomKind = "bsp30" | "world-bundle" | "stub";
+type RoomKind = "bsp30" | "world-bundle" | "stub";
 
-export interface RoomPortal {
+interface RoomPortal {
   targetRoom: RoomId;
   label: string;
 }
@@ -19,7 +19,7 @@ export interface RoomDefinition {
 
 export const DEFAULT_ROOM_ID: RoomId = "hall";
 
-export const ROOMS: readonly RoomDefinition[] = [
+const ROOMS: readonly RoomDefinition[] = [
   {
     id: "hall",
     title: "Pool Hall",
@@ -86,4 +86,36 @@ export function getRoom(id: RoomId): RoomDefinition {
   const room = roomsById.get(id);
   if (!room) throw new Error(`Unknown world room: ${id}`);
   return room;
+}
+
+export function parseRoomRoute(pathname: string): {
+  kind: "document" | "ws";
+  roomId: RoomId;
+} | null {
+  if (pathname === "/") return { kind: "document", roomId: DEFAULT_ROOM_ID };
+  if (pathname === "/room") return { kind: "ws", roomId: DEFAULT_ROOM_ID };
+  if (pathname.startsWith("/rooms/")) {
+    const rest = pathname.slice("/rooms/".length);
+    if (!rest) return null;
+    if (rest.endsWith("/ws")) {
+      const roomId = resolveRoomId(rest.slice(0, -"/ws".length));
+      return roomId ? { kind: "ws", roomId } : null;
+    }
+    if (rest.includes("/")) return null;
+    const roomId = resolveRoomId(rest);
+    return roomId ? { kind: "document", roomId } : null;
+  }
+  return null;
+}
+
+export function roomFromQueryOrHeader(
+  url: URL,
+  headers?: Headers,
+): RoomId | null | undefined {
+  const headerRoom = headers?.get("x-world-room");
+  if (headerRoom !== null && headerRoom !== undefined)
+    return resolveRoomId(headerRoom);
+  const queryRoom = url.searchParams.get("room");
+  if (queryRoom !== null) return resolveRoomId(queryRoom);
+  return undefined;
 }

@@ -19,7 +19,7 @@ The deployed Node apps use prebuilt `platformatic/node-caged:26-slim` in both st
 | `ref` | Celld Worker; Node builds/deploys it | `ref`, Newport |
 | `radio` | Celld Worker; Node builds/deploys it | `radio`, Newport |
 
-The table covers Node-hosted apps and the Celld Workers built with Node 26. Burger, Gurgur, and Pool also use Node 26 in their build stages and Bun in their runtime stages. The published Artbin CLI remains compatible with Node 20+ for consumers; Harrhy builds and checks it on Node 26. All short images use `ghcr.io/jackharrhy/`. Keep previous image packages and their tags available for rollback until each runtime is switched and accepted.
+The table covers Node-hosted apps and the Celld Workers built with Node 26. Burger and Pool also use Node 26 in their build stages and Bun in their runtime stages. The published Artbin CLI remains compatible with Node 20+ for consumers; Harrhy builds and checks it on Node 26. All short images use `ghcr.io/jackharrhy/`. Keep previous image packages and their tags available for rollback until each runtime is switched and accepted.
 
 ## Image dependency policy
 

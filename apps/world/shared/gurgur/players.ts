@@ -1,7 +1,4 @@
-import {
-  INPUT_QUEUE_CAPACITY,
-  INPUT_INTENT_TIMEOUT_TICKS,
-} from "./config.ts";
+import { INPUT_QUEUE_CAPACITY, INPUT_INTENT_TIMEOUT_TICKS } from "./config.ts";
 import type {
   BundleInputCommand as InputCommand,
   NetworkPlayerState,
@@ -34,7 +31,7 @@ import type { WorldBundle } from "./world.ts";
 const PLAYER_INDEX_BASE = 0x8000_0000;
 const MAX_ACTION_EDGES_PER_SERVER_TICK = 4;
 
-export type PlayerIntent = Pick<
+type PlayerIntent = Pick<
   InputCommand,
   | "moveX"
   | "moveZ"
@@ -69,7 +66,7 @@ type Player = {
 
 type PlayerSlot = { generation: number; player: Player | null };
 
-export type GamePlayerView = {
+type GamePlayerView = {
   id: RuntimeId;
   position: Vec3;
   yaw: number;
@@ -83,14 +80,14 @@ export type GamePlayerView = {
   authorityVersion: number;
 };
 
-export type GamePlayerPrediction = {
+type GamePlayerPrediction = {
   lastProcessedInputSequence: number | null;
   grabVersion: number;
   grabStartInputSequence: number | null;
   grab: PropGrab | null;
 };
 
-export type GamePlayerTrace = {
+type GamePlayerTrace = {
   lastReceivedInputSequence: number;
   lastProcessedInputSequence: number;
   queuedInputSequences: number[];

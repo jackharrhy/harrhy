@@ -30,7 +30,6 @@ export const runtimeApps = [
   "worldview",
   "maps-collaboration",
   "burger",
-  "gurgur",
   "pool",
   "lists",
 ];

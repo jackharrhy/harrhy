@@ -13,7 +13,6 @@ on: # jactionlint ignore=concurrency-limits
       - apps/burger/**
       - apps/cms/**
       - apps/garden/**
-      - apps/gurgur/**
       - apps/harry-sluggers/**
       - apps/letters-to-steve/**
       - apps/lists/**
@@ -45,7 +44,6 @@ on: # jactionlint ignore=concurrency-limits
           - burger
           - cms
           - garden
-          - gurgur
           - harry-sluggers
           - letters-to-steve
           - lists

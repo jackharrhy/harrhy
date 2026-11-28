@@ -47,7 +47,7 @@ export type TriggerOutputs = {
   exit?: OutputConnection;
 };
 
-export type PhysicsPropEntity = EntityBase & {
+type PhysicsPropEntity = EntityBase & {
   kind: "physics-prop";
   authoredId: string;
   body: DynamicBrushBody;
@@ -107,7 +107,7 @@ export type PhysicsJointEntity = PhysicsJointBase & {
       };
 };
 
-export type SurfaceMotorEntity = EntityBase & {
+type SurfaceMotorEntity = EntityBase & {
   kind: "surface-motor";
   authoredId: string;
   targetName?: string;
@@ -119,7 +119,7 @@ export type SurfaceMotorEntity = EntityBase & {
   interaction: "none";
 };
 
-export type GravityFieldEntity = EntityBase & {
+type GravityFieldEntity = EntityBase & {
   kind: "gravity-field";
   factor: number;
   priority: number;
@@ -128,7 +128,7 @@ export type GravityFieldEntity = EntityBase & {
   interaction: "none";
 };
 
-export type LinearMoverEntity = EntityBase & {
+type LinearMoverEntity = EntityBase & {
   kind: "linear-mover";
   authoredId: string;
   mode: "door" | "platform";
@@ -154,7 +154,7 @@ export type TriggerEntity = EntityBase & {
   interaction: "none";
 };
 
-export type RelayEntity = EntityBase & {
+type RelayEntity = EntityBase & {
   kind: "relay";
   authoredId: string;
   targetName: string;
@@ -166,7 +166,7 @@ export type RelayEntity = EntityBase & {
   interaction: "none";
 };
 
-export type ButtonEntity = EntityBase & {
+type ButtonEntity = EntityBase & {
   kind: "button";
   authoredId: string;
   target: string;
@@ -176,7 +176,7 @@ export type ButtonEntity = EntityBase & {
   interaction: "use";
 };
 
-export type SpriteEntity = EntityBase & {
+type SpriteEntity = EntityBase & {
   kind: "sprite";
   origin: Vec3;
   body: null;
@@ -202,7 +202,7 @@ export type AmbientAudioEntity = EntityBase & {
   interaction: "none";
 };
 
-export type LightEntity = EntityBase & {
+type LightEntity = EntityBase & {
   kind: "light";
   origin: Vec3;
   body: null;
@@ -237,9 +237,7 @@ export function decodeWorldBundle(
   return decodeEngineWorldBundle(input, decodeCompiledGameEntities);
 }
 
-export function decodeCompiledGameEntities(
-  value: unknown,
-): CompiledGameEntity[] {
+function decodeCompiledGameEntities(value: unknown): CompiledGameEntity[] {
   const entities = decodeCompiledEntityCapabilities(value);
   for (const entity of entities) {
     const record = entity as Record<string, unknown>;

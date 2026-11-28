@@ -3,7 +3,7 @@ import type { RuntimeId, TransferPolicy, Vec3 } from "./types.ts";
 export type Vec2 = { x: number; y: number };
 export type Rgb = { r: number; g: number; b: number };
 export type SpriteAssetId = string;
-export type TriangleSource = {
+type TriangleSource = {
   entityIndex: number;
   brushIndex: number;
   faceIndex: number;
@@ -53,15 +53,15 @@ export type KinematicBrushBody = BrushBody & { kind: "kinematic-brush" };
 export type StaticBrushBody = BrushBody & { kind: "static-brush" };
 export type SensorBrushBody = BrushBody & { kind: "sensor-brush" };
 
-export type BodySpec =
+type BodySpec =
   | DynamicBrushBody
   | KinematicBrushBody
   | StaticBrushBody
   | SensorBrushBody;
 
-export type InteractionSpec = "none" | "use" | "grab" | "manipulate";
+type InteractionSpec = "none" | "use" | "grab" | "manipulate";
 
-export type AmbientLightPresentation = {
+type AmbientLightPresentation = {
   kind: "light";
   mode: "ambient";
   color: Rgb;
@@ -69,7 +69,7 @@ export type AmbientLightPresentation = {
   volumeDensity: number;
 };
 
-export type DirectionalLightPresentation = {
+type DirectionalLightPresentation = {
   kind: "light";
   mode: "directional";
   color: Rgb;
@@ -79,7 +79,7 @@ export type DirectionalLightPresentation = {
   shadowDistance: number;
 };
 
-export type PointLightPresentation = {
+type PointLightPresentation = {
   kind: "light";
   mode: "point";
   color: Rgb;
@@ -90,7 +90,7 @@ export type PointLightPresentation = {
   volumetric: boolean;
 };
 
-export type SpotLightPresentation = {
+type SpotLightPresentation = {
   kind: "light";
   mode: "spot";
   color: Rgb;
@@ -110,7 +110,7 @@ export type LightPresentation =
   | PointLightPresentation
   | SpotLightPresentation;
 
-export type ConstraintPresentation = {
+type ConstraintPresentation = {
   kind: "constraint";
   style:
     | "hinge"
@@ -123,7 +123,7 @@ export type ConstraintPresentation = {
     | "weld";
 };
 
-export type PresentationSpec =
+type PresentationSpec =
   | { kind: "brush"; transform: "world" | "body" }
   | { kind: "sprite"; asset: SpriteAssetId; height: number; glow: boolean }
   | LightPresentation
@@ -184,15 +184,6 @@ export type WorldMessage<
   protocolVersion: 7;
   worldEpoch: number;
   bundle: WorldBundle<TEntity>;
-  runtimeEntities: RuntimeEntityRef[];
-};
-
-export type WorldManifestMessage = {
-  type: "world";
-  protocolVersion: 7;
-  worldEpoch: number;
-  mapRevision: string;
-  bundleUrl: string;
   runtimeEntities: RuntimeEntityRef[];
 };
 

@@ -200,7 +200,8 @@ export async function runBundleRoom({
   const triggerUse = () => {
     if (!motion || ws?.readyState !== WebSocket.OPEN) return;
     const hit = motion.raycastInteractable(yaw, pitch);
-    const target = hit?.interaction === "use" ? hit.target : view.interactionTarget();
+    const target =
+      hit?.interaction === "use" ? hit.target : view.interactionTarget();
     interactCounter = (interactCounter + 1) >>> 0;
     if (target) {
       ws.send(
@@ -414,8 +415,9 @@ export async function runBundleRoom({
           );
           if (selfPlayer) {
             const ack =
-              msg.acks?.[`${localPlayerId.index}:${localPlayerId.generation}`] ??
-              -1;
+              msg.acks?.[
+                `${localPlayerId.index}:${localPlayerId.generation}`
+              ] ?? -1;
             pendingAuthoritative = { player: selfPlayer, bodies, ack };
           }
           break;
@@ -425,7 +427,10 @@ export async function runBundleRoom({
             localPlayerId &&
             msg.manipulatorPlayerId &&
             sameId(msg.manipulatorPlayerId, localPlayerId);
-          if (isMine && pendingManipulationRequest?.requestId === msg.requestId) {
+          if (
+            isMine &&
+            pendingManipulationRequest?.requestId === msg.requestId
+          ) {
             const req = pendingManipulationRequest;
             pendingManipulationRequest = null;
             const pose = motion?.pose();
@@ -491,7 +496,11 @@ export async function runBundleRoom({
   }
 
   tickTimer = window.setInterval(() => {
-    if (!motion || ws?.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4096)
+    if (
+      !motion ||
+      ws?.readyState !== WebSocket.OPEN ||
+      ws.bufferedAmount > 4096
+    )
       return;
     if (pendingAuthoritative) {
       const auth = pendingAuthoritative;

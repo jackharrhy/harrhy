@@ -9,15 +9,15 @@ import type {
   Vec3,
 } from "./types.ts";
 
-export type CapsuleShape = { radius: number; halfSegment: number };
-export type RuntimeBodyRef = { id: RuntimeId; entityIndex: number };
-export type RayHit = {
+type CapsuleShape = { radius: number; halfSegment: number };
+type RuntimeBodyRef = { id: RuntimeId; entityIndex: number };
+type RayHit = {
   point: Vec3;
   normal: Vec3;
   fraction: number;
   body: RuntimeId;
 };
-export type BodyTargetOptions = {
+type BodyTargetOptions = {
   targetPosition: Vec3;
   targetRotation: Quat;
   linearGain: number;

@@ -1,6 +1,6 @@
 # World
 
-World connects a Burger-style overview, Maps-authored rooms with Gurgur movement, and activities such as Pool in one player session. Identity, location, permissions, and possessions remain coherent when controls or camera modes change.
+World connects a Burger-style overview, multi-room Maps and Box3D interactive spaces, and activities such as Pool in one player session. Identity, location, permissions, and possessions remain coherent when controls or camera modes change.
 
 The first integrated slice is a walkable overview, one authored room, and a playable pool table. Enter, play, and return without switching accounts or products. Use the slice to settle stable location and object IDs, live versus built edits, and which system owns persistent state. Keep the existing products and their data usable; a common engine or wire format is not a prerequisite.
 

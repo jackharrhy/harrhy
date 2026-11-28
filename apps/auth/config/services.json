@@ -302,12 +302,12 @@
   {
     "id": "gurgur",
     "name": "Gurgur",
-    "category": "Public & playful",
-    "url": "https://gurgur.rotund.org",
+    "category": "Retired",
+    "url": null,
     "applicationId": null,
-    "kind": "public",
+    "kind": "retired",
     "roles": [],
-    "description": "Publicly playable without central identity. Listing it in Auth should not invent a project grant.",
+    "description": "Retired standalone 3D world; Systems Garden and Box3D mechanics moved into World.",
     "assignmentGuard": null,
     "nativeCleanup": "Application-specific cleanup must be verified.",
     "directorySection": "apps"

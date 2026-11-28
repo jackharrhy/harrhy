@@ -16,7 +16,7 @@ The GPU test's `document.modelContext` shim exercises app integration; it is not
 
 ## Other surfaces
 
-The bounded repository inventory found no other existing browser `modelContext` registration. Gurgur's `server/src/dev-mcp.ts` is a loopback development HTTP MCP server with eleven development tools, not a browser API or a public rollout. Ref's new browser adapter is independently owned by the Ref workspace; it should reuse the shared package rather than mirror its HTTP catalog blindly. Ref is not migrated by this change.
+The bounded repository inventory found no other existing browser `modelContext` registration. Ref's new browser adapter is independently owned by the Ref workspace; it should reuse the shared package rather than mirror its HTTP catalog blindly. Ref is not migrated by this change.
 
 ## Browser contract
 

@@ -7,15 +7,13 @@ export const TICK_HZ = 60;
 export const TICK_SECONDS = 1 / TICK_HZ;
 export const TICK_MS = TICK_SECONDS * 1000;
 
-export const BSP_MAP_PATH = "/maps/hall.bsp";
-
 export type PlayerIdentity = {
   resumeToken: string;
   subject?: string;
   displayName?: string;
 };
 
-export type RoomSummary = {
+type RoomSummary = {
   id: RoomId;
   title: string;
   kind: "bsp30" | "world-bundle" | "stub";

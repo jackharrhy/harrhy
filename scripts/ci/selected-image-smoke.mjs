@@ -34,14 +34,6 @@ const configs = {
     ],
     bun: true,
   },
-  gurgur: {
-    port: 3000,
-    paths: [
-      ["/readyz", 200],
-      ["/", 200],
-    ],
-    bun: true,
-  },
   lists: {
     port: 8080,
     paths: [["/health", 200]],

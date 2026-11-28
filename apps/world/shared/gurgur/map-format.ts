@@ -1,6 +1,6 @@
 import type { Vec3 } from "./types.ts";
 
-export type MapFace = {
+type MapFace = {
   points: [Vec3, Vec3, Vec3];
   material: string;
   uAxis: [number, number, number, number];
@@ -18,7 +18,7 @@ export type MapBrush = {
   column: number;
   brushIndex: number;
 };
-export type MapEntity = {
+type MapEntity = {
   properties: Record<string, string>;
   brushes: MapBrush[];
   line: number;

@@ -1,9 +1,5 @@
 import type { Box3DModule, b3AABB, b3Vec3 } from "box3d.js";
-import type {
-  PhysicsDebugDraw,
-  PhysicsDebugPrimitive,
-  Vec3,
-} from "./types.ts";
+import type { PhysicsDebugDraw, PhysicsDebugPrimitive, Vec3 } from "./types.ts";
 
 function fromB3Vec(value: b3Vec3): Vec3 {
   return { x: value[0], y: value[1], z: value[2] };

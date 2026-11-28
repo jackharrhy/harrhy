@@ -4,7 +4,11 @@ import {
   GURGUR_SPRITE_ASSETS,
 } from "../../shared/gurgur/assets";
 import { PROTOCOL_VERSION } from "../../shared/gurgur/config";
-import type { NetworkObjectState, RuntimeId, Vec3 } from "../../shared/gurgur/types";
+import type {
+  NetworkObjectState,
+  RuntimeId,
+  Vec3,
+} from "../../shared/gurgur/types";
 import type {
   BundleLifecycleMessage,
   BundleWorldMessage,
@@ -16,8 +20,14 @@ import { WorldRenderer } from "./renderer";
 
 export type BundleView = {
   setWorld(message: BundleWorldMessage): void;
-  applyNetworkStates(states: readonly NetworkObjectState[], serverTick?: number): void;
-  applyLocalStates(states: readonly NetworkObjectState[], reconciled?: boolean): void;
+  applyNetworkStates(
+    states: readonly NetworkObjectState[],
+    serverTick?: number,
+  ): void;
+  applyLocalStates(
+    states: readonly NetworkObjectState[],
+    reconciled?: boolean,
+  ): void;
   applyLifecycle(message: BundleLifecycleMessage): void;
   applyManipulationState(target: RuntimeId, local: boolean): void;
   setViewAngles(yaw: number, pitch: number): void;

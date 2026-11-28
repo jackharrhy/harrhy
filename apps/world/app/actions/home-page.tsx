@@ -121,7 +121,11 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                   {room.message ?? "This room is not ready yet."}
                 </Text>
                 <Inline mix={hintStyles}>
-                  <a href="/rooms/hall" data-room-target="hall" mix={roomLinkStyles}>
+                  <a
+                    href="/rooms/hall"
+                    data-room-target="hall"
+                    mix={roomLinkStyles}
+                  >
                     Return to Pool Hall
                   </a>
                 </Inline>

@@ -35,10 +35,7 @@ import type {
   UseRequestMessage,
 } from "../shared/gurgur/types.ts";
 import type { BundleWorldMessage } from "../shared/gurgur/wire.ts";
-import {
-  decodeWorldBundle,
-  type WorldBundle,
-} from "../shared/gurgur/world.ts";
+import { decodeWorldBundle, type WorldBundle } from "../shared/gurgur/world.ts";
 
 export interface BundleRoomRuntime {
   readonly bundle: WorldBundle;
@@ -113,17 +110,13 @@ export async function createBundleRoomRuntime(
         const body = runtimeBodies.find(
           (candidate) => candidate.entityIndex === entityIndex,
         );
-        return body
-          ? { id: body.handle, entityIndex: body.entityIndex }
-          : null;
+        return body ? { id: body.handle, entityIndex: body.entityIndex } : null;
       },
       resolve: (id) => {
         const body = runtimeBodies.find(
           (candidate) => key(candidate.handle) === key(id),
         );
-        return body
-          ? { id: body.handle, entityIndex: body.entityIndex }
-          : null;
+        return body ? { id: body.handle, entityIndex: body.entityIndex } : null;
       },
       state: (id) => physics.state(id),
     },
@@ -216,8 +209,7 @@ export async function createBundleRoomRuntime(
         simulation.networkFlags(body.entityIndex),
     };
     const previous = lastPublishedBodies.get(key(body.id));
-    const changed =
-      !previous || bodyNetworkStateChanged(previous, candidate);
+    const changed = !previous || bodyNetworkStateChanged(previous, candidate);
     if (advanceHostSequence && body.ownerPlayerId === null && changed) {
       body.stateSequence = (body.stateSequence + 1) & 0xffff;
       candidate.stateSequence = body.stateSequence;
@@ -393,7 +385,12 @@ export async function createBundleRoomRuntime(
       );
       if (result !== true) return manipulationDenied(request, result);
       manipulationVersions.set(key(body.id), claimVersion);
-      return manipulationChanged(body, request.requestId, claimVersion, playerId);
+      return manipulationChanged(
+        body,
+        request.requestId,
+        claimVersion,
+        playerId,
+      );
     },
     updateManipulation(peerId, state) {
       if (state.worldEpoch !== worldEpoch) return false;

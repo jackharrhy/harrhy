@@ -1,12 +1,12 @@
 import type { Vec3 } from "./types.ts";
 import type { PhysicsWorld } from "./physics.ts";
 
-export const PLAYER_SPEED = 5;
-export const PLAYER_GRAVITY = 10;
-export const PLAYER_JUMP_SPEED = 5.2;
-export const PLAYER_STEP_HEIGHT = 0.3;
-export const PLAYER_GROUND_SNAP = 0.4;
-export const PLAYER_MAX_FIXED_TICK_DISPLACEMENT = 1;
+const PLAYER_SPEED = 5;
+const PLAYER_GRAVITY = 10;
+const PLAYER_JUMP_SPEED = 5.2;
+const PLAYER_STEP_HEIGHT = 0.3;
+const PLAYER_GROUND_SNAP = 0.4;
+const PLAYER_MAX_FIXED_TICK_DISPLACEMENT = 1;
 const GROUND_PROBE = 0.06;
 const EPSILON = 0.002;
 export const PLAYER_CAPSULE_RADIUS = 0.35;

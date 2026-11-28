@@ -9,7 +9,7 @@ import type {
 import type { RuntimeEntityRef } from "./world-types.ts";
 import type { WorldBundle } from "./world.ts";
 
-export type RestoredBodyState = {
+type RestoredBodyState = {
   authoredId: string;
   position: Vec3;
   rotation: Quat;
@@ -55,53 +55,6 @@ export function createRuntimeBodies(
     ...createStressBodies(physics, bundle, restored, extraDynamicBodyCount),
   );
   return bodies;
-}
-
-export function createRuntimeProp(
-  physics: PhysicsWorld,
-  bundle: WorldBundle,
-  entityIndex: number,
-  position: Vec3,
-  rotation: Quat,
-  authoredId: string,
-): RuntimeBody {
-  const entity = bundle.entities[entityIndex];
-  if (!entity || entity.kind !== "physics-prop")
-    throw new Error(`world entity ${entityIndex} is not a physics prop`);
-  const brushIndex = entity.body.brushIndices[0];
-  const firstBrush =
-    brushIndex === undefined ? null : bundle.brushes[brushIndex];
-  if (!firstBrush)
-    throw new Error(`physics prop ${entityIndex} has no source brush`);
-  const material = {
-    density: entity.body.density,
-    friction: entity.body.friction,
-    restitution: entity.body.restitution,
-  };
-  const handle =
-    entity.body.brushIndices.length === 1
-      ? physics.createHull({
-          type: "dynamic",
-          position,
-          rotation,
-          vertices: firstBrush.localVertices,
-          ...material,
-        })
-      : physics.createCompoundHulls({
-          type: "dynamic",
-          position,
-          rotation,
-          hulls: entity.body.brushIndices.map((index) => ({
-            vertices: bundle.brushes[index]!.worldVertices.map((vertex) => ({
-              x: vertex.x - firstBrush.center.x,
-              y: vertex.y - firstBrush.center.y,
-              z: vertex.z - firstBrush.center.z,
-            })),
-          })),
-          ...material,
-        });
-  physics.setGravityScale(handle, entity.body.gravityScale);
-  return networkBody(handle, entityIndex, authoredId, "fixed");
 }
 
 function createAuthoredBodies(

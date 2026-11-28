@@ -13,14 +13,14 @@ import type {
   TriggerEntity,
 } from "./world.ts";
 
-export type PropertySource = {
+type PropertySource = {
   sourceName: string;
   classname: string;
   property: string;
   line: number;
 };
 
-export type EntityProperty<T> = {
+type EntityProperty<T> = {
   editor: {
     type:
       | "string"
@@ -38,10 +38,9 @@ export type EntityProperty<T> = {
   parse(raw: string | undefined, source: PropertySource): T;
 };
 
-export type InferProperties<S extends Record<string, EntityProperty<unknown>>> =
-  {
-    [K in keyof S]: S[K] extends EntityProperty<infer T> ? T : never;
-  };
+type InferProperties<S extends Record<string, EntityProperty<unknown>>> = {
+  [K in keyof S]: S[K] extends EntityProperty<infer T> ? T : never;
+};
 
 export type EntityCompileContext = {
   sourceName: string;
@@ -118,15 +117,15 @@ function requiredRaw(
   throw new Error(`${sourceLabel(source)} is required`);
 }
 
-export function stringProperty(
+function stringProperty(
   description: string,
   options?: PropertyOptions<string> & { optional?: false },
 ): EntityProperty<string>;
-export function stringProperty(
+function stringProperty(
   description: string,
   options: PropertyOptions<string> & { optional: true },
 ): EntityProperty<string | undefined>;
-export function stringProperty(
+function stringProperty(
   description: string,
   options: PropertyOptions<string> = {},
 ): EntityProperty<string | undefined> {
@@ -147,7 +146,7 @@ export function stringProperty(
   };
 }
 
-export function boundedNumberProperty(
+function boundedNumberProperty(
   description: string,
   options: PropertyOptions<number> & { min?: number; max?: number } = {},
 ): EntityProperty<number> {
@@ -181,7 +180,7 @@ export function boundedNumberProperty(
   };
 }
 
-export function booleanProperty(
+function booleanProperty(
   description: string,
   options: PropertyOptions<boolean> = {},
 ): EntityProperty<boolean> {
@@ -217,7 +216,7 @@ function parseVector(
   return { x: parts[0]!, y: parts[1]!, z: parts[2]! };
 }
 
-export function vectorProperty(
+function vectorProperty(
   description: string,
   options: PropertyOptions<string> = {},
 ): EntityProperty<Vec3> {
@@ -231,7 +230,7 @@ export function vectorProperty(
   };
 }
 
-export function colorProperty(
+function colorProperty(
   description: string,
   options: PropertyOptions<string> = {},
 ): EntityProperty<Rgb> {
@@ -249,15 +248,15 @@ export function colorProperty(
   };
 }
 
-export function targetProperty(
+function targetProperty(
   description?: string,
   options?: { optional?: false },
 ): EntityProperty<string>;
-export function targetProperty(
+function targetProperty(
   description: string,
   options: { optional: true },
 ): EntityProperty<string | undefined>;
-export function targetProperty(
+function targetProperty(
   description = "Entity targetname to signal",
   options: { optional?: boolean } = {},
 ): EntityProperty<string | undefined> {
@@ -267,15 +266,15 @@ export function targetProperty(
   return { ...property, editor: { ...property.editor, type: "target" } };
 }
 
-export function targetNameProperty(
+function targetNameProperty(
   description?: string,
   options?: { optional?: false },
 ): EntityProperty<string>;
-export function targetNameProperty(
+function targetNameProperty(
   description: string,
   options: { optional: true },
 ): EntityProperty<string | undefined>;
-export function targetNameProperty(
+function targetNameProperty(
   description = "Name other entities can target",
   options: { optional?: boolean } = {},
 ): EntityProperty<string | undefined> {
@@ -285,7 +284,7 @@ export function targetNameProperty(
   return { ...property, editor: { ...property.editor, type: "targetname" } };
 }
 
-export function choiceProperty<const T extends string>(
+function choiceProperty<const T extends string>(
   description: string,
   choices: readonly { value: T; label: string }[],
   defaultValue: T,
@@ -309,7 +308,7 @@ export function choiceProperty<const T extends string>(
   };
 }
 
-export const METRES_PER_MAP_UNIT = 0.0254;
+const METRES_PER_MAP_UNIT = 0.0254;
 const canonicalZero = (value: number): number => (value === 0 ? 0 : value);
 
 function mapDistanceProperty(
@@ -325,7 +324,7 @@ function mapDistanceProperty(
 
 const mapSpeedProperty = mapDistanceProperty;
 
-export function yawAngleProperty(
+function yawAngleProperty(
   description: string,
   options: PropertyOptions<number> = {},
 ): EntityProperty<number> {
@@ -339,14 +338,14 @@ export function yawAngleProperty(
   };
 }
 
-export function logicalSpriteAssetProperty(
+function logicalSpriteAssetProperty(
   description: string,
   options: PropertyOptions<string> = {},
 ): EntityProperty<SpriteAssetId> {
   return logicalAssetProperty(description, options);
 }
 
-export function logicalAudioAssetProperty(
+function logicalAudioAssetProperty(
   description: string,
   options: PropertyOptions<string> = {},
 ): EntityProperty<string> {
@@ -1797,7 +1796,6 @@ function trigger(
 }
 
 export type EntityClassname = keyof typeof entityDefinitions;
-export type PropertyDefinition = EntityProperty<unknown>;
 
 function axisAngle(axis: Vec3, angle: number): Quat {
   const half = angle / 2;

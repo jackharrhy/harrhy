@@ -124,7 +124,8 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     if (roomStub) roomStub.hidden = def.ready;
     if (roomStubTitle) roomStubTitle.textContent = def.title;
     if (roomStubMessage)
-      roomStubMessage.textContent = def.message ?? "This room is not ready yet.";
+      roomStubMessage.textContent =
+        def.message ?? "This room is not ready yet.";
     if (interactHint) interactHint.hidden = true;
   }
 
@@ -157,9 +158,9 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   root.addEventListener(
     "click",
     (event) => {
-      const anchor = (event.target as Element | null)?.closest<HTMLAnchorElement>(
-        "a[data-room-target]",
-      );
+      const anchor = (
+        event.target as Element | null
+      )?.closest<HTMLAnchorElement>("a[data-room-target]");
       if (!anchor) return;
       const target = resolveRoomId(anchor.dataset.roomTarget);
       if (!target) return;
@@ -213,18 +214,26 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     );
     if (!health.ok) throw Error("The room is not ready");
     const ready = (await health.json()) as MapReady;
-    if (ready.status === "stub" || ready.map === "stub" || !ready.mapPath || !ready.revision) {
+    if (
+      ready.status === "stub" ||
+      ready.map === "stub" ||
+      !ready.mapPath ||
+      !ready.revision
+    ) {
       enterButton.disabled = true;
       poolControls.hidden = true;
-      const chessControlsEl = root.querySelector<HTMLElement>("#chess-controls");
+      const chessControlsEl =
+        root.querySelector<HTMLElement>("#chess-controls");
       if (chessControlsEl) chessControlsEl.hidden = true;
-      hallStatus.textContent = roomDef.message ?? `${roomDef.title} is not ready yet.`;
+      hallStatus.textContent =
+        roomDef.message ?? `${roomDef.title} is not ready yet.`;
       controls.textContent = "Choose another room above.";
       return;
     }
     if (ready.map === "world-bundle") {
       poolControls.hidden = true;
-      const chessControlsEl = root.querySelector<HTMLElement>("#chess-controls");
+      const chessControlsEl =
+        root.querySelector<HTMLElement>("#chess-controls");
       if (chessControlsEl) chessControlsEl.hidden = true;
       await runBundleRoom({
         root,

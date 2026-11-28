@@ -9,10 +9,7 @@ import systemsGarden from "../content/systems-garden.bin";
 import { loadBspCollision } from "../shared/bsp-collision";
 import { createRoom } from "../shared/room";
 import { validatePoolCommand, type PoolState } from "../shared/pool-wire";
-import {
-  createBundleRoomRuntime,
-  type BundleRoomRuntime,
-} from "./bundle-room";
+import { createBundleRoomRuntime, type BundleRoomRuntime } from "./bundle-room";
 import { decodeWorldBundle } from "../shared/gurgur/world";
 import {
   validateBundleInput,
@@ -25,8 +22,10 @@ import {
   DEFAULT_ROOM_ID,
   getRoom,
   listRooms,
+  parseRoomRoute,
   resolveMapRoomId,
   resolveRoomId,
+  roomFromQueryOrHeader,
   type RoomId,
 } from "../shared/rooms";
 import {
@@ -79,38 +78,6 @@ function getBundleRevision(roomId: RoomId): string | null {
   const bytes = getBundleBytes(roomId);
   if (!bytes) return null;
   return (systemsGardenRevision ??= decodeWorldBundle(bytes).mapRevision);
-}
-
-function parseRoomRoute(pathname: string): {
-  kind: "document" | "ws";
-  roomId: RoomId;
-} | null {
-  if (pathname === "/") return { kind: "document", roomId: DEFAULT_ROOM_ID };
-  if (pathname === "/room") return { kind: "ws", roomId: DEFAULT_ROOM_ID };
-  if (pathname.startsWith("/rooms/")) {
-    const rest = pathname.slice("/rooms/".length);
-    if (!rest) return null;
-    if (rest.endsWith("/ws")) {
-      const roomId = resolveRoomId(rest.slice(0, -"/ws".length));
-      return roomId ? { kind: "ws", roomId } : null;
-    }
-    if (rest.includes("/")) return null;
-    const roomId = resolveRoomId(rest);
-    return roomId ? { kind: "document", roomId } : null;
-  }
-  return null;
-}
-
-function roomFromQueryOrHeader(
-  url: URL,
-  headers?: Headers,
-): RoomId | null | undefined {
-  const headerRoom = headers?.get("x-world-room");
-  if (headerRoom !== null && headerRoom !== undefined)
-    return resolveRoomId(headerRoom);
-  const queryRoom = url.searchParams.get("room");
-  if (queryRoom !== null) return resolveRoomId(queryRoom);
-  return undefined;
 }
 
 export default {
@@ -662,7 +629,8 @@ export class WorldRoomCell extends DurableObject<Env> {
     const command = validatePoolCommand(value);
     if (!command) return;
     const { table } = pool;
-    if (command.type === "pool-join" && !this.canJoin(bspRoom, id, pool)) return;
+    if (command.type === "pool-join" && !this.canJoin(bspRoom, id, pool))
+      return;
     const update = pool.command(id, command);
     if (command.type === "pool-shot")
       this.send(this.peers.get(id)!.socket, {

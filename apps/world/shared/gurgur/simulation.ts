@@ -70,7 +70,7 @@ type GravityField = {
   visitors: Map<string, number>;
 };
 
-export type Mechanism = {
+type Mechanism = {
   entityIndex: number;
   handle: RuntimeId;
   authoredId: string;
@@ -95,7 +95,7 @@ type Relay = {
   fired: boolean;
 };
 
-export type Button = {
+type Button = {
   handle: RuntimeId;
   authoredId: string;
   target: string;
@@ -103,7 +103,7 @@ export type Button = {
   readyAtTick: number;
 };
 
-export type ManipulationClaim = {
+type ManipulationClaim = {
   playerId: RuntimeId;
   target: RuntimeId;
   claimVersion: number;
