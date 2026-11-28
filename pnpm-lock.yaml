@@ -1562,9 +1562,6 @@ importers:
       '@phosphor-icons/web':
         specifier: ^2.1.2
         version: 2.1.2
-      fflate:
-        specifier: ^0.8.3
-        version: 0.8.3
       idb:
         specifier: ^8.0.4
         version: 8.0.4

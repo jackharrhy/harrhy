@@ -1,116 +1,42 @@
 # Radio Agent Guide
 
-Radio is a multi-room synchronized audio player built with Remix 3 and Celld. Keep the
-server-rendered route correct first, then layer the hydrated WebSocket and Web Audio behavior on
-top. Each room is one named Durable Object/cell.
+Radio is a multi-room synchronized audio player built with Remix 3 and Celld. Keep server-rendered routes correct first, then layer hydrated WebSocket and Web Audio behavior on top. Each room is one named Durable Object/cell.
 
-Read Harrhy's root AGENTS.md and this workspace's README before editing. Keep tests in adjacent `__tests__/` directories and Worker integration tests in `apps/radio/__tests__/worker/`.
+Read Harrhy's root `AGENTS.md`, `apps/radio/README.md`, and `.agents/skills/remix/SKILL.md` before editing. Keep unit tests in adjacent `__tests__/` directories and Worker integration tests in `apps/radio/__tests__/worker/`.
 
 ## Commands
 
 ```sh
-npm install
-npm run dev
-npm run build
-npm run format
-npm run lint
-npm run check
-npm run dev:celld
-npm test
-npm run test:celld
+npm run dev           # Wrangler dev server
+npm run dev:celld     # Local Celld compatibility run
+npm run build         # Build client assets
+npm run check         # Build, typecheck, tests, deploy dry-run
+npm run test:celld    # Production-style Celld crash/restore smoke
 npm run typecheck
+npm run format && npm run lint
 ```
 
-## Remix Version Alignment
+## Ownership
 
-- Follow the root `.agents/skills/remix/SKILL.md` when changing routes, middleware, assets, UI, or tests. Radio uses the repository's Remix 3 release.
+Put code in the narrowest owner; do not add generic `app/lib/` or `app/components/` buckets.
 
-## Beatsync Reference
+- `worker.ts`: Worker startup and public request dispatch.
+- `app/routes.ts`, `app/router.ts`, `app/actions/controller.tsx`: URL contract, Remix middleware, and HTTP responses.
+- `app/middleware/`: request rendering (`render.tsx`) and subject-bound Jack Auth sessions (`access.ts`).
+- `app/data/`: Worker runtime and ranged media (`worker-radio-runtime.ts`), room cell (`radio-room-cell.ts`), room SQLite store (`radio-room-store.ts`), public directory (`room-directory-cell.ts`), protocol, and timing policy.
+- `app/assets/`: hydrated browser behavior and radio UI; keep clock estimation, audio-timeline conversion, and drift correction as pure tested models.
+- `app/ui/desktop/`: small local UI kit (theme tokens and reusable control/surface mixins). Prefer native semantic elements + Remix `mix` over pass-through wrappers. Visual inspiration is [spiritov/ds.css](https://github.com/spiritov/ds.css) and Nintendo DS PictoChat (inspiration only, not a dependency).
 
-The synchronization design was derived from the MIT-licensed [freeman-jiang/beatsync](https://github.com/freeman-jiang/beatsync) project.
+## State, Auth, and Deployment Boundaries
 
-Keep an inspection-only clone at `./.upstream/beatsync`. That directory is ignored by Git and must not become a runtime dependency or an accidental nested repository in commits. Preserve applicable upstream attribution when adapting code.
-
-## Route And Runtime Ownership
-
-- `app/routes.ts` is the URL contract.
-- `worker.ts` owns Worker startup and public request dispatch.
-- `app/data/worker-radio-runtime.ts` owns room-cell dispatch, upload storage, and ranged media
-  responses.
-- `app/actions/controller.tsx` owns top-level Remix HTTP responses.
-- `app/router.ts` composes Remix middleware and maps the route contract.
-- `app/middleware/render.tsx` owns request-scoped server rendering.
-- `app/assets/` owns hydrated browser behavior and radio-specific client presentation.
-- Keep clock estimation, audio-timeline conversion, and playback drift correction as separate pure
-  models with synthetic skew, jitter, output-latency, and recovery tests.
-- `app/data/radio-room-cell.ts` owns per-room SQLite state, WebSockets, and coordination.
-- `app/data/radio-room-store.ts` owns the per-room SQLite schema and persistence operations.
-- `app/data/room-directory-cell.ts` owns the persistent public room directory.
-- `app/data/` owns the shared protocol, room identity, and timing policy.
-- `app/middleware/access.ts` owns the subject-bound Jack Auth session and access boundaries.
-- `app/ui/` owns shared server UI and cross-route visual primitives.
-
-Put code in the narrowest owner. Add `app/actions/<route-key>/controller.tsx` only when a nested route map needs its own actions or middleware. Do not create generic `app/lib/` or `app/components/` buckets.
-
-## Local UI Kit
-
-`app/ui/desktop/` is a deliberately small local UI kit, not a general design system.
-
-- Keep theme tokens and reusable control/surface mixins there.
-- Keep radio layout and radio-only selectors with the hydrated radio feature.
-- Prefer native semantic elements plus Remix `mix` behavior over wrapper components that only pass props through.
-
-## Visual Reference
-
-- Use [spiritov/ds.css](https://github.com/spiritov/ds.css) and the Nintendo DS PictoChat UI as
-  reference points when designing net-new components.
-- Treat them as inspiration, not a package dependency or a pixel-perfect specification. Radio is a
-  cleaner, higher-resolution interpretation that should still feel compact, tactile, and familiar.
-- Translate PictoChat cues through the existing local tokens and primitives: pale neutral surfaces,
-  restrained cyan accents, fine horizontal texture, crisp borders, small stepped corners, and clear
-  pressed and focus states. Preserve accessibility and consistency with existing Radio components.
-
-## State And Deployment Boundaries
-
-- `.celld/dev/` contains ignored local cell and object state.
-- `dist/client/` contains ignored, generated browser assets.
-- Each room has isolated SQLite state and hibernatable WebSockets in one named cell.
-- Uploaded audio lives in the `TRACKS` R2-compatible binding, not a filesystem.
-- The public lobby lists rooms. A signed application session lasting at most one hour protects room pages,
-  WebSockets, uploads, and room mutations. Listener names come from that trusted session rather
-  than WebSocket messages.
-- Jack Auth admits eligible members through an explicit first Join. There are no room owners or
-  room-level permissions; every admitted member can create and mutate every room.
-- The approved production boundary is one Celld runtime behind Traefik TLS with rate limiting on the
-  native `/join` action. Expose only Celld's public Worker listener; keep its internal
-  peer/operator listener private.
-- Production targets the `jackharrhy/celld` fork's explicitly single-node SQLite object
-  store. The ordinary `sqlite:///absolute/path/objects.sqlite3` bucket configuration must work
-  for deployment, diagnostics, and runtime startup; do not use `CELLD_INTERNAL_DEV_STORE` or
-  `celld dev` as a production shortcut.
-- The Radio image copies `/usr/local/bin/celld` from the verified fork image pinned by digest in
-  `Dockerfile`. Keep that runtime independent of Radio's build; rehearse candidate images on
-  isolated stores and never download a floating install script in Docker.
-- Keep authoritative objects at `/app/.celld/object-store/objects.sqlite3` and replica/cache
-  files at `/app/.celld/state`, under the persistent `/app/.celld` mount. A cache cleanup must
-  never delete the object store. Back up the authoritative store consistently, including its WAL.
-- Run one Radio runtime per local store. There is no host-loss failover or multi-host shared-disk
-  mode. The Celld runtime guard must reject a second runtime or an offline migration.
-- One Radio application container prepares the selected backend, diagnoses it, deploys the Worker,
-  and then execs Celld. Azure/Azurite support remains for migration and comparison; it is not the
-  default storage dependency. Do not add separate deployment-image or bootstrap services.
-- Preserve all room and media APIs and the full 1 GiB upload limit. A backend change must preserve
-  room IDs, track keys, queue/playback state, audio bytes, attributes, and range/HEAD behavior.
-- Mug serves the Tea image from a copied Celld store. Its production image, volume, and routing are managed in the infrastructure repository; use `hosts/mug/radio/README.md` there for deployment and rollback.
-- Keep `wrangler.jsonc` on Radio's isolated logical names. Mug uses `wrangler.celld-cutover.jsonc` and `RADIO_CELLD_DEPLOY_CONFIG` to retain the original logical Worker and audio bucket names on its copied production store.
+- `.celld/dev/` and `dist/client/` are ignored generated/local state. Audio lives in the `TRACKS` R2-compatible binding (1 GiB/track limit), not a local filesystem.
+- The lobby is public; room pages, WebSockets, uploads, and mutations require a signed ≤1h Jack Auth session (explicit Join, no room-level permissions). Listener names come from the trusted session.
+- Production runs one single-node Celld runtime behind Traefik TLS (rate-limit `/join`; keep internal listener private) using `sqlite:///app/.celld/object-store/objects.sqlite3` as the authoritative store and `/app/.celld/state` as rebuildable replicas. Never delete `object-store/` during cache cleanup; back up the SQLite DB with its WAL.
+- `Dockerfile` pins `/usr/local/bin/celld` by digest from `jackharrhy/celld`. Keep `wrangler.jsonc` on isolated logical names (`tea-radio` / `tea-radio-tracks`); Mug uses `wrangler.celld-cutover.jsonc` via `RADIO_CELLD_DEPLOY_CONFIG` for its copied production store.
+- Synchronization is derived from MIT-licensed [freeman-jiang/beatsync](https://github.com/freeman-jiang/beatsync). Keep any inspection clone at ignored `./.upstream/beatsync` and preserve upstream attribution.
 
 ## Verification
 
-- Use Remix route/server tests for rendering and real Worker tests for HTTP and coordination behavior.
-- Use component tests only for DOM-specific behavior.
-- Add regression coverage for lifecycle, reconnect, synchronization, and persistence bugs.
-- Run `npm run radio:check` from Harrhy's root; the original repository's CI also runs `npm run test:celld` against the fork
-  image selected by `Dockerfile`. The smoke test uses only its own rooms and storage; it must
-  preserve acknowledged queue changes and audio after SIGKILL with an empty replica directory.
-- Use the optional full 1 GiB container smoke when investigating storage or resource-limit
-  changes. Ordinary deployments use the published image after CI passes.
+- Run `npm run radio:check` from the repo root.
+- Use Remix route/server tests for rendering, real Worker tests for HTTP/coordination, and component tests only for DOM-specific behavior.
+- `npm run test:celld` must verify acknowledged queue changes and audio survive `SIGKILL` with an empty replica directory.
