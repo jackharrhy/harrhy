@@ -19,6 +19,7 @@ Working tracker for staged pruning, consolidation, and data migrations. Promote 
 
 ## Stage 3 — Clank eats the workbench
 
+- [ ] **Stand up `clank.harrhy.xyz` Tailnet-only + auth-backed**: Point `clank.harrhy.xyz` at the Tailnet IP with full auth enabled (not public internet) so we can safely use and pentest it before any public exposure.
 - [ ] **Merge `ref` + `slides` as a Clank pane**: Excalidraw-slides style board/canvas where frames are slides. _(Data: migrate Ref boards + R2 media; Slides fresh)_
 - [ ] **Absorb `atlas`, `marky`, `review`, and `dirstat` into Clank panes**: Colocated data; `dirstat` helps inspect/clean the running host. _(Data: migrate Atlas content/comments and Marky files; Review fresh)_
 - [ ] **Fold `experiments/shared-workspace` into Clank**: Bring rooms, citations, and live ACLs over Cap’n Web into Clank, then delete the experiment.

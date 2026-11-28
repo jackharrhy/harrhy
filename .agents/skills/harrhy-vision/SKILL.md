@@ -10,7 +10,7 @@ Harrhy is consolidating into one cohesive personal platform that is **easy to se
 ## Centers of gravity
 
 - **`harrhy.xyz` (Hub + TeaCMS):** The public front door (`jackharrhy.com` and `jackharrhy.dev` converge here). Dogfood TeaCMS to power Jack’s site, `letters-to-steve`, and client sites, with rich embeddable components (like `8mb`).
-- **`clank.harrhy.xyz` (Workbench):** Eats the workspace apps from the inside — `atlas`, `marky`, `review`, `dirstat`, and a merged **`ref` + `slides`** canvas (Excalidraw-slides style) become panes with colocated data and `shared-workspace` multiplayer primitives.
+- **`clank.harrhy.xyz` (Workbench):** Eats the workspace apps from the inside — `atlas`, `marky`, `review`, `dirstat`, and a merged **`ref` + `slides`** canvas (Excalidraw-slides style) become panes with colocated data and `shared-workspace` multiplayer primitives. Kept **Tailnet-only** (resolved to the Tailnet IP) and auth-backed while hardening/pentesting — do not expose publicly until explicitly cleared.
 - **`world.harrhy.xyz` (3D Space):** The single multiplayer 3D space on Celld — absorbing `burger` (building ↔ street transitions), `pool` + chess, `radio` (in-world listening), and `gurgur` concepts (doors, Box3D physics, legacy map easter egg). Surfaces external content in-world too: `4orm` pages as posters/places, and `ref` + `slides` on walls/projectors.
 - **`worldview` (BSP Editor):** Stripped to bare bones and rebuilt stronger (Hellforge-inspired), absorbing `maps-*` 100% and fed by `artbin`.
 - **`ui.harrhy.xyz` (`@harrhy/ui`):** One design system worn across the whole platform.
