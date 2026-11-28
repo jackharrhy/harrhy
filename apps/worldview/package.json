@@ -16,6 +16,7 @@
     "test:unit": "vitest run --config vitest.config.ts",
     "test:worker": "vitest run --config vitest.worker.config.ts",
     "test": "npm run test:unit && npm run test:worker",
+    "test:e2e": "node --test --test-concurrency=1 __tests__/e2e/*.e2e.ts",
     "test:embed": "pnpm --filter @harrhy/worldview-renderer run build && node __tests__/embed-flow.mjs",
     "test:gpu": "node __tests__/gpu-flow.mjs",
     "test:corpus:gpu": "node __tests__/gpu-flow.mjs --corpus",
