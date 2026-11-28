@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createChessTable } from "../celld/chess-table.ts";
+import {
+  dispatchRoomTableCommand,
+  type RoomTable,
+} from "../celld/table-command.ts";
 import { createWorldTable } from "../celld/world-table.ts";
 
 const east = { id: "east", x: 0, y: 0, z: 0, yaw: 0 };
@@ -227,6 +232,15 @@ test("ball-in-hand cue placement presence, expiry, bot placement preview, and po
 
   const house = await createWorldTable(west);
   t.after(house.dispose);
+  assert.equal(
+    house.command("alice", {
+      type: "pool-bot",
+      tableId: "west",
+      enabled: true,
+    }),
+    undefined,
+  );
+  assert.deepEqual(house.snapshot().seats, []);
   const solo = house.command("alice", {
     type: "pool-join",
     tableId: "west",
@@ -234,6 +248,15 @@ test("ball-in-hand cue placement presence, expiry, bot placement preview, and po
   })!;
   assert.deepEqual(solo.seats, ["alice"]);
   assert.equal(solo.phase, "waiting");
+  assert.equal(
+    house.command("bob", {
+      type: "pool-bot",
+      tableId: "west",
+      enabled: true,
+    }),
+    undefined,
+  );
+  assert.deepEqual(house.snapshot().seats, ["alice"]);
 
   const withBot = house.command("alice", {
     type: "pool-bot",
@@ -307,4 +330,100 @@ test("ball-in-hand cue placement presence, expiry, bot placement preview, and po
   assert.equal(humans.tick(hNow + 1200, dt), undefined);
   const expired = humans.tick(hNow + 1201, dt)!;
   assert.equal(expired.cue, undefined);
+});
+
+test("dispatchRoomTableCommand enforces proximity and single-seat invariants on pool-bot and pool-join", async (t) => {
+  const eastTable = await createWorldTable({ ...east, x: 0, y: 0, z: 0 });
+  t.after(eastTable.dispose);
+  const mossTable = await createWorldTable({
+    ...west,
+    id: "moss",
+    x: 6,
+    y: 0,
+    z: 0,
+  });
+  t.after(mossTable.dispose);
+  const chessTable = createChessTable({
+    id: "chess",
+    x: 0,
+    y: 0,
+    z: 6,
+    yaw: 0,
+    houseBot: false,
+  });
+  const tables = new Map<string, RoomTable>([
+    ["east", eastTable],
+    ["moss", mossTable],
+    ["chess", chessTable],
+  ]);
+
+  // Remote (> 3m) player cannot join or enable bot at moss.
+  assert.equal(
+    dispatchRoomTableCommand({
+      players: [{ id: "alice", x: 0, y: 0, z: 0 }],
+      tables,
+      id: "alice",
+      value: { type: "pool-bot", tableId: "moss", enabled: true },
+    }),
+    null,
+  );
+  assert.equal(
+    dispatchRoomTableCommand({
+      players: [{ id: "alice", x: 0, y: 0, z: 0 }],
+      tables,
+      id: "alice",
+      value: { type: "pool-join", tableId: "moss", withBot: true },
+    }),
+    null,
+  );
+  assert.deepEqual(mossTable.snapshot().seats, []);
+
+  // Player already seated at another pool or chess table cannot join/enable bot at moss even within 3m.
+  eastTable.command("bob", { type: "pool-join", tableId: "east" });
+  assert.equal(
+    dispatchRoomTableCommand({
+      players: [{ id: "bob", x: 5.5, y: 0, z: 0 }],
+      tables,
+      id: "bob",
+      value: { type: "pool-bot", tableId: "moss", enabled: true },
+    }),
+    null,
+  );
+  chessTable.command("carol", { type: "chess-join", tableId: "chess" });
+  assert.equal(
+    dispatchRoomTableCommand({
+      players: [{ id: "carol", x: 5.5, y: 0, z: 0 }],
+      tables,
+      id: "carol",
+      value: { type: "pool-bot", tableId: "moss", enabled: true },
+    }),
+    null,
+  );
+  assert.deepEqual(mossTable.snapshot().seats, []);
+
+  // Nearby unseated player must join via pool-join, then can toggle pool-bot while seated.
+  assert.equal(
+    dispatchRoomTableCommand({
+      players: [{ id: "alice", x: 5.5, y: 0, z: 0 }],
+      tables,
+      id: "alice",
+      value: { type: "pool-bot", tableId: "moss", enabled: true },
+    })?.update,
+    undefined,
+  );
+  assert.deepEqual(mossTable.snapshot().seats, []);
+  const joined = dispatchRoomTableCommand({
+    players: [{ id: "alice", x: 5.5, y: 0, z: 0 }],
+    tables,
+    id: "alice",
+    value: { type: "pool-join", tableId: "moss", withBot: false },
+  });
+  assert.deepEqual(joined?.update?.seats, ["alice"]);
+  const withBot = dispatchRoomTableCommand({
+    players: [{ id: "alice", x: 5.5, y: 0, z: 0 }],
+    tables,
+    id: "alice",
+    value: { type: "pool-bot", tableId: "moss", enabled: true },
+  });
+  assert.deepEqual(withBot?.update?.seats, ["alice", "house-bot"]);
 });

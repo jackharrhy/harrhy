@@ -144,7 +144,7 @@ export function createChessHud(
     onClearSelection: () => void;
     onWatch: (tableId: string) => void;
     onWatchExit: () => void;
-    onJoin: (chess: ChessState) => void;
+    onJoin: (chess: ChessState, withBot?: boolean) => void;
   },
 ) {
   const chessControls = root.querySelector<HTMLElement>("#chess-controls")!;
@@ -185,7 +185,7 @@ export function createChessHud(
   chessJoin.addEventListener(
     "click",
     () => {
-      if (activeChess) onJoin(activeChess);
+      if (activeChess) onJoin(activeChess, false);
     },
     { signal },
   );
@@ -195,11 +195,7 @@ export function createChessHud(
       if (!activeChess) return;
       const hasBot = activeChess.seats.includes(chessBot);
       if (activeChess.seats.length === 0) {
-        sendCommand({
-          type: "chess-join",
-          tableId: activeChess.table.id,
-          withBot: true,
-        });
+        onJoin(activeChess, true);
       } else {
         sendCommand({
           type: "chess-bot",
@@ -405,7 +401,9 @@ export function createChessHud(
     if (chessStatus.textContent !== status) chessStatus.textContent = status;
 
     // Captured pieces + material diff
-    const capturedKey = `${chess.captured.w.join(",")}|${chess.captured.b.join(",")}|${chess.materialDiff}|${chess.seats.join(",")}`;
+    const whiteName = seatLabel(chess.seats[0], roster);
+    const blackName = seatLabel(chess.seats[1], roster);
+    const capturedKey = `${chess.captured.w.join(",")}|${chess.captured.b.join(",")}|${chess.materialDiff}|${chess.seats.join(",")}|${JSON.stringify([whiteName, blackName])}`;
     const hasCaptures =
       chess.captured.w.length > 0 || chess.captured.b.length > 0;
     chessCaptured.hidden = !hasCaptures && chess.seats.length < 2;
@@ -414,14 +412,14 @@ export function createChessHud(
       chessCaptured.replaceChildren();
       const whiteRow = document.createElement("div");
       whiteRow.className = "chess-captured-row";
-      whiteRow.textContent = `White (${seatLabel(chess.seats[0], roster)}): ${formatCapturedRow(
+      whiteRow.textContent = `White (${whiteName}): ${formatCapturedRow(
         chess.captured.w,
         "b",
         chess.materialDiff,
       )}`;
       const blackRow = document.createElement("div");
       blackRow.className = "chess-captured-row";
-      blackRow.textContent = `Black (${seatLabel(chess.seats[1], roster)}): ${formatCapturedRow(
+      blackRow.textContent = `Black (${blackName}): ${formatCapturedRow(
         chess.captured.b,
         "w",
         -chess.materialDiff,

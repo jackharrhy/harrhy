@@ -473,7 +473,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         watchingTableId = undefined;
         showTables();
       },
-      onJoin: (targetChess) => {
+      onJoin: (targetChess, withBot = false) => {
         const pose = predicted?.pose();
         if (
           pose &&
@@ -485,11 +485,11 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           sendCommand({
             type: "chess-join",
             tableId: targetChess.table.id,
-            withBot: false,
+            withBot,
           });
         } else {
           watchingTableId = undefined;
-          joiningTable = targetChess.table.id;
+          joiningTable = { tableId: targetChess.table.id, withBot };
           navigate(
             tableStand(targetChess.table, "chess", targetChess.seats.length),
           );
@@ -567,7 +567,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             }
           : undefined;
     }
-    let joiningTable: string | undefined;
+    let joiningTable: { tableId: string; withBot?: boolean } | undefined;
     let enteringPortal: RoomPortalDefinition | undefined;
     let portalArmed = false;
     let portalPending = false;
@@ -607,8 +607,12 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     let tablePan:
       | { id: number; x: number; y: number; orbit: boolean }
       | undefined;
-    const enableAudio = () => {
-      if (soundMuted) return;
+    const enableAudio = (event: PointerEvent) => {
+      if (
+        soundMuted ||
+        (event.target as Element | null)?.closest?.("#pool-sound")
+      )
+        return;
       if (!audio.enabled) {
         audio.toggle();
         syncSoundButton();
@@ -734,6 +738,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       () => {
         if (!pool) return;
         const pose = predicted?.pose();
+        const withBot = pool.table.houseBot ? false : undefined;
         if (
           pose &&
           Math.hypot(pose.x - pool.table.x, pose.z - pool.table.z) <= 3
@@ -741,11 +746,14 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           sendCommand({
             type: "pool-join",
             tableId: pool.table.id,
-            ...(pool.table.houseBot ? { withBot: false } : {}),
+            ...(withBot !== undefined ? { withBot } : {}),
           });
         } else {
           watchingTableId = undefined;
-          joiningTable = pool.table.id;
+          joiningTable = {
+            tableId: pool.table.id,
+            ...(withBot !== undefined ? { withBot } : {}),
+          };
           navigate(tableStand(pool.table, "pool", pool.seats.length));
         }
         showTables();
@@ -757,11 +765,22 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       () => {
         if (!pool || !pool.table.houseBot) return;
         if (!pool.seats.includes(me)) {
-          sendCommand({
-            type: "pool-join",
-            tableId: pool.table.id,
-            withBot: true,
-          });
+          const pose = predicted?.pose();
+          if (
+            pose &&
+            Math.hypot(pose.x - pool.table.x, pose.z - pool.table.z) <= 3
+          ) {
+            sendCommand({
+              type: "pool-join",
+              tableId: pool.table.id,
+              withBot: true,
+            });
+          } else {
+            watchingTableId = undefined;
+            joiningTable = { tableId: pool.table.id, withBot: true };
+            navigate(tableStand(pool.table, "pool", pool.seats.length));
+            showTables();
+          }
         } else {
           const hasMoss = !!pool.bot && pool.seats.includes(pool.bot.id);
           sendCommand({
@@ -917,6 +936,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             } else {
               for (const id of message.ids) roster.set(id, id.slice(0, 6));
             }
+            showTables();
             break;
           case "joined":
             roster.set(
@@ -924,10 +944,12 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
               message.displayName ?? message.id.slice(0, 6),
             );
             updateStatus();
+            showTables();
             break;
           case "left":
             roster.delete(message.id);
             updateStatus();
+            showTables();
             break;
           case "chess":
             chessGames.set(message.table.id, message);
@@ -1399,7 +1421,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
                 : selected.seats.length < 2 &&
                   !selected.seats.includes(chessBot);
             if (hasOpenSeat) {
-              joiningTable = selected.table.id;
+              joiningTable = { tableId: selected.table.id };
               navigate(
                 tableStand(
                   selected.table,
@@ -1640,7 +1662,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         });
       }
       const approachTable = joiningTable
-        ? (pools.get(joiningTable) ?? chessGames.get(joiningTable))?.table
+        ? (
+            pools.get(joiningTable.tableId) ??
+            chessGames.get(joiningTable.tableId)
+          )?.table
         : undefined;
       if (approachTable) {
         const pose = predicted.pose();
@@ -1657,6 +1682,9 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           sendCommand({
             type: chessGames.has(approachTable.id) ? "chess-join" : "pool-join",
             tableId: approachTable.id,
+            ...(joiningTable?.withBot !== undefined
+              ? { withBot: joiningTable.withBot }
+              : {}),
           });
           joiningTable = undefined;
         } else if (!destination) joiningTable = undefined;

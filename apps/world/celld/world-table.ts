@@ -56,13 +56,8 @@ export async function createWorldTable(table: PoolTable) {
         if (!table.houseBot) return;
         if (action.enabled) {
           if (session.phase !== "waiting") return;
-          const waiting = session.waitingPlayer;
-          if (waiting === null) {
-            if (!session.join(id)) return;
-            changed = session.join(botId);
-          } else if (waiting === id) {
-            changed = session.join(botId);
-          } else return;
+          if (session.waitingPlayer !== id) return;
+          changed = session.join(botId);
         } else {
           if (!session.hasSeat(id) || !session.hasSeat(botId)) return;
           changed = session.leave(botId);

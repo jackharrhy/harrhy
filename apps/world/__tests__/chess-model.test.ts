@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { chessTileColor, squareAt } from "../shared/chess-board.ts";
 import {
+  createChessHud,
   formatCapturedRow,
   formatChessStatus,
   formatMovePairs,
@@ -92,4 +93,136 @@ test("chess HUD formatting covers captured pieces, move pairs, spectator names, 
     roster,
   });
   assert.match(rematchText, /Opponent wants a rematch/);
+});
+
+function createMockHudDom() {
+  const bySelector = new Map<string, MockElement>();
+  class MockElement {
+    hidden = false;
+    disabled = false;
+    textContent = "";
+    className = "";
+    scrollTop = 0;
+    scrollHeight = 100;
+    dataset: Record<string, string> = {};
+    children: MockElement[] = [];
+    private listeners = new Map<string, (() => void)[]>();
+
+    addEventListener(type: string, handler: () => void) {
+      const list = this.listeners.get(type) ?? [];
+      list.push(handler);
+      this.listeners.set(type, list);
+    }
+    click() {
+      for (const handler of this.listeners.get("click") ?? []) handler();
+    }
+    append(...nodes: MockElement[]) {
+      for (const node of nodes) {
+        if (node instanceof MockFragment) this.children.push(...node.children);
+        else this.children.push(node);
+      }
+    }
+    replaceChildren(...nodes: MockElement[]) {
+      this.children = [];
+      this.append(...nodes);
+    }
+    querySelector<T>(selector: string): T {
+      return bySelector.get(selector) as T;
+    }
+  }
+  class MockFragment extends MockElement {}
+
+  const ids = [
+    "#chess-controls",
+    "#chess-status",
+    "#chess-captured",
+    "#chess-moves",
+    "#chess-join",
+    "#chess-bot",
+    "#chess-watch",
+    "#chess-watch-exit",
+    "#chess-draw-offer",
+    "#chess-draw-accept",
+    "#chess-draw-decline",
+    "#chess-resign",
+    "#chess-resign-confirm",
+    "#chess-resign-cancel",
+    "#chess-rematch",
+    "#chess-leave",
+  ];
+  const root = new MockElement();
+  for (const id of ids) bySelector.set(id, new MockElement());
+
+  const prevDoc = globalThis.document;
+  (globalThis as unknown as { document: unknown }).document = {
+    createElement: () => new MockElement(),
+    createDocumentFragment: () => new MockFragment(),
+  };
+
+  return {
+    root: root as unknown as HTMLElement,
+    el: (selector: string) => bySelector.get(selector)!,
+    restore() {
+      (globalThis as unknown as { document: unknown }).document = prevDoc;
+    },
+  };
+}
+
+test("createChessHud refreshes #chess-captured on roster update and delegates empty-table #chess-bot to onJoin", (t) => {
+  const dom = createMockHudDom();
+  t.after(dom.restore);
+
+  const roster = new Map([
+    ["p1", "Alice"],
+    ["p2", "Bob"],
+  ]);
+  const joins: { tableId: string; withBot?: boolean }[] = [];
+  const controller = new AbortController();
+  const hud = createChessHud(dom.root, {
+    signal: controller.signal,
+    sendCommand: () => {},
+    roster,
+    onClearSelection: () => {},
+    onWatch: () => {},
+    onWatchExit: () => {},
+    onJoin: (chess, withBot) => {
+      joins.push({ tableId: chess.table.id, withBot });
+    },
+  });
+
+  const chess: ChessState = {
+    type: "chess",
+    table: { id: "chess-table", x: 0, y: 0, z: 0, yaw: 0, houseBot: false },
+    seats: ["p1", "p2"],
+    turn: "p1",
+    turnToken: 1,
+    pieces: [],
+    legal: [],
+    check: false,
+    result: null,
+    moves: [],
+    captured: { w: [], b: [] },
+    materialDiff: 0,
+    drawOffer: null,
+    rematchReady: [],
+  };
+
+  hud.render({ chess, me: "watcher", visible: true, isWatching: true });
+  const captured = dom.el("#chess-captured");
+  assert.equal(captured.children[1]?.textContent, "Black (Bob): —");
+
+  // Updating roster displayName refreshes #chess-captured even when ChessState is unchanged.
+  roster.set("p2", "Robert");
+  hud.render({ chess, me: "watcher", visible: true, isWatching: true });
+  assert.equal(captured.children[1]?.textContent, "Black (Robert): —");
+
+  // Clicking #chess-bot while unseated at an empty table calls onJoin(chess, true).
+  hud.render({
+    chess: { ...chess, seats: [], turn: null },
+    me: "watcher",
+    visible: true,
+    isWatching: true,
+  });
+  dom.el("#chess-bot").click();
+  assert.deepEqual(joins, [{ tableId: "chess-table", withBot: true }]);
 });

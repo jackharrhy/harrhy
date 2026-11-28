@@ -29,11 +29,16 @@ export class TablePresence {
   private tables = new Map<string, Presence>();
   private axis = new THREE.Vector3();
   private cueAxis = new THREE.Vector3(1, 0, 0);
+  private template: THREE.Group;
+  private invalidateShadow: (tableId: string) => void;
 
   constructor(
-    private template: THREE.Group,
-    private invalidateShadow: (tableId: string) => void,
-  ) {}
+    template: THREE.Group,
+    invalidateShadow: (tableId: string) => void,
+  ) {
+    this.template = template;
+    this.invalidateShadow = invalidateShadow;
+  }
 
   ensure(id: string, group: THREE.Group, ball: THREE.Mesh) {
     if (this.tables.has(id)) return;
@@ -85,13 +90,19 @@ export class TablePresence {
         presence.id === shooter
           ? presence
           : null;
-      const placement =
+      const rawPlacement =
         pool?.phase === "ball-in-hand"
           ? shooter === self
             ? localPlacement?.tableId === id
               ? localPlacement.point
               : null
             : (remote?.placement ?? null)
+          : null;
+      const placement =
+        rawPlacement &&
+        Number.isFinite(rawPlacement.x) &&
+        Number.isFinite(rawPlacement.z)
+          ? rawPlacement
           : null;
 
       const wasPlacing = view.ghost.visible;
@@ -106,7 +117,9 @@ export class TablePresence {
           shooter === self ||
           !wasPlacing ||
           view.player !== shooter ||
-          view.turnToken !== pool.turnToken;
+          view.turnToken !== pool.turnToken ||
+          !Number.isFinite(view.ghost.position.x) ||
+          !Number.isFinite(view.ghost.position.z);
         view.ghost.position.x +=
           (placement.x - view.ghost.position.x) * (snap ? 1 : blend);
         view.ghost.position.z +=
@@ -121,7 +134,9 @@ export class TablePresence {
           valid ? PLACEMENT_VALID_HEX : PLACEMENT_INVALID_HEX,
         );
       } else if (wasPlacing) {
-        view.ball.visible = view.ballVisible;
+        view.ball.visible = pool
+          ? pool.balls.some((b) => b.id === 0)
+          : view.ballVisible;
       }
       if (
         wasPlacing !== view.ghost.visible ||
@@ -134,8 +149,12 @@ export class TablePresence {
       }
 
       const wasAiming = view.aiming;
-      view.aiming =
+      const finiteCue =
         !!remote &&
+        Number.isFinite(remote.yaw) &&
+        Number.isFinite(remote.power);
+      view.aiming =
+        finiteCue &&
         pool?.phase === "aiming" &&
         !remote.placement &&
         view.ball.visible;
@@ -144,7 +163,9 @@ export class TablePresence {
         if (
           !wasAiming ||
           view.player !== shooter ||
-          view.turnToken !== pool.turnToken
+          view.turnToken !== pool.turnToken ||
+          !Number.isFinite(view.angle) ||
+          !Number.isFinite(view.power)
         ) {
           view.angle = remote.yaw;
           view.power = remote.power;

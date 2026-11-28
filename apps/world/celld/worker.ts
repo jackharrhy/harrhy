@@ -1,14 +1,15 @@
 import { router } from "../app/router";
 import { createChessTable } from "./chess-table";
-import { validateChessCommand, type ChessState } from "../shared/chess-wire";
+import { type ChessState } from "../shared/chess-wire";
 import type { AuthoredTable } from "../shared/table-placement";
 import { DurableObject } from "cloudflare:workers";
 import { createWorldTable } from "./world-table";
+import { dispatchRoomTableCommand } from "./table-command";
 import hall from "../content/hall.bsp";
 import systemsGarden from "../content/systems-garden.bin";
 import { loadBspCollision } from "../shared/bsp-collision";
 import { createRoom } from "../shared/room";
-import { validatePoolCommand, type PoolState } from "../shared/pool-wire";
+import { type PoolState } from "../shared/pool-wire";
 import { createBundleRoomRuntime, type BundleRoomRuntime } from "./bundle-room";
 import { decodeWorldBundle } from "../shared/gurgur/world";
 import {
@@ -692,50 +693,17 @@ export class WorldRoomCell extends DurableObject<Env> {
       bspRoom.input(id, input);
       return;
     }
-    if (
-      !value ||
-      typeof value !== "object" ||
-      !("tableId" in value) ||
-      typeof value.tableId !== "string"
-    )
-      return;
-    const pool = this.tables.get(value.tableId);
-    if (!pool) return;
-    if (pool.kind === "chess") {
-      const command = validateChessCommand(value);
-      if (
-        command &&
-        (command.type !== "chess-join" || this.canJoin(bspRoom, id, pool))
-      )
-        this.broadcastTable(pool.command(id, command));
-      return;
+    const result = dispatchRoomTableCommand({
+      players: bspRoom.snapshot().players,
+      tables: this.tables,
+      id,
+      value,
+    });
+    if (!result) return;
+    if (result.shotAck) {
+      this.send(this.peers.get(id)!.socket, result.shotAck);
     }
-    const command = validatePoolCommand(value);
-    if (!command) return;
-    const { table } = pool;
-    if (command.type === "pool-join" && !this.canJoin(bspRoom, id, pool))
-      return;
-    const update = pool.command(id, command);
-    if (command.type === "pool-shot")
-      this.send(this.peers.get(id)!.socket, {
-        type: "pool-shot-ack",
-        tableId: table.id,
-        turnToken: command.turnToken,
-        accepted: update !== undefined,
-      });
-    this.broadcastTable(update);
-  }
-  private canJoin(room: Room, id: string, host: Table) {
-    const pose = room.snapshot().players.find((p) => p.id === id);
-    const { table } = host;
-    return (
-      pose &&
-      Math.hypot(pose.x - table.x, pose.z - table.z) <= 3 &&
-      Math.abs(pose.y - table.y) <= 1.5 &&
-      ![...this.tables.values()].some(
-        (other) => other !== host && other.hasSeat(id),
-      )
-    );
+    this.broadcastTable(result.update);
   }
   private broadcast(message: ServerMessage) {
     const raw = JSON.stringify(message);
