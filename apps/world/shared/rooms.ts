@@ -1,5 +1,5 @@
 export type RoomId = "hall" | "systems-garden" | "street";
-type RoomKind = "bsp30" | "world-bundle" | "stub";
+export type RoomKind = "bsp30" | "world-bundle" | "street" | "stub";
 
 interface RoomPortal {
   targetRoom: RoomId;
@@ -27,7 +27,7 @@ const ROOMS: readonly RoomDefinition[] = [
     mapPath: "/maps/hall.bsp",
     route: "/rooms/hall",
     ready: true,
-    defaultPortals: [{ targetRoom: "systems-garden", label: "Systems Garden" }],
+    defaultPortals: [{ targetRoom: "street", label: "Street" }],
   },
   {
     id: "systems-garden",
@@ -36,17 +36,20 @@ const ROOMS: readonly RoomDefinition[] = [
     mapPath: "/maps/systems-garden.bin",
     route: "/rooms/systems-garden",
     ready: true,
-    defaultPortals: [{ targetRoom: "hall", label: "Pool Hall" }],
+    defaultPortals: [{ targetRoom: "street", label: "Street" }],
   },
   {
     id: "street",
     title: "Street",
-    kind: "stub",
+    kind: "street",
     mapPath: null,
     route: "/rooms/street",
-    ready: false,
-    message: "Exterior street view arrives in M4.",
-    defaultPortals: [{ targetRoom: "hall", label: "Pool Hall" }],
+    ready: true,
+    message: "Burger Street plaza connecting the Pool Hall and Systems Garden.",
+    defaultPortals: [
+      { targetRoom: "hall", label: "Pool Hall" },
+      { targetRoom: "systems-garden", label: "Systems Garden" },
+    ],
   },
 ];
 

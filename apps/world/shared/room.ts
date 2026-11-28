@@ -14,6 +14,7 @@ import {
   stepMotion,
   type MotionState,
 } from "./motion.ts";
+import type { SpawnPose } from "./portals.ts";
 import {
   validateInput,
   type InputCommand,
@@ -31,12 +32,16 @@ export async function createRoom(collision: BspCollision) {
   let tick = 0;
   let disposed = false;
 
-  function spawnPlayer(id: string, ack: number) {
+  function spawnPlayer(id: string, ack: number, initial?: SpawnPose) {
+    const start = initial ?? { ...spawn, yaw: 0 };
     return motionState(
       {
         id,
-        ...spawn,
-        yaw: 0,
+        x: start.x,
+        y: start.y,
+        z: start.z,
+        grounded: spawn.grounded,
+        yaw: start.yaw,
         pitch: 0,
         ack,
         velocityX: 0,
@@ -50,14 +55,14 @@ export async function createRoom(collision: BspCollision) {
   }
 
   return {
-    join(id: string): Pose {
+    join(id: string, initial?: SpawnPose): Pose {
       if (disposed) throw new Error("Room is disposed");
       const existing = ids.get(id);
       if (existing !== undefined)
         return motionPose(Player[existing]!, halfHeight);
       const eid = addEntity(ecs);
       addComponent(ecs, eid, Player);
-      Player[eid] = spawnPlayer(id, 0);
+      Player[eid] = spawnPlayer(id, 0, initial);
       ids.set(id, eid);
       return motionPose(Player[eid]!, halfHeight);
     },

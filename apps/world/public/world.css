@@ -37,6 +37,19 @@
   pointer-events: none;
 }
 
+#hall > .world-street-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+#hall > .world-street-layer:focus {
+  outline: none;
+}
+
 #hall[data-pool] :is(#status, #controls, #pool-shot-controls) {
   position: absolute;
   width: 1px;

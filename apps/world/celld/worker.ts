@@ -12,6 +12,16 @@ import { validatePoolCommand, type PoolState } from "../shared/pool-wire";
 import { createBundleRoomRuntime, type BundleRoomRuntime } from "./bundle-room";
 import { decodeWorldBundle } from "../shared/gurgur/world";
 import {
+  normalizeSpawnName,
+  resolvePortalTransition,
+  resolveRoomSpawn,
+} from "../shared/portals";
+import { STREET_REVISION } from "../shared/street";
+import {
+  createStreetRoom,
+  type StreetRoomRuntime,
+} from "../shared/street-room";
+import {
   validateBundleInput,
   validateManipulationDrop,
   validateManipulationRequest,
@@ -34,8 +44,8 @@ import {
   TICK_HZ,
   TICK_MS,
   validateInput,
+  type HelloIdentity,
   type MapReady,
-  type PlayerIdentity,
   type ServerMessage,
 } from "../shared/protocol";
 
@@ -141,7 +151,7 @@ export default {
     if (
       pathname === "/world.css" ||
       pathname === "/lumen-license.txt" ||
-      /^\/(?:assets|textures|billboard|audio|sprites|gurgur-audio)\/[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(
+      /^\/(?:assets|textures|billboard|audio|sprites|gurgur-audio|street)\/[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(
         pathname,
       )
     ) {
@@ -187,6 +197,19 @@ export default {
           map: "bsp",
           mapPath: room.mapPath,
           revision,
+          rooms,
+        };
+        return new Response(head ? null : JSON.stringify(ready), {
+          headers: { ...noStore, "Content-Type": "application/json" },
+        });
+      }
+      if (room.kind === "street") {
+        const ready: MapReady = {
+          status: "ready",
+          room: room.id,
+          map: "street",
+          mapPath: room.mapPath,
+          revision: STREET_REVISION,
           rooms,
         };
         return new Response(head ? null : JSON.stringify(ready), {
@@ -243,9 +266,13 @@ export class WorldRoomCell extends DurableObject<Env> {
   private roomId?: RoomId;
   private room?: Promise<Room>;
   private bundleRoom?: Promise<BundleRoomRuntime>;
+  private streetRoom?: StreetRoomRuntime;
   private tables = new Map<string, Table>();
   private loading?: Promise<void>;
-  private pending = new Map<WebSocket, ReturnType<typeof setTimeout>>();
+  private pending = new Map<
+    WebSocket,
+    { timer: ReturnType<typeof setTimeout>; spawn?: string }
+  >();
   private retained = new Map<
     string,
     { id: string; until: number; timer: ReturnType<typeof setTimeout> }
@@ -264,8 +291,16 @@ export class WorldRoomCell extends DurableObject<Env> {
     return getRoom(this.roomId ?? DEFAULT_ROOM_ID).kind === "world-bundle";
   }
 
+  private isStreetRoom() {
+    return getRoom(this.roomId ?? DEFAULT_ROOM_ID).kind === "street";
+  }
+
   private getRoomPromise(): Promise<Room> {
     return (this.room ??= getCollision().then(createRoom));
+  }
+
+  private getStreetRoom(): StreetRoomRuntime {
+    return (this.streetRoom ??= createStreetRoom());
   }
 
   private getBundleRoomPromise(): Promise<BundleRoomRuntime> {
@@ -298,6 +333,8 @@ export class WorldRoomCell extends DurableObject<Env> {
       const bsp = await getCollision();
       revision = bsp.revision;
       tables = bsp.tables;
+    } else if (def.kind === "street") {
+      revision = STREET_REVISION;
     } else {
       const bundleRev = getBundleRevision(roomId);
       if (!bundleRev) return new Response(null, { status: 404 });
@@ -312,6 +349,8 @@ export class WorldRoomCell extends DurableObject<Env> {
       return new Response("Handshake capacity", { status: 503 });
     if (def.kind === "world-bundle") {
       await this.getBundleRoomPromise();
+    } else if (def.kind === "street") {
+      this.getStreetRoom();
     } else {
       this.getRoomPromise();
       await (this.loading ??= this.loadTables(tables));
@@ -320,14 +359,15 @@ export class WorldRoomCell extends DurableObject<Env> {
       return new Response("Handshake capacity", { status: 503 });
     const { 0: client, 1: socket } = new WebSocketPair();
     this.ctx.acceptWebSocket(socket);
-    this.pending.set(
-      socket,
-      setTimeout(() => {
+    const spawn = normalizeSpawnName(url.searchParams.get("spawn"));
+    this.pending.set(socket, {
+      timer: setTimeout(() => {
         this.pending.delete(socket);
         socket.close(4003, "Hello timeout");
         this.releaseEmptyRoom();
       }, 5000),
-    );
+      ...(spawn ? { spawn } : {}),
+    });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -356,6 +396,10 @@ export class WorldRoomCell extends DurableObject<Env> {
       if (host.kind === "pool") host.dispose();
     this.tables.clear();
     this.loading = undefined;
+    if (this.streetRoom) {
+      this.streetRoom.dispose();
+      this.streetRoom = undefined;
+    }
     if (this.bundleRoom) {
       const pending = this.bundleRoom;
       this.bundleRoom = undefined;
@@ -365,10 +409,12 @@ export class WorldRoomCell extends DurableObject<Env> {
 
   private admit(
     socket: WebSocket,
-    identity: PlayerIdentity,
+    identity: HelloIdentity,
     revision: string,
+    spawnName?: string,
     bspRoom?: Room,
     bundleRoom?: BundleRoomRuntime,
+    streetRoom?: StreetRoomRuntime,
   ) {
     const { resumeToken: token, subject, displayName } = identity;
     const roomId = this.roomId ?? DEFAULT_ROOM_ID;
@@ -392,6 +438,8 @@ export class WorldRoomCell extends DurableObject<Env> {
         bspRoom.leave(id); // Reset motion input sequence for the new socket.
         for (const pool of this.tables.values())
           if (pool.kind === "pool") this.broadcastTable(pool.clearAim(id));
+      } else if (streetRoom) {
+        streetRoom.leave(id);
       } else if (bundleRoom) {
         const left = bundleRoom.leave(id);
         for (const msg of left.manipulations) this.broadcast(msg);
@@ -447,12 +495,19 @@ export class WorldRoomCell extends DurableObject<Env> {
       })),
     });
     if (bspRoom) {
-      bspRoom.join(id);
+      const spawnPose = spawnName
+        ? resolveRoomSpawn(roomId, spawnName)
+        : undefined;
+      bspRoom.join(id, spawnPose);
       this.send(socket, { type: "motion", ...bspRoom.snapshot() });
       for (const pool of this.tables.values())
         this.send(socket, pool.snapshot());
+    } else if (streetRoom) {
+      const spawnPose = resolveRoomSpawn("street", spawnName);
+      streetRoom.join(id, spawnPose);
+      this.send(socket, { type: "motion", ...streetRoom.snapshot() });
     } else if (bundleRoom) {
-      const joined = bundleRoom.join(id);
+      const joined = bundleRoom.join(id, spawnName);
       this.send(socket, joined.world);
       for (const [peerId, peer] of this.peers) {
         if (peerId !== id) {
@@ -474,11 +529,14 @@ export class WorldRoomCell extends DurableObject<Env> {
 
   async webSocketMessage(socket: WebSocket, payload: string | ArrayBuffer) {
     const isBundle = this.isBundleRoom();
-    const bspRoom = isBundle ? undefined : await this.getRoomPromise();
+    const isStreet = this.isStreetRoom();
+    const bspRoom =
+      isBundle || isStreet ? undefined : await this.getRoomPromise();
     const bundleRoom = isBundle ? await this.getBundleRoomPromise() : undefined;
-    const timer = this.pending.get(socket);
-    if (timer !== undefined) {
-      clearTimeout(timer);
+    const streetRoom = isStreet ? this.getStreetRoom() : undefined;
+    const pendingEntry = this.pending.get(socket);
+    if (pendingEntry !== undefined) {
+      clearTimeout(pendingEntry.timer);
       this.pending.delete(socket);
       const identity =
         typeof payload === "string" && payload.length <= 512
@@ -491,8 +549,19 @@ export class WorldRoomCell extends DurableObject<Env> {
       }
       const revision = isBundle
         ? (getBundleRevision(this.roomId ?? DEFAULT_ROOM_ID) ?? "")
-        : (await getCollision()).revision;
-      this.admit(socket, identity, revision, bspRoom, bundleRoom);
+        : isStreet
+          ? STREET_REVISION
+          : (await getCollision()).revision;
+      const spawnName = identity.spawn ?? pendingEntry.spawn;
+      this.admit(
+        socket,
+        identity,
+        revision,
+        spawnName,
+        bspRoom,
+        bundleRoom,
+        streetRoom,
+      );
       return;
     }
     const id = socket.deserializeAttachment() as string;
@@ -528,21 +597,29 @@ export class WorldRoomCell extends DurableObject<Env> {
       return;
     }
     if (value && typeof value === "object" && "type" in value) {
-      if (value.type === "portal-enter" && "targetRoom" in value) {
-        const targetRoom =
-          typeof value.targetRoom === "string"
-            ? resolveRoomId(value.targetRoom)
-            : null;
-        if (targetRoom) {
-          this.send(socket, {
-            type: "room-transition",
-            targetRoom,
-            identity: {
-              ...(peer.subject ? { subject: peer.subject } : {}),
-              ...(peer.displayName ? { displayName: peer.displayName } : {}),
-            },
-          });
-        }
+      if (value.type === "portal-enter") {
+        const pose = bspRoom
+          ? bspRoom.snapshot().players.find((p) => p.id === id)
+          : streetRoom
+            ? streetRoom.getPose(id)
+            : (bundleRoom?.playerPosition(id) ?? undefined);
+        const transition = resolvePortalTransition({
+          sourceRoom: this.roomId ?? DEFAULT_ROOM_ID,
+          pose,
+          portalId:
+            "portalId" in value
+              ? (value as { portalId?: unknown }).portalId
+              : undefined,
+          targetRoom:
+            "targetRoom" in value
+              ? (value as { targetRoom?: unknown }).targetRoom
+              : undefined,
+          identity: {
+            ...(peer.subject ? { subject: peer.subject } : {}),
+            ...(peer.displayName ? { displayName: peer.displayName } : {}),
+          },
+        });
+        if (transition) this.send(socket, transition);
         return;
       }
       if (value.type === "respawn") {
@@ -550,6 +627,9 @@ export class WorldRoomCell extends DurableObject<Env> {
           if ([...this.tables.values()].some((table) => table.hasSeat(id)))
             return;
           const pose = bspRoom.respawn(id);
+          if (pose) this.broadcast({ type: "respawn", pose });
+        } else if (streetRoom) {
+          const pose = streetRoom.respawn(id);
           if (pose) this.broadcast({ type: "respawn", pose });
         } else if (bundleRoom) {
           const result = bundleRoom.respawn(id);
@@ -570,6 +650,11 @@ export class WorldRoomCell extends DurableObject<Env> {
         }
         return;
       }
+    }
+    if (streetRoom) {
+      const input = validateInput(value);
+      if (input) streetRoom.input(id, input);
+      return;
     }
     if (bundleRoom) {
       const input = validateBundleInput(value);
@@ -676,8 +761,8 @@ export class WorldRoomCell extends DurableObject<Env> {
   }
 
   private disconnect(socket: WebSocket) {
-    const timer = this.pending.get(socket);
-    if (timer !== undefined) clearTimeout(timer);
+    const pendingEntry = this.pending.get(socket);
+    if (pendingEntry !== undefined) clearTimeout(pendingEntry.timer);
     this.pending.delete(socket);
     const id = socket.deserializeAttachment() as string;
     if (this.peers.get(id)?.socket === socket) this.leave(id);
@@ -704,6 +789,8 @@ export class WorldRoomCell extends DurableObject<Env> {
           }
         });
       }
+    } else if (this.isStreetRoom()) {
+      this.streetRoom?.leave(id);
     } else if (this.room) {
       void this.room.then((bspRoom) => bspRoom.leave(id));
     }
@@ -769,6 +856,15 @@ export class WorldRoomCell extends DurableObject<Env> {
           serverTick: bundleRoom.serverTick,
           states: bundleRoom.snapshotStates(false),
           acks: bundleRoom.playerAcks(),
+        });
+      }
+    } else if (this.isStreetRoom()) {
+      const streetRoom = this.getStreetRoom();
+      streetRoom.step();
+      if (++this.frame % snapshotEvery === 0) {
+        this.broadcast({
+          type: "motion",
+          ...streetRoom.snapshot(),
         });
       }
     } else {

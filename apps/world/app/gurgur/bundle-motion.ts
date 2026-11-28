@@ -54,6 +54,7 @@ export interface BundleMotion {
     authoritativePlayer: NetworkPlayerState,
     authoritativeBodies: readonly NetworkBodyState[],
     pending: readonly BundleInputCommand[],
+    authAck?: number,
   ): NetworkObjectState[];
   raycastInteractable(
     lookYaw: number,
@@ -92,8 +93,13 @@ export async function createBundleMotion(
     runtimeBodies.map((body) => [key(body.id), body]),
   );
 
+  const networkHeldKeys = new Set<string>();
+
   // Align predicted bodies with server bootstrap states.
   for (const state of initialBodies) {
+    if ((state.flags & NETWORK_FLAG_HELD) !== 0) {
+      networkHeldKeys.add(key(state.id));
+    }
     const body = bodyByKey.get(key(state.id));
     if (!body) continue;
     physics.setBodyTransform(body.handle, state.position, state.rotation);
@@ -116,6 +122,7 @@ export async function createBundleMotion(
   let lastSequence = initialPlayer.stateSequence;
   let lastPrimaryCounter = 0;
   let grab: PropGrab | null = null;
+  let grabStartSeq: number | null = null;
   let disposed = false;
 
   const gravityMagnitude = Math.max(0, -bundle.settings.gravity.y);
@@ -199,6 +206,7 @@ export async function createBundleMotion(
       lastPrimaryCounter = command.primaryCounter;
       if (grab) {
         grab = null;
+        grabStartSeq = null;
       } else {
         const origin = playerChest(playerState.position);
         const dir = playerViewDirection(command.lookYaw, command.lookPitch);
@@ -208,7 +216,11 @@ export async function createBundleMotion(
           z: dir.z * PLAYER_GRAB_REACH,
         });
         const body = hit ? bodyByKey.get(key(hit.body)) : null;
-        if (body && bundle.entities[body.entityIndex]?.interaction === "grab") {
+        if (
+          body &&
+          !networkHeldKeys.has(key(body.id)) &&
+          bundle.entities[body.entityIndex]?.interaction === "grab"
+        ) {
           grab = createPropGrab(
             engine,
             body.id,
@@ -220,6 +232,7 @@ export async function createBundleMotion(
             },
             grabDistanceFor(bundle, body.entityIndex),
           );
+          grabStartSeq = command.sequence;
         }
       }
     }
@@ -230,7 +243,10 @@ export async function createBundleMotion(
         lookYaw: command.lookYaw,
         lookPitch: command.lookPitch,
       });
-      if (!ok) grab = null;
+      if (!ok) {
+        grab = null;
+        grabStartSeq = null;
+      }
     }
     physics.step(PHYSICS_DT, PHYSICS_SUBSTEPS);
     lastSequence = command.sequence & 0xffff;
@@ -267,8 +283,26 @@ export async function createBundleMotion(
       stepSingle(command);
       return currentLocalStates();
     },
-    reconcile(authoritativePlayer, authoritativeBodies, pending) {
+    reconcile(authoritativePlayer, authoritativeBodies, pending, authAck) {
       if (disposed) return [];
+      for (const bodyState of authoritativeBodies) {
+        const bodyKey = key(bodyState.id);
+        if ((bodyState.flags & NETWORK_FLAG_HELD) !== 0) {
+          networkHeldKeys.add(bodyKey);
+        } else {
+          networkHeldKeys.delete(bodyKey);
+        }
+      }
+      if (
+        grab &&
+        authAck !== undefined &&
+        grabStartSeq !== null &&
+        authAck >= grabStartSeq &&
+        !networkHeldKeys.has(key(grab.target))
+      ) {
+        grab = null;
+        grabStartSeq = null;
+      }
       for (const bodyState of authoritativeBodies) {
         if (grab && sameId(grab.target, bodyState.id)) continue;
         const body = bodyByKey.get(key(bodyState.id));

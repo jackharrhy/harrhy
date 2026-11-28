@@ -10,6 +10,7 @@ import { appendBillboard, appendMarker } from "./bsp-overlays";
 
 import { billboardAtlasPath, loadBillboardLayout } from "./player-billboard";
 import type { Pose } from "../shared/protocol";
+import type { RoomPortalId } from "../shared/portals";
 import type { PoolState, PoolTable } from "../shared/pool-wire";
 import { FELT_Y } from "@harrhy/pool/table";
 import { ViewCamera } from "@harrhy/pool/presentation";
@@ -43,6 +44,8 @@ type View = {
   pickTable(id: string, x: number, y: number): FloorPoint | undefined;
   panTable(dx: number, dy: number): void;
   hitTable(x: number, y: number): string | undefined;
+  hitPortal(x: number, y: number): RoomPortalId | undefined;
+  setPortalHighlight(active: boolean): void;
   orbitTable(dx: number, dy: number): void;
   zoomTable(delta: number): void;
   projectPool(
@@ -170,6 +173,18 @@ export async function createBspView(
         }
       }
       return result;
+    },
+    hitPortal(x, y) {
+      if (tableView || !pointerRay(x, y)) return;
+      const nearestWall = hall.pick(ray)?.distance ?? Infinity;
+      const hit = ray.intersectObject(poolLayer.doorGroup(), true)[0];
+      if (hit && hit.distance <= nearestWall + 0.25) {
+        return "hall-to-street";
+      }
+      return undefined;
+    },
+    setPortalHighlight(active) {
+      poolLayer.setDoorHighlight(active);
     },
     pickFloor(x, y) {
       if (tableView || !pointerRay(x, y)) return;

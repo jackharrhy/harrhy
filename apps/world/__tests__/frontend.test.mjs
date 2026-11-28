@@ -89,7 +89,7 @@ test(
 );
 
 test(
-  "multi-room routes serve systems-garden, street stub, assets, and room-scoped WebSockets",
+  "multi-room routes serve systems-garden, street, assets, and room-scoped WebSockets",
   { timeout: 10000 },
   async (t) => {
     const gardenHtml = await fetch(`${base}/rooms/systems-garden`);
@@ -112,7 +112,10 @@ test(
 
     const streetHtml = await fetch(`${base}/rooms/street`);
     assert.equal(streetHtml.status, 200);
-    assert.match(await streetHtml.text(), /Exterior street view arrives in M4/);
+    const streetText = await streetHtml.text();
+    assert.match(streetText, /data-room="street"/);
+    assert.match(streetText, /data-room-kind="street"/);
+    assert.match(streetText, /id="room-stub"[^>]*hidden/);
 
     assert.equal((await fetch(`${base}/rooms/unknown`)).status, 404);
     assert.equal((await fetch(`${base}/healthz?room=unknown`)).status, 404);
@@ -120,8 +123,36 @@ test(
     const streetHealth = await (
       await fetch(`${base}/healthz?room=street`)
     ).json();
-    assert.equal(streetHealth.status, "stub");
+    assert.equal(streetHealth.status, "ready");
     assert.equal(streetHealth.room, "street");
+    assert.equal(streetHealth.map, "street");
+    assert.equal(streetHealth.revision, "street-v1");
+
+    assert.equal((await fetch(`${base}/street/atlas.png`)).status, 200);
+    assert.equal((await fetch(`${base}/street/player.png`)).status, 200);
+
+    const streetWs = new WebSocket(
+      `${ws}/room?room=street&revision=${streetHealth.revision}&spawn=hall-door`,
+      { origin: base },
+    );
+    t.after(() => streetWs.terminate());
+    streetWs.on("open", () =>
+      streetWs.send(
+        JSON.stringify({
+          type: "hello",
+          resumeToken: crypto.randomUUID(),
+          displayName: "Walker",
+          spawn: "hall-door",
+        }),
+      ),
+    );
+    const [streetWelcome] = await once(streetWs, "message", {
+      signal: t.signal,
+    });
+    const parsedStreetWelcome = JSON.parse(streetWelcome);
+    assert.equal(parsedStreetWelcome.type, "welcome");
+    assert.equal(parsedStreetWelcome.room, "street");
+    assert.equal(parsedStreetWelcome.displayName, "Walker");
 
     const gardenHealth = await (
       await fetch(`${base}/healthz?room=systems-garden`)

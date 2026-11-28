@@ -31,9 +31,11 @@ export type BundleRoomContext = {
   revision: string;
   mapPath: string;
   identity: PlayerIdentity;
+  spawn?: string;
   onTransition: (
     targetRoom: RoomId,
     identity?: { subject?: string; displayName?: string },
+    spawn?: string,
   ) => void;
 };
 
@@ -45,6 +47,7 @@ export async function runBundleRoom({
   revision,
   mapPath,
   identity,
+  spawn,
   onTransition,
 }: BundleRoomContext): Promise<void> {
   const statusEl = root.querySelector<HTMLElement>("#status")!;
@@ -212,11 +215,18 @@ export async function runBundleRoom({
   canvas.addEventListener("blur", () => keys.clear(), { signal });
   window.addEventListener("blur", () => keys.clear(), { signal });
 
+  let activeSpawn = spawn;
+
   function connect() {
     if (signal.aborted) return;
     statusEl.textContent = `Connecting to ${room.title}…`;
+    const params = new URLSearchParams({
+      room: room.id,
+      revision,
+    });
+    if (activeSpawn) params.set("spawn", activeSpawn);
     const socket = new WebSocket(
-      `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/room?room=${encodeURIComponent(room.id)}&revision=${encodeURIComponent(revision)}`,
+      `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/room?${params.toString()}`,
     );
     ws = socket;
     socket.addEventListener("open", () => {
@@ -228,6 +238,7 @@ export async function runBundleRoom({
           ...(identity.displayName
             ? { displayName: identity.displayName }
             : {}),
+          ...(activeSpawn ? { spawn: activeSpawn } : {}),
         }),
       );
     });
@@ -235,6 +246,7 @@ export async function runBundleRoom({
       if (signal.aborted || ws !== socket || typeof event.data !== "string")
         return;
       const msg = JSON.parse(event.data) as ServerMessage | BundleServerMessage;
+      if (msg.type === "welcome") activeSpawn = undefined;
       session.handleMessage(msg);
     });
     socket.addEventListener("close", (event) => {

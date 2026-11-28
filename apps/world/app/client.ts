@@ -11,6 +11,12 @@ import { createWorldNavigation, type NavPoint } from "../shared/navigation";
 import { loadBspCollision } from "../shared/bsp-collision";
 import { createMotion } from "../shared/motion";
 import {
+  getPortal,
+  isWithinPortalRange,
+  normalizeSpawnName,
+  type RoomPortalDefinition,
+} from "../shared/portals";
+import {
   getRoom,
   resolveClientRoomId,
   resolveRoomId,
@@ -106,6 +112,9 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   const poolPlace = root.querySelector<HTMLButtonElement>("#pool-place")!;
 
   let currentRoomId: RoomId = roomFromLocation(root);
+  let pendingSpawn: string | undefined = normalizeSpawnName(
+    new URLSearchParams(location.search).get("spawn"),
+  );
   let identity = loadIdentity();
   let stop = noop;
 
@@ -133,6 +142,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     targetRoom: RoomId,
     pushHistory = true,
     updatedIdentity?: { subject?: string; displayName?: string },
+    spawn?: string,
   ) {
     if (updatedIdentity) {
       identity = {
@@ -148,6 +158,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     }
     const def = getRoom(targetRoom);
     currentRoomId = def.id;
+    pendingSpawn = normalizeSpawnName(spawn);
     if (pushHistory && (location.pathname !== def.route || location.search)) {
       history.pushState({ roomId: def.id }, "", def.route);
     }
@@ -214,12 +225,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     );
     if (!health.ok) throw Error("The room is not ready");
     const ready = (await health.json()) as MapReady;
-    if (
-      ready.status === "stub" ||
-      ready.map === "stub" ||
-      !ready.mapPath ||
-      !ready.revision
-    ) {
+    if (ready.status === "stub" || ready.map === "stub" || !ready.revision) {
       enterButton.disabled = true;
       poolControls.hidden = true;
       const chessControlsEl =
@@ -230,6 +236,29 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       controls.textContent = "Choose another room above.";
       return;
     }
+    const initialSpawn = pendingSpawn;
+    pendingSpawn = undefined;
+    if (ready.map === "street") {
+      poolControls.hidden = true;
+      const chessControlsEl =
+        root.querySelector<HTMLElement>("#chess-controls");
+      if (chessControlsEl) chessControlsEl.hidden = true;
+      const { runStreetRoom } = await import("./street-view");
+      if (signal.aborted) return;
+      await runStreetRoom({
+        root,
+        canvas,
+        signal,
+        room: roomDef,
+        revision: ready.revision,
+        identity,
+        spawn: initialSpawn,
+        onTransition: (targetRoom, updatedIdentity, targetSpawn) =>
+          navigateToRoom(targetRoom, true, updatedIdentity, targetSpawn),
+      });
+      return;
+    }
+    if (!ready.mapPath) throw Error("The room is missing its map path");
     if (ready.map === "world-bundle") {
       poolControls.hidden = true;
       const chessControlsEl =
@@ -243,8 +272,9 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         revision: ready.revision,
         mapPath: ready.mapPath,
         identity,
-        onTransition: (targetRoom, updatedIdentity) =>
-          navigateToRoom(targetRoom, true, updatedIdentity),
+        spawn: initialSpawn,
+        onTransition: (targetRoom, updatedIdentity, targetSpawn) =>
+          navigateToRoom(targetRoom, true, updatedIdentity, targetSpawn),
       });
       return;
     }
@@ -453,11 +483,16 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           : undefined;
     }
     let joiningTable: string | undefined;
+    let enteringPortal: RoomPortalDefinition | undefined;
+    let portalArmed = false;
+    let portalPending = false;
+    const streetPortal = getPortal("hall-to-street");
     function clearTravel() {
       keys.clear();
       destination = undefined;
       gesture = undefined;
       joiningTable = undefined;
+      enteringPortal = undefined;
     }
     let keyboardCharge: { at: number; token: number } | undefined;
     let lastCuePacket = -Infinity;
@@ -627,11 +662,17 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       },
       { signal },
     );
+    let activeSpawn = initialSpawn;
     function connect() {
       if (signal.aborted) return;
       hallStatus.textContent = "Connecting to the hall…";
+      const params = new URLSearchParams({
+        room: roomDef.id,
+        revision,
+      });
+      if (activeSpawn) params.set("spawn", activeSpawn);
       const socket = new WebSocket(
-        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/room?room=${encodeURIComponent(roomDef.id)}&revision=${encodeURIComponent(revision)}`,
+        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/room?${params.toString()}`,
       );
       ws = socket;
       socket.addEventListener("open", () =>
@@ -641,6 +682,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             resumeToken,
             ...(subject ? { subject } : {}),
             ...(displayName ? { displayName } : {}),
+            ...(activeSpawn ? { spawn: activeSpawn } : {}),
           }),
         ),
       );
@@ -651,9 +693,17 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         switch (message.type) {
           case "welcome":
             me = message.id;
+            activeSpawn = undefined;
+            portalArmed = false;
+            portalPending = false;
             break;
           case "room-transition":
-            navigateToRoom(message.targetRoom, true, message.identity);
+            navigateToRoom(
+              message.targetRoom,
+              true,
+              message.identity,
+              message.spawn,
+            );
             break;
           case "roster":
             message.ids.forEach((id) => roster.add(id));
@@ -723,6 +773,8 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             if (pose.id === me) {
               clearTravel();
               pending = [];
+              portalArmed = false;
+              portalPending = false;
               correction = predicted ? undefined : pose;
               predicted?.reset(pose);
               yaw = facing = pose.yaw;
@@ -955,6 +1007,11 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           !shotCharge
         )
           aimAt(event.clientX, event.clientY);
+        if (!seated() && mode === "walk") {
+          const hitDoor = view.hitPortal(event.clientX, event.clientY);
+          view.setPortalHighlight(Boolean(hitDoor));
+          canvas.style.cursor = hitDoor ? "pointer" : "";
+        }
       },
       { signal },
     );
@@ -1046,11 +1103,40 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       (event) => {
         if (gesture?.id !== event.pointerId) return;
         if (mode === "walk" && event.button === 0 && !gesture.dragged) {
+          const hitPortalId = view.hitPortal(event.clientX, event.clientY);
+          const portal = hitPortalId ? getPortal(hitPortalId) : null;
+          if (portal && !seated() && predicted) {
+            joiningTable = undefined;
+            if (
+              isWithinPortalRange(
+                predicted.pose(),
+                portal,
+                portal.thresholdRadius + 0.35,
+              ) &&
+              !portalPending &&
+              ws?.readyState === WebSocket.OPEN
+            ) {
+              portalPending = true;
+              ws.send(
+                JSON.stringify({
+                  type: "portal-enter",
+                  portalId: portal.id,
+                  targetRoom: portal.targetRoom,
+                }),
+              );
+            } else {
+              enteringPortal = portal;
+              navigate({ x: portal.stand.x, y: portal.stand.y, z: portal.stand.z });
+            }
+            gesture = undefined;
+            return;
+          }
           const hitTable = view.hitTable(event.clientX, event.clientY);
           const selected = hitTable
             ? (pools.get(hitTable) ?? chessGames.get(hitTable))
             : undefined;
           if (selected && !seated()) {
+            enteringPortal = undefined;
             const capacity = selected.table.houseBot ? 1 : 2;
             if (selected.seats.length < capacity) {
               joiningTable = selected.table.id;
@@ -1066,6 +1152,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             return;
           }
           joiningTable = undefined;
+          enteringPortal = undefined;
           const point = view.pickFloor(event.clientX, event.clientY);
           if (point) navigate(point);
           else destination = undefined;
@@ -1137,6 +1224,26 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     window.addEventListener(
       "keydown",
       (e) => {
+        if (e.code === "KeyE" && !e.repeat && predicted && !seated()) {
+          if (
+            streetPortal &&
+            !portalPending &&
+            isWithinPortalRange(predicted.pose(), streetPortal) &&
+            ws?.readyState === WebSocket.OPEN
+          ) {
+            e.preventDefault();
+            portalPending = true;
+            clearTravel();
+            ws.send(
+              JSON.stringify({
+                type: "portal-enter",
+                portalId: streetPortal.id,
+                targetRoom: streetPortal.targetRoom,
+              }),
+            );
+          }
+          return;
+        }
         if (e.code === "KeyR") {
           if (
             !predicted ||
@@ -1284,6 +1391,66 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           });
           joiningTable = undefined;
         } else if (!destination) joiningTable = undefined;
+      }
+      if (enteringPortal) {
+        const pose = predicted.pose();
+        if (
+          destination &&
+          !destination.remaining.length &&
+          Math.hypot(pose.x - destination.x, pose.z - destination.z) < 0.35
+        ) {
+          const portal = enteringPortal;
+          enteringPortal = undefined;
+          destination = undefined;
+          if (!portalPending) {
+            portalPending = true;
+            ws.send(
+              JSON.stringify({
+                type: "portal-enter",
+                portalId: portal.id,
+                targetRoom: portal.targetRoom,
+              }),
+            );
+          }
+        } else if (!destination) {
+          enteringPortal = undefined;
+        }
+      }
+      if (streetPortal && !seated()) {
+        const pose = predicted.pose();
+        if (
+          !isWithinPortalRange(
+            pose,
+            streetPortal,
+            streetPortal.thresholdRadius + 0.2,
+          )
+        ) {
+          portalArmed = true;
+        }
+        if (
+          portalArmed &&
+          !portalPending &&
+          isWithinPortalRange(pose, streetPortal, streetPortal.thresholdRadius)
+        ) {
+          portalPending = true;
+          clearTravel();
+          ws.send(
+            JSON.stringify({
+              type: "portal-enter",
+              portalId: streetPortal.id,
+              targetRoom: streetPortal.targetRoom,
+            }),
+          );
+        } else if (interactHint) {
+          if (isWithinPortalRange(pose, streetPortal)) {
+            interactHint.hidden = false;
+            interactHint.textContent = `Press E to enter ${streetPortal.label}`;
+          } else {
+            interactHint.hidden = true;
+          }
+        }
+      } else if (interactHint) {
+        interactHint.hidden = true;
       }
       if (destination) {
         const pose = predicted.pose();

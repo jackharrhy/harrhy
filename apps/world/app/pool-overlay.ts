@@ -112,6 +112,74 @@ export async function createTableLayer(
   depthSprites.renderOrder = -1;
   depthSprites.frustumCulled = false;
   scene.add(depthSprites);
+
+  // Authoritative south-wall exit doorway to Burger Street at (0, 0, 7.0).
+  const streetDoor = new THREE.Group();
+  streetDoor.name = "portal-hall-to-street";
+  streetDoor.position.set(0, 0, 6.94);
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0x4b2b18,
+    roughness: 0.65,
+    metalness: 0.12,
+  });
+  const panelMat = new THREE.MeshStandardMaterial({
+    color: 0x1e140e,
+    roughness: 0.85,
+    emissive: new THREE.Color(0x2d1a08),
+    emissiveIntensity: 0.35,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0xd8a24a,
+    roughness: 0.35,
+    metalness: 0.7,
+    emissive: new THREE.Color(0x3a2406),
+    emissiveIntensity: 0.25,
+  });
+  const jambGeo = new THREE.BoxGeometry(0.14, 2.36, 0.16);
+  const leftJamb = new THREE.Mesh(jambGeo, frameMat);
+  leftJamb.position.set(-0.78, 1.18, 0);
+  const rightJamb = new THREE.Mesh(jambGeo, frameMat);
+  rightJamb.position.set(0.78, 1.18, 0);
+  const lintel = new THREE.Mesh(
+    new THREE.BoxGeometry(1.7, 0.18, 0.16),
+    frameMat,
+  );
+  lintel.position.set(0, 2.45, 0);
+  const doorPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(1.42, 2.34, 0.06),
+    panelMat,
+  );
+  doorPanel.position.set(0, 1.17, 0.03);
+  const handle = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.22, 0.06),
+    trimMat,
+  );
+  handle.position.set(0.52, 1.05, -0.02);
+
+  const signCanvas = document.createElement("canvas");
+  signCanvas.width = 256;
+  signCanvas.height = 72;
+  const signCtx = signCanvas.getContext("2d");
+  if (signCtx) {
+    signCtx.fillStyle = "#22150d";
+    signCtx.fillRect(0, 0, 256, 72);
+    signCtx.strokeStyle = "#d8a24a";
+    signCtx.lineWidth = 6;
+    signCtx.strokeRect(4, 4, 248, 64);
+    signCtx.fillStyle = "#fff1cf";
+    signCtx.font = "bold 36px monospace";
+    signCtx.textAlign = "center";
+    signCtx.textBaseline = "middle";
+    signCtx.fillText("STREET", 128, 38);
+  }
+  const signTexture = new THREE.CanvasTexture(signCanvas);
+  const signMat = new THREE.MeshBasicMaterial({ map: signTexture });
+  const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.28), signMat);
+  signMesh.position.set(0, 2.45, -0.09);
+  signMesh.rotation.y = Math.PI;
+  streetDoor.add(leftJamb, rightJamb, lintel, doorPanel, handle, signMesh);
+  scene.add(streetDoor);
+
   canvas.after(layer);
 
   let spriteCapacity = 0;
@@ -159,6 +227,11 @@ export async function createTableLayer(
   return {
     graphics: (id: string) =>
       models.get(id)?.table.graphics ?? chessModels.get(id)?.group,
+    doorGroup: () => streetDoor,
+    setDoorHighlight(highlighted: boolean) {
+      trimMat.emissiveIntensity = highlighted ? 1.15 : 0.25;
+      panelMat.emissiveIntensity = highlighted ? 0.85 : 0.35;
+    },
     draw(
       camera: THREE.Camera,
       pools: readonly PoolState[],
@@ -168,7 +241,7 @@ export async function createTableLayer(
       chessGames: readonly ChessState[],
       selectedSquare?: string,
     ) {
-      layer.hidden = !pools.length && !chessGames.length;
+      layer.hidden = false;
       for (const model of chessModels.values()) model.group.visible = false;
       for (const chess of chessGames) {
         let model = chessModels.get(chess.table.id);

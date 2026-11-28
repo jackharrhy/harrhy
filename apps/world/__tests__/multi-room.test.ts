@@ -22,7 +22,7 @@ import {
   roomFromQueryOrHeader,
 } from "../shared/rooms.ts";
 
-test("room registry resolves hall, systems-garden, street stub, and map paths", () => {
+test("room registry resolves hall, systems-garden, street, and map paths", () => {
   assert.equal(DEFAULT_ROOM_ID, "hall");
   assert.deepEqual(
     listRooms().map((r) => r.id),
@@ -42,8 +42,12 @@ test("room registry resolves hall, systems-garden, street stub, and map paths", 
 
   assert.equal(getRoom("hall").kind, "bsp30");
   assert.equal(getRoom("systems-garden").kind, "world-bundle");
-  assert.equal(getRoom("street").kind, "stub");
-  assert.equal(getRoom("street").ready, false);
+  assert.equal(getRoom("street").kind, "street");
+  assert.equal(getRoom("street").ready, true);
+  assert.deepEqual(
+    getRoom("street").defaultPortals.map((p) => p.targetRoom),
+    ["hall", "systems-garden"],
+  );
 });
 
 test("parseRoomRoute and roomFromQueryOrHeader resolve documents, ws upgrades, and headers", () => {
@@ -92,7 +96,7 @@ test("parseRoomRoute and roomFromQueryOrHeader resolve documents, ws upgrades, a
   );
 });
 
-test("parseHello preserves optional subject and displayName alongside resumeToken", () => {
+test("parseHello preserves optional subject, displayName, and spawn alongside resumeToken", () => {
   const resumeToken = crypto.randomUUID();
   assert.deepEqual(
     parseHello(
@@ -104,6 +108,16 @@ test("parseHello preserves optional subject and displayName alongside resumeToke
       }),
     ),
     { resumeToken, subject: "user-123", displayName: "Jack" },
+  );
+  assert.deepEqual(
+    parseHello(
+      JSON.stringify({
+        type: "hello",
+        resumeToken,
+        spawn: "hall-door",
+      }),
+    ),
+    { resumeToken, spawn: "hall-door" },
   );
   assert.equal(
     parseResumeToken(

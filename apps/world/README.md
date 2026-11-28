@@ -2,7 +2,7 @@
 
 Multi-room 3D multiplayer space on Celld serving the Remix 3 shell, static assets, and room-scoped `WorldRoomCell` Durable Objects.
 
-- **Rooms**: `/rooms/hall` (Pool Hall BSP30 with surf/bhop, pool, and chess), `/rooms/systems-garden` (Systems Garden Box3D physics, `func_door`/`func_button`/`trigger_*`, prop grab, and ambient audio), and `/rooms/street` (placeholder for M4).
+- **Rooms**: `/rooms/hall` (Pool Hall BSP30 with surf/bhop, pool, and chess), `/rooms/systems-garden` (Systems Garden Box3D physics, `func_door`/`func_button`/`trigger_*`, prop grab, and ambient audio), and `/rooms/street` (Burger Street 2D plaza with bidirectional building doors).
 - **Entry points**: `celld/worker.ts` (HTTP/WebSocket + `WorldRoomCell`), `celld/bundle-room.ts` (`world-bundle` physics runtime), `shared/rooms.ts` (room registry), `app/router.tsx` & `app/client.ts` (Remix 3 SSR & WebGPU client).
 
 ## Local checks & run

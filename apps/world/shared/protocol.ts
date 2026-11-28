@@ -1,7 +1,8 @@
+import { normalizeSpawnName } from "./portals.ts";
 import type { ChessState } from "./chess-wire.ts";
 import type { BundleServerMessage } from "./gurgur/wire.ts";
 import type { PoolState } from "./pool-wire.ts";
-import type { RoomId } from "./rooms.ts";
+import type { RoomId, RoomKind } from "./rooms.ts";
 
 export const TICK_HZ = 60;
 export const TICK_SECONDS = 1 / TICK_HZ;
@@ -13,10 +14,14 @@ export type PlayerIdentity = {
   displayName?: string;
 };
 
+export type HelloIdentity = PlayerIdentity & {
+  spawn?: string;
+};
+
 type RoomSummary = {
   id: RoomId;
   title: string;
-  kind: "bsp30" | "world-bundle" | "stub";
+  kind: RoomKind;
   route: string;
   ready: boolean;
 };
@@ -24,7 +29,7 @@ type RoomSummary = {
 export type MapReady = {
   status: "ready" | "stub";
   room: RoomId;
-  map: "bsp" | "world-bundle" | "stub";
+  map: "bsp" | "world-bundle" | "street" | "stub";
   mapPath: string | null;
   revision: string | null;
   rooms?: RoomSummary[];
@@ -135,7 +140,7 @@ export function validateInput(value: unknown): InputCommand | null {
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-export function parseHello(raw: string): PlayerIdentity | null {
+export function parseHello(raw: string): HelloIdentity | null {
   try {
     const hello = JSON.parse(raw) as Record<string, unknown> | null;
     if (
@@ -158,10 +163,15 @@ export function parseHello(raw: string): PlayerIdentity | null {
       hello.displayName.length <= 64
         ? hello.displayName.trim()
         : undefined;
+    const spawn =
+      typeof hello.spawn === "string"
+        ? normalizeSpawnName(hello.spawn)
+        : undefined;
     return {
       resumeToken: hello.resumeToken,
       ...(subject ? { subject } : {}),
       ...(displayName ? { displayName } : {}),
+      ...(spawn ? { spawn } : {}),
     };
   } catch {
     return null;

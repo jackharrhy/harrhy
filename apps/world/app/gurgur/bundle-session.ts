@@ -1,4 +1,7 @@
-import { PROTOCOL_VERSION } from "../../shared/gurgur/config.ts";
+import {
+  NETWORK_FLAG_HELD,
+  PROTOCOL_VERSION,
+} from "../../shared/gurgur/config.ts";
 import type { GameEngine } from "../../shared/gurgur/engine-api.ts";
 import {
   createHostManipulationTarget,
@@ -17,6 +20,7 @@ import type {
 } from "../../shared/gurgur/types.ts";
 import type { BundleServerMessage } from "../../shared/gurgur/wire.ts";
 import type { WorldBundle } from "../../shared/gurgur/world.ts";
+import { getPortal, isWithinPortalRange } from "../../shared/portals.ts";
 import type { ServerMessage } from "../../shared/protocol.ts";
 import type { RoomId } from "../../shared/rooms.ts";
 import { createBundleMotion, type BundleMotion } from "./bundle-motion.ts";
@@ -61,6 +65,7 @@ export type BundleSessionOptions = {
   onTransition: (
     targetRoom: RoomId,
     identity?: { subject?: string; displayName?: string },
+    spawn?: string,
   ) => void;
   onRosterChange?: (count: number) => void;
 };
@@ -105,6 +110,9 @@ export function createBundleSession({
   let predictedLocalBodyIds = new Map<string, RuntimeId>();
   const latestAuthoritativeBodies = new Map<string, NetworkBodyState>();
   const roster = new Set<string>();
+  const streetPortal = getPortal("systems-garden-to-street");
+  let portalArmed = false;
+  let portalPending = false;
 
   const releaseAllPredictedBodies = () => {
     for (const [key, id] of predictedLocalBodyIds) {
@@ -142,6 +150,8 @@ export function createBundleSession({
     pendingAuthoritative = undefined;
     activeManipulation = null;
     pendingManipulationRequest = null;
+    portalArmed = false;
+    portalPending = false;
     releaseAllPredictedBodies();
     latestAuthoritativeBodies.clear();
     roster.clear();
@@ -183,6 +193,19 @@ export function createBundleSession({
           requestId: ++requestCounter,
           target,
         });
+        return;
+      }
+      if (
+        streetPortal &&
+        !portalPending &&
+        isWithinPortalRange(motion.pose().position, streetPortal)
+      ) {
+        portalPending = true;
+        send({
+          type: "portal-enter",
+          portalId: streetPortal.id,
+          targetRoom: streetPortal.targetRoom,
+        });
       }
     },
     triggerGrabOrManipulate(): void {
@@ -208,6 +231,11 @@ export function createBundleSession({
         return;
       }
       if (hit.interaction === "manipulate") {
+        if (pendingManipulationRequest) return;
+        const latestBody = latestAuthoritativeBodies.get(idKey(hit.target));
+        if (latestBody && (latestBody.flags & NETWORK_FLAG_HELD) !== 0) {
+          return;
+        }
         const requestId = ++requestCounter;
         const holdDistance =
           hit.entityIndex >= 0
@@ -249,7 +277,7 @@ export function createBundleSession({
           onRosterChange?.(roster.size);
           break;
         case "room-transition":
-          onTransition(msg.targetRoom, msg.identity);
+          onTransition(msg.targetRoom, msg.identity, msg.spawn);
           break;
         case "bundle-world": {
           worldEpoch = msg.worldEpoch;
@@ -261,6 +289,8 @@ export function createBundleSession({
           pendingAuthoritative = undefined;
           activeManipulation = null;
           pendingManipulationRequest = null;
+          portalArmed = false;
+          portalPending = false;
           releaseAllPredictedBodies();
           latestAuthoritativeBodies.clear();
           const selfPlayer = msg.states.find(
@@ -396,7 +426,12 @@ export function createBundleSession({
         const auth = pendingAuthoritative;
         pendingAuthoritative = undefined;
         pending = pending.filter((cmd) => cmd.sequence > auth.ack);
-        const localStates = motion.reconcile(auth.player, auth.bodies, pending);
+        const localStates = motion.reconcile(
+          auth.player,
+          auth.bodies,
+          pending,
+          auth.ack,
+        );
         syncLocalStates(localStates, true);
       }
 
@@ -443,6 +478,36 @@ export function createBundleSession({
 
       const currentPose = motion.pose();
       view.updateAudio(currentPose.position);
+
+      if (streetPortal) {
+        if (
+          !isWithinPortalRange(
+            currentPose.position,
+            streetPortal,
+            streetPortal.thresholdRadius + 0.25,
+          )
+        ) {
+          portalArmed = true;
+        }
+        if (
+          portalArmed &&
+          !portalPending &&
+          isWithinPortalRange(
+            currentPose.position,
+            streetPortal,
+            streetPortal.thresholdRadius,
+          )
+        ) {
+          portalPending = true;
+          send({
+            type: "portal-enter",
+            portalId: streetPortal.id,
+            targetRoom: streetPortal.targetRoom,
+          });
+        } else if (!hint && isWithinPortalRange(currentPose.position, streetPortal)) {
+          hint = `Press E to enter ${streetPortal.label}`;
+        }
+      }
 
       if (activeManipulation) {
         const dummyEngine = {

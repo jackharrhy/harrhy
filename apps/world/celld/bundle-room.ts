@@ -5,7 +5,10 @@ import {
   PHYSICS_SUBSTEPS,
   PROTOCOL_VERSION,
 } from "../shared/gurgur/config.ts";
-import { stepPlayerController } from "../shared/gurgur/controller.ts";
+import {
+  PLAYER_HALF_HEIGHT,
+  stepPlayerController,
+} from "../shared/gurgur/controller.ts";
 import type {
   GameEngine,
   HostMechanismEngine,
@@ -33,6 +36,7 @@ import type {
   Quat,
   RuntimeId,
   UseRequestMessage,
+  Vec3,
 } from "../shared/gurgur/types.ts";
 import type { BundleWorldMessage } from "../shared/gurgur/wire.ts";
 import { decodeWorldBundle, type WorldBundle } from "../shared/gurgur/world.ts";
@@ -42,7 +46,10 @@ export interface BundleRoomRuntime {
   readonly revision: string;
   readonly worldEpoch: number;
   readonly serverTick: number;
-  join(peerId: string): {
+  join(
+    peerId: string,
+    spawnName?: string,
+  ): {
     playerId: RuntimeId;
     world: BundleWorldMessage;
     playerRef: BundleWorldMessage["runtimeEntities"][number];
@@ -57,6 +64,7 @@ export interface BundleRoomRuntime {
     playerRef: BundleWorldMessage["runtimeEntities"][number];
     manipulations: ManipulationChangedMessage[];
   } | null;
+  playerPosition(peerId: string): Vec3 | null;
   acceptInput(peerId: string, command: BundleInputCommand): boolean;
   use(peerId: string, request: UseRequestMessage): boolean;
   beginManipulation(
@@ -276,11 +284,25 @@ export async function createBundleRoomRuntime(
     get serverTick() {
       return serverTick;
     },
-    join(peerId) {
+    join(peerId, spawnName) {
       if (disposed) throw new Error("Bundle room is disposed");
       let playerId = peerPlayers.get(peerId);
       if (!playerId) {
-        playerId = simulation.players.connect(peerId);
+        const namedSpawn =
+          spawnName && spawnName !== "default"
+            ? bundle.playerSpawns.find((candidate) => candidate.name === spawnName)
+            : undefined;
+        const initial = namedSpawn
+          ? {
+              position: {
+                x: namedSpawn.position.x,
+                y: namedSpawn.position.y + PLAYER_HALF_HEIGHT,
+                z: namedSpawn.position.z,
+              },
+              yaw: namedSpawn.yaw,
+            }
+          : undefined;
+        playerId = simulation.players.connect(peerId, initial);
         peerPlayers.set(peerId, playerId);
       }
       const runtimeEntities = [
@@ -324,6 +346,11 @@ export async function createBundleRoomRuntime(
         .runtimeRefs()
         .find((ref) => sameId(ref.id, playerId))!;
       return { removedId: existing, playerId, playerRef, manipulations };
+    },
+    playerPosition(peerId) {
+      const playerId = peerPlayers.get(peerId);
+      if (!playerId) return null;
+      return simulation.players.position(playerId);
     },
     acceptInput(peerId, command) {
       const playerId = peerPlayers.get(peerId);

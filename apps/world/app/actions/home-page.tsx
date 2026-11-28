@@ -91,7 +91,13 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
             id="hall"
             data-room={room.id}
             data-room-kind={room.kind}
-            data-mode="walk"
+            data-mode={
+              room.kind === "street"
+                ? "street"
+                : room.kind === "world-bundle"
+                  ? "fps"
+                  : "walk"
+            }
             mix={hallStyles}
           >
             <Canvas />
@@ -203,7 +209,11 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                   : `Loading ${room.title}…`}
               </Text>
               <Text id="controls" mix={hintStyles}>
-                Right-drag to orbit · Click to walk · Scroll to zoom
+                {room.kind === "street"
+                  ? "WASD/Arrows move · Click to walk or enter doors · E enter door · R respawn"
+                  : room.kind === "world-bundle"
+                    ? "Click canvas to look · WASD move · Space jump · C crouch · E use · F/Click grab · R respawn"
+                    : "Right-drag to orbit · Click to walk · Scroll to zoom"}
               </Text>
             </Panel>
             <span class="reticle" aria-hidden="true" />
