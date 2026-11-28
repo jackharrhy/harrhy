@@ -4,5 +4,4 @@ export const routes = route({
   health: get("/health"),
   capabilities: get("/capabilities"),
   compile: post("/compile"),
-  launch: post("/launch"),
 });

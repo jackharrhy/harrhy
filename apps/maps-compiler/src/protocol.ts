@@ -1,17 +1,8 @@
-import type {
-  CompilerGameProfile,
-  NativeCompilerRequest,
-  NativeCompilerResult,
-} from "./compiler.js";
-import type { LaunchableBuild, NativeLaunchConfig } from "./launch.js";
+import type { CompilerGameProfile, NativeCompilerRequest } from "./compiler.js";
 import {
   RemoteCompileRequestSchema,
-  MapLaunchRequestSchema,
   type MapBuildCapabilities,
-  type RemoteLaunchRequest as NativeLaunchRequest,
 } from "@harrhy/maps-editor/core";
-
-export type { RemoteLaunchRequest as NativeLaunchRequest } from "@harrhy/maps-editor/core";
 
 export function originAllowed(
   origin: string | undefined,
@@ -64,17 +55,9 @@ export function parseCompileRequest(
   return request;
 }
 
-export function parseLaunchRequest(value: unknown): NativeLaunchRequest {
-  const request = MapLaunchRequestSchema.safeParse(value);
-  if (!request.success)
-    throw new Error("Request contains invalid launch fields");
-  return request.data;
-}
-
 export function helperCapabilities(
   compilerConfigured: boolean,
   game: CompilerGameProfile,
-  launchProfile: NativeLaunchConfig | null,
 ): MapBuildCapabilities {
   return {
     protocolVersion: 1,
@@ -89,48 +72,5 @@ export function helperCapabilities(
           },
         ]
       : [],
-    launchProfiles: launchProfile
-      ? [
-          {
-            id: launchProfile.profileId,
-            label: launchProfile.label,
-            game: launchProfile.game,
-          },
-        ]
-      : [],
   };
-}
-
-export class BoundedBuildHistory {
-  private readonly builds = new Map<string, LaunchableBuild>();
-
-  public constructor(private readonly limit: number) {
-    if (!Number.isInteger(limit) || limit < 1) {
-      throw new Error("Build history limit must be a positive integer");
-    }
-  }
-
-  public remember(
-    request: NativeCompilerRequest,
-    result: NativeCompilerResult,
-  ): void {
-    if (result.status !== "succeeded") return;
-    const bsp = result.artifacts.find((artifact) => artifact.kind === "bsp");
-    if (!bsp) return;
-    this.builds.set(result.buildId, {
-      buildId: result.buildId,
-      mapName: request.mapName,
-      sourceDocumentRevision: result.sourceDocumentRevision,
-      bspBase64: bsp.base64,
-    });
-    while (this.builds.size > this.limit) {
-      const oldest = this.builds.keys().next().value;
-      if (!oldest) break;
-      this.builds.delete(oldest);
-    }
-  }
-
-  public get(buildId: string): LaunchableBuild | undefined {
-    return this.builds.get(buildId);
-  }
 }

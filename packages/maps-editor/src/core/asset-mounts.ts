@@ -1,4 +1,4 @@
-import type { MapsGameProfile } from "./maps-project.js";
+import type { MapsGameProfile } from "./game-profiles.js";
 
 export type AssetMountKind =
   | "builtin"

@@ -1,17 +1,10 @@
 # @harrhy/maps-compiler
 
-This local Node service runs an installed ericw-tools `qbsp → vis → light` pipeline, or an explicitly configured q2tool pipeline, for the Maps editor. `src/routes.ts` and `src/app.ts` implement its Remix 3 HTTP routes; `src/server.ts` adapts them to Node. `src/compiler.ts` owns temporary files, process limits, and the native compile pipeline. `src/launch.ts` allows an optional, explicitly configured local game launch. The executable tools are external dependencies: this workspace does not vendor or distribute them. The [MIT license](LICENSE) accompanies the copied source.
+Native map compiler service for `@harrhy/maps-service` hosted builds. Runs an external `ericw-tools` (`qbsp → vis → light`) or `q2tool` pipeline; native executables are not bundled.
 
-From the repo root, run `npm ci`, build `@harrhy/worldview-renderer`, `@harrhy/maps-editor`, and `@harrhy/maps-protocol`, then run `npm run check --workspace @harrhy/maps-compiler`. The check typechecks, runs tests in `__tests__/`, and builds the Node entry point. Configure `ERICW_QBSP`, `ERICW_VIS`, and `ERICW_LIGHT` as absolute executable paths and run `npm run dev --workspace @harrhy/maps-compiler`. For Quake II, set `HARRHY_MAPS_GAME_PROFILE=quake2` and `HARRHY_MAPS_Q2TOOL` instead. A Quake II request can supply contained WAL, PNG, TGA, WAL metadata, and palette files; they are placed in a temporary game tree. When a request supplies assets and `HARRHY_MAPS_GAME_DIR` is unset, q2tool uses that temporary tree as its game directory. A request containing project assets is rejected when `HARRHY_MAPS_GAME_DIR` is set, since q2tool cannot safely layer those assets over an external directory. Requests without project assets continue to use the configured directory. The default listener is `127.0.0.1:8788`; `HARRHY_MAPS_COMPILER_HOST` and `HARRHY_MAPS_COMPILER_PORT` override it. `GET /health` reports whether the toolchain is configured; `GET /capabilities`, `POST /compile`, and `POST /launch` are the helper API.
+- **Entry points:** `src/routes.ts` and `src/app.ts` (Remix 3 HTTP routes: `GET /health`, `GET /capabilities`, `POST /compile`), `src/compiler.ts` (temp workspaces, process limits, native pipeline), `src/server.ts` (Node listener, default `127.0.0.1:8788`).
+- **Config:** Set `ERICW_QBSP`, `ERICW_VIS`, `ERICW_LIGHT` (or `HARRHY_MAPS_GAME_PROFILE=quake2` + `HARRHY_MAPS_Q2TOOL`). Override listener and limits with `HARRHY_MAPS_COMPILER_*`.
+- **Check:** `pnpm run tooling:build && pnpm --filter @harrhy/maps-compiler run check`
+- **Container:** `docker compose --profile native-compiler up --build maps-compiler` (private network only; see [container policy](../../docs/node-images.md)).
 
-Request, asset, concurrency, log, timeout, and artifact limits remain configurable through `HARRHY_MAPS_COMPILER_*`. Browser origins must be listed in `HARRHY_MAPS_COMPILER_ORIGINS`; the default allows Tea Maps at `http://localhost:8790` or `http://127.0.0.1:8790`. Launch is disabled unless its absolute executable and directory settings are supplied.
-
-The Dockerfile packages the Node helper without native game tools. For a local container, set `ERICW_TOOLS_DIR` to an installed ericw-tools directory and run `docker compose --profile native-compiler up --build maps-compiler`. The compiler remains on the private Compose network; do not add a public route. A production host must also enforce resource limits and mount its trusted native tools read only. Host operations belong in the infrastructure repo. Newport now runs Tea's compiler service.
-
-### Selected Docker inputs
-
-The Dockerfile installs only this app and its transitive workspace dependencies,
-with manifests and `.npmrc` before source for dependency caching. It preserves
-required inherited root configuration and whole selected workspace assets. See
-[container policy and checks](../../docs/node-images.md) for runtime/compiler
-exceptions and the production-image smoke commands.
+Licensed under [MIT](LICENSE).

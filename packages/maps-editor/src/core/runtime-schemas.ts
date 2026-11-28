@@ -5,11 +5,7 @@ import type {
   CollaborationFailure,
   CollaborationOperation,
 } from "./collaboration.js";
-import type {
-  MapCompileDiagnostic,
-  MapCompileLog,
-  MapCompileResult,
-} from "./compiler.js";
+import type { MapCompileDiagnostic, MapCompileLog } from "./compiler.js";
 import type {
   MapSourceDiagnostic,
   MapSourceState,
@@ -243,30 +239,11 @@ export const MapCompileDiagnosticSchema: z.ZodType<MapCompileDiagnostic> =
     message: z.string().max(16_384),
     line: nonNegativeInteger.optional(),
   });
-const MapCompileArtifactObjectSchema = z.strictObject({
-  name: z.string().min(1).max(MAX_TEXT_LENGTH),
-  mediaType: z.string().min(1).max(256),
-  data: z.instanceof(ArrayBuffer),
-  kind: z.enum(["bsp", "package", "portal", "leak-path", "log", "other"]),
-  stage: z.string().min(1).max(256).optional(),
-});
 export const MapCompileLogSchema: z.ZodType<MapCompileLog> = z.strictObject({
   stage: z.string().min(1).max(256),
   text: z.string().max(8 * 1_024 * 1_024),
   truncated: z.boolean(),
 });
-
-export const MapCompileResultSchema: z.ZodType<MapCompileResult> =
-  z.strictObject({
-    backend: z.enum(["wasm", "remote"]),
-    status: z.enum(["succeeded", "failed"]),
-    buildId: z.string().min(1).max(256),
-    sourceDocumentRevision: nonNegativeInteger,
-    diagnostics: z.array(MapCompileDiagnosticSchema).max(10_000),
-    artifacts: z.array(MapCompileArtifactObjectSchema).max(1_000),
-    logs: z.array(MapCompileLogSchema).max(1_000),
-    elapsedMilliseconds: finiteNumber.nonnegative(),
-  });
 
 const CollaborationConflictSchema = z.strictObject({
   editIndex: nonNegativeInteger,

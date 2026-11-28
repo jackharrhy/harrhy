@@ -21,21 +21,18 @@ describe("compiler HTTP boundary", () => {
     expect(originalEditor.status).toBe(403);
   });
 
-  it("does not inherit the original compiler or game launch settings", async () => {
+  it("does not inherit legacy compiler environment settings", async () => {
     const app = createCompilerApp({
       MAPS_GAME_PROFILE: "quake2",
       MAPS_Q2TOOL: "/original/q2tool",
-      MAPS_LAUNCH_EXECUTABLE: "/original/quake",
-      MAPS_LAUNCH_WORKING_DIRECTORY: "/original",
-      MAPS_LAUNCH_MAP_DIRECTORY: "/original/maps",
     });
     expect(app.configured()).toBe(false);
     const response = await app.fetch(
       new Request("http://local.test/capabilities"),
     );
-    expect(await response.json()).toMatchObject({
+    expect(await response.json()).toEqual({
+      protocolVersion: 1,
       compileProfiles: [],
-      launchProfiles: [],
     });
   });
 

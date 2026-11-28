@@ -1,7 +1,7 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { RemoteMapCompiler } from "@harrhy/maps-editor/core";
+import { RemoteCompileResultSchema } from "@harrhy/maps-editor/core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -11,33 +11,11 @@ import {
   safeAssetName,
   safeMapName,
 } from "../src/compiler.js";
-import { configuredLaunchProfile, launchBuild } from "../src/launch.js";
 import {
-  BoundedBuildHistory,
   helperCapabilities,
   originAllowed,
   parseCompileRequest,
-  parseLaunchRequest,
 } from "../src/protocol.js";
-
-function successfulBuild(buildId: string, revision: number) {
-  return {
-    status: "succeeded" as const,
-    buildId,
-    sourceDocumentRevision: revision,
-    diagnostics: [],
-    artifacts: [
-      {
-        name: "test.bsp",
-        mediaType: "application/x-quake-bsp",
-        base64: "AQID",
-        kind: "bsp" as const,
-      },
-    ],
-    logs: [],
-    elapsedMilliseconds: 1,
-  };
-}
 
 describe("native compiler planning", () => {
   it("uses fast vis and bounded light work for preview compiles", () => {
@@ -300,28 +278,23 @@ if (${JSON.stringify(status)} === 'failed') {
 `,
         );
         await chmod(executable, 0o755);
-        const compiler = new RemoteMapCompiler({
-          endpoint: "http://compiler.invalid/compile",
-          fetch: async (_input, init) =>
-            Response.json(
-              await compileNativeMap(
-                parseCompileRequest(JSON.parse(String(init?.body))),
-                {
-                  toolchain: { kind: "q2tool", executable },
-                  maxThreads: 1,
-                  timeoutMilliseconds: 5_000,
-                  maxLogBytes: 32,
-                  maxArtifactBytes: 1_024,
-                },
-              ),
-            ),
-        });
-        const result = await compiler.compile({
-          mapName: "room",
-          mapText: "{}",
-          quality: "preview",
-          expectedDocumentRevision: 7,
-        });
+        const result = RemoteCompileResultSchema.parse(
+          await compileNativeMap(
+            parseCompileRequest({
+              mapName: "room",
+              mapText: "{}",
+              quality: "preview",
+              expectedDocumentRevision: 7,
+            }),
+            {
+              toolchain: { kind: "q2tool", executable },
+              maxThreads: 1,
+              timeoutMilliseconds: 5_000,
+              maxLogBytes: 32,
+              maxArtifactBytes: 1_024,
+            },
+          ),
+        );
         expect(result).toMatchObject({
           status,
           sourceDocumentRevision: 7,
@@ -331,7 +304,7 @@ if (${JSON.stringify(status)} === 'failed') {
               kind: "leak-path",
               stage: "qbsp",
               mediaType: "text/plain",
-              data: expect.any(ArrayBuffer),
+              base64: expect.any(String),
             },
           ]),
           logs: [
@@ -343,11 +316,10 @@ if (${JSON.stringify(status)} === 'failed') {
           ],
         });
         if (status === "succeeded") {
-          expect(
-            new Uint8Array(
-              result.artifacts.find(({ kind }) => kind === "bsp")!.data,
-            ),
-          ).toEqual(Uint8Array.from([29, 0, 0, 0]));
+          const bsp = result.artifacts.find(({ kind }) => kind === "bsp")!;
+          expect(new Uint8Array(Buffer.from(bsp.base64, "base64"))).toEqual(
+            Uint8Array.from([29, 0, 0, 0]),
+          );
         } else {
           expect(result.diagnostics).toContainEqual(
             expect.objectContaining({
@@ -361,76 +333,6 @@ if (${JSON.stringify(status)} === 'failed') {
       }
     },
   );
-
-  it("accepts launch configuration only from machine-local absolute paths", () => {
-    expect(
-      configuredLaunchProfile({
-        HARRHY_MAPS_LAUNCH_EXECUTABLE: "/games/quake",
-        HARRHY_MAPS_LAUNCH_WORKING_DIRECTORY: "/games",
-        HARRHY_MAPS_LAUNCH_MAP_DIRECTORY: "/games/id1/maps",
-        HARRHY_MAPS_LAUNCH_ARGS_JSON: '["+map","%MAP%"]',
-      }),
-    ).toMatchObject({
-      profileId: "default-launch",
-      arguments: ["+map", "%MAP%"],
-      game: "quake",
-    });
-    expect(() =>
-      configuredLaunchProfile({
-        HARRHY_MAPS_LAUNCH_EXECUTABLE: "quake",
-        HARRHY_MAPS_LAUNCH_WORKING_DIRECTORY: "/games",
-        HARRHY_MAPS_LAUNCH_MAP_DIRECTORY: "/games/id1/maps",
-      }),
-    ).toThrow(/absolute paths/);
-    expect(() =>
-      configuredLaunchProfile({
-        HARRHY_MAPS_LAUNCH_EXECUTABLE: "/games/quake",
-        HARRHY_MAPS_LAUNCH_WORKING_DIRECTORY: "/games",
-        HARRHY_MAPS_LAUNCH_MAP_DIRECTORY: "/games/id1/maps",
-        HARRHY_MAPS_LAUNCH_ARGS_JSON: '["+map", 7]',
-      }),
-    ).toThrow(/JSON array of strings/);
-  });
-
-  it("reports launch spawn failures and installs the BSP before starting a valid executable", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "tea-maps-launch-"));
-    try {
-      const build = {
-        buildId: "launch-test",
-        mapName: "test",
-        sourceDocumentRevision: 4,
-        bspBase64: "AQID",
-      };
-      const profile = {
-        profileId: "local",
-        label: "Local test",
-        game: "quake" as const,
-        executable: join(directory, "missing-executable"),
-        arguments: [],
-        workingDirectory: directory,
-        mapDirectory: join(directory, "maps"),
-      };
-      await expect(launchBuild(build, profile)).rejects.toMatchObject({
-        code: "ENOENT",
-      });
-      await expect(
-        launchBuild(build, {
-          ...profile,
-          executable: process.execPath,
-          arguments: ["--version"],
-        }),
-      ).resolves.toMatchObject({
-        buildId: build.buildId,
-        profileId: profile.profileId,
-        sourceDocumentRevision: 4,
-      });
-      expect(await readFile(join(profile.mapDirectory, "test.bsp"))).toEqual(
-        Buffer.from([1, 2, 3]),
-      );
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
 
   it("enforces loopback origin and configured-profile request boundaries", () => {
     const origins = new Set(["http://127.0.0.1:5174"]);
@@ -448,7 +350,7 @@ if (${JSON.stringify(status)} === 'failed') {
     ).toThrow(/Unknown compile profile/);
   });
 
-  it("rejects unrecognized browser-controlled compiler and launcher fields", () => {
+  it("rejects unrecognized compiler request fields", () => {
     expect(() =>
       parseCompileRequest({
         mapName: "test",
@@ -459,14 +361,6 @@ if (${JSON.stringify(status)} === 'failed') {
         executable: "/tmp/untrusted",
       }),
     ).toThrow(/invalid compile fields/);
-    expect(() =>
-      parseLaunchRequest({
-        buildId: "build-1",
-        profileId: "launch-1",
-        expectedDocumentRevision: 9,
-        executable: "/tmp/untrusted",
-      }),
-    ).toThrow(/invalid launch fields/);
   });
 
   it("rejects oversized map and asset payloads before invoking native tools", () => {
@@ -524,38 +418,23 @@ if (${JSON.stringify(status)} === 'failed') {
     ).toThrow(/Compile assets exceed/);
   });
 
-  it("advertises only configured capabilities and bounds launchable build retention", () => {
-    expect(helperCapabilities(false, "quake", null)).toEqual({
+  it("advertises only configured compile capabilities", () => {
+    expect(helperCapabilities(false, "quake")).toEqual({
       protocolVersion: 1,
       compileProfiles: [],
-      launchProfiles: [],
     });
     expect(
-      helperCapabilities(true, "goldsrc", null).compileProfiles[0],
+      helperCapabilities(true, "goldsrc").compileProfiles[0],
     ).toMatchObject({
       id: "default",
       game: "goldsrc",
       qualities: ["preview", "final"],
     });
-    expect(
-      helperCapabilities(true, "quake2", null).compileProfiles[0],
-    ).toMatchObject({
-      game: "quake2",
-      label: "Local q2tools-220",
-    });
-
-    const history = new BoundedBuildHistory(2);
-    const request = parseCompileRequest({
-      mapName: "test",
-      mapText: "{}",
-      quality: "preview",
-      expectedDocumentRevision: 1,
-    });
-    history.remember(request, successfulBuild("one", 1));
-    history.remember(request, successfulBuild("two", 2));
-    history.remember(request, successfulBuild("three", 3));
-
-    expect(history.get("one")).toBeUndefined();
-    expect(history.get("three")).toMatchObject({ sourceDocumentRevision: 3 });
+    expect(helperCapabilities(true, "quake2").compileProfiles[0]).toMatchObject(
+      {
+        game: "quake2",
+        label: "Local q2tools-220",
+      },
+    );
   });
 });
