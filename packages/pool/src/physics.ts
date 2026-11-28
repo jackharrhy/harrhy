@@ -105,14 +105,17 @@ export function createRack(): Ball[] {
   return balls.toSorted((a, b) => a.id - b.id);
 }
 
-export function canPlaceCue(balls: Ball[], x: number, z: number): boolean {
+export function canPlaceCueAt(
+  balls: readonly (Pick<Ball, "id" | "x" | "z"> & { pocketed?: boolean })[],
+  x: number,
+  z: number,
+): boolean {
   return (
     Number.isFinite(x) &&
     Number.isFinite(z) &&
     Math.abs(x) <= TABLE_HALF_WIDTH - BALL_RADIUS &&
     Math.abs(z) <= TABLE_HALF_LENGTH - BALL_RADIUS &&
     !isOverPocket(x, z, FELT_LIP_WIDTH) &&
-    balls.some((ball) => ball.id === 0) &&
     balls.every(
       (ball) =>
         ball.id === 0 ||
@@ -120,6 +123,10 @@ export function canPlaceCue(balls: Ball[], x: number, z: number): boolean {
         Math.hypot(x - ball.x, z - ball.z) >= DIAMETER,
     )
   );
+}
+
+export function canPlaceCue(balls: Ball[], x: number, z: number): boolean {
+  return balls.some((ball) => ball.id === 0) && canPlaceCueAt(balls, x, z);
 }
 
 export function placeCue(balls: Ball[], x: number, z: number): boolean {

@@ -131,3 +131,44 @@ test("the bot places and shoots through the same foul and rolling transitions", 
     table.dispose();
   }
 });
+
+test("aim supports ball-in-hand placement presence, bot preview, clearing on place, and TTL expiry", async () => {
+  const table = await createPoolSession();
+  try {
+    table.join("alice");
+    table.join("house-bot");
+    const openToken = table.snapshot().turnToken;
+    expect(table.aim("alice", openToken, 0, 0.2, { x: 0, z: 0 })).toBe(false);
+    expect(table.shot("alice", openToken, 0, 0.1)).toBe(true);
+    settle(table);
+
+    const bih = table.snapshot();
+    expect(bih.phase).toBe("ball-in-hand");
+    expect(bih.turn).toBe("house-bot");
+    expect(table.aim("alice", bih.turnToken, 0, 0, { x: 0, z: -0.2 })).toBe(
+      false,
+    );
+    expect(
+      table.aim("house-bot", bih.turnToken, 0, 0, { x: 2, z: 2 }, 100),
+    ).toBe(false);
+    expect(table.aim("house-bot", bih.turnToken, 0, 0, null, 100)).toBe(false);
+
+    expect(table.aimBot("house-bot", 100)).toBe(true);
+    const preview = table.snapshot().cue;
+    expect(preview?.id).toBe("house-bot");
+    expect(preview?.placement).toBeDefined();
+    expect(preview?.at).toBe(100);
+
+    expect(table.expireCue(1300)).toBe(false);
+    expect(table.expireCue(1301)).toBe(true);
+    expect(table.snapshot().cue).toBeUndefined();
+
+    expect(
+      table.aim("house-bot", bih.turnToken, 0, 0, { x: 0, z: -0.3 }, 2000),
+    ).toBe(true);
+    expect(table.place("house-bot", bih.turnToken, 0, -0.3)).toBe(true);
+    expect(table.snapshot().cue).toBeUndefined();
+  } finally {
+    table.dispose();
+  }
+});

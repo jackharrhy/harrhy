@@ -26,8 +26,15 @@ export type PoolState = {
   sounds?: PoolSound[];
   groups: ["solid" | "stripe" | null, "solid" | "stripe" | null];
   remaining: { solid: number; stripe: number };
-  cue?: { id: string; yaw: number; power: number };
+  cue?: {
+    id: string;
+    yaw: number;
+    power: number;
+    placement?: { x: number; z: number } | null;
+    at?: number;
+  };
   strike?: { id: string; yaw: number; power: number; turnToken: number };
+  rematchReady?: string[];
   seats: string[];
   turn: string | null;
   turnToken: number;
@@ -44,8 +51,10 @@ export type PoolCommand =
       turnToken: number;
       yaw: number;
       power: number;
+      placement?: { x: number; z: number } | null;
     }
   | { type: "pool-join"; tableId: string; withBot?: boolean }
+  | { type: "pool-bot"; tableId: string; enabled: boolean }
   | { type: "pool-leave"; tableId: string }
   | {
       type: "pool-place";
@@ -71,8 +80,18 @@ export function parsePoolCommand(raw: string): PoolCommand | null {
 }
 export function validatePoolCommand(value: unknown): PoolCommand | null {
   if (!value || typeof value !== "object") return null;
-  const { type, tableId, x, z, yaw, power, turnToken, withBot } =
-    value as Record<string, unknown>;
+  const {
+    type,
+    tableId,
+    x,
+    z,
+    yaw,
+    power,
+    turnToken,
+    withBot,
+    enabled,
+    placement,
+  } = value as Record<string, unknown>;
   if (typeof tableId !== "string" || !/^[a-z0-9-]{1,48}$/.test(tableId))
     return null;
   if (type === "pool-leave") return { type, tableId };
@@ -81,6 +100,8 @@ export function validatePoolCommand(value: unknown): PoolCommand | null {
     (withBot === undefined || typeof withBot === "boolean")
   )
     return { type, tableId, withBot };
+  if (type === "pool-bot" && typeof enabled === "boolean")
+    return { type, tableId, enabled };
   if (
     typeof turnToken !== "number" ||
     !Number.isSafeInteger(turnToken) ||
@@ -103,7 +124,31 @@ export function validatePoolCommand(value: unknown): PoolCommand | null {
     typeof power === "number" &&
     (power > 0 || (type === "pool-cue" && power === 0)) &&
     power <= 1
-  )
-    return { type, tableId, turnToken, yaw, power };
+  ) {
+    if (type === "pool-shot") return { type, tableId, turnToken, yaw, power };
+    if (placement === undefined)
+      return { type, tableId, turnToken, yaw, power };
+    if (placement === null)
+      return { type, tableId, turnToken, yaw, power, placement: null };
+    if (typeof placement !== "object" || Array.isArray(placement)) return null;
+    const { x: px, z: pz } = placement as Record<string, unknown>;
+    if (
+      typeof px !== "number" ||
+      !Number.isFinite(px) ||
+      Math.abs(px) > 4 ||
+      typeof pz !== "number" ||
+      !Number.isFinite(pz) ||
+      Math.abs(pz) > 4
+    )
+      return null;
+    return {
+      type,
+      tableId,
+      turnToken,
+      yaw,
+      power,
+      placement: { x: px, z: pz },
+    };
+  }
   return null;
 }

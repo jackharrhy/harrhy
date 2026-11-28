@@ -6,12 +6,15 @@ const botThinkMs = 650;
 export async function createWorldTable(table: PoolTable) {
   const session = await createPoolSession();
   let readyAt: number | undefined;
+  let lastNow: number | undefined;
+  const rematchReady = new Set<string>();
   function snapshot(): PoolState {
     const state: PoolState = {
       type: "pool",
-      sampledAt: performance.now(),
+      sampledAt: lastNow ?? performance.now(),
       table,
       ...session.snapshot(),
+      rematchReady: [...rematchReady],
     };
     if (table.houseBot) {
       // Stand just beyond the long rail, facing the table.
@@ -30,27 +33,78 @@ export async function createWorldTable(table: PoolTable) {
     return state;
   }
   function command(id: string, action: PoolCommand) {
-    let changed: boolean;
+    let changed = false;
     switch (action.type) {
       case "pool-join": {
         if (action.withBot && !table.houseBot) return;
-        if (table.houseBot) {
+        if (table.houseBot && action.withBot !== false) {
           if (session.phase !== "waiting") return;
           const waiting = session.waitingPlayer;
-          if (waiting !== null && waiting !== id) return;
-          if (waiting === null && !session.join(id)) return;
-          changed = session.join(botId);
+          if (waiting === null) {
+            if (!session.join(id)) return;
+            changed = session.join(botId);
+          } else if (waiting === id) {
+            changed = session.join(botId);
+          } else {
+            changed = session.join(id);
+          }
         } else changed = session.join(id);
+        if (changed) rematchReady.clear();
+        break;
+      }
+      case "pool-bot": {
+        if (!table.houseBot) return;
+        if (action.enabled) {
+          if (session.phase !== "waiting") return;
+          const waiting = session.waitingPlayer;
+          if (waiting === null) {
+            if (!session.join(id)) return;
+            changed = session.join(botId);
+          } else if (waiting === id) {
+            changed = session.join(botId);
+          } else return;
+        } else {
+          if (!session.hasSeat(id) || !session.hasSeat(botId)) return;
+          changed = session.leave(botId);
+          readyAt = undefined;
+        }
+        if (changed) rematchReady.clear();
         break;
       }
       case "pool-leave":
         return leave(id);
       case "pool-cue":
-        changed = session.aim(id, action.turnToken, action.yaw, action.power);
+        changed = session.aim(
+          id,
+          action.turnToken,
+          action.yaw,
+          action.power,
+          action.placement,
+          lastNow,
+        );
         break;
-      case "pool-rematch":
-        changed = session.rematch(id, action.turnToken);
+      case "pool-rematch": {
+        const snap = session.snapshot();
+        if (
+          snap.phase !== "finished" ||
+          !session.hasSeat(id) ||
+          action.turnToken !== snap.turnToken
+        )
+          return;
+        if (snap.seats.includes(botId) || snap.seats.length < 2) {
+          rematchReady.clear();
+          changed = session.rematch(id, action.turnToken);
+        } else if (!rematchReady.has(id)) {
+          rematchReady.add(id);
+          if (rematchReady.size >= 2) {
+            rematchReady.clear();
+            changed = session.rematch(id, action.turnToken);
+          } else {
+            changed = true;
+          }
+        }
         break;
+      }
       case "pool-shot":
         changed = session.shot(id, action.turnToken, action.yaw, action.power);
         break;
@@ -64,6 +118,7 @@ export async function createWorldTable(table: PoolTable) {
   function leave(id: string) {
     if (!session.leave(id)) return;
     if (table.houseBot) session.leave(botId);
+    rematchReady.clear();
     readyAt = undefined;
     return update();
   }
@@ -75,7 +130,7 @@ export async function createWorldTable(table: PoolTable) {
     }
     if (readyAt === undefined) {
       readyAt = now + botThinkMs;
-      return session.aimBot(botId);
+      return session.aimBot(botId, now);
     }
     if (now < readyAt) return false;
     readyAt = undefined;
@@ -83,10 +138,19 @@ export async function createWorldTable(table: PoolTable) {
   }
 
   function tick(now: number, dt: number) {
+    lastNow = now;
+    session.stampCue(now);
+    const expired = session.expireCue(now);
     const settled = session.step(dt);
     const sounds = session.drainSounds();
     const acted = stepBot(now);
-    if (settled || acted || sounds.length || session.phase === "rolling")
+    if (
+      settled ||
+      acted ||
+      expired ||
+      sounds.length ||
+      session.phase === "rolling"
+    )
       return update(sounds);
   }
 
