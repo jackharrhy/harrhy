@@ -259,4 +259,36 @@ describe("collaboration operations", () => {
       simulation.replicas[0]!.document,
     );
   });
+
+  it("moves a brush within the same entity without duplicating it", () => {
+    const ids = createSequentialIdFactory("self-move");
+    const starter = createStarterDocument();
+    const world = starter.entities[0]!;
+    const extra = createBoxBrush([128, 0, 0], [192, 64, 64], "STONE", ids);
+    const baseline = insertBrush(starter, world.id, extra);
+    const initialPrimitives = baseline.entities[0]!.primitives;
+    const firstBrush = initialPrimitives[0]!;
+
+    const result = applyCollaborationOperation(
+      baseline,
+      operation("self-move:1", "alice", [
+        {
+          kind: "move-brush",
+          brushId: firstBrush.id,
+          baseEntityId: world.id,
+          baseRevision: firstBrush.revision,
+          entityId: world.id,
+          insertionIndex: initialPrimitives.length - 1,
+        },
+      ]),
+    );
+    expect(result.status).toBe("applied");
+    if (result.status !== "applied") return;
+    const updatedPrimitives = result.document.entities[0]!.primitives;
+    expect(updatedPrimitives).toHaveLength(initialPrimitives.length);
+    expect(updatedPrimitives.map((p) => p.id)).toEqual([
+      ...initialPrimitives.slice(1).map((p) => p.id),
+      firstBrush.id,
+    ]);
+  });
 });

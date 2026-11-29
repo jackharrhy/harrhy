@@ -50,6 +50,17 @@ describe("MapsServiceCell SQLite Durable Object", () => {
 
     const folder = await service.createFolder(owner.id, "Campaign", null);
     expect(folder.name).toBe("Campaign");
+    await runInDurableObject<MapsServiceCell, void>(service, (instance) => {
+      expect(() => instance.createFolder(owner.id, "Campaign", null)).toThrow(
+        "already exists",
+      );
+    });
+    const secondFolder = await service.createFolder(owner.id, "Archive", null);
+    await runInDurableObject<MapsServiceCell, void>(service, (instance) => {
+      expect(() =>
+        instance.renameFolder(owner.id, secondFolder.id, "Campaign"),
+      ).toThrow("already exists");
+    });
     await service.setProjectFolder(owner.id, project.id, folder.id);
     const folders = await service.listFolders(owner.id);
     expect(folders.find((f) => f.id === folder.id)?.projectIds).toContain(

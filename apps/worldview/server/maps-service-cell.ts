@@ -512,12 +512,34 @@ export class MapsServiceCell extends DurableObject<Env> {
     }));
   }
 
-  public setProjectMemberRole(
+  private async syncProjectMembershipChange(
+    projectId: string,
+    userId: string,
+    role: Exclude<ProjectRole, "owner"> | null,
+  ): Promise<void> {
+    this.bumpUserProjects(userId);
+    this.bumpProject(projectId);
+    const maps = this.ctx.storage.sql
+      .exec<{ id: string }>("SELECT id FROM maps WHERE project_id=?", projectId)
+      .toArray();
+    for (const map of maps) {
+      this.bumpMap(map.id);
+    }
+    await Promise.all(
+      maps.map((map) =>
+        this.env.MAP_CELLS.getByName(map.id)
+          .syncMemberRole(userId, role)
+          .catch(() => undefined),
+      ),
+    );
+  }
+
+  public async setProjectMemberRole(
     projectId: string,
     ownerId: string,
     userId: string,
     role: Exclude<ProjectRole, "owner">,
-  ): boolean {
+  ): Promise<boolean> {
     if (this.role(projectId, ownerId) !== "owner") return false;
     const target = this.ctx.storage.sql
       .exec<{ id: string }>("SELECT id FROM users WHERE id=?", userId)
@@ -530,16 +552,15 @@ export class MapsServiceCell extends DurableObject<Env> {
       userId,
       role,
     );
-    this.bumpUserProjects(userId);
-    this.bumpProject(projectId);
+    await this.syncProjectMembershipChange(projectId, userId, role);
     return true;
   }
 
-  public removeProjectMember(
+  public async removeProjectMember(
     projectId: string,
     ownerId: string,
     userId: string,
-  ): boolean {
+  ): Promise<boolean> {
     if (this.role(projectId, ownerId) !== "owner") return false;
     const result = this.ctx.storage.sql.exec(
       "DELETE FROM project_members WHERE project_id=? AND user_id=? AND role!='owner'",
@@ -547,8 +568,7 @@ export class MapsServiceCell extends DurableObject<Env> {
       userId,
     );
     if (result.rowsWritten === 1) {
-      this.bumpUserProjects(userId);
-      this.bumpProject(projectId);
+      await this.syncProjectMembershipChange(projectId, userId, null);
       return true;
     }
     return false;
@@ -639,30 +659,57 @@ export class MapsServiceCell extends DurableObject<Env> {
     if (!trimmed || trimmed.length > 120) {
       throw new ServiceHttpError(400, "Folder name is invalid");
     }
-    if (parentId) {
-      const parent = this.ctx.storage.sql
-        .exec<{ id: string }>(
-          "SELECT id FROM folders WHERE id=? AND user_id=?",
-          parentId,
-          userId,
-        )
-        .toArray()[0];
-      if (!parent) throw new ServiceHttpError(404, "Parent folder not found");
-    }
     const id = crypto.randomUUID();
     const createdAt = Date.now();
-    try {
-      this.ctx.storage.sql.exec(
-        "INSERT INTO folders(id, user_id, parent_id, name, created_at) VALUES (?,?,?,?,?)",
-        id,
-        userId,
-        parentId,
-        trimmed,
-        createdAt,
-      );
-    } catch {
-      throw new ServiceHttpError(409, "A folder with this name already exists");
-    }
+    this.ctx.storage.transactionSync(() => {
+      if (parentId) {
+        const parent = this.ctx.storage.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM folders WHERE id=? AND user_id=?",
+            parentId,
+            userId,
+          )
+          .toArray()[0];
+        if (!parent) throw new ServiceHttpError(404, "Parent folder not found");
+      }
+      const duplicate = parentId
+        ? this.ctx.storage.sql
+            .exec<{ id: string }>(
+              "SELECT id FROM folders WHERE user_id=? AND parent_id=? AND name=?",
+              userId,
+              parentId,
+              trimmed,
+            )
+            .toArray()[0]
+        : this.ctx.storage.sql
+            .exec<{ id: string }>(
+              "SELECT id FROM folders WHERE user_id=? AND parent_id IS NULL AND name=?",
+              userId,
+              trimmed,
+            )
+            .toArray()[0];
+      if (duplicate) {
+        throw new ServiceHttpError(
+          409,
+          "A folder with this name already exists",
+        );
+      }
+      try {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO folders(id, user_id, parent_id, name, created_at) VALUES (?,?,?,?,?)",
+          id,
+          userId,
+          parentId,
+          trimmed,
+          createdAt,
+        );
+      } catch {
+        throw new ServiceHttpError(
+          409,
+          "A folder with this name already exists",
+        );
+      }
+    });
     return {
       id,
       name: trimmed,
@@ -681,20 +728,55 @@ export class MapsServiceCell extends DurableObject<Env> {
     if (!trimmed || trimmed.length > 120) {
       throw new ServiceHttpError(400, "Folder name is invalid");
     }
-    let result;
-    try {
-      result = this.ctx.storage.sql.exec(
-        "UPDATE folders SET name=? WHERE id=? AND user_id=?",
-        trimmed,
-        folderId,
-        userId,
-      );
-    } catch {
-      throw new ServiceHttpError(409, "A folder with this name already exists");
-    }
-    if (result.rowsWritten === 0) {
-      throw new ServiceHttpError(404, "Folder not found");
-    }
+    this.ctx.storage.transactionSync(() => {
+      const existing = this.ctx.storage.sql
+        .exec<{ id: string; parent_id: string | null }>(
+          "SELECT id, parent_id FROM folders WHERE id=? AND user_id=?",
+          folderId,
+          userId,
+        )
+        .toArray()[0];
+      if (!existing) {
+        throw new ServiceHttpError(404, "Folder not found");
+      }
+      const duplicate = existing.parent_id
+        ? this.ctx.storage.sql
+            .exec<{ id: string }>(
+              "SELECT id FROM folders WHERE user_id=? AND parent_id=? AND name=? AND id!=?",
+              userId,
+              existing.parent_id,
+              trimmed,
+              folderId,
+            )
+            .toArray()[0]
+        : this.ctx.storage.sql
+            .exec<{ id: string }>(
+              "SELECT id FROM folders WHERE user_id=? AND parent_id IS NULL AND name=? AND id!=?",
+              userId,
+              trimmed,
+              folderId,
+            )
+            .toArray()[0];
+      if (duplicate) {
+        throw new ServiceHttpError(
+          409,
+          "A folder with this name already exists",
+        );
+      }
+      try {
+        this.ctx.storage.sql.exec(
+          "UPDATE folders SET name=? WHERE id=? AND user_id=?",
+          trimmed,
+          folderId,
+          userId,
+        );
+      } catch {
+        throw new ServiceHttpError(
+          409,
+          "A folder with this name already exists",
+        );
+      }
+    });
     const found = this.listFolders(userId).find((f) => f.id === folderId);
     if (!found) throw new ServiceHttpError(404, "Folder not found");
     return found;
@@ -1478,6 +1560,7 @@ export class MapsServiceCell extends DurableObject<Env> {
       let sampled = -1;
       let nextCheck = Date.now() + 2000;
       let stopped = false;
+      let revoked = false;
 
       const stopPort = () => {
         if (stopped) return;
@@ -1485,6 +1568,7 @@ export class MapsServiceCell extends DurableObject<Env> {
         clearInterval(timer);
         cleanups.delete(stopPort);
         subscription?.stop();
+        if (revoked && cleanups.size === 0) closeAll();
       };
       cleanups.add(stopPort);
 
@@ -1529,6 +1613,10 @@ export class MapsServiceCell extends DurableObject<Env> {
             after,
             sink,
             async (cursor): Promise<{ frame: Frame<T> }> => {
+              if (revoked) {
+                stopPort();
+                throw new Error("Resource access denied");
+              }
               const current = await verifyAuth();
               const at = revision();
               if (cursor !== null && cursor > at) {
@@ -1539,6 +1627,10 @@ export class MapsServiceCell extends DurableObject<Env> {
               }
               const items = await readItems(current);
               if (!items) {
+                revoked = true;
+                if (cursor !== null) {
+                  return { frame: { kind: "reset" } };
+                }
                 stopPort();
                 throw new Error("Resource access denied");
               }

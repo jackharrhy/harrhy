@@ -292,9 +292,13 @@ export function applyCollaborationOperation(
         located.brushIndex,
         1,
       );
+      const targetEntity =
+        located.entityIndex === targetIndex
+          ? { ...located.entity, primitives: sourcePrimitives }
+          : target;
       const insertionIndex = Math.min(
         Math.max(edit.insertionIndex, 0),
-        target.primitives.length,
+        targetEntity.primitives.length,
       );
       const entities = next.entities.with(located.entityIndex, {
         ...located.entity,
@@ -303,8 +307,8 @@ export function applyCollaborationOperation(
       next = {
         ...next,
         entities: entities.with(targetIndex, {
-          ...target,
-          primitives: target.primitives.toSpliced(
+          ...targetEntity,
+          primitives: targetEntity.primitives.toSpliced(
             insertionIndex,
             0,
             located.brush,

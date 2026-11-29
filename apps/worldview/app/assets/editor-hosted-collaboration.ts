@@ -63,6 +63,50 @@ const COLLABORATOR_COLORS = [
   "pink",
 ] as const;
 
+function replacedBrushIds(operation: CollaborationOperation): Set<string> {
+  const ids = new Set<string>();
+  for (const edit of operation.edits) {
+    if (edit.kind === "replace-brush") ids.add(edit.brushId);
+  }
+  return ids;
+}
+
+function advanceOperationBrushRevisions(
+  operation: CollaborationOperation,
+  incrementedBrushIds: ReadonlySet<string>,
+): CollaborationOperation {
+  if (incrementedBrushIds.size === 0 || !operation.inverseEdits?.length) {
+    return operation;
+  }
+  let changed = false;
+  const inverseEdits = operation.inverseEdits.map((edit) => {
+    if (
+      (edit.kind === "replace-brush" ||
+        edit.kind === "delete-brush" ||
+        edit.kind === "move-brush") &&
+      incrementedBrushIds.has(edit.brushId)
+    ) {
+      changed = true;
+      return { ...edit, baseRevision: edit.baseRevision + 1 };
+    }
+    return edit;
+  });
+  return changed ? { ...operation, inverseEdits } : operation;
+}
+
+function advanceStackBrushRevisions(
+  stack: CollaborationOperation[],
+  incrementedBrushIds: ReadonlySet<string>,
+): void {
+  if (incrementedBrushIds.size === 0) return;
+  for (let index = 0; index < stack.length; index += 1) {
+    stack[index] = advanceOperationBrushRevisions(
+      stack[index]!,
+      incrementedBrushIds,
+    );
+  }
+}
+
 function collaboratorColor(actorId: string): string {
   let hash = 2_166_136_261;
   for (const character of actorId)
@@ -122,11 +166,17 @@ export async function connectHostedEditor(
     await detach("Hosted edits conflict with the current room map");
     return null;
   }
-  const undoStack: CollaborationOperation[] = pending.filter(
-    (operation) =>
-      operation.actorId === map.actorId && !!operation.inverseEdits?.length,
-  );
+  const undoStack: CollaborationOperation[] = [];
   const redoStack: CollaborationOperation[] = [];
+  const pushUndoOperation = (operation: CollaborationOperation) => {
+    advanceStackBrushRevisions(undoStack, replacedBrushIds(operation));
+    undoStack.push(operation);
+  };
+  for (const operation of pending) {
+    if (operation.actorId === map.actorId && operation.inverseEdits?.length) {
+      pushUndoOperation(operation);
+    }
+  }
   let manipulatingHistory = false;
 
   let sourceState: MapSourceState = rebaseMapSource(
@@ -254,7 +304,7 @@ export async function connectHostedEditor(
   const unsubscribeHistory = controller.subscribeLocalOperations(
     (operation) => {
       if (stopped || manipulatingHistory) return;
-      undoStack.push(operation);
+      pushUndoOperation(operation);
       redoStack.length = 0;
       callbacks.history();
     },
@@ -400,6 +450,9 @@ export async function connectHostedEditor(
       manipulatingHistory = true;
       try {
         const inverse = await bridge.undo(operation);
+        const bumped = replacedBrushIds(inverse);
+        advanceStackBrushRevisions(undoStack, bumped);
+        advanceStackBrushRevisions(redoStack, bumped);
         redoStack.push(inverse);
       } catch (error) {
         undoStack.push(operation);
@@ -416,6 +469,9 @@ export async function connectHostedEditor(
       manipulatingHistory = true;
       try {
         const inverse = await bridge.undo(operation);
+        const bumped = replacedBrushIds(inverse);
+        advanceStackBrushRevisions(undoStack, bumped);
+        advanceStackBrushRevisions(redoStack, bumped);
         undoStack.push(inverse);
       } catch (error) {
         redoStack.push(operation);

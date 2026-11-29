@@ -120,14 +120,16 @@ export async function handleResourceBinaryRoute(
           );
         }
       }
-      if (declaredSize !== null) {
-        const usedBytes = await service.projectAssetBytes(projectId);
-        if (usedBytes + declaredSize > MAX_PROJECT_ASSET_BYTES) {
-          return cancelUnreadBodyAndRespond(
-            request,
-            webError(413, "Project assets exceed the 1 GiB quota"),
-          );
-        }
+      const usedBytes = await service.projectAssetBytes(projectId);
+      const remainingQuotaBytes = Math.max(
+        0,
+        MAX_PROJECT_ASSET_BYTES - usedBytes,
+      );
+      if (declaredSize !== null && declaredSize > remainingQuotaBytes) {
+        return cancelUnreadBodyAndRespond(
+          request,
+          webError(413, "Project assets exceed the 1 GiB quota"),
+        );
       }
       if (!request.body) {
         return cancelUnreadBodyAndRespond(
@@ -135,11 +137,32 @@ export async function handleResourceBinaryRoute(
           webError(400, "Request body is required"),
         );
       }
-      const stored = await blobs.putStream(
-        request.body,
+      const maxUploadBytes = Math.min(
         MAX_RESOURCE_FILE_BYTES,
-        declaredSize,
+        remainingQuotaBytes,
       );
+      let stored;
+      try {
+        stored = await blobs.putStream(
+          request.body,
+          maxUploadBytes,
+          declaredSize,
+        );
+      } catch (error) {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "status" in error &&
+          error.status === 413 &&
+          maxUploadBytes < MAX_RESOURCE_FILE_BYTES
+        ) {
+          return cancelUnreadBodyAndRespond(
+            request,
+            webError(413, "Project assets exceed the 1 GiB quota"),
+          );
+        }
+        throw error;
+      }
       const mount = await service.createResourceMount({
         projectId,
         userId: authOrError.user.id,

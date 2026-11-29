@@ -467,4 +467,68 @@ describe("source-backed map saving", () => {
       diagnostics: [{ code: "unsafe-source-edit" }],
     });
   });
+
+  it("round-trips quoted face, brushDef, and patchDef2 materials containing whitespace or delimiters", () => {
+    const source = [
+      "{",
+      '"classname" "worldspawn"',
+      "{",
+      '( 0 0 0 ) ( 0 64 0 ) ( 64 0 0 ) "my texture" 0 0 0 1 1',
+      '( 0 0 64 ) ( 64 0 64 ) ( 0 64 64 ) "quote\\"here" 0 0 0 1 1',
+      '( 0 0 0 ) ( 64 0 0 ) ( 0 0 64 ) "semi;colon" 0 0 0 1 1',
+      '( 0 64 0 ) ( 0 64 64 ) ( 64 64 0 ) "paren(1)" 0 0 0 1 1',
+      "( 0 0 0 ) ( 0 0 64 ) ( 0 64 0 ) {char_trans 0 0 0 1 1",
+      '( 64 0 0 ) ( 64 64 0 ) ( 64 0 64 ) "" 0 0 0 1 1',
+      "}",
+      "{",
+      "brushDef",
+      "{",
+      '( 64 0 0 ) ( 64 0 64 ) ( 64 64 0 ) ( ( 0.5 0 8 ) ( 0 0.5 16 ) ) "def spaced" 1 2 3',
+      "}",
+      "}",
+      "{",
+      "patchDef2",
+      "{",
+      '"patch spaced"',
+      "( 3 3 0 0 0 )",
+      "(",
+      "( ( 0 0 0 0 0 ) ( 64 0 0 1 0 ) ( 128 0 0 2 0 ) )",
+      "( ( 0 64 0 0 1 ) ( 64 64 16 1 1 ) ( 128 64 0 2 1 ) )",
+      "( ( 0 128 0 0 2 ) ( 64 128 0 1 2 ) ( 128 128 0 2 2 ) )",
+      ")",
+      "}",
+      "}",
+      "}",
+      "",
+    ].join("\n");
+
+    const parsed = parseMapSource(source);
+    const serialized = serializeMap(parsed.document);
+    expect(serialized).toContain('"my texture"');
+    expect(serialized).toContain('"quote\\"here"');
+    expect(serialized).toContain("{char_trans");
+    const reparsed = parseMapSource(serialized);
+    const firstBrush = reparsed.document.entities[0]!.primitives[0]!;
+    expect(firstBrush.kind).toBe("brush");
+    if (firstBrush.kind === "brush") {
+      expect(firstBrush.faces.map((face) => face.material)).toEqual([
+        "my texture",
+        'quote"here',
+        "semi;colon",
+        "paren(1)",
+        "{char_trans",
+        "",
+      ]);
+    }
+    const brushDef = reparsed.document.entities[0]!.primitives[1]!;
+    expect(brushDef.kind).toBe("brush-def");
+    if (brushDef.kind === "brush-def") {
+      expect(brushDef.faces[0]!.material).toBe("def spaced");
+    }
+    const patch = reparsed.document.entities[0]!.primitives[2]!;
+    expect(patch.kind).toBe("patch");
+    if (patch.kind === "patch") {
+      expect(patch.material).toBe("patch spaced");
+    }
+  });
 });

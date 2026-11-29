@@ -394,6 +394,148 @@ describe("Worldview Cap'n Web RPC and @harrhy/live-state", () => {
       );
       expect(uploadResponse.status).toBe(413);
       expect(await env.BLOBS.head(`blobs/${overQuotaSha}`)).toBeNull();
+
+      // Chunked ReadableStream upload without Content-Length also enforces remaining quota before persisting R2 blobs.
+      const chunkedBody = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(overQuotaPayload);
+          controller.close();
+        },
+      });
+      const chunkedRequest = new Request(
+        `${ORIGIN}/api/projects/${project.id}/resources/upload?name=${encodeURIComponent("textures/chunked-overflow.wad")}&kind=wad`,
+        {
+          method: "PUT",
+          headers: {
+            Origin: ORIGIN,
+            Cookie: cookieHeader,
+          },
+          body: chunkedBody,
+          duplex: "half",
+        } as RequestInit,
+      );
+      const chunkedResponse = await handleResourceBinaryRoute(
+        chunkedRequest,
+        env,
+      );
+      expect(chunkedResponse?.status).toBe(413);
+      expect(await env.BLOBS.head(`blobs/${overQuotaSha}`)).toBeNull();
+      const listedUploads = await env.BLOBS.list({ prefix: "uploads/" });
+      expect(listedUploads.objects).toEqual([]);
+    });
+  });
+
+  it("enforces folder uniqueness across root folders and stops watchMap when membership is revoked", async () => {
+    await withSelfFetch(async () => {
+      const service = env.MAPS_SERVICE.getByName("main");
+      const owner = await service.upsertUser({
+        authSubject: "sub-folder-owner",
+        username: "folder-owner",
+        displayName: "Folder Owner",
+        isAdmin: false,
+      });
+      const member = await service.upsertUser({
+        authSubject: "sub-folder-member",
+        username: "folder-member",
+        displayName: "Folder Member",
+        isAdmin: false,
+      });
+      const ownerSession = await service.createSession(
+        owner.id,
+        Math.floor(Date.now() / 1000) + 3600,
+      );
+      const memberSession = await service.createSession(
+        member.id,
+        Math.floor(Date.now() / 1000) + 3600,
+      );
+      const ownerCookie = `tea_maps_session=${encodeURIComponent(ownerSession.token)}`;
+      const memberCookie = `tea_maps_session=${encodeURIComponent(memberSession.token)}`;
+
+      const project = await rpcClient(ownerCookie).createProject({
+        name: "Folder & Revoke Project",
+        game: "quake",
+      });
+
+      const rootA = await rpcClient(ownerCookie).createFolder({ name: "Root" });
+      await expect(
+        rpcClient(ownerCookie).createFolder({ name: "Root" }),
+      ).rejects.toThrow("already exists");
+      const rootB = await rpcClient(ownerCookie).createFolder({
+        name: "Other",
+      });
+      await expect(
+        rpcClient(ownerCookie).renameFolder(rootB.id, "Root"),
+      ).rejects.toThrow("already exists");
+      const renamed = await rpcClient(ownerCookie).renameFolder(
+        rootB.id,
+        "Renamed",
+      );
+      expect(renamed.name).toBe("Renamed");
+
+      await rpcClient(ownerCookie).setProjectFolder(project.id, rootA.id);
+      const folders = await rpcClient(ownerCookie).listFolders();
+      expect(folders.find((f) => f.id === rootA.id)?.projectIds).toContain(
+        project.id,
+      );
+      await rpcClient(ownerCookie).setProjectFolder(project.id, null);
+      await rpcClient(ownerCookie).deleteFolder(rootA.id);
+      await rpcClient(ownerCookie).deleteFolder(rootB.id);
+
+      await rpcClient(ownerCookie).setProjectMemberRole(
+        project.id,
+        member.id,
+        "editor",
+      );
+      const createdMap = await rpcClient(ownerCookie).createMap(project.id, {
+        name: "e1m2",
+        format: "quake",
+      });
+
+      const wsResp = await SELF.fetch(`${ORIGIN}/rpc/live`, {
+        headers: { Upgrade: "websocket", Cookie: memberCookie },
+      });
+      expect(wsResp.status).toBe(101);
+      const ws = wsResp.webSocket!;
+      ws.accept();
+      const live = newWebSocketRpcSession<WorldviewLiveApi>(ws);
+
+      const events: Array<HostedMapLiveState | null> = [];
+      let sawInitial = false;
+      let settled = false;
+      let mapWatch!: ReturnType<typeof watch<HostedMapLiveState>>;
+      const sawRevocation = new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("Timed out waiting for watchMap revocation")),
+          5000,
+        );
+        mapWatch = watch<HostedMapLiveState>((items) => {
+          const next = items?.[0] ?? null;
+          events.push(next);
+          if (next) sawInitial = true;
+          else if (!settled && sawInitial && next === null) {
+            settled = true;
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+        void mapWatch
+          .reconnect(live.mapState(createdMap.id), `map:${createdMap.id}`)
+          .catch((error: unknown) => {
+            clearTimeout(timer);
+            reject(error);
+          });
+      });
+
+      await vi.waitFor(() => expect(sawInitial).toBe(true));
+      const wsClosed = new Promise<void>((resolve) => {
+        ws.addEventListener("close", () => resolve(), { once: true });
+      });
+      await rpcClient(ownerCookie).removeProjectMember(project.id, member.id);
+      await sawRevocation;
+      await wsClosed;
+      await mapWatch.dispose();
+      expect(events.at(-1)).toBeNull();
+      live[Symbol.dispose]();
     });
   });
 

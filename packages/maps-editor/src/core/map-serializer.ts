@@ -27,6 +27,19 @@ function quote(value: string): string {
   return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n")}"`;
 }
 
+function serializeMaterial(material: string): string {
+  if (
+    material.length === 0 ||
+    material === "{" ||
+    material === "}" ||
+    /[\s"()[\];]/.test(material) ||
+    material.includes("//")
+  ) {
+    return quote(material);
+  }
+  return material;
+}
+
 function surfaceSuffixFor(surface: SurfaceAttributes): string {
   if (
     surface.contents === undefined &&
@@ -38,7 +51,7 @@ function surfaceSuffixFor(surface: SurfaceAttributes): string {
 }
 
 export function serializeMapFace(face: MapFace, valve220: boolean): string {
-  const prefix = `${point(face.planePoints[0])} ${point(face.planePoints[1])} ${point(face.planePoints[2])} ${face.material}`;
+  const prefix = `${point(face.planePoints[0])} ${point(face.planePoints[1])} ${point(face.planePoints[2])} ${serializeMaterial(face.material)}`;
   if (!valve220) {
     return `${prefix} ${scalar(face.projection.offset[0])} ${scalar(face.projection.offset[1])} ${scalar(face.projection.rotationDegrees)} ${scalar(face.projection.scale[0])} ${scalar(face.projection.scale[1])}${surfaceSuffixFor(face.surface)}`;
   }
@@ -57,7 +70,7 @@ export function serializeMapBrush(brush: MapBrush, valve220: boolean): string {
 
 function serializeBrushDefFace(face: MapBrushDef["faces"][number]): string {
   const [u, v] = face.textureMatrix;
-  return `${point(face.planePoints[0])} ${point(face.planePoints[1])} ${point(face.planePoints[2])} ( ( ${scalar(u[0])} ${scalar(u[1])} ${scalar(u[2])} ) ( ${scalar(v[0])} ${scalar(v[1])} ${scalar(v[2])} ) ) ${face.material}${surfaceSuffixFor(face.surface)}`;
+  return `${point(face.planePoints[0])} ${point(face.planePoints[1])} ${point(face.planePoints[2])} ( ( ${scalar(u[0])} ${scalar(u[1])} ${scalar(u[2])} ) ( ${scalar(v[0])} ${scalar(v[1])} ${scalar(v[2])} ) ) ${serializeMaterial(face.material)}${surfaceSuffixFor(face.surface)}`;
 }
 
 export function serializeMapBrushDef(brush: MapBrushDef): string {
@@ -85,7 +98,7 @@ export function serializeMapPatch(patch: MapPatch): string {
     "{",
     "patchDef2",
     "{",
-    patch.material,
+    serializeMaterial(patch.material),
     `( ${scalar(patch.dimensions[0])} ${scalar(patch.dimensions[1])} ${patch.subdivisions.map(scalar).join(" ")} )`,
     "(",
     ...rows,

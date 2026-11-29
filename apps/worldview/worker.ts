@@ -95,7 +95,17 @@ async function handleMapSyncRoute(
       { status: 401 },
     );
   }
-  if (method !== "GET" && ticket.role === "viewer") {
+  const service = env.MAPS_SERVICE.getByName("main");
+  const hostedFormat = await service.mapFormat(mapId);
+  let effectiveRole = ticket.role;
+  if (hostedFormat !== null) {
+    const hostedMap = await service.map(mapId, ticket.principalId);
+    if (!hostedMap) {
+      return Response.json({ error: "Map access revoked" }, { status: 403 });
+    }
+    effectiveRole = hostedMap.role;
+  }
+  if (method !== "GET" && effectiveRole === "viewer") {
     return Response.json(
       { error: "Editor access is required" },
       { status: 403 },
@@ -159,8 +169,7 @@ async function handleMapSyncRoute(
         { status: 400 },
       );
     }
-    let expectedFormat =
-      await env.MAPS_SERVICE.getByName("main").mapFormat(mapId);
+    let expectedFormat = hostedFormat;
     if (!expectedFormat) {
       try {
         const snapshot = await stub.snapshot(mapId);
@@ -256,7 +265,7 @@ async function handleMapSyncRoute(
 
   url.searchParams.delete("access_token");
   url.searchParams.set("actor", ticket.actorId);
-  url.searchParams.set("role", ticket.role);
+  url.searchParams.set("role", effectiveRole);
   url.searchParams.set("map", mapId);
   return stub.fetch(new Request(url, request));
 }

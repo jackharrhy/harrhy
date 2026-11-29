@@ -1,6 +1,7 @@
 import { newHttpBatchRpcSession } from "capnweb";
-import { env, SELF } from "cloudflare:test";
+import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import type { MapCell } from "../../server/map-cell.ts";
 import {
   signRealtimeTicket,
   verifyHostedRealtimeTicket,
@@ -676,6 +677,322 @@ describe("MapCell Durable Object and realtime tickets", () => {
       expect(replaced.status).toBe("replaced");
       expect(replaced.map.mapVersion).toBe(1);
       expect(replaced.map.source).toContain("Brushless Valve 220");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("isolates throwing peer WebSockets in MapCell.broadcast without dropping healthy peers or sending post-ack errors", async () => {
+    const mapId = "map-broadcast-dead-peer";
+    const ownerTicket = await signRealtimeTicket(
+      {
+        version: 2,
+        mapId,
+        principalId: "user-b-owner",
+        actorId: "actor-owner",
+        role: "owner",
+        expiresAt: Date.now() + 60_000,
+      },
+      SECRET,
+    );
+    const deadTicket = await signRealtimeTicket(
+      {
+        version: 2,
+        mapId,
+        principalId: "user-b-dead",
+        actorId: "actor-dead",
+        role: "editor",
+        expiresAt: Date.now() + 60_000,
+      },
+      SECRET,
+    );
+    const healthyTicket = await signRealtimeTicket(
+      {
+        version: 2,
+        mapId,
+        principalId: "user-b-healthy",
+        actorId: "actor-healthy",
+        role: "editor",
+        expiresAt: Date.now() + 60_000,
+      },
+      SECRET,
+    );
+
+    const initResp = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/initialize`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${ownerTicket}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ source: SAMPLE_MAP }),
+      },
+    );
+    expect(initResp.status).toBe(200);
+    const initJson = (await initResp.json()) as {
+      document: { entities: Array<{ id: string }> };
+    };
+    const worldId = initJson.document.entities[0]!.id;
+
+    const ownerResp = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/live?access_token=${encodeURIComponent(ownerTicket)}`,
+      { headers: { Upgrade: "websocket" } },
+    );
+    const deadResp = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/live?access_token=${encodeURIComponent(deadTicket)}`,
+      { headers: { Upgrade: "websocket" } },
+    );
+    const healthyResp = await SELF.fetch(
+      `${ORIGIN}/sync/maps/${mapId}/live?access_token=${encodeURIComponent(healthyTicket)}`,
+      { headers: { Upgrade: "websocket" } },
+    );
+    expect(ownerResp.status).toBe(101);
+    expect(deadResp.status).toBe(101);
+    expect(healthyResp.status).toBe(101);
+
+    const ownerWs = ownerResp.webSocket!;
+    const deadWs = deadResp.webSocket!;
+    const healthyWs = healthyResp.webSocket!;
+    ownerWs.accept();
+    deadWs.accept();
+    healthyWs.accept();
+
+    const stub = env.MAP_CELLS.getByName(mapId);
+    await runInDurableObject<MapCell, void>(stub, (instance, state) => {
+      void instance;
+      const deadSocket = state.getWebSockets("actor:actor-dead")[0]!;
+      vi.spyOn(deadSocket, "send").mockImplementation(() => {
+        throw new Error("Simulated dead socket write failure");
+      });
+    });
+
+    const ownerFrames: Array<{ type: string }> = [];
+    const healthyFrames: Array<{ type: string }> = [];
+    ownerWs.addEventListener("message", (event) => {
+      ownerFrames.push(JSON.parse(String(event.data)) as { type: string });
+    });
+    const healthyReceived = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error("Timed out waiting for healthy broadcast")),
+        5000,
+      );
+      healthyWs.addEventListener("message", (event) => {
+        const frame = JSON.parse(String(event.data)) as { type: string };
+        healthyFrames.push(frame);
+        if (frame.type === "operation") {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    });
+
+    ownerWs.send(
+      JSON.stringify({
+        type: "operation",
+        operation: {
+          schemaVersion: 1,
+          operationId: "dead-peer-op-1",
+          transactionId: "tx-dead-peer-1",
+          actorId: "actor-owner",
+          baseMapVersion: 0,
+          label: "Broadcast across dead peer",
+          edits: [
+            {
+              kind: "replace-entity-properties",
+              entityId: worldId,
+              baseProperties: {
+                classname: "worldspawn",
+                message: "Initial Room",
+              },
+              properties: {
+                classname: "worldspawn",
+                message: "Healthy Broadcast",
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    await healthyReceived;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(ownerFrames.filter((f) => f.type !== "ready")).toEqual([
+      expect.objectContaining({ type: "ack" }),
+    ]);
+    expect(healthyFrames.some((f) => f.type === "operation")).toBe(true);
+
+    ownerWs.close();
+    deadWs.close();
+    healthyWs.close();
+  });
+
+  it("downgrades and closes active MapCell WebSockets when member role changes or membership is removed", async () => {
+    const originalFetch = globalThis.fetch;
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        if (url.startsWith(ORIGIN)) return SELF.fetch(input, init);
+        return originalFetch(input, init);
+      });
+    try {
+      const service = env.MAPS_SERVICE.getByName("main");
+      const owner = await service.upsertUser({
+        authSubject: "sub-revoke-owner",
+        username: "revoke-owner",
+        displayName: "Revoke Owner",
+        isAdmin: false,
+      });
+      const editor = await service.upsertUser({
+        authSubject: "sub-revoke-editor",
+        username: "revoke-editor",
+        displayName: "Revoke Editor",
+        isAdmin: false,
+      });
+      const ownerSession = await service.createSession(
+        owner.id,
+        Math.floor(Date.now() / 1000) + 3600,
+      );
+      const editorSession = await service.createSession(
+        editor.id,
+        Math.floor(Date.now() / 1000) + 3600,
+      );
+      const ownerCookie = `tea_maps_session=${encodeURIComponent(ownerSession.token)}`;
+      const editorCookie = `tea_maps_session=${encodeURIComponent(editorSession.token)}`;
+      const rpc = (cookieHeader: string) =>
+        newHttpBatchRpcSession<WorldviewApi>(
+          new Request(`${ORIGIN}/rpc`, { headers: { Cookie: cookieHeader } }),
+        );
+
+      const project = await rpc(ownerCookie).createProject({
+        name: "Live Revocation",
+        game: "quake",
+      });
+      await rpc(ownerCookie).setProjectMemberRole(
+        project.id,
+        editor.id,
+        "editor",
+      );
+      const createdMap = await rpc(ownerCookie).createMap(project.id, {
+        name: "arena",
+        format: "quake",
+        source: SAMPLE_MAP,
+      });
+
+      const editorTicket = await rpc(editorCookie).createRealtimeTicket(
+        createdMap.id,
+      );
+      const wsResp = await SELF.fetch(
+        `${ORIGIN}/sync/maps/${createdMap.id}/live?access_token=${encodeURIComponent(editorTicket.ticket)}`,
+        { headers: { Upgrade: "websocket" } },
+      );
+      expect(wsResp.status).toBe(101);
+      const editorWs = wsResp.webSocket!;
+      editorWs.accept();
+
+      const snap = await rpc(ownerCookie).getMapSnapshot(createdMap.id);
+      const worldId = snap.document.entities[0]!.id;
+
+      // Downgrade editor -> viewer while WS is open.
+      await rpc(ownerCookie).setProjectMemberRole(
+        project.id,
+        editor.id,
+        "viewer",
+      );
+
+      const errorFrame = await new Promise<{ type: string; message?: string }>(
+        (resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("Timed out waiting for viewer rejection")),
+            5000,
+          );
+          editorWs.addEventListener("message", (event) => {
+            const frame = JSON.parse(String(event.data)) as {
+              type: string;
+              message?: string;
+            };
+            if (frame.type === "ready") return;
+            clearTimeout(timer);
+            resolve(frame);
+          });
+          editorWs.send(
+            JSON.stringify({
+              type: "operation",
+              operation: {
+                schemaVersion: 1,
+                operationId: "downgraded-op-1",
+                transactionId: "tx-downgraded-1",
+                actorId: editor.id,
+                baseMapVersion: 0,
+                label: "Should fail as viewer",
+                edits: [
+                  {
+                    kind: "replace-entity-properties",
+                    entityId: worldId,
+                    baseProperties: {
+                      classname: "worldspawn",
+                      message: "Initial Room",
+                    },
+                    properties: {
+                      classname: "worldspawn",
+                      message: "DOWNGRADED_EDIT",
+                    },
+                  },
+                ],
+              },
+            }),
+          );
+        },
+      );
+      expect(errorFrame.type).toBe("error");
+      expect(errorFrame.message).toContain("Viewer");
+
+      // Stale editor ticket cannot write over HTTP either.
+      const staleHttp = await SELF.fetch(
+        `${ORIGIN}/sync/maps/${createdMap.id}/checkpoints`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${editorTicket.ticket}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ name: "Should be forbidden" }),
+        },
+      );
+      expect(staleHttp.status).toBe(403);
+
+      // Remove member while WS is open -> WS must close.
+      const closedPromise = new Promise<CloseEvent>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("Timed out waiting for MapCell WS close")),
+          5000,
+        );
+        editorWs.addEventListener("close", (event) => {
+          clearTimeout(timer);
+          resolve(event as CloseEvent);
+        });
+      });
+      await rpc(ownerCookie).removeProjectMember(project.id, editor.id);
+      const closeEvent = await closedPromise;
+      expect(closeEvent.code).toBe(4003);
+
+      // Reconnect with previously issued ticket must be rejected.
+      const reconnectResp = await SELF.fetch(
+        `${ORIGIN}/sync/maps/${createdMap.id}/live?access_token=${encodeURIComponent(editorTicket.ticket)}`,
+        { headers: { Upgrade: "websocket" } },
+      );
+      expect(reconnectResp.status).toBe(403);
+
+      const after = await rpc(ownerCookie).getMapSnapshot(createdMap.id);
+      expect(after.mapVersion).toBe(0);
+      expect(after.source).not.toContain("DOWNGRADED_EDIT");
     } finally {
       spy.mockRestore();
     }

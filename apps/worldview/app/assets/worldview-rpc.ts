@@ -38,7 +38,10 @@ function openLivePort<T>(
   let disposed = false;
 
   void view.reconnect(selectPort(api), grant).catch((error) => {
-    if (!disposed) onError?.(error);
+    if (!disposed) {
+      onError?.(error);
+      close();
+    }
   });
 
   const close = () => {

@@ -248,10 +248,38 @@ export class MapCell extends DurableObject<Env> {
       };
     }
     this.documentCache = { serialized: documentJson, document };
-    for (const socket of this.ctx.getWebSockets())
-      socket.close(1012, "Map source replaced; reconnect");
+    for (const socket of this.ctx.getWebSockets()) {
+      try {
+        socket.close(1012, "Map source replaced; reconnect");
+      } catch {
+        // Ignore already-closed WebSocket.
+      }
+    }
     this.notifyChanged(mapId);
     return { status: "replaced", map: this.snapshot(mapId) };
+  }
+
+  public syncMemberRole(
+    actorId: string,
+    role: "owner" | "editor" | "viewer" | null,
+  ): void {
+    for (const socket of this.ctx.getWebSockets(`actor:${actorId}`)) {
+      if (role === null) {
+        try {
+          socket.close(4003, "Project membership revoked");
+        } catch {
+          // Ignore already-closed WebSocket.
+        }
+        continue;
+      }
+      const attachment =
+        socket.deserializeAttachment() as SocketAttachment | null;
+      if (!attachment) continue;
+      socket.serializeAttachment({
+        ...attachment,
+        role,
+      } satisfies SocketAttachment);
+    }
   }
 
   public async submit(
@@ -630,7 +658,17 @@ export class MapCell extends DurableObject<Env> {
 
   private broadcast(frame: CollaborationServerFrame, except?: WebSocket): void {
     const serialized = JSON.stringify(frame);
-    for (const socket of this.ctx.getWebSockets())
-      if (socket !== except) socket.send(serialized);
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket === except) continue;
+      try {
+        socket.send(serialized);
+      } catch {
+        try {
+          socket.close(1011, "Peer WebSocket write failed");
+        } catch {
+          // Ignore already-closed or errored WebSocket.
+        }
+      }
+    }
   }
 }

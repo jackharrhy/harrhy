@@ -115,6 +115,9 @@ export function initializeMapsServiceSchema(sql: SqlStorage): void {
       ON builds(requested_by, created_at DESC);
     CREATE INDEX IF NOT EXISTS builds_by_status
       ON builds(status);
+    CREATE UNIQUE INDEX IF NOT EXISTS folders_root_unique
+      ON folders(user_id, name)
+      WHERE parent_id IS NULL;
     INSERT OR IGNORE INTO _sql_schema_migrations(version) VALUES (1);
   `);
 

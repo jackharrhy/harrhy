@@ -234,7 +234,7 @@ export class CollaborationController {
       throw new Error("Operation has no inverse edits");
     const localSequence = ++this.sequence;
     const id = `${this.options.actorId}:${localSequence}:${this.createId()}`;
-    const operation: CollaborationOperation = {
+    const candidate: CollaborationOperation = {
       schemaVersion: COLLABORATION_SCHEMA_VERSION,
       operationId: id,
       transactionId: id,
@@ -245,7 +245,7 @@ export class CollaborationController {
       inverseEdits: original.edits,
     };
     const result = before
-      ? applyCollaborationOperation(before, operation)
+      ? applyCollaborationOperation(before, candidate)
       : null;
     if (result?.status === "conflict") {
       throw new Error(
@@ -253,6 +253,12 @@ export class CollaborationController {
       );
     }
     const after = result?.status === "applied" ? result.document : undefined;
+    const operation: CollaborationOperation = after
+      ? {
+          ...candidate,
+          inverseEdits: inverseCollaborationEdits(before!, after),
+        }
+      : candidate;
     const replayable = await this.persistOperation(
       operation,
       after,
