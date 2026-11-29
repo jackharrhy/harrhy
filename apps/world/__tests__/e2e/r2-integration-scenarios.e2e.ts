@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { NETWORK_FLAG_HELD } from "../../shared/gurgur/config.ts";
 import {
+  decodeWorldBundle,
+  type WorldBundle,
+} from "../../shared/gurgur/world.ts";
+import { getRoomPortals } from "../../shared/portals.ts";
+import {
+  bundleIdKey,
   connectRadioSocket,
   createWavBytes,
   fetchRoomRevision,
@@ -16,6 +23,7 @@ import {
   startMockRefServer,
   startMockSlidesServer,
   startWorldWorker,
+  type BundleRuntimeEntityRef,
   type Mock4ormServer,
   type MockRefServer,
   type MockSlidesServer,
@@ -143,6 +151,100 @@ async function transitionViaDoor(
   });
 }
 
+let bundlePromise: Promise<WorldBundle> | null = null;
+
+function getSystemsGardenBundle(): Promise<WorldBundle> {
+  bundlePromise ??= readFile(
+    join(targetDir, "apps/world/content/systems-garden.bin"),
+  ).then((bytes) => decodeWorldBundle(bytes));
+  return bundlePromise;
+}
+
+function findBundleEntityRef(
+  client: WorldRoomClient,
+  bundle: WorldBundle,
+  predicate: (
+    entity: WorldBundle["entities"][number],
+    ref: BundleRuntimeEntityRef,
+  ) => boolean,
+):
+  | {
+      readonly ref: BundleRuntimeEntityRef;
+      readonly entity: WorldBundle["entities"][number];
+      readonly center: {
+        readonly x: number;
+        readonly y: number;
+        readonly z: number;
+      };
+    }
+  | undefined {
+  for (const ref of client.bundleEntities) {
+    if (ref.kind !== "world-entity" || ref.entityIndex === undefined) continue;
+    const entity = bundle.entities[ref.entityIndex];
+    if (!entity || !predicate(entity, ref)) continue;
+    const brushIdx =
+      entity.body && "brushIndices" in entity.body
+        ? entity.body.brushIndices[0]
+        : undefined;
+    const center =
+      brushIdx !== undefined
+        ? bundle.brushes[brushIdx]!.center
+        : (entity.origin ?? { x: 0, y: 0, z: 0 });
+    return { ref, entity, center };
+  }
+  return undefined;
+}
+
+function getBodyPosition(
+  client: WorldRoomClient,
+  ref: BundleRuntimeEntityRef,
+): { readonly x: number; readonly y: number; readonly z: number } | undefined {
+  const state = client.bundleStates.get(bundleIdKey(ref.id));
+  return state?.position as
+    | { readonly x: number; readonly y: number; readonly z: number }
+    | undefined;
+}
+
+function getBodyFlags(
+  client: WorldRoomClient,
+  ref: BundleRuntimeEntityRef,
+): number {
+  const state = client.bundleStates.get(bundleIdKey(ref.id));
+  return Number(state?.flags ?? 0);
+}
+
+async function releasePoolSeats(
+  clients: readonly WorldRoomClient[],
+  tableId: string,
+): Promise<void> {
+  try {
+    for (const client of clients) {
+      if (client.ws.readyState === client.ws.OPEN) {
+        client.send({ type: "pool-leave", tableId });
+      }
+    }
+    const observer = clients.find((c) => c.ws.readyState === c.ws.OPEN);
+    if (observer) {
+      await observer.waitFor(
+        () =>
+          clients.every(
+            (c) =>
+              !(
+                (observer.tables.get(tableId)?.seats as string[] | undefined) ??
+                []
+              ).includes(c.id),
+          ),
+        `pool seats released on ${tableId}`,
+        3_000,
+      );
+    }
+  } catch {
+    // Best-effort cleanup before closing sockets.
+  } finally {
+    for (const client of clients) client.close();
+  }
+}
+
 async function createAndUploadTrack(baseUrl: string, slug: string) {
   const createRes = await fetch(`${baseUrl}/radio/rooms`, {
     method: "POST",
@@ -152,7 +254,7 @@ async function createAndUploadTrack(baseUrl: string, slug: string) {
   assert.ok(createRes.status === 200 || createRes.status === 201);
   const wav = createWavBytes(250);
   const reserveRes = await fetch(
-    `${baseUrl}/radio/api/rooms/${encodeURIComponent(slug)}/tracks`,
+    `${baseUrl}/radio/rooms/${encodeURIComponent(slug)}/tracks`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: baseUrl },
@@ -172,7 +274,7 @@ async function createAndUploadTrack(baseUrl: string, slug: string) {
   const trackId = reserved.track?.id ?? reserved.trackId ?? reserved.id!;
   assert.ok(trackId);
   const putRes = await fetch(
-    `${baseUrl}/radio/api/rooms/${encodeURIComponent(slug)}/tracks/${encodeURIComponent(trackId)}/content`,
+    `${baseUrl}/radio/rooms/${encodeURIComponent(slug)}/tracks/${encodeURIComponent(trackId)}/content`,
     {
       method: "PUT",
       headers: {
@@ -193,34 +295,35 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
     const hallRev = await fetchRoomRevision(worker.baseUrl, "hall");
     const streetPeer = await joinWorldRoom(worker.baseUrl, { room: "street" });
     try {
-      await streetPeer.waitFor(
-        () => findPortals(streetPeer).some((p) => p.targetRoom === "hall"),
-        "hall portal in street",
-      );
-      const portal = findPortals(streetPeer).find(
+      const portal = getRoomPortals("street").find(
         (p) => p.targetRoom === "hall",
-      )!;
-      await streetPeer.walkTo(portal.x, portal.z, 2.0, 8_000);
+      );
+      assert.ok(portal, "hall portal defined in street");
+      await streetPeer.walkTo(portal.stand.x, portal.stand.z, 1.5, 8_000);
       streetPeer.send({
-        type: "door-transition",
-        doorId: portal.id,
+        type: "portal-enter",
+        portalId: portal.id,
         targetRoom: "hall",
       });
-      await streetPeer.waitMessage(
+      const directive = await streetPeer.waitMessage(
         (m) =>
           (m.type === "room-transition" || m.type === "transition") &&
           (m.room === "hall" || m.targetRoom === "hall"),
         "street->hall directive",
       );
+      assert.equal(directive.targetRoom, "hall");
+      assert.equal(directive.spawn, portal.targetSpawn);
       streetPeer.close();
       const hallPeer = await joinWorldRoom(worker.baseUrl, {
         room: "hall",
         revision: hallRev,
         resumeToken: streetPeer.resumeToken,
+        spawn: directive.spawn,
       });
       try {
         assert.equal(hallPeer.revision, hallRev);
         assert.equal(hallPeer.resumeToken, streetPeer.resumeToken);
+        assert.ok(hallPeer.pose !== null);
       } finally {
         hallPeer.close();
       }
@@ -231,36 +334,100 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
 
   it("T3-R2-02: R2.1 + R2.2 hall and systems-garden isolate doors and Box3D props per DO", async () => {
     const { worker } = await getTestContext();
+    const bundle = await getSystemsGardenBundle();
     const hallPeer = await joinWorldRoom(worker.baseUrl, { room: "hall" });
     const gardenPeer = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
     });
     try {
       await gardenPeer.waitFor(
-        () => findEntities(gardenPeer).length > 0,
-        "systems-garden entities",
+        () => Boolean(gardenPeer.pose?.grounded),
+        "player grounded in systems-garden",
+        5_000,
       );
-      const prop = findEntities(gardenPeer).find(
-        (e) => e.classname === "func_physics",
-      );
-      assert.ok(prop);
-      await gardenPeer.walkTo(
-        Number(prop.x ?? 0),
-        Number(prop.z ?? 0),
-        2.2,
-        8_000,
-      );
-      gardenPeer.send({
-        type: "beginManipulation",
-        target: String(prop.id ?? prop.name),
-        claimVersion: 1,
-        localAnchor: [0, 0, 0],
+      await gardenPeer.walkTo(4.0, 0, 0.5, 8_000);
+      const prop = findBundleEntityRef(gardenPeer, bundle, (e, ref) => {
+        if (e.kind !== "physics-prop" || e.interaction !== "grab") return false;
+        const pos = getBodyPosition(gardenPeer, ref);
+        return (
+          Boolean(pos) && pos!.x > 2.2 && pos!.x < 2.8 && Math.abs(pos!.z) < 0.5
+        );
       });
-      await delay(150);
+      assert.ok(prop, "Expected unobstructed outer grabbable physics-prop");
+      const startPos = getBodyPosition(gardenPeer, prop.ref)!;
+
+      const reqId = gardenPeer.beginManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        1.5,
+      );
+      const claimed = await gardenPeer.waitMessage(
+        (m) =>
+          m.type === "manipulation-changed" &&
+          m.requestId === reqId &&
+          m.manipulatorPlayerId !== null,
+        "manipulation-changed claim accepted",
+      );
+      const claimVersion = Number(claimed.claimVersion);
+      assert.ok(claimVersion >= 1);
+      await gardenPeer.waitFor(
+        () => (getBodyFlags(gardenPeer, prop.ref) & NETWORK_FLAG_HELD) !== 0,
+        "held flag set on claimed prop",
+      );
+
+      gardenPeer.updateManipulation({
+        target: prop.ref.id,
+        authorityVersion: prop.ref.authorityVersion,
+        claimVersion,
+        targetPosition: { x: startPos.x, y: startPos.y + 0.5, z: startPos.z },
+      });
+      await gardenPeer.waitFor(
+        () =>
+          (getBodyPosition(gardenPeer, prop.ref)?.y ?? startPos.y) >
+          startPos.y + 0.2,
+        "prop lifts in systems-garden DO",
+      );
+
+      gardenPeer.dropManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        claimVersion,
+      );
+      await gardenPeer.waitFor(
+        () => (getBodyFlags(gardenPeer, prop.ref) & NETWORK_FLAG_HELD) === 0,
+        "held flag cleared on drop",
+      );
+
       assert.equal(
-        findEntities(hallPeer).some((e) => e.id === prop.id),
+        hallPeer.bundleEntities.length,
+        0,
+        "hall room DO must not expose systems-garden bundle entities",
+      );
+      assert.equal(
+        hallPeer.bundleStates.size,
+        0,
+        "hall room DO must not receive systems-garden bundle states",
+      );
+      assert.equal(
+        hallPeer.messages.some(
+          (m) =>
+            m.type === "bundle-world" ||
+            m.type === "bundle-states" ||
+            m.type === "manipulation-changed",
+        ),
         false,
-        "systems-garden entities must not leak into hall room DO",
+        "systems-garden world-bundle messages must not leak into hall room DO",
+      );
+      assert.ok(hallPeer.tables.size > 0, "hall DO must retain its tables");
+      assert.equal(
+        gardenPeer.tables.size,
+        0,
+        "systems-garden DO must not expose hall tables",
+      );
+      assert.equal(
+        hallPeer.roster.includes(gardenPeer.id),
+        false,
+        "systems-garden peer must not appear in hall roster",
       );
     } finally {
       hallPeer.close();
@@ -270,59 +437,111 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
 
   it("T3-R2-03: R2.2 + R2.4 street -> systems-garden transition, func_button door open, and exit back to street", async () => {
     const { worker } = await getTestContext();
+    const bundle = await getSystemsGardenBundle();
     const streetPeer = await joinWorldRoom(worker.baseUrl, { room: "street" });
     try {
-      await streetPeer.waitFor(
-        () =>
-          findPortals(streetPeer).some(
-            (p) => p.targetRoom === "systems-garden",
-          ),
-        "systems-garden portal",
-      );
-      const portal = findPortals(streetPeer).find(
+      const entryPortal = getRoomPortals("street").find(
         (p) => p.targetRoom === "systems-garden",
-      )!;
-      await streetPeer.walkTo(portal.x, portal.z, 2.0, 8_000);
+      );
+      assert.ok(entryPortal, "systems-garden portal defined in street");
+      await streetPeer.walkTo(
+        entryPortal.stand.x,
+        entryPortal.stand.z,
+        1.5,
+        8_000,
+      );
       streetPeer.send({
-        type: "door-transition",
-        doorId: portal.id,
+        type: "portal-enter",
+        portalId: entryPortal.id,
         targetRoom: "systems-garden",
       });
-      await streetPeer.waitMessage(
+      const entryDirective = await streetPeer.waitMessage(
         (m) =>
           (m.type === "room-transition" || m.type === "transition") &&
           (m.room === "systems-garden" || m.targetRoom === "systems-garden"),
         "transition to systems-garden",
       );
+      assert.equal(entryDirective.targetRoom, "systems-garden");
+      assert.equal(entryDirective.spawn, entryPortal.targetSpawn);
       streetPeer.close();
 
       const gardenPeer = await joinWorldRoom(worker.baseUrl, {
         room: "systems-garden",
         resumeToken: streetPeer.resumeToken,
+        spawn: entryDirective.spawn,
       });
       try {
-        await gardenPeer.waitFor(
-          () =>
-            findEntities(gardenPeer).some((e) => e.classname === "func_button"),
-          "func_button in systems-garden",
+        assert.equal(gardenPeer.resumeToken, streetPeer.resumeToken);
+        const button = findBundleEntityRef(
+          gardenPeer,
+          bundle,
+          (e) => e.kind === "button" && e.target === "door_1",
         );
-        const btn = findEntities(gardenPeer).find(
-          (e) => e.classname === "func_button",
-        )!;
+        const door = findBundleEntityRef(
+          gardenPeer,
+          bundle,
+          (e) => e.kind === "linear-mover" && e.targetName === "door_1",
+        );
+        assert.ok(button, "Expected func_button targeting door_1");
+        assert.ok(door, "Expected func_door door_1");
+        const closedY = getBodyPosition(gardenPeer, door.ref)!.y;
+
+        await gardenPeer.walkTo(-4.99, -4.0, 0.8, 8_000);
         await gardenPeer.walkTo(
-          Number(btn.x ?? 0),
-          Number(btn.z ?? 0),
-          2.0,
+          button.center.x + 0.5,
+          button.center.z - 1.5,
+          0.8,
           8_000,
         );
-        gardenPeer.send({ type: "use", target: btn.id ?? btn.name });
-        const exitPortal = findPortals(gardenPeer).find(
+        gardenPeer.sendUseRequest(button.ref.id);
+        await gardenPeer.waitFor(
+          () =>
+            (getBodyPosition(gardenPeer, door.ref)?.y ?? closedY) >
+            closedY + 1.0,
+          "door_1 opens after func_button use-request",
+          5_000,
+        );
+
+        const exitPortal = getRoomPortals("systems-garden").find(
           (p) => p.targetRoom === "street",
         );
         assert.ok(
           exitPortal,
           "systems-garden must expose exit portal to street",
         );
+        await gardenPeer.walkTo(-4.99, -4.0, 0.8, 8_000);
+        await gardenPeer.walkTo(
+          exitPortal.stand.x,
+          exitPortal.stand.z,
+          0.4,
+          8_000,
+        );
+        gardenPeer.send({
+          type: "portal-enter",
+          portalId: exitPortal.id,
+          targetRoom: "street",
+        });
+        const exitDirective = await gardenPeer.waitMessage(
+          (m) =>
+            (m.type === "room-transition" || m.type === "transition") &&
+            (m.room === "street" || m.targetRoom === "street"),
+          "systems-garden->street transition",
+        );
+        assert.equal(exitDirective.targetRoom, "street");
+        assert.equal(exitDirective.spawn, exitPortal.targetSpawn);
+        gardenPeer.close();
+
+        const returnedStreet = await joinWorldRoom(worker.baseUrl, {
+          room: "street",
+          resumeToken: streetPeer.resumeToken,
+          spawn: exitDirective.spawn,
+        });
+        try {
+          assert.equal(returnedStreet.resumeToken, streetPeer.resumeToken);
+          assert.ok(returnedStreet.pose !== null);
+        } finally {
+          returnedStreet.close();
+        }
       } finally {
         gardenPeer.close();
       }
@@ -334,13 +553,19 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
   it("T3-R2-04: R2.1 + R2.6 seated pool player cannot transition rooms until leaving table", async () => {
     const { worker } = await getTestContext();
     const peer = await joinWorldRoom(worker.baseUrl, { room: "hall" });
+    const tableId = "hall-table";
     try {
-      const pool = peer.tables.get("hall-table")!;
+      const pool = peer.tables.get(tableId)!;
       const table = pool.table as {
         readonly id: string;
         readonly x: number;
         readonly z: number;
       };
+      const exitPortal = getRoomPortals("hall").find(
+        (p) => p.targetRoom === "street",
+      );
+      assert.ok(exitPortal, "street exit portal defined in hall");
+
       await peer.walkTo(table.x, table.z, 2.5, 8_000);
       peer.send({ type: "pool-join", tableId: table.id });
       await peer.waitFor(
@@ -350,9 +575,11 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
           ),
         "seated at hall-table",
       );
+
+      await peer.walkTo(exitPortal.stand.x, exitPortal.stand.z, 1.5, 8_000);
       peer.send({
-        type: "door-transition",
-        doorId: "exit-street",
+        type: "portal-enter",
+        portalId: exitPortal.id,
         targetRoom: "street",
       });
       await delay(150);
@@ -361,7 +588,9 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
           (m) => m.type === "room-transition" || m.type === "transition",
         ),
         false,
+        "seated pool player must be blocked from transitioning even inside portal range",
       );
+
       peer.send({ type: "pool-leave", tableId: table.id });
       await peer.waitFor(
         () =>
@@ -370,32 +599,40 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
           ),
         "left pool table",
       );
-      await peer.waitFor(
-        () => findPortals(peer).some((p) => p.targetRoom === "street"),
-        "street exit portal",
-      );
-      const exitPortal = findPortals(peer).find(
-        (p) => p.targetRoom === "street",
-      )!;
-      await peer.walkTo(exitPortal.x, exitPortal.z, 2.0, 8_000);
       peer.send({
-        type: "door-transition",
-        doorId: exitPortal.id,
+        type: "portal-enter",
+        portalId: exitPortal.id,
         targetRoom: "street",
       });
-      await peer.waitMessage(
+      const directive = await peer.waitMessage(
         (m) =>
           (m.type === "room-transition" || m.type === "transition") &&
           (m.room === "street" || m.targetRoom === "street"),
         "allowed transition after pool-leave",
       );
-    } finally {
+      assert.equal(directive.targetRoom, "street");
+      assert.equal(directive.spawn, exitPortal.targetSpawn);
       peer.close();
+
+      const streetPeer = await joinWorldRoom(worker.baseUrl, {
+        room: "street",
+        resumeToken: peer.resumeToken,
+        spawn: directive.spawn,
+      });
+      try {
+        assert.equal(streetPeer.resumeToken, peer.resumeToken);
+        assert.ok(streetPeer.pose !== null);
+      } finally {
+        streetPeer.close();
+      }
+    } finally {
+      await releasePoolSeats([peer], tableId);
     }
   });
 
   it("T3-R2-05: R2.6 + R2.2 pool physics simulation and Box3D prop manipulation run concurrently without interference", async () => {
     const { worker } = await getTestContext();
+    const bundle = await getSystemsGardenBundle();
     const poolPlayer = await joinWorldRoom(worker.baseUrl, { room: "hall" });
     const gardenPlayer = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
@@ -407,7 +644,25 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
         readonly x: number;
         readonly z: number;
       };
-      await poolPlayer.walkTo(table.x, table.z, 2.5, 8_000);
+      await Promise.all([
+        poolPlayer.walkTo(table.x, table.z, 2.5, 8_000),
+        gardenPlayer.waitFor(
+          () => Boolean(gardenPlayer.pose?.grounded),
+          "garden player grounded",
+          5_000,
+        ),
+      ]);
+      await gardenPlayer.walkTo(4.0, 0, 0.5, 8_000);
+      const prop = findBundleEntityRef(gardenPlayer, bundle, (e, ref) => {
+        if (e.kind !== "physics-prop" || e.interaction !== "grab") return false;
+        const pos = getBodyPosition(gardenPlayer, ref);
+        return (
+          Boolean(pos) && pos!.x > 2.2 && pos!.x < 2.8 && Math.abs(pos!.z) < 0.5
+        );
+      });
+      assert.ok(prop, "Expected outer grabbable physics-prop in garden");
+      const startPos = getBodyPosition(gardenPlayer, prop.ref)!;
+
       poolPlayer.send({
         type: "pool-join",
         tableId: "moss-table",
@@ -425,34 +680,55 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
         yaw: 0,
         power: 0.4,
       });
+
+      const reqId = gardenPlayer.beginManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        1.5,
+      );
+      const claimed = await gardenPlayer.waitMessage(
+        (m) =>
+          m.type === "manipulation-changed" &&
+          m.requestId === reqId &&
+          m.manipulatorPlayerId !== null,
+        "garden prop claim accepted during pool shot",
+      );
+      const claimVersion = Number(claimed.claimVersion);
       await gardenPlayer.waitFor(
-        () =>
-          findEntities(gardenPlayer).some(
-            (e) => e.classname === "func_physics",
-          ),
-        "garden props ready",
+        () => (getBodyFlags(gardenPlayer, prop.ref) & NETWORK_FLAG_HELD) !== 0,
+        "held flag set on garden prop",
       );
-      const prop = findEntities(gardenPlayer).find(
-        (e) => e.classname === "func_physics",
-      )!;
-      await gardenPlayer.walkTo(
-        Number(prop.x ?? 0),
-        Number(prop.z ?? 0),
-        2.2,
-        8_000,
-      );
-      gardenPlayer.send({
-        type: "beginManipulation",
-        target: String(prop.id ?? prop.name),
-        claimVersion: 1,
-        localAnchor: [0, 0, 0],
+      gardenPlayer.updateManipulation({
+        target: prop.ref.id,
+        authorityVersion: prop.ref.authorityVersion,
+        claimVersion,
+        targetPosition: { x: startPos.x, y: startPos.y + 0.5, z: startPos.z },
       });
-      await poolPlayer.waitFor(
-        () => poolPlayer.sounds.some((s) => s.kind === "cue"),
-        "pool shot processed cleanly",
+
+      await Promise.all([
+        poolPlayer.waitFor(
+          () => poolPlayer.sounds.some((s) => s.kind === "cue"),
+          "pool shot processed cleanly",
+        ),
+        gardenPlayer.waitFor(
+          () =>
+            (getBodyPosition(gardenPlayer, prop.ref)?.y ?? startPos.y) >
+            startPos.y + 0.2,
+          "garden prop lifted cleanly during pool simulation",
+        ),
+      ]);
+
+      gardenPlayer.dropManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        claimVersion,
+      );
+      await gardenPlayer.waitFor(
+        () => (getBodyFlags(gardenPlayer, prop.ref) & NETWORK_FLAG_HELD) === 0,
+        "garden prop released cleanly",
       );
     } finally {
-      poolPlayer.close();
+      await releasePoolSeats([poolPlayer], "moss-table");
       gardenPlayer.close();
     }
   });
@@ -482,6 +758,17 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
       });
       try {
         assert.ok(streetPeer.pose !== null);
+        radioWs.send({
+          type: "NTP_REQUEST",
+          t0: Date.now(),
+          probeGroupId: 1,
+          probeGroupIndex: 0,
+        });
+        const ntp = await radioWs.waitMessage(
+          (m) => m.type === "NTP_RESPONSE",
+          "radio NTP_RESPONSE healthy after room switch",
+        );
+        assert.equal(ntp.probeGroupId, 1);
       } finally {
         streetPeer.close();
       }
@@ -507,16 +794,61 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
   it("T3-R2-08: R2.9 + R2.4 4orm posters render cleanly across street and hall room routes", async () => {
     const { mock4orm, worker } = await getTestContext();
     mock4orm.setMode("ok");
+    mock4orm.requests.length = 0;
     const browser = await launchWorldBrowser();
     try {
       const { page, errors } = await browser.newTrackedPage();
       await page.goto(`${worker.baseUrl}/rooms/street?renderer=webgl`);
-      await page.getByRole("status").waitFor({ timeout: 15_000 });
+      await page
+        .locator("#status")
+        .filter({ hasText: /player/i })
+        .waitFor({ timeout: 25_000 });
+      const streetCanvas = page.locator(".world-street-layer");
+      await streetCanvas.focus();
+      await page.keyboard.down("w");
+      try {
+        await page
+          .locator("#interact-hint")
+          .filter({ hasText: /4orm/i })
+          .waitFor({ state: "visible", timeout: 10_000 });
+      } finally {
+        await page.keyboard.up("w");
+      }
+      await page.keyboard.press("e");
+      await page.locator("#surface-drawer").waitFor({
+        state: "visible",
+        timeout: 8_000,
+      });
+      await page.waitForFunction(
+        () =>
+          /Alice Zine Poster|zine|@alice/i.test(
+            document.querySelector("#surface-body")?.textContent ?? "",
+          ),
+        undefined,
+        { timeout: 8_000 },
+      );
+      assert.ok(
+        mock4orm.requests.length > 0,
+        "Expected street 4orm kiosk to query HARRHY_WORLD_4ORM_ORIGIN",
+      );
+
+      mock4orm.requests.length = 0;
       await page.goto(`${worker.baseUrl}/rooms/hall?renderer=webgl`);
-      await page.getByRole("status").waitFor({ timeout: 15_000 });
+      await page
+        .locator("#status")
+        .filter({ hasText: /player/i })
+        .waitFor({ timeout: 25_000 });
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline && mock4orm.requests.length === 0) {
+        await delay(50);
+      }
+      assert.ok(
+        mock4orm.requests.length > 0,
+        "Expected hall room to query HARRHY_WORLD_4ORM_ORIGIN for poster surfaces",
+      );
       assert.deepEqual(errors.pageErrors, []);
       assert.deepEqual(errors.cspErrors, []);
-      assert.ok(mock4orm.requests.length > 0);
+      assert.deepEqual(errors.serverErrors, []);
     } finally {
       await browser.close();
     }
@@ -526,20 +858,45 @@ describe("Tier 3: R2 Cross-Feature Pairwise Integration", () => {
     const { mockRef, mockSlides, worker } = await getTestContext();
     mockRef.setMode("ok");
     mockSlides.setMode("ok");
-    mockRef.setBoardItems("b1", [
-      { id: "pair-1", kind: "image", title: "Pairwise Board", assetId: "a1" },
+    mockRef.setBoardItems("default", [
+      {
+        id: "pair-1",
+        kind: "image",
+        filename: "Pairwise Board",
+        title: "Pairwise Board",
+        assetId: "a1",
+      },
     ]);
-    const refRes = await fetch(`${worker.baseUrl}/surfaces/ref/b1`);
+    const refRes = await fetch(`${worker.baseUrl}/surfaces/ref`);
     assert.equal(refRes.status, 200);
     assert.match(await refRes.text(), /Pairwise Board/);
 
     mockSlides.pushPosition({ position: 2, slideId: "s3", mediaId: "m3" });
-    const slidesRes = await fetch(`${worker.baseUrl}/surfaces/slides`);
+    const [slidesRes, slidesPosRes] = await Promise.all([
+      fetch(`${worker.baseUrl}/surfaces/slides`),
+      fetch(`${worker.baseUrl}/surfaces/slides/position`),
+    ]);
     assert.equal(slidesRes.status, 200);
-    assert.equal(
-      ((await slidesRes.json()) as { slideId?: string }).slideId,
-      "s3",
-    );
+    assert.equal(slidesPosRes.status, 200);
+    const slidesJson = (await slidesRes.json()) as {
+      readonly position?: { readonly slideId?: string };
+    };
+    const slidesPosJson = (await slidesPosRes.json()) as {
+      readonly position?: { readonly slideId?: string };
+    };
+    assert.equal(slidesJson.position?.slideId, "s3");
+    assert.equal(slidesPosJson.position?.slideId, "s3");
+
+    const hallPeer = await joinWorldRoom(worker.baseUrl, { room: "hall" });
+    try {
+      const seq = hallPeer.sendInput({ forward: 0.4 });
+      await hallPeer.waitFor(
+        () => (hallPeer.pose?.ack ?? 0) >= seq,
+        "hall room remains responsive alongside ref and slides surface updates",
+      );
+    } finally {
+      hallPeer.close();
+    }
   });
 
   it("T3-R2-10: R2.3 + R2.5 + R2.7 + R2.8 full retirement set keeps CI unit tests and knip/lint green", async () => {
