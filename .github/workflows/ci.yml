@@ -24,10 +24,6 @@ jobs:
       browser: ${{ steps.affected.outputs.browser }}
       cms: ${{ steps.affected.outputs.cms }}
       ref: ${{ steps.affected.outputs.ref }}
-      radio: ${{ steps.affected.outputs.radio }}
-      pool: ${{ steps.affected.outputs.pool }}
-      burger: ${{ steps.affected.outputs.burger }}
-      gurgur: ${{ steps.affected.outputs.gurgur }}
       maps_hosted: ${{ steps.affected.outputs.maps_hosted }}
       jobs: ${{ steps.plan.outputs.jobs }}
       node_matrix: ${{ steps.plan.outputs.node_matrix }}
@@ -81,7 +77,7 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: needs.select.outputs.pool == 'true' || needs.select.outputs.burger == 'true' || needs.select.outputs.gurgur == 'true' || contains(fromJSON(needs.select.outputs.selected), '@harrhy/lists')
+        if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/lists')
         with:
           bun-version: 1.4.4
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -141,8 +137,6 @@ jobs:
           identify -version
       - if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/artbin-app') || contains(fromJSON(needs.select.outputs.selected), '@harrhy/letters-to-steve') || needs.select.outputs.browser == 'true'
         run: pnpm --filter @harrhy/ui-app exec playwright install --only-shell chromium
-      - if: needs.select.outputs.pool == 'true'
-        run: pnpm --filter @harrhy/pool-app exec playwright install --only-shell chromium
       - if: needs.select.outputs.maps_hosted == 'true'
         run: pnpm --filter @harrhy/worldview exec playwright install --only-shell chromium
       - env:
@@ -150,10 +144,6 @@ jobs:
         run: node scripts/ci/run-checks.mjs
       - if: needs.select.outputs.cms == 'true'
         run: pnpm --filter @harrhy/cms run test:browser
-      - if: needs.select.outputs.pool == 'true'
-        run: pnpm --filter @harrhy/pool-app run test:browser
-      - if: needs.select.outputs.burger == 'true'
-        run: pnpm --filter @harrhy/burger run test:browser
       - if: needs.select.outputs.ref == 'true'
         run: |
           set -eu
@@ -181,17 +171,6 @@ jobs:
             cat "$ref_smoke_dir/wrangler.log"
             exit 1
           }
-      - if: github.event_name != 'pull_request' && needs.select.outputs.radio == 'true'
-        run: |
-          set -eu
-          radio_celld_image=$(node scripts/celld-runtime.mjs image)
-          docker pull "$radio_celld_image"
-          radio_celld_container=$(docker create "$radio_celld_image" --version)
-          trap 'docker rm "$radio_celld_container" > /dev/null' EXIT
-          docker cp "$radio_celld_container:/usr/local/bin/celld" "$RUNNER_TEMP/celld"
-          chmod +x "$RUNNER_TEMP/celld"
-          node scripts/celld-runtime.mjs verify "$RUNNER_TEMP/celld"
-          CELLD_BIN="$RUNNER_TEMP/celld" pnpm --filter @harrhy/radio run test:celld --output "$RUNNER_TEMP/radio-celld-smoke.json"
       - if: github.event_name != 'pull_request' && needs.select.outputs.ref == 'true'
         run: |
           set -eu

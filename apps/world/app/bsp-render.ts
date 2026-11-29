@@ -1,5 +1,5 @@
 import { CHESS_BOARD_Y, tableStand } from "../shared/table-placement";
-import type { ChessState } from "../shared/chess-wire";
+import { chessBot, type ChessState } from "../shared/chess-wire";
 import {
   createEmbeddedMapsScene,
   type EmbeddedMapsScene,
@@ -10,10 +10,14 @@ import { appendBillboard, appendMarker } from "./bsp-overlays";
 
 import { billboardAtlasPath, loadBillboardLayout } from "./player-billboard";
 import type { Pose } from "../shared/protocol";
+import type { RoomPortalId } from "../shared/portals";
 import type { PoolState, PoolTable } from "../shared/pool-wire";
 import { FELT_Y } from "@harrhy/pool/table";
 import { ViewCamera } from "@harrhy/pool/presentation";
 import { createTableLayer } from "./pool-overlay";
+import type { SurfacesClientState } from "./surfaces-layer.ts";
+import type { HallSurfaceId } from "../shared/surfaces.ts";
+import type { LocalPlacement } from "./table-presence.ts";
 import { updateTableCamera } from "./table-camera";
 
 import { UNITS_PER_METRE } from "../shared/bsp-collision";
@@ -38,11 +42,21 @@ type View = {
     },
     chessGames?: readonly ChessState[],
     selectedSquare?: string,
+    self?: string,
+    localPlacement?: LocalPlacement,
+    roster?: ReadonlyMap<string, string>,
   ): void;
+  cameraDirection(): { x: number; y: number; z: number };
   /** Convert a canvas point to table-local felt coordinates while aiming. */
   pickTable(id: string, x: number, y: number): FloorPoint | undefined;
   panTable(dx: number, dy: number): void;
   hitTable(x: number, y: number): string | undefined;
+  hitPortal(x: number, y: number): RoomPortalId | undefined;
+  setPortalHighlight(active: boolean): void;
+  hitSurface(x: number, y: number): HallSurfaceId | undefined;
+  setSurfaceHighlight(id?: HallSurfaceId): void;
+  getSurfaceState(): SurfacesClientState;
+  refreshSurfaces(): Promise<void>;
   orbitTable(dx: number, dy: number): void;
   zoomTable(delta: number): void;
   projectPool(
@@ -102,6 +116,7 @@ export async function createBspView(
   let tables: readonly (PoolState | ChessState)[] = [];
   const ray = new THREE.Raycaster(undefined, undefined, camera.near, 60);
   const projectionView = new THREE.Matrix4();
+  const forwardVec = new THREE.Vector3(0, 0, -1);
   let floor: { point: THREE.Vector3; normal: THREE.Vector3 } | undefined;
   let drewFrame = false;
   let disposed = false;
@@ -171,6 +186,42 @@ export async function createBspView(
       }
       return result;
     },
+    hitPortal(x, y) {
+      if (tableView || !pointerRay(x, y)) return;
+      const nearestWall = hall.pick(ray)?.distance ?? Infinity;
+      const hit = ray.intersectObject(poolLayer.doorGroup(), true)[0];
+      if (hit && hit.distance <= nearestWall + 0.25) {
+        return "hall-to-street";
+      }
+      return undefined;
+    },
+    setPortalHighlight(active) {
+      poolLayer.setDoorHighlight(active);
+    },
+    hitSurface(x, y) {
+      if (tableView || !pointerRay(x, y)) return;
+      const nearestWall = hall.pick(ray)?.distance ?? Infinity;
+      const hits = ray.intersectObjects(poolLayer.surfaceObjects(), true);
+      const hit = hits[0];
+      if (!hit || hit.distance > nearestWall + 0.15) return undefined;
+      let cur: THREE.Object3D | null = hit.object;
+      while (cur) {
+        if (typeof cur.userData.surfaceId === "string") {
+          return cur.userData.surfaceId as HallSurfaceId;
+        }
+        cur = cur.parent;
+      }
+      return undefined;
+    },
+    setSurfaceHighlight(id) {
+      poolLayer.setSurfaceHighlight(id);
+    },
+    getSurfaceState() {
+      return poolLayer.getSurfaceState();
+    },
+    refreshSurfaces() {
+      return poolLayer.refreshSurfaces();
+    },
     pickFloor(x, y) {
       if (tableView || !pointerRay(x, y)) return;
       if (ray.ray.direction.y >= 0) return;
@@ -178,6 +229,10 @@ export async function createBspView(
       if (!hit || hit.normal.y < 0.7) return;
       floor = hit;
       return { x: hit.point.x, y: hit.point.y, z: hit.point.z };
+    },
+    cameraDirection() {
+      activeCamera.getWorldDirection(forwardVec);
+      return { x: forwardVec.x, y: forwardVec.y, z: forwardVec.z };
     },
     draw(
       local,
@@ -189,6 +244,9 @@ export async function createBspView(
       tableFocus,
       chessGames = [],
       selectedSquare,
+      self = "",
+      localPlacement = null,
+      roster = new Map(),
     ) {
       if (disposed || !canvas.clientWidth || !canvas.clientHeight) return;
       const ratio = Math.min(window.devicePixelRatio, 1.75);
@@ -274,7 +332,10 @@ export async function createBspView(
             [2.5, 0.45, 0.28],
           );
       for (const chess of chessGames)
-        if (chess.table.houseBot)
+        if (
+          chess.seats.includes(chessBot) ||
+          (chess.table.houseBot && chess.seats.length === 0)
+        )
           appendBillboard(
             triangles,
             activeCamera,
@@ -328,6 +389,9 @@ export async function createBspView(
         spriteLength,
         chessGames,
         selectedSquare,
+        self,
+        localPlacement,
+        roster,
       );
 
       drewFrame = true;

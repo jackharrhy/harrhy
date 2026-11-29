@@ -1,6 +1,0 @@
-The shared walnut texture is credited in packages/pool/assets/SOURCES.txt.
-
-aged-brass.webp
-Original procedural asset created for 8ballworld, 256px.
-ImageMagick: xc:'#916f3d' -seed 8 -attenuate 0.12 +noise Gaussian -motion-blur 0x2+0
-WebP quality 82.

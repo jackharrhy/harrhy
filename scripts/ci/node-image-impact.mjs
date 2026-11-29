@@ -23,12 +23,8 @@ export const runtimeApps = [
   "garden",
   "harry-sluggers",
   "ref",
-  "radio",
   "world",
   "worldview",
-  "burger",
-  "gurgur",
-  "pool",
   "lists",
 ];
 

@@ -1,6 +1,7 @@
 import { csp, getCspNonce } from "remix/middleware/csp";
 import { render } from "remix/middleware/render";
 import { createRouter, type MiddlewareContext } from "remix/router";
+import { DEFAULT_ROOM_ID, resolveRoomId } from "../shared/rooms";
 import { HomePage } from "./actions/home-page";
 import { routes } from "./routes";
 
@@ -27,7 +28,8 @@ const router = createRouter<Context>({
             "'self'",
             (protocol === "https:" ? "wss://" : "ws://") + host,
           ],
-          imgSrc: ["'self'", "data:"],
+          imgSrc: ["'self'", "data:", "blob:"],
+          mediaSrc: ["'self'", "data:", "blob:"],
           baseUri: ["'none'"],
           objectSrc: ["'none'"],
           frameAncestors: ["'none'"],
@@ -50,6 +52,15 @@ const router = createRouter<Context>({
   ],
 });
 router.map(routes.home, (context) =>
-  context.render(<HomePage nonce={getCspNonce(context)} />),
+  context.render(
+    <HomePage nonce={getCspNonce(context)} roomId={DEFAULT_ROOM_ID} />,
+  ),
 );
+router.map(routes.room, (context) => {
+  const roomId = resolveRoomId(context.params.roomId);
+  if (!roomId) return new Response(null, { status: 404 });
+  return context.render(
+    <HomePage nonce={getCspNonce(context)} roomId={roomId} />,
+  );
+});
 export { router };

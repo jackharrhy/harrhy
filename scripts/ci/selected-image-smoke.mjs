@@ -16,7 +16,6 @@ const configs = {
       ["/mcp", 401],
     ],
   },
-  radio: { port: 44100, paths: [["/", 200]] },
   worldview: {
     port: 8790,
     paths: [
@@ -24,22 +23,6 @@ const configs = {
       ["/viewer", 200],
       ["/editor", 200],
     ],
-  },
-  burger: {
-    port: 5000,
-    paths: [
-      ["/api/atlas", 200],
-      ["/", 200],
-    ],
-    bun: true,
-  },
-  gurgur: {
-    port: 3000,
-    paths: [
-      ["/readyz", 200],
-      ["/", 200],
-    ],
-    bun: true,
   },
   lists: {
     port: 8080,
@@ -54,7 +37,6 @@ const configs = {
       S3_BUCKET: "image-smoke",
     },
   },
-  pool: { port: 3188, paths: [["/api/health", 200]], bun: true },
 };
 if (app === "garden" && image) {
   smokeGarden(image);
@@ -148,7 +130,6 @@ const db=new DatabaseSync('/tmp/image-smoke.sqlite');
 if(!restarted) db.exec("CREATE TABLE smoke(value TEXT); INSERT INTO smoke VALUES ('persisted')");
 assert.equal(db.prepare('SELECT count(*) AS count FROM smoke').get().count,1);db.close();
 const reopened=new DatabaseSync('/tmp/image-smoke.sqlite');assert.equal(reopened.prepare('SELECT value FROM smoke').get().value,'persisted');reopened.close();
-${app === "radio" ? `const azure=await import('@azure/storage-blob');assert.equal(typeof azure.BlobServiceClient,'function');assert.ok(existsSync('wrangler.celld-cutover.jsonc'));` : ""}
 `
 }
 console.log('selected runtime, compiler and SQLite write/reopen passed');

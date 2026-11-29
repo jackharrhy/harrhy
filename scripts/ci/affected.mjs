@@ -50,7 +50,6 @@ export function selectChecks(paths, workspaces) {
     if (path === "celld.json" || path === "scripts/celld-runtime.mjs") {
       for (const name of [
         "@harrhy/ref",
-        "@harrhy/radio",
         "@harrhy/world",
         "@harrhy/worldview",
         "@harrhy/4orm",
@@ -210,6 +209,6 @@ if (
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `selected=${JSON.stringify(checks)}\nany=${checks.length > 0}\nbrowser=${mapsHosted || ["@harrhy/ui-app", "@harrhy/cms", "@harrhy/ref", "@harrhy/radio", "@harrhy/burger"].some((name) => checks.includes(name))}\ncms=${checks.includes("@harrhy/cms")}\nref=${checks.includes("@harrhy/ref")}\nradio=${checks.includes("@harrhy/radio")}\npool=${checks.includes("@harrhy/pool-app")}\nburger=${checks.includes("@harrhy/burger")}\ngurgur=${checks.includes("@harrhy/gurgur")}\nmaps_hosted=${mapsHosted}\n`,
+      `selected=${JSON.stringify(checks)}\nany=${checks.length > 0}\nbrowser=${mapsHosted || ["@harrhy/ui-app", "@harrhy/cms", "@harrhy/ref"].some((name) => checks.includes(name))}\ncms=${checks.includes("@harrhy/cms")}\nref=${checks.includes("@harrhy/ref")}\nmaps_hosted=${mapsHosted}\n`,
     );
 }

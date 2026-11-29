@@ -31,14 +31,7 @@ The installed `@remix-run/component` README's **Navigation → Links and Forms**
 
 ## Regression coverage
 
-Radio's `__tests__/auth-navigation.test.ts` serves its real lobby/document components and built browser entry against two isolated loopback origins. Its mock Auth redirect does not log in, provision an account, or change production data. The tests cover:
-
-- A hydrated same-origin Sign in click reaches the other origin as a document request, without refresh, and works again after Back and keyboard activation.
-- Middle-click and Ctrl/Meta-click open a new tab; no-JavaScript clicks and fresh server navigation work.
-- Sign out remains a POST document navigation and replaces the old document.
-- An ordinary room-selection GET remains client-side and preserves document state.
-
-Build Radio, then run `npm run test:auth-navigation --workspace @harrhy/radio`. The workspace `check` includes it; Chromium is required. Existing Auth controller tests separately cover pending transactions and invalid state. No browser test should complete a production login to exercise this boundary.
+Auth controller tests cover pending transactions and invalid state. No browser test should complete a production login to exercise this boundary.
 
 ## Cross-app audit
 
@@ -47,7 +40,6 @@ Initial source audit against `760c3a8`, with app-scoped prevention fixes:
 <!-- prettier-ignore -->
 | Consumer | Finding |
 | --- | --- |
-| Radio | Sign in and sign-out form lacked the attribute; fixed with real-browser regression coverage. |
 | Shared UI | Native `ButtonLink` forwards anchor props already; no package API change needed. |
 | Artbin | Auth entry uses its existing `document` prop, forwarded to the native attribute, with an SSR assertion. Download controls use `download` or a new-tab target. Ordinary `/login` is an internal rendered page, not the OAuth initiator. |
 | CMS/operator, Worldview | Inspected Auth entry controls already opt into document navigation. |
@@ -56,4 +48,4 @@ Initial source audit against `760c3a8`, with app-scoped prevention fixes:
 | Pool | Native Auth entry anchor, covered by its production browser smoke through a mock cross-origin Auth redirect. Its explicit CSRF-protected logout fetch and document reload remain unchanged. |
 | Letters to Steve | Native public `steve login` anchors and inbox logout form. Host browser tests use the real router and an in-memory database to verify the guarded `/steve` redirect chain and actual sign-out session revocation, while ordinary public navigation stays client-side. |
 
-Radio was delivered separately. Follow-up source checks and image publication for Burger, Pool, and Letters to Steve do not establish production runtime acceptance; Infra owns hosting, recovery, and deployment proof. Neither change requires an Auth, Ref, or CMS rollout.
+Follow-up source checks and image publication for Burger, Pool, and Letters to Steve do not establish production runtime acceptance; Infra owns hosting, recovery, and deployment proof. Neither change requires an Auth, Ref, or CMS rollout.

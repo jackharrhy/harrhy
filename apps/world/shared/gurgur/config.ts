@@ -1,0 +1,12 @@
+export const PROTOCOL_VERSION = 7;
+export const PHYSICS_HZ = 60;
+export const PHYSICS_DT = 1 / PHYSICS_HZ;
+export const PHYSICS_SUBSTEPS = 4;
+export const RENDER_INTERPOLATION_MIN_TICKS = 4;
+export const RENDER_INTERPOLATION_MAX_TICKS = 8;
+export const NETWORK_FLAG_AWAKE = 1 << 0;
+export const NETWORK_FLAG_ACTIVE = 1 << 1;
+export const NETWORK_FLAG_REVERSED = 1 << 2;
+export const NETWORK_FLAG_HELD = 1 << 4;
+export const INPUT_INTENT_TIMEOUT_TICKS = Math.ceil(0.25 / PHYSICS_DT);
+export const INPUT_QUEUE_CAPACITY = 128;

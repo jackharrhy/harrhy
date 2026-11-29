@@ -216,12 +216,12 @@ test("repository selected Dockerfiles check actual UI consumers without unrelate
   assert.deepEqual(
     selectNodeImages({
       apps: runtimeApps,
-      paths: ["packages/pool-protocol/src/index.ts"],
+      paths: ["packages/pool/src/index.ts"],
       beforeManifests: manifests,
       afterManifests: manifests,
       dockerfiles,
     }),
-    ["pool"],
+    ["world"],
   );
   assert.deepEqual(
     selectNodeImages({

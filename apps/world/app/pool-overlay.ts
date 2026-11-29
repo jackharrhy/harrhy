@@ -1,9 +1,10 @@
 import { createChessModel } from "./chess-model";
 import type { ChessState } from "../shared/chess-wire";
 import { BALL_RADIUS, TABLE_HALF_WIDTH, TABLE_HALF_LENGTH } from "@harrhy/pool";
-import { FELT_Y } from "@harrhy/pool/table";
+import { FELT_Y, RAIL_WIDTH, RAIL_TOP_Y } from "@harrhy/pool/table";
 import * as THREE from "three/webgpu";
 import {
+  canvasTexture,
   createBallMaterials,
   createCue,
   createTable,
@@ -14,6 +15,56 @@ import {
 import type { PoolState } from "../shared/pool-wire";
 import { UNITS_PER_METRE as scale } from "../shared/bsp-collision";
 import { billboardAtlasPath } from "./player-billboard";
+import { TablePresence, type LocalPlacement } from "./table-presence.ts";
+import { fixtureOpacity } from "./fixture-visibility.ts";
+import { createSurfacesLayer } from "./surfaces-layer.ts";
+import type { HallSurfaceId } from "../shared/surfaces.ts";
+
+function plaque(text: string, width: number) {
+  const map = canvasTexture(768, 192, (ctx) => {
+    ctx.fillStyle = "#20372b";
+    ctx.fillRect(0, 0, 768, 192);
+    ctx.strokeStyle = "#9c8452";
+    ctx.lineWidth = 5;
+    ctx.strokeRect(10, 10, 748, 172);
+    ctx.fillStyle = "#e3d3a9";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 68px Georgia, serif";
+    ctx.fillText(text, 384, 99, 700);
+  });
+  const surface = new THREE.MeshStandardMaterial({ map, roughness: 0.92 });
+  return new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4), surface);
+}
+
+function tableStatus(text: string) {
+  const map = canvasTexture(1024, 160, (ctx) => {
+    ctx.fillStyle = "#e6d9bc";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "96px Georgia, serif";
+    ctx.fillText(text, 512, 80, 960);
+  });
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(1.85, 0.25),
+    new THREE.MeshStandardMaterial({
+      map,
+      transparent: true,
+      depthWrite: false,
+      roughness: 1,
+      opacity: 0.85,
+    }),
+  );
+}
+
+function formatPlaqueName(id: string) {
+  if (id === "hall-table") return "Hall Table";
+  if (id === "moss-table") return "Moss Table";
+  return id
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
 
 export async function createTableLayer(
   canvas: HTMLCanvasElement,
@@ -44,8 +95,41 @@ export async function createTableLayer(
   scene.add(new THREE.AmbientLight(0xffce92, 0.38));
   scene.add(new THREE.HemisphereLight(0xffc98c, 0x523626, 1.25));
   const ballMaterials = createBallMaterials();
+  const cueTemplate = createCue();
+  const models = new Map<string, ReturnType<typeof makeTable>>();
+  const tablePresence = new TablePresence(cueTemplate, (id) => {
+    const model = models.get(id);
+    if (model) model.table.light.shadow.needsUpdate = true;
+  });
   function makeTable() {
     const table = createTable(ballMaterials, { walnutUrl });
+    table.group.updateMatrixWorld(true);
+    const fixtureBounds = table.fixtures.map(({ rig, visibility }) => {
+      const bounds: THREE.Box3[] = [];
+      rig.traverse((part) => {
+        if (part instanceof THREE.Mesh)
+          bounds.push(new THREE.Box3().setFromObject(part));
+      });
+      return { rig, visibility, bounds };
+    });
+    const tableLabel = plaque("Table", TABLE_HALF_WIDTH * 1.6);
+    tableLabel.position.set(
+      0,
+      FELT_Y - 0.12,
+      TABLE_HALF_LENGTH + RAIL_WIDTH + 0.005,
+    );
+    const statusSign = tableStatus("");
+    statusSign.rotation.x = -Math.PI / 2;
+    statusSign.scale.set(
+      (TABLE_HALF_WIDTH * 1.8) / 1.85,
+      (RAIL_WIDTH * 0.8) / 0.25,
+      1,
+    );
+    statusSign.position.set(
+      0,
+      RAIL_TOP_Y + 0.004,
+      -TABLE_HALF_LENGTH - RAIL_WIDTH / 2,
+    );
     const cue = createCue();
     const guide = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([
@@ -68,7 +152,7 @@ export async function createTableLayer(
         opacity: 0.65,
       }),
     );
-    table.group.add(cue, guide, ghost);
+    table.group.add(cue, guide, ghost, tableLabel, statusSign);
     // Stand in for the standalone hall's warm fill at the cabinet sides.
     for (const side of [-1, 1]) {
       const fill = new THREE.PointLight(0xffb269, 11, 6, 2);
@@ -81,13 +165,17 @@ export async function createTableLayer(
       cue,
       guide,
       ghost,
+      tableLabel,
+      statusSign,
+      fixtureBounds,
+      lastLabel: "Table",
+      lastStatus: "",
       lastToken: -1,
       stroke: undefined as
         | { at: number; ball: THREE.Vector3; yaw: number; power: number }
         | undefined,
     };
   }
-  const models = new Map<string, ReturnType<typeof makeTable>>();
   const chessModels = new Map<string, ReturnType<typeof createChessModel>>();
   // World keeps its BSP color pass. Reuse that geometry as an invisible depth
   // prepass in the aligned Three layer, so walls still hide the shared meshes.
@@ -112,6 +200,76 @@ export async function createTableLayer(
   depthSprites.renderOrder = -1;
   depthSprites.frustumCulled = false;
   scene.add(depthSprites);
+
+  // Authoritative south-wall exit doorway to Burger Street at (0, 0, 7.0).
+  const streetDoor = new THREE.Group();
+  streetDoor.name = "portal-hall-to-street";
+  streetDoor.position.set(0, 0, 6.94);
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0x4b2b18,
+    roughness: 0.65,
+    metalness: 0.12,
+  });
+  const panelMat = new THREE.MeshStandardMaterial({
+    color: 0x1e140e,
+    roughness: 0.85,
+    emissive: new THREE.Color(0x2d1a08),
+    emissiveIntensity: 0.35,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0xd8a24a,
+    roughness: 0.35,
+    metalness: 0.7,
+    emissive: new THREE.Color(0x3a2406),
+    emissiveIntensity: 0.25,
+  });
+  const jambGeo = new THREE.BoxGeometry(0.14, 2.36, 0.16);
+  const leftJamb = new THREE.Mesh(jambGeo, frameMat);
+  leftJamb.position.set(-0.78, 1.18, 0);
+  const rightJamb = new THREE.Mesh(jambGeo, frameMat);
+  rightJamb.position.set(0.78, 1.18, 0);
+  const lintel = new THREE.Mesh(
+    new THREE.BoxGeometry(1.7, 0.18, 0.16),
+    frameMat,
+  );
+  lintel.position.set(0, 2.45, 0);
+  const doorPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(1.42, 2.34, 0.06),
+    panelMat,
+  );
+  doorPanel.position.set(0, 1.17, 0.03);
+  const handle = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.22, 0.06),
+    trimMat,
+  );
+  handle.position.set(0.52, 1.05, -0.02);
+
+  const signCanvas = document.createElement("canvas");
+  signCanvas.width = 256;
+  signCanvas.height = 72;
+  const signCtx = signCanvas.getContext("2d");
+  if (signCtx) {
+    signCtx.fillStyle = "#22150d";
+    signCtx.fillRect(0, 0, 256, 72);
+    signCtx.strokeStyle = "#d8a24a";
+    signCtx.lineWidth = 6;
+    signCtx.strokeRect(4, 4, 248, 64);
+    signCtx.fillStyle = "#fff1cf";
+    signCtx.font = "bold 36px monospace";
+    signCtx.textAlign = "center";
+    signCtx.textBaseline = "middle";
+    signCtx.fillText("STREET", 128, 38);
+  }
+  const signTexture = new THREE.CanvasTexture(signCanvas);
+  const signMat = new THREE.MeshBasicMaterial({ map: signTexture });
+  const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.28), signMat);
+  signMesh.position.set(0, 2.45, -0.09);
+  signMesh.rotation.y = Math.PI;
+  streetDoor.add(leftJamb, rightJamb, lintel, doorPanel, handle, signMesh);
+  scene.add(streetDoor);
+
+  const surfacesLayer = createSurfacesLayer(scene);
+
   canvas.after(layer);
 
   let spriteCapacity = 0;
@@ -156,9 +314,23 @@ export async function createTableLayer(
     depthSprites.geometry.setDrawRange(0, count);
   }
 
+  let lastDraw = 0;
+  const localCam = new THREE.Vector3();
+  const invTable = new THREE.Matrix4();
+
   return {
     graphics: (id: string) =>
       models.get(id)?.table.graphics ?? chessModels.get(id)?.group,
+    doorGroup: () => streetDoor,
+    setDoorHighlight(highlighted: boolean) {
+      trimMat.emissiveIntensity = highlighted ? 1.15 : 0.25;
+      panelMat.emissiveIntensity = highlighted ? 0.85 : 0.35;
+    },
+    surfaceObjects: () => surfacesLayer.objects(),
+    setSurfaceHighlight: (id?: HallSurfaceId) =>
+      surfacesLayer.setHighlighted(id),
+    getSurfaceState: () => surfacesLayer.getState(),
+    refreshSurfaces: () => surfacesLayer.refreshAll(),
     draw(
       camera: THREE.Camera,
       pools: readonly PoolState[],
@@ -167,8 +339,14 @@ export async function createTableLayer(
       spriteLength: number,
       chessGames: readonly ChessState[],
       selectedSquare?: string,
+      self = "",
+      localPlacement: LocalPlacement = null,
+      roster: ReadonlyMap<string, string> = new Map(),
     ) {
-      layer.hidden = !pools.length && !chessGames.length;
+      layer.hidden = false;
+      const now = performance.now();
+      const dt = lastDraw ? Math.min(0.1, (now - lastDraw) / 1000) : 0;
+      lastDraw = now;
       for (const model of chessModels.values()) model.group.visible = false;
       for (const chess of chessGames) {
         let model = chessModels.get(chess.table.id);
@@ -190,9 +368,13 @@ export async function createTableLayer(
         if (!model) {
           model = makeTable();
           models.set(pool.table.id, model);
+          tablePresence.ensure(
+            pool.table.id,
+            model.table.group,
+            model.table.balls[0]!,
+          );
         }
         const { table, cue, guide, ghost } = model;
-        const now = performance.now();
         if (pool.strike && model.lastToken !== pool.strike.turnToken) {
           model.lastToken = pool.strike.turnToken;
           model.stroke = {
@@ -207,6 +389,7 @@ export async function createTableLayer(
         const { x: tableX, y: tableY, z: tableZ, yaw } = pool.table;
         table.group.position.set(tableX, tableY, tableZ);
         table.group.rotation.y = yaw;
+        table.group.updateMatrixWorld(true);
         for (const mesh of table.balls) mesh.visible = false;
         for (const ball of pool.balls) {
           const mesh = table.balls[ball.id];
@@ -215,10 +398,97 @@ export async function createTableLayer(
           mesh.position.set(ball.x, ball.y, ball.z);
           mesh.quaternion.fromArray(ball.q);
         }
+
+        // Update 3D plaque & table status sign.
+        const botId = pool.bot?.id;
+        const hasBotSeated = !!botId && pool.seats.includes(botId);
+        const labelText = `${formatPlaqueName(pool.table.id)} · ${
+          hasBotSeated
+            ? "Moss (bot)"
+            : pool.table.houseBot && pool.seats.length === 0
+              ? "House bot"
+              : `${pool.seats.length}/2`
+        }`;
+        if (model.lastLabel !== labelText) {
+          const old = model.tableLabel;
+          const next = plaque(labelText, TABLE_HALF_WIDTH * 1.6);
+          next.position.copy(old.position);
+          old.parent!.add(next);
+          old.removeFromParent();
+          (old.material.map as THREE.Texture | null)?.dispose();
+          old.material.dispose();
+          old.geometry.dispose();
+          model.tableLabel = next;
+          model.lastLabel = labelText;
+        }
+        const turnSeatIndex = pool.turn ? pool.seats.indexOf(pool.turn) : -1;
+        const group = turnSeatIndex >= 0 ? pool.groups[turnSeatIndex] : null;
+        const groupText = group
+          ? `${group === "solid" ? "Solids" : "Stripes"} · ${pool.remaining[group]}`
+          : "";
+        const winnerName = pool.winner
+          ? pool.winner === botId
+            ? "Moss"
+            : pool.winner === self
+              ? "You"
+              : (roster.get(pool.winner) ?? pool.winner.slice(0, 6))
+          : "Opponent";
+        const statusText =
+          pool.phase === "waiting"
+            ? pool.seats.length === 1
+              ? "Waiting (1/2)"
+              : formatPlaqueName(pool.table.id)
+            : pool.phase === "finished"
+              ? `${winnerName} wins`
+              : pool.phase === "ball-in-hand"
+                ? pool.turn === self
+                  ? "Place cue ball"
+                  : "Ball in hand"
+                : pool.phase === "rolling"
+                  ? ""
+                  : pool.turn === self
+                    ? groupText || "Your turn"
+                    : groupText || "Open table";
+        if (model.lastStatus !== statusText) {
+          const old = model.statusSign;
+          const next = tableStatus(statusText);
+          next.position.copy(old.position);
+          next.rotation.copy(old.rotation);
+          next.scale.copy(old.scale);
+          old.parent!.add(next);
+          old.removeFromParent();
+          (old.material.map as THREE.Texture | null)?.dispose();
+          old.material.dispose();
+          old.geometry.dispose();
+          model.statusSign = next;
+          model.lastStatus = statusText;
+        }
+
+        // Update pendant obstruction visibility; hide focused table's fixtures.
+        invTable.copy(table.group.matrixWorld).invert();
+        localCam.copy(camera.position).applyMatrix4(invTable);
+        for (const fixture of model.fixtureBounds) {
+          fixture.rig.visible = pool.table.id !== view?.tableId;
+          const opacity = fixtureOpacity(fixture.bounds, localCam, {
+            x: 0,
+            z: 0,
+          });
+          fixture.visibility.value = THREE.MathUtils.damp(
+            fixture.visibility.value,
+            opacity,
+            6,
+            dt,
+          );
+          if (Math.abs(fixture.visibility.value - opacity) < 0.001)
+            fixture.visibility.value = opacity;
+        }
+
         const ball = table.balls[0];
         const local = view?.tableId === pool.table.id ? view : undefined;
         const aim =
-          pool.phase === "aiming" ? (local?.aim ?? pool.cue?.yaw) : undefined;
+          pool.phase === "aiming" && pool.turn === self
+            ? local?.aim
+            : undefined;
         cue.visible = aim !== undefined && ball.visible;
         ghost.visible = guide.visible = cue.visible;
         if (aim !== undefined && cue.visible) {
@@ -275,9 +545,7 @@ export async function createTableLayer(
           const pose = cuePose(
             stroke?.ball ?? ball.position,
             stroke?.yaw ?? aim!,
-            stroke
-              ? stroke.power * (1 - progress) ** 2
-              : (local?.power ?? pool.cue?.power ?? 0),
+            stroke ? stroke.power * (1 - progress) ** 2 : (local?.power ?? 0),
             progress === 1,
           );
           cue.position.fromArray(pose.position);
@@ -288,12 +556,24 @@ export async function createTableLayer(
         }
         table.light.shadow.needsUpdate = true;
       }
+      tablePresence.update(pools, self, localPlacement, dt);
       if (layer.width !== canvas.width || layer.height !== canvas.height)
         renderer.setSize(canvas.width, canvas.height, false);
       syncSprites(vertices, spriteLength);
       renderer.render(scene, camera);
     },
     dispose() {
+      surfacesLayer.dispose();
+      tablePresence.dispose();
+      cueTemplate.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          object.geometry.dispose();
+          for (const mat of Array.isArray(object.material)
+            ? object.material
+            : [object.material])
+            mat.dispose();
+        }
+      });
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
       const textures = new Set<THREE.Texture>();

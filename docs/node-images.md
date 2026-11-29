@@ -14,17 +14,15 @@ The deployed Node apps use prebuilt `platformatic/node-caged:26-slim` in both st
 | `8mb` | Node + Remix, local media workers and opt-in aggregate SQLite | `8mb`, Mug |
 | `worldview` | Celld Worker; Node builds/deploys it | `worldview`, Newport |
 | `ref` | Celld Worker; Node builds/deploys it | `ref`, Newport |
-| `radio` | Celld Worker; Node builds/deploys it | `radio`, Newport |
 
-The table covers Node-hosted apps and the Celld Workers built with Node 26. Burger, Gurgur, and Pool also use Node 26 in their build stages and Bun in their runtime stages. The published Artbin CLI remains compatible with Node 20+ for consumers; Harrhy builds and checks it on Node 26. All short images use `ghcr.io/jackharrhy/`. Keep previous image packages and their tags available for rollback until each runtime is switched and accepted.
+The table covers Node-hosted apps and the Celld Workers built with Node 26. Pool also uses Node 26 in its build stage and Bun in its runtime stage. The published Artbin CLI remains compatible with Node 20+ for consumers; Harrhy builds and checks it on Node 26. All short images use `ghcr.io/jackharrhy/`. Keep previous image packages and their tags available for rollback until each runtime is switched and accepted.
 
 ## Image dependency policy
 
 Copy the lockfile, root manifest, `.npmrc`, required workspace manifests and any
 install-hook inputs before installing dependencies. Use selected `pnpm --filter <workspace>... install --frozen-lockfile`
 installs; copy only that app and its workspace closure after the dependency layer.
-Keep revision build arguments after installation. Radio alone needs its icon-font
-postinstall script before installation. Update these inputs when dependencies or
+Keep revision build arguments after installation. Update these inputs when dependencies or
 install hooks change. Builders that use root `tsrs` opt into root tools explicitly.
 `.dockerignore` excludes local worktrees as well as dependencies and runtime data.
 
@@ -39,9 +37,8 @@ image tooling; Lists already has a selected runtime closure. Builder reductions 
 Bun apps do not imply a smaller Bun runtime. Copy inherited root configuration too:
 Garden's real default command requires `tsconfig.base.json` through the UI package.
 
-Ref, Radio, and Worldview retain their selected development
-dependencies because startup needs esbuild and Radio supports dynamically imported
-Azure storage. They exclude unrelated workspaces, not every development tool.
+Ref and Worldview retain their selected development
+dependencies because startup needs esbuild. They exclude unrelated workspaces, not every development tool.
 Worldview adds root tools in a separate build stage; its runtime uses the
 earlier selected dependency stage, preserving nested installs. CMS prunes
 development dependencies including root build tools, uses built-in SQLite, and
@@ -71,7 +68,7 @@ To verify images without pushing, manually run **CI**. Its two image matrices bu
 The Rotund smoke reaches its actual compiled server over HTTP and checks the original face and favicon byte hashes. The 8mb smoke checks the editor and diagnostics request boundary.
 
 The Celld and Bun runtime smoke runs each default CMD without external network access, checks HTTP and
-exact emitted asset bodies, exercises startup esbuild and the Radio Azure import,
+exact emitted asset bodies, exercises startup esbuild,
 checks SQLite write/reopen and restarts the same disposable container. Celld
 restarts wait 15 seconds for the stopped node's default 10-second lease to expire
 before startup diagnostics; this is not an immediate-restart recovery test. It does

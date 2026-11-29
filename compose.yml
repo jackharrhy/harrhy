@@ -133,28 +133,6 @@ services:
     networks:
       - web
 
-  burger:
-    profiles: [burger]
-    build:
-      context: .
-      dockerfile: apps/burger/Dockerfile
-    environment:
-      NODE_ENV: development
-      PORT: "5000"
-      BURGER_URL: http://burger.localhost
-      AUTH_ISSUER: ${AUTH_ISSUER:-https://auth.jackharrhy.dev}
-      AUTH_CLIENT_ID: ${BURGER_AUTH_CLIENT_ID:-}
-      AUTH_PROJECT_ID: ${AUTH_BURGER_PROJECT_ID:-}
-    volumes:
-      - burger-data:/app/data
-    labels:
-      traefik.enable: "true"
-      traefik.http.routers.burger.rule: "Host(`burger.localhost`)"
-      traefik.http.routers.burger.entrypoints: web
-      traefik.http.services.burger.loadbalancer.server.port: "5000"
-    networks:
-      - web
-
   marky:
     build:
       context: .
@@ -209,22 +187,6 @@ services:
       traefik.http.routers.8mb.rule: "Host(`8mb.localhost`)"
       traefik.http.routers.8mb.entrypoints: web
       traefik.http.services.8mb.loadbalancer.server.port: "5188"
-    networks:
-      - web
-
-  pool:
-    build:
-      context: .
-      dockerfile: apps/pool/Dockerfile
-    environment:
-      PUBLIC_ORIGIN: http://pool.localhost
-    volumes:
-      - pool-data:/app/data
-    labels:
-      traefik.enable: "true"
-      traefik.http.routers.pool.rule: "Host(`pool.localhost`)"
-      traefik.http.routers.pool.entrypoints: web
-      traefik.http.services.pool.loadbalancer.server.port: "3188"
     networks:
       - web
 
@@ -388,27 +350,6 @@ services:
     networks:
       - web
 
-  radio:
-    build:
-      context: .
-      dockerfile: apps/radio/Dockerfile
-    environment:
-      CELLD_VAR_AUTH_ISSUER: ${RADIO_AUTH_ISSUER:-https://auth.jackharrhy.dev}
-      CELLD_VAR_AUTH_CLIENT_ID: ${RADIO_AUTH_CLIENT_ID:-local-unregistered}
-      CELLD_VAR_AUTH_PROJECT_ID: ${RADIO_AUTH_PROJECT_ID:-local-unregistered}
-      CELLD_VAR_AUTH_ORGANIZATION_ID: ${RADIO_AUTH_ORGANIZATION_ID:-local-unregistered}
-      CELLD_VAR_AUTH_PUBLIC_ORIGIN: ${RADIO_AUTH_PUBLIC_ORIGIN:-https://radio.localhost}
-      CELLD_VAR_RADIO_SESSION_SECRET: ${RADIO_SESSION_SECRET:-tea-radio-local-session-secret-change-me}
-    volumes:
-      - radio-data:/app/.celld
-    labels:
-      traefik.enable: "true"
-      traefik.http.routers.radio.rule: "Host(`radio.localhost`)"
-      traefik.http.routers.radio.entrypoints: web
-      traefik.http.services.radio.loadbalancer.server.port: "44100"
-    networks:
-      - web
-
   worldview:
     build:
       context: .
@@ -440,40 +381,19 @@ services:
     networks:
       - web
 
-  gurgur:
-    profiles: [gurgur]
-    build:
-      context: .
-      dockerfile: apps/gurgur/Dockerfile
-    network_mode: host
-    environment:
-      PORT: "8814"
-      HOST: 127.0.0.1
-      DATABASE_PATH: /app/data/world.sqlite
-      PUBLIC_ORIGIN: http://127.0.0.1:8814
-      RTC_PORT_MIN: "41160"
-      RTC_PORT_MAX: "41210"
-      GURGUR_DEV_MCP: "0"
-    volumes:
-      - gurgur-data:/app/data
-
 volumes:
   8mb-data:
   artbin-data:
   artbin-uploads:
   artbin-tmp:
-  burger-data:
   cms-data:
   cms-backups:
   letters-to-steve-data:
   lists-data:
   lists-mailpit-data:
   marky-data:
-  pool-data:
   ref-data:
-  radio-data:
   maps-data:
-  gurgur-data:
 
 configs:
   andrew-local-site:

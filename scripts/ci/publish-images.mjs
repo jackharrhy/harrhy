@@ -14,14 +14,12 @@ const checkedApps = [
   "letters-to-steve",
   "lists",
   "marky",
-  "radio",
   "ref",
   "rotund",
   "world",
 ];
-const games = ["pool", "burger", "gurgur"];
 const worldview = ["worldview"];
-const groups = [...checkedApps.map((app) => [app]), games, worldview];
+const groups = [...checkedApps.map((app) => [app]), worldview];
 const sharedPaths = new Set([
   ".dockerignore",
   ".npmrc",
@@ -75,10 +73,7 @@ function selectApps({ BEFORE: before, EVENT: event, IMAGE: image }, sha) {
   // Keep the old per-workflow path gates before running dependency selection.
   return groups.flatMap((apps) => {
     const usesCelld =
-      apps === worldview ||
-      apps.includes("radio") ||
-      apps.includes("ref") ||
-      apps.includes("world");
+      apps === worldview || apps.includes("ref") || apps.includes("world");
     const triggered = paths.some(
       (path) =>
         sharedPaths.has(path) ||
@@ -96,7 +91,7 @@ const sha = process.env.GITHUB_SHA || readGit(["rev-parse", "HEAD"]).trim();
 const images = selectApps(process.env, sha).map((app) => {
   const name = app === "cms" ? "teacms" : app;
   const image = `ghcr.io/jackharrhy/${name}`;
-  const revisionArg = games.includes(app) ? "APP_REVISION" : revisionArgs[app];
+  const revisionArg = revisionArgs[app];
   const latest = `${image}:latest`;
   const revision = `${image}:sha-${sha}`;
   return {

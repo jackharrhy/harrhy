@@ -1,16 +1,12 @@
 import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { PieceSymbol } from "chess.js";
-import type { ChessState } from "../shared/chess-wire";
-import { CHESS_HALF_WIDTH, CHESS_BOARD_Y } from "../shared/table-placement";
+import type { ChessState } from "../shared/chess-wire.ts";
+import { CHESS_HALF_WIDTH, CHESS_BOARD_Y } from "../shared/table-placement.ts";
+import { CHESS_TILE, chessTileColor, squareAt } from "../shared/chess-board.ts";
 
-const tile = 0.15;
-export function squareAt(x: number, z: number) {
-  const f = Math.floor(x / tile + 4),
-    r = Math.floor(4 - z / tile);
-  if (f >= 0 && f < 8 && r >= 0 && r < 8)
-    return String.fromCharCode(97 + f) + (r + 1);
-}
+export { squareAt };
+const tile = CHESS_TILE;
 function pieceGeometry(type: PieceSymbol) {
   // Turned plinth, stem, collar and crown in local centimetres.
   const profile = [
@@ -207,19 +203,9 @@ export function createChessModel(initialState: ChessState) {
           i,
           new THREE.Matrix4().makeTranslation(x, CHESS_BOARD_Y - 0.006, z),
         );
-        const legal =
-          selected && state.legal.some((m) => m.startsWith(selected + square));
         board.setColorAt(
           i,
-          new THREE.Color(
-            square === selected
-              ? 0xffc05c
-              : legal
-                ? 0x72b99b
-                : (r + f) % 2
-                  ? 0xe7c796
-                  : 0x704c3d,
-          ),
+          new THREE.Color(chessTileColor(state, square, f, r, selected)),
         );
       }
       board.instanceMatrix.needsUpdate = true;

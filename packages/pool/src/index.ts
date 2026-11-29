@@ -7,6 +7,7 @@ export {
   createRack,
   createShotResult,
   canPlaceCue,
+  canPlaceCueAt,
   placeCue,
 } from "./physics.ts";
 export type {

@@ -10,16 +10,12 @@ on: # jactionlint ignore=concurrency-limits
       - apps/8mb/**
       - apps/artbin/**
       - apps/auth/**
-      - apps/burger/**
       - apps/cms/**
       - apps/garden/**
-      - apps/gurgur/**
       - apps/harry-sluggers/**
       - apps/letters-to-steve/**
       - apps/lists/**
       - apps/marky/**
-      - apps/pool/**
-      - apps/radio/**
       - apps/ref/**
       - apps/rotund/**
       - apps/worldview/**
@@ -39,16 +35,12 @@ on: # jactionlint ignore=concurrency-limits
           - 8mb
           - artbin
           - auth
-          - burger
           - cms
           - garden
-          - gurgur
           - harry-sluggers
           - letters-to-steve
           - lists
           - marky
-          - pool
-          - radio
           - ref
           - rotund
           - worldview
@@ -143,10 +135,6 @@ jobs:
         run: pnpm --filter @harrhy/lists run check
       - if: matrix.app == 'marky'
         run: pnpm run marky:check
-      - if: matrix.app == 'radio'
-        run: pnpm --filter @harrhy/radio exec playwright install --only-shell chromium
-      - if: matrix.app == 'radio'
-        run: pnpm run radio:check
       - if: matrix.app == 'ref'
         run: pnpm --filter @harrhy/ref exec playwright install --with-deps --only-shell chromium
       - if: matrix.app == 'ref'

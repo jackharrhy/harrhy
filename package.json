@@ -40,8 +40,6 @@
     "worldview:check": "pnpm run tooling:check && pnpm --filter @harrhy/worldview-renderer run check && pnpm --filter @harrhy/maps-editor run check && pnpm --filter @harrhy/maps-protocol run check && pnpm --filter @harrhy/worldview run check",
     "worldview:dev": "pnpm --filter @harrhy/worldview run dev",
     "mcp:check": "pnpm run tooling:check && pnpm --filter @harrhy/mcp run check",
-    "radio:check": "pnpm run tooling:check && pnpm --filter @harrhy/radio run check",
-    "radio:dev": "pnpm --filter @harrhy/radio run dev",
     "request-body:check": "pnpm run tooling:check && pnpm --filter @harrhy/request-body run check",
     "ref:check": "pnpm run tooling:check && pnpm --filter @harrhy/ref run check",
     "ref:dev": "pnpm --filter @harrhy/ref run dev",

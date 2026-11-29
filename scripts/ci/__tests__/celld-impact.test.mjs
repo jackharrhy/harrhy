@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { loadWorkspaces, selectChecks } from "../affected.mjs";
 import { selectPublishedApps } from "../publish-impact.mjs";
 
-const fleet = ["ref", "radio", "worldview", "world"];
+const fleet = ["ref", "worldview", "world"];
 
 test("canonical runtime changes check Celld consumers without unrelated Node apps", () => {
   for (const path of ["celld.json", "scripts/celld-runtime.mjs"]) {

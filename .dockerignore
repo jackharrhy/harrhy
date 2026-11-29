@@ -11,9 +11,6 @@ apps/garden/.garden
 **/.cloudflare
 **/.celld
 **/dist
-apps/radio/public/fonts/*.woff2
-apps/radio/public/uploads
-apps/radio/tmp
 apps/cms/data
 apps/cms/tmp
 apps/cms/uploads

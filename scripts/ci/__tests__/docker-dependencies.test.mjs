@@ -38,8 +38,8 @@ function selectedWorkspaces(workspace) {
   return [...selected].toSorted((a, b) => a.localeCompare(b));
 }
 
-const bundledApps = new Set(["burger", "gurgur", "pool"]);
-const celldApps = new Set(["ref", "radio", "worldview", "world"]);
+const bundledApps = new Set();
+const celldApps = new Set(["ref", "worldview", "world"]);
 const rootToolsApps = new Set(["world", "artbin", "cms", "worldview"]);
 const productionApps = new Set([
   "8mb",
@@ -108,15 +108,7 @@ for (const [name, workspace] of workspaces) {
       prefix,
       /^ARG (?:APP_REVISION|VCS_REF|HARRHY_\w+_VERSION)\b/m,
     );
-    if (app === "radio") {
-      assert.ok(
-        prefix.includes(
-          "COPY apps/radio/scripts/sync-icon-font.mjs ./apps/radio/scripts/",
-        ),
-      );
-    } else {
-      assert.ok(!dockerfile.includes("apps/radio"));
-    }
+    assert.ok(!dockerfile.includes("apps/radio"));
 
     const runtime = dockerfile.slice(dockerfile.lastIndexOf("\nFROM "));
     assert.doesNotMatch(runtime, /^COPY --from=\S+ .*\/app \/app$/m);

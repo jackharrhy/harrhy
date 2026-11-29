@@ -6,6 +6,7 @@ import {
   createRack,
   createShotResult,
   canPlaceCue,
+  canPlaceCueAt,
   placeCue,
   createMatch,
   startMatch,
@@ -146,6 +147,11 @@ describe("physics", () => {
       vx: 0,
       vz: 0,
     });
+    const withoutCue = balls.filter((b) => b.id !== 0);
+    expect(canPlaceCue(withoutCue, 0, -0.5)).toBe(false);
+    expect(canPlaceCueAt(withoutCue, 0, -0.5)).toBe(true);
+    expect(canPlaceCueAt(withoutCue, balls[1]!.x, balls[1]!.z)).toBe(false);
+    expect(canPlaceCueAt(withoutCue, POCKETS[1]!.x, POCKETS[1]!.z)).toBe(false);
   });
 });
 

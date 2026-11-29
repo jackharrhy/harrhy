@@ -1,22 +1,58 @@
+import {
+  BALL_RADIUS,
+  TABLE_HALF_LENGTH,
+  TABLE_HALF_WIDTH,
+  canPlaceCueAt,
+} from "@harrhy/pool";
+import { FELT_Y } from "@harrhy/pool/table";
 import { tableStand } from "../shared/table-placement";
 import { squareAt } from "./chess-model";
-import type { ChessState, ChessCommand } from "../shared/chess-wire";
+import {
+  chessBot,
+  type ChessState,
+  type ChessCommand,
+} from "../shared/chess-wire";
 import { createWorldShotPrediction } from "./pool-prediction";
 import { observePoolRolling } from "./pool-rolling";
 import { createPoolAudio } from "@harrhy/pool/audio";
 import { createPoolInterpolation } from "../shared/pool-interpolation";
 import { CueDrag } from "@harrhy/pool/cue-drag";
 import type { PoolCommand, PoolState } from "../shared/pool-wire";
+import { AudioEventGate, consumeHeard } from "./audio-mix.ts";
+import { listenerPose, poolWorldPoint } from "./audio-listener.ts";
+import { createChessHud } from "./chess-hud.ts";
+import type { LocalPlacement } from "./table-presence.ts";
 import { createWorldNavigation, type NavPoint } from "../shared/navigation";
 import { loadBspCollision } from "../shared/bsp-collision";
 import { createMotion } from "../shared/motion";
 import {
-  BSP_MAP_PATH,
+  getPortal,
+  isWithinPortalRange,
+  normalizeSpawnName,
+  type RoomPortalDefinition,
+} from "../shared/portals";
+import {
+  getRoom,
+  resolveClientRoomId,
+  resolveRoomId,
+  type RoomId,
+} from "../shared/rooms";
+import {
   TICK_MS,
   type InputCommand,
+  type MapReady,
+  type PlayerIdentity,
   type Pose,
   type ServerMessage,
 } from "../shared/protocol";
+import { runBundleRoom } from "./gurgur/bundle-client";
+import { createWorldRadioController } from "./radio/radio-hud";
+import { createSurfaceHud } from "./surface-hud";
+import {
+  getAuthoredSurface,
+  nearestSurfaceInRange,
+  type AuthoredSurface,
+} from "../shared/surfaces";
 
 const movementKeys = new Set([
   "KeyW",
@@ -31,19 +67,76 @@ const movementKeys = new Set([
 ]);
 const turn = Math.PI * 2;
 const clampPitch = (n: number) => Math.max(-1.5, Math.min(1.5, n));
+function clampPoolPoint(point: { x: number; z: number }) {
+  const xLimit = TABLE_HALF_WIDTH - BALL_RADIUS;
+  const zLimit = TABLE_HALF_LENGTH - BALL_RADIUS;
+  return {
+    x: Math.max(-xLimit, Math.min(xLimit, point.x)),
+    z: Math.max(-zLimit, Math.min(zLimit, point.z)),
+  };
+}
 
 function noop() {}
+
+function loadIdentity(): PlayerIdentity {
+  const raw = sessionStorage.getItem("world-room-identity");
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<PlayerIdentity>;
+      if (typeof parsed.resumeToken === "string" && parsed.resumeToken) {
+        return {
+          resumeToken: parsed.resumeToken,
+          ...(typeof parsed.subject === "string" && parsed.subject
+            ? { subject: parsed.subject }
+            : {}),
+          ...(typeof parsed.displayName === "string" && parsed.displayName
+            ? { displayName: parsed.displayName }
+            : {}),
+        };
+      }
+    } catch {
+      // Ignore malformed stored identity and fall back.
+    }
+  }
+  const resumeToken =
+    sessionStorage.getItem("world-room-resume") ?? crypto.randomUUID();
+  const identity: PlayerIdentity = { resumeToken };
+  sessionStorage.setItem("world-room-resume", resumeToken);
+  sessionStorage.setItem("world-room-identity", JSON.stringify(identity));
+  return identity;
+}
+
+function saveIdentity(identity: PlayerIdentity): void {
+  sessionStorage.setItem("world-room-resume", identity.resumeToken);
+  sessionStorage.setItem("world-room-identity", JSON.stringify(identity));
+}
+
+function roomFromLocation(root: HTMLElement): RoomId {
+  return resolveClientRoomId(
+    location.pathname,
+    location.search,
+    root.dataset.room,
+  );
+}
 
 export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   const root = canvas.closest<HTMLElement>("#hall")!;
   const hallStatus = root.querySelector<HTMLElement>("#status")!;
   const enterButton = root.querySelector<HTMLButtonElement>("#enter")!;
   const controls = root.querySelector<HTMLElement>("#controls")!;
+  const roomStub = root.querySelector<HTMLElement>("#room-stub");
+  const roomStubTitle = root.querySelector<HTMLElement>("#room-stub-title");
+  const roomStubMessage = root.querySelector<HTMLElement>("#room-stub-message");
+  const interactHint = root.querySelector<HTMLElement>("#interact-hint");
   const poolControls = root.querySelector<HTMLElement>("#pool-controls")!;
   const poolStatus = root.querySelector<HTMLElement>("#pool-status")!;
   const poolAction = root.querySelector<HTMLElement>("#pool-shot-controls")!;
   const poolJoin = root.querySelector<HTMLButtonElement>("#pool-join")!;
   const poolBot = root.querySelector<HTMLButtonElement>("#pool-bot")!;
+  const poolWatch = root.querySelector<HTMLButtonElement>("#pool-watch")!;
+  const poolWatchExit =
+    root.querySelector<HTMLButtonElement>("#pool-watch-exit")!;
+  const poolSound = root.querySelector<HTMLButtonElement>("#pool-sound")!;
   const poolLeave = root.querySelector<HTMLButtonElement>("#pool-leave")!;
   const poolRematch = root.querySelector<HTMLButtonElement>("#pool-rematch")!;
   const poolAim = root.querySelector<HTMLInputElement>("#pool-aim")!;
@@ -51,20 +144,115 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   const poolPower = root.querySelector<HTMLInputElement>("#pool-power")!;
   const poolShoot = root.querySelector<HTMLButtonElement>("#pool-shoot")!;
   const poolPlace = root.querySelector<HTMLButtonElement>("#pool-place")!;
+
+  let currentRoomId: RoomId = roomFromLocation(root);
+  let pendingSpawn: string | undefined = normalizeSpawnName(
+    new URLSearchParams(location.search).get("spawn"),
+  );
+  let identity = loadIdentity();
   let stop = noop;
+  let leaveSeatedTable: (() => void) | undefined;
+
+  const radioController = createWorldRadioController(root, lifetime, {
+    listenerName: identity.displayName ?? "Listener",
+  });
+
+  function syncRoomChrome(roomId: RoomId) {
+    const def = getRoom(roomId);
+    root.dataset.room = def.id;
+    root.dataset.roomKind = def.kind;
+    document.title = `World | ${def.title}`;
+    for (const link of root.querySelectorAll<HTMLAnchorElement>(
+      "[data-room-target]",
+    )) {
+      if (link.dataset.roomTarget === def.id)
+        link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    if (roomStub) roomStub.hidden = def.ready;
+    if (roomStubTitle) roomStubTitle.textContent = def.title;
+    if (roomStubMessage)
+      roomStubMessage.textContent =
+        def.message ?? "This room is not ready yet.";
+    if (interactHint) interactHint.hidden = true;
+  }
+
+  function navigateToRoom(
+    targetRoom: RoomId,
+    pushHistory = true,
+    updatedIdentity?: { subject?: string; displayName?: string },
+    spawn?: string,
+  ) {
+    if (updatedIdentity) {
+      identity = {
+        ...identity,
+        ...(updatedIdentity.subject
+          ? { subject: updatedIdentity.subject }
+          : {}),
+        ...(updatedIdentity.displayName
+          ? { displayName: updatedIdentity.displayName }
+          : {}),
+      };
+      saveIdentity(identity);
+    }
+    const def = getRoom(targetRoom);
+    if (def.id !== currentRoomId) {
+      leaveSeatedTable?.();
+      leaveSeatedTable = undefined;
+    }
+    currentRoomId = def.id;
+    pendingSpawn = normalizeSpawnName(spawn);
+    if (pushHistory && (location.pathname !== def.route || location.search)) {
+      history.pushState({ roomId: def.id }, "", def.route);
+    }
+    syncRoomChrome(def.id);
+    start();
+  }
+
+  root.addEventListener(
+    "click",
+    (event) => {
+      const anchor = (
+        event.target as Element | null
+      )?.closest<HTMLAnchorElement>("a[data-room-target]");
+      if (!anchor) return;
+      const target = resolveRoomId(anchor.dataset.roomTarget);
+      if (!target) return;
+      event.preventDefault();
+      navigateToRoom(target, true);
+    },
+    { signal: lifetime },
+  );
+
+  window.addEventListener(
+    "popstate",
+    () => {
+      const target = roomFromLocation(root);
+      if (target !== currentRoomId) navigateToRoom(target, false);
+    },
+    { signal: lifetime },
+  );
+
   function start() {
     stop();
+    syncRoomChrome(currentRoomId);
     const scope = new AbortController();
     stop = () => scope.abort();
     void run(scope.signal).catch((error: unknown) => {
       if (scope.signal.aborted) return;
       console.error(error);
-      hallStatus.textContent =
-        "Cannot start the hall. Try a desktop browser with graphics acceleration enabled.";
+      hallStatus.textContent = `Cannot start ${getRoom(currentRoomId).title}. Try a desktop browser with graphics acceleration enabled.`;
       scope.abort();
     });
   }
-  lifetime.addEventListener("abort", () => stop(), { once: true });
+  lifetime.addEventListener(
+    "abort",
+    () => {
+      stop();
+      radioController.dispose();
+    },
+    { once: true },
+  );
   window.addEventListener("pagehide", () => stop(), { signal: lifetime });
   window.addEventListener(
     "pageshow",
@@ -76,12 +264,73 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   start();
 
   async function run(signal: AbortSignal) {
-    hallStatus.textContent = "Preparing the hall…";
-    const health = await fetch("/healthz", { signal, cache: "no-store" });
+    const roomDef = getRoom(currentRoomId);
+    hallStatus.textContent =
+      roomDef.id === "hall"
+        ? "Preparing the hall…"
+        : `Preparing ${roomDef.title}…`;
+    const health = await fetch(
+      `/healthz?room=${encodeURIComponent(roomDef.id)}`,
+      { signal, cache: "no-store" },
+    );
     if (!health.ok) throw Error("The room is not ready");
-    const { revision } = (await health.json()) as { revision: string };
-    const mapResponse = await fetch(BSP_MAP_PATH, { signal });
-    if (!mapResponse.ok) throw Error("Could not load the authored hall");
+    const ready = (await health.json()) as MapReady;
+    if (ready.status === "stub" || ready.map === "stub" || !ready.revision) {
+      enterButton.disabled = true;
+      poolControls.hidden = true;
+      const chessControlsEl =
+        root.querySelector<HTMLElement>("#chess-controls");
+      if (chessControlsEl) chessControlsEl.hidden = true;
+      hallStatus.textContent =
+        roomDef.message ?? `${roomDef.title} is not ready yet.`;
+      controls.textContent = "Choose another room above.";
+      return;
+    }
+    const initialSpawn = pendingSpawn;
+    pendingSpawn = undefined;
+    if (ready.map === "street") {
+      poolControls.hidden = true;
+      const chessControlsEl =
+        root.querySelector<HTMLElement>("#chess-controls");
+      if (chessControlsEl) chessControlsEl.hidden = true;
+      const { runStreetRoom } = await import("./street-view");
+      if (signal.aborted) return;
+      await runStreetRoom({
+        root,
+        canvas,
+        signal,
+        room: roomDef,
+        revision: ready.revision,
+        identity,
+        spawn: initialSpawn,
+        onTransition: (targetRoom, updatedIdentity, targetSpawn) =>
+          navigateToRoom(targetRoom, true, updatedIdentity, targetSpawn),
+      });
+      return;
+    }
+    if (!ready.mapPath) throw Error("The room is missing its map path");
+    if (ready.map === "world-bundle") {
+      poolControls.hidden = true;
+      const chessControlsEl =
+        root.querySelector<HTMLElement>("#chess-controls");
+      if (chessControlsEl) chessControlsEl.hidden = true;
+      await runBundleRoom({
+        root,
+        canvas,
+        signal,
+        room: roomDef,
+        revision: ready.revision,
+        mapPath: ready.mapPath,
+        identity,
+        spawn: initialSpawn,
+        onTransition: (targetRoom, updatedIdentity, targetSpawn) =>
+          navigateToRoom(targetRoom, true, updatedIdentity, targetSpawn),
+      });
+      return;
+    }
+    const { revision, mapPath } = ready;
+    const mapResponse = await fetch(mapPath, { signal });
+    if (!mapResponse.ok) throw Error(`Could not load ${roomDef.title}`);
     const bytes = await mapResponse.arrayBuffer();
     const collision = await loadBspCollision(bytes);
     const navigation = createWorldNavigation(collision);
@@ -91,6 +340,12 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     const { createBspView } = await import("./bsp-render");
     const view = await createBspView(canvas, bytes);
     if (signal.aborted) return view.dispose();
+    const surfaceHud = createSurfaceHud(root, signal, {
+      onRefresh: async () => {
+        await view.refreshSurfaces();
+        return view.getSurfaceState();
+      },
+    });
     let frame = 0,
       reconnect = 0;
     let ws: WebSocket | undefined;
@@ -134,7 +389,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     let starting = false;
     let correction: Pose | undefined;
     let pending: InputCommand[] = [];
-    const roster = new Set<string>();
+    const roster = new Map<string, string>();
     const samples: { at: number; players: Pose[] }[] = [];
     const keys = new Set<string>();
     const updateStatus = () => {
@@ -156,30 +411,17 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       enterButton.disabled = true;
       destination = undefined;
       gesture = undefined;
+      clearPortalPending();
     }
     setMode("walk");
     let tick: number | undefined;
-    signal.addEventListener(
-      "abort",
-      () => {
-        window.clearInterval(tick);
-        window.clearTimeout(reconnect);
-        cancelAnimationFrame(frame);
-        reset();
-        ws?.close();
-        if (document.pointerLockElement === canvas) document.exitPointerLock();
-        delete root.dataset.looking;
-        view.dispose();
-      },
-      { once: true },
-    );
-
     let pool: PoolState | undefined;
     let chess: ChessState | undefined;
     const chessGames = new Map<string, ChessState>();
     let selectedSquare: string | undefined;
+    let watchingTableId: string | undefined;
+    let localPlacement: LocalPlacement = null;
     const chessControls = root.querySelector<HTMLElement>("#chess-controls")!;
-    const chessStatus = root.querySelector<HTMLElement>("#chess-status")!;
     let pendingPromotion: string[] | undefined;
     const promotion = root.querySelector<HTMLElement>("#chess-promotion")!;
     const promotionButtons =
@@ -189,6 +431,39 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       pendingPromotion = undefined;
       promotion.hidden = true;
     }
+    leaveSeatedTable = () => {
+      if (ws?.readyState !== WebSocket.OPEN) return;
+      if (pool?.seats.includes(me)) {
+        ws.send(JSON.stringify({ type: "pool-leave", tableId: pool.table.id }));
+      }
+      if (chess?.seats.includes(me)) {
+        ws.send(
+          JSON.stringify({ type: "chess-leave", tableId: chess.table.id }),
+        );
+      }
+    };
+    signal.addEventListener(
+      "abort",
+      () => {
+        leaveSeatedTable = undefined;
+        window.clearInterval(tick);
+        window.clearTimeout(reconnect);
+        cancelAnimationFrame(frame);
+        reset();
+        ws?.close();
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+        delete root.dataset.looking;
+        root.removeAttribute("data-pool");
+        chessControls.hidden = true;
+        poolControls.hidden = true;
+        watchingTableId = undefined;
+        localPlacement = null;
+        clearChessSelection();
+        canvas.style.cursor = "";
+        view.dispose();
+      },
+      { once: true },
+    );
     function playChessMove(state: ChessState, move: string) {
       clearChessSelection();
       sendCommand({
@@ -225,28 +500,75 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       },
       { signal },
     );
-    const chessButtons = (["chess-rematch", "chess-leave"] as const).map(
-      (type) => {
-        const button = root.querySelector<HTMLButtonElement>("#" + type)!;
-        button.addEventListener(
-          "click",
-          () => {
-            if (chess) {
-              clearChessSelection();
-              sendCommand({
-                type,
-                tableId: chess.table.id,
-                turnToken: chess.turnToken,
-              });
-              showTables();
-            }
-          },
-          { signal },
-        );
-        return { type, button };
+    const chessHud = createChessHud(root, {
+      signal,
+      sendCommand: (cmd) => sendCommand(cmd),
+      roster,
+      onClearSelection: clearChessSelection,
+      onWatch: (tableId) => {
+        watchingTableId = tableId;
+        clearTravel();
+        showTables();
+      },
+      onWatchExit: () => {
+        watchingTableId = undefined;
+        showTables();
+      },
+      onJoin: (targetChess, withBot = false) => {
+        const pose = predicted?.pose();
+        if (
+          pose &&
+          Math.hypot(
+            pose.x - targetChess.table.x,
+            pose.z - targetChess.table.z,
+          ) <= 3
+        ) {
+          sendCommand({
+            type: "chess-join",
+            tableId: targetChess.table.id,
+            withBot,
+          });
+        } else {
+          watchingTableId = undefined;
+          joiningTable = { tableId: targetChess.table.id, withBot };
+          navigate(
+            tableStand(targetChess.table, "chess", targetChess.seats.length),
+          );
+        }
+        showTables();
+      },
+    });
+    const audioGate = new AudioEventGate();
+    const audio = createPoolAudio();
+    signal.addEventListener("abort", () => audio.dispose(), { once: true });
+    let audioError: string | undefined;
+    let soundMuted = false;
+    try {
+      soundMuted = localStorage.getItem("world-pool-sound") === "0";
+    } catch {
+      // Ignore storage failures.
+    }
+    function syncSoundButton() {
+      poolSound.textContent = audio.enabled ? "Sound: On" : "Sound: Off";
+      poolSound.setAttribute("aria-pressed", String(audio.enabled));
+    }
+    syncSoundButton();
+    audio.onError = (message) => {
+      audioError = message;
+      showTables();
+    };
+    const shotPrediction = createWorldShotPrediction(
+      (tableId, rollingTurn, sound) => {
+        const target = pools.get(tableId)?.table;
+        if (!target) return;
+        const now = performance.now();
+        const ctx = { tableId, rack: 0, turn: rollingTurn };
+        if (consumeHeard(audioGate.heard, ctx, sound, now, "server")) return;
+        if (audio.playImpact(sound, poolWorldPoint(target, sound))) {
+          audioGate.remember(ctx, sound, now, "predicted");
+        }
       },
     );
-    const shotPrediction = createWorldShotPrediction();
     signal.addEventListener("abort", () => shotPrediction.cancel(), {
       once: true,
     });
@@ -255,13 +577,14 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       string,
       ReturnType<typeof createPoolInterpolation>
     >();
-    const resumeToken =
-      sessionStorage.getItem("world-room-resume") ?? crypto.randomUUID();
-    sessionStorage.setItem("world-room-resume", resumeToken);
+    const { resumeToken, subject, displayName } = identity;
     function chooseTable(pose: Pick<Pose, "x" | "z">) {
       const states = [...pools.values(), ...chessGames.values()];
       const chosen =
         states.find((state) => state.seats.includes(me)) ??
+        (watchingTableId
+          ? states.find((state) => state.table.id === watchingTableId)
+          : undefined) ??
         states.toSorted(
           (a, b) =>
             Math.hypot(pose.x - a.table.x, pose.z - a.table.z) -
@@ -285,27 +608,63 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             }
           : undefined;
     }
-    let joiningTable: string | undefined;
+    let joiningTable: { tableId: string; withBot?: boolean } | undefined;
+    let enteringPortal: RoomPortalDefinition | undefined;
+    let openingSurface: AuthoredSurface | undefined;
+    let portalArmed = false;
+    let portalPending = false;
+    let portalPendingTimer = 0;
+    const streetPortal = getPortal("hall-to-street");
+    function clearPortalPending() {
+      window.clearTimeout(portalPendingTimer);
+      portalPendingTimer = 0;
+      portalPending = false;
+    }
+    function sendPortalEnter(portal: RoomPortalDefinition) {
+      if (portalPending || ws?.readyState !== WebSocket.OPEN) return;
+      portalPending = true;
+      window.clearTimeout(portalPendingTimer);
+      portalPendingTimer = window.setTimeout(() => {
+        portalPendingTimer = 0;
+        portalPending = false;
+      }, 2000);
+      ws.send(
+        JSON.stringify({
+          type: "portal-enter",
+          portalId: portal.id,
+          targetRoom: portal.targetRoom,
+        }),
+      );
+    }
     function clearTravel() {
       keys.clear();
       destination = undefined;
       gesture = undefined;
       joiningTable = undefined;
+      enteringPortal = undefined;
+      openingSurface = undefined;
     }
     let keyboardCharge: { at: number; token: number } | undefined;
     let lastCuePacket = -Infinity;
+    let lastPlacementPacket = -Infinity;
     let tablePan:
       | { id: number; x: number; y: number; orbit: boolean }
       | undefined;
-    const audio = createPoolAudio();
-    signal.addEventListener("abort", () => audio.dispose(), { once: true });
-    const enableAudio = () => {
-      if (!audio.enabled) audio.toggle();
-      else void audio.resume();
+    const enableAudio = (event: PointerEvent) => {
+      if (
+        soundMuted ||
+        (event.target as Element | null)?.closest?.("#pool-sound")
+      )
+        return;
+      if (!audio.enabled) {
+        audio.toggle();
+        syncSoundButton();
+      } else void audio.resume();
     };
     root.addEventListener("pointerdown", enableAudio, { signal });
     let shotCharge: { id: number; drag: CueDrag; power: number } | undefined;
     const seated = () => (pool ?? chess)?.seats.includes(me) ?? false;
+    const tableFocused = () => seated() || watchingTableId !== undefined;
     function sendCommand(command: PoolCommand | ChessCommand) {
       if (
         command.type === "pool-shot" &&
@@ -318,75 +677,98 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     function showTables() {
       const pose = predicted?.pose();
       const isSeated = seated();
-      root.toggleAttribute("data-pool", isSeated);
-      chessControls.hidden =
-        !chess ||
-        !pose ||
-        (!isSeated &&
-          Math.hypot(pose.x - chess.table.x, pose.z - chess.table.z) > 3);
-      if (chessControls.hidden || !isSeated || chess?.turn !== me)
-        clearChessSelection();
-      if (chess && !chessControls.hidden) {
-        const color = chess.seats[0] === me ? "White" : "Black";
-        const label =
-          chess.result ??
-          (chess.seats.length < 2
-            ? "Waiting for a player"
-            : chess.turn === me
-              ? "Your move"
-              : "Opponent’s move");
-        const status =
-          (chess.table.houseBot ? "Bot chess · " : "Human chess · ") +
-          (isSeated ? color + " · " : "") +
-          label +
-          (chess.check && !chess.result ? " · Check" : "") +
-          (chess.turn === me
-            ? " · " +
-              (pendingPromotion
-                ? "Choose a promotion piece"
-                : selectedSquare
-                  ? selectedSquare + " → choose a destination"
-                  : "Select a piece")
-            : "");
-        if (chessStatus.textContent !== status)
-          chessStatus.textContent = status;
-        for (const { type, button } of chessButtons)
-          button.hidden =
-            !isSeated || (type === "chess-rematch" && !chess.result);
+      const focused = tableFocused();
+      root.toggleAttribute("data-pool", focused);
+      if (!isSeated || pool?.phase !== "ball-in-hand" || pool?.turn !== me) {
+        localPlacement = null;
       }
+      const chessWatching =
+        !!chess && !isSeated && watchingTableId === chess.table.id;
+      const chessVisible =
+        !!chess &&
+        !!pose &&
+        (isSeated ||
+          chessWatching ||
+          Math.hypot(pose.x - chess.table.x, pose.z - chess.table.z) <= 3);
+      if (!chessVisible || !isSeated || chess?.turn !== me)
+        clearChessSelection();
+      chessHud.render({
+        chess,
+        me,
+        visible: chessVisible,
+        isWatching: chessWatching,
+        selectedSquare,
+        pendingPromotion,
+      });
+
+      const poolWatching =
+        !!pool && !isSeated && watchingTableId === pool.table.id;
       poolControls.hidden =
         !pool ||
         !pose ||
         (!isSeated &&
+          !poolWatching &&
           Math.hypot(pose.x - pool.table.x, pose.z - pool.table.z) > 3);
       if (!pool || poolControls.hidden) return;
+      const botId = pool.bot?.id;
+      const hasMoss = !!botId && pool.seats.includes(botId);
+      const rematchReady = pool.rematchReady ?? [];
+      const meReady = rematchReady.includes(me);
+      const otherReady = rematchReady.some((id) => id !== me);
+      const winnerName = pool.winner
+        ? pool.winner === botId
+          ? "Moss"
+          : pool.winner === me
+            ? "You"
+            : (roster.get(pool.winner) ?? pool.winner.slice(0, 6))
+        : "";
       const label =
         pool.phase === "waiting"
           ? "Waiting for another player"
           : pool.phase === "finished"
             ? pool.winner === me
               ? "You won the rack"
-              : "Rack finished"
+              : winnerName
+                ? `${winnerName} won the rack`
+                : "Rack finished"
             : pool.phase === "rolling"
               ? "Balls rolling"
               : pool.turn === me
                 ? "Your turn"
-                : pool.bot?.id === pool.turn
+                : botId === pool.turn
                   ? "Moss is aiming"
-                  : "Opponent’s turn";
+                  : isSeated
+                    ? "Opponent’s turn"
+                    : `${pool.turn ? (roster.get(pool.turn) ?? pool.turn.slice(0, 6)) : "Player"}’s turn`;
       const group = pool.groups[pool.seats.indexOf(me)];
       const score = group
         ? ` · ${group === "solid" ? "Solids" : "Stripes"}: ${pool.remaining[group]} left`
         : isSeated && pool.phase !== "finished"
           ? " · Groups open"
           : "";
-      const description = `${label}${score}${pool.message ? ` · ${pool.message}` : ""}`;
+      const rematchNote =
+        isSeated && pool.phase === "finished" && otherReady && !meReady
+          ? " · Opponent wants a rematch"
+          : "";
+      const audioNote = audioError ? ` · ${audioError}` : "";
+      const description = `${label}${score}${pool.message ? ` · ${pool.message}` : ""}${rematchNote}${audioNote}`;
       if (poolStatus.textContent !== description)
         poolStatus.textContent = description;
       poolJoin.hidden = isSeated || pool.seats.length === 2;
-      poolBot.hidden = true;
+      poolJoin.textContent = poolWatching ? "Take seat" : "Join table";
+      const canToggleMoss =
+        !!pool.table.houseBot &&
+        ((!isSeated && pool.seats.length === 0) ||
+          (isSeated && pool.phase === "waiting" && pool.seats.length === 1) ||
+          (isSeated && hasMoss));
+      poolBot.hidden = !canToggleMoss;
+      poolBot.textContent = hasMoss ? "Remove Moss" : "Play Moss";
+      poolWatch.hidden = isSeated || poolWatching;
+      poolWatchExit.hidden = isSeated || !poolWatching;
       poolLeave.hidden = !isSeated;
       poolRematch.hidden = !isSeated || pool.phase !== "finished";
+      poolRematch.disabled = meReady;
+      poolRematch.textContent = meReady ? "Waiting for opponent" : "Rematch";
       poolAction.hidden =
         !isSeated ||
         pool.turn !== me ||
@@ -397,19 +779,93 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     poolJoin.addEventListener(
       "click",
       () => {
-        if (pool) sendCommand({ type: "pool-join", tableId: pool.table.id });
+        if (!pool) return;
+        const pose = predicted?.pose();
+        const withBot = pool.table.houseBot ? false : undefined;
+        if (
+          pose &&
+          Math.hypot(pose.x - pool.table.x, pose.z - pool.table.z) <= 3
+        ) {
+          sendCommand({
+            type: "pool-join",
+            tableId: pool.table.id,
+            ...(withBot !== undefined ? { withBot } : {}),
+          });
+        } else {
+          watchingTableId = undefined;
+          joiningTable = {
+            tableId: pool.table.id,
+            ...(withBot !== undefined ? { withBot } : {}),
+          };
+          navigate(tableStand(pool.table, "pool", pool.seats.length));
+        }
+        showTables();
       },
       { signal },
     );
     poolBot.addEventListener(
       "click",
       () => {
-        if (pool)
+        if (!pool || !pool.table.houseBot) return;
+        if (!pool.seats.includes(me)) {
+          const pose = predicted?.pose();
+          if (
+            pose &&
+            Math.hypot(pose.x - pool.table.x, pose.z - pool.table.z) <= 3
+          ) {
+            sendCommand({
+              type: "pool-join",
+              tableId: pool.table.id,
+              withBot: true,
+            });
+          } else {
+            watchingTableId = undefined;
+            joiningTable = { tableId: pool.table.id, withBot: true };
+            navigate(tableStand(pool.table, "pool", pool.seats.length));
+            showTables();
+          }
+        } else {
+          const hasMoss = !!pool.bot && pool.seats.includes(pool.bot.id);
           sendCommand({
-            type: "pool-join",
+            type: "pool-bot",
             tableId: pool.table.id,
-            withBot: true,
+            enabled: !hasMoss,
           });
+        }
+      },
+      { signal },
+    );
+    poolWatch.addEventListener(
+      "click",
+      () => {
+        if (!pool) return;
+        watchingTableId = pool.table.id;
+        clearTravel();
+        showTables();
+      },
+      { signal },
+    );
+    poolWatchExit.addEventListener(
+      "click",
+      () => {
+        watchingTableId = undefined;
+        showTables();
+      },
+      { signal },
+    );
+    poolSound.addEventListener(
+      "click",
+      () => {
+        const next = audio.toggle();
+        audioError = undefined;
+        soundMuted = !next;
+        try {
+          localStorage.setItem("world-pool-sound", next ? "1" : "0");
+        } catch {
+          // Ignore storage failures.
+        }
+        syncSoundButton();
+        showTables();
       },
       { signal },
     );
@@ -449,26 +905,47 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     poolPlace.addEventListener(
       "click",
       () => {
-        if (pool)
-          sendCommand({
-            type: "pool-place",
-            turnToken: pool.turnToken,
-            tableId: pool.table.id,
-            x: 0,
-            z: 0.5,
-          });
+        if (!pool) return;
+        const point =
+          localPlacement?.tableId === pool.table.id
+            ? localPlacement.point
+            : canPlaceCueAt(pool.balls, 0, -0.5)
+              ? { x: 0, z: -0.5 }
+              : { x: 0, z: 0 };
+        if (!canPlaceCueAt(pool.balls, point.x, point.z)) return;
+        localPlacement = null;
+        sendCommand({
+          type: "pool-place",
+          turnToken: pool.turnToken,
+          tableId: pool.table.id,
+          ...point,
+        });
       },
       { signal },
     );
+    let activeSpawn = initialSpawn;
     function connect() {
       if (signal.aborted) return;
       hallStatus.textContent = "Connecting to the hall…";
+      const params = new URLSearchParams({
+        room: roomDef.id,
+        revision,
+      });
+      if (activeSpawn) params.set("spawn", activeSpawn);
       const socket = new WebSocket(
-        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/room?revision=${encodeURIComponent(revision)}`,
+        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/room?${params.toString()}`,
       );
       ws = socket;
       socket.addEventListener("open", () =>
-        socket.send(JSON.stringify({ type: "hello", resumeToken })),
+        socket.send(
+          JSON.stringify({
+            type: "hello",
+            resumeToken,
+            ...(subject ? { subject } : {}),
+            ...(displayName ? { displayName } : {}),
+            ...(activeSpawn ? { spawn: activeSpawn } : {}),
+          }),
+        ),
       );
       socket.addEventListener("message", (event) => {
         if (signal.aborted || ws !== socket || typeof event.data !== "string")
@@ -477,28 +954,57 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         switch (message.type) {
           case "welcome":
             me = message.id;
+            activeSpawn = undefined;
+            portalArmed = false;
+            clearPortalPending();
+            break;
+          case "room-transition":
+            clearPortalPending();
+            navigateToRoom(
+              message.targetRoom,
+              true,
+              message.identity,
+              message.spawn,
+            );
             break;
           case "roster":
-            message.ids.forEach((id) => roster.add(id));
+            roster.clear();
+            if (message.players) {
+              for (const player of message.players) {
+                roster.set(
+                  player.id,
+                  player.displayName ?? player.id.slice(0, 6),
+                );
+              }
+            } else {
+              for (const id of message.ids) roster.set(id, id.slice(0, 6));
+            }
+            showTables();
             break;
           case "joined":
-            roster.add(message.id);
+            roster.set(
+              message.id,
+              message.displayName ?? message.id.slice(0, 6),
+            );
             updateStatus();
+            showTables();
             break;
           case "left":
             roster.delete(message.id);
             updateStatus();
+            showTables();
             break;
           case "chess":
             chessGames.set(message.table.id, message);
-            if (predicted) chooseTable(predicted.pose());
             if (message.seats.includes(me)) {
+              watchingTableId = undefined;
               destination = undefined;
               keys.clear();
               joiningTable = undefined;
               if (document.pointerLockElement === canvas)
                 document.exitPointerLock();
             }
+            if (predicted) chooseTable(predicted.pose());
             showTables();
             break;
           case "pool":
@@ -514,20 +1020,33 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
                 (interpolation = createPoolInterpolation()),
               );
             interpolation.push(message, performance.now());
+            if (message.seats.includes(me)) watchingTableId = undefined;
             if (predicted) chooseTable(predicted.pose());
-            for (const sound of message.sounds ?? []) {
-              const { x, y, z, yaw: tableYaw } = message.table;
-              audio.playImpact(sound, {
-                x:
-                  x +
-                  sound.x * Math.cos(tableYaw) +
-                  sound.z * Math.sin(tableYaw),
-                y: y + sound.y,
-                z:
-                  z -
-                  sound.x * Math.sin(tableYaw) +
-                  sound.z * Math.cos(tableYaw),
-              });
+            if (message.sounds?.length) {
+              const soundNow = performance.now();
+              audioGate.begin(soundNow, soundNow);
+              const ctx = {
+                tableId: message.table.id,
+                rack: 0,
+                turn: message.turnToken,
+              };
+              for (const sound of message.sounds) {
+                if (
+                  consumeHeard(
+                    audioGate.heard,
+                    ctx,
+                    sound,
+                    soundNow,
+                    "predicted",
+                  )
+                )
+                  continue;
+                if (
+                  audio.playImpact(sound, poolWorldPoint(message.table, sound))
+                ) {
+                  audioGate.remember(ctx, sound, soundNow, "server");
+                }
+              }
             }
             if (seated()) {
               destination = undefined;
@@ -546,6 +1065,8 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             if (pose.id === me) {
               clearTravel();
               pending = [];
+              portalArmed = false;
+              clearPortalPending();
               correction = predicted ? undefined : pose;
               predicted?.reset(pose);
               yaw = facing = pose.yaw;
@@ -595,15 +1116,19 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         if (signal.aborted || ws !== socket) return;
         reset();
         pool = undefined;
+        watchingTableId = undefined;
+        localPlacement = null;
         poolMotion.clear();
         shotPrediction.cancel();
         pools.clear();
         chessGames.clear();
         chess = undefined;
         clearChessSelection();
+        chessHud.resetLocalState();
         chessControls.hidden = true;
         root.removeAttribute("data-pool");
         audio.reset();
+        audioGate.reset();
         poolControls.hidden = true;
         if (document.pointerLockElement === canvas) document.exitPointerLock();
         hallStatus.textContent = "Disconnected. Rejoining…";
@@ -657,21 +1182,27 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           return;
         }
         if (pool?.phase === "ball-in-hand" && pool.turn === me) {
-          const point = view.pickTable(
+          const raw = view.pickTable(
             pool.table.id,
             event.clientX,
             event.clientY,
           );
-          if (point)
-            sendCommand({
-              type: "pool-place",
-              tableId: pool.table.id,
-              turnToken: pool.turnToken,
-              ...point,
-            });
+          if (raw) {
+            const point = clampPoolPoint(raw);
+            localPlacement = { tableId: pool.table.id, point };
+            if (canPlaceCueAt(pool.balls, point.x, point.z)) {
+              localPlacement = null;
+              sendCommand({
+                type: "pool-place",
+                tableId: pool.table.id,
+                turnToken: pool.turnToken,
+                ...point,
+              });
+            }
+          }
           return;
         }
-        if (mode === "fps" && !seated() && event.pointerType !== "touch")
+        if (mode === "fps" && !tableFocused() && event.pointerType !== "touch")
           focus();
       },
       { signal },
@@ -680,7 +1211,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       "pointerdown",
       (event) => {
         if (
-          !seated() ||
+          !tableFocused() ||
           (event.button !== 1 &&
             event.button !== 2 &&
             !(event.shiftKey && event.button === 0))
@@ -778,6 +1309,37 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           !shotCharge
         )
           aimAt(event.clientX, event.clientY);
+        if (seated() && pool?.turn === me && pool.phase === "ball-in-hand") {
+          const raw = view.pickTable(
+            pool.table.id,
+            event.clientX,
+            event.clientY,
+          );
+          if (raw) {
+            const point = clampPoolPoint(raw);
+            localPlacement = { tableId: pool.table.id, point };
+            if (performance.now() - lastPlacementPacket > 50) {
+              lastPlacementPacket = performance.now();
+              sendCommand({
+                type: "pool-cue",
+                tableId: pool.table.id,
+                turnToken: pool.turnToken,
+                yaw: 0,
+                power: 0,
+                placement: point,
+              });
+            }
+          }
+        }
+        if (!tableFocused() && mode === "walk") {
+          const hitDoor = view.hitPortal(event.clientX, event.clientY);
+          const hitSurf = hitDoor
+            ? undefined
+            : view.hitSurface(event.clientX, event.clientY);
+          view.setPortalHighlight(Boolean(hitDoor));
+          view.setSurfaceHighlight(hitSurf);
+          canvas.style.cursor = hitDoor || hitSurf ? "pointer" : "";
+        }
       },
       { signal },
     );
@@ -820,14 +1382,14 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       "pointerdown",
       (event) => {
         if (
-          seated() ||
+          tableFocused() ||
           !predicted ||
           !event.isPrimary ||
           (event.button !== 0 && !(mode === "walk" && event.button === 2)) ||
           document.pointerLockElement === canvas
         )
           return;
-        if (mode === "fps" && !seated() && event.pointerType !== "touch")
+        if (mode === "fps" && !tableFocused() && event.pointerType !== "touch")
           return;
         canvas.focus();
         canvas.setPointerCapture(event.pointerId);
@@ -869,14 +1431,44 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       (event) => {
         if (gesture?.id !== event.pointerId) return;
         if (mode === "walk" && event.button === 0 && !gesture.dragged) {
+          const hitPortalId = view.hitPortal(event.clientX, event.clientY);
+          const portal = hitPortalId ? getPortal(hitPortalId) : null;
+          if (portal && !seated() && predicted) {
+            joiningTable = undefined;
+            if (
+              isWithinPortalRange(
+                predicted.pose(),
+                portal,
+                portal.thresholdRadius + 0.35,
+              ) &&
+              !portalPending &&
+              ws?.readyState === WebSocket.OPEN
+            ) {
+              sendPortalEnter(portal);
+            } else {
+              enteringPortal = portal;
+              navigate({
+                x: portal.stand.x,
+                y: portal.stand.y,
+                z: portal.stand.z,
+              });
+            }
+            gesture = undefined;
+            return;
+          }
           const hitTable = view.hitTable(event.clientX, event.clientY);
           const selected = hitTable
             ? (pools.get(hitTable) ?? chessGames.get(hitTable))
             : undefined;
-          if (selected && !seated()) {
-            const capacity = selected.table.houseBot ? 1 : 2;
-            if (selected.seats.length < capacity) {
-              joiningTable = selected.table.id;
+          if (selected && !tableFocused()) {
+            enteringPortal = undefined;
+            const hasOpenSeat =
+              selected.type === "pool"
+                ? selected.seats.length < (selected.table.houseBot ? 1 : 2)
+                : selected.seats.length < 2 &&
+                  !selected.seats.includes(chessBot);
+            if (hasOpenSeat) {
+              joiningTable = { tableId: selected.table.id };
               navigate(
                 tableStand(
                   selected.table,
@@ -884,11 +1476,35 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
                   selected.seats.length,
                 ),
               );
+            } else {
+              watchingTableId = selected.table.id;
+              clearTravel();
+              showTables();
+            }
+            gesture = undefined;
+            return;
+          }
+          const hitSurfId = view.hitSurface(event.clientX, event.clientY);
+          const hitSurf = hitSurfId ? getAuthoredSurface(hitSurfId) : null;
+          if (hitSurf && !tableFocused() && predicted) {
+            joiningTable = undefined;
+            enteringPortal = undefined;
+            const pose = predicted.pose();
+            if (
+              Math.hypot(pose.x - hitSurf.pos.x, pose.z - hitSurf.pos.z) <= 4.0
+            ) {
+              openingSurface = undefined;
+              void surfaceHud.open(hitSurf.id, view.getSurfaceState());
+            } else {
+              openingSurface = hitSurf;
+              navigate(hitSurf.stand);
             }
             gesture = undefined;
             return;
           }
           joiningTable = undefined;
+          enteringPortal = undefined;
+          openingSurface = undefined;
           const point = view.pickFloor(event.clientX, event.clientY);
           if (point) navigate(point);
           else destination = undefined;
@@ -915,7 +1531,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             : event.deltaMode === 2
               ? canvas.clientHeight
               : 1;
-        if (seated()) {
+        if (tableFocused()) {
           view.zoomTable(event.deltaY * scale);
           return;
         }
@@ -933,7 +1549,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     canvas.addEventListener(
       "contextmenu",
       (event) => {
-        if (mode === "walk" || seated()) event.preventDefault();
+        if (mode === "walk" || tableFocused()) event.preventDefault();
       },
       { signal },
     );
@@ -960,10 +1576,43 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     window.addEventListener(
       "keydown",
       (e) => {
+        const isTyping = e
+          .composedPath()
+          .some(
+            (target) =>
+              target instanceof HTMLElement &&
+              (target.isContentEditable ||
+                target.matches("input, textarea, select, [role=textbox]")),
+          );
+        if (isTyping) return;
+        if (e.code === "KeyE" && !e.repeat && predicted && !tableFocused()) {
+          if (
+            streetPortal &&
+            !portalPending &&
+            isWithinPortalRange(predicted.pose(), streetPortal) &&
+            ws?.readyState === WebSocket.OPEN
+          ) {
+            e.preventDefault();
+            clearTravel();
+            sendPortalEnter(streetPortal);
+            return;
+          }
+          const nearbySurf = nearestSurfaceInRange(
+            "hall",
+            predicted.pose(),
+            3.2,
+          );
+          if (nearbySurf) {
+            e.preventDefault();
+            clearTravel();
+            void surfaceHud.open(nearbySurf.id, view.getSurfaceState());
+          }
+          return;
+        }
         if (e.code === "KeyR") {
           if (
             !predicted ||
-            seated() ||
+            tableFocused() ||
             e.repeat ||
             e.isComposing ||
             e.ctrlKey ||
@@ -986,10 +1635,26 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           ws.send(JSON.stringify({ type: "respawn" }));
           return;
         }
-        if (e.key === "Escape" && pendingPromotion) {
-          clearChessSelection();
-          showTables();
-          return;
+        if (e.key === "Escape") {
+          if (surfaceHud.isOpen()) {
+            surfaceHud.close();
+            return;
+          }
+          if (pendingPromotion || selectedSquare) {
+            clearChessSelection();
+            showTables();
+            return;
+          }
+          if (chessHud.isResignConfirming()) {
+            chessHud.cancelResignConfirm();
+            showTables();
+            return;
+          }
+          if (watchingTableId !== undefined) {
+            watchingTableId = undefined;
+            showTables();
+            return;
+          }
         }
         if (
           !predicted ||
@@ -999,7 +1664,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         )
           return;
         e.preventDefault();
-        if (seated()) {
+        if (tableFocused()) {
           if (pool?.turn === me && pool.phase === "aiming") {
             if (e.code === "Space" && !e.repeat)
               keyboardCharge = { at: performance.now(), token: pool.turnToken };
@@ -1087,7 +1752,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
         });
       }
       const approachTable = joiningTable
-        ? (pools.get(joiningTable) ?? chessGames.get(joiningTable))?.table
+        ? (
+            pools.get(joiningTable.tableId) ??
+            chessGames.get(joiningTable.tableId)
+          )?.table
         : undefined;
       if (approachTable) {
         const pose = predicted.pose();
@@ -1104,9 +1772,79 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           sendCommand({
             type: chessGames.has(approachTable.id) ? "chess-join" : "pool-join",
             tableId: approachTable.id,
+            ...(joiningTable?.withBot !== undefined
+              ? { withBot: joiningTable.withBot }
+              : {}),
           });
           joiningTable = undefined;
         } else if (!destination) joiningTable = undefined;
+      }
+      if (enteringPortal) {
+        const pose = predicted.pose();
+        if (
+          destination &&
+          !destination.remaining.length &&
+          Math.hypot(pose.x - destination.x, pose.z - destination.z) < 0.35
+        ) {
+          const portal = enteringPortal;
+          enteringPortal = undefined;
+          destination = undefined;
+          if (!portalPending) {
+            sendPortalEnter(portal);
+          }
+        } else if (!destination) {
+          enteringPortal = undefined;
+        }
+      }
+      if (openingSurface) {
+        const pose = predicted.pose();
+        if (
+          destination &&
+          !destination.remaining.length &&
+          Math.hypot(pose.x - destination.x, pose.z - destination.z) < 0.35
+        ) {
+          const target = openingSurface;
+          openingSurface = undefined;
+          destination = undefined;
+          void surfaceHud.open(target.id, view.getSurfaceState());
+        } else if (!destination) {
+          openingSurface = undefined;
+        }
+      }
+      if (streetPortal && !tableFocused()) {
+        const pose = predicted.pose();
+        if (
+          !isWithinPortalRange(
+            pose,
+            streetPortal,
+            streetPortal.thresholdRadius + 0.2,
+          )
+        ) {
+          portalArmed = true;
+        }
+        if (
+          portalArmed &&
+          !portalPending &&
+          isWithinPortalRange(pose, streetPortal, streetPortal.thresholdRadius)
+        ) {
+          clearTravel();
+          sendPortalEnter(streetPortal);
+        } else if (interactHint) {
+          if (isWithinPortalRange(pose, streetPortal)) {
+            interactHint.hidden = false;
+            interactHint.textContent = `Press E to enter ${streetPortal.label}`;
+          } else {
+            const nearbySurf = nearestSurfaceInRange("hall", pose, 3.2);
+            if (nearbySurf) {
+              interactHint.hidden = false;
+              interactHint.textContent = `Press E to inspect ${nearbySurf.title}`;
+            } else {
+              interactHint.hidden = true;
+            }
+          }
+        }
+      } else if (interactHint) {
+        interactHint.hidden = true;
       }
       if (destination) {
         const pose = predicted.pose();
@@ -1156,9 +1894,9 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       }
       const input = {
         seq: ++seq,
-        forward: seated() ? 0 : forward,
-        strafe: seated() ? 0 : strafe,
-        jump: !seated() && keys.has("Space"),
+        forward: tableFocused() ? 0 : forward,
+        strafe: tableFocused() ? 0 : strafe,
+        jump: !tableFocused() && keys.has("Space"),
         yaw: facing,
         pitch,
       };
@@ -1167,10 +1905,14 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       if (pending.length > 120) pending.shift();
       predicted.step(input);
     }, TICK_MS);
+    let listenerAt = 0;
+    let listenerPos: { x: number; y: number; z: number } | undefined;
+    let listenerFwd: { x: number; y: number; z: number } | undefined;
     function paint() {
       if (signal.aborted) return;
       if (predicted) {
-        const target = performance.now() - 110;
+        const now = performance.now();
+        const target = now - 110;
         const later = samples.findIndex((s) => s.at >= target);
         const a =
           samples[Math.max(0, later === -1 ? samples.length - 1 : later - 1)];
@@ -1193,54 +1935,75 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
               yaw: older.yaw + Math.atan2(Math.sin(dy), Math.cos(dy)) * weight,
             };
           });
-        chooseTable(predicted.pose());
+        const pose = predicted.pose();
+        chooseTable(pose);
         showTables();
-        const listener =
-          seated() && pool
-            ? { x: pool.table.x, y: pool.table.y + 1.6, z: pool.table.z + 1.4 }
-            : { ...predicted.pose(), y: predicted.pose().y + 1.65 };
-        audio.updateListener(listener, {
-          x: -Math.sin(yaw),
-          y: 0,
-          z: -Math.cos(yaw),
-        });
+        const isSeated = seated();
+        const focused = tableFocused();
+        const dt = listenerAt ? Math.min(0.1, (now - listenerAt) / 1000) : 0;
+        listenerAt = now;
+        const targetListener = listenerPose(
+          pose,
+          focused && pool ? pool.table : null,
+          view.cameraDirection(),
+          FELT_Y,
+        );
+        const listenerBlend = dt ? -Math.expm1(-10 * dt) : 1;
+        if (!listenerPos || !listenerFwd) {
+          listenerPos = { ...targetListener.position };
+          listenerFwd = { ...targetListener.forward };
+        } else {
+          listenerPos.x +=
+            (targetListener.position.x - listenerPos.x) * listenerBlend;
+          listenerPos.y +=
+            (targetListener.position.y - listenerPos.y) * listenerBlend;
+          listenerPos.z +=
+            (targetListener.position.z - listenerPos.z) * listenerBlend;
+          listenerFwd.x +=
+            (targetListener.forward.x - listenerFwd.x) * listenerBlend;
+          listenerFwd.y +=
+            (targetListener.forward.y - listenerFwd.y) * listenerBlend;
+          listenerFwd.z +=
+            (targetListener.forward.z - listenerFwd.z) * listenerBlend;
+        }
+        audio.updateListener(listenerPos, listenerFwd);
         try {
           view.draw(
-            { ...predicted.pose(), yaw, pitch },
+            { ...pose, yaw, pitch },
             remotes,
             destination,
-            mode === "walk" || seated() ? predicted.pose() : undefined,
+            mode === "walk" || focused ? pose : undefined,
             orbitDistance,
             [...pools.values()].map((state) => ({
               ...state,
               balls:
                 (state.seats.includes(me)
-                  ? shotPrediction.sample(performance.now())
+                  ? shotPrediction.sample(now)
                   : undefined) ??
-                poolMotion.get(state.table.id)?.sample(performance.now()) ??
+                poolMotion.get(state.table.id)?.sample(now) ??
                 state.balls,
             })),
-            seated() && pool
+            focused && pool
               ? {
                   tableId: pool.table.id,
                   aim:
-                    pool?.turn === me && pool.phase === "aiming"
+                    isSeated && pool.turn === me && pool.phase === "aiming"
                       ? angle()
                       : undefined,
                   power:
                     shotCharge?.power ??
                     (keyboardCharge
-                      ? Math.min(
-                          1,
-                          (performance.now() - keyboardCharge.at) / 1200,
-                        )
+                      ? Math.min(1, (now - keyboardCharge.at) / 1200)
                       : 0),
                 }
-              : seated() && chess
+              : focused && chess
                 ? { tableId: chess.table.id, blackSide: chess.seats[1] === me }
                 : undefined,
             [...chessGames.values()],
             selectedSquare,
+            me,
+            localPlacement,
+            roster,
           );
         } catch (error) {
           console.error(error);

@@ -4,7 +4,11 @@ type Layout = {
   rows: number;
   frameWidth: number;
   frameHeight: number;
-  quad: { widthMeters: number; heightMeters: number };
+  quad: {
+    widthMeters: number;
+    heightMeters: number;
+    center: { x: number; y: number };
+  };
   playerCollider: { heightMeters: number };
   views: readonly { viewDirection: Point }[];
 };

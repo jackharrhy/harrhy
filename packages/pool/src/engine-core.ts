@@ -73,11 +73,26 @@ function eventContext(ball: PhysicalBall): PhysicsEventContext {
   };
 }
 
+export type PoolPhysicsInitOptions = {
+  createBox3D?: typeof Box3D;
+  instantiateWasm?: (
+    imports: WebAssembly.Imports,
+    receiveInstance: (instance: WebAssembly.Instance) => void,
+  ) => void;
+};
+
 let b3: Awaited<ReturnType<typeof Box3D>>;
 let initialization: Promise<void> | undefined;
 
-export function initializePoolPhysics(): Promise<void> {
-  return (initialization ??= Box3D().then((instance) => {
+export function initializePoolPhysics(
+  options?: PoolPhysicsInitOptions,
+): Promise<void> {
+  const factory = options?.createBox3D ?? Box3D;
+  return (initialization ??= factory(
+    options?.instantiateWasm
+      ? { instantiateWasm: options.instantiateWasm }
+      : undefined,
+  ).then((instance) => {
     b3 = instance;
   }));
 }

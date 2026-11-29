@@ -1,10 +1,10 @@
 # World
 
-World connects a Burger-style overview, Maps-authored rooms with Gurgur movement, and activities such as Pool in one player session. Identity, location, permissions, and possessions remain coherent when controls or camera modes change.
+World connects the `/rooms/street` plaza overview, multi-room Maps and Box3D interactive spaces (`/rooms/hall`, `/rooms/systems-garden`), and activities such as Pool in one player session. Identity, location, permissions, and possessions remain coherent when controls or camera modes change.
 
-The first integrated slice is a walkable overview, one authored room, and a playable pool table. Enter, play, and return without switching accounts or products. Use the slice to settle stable location and object IDs, live versus built edits, and which system owns persistent state. Keep the existing products and their data usable; a common engine or wire format is not a prerequisite.
+The integrated multi-room slice provides a walkable exterior street plaza (`/rooms/street`) with bidirectional door transitions into Pool Hall (`/rooms/hall`) and Systems Garden (`/rooms/systems-garden`). Enter, play, and return without switching accounts or products. Keep the existing products and their data usable; a common engine or wire format is not a prerequisite.
 
-Author the overview in Burger’s Atlas and interiors in Worldview’s Valve 220 editor. Keep the formats separate and give their outputs stable connections. Improve room-authoring ergonomics where they block the slice.
+Author exterior street layout in `apps/world/shared/street.ts` and interiors in Worldview’s Valve 220 editor. Keep the formats separate and give their outputs stable connections. Improve room-authoring ergonomics where they block the slice.
 
 ## Optional cinema room
 

@@ -12,11 +12,10 @@ Docker cannot read a local JSON file in `FROM`, so three Dockerfiles repeat its 
 | Consumer | Selection and provenance |
 | --- | --- |
 | Ref | Dockerfile default; `dev.jackharrhy.ref.celld-image` label |
-| Radio | Dockerfile default; `dev.jackharrhy.radio.celld-image` label |
 | Worldview | Dockerfile default; `dev.jackharrhy.worldview.celld-image` label |
 | World (native) | [Local build and verification](../apps/world/README.md) use the common binary SHA-256 |
 | Native 4orm preview | Operator-managed `CELLD_BIN`, verified against the common binary SHA-256 |
-| Ref and Radio CI integration | Extract the common image, verify its binary SHA-256, then run isolated checks |
+| Ref CI integration | Extract the common image, verify its binary SHA-256, then run isolated checks |
 
 ## Native use
 
