@@ -2,6 +2,7 @@ import { router } from "../app/router";
 import type { Env } from "./env";
 import { RadioRoomCell } from "./radio-room-cell";
 import { RoomDirectoryCell } from "./room-directory-cell";
+import { WorldAssetCell } from "./world-asset-cell";
 import { handleRadioRequest } from "./radio-routes";
 import { handleSurfacesRequest } from "./surfaces";
 import { createChessTable } from "./chess-table";
@@ -11,10 +12,13 @@ import { DurableObject } from "cloudflare:workers";
 import { createWorldTable } from "./world-table";
 import { dispatchRoomTableCommand } from "./table-command";
 import hall from "../content/hall.bsp";
+import systemsGardenBsp from "../content/systems-garden.bsp";
+import surfBsp from "../content/surf.bsp";
 import systemsGarden from "../content/systems-garden.bin";
 import box3dWasm from "../node_modules/box3d.js/dist/box3d.wasm";
 import createBox3DWorkerd from "./box3d-workerd.mjs";
 import { loadBspCollision } from "../shared/bsp-collision";
+import { WorldPropsRuntime } from "../shared/props";
 import { createRoom } from "../shared/room";
 import { type PoolState } from "../shared/pool-wire";
 import { createBundleRoomRuntime, type BundleRoomRuntime } from "./bundle-room";
@@ -57,7 +61,7 @@ import {
   type ServerMessage,
 } from "../shared/protocol";
 
-export { RadioRoomCell, RoomDirectoryCell };
+export { RadioRoomCell, RoomDirectoryCell, WorldAssetCell };
 
 type Room = Awaited<ReturnType<typeof createRoom>>;
 type Table =
@@ -103,7 +107,7 @@ function isPendingAttachment(value: unknown): value is PendingAttachment {
     typeof (value as { expiresAt?: unknown }).expiresAt === "number"
   );
 }
-let collision: ReturnType<typeof loadBspCollision> | undefined;
+const collisionCache = new Map<RoomId, ReturnType<typeof loadBspCollision>>();
 let systemsGardenRevision: string | undefined;
 
 function instantiateBox3DWasm(
@@ -123,12 +127,26 @@ function instantiateBox3DWasm(
     });
 }
 
-function getCollision() {
+function getBspBytes(
+  roomId: RoomId,
+): ArrayBuffer | Uint8Array<ArrayBuffer> | null {
+  if (roomId === "hall") return hall;
+  if (roomId === "systems-garden") return systemsGardenBsp;
+  if (roomId === "surf") return surfBsp;
+  return null;
+}
+
+function getCollision(roomId: RoomId = DEFAULT_ROOM_ID) {
+  const existing = collisionCache.get(roomId);
+  if (existing) return existing;
+  const raw = getBspBytes(roomId) ?? hall;
   const buffer =
-    hall instanceof ArrayBuffer
-      ? hall
-      : hall.buffer.slice(hall.byteOffset, hall.byteOffset + hall.byteLength);
-  return (collision ??= loadBspCollision(buffer));
+    raw instanceof ArrayBuffer
+      ? raw
+      : raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  const promise = loadBspCollision(buffer);
+  collisionCache.set(roomId, promise);
+  return promise;
 }
 
 function getBundleBytes(
@@ -150,6 +168,13 @@ export default {
     const { pathname } = url;
     if (pathname.startsWith("/radio/")) {
       return handleRadioRequest(request, env);
+    }
+    if (pathname.startsWith("/author/")) {
+      if (!env.WORLD_ASSETS) {
+        return new Response("Authoring asset store unavailable", { status: 503 });
+      }
+      const stub = env.WORLD_ASSETS.get(env.WORLD_ASSETS.idFromName("default"));
+      return stub.fetch(request);
     }
     const head = request.method === "HEAD";
     if (request.method !== "GET" && !head)
@@ -248,7 +273,7 @@ export default {
         });
       }
       if (room.kind === "bsp30") {
-        const { revision } = await getCollision();
+        const { revision } = await getCollision(room.id);
         const ready: MapReady = {
           status: "ready",
           room: room.id,
@@ -294,12 +319,13 @@ export default {
         return new Response(null, { status: 404 });
       const roomId = resolveMapRoomId(mapName);
       if (!roomId) return new Response(null, { status: 404 });
-      if (roomId === "hall") {
-        return new Response(head ? null : hall, {
+      const bspBytes = getBspBytes(roomId);
+      if (bspBytes && mapName.endsWith(".bsp")) {
+        return new Response(head ? null : bspBytes, {
           headers: {
             ...noStore,
             "Content-Type": "application/octet-stream",
-            "Content-Length": String(hall.byteLength),
+            "Content-Length": String(bspBytes.byteLength),
             "X-Content-Type-Options": "nosniff",
           },
         });
@@ -323,10 +349,21 @@ export class WorldRoomCell extends DurableObject<Env> {
   private readonly peers = new Map<string, Peer>();
   private roomId?: RoomId;
   private room?: Promise<Room>;
+  private propsRuntime?: WorldPropsRuntime;
   private bundleRoom?: Promise<BundleRoomRuntime>;
   private streetRoom?: StreetRoomRuntime;
   private tables = new Map<string, Table>();
   private loading?: Promise<void>;
+  private surfaceState: Record<
+    "4orm-cards" | "4orm-forum" | "4orm-pages" | "ref-wall" | "slides-projector",
+    number
+  > = {
+    "4orm-cards": 0,
+    "4orm-forum": 0,
+    "4orm-pages": 0,
+    "ref-wall": 0,
+    "slides-projector": -1,
+  };
   private pending = new Map<WebSocket, PendingEntry>();
   private retained = new Map<
     string,
@@ -398,7 +435,11 @@ export class WorldRoomCell extends DurableObject<Env> {
   }
 
   private getRoomPromise(): Promise<Room> {
-    return (this.room ??= getCollision().then(createRoom));
+    const roomId = this.roomId ?? DEFAULT_ROOM_ID;
+    return (this.room ??= getCollision(roomId).then((col) => {
+      this.propsRuntime = new WorldPropsRuntime(roomId, col);
+      return createRoom(col);
+    }));
   }
 
   private getStreetRoom(): StreetRoomRuntime {
@@ -435,7 +476,7 @@ export class WorldRoomCell extends DurableObject<Env> {
     let revision: string;
     let tables: AuthoredTable[] = [];
     if (def.kind === "bsp30") {
-      const bsp = await getCollision();
+      const bsp = await getCollision(roomId);
       revision = bsp.revision;
       tables = bsp.tables;
     } else if (def.kind === "street") {
@@ -621,13 +662,21 @@ export class WorldRoomCell extends DurableObject<Env> {
       })),
     });
     if (bspRoom) {
-      const spawnPose = spawnName
-        ? resolveRoomSpawn(roomId, spawnName)
-        : undefined;
+      const spawnPose = resolveRoomSpawn(roomId, spawnName);
       bspRoom.join(id, spawnPose);
       this.send(socket, { type: "motion", ...bspRoom.snapshot() });
       for (const pool of this.tables.values())
         this.send(socket, pool.snapshot());
+      this.send(socket, {
+        type: "surface-state",
+        state: { ...this.surfaceState },
+      });
+      if (this.propsRuntime) {
+        this.send(socket, {
+          type: "props",
+          props: this.propsRuntime.snapshot(),
+        });
+      }
     } else if (streetRoom) {
       const spawnPose = resolveRoomSpawn("street", spawnName);
       streetRoom.join(id, spawnPose);
@@ -752,6 +801,62 @@ export class WorldRoomCell extends DurableObject<Env> {
           },
         });
         if (transition) this.send(socket, transition);
+        return;
+      }
+      if (value.type === "prop-grab" && bspRoom && this.propsRuntime) {
+        const player = bspRoom.snapshot().players.find((p) => p.id === id);
+        if (player) {
+          const propId =
+            "propId" in value && typeof (value as { propId?: unknown }).propId === "string"
+              ? (value as { propId: string }).propId
+              : undefined;
+          if (this.propsRuntime.grabOrDrop(player, propId)) {
+            this.broadcast({
+              type: "props",
+              props: this.propsRuntime.snapshot(),
+            });
+          }
+        }
+        return;
+      }
+      if (value.type === "prop-throw" && bspRoom && this.propsRuntime) {
+        const player = bspRoom.snapshot().players.find((p) => p.id === id);
+        if (player && this.propsRuntime.throwHeld(player)) {
+          this.broadcast({
+            type: "props",
+            props: this.propsRuntime.snapshot(),
+          });
+        }
+        return;
+      }
+      if (value.type === "surface-action") {
+        const surfaceId =
+          "surfaceId" in value
+            ? (value as { surfaceId?: unknown }).surfaceId
+            : undefined;
+        const index =
+          "index" in value ? (value as { index?: unknown }).index : undefined;
+        if (
+          typeof surfaceId === "string" &&
+          Object.hasOwn(this.surfaceState, surfaceId) &&
+          typeof index === "number" &&
+          Number.isInteger(index) &&
+          index >= -1 &&
+          index <= 999
+        ) {
+          this.surfaceState[
+            surfaceId as
+              | "4orm-cards"
+              | "4orm-forum"
+              | "4orm-pages"
+              | "ref-wall"
+              | "slides-projector"
+          ] = index;
+          this.broadcast({
+            type: "surface-state",
+            state: { ...this.surfaceState },
+          });
+        }
         return;
       }
       if (value.type === "respawn") {
@@ -905,6 +1010,12 @@ export class WorldRoomCell extends DurableObject<Env> {
     } else if (this.isStreetRoom()) {
       this.streetRoom?.leave(id);
     } else if (this.room) {
+      if (this.propsRuntime?.releasePlayer(id)) {
+        this.broadcast({
+          type: "props",
+          props: this.propsRuntime.snapshot(),
+        });
+      }
       void this.room.then((bspRoom) => bspRoom.leave(id));
     }
     this.broadcast({ type: "left", id });
@@ -987,10 +1098,17 @@ export class WorldRoomCell extends DurableObject<Env> {
       const bspRoom = await pending;
       if (!this.peers.size || this.room !== pending) return;
       bspRoom.step();
+      const propsChanged = this.propsRuntime?.step(bspRoom.snapshot().players);
       for (const pool of this.tables.values()) {
         if (pool.kind === "pool")
           this.broadcastTable(pool.tick(now, 1 / TICK_HZ));
         else this.broadcastTable(pool.tick(now));
+      }
+      if (propsChanged && this.propsRuntime) {
+        this.broadcast({
+          type: "props",
+          props: this.propsRuntime.snapshot(),
+        });
       }
       const snapshotDue = ++this.frame % snapshotEvery === 0;
       if (snapshotDue) {

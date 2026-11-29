@@ -1221,6 +1221,9 @@ importers:
 
   apps/world:
     dependencies:
+      '@harrhy/binblock':
+        specifier: 0.1.0
+        version: link:../../packages/binblock
       '@harrhy/pool':
         specifier: 0.1.0
         version: link:../../packages/pool
@@ -1242,6 +1245,9 @@ importers:
       chess.js:
         specifier: 1.4.0
         version: 1.4.0
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
       remix:
         specifier: 3.2.0
         version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
@@ -1411,6 +1417,8 @@ importers:
       react:
         specifier: ^19.3.1
         version: 19.3.1
+
+  packages/binblock: {}
 
   packages/board:
     devDependencies:

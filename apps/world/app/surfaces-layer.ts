@@ -1,4 +1,5 @@
 import * as THREE from "three/webgpu";
+import type { SharedSurfaceState } from "../shared/protocol.ts";
 import {
   HALL_SURFACES,
   type FourmSurfacePayload,
@@ -13,6 +14,20 @@ export interface SurfacesClientState {
   slides: SlidesSurfacePayload | null;
 }
 
+export type SurfaceClickResult =
+  | { type: "select"; surfaceId: HallSurfaceId; index: number }
+  | { type: "open-url"; url: string }
+  | { type: "refresh" }
+  | null;
+
+interface CanvasButton {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  action: () => SurfaceClickResult;
+}
+
 interface SurfaceMeshEntry {
   id: HallSurfaceId;
   group: THREE.Group;
@@ -21,6 +36,7 @@ interface SurfaceMeshEntry {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   texture: THREE.CanvasTexture;
+  buttons: CanvasButton[];
 }
 
 const SLIDES_POLL_MS = 1500;
@@ -102,6 +118,38 @@ export function createSurfacesLayer(scene: THREE.Scene) {
     ref: null,
     slides: null,
   };
+  let shared: SharedSurfaceState = {
+    "4orm-cards": 0,
+    "4orm-forum": 0,
+    "4orm-pages": 0,
+    "ref-wall": 0,
+    "slides-projector": -1,
+  };
+
+  function drawActionButton(
+    entry: SurfaceMeshEntry,
+    x: number,
+    y: number,
+    bw: number,
+    bh: number,
+    label: string,
+    accent: string,
+    active: boolean,
+    action: () => SurfaceClickResult,
+  ) {
+    const { ctx } = entry;
+    ctx.fillStyle = active ? accent : "#241d17";
+    ctx.fillRect(x, y, bw, bh);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, bw, bh);
+    ctx.fillStyle = active ? "#16120f" : "#f4e7cf";
+    ctx.font = "bold 18px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, x + bw / 2, y + bh / 2, bw - 12);
+    entry.buttons.push({ x, y, w: bw, h: bh, action });
+  }
 
   const entries = new Map<HallSurfaceId, SurfaceMeshEntry>();
   const rootGroup = new THREE.Group();
@@ -160,6 +208,7 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       canvas,
       ctx,
       texture,
+      buttons: [],
     };
     entries.set(def.id, entry);
     drawSlateFrame(
@@ -238,43 +287,90 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       return;
     }
 
+    entry.buttons.length = 0;
     drawSlateFrame(
       ctx,
       w,
       h,
       title,
-      "Click or press E to browse",
+      "Shared wall display · click items or arrows",
       "Live",
       accent,
     );
-    let y = 148;
+    const barY = h - 66;
+    const itemsCount =
+      id === "4orm-cards"
+        ? data.cards.length
+        : id === "4orm-forum"
+          ? data.threads.length
+          : data.pages.length;
+    const selectedIdx =
+      itemsCount > 0
+        ? ((shared[id] % itemsCount) + itemsCount) % itemsCount
+        : 0;
+    let selectedUrl: string | null = null;
+    let y = 136;
     if (id === "4orm-cards") {
       if (!data.cards.length) {
         ctx.fillStyle = "#b8aa93";
         ctx.font = "20px monospace";
         ctx.fillText("No member cards published yet.", 32, y);
       } else {
-        for (const card of data.cards.slice(0, 5)) {
-          ctx.fillStyle = "#241d17";
-          ctx.fillRect(28, y, w - 56, 102);
-          ctx.fillStyle = card.accentColor || accent;
-          ctx.fillRect(28, y, 8, 102);
-          ctx.fillStyle = "#fff4df";
-          ctx.font = "bold 22px monospace";
-          ctx.fillText(`@${card.username}`, 48, y + 28, w - 96);
-          ctx.fillStyle = "#d5c7af";
-          ctx.font = "18px Georgia, serif";
-          wrapText(
-            ctx,
-            card.headline || card.excerpt || "Member card",
-            48,
-            y + 58,
-            w - 96,
-            22,
-            2,
+        const card = data.cards[selectedIdx]!;
+        selectedUrl = card.profileUrl;
+        // Highlighted featured card at top
+        ctx.fillStyle = "#292018";
+        ctx.fillRect(28, y, w - 56, 174);
+        ctx.strokeStyle = card.accentColor || accent;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(28, y, w - 56, 174);
+        ctx.fillStyle = card.accentColor || accent;
+        ctx.fillRect(28, y, 10, 174);
+        ctx.fillStyle = "#fff4df";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "bold 24px monospace";
+        ctx.fillText(`@${card.username}`, 52, y + 18, w - 104);
+        ctx.fillStyle = "#f2dfb8";
+        ctx.font = "bold 19px Georgia, serif";
+        ctx.fillText(card.headline || "Member card", 52, y + 52, w - 104);
+        ctx.fillStyle = "#d5c7af";
+        ctx.font = "17px Georgia, serif";
+        wrapText(
+          ctx,
+          card.excerpt || card.headline || "",
+          52,
+          y + 84,
+          w - 104,
+          22,
+          3,
+        );
+        y += 192;
+        data.cards.slice(0, 5).forEach((item, idx) => {
+          const isSel = idx === selectedIdx;
+          ctx.fillStyle = isSel ? "#35281c" : "#1f1914";
+          ctx.fillRect(28, y, w - 56, 54);
+          ctx.fillStyle = item.accentColor || accent;
+          ctx.fillRect(28, y, 6, 54);
+          ctx.fillStyle = isSel ? "#fff7e4" : "#d5c7af";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.font = isSel ? "bold 18px monospace" : "18px monospace";
+          ctx.fillText(
+            `@${item.username} — ${item.headline || "Card"}`,
+            46,
+            y + 27,
+            w - 92,
           );
-          y += 116;
-        }
+          entry.buttons.push({
+            x: 28,
+            y,
+            w: w - 56,
+            h: 54,
+            action: () => ({ type: "select", surfaceId: id, index: idx }),
+          });
+          y += 62;
+        });
       }
     } else if (id === "4orm-forum") {
       if (!data.threads.length) {
@@ -282,27 +378,69 @@ export function createSurfacesLayer(scene: THREE.Scene) {
         ctx.font = "20px monospace";
         ctx.fillText("No forum threads yet.", 32, y);
       } else {
-        for (const thread of data.threads.slice(0, 6)) {
-          ctx.fillStyle = "#241d17";
-          ctx.fillRect(28, y, w - 56, 86);
-          ctx.fillStyle = "#fff4df";
-          ctx.font = "bold 20px Georgia, serif";
-          ctx.fillText(
-            `${thread.isPinned ? "[PIN] " : ""}${thread.title}`,
-            42,
-            y + 28,
-            w - 84,
+        const thread = data.threads[selectedIdx]!;
+        selectedUrl = thread.url;
+        const matchingPost = data.recentPosts.find(
+          (p) => p.threadId === thread.id,
+        );
+        ctx.fillStyle = "#242019";
+        ctx.fillRect(28, y, w - 56, 168);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(28, y, w - 56, 168);
+        ctx.fillStyle = "#fff4df";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "bold 21px Georgia, serif";
+        wrapText(
+          ctx,
+          `${thread.isPinned ? "[PIN] " : ""}${thread.title}`,
+          44,
+          y + 16,
+          w - 88,
+          26,
+          2,
+        );
+        ctx.fillStyle = "#9ab89c";
+        ctx.font = "16px monospace";
+        ctx.fillText(
+          `@${thread.authorUsername} · ${thread.replyCount} replies`,
+          44,
+          y + 74,
+          w - 88,
+        );
+        if (matchingPost) {
+          ctx.fillStyle = "#d5c7af";
+          ctx.font = "16px Georgia, serif";
+          wrapText(
+            ctx,
+            `"${matchingPost.excerpt}" — @${matchingPost.authorUsername}`,
+            44,
+            y + 104,
+            w - 88,
+            21,
+            2,
           );
-          ctx.fillStyle = "#9ab89c";
-          ctx.font = "16px monospace";
-          ctx.fillText(
-            `@${thread.authorUsername} · ${thread.replyCount} replies`,
-            42,
-            y + 58,
-            w - 84,
-          );
-          y += 98;
         }
+        y += 186;
+        data.threads.slice(0, 5).forEach((item, idx) => {
+          const isSel = idx === selectedIdx;
+          ctx.fillStyle = isSel ? "#2c2820" : "#1f1914";
+          ctx.fillRect(28, y, w - 56, 56);
+          ctx.fillStyle = isSel ? "#fff7e4" : "#d5c7af";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.font = isSel ? "bold 17px Georgia, serif" : "17px Georgia, serif";
+          ctx.fillText(item.title, 42, y + 28, w - 84);
+          entry.buttons.push({
+            x: 28,
+            y,
+            w: w - 56,
+            h: 56,
+            action: () => ({ type: "select", surfaceId: id, index: idx }),
+          });
+          y += 64;
+        });
       }
     } else {
       if (!data.pages.length) {
@@ -310,22 +448,76 @@ export function createSurfacesLayer(scene: THREE.Scene) {
         ctx.font = "20px monospace";
         ctx.fillText("No public member pages yet.", 32, y);
       } else {
-        for (const page of data.pages.slice(0, 6)) {
-          ctx.fillStyle = "#241d17";
-          ctx.fillRect(28, y, w - 56, 86);
-          ctx.fillStyle = "#fff4df";
-          ctx.font = "bold 20px Georgia, serif";
-          ctx.fillText(page.title, 42, y + 28, w - 84);
-          ctx.fillStyle = "#8bc3ef";
-          ctx.font = "16px monospace";
-          ctx.fillText(
-            `/u/${page.username}/page/${page.slug}`,
-            42,
-            y + 58,
-            w - 84,
-          );
-          y += 98;
+        const page = data.pages[selectedIdx]!;
+        selectedUrl = page.url;
+        ctx.fillStyle = "#1f242b";
+        ctx.fillRect(28, y, w - 56, 152);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(28, y, w - 56, 152);
+        ctx.fillStyle = "#fff4df";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "bold 24px Georgia, serif";
+        wrapText(ctx, page.title, 44, y + 20, w - 88, 28, 2);
+        ctx.fillStyle = "#8bc3ef";
+        ctx.font = "17px monospace";
+        ctx.fillText(
+          `/u/${page.username}/page/${page.slug}`,
+          44,
+          y + 88,
+          w - 88,
+        );
+        if (page.publishedAt) {
+          ctx.fillStyle = "#b8aa93";
+          ctx.font = "15px monospace";
+          ctx.fillText(page.publishedAt, 44, y + 118, w - 88);
         }
+        y += 170;
+        data.pages.slice(0, 5).forEach((item, idx) => {
+          const isSel = idx === selectedIdx;
+          ctx.fillStyle = isSel ? "#252c34" : "#1f1914";
+          ctx.fillRect(28, y, w - 56, 56);
+          ctx.fillStyle = isSel ? "#fff7e4" : "#d5c7af";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.font = isSel ? "bold 17px Georgia, serif" : "17px Georgia, serif";
+          ctx.fillText(item.title, 42, y + 28, w - 84);
+          entry.buttons.push({
+            x: 28,
+            y,
+            w: w - 56,
+            h: 56,
+            action: () => ({ type: "select", surfaceId: id, index: idx }),
+          });
+          y += 64;
+        });
+      }
+    }
+    if (itemsCount > 0) {
+      drawActionButton(entry, 28, barY, 120, 42, "< PREV", accent, false, () => ({
+        type: "select",
+        surfaceId: id,
+        index: (selectedIdx - 1 + itemsCount) % itemsCount,
+      }));
+      drawActionButton(entry, 160, barY, 120, 42, "NEXT >", accent, false, () => ({
+        type: "select",
+        surfaceId: id,
+        index: (selectedIdx + 1) % itemsCount,
+      }));
+      if (selectedUrl) {
+        const href = selectedUrl;
+        drawActionButton(
+          entry,
+          w - 168,
+          barY,
+          140,
+          42,
+          "OPEN ↗",
+          accent,
+          true,
+          () => ({ type: "open-url", url: href }),
+        );
       }
     }
     texture.needsUpdate = true;
@@ -358,12 +550,20 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       return;
     }
 
+    entry.buttons.length = 0;
+    const selectedIdx = data.items.length
+      ? ((shared["ref-wall"] % data.items.length) + data.items.length) %
+        data.items.length
+      : 0;
+    const selectedItem = data.items[selectedIdx];
     drawSlateFrame(
       ctx,
       w,
       h,
       `Ref · ${data.boardId}`,
-      `${data.items.length} items · seq ${data.sequence}`,
+      selectedItem
+        ? `${selectedIdx + 1}/${data.items.length} · ${selectedItem.link?.title || selectedItem.filename}`
+        : `${data.items.length} items · seq ${data.sequence}`,
       "Live",
       "#d8a24a",
     );
@@ -392,7 +592,7 @@ export function createSurfacesLayer(scene: THREE.Scene) {
     const padX = 36;
     const padTop = 128;
     const availW = w - padX * 2;
-    const availH = h - padTop - 24;
+    const availH = h - padTop - 78;
     const scale = Math.min(availW / boardW, availH / boardH);
     const offsetX = padX + (availW - boardW * scale) / 2;
     const offsetY = padTop + (availH - boardH * scale) / 2;
@@ -408,6 +608,7 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       const dy = offsetY + (item.y - minY) * scale;
       const dw = Math.max(12, item.width * scale);
       const dh = Math.max(12, item.height * scale);
+      const isSel = selectedItem?.id === item.id;
 
       ctx.save();
       ctx.translate(dx + dw / 2, dy + dh / 2);
@@ -425,8 +626,41 @@ export function createSurfacesLayer(scene: THREE.Scene) {
         ctx.textAlign = "center";
         ctx.fillText(item.filename, 0, 0, Math.max(20, dw - 8));
       }
+      if (isSel) {
+        ctx.strokeStyle = "#ffd778";
+        ctx.lineWidth = 5;
+        ctx.strokeRect(-dw / 2, -dh / 2, dw, dh);
+      }
       ctx.restore();
+      const origIndex = data.items.findIndex((entryItem) => entryItem.id === item.id);
+      if (origIndex >= 0) {
+        entry.buttons.push({
+          x: dx,
+          y: dy,
+          w: dw,
+          h: dh,
+          action: () => ({ type: "select", surfaceId: "ref-wall", index: origIndex }),
+        });
+      }
     });
+    const barY = h - 62;
+    drawActionButton(entry, 36, barY, 120, 40, "< PREV", "#d8a24a", false, () => ({
+      type: "select",
+      surfaceId: "ref-wall",
+      index: (selectedIdx - 1 + data.items.length) % data.items.length,
+    }));
+    drawActionButton(entry, 168, barY, 120, 40, "NEXT >", "#d8a24a", false, () => ({
+      type: "select",
+      surfaceId: "ref-wall",
+      index: (selectedIdx + 1) % data.items.length,
+    }));
+    if (selectedItem?.link?.url) {
+      const href = selectedItem.link.url;
+      drawActionButton(entry, w - 176, barY, 140, 40, "OPEN ↗", "#d8a24a", true, () => ({
+        type: "open-url",
+        url: href,
+      }));
+    }
     texture.needsUpdate = true;
   }
 
@@ -453,7 +687,13 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       return;
     }
 
-    const posIndex = data.position?.position ?? 0;
+    entry.buttons.length = 0;
+    const liveIndex = data.position?.position ?? 0;
+    const sharedSlide = shared["slides-projector"];
+    const posIndex =
+      sharedSlide >= 0 && data.slides.length > 0
+        ? sharedSlide % data.slides.length
+        : liveIndex;
     const slide = data.slides[posIndex] ?? data.slides[0];
     const counter = data.slides.length
       ? `${posIndex + 1}/${data.slides.length}`
@@ -464,7 +704,11 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       w,
       h,
       "Slides Projector",
-      data.position?.scope ? `Deck: ${data.position.scope}` : "Deck",
+      sharedSlide >= 0
+        ? "Shared manual slide · click LIVE to follow deck"
+        : data.position?.scope
+          ? `Deck: ${data.position.scope}`
+          : "Deck",
       counter,
       "#78b6e6",
     );
@@ -477,60 +721,82 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       return;
     }
 
+    const slideH = h - 208;
     ctx.fillStyle = "#10161e";
-    ctx.fillRect(28, 128, w - 56, h - 156);
+    ctx.fillRect(28, 128, w - 56, slideH);
     ctx.strokeStyle = "#3b566e";
     ctx.lineWidth = 2;
-    ctx.strokeRect(28, 128, w - 56, h - 156);
+    ctx.strokeRect(28, 128, w - 56, slideH);
 
     if (slide.kind === "poster" || slide.kind === "stretch") {
       ctx.fillStyle = "#f4f7fb";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = "bold 54px sans-serif";
-      ctx.fillText(slide.title, w / 2, 128 + (h - 156) / 2, w - 120);
-      texture.needsUpdate = true;
-      return;
-    }
+      ctx.font = "bold 52px sans-serif";
+      ctx.fillText(slide.title, w / 2, 128 + slideH / 2 - 22, w - 120);
+      if (slide.body) {
+        ctx.fillStyle = "#a9c1d6";
+        ctx.font = "22px Georgia, serif";
+        ctx.fillText(slide.body, w / 2, 128 + slideH / 2 + 34, w - 120);
+      }
+    } else {
+      if (slide.mediaUrl && slide.kind !== "video") {
+        const bmp = await loadBitmap(slide.mediaUrl);
+        if (disposed || signal.aborted) return;
+        if (bmp) {
+          const areaX = 40;
+          const areaY = 186;
+          const areaW = w - 80;
+          const areaH = slideH - 72;
+          const imgW = Math.max(80, (slide.width / 100) * areaW);
+          const imgH = (bmp.height / Math.max(1, bmp.width)) * imgW;
+          const clampedH = Math.min(areaH, imgH);
+          const clampedW = (bmp.width / Math.max(1, bmp.height)) * clampedH;
+          const ix = areaX + (slide.x / 100) * Math.max(0, areaW - clampedW);
+          const iy = areaY + (slide.y / 100) * Math.max(0, areaH - clampedH);
+          ctx.drawImage(bmp, ix, iy, clampedW, clampedH);
+        }
+      }
 
-    if (slide.mediaUrl && slide.kind !== "video") {
-      const bmp = await loadBitmap(slide.mediaUrl);
-      if (disposed || signal.aborted) return;
-      if (bmp) {
-        const areaX = 40;
-        const areaY = 186;
-        const areaW = w - 80;
-        const areaH = h - 226;
-        const imgW = Math.max(80, (slide.width / 100) * areaW);
-        const imgH = (bmp.height / Math.max(1, bmp.width)) * imgW;
-        const clampedH = Math.min(areaH, imgH);
-        const clampedW = (bmp.width / Math.max(1, bmp.height)) * clampedH;
-        const ix = areaX + (slide.x / 100) * Math.max(0, areaW - clampedW);
-        const iy = areaY + (slide.y / 100) * Math.max(0, areaH - clampedH);
-        ctx.drawImage(bmp, ix, iy, clampedW, clampedH);
+      ctx.fillStyle = "#f4f7fb";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText(slide.title, 48, 146, w - 96);
+
+      if (slide.body) {
+        ctx.fillStyle = "#c9d6e4";
+        ctx.font = "22px Georgia, serif";
+        wrapText(ctx, slide.body, 48, 198, w - 96, 30, 6);
       }
     }
 
-    ctx.fillStyle = "#f4f7fb";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.font = "bold 30px sans-serif";
-    ctx.fillText(slide.title, 48, 146, w - 96);
-
-    if (slide.body) {
-      ctx.fillStyle = "#c9d6e4";
-      ctx.font = "22px Georgia, serif";
-      wrapText(ctx, slide.body, 48, 198, w - 96, 30, 8);
-    }
-
-    if (slide.kind === "video") {
-      ctx.fillStyle = "#78b6e6";
-      ctx.font = "bold 20px monospace";
-      ctx.fillText(
-        "VIDEO SLIDE — Click projector or press E to play preview",
-        48,
-        h - 68,
-        w - 96,
+    const barY = h - 62;
+    if (data.slides.length > 0) {
+      drawActionButton(entry, 28, barY, 132, 40, "< PREV", "#78b6e6", false, () => ({
+        type: "select",
+        surfaceId: "slides-projector",
+        index: (posIndex - 1 + data.slides.length) % data.slides.length,
+      }));
+      drawActionButton(entry, 172, barY, 132, 40, "NEXT >", "#78b6e6", false, () => ({
+        type: "select",
+        surfaceId: "slides-projector",
+        index: (posIndex + 1) % data.slides.length,
+      }));
+      drawActionButton(
+        entry,
+        w - 160,
+        barY,
+        132,
+        40,
+        sharedSlide < 0 ? "LIVE ●" : "LIVE",
+        "#78b6e6",
+        sharedSlide < 0,
+        () => ({
+          type: "select",
+          surfaceId: "slides-projector",
+          index: -1,
+        }),
       );
     }
     texture.needsUpdate = true;
@@ -733,6 +999,27 @@ export function createSurfacesLayer(scene: THREE.Scene) {
   return {
     objects: () => [rootGroup],
     getState: (): SurfacesClientState => ({ ...state }),
+    setSharedState(next: SharedSurfaceState) {
+      shared = { ...next };
+      renderFourmSurface("4orm-cards");
+      renderFourmSurface("4orm-forum");
+      renderFourmSurface("4orm-pages");
+      void renderRefWall();
+      void renderSlidesProjector();
+    },
+    clickSurface(id: HallSurfaceId, u: number, v: number): SurfaceClickResult {
+      const entry = entries.get(id);
+      if (!entry) return null;
+      const px = u * entry.canvas.width;
+      const py = (1 - v) * entry.canvas.height;
+      for (let i = entry.buttons.length - 1; i >= 0; i--) {
+        const btn = entry.buttons[i]!;
+        if (px >= btn.x && px <= btn.x + btn.w && py >= btn.y && py <= btn.y + btn.h) {
+          return btn.action();
+        }
+      }
+      return null;
+    },
     setHighlighted(surfaceId?: HallSurfaceId) {
       for (const [id, entry] of entries) {
         entry.frameMat.emissiveIntensity = id === surfaceId ? 0.85 : 0.08;

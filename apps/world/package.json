@@ -8,15 +8,17 @@
     "test": "node --test __tests__/*.test.ts",
     "test:e2e": "node --test --test-concurrency=1 __tests__/e2e/*.e2e.ts",
     "build": "vite build",
+    "bake": "node scripts/bake-assets.mjs",
     "test:browser": "node __tests__/browser-smoke.mjs",
     "test:pool-live": "node __tests__/pool-smoke.mjs",
     "check": "pnpm run typecheck && npm test && pnpm run build",
-    "prebuild": "pnpm --filter @harrhy/worldview-renderer run build",
-    "pretypecheck": "pnpm --filter @harrhy/worldview-renderer run build",
-    "pretest": "pnpm --filter @harrhy/worldview-renderer run build",
+    "prebuild": "pnpm --filter @harrhy/binblock run build && pnpm --filter @harrhy/worldview-renderer run build",
+    "pretypecheck": "pnpm --filter @harrhy/binblock run build && pnpm --filter @harrhy/worldview-renderer run build",
+    "pretest": "pnpm --filter @harrhy/binblock run build && pnpm --filter @harrhy/worldview-renderer run build",
     "test:surface": "node --test __tests__/frontend.test.mjs"
   },
   "dependencies": {
+    "@harrhy/binblock": "0.1.0",
     "@harrhy/pool": "0.1.0",
     "@harrhy/schmovement": "0.1.0",
     "@harrhy/ui": "0.1.0",
@@ -24,6 +26,7 @@
     "bitecs": "0.4.0",
     "box3d.js": "0.1.1",
     "chess.js": "1.4.0",
+    "fflate": "^0.8.3",
     "remix": "3.2.0",
     "three": "0.187.0"
   },

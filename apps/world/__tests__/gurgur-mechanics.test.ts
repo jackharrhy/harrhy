@@ -168,29 +168,14 @@ async function createHarness(bundle: WorldBundle) {
   return { physics, bodies, engine, sim, step };
 }
 
-test("systems-garden.map compiles to matching entities, brushes, spawns, and settings as systems-garden.bin", async () => {
-  const [mapSource, binBytes] = await Promise.all([
-    readFile(new URL("../content/systems-garden.map", import.meta.url), "utf8"),
-    readFile(new URL("../content/systems-garden.bin", import.meta.url)),
-  ]);
-  const compiled = compileWorld(mapSource, "content/maps/systems-garden.map");
-  const decoded = decodeWorldBundle(binBytes);
-  assert.match(compiled.mapRevision, /^[0-9a-f]{64}$/);
-  assert.match(decoded.mapRevision, /^[0-9a-f]{64}$/);
-  assert.equal(compiled.sourceName, decoded.sourceName);
-  assert.deepEqual(compiled.settings, decoded.settings);
-  assert.equal(compiled.brushes.length, decoded.brushes.length);
-  assert.equal(compiled.playerSpawns.length, decoded.playerSpawns.length);
-  assert.deepEqual(
-    compiled.entities.map((e) => e.kind),
-    decoded.entities.map((e) => e.kind),
-  );
-  assert.ok(decoded.entities.some((e) => e.kind === "linear-mover"));
-  assert.ok(decoded.entities.some((e) => e.kind === "button"));
-  assert.ok(decoded.entities.some((e) => e.kind === "trigger"));
-  assert.ok(decoded.entities.some((e) => e.kind === "physics-prop"));
-  assert.ok(decoded.entities.some((e) => e.kind === "physics-joint"));
-  assert.ok(decoded.entities.some((e) => e.kind === "ambient-audio"));
+test("systems-garden.bsp and surf.bsp load as valid sealed GoldSrc BSP30 rooms", async () => {
+  const { loadBspCollision } = await import("../shared/bsp-collision.ts");
+  for (const file of ["../content/systems-garden.bsp", "../content/surf.bsp"]) {
+    const bytes = await readFile(new URL(file, import.meta.url));
+    const col = await loadBspCollision(Uint8Array.from(bytes).buffer);
+    assert.match(col.revision, /^bsp30-v1-[0-9a-f]{64}$/);
+    assert.equal(col.spawn.grounded, true);
+  }
 });
 
 test("func_button opens func_door and auto-closes after wait ticks", async () => {

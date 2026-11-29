@@ -30,7 +30,7 @@ type StreetTileKind =
   | "lamp"
   | "door";
 
-type StreetBuildingId = "hall" | "systems-garden";
+type StreetBuildingId = "hall" | "systems-garden" | "surf";
 
 export type StreetTile = {
   col: number;
@@ -83,6 +83,19 @@ export const STREET_BUILDINGS: readonly StreetBuilding[] = [
     doorZ: -1,
     roofColor: "#24473a",
     trimColor: "#78c49e",
+  },
+  {
+    id: "surf",
+    name: "Surf Arena",
+    portalId: "street-to-surf",
+    minX: -3.5,
+    maxX: 3.5,
+    minZ: 11.5,
+    maxZ: 13.5,
+    doorX: 0,
+    doorZ: 12,
+    roofColor: "#233c54",
+    trimColor: "#78b6e6",
   },
 ];
 
@@ -158,14 +171,25 @@ function classifyTile(
     return { kind: "road", solid: false };
   }
 
-  // South sidewalk & planters (z = 8..12)
+  // South sidewalk & Surf Arena entrance across the crosswalk (row = 17, z = 12)
   if (row === 14 && (x === -5 || x === -4 || x === 4 || x === 5)) {
     return { kind: "planter", solid: true };
   }
-  if (row === 15 && (x === -11 || x === 0 || x === 11)) {
+  if (row === 15 && (x === -11 || x === 11)) {
     return { kind: "lamp", solid: true };
   }
   if (row === STREET_ROWS - 2) {
+    if (x >= -3 && x <= 3) {
+      if (x === 0) {
+        return {
+          kind: "door",
+          solid: false,
+          building: "surf",
+          portalId: "street-to-surf",
+        };
+      }
+      return { kind: "wall", solid: true, building: "surf" };
+    }
     return { kind: "planter", solid: true };
   }
   return { kind: "sidewalk", solid: false };

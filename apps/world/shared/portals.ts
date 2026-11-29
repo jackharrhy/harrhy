@@ -3,8 +3,10 @@ import { resolveRoomId, type RoomId } from "./rooms.ts";
 export type RoomPortalId =
   | "hall-to-street"
   | "systems-garden-to-street"
+  | "surf-to-street"
   | "street-to-hall"
-  | "street-to-systems-garden";
+  | "street-to-systems-garden"
+  | "street-to-surf";
 
 export type SpawnPose = {
   x: number;
@@ -43,9 +45,20 @@ export const PORTALS: readonly RoomPortalDefinition[] = [
     targetRoom: "street",
     targetSpawn: "systems-garden-door",
     label: "Street",
-    position: { x: 0, y: 0.61, z: -8.74 },
-    stand: { x: 0, y: 0.1, z: -6.1 },
-    activationRadius: 3.2,
+    position: { x: 0, y: 0, z: 8.95 },
+    stand: { x: 0, y: 0, z: 7.7 },
+    activationRadius: 3.0,
+    thresholdRadius: 0.9,
+  },
+  {
+    id: "surf-to-street",
+    sourceRoom: "surf",
+    targetRoom: "street",
+    targetSpawn: "surf-door",
+    label: "Street",
+    position: { x: 0, y: 4.2, z: 7.95 },
+    stand: { x: 0, y: 4.2, z: 6.8 },
+    activationRadius: 3.0,
     thresholdRadius: 0.9,
   },
   {
@@ -67,6 +80,17 @@ export const PORTALS: readonly RoomPortalDefinition[] = [
     label: "Systems Garden",
     position: { x: 6, y: 0, z: -1.0 },
     stand: { x: 6, y: 0, z: 0.2 },
+    activationRadius: 2.8,
+    thresholdRadius: 0.85,
+  },
+  {
+    id: "street-to-surf",
+    sourceRoom: "street",
+    targetRoom: "surf",
+    targetSpawn: "street-door",
+    label: "Surf Arena",
+    position: { x: 0, y: 0, z: 12.0 },
+    stand: { x: 0, y: 0, z: 10.8 },
     activationRadius: 2.8,
     thresholdRadius: 0.85,
   },
@@ -149,14 +173,22 @@ const STREET_SPAWNS = new Map<string, SpawnPose>([
   ["default", { x: 0, y: 0, z: 2.5, yaw: 0 }],
   ["hall-door", { x: -6, y: 0, z: 0.6, yaw: Math.PI }],
   ["systems-garden-door", { x: 6, y: 0, z: 0.6, yaw: Math.PI }],
+  ["surf-door", { x: 0, y: 0, z: 10.4, yaw: 0 }],
 ]);
 
 const HALL_SPAWNS = new Map<string, SpawnPose>([
-  ["street-door", { x: 0, y: 0, z: 5.7, yaw: 0 }],
+  ["default", { x: 0, y: 0, z: 4.2, yaw: 0 }],
+  ["street-door", { x: 0, y: 0, z: 4.8, yaw: 0 }],
 ]);
 
 const SYSTEMS_GARDEN_SPAWNS = new Map<string, SpawnPose>([
-  ["street-door", { x: 0, y: 0.1016, z: -6.096, yaw: -Math.PI }],
+  ["default", { x: -6, y: 0, z: 0, yaw: -Math.PI / 2 }],
+  ["street-door", { x: -6, y: 0, z: 0, yaw: -Math.PI / 2 }],
+]);
+
+const SURF_SPAWNS = new Map<string, SpawnPose>([
+  ["default", { x: 0, y: 4.2, z: 5.2, yaw: 0 }],
+  ["street-door", { x: 0, y: 4.2, z: 5.6, yaw: 0 }],
 ]);
 
 export function isFiniteSpawnPose(pose: SpawnPose): boolean {
@@ -207,7 +239,19 @@ export function resolveRoomSpawn(
     return {
       ...(fallback && isFiniteSpawnPose(fallback)
         ? fallback
-        : { x: 0, y: 0, z: 6.1, yaw: 0 }),
+        : HALL_SPAWNS.get("default")!),
+    };
+  }
+  if (roomId === "surf") {
+    if (normalized !== "default") {
+      const surfSpawn = SURF_SPAWNS.get(normalized);
+      if (surfSpawn) return { ...surfSpawn };
+    }
+    const fallback = defaults?.defaultPose;
+    return {
+      ...(fallback && isFiniteSpawnPose(fallback)
+        ? fallback
+        : SURF_SPAWNS.get("default")!),
     };
   }
   if (normalized !== "default") {
@@ -218,6 +262,6 @@ export function resolveRoomSpawn(
   return {
     ...(fallback && isFiniteSpawnPose(fallback)
       ? fallback
-      : { x: 0, y: 4.064, z: 0, yaw: 0 }),
+      : SYSTEMS_GARDEN_SPAWNS.get("default")!),
   };
 }

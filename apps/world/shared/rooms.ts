@@ -1,4 +1,4 @@
-export type RoomId = "hall" | "systems-garden" | "street";
+export type RoomId = "hall" | "systems-garden" | "surf" | "street";
 export type RoomKind = "bsp30" | "world-bundle" | "street" | "stub";
 
 interface RoomPortal {
@@ -32,9 +32,18 @@ const ROOMS: readonly RoomDefinition[] = [
   {
     id: "systems-garden",
     title: "Systems Garden",
-    kind: "world-bundle",
-    mapPath: "/maps/systems-garden.bin",
+    kind: "bsp30",
+    mapPath: "/maps/systems-garden.bsp",
     route: "/rooms/systems-garden",
+    ready: true,
+    defaultPortals: [{ targetRoom: "street", label: "Street" }],
+  },
+  {
+    id: "surf",
+    title: "Surf Arena",
+    kind: "bsp30",
+    mapPath: "/maps/surf.bsp",
+    route: "/rooms/surf",
     ready: true,
     defaultPortals: [{ targetRoom: "street", label: "Street" }],
   },
@@ -45,10 +54,12 @@ const ROOMS: readonly RoomDefinition[] = [
     mapPath: null,
     route: "/rooms/street",
     ready: true,
-    message: "Burger Street plaza connecting the Pool Hall and Systems Garden.",
+    message:
+      "Burger Street plaza connecting the Pool Hall, Systems Garden, and Surf Arena.",
     defaultPortals: [
       { targetRoom: "hall", label: "Pool Hall" },
       { targetRoom: "systems-garden", label: "Systems Garden" },
+      { targetRoom: "surf", label: "Surf Arena" },
     ],
   },
 ];
@@ -67,6 +78,7 @@ export function resolveRoomId(raw: string | null | undefined): RoomId | null {
   if (
     normalized === "hall" ||
     normalized === "systems-garden" ||
+    normalized === "surf" ||
     normalized === "street"
   )
     return normalized;
@@ -79,8 +91,13 @@ export function resolveMapRoomId(
   if (!raw) return null;
   const normalized = raw.trim().toLowerCase();
   if (normalized === "hall" || normalized === "hall.bsp") return "hall";
-  if (normalized === "systems-garden" || normalized === "systems-garden.bin")
+  if (
+    normalized === "systems-garden" ||
+    normalized === "systems-garden.bsp" ||
+    normalized === "systems-garden.bin"
+  )
     return "systems-garden";
+  if (normalized === "surf" || normalized === "surf.bsp") return "surf";
   if (normalized === "street") return "street";
   return null;
 }

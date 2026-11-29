@@ -24,6 +24,218 @@ export interface SurfacesEnv {
   HARRHY_WORLD_REF_BOARD_ID?: string;
   HARRHY_WORLD_REF_TOKEN?: string;
   HARRHY_WORLD_SLIDES_ORIGIN?: string;
+  HARRHY_WORLD_DEV_SURFACES?: string;
+}
+
+function isDevSurfacesEnabled(env: SurfacesEnv): boolean {
+  return env.HARRHY_WORLD_DEV_SURFACES === "1";
+}
+
+function devFourmPayload(origin: string, fetchedAt: number): FourmSurfacePayload {
+  return {
+    ok: true,
+    configured: true,
+    status: "ok",
+    origin,
+    cards: [
+      {
+        username: "jack",
+        headline: "Pool hall & worldview",
+        excerpt: "Building BSP rooms, cue physics, and diegetic wall surfaces.",
+        accentColor: "#e8a848",
+        borderStyle: "solid",
+        profileUrl: `${origin}/u/jack`,
+      },
+      {
+        username: "moss",
+        headline: "House cue bot",
+        excerpt: "Always down for an 8-ball rack on Moss Table.",
+        accentColor: "#63b384",
+        borderStyle: "solid",
+        profileUrl: `${origin}/u/moss`,
+      },
+      {
+        username: "clank",
+        headline: "Local dev preview",
+        excerpt: "Sample 4orm member cards wired via HARRHY_WORLD_DEV_SURFACES=1.",
+        accentColor: "#78a6e8",
+        borderStyle: "solid",
+        profileUrl: `${origin}/u/clank`,
+      },
+    ],
+    pages: [
+      {
+        title: "Consolidation Roadmap",
+        username: "jack",
+        slug: "consolidation-roadmap",
+        url: `${origin}/u/jack/page/consolidation-roadmap`,
+        publishedAt: "Local Dev",
+      },
+      {
+        title: "Hellforge BSP Notes",
+        username: "jack",
+        slug: "hellforge-bsp-notes",
+        url: `${origin}/u/jack/page/hellforge-bsp-notes`,
+        publishedAt: "Local Dev",
+      },
+      {
+        title: "8-Ball Table Physics",
+        username: "moss",
+        slug: "8ball-table-physics",
+        url: `${origin}/u/moss/page/8ball-table-physics`,
+        publishedAt: "Local Dev",
+      },
+    ],
+    threads: [
+      {
+        id: "hall-layout",
+        title: "Pool Hall layout & street door polish",
+        authorUsername: "jack",
+        authorDisplayName: "Jack",
+        replyCount: 14,
+        isPinned: true,
+        url: `${origin}/forum/hall-layout`,
+      },
+      {
+        id: "radio-jukebox",
+        title: "Diegetic jukebox track requests",
+        authorUsername: "moss",
+        authorDisplayName: "Moss",
+        replyCount: 7,
+        isPinned: false,
+        url: `${origin}/forum/radio-jukebox`,
+      },
+      {
+        id: "bsp-movement",
+        title: "Source-esque movement across all rooms",
+        authorUsername: "jack",
+        authorDisplayName: "Jack",
+        replyCount: 9,
+        isPinned: false,
+        url: `${origin}/forum/bsp-movement`,
+      },
+    ],
+    recentPosts: [
+      {
+        id: "p1",
+        threadId: "hall-layout",
+        threadTitle: "Pool Hall layout & street door polish",
+        authorUsername: "jack",
+        excerpt: "Moved the street door flush with the south wall and stripped the HUD.",
+        url: `${origin}/forum/hall-layout#post-p1`,
+      },
+      {
+        id: "p2",
+        threadId: "radio-jukebox",
+        threadTitle: "Diegetic jukebox track requests",
+        authorUsername: "moss",
+        excerpt: "Radio lives in the west-wall jukebox now — walk up or press E.",
+        url: `${origin}/forum/radio-jukebox#post-p2`,
+      },
+    ],
+    fetchedAt,
+  };
+}
+
+function devRefPayload(boardId: string, fetchedAt: number): RefSurfacePayload {
+  return {
+    ok: true,
+    configured: true,
+    status: "ok",
+    boardId,
+    sequence: 3,
+    items: [
+      {
+        id: "ref-hall-wood",
+        assetId: "hall-trim-wood",
+        filename: "hall-trim-wood.webp",
+        x: 40,
+        y: 30,
+        width: 320,
+        height: 220,
+        rotation: -2,
+        z: 1,
+        mediaUrl: "/textures/hall-trim-wood.webp",
+        link: {
+          url: "https://harrhy.xyz",
+          title: "Hall Walnut Trim",
+          siteName: "harrhy.xyz",
+        },
+      },
+      {
+        id: "ref-billboard",
+        assetId: "player-billboard",
+        filename: "player-billboard.png",
+        x: 400,
+        y: 50,
+        width: 280,
+        height: 240,
+        rotation: 2,
+        z: 2,
+        mediaUrl: "/billboard/player-billboard.png",
+        link: {
+          url: "https://world.harrhy.xyz",
+          title: "Player Sprite Atlas",
+          siteName: "world.harrhy.xyz",
+        },
+      },
+    ],
+    fetchedAt,
+  };
+}
+
+function devSlidesPosition(nowMs: number): SlidePosition {
+  const index = Math.floor(nowMs / 10_000) % 3;
+  return {
+    scope: "local-dev",
+    cursor: index,
+    position: index,
+    slideId: `dev-slide-${index + 1}`,
+    alternate: false,
+    revision: 1,
+  };
+}
+
+function devSlidesPayload(nowMs: number): SlidesSurfacePayload {
+  return {
+    ok: true,
+    configured: true,
+    status: "ok",
+    position: devSlidesPosition(nowMs),
+    slides: [
+      {
+        id: "dev-slide-1",
+        kind: "poster",
+        title: "world.harrhy.xyz",
+        body: "Pool Hall · Burger Street · Systems Garden — local dev deck active.",
+        mediaUrl: null,
+        x: 10,
+        y: 18,
+        width: 80,
+      },
+      {
+        id: "dev-slide-2",
+        kind: "text",
+        title: "Diegetic Spaces",
+        body: "Walk through doors between rooms. Use the west-wall jukebox for synced Radio.",
+        mediaUrl: null,
+        x: 10,
+        y: 18,
+        width: 80,
+      },
+      {
+        id: "dev-slide-3",
+        kind: "text",
+        title: "Next: Unified BSP Rooms",
+        body: "Bringing Systems Garden onto the Worldview BSP renderer with shared Box3D props.",
+        mediaUrl: null,
+        x: 10,
+        y: 18,
+        width: 80,
+      },
+    ],
+    fetchedAt: nowMs,
+  };
 }
 
 const CACHE_TTL_MS = 15_000;
@@ -748,6 +960,9 @@ export async function handleSurfacesRequest(
   if (pathname === "/surfaces/4orm") {
     const origin = parseSurfaceOrigin(env.HARRHY_WORLD_4ORM_ORIGIN);
     if (!origin) {
+      if (isDevSurfacesEnabled(env)) {
+        return jsonResponse(devFourmPayload(url.origin, now()), head);
+      }
       return jsonResponse(
         {
           ok: false,
@@ -834,6 +1049,9 @@ export async function handleSurfacesRequest(
     const origin = parseSurfaceOrigin(env.HARRHY_WORLD_REF_ORIGIN);
     const boardId = resolveRefBoardId(env.HARRHY_WORLD_REF_BOARD_ID);
     if (!origin) {
+      if (isDevSurfacesEnabled(env)) {
+        return jsonResponse(devRefPayload(boardId, now()), head);
+      }
       return jsonResponse(
         {
           ok: false,
@@ -981,6 +1199,9 @@ export async function handleSurfacesRequest(
   if (pathname === "/surfaces/slides") {
     const origin = parseSurfaceOrigin(env.HARRHY_WORLD_SLIDES_ORIGIN);
     if (!origin) {
+      if (isDevSurfacesEnabled(env)) {
+        return jsonResponse(devSlidesPayload(now()), head);
+      }
       return jsonResponse(
         {
           ok: false,
@@ -1037,6 +1258,17 @@ export async function handleSurfacesRequest(
   if (pathname === "/surfaces/slides/position") {
     const origin = parseSurfaceOrigin(env.HARRHY_WORLD_SLIDES_ORIGIN);
     if (!origin) {
+      if (isDevSurfacesEnabled(env)) {
+        return jsonResponse(
+          {
+            ok: true,
+            configured: true,
+            status: "ok",
+            position: devSlidesPosition(now()),
+          },
+          head,
+        );
+      }
       return jsonResponse(
         {
           ok: false,
