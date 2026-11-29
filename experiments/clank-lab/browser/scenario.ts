@@ -1,107 +1,103 @@
 import type { Lab, NodeName } from './unlab.ts'
 
-export const actions = [
-  { id: 'cut', label: 'Cut client link' },
-  { id: 'reconnect', label: 'Reconnect' },
-  { id: 'revoke', label: 'Revoke grant' },
-  { id: 'apply', label: 'Apply revocation' },
-  { id: 'expire', label: 'Wait for lease expiry' },
-] as const
-export type Action = (typeof actions)[number]['id']
 export type Trace = { source: string; title: string; detail: string }
+export type ProviderStatus = {
+  provider: 1 | 2
+  expiresAt: number
+  stoppedAt: number | null
+  lastEnqueueAt: number | null
+  lastSeq: number
+  clientReceived: number
+  stopReason: 'revoked' | 'expired' | 'delivery-failed' | null
+  authorityReach: 'unknown' | 'reachable' | 'unreachable'
+  reconnectConfirmed?: boolean
+}
 
 const entry = '/opt/clank/guest.mjs'
+const authority = 'ws://10.89.0.11:8080'
+const clientLog = '/tmp/clank-stream.log'
 const titles: Record<string, string> = {
   'lease-issued': 'Lease issued',
-  'access-before-revoke': 'Access before revocation',
+  'streaming': 'Both provider streams active',
+  'partition-observed': 'Provider 2 cannot reach the authority; frames still arrive',
   'revocation-committed': 'Revocation committed at authority',
-  'access-after-commit': 'Access after commit',
-  'revocation-enforced': 'Revocation applied at provider',
-  'access-after-enforcement': 'Access after enforcement',
-  'access-probed': 'Access check',
-  'lease-expired': 'Lease expired',
+  'provider-stopped': 'Provider stopped enqueuing',
+  'both-stopped': 'Both provider streams stopped',
+  'reconnected-no-resume': 'Authority reconnect confirmed; stream did not resume',
   complete: 'Guest checks complete',
 }
 
-async function startListener(lab: Lab, name: NodeName, role: 'authority' | 'provider', ip: string, port: number) {
-  const log = `/tmp/clank-${port}.log`
-  const result = await lab.exec(name, `node ${entry} ${role} ${ip} ${port} /tmp/clank-${port}.sqlite </dev/null >${log} 2>&1 & for i in 1 2 3 4 5 6 7 8 9 10; do grep -q '^CLANK_READY ' ${log} && break; sleep 1; done; cat ${log}`)
-  if (result.exitCode !== 0 || !result.output.includes('CLANK_READY ')) {
-    throw new Error(`${name} ${role} did not start: ${result.output.trim()}`)
-  }
+async function launch(lab: Lab, name: NodeName, listeners: string[], ready: string) {
+  const result = await lab.exec(name, `${listeners.join(' ')} for i in $(seq 1 20); do ${ready} && break; sleep 1; done; ${ready}`)
+  if (result.exitCode !== 0) throw new Error(`${name} did not report listener readiness. Check its guest terminal.`)
 }
 
 export async function prepareScenario(lab: Lab, record: (event: Trace) => void) {
   await Promise.all([
-    (async () => {
-      await startListener(lab, 'node1', 'authority', '10.88.0.11', 8080)
-      await startListener(lab, 'node1', 'provider', '10.88.0.11', 8081)
-    })(),
-    startListener(lab, 'node3', 'provider', '10.88.0.13', 8081),
+    launch(lab, 'node1', [
+      `node ${entry} authority 10.89.0.11 8080 /tmp/clank-authority.sqlite </dev/null >/tmp/clank-authority.log 2>&1 &`,
+      `node ${entry} provider 10.88.0.11 8081 /tmp/clank-provider.sqlite ${authority} </dev/null >/tmp/clank-provider.log 2>&1 &`,
+    ], "grep '^CLANK_READY ' /tmp/clank-authority.log && grep '^CLANK_READY ' /tmp/clank-provider.log"),
+    launch(lab, 'node3', [
+      `node ${entry} provider 10.88.0.13 8081 /tmp/clank-provider.sqlite ${authority} </dev/null >/tmp/clank-provider.log 2>&1 &`,
+    ], "grep '^CLANK_READY ' /tmp/clank-provider.log"),
   ])
-  record({ source: 'Guest processes', title: 'Listeners ready', detail: 'node1: authority and provider 1. node3: provider 2.' })
+  record({ source: 'Guest processes', title: 'Listeners ready', detail: 'Client streams use switch0. Authority traffic uses a separate virtual switch.' })
 
-  async function client(action: 'baseline' | 'probe' | 'revoke' | 'apply' | 'expire', probeTitle = 'Access check') {
-    const run = await lab.exec('node2', `timeout 35 node ${entry} client ${action} /tmp/clank-client.sqlite ws://10.88.0.11:8080 ws://10.88.0.11:8081 ws://10.88.0.13:8081`)
-    let count = 0
-    for (const line of run.output.split('\n')) {
-      if (!line.startsWith('CLANK_EVIDENCE ')) continue
-      const { step, ...facts } = JSON.parse(line.slice('CLANK_EVIDENCE '.length))
-      if (typeof step !== 'string' || !Object.hasOwn(titles, step)) throw new Error(`Unrecognized guest evidence: ${line}`)
-      const { provider, allowed, ...rest } = facts
-      const detail = Object.entries(rest).map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
-      if (typeof allowed === 'boolean') detail.unshift(allowed ? 'Allowed' : 'Denied')
-      record({ source: provider ? `Provider ${provider} via node2` : 'Guest client · node2', title: step === 'access-probed' ? probeTitle : titles[step], detail: detail.join(' · ') })
-      count++
-    }
-    if (run.exitCode !== 0 || !count) throw new Error(`Guest ${action} failed (exit ${run.exitCode}): ${run.output.trim()}`)
-  }
-
-  await client('baseline')
-  let linked = true
-  let revocation: 'none' | 'committed' | 'applied' = 'none'
-  let expiryObserved = false
-  return {
-    canRun(action: Action) {
-      switch (action) {
-        case 'cut': return linked
-        case 'reconnect': return !linked
-        case 'revoke': return linked && revocation === 'none'
-        case 'apply': return linked && revocation === 'committed'
-        case 'expire': return linked && !expiryObserved
-      }
-    },
-    async run(action: Action) {
-      switch (action) {
-        case 'cut': {
-          await lab.link(false)
-          linked = false
-          record({ source: 'unLAB switch0', title: 'Client link cut', detail: 'node2 / eth0' })
-          const probe = await lab.exec('node2', 'ping -c 1 -W 2 10.88.0.11')
-          const summary = probe.output.split('\n').find((line) => line.includes('packet loss')) ?? probe.output.trim()
-          record({ source: 'Guest client · node2', title: 'ICMP result with client link cut', detail: `${summary} (exit ${probe.exitCode})` })
-          break
+  return async function run(update: (status: ProviderStatus) => void) {
+    const client = (command: string) => lab.exec('node2', command)
+    await client(`(timeout 105 node ${entry} client ${authority} ws://10.88.0.11:8081 ws://10.88.0.13:8081; echo CLANK_EXIT $?) </dev/null >${clientLog} 2>&1 &`)
+    let processed = 0
+    let cut = false
+    let restored = false
+    let complete = false
+    const deadline = performance.now() + 110_000
+    try {
+      while (performance.now() < deadline) {
+        const result = await client(`cat ${clientLog}`)
+        if (result.exitCode !== 0 || result.truncated) throw new Error('Could not read the complete guest stream evidence.')
+        const lines = result.output.split('\n').map((line) => line.trim()).filter((line) => line.startsWith('CLANK_EVIDENCE '))
+        for (const line of lines.slice(processed)) {
+          const { step, ...facts } = JSON.parse(line.slice('CLANK_EVIDENCE '.length))
+          const snapshots: ProviderStatus[] = facts.providers ?? []
+          for (const snapshot of snapshots) update({
+            ...snapshot,
+            reconnectConfirmed: snapshot.provider === 2 && (step === 'reconnected-no-resume' || step === 'complete'),
+          })
+          if (Object.hasOwn(titles, step)) {
+            const { providers: _, ...rest } = facts
+            const detail = [
+              ...Object.entries(rest).map(([key, value]) => `${key}: ${JSON.stringify(value)}`),
+              ...snapshots.map(({ provider, clientReceived, stopReason }) => `Provider ${provider}: ${clientReceived} received${stopReason ? ` · ${stopReason}` : ''}`),
+            ].join(' · ')
+            record({ source: 'Guest client · node2', title: titles[step], detail })
+          }
+          if (step === 'streaming' && !cut) {
+            await lab.link(false)
+            cut = true
+            record({ source: 'unLAB control switch', title: 'Provider 2 authority link cut', detail: 'node3 / eth1 only. Both data ports remain connected to switch0.' })
+            const marker = await client('touch /tmp/clank-revoke')
+            if (marker.exitCode !== 0) throw new Error('Could not signal the guest to revoke the grant.')
+          }
+          if (step === 'both-stopped' && cut && !restored) {
+            await lab.link(true)
+            restored = true
+            record({ source: 'unLAB control switch', title: 'Provider 2 authority cable reconnected', detail: 'Waiting for a successful authority poll and a no-resume check.' })
+          }
+          if (step === 'complete') complete = true
         }
-        case 'reconnect':
-          await lab.link(true)
-          linked = true
-          record({ source: 'unLAB switch0', title: 'Client link restored', detail: 'node2 / eth0. Checking access using the existing grant.' })
-          await client('probe', 'Access after reconnect')
-          break
-        case 'revoke':
-          await client('revoke')
-          revocation = 'committed'
-          await client('probe', 'Access after commit')
-          break
-        case 'apply':
-          await client('apply')
-          revocation = 'applied'
-          break
-        case 'expire':
-          await client('expire')
-          expiryObserved = true
-          break
+        processed = lines.length
+        const exit = /^CLANK_EXIT (\d+)$/m.exec(result.output)
+        if (exit) {
+          if (exit[1] === '0' && complete && restored) return
+          const summary = result.output.split('\n').find((line) => /^(?:Error|AssertionError|TypeError|CLANK_ERROR)\b/.test(line.trim()))?.trim()
+          throw new Error(`Guest stream fixture failed (exit ${exit[1]}). ${summary ?? 'See node2 terminal for details.'}`)
+        }
+        await new Promise((resolve) => setTimeout(resolve, 400))
       }
-    },
+      throw new Error('Timed out waiting for the guest stream fixture.')
+    } finally {
+      if (cut && !restored) await lab.link(true)
+    }
   }
 }

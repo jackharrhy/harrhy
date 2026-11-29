@@ -1,8 +1,20 @@
 import '@wterm/dom/css'
 import './lab.css'
-import { createRoot, on, ref, type Handle } from 'remix/component'
+import { createRoot, css, on, ref, type Handle } from 'remix/component'
 import { nodes, openLab, type Lab, type NodeName } from './unlab.ts'
-import { prepareScenario, actions, type Action, type Trace } from './scenario.ts'
+import { prepareScenario, type ProviderStatus, type Trace } from './scenario.ts'
+
+const evidenceLayout = css({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  gap: '.75rem',
+  borderBlockStart: '1px solid var(--rule)',
+  padding: '.8rem 1rem',
+  '& dl': { margin: 0, display: 'grid', gap: '.35rem' },
+  '& dt': { color: 'var(--muted)', fontSize: '.8rem' },
+  '& dd': { margin: 0, fontSize: '.9rem' },
+  '& h3': { margin: '0 0 .35rem', fontSize: '.95rem' },
+})
 
 const roles = { node1: 'Authority + provider 1', node2: 'Client', node3: 'Provider 2' }
 const Terminal = (handle: Handle<{ lab: Lab; name: NodeName; selected: boolean }>) => {
@@ -28,6 +40,9 @@ function Workbench(handle: Handle) {
   let busy = false
   let trace: Array<Trace & { sequence: number; at: string }> = []
   let sequence = 0
+  let fixtureStarted = false
+  let fixtureResult = ''
+  const providers: Partial<Record<1 | 2, ProviderStatus>> = {}
   let log: HTMLElement | undefined
   const logRef = ref<HTMLElement>((element) => { log = element })
 
@@ -83,28 +98,42 @@ function Workbench(handle: Handle) {
     })
   }
 
-  function act(action: Action) {
-    return perform(async () => { await scenario?.run(action) })
+  function runScenario() {
+    if (!scenario || fixtureStarted) return
+    return perform(async () => {
+      fixtureStarted = true
+      fixtureResult = 'Running bounded scenario…'
+      try {
+        await scenario?.((snapshot) => {
+          providers[snapshot.provider] = snapshot
+          handle.update()
+        })
+        fixtureResult = 'Scenario verified'
+      } catch (error) {
+        fixtureResult = 'Scenario failed; reload to retry'
+        throw error
+      }
+    })
   }
 
   return () => (
     <main>
       <header class="heading">
-        <div><h1>Clank Lab</h1><p>Three synthetic nodes on a private, in-browser Ethernet switch.</p></div>
+        <div><h1>Clank Lab</h1><p>Three synthetic nodes on separate in-browser data and authority networks.</p></div>
         <div class="boot"><span role="status">{status}</span>{!lab && <button type="button" class="primary" disabled={busy} mix={on('click', boot)}>Start lab</button>}</div>
       </header>
       {error && <p class="error" role="alert">{error}</p>}
       <div class="bench">
         <section class="console" aria-labelledby="rack-heading">
-          <header class="pane-heading"><h2 id="rack-heading">Rack</h2><code>switch0</code></header>
+          <header class="pane-heading"><h2 id="rack-heading">Rack</h2><span><code>switch0</code> data · <code>control</code> authority</span></header>
           <ul class="rack" aria-label="Select a node terminal">{nodes.map((name, index) => {
             const machine = lab?.store.state.machines[name]
             const life = machine?.life
-            const plug = life && 'plugs' in life ? life.plugs[0] : undefined
+            const [plug, authority] = life && 'plugs' in life ? life.plugs : []
             return <li key={name}><button type="button" aria-pressed={selected === name} mix={on('click', () => { selected = name; handle.update() })}>
               <span class="node"><code>{name}</code><span>{roles[name]}</span></span>
               <code class="address">10.88.0.{11 + index}</code>
-              <span class="node-state" data-up={plug?.kind === 'port' && plug.link === 'up' ? 'true' : undefined}>{life?.phase === 'ready' && plug?.kind === 'port' ? `Link ${plug.link}` : life?.phase ?? 'Off'}</span>
+              <span class="node-state" data-up={plug?.kind === 'port' && plug.link === 'up' ? 'true' : undefined}>{life?.phase === 'ready' && plug?.kind === 'port' ? `Link ${plug.link}` : life?.phase ?? 'Off'}{authority?.kind === 'port' && authority.link !== 'up' && <><br />Authority {authority.link}</>}</span>
             </button></li>
           })}</ul>
           <div class="pane-heading terminal-heading"><h2>Terminal <code>{selected}</code></h2><span>Guest output</span></div>
@@ -115,9 +144,26 @@ function Workbench(handle: Handle) {
         </section>
         <section class="scenario" aria-labelledby="scenario-heading">
           <header class="pane-heading"><h2 id="scenario-heading">Scenario</h2><span>Synthetic scope</span></header>
-          <p class="intro">Change the client link or its grant, then compare what the guests report. Reconnecting the cable does not restore permission.</p>
-          <div class="actions" aria-label="Scenario controls">
-            {actions.map(({ id, label }) => <button key={id} type="button" disabled={busy || !scenario?.canRun(id)} mix={on('click', () => act(id))}>{label}</button>)}
+          <p class="intro">Cut only provider 2’s authority link, then revoke the shared lease. Compare when each provider stops its client stream.</p>
+          <div class="actions">
+            <button type="button" disabled={busy || !scenario || fixtureStarted} mix={on('click', runScenario)}>Run stream scenario</button>
+            <span role="status" aria-label="Scenario progress">{fixtureResult}</span>
+          </div>
+          <div mix={evidenceLayout} aria-label="Provider stream evidence">
+            {([1, 2] as const).map((id) => {
+              const provider = providers[id]
+              const last = provider?.lastEnqueueAt
+              return <section key={id} aria-label={`Provider ${id} stream`}>
+                <h3>Provider {id} <code>node{id === 1 ? 1 : 3}</code></h3>
+                <dl>
+                  <div><dt>Authority connectivity</dt><dd>{provider?.reconnectConfirmed ? 'Reconnect confirmed' : provider?.authorityReach === 'reachable' ? 'Reachable' : provider?.authorityReach === 'unreachable' ? 'Unreachable' : 'Not observed'}</dd></div>
+                  <div><dt>Stream state</dt><dd>{provider?.stopReason === 'revoked' ? 'Stopped on revocation' : provider?.stopReason === 'expired' ? 'Stopped at lease expiry' : provider?.stopReason === 'delivery-failed' ? 'Delivery failed' : provider ? 'Streaming' : 'Not started'}</dd></div>
+                  <div><dt>Last enqueue (UTC)</dt><dd>{last != null ? <><time dateTime={new Date(last).toISOString()}><code>{new Date(last).toISOString().slice(11, 23)}</code></time><code> · #{provider?.lastSeq}</code></> : 'None observed'}</dd></div>
+                  <div><dt>Lease deadline (UTC)</dt><dd>{provider ? <time dateTime={new Date(provider.expiresAt).toISOString()}><code>{new Date(provider.expiresAt).toISOString().slice(11, 23)}</code></time> : '—'}</dd></div>
+                  <div><dt>Frames received</dt><dd>{provider?.clientReceived ?? '—'}</dd></div>
+                </dl>
+              </section>
+            })}
           </div>
           <div class="pane-heading trace-heading"><h2>Scenario trace</h2><span>{trace.length ? `${trace.length} shown` : 'No events'}</span></div>
           <div class="trace" role="log" aria-label="Scenario trace" tabIndex={0} mix={logRef}>

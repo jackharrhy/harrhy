@@ -6,7 +6,7 @@ command -v mkfs.erofs >/dev/null || { echo 'Need erofs-utils >= 1.8 with zstd (m
 work=$(mktemp -d)
 script=$(mktemp "$stage/.clank-guest.XXXXXXXX.mjs")
 trap 'rm -rf -- "$work"; rm -f -- "$script"' EXIT
-cp "$here"/{guest.mjs,package.json,package-lock.json,apks.sha256} "$work/"
+cp "$here"/{guest.mjs,stream.mjs,package.json,package-lock.json,apks.sha256} "$work/"
 cp "$here/build-image.mjs" "$script"
 (
   cd "$work"

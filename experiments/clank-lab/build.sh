@@ -2,6 +2,15 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 root=$PWD
+output=${1:-.build}
+if [[ "$output" != .build && ! "$output" =~ ^\.build-[a-zA-Z0-9_-]+$ ]]; then
+  echo 'Usage: ./build.sh [.build-NAME]' >&2
+  exit 1
+fi
+if [[ $# -gt 0 && ( -e "$output" || -L "$output" ) ]]; then
+  echo "Output already exists: $output" >&2
+  exit 1
+fi
 stage=$(mktemp -d .build-stage.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 commit=1f0fbbceda12daf5947994d86d605d6b6c54b263
@@ -22,5 +31,5 @@ cp index.html vite.config.ts "$stage/"
   node_modules/.bin/tsc -p src/clank-lab/tsconfig.json
   npm run build
 )
-rm -rf -- "$root/.build"
-mv -- "$stage" "$root/.build"
+if [[ $# -eq 0 ]]; then rm -rf -- "$root/.build"; fi
+mv -T -- "$stage" "$root/$output"

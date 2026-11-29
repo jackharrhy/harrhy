@@ -34,7 +34,7 @@ export async function openLab() {
     download: () => { throw new Error('Downloads are disabled in Clank Lab.') },
     exec: engine.exec,
     files: engine.files,
-  }, VERBS.filter(({ name }) => ['spawn', 'link', 'exec'].includes(name)))
+  }, VERBS.filter(({ name }) => ['mkswitch', 'spawn', 'link', 'exec'].includes(name)))
   const commands = createCommandService({ registry, store, openBar: () => {} })
 
   async function run(line: string, signal = AbortSignal.timeout(45_000)) {
@@ -53,7 +53,11 @@ export async function openLab() {
     },
     async boot() {
       const signal = AbortSignal.timeout(120_000)
-      await run('spawn 3 alpine --no-gateway', signal)
+      await run('mkswitch control', signal)
+      for (const index of nodes.keys()) {
+        const host = 11 + index
+        await run(`spawn 1 alpine --no-gateway --nics 2 --net switch0,control --addr 10.88.0.${host}/24,10.89.0.${host}/24`, signal)
+      }
       await store.until((state) => nodes.every((name) => {
         const machine = state.machines[name]
         if (!machine) return false
@@ -62,7 +66,7 @@ export async function openLab() {
       }), signal)
     },
     async link(up: boolean) {
-      await run(`link ${up ? 'up' : 'down'} node2`)
+      await run(`link ${up ? 'up' : 'down'} node3:eth1`)
     },
     async exec(name: NodeName, command: string) {
       const result = await run(`exec ${name} -- ${command}`)

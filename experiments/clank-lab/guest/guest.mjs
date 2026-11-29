@@ -4,19 +4,26 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { RpcTarget, newWebSocketRpcSession } from "capnweb";
 import { WebSocketServer } from "ws";
+import { exerciseStream, PushedStream, streamTtl } from "./stream.mjs";
 
 const emit = (tag, data) => console.log(tag + " " + JSON.stringify(data));
 const evidence = (step, data = {}) => emit("CLANK_EVIDENCE", { step, ...data });
-const labIP = /^10\.88\.0\.(?:[1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])$/;
+const labIP = /^10\.(?:88|89)\.0\.(?:[1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])$/;
 
 // Trusted synthetic fixtures only: neither leases nor receipts are authenticated credentials.
 class Authority extends RpcTarget {
   #db;
   constructor(db) { super(); this.#db = db; }
   issue(short) {
-    const lease = { id: randomUUID(), expiresAt: Date.now() + (short ? 4500 : 600000), revision: 1 };
+    const ttl = short === "stream" ? streamTtl : short ? 4500 : 600000;
+    const lease = { id: randomUUID(), expiresAt: Date.now() + ttl, revision: 1 };
     this.#db.prepare("INSERT INTO lease VALUES (?, ?, ?)").run(lease.id, lease.expiresAt, lease.revision);
     return lease;
+  }
+  status(id) {
+    const lease = this.#db.prepare("SELECT expiresAt, revision FROM lease WHERE id = ?").get(id);
+    assert(lease, "unknown synthetic lease");
+    return { ...lease };
   }
   revoke(id) {
     const row = this.#db.prepare("UPDATE lease SET revision = 2 WHERE id = ? RETURNING revision").get(id);
@@ -39,7 +46,16 @@ class SyntheticAccess extends RpcTarget {
 
 class Provider extends RpcTarget {
   #db;
-  constructor(db) { super(); this.#db = db; }
+  #authorityURL;
+  constructor(db, authorityURL) { super(); this.#db = db; this.#authorityURL = authorityURL; }
+  subscribe({ id, expiresAt, revision }, sink) {
+    assert(this.#authorityURL, "stream provider needs an authority URL");
+    assert(typeof id === "string" && revision === 1 && Number.isSafeInteger(expiresAt));
+    assert(expiresAt > Date.now() && expiresAt <= Date.now() + streamTtl);
+    const { changes } = this.#db.prepare("INSERT OR IGNORE INTO lease VALUES (?, ?, ?)").run(id, expiresAt, revision);
+    assert.equal(changes, 1, "stream lease already used");
+    return new PushedStream(this.#authorityURL, id, expiresAt, sink.dup());
+  }
   install({ id, expiresAt, revision }) {
     assert(revision === 1 && typeof id === "string" && Number.isSafeInteger(expiresAt));
     this.#db.prepare("INSERT OR IGNORE INTO lease VALUES (?, ?, ?)").run(id, expiresAt, revision);
@@ -57,13 +73,20 @@ class Provider extends RpcTarget {
   }
 }
 
-function serve(role, host, portString, dbPath) {
+function labURL(value) {
+  const url = new URL(value);
+  assert(url.protocol === "ws:" && labIP.test(url.hostname) && url.port && !url.username && !url.password,
+    "expected a WebSocket URL on the lab subnet");
+  return url;
+}
+
+function serve(role, host, portString, dbPath, authorityURL) {
   const port = Number(portString);
   assert(labIP.test(host) && Number.isInteger(port) && port > 0 && port <= 65535 && dbPath,
     "expected a lab bind address, port, and SQLite path");
   const db = new DatabaseSync(dbPath);
   db.exec("CREATE TABLE IF NOT EXISTS lease(id TEXT PRIMARY KEY, expiresAt INTEGER NOT NULL, revision INTEGER NOT NULL)");
-  const api = role === "authority" ? new Authority(db) : new Provider(db);
+  const api = role === "authority" ? new Authority(db) : new Provider(db, authorityURL && labURL(authorityURL));
   const listener = new WebSocketServer({ host, port, maxPayload: 16 * 1024 });
   listener.on("connection", socket => newWebSocketRpcSession(socket, api));
   listener.once("listening", () => emit("CLANK_READY", { role, host, port }));
@@ -74,12 +97,10 @@ async function exercise(args) {
   const interactive = actions.includes(args[0]);
   const [action, dbPath, ...urls] = interactive ? args : ["full", ":memory:", ...args];
   assert(dbPath && (urls.length === 2 || urls.length === 3), "expected authority and one or two providers");
+  const stream = !interactive && urls.length === 3 && new URL(urls[0]).hostname.startsWith("10.89.0.");
   const sockets = [];
   function connect(value) {
-    const url = new URL(value);
-    assert(url.protocol === "ws:" && labIP.test(url.hostname) && url.port && !url.username && !url.password,
-      "expected a WebSocket URL on the lab subnet");
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(labURL(value));
     sockets.push(socket);
     return newWebSocketRpcSession(socket);
   }
@@ -87,9 +108,10 @@ async function exercise(args) {
   const timer = setTimeout(() => {
     console.error("Clank fixture timed out");
     process.exit(1);
-  }, 45_000);
+  }, stream ? 85_000 : 45_000);
   const db = new DatabaseSync(dbPath);
   try {
+    if (stream) return await exerciseStream(urls.map(connect), evidence);
     db.exec("CREATE TABLE IF NOT EXISTS fixture(singleton INTEGER PRIMARY KEY CHECK(singleton = 1), lease TEXT NOT NULL, receipt TEXT)");
     const [authorityURL, ...providerURLs] = urls;
     const authority = () => connect(authorityURL);
