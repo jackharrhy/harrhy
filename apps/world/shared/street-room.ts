@@ -87,26 +87,31 @@ export function createStreetRoom(): StreetRoomRuntime {
       if (!cmd || cmd.seq <= (player.pending.at(-1)?.seq ?? player.pose.ack)) {
         return false;
       }
-      if (player.pending.length >= 8) player.pending.shift();
+      if (player.pending.length >= 16) player.pending.shift();
       player.pending.push(cmd);
       return true;
     },
     step(dt = TICK_SECONDS): void {
       if (disposed) throw new Error("Street room is disposed");
       for (const player of players.values()) {
-        const cmd = player.pending.shift();
-        const stepped = moveStreetAndSlide(player.pose, cmd, dt);
-        player.pose = {
-          ...player.pose,
-          x: stepped.x,
-          z: stepped.z,
-          yaw: cmd ? cmd.yaw : player.pose.yaw,
-          pitch: cmd ? cmd.pitch : player.pose.pitch,
-          ack: cmd ? cmd.seq : player.pose.ack,
-          velocityX: stepped.vx,
-          velocityZ: stepped.vz,
-          jumpHeld: cmd ? cmd.jump : false,
-        };
+        // Drain up to 2 commands when client clock runs slightly ahead of server setTimeout
+        // so normal clock drift never overflows the queue and drops inputs.
+        const count = player.pending.length > 2 ? 2 : 1;
+        for (let i = 0; i < count; i += 1) {
+          const cmd = player.pending.shift();
+          const stepped = moveStreetAndSlide(player.pose, cmd, dt);
+          player.pose = {
+            ...player.pose,
+            x: stepped.x,
+            z: stepped.z,
+            yaw: cmd ? cmd.yaw : player.pose.yaw,
+            pitch: cmd ? cmd.pitch : player.pose.pitch,
+            ack: cmd ? cmd.seq : player.pose.ack,
+            velocityX: stepped.vx,
+            velocityZ: stepped.vz,
+            jumpHeld: cmd ? cmd.jump : false,
+          };
+        }
       }
       tick += 1;
     },

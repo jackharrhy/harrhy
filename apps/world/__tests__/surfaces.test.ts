@@ -299,7 +299,7 @@ test("slides HTML/position parser and proxy support Range/206 and offline fallba
 
 test("authored surface coordinates fit cleanly inside hall and street without blocking obstacles", () => {
   for (const s of HALL_SURFACES) {
-    assert.ok(Math.abs(s.pos.x) <= 5.875, `${s.id} x inside hall`);
+    assert.ok(Math.abs(s.pos.x) <= 7.25, `${s.id} x inside hall`);
     assert.ok(Math.abs(s.pos.z) <= 7.275, `${s.id} z inside hall`);
     assert.ok(s.pos.y > 1.06, `${s.id} above wainscot`);
     assert.ok(

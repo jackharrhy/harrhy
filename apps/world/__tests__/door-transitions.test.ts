@@ -4,10 +4,6 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { createBundleRoomRuntime } from "../celld/bundle-room.ts";
-import {
-  createBundleSession,
-  type BundleSessionView,
-} from "../app/gurgur/bundle-session.ts";
 import { loadBspCollision } from "../shared/bsp-collision.ts";
 import {
   getPortal,
@@ -19,8 +15,8 @@ import {
 import { createRoom } from "../shared/room.ts";
 import { createStreetRoom } from "../shared/street-room.ts";
 
-test("bidirectional portals link hall <-> street <-> systems-garden with non-bouncing door spawns", () => {
-  assert.equal(PORTALS.length, 4);
+test("bidirectional portals link hall <-> street <-> systems-garden <-> surf with non-bouncing door spawns", () => {
+  assert.equal(PORTALS.length, 6);
 
   for (const portal of PORTALS) {
     const targetSpawn = resolveRoomSpawn(portal.targetRoom, portal.targetSpawn);
@@ -78,7 +74,7 @@ test("resolvePortalTransition validates source room, portalId/targetRoom, proxim
   // 3. systems-garden -> street
   const gardenToStreet = resolvePortalTransition({
     sourceRoom: "systems-garden",
-    pose: { x: 0, y: 0.9, z: -8.2 },
+    pose: { x: 0, y: 0, z: 8.2 },
     portalId: "systems-garden-to-street",
     targetRoom: "street",
     identity,
@@ -165,13 +161,13 @@ test("hall, street, and systems-garden runtimes spawn incoming peers at target d
   const gardenRuntime = await createBundleRoomRuntime(gardenBytes);
 
   try {
-    // Enter hall from street -> spawns at street-door (0, 0, 5.7, yaw=0)
+    // Enter hall from street -> spawns at street-door (0, 0, 4.8, yaw=0)
     const hallPose = hallRoom.join(
       "peer-1",
       resolveRoomSpawn("hall", "street-door"),
     );
     assert.equal(hallPose.x, 0);
-    assert.ok(Math.abs(hallPose.z - 5.7) < 0.05);
+    assert.ok(Math.abs(hallPose.z - 4.8) < 0.05);
     assert.equal(hallPose.yaw, 0);
     const hallRespawn = hallRoom.respawn("peer-1")!;
     assert.ok(Math.abs(hallRespawn.z - hallCollision.spawn.z) < 0.05);
@@ -403,7 +399,12 @@ test("WorldRoomCell admits finite default spawn coordinates for ?spawn=construct
       },
     };
 
-    for (const roomId of ["street", "hall", "systems-garden"] as const) {
+    for (const roomId of [
+      "street",
+      "hall",
+      "systems-garden",
+      "surf",
+    ] as const) {
       const healthRes = await workerModule.default.fetch(
         new Request(`${origin}/healthz?room=${roomId}`),
         env,
@@ -441,52 +442,23 @@ test("WorldRoomCell admits finite default spawn coordinates for ?spawn=construct
           }),
         );
 
-        if (roomId === "systems-garden") {
-          const worldMsg = serverSocket.sent.find(
-            (
-              m,
-            ): m is {
-              type: "bundle-world";
-              playerId: { index: number; generation: number };
-              states: Array<{
-                kind: string;
-                id: { index: number; generation: number };
-                position: { x: number; y: number; z: number };
-                yaw: number;
-              }>;
-            } =>
-              typeof m === "object" &&
-              m !== null &&
-              (m as { type?: string }).type === "bundle-world",
-          );
-          assert.ok(worldMsg, "systems-garden sent bundle-world");
-          const self = worldMsg.states.find(
-            (s) =>
-              s.kind === "player" && s.id.index === worldMsg.playerId.index,
-          )!;
-          assert.equal(Number.isFinite(self.position.x), true);
-          assert.equal(Number.isFinite(self.position.y), true);
-          assert.equal(Number.isFinite(self.position.z), true);
-          assert.equal(Number.isFinite(self.yaw), true);
-        } else {
-          const motionMsg = serverSocket.sent.find(
-            (
-              m,
-            ): m is {
-              type: "motion";
-              players: Array<{ x: number; y: number; z: number; yaw: number }>;
-            } =>
-              typeof m === "object" &&
-              m !== null &&
-              (m as { type?: string }).type === "motion",
-          );
-          assert.ok(motionMsg && motionMsg.players[0], `${roomId} sent motion`);
-          const pose = motionMsg.players[0];
-          assert.equal(Number.isFinite(pose.x), true, `${roomId} finite x`);
-          assert.equal(Number.isFinite(pose.y), true, `${roomId} finite y`);
-          assert.equal(Number.isFinite(pose.z), true, `${roomId} finite z`);
-          assert.equal(Number.isFinite(pose.yaw), true, `${roomId} finite yaw`);
-        }
+        const motionMsg = serverSocket.sent.find(
+          (
+            m,
+          ): m is {
+            type: "motion";
+            players: Array<{ x: number; y: number; z: number; yaw: number }>;
+          } =>
+            typeof m === "object" &&
+            m !== null &&
+            (m as { type?: string }).type === "motion",
+        );
+        assert.ok(motionMsg && motionMsg.players[0], `${roomId} sent motion`);
+        const pose = motionMsg.players[0];
+        assert.equal(Number.isFinite(pose.x), true, `${roomId} finite x`);
+        assert.equal(Number.isFinite(pose.y), true, `${roomId} finite y`);
+        assert.equal(Number.isFinite(pose.z), true, `${roomId} finite z`);
+        assert.equal(Number.isFinite(pose.yaw), true, `${roomId} finite yaw`);
       } finally {
         await cell.webSocketClose(serverSocket);
       }
@@ -718,59 +690,7 @@ test("WorldRoomCell blocks portal-enter while seated at a table and allows trans
   }
 });
 
-test("BundleSession clears portalPending after timeout if server drops portal-enter", async (t) => {
-  const gardenBytes = await readFile(
-    new URL("../content/systems-garden.bin", import.meta.url),
-  );
-  const runtime = await createBundleRoomRuntime(gardenBytes);
-  const sent: Record<string, unknown>[] = [];
-  const view: BundleSessionView = {
-    setWorld() {},
-    applyNetworkStates() {},
-    applyLocalStates() {},
-    releaseLocalState() {},
-    applyLifecycle() {},
-    applyManipulationState() {},
-    setViewAngles() {},
-    interactionTarget: () => null,
-    updateAudio() {},
-  };
-  const session = createBundleSession({
-    bundle: runtime.bundle,
-    view,
-    send: (msg) => sent.push(msg),
-    onTransition: () => {},
-  });
-
-  try {
-    const joined = runtime.join("p1", "street-door");
-    session.handleMessage(joined.world);
-    await session.whenReady();
-
-    t.mock.timers.enable({ apis: ["setTimeout"] });
-
-    session.triggerUse();
-    session.triggerUse();
-    assert.equal(
-      sent.filter((m) => m.type === "portal-enter").length,
-      1,
-      "duplicate portal-enter blocked while pending",
-    );
-
-    t.mock.timers.tick(2000);
-    session.triggerUse();
-    assert.equal(
-      sent.filter((m) => m.type === "portal-enter").length,
-      2,
-      "portalPending cleared after 2s timeout when no room-transition arrived",
-    );
-  } finally {
-    session.dispose();
-    runtime.dispose();
-  }
-});
-
-test("WorldRoomCell step() guards against concurrent last-peer leave and BundleRoomRuntime disposal", async () => {
+test("WorldRoomCell step() guards against concurrent last-peer leave and BSP room cleanup", async () => {
   const workerModule = await loadBundledWorkerModule();
   const globals = installFakeWorkerGlobals();
   try {

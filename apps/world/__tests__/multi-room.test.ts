@@ -22,31 +22,36 @@ import {
   roomFromQueryOrHeader,
 } from "../shared/rooms.ts";
 
-test("room registry resolves hall, systems-garden, street, and map paths", () => {
+test("room registry resolves hall, systems-garden, surf, street, and map paths", () => {
   assert.equal(DEFAULT_ROOM_ID, "hall");
   assert.deepEqual(
     listRooms().map((r) => r.id),
-    ["hall", "systems-garden", "street"],
+    ["hall", "systems-garden", "surf", "street"],
   );
   assert.equal(resolveRoomId("hall"), "hall");
   assert.equal(resolveRoomId(" Systems-Garden "), "systems-garden");
+  assert.equal(resolveRoomId("surf"), "surf");
   assert.equal(resolveRoomId("street"), "street");
   assert.equal(resolveRoomId("missing"), null);
 
   assert.equal(resolveMapRoomId("hall.bsp"), "hall");
   assert.equal(resolveMapRoomId("hall"), "hall");
+  assert.equal(resolveMapRoomId("systems-garden.bsp"), "systems-garden");
   assert.equal(resolveMapRoomId("systems-garden.bin"), "systems-garden");
   assert.equal(resolveMapRoomId("systems-garden"), "systems-garden");
+  assert.equal(resolveMapRoomId("surf.bsp"), "surf");
+  assert.equal(resolveMapRoomId("surf"), "surf");
   assert.equal(resolveMapRoomId("street"), "street");
   assert.equal(resolveMapRoomId("evil.bsp"), null);
 
   assert.equal(getRoom("hall").kind, "bsp30");
-  assert.equal(getRoom("systems-garden").kind, "world-bundle");
+  assert.equal(getRoom("systems-garden").kind, "bsp30");
+  assert.equal(getRoom("surf").kind, "bsp30");
   assert.equal(getRoom("street").kind, "street");
   assert.equal(getRoom("street").ready, true);
   assert.deepEqual(
     getRoom("street").defaultPortals.map((p) => p.targetRoom),
-    ["hall", "systems-garden"],
+    ["hall", "systems-garden", "surf"],
   );
 });
 

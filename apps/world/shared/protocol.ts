@@ -2,7 +2,11 @@ import { normalizeSpawnName } from "./portals.ts";
 import type { ChessState } from "./chess-wire.ts";
 import type { BundleServerMessage } from "./gurgur/wire.ts";
 import type { PoolState } from "./pool-wire.ts";
+import type { WorldPropState } from "./props.ts";
 import type { RoomId, RoomKind } from "./rooms.ts";
+import type { HallSurfaceId } from "./surfaces.ts";
+
+export type SharedSurfaceState = Record<HallSurfaceId, number>;
 
 export const TICK_HZ = 60;
 export const TICK_SECONDS = 1 / TICK_HZ;
@@ -95,6 +99,8 @@ export type ServerMessage =
       spawn?: string;
       identity?: { subject?: string; displayName?: string };
     }
+  | { type: "surface-state"; state: SharedSurfaceState }
+  | { type: "props"; props: WorldPropState[] }
   | ({ type: "motion" } & Snapshot);
 
 export function parseInput(raw: string): InputCommand | null {

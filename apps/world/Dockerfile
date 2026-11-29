@@ -10,6 +10,7 @@ RUN npm install --global --ignore-scripts pnpm@12.21.0
 ENV PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE=false
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/world/package.json ./apps/world/
+COPY packages/binblock/package.json ./packages/binblock/
 COPY packages/maps-renderer/package.json ./packages/maps-renderer/
 COPY packages/pool/package.json ./packages/pool/
 COPY packages/schmovement/package.json ./packages/schmovement/
@@ -17,6 +18,7 @@ COPY packages/ui/package.json ./packages/ui/
 RUN pnpm --filter @harrhy/world... --filter . install --frozen-lockfile --config.enable-global-virtual-store=false
 COPY tsconfig.base.json ./
 COPY apps/world ./apps/world
+COPY packages/binblock ./packages/binblock
 COPY packages/maps-renderer ./packages/maps-renderer
 COPY packages/pool ./packages/pool
 COPY packages/schmovement ./packages/schmovement
@@ -39,6 +41,7 @@ COPY --from=celld /usr/local/bin/celld /usr/local/bin/celld
 COPY --from=build /app/node_modules /app/node_modules
 COPY --from=build /app/package.json /app/tsconfig.base.json /app/
 COPY --from=build /app/apps/world /app/apps/world
+COPY --from=build /app/packages/binblock /app/packages/binblock
 COPY --from=build /app/packages/maps-renderer /app/packages/maps-renderer
 COPY --from=build /app/packages/pool /app/packages/pool
 COPY --from=build /app/packages/schmovement /app/packages/schmovement

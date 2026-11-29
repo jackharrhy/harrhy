@@ -2,12 +2,7 @@ import { space } from "@harrhy/ui/styles";
 import { Button, Inline, Panel, Text } from "@harrhy/ui/native";
 import { themeRoot } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
-import {
-  DEFAULT_ROOM_ID,
-  getRoom,
-  listRooms,
-  type RoomId,
-} from "../../shared/rooms";
+import { DEFAULT_ROOM_ID, getRoom, type RoomId } from "../../shared/rooms";
 import { createCanvas } from "../canvas-view";
 import { woodTheme } from "../wood";
 import { worldStyles } from "../world-styles";
@@ -34,11 +29,6 @@ const hudStyles = css({
   left: "max(0.75rem, env(safe-area-inset-left))",
   right: "max(0.75rem, env(safe-area-inset-right))",
   width: "fit-content",
-});
-const navStyles = css({
-  top: "max(0.75rem, env(safe-area-inset-top))",
-  marginInlineEnd: "auto",
-  "& a, & button": { pointerEvents: "auto" },
 });
 const radioHudStyles = css({
   top: "max(0.75rem, env(safe-area-inset-top))",
@@ -79,7 +69,6 @@ const hintStyles = css({ marginTop: space(0.75), fontSize: "0.8125rem" });
 export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
   return () => {
     const room = getRoom(handle.props.roomId ?? DEFAULT_ROOM_ID);
-    const rooms = listRooms();
     return (
       <html lang="en">
         <head>
@@ -107,43 +96,26 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
             mix={[hallStyles, worldStyles]}
           >
             <Canvas />
-            <Panel
-              id="room-nav"
-              aria-label="World rooms"
-              mix={[hudStyles, navStyles]}
-            >
-              <Inline>
-                {rooms.map((entry) => (
-                  <a
-                    key={entry.id}
-                    href={entry.route}
-                    data-room-target={entry.id}
-                    aria-current={entry.id === room.id ? "page" : undefined}
-                    mix={roomLinkStyles}
-                  >
-                    {entry.ready ? entry.title : `${entry.title} (soon)`}
-                  </a>
-                ))}
-              </Inline>
-            </Panel>
+            <div id="room-transition" aria-hidden="true" />
             <Panel
               id="radio-hud"
               aria-label="World radio"
               mix={[hudStyles, radioHudStyles]}
+              hidden
             >
               <Inline>
-                <Button
-                  id="radio-toggle"
-                  aria-expanded="false"
-                  aria-controls="radio-drawer"
-                >
-                  Radio
-                </Button>
                 <Text id="radio-summary" tone="muted">
                   cozy · Idle
                 </Text>
                 <Button id="radio-wake" hidden>
                   Wake audio
+                </Button>
+                <Button
+                  id="radio-toggle"
+                  aria-expanded="false"
+                  aria-controls="radio-drawer"
+                >
+                  Close
                 </Button>
               </Inline>
               <div id="radio-drawer" hidden>
@@ -241,16 +213,12 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                 </Inline>
               </Panel>
             </div>
-            <Panel
+            <div
+              id="hud-dock"
               aria-label="Movement controls"
               mix={[hudStyles, inputStyles]}
             >
-              <Inline>
-                <Button id="enter" disabled>
-                  Click to look
-                </Button>
-              </Inline>
-              <div id="chess-controls" hidden>
+              <Panel id="chess-controls" hidden>
                 <Text id="chess-status" aria-live="polite" />
                 <div id="chess-captured" hidden />
                 <ol id="chess-moves" aria-label="Move history" hidden />
@@ -304,8 +272,8 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                   <Button data-promotion="n">Knight</Button>
                   <Button id="chess-promotion-cancel">Cancel</Button>
                 </Inline>
-              </div>
-              <div id="pool-controls" hidden>
+              </Panel>
+              <Panel id="pool-controls" hidden>
                 <Text id="pool-status" aria-live="polite" />
                 <Inline>
                   <Button id="pool-join">Join table</Button>
@@ -315,9 +283,6 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                   </Button>
                   <Button id="pool-watch-exit" hidden>
                     Back to hall
-                  </Button>
-                  <Button id="pool-sound" aria-pressed="false">
-                    Sound: Off
                   </Button>
                   <Button id="pool-rematch" hidden>
                     Rematch
@@ -350,21 +315,46 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                     Place cue ball
                   </Button>
                 </div>
-              </div>
+              </Panel>
+              <Panel id="hud-menu-drawer" hidden>
+                <Text id="status" role="status" tone="muted">
+                  {room.id === "hall"
+                    ? "Loading the hall…"
+                    : `Loading ${room.title}…`}
+                </Text>
+                <Text id="controls" mix={hintStyles}>
+                  {room.kind === "street"
+                    ? "WASD/Arrows move · Click to walk or enter doors · E enter door · R respawn"
+                    : room.kind === "world-bundle"
+                      ? "Click canvas to look · WASD move · Space jump · C crouch · E use · F/Click grab · R respawn"
+                      : "Right-drag to orbit · Click to walk · Scroll to zoom"}
+                </Text>
+                <Inline mix={hintStyles}>
+                  <Button id="hud-radio-open">Radio</Button>
+                  <Button id="pool-sound" aria-pressed="false">
+                    Sound: Off
+                  </Button>
+                  <Button id="hud-author-toggle">Author</Button>
+                  <Button id="hud-respawn">Respawn</Button>
+                </Inline>
+              </Panel>
               <Text id="interact-hint" tone="muted" mix={hintStyles} hidden />
-              <Text id="status" role="status" tone="muted" mix={hintStyles}>
-                {room.id === "hall"
-                  ? "Loading the hall…"
-                  : `Loading ${room.title}…`}
-              </Text>
-              <Text id="controls" mix={hintStyles}>
-                {room.kind === "street"
-                  ? "WASD/Arrows move · Click to walk or enter doors · E enter door · R respawn"
-                  : room.kind === "world-bundle"
-                    ? "Click canvas to look · WASD move · Space jump · C crouch · E use · F/Click grab · R respawn"
-                    : "Right-drag to orbit · Click to walk · Scroll to zoom"}
-              </Text>
-            </Panel>
+              <div className="hud-action-row">
+                <Button id="enter" disabled>
+                  Click to look
+                </Button>
+                <Button id="context-action" hidden />
+                <Button
+                  id="hud-menu-toggle"
+                  aria-expanded="false"
+                  aria-controls="hud-menu-drawer"
+                  aria-label="Menu"
+                >
+                  ⋯
+                </Button>
+              </div>
+            </div>
+            <aside id="author-dock" aria-label="World authoring tools" hidden />
             <span class="reticle" aria-hidden="true" />
           </main>
         </body>

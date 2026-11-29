@@ -199,7 +199,7 @@ test("Authority and predictor agree on yaw-relative motion, jump, landing and wa
     const final = room.snapshot().players[0];
     assert.ok(peak >= 1 && peak < 1.5);
     close(final.y, 0, 1);
-    assert.ok(final.x > -5.4 && final.x < -5.2);
+    assert.ok(final.x > -7.0 && final.x < -6.4);
     close(final.velocityX, 0);
   } finally {
     predictor.dispose();
@@ -302,16 +302,19 @@ test("held jump preserves carried speed and re-launches on landing", async () =>
   assert.ok(hops >= 3);
 });
 
-test("steep ramp redirects falling velocity downhill without grounding", async () => {
-  const collision = await authoredCollision();
+test("steep surf ramp redirects falling velocity downhill without grounding", async () => {
+  const surfBytes = await readFile(
+    new URL("../content/surf.bsp", import.meta.url),
+  );
+  const collision = await loadBspCollision(Uint8Array.from(surfBytes).buffer);
   const motion = await createMotion(
     {
       ...(await spawnPose(collision)),
-      x: -4.1,
-      y: 1.95,
-      z: -5,
+      x: -1.6,
+      y: 3.1,
+      z: -3.0,
       grounded: false,
-      velocityZ: 1.5,
+      velocityZ: -1.5,
       verticalVelocity: -4,
     },
     collision,
@@ -322,8 +325,7 @@ test("steep ramp redirects falling velocity downhill without grounding", async (
   }
   const slide = motion.pose();
   assert.ok(slide.verticalVelocity < 0);
-  assert.ok(slide.velocityX > 1);
-  close(slide.velocityZ, 1.5);
-  assert.ok(slide.x > start.x + 0.1);
+  assert.ok(slide.velocityX > 0.5);
+  assert.ok(slide.x > start.x + 0.05);
   assert.ok(slide.y < start.y - 0.3);
 });

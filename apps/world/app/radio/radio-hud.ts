@@ -68,9 +68,28 @@ function formatSeconds(totalSeconds: number): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
+export interface JukeboxDisplayState {
+  station: string;
+  playing: boolean;
+  connected: boolean;
+  listeners: number;
+  currentTrackId: string | null;
+  currentTitle: string;
+  tracks: Array<{ id: string; title: string }>;
+}
+
 export interface WorldRadioController {
   connectRoom(roomSlug: string): Promise<void>;
   getClient(): RadioClient | null;
+  getDisplayState(): JukeboxDisplayState;
+  togglePlay(): void;
+  selectTrack(trackId: string): void;
+  syncNow(): void;
+  triggerUpload(): void;
+  open(): void;
+  close(): void;
+  toggle(): void;
+  isOpen(): boolean;
   dispose(): void;
 }
 
@@ -84,6 +103,23 @@ export function createWorldRadioController(
     return {
       async connectRoom() {},
       getClient: () => null,
+      getDisplayState: () => ({
+        station: DEFAULT_ROOM_SLUG,
+        playing: false,
+        connected: false,
+        listeners: 0,
+        currentTrackId: null,
+        currentTitle: "No track",
+        tracks: [],
+      }),
+      togglePlay() {},
+      selectTrack() {},
+      syncNow() {},
+      triggerUpload() {},
+      open() {},
+      close() {},
+      toggle() {},
+      isOpen: () => false,
       dispose() {},
     };
   }
@@ -125,7 +161,10 @@ export function createWorldRadioController(
   let roomAbort: AbortController | null = null;
   let disposed = false;
 
+  const radioHud = hud;
+
   function setDrawerOpen(open: boolean) {
+    radioHud.hidden = !open;
     drawer.hidden = !open;
     toggleBtn.setAttribute("aria-expanded", String(open));
   }
@@ -535,11 +574,8 @@ export function createWorldRadioController(
   window.addEventListener(
     "keydown",
     (event) => {
-      if (event.key === "Escape" && !drawer.hidden) {
-        const active = document.activeElement;
-        if (active && hud.contains(active)) {
-          setDrawerOpen(false);
-        }
+      if (event.key === "Escape" && !hud.hidden) {
+        setDrawerOpen(false);
       }
     },
     { signal: lifetime },
@@ -560,6 +596,41 @@ export function createWorldRadioController(
   return {
     connectRoom,
     getClient: () => client,
+    getDisplayState(): JukeboxDisplayState {
+      const st = client?.state;
+      const current = st?.tracks.find((t) => t.id === st.currentTrackId);
+      return {
+        station: activeSlug,
+        playing: Boolean(st?.playing),
+        connected: Boolean(st?.connected),
+        listeners: st?.clients.length ?? 0,
+        currentTrackId: st?.currentTrackId ?? null,
+        currentTitle:
+          current?.title ?? st?.tracks[0]?.title ?? "No tracks queued",
+        tracks: (st?.tracks ?? []).map((t) => ({ id: t.id, title: t.title })),
+      };
+    },
+    togglePlay() {
+      void audioManager.unlockFromGesture();
+      if (!client) return;
+      if (client.state.playing) client.pause();
+      else client.play();
+    },
+    selectTrack(trackId: string) {
+      void audioManager.unlockFromGesture();
+      client?.play(trackId);
+    },
+    syncNow() {
+      void audioManager.unlockFromGesture();
+      client?.syncNow();
+    },
+    triggerUpload() {
+      uploadInput.click();
+    },
+    open: () => setDrawerOpen(true),
+    close: () => setDrawerOpen(false),
+    toggle: () => setDrawerOpen(Boolean(radioHud.hidden)),
+    isOpen: () => !radioHud.hidden,
     dispose,
   };
 }

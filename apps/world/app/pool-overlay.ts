@@ -17,8 +17,23 @@ import { UNITS_PER_METRE as scale } from "../shared/bsp-collision";
 import { billboardAtlasPath } from "./player-billboard";
 import { TablePresence, type LocalPlacement } from "./table-presence.ts";
 import { fixtureOpacity } from "./fixture-visibility.ts";
-import { createSurfacesLayer } from "./surfaces-layer.ts";
+import {
+  createSurfacesLayer,
+  type SurfaceClickResult,
+} from "./surfaces-layer.ts";
 import type { HallSurfaceId } from "../shared/surfaces.ts";
+import type { SharedSurfaceState } from "../shared/protocol.ts";
+import type { WorldPropState } from "../shared/props.ts";
+import { getRoomPortals } from "../shared/portals.ts";
+import type { RoomId } from "../shared/rooms.ts";
+import type { JukeboxDisplayState } from "./radio/radio-hud.ts";
+
+export type JukeboxAction =
+  | { type: "toggle-play" }
+  | { type: "sync" }
+  | { type: "upload" }
+  | { type: "select-track"; trackId: string }
+  | null;
 
 function plaque(text: string, width: number) {
   const map = canvasTexture(768, 192, (ctx) => {
@@ -69,6 +84,7 @@ function formatPlaqueName(id: string) {
 export async function createTableLayer(
   canvas: HTMLCanvasElement,
   hallGeometry: THREE.BufferGeometry,
+  roomId: RoomId = "hall",
 ) {
   const layer = document.createElement("canvas");
   layer.className = "world-pool-layer";
@@ -201,10 +217,19 @@ export async function createTableLayer(
   depthSprites.frustumCulled = false;
   scene.add(depthSprites);
 
-  // Authoritative south-wall exit doorway to Burger Street at (0, 0, 7.0).
+  // Authoritative exit doorway positioned from the room's portal definition.
+  const roomPortal = getRoomPortals(roomId)[0];
   const streetDoor = new THREE.Group();
-  streetDoor.name = "portal-hall-to-street";
-  streetDoor.position.set(0, 0, 6.94);
+  streetDoor.name = roomPortal ? `portal-${roomPortal.id}` : "portal-exit";
+  if (roomPortal) {
+    streetDoor.position.set(
+      roomPortal.position.x,
+      roomPortal.position.y,
+      roomPortal.position.z + (roomId === "hall" ? 0.18 : 0),
+    );
+  } else {
+    streetDoor.visible = false;
+  }
   const frameMat = new THREE.MeshStandardMaterial({
     color: 0x4b2b18,
     roughness: 0.65,
@@ -265,10 +290,324 @@ export async function createTableLayer(
   const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.28), signMat);
   signMesh.position.set(0, 2.45, -0.09);
   signMesh.rotation.y = Math.PI;
-  streetDoor.add(leftJamb, rightJamb, lintel, doorPanel, handle, signMesh);
+  // Warm glowing street transom window & threshold light spill for visual continuity
+  const transomMat = new THREE.MeshBasicMaterial({
+    color: 0xffd796,
+    transparent: true,
+    opacity: 0.55,
+  });
+  const transom = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.36, 0.28),
+    transomMat,
+  );
+  transom.position.set(0, 2.18, -0.01);
+  transom.rotation.y = Math.PI;
+  const spillMat = new THREE.MeshBasicMaterial({
+    color: 0xffc978,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+  });
+  const thresholdSpill = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.55, 1.1),
+    spillMat,
+  );
+  thresholdSpill.rotation.x = -Math.PI / 2;
+  thresholdSpill.position.set(0, 0.015, -0.58);
+  streetDoor.add(
+    leftJamb,
+    rightJamb,
+    lintel,
+    doorPanel,
+    handle,
+    signMesh,
+    transom,
+    thresholdSpill,
+  );
   scene.add(streetDoor);
 
-  const surfacesLayer = createSurfacesLayer(scene);
+  // Diegetic radio jukebox against the west wall of the Pool Hall.
+  const jukebox = new THREE.Group();
+  jukebox.name = "hall-jukebox";
+  jukebox.position.set(-6.82, 0, -1.6);
+  jukebox.rotation.y = Math.PI / 2;
+  jukebox.visible = roomId === "hall";
+  const jukeWoodMat = new THREE.MeshStandardMaterial({
+    color: 0x3b2214,
+    roughness: 0.55,
+    metalness: 0.12,
+  });
+  const jukeTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xd9a24b,
+    roughness: 0.3,
+    metalness: 0.72,
+    emissive: new THREE.Color(0x4b2f08),
+    emissiveIntensity: 0.35,
+  });
+  const jukeGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffd28a,
+    roughness: 0.25,
+    emissive: new THREE.Color(0xe89b3c),
+    emissiveIntensity: 0.85,
+  });
+  const jukeBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 1.56, 0.56),
+    jukeWoodMat,
+  );
+  jukeBody.position.set(0, 0.78, 0);
+  const jukeArch = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.46, 0.56, 20, 1, false, 0, Math.PI),
+    jukeWoodMat,
+  );
+  jukeArch.rotation.z = Math.PI / 2;
+  jukeArch.rotation.y = Math.PI / 2;
+  jukeArch.position.set(0, 1.56, 0);
+  const jukeGrille = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.34, 0.04),
+    jukeTrimMat,
+  );
+  jukeGrille.position.set(0, 0.28, 0.28);
+  const jukeTubeLeft = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 1.28, 0.06),
+    jukeGlowMat,
+  );
+  jukeTubeLeft.position.set(-0.42, 0.92, 0.27);
+  const jukeTubeRight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 1.28, 0.06),
+    jukeGlowMat,
+  );
+  jukeTubeRight.position.set(0.42, 0.92, 0.27);
+
+  const jukeCanvas = document.createElement("canvas");
+  jukeCanvas.width = 512;
+  jukeCanvas.height = 640;
+  const jukeCtx = jukeCanvas.getContext("2d")!;
+  const jukeTexture = new THREE.CanvasTexture(jukeCanvas);
+  jukeTexture.colorSpace = THREE.SRGBColorSpace;
+  jukeTexture.anisotropy = 4;
+  const jukeScreenMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.72, 0.92),
+    new THREE.MeshBasicMaterial({ map: jukeTexture }),
+  );
+  jukeScreenMesh.position.set(0, 1.04, 0.295);
+  jukeScreenMesh.userData.isJukeboxScreen = true;
+
+  type JukeBtn = {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    action: () => JukeboxAction;
+  };
+  const jukeButtons: JukeBtn[] = [];
+  let lastJukeKey = "";
+
+  function drawJukeboxScreen(display: JukeboxDisplayState) {
+    const key = JSON.stringify(display);
+    if (key === lastJukeKey) return;
+    lastJukeKey = key;
+    jukeButtons.length = 0;
+    const w = jukeCanvas.width;
+    const h = jukeCanvas.height;
+    jukeCtx.fillStyle = "#17110c";
+    jukeCtx.fillRect(0, 0, w, h);
+    jukeCtx.strokeStyle = "#e8a848";
+    jukeCtx.lineWidth = 8;
+    jukeCtx.strokeRect(8, 8, w - 16, h - 16);
+
+    jukeCtx.fillStyle = "#e8a848";
+    jukeCtx.fillRect(24, 24, w - 48, 56);
+    jukeCtx.fillStyle = "#17110c";
+    jukeCtx.font = "bold 30px monospace";
+    jukeCtx.textAlign = "left";
+    jukeCtx.textBaseline = "middle";
+    jukeCtx.fillText(
+      `RADIO · ${display.station.toUpperCase()}`,
+      38,
+      52,
+      w - 180,
+    );
+    jukeCtx.textAlign = "right";
+    jukeCtx.font = "bold 20px monospace";
+    jukeCtx.fillText(
+      display.playing ? "PLAYING" : display.connected ? "LIVE" : "IDLE",
+      w - 38,
+      52,
+    );
+
+    // Now playing box
+    jukeCtx.fillStyle = "#261c14";
+    jukeCtx.fillRect(24, 98, w - 48, 108);
+    jukeCtx.strokeStyle = "#8a622e";
+    jukeCtx.lineWidth = 2;
+    jukeCtx.strokeRect(24, 98, w - 48, 108);
+    jukeCtx.fillStyle = "#d9a24b";
+    jukeCtx.textAlign = "left";
+    jukeCtx.textBaseline = "top";
+    jukeCtx.font = "bold 18px monospace";
+    jukeCtx.fillText(
+      `NOW PLAYING · ${display.listeners} LISTENER${display.listeners === 1 ? "" : "S"}`,
+      40,
+      114,
+      w - 80,
+    );
+    jukeCtx.fillStyle = "#fff3d6";
+    jukeCtx.font = "bold 26px Georgia, serif";
+    jukeCtx.fillText(display.currentTitle, 40, 150, w - 80);
+
+    // Transport buttons
+    const drawBtn = (
+      x: number,
+      y: number,
+      bw: number,
+      bh: number,
+      label: string,
+      primary: boolean,
+      action: () => JukeboxAction,
+    ) => {
+      jukeCtx.fillStyle = primary ? "#e8a848" : "#2b2016";
+      jukeCtx.fillRect(x, y, bw, bh);
+      jukeCtx.strokeStyle = "#e8a848";
+      jukeCtx.lineWidth = 3;
+      jukeCtx.strokeRect(x, y, bw, bh);
+      jukeCtx.fillStyle = primary ? "#17110c" : "#fff1cf";
+      jukeCtx.font = "bold 22px monospace";
+      jukeCtx.textAlign = "center";
+      jukeCtx.textBaseline = "middle";
+      jukeCtx.fillText(label, x + bw / 2, y + bh / 2, bw - 12);
+      jukeButtons.push({ x, y, w: bw, h: bh, action });
+    };
+
+    drawBtn(24, 224, 156, 56, display.playing ? "PAUSE" : "PLAY", true, () => ({
+      type: "toggle-play",
+    }));
+    drawBtn(194, 224, 126, 56, "SYNC", false, () => ({ type: "sync" }));
+    drawBtn(334, 224, 154, 56, "+ TRACK", false, () => ({ type: "upload" }));
+
+    // Queue list
+    jukeCtx.fillStyle = "#c9b38c";
+    jukeCtx.textAlign = "left";
+    jukeCtx.textBaseline = "top";
+    jukeCtx.font = "bold 18px monospace";
+    jukeCtx.fillText("QUEUE", 28, 300);
+
+    let y = 332;
+    if (!display.tracks.length) {
+      jukeCtx.fillStyle = "#8f7d63";
+      jukeCtx.font = "20px Georgia, serif";
+      jukeCtx.fillText(
+        "Click + TRACK to drop audio onto the jukebox.",
+        28,
+        y,
+        w - 56,
+      );
+    } else {
+      for (const track of display.tracks.slice(0, 4)) {
+        const isCurrent = track.id === display.currentTrackId;
+        jukeCtx.fillStyle = isCurrent ? "#382819" : "#211912";
+        jukeCtx.fillRect(24, y, w - 48, 58);
+        if (isCurrent) {
+          jukeCtx.strokeStyle = "#e8a848";
+          jukeCtx.lineWidth = 2;
+          jukeCtx.strokeRect(24, y, w - 48, 58);
+        }
+        jukeCtx.fillStyle = isCurrent ? "#fff5dc" : "#d8c7ab";
+        jukeCtx.font = isCurrent
+          ? "bold 20px Georgia, serif"
+          : "20px Georgia, serif";
+        jukeCtx.textAlign = "left";
+        jukeCtx.textBaseline = "middle";
+        jukeCtx.fillText(
+          `${isCurrent ? "▶ " : ""}${track.title}`,
+          40,
+          y + 29,
+          w - 80,
+        );
+        const trackId = track.id;
+        jukeButtons.push({
+          x: 24,
+          y,
+          w: w - 48,
+          h: 58,
+          action: () => ({ type: "select-track", trackId }),
+        });
+        y += 68;
+      }
+    }
+    jukeTexture.needsUpdate = true;
+  }
+
+  drawJukeboxScreen({
+    station: "cozy",
+    playing: false,
+    connected: false,
+    listeners: 0,
+    currentTrackId: null,
+    currentTitle: "No tracks queued",
+    tracks: [],
+  });
+
+  jukebox.add(
+    jukeBody,
+    jukeArch,
+    jukeGrille,
+    jukeTubeLeft,
+    jukeTubeRight,
+    jukeScreenMesh,
+  );
+  scene.add(jukebox);
+
+  const surfacesLayer = roomId === "hall" ? createSurfacesLayer(scene) : null;
+
+  // Shared pickupable Box3D props (crates + Systems Garden filter prism) in every 3D room.
+  const propsGroup = new THREE.Group();
+  propsGroup.name = "world-props";
+  scene.add(propsGroup);
+  const propMeshes = new Map<
+    string,
+    {
+      mesh: THREE.Mesh;
+      mat: THREE.MeshStandardMaterial;
+      kind: WorldPropState["kind"];
+    }
+  >();
+  let highlightedPropId: string | undefined;
+
+  function ensurePropMesh(prop: WorldPropState) {
+    const existing = propMeshes.get(prop.id);
+    if (existing) return existing;
+    const isFilter = prop.kind === "garden-filter";
+    const geo = isFilter
+      ? new THREE.OctahedronGeometry(prop.halfSize, 0)
+      : new THREE.BoxGeometry(
+          prop.halfSize * 2,
+          prop.halfSize * 2,
+          prop.halfSize * 2,
+        );
+    const mat = isFilter
+      ? new THREE.MeshStandardMaterial({
+          color: 0x62e6a0,
+          roughness: 0.2,
+          metalness: 0.35,
+          emissive: new THREE.Color(0x28b86e),
+          emissiveIntensity: 0.85,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0x9b6b3e,
+          roughness: 0.78,
+          metalness: 0.06,
+          emissive: new THREE.Color(0x3b240c),
+          emissiveIntensity: 0.12,
+        });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.propId = prop.id;
+    propsGroup.add(mesh);
+    const entry = { mesh, mat, kind: prop.kind };
+    propMeshes.set(prop.id, entry);
+    return entry;
+  }
 
   canvas.after(layer);
 
@@ -326,11 +665,63 @@ export async function createTableLayer(
       trimMat.emissiveIntensity = highlighted ? 1.15 : 0.25;
       panelMat.emissiveIntensity = highlighted ? 0.85 : 0.35;
     },
-    surfaceObjects: () => surfacesLayer.objects(),
+    jukeboxGroup: () => jukebox,
+    jukeboxScreen: () => jukeScreenMesh,
+    updateJukebox(display: JukeboxDisplayState) {
+      drawJukeboxScreen(display);
+    },
+    clickJukebox(u: number, v: number): JukeboxAction {
+      const px = u * jukeCanvas.width;
+      const py = (1 - v) * jukeCanvas.height;
+      for (let i = jukeButtons.length - 1; i >= 0; i--) {
+        const btn = jukeButtons[i]!;
+        if (
+          px >= btn.x &&
+          px <= btn.x + btn.w &&
+          py >= btn.y &&
+          py <= btn.y + btn.h
+        ) {
+          return btn.action();
+        }
+      }
+      return null;
+    },
+    setJukeboxHighlight(highlighted: boolean) {
+      jukeTrimMat.emissiveIntensity = highlighted ? 1.2 : 0.35;
+      jukeGlowMat.emissiveIntensity = highlighted ? 1.6 : 0.85;
+    },
+    surfaceObjects: () => (surfacesLayer ? surfacesLayer.objects() : []),
     setSurfaceHighlight: (id?: HallSurfaceId) =>
-      surfacesLayer.setHighlighted(id),
-    getSurfaceState: () => surfacesLayer.getState(),
-    refreshSurfaces: () => surfacesLayer.refreshAll(),
+      surfacesLayer?.setHighlighted(id),
+    setSharedSurfaceState: (next: SharedSurfaceState) =>
+      surfacesLayer?.setSharedState(next),
+    clickSurface: (
+      id: HallSurfaceId,
+      u: number,
+      v: number,
+    ): SurfaceClickResult =>
+      surfacesLayer ? surfacesLayer.clickSurface(id, u, v) : null,
+    getSurfaceState: () =>
+      surfacesLayer
+        ? surfacesLayer.getState()
+        : { fourm: null, ref: null, slides: null },
+    refreshSurfaces: () =>
+      surfacesLayer ? surfacesLayer.refreshAll() : Promise.resolve(),
+    propObjects: () => [propsGroup],
+    setPropHighlight(propId?: string) {
+      highlightedPropId = propId;
+      for (const [id, entry] of propMeshes) {
+        const active = id === highlightedPropId;
+        entry.mat.emissiveIntensity =
+          entry.kind === "garden-filter"
+            ? active
+              ? 1.7
+              : 0.85
+            : active
+              ? 0.75
+              : 0.12;
+      }
+    },
     draw(
       camera: THREE.Camera,
       pools: readonly PoolState[],
@@ -342,6 +733,7 @@ export async function createTableLayer(
       self = "",
       localPlacement: LocalPlacement = null,
       roster: ReadonlyMap<string, string> = new Map(),
+      worldProps: readonly WorldPropState[] = [],
     ) {
       layer.hidden = false;
       const now = performance.now();
@@ -556,6 +948,22 @@ export async function createTableLayer(
         }
         table.light.shadow.needsUpdate = true;
       }
+      const seenProps = new Set<string>();
+      for (const prop of worldProps) {
+        seenProps.add(prop.id);
+        const entry = ensurePropMesh(prop);
+        entry.mesh.visible = true;
+        entry.mesh.position.set(prop.x, prop.y, prop.z);
+        if (prop.kind === "garden-filter") {
+          entry.mesh.rotation.y = now * 0.0014 + prop.yaw;
+          entry.mesh.rotation.x = Math.sin(now * 0.0018) * 0.25;
+        } else {
+          entry.mesh.rotation.set(0, prop.yaw, 0);
+        }
+      }
+      for (const [id, entry] of propMeshes) {
+        if (!seenProps.has(id)) entry.mesh.visible = false;
+      }
       tablePresence.update(pools, self, localPlacement, dt);
       if (layer.width !== canvas.width || layer.height !== canvas.height)
         renderer.setSize(canvas.width, canvas.height, false);
@@ -563,7 +971,7 @@ export async function createTableLayer(
       renderer.render(scene, camera);
     },
     dispose() {
-      surfacesLayer.dispose();
+      surfacesLayer?.dispose();
       tablePresence.dispose();
       cueTemplate.traverse((object) => {
         if (object instanceof THREE.Mesh) {

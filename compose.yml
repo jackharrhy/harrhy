@@ -381,6 +381,24 @@ services:
     networks:
       - web
 
+  world:
+    build:
+      context: .
+      dockerfile: apps/world/Dockerfile
+    environment:
+      CELLD_VAR_HARRHY_WORLD_ORIGIN: http://localhost:3189
+    ports:
+      - "127.0.0.1:3189:44100"
+    volumes:
+      - world-data:/app/.celld
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.world.rule: "Host(`world.localhost`)"
+      traefik.http.routers.world.entrypoints: web
+      traefik.http.services.world.loadbalancer.server.port: "44100"
+    networks:
+      - web
+
 volumes:
   8mb-data:
   artbin-data:
@@ -394,6 +412,7 @@ volumes:
   marky-data:
   ref-data:
   maps-data:
+  world-data:
 
 configs:
   andrew-local-site:

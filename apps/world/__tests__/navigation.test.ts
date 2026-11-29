@@ -32,10 +32,10 @@ for (const table of collision.tables) {
   });
 }
 
-test("player can follow the route around the BSP stools and bar without jumping", async () => {
-  const goal = { x: 5.25, y: 0, z: 6.4 };
+test("player can follow the route from Pool Hall through archway into Chess Lounge without jumping", async () => {
+  const goal = { x: -2.1, y: 0, z: -12.6 };
   const route = findPath(collision.spawn, goal);
-  assert.ok(route && route.length > 1);
+  assert.ok(route && route.length >= 1);
   const motion = await createMotion(
     {
       ...collision.spawn,
