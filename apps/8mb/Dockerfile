@@ -6,6 +6,7 @@ ENV PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE=false
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/8mb/package.json apps/8mb/package.json
 COPY packages/request-body/package.json packages/request-body/package.json
+COPY packages/ui/package.json packages/ui/package.json
 
 FROM manifests AS production-dependencies
 RUN pnpm --filter @harrhy/8mb... install --frozen-lockfile --config.enable-global-virtual-store=false --prod
@@ -14,6 +15,7 @@ FROM manifests AS build
 RUN pnpm --filter @harrhy/8mb... install --frozen-lockfile --config.enable-global-virtual-store=false
 COPY apps/8mb ./apps/8mb
 COPY packages/request-body ./packages/request-body
+COPY packages/ui ./packages/ui
 RUN pnpm --filter @harrhy/8mb run build
 
 # Overlay built sources without replacing the production workspace links.
@@ -31,6 +33,8 @@ COPY --from=production-dependencies --chown=node:node /app/apps/8mb ./apps/8mb
 COPY --from=build --chown=node:node /app/apps/8mb ./apps/8mb
 COPY --from=production-dependencies --chown=node:node /app/packages/request-body ./packages/request-body
 COPY --from=build --chown=node:node /app/packages/request-body ./packages/request-body
+COPY --from=production-dependencies --chown=node:node /app/packages/ui ./packages/ui
+COPY --from=build --chown=node:node /app/packages/ui ./packages/ui
 RUN mkdir -p /app/data && chown node:node /app/data
 WORKDIR /app/apps/8mb
 USER node
