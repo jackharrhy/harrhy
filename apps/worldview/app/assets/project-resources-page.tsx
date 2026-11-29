@@ -1,9 +1,4 @@
-import {
-  HostedProjectResponseSchema,
-  HostedSessionResponseSchema,
-  type HostedProject,
-  type HostedResourceMount,
-} from "@harrhy/maps-protocol";
+import type { HostedProject, HostedResourceMount } from "@harrhy/maps-protocol";
 import { clientEntry, on, ref, type Handle } from "remix/component";
 import {
   listHostedResources,
@@ -11,8 +6,8 @@ import {
   resourceUploads,
   uploadHostedResource,
 } from "./editor-hosted-resources.ts";
-import { readHostedApi } from "./hosted-api.ts";
 import { ProjectDetailHeader } from "./project-detail-header.tsx";
+import { createWorldviewRpc, watchProject } from "./worldview-rpc.ts";
 
 export const ProjectResources = clientEntry(
   `file:///app/assets/project-resources-page.tsx#ProjectResources`,
@@ -26,25 +21,33 @@ export const ProjectResources = clientEntry(
     let resourceBusy = false;
 
     handle.queueTask(() => {
+      let subscription: { close(): void } | null = null;
+      handle.signal.addEventListener("abort", () => subscription?.close(), {
+        once: true,
+      });
       void (async () => {
         try {
-          const session = await readHostedApi(
-            "/api/session",
-            HostedSessionResponseSchema,
-          );
+          const session = await createWorldviewRpc().session();
+          if (handle.signal.aborted) return;
           if (!session.user) {
             signInRequired = true;
             status = "Sign in to open this project";
           } else {
-            const response = await readHostedApi(
-              `/api/projects/${encodeURIComponent(handle.props.projectId)}`,
-              HostedProjectResponseSchema,
+            project = await createWorldviewRpc().getProject(
+              handle.props.projectId,
             );
-            project = response.project;
+            if (handle.signal.aborted) return;
             document.title = `${project.name} · Worldview`;
             status = "";
             handle.update();
             await refresh();
+            subscription = watchProject(handle.props.projectId, (next) => {
+              if (!next || handle.signal.aborted) return;
+              project = next.project;
+              mounts = next.resources;
+              loaded = true;
+              handle.update();
+            });
           }
         } catch (cause) {
           status = message(cause);

@@ -14,7 +14,39 @@ import {
   type EditorBrushCreateEvent,
   type EditorSourceRenderer,
 } from "@harrhy/maps-editor/render";
-import { initEditorShapePanel, shapeFields } from "./editor-shape-bridge.ts";
+
+export interface ShapeFields {
+  readonly kind: SimpleShapeKind;
+  readonly axis: string;
+  readonly sides: string;
+  readonly circleMode: SimpleShapeOptions["circleMode"];
+  readonly thickness: string;
+  readonly rings: string;
+  readonly accuracy: string;
+  readonly stepHeight: string;
+  readonly stairDirection: SimpleShapeOptions["stairDirection"];
+}
+
+export interface EditorShapeState {
+  readonly fields: ShapeFields;
+  readonly hollow: boolean;
+  readonly result: string;
+  readonly visible: boolean;
+}
+
+function shapeFieldsFromOptions(options: SimpleShapeOptions): ShapeFields {
+  return {
+    kind: options.kind,
+    axis: String(options.axis),
+    sides: String(options.sides),
+    circleMode: options.circleMode,
+    thickness: String(options.thickness),
+    rings: String(options.rings),
+    accuracy: String(options.accuracy),
+    stepHeight: String(options.stepHeight),
+    stairDirection: options.stairDirection,
+  };
+}
 
 function number(raw: string): number {
   const value = raw.trim() === "" ? NaN : Number(raw);
@@ -52,24 +84,31 @@ export function createEditorShapes(options: {
   openGroupEntityId(): EntityId | undefined;
   canEdit(): boolean;
   status(message: string): void;
+  onUpdate(): void;
 }) {
   let shapeOptions = DEFAULT_SIMPLE_SHAPE_OPTIONS;
+  let fields: ShapeFields = shapeFieldsFromOptions(shapeOptions);
+  let hollow = shapeOptions.hollow;
+  let result = "Drag to draw";
   let candidate: BrushBatchCreationCandidate | null = null;
   let prefix: string | null = null;
-  const panel = initEditorShapePanel(handleInput, () =>
-    options.selectTool("create"),
-  );
+
+  function state(): EditorShapeState {
+    return {
+      fields,
+      hollow,
+      result,
+      visible: options.tool() === "create",
+    };
+  }
 
   function sync() {
-    panel.update({
-      fields: shapeFields(shapeOptions),
-      hollow: shapeOptions.hollow,
-      visible: options.tool() === "create",
-    });
+    fields = shapeFieldsFromOptions(shapeOptions);
+    hollow = shapeOptions.hollow;
+    options.onUpdate();
   }
 
   function readOptions(): SimpleShapeOptions {
-    const { fields, hollow } = panel.state;
     const next: SimpleShapeOptions = {
       kind: fields.kind,
       axis: integer(Number(fields.axis), 0, 2, "Shape axis") as 0 | 1 | 2,
@@ -90,8 +129,15 @@ export function createEditorShapes(options: {
     return next;
   }
 
-  function refresh() {
-    sync();
+  function handleInput() {
+    try {
+      shapeOptions = readOptions();
+      result = `${shapeLabel(shapeOptions.kind)} ready`;
+      sync();
+    } catch (error) {
+      options.status(error instanceof Error ? error.message : String(error));
+      options.onUpdate();
+    }
   }
 
   function restore() {
@@ -105,8 +151,9 @@ export function createEditorShapes(options: {
     if (event.phase === "cancel" || !event.bounds) {
       candidate = null;
       prefix = null;
-      panel.update({ result: "Drag to draw" });
+      result = "Drag to draw";
       restore();
+      options.onUpdate();
       return;
     }
     if (!options.canEdit()) return;
@@ -131,43 +178,48 @@ export function createEditorShapes(options: {
             createBrushSelection(next.selectionAfter),
             next.selectionAfter,
           );
-        panel.update({
-          result: `${brushes.length} ${brushes.length === 1 ? "brush" : "brushes"}`,
-        });
+        result = `${brushes.length} ${brushes.length === 1 ? "brush" : "brushes"}`;
+        options.onUpdate();
       } else {
         options.session().commitBatchCreationCandidate(candidate ?? next);
         candidate = null;
         prefix = null;
-        panel.update({ result: `${brushes.length} created` });
+        result = `${brushes.length} created`;
         options.status(label);
+        options.onUpdate();
       }
     } catch (error) {
       candidate = null;
       prefix = null;
-      panel.update({ result: "Invalid bounds or options" });
+      result = "Invalid bounds or options";
       restore();
       options.status(error instanceof Error ? error.message : String(error));
+      options.onUpdate();
     }
   }
 
-  function handleInput() {
-    try {
-      shapeOptions = readOptions();
-      sync();
-      panel.update({ result: `${shapeLabel(shapeOptions.kind)} ready` });
-    } catch (error) {
-      options.status(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  sync();
   return {
+    state,
+    setField<K extends keyof ShapeFields>(field: K, value: ShapeFields[K]) {
+      fields = { ...fields, [field]: value };
+      handleInput();
+    },
+    setHollow(next: boolean) {
+      hollow = next;
+      handleInput();
+    },
+    activate() {
+      options.selectTool("create");
+    },
     handleCreate,
-    refresh,
+    refresh() {
+      sync();
+    },
     reset() {
       candidate = null;
       prefix = null;
-      panel.update({ result: "Drag to draw" });
+      result = "Drag to draw";
+      options.onUpdate();
     },
   };
 }

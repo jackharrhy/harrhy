@@ -37,7 +37,7 @@ export interface PerformanceState {
   readonly capture: readonly TimingSample[];
 }
 
-export function initEditorPerformance() {
+export function createPerformanceDiagnostics(onUpdate: () => void) {
   let enabled = false;
   let recording = false;
   let samples: TimingSample[] = [];
@@ -48,19 +48,6 @@ export function initEditorPerformance() {
   let published = 0;
   let renderCalls = 0;
   let renderCpuMs = 0;
-
-  function publish() {
-    window.dispatchEvent(
-      new CustomEvent<PerformanceState>("tea-maps-performance-state", {
-        detail: {
-          enabled,
-          recording,
-          samples,
-          capture,
-        },
-      }),
-    );
-  }
 
   function resetBaseline() {
     previous = 0;
@@ -90,51 +77,51 @@ export function initEditorPerformance() {
     renderCpuMs = 0;
     if (now - published >= 250) {
       published = now;
-      publish();
+      onUpdate();
     }
     frame = requestAnimationFrame(tick);
   }
 
   function stop() {
+    if (!enabled && !recording) return;
     enabled = false;
     recording = false;
     cancelAnimationFrame(frame);
     document.removeEventListener("visibilitychange", resetBaseline);
-    publish();
+    onUpdate();
   }
 
-  window.addEventListener("tea-maps-performance-ready", publish);
-  window.addEventListener("tea-maps-performance-toggle", () => {
-    if (enabled) {
-      stop();
-      return;
-    }
-    enabled = true;
-    samples = [];
-    resetBaseline();
-    document.addEventListener("visibilitychange", resetBaseline);
-    publish();
-    frame = requestAnimationFrame(tick);
-  });
-  window.addEventListener("tea-maps-performance-record", () => {
-    if (recording) recording = false;
-    else {
-      capture = [];
-      started = performance.now();
-      recording = true;
-    }
-    publish();
-  });
-  window.addEventListener("tea-maps-performance-dispose", stop);
-  window.addEventListener("pagehide", stop, { once: true });
-  publish();
-
   return {
+    state(): PerformanceState {
+      return { enabled, recording, samples, capture };
+    },
     isEnabled: () => enabled,
+    toggle() {
+      if (enabled) {
+        stop();
+        return;
+      }
+      enabled = true;
+      samples = [];
+      resetBaseline();
+      document.addEventListener("visibilitychange", resetBaseline);
+      onUpdate();
+      frame = requestAnimationFrame(tick);
+    },
+    toggleRecord() {
+      if (recording) recording = false;
+      else {
+        capture = [];
+        started = performance.now();
+        recording = true;
+      }
+      onUpdate();
+    },
     recordRender(cpuMs: number) {
       if (!enabled) return;
       renderCalls++;
       renderCpuMs += cpuMs;
     },
+    dispose: stop,
   };
 }

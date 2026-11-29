@@ -46,33 +46,28 @@ const record = z.strictObject({
   updatedAt: z.number().int().nonnegative(),
 });
 type WorkspaceRecord = z.infer<typeof record>;
-type Layout = WorkspaceRecord["layout"];
+type WorkspaceLayout = WorkspaceRecord["layout"];
 
 export interface EditorWorkspaceState {
   readonly perspectiveOnly: boolean;
   readonly inspectorOpen: boolean;
   readonly ready: boolean;
-  readonly toggle: () => void;
-  readonly toggleInspector: () => void;
+  readonly layout: WorkspaceLayout;
 }
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-export function initEditorWorkspace(options: {
+export function createEditorWorkspace(options: {
   readonly renderer: () => EditorSourceRenderer | null;
   readonly render: () => void;
+  readonly onUpdate: () => void;
 }) {
-  const workspace = document.querySelector<HTMLElement>(".editor-workspace")!;
-  const viewports = document.querySelector<HTMLElement>(".viewports")!;
-  const handles = [...document.querySelectorAll<HTMLElement>("[data-resize]")];
-  const orthoFrames = KINDS.slice(1).map(
-    (kind) =>
-      document.querySelector<HTMLCanvasElement>(`#${kind}`)!.parentElement!,
-  );
+  let workspaceEl: HTMLElement | null = null;
+  let viewportsEl: HTMLElement | null = null;
   let documentKey: string | null = null;
-  let layout: Layout = { ...DEFAULT_LAYOUT };
+  let layout: WorkspaceLayout = { ...DEFAULT_LAYOUT };
   let perspectiveOnly = false;
   let inspectorOpen = true;
   let cameras: Partial<Record<EditorViewportKind, EditorViewportCameraState>> =
@@ -82,31 +77,6 @@ export function initEditorWorkspace(options: {
   let applying = false;
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
-
-  function publishState() {
-    window.dispatchEvent(
-      new CustomEvent<EditorWorkspaceState>("tea-maps-workspace-state", {
-        detail: {
-          perspectiveOnly,
-          inspectorOpen,
-          ready,
-          toggle() {
-            perspectiveOnly = !perspectiveOnly;
-            applyPerspectiveOnly();
-            changed();
-          },
-          toggleInspector() {
-            inspectorOpen = !inspectorOpen;
-            applyInspector();
-            changed();
-          },
-        },
-      }),
-    );
-  }
-
-  window.addEventListener("tea-maps-workspace-ready", publishState);
-  window.dispatchEvent(new Event("tea-maps-workspace-bridge-ready"));
 
   function completeCameras() {
     const { perspective, xy, xz, yz } = cameras;
@@ -143,53 +113,24 @@ export function initEditorWorkspace(options: {
   }
 
   function applyLayout() {
-    workspace.style.setProperty("--inspector-width", `${layout.inspector}px`);
-    viewports.style.setProperty("--viewport-column", `${layout.column * 100}%`);
-    viewports.style.setProperty("--viewport-top", `${layout.row * 100}%`);
-    for (const handle of handles) {
-      switch (handle.dataset.resize) {
-        case "column":
-          handle.setAttribute(
-            "aria-valuenow",
-            String(Math.round(layout.column * 100)),
-          );
-          break;
-        case "row":
-          handle.setAttribute(
-            "aria-valuenow",
-            String(Math.round(layout.row * 100)),
-          );
-          break;
-        case "cross":
-          handle.setAttribute(
-            "aria-valuetext",
-            `Column ${Math.round(layout.column * 100)}%, row ${Math.round(layout.row * 100)}%`,
-          );
-          break;
-        case "inspector":
-          handle.setAttribute("aria-valuenow", String(layout.inspector));
-      }
-    }
+    workspaceEl?.style.setProperty(
+      "--inspector-width",
+      `${layout.inspector}px`,
+    );
+    viewportsEl?.style.setProperty(
+      "--viewport-column",
+      `${layout.column * 100}%`,
+    );
+    viewportsEl?.style.setProperty("--viewport-top", `${layout.row * 100}%`);
+    options.onUpdate();
     options.render();
   }
 
   function applyPerspectiveOnly() {
-    viewports.dataset.perspectiveOnly = String(perspectiveOnly);
-    for (const frame of orthoFrames) frame.hidden = perspectiveOnly;
-    for (const handle of handles) {
-      if (handle.dataset.resize !== "inspector")
-        handle.hidden = perspectiveOnly;
-    }
-    publishState();
     options
       .renderer()
       ?.setRenderedViewports(perspectiveOnly ? ["perspective"] : KINDS);
-    options.render();
-  }
-
-  function applyInspector() {
-    workspace.dataset.inspectorOpen = String(inspectorOpen);
-    publishState();
+    options.onUpdate();
     options.render();
   }
 
@@ -220,7 +161,6 @@ export function initEditorWorkspace(options: {
     applying = true;
     applyLayout();
     applyPerspectiveOnly();
-    applyInspector();
     if (ready) {
       const renderer = options.renderer();
       if (renderer) {
@@ -232,9 +172,10 @@ export function initEditorWorkspace(options: {
     if (!saved) changed();
   }
 
-  function resize(kind: string | undefined, x: number, y: number) {
+  function resizeAt(kind: string | undefined, x: number, y: number) {
     if (kind === "inspector") {
-      const bounds = workspace.getBoundingClientRect();
+      if (!workspaceEl) return;
+      const bounds = workspaceEl.getBoundingClientRect();
       layout = {
         ...layout,
         inspector: Math.round(
@@ -242,7 +183,8 @@ export function initEditorWorkspace(options: {
         ),
       };
     } else {
-      const bounds = viewports.getBoundingClientRect();
+      if (!viewportsEl) return;
+      const bounds = viewportsEl.getBoundingClientRect();
       layout = {
         ...layout,
         column:
@@ -259,62 +201,76 @@ export function initEditorWorkspace(options: {
     changed();
   }
 
-  for (const handle of handles) {
-    handle.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      handle.setPointerCapture(event.pointerId);
-      const move = (next: PointerEvent) =>
-        resize(handle.dataset.resize, next.clientX, next.clientY);
-      const finish = () => {
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", finish);
-        handle.removeEventListener("pointercancel", finish);
+  function resizeByKey(
+    kind: string | undefined,
+    horizontal: number,
+    vertical: number,
+  ) {
+    if (kind === "inspector") {
+      layout = {
+        ...layout,
+        inspector: Math.round(
+          clamp(layout.inspector - horizontal * 10, 240, 520),
+        ),
       };
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", finish);
-      handle.addEventListener("pointercancel", finish);
-    });
-    handle.addEventListener("keydown", (event) => {
-      const horizontal =
-        event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
-      const vertical =
-        event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-      if (!horizontal && !vertical) return;
-      event.preventDefault();
-      const kind = handle.dataset.resize;
-      if (kind === "inspector")
-        layout = {
-          ...layout,
-          inspector: Math.round(
-            clamp(layout.inspector - horizontal * 10, 240, 520),
-          ),
-        };
-      else
-        layout = {
-          ...layout,
-          column:
-            kind === "column" || kind === "cross"
-              ? clamp(layout.column + horizontal * 0.02, 0.3, 0.76)
-              : layout.column,
-          row:
-            kind === "row" || kind === "cross"
-              ? clamp(layout.row + vertical * 0.02, 0.2, 0.8)
-              : layout.row,
-        };
-      applyLayout();
-      changed();
-    });
+    } else {
+      layout = {
+        ...layout,
+        column:
+          kind === "column" || kind === "cross"
+            ? clamp(layout.column + horizontal * 0.02, 0.3, 0.76)
+            : layout.column,
+        row:
+          kind === "row" || kind === "cross"
+            ? clamp(layout.row + vertical * 0.02, 0.2, 0.8)
+            : layout.row,
+      };
+    }
+    applyLayout();
+    changed();
   }
-  window.addEventListener("pagehide", flush);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flush();
-  });
-  applyLayout();
-  applyPerspectiveOnly();
-  applyInspector();
 
   return {
+    state(): EditorWorkspaceState {
+      return { perspectiveOnly, inspectorOpen, ready, layout };
+    },
+    mount(elements: {
+      workspace: HTMLElement;
+      viewports: HTMLElement;
+      signal: AbortSignal;
+    }) {
+      workspaceEl = elements.workspace;
+      viewportsEl = elements.viewports;
+      applyLayout();
+      window.addEventListener("pagehide", flush, { signal: elements.signal });
+      document.addEventListener(
+        "visibilitychange",
+        () => {
+          if (document.visibilityState === "hidden") flush();
+        },
+        { signal: elements.signal },
+      );
+    },
+    toggle() {
+      perspectiveOnly = !perspectiveOnly;
+      applyPerspectiveOnly();
+      changed();
+    },
+    toggleInspector() {
+      inspectorOpen = !inspectorOpen;
+      options.onUpdate();
+      options.render();
+      changed();
+    },
+    setInspectorOpen(open: boolean) {
+      if (inspectorOpen === open) return;
+      inspectorOpen = open;
+      options.onUpdate();
+      options.render();
+      changed();
+    },
+    resizeAt,
+    resizeByKey,
     switchDocument,
     cameraChanged(event: EditorCameraChangeEvent) {
       if (!ready || applying) return;
@@ -323,7 +279,6 @@ export function initEditorWorkspace(options: {
     },
     applyInitial(renderer: EditorSourceRenderer) {
       ready = true;
-      publishState();
       applying = true;
       try {
         if (saved?.cameras) renderer.restoreViewportCameras(saved.cameras);
@@ -333,6 +288,7 @@ export function initEditorWorkspace(options: {
         applying = false;
       }
       if (!saved?.cameras) changed();
+      options.onUpdate();
     },
     flush,
   };

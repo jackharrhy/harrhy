@@ -12,10 +12,7 @@ The deployed Node apps use prebuilt `platformatic/node-caged:26-slim` in both st
 | `marky` | `npm start` → Node + `remix/node-tsx`, filesystem/Git/WebSocket | `marky`, Newport |
 | `rotund` | Node + Remix, static face and favicon | `rotund`, Newport |
 | `8mb` | Node + Remix, local media workers and opt-in aggregate SQLite | `8mb`, Mug |
-| `maps-service` | Node, built-in SQLite | `worldview-service`, Newport |
-| `maps-compiler` | Node; external native executables are not bundled | `worldview-compiler`, Newport (including Gower instance) |
-| `maps` | Celld Worker; Node builds/deploys it | `worldview`, Newport |
-| `maps-collaboration` | Celld Worker; Node builds/deploys it | `worldview-collaboration`, Newport |
+| `worldview` | Celld Worker; Node builds/deploys it | `worldview`, Newport |
 | `ref` | Celld Worker; Node builds/deploys it | `ref`, Newport |
 | `radio` | Celld Worker; Node builds/deploys it | `radio`, Newport |
 
@@ -42,13 +39,13 @@ image tooling; Lists already has a selected runtime closure. Builder reductions 
 Bun apps do not imply a smaller Bun runtime. Copy inherited root configuration too:
 Garden's real default command requires `tsconfig.base.json` through the UI package.
 
-Ref, Radio, Worldview and Maps collaboration retain their selected development
+Ref, Radio, and Worldview retain their selected development
 dependencies because startup needs esbuild and Radio supports dynamically imported
-Azure storage. They exclude unrelated workspaces, not every development tool. The
-two Maps Worker builders add root tools in a separate build stage; their runtimes
-use the earlier selected dependency stage, preserving nested installs. CMS and the
-Node Maps services prune development dependencies including root build tools. They
-use built-in SQLite and no longer install or rebuild unrelated better-sqlite3.
+Azure storage. They exclude unrelated workspaces, not every development tool.
+Worldview adds root tools in a separate build stage; its runtime uses the
+earlier selected dependency stage, preserving nested installs. CMS prunes
+development dependencies including root build tools, uses built-in SQLite, and
+no longer installs or rebuilds unrelated better-sqlite3.
 Artbin's better-sqlite3 rebuild and sharp/browser runtime remain unchanged.
 
 ## Native modules
@@ -60,11 +57,9 @@ Artbin's selected install also includes root dev tools: its renderer build needs
 ## Reproduce
 
 ```sh
-app=artbin # cms, auth, letters-to-steve, marky, rotund, 8mb, maps-service, maps-compiler
+app=artbin # cms, auth, letters-to-steve, marky, rotund, 8mb
 docker build -f "apps/$app/Dockerfile" -t tea-smoke .
 node scripts/ci/node-image-smoke.mjs "$app" tea-smoke
-# The same compiler image also serves Gower:
-node scripts/ci/node-image-smoke.mjs maps-compiler tea-smoke gower
 ```
 
 The smoke starts the real image command with no host mounts, ports or network, then checks Node 26, pointer compression, UID, loader startup, HTTP/auth boundaries and applicable migrated databases/native bindings. Disposable container layers are removed even on assertion failure. Compiler checks deliberately assert unconfigured health/compile responses: they do not call production toolchains, OAuth, game launches or remote services.

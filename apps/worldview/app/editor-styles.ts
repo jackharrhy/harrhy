@@ -1,4 +1,79 @@
+import { cleanTheme, extendTheme } from "@harrhy/ui/theme";
 import { css } from "remix/component";
+
+export const worldviewDarkTheme = extendTheme(cleanTheme, {
+  colorScheme: "dark",
+  canvas: "oklch(21% 0.006 286)",
+  surface: "oklch(27.4% 0.006 286)",
+  elevated: "oklch(21% 0.006 286)",
+  ink: "oklch(92% 0.004 286)",
+  muted: "oklch(70.5% 0.015 286)",
+  border: "oklch(44.2% 0.017 286)",
+  hoverSurface: "oklch(32% 0.01 286)",
+  selectedSurface: "oklch(68% 0.11 245 / 0.15)",
+  selectedInk: "oklch(100% 0 0)",
+  disabledSurface: "oklch(24% 0.006 286)",
+  accent: "oklch(68% 0.11 245)",
+  onAccent: "oklch(18% 0.005 286)",
+  focus: "oklch(68% 0.11 245)",
+  danger: "oklch(67% 0.14 26)",
+  onDanger: "oklch(100% 0 0)",
+  dangerSurface: "oklch(67% 0.14 26 / 0.15)",
+  success: "oklch(75% 0.08 146)",
+  successSurface: "oklch(75% 0.08 146 / 0.15)",
+  control: {
+    border: "oklch(44.2% 0.017 286)",
+    radius: "2px",
+    height: "1.875rem",
+    padding: "0.25rem 0.5rem",
+  },
+  button: {
+    border: "oklch(44.2% 0.017 286)",
+    height: "1.875rem",
+    padding: "0.32rem 0.6rem",
+    weight: "500",
+  },
+  panel: {
+    radius: "4px",
+  },
+});
+
+export const worldviewLightTheme = extendTheme(cleanTheme, {
+  colorScheme: "light",
+  canvas: "oklch(96.5% 0.004 255)",
+  surface: "oklch(91.5% 0.007 254)",
+  elevated: "oklch(95% 0.004 255)",
+  ink: "oklch(19% 0.006 248)",
+  muted: "oklch(39% 0.012 248)",
+  border: "oklch(67% 0.014 252)",
+  hoverSurface: "oklch(86% 0.009 253)",
+  selectedSurface: "oklch(54% 0.13 245 / 0.15)",
+  selectedInk: "oklch(15% 0.004 255)",
+  disabledSurface: "oklch(90% 0.005 254)",
+  accent: "oklch(54% 0.13 245)",
+  onAccent: "oklch(100% 0 0)",
+  focus: "oklch(54% 0.13 245)",
+  danger: "oklch(50% 0.17 25)",
+  onDanger: "oklch(100% 0 0)",
+  dangerSurface: "oklch(50% 0.17 25 / 0.12)",
+  success: "oklch(44% 0.12 145)",
+  successSurface: "oklch(44% 0.12 145 / 0.12)",
+  control: {
+    border: "oklch(67% 0.014 252)",
+    radius: "2px",
+    height: "1.875rem",
+    padding: "0.25rem 0.5rem",
+  },
+  button: {
+    border: "oklch(67% 0.014 252)",
+    height: "1.875rem",
+    padding: "0.32rem 0.6rem",
+    weight: "500",
+  },
+  panel: {
+    radius: "4px",
+  },
+});
 
 export const editorStyles = css({
   "font-family": "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
@@ -1188,14 +1263,14 @@ export const editorStyles = css({
   "& .editor-workspace[data-inspector-open='false']": {
     "grid-template-columns": "minmax(0, 1fr)",
   },
-  "& .editor-workspace[data-inspector-open='false'] > #inspector-resizer, & .editor-workspace[data-inspector-open='false'] > .source-panel":
+  "& .editor-workspace[data-inspector-open='false'] #inspector-resizer, & .editor-workspace[data-inspector-open='false'] .source-panel":
     {
       display: "none",
     },
   "& .editor-workspace:has(#project-map-selector:not([hidden]))": {
     "min-height": "min(70vh, 42rem)",
   },
-  "& .editor-workspace:has(#project-map-selector:not([hidden])) > .viewports, & .editor-workspace:has(#project-map-selector:not([hidden])) > #inspector-resizer, & .editor-workspace:has(#project-map-selector:not([hidden])) > .source-panel":
+  "& .editor-workspace:has(#project-map-selector:not([hidden])) .viewports, & .editor-workspace:has(#project-map-selector:not([hidden])) #inspector-resizer, & .editor-workspace:has(#project-map-selector:not([hidden])) .source-panel":
     {
       visibility: "hidden",
     },

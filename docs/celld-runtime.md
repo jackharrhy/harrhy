@@ -6,15 +6,14 @@ Harrhy uses one qualified Celld fork artifact across containerized apps and nati
 
 [`celld.json`](../celld.json) records the immutable image, upstream version/revision, exact fork revision, platform and extracted native binary SHA-256. The qualified selection is upstream 0.6.3 with fork release `0.6.3-jh.1`, source `140fe0e00254afd228d4e8e17c33de54c4de4a70`. The release branch/tag, not historical fork `origin/main`, identifies this linear release.
 
-Docker cannot read a local JSON file in `FROM`, so four Dockerfiles repeat its image default. The unconditional CI test `scripts/ci/__tests__/celld-fleet.test.mjs` rejects missing, duplicate or divergent defaults and missing provenance labels. Explicit build overrides are only for isolated compatibility rehearsals, not persistent alternate fleet versions.
+Docker cannot read a local JSON file in `FROM`, so three Dockerfiles repeat its image default. The unconditional CI test `scripts/ci/__tests__/celld-fleet.test.mjs` rejects missing, duplicate or divergent defaults and missing provenance labels. Explicit build overrides are only for isolated compatibility rehearsals, not persistent alternate fleet versions.
 
 <!-- prettier-ignore -->
 | Consumer | Selection and provenance |
 | --- | --- |
 | Ref | Dockerfile default; `dev.jackharrhy.ref.celld-image` label |
 | Radio | Dockerfile default; `dev.jackharrhy.radio.celld-image` label |
-| Worldview UI | Dockerfile default; `dev.jackharrhy.worldview.celld-image` label |
-| Maps collaboration | Dockerfile default; `dev.jackharrhy.maps-collaboration.celld-image` label |
+| Worldview | Dockerfile default; `dev.jackharrhy.worldview.celld-image` label |
 | World (native) | [Local build and verification](../apps/world/README.md) use the common binary SHA-256 |
 | Native 4orm preview | Operator-managed `CELLD_BIN`, verified against the common binary SHA-256 |
 | Ref and Radio CI integration | Extract the common image, verify its binary SHA-256, then run isolated checks |

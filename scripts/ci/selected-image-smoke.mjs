@@ -25,7 +25,6 @@ const configs = {
       ["/editor", 200],
     ],
   },
-  "maps-collaboration": { port: 44100, paths: [["/health", 200]] },
   burger: {
     port: 5000,
     paths: [
@@ -125,10 +124,8 @@ async function assets(directory, prefix = '') {
     count++;
   }
 }
-if(${JSON.stringify(app !== "maps-collaboration")}) {
-  assert.ok(existsSync(root), 'built browser directory must be present');
-  await assets(root, ${JSON.stringify(config.assets?.prefix ?? "")}); assert.ok(count > 0, 'built assets must be present');
-}
+assert.ok(existsSync(root), 'built browser directory must be present');
+await assets(root, ${JSON.stringify(config.assets?.prefix ?? "")}); assert.ok(count > 0, 'built assets must be present');
 console.log('exact built asset bodies: ' + count);
 ${
   config.bun

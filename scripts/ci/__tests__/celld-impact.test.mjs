@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { loadWorkspaces, selectChecks } from "../affected.mjs";
 import { selectPublishedApps } from "../publish-impact.mjs";
 
-const fleet = ["ref", "radio", "worldview", "maps-collaboration", "world"];
+const fleet = ["ref", "radio", "worldview", "world"];
 
 test("canonical runtime changes check Celld consumers without unrelated Node apps", () => {
   for (const path of ["celld.json", "scripts/celld-runtime.mjs"]) {
@@ -16,7 +16,7 @@ test("canonical runtime changes check Celld consumers without unrelated Node app
 });
 
 test("canonical artifact changes publish only Dockerfiles consuming Celld", () => {
-  const apps = [...fleet, "maps-service", "maps-compiler", "auth"];
+  const apps = [...fleet, "auth"];
   const manifests = new Map([
     ["", { name: "root" }],
     ...apps.map((app) => [`apps/${app}`, { name: app }]),

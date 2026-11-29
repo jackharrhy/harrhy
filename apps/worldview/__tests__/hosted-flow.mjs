@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,14 +9,12 @@ import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { newHttpBatchRpcSession } from "capnweb";
 import { chromium } from "playwright";
 import { createIdentityServer, identitySettings } from "./identity-server.mjs";
 
 const { values } = parseArgs({ options: { output: { type: "string" } } });
 const mapsRoot = fileURLToPath(new URL("..", import.meta.url));
-const teaRoot = fileURLToPath(new URL("../../..", import.meta.url));
-const serviceRoot = join(teaRoot, "apps/maps-service");
-const collaborationRoot = join(teaRoot, "apps/maps-collaboration");
 const state = await mkdtemp(join(tmpdir(), "tea-maps-hosted-smoke-"));
 const secret = randomBytes(32).toString("hex");
 const processes = [];
@@ -119,50 +117,20 @@ async function stop(processState) {
 }
 
 try {
-  const [servicePort, collaborationPort, identityPort, compilerPort, mapsPort] =
-    await Promise.all([
-      freePort(),
-      freePort(),
-      freePort(),
-      freePort(),
-      freePort(),
-    ]);
+  const [identityPort, compilerPort, mapsPort] = await Promise.all([
+    freePort(),
+    freePort(),
+    freePort(),
+  ]);
   const mapsOrigin = `http://localhost:${mapsPort}`;
-  const serviceOrigin = `http://127.0.0.1:${servicePort}`;
-  const collaborationOrigin = `http://127.0.0.1:${collaborationPort}`;
-  const identityOrigin = `https://127.0.0.1:${identityPort}`;
+  const identityOrigin = `http://127.0.0.1:${identityPort}`;
   const compilerOrigin = `http://127.0.0.1:${compilerPort}`;
   const bsp = Buffer.alloc(124);
   bsp.writeInt32LE(29, 0);
   const compileRequests = [];
-  const keyPath = join(state, "identity-key.pem");
-  const certPath = join(state, "identity-cert.pem");
-  await command(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-keyout",
-      keyPath,
-      "-out",
-      certPath,
-      "-days",
-      "1",
-      "-subj",
-      "/CN=127.0.0.1",
-      "-addext",
-      "subjectAltName=IP:127.0.0.1",
-    ],
-    state,
-  );
   identity = createIdentityServer({
     origin: identityOrigin,
     mapsOrigin,
-    key: await readFile(keyPath),
-    cert: await readFile(certPath),
   });
   await new Promise((resolve) =>
     identity.listen(identityPort, "127.0.0.1", resolve),
@@ -202,58 +170,22 @@ try {
     compiler.listen(compilerPort, "127.0.0.1", resolve),
   );
 
-  await command(
-    "pnpm",
-    ["--filter", "@harrhy/maps-service", "run", "build"],
-    teaRoot,
-  );
   await command(process.execPath, ["scripts/build.mjs", "--dev"], mapsRoot);
-  const secrets = join(state, "collaboration.env");
-  await writeFile(secrets, `HARRHY_MAPS_REALTIME_TICKET_SECRET=${secret}\n`);
-  const collaboration = start(
-    "collaboration",
-    join(collaborationRoot, "node_modules/.bin/wrangler"),
+  const varsPath = join(state, "worldview.vars");
+  await writeFile(
+    varsPath,
     [
-      "dev",
-      "--port",
-      String(collaborationPort),
-      "--persist-to",
-      join(state, "collaboration"),
-      "--env-file",
-      secrets,
-    ],
-    collaborationRoot,
-    process.env,
+      `HARRHY_MAPS_REALTIME_TICKET_SECRET=${secret}`,
+      `HARRHY_MAPS_URL=${mapsOrigin}`,
+      `AUTH_ISSUER=${identityOrigin}`,
+      `AUTH_CLIENT_ID=${identitySettings.clientId}`,
+      `AUTH_PROJECT_ID=${identitySettings.projectId}`,
+      `AUTH_ORGANIZATION_ID=${identitySettings.organizationId}`,
+      `AUTH_INTROSPECTION_CLIENT_ID=maps-smoke-server`,
+      `AUTH_INTROSPECTION_SECRET=maps-smoke-secret`,
+      `HARRHY_MAPS_QUAKE_COMPILER_URL=${compilerOrigin}`,
+    ].join("\n") + "\n",
   );
-  await ready(
-    collaboration,
-    `${collaborationOrigin}/sync/maps/unknown/snapshot`,
-    () => true,
-  );
-  const service = start(
-    "service",
-    process.execPath,
-    ["dist/server.js"],
-    serviceRoot,
-    {
-      ...process.env,
-      HOST: "127.0.0.1",
-      PORT: String(servicePort),
-      HARRHY_MAPS_DATA_ROOT: join(state, "service"),
-      HARRHY_MAPS_URL: mapsOrigin,
-      HARRHY_MAPS_COLLABORATION_URL: collaborationOrigin,
-      HARRHY_MAPS_REALTIME_TICKET_SECRET: secret,
-      NODE_EXTRA_CA_CERTS: certPath,
-      AUTH_ISSUER: identityOrigin,
-      AUTH_CLIENT_ID: identitySettings.clientId,
-      AUTH_PROJECT_ID: identitySettings.projectId,
-      AUTH_ORGANIZATION_ID: identitySettings.organizationId,
-      AUTH_INTROSPECTION_CLIENT_ID: "maps-smoke-server",
-      AUTH_INTROSPECTION_SECRET: "maps-smoke-secret",
-      HARRHY_MAPS_QUAKE_COMPILER_URL: compilerOrigin,
-    },
-  );
-  await ready(service, `${serviceOrigin}/health`);
   const maps = start(
     "maps",
     join(mapsRoot, "node_modules/.bin/wrangler"),
@@ -263,10 +195,10 @@ try {
       "wrangler.dev.jsonc",
       "--port",
       String(mapsPort),
-      "--var",
-      `MAPS_SERVICE_ORIGIN:${serviceOrigin}`,
-      "--var",
-      `MAPS_COLLABORATION_ORIGIN:${collaborationOrigin}`,
+      "--persist-to",
+      join(state, "worldview"),
+      "--env-file",
+      varsPath,
     ],
     mapsRoot,
     {
@@ -304,11 +236,14 @@ try {
   await owner.locator("tea-map-view").waitFor();
   await owner.goto(`${mapsOrigin}/projects`);
   await owner.getByText("Sign in to browse hosted projects").waitFor();
-  assert.equal(
-    (await owner.request.get(`${mapsOrigin}/api/projects`)).status(),
-    401,
+  const anonRpc = newHttpBatchRpcSession(`${mapsOrigin}/rpc`);
+  assert.deepEqual(await anonRpc.session(), { user: null });
+  await assert.rejects(
+    async () =>
+      await newHttpBatchRpcSession(`${mapsOrigin}/rpc`).listProjects(),
+    /Authentication required/,
   );
-  result.checks.push("signed-out project API rejects requests");
+  result.checks.push("signed-out project RPC rejects unauthenticated requests");
 
   await owner.locator("#projects-login").click();
   await owner.getByText("Signed in as Test Mapper").waitFor();
@@ -394,29 +329,33 @@ try {
   );
   result.checks.push("hosted edit survives reload");
 
-  const buildMapVersion = (
-    await (await owner.request.get(`${mapsOrigin}/api/maps/${mapId}`)).json()
-  ).map.mapVersion;
-  // Create the fixture artifact through the backend, not the editor.
-  const buildsUrl = `${mapsOrigin}/api/maps/${mapId}/builds`;
-  const queued = await owner.request.post(buildsUrl, {
-    headers: { Origin: mapsOrigin },
-    data: { quality: "preview", expectedMapVersion: buildMapVersion },
+  const ownerCookies = await owner.context().cookies(mapsOrigin);
+  const ownerCookieHeader = ownerCookies
+    .map(({ name, value }) => `${name}=${value}`)
+    .join("; ");
+  const ownerRpc = () =>
+    newHttpBatchRpcSession(
+      new Request(`${mapsOrigin}/rpc`, {
+        headers: { Cookie: ownerCookieHeader, Origin: mapsOrigin },
+      }),
+    );
+
+  const buildMapVersion = (await ownerRpc().getMap(mapId)).mapVersion;
+  // Create the fixture artifact through the Worker RPC, not the editor.
+  const created = await ownerRpc().startBuild(mapId, {
+    quality: "preview",
+    expectedMapVersion: buildMapVersion,
   });
-  assert.ok(queued.ok(), await queued.text());
-  const { build: created } = await queued.json();
   let artifactPath;
   for (let attempt = 0; attempt < 75; attempt++) {
-    const response = await owner.request.get(buildsUrl);
-    assert.ok(response.ok());
-    const { builds } = await response.json();
+    const { builds } = await ownerRpc().listBuilds(mapId);
     const build = builds.find(({ id }) => id === created.id);
     assert.notEqual(build?.status, "failed", JSON.stringify(build));
     const bspArtifact = build?.result?.artifacts?.find(
       ({ kind }) => kind === "bsp",
     );
     if (build?.status === "succeeded" && bspArtifact) {
-      artifactPath = `${buildsUrl}/${build.id}/artifacts/${bspArtifact.sha256}`;
+      artifactPath = `${mapsOrigin}/api/maps/${mapId}/builds/${build.id}/artifacts/${bspArtifact.sha256}`;
       break;
     }
     await delay(200);
@@ -426,6 +365,7 @@ try {
   await owner.goto(
     `${mapsOrigin}/viewer?hostedProject=${projectId}&hostedMap=${mapId}`,
   );
+  await owner.locator('button[data-dock-target="dock-hosted"]').click();
   await owner.getByText("Choose a compiled build to view").waitFor();
   const artifact = await owner.request.get(artifactPath);
   assert.equal(artifact.status(), 200);

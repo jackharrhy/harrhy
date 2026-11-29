@@ -8,7 +8,7 @@
     "app/**/*.ts",
     "app/**/*.tsx",
     "scripts/**/*.ts",
-    "vite.config.ts",
-    "worker.ts"
+    "__tests__/e2e/**/*.ts",
+    "vite.config.ts"
   ]
 }

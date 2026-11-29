@@ -13,9 +13,15 @@ import {
   type EditorTopologyKind,
   type EditorViewportKind,
 } from "@harrhy/maps-editor/render";
-import { initEditorTopologyPanel } from "./editor-topology-bridge.ts";
 
 type Candidate = BrushEditCandidate | BrushBatchEditCandidate;
+
+export interface EditorTopologyState {
+  readonly visible: boolean;
+  readonly title: string;
+  readonly count: number;
+  readonly deleteDisabled: boolean;
+}
 
 export function createEditorTopology(options: {
   session(): EditorSession;
@@ -28,13 +34,23 @@ export function createEditorTopology(options: {
   canEdit(): boolean;
   status(message: string): void;
   selectTool(): void;
+  onUpdate(): void;
 }) {
-  const panel = initEditorTopologyPanel(deleteHandles);
   let kind: EditorTopologyKind | null = null;
   let selectedVertices: readonly Vec3[] = [];
   let selectedCount = 0;
   let preview: Candidate | null = null;
   let prefix: string | null = null;
+
+  function state(): EditorTopologyState {
+    const active = options.tool() === "vertex" || options.tool() === "edge";
+    return {
+      visible: active,
+      title: options.tool() === "edge" ? "Edge edit" : "Vertex edit",
+      count: selectedCount,
+      deleteDisabled: selectedCount === 0 || !options.canEdit(),
+    };
+  }
 
   function restore() {
     const session = options.session();
@@ -44,14 +60,7 @@ export function createEditorTopology(options: {
   }
 
   function refresh() {
-    const active = options.tool() === "vertex" || options.tool() === "edge";
-    panel.update({ visible: active });
-    if (!active) return;
-    panel.update({
-      title: options.tool() === "edge" ? "Edge edit" : "Vertex edit",
-      count: selectedCount,
-      deleteDisabled: selectedCount === 0 || !options.canEdit(),
-    });
+    options.onUpdate();
   }
 
   function selectionChanged(
@@ -241,6 +250,7 @@ export function createEditorTopology(options: {
   }
 
   return {
+    state,
     refresh,
     selectionChanged,
     handleDrag,

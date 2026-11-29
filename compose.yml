@@ -414,85 +414,29 @@ services:
       context: .
       dockerfile: apps/worldview/Dockerfile
     environment:
-      CELLD_VAR_MAPS_SERVICE_ORIGIN: http://maps-service:8792
-      CELLD_VAR_MAPS_COLLABORATION_ORIGIN: http://maps-collaboration:44100
+      CELLD_VAR_HARRHY_MAPS_URL: http://localhost:8790
+      CELLD_VAR_HARRHY_MAPS_REALTIME_TICKET_SECRET: ${MAPS_REALTIME_TICKET_SECRET:-tea-maps-local-realtime-ticket-secret-change-me}
+      CELLD_VAR_AUTH_ISSUER: ${AUTH_ISSUER:-https://auth.jackharrhy.dev}
+      CELLD_VAR_AUTH_CLIENT_ID: ${MAPS_AUTH_CLIENT_ID:-}
+      CELLD_VAR_AUTH_PROJECT_ID: ${AUTH_MAPS_PROJECT_ID:-}
+      CELLD_VAR_AUTH_ORGANIZATION_ID: ${AUTH_ORGANIZATION_ID:-}
+      CELLD_VAR_AUTH_INTROSPECTION_CLIENT_ID: ${MAPS_AUTH_INTROSPECTION_CLIENT_ID:-}
+      CELLD_VAR_AUTH_INTROSPECTION_SECRET: ${MAPS_AUTH_INTROSPECTION_SECRET:-}
+      CELLD_VAR_HARRHY_MAPS_ARTBIN_URL: ${HARRHY_MAPS_ARTBIN_URL:-}
+      CELLD_VAR_AUTH_ARTBIN_PROJECT_ID: ${AUTH_ARTBIN_PROJECT_ID:-}
+      CELLD_VAR_AUTH_ARTBIN_CLIENT_ID: ${AUTH_ARTBIN_CLIENT_ID:-}
+      CELLD_VAR_AUTH_ARTBIN_CLIENT_SECRET: ${AUTH_ARTBIN_CLIENT_SECRET:-}
+    extra_hosts:
+      - host.docker.internal:host-gateway
     ports:
       - "127.0.0.1:8790:8790"
     volumes:
       - maps-data:/app/.celld
-    depends_on:
-      - maps-service
-      - maps-collaboration
     labels:
       traefik.enable: "true"
       traefik.http.routers.worldview.rule: "Host(`worldview.localhost`)"
       traefik.http.routers.worldview.entrypoints: web
       traefik.http.services.worldview.loadbalancer.server.port: "8790"
-    networks:
-      - web
-
-  maps-collaboration:
-    build:
-      context: .
-      dockerfile: apps/maps-collaboration/Dockerfile
-    environment:
-      CELLD_VAR_HARRHY_MAPS_REALTIME_TICKET_SECRET: ${MAPS_REALTIME_TICKET_SECRET:-tea-maps-local-realtime-ticket-secret-change-me}
-    ports:
-      - "127.0.0.1:8787:44100"
-    volumes:
-      - maps-collaboration-data:/app/.celld
-    labels:
-      traefik.enable: "true"
-      traefik.http.routers.maps-collaboration.rule: "Host(`maps-sync.localhost`)"
-      traefik.http.routers.maps-collaboration.entrypoints: web
-      traefik.http.services.maps-collaboration.loadbalancer.server.port: "44100"
-    networks:
-      - web
-
-  maps-service:
-    build:
-      context: .
-      dockerfile: apps/maps-service/Dockerfile
-    environment:
-      HARRHY_MAPS_URL: http://localhost:8790
-      HARRHY_MAPS_COLLABORATION_URL: http://maps-collaboration:44100
-      HARRHY_MAPS_REALTIME_TICKET_SECRET: ${MAPS_REALTIME_TICKET_SECRET:-tea-maps-local-realtime-ticket-secret-change-me}
-      AUTH_ISSUER: ${AUTH_ISSUER:-https://auth.jackharrhy.dev}
-      AUTH_CLIENT_ID: ${MAPS_AUTH_CLIENT_ID:-}
-      AUTH_PROJECT_ID: ${AUTH_MAPS_PROJECT_ID:-}
-      AUTH_ORGANIZATION_ID: ${AUTH_ORGANIZATION_ID:-}
-      AUTH_INTROSPECTION_CLIENT_ID: ${MAPS_AUTH_INTROSPECTION_CLIENT_ID:-}
-      AUTH_INTROSPECTION_SECRET: ${MAPS_AUTH_INTROSPECTION_SECRET:-}
-      HARRHY_MAPS_ARTBIN_URL: ${HARRHY_MAPS_ARTBIN_URL:-}
-      AUTH_ARTBIN_PROJECT_ID: ${AUTH_ARTBIN_PROJECT_ID:-}
-      AUTH_ARTBIN_CLIENT_ID: ${AUTH_ARTBIN_CLIENT_ID:-}
-      AUTH_ARTBIN_CLIENT_SECRET: ${AUTH_ARTBIN_CLIENT_SECRET:-}
-    extra_hosts:
-      - host.docker.internal:host-gateway
-    ports:
-      - "127.0.0.1:8792:8792"
-    volumes:
-      - maps-service-data:/app/data
-    depends_on:
-      - maps-collaboration
-    networks:
-      - web
-
-  maps-compiler:
-    profiles: [native-compiler]
-    build:
-      context: .
-      dockerfile: apps/maps-compiler/Dockerfile
-    environment:
-      HARRHY_MAPS_COMPILER_HOST: 0.0.0.0
-      ERICW_QBSP: /opt/ericw-tools/qbsp
-      ERICW_VIS: /opt/ericw-tools/vis
-      ERICW_LIGHT: /opt/ericw-tools/light
-    volumes:
-      - ${ERICW_TOOLS_DIR:-/tmp/tea-ericw-tools}:/opt/ericw-tools:ro
-    read_only: true
-    tmpfs:
-      - /tmp:size=512m,mode=1777
     networks:
       - web
 
@@ -529,8 +473,6 @@ volumes:
   ref-data:
   radio-data:
   maps-data:
-  maps-collaboration-data:
-  maps-service-data:
   gurgur-data:
 
 configs:

@@ -51,27 +51,6 @@ const configs = {
     ],
   },
   marky: { port: 44100, env: ["MARKY_AUTH=anonymous"], paths: [["/", 200]] },
-  "maps-service": {
-    port: 8792,
-    env: [
-      "AUTH_CLIENT_ID=container-smoke-client",
-      "AUTH_PROJECT_ID=container-smoke-project",
-      "AUTH_ORGANIZATION_ID=container-smoke-organization",
-    ],
-    paths: [
-      ["/health", 200],
-      ["/api/projects", 401],
-    ],
-  },
-  "maps-compiler": {
-    port: 8788,
-    env: [],
-    paths: [
-      ["/health", 503],
-      ["/capabilities", 200],
-      ["/compile", 503, {}, "POST"],
-    ],
-  },
   rotund: {
     port: 80,
     env: [
@@ -106,10 +85,6 @@ assert.ok(
   "Usage: node scripts/ci/node-image-smoke.mjs APP IMAGE",
 );
 const config = configs[app];
-if (process.argv[4] === "gower") {
-  assert.equal(app, "maps-compiler");
-  config.env = ["HARRHY_MAPS_GAME_PROFILE=gower"];
-}
 const docker = (...args) => {
   const output = execFileSync("docker", args, {
     encoding: "utf8",
@@ -131,7 +106,7 @@ db.close();
 console.log(JSON.stringify({node: process.version, compression: process.config.variables.v8_enable_pointer_compression, uid: process.getuid()}));
 assert.notEqual(process.getuid(), 0);
 `;
-if (["cms", "maps-service", "maps-compiler"].includes(app)) {
+if (app === "cms") {
   docker(
     "run",
     "--rm",
@@ -237,7 +212,6 @@ for (const [path, status, headers = {}, method = 'GET', sha256] of paths) {
   const databases = {
     cms: ["/app/data/andrew/tea.db", "/app/data/luke/tea.db"],
     "letters-to-steve": ["/app/data/letters.sqlite"],
-    "maps-service": ["/app/data/maps.db"],
   };
   for (const path of databases[app] ?? []) {
     docker(

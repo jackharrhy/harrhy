@@ -36,7 +36,7 @@
     "logger:check": "pnpm run tooling:check && pnpm --filter @harrhy/logger run check",
     "marky:check": "pnpm run tooling:check && pnpm --filter @harrhy/marky run check",
     "marky:dev": "pnpm --filter @harrhy/marky run dev",
-    "worldview:check": "pnpm run tooling:check && pnpm --filter @harrhy/worldview-renderer run check && pnpm --filter @harrhy/maps-editor run check && pnpm --filter @harrhy/maps-protocol run check && pnpm --filter @harrhy/worldview run check && pnpm --filter @harrhy/maps-collaboration run check && pnpm --filter @harrhy/maps-compiler run check && pnpm --filter @harrhy/maps-service run check",
+    "worldview:check": "pnpm run tooling:check && pnpm --filter @harrhy/worldview-renderer run check && pnpm --filter @harrhy/maps-editor run check && pnpm --filter @harrhy/maps-protocol run check && pnpm --filter @harrhy/worldview run check",
     "worldview:dev": "pnpm --filter @harrhy/worldview run dev",
     "mcp:check": "pnpm run tooling:check && pnpm --filter @harrhy/mcp run check",
     "radio:check": "pnpm run tooling:check && pnpm --filter @harrhy/radio run check",

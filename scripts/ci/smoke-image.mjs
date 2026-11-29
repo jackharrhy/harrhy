@@ -15,7 +15,6 @@ function smoke(script, ...args) {
 
 if (nodeImageApps.includes(app)) {
   smoke("./node-image-smoke.mjs");
-  if (app === "maps-compiler") smoke("./node-image-smoke.mjs", "gower");
 } else if (app === "world") {
   execFileSync(
     "sh",

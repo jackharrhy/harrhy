@@ -1,10 +1,10 @@
 import {
   HostedErrorResponseSchema,
-  HostedOkResponseSchema,
   HostedResourceMountedResponseSchema,
-  HostedResourceMountsResponseSchema,
   isGameTreeAssetPath,
+  type HostedResourceMount,
 } from "@harrhy/maps-protocol";
+import { createWorldviewRpc, type WorldviewApi } from "./worldview-rpc.ts";
 
 const MAX_RESOURCE_BYTES = 512 * 1024 * 1024;
 const kinds: Readonly<Record<string, string>> = {
@@ -94,15 +94,13 @@ async function hostedResponse<T>(
 
 export async function listHostedResources(
   projectId: string,
-  fetcher: typeof fetch = fetch,
+  rpc: Pick<WorldviewApi, "listResources"> = createWorldviewRpc(),
   signal?: AbortSignal,
-) {
-  const response = await fetcher(
-    `/api/projects/${encodeURIComponent(projectId)}/resources`,
-    { credentials: "same-origin", signal },
-  );
-  return (await hostedResponse(response, HostedResourceMountsResponseSchema))
-    .mounts;
+): Promise<readonly HostedResourceMount[]> {
+  signal?.throwIfAborted();
+  const mounts = await rpc.listResources(projectId);
+  signal?.throwIfAborted();
+  return mounts;
 }
 
 export async function uploadHostedResource(
@@ -129,11 +127,7 @@ export async function uploadHostedResource(
 export async function removeHostedResource(
   projectId: string,
   resourceId: string,
-  fetcher: typeof fetch = fetch,
+  rpc: Pick<WorldviewApi, "removeResource"> = createWorldviewRpc(),
 ): Promise<void> {
-  const response = await fetcher(
-    `/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(resourceId)}`,
-    { method: "DELETE", credentials: "same-origin" },
-  );
-  await hostedResponse(response, HostedOkResponseSchema);
+  await rpc.removeResource(projectId, resourceId);
 }

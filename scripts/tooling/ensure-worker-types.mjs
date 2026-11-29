@@ -7,7 +7,7 @@ const workers = [
   ["apps/ref", "wrangler", "worker-configuration.d.ts"],
   ["apps/slides", "wrangler", "worker-configuration.d.ts"],
   ["apps/radio", "wrangler", "worker-configuration.d.ts"],
-  ["apps/maps-collaboration", "wrangler", "worker-configuration.d.ts"],
+  ["apps/worldview", "wrangler", "worker-configuration.d.ts"],
   ["apps/cms-edge", "cf", ".cloudflare/types/index.d.ts"],
 ];
 

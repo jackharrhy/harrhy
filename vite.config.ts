@@ -26,7 +26,7 @@ export default defineConfig({
       "packages/maps-protocol/dist/**",
       "apps/ref/worker-configuration.d.ts",
       "apps/radio/worker-configuration.d.ts",
-      "apps/maps-collaboration/worker-configuration.d.ts",
+      "apps/worldview/worker-configuration.d.ts",
     ],
   },
   lint: {
@@ -84,8 +84,6 @@ export default defineConfig({
       "apps/ref/dist/**",
       "apps/radio/dist/**",
       "apps/worldview/dist/**",
-      "apps/maps-compiler/dist/**",
-      "apps/maps-service/dist/**",
       "apps/gurgur/third_party/lintalker/wintalker.js",
       "packages/maps-renderer/dist/**",
       "packages/maps-editor/dist/**",

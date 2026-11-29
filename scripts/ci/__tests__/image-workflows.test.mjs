@@ -232,7 +232,7 @@ test("job plan emits only nonempty matrices and rejects invalid selector output"
   );
   const selected = plan({
     CHECK: "true",
-    NODE_APPS: '["maps-compiler"]',
+    NODE_APPS: '["cms"]',
     RUNTIME_IMAGES: '["garden","harry-sluggers","ref"]',
   });
   assert.equal(selected.status, 0, selected.stderr);
@@ -242,7 +242,7 @@ test("job plan emits only nonempty matrices and rejects invalid selector output"
       "node-images": true,
       "selected-images": true,
     },
-    node_matrix: { app: ["maps-compiler"] },
+    node_matrix: { app: ["cms"] },
     runtime_matrix: {
       app: ["garden", "harry-sluggers", "ref"],
     },

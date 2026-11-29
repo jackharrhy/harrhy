@@ -1,5 +1,6 @@
 import { createController } from "remix/router";
 import { getCspNonce } from "remix/middleware/csp";
+import "./context.ts";
 import { routes } from "./routes.ts";
 import { MapsPage } from "./page.tsx";
 import { EditorPage } from "./editor-page.tsx";

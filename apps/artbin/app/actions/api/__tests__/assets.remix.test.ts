@@ -50,9 +50,7 @@ beforeEach(async () => {
   process.env.AUTH_INTROSPECTION_SECRET = secret;
   process.env.AUTH_ISSUER = "https://auth.test";
   introspectionCalls = [];
-  globalThis.fetch = Object.assign(introspectionFetch, {
-    preconnect: originalFetch.preconnect,
-  });
+  globalThis.fetch = Object.assign(introspectionFetch, originalFetch);
   await seedAssets();
 });
 

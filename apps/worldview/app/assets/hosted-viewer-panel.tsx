@@ -1,17 +1,13 @@
-import {
-  HostedBuildsResponseSchema,
-  HostedProjectResponseSchema,
-  HostedProjectsResponseSchema,
-  HostedSessionResponseSchema,
-  type HostedBuild,
-  type HostedProjectMap,
-  type HostedProjectSummary,
+import type {
+  HostedBuild,
+  HostedProjectMap,
+  HostedProjectSummary,
 } from "@harrhy/maps-protocol";
 import { clientEntry, on, type Handle } from "remix/component";
 import { listHostedResources } from "./editor-hosted-resources.ts";
-import { readHostedApi } from "./hosted-api.ts";
 import { loadHostedWorldSource } from "./hosted-world-source.ts";
 import { cameraFromUrlParameters } from "./remote-input.ts";
+import { createWorldviewRpc, watchMap } from "./worldview-rpc.ts";
 
 export const HostedViewerPanel = clientEntry(
   `file:///app/assets/hosted-viewer-panel.tsx#HostedViewerPanel`,
@@ -28,9 +24,13 @@ export const HostedViewerPanel = clientEntry(
     let status = "Connecting to Maps service";
     let selectionVersion = 0;
     let initial: URLSearchParams;
+    let mapSubscription: { close(): void } | null = null;
 
     handle.queueTask(() => {
       initial = new URL(location.href).searchParams;
+      handle.signal.addEventListener("abort", () => mapSubscription?.close(), {
+        once: true,
+      });
       void loadSession();
     });
 
@@ -40,19 +40,11 @@ export const HostedViewerPanel = clientEntry(
       handle.update();
     }
 
-    async function loadBuilds(selectedMapId: string, preferredBuild?: string) {
-      const version = ++selectionVersion;
-      mapId = selectedMapId;
-      buildId = "";
-      builds = [];
-      status = "Loading compiled builds";
-      handle.update();
-      const response = await readHostedApi(
-        `/api/maps/${encodeURIComponent(selectedMapId)}/builds`,
-        HostedBuildsResponseSchema,
-      );
-      if (version !== selectionVersion) return;
-      builds = response.builds
+    function applyBuilds(
+      allBuilds: readonly HostedBuild[],
+      preferredBuild?: string,
+    ) {
+      builds = allBuilds
         .filter(
           (build) =>
             build.status === "succeeded" &&
@@ -63,11 +55,33 @@ export const HostedViewerPanel = clientEntry(
         .toSorted((left, right) => right.createdAt - left.createdAt);
       buildId = builds.some((build) => build.id === preferredBuild)
         ? preferredBuild!
-        : (builds[0]?.id ?? "");
+        : builds.some((build) => build.id === buildId)
+          ? buildId
+          : (builds[0]?.id ?? "");
       status = builds.length
         ? "Choose a compiled build to view"
         : "No successful BSP build for this map yet";
       handle.update();
+    }
+
+    async function loadBuilds(selectedMapId: string, preferredBuild?: string) {
+      const version = ++selectionVersion;
+      mapSubscription?.close();
+      mapSubscription = null;
+      mapId = selectedMapId;
+      buildId = "";
+      builds = [];
+      status = "Loading compiled builds";
+      handle.update();
+      const response = await createWorldviewRpc().listBuilds(selectedMapId);
+      if (version !== selectionVersion || handle.signal.aborted) return;
+      applyBuilds(response.builds, preferredBuild);
+      mapSubscription = watchMap(selectedMapId, (next) => {
+        if (!next || version !== selectionVersion || handle.signal.aborted) {
+          return;
+        }
+        applyBuilds(next.builds);
+      });
       if (preferredBuild && buildId === preferredBuild)
         void openSelectedBuild().catch(showError);
     }
@@ -78,6 +92,8 @@ export const HostedViewerPanel = clientEntry(
       preferredBuild?: string,
     ) {
       const version = ++selectionVersion;
+      mapSubscription?.close();
+      mapSubscription = null;
       projectId = selectedProjectId;
       mapId = "";
       buildId = "";
@@ -85,12 +101,9 @@ export const HostedViewerPanel = clientEntry(
       builds = [];
       status = "Loading project maps";
       handle.update();
-      const response = await readHostedApi(
-        `/api/projects/${encodeURIComponent(selectedProjectId)}`,
-        HostedProjectResponseSchema,
-      );
-      if (version !== selectionVersion) return;
-      maps = response.project.maps;
+      const project = await createWorldviewRpc().getProject(selectedProjectId);
+      if (version !== selectionVersion || handle.signal.aborted) return;
+      maps = project.maps;
       mapId = maps.some((map) => map.id === preferredMap)
         ? preferredMap!
         : (maps[0]?.id ?? "");
@@ -156,6 +169,8 @@ export const HostedViewerPanel = clientEntry(
 
     async function loadSession() {
       const version = ++selectionVersion;
+      mapSubscription?.close();
+      mapSubscription = null;
       signedIn = false;
       signedOut = false;
       projects = [];
@@ -167,11 +182,8 @@ export const HostedViewerPanel = clientEntry(
       status = "Connecting to Maps service";
       handle.update();
       try {
-        const session = await readHostedApi(
-          "/api/session",
-          HostedSessionResponseSchema,
-        );
-        if (version !== selectionVersion) return;
+        const session = await createWorldviewRpc().session();
+        if (version !== selectionVersion || handle.signal.aborted) return;
         if (!session.user) {
           signedOut = true;
           status = "Sign in to browse hosted maps";
@@ -181,12 +193,8 @@ export const HostedViewerPanel = clientEntry(
         signedIn = true;
         status = `Signed in as ${session.user.displayName}`;
         handle.update();
-        const response = await readHostedApi(
-          "/api/projects",
-          HostedProjectsResponseSchema,
-        );
-        if (version !== selectionVersion) return;
-        projects = response.projects;
+        projects = await createWorldviewRpc().listProjects();
+        if (version !== selectionVersion || handle.signal.aborted) return;
         projectId = projects.some(
           (project) => project.id === initial.get("hostedProject"),
         )

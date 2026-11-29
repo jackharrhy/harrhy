@@ -10,7 +10,6 @@ import {
 } from "@harrhy/maps-editor/core";
 import {
   HostedMapSnapshotSchema,
-  HostedRealtimeTicketResponseSchema,
   type HostedMapLaunch,
   type HostedMapSnapshot,
   type CollaborationPresence,
@@ -25,6 +24,7 @@ import {
   reconcilePendingOperations,
   type DetachedHostedMap,
 } from "./editor-collaboration.ts";
+import { createWorldviewRpc, type WorldviewApi } from "./worldview-rpc.ts";
 
 interface HostedEditorCallbacks {
   update(document: MapDocument, source: string, mapVersion: number): void;
@@ -63,6 +63,50 @@ const COLLABORATOR_COLORS = [
   "pink",
 ] as const;
 
+function replacedBrushIds(operation: CollaborationOperation): Set<string> {
+  const ids = new Set<string>();
+  for (const edit of operation.edits) {
+    if (edit.kind === "replace-brush") ids.add(edit.brushId);
+  }
+  return ids;
+}
+
+function advanceOperationBrushRevisions(
+  operation: CollaborationOperation,
+  incrementedBrushIds: ReadonlySet<string>,
+): CollaborationOperation {
+  if (incrementedBrushIds.size === 0 || !operation.inverseEdits?.length) {
+    return operation;
+  }
+  let changed = false;
+  const inverseEdits = operation.inverseEdits.map((edit) => {
+    if (
+      (edit.kind === "replace-brush" ||
+        edit.kind === "delete-brush" ||
+        edit.kind === "move-brush") &&
+      incrementedBrushIds.has(edit.brushId)
+    ) {
+      changed = true;
+      return { ...edit, baseRevision: edit.baseRevision + 1 };
+    }
+    return edit;
+  });
+  return changed ? { ...operation, inverseEdits } : operation;
+}
+
+function advanceStackBrushRevisions(
+  stack: CollaborationOperation[],
+  incrementedBrushIds: ReadonlySet<string>,
+): void {
+  if (incrementedBrushIds.size === 0) return;
+  for (let index = 0; index < stack.length; index += 1) {
+    stack[index] = advanceOperationBrushRevisions(
+      stack[index]!,
+      incrementedBrushIds,
+    );
+  }
+}
+
 function collaboratorColor(actorId: string): string {
   let hash = 2_166_136_261;
   for (const character of actorId)
@@ -70,17 +114,12 @@ function collaboratorColor(actorId: string): string {
   return COLLABORATOR_COLORS[(hash >>> 0) % COLLABORATOR_COLORS.length]!;
 }
 
-async function issueTicket(mapId: string): Promise<string> {
-  const response = await fetch(
-    `/api/maps/${encodeURIComponent(mapId)}/realtime-ticket`,
-    { method: "POST", credentials: "same-origin" },
-  );
-  const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new Error(`Cannot join map room (${response.status})`);
-  const ticket = HostedRealtimeTicketResponseSchema.safeParse(payload);
-  if (!ticket.success) throw new Error("Invalid map room ticket");
-  return ticket.data.ticket;
+async function issueTicket(
+  mapId: string,
+  rpc: Pick<WorldviewApi, "createRealtimeTicket"> = createWorldviewRpc(),
+): Promise<string> {
+  const response = await rpc.createRealtimeTicket(mapId);
+  return response.ticket;
 }
 
 async function roomSnapshot(mapId: string, ticket: string) {
@@ -103,6 +142,7 @@ export async function connectHostedEditor(
   map: HostedMapLaunch,
   session: EditorSession,
   callbacks: HostedEditorCallbacks,
+  rpc?: Pick<WorldviewApi, "createRealtimeTicket">,
 ): Promise<HostedEditorConnection | null> {
   const outbox = new IndexedDbCollaborationOutbox();
   const detach = async (reason: string) => {
@@ -118,7 +158,7 @@ export async function connectHostedEditor(
     return null;
   }
 
-  const ticket = await issueTicket(map.id);
+  const ticket = await issueTicket(map.id, rpc);
   const snapshot = await roomSnapshot(map.id, ticket);
   const pending = await outbox.pending(map.id);
   const initial = reconcilePendingOperations(snapshot.document, pending);
@@ -126,11 +166,17 @@ export async function connectHostedEditor(
     await detach("Hosted edits conflict with the current room map");
     return null;
   }
-  const undoStack: CollaborationOperation[] = pending.filter(
-    (operation) =>
-      operation.actorId === map.actorId && !!operation.inverseEdits?.length,
-  );
+  const undoStack: CollaborationOperation[] = [];
   const redoStack: CollaborationOperation[] = [];
+  const pushUndoOperation = (operation: CollaborationOperation) => {
+    advanceStackBrushRevisions(undoStack, replacedBrushIds(operation));
+    undoStack.push(operation);
+  };
+  for (const operation of pending) {
+    if (operation.actorId === map.actorId && operation.inverseEdits?.length) {
+      pushUndoOperation(operation);
+    }
+  }
   let manipulatingHistory = false;
 
   let sourceState: MapSourceState = rebaseMapSource(
@@ -258,7 +304,7 @@ export async function connectHostedEditor(
   const unsubscribeHistory = controller.subscribeLocalOperations(
     (operation) => {
       if (stopped || manipulatingHistory) return;
-      undoStack.push(operation);
+      pushUndoOperation(operation);
       redoStack.length = 0;
       callbacks.history();
     },
@@ -285,7 +331,7 @@ export async function connectHostedEditor(
     endpoint: endpoint.toString(),
     mapId: map.id,
     actorId: map.actorId,
-    authorize: () => issueTicket(map.id),
+    authorize: () => issueTicket(map.id, rpc),
     controller,
     onReady: async (ready) => {
       if (stopped) return;
@@ -347,7 +393,7 @@ export async function connectHostedEditor(
     onConnectionChange(state) {
       if (!stopped) {
         callbacks.connection(state);
-        callbacks.status(`Hosted map · ${state}`);
+        if (state !== "connected") callbacks.status(`Hosted map · ${state}`);
       }
     },
   });
@@ -404,6 +450,9 @@ export async function connectHostedEditor(
       manipulatingHistory = true;
       try {
         const inverse = await bridge.undo(operation);
+        const bumped = replacedBrushIds(inverse);
+        advanceStackBrushRevisions(undoStack, bumped);
+        advanceStackBrushRevisions(redoStack, bumped);
         redoStack.push(inverse);
       } catch (error) {
         undoStack.push(operation);
@@ -420,6 +469,9 @@ export async function connectHostedEditor(
       manipulatingHistory = true;
       try {
         const inverse = await bridge.undo(operation);
+        const bumped = replacedBrushIds(inverse);
+        advanceStackBrushRevisions(undoStack, bumped);
+        advanceStackBrushRevisions(redoStack, bumped);
         undoStack.push(inverse);
       } catch (error) {
         redoStack.push(operation);

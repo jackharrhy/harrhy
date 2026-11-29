@@ -21,6 +21,7 @@ import {
   decodeProjectMaterialImage,
   projectMaterialName,
 } from "./editor-project-images.ts";
+import type { WorldviewApi } from "./worldview-rpc.ts";
 
 export interface HostedEditorResources {
   readonly definitions: EntityDefinitionCatalog;
@@ -62,8 +63,9 @@ export async function loadHostedEditorResources(
   game: MapsGameProfile,
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
+  rpc?: Pick<WorldviewApi, "listResources">,
 ): Promise<HostedEditorResources> {
-  const mounts = await listHostedResources(projectId, fetcher, signal);
+  const mounts = await listHostedResources(projectId, rpc, signal);
   const resources: Resource[] = [];
   const materialDiagnostics: string[] = [];
   const definitionDiagnostics: EntityDefinitionDiagnostic[] = [];

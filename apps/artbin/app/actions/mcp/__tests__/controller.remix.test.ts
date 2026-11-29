@@ -62,7 +62,7 @@ beforeEach(async () => {
         return Response.json(activeToken({ aud: "other-project" }));
       return Response.json({ active: false });
     },
-    { preconnect: originalFetch.preconnect },
+    originalFetch,
   );
 });
 

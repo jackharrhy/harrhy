@@ -1,14 +1,11 @@
 import { parseMapSource } from "@harrhy/maps-editor/core";
 import {
-  HostedErrorResponseSchema,
-  HostedMapResponseSchema,
   ReplaceHostedMapSourceRequestSchema,
-  ReplaceHostedMapSourceResultSchema,
   type HostedMapLaunch,
   type ReplaceHostedMapSourceResult,
 } from "@harrhy/maps-protocol";
 import { openDB, type DBSchema } from "idb";
-import { readHostedApi } from "./hosted-api.ts";
+import { createWorldviewRpc, type WorldviewApi } from "./worldview-rpc.ts";
 
 const MAX_SOURCE_BYTES = 2 * 1_024 * 1_024;
 
@@ -81,25 +78,26 @@ export async function clearHostedSourceDraft(mapId: string): Promise<void> {
 
 export async function readHostedSource(
   mapId: string,
+  rpc: Pick<WorldviewApi, "getMap"> = createWorldviewRpc(),
 ): Promise<HostedMapLaunch> {
-  return (
-    await readHostedApi(
-      `/api/maps/${encodeURIComponent(mapId)}`,
-      HostedMapResponseSchema,
-    )
-  ).map;
+  return rpc.getMap(mapId);
 }
 
 export async function replaceHostedSource(
   baseline: HostedSourceBaseline,
   source: string,
-  fetcher: typeof fetch = fetch,
+  rpc: Pick<WorldviewApi, "replaceMapSource"> = createWorldviewRpc(),
 ): Promise<ReplaceHostedMapSourceResult> {
   if (new TextEncoder().encode(source).byteLength > MAX_SOURCE_BYTES) {
     throw new Error("Hosted maps are limited to 2 MiB of source");
   }
   const document = parseMapSource(source).document;
-  if (document.faceSyntax !== baseline.format) {
+  const hasFaces = document.entities.some((entity) =>
+    entity.primitives.some(
+      (primitive) => primitive.kind === "brush" && primitive.faces.length > 0,
+    ),
+  );
+  if (hasFaces && document.faceSyntax !== baseline.format) {
     throw new Error("Map face syntax does not match the hosted map");
   }
   const request = ReplaceHostedMapSourceRequestSchema.parse({
@@ -107,30 +105,5 @@ export async function replaceHostedSource(
     expectedSourceSha256: baseline.sourceSha256,
     source,
   });
-  const response = await fetcher(
-    `/api/projects/${encodeURIComponent(baseline.projectId)}/maps/${encodeURIComponent(baseline.id)}/source`,
-    {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    },
-  );
-  const payload: unknown = await response.json().catch(() => null);
-  if (response.status !== 200 && response.status !== 409) {
-    const error = HostedErrorResponseSchema.safeParse(payload);
-    throw new Error(
-      error.success
-        ? error.data.error
-        : `Source save failed (${response.status})`,
-    );
-  }
-  const result = ReplaceHostedMapSourceResultSchema.safeParse(payload);
-  if (
-    !result.success ||
-    (response.status === 200) !== (result.data.status === "replaced")
-  ) {
-    throw new Error("Maps service returned an invalid source save result");
-  }
-  return result.data;
+  return rpc.replaceMapSource(baseline.projectId, baseline.id, request);
 }

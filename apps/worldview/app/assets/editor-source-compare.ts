@@ -37,30 +37,3 @@ export interface SourceComparisonRequest {
   readonly hostedSource: string;
   readonly hostedVersion: number;
 }
-
-export function initSourceComparison() {
-  let ready = false;
-  let pending: SourceComparisonRequest | null = null;
-
-  function showPending() {
-    if (!ready || !pending) return;
-    window.dispatchEvent(
-      new CustomEvent<SourceComparisonRequest>("tea-maps-source-compare-open", {
-        detail: pending,
-      }),
-    );
-    pending = null;
-  }
-
-  window.addEventListener("tea-maps-source-compare-ready", () => {
-    ready = true;
-    showPending();
-  });
-  window.dispatchEvent(new Event("tea-maps-source-compare-bridge-ready"));
-  return {
-    show(options: SourceComparisonRequest) {
-      pending = options;
-      showPending();
-    },
-  };
-}

@@ -8,36 +8,16 @@ interface ReferenceOptions {
   readonly document: () => MapDocument;
   readonly renderer: () => EditorSourceRenderer | null;
   readonly status: (message: string) => void;
+  readonly onUpdate: () => void;
 }
 
-export interface EditorReferencesContext {
-  readonly scenes: readonly EditorReferenceScene[];
-  readonly loadFile: (file: File) => Promise<void>;
-  readonly snapshot: () => void;
-  readonly clear: () => void;
-  readonly change: (id: string, value: Partial<EditorReferenceScene>) => void;
-  readonly remove: (id: string) => void;
-}
-
-export function initEditorReferences(options: ReferenceOptions): {
-  scenes: () => readonly EditorReferenceScene[];
-} {
+export function createEditorReferences(options: ReferenceOptions) {
   let scenes: readonly EditorReferenceScene[] = [];
-  let ready = false;
-
-  function publish() {
-    if (!ready) return;
-    window.dispatchEvent(
-      new CustomEvent<EditorReferencesContext>("tea-maps-references-state", {
-        detail: { scenes, loadFile, snapshot, clear, change, remove },
-      }),
-    );
-  }
 
   function update(next: readonly EditorReferenceScene[]) {
     scenes = next;
     options.renderer()?.setReferenceScenes(scenes);
-    publish();
+    options.onUpdate();
   }
 
   function change(id: string, value: Partial<EditorReferenceScene>) {
@@ -82,11 +62,12 @@ export function initEditorReferences(options: ReferenceOptions): {
     options.status("Cleared reference scenes");
   }
 
-  window.addEventListener("tea-maps-references-ready", () => {
-    ready = true;
-    publish();
-  });
-  window.dispatchEvent(new Event("tea-maps-references-bridge-ready"));
-
-  return { scenes: () => scenes };
+  return {
+    scenes: () => scenes,
+    loadFile,
+    snapshot,
+    clear,
+    change,
+    remove,
+  };
 }

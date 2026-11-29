@@ -1,12 +1,8 @@
-import {
-  HostedProjectResponseSchema,
-  HostedSessionResponseSchema,
-  type HostedProject,
-} from "@harrhy/maps-protocol";
+import type { HostedProject } from "@harrhy/maps-protocol";
 import { clientEntry, on, type Handle } from "remix/component";
 import { createHostedMap } from "./editor-hosted-create.ts";
-import { readHostedApi } from "./hosted-api.ts";
 import { ProjectDetailHeader } from "./project-detail-header.tsx";
+import { createWorldviewRpc } from "./worldview-rpc.ts";
 
 export const ProjectNewMap = clientEntry(
   `file:///app/assets/project-new-map.tsx#ProjectNewMap`,
@@ -19,19 +15,16 @@ export const ProjectNewMap = clientEntry(
     handle.queueTask(() => {
       void (async () => {
         try {
-          const session = await readHostedApi(
-            "/api/session",
-            HostedSessionResponseSchema,
-          );
+          const session = await createWorldviewRpc().session();
+          if (handle.signal.aborted) return;
           if (!session.user) {
             signInRequired = true;
             status = "Sign in to open this project";
           } else {
-            const response = await readHostedApi(
-              `/api/projects/${encodeURIComponent(handle.props.projectId)}`,
-              HostedProjectResponseSchema,
+            project = await createWorldviewRpc().getProject(
+              handle.props.projectId,
             );
-            project = response.project;
+            if (handle.signal.aborted) return;
             document.title = `${project.name} · Worldview`;
             status =
               project.role === "viewer"
