@@ -239,9 +239,6 @@ importers:
       '@harrhy/identity':
         specifier: 0.1.0
         version: link:../../packages/identity
-      '@harrhy/ui':
-        specifier: 0.1.0
-        version: link:../../packages/ui
       codemirror:
         specifier: ^6.0.2
         version: 6.0.2
