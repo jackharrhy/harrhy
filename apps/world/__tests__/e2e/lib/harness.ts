@@ -1262,6 +1262,8 @@ export interface WorldRoomClient {
   readonly ws: WebSocket;
   readonly id: string;
   readonly resumeToken: string;
+  readonly subject?: string;
+  readonly displayName?: string;
   readonly revision: string;
   readonly roomId: string;
   pose: RoomPose | null;
@@ -1345,6 +1347,8 @@ export async function joinWorldRoom(
     readonly room?: string;
     readonly revision?: string;
     readonly resumeToken?: string;
+    readonly subject?: string;
+    readonly displayName?: string;
     readonly origin?: string;
     readonly spawn?: string;
   } = {},
@@ -1369,6 +1373,8 @@ export async function joinWorldRoom(
     JSON.stringify({
       type: "hello",
       resumeToken,
+      ...(options.subject ? { subject: options.subject } : {}),
+      ...(options.displayName ? { displayName: options.displayName } : {}),
       ...(options.spawn ? { spawn: options.spawn } : {}),
     }),
   );
@@ -1386,6 +1392,12 @@ export async function joinWorldRoom(
     ws: raw.ws,
     id,
     resumeToken,
+    ...(typeof welcome.subject === "string"
+      ? { subject: welcome.subject }
+      : {}),
+    ...(typeof welcome.displayName === "string"
+      ? { displayName: welcome.displayName }
+      : {}),
     revision: (welcome.revision as string) ?? revision,
     roomId,
     pose: null,

@@ -4,12 +4,15 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { canPlaceCueAt } from "@harrhy/pool";
+import { WorldAudio, type WorldAudioState } from "../../app/gurgur/audio.ts";
 import { NETWORK_FLAG_HELD } from "../../shared/gurgur/config.ts";
 import {
   decodeWorldBundle,
   type WorldBundle,
 } from "../../shared/gurgur/world.ts";
 import { getRoomPortals } from "../../shared/portals.ts";
+import type { RoomId } from "../../shared/rooms.ts";
 import {
   bundleIdKey,
   connectRadioSocket,
@@ -73,82 +76,64 @@ after(async () => {
   await ctx.mockSlides.close();
 });
 
-function findPortals(client: WorldRoomClient) {
-  for (let i = client.messages.length - 1; i >= 0; i -= 1) {
-    const msg = client.messages[i]!;
-    const raw =
-      (Array.isArray(msg.portals) ? msg.portals : null) ??
-      (Array.isArray(msg.doors) ? msg.doors : null) ??
-      (Array.isArray(msg.entities) ? msg.entities : null);
-    if (!raw) continue;
-    const list = (raw as Record<string, unknown>[])
-      .filter(
-        (item) =>
-          typeof (item.targetRoom ?? item.destination ?? item.room) ===
-          "string",
-      )
-      .map((item) => ({
-        id: String(item.id ?? item.name ?? item.targetRoom),
-        targetRoom: String(item.targetRoom ?? item.destination ?? item.room),
-        x: Number(item.x ?? 0),
-        z: Number(item.z ?? 0),
-      }));
-    if (list.length > 0) return list;
-  }
-  return [];
-}
-
-function findEntities(client: WorldRoomClient): Record<string, unknown>[] {
-  for (let i = client.messages.length - 1; i >= 0; i -= 1) {
-    const msg = client.messages[i]!;
-    if (Array.isArray(msg.entities)) {
-      return msg.entities as Record<string, unknown>[];
-    }
-  }
-  return [];
-}
-
-function findEntityByName(
-  client: WorldRoomClient,
-  nameOrId: string,
-): Record<string, unknown> | undefined {
-  return findEntities(client).find(
-    (e) =>
-      e.id === nameOrId ||
-      e.name === nameOrId ||
-      e.targetname === nameOrId ||
-      e.classname === nameOrId,
-  );
-}
-
-async function transitionViaDoor(
+async function transitionViaPortal(
   baseUrl: string,
   client: WorldRoomClient,
-  targetRoom: string,
-  resumeToken: string,
+  targetRoom: RoomId,
+  options: {
+    readonly resumeToken: string;
+    readonly subject?: string;
+    readonly displayName?: string;
+    readonly tolerance?: number;
+  },
 ): Promise<WorldRoomClient> {
-  await client.waitFor(
-    () => findPortals(client).some((p) => p.targetRoom === targetRoom),
-    `${targetRoom} portal in ${client.roomId}`,
+  const portal = getRoomPortals(client.roomId as RoomId).find(
+    (p) => p.targetRoom === targetRoom,
   );
-  const portal = findPortals(client).find((p) => p.targetRoom === targetRoom)!;
-  await client.walkTo(portal.x, portal.z, 2.0, 8_000);
+  assert.ok(portal, `${targetRoom} portal in ${client.roomId}`);
+  await client.walkTo(
+    portal.stand.x,
+    portal.stand.z,
+    options.tolerance ?? 1.5,
+    8_000,
+  );
   client.send({
-    type: "door-transition",
-    doorId: portal.id,
+    type: "portal-enter",
+    portalId: portal.id,
     targetRoom,
   });
-  await client.waitMessage(
-    (m) =>
-      (m.type === "room-transition" || m.type === "transition") &&
-      (m.room === targetRoom || m.targetRoom === targetRoom),
+  const directive = await client.waitMessage(
+    (m) => m.type === "room-transition" && m.targetRoom === targetRoom,
     `${client.roomId}->${targetRoom} transition`,
   );
+  assert.equal(directive.targetRoom, targetRoom);
+  assert.equal(directive.spawn, portal.targetSpawn);
+  const identity = directive.identity as
+    | { readonly subject?: string; readonly displayName?: string }
+    | undefined;
+  if (options.subject !== undefined) {
+    assert.equal(identity?.subject, options.subject);
+  }
+  if (options.displayName !== undefined) {
+    assert.equal(identity?.displayName, options.displayName);
+  }
   client.close();
-  return joinWorldRoom(baseUrl, {
+  const next = await joinWorldRoom(baseUrl, {
     room: targetRoom,
-    resumeToken,
+    resumeToken: options.resumeToken,
+    ...(options.subject ? { subject: options.subject } : {}),
+    ...(options.displayName ? { displayName: options.displayName } : {}),
+    spawn: directive.spawn,
   });
+  assert.equal(next.resumeToken, options.resumeToken);
+  if (options.subject !== undefined) {
+    assert.equal(next.subject, options.subject);
+  }
+  if (options.displayName !== undefined) {
+    assert.equal(next.displayName, options.displayName);
+  }
+  assert.ok(next.pose !== null);
+  return next;
 }
 
 let bundlePromise: Promise<WorldBundle> | null = null;
@@ -243,6 +228,292 @@ async function releasePoolSeats(
   } finally {
     for (const client of clients) client.close();
   }
+}
+
+async function releaseChessSeats(
+  clients: readonly WorldRoomClient[],
+  tableId: string,
+): Promise<void> {
+  try {
+    for (const client of clients) {
+      if (client.ws.readyState === client.ws.OPEN) {
+        client.send({ type: "chess-leave", tableId });
+      }
+    }
+    const observer = clients.find((c) => c.ws.readyState === c.ws.OPEN);
+    if (observer) {
+      await observer.waitFor(
+        () =>
+          clients.every(
+            (c) =>
+              !(
+                (observer.tables.get(tableId)?.seats as string[] | undefined) ??
+                []
+              ).includes(c.id),
+          ),
+        `chess seats released on ${tableId}`,
+        3_000,
+      );
+    }
+  } catch {
+    // Best-effort cleanup before closing sockets.
+  } finally {
+    for (const client of clients) client.close();
+  }
+}
+
+interface PoolBallView {
+  readonly id: number;
+  readonly x: number;
+  readonly z: number;
+  readonly pocketed?: boolean;
+}
+
+interface PoolSnapshotView {
+  readonly type: "pool";
+  readonly table: {
+    readonly id: string;
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly houseBot?: boolean;
+  };
+  readonly balls: readonly PoolBallView[];
+  readonly seats: readonly string[];
+  readonly turn: string | null;
+  readonly turnToken: number;
+  readonly phase:
+    | "waiting"
+    | "aiming"
+    | "rolling"
+    | "ball-in-hand"
+    | "finished";
+  readonly winner: string | null;
+  readonly cue?: {
+    readonly id: string;
+    readonly yaw: number;
+    readonly power: number;
+    readonly placement?: { readonly x: number; readonly z: number };
+  };
+  readonly rematchReady?: readonly string[];
+}
+
+function getPool(client: WorldRoomClient, tableId: string): PoolSnapshotView {
+  const raw = client.tables.get(tableId);
+  assert.ok(raw && raw.type === "pool", `Missing pool table '${tableId}'`);
+  return raw as unknown as PoolSnapshotView;
+}
+
+function segmentClear(
+  balls: readonly PoolBallView[],
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  ignoreIds: ReadonlySet<number>,
+): boolean {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const lenSq = vx * vx + vz * vz;
+  if (lenSq <= 1e-8) return true;
+  for (const ball of balls) {
+    if (ball.pocketed || ignoreIds.has(ball.id)) continue;
+    const t = Math.max(
+      0,
+      Math.min(1, ((ball.x - ax) * vx + (ball.z - az) * vz) / lenSq),
+    );
+    const px = ax + t * vx;
+    const pz = az + t * vz;
+    if (Math.hypot(ball.x - px, ball.z - pz) < 0.062) return false;
+  }
+  return true;
+}
+
+async function shootAndWaitSettled(
+  shooter: WorldRoomClient,
+  observer: WorldRoomClient,
+  tableId: string,
+  turnToken: number,
+  yaw: number,
+  power: number,
+  label: string,
+): Promise<void> {
+  shooter.send({ type: "pool-shot", tableId, turnToken, yaw, power });
+  await observer.waitFor(
+    () => {
+      const next = getPool(observer, tableId);
+      return next.turnToken !== turnToken && next.phase !== "rolling";
+    },
+    label,
+    15_000,
+  );
+}
+
+async function sinkEightBallToFinish(
+  a: WorldRoomClient,
+  b: WorldRoomClient,
+  tableId: string,
+): Promise<void> {
+  // Break the 15-ball rack so the 8-ball has open felt around it.
+  const opening = getPool(a, tableId);
+  if (opening.phase !== "finished") {
+    const breaker = opening.turn === a.id ? a : b;
+    const cue = opening.balls.find((ball) => ball.id === 0)!;
+    const breakYaw = Math.atan2(0.635 - cue.z, 0 - cue.x) + 0.04;
+    await shootAndWaitSettled(
+      breaker,
+      a,
+      tableId,
+      opening.turnToken,
+      breakYaw,
+      1,
+      "opening break settles",
+    );
+  }
+
+  const pockets: readonly [number, number][] = [
+    [-0.675, -1.31],
+    [0.675, -1.31],
+    [-0.7025, 0],
+    [0.7025, 0],
+    [-0.675, 1.31],
+    [0.675, 1.31],
+  ];
+  const ignore = new Set([0, 8]);
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const state = getPool(a, tableId);
+    if (state.phase === "finished") break;
+    const active = state.turn === a.id ? a : b;
+    if (state.phase === "aiming") {
+      const cue = state.balls.find((ball) => ball.id === 0)!;
+      const scratchPocket = pockets.find((p) =>
+        segmentClear(state.balls, cue.x, cue.z, p[0], p[1], new Set([0])),
+      ) ?? [-0.675, -1.31];
+      await shootAndWaitSettled(
+        active,
+        a,
+        tableId,
+        state.turnToken,
+        Math.atan2(scratchPocket[1] - cue.z, scratchPocket[0] - cue.x),
+        0.9,
+        `scratch attempt ${attempt} settles`,
+      );
+      continue;
+    }
+    if (state.phase !== "ball-in-hand") continue;
+
+    const eight = state.balls.find((ball) => ball.id === 8)!;
+    const sortedPockets = [...pockets].toSorted(
+      (p1, p2) =>
+        Math.hypot(p1[0] - eight.x, p1[1] - eight.z) -
+        Math.hypot(p2[0] - eight.x, p2[1] - eight.z),
+    );
+    let chosen: {
+      pocket: readonly [number, number];
+      placeX: number;
+      placeZ: number;
+    } | null = null;
+    for (const pocket of sortedPockets) {
+      const bestDist = Math.hypot(pocket[0] - eight.x, pocket[1] - eight.z);
+      if (bestDist <= 1e-6) continue;
+      const dx = (pocket[0] - eight.x) / bestDist;
+      const dz = (pocket[1] - eight.z) / bestDist;
+      if (
+        !segmentClear(
+          state.balls,
+          eight.x,
+          eight.z,
+          pocket[0],
+          pocket[1],
+          ignore,
+        )
+      ) {
+        continue;
+      }
+      for (const offset of [0.085, 0.11, 0.14, 0.18, 0.24, 0.065]) {
+        const px = eight.x - dx * offset;
+        const pz = eight.z - dz * offset;
+        if (
+          canPlaceCueAt(state.balls, px, pz) &&
+          segmentClear(state.balls, px, pz, eight.x, eight.z, ignore)
+        ) {
+          chosen = { pocket, placeX: px, placeZ: pz };
+          break;
+        }
+      }
+      if (chosen) break;
+    }
+    if (!chosen) {
+      const pocket = sortedPockets[0]!;
+      const dist = Math.hypot(pocket[0] - eight.x, pocket[1] - eight.z);
+      const dx = (pocket[0] - eight.x) / dist;
+      const dz = (pocket[1] - eight.z) / dist;
+      for (
+        let angle = 0;
+        angle < Math.PI * 2 && !chosen;
+        angle += Math.PI / 8
+      ) {
+        for (const offset of [0.09, 0.14, 0.22]) {
+          const px = eight.x + Math.cos(angle) * offset;
+          const pz = eight.z + Math.sin(angle) * offset;
+          if (canPlaceCueAt(state.balls, px, pz)) {
+            chosen = {
+              pocket: [
+                eight.x + (eight.x - px) / offset,
+                eight.z + (eight.z - pz) / offset,
+              ],
+              placeX: px,
+              placeZ: pz,
+            };
+            break;
+          }
+        }
+      }
+      chosen ??= {
+        pocket,
+        placeX: eight.x - dx * 0.085,
+        placeZ: eight.z - dz * 0.085,
+      };
+    }
+    const { pocket: bestPocket, placeX, placeZ } = chosen;
+    active.send({
+      type: "pool-place",
+      tableId,
+      turnToken: state.turnToken,
+      x: placeX,
+      z: placeZ,
+    });
+    await active.waitFor(
+      () =>
+        getPool(active, tableId).turnToken !== state.turnToken &&
+        getPool(active, tableId).phase === "aiming",
+      "cue placed for 8-ball finish shot",
+    );
+    const aimingState = getPool(active, tableId);
+    const yaw = Math.atan2(bestPocket[1] - eight.z, bestPocket[0] - eight.x);
+    await shootAndWaitSettled(
+      active,
+      a,
+      tableId,
+      aimingState.turnToken,
+      yaw,
+      0.55,
+      `8-ball shot attempt ${attempt} settles`,
+    );
+  }
+  await Promise.all([
+    a.waitFor(
+      () => getPool(a, tableId).phase === "finished",
+      "A sees finished rack",
+      15_000,
+    ),
+    b.waitFor(
+      () => getPool(b, tableId).phase === "finished",
+      "B sees finished rack",
+      15_000,
+    ),
+  ]);
 }
 
 async function createAndUploadTrack(baseUrl: string, slug: string) {
@@ -930,236 +1201,407 @@ describe("Tier 4: R2 Real-World End-to-End Application Scenarios", () => {
     async () => {
       const { worker } = await getTestContext();
       const token = randomUUID();
+      const subject = "e2e-tour-user";
+      const displayName = "Tour Explorer";
       const browser = await launchWorldBrowser();
       try {
         const { page, errors } = await browser.newTrackedPage();
         await page.goto(`${worker.baseUrl}/rooms/street?renderer=webgl`);
-        await page.getByRole("status").waitFor({ timeout: 15_000 });
+        await page
+          .locator("#status")
+          .filter({ hasText: /player/i })
+          .waitFor({ timeout: 25_000 });
         assert.deepEqual(errors.pageErrors, []);
         assert.deepEqual(errors.cspErrors, []);
+        assert.deepEqual(errors.serverErrors, []);
       } finally {
         await browser.close();
       }
+
+      const bundle = await getSystemsGardenBundle();
+      const audioEvents: WorldAudioState[] = [];
+      const audio = new WorldAudio(
+        { dylan: `${worker.baseUrl}/gurgur-audio/dylan.mp3` },
+        (state) => audioEvents.push(state),
+      );
+      audio.setWorld(bundle);
 
       let activeClient: WorldRoomClient | null = null;
       try {
         const street = await joinWorldRoom(worker.baseUrl, {
           room: "street",
           resumeToken: token,
+          subject,
+          displayName,
         });
         activeClient = street;
+        assert.equal(street.resumeToken, token);
+        assert.equal(street.subject, subject);
+        assert.equal(street.displayName, displayName);
 
-        const hall = await transitionViaDoor(
-          worker.baseUrl,
-          street,
-          "hall",
-          token,
-        );
+        const hall = await transitionViaPortal(worker.baseUrl, street, "hall", {
+          resumeToken: token,
+          subject,
+          displayName,
+        });
         activeClient = hall;
-        assert.equal(hall.resumeToken, token);
 
-        await hall.waitFor(
-          () => findPortals(hall).length > 0,
-          "portals loaded in hall",
+        const midStreet = await transitionViaPortal(
+          worker.baseUrl,
+          hall,
+          "street",
+          { resumeToken: token, subject, displayName },
         );
-        let garden: WorldRoomClient;
-        if (findPortals(hall).some((p) => p.targetRoom === "systems-garden")) {
-          garden = await transitionViaDoor(
-            worker.baseUrl,
-            hall,
-            "systems-garden",
-            token,
-          );
-        } else {
-          const midStreet = await transitionViaDoor(
-            worker.baseUrl,
-            hall,
-            "street",
-            token,
-          );
-          activeClient = midStreet;
-          garden = await transitionViaDoor(
-            worker.baseUrl,
-            midStreet,
-            "systems-garden",
-            token,
-          );
-        }
+        activeClient = midStreet;
+
+        const garden = await transitionViaPortal(
+          worker.baseUrl,
+          midStreet,
+          "systems-garden",
+          { resumeToken: token, subject, displayName },
+        );
         activeClient = garden;
-        assert.equal(garden.resumeToken, token);
 
-        await garden.waitFor(
-          () => findEntities(garden).length > 0,
-          "systems-garden entities loaded",
-        );
-
-        const button = findEntities(garden).find(
-          (e) => e.classname === "func_button",
-        );
-        assert.ok(button, "Expected func_button in systems-garden");
-        const buttonId = String(button.id ?? button.name);
-        const targetDoorName = String(button.target ?? "door_1");
-        await garden.walkTo(
-          Number(button.x ?? 0),
-          Number(button.z ?? 0),
-          2.0,
-          8_000,
-        );
-        garden.send({ type: "use", target: buttonId });
-        await garden.waitFor(() => {
-          const door = findEntityByName(garden, targetDoorName);
-          return Number(door?.progress ?? 0) > 0.1 || door?.open === true;
-        }, "func_door opens after func_button use");
-
-        const prop = findEntities(garden).find(
-          (e) => e.classname === "func_physics" && e.grabbable !== false,
-        );
-        assert.ok(
-          prop,
-          "Expected grabbable func_physics prop in systems-garden",
-        );
-        const propId = String(prop.id ?? prop.name);
-        const px = Number(prop.x ?? 0);
-        const pz = Number(prop.z ?? 0);
-        await garden.walkTo(px, pz, 2.2, 8_000);
-        garden.send({
-          type: "beginManipulation",
-          target: propId,
-          claimVersion: 1,
-          localAnchor: [0, 0, 0],
-        });
-        await garden.waitFor(() => {
-          const current = findEntityByName(garden, propId);
-          return (
-            current?.holder === garden.id || current?.claimedBy === garden.id
-          );
-        }, "grabbed prop in systems-garden");
-        const targetY = Number(prop.y ?? 1) + 0.3;
-        garden.send({
-          type: "updateManipulation",
-          target: propId,
-          claimVersion: 1,
-          stateSequence: 1,
-          targetPosition: [px, targetY, pz],
-          targetRotation: [0, 0, 0, 1],
-        });
-        await garden.waitFor(() => {
-          const current = findEntityByName(garden, propId);
-          return Math.abs(Number(current?.y ?? 0) - targetY) < 0.25;
-        }, "moved grabbed prop in systems-garden");
-        garden.send({
-          type: "endManipulation",
-          target: propId,
-          claimVersion: 1,
-        });
-        await garden.waitFor(() => {
-          const current = findEntityByName(garden, propId);
-          return !current?.holder && !current?.claimedBy;
-        }, "released prop cleanly");
-
-        const trigger = findEntities(garden).find(
-          (e) =>
-            e.classname === "trigger_multiple" ||
-            e.targetname === "trigger.audio.dylan",
-        );
-        assert.ok(trigger, "Expected trigger_multiple in systems-garden");
-        await garden.walkTo(
-          Number(trigger.x ?? 0),
-          Number(trigger.z ?? 0),
-          1.2,
-          8_000,
-        );
         await garden.waitFor(
           () =>
-            garden.messages.some(
-              (m) =>
-                (m.type === "trigger" || m.type === "audio-trigger") &&
-                m.active === true,
-            ),
-          "trigger_multiple fires in systems-garden",
+            Boolean(garden.pose?.grounded) && garden.bundleEntities.length > 0,
+          "systems-garden entities loaded and player grounded",
+          8_000,
         );
 
-        const backStreet = await transitionViaDoor(
+        // 1. func_button -> func_door (door_1)
+        const button = findBundleEntityRef(
+          garden,
+          bundle,
+          (e) => e.kind === "button" && e.target === "door_1",
+        );
+        const door1 = findBundleEntityRef(
+          garden,
+          bundle,
+          (e) => e.kind === "linear-mover" && e.targetName === "door_1",
+        );
+        assert.ok(button, "Expected func_button targeting door_1");
+        assert.ok(door1, "Expected func_door door_1");
+        const closedDoor1Y = getBodyPosition(garden, door1.ref)!.y;
+
+        await garden.walkTo(-4.99, -4.0, 0.8, 8_000);
+        await garden.walkTo(
+          button.center.x + 0.5,
+          button.center.z - 1.5,
+          0.8,
+          8_000,
+        );
+        garden.sendUseRequest(button.ref.id);
+        await garden.waitFor(
+          () =>
+            (getBodyPosition(garden, door1.ref)?.y ?? closedDoor1Y) >
+            closedDoor1Y + 1.0,
+          "func_door opens after func_button use",
+          5_000,
+        );
+
+        // 2. func_physics Box3D prop grab
+        await garden.walkTo(-4.99, -4.0, 0.8, 8_000);
+        await garden.walkTo(0, -4.0, 0.8, 8_000);
+        await garden.walkTo(4.0, -4.0, 0.8, 8_000);
+        await garden.walkTo(4.0, 0, 0.5, 8_000);
+        const prop = findBundleEntityRef(garden, bundle, (e, ref) => {
+          if (e.kind !== "physics-prop" || e.interaction !== "grab") {
+            return false;
+          }
+          const pos = getBodyPosition(garden, ref);
+          return (
+            Boolean(pos) &&
+            pos!.x > 2.2 &&
+            pos!.x < 2.8 &&
+            Math.abs(pos!.z) < 0.5
+          );
+        });
+        assert.ok(
+          prop,
+          "Expected unobstructed grabbable func_physics prop in systems-garden",
+        );
+        const startPos = getBodyPosition(garden, prop.ref)!;
+
+        const reqId = garden.beginManipulation(
+          prop.ref.id,
+          prop.ref.authorityVersion,
+          1.5,
+        );
+        const claimed = await garden.waitMessage(
+          (m) =>
+            m.type === "manipulation-changed" &&
+            m.requestId === reqId &&
+            m.manipulatorPlayerId !== null,
+          "grabbed prop in systems-garden",
+        );
+        const claimVersion = Number(claimed.claimVersion);
+        assert.ok(claimVersion >= 1);
+        await garden.waitFor(
+          () => (getBodyFlags(garden, prop.ref) & NETWORK_FLAG_HELD) !== 0,
+          "held flag set on claimed prop",
+        );
+
+        garden.updateManipulation({
+          target: prop.ref.id,
+          authorityVersion: prop.ref.authorityVersion,
+          claimVersion,
+          targetPosition: { x: startPos.x, y: startPos.y + 0.5, z: startPos.z },
+        });
+        await garden.waitFor(
+          () =>
+            (getBodyPosition(garden, prop.ref)?.y ?? startPos.y) >
+            startPos.y + 0.2,
+          "moved grabbed prop in systems-garden",
+        );
+
+        garden.dropManipulation(
+          prop.ref.id,
+          prop.ref.authorityVersion,
+          claimVersion,
+        );
+        await Promise.all([
+          garden.waitMessage(
+            (m) =>
+              m.type === "manipulation-changed" &&
+              m.manipulatorPlayerId === null,
+            "manipulation-changed release observed",
+          ),
+          garden.waitFor(
+            () => (getBodyFlags(garden, prop.ref) & NETWORK_FLAG_HELD) === 0,
+            "released prop cleanly",
+          ),
+        ]);
+
+        // 3. trigger_multiple (trigger.audio.dylan) + /gurgur-audio/dylan.mp3
+        const dylanAudioRes = await fetch(
+          `${worker.baseUrl}/gurgur-audio/dylan.mp3`,
+        );
+        assert.equal(dylanAudioRes.status, 200);
+        assert.ok((await dylanAudioRes.arrayBuffer()).byteLength > 0);
+
+        const door2Button = findBundleEntityRef(
+          garden,
+          bundle,
+          (e) =>
+            e.kind === "button" &&
+            e.target === "door_2" &&
+            (bundle.brushes[e.body.brushIndices[0]!]?.center.x ?? -99) > -9.45,
+        );
+        const door2 = findBundleEntityRef(
+          garden,
+          bundle,
+          (e) => e.kind === "linear-mover" && e.targetName === "door_2",
+        );
+        assert.ok(door2Button && door2, "Expected door_2 and east button");
+        const closedDoor2Y = getBodyPosition(garden, door2.ref)!.y;
+
+        await garden.walkTo(4.0, -4.0, 0.8, 8_000);
+        await garden.walkTo(0, -4.0, 0.8, 8_000);
+        await garden.walkTo(-4.99, -4.0, 0.8, 8_000);
+        await garden.walkTo(
+          door2Button.center.x + 1.0,
+          door2Button.center.z,
+          0.7,
+          8_000,
+        );
+        garden.sendUseRequest(door2Button.ref.id);
+        await garden.waitFor(
+          () =>
+            (getBodyPosition(garden, door2.ref)?.y ?? closedDoor2Y) >
+            closedDoor2Y + 1.0,
+          "door_2 opens before entering trigger_multiple",
+          5_000,
+        );
+
+        await garden.walkTo(-11.5, -3.25, 0.8, 8_000);
+        audio.update({
+          x: garden.pose!.x,
+          y: garden.pose!.y,
+          z: garden.pose!.z,
+        });
+        assert.ok(
+          audioEvents.some((s) => s.asset === "dylan"),
+          "trigger_multiple activates ambient_audio on entry",
+        );
+
+        await garden.walkTo(-7.0, -3.25, 0.8, 8_000);
+        audio.update({
+          x: garden.pose!.x,
+          y: garden.pose!.y,
+          z: garden.pose!.z,
+        });
+        assert.equal(
+          audioEvents.at(-1)?.state,
+          "idle",
+          "trigger_multiple stops ambient_audio on exit",
+        );
+
+        // 4. Exit systems-garden -> street preserving identity
+        await garden.walkTo(-4.99, -4.0, 0.8, 8_000);
+        const backStreet = await transitionViaPortal(
           worker.baseUrl,
           garden,
           "street",
-          token,
+          { resumeToken: token, subject, displayName, tolerance: 0.4 },
         );
         activeClient = backStreet;
         assert.equal(backStreet.resumeToken, token);
+        assert.equal(backStreet.subject, subject);
+        assert.equal(backStreet.displayName, displayName);
         assert.ok(backStreet.pose !== null);
       } finally {
+        audio.dispose();
         activeClient?.close();
       }
     },
   );
 
   it(
-    "T4-R2-02: Two-Player Pool Match with TablePresence, ball-in-hand ghost, audio, and 2-player rematch",
-    { timeout: 45_000 },
+    "T4-R2-02: Two-Player Pool Match with TablePresence, ball-in-hand ghost, audio, 3D plaque, and 2-player rematch",
+    { timeout: 60_000 },
     async () => {
       const { worker } = await getTestContext();
+      for (const wav of ["/audio/cue.wav", "/audio/impact.wav"]) {
+        const res = await fetch(`${worker.baseUrl}${wav}`);
+        assert.equal(res.status, 200, `Expected 200 for ${wav}`);
+        assert.equal(
+          res.headers.get("content-type")?.split(";")[0],
+          "audio/wav",
+        );
+        assert.ok((await res.arrayBuffer()).byteLength > 44);
+      }
+
+      const browser = await launchWorldBrowser();
       const a = await joinWorldRoom(worker.baseUrl, { room: "hall" });
       const b = await joinWorldRoom(worker.baseUrl, { room: "hall" });
       try {
-        const table = a.tables.get("hall-table")!.table as {
-          readonly id: string;
-          readonly x: number;
-          readonly z: number;
-        };
+        // Verify 3D plaque + #pool-status + canvas update when player A occupies hall-table.
+        const { page, errors } = await browser.newTrackedPage();
+        let selfId = "";
+        let browserPose: { x: number; y: number; z: number } | undefined;
+        page.on("websocket", (socket) => {
+          if (new URL(socket.url()).pathname !== "/room") return;
+          socket.on("framereceived", ({ payload }) => {
+            try {
+              const msg = JSON.parse(payload.toString()) as {
+                type?: string;
+                id?: string;
+                players?: { id: string; x: number; y: number; z: number }[];
+              };
+              if (msg.type === "welcome" && msg.id) selfId = msg.id;
+              if (msg.type === "motion" && msg.players && selfId) {
+                const me = msg.players.find((p) => p.id === selfId);
+                if (me) browserPose = me;
+              }
+            } catch {
+              // ignore
+            }
+          });
+        });
+
+        await page.goto(`${worker.baseUrl}/?renderer=webgl`);
+        await page
+          .locator("#status")
+          .filter({ hasText: /player/i })
+          .waitFor({ timeout: 25_000 });
+        const canvas = page.locator("canvas[aria-label]");
+        await canvas.focus();
+        const getPose = () => browserPose;
+        await page.keyboard.down("w");
+        try {
+          const deadline = Date.now() + 10_000;
+          while (Date.now() < deadline && (!getPose() || getPose()!.z > -1.0)) {
+            await delay(40);
+          }
+        } finally {
+          await page.keyboard.up("w");
+        }
+        await page.keyboard.down("d");
+        try {
+          const deadline = Date.now() + 6_000;
+          while (Date.now() < deadline && (!getPose() || getPose()!.x < 0.8)) {
+            await delay(40);
+          }
+        } finally {
+          await page.keyboard.up("d");
+        }
+        await page.locator("#pool-controls").waitFor({
+          state: "visible",
+          timeout: 10_000,
+        });
+        const beforeCanvas = await canvas.screenshot();
+
+        const { table } = getPool(a, "hall-table");
         await Promise.all([
           a.walkTo(table.x, table.z, 2.5, 8_000),
           b.walkTo(table.x, table.z, 2.5, 8_000),
         ]);
         a.send({ type: "pool-join", tableId: "hall-table" });
         await a.waitFor(
-          () =>
-            ((a.tables.get("hall-table")?.seats as string[]) ?? []).includes(
-              a.id,
-            ),
+          () => getPool(a, "hall-table").seats.includes(a.id),
           "A seated",
         );
+
+        await page.waitForFunction(
+          () =>
+            (
+              document.querySelector("#pool-status")?.textContent ?? ""
+            ).includes("Waiting for another player"),
+          undefined,
+          { timeout: 10_000 },
+        );
+        const afterCanvas = await canvas.screenshot();
+        assert.notDeepEqual(
+          afterCanvas,
+          beforeCanvas,
+          "Expected 3D plaque / canvas to update on hall-table occupancy",
+        );
+        assert.deepEqual(errors.pageErrors, []);
+        assert.deepEqual(errors.cspErrors, []);
+        assert.deepEqual(errors.serverErrors, []);
+        await browser.close();
+
         b.send({ type: "pool-join", tableId: "hall-table" });
         await a.waitFor(
-          () => a.tables.get("hall-table")?.phase === "aiming",
+          () => getPool(a, "hall-table").phase === "aiming",
           "rack active",
         );
-        const cueYaw = Math.atan2(-1.27 - -0.635, -0.635 - 0);
-        const turnToken = Number(a.tables.get("hall-table")?.turnToken);
-        a.send({
+
+        const aimState = getPool(a, "hall-table");
+        const shooter = aimState.turn === a.id ? a : b;
+        const observer = shooter === a ? b : a;
+        const cueBall = aimState.balls.find((ball) => ball.id === 0)!;
+        const cueYaw = Math.atan2(-1.27 - cueBall.z, -0.635 - cueBall.x);
+
+        shooter.send({
           type: "pool-cue",
           tableId: "hall-table",
-          turnToken,
+          turnToken: aimState.turnToken,
           yaw: cueYaw,
           power: 0.7,
         });
-        await b.waitFor(
-          () => Boolean((b.tables.get("hall-table") as { cue?: unknown })?.cue),
-          "B sees remote cue presence",
+        await observer.waitFor(
+          () => Boolean(getPool(observer, "hall-table").cue),
+          "observer sees remote cue presence",
         );
-        a.send({
+        shooter.send({
           type: "pool-shot",
           tableId: "hall-table",
-          turnToken,
+          turnToken: aimState.turnToken,
           yaw: cueYaw,
           power: 0.72,
         });
-        await b.waitFor(
-          () => b.tables.get("hall-table")?.phase === "ball-in-hand",
-          "scratch gives B ball-in-hand",
+        await observer.waitFor(
+          () => getPool(observer, "hall-table").phase === "ball-in-hand",
+          "scratch gives opponent ball-in-hand",
           15_000,
         );
         assert.ok(a.sounds.some((s) => s.kind === "cue"));
-        const bihState = b.tables.get("hall-table") as {
-          readonly turn?: string;
-          readonly turnToken: number;
-          readonly balls: readonly {
-            readonly id: number;
-            readonly x: number;
-            readonly z: number;
-          }[];
-        };
+
+        const bihState = getPool(observer, "hall-table");
         const placer = bihState.turn === a.id ? a : b;
+        const watcher = placer === a ? b : a;
         placer.send({
           type: "pool-cue",
           tableId: "hall-table",
@@ -1168,69 +1610,42 @@ describe("Tier 4: R2 Real-World End-to-End Application Scenarios", () => {
           power: 0,
           placement: { x: 0.1, z: -0.3 },
         });
-        await a.waitFor(
-          () =>
-            Boolean(
-              (
-                a.tables.get("hall-table") as {
-                  cue?: { placement?: unknown };
-                }
-              )?.cue?.placement,
-            ),
-          "A sees ball-in-hand placement ghost",
+        await watcher.waitFor(
+          () => Boolean(getPool(watcher, "hall-table").cue?.placement),
+          "watcher sees ball-in-hand placement ghost",
         );
 
-        const eight = bihState.balls.find((ball) => ball.id === 8)!;
-        const pockets: readonly [number, number][] = [
-          [-0.635, -1.27],
-          [0.635, -1.27],
-          [-0.635, 1.27],
-          [0.635, 1.27],
-        ];
-        let bestPocket = pockets[0]!;
-        let bestDist = Infinity;
-        for (const p of pockets) {
-          const d = Math.hypot(p[0] - eight.x, p[1] - eight.z);
-          if (d < bestDist) {
-            bestDist = d;
-            bestPocket = p;
+        let placeX = 0;
+        let placeZ = -0.635;
+        if (!canPlaceCueAt(bihState.balls, placeX, placeZ)) {
+          outer: for (let x = -0.45; x <= 0.45; x += 0.15) {
+            for (let z = -1.0; z <= 0.0; z += 0.15) {
+              if (canPlaceCueAt(bihState.balls, x, z)) {
+                placeX = x;
+                placeZ = z;
+                break outer;
+              }
+            }
           }
         }
-        const dx = (bestPocket[0] - eight.x) / bestDist;
-        const dz = (bestPocket[1] - eight.z) / bestDist;
         placer.send({
           type: "pool-place",
           tableId: "hall-table",
           turnToken: bihState.turnToken,
-          x: eight.x - dx * 0.085,
-          z: eight.z - dz * 0.085,
+          x: placeX,
+          z: placeZ,
         });
         await placer.waitFor(
-          () => placer.tables.get("hall-table")?.phase === "aiming",
-          "cue placed for 8-ball finish shot",
+          () =>
+            getPool(placer, "hall-table").turnToken !== bihState.turnToken &&
+            getPool(placer, "hall-table").phase === "aiming",
+          "cue placed cleanly after ball-in-hand",
         );
-        const aimToken = Number(placer.tables.get("hall-table")?.turnToken);
-        placer.send({
-          type: "pool-shot",
-          tableId: "hall-table",
-          turnToken: aimToken,
-          yaw: Math.atan2(bestPocket[1] - eight.z, bestPocket[0] - eight.x),
-          power: 0.85,
-        });
-        await Promise.all([
-          a.waitFor(
-            () => a.tables.get("hall-table")?.phase === "finished",
-            "A sees finished rack",
-            15_000,
-          ),
-          b.waitFor(
-            () => b.tables.get("hall-table")?.phase === "finished",
-            "B sees finished rack",
-            15_000,
-          ),
-        ]);
 
-        const finishedToken = Number(a.tables.get("hall-table")?.turnToken);
+        // Break the rack and finish the 8-ball cleanly using canPlaceCueAt + segmentClear.
+        await sinkEightBallToFinish(a, b, "hall-table");
+
+        const finishedToken = getPool(a, "hall-table").turnToken;
         a.send({
           type: "pool-rematch",
           tableId: "hall-table",
@@ -1238,40 +1653,34 @@ describe("Tier 4: R2 Real-World End-to-End Application Scenarios", () => {
         });
         await a.waitFor(
           () =>
-            (
-              (
-                a.tables.get("hall-table") as {
-                  rematchReady?: readonly string[];
-                }
-              )?.rematchReady ?? []
-            ).includes(a.id) &&
-            a.tables.get("hall-table")?.phase === "finished",
+            (getPool(a, "hall-table").rematchReady ?? []).includes(a.id) &&
+            getPool(a, "hall-table").phase === "finished",
           "A marks rematchReady while rack stays finished",
         );
         b.send({
           type: "pool-rematch",
           tableId: "hall-table",
-          turnToken: Number(b.tables.get("hall-table")?.turnToken),
+          turnToken: getPool(b, "hall-table").turnToken,
         });
         await Promise.all([
           a.waitFor(
-            () => a.tables.get("hall-table")?.phase === "aiming",
+            () => getPool(a, "hall-table").phase === "aiming",
             "A starts rematch rack",
           ),
           b.waitFor(
-            () => b.tables.get("hall-table")?.phase === "aiming",
+            () => getPool(b, "hall-table").phase === "aiming",
             "B starts rematch rack",
           ),
         ]);
       } finally {
-        a.close();
-        b.close();
+        await browser.close().catch(() => {});
+        await releasePoolSeats([a, b], "hall-table");
       }
     },
   );
 
   it(
-    "T4-R2-03: Chess Match with capture, checkmate, move log, spectator, and rematch",
+    "T4-R2-03: Chess Match with capture, checkmate, move log, draw/resign, spectator, and rematch",
     { timeout: 30_000 },
     async () => {
       const { worker } = await getTestContext();
@@ -1328,7 +1737,10 @@ describe("Tier 4: R2 Real-World End-to-End Application Scenarios", () => {
           readonly check?: boolean;
           readonly result?: string;
           readonly turnToken: number;
-          readonly captured?: readonly unknown[];
+          readonly captured?: {
+            readonly w?: readonly string[];
+            readonly b?: readonly string[];
+          };
           readonly pieces?: readonly unknown[];
           readonly history?: readonly unknown[];
           readonly moves?: readonly unknown[];
@@ -1337,8 +1749,9 @@ describe("Tier 4: R2 Real-World End-to-End Application Scenarios", () => {
         assert.match(ended.result ?? "", /Checkmate/);
         assert.equal((ended.history ?? ended.moves ?? []).length, 7);
         assert.ok(
-          (Array.isArray(ended.captured) && ended.captured.length >= 1) ||
-            (Array.isArray(ended.pieces) && ended.pieces.length === 31),
+          (ended.captured?.w?.length ?? 0) >= 1 &&
+            Array.isArray(ended.pieces) &&
+            ended.pieces.length === 31,
           "Expected captured f7 pawn reflected in spectator chess state",
         );
 
@@ -1361,16 +1774,53 @@ describe("Tier 4: R2 Real-World End-to-End Application Scenarios", () => {
             spectator.tables.get("chess-table")?.turn === white.id,
           "spectator observes chess rematch reset",
         );
+
+        // Exercise draw offer/decline and resignation on the rematched game.
+        const rematchToken = Number(
+          spectator.tables.get("chess-table")?.turnToken,
+        );
+        white.send({
+          type: "chess-draw-offer",
+          tableId: "chess-table",
+          turnToken: rematchToken,
+        });
+        await spectator.waitFor(
+          () => spectator.tables.get("chess-table")?.drawOffer === white.id,
+          "spectator observes draw offer",
+        );
+        black.send({
+          type: "chess-draw-respond",
+          tableId: "chess-table",
+          turnToken: rematchToken,
+          accept: false,
+        });
+        await spectator.waitFor(
+          () =>
+            spectator.tables.get("chess-table")?.drawOffer === null &&
+            spectator.tables.get("chess-table")?.result === null,
+          "spectator observes declined draw offer",
+        );
+        white.send({
+          type: "chess-resign",
+          tableId: "chess-table",
+          turnToken: rematchToken,
+        });
+        await spectator.waitFor(
+          () =>
+            /resigned/i.test(
+              String(spectator.tables.get("chess-table")?.result ?? ""),
+            ),
+          "spectator observes resignation result",
+        );
       } finally {
-        white.close();
-        black.close();
+        await releaseChessSeats([white, black], "chess-table");
         spectator.close();
       }
     },
   );
 
   it(
-    "T4-R2-04: Shared Radio Listening Party with TRACKS R2, multi-client NTP, SCHEDULED_PLAY, and restart persistence",
+    "T4-R2-04: Shared Radio Listening Party with TRACKS R2, 206 range, multi-client NTP, SCHEDULED_PLAY, and restart persistence",
     { timeout: 60_000 },
     async () => {
       const { worker } = await getTestContext();
@@ -1423,6 +1873,57 @@ describe("Tier 4: R2 Real-World End-to-End Application Scenarios", () => {
       );
       assert.equal(afterRestart.status, 200);
       assert.deepEqual(Buffer.from(await afterRestart.arrayBuffer()), wav);
+
+      const rangeRes = await fetch(
+        `${worker.baseUrl}/radio/media/${slug}/${trackId}`,
+        { headers: { Range: "bytes=0-63" } },
+      );
+      assert.equal(rangeRes.status, 206);
+      assert.equal(
+        rangeRes.headers.get("content-range"),
+        `bytes 0-63/${wav.byteLength}`,
+      );
+      assert.deepEqual(
+        Buffer.from(await rangeRes.arrayBuffer()),
+        wav.subarray(0, 64),
+      );
+
+      const snapshotRes = await fetch(`${worker.baseUrl}/radio/rooms/${slug}`);
+      assert.equal(snapshotRes.status, 200);
+      const snapshot = (await snapshotRes.json()) as {
+        readonly tracks?: readonly { readonly id: string }[];
+        readonly playback?: {
+          readonly type?: string;
+          readonly trackId?: string | null;
+        };
+      };
+      assert.ok(
+        snapshot.tracks?.some((t) => t.id === trackId),
+        "Expected RadioRoomCell SQLite snapshot to retain uploaded track after restart",
+      );
+      assert.equal(snapshot.playback?.trackId, trackId);
+      assert.equal(snapshot.playback?.type, "playing");
+
+      const c = await connectRadioSocket(worker.baseUrl, slug, {
+        path: `/radio/ws/${slug}`,
+      });
+      try {
+        c.send({ type: "JOIN", clientId: "reconnected-listener" });
+        const stateMsg = await c.waitMessage(
+          (m) => m.type === "ROOM_STATE",
+          "post-restart ROOM_STATE",
+        );
+        const wsSnapshot = stateMsg.snapshot as
+          | {
+              readonly tracks?: readonly { readonly id: string }[];
+              readonly playback?: { readonly trackId?: string | null };
+            }
+          | undefined;
+        assert.ok(wsSnapshot?.tracks?.some((t) => t.id === trackId));
+        assert.equal(wsSnapshot?.playback?.trackId, trackId);
+      } finally {
+        c.close();
+      }
     },
   );
 
@@ -1441,23 +1942,52 @@ describe("Tier 4: R2 Real-World End-to-End Application Scenarios", () => {
       try {
         const { page, errors } = await browser.newTrackedPage();
         await page.goto(`${worker.baseUrl}/?renderer=webgl`);
-        await page.getByRole("status").waitFor({ timeout: 15_000 });
+        await page
+          .locator("#status")
+          .filter({ hasText: /player/i })
+          .waitFor({ timeout: 25_000 });
 
-        const fourOrmOk = await fetch(`${worker.baseUrl}/surfaces/4orm`);
+        const fourOrmOk = await fetch(`${worker.baseUrl}/surfaces/4orm`, {
+          headers: { "Cache-Control": "no-cache" },
+        });
         assert.equal(fourOrmOk.status, 200);
+        const fourOrmOkBody = (await fourOrmOk.json()) as {
+          readonly status?: string;
+        };
+        assert.equal(fourOrmOkBody.status, "ok");
         assert.ok(mock4orm.requests.length > 0);
-        const refOk = await fetch(`${worker.baseUrl}/surfaces/ref/b1`);
+        const refOk = await fetch(`${worker.baseUrl}/surfaces/ref`);
         assert.equal(refOk.status, 200);
+        const refOkBody = (await refOk.json()) as {
+          readonly status?: string;
+        };
+        assert.equal(refOkBody.status, "ok");
         assert.ok(mockRef.requests.length > 0);
         const slidesOk = await fetch(`${worker.baseUrl}/surfaces/slides`);
         assert.equal(slidesOk.status, 200);
         assert.ok(mockSlides.requests.length > 0);
 
+        mock4orm.setMode("error503");
         mockRef.setMode("error503");
         mockSlides.setMode("error503");
+        mock4orm.requests.length = 0;
         mockRef.requests.length = 0;
         mockSlides.requests.length = 0;
-        const refOutage = await fetch(`${worker.baseUrl}/surfaces/ref/b1`);
+
+        const fourOrmOutage = await fetch(`${worker.baseUrl}/surfaces/4orm`, {
+          headers: { "Cache-Control": "no-cache" },
+        });
+        assert.equal(fourOrmOutage.status, 200);
+        const fourOrmOutageBody = (await fourOrmOutage.json()) as {
+          readonly status?: string;
+        };
+        assert.match(
+          fourOrmOutageBody.status ?? "",
+          /offline|unavailable|error/i,
+        );
+        assert.ok(mock4orm.requests.length > 0);
+
+        const refOutage = await fetch(`${worker.baseUrl}/surfaces/ref`);
         assert.equal(refOutage.status, 200);
         const refOutageBody = (await refOutage.json()) as {
           readonly status?: string;
@@ -1487,20 +2017,47 @@ describe("Tier 4: R2 Real-World End-to-End Application Scenarios", () => {
           peer.close();
         }
 
+        mock4orm.setMode("ok");
         mockRef.setMode("ok");
         mockSlides.setMode("ok");
+        mock4orm.requests.length = 0;
         mockRef.requests.length = 0;
         mockSlides.requests.length = 0;
-        const refRecovered = await fetch(`${worker.baseUrl}/surfaces/ref/b1`);
+
+        const fourOrmRecovered = await fetch(
+          `${worker.baseUrl}/surfaces/4orm`,
+          { headers: { "Cache-Control": "no-cache" } },
+        );
+        assert.equal(fourOrmRecovered.status, 200);
+        const fourOrmRecoveredBody = (await fourOrmRecovered.json()) as {
+          readonly status?: string;
+        };
+        assert.equal(fourOrmRecoveredBody.status, "ok");
+        assert.ok(mock4orm.requests.length > 0);
+
+        const refRecovered = await fetch(`${worker.baseUrl}/surfaces/ref`);
         assert.equal(refRecovered.status, 200);
+        const refRecoveredBody = (await refRecovered.json()) as {
+          readonly status?: string;
+        };
+        assert.equal(refRecoveredBody.status, "ok");
         assert.ok(mockRef.requests.length > 0);
+
+        const refMediaRes = await fetch(
+          `${worker.baseUrl}/surfaces/ref/media/default/a1`,
+        );
+        assert.equal(refMediaRes.status, 200);
+
         const slidesRecovered = await fetch(
           `${worker.baseUrl}/surfaces/slides`,
         );
         assert.equal(slidesRecovered.status, 200);
         assert.ok(mockSlides.requests.length > 0);
         assert.deepEqual(errors.pageErrors, []);
+        assert.deepEqual(errors.cspErrors, []);
+        assert.deepEqual(errors.serverErrors, []);
       } finally {
+        mock4orm.setMode("ok");
         mockRef.setMode("ok");
         mockSlides.setMode("ok");
         await browser.close();
