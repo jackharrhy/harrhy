@@ -10,6 +10,7 @@ import {
 } from "../../shared/rooms";
 import { createCanvas } from "../canvas-view";
 import { woodTheme } from "../wood";
+import { worldStyles } from "../world-styles";
 
 const Canvas = createCanvas();
 
@@ -90,7 +91,6 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
             src="/assets/boot.js"
           />
           <title>{`World | ${room.title}`}</title>
-          <link rel="stylesheet" href="/world.css" />
         </head>
         <body mix={[documentStyles, woodTheme, themeRoot]}>
           <main
@@ -104,7 +104,7 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                   ? "fps"
                   : "walk"
             }
-            mix={hallStyles}
+            mix={[hallStyles, worldStyles]}
           >
             <Canvas />
             <Panel

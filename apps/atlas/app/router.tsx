@@ -2,6 +2,7 @@ import { createRouter, createController, createContextKey } from "remix/router";
 import { render } from "remix/middleware/render";
 import { csp, getCspNonce } from "remix/middleware/csp";
 import { staticFiles } from "remix/middleware/static";
+import { serveUiFonts } from "@harrhy/ui/fonts";
 import { fileURLToPath } from "node:url";
 import { requestTheme } from "./theme.ts";
 import { createCatalog } from "./content/catalog.ts";
@@ -79,6 +80,7 @@ export async function createAtlas(
           };
         },
       }),
+      serveUiFonts({ cacheControl: "private, max-age=86400" }),
       staticFiles(fileURLToPath(new URL("../public/", import.meta.url)), {
         cacheControl: "private, max-age=86400",
       }),

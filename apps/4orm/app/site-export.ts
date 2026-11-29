@@ -2,6 +2,7 @@ import { zipSync, strToU8, Zip, ZipDeflate } from "fflate";
 import type { Row } from "./data/community.ts";
 import type { Bindings, Runtime } from "./runtime.ts";
 import { content, postContent } from "./rendering.ts";
+import { exportStyleCss } from "./styles.ts";
 function escape(value: unknown) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -128,12 +129,7 @@ export async function exportUserSite(
         await object.arrayBuffer(),
       );
   }
-  const asset = new URL(request.url);
-  asset.pathname = "/static/style.css";
-  asset.search = "";
-  const css = await env.ASSETS.fetch(new Request(asset));
-  if (css.ok)
-    files[prefix + "style.css"] = new Uint8Array(await css.arrayBuffer());
+  files[prefix + "style.css"] = strToU8(exportStyleCss);
   const bytes = zipSync(files);
   return new Response(bytes, {
     headers: {
@@ -300,12 +296,7 @@ export async function exportFullSite(
   const prefix = "4orm-export/",
     siteURL = "https://4orm.harrhy.xyz";
   async function* entries(): AsyncGenerator<ZipEntry> {
-    const asset = new URL(request.url);
-    asset.pathname = "/static/style.css";
-    asset.search = "";
-    const css = await env.ASSETS.fetch(new Request(asset));
-    if (css.ok && css.body)
-      yield { name: prefix + "style.css", body: css.body };
+    yield { name: prefix + "style.css", body: strToU8(exportStyleCss) };
     for (const user of data.users) {
       const userPrefix = prefix + "users/" + user.profile.username + "/";
       for (const [path, html] of Object.entries(

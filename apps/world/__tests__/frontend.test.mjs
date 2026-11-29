@@ -22,7 +22,6 @@ test("Celld serves the nonce-protected Remix shell and native asset bytes", asyn
   assert.match(html, /Pool Hall/);
   assert.ok(html.includes(`nonce="${nonce}" src="/assets/boot.js"`));
   for (const [path, type] of [
-    ["world.css", "text/css"],
     ["assets/boot.js", "text/javascript"],
     ["billboard/player-billboard.png", "image/png"],
     ["textures/hall-brick.webp", "image/webp"],
@@ -48,7 +47,7 @@ test("Celld serves the nonce-protected Remix shell and native asset bytes", asyn
   ])
     assert.equal((await fetch(base + path)).status, 404, path);
   assert.equal(
-    (await fetch(`${base}/world.css`, { method: "POST" })).status,
+    (await fetch(`${base}/assets/boot.js`, { method: "POST" })).status,
     405,
   );
   assert.equal((await fetch(`${base}/room`)).status, 426);

@@ -15,6 +15,26 @@ const server = createServer(async (req, res) => {
   }
   const url = new URL(req.url, "http://fixture.invalid");
   const path = url.pathname;
+  if (path === "/fonts.css" || path.startsWith("/fonts/")) {
+    const file =
+      path === "/fonts.css"
+        ? new URL("../../../../packages/ui/fonts.css", import.meta.url)
+        : new URL(
+            `../../../../packages/ui/fonts/${path.slice(7)}`,
+            import.meta.url,
+          );
+    try {
+      res.setHeader(
+        "Content-Type",
+        path.endsWith(".css") ? "text/css" : "font/woff2",
+      );
+      res.setHeader("Cache-Control", "no-store");
+      res.end(await readFile(file));
+    } catch {
+      res.writeHead(404).end();
+    }
+    return;
+  }
   if (path.startsWith("/assets/")) {
     const asset = path.slice(8);
     if (!/^[a-z0-9/.-]+$/.test(asset) || asset.includes("..")) {
@@ -27,9 +47,7 @@ const server = createServer(async (req, res) => {
           ? new URL("./explorer.mjs", import.meta.url)
           : asset === "doodle-spec.mjs"
             ? new URL("../../src/doodles.mjs", import.meta.url)
-            : asset === "style.css"
-              ? new URL("../../src/styles.css", import.meta.url)
-              : new URL(`../../public/${asset}`, import.meta.url);
+            : new URL(`../../public/${asset}`, import.meta.url);
       res.setHeader(
         "Content-Type",
         asset.endsWith(".css")

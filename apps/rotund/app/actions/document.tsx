@@ -1,4 +1,24 @@
+import {
+  cleanTheme,
+  extendTheme,
+  themeRoot,
+  themeStyles,
+} from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
+
+const rotundTheme = themeStyles(
+  extendTheme(cleanTheme, {
+    canvas: "#ffffff",
+    surface: "#ffffff",
+    ink: "#171717",
+    accent: "#171717",
+    focus: "#171717",
+    font: {
+      ui: "Arial, Helvetica, sans-serif",
+    },
+    textSize: "16px",
+  }),
+);
 
 const documentStyle = css({
   colorScheme: "light",
@@ -16,7 +36,7 @@ const documentStyle = css({
 const bodyStyle = css({ margin: 0, minWidth: "280px" });
 export function Document(handle: Handle<{ children?: RemixNode }>) {
   return () => (
-    <html lang="en" mix={documentStyle}>
+    <html lang="en" mix={[rotundTheme, themeRoot, documentStyle]}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

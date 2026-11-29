@@ -1,10 +1,73 @@
 import { space } from "@harrhy/ui/styles";
+import { cleanTheme, extendTheme, themeRoot, themeStyles } from "@harrhy/ui/theme";
 import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import { createUiTheme, uiControlStyles } from "@harrhy/ui";
 import { dailyArtwork } from "./appearance.mjs";
 import { sharedPageStyles } from "./shared-page-styles.ts";
 import { managementStyles } from "./management-styles.ts";
 import { responsiveStyles } from "./responsive-styles.ts";
+
+const authTheme = extendTheme(cleanTheme, {
+  font: {
+    ui: "Inter, Arial, sans-serif",
+  },
+  canvas: "#f6f7f8",
+  surface: "#ffffff",
+  ink: "#1b2025",
+  muted: "#59636c",
+  border: "#e2e5e7",
+  control: {
+    border: "#a9b2b9",
+    radius: "6px",
+  },
+  hoverSurface: "#edf0f2",
+  accent: "#20282f",
+  onAccent: "#ffffff",
+  focus: "#3675be",
+  textSize: "14px",
+  lineHeight: "1.65",
+});
+
+const authThemeStyles = themeStyles(authTheme);
+
+const documentBaseStyles = css({
+  fontSynthesis: "none",
+  "--surface": "#fff",
+  "--line": "#e2e5e7",
+  "--muted": "#59636c",
+  "--ink": "#1b2025",
+  "--control": "#a9b2b9",
+  "--blue": "#245b9e",
+  "& *": { boxSizing: "border-box" },
+  "& body": {
+    margin: 0,
+    minHeight: "100dvh",
+    fontSize: "14px",
+    lineHeight: 1.65,
+  },
+  "& :where(a, button, input, select, textarea, summary):focus-visible": {
+    outline: "3px solid #3675be",
+    outlineOffset: "4px",
+  },
+  "& ::selection": {
+    background: "#cbdcf0",
+    color: "#15273a",
+  },
+  "@media (prefers-color-scheme: dark)": {
+    backgroundColor: "#141617",
+    color: "#e7ebee",
+    colorScheme: "dark",
+    "--surface": "#1c1f21",
+    "--line": "#343a3f",
+    "--muted": "#a4afb8",
+    "--ink": "#e7ebee",
+    "--control": "#65717b",
+    "--blue": "#91b9e5",
+  },
+  "@media (prefers-reduced-motion: reduce)": {
+    "& *": { scrollBehavior: "auto !important" },
+  },
+});
 
 const theme = createUiTheme({
   ink: "#1b2025",
@@ -289,7 +352,7 @@ export function Document(handle: Handle<DocumentProps>) {
     const login = title === "auth" && !user;
     const showNavigation = !login;
     return (
-      <html lang="en">
+      <html lang="en" mix={[authThemeStyles, themeRoot, documentBaseStyles]}>
         <head>
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -300,12 +363,12 @@ export function Document(handle: Handle<DocumentProps>) {
           </title>
           <link
             rel="preload"
-            href="/assets/fonts/inter-variable.woff2"
+            href="/fonts/InterVariable.woff2"
             as="font"
             type="font/woff2"
             crossOrigin="anonymous"
           />
-          <link rel="stylesheet" href="/assets/style.css" />
+          <link rel="stylesheet" href="/fonts.css" />
           {login ? (
             <script type="module" src="/assets/doodle-motion.mjs" />
           ) : null}

@@ -6,8 +6,9 @@ import { jsx } from "remix/component/jsx-runtime";
 import { renderToString } from "remix/component/server";
 import { fontUrl } from "./dist/assets.ts";
 import { actions, type Slide } from "./deck.ts";
+import { slideKeyframes, slidesStyles } from "./slide-styles.ts";
 import { Window } from "./window.ts";
-const documentStyle = [themeStyles(jelloTheme), themeRoot];
+const documentStyle = [themeStyles(jelloTheme), themeRoot, slidesStyles];
 const poster = styles({
   "&[data-poster-ready]": {
     padding: 0,
@@ -313,7 +314,7 @@ export async function renderDeck({
               type: "font/woff2",
               crossorigin: "anonymous",
             }),
-            jsx("style", { innerHTML: unsafeHTML(css) }),
+            jsx("style", { innerHTML: unsafeHTML(css + slideKeyframes) }),
           ],
         }),
         jsx("body", {

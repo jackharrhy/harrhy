@@ -1,7 +1,10 @@
 import { worldCamera } from "./world.mjs";
+import { dialTheme, themeRoot, themeStyles } from "@harrhy/ui/theme";
 import { createRoot, css, on } from "remix/component";
 import { nestedTreemap } from "./layout.mjs";
 import { ScannerPointer } from "./scanner-pointer.jsx";
+
+const dirstatTheme = themeStyles(dialTheme);
 
 // Radio cyan plus the warm signal colors from its desktop header.
 const regionColors = [
@@ -977,7 +980,7 @@ function Viewer(handle) {
     };
     const outline = boxes.get(selected);
     return (
-      <main mix={workspace} aria-label="DirStat">
+      <main mix={[dirstatTheme, themeRoot, workspace]} aria-label="DirStat">
         <header class="toolbar">
           <div class="bar">
             <div class="actions">

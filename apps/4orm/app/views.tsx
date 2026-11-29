@@ -1,18 +1,12 @@
-import { css, unsafeHTML } from "remix/component";
+import { themeRoot } from "@harrhy/ui/theme";
+import { unsafeHTML } from "remix/component";
 import type { Handle, RemixNode } from "remix/component";
 import type { Member, Row } from "./data/community.ts";
 import { postContent } from "./rendering.ts";
 import { chatMessageHTML } from "./chat-html.ts";
 import { MediaPicker } from "./settings-view.tsx";
+import { fourmStyles, fourmThemeStyles } from "./styles.ts";
 import { LocalTime } from "./time.tsx";
-
-// Paint the document canvas from SSR, before the external stylesheet arrives.
-// Ordinary links/history stay browser-owned (including form/scroll restoration).
-const shellCanvas = css({
-  backgroundColor: "#f0f0f0",
-  color: "#111",
-  colorScheme: "light",
-});
 
 // Keep the source banner element intact: saved banner CSS can target its children.
 const bannerAttributes: Record<string, string> = { role: "status" };
@@ -28,7 +22,7 @@ export function Document(
   }>,
 ) {
   return () => (
-    <html lang="en" mix={shellCanvas}>
+    <html lang="en" mix={[fourmThemeStyles, themeRoot, ...fourmStyles]}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -39,7 +33,6 @@ export function Document(
             "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📒</text></svg>"
           }
         />
-        <link rel="stylesheet" href="/static/style.css" />
         <link rel="manifest" href="/static/manifest.json" />
         <meta name="theme-color" content="#00ccff" />
         <script defer src="/static/htmx.min.js" />

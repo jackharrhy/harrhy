@@ -14,7 +14,8 @@ test("shell canvas is server rendered and enhancement scripts cannot block its p
     </Document>,
   );
   expect(html).toContain("data-rmx-style");
-  expect(html).toMatch(/background-color:\s*#f0f0f0/);
+  expect(html).toMatch(/--hui-canvas:\s*#f0f0f0/);
+  expect(html).toMatch(/background-color:\s*var\(--hui-canvas\)/);
   expect(html).toMatch(/<script(?=[^>]*defer)(?=[^>]*htmx\.min\.js)[^>]*>/);
   expect(html).toMatch(/<script(?=[^>]*defer)(?=[^>]*app\.js)[^>]*>/);
 });
@@ -38,21 +39,8 @@ test.skipIf(process.env.FOURM_HISTORY_BROWSER !== "1")(
           )),
       );
     }
-    const stylesheet = await readFile(
-      new URL("../static/style.css", import.meta.url),
-      "utf8",
-    );
     const server = createServer((req, res) => {
-      if (req.url === "/static/style.css") {
-        // Deliberately slow the shared stylesheet on EVERY history traversal.
-        setTimeout(() => {
-          res.writeHead(200, {
-            "Content-Type": "text/css",
-            "Cache-Control": "no-store",
-          });
-          res.end(stylesheet);
-        }, 150);
-      } else if (pages.has(req.url!)) {
+      if (pages.has(req.url!)) {
         res.writeHead(200, {
           "Content-Type": "text/html",
           "Cache-Control": "no-store",

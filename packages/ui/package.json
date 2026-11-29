@@ -10,6 +10,7 @@
     "./interactive": "./interactive.ts",
     "./code": "./code.tsx",
     "./styles": "./styles.ts",
+    "./fonts": "./fonts.ts",
     "./theme": "./theme.ts",
     "./recipes": "./recipes.ts",
     "./baseball": "./baseball.tsx",
