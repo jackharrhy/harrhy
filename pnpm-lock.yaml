@@ -322,9 +322,6 @@ importers:
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
-      postcss:
-        specifier: ^8.5.32
-        version: 8.5.32
       tsrs:
         specifier: 0.25.0-ts7.1.0-beta
         version: 0.25.0-ts7.1.0-beta

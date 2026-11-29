@@ -30,7 +30,6 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "postcss": "^8.5.32",
     "tsrs": "0.25.0-ts7.1.0-beta",
     "vite": "8.3.8"
   }
