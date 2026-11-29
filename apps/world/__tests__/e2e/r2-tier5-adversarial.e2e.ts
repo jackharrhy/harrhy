@@ -860,4 +860,118 @@ describe("Tier 5: R2 Adversarial Security, Concurrency, Lifecycle & DOM Hardenin
       }
     },
   );
+
+  it(
+    "T5-R2-06 (Tier 5): browser slides projector auto-recovers via pollSlidesPosition() after mid-session 503 outage without manual refresh",
+    { timeout: 45_000 },
+    async () => {
+      const { mock4orm, mockRef, mockSlides, worker } = await getTier5Context();
+      mock4orm.setMode("ok");
+      mockRef.setMode("ok");
+      mockSlides.setMode("ok");
+      mockSlides.pushPosition({
+        position: 0,
+        slideId: "s1",
+        revision: 1,
+        alternate: false,
+      });
+
+      const browser = await launchWorldBrowser();
+      try {
+        const { page, errors } = await browser.newTrackedPage();
+        const initStart = mockSlides.requests.length;
+        await page.goto(`${worker.baseUrl}/?renderer=webgl`);
+        await page
+          .locator("#status")
+          .filter({ hasText: /player/i })
+          .waitFor({ timeout: 25_000 });
+
+        // Wait for initial /position + / fetch from refreshSlides()
+        const initDeadline = Date.now() + 10_000;
+        while (Date.now() < initDeadline) {
+          const seen = mockSlides.requests.slice(initStart);
+          if (seen.includes("/position") && seen.includes("/")) break;
+          await delay(50);
+        }
+        const initReqs = mockSlides.requests.slice(initStart);
+        assert.ok(initReqs.includes("/position"), "Expected initial /position");
+        assert.ok(initReqs.includes("/"), "Expected initial /");
+
+        // Flip mockSlides to error503 for >2s so pollSlidesPosition() marks state.slides offline
+        mockSlides.setMode("error503");
+        const outageStart = mockSlides.requests.length;
+        const outageResponsePromise = page.waitForResponse(
+          async (res) => {
+            if (!res.url().includes("/surfaces/slides/position")) return false;
+            try {
+              const json = (await res.json()) as { ok?: boolean };
+              return json.ok === false;
+            } catch {
+              return false;
+            }
+          },
+          { timeout: 8_000 },
+        );
+        await delay(2_200);
+        await outageResponsePromise;
+        await delay(100);
+        const outageReqs = mockSlides.requests.slice(outageStart);
+        assert.ok(
+          outageReqs.includes("/position"),
+          "Expected /position hits during 503 outage",
+        );
+
+        // Restore mockSlides to ok at the SAME revision=1, position=0 without clicking #surface-refresh
+        const recoveryStart = mockSlides.requests.length;
+        const recoveryDeckPromise = page.waitForResponse(
+          async (res) => {
+            if (!res.url().includes("/surfaces/slides?refresh=1")) return false;
+            try {
+              const json = (await res.json()) as {
+                ok?: boolean;
+                status?: string;
+              };
+              return json.ok === true && json.status === "ok";
+            } catch {
+              return false;
+            }
+          },
+          { timeout: 8_000 },
+        );
+        mockSlides.setMode("ok");
+        await recoveryDeckPromise;
+        const recoveryReqs = mockSlides.requests.slice(recoveryStart);
+        assert.ok(
+          recoveryReqs.includes("/"),
+          `Expected automatic recovery / fetch without manual refresh; got ${JSON.stringify(recoveryReqs)}`,
+        );
+
+        // Advance slide position (same revision=1) and confirm projector renders s2 (/media/m2)
+        const advanceStart = mockSlides.requests.length;
+        mockSlides.pushPosition({ position: 1, slideId: "s2" });
+        const advanceDeadline = Date.now() + 6_000;
+        while (Date.now() < advanceDeadline) {
+          if (mockSlides.requests.slice(advanceStart).includes("/media/m2")) {
+            break;
+          }
+          await delay(50);
+        }
+        assert.ok(
+          mockSlides.requests.slice(advanceStart).includes("/media/m2"),
+          `Expected /media/m2 fetch after pushPosition({ position: 1 }); got ${JSON.stringify(mockSlides.requests.slice(advanceStart))}`,
+        );
+        assert.deepEqual(errors.pageErrors, []);
+        assert.deepEqual(errors.cspErrors, []);
+      } finally {
+        mockSlides.setMode("ok");
+        mockSlides.pushPosition({
+          position: 0,
+          slideId: "s1",
+          revision: 1,
+          alternate: false,
+        });
+        await browser.close();
+      }
+    },
+  );
 });

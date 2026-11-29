@@ -749,3 +749,63 @@ test("normalizers clamp extreme numeric coordinates and reject 5/7-digit hex col
   assert.ok(slides.slides[0]!.y >= -1000);
   assert.ok(slides.slides[0]!.width <= 1000);
 });
+
+test("fetchJsonSafe and fetchTextSafe cancel non-2xx upstream response bodies", async () => {
+  clearSurfacesCache();
+
+  const fourmCancelled: string[] = [];
+  const fourmRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/4orm"),
+    { HARRHY_WORLD_4ORM_ORIGIN: "https://4orm.example" },
+    {
+      fetchImpl: async (input) => {
+        const url = String(input);
+        return new Response(
+          makeChunkedStream(64, 64, () => {
+            fourmCancelled.push(url);
+          }),
+          { status: 503, headers: { "Content-Type": "text/plain" } },
+        );
+      },
+    },
+  );
+  assert.equal(fourmRes.status, 200);
+  assert.equal((await fourmRes.json()).status, "offline");
+  assert.equal(fourmCancelled.length, 3);
+
+  let refCancelled = false;
+  const refRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/ref"),
+    { HARRHY_WORLD_REF_ORIGIN: "http://127.0.0.1:41992" },
+    {
+      fetchImpl: async () =>
+        new Response(
+          makeChunkedStream(64, 64, () => {
+            refCancelled = true;
+          }),
+          { status: 503, headers: { "Content-Type": "text/plain" } },
+        ),
+    },
+  );
+  assert.equal(refRes.status, 200);
+  assert.equal((await refRes.json()).status, "offline");
+  assert.equal(refCancelled, true);
+
+  let slidesPosCancelled = false;
+  const slidesPosRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/slides/position"),
+    { HARRHY_WORLD_SLIDES_ORIGIN: "http://127.0.0.1:41993" },
+    {
+      fetchImpl: async () =>
+        new Response(
+          makeChunkedStream(64, 64, () => {
+            slidesPosCancelled = true;
+          }),
+          { status: 503, headers: { "Content-Type": "text/plain" } },
+        ),
+    },
+  );
+  assert.equal(slidesPosRes.status, 200);
+  assert.equal((await slidesPosRes.json()).status, "offline");
+  assert.equal(slidesPosCancelled, true);
+});

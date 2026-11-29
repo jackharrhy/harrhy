@@ -679,7 +679,10 @@ async function fetchJsonSafe(
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response.ok) return { ok: false, status: response.status, data: null };
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      return { ok: false, status: response.status, data: null };
+    }
     const text = await readResponseTextBounded(
       response,
       MAX_SURFACE_JSON_BYTES,
@@ -710,7 +713,10 @@ async function fetchTextSafe(
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response.ok) return { ok: false, status: response.status, text: null };
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      return { ok: false, status: response.status, text: null };
+    }
     const text = await readResponseTextBounded(
       response,
       MAX_SURFACE_TEXT_BYTES,

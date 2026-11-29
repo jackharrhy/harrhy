@@ -694,16 +694,22 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       }
       const prev = state.slides?.position;
       if (
+        !state.slides?.ok ||
         !prev ||
         prev.revision !== body.position.revision ||
         prev.scope !== body.position.scope
       ) {
-        await refreshSlides();
+        await refreshSlides(true);
       } else if (
         prev.position !== body.position.position ||
         prev.alternate !== body.position.alternate
       ) {
-        state.slides = { ...state.slides!, position: body.position };
+        state.slides = {
+          ...state.slides,
+          ok: true,
+          status: "ok",
+          position: body.position,
+        };
         await renderSlidesProjector();
       }
     } catch {
