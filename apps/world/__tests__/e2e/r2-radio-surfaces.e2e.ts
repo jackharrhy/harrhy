@@ -644,17 +644,14 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
         sizeBytes: 128,
       },
     ]) {
-      const res = await fetch(
-        `${worker.baseUrl}/radio/api/rooms/${slug}/tracks`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Origin: worker.baseUrl,
-          },
-          body: JSON.stringify(payload),
+      const res = await fetch(`${worker.baseUrl}/radio/rooms/${slug}/tracks`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: worker.baseUrl,
         },
-      );
+        body: JSON.stringify(payload),
+      });
       assert.equal(
         res.status,
         400,
@@ -668,7 +665,7 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
     const slug = `e2e-mismatch-${randomUUID().slice(0, 8)}`;
     await createRadioRoom(worker.baseUrl, slug);
     const reserve = await fetch(
-      `${worker.baseUrl}/radio/api/rooms/${slug}/tracks`,
+      `${worker.baseUrl}/radio/rooms/${slug}/tracks`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: worker.baseUrl },
@@ -686,7 +683,7 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
     };
     const trackId = body.track?.id ?? body.trackId!;
     const put = await fetch(
-      `${worker.baseUrl}/radio/api/rooms/${slug}/tracks/${trackId}/content`,
+      `${worker.baseUrl}/radio/rooms/${slug}/tracks/${trackId}/content`,
       {
         method: "PUT",
         headers: { "Content-Type": "audio/wav", Origin: worker.baseUrl },
@@ -800,7 +797,9 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
     mock4orm.requests.length = 0;
     try {
       assert.equal((await fetch(`${worker.baseUrl}/`)).status, 200);
-      const surface = await fetch(`${worker.baseUrl}/surfaces/4orm`);
+      const surface = await fetch(`${worker.baseUrl}/surfaces/4orm`, {
+        headers: { "Cache-Control": "no-cache" },
+      });
       assert.equal(surface.status, 200);
       const data = (await surface.json()) as { readonly status?: string };
       assert.match(data.status ?? "", /offline|unavailable|error/i);
@@ -818,7 +817,9 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
     mock4orm.setMode("malformedJson");
     mock4orm.requests.length = 0;
     try {
-      const badJsonRes = await fetch(`${worker.baseUrl}/surfaces/4orm`);
+      const badJsonRes = await fetch(`${worker.baseUrl}/surfaces/4orm`, {
+        headers: { "Cache-Control": "no-cache" },
+      });
       assert.equal(badJsonRes.status, 200);
       const badJsonBody = (await badJsonRes.json()) as {
         readonly status?: string;
@@ -831,7 +832,9 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
 
       mock4orm.setMode("xssPayload");
       mock4orm.requests.length = 0;
-      const xssSurfaceRes = await fetch(`${worker.baseUrl}/surfaces/4orm`);
+      const xssSurfaceRes = await fetch(`${worker.baseUrl}/surfaces/4orm`, {
+        headers: { "Cache-Control": "no-cache" },
+      });
       assert.equal(xssSurfaceRes.status, 200);
       const xssSurfaceText = await xssSurfaceRes.text();
       assert.equal(
@@ -844,16 +847,48 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
         "Expected /surfaces/4orm to contact upstream on XSS payload",
       );
 
+      await worker.restart();
       mock4orm.requests.length = 0;
       const browser = await launchWorldBrowser();
       try {
         const { page, errors } = await browser.newTrackedPage();
         await page.goto(`${worker.baseUrl}/?renderer=webgl`);
-        await page.getByRole("status").waitFor({ timeout: 15_000 });
         await page
-          .locator("[data-surface-kind='4orm'], [data-4orm-poster]")
-          .first()
-          .waitFor({ timeout: 10_000 });
+          .locator("#status")
+          .filter({ hasText: /player/i })
+          .waitFor({ timeout: 25_000 });
+        const canvas = page.locator("canvas[aria-label]");
+        await canvas.focus();
+        await page.keyboard.down("a");
+        try {
+          await page
+            .locator("#interact-hint")
+            .filter({ hasText: /4orm/i })
+            .waitFor({ state: "visible", timeout: 10_000 });
+        } finally {
+          await page.keyboard.up("a");
+        }
+        await page.keyboard.press("e");
+        await page.locator("#surface-drawer").waitFor({
+          state: "visible",
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () =>
+            /zine|@alice/i.test(
+              document.querySelector("#surface-body")?.textContent ?? "",
+            ),
+          undefined,
+          { timeout: 8_000 },
+        );
+        const drawerHtml = await page.evaluate(
+          () => document.querySelector("#surface-body")?.innerHTML ?? "",
+        );
+        assert.equal(
+          /<script|onerror=/i.test(drawerHtml),
+          false,
+          "4orm surface drawer HTML must not contain raw <script> or onerror=",
+        );
         const xssFired = await page.evaluate(
           () =>
             (window as unknown as { xssFiredForTest?: boolean })
@@ -865,6 +900,7 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
           "Expected browser world load to fetch 4orm surface",
         );
         assert.deepEqual(errors.pageErrors, []);
+        assert.deepEqual(errors.cspErrors, []);
       } finally {
         await browser.close();
       }
@@ -879,7 +915,9 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
     mock4orm.requests.length = 0;
     try {
       const started = performance.now();
-      const res = await fetch(`${worker.baseUrl}/surfaces/4orm`);
+      const res = await fetch(`${worker.baseUrl}/surfaces/4orm`, {
+        headers: { "Cache-Control": "no-cache" },
+      });
       const elapsed = performance.now() - started;
       assert.equal(res.status, 200);
       const data = (await res.json()) as { readonly status?: string };
@@ -913,7 +951,7 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
   it("R2.10-T2-01: unconfigured ref and slides origins render offline slates with zero console errors", async () => {
     const isolated = await startWorldWorker({ isolated: true });
     try {
-      const refRes = await fetch(`${isolated.baseUrl}/surfaces/ref/b1`);
+      const refRes = await fetch(`${isolated.baseUrl}/surfaces/ref`);
       assert.equal(refRes.status, 200);
       const refBody = (await refRes.json()) as { readonly status?: string };
       assert.match(refBody.status ?? "", /offline|unconfigured/i);
@@ -943,13 +981,13 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
     mockRef.setMode("unauthorized401");
     mockRef.requests.length = 0;
     try {
-      const res = await fetch(`${worker.baseUrl}/surfaces/ref/b1`);
+      const res = await fetch(`${worker.baseUrl}/surfaces/ref`);
       assert.equal(res.status, 200);
       const body = (await res.json()) as { readonly status?: string };
       assert.match(body.status ?? "", /offline|unauthorized|unavailable/i);
       assert.ok(
         mockRef.requests.length > 0,
-        "Expected /surfaces/ref/b1 to contact HARRHY_WORLD_REF_ORIGIN",
+        "Expected /surfaces/ref to contact HARRHY_WORLD_REF_ORIGIN",
       );
     } finally {
       mockRef.setMode("ok");
@@ -965,10 +1003,10 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
       assert.equal(res.status, 200);
       const body = (await res.json()) as {
         readonly status?: string;
-        readonly slideId?: string;
+        readonly position?: { readonly slideId?: string | null } | null;
       };
       assert.ok(
-        body.slideId !== undefined ||
+        Boolean(body.position?.slideId) ||
           /offline|unavailable|mismatch|error/i.test(body.status ?? ""),
         "Expected recovered slideId or degraded/offline status from /surfaces/slides",
       );
@@ -989,29 +1027,86 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
       const surfaceRes = await fetch(`${worker.baseUrl}/surfaces/slides`);
       assert.equal(surfaceRes.status, 200);
       const surfaceBody = (await surfaceRes.json()) as {
-        readonly slideId?: string;
+        readonly ok?: boolean;
         readonly status?: string;
+        readonly position?: { readonly slideId?: string | null } | null;
       };
       assert.ok(
-        surfaceBody.slideId !== undefined ||
-          typeof surfaceBody.status === "string",
-        "Expected valid /surfaces/slides JSON response",
+        surfaceBody.ok === true && Boolean(surfaceBody.position?.slideId),
+        "Expected valid /surfaces/slides JSON response with position.slideId",
       );
 
       const browser = await launchWorldBrowser();
       try {
         const { page, errors } = await browser.newTrackedPage();
+        let selfId = "";
+        let browserPose: { x: number; y: number; z: number } | undefined;
+        page.on("websocket", (socket) => {
+          if (new URL(socket.url()).pathname !== "/room") return;
+          socket.on("framereceived", ({ payload }) => {
+            try {
+              const msg = JSON.parse(payload.toString()) as {
+                type?: string;
+                id?: string;
+                players?: { id: string; x: number; y: number; z: number }[];
+              };
+              if (msg.type === "welcome" && msg.id) selfId = msg.id;
+              if (msg.type === "motion" && msg.players && selfId) {
+                const me = msg.players.find((p) => p.id === selfId);
+                if (me) browserPose = me;
+              }
+            } catch {
+              // ignore
+            }
+          });
+        });
+
+        const getPose = () => browserPose;
         await page.goto(`${worker.baseUrl}/?renderer=webgl`);
-        await page.getByRole("status").waitFor({ timeout: 15_000 });
         await page
-          .locator("[data-surface-kind='slides'], [data-slides-projector]")
-          .first()
-          .waitFor({ timeout: 10_000 });
+          .locator("#status")
+          .filter({ hasText: /player/i })
+          .waitFor({ timeout: 25_000 });
+        const canvas = page.locator("canvas[aria-label]");
+        await canvas.focus();
+        await page.keyboard.down("w");
+        try {
+          const deadline = Date.now() + 12_000;
+          while (Date.now() < deadline && (!getPose() || getPose()!.z > -5.2)) {
+            await delay(40);
+          }
+        } finally {
+          await page.keyboard.up("w");
+        }
+        await page.keyboard.down("d");
+        try {
+          await page
+            .locator("#interact-hint")
+            .filter({ hasText: /Slides Projector/i })
+            .waitFor({ state: "visible", timeout: 10_000 });
+        } finally {
+          await page.keyboard.up("d");
+        }
+
+        await page.keyboard.press("e");
+        await page.locator("#surface-drawer").waitFor({
+          state: "visible",
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () =>
+            (
+              document.querySelector("#surface-body")?.textContent ?? ""
+            ).includes("Slide s1"),
+          undefined,
+          { timeout: 8_000 },
+        );
         assert.ok(
           mockSlides.requests.length > 0,
           "Expected slides upstream requests during media 404 fallback test",
         );
         assert.deepEqual(errors.pageErrors, []);
+        assert.deepEqual(errors.cspErrors, []);
       } finally {
         await browser.close();
       }
@@ -1025,7 +1120,7 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
     mockRef.setMode("oversized");
     mockRef.requests.length = 0;
     try {
-      const res = await fetch(`${worker.baseUrl}/surfaces/ref/b1`);
+      const res = await fetch(`${worker.baseUrl}/surfaces/ref`);
       assert.equal(res.status, 200);
       const oversizedBody = (await res.json()) as { readonly status?: string };
       assert.match(
@@ -1034,13 +1129,13 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
       );
       assert.ok(
         mockRef.requests.length > 0,
-        "Expected /surfaces/ref/b1 to contact HARRHY_WORLD_REF_ORIGIN on oversized payload",
+        "Expected /surfaces/ref to contact HARRHY_WORLD_REF_ORIGIN on oversized payload",
       );
 
       mockRef.setMode("hang");
       mockRef.requests.length = 0;
       const started = performance.now();
-      const timedOut = await fetch(`${worker.baseUrl}/surfaces/ref/b1`);
+      const timedOut = await fetch(`${worker.baseUrl}/surfaces/ref`);
       assert.equal(timedOut.status, 200);
       const timedOutBody = (await timedOut.json()) as {
         readonly status?: string;
@@ -1051,7 +1146,7 @@ describe("Tier 2: R2.8–R2.10 Radio & External Surfaces Boundary Cases", () => 
       );
       assert.ok(
         mockRef.requests.length > 0,
-        "Expected /surfaces/ref/b1 to contact HARRHY_WORLD_REF_ORIGIN on hang",
+        "Expected /surfaces/ref to contact HARRHY_WORLD_REF_ORIGIN on hang",
       );
       assert.ok(performance.now() - started < 8_000);
     } finally {

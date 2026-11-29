@@ -25,41 +25,6 @@ after(async () => {
   await worker?.stop();
 });
 
-interface PortalEntry {
-  readonly id: string;
-  readonly targetRoom: string;
-  readonly x: number;
-  readonly z: number;
-}
-
-function findPortals(client: WorldRoomClient): PortalEntry[] {
-  for (let i = client.messages.length - 1; i >= 0; i -= 1) {
-    const msg = client.messages[i]!;
-    const rawList =
-      (Array.isArray(msg.portals) ? msg.portals : null) ??
-      (Array.isArray(msg.doors) ? msg.doors : null) ??
-      (Array.isArray(msg.entities) ? msg.entities : null);
-    if (!rawList) continue;
-    const found: PortalEntry[] = [];
-    for (const item of rawList as Record<string, unknown>[]) {
-      const target =
-        (item.targetRoom as string | undefined) ??
-        (item.destination as string | undefined) ??
-        (item.room as string | undefined);
-      if (typeof target === "string" && target.length > 0) {
-        found.push({
-          id: String(item.id ?? item.name ?? target),
-          targetRoom: target,
-          x: Number(item.x ?? 0),
-          z: Number(item.z ?? 0),
-        });
-      }
-    }
-    if (found.length > 0) return found;
-  }
-  return [];
-}
-
 async function waitTransitionMessage(
   client: WorldRoomClient,
   targetRoom: string,
@@ -71,6 +36,26 @@ async function waitTransitionMessage(
     `transition to ${targetRoom}`,
     6_000,
   );
+}
+
+async function releaseHallPoolSeat(
+  client: WorldRoomClient,
+  tableId: string,
+): Promise<void> {
+  if (client.ws.readyState !== client.ws.OPEN) return;
+  try {
+    client.send({ type: "pool-leave", tableId });
+    await client.waitFor(
+      () =>
+        !(
+          (client.tables.get(tableId)?.seats as string[] | undefined) ?? []
+        ).includes(client.id),
+      `pool seat released on ${tableId}`,
+      3_000,
+    );
+  } catch {
+    // Best-effort cleanup before closing socket.
+  }
 }
 
 describe("Tier 1: R2.4 Burger Street View & Building-Door Transitions Coverage", () => {
@@ -264,14 +249,22 @@ describe("Tier 2: R2.4 Street & Door Transition Boundary Cases", () => {
     const worker = await getWorker();
     const peer = await joinWorldRoom(worker.baseUrl, { room: "street" });
     try {
+      const portal = getRoomPortals("street").find(
+        (p) => p.targetRoom === "hall",
+      )!;
+      await peer.walkTo(portal.stand.x, portal.stand.z, 1.5, 8_000);
       peer.send({
-        type: "door-transition",
-        doorId: "bad-door",
+        type: "portal-enter",
+        portalId: "bad-door",
         targetRoom: "../hall",
       });
       peer.send({
-        type: "door-transition",
-        doorId: "bad-door",
+        type: "portal-enter",
+        portalId: portal.id,
+        targetRoom: "../hall",
+      });
+      peer.send({
+        type: "portal-enter",
         targetRoom: "nonexistent-room",
       });
       await delay(150);
@@ -296,15 +289,19 @@ describe("Tier 2: R2.4 Street & Door Transition Boundary Cases", () => {
     const worker = await getWorker();
     const peer = await joinWorldRoom(worker.baseUrl, { room: "street" });
     try {
-      await peer.waitFor(
-        () => findPortals(peer).some((p) => p.targetRoom === "hall"),
-        "hall portal",
+      const portal = getRoomPortals("street").find(
+        (p) => p.targetRoom === "hall",
+      )!;
+      assert.ok(portal, "hall portal defined on street");
+      await peer.walkTo(
+        portal.position.x + 6,
+        portal.position.z + 6,
+        1.5,
+        8_000,
       );
-      const portal = findPortals(peer).find((p) => p.targetRoom === "hall")!;
-      await peer.walkTo(portal.x + 6, portal.z + 6, 1.5, 8_000);
       peer.send({
-        type: "door-transition",
-        doorId: portal.id,
+        type: "portal-enter",
+        portalId: portal.id,
         targetRoom: "hall",
       });
       await delay(150);
@@ -323,14 +320,20 @@ describe("Tier 2: R2.4 Street & Door Transition Boundary Cases", () => {
   it("R2.4-T2-03: seated player at pool table in hall cannot transition until leaving seat", async () => {
     const worker = await getWorker();
     const peer = await joinWorldRoom(worker.baseUrl, { room: "hall" });
+    const tableId = "hall-table";
     try {
-      const pool = peer.tables.get("east") ?? peer.tables.get("hall-table");
+      const pool = peer.tables.get("east") ?? peer.tables.get(tableId);
       assert.ok(pool, "Expected pool table in hall");
       const table = pool.table as {
         readonly id: string;
         readonly x: number;
         readonly z: number;
       };
+      const exitPortal = getRoomPortals("hall").find(
+        (p) => p.targetRoom === "street",
+      )!;
+      assert.ok(exitPortal, "Expected street exit portal in hall");
+
       await peer.walkTo(table.x, table.z, 2.5, 8_000);
       peer.send({ type: "pool-join", tableId: table.id });
       await peer.waitFor(
@@ -340,9 +343,12 @@ describe("Tier 2: R2.4 Street & Door Transition Boundary Cases", () => {
           ) ?? false,
         "seated at pool table",
       );
+
+      // Even after moving into portal range while seated, portal-enter must be rejected.
+      await peer.walkTo(exitPortal.stand.x, exitPortal.stand.z, 1.5, 8_000);
       peer.send({
-        type: "door-transition",
-        doorId: "exit-street",
+        type: "portal-enter",
+        portalId: exitPortal.id,
         targetRoom: "street",
       });
       await delay(150);
@@ -353,7 +359,18 @@ describe("Tier 2: R2.4 Street & Door Transition Boundary Cases", () => {
         false,
         "seated player must be blocked from door transition",
       );
+
+      // Leaving the pool seat allows the portal transition to succeed.
+      await releaseHallPoolSeat(peer, table.id);
+      peer.send({
+        type: "portal-enter",
+        portalId: exitPortal.id,
+        targetRoom: "street",
+      });
+      const directive = await waitTransitionMessage(peer, "street");
+      assert.equal(directive.targetRoom, "street");
     } finally {
+      await releaseHallPoolSeat(peer, tableId);
       peer.close();
     }
   });

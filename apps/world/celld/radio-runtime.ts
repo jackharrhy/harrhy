@@ -222,6 +222,13 @@ async function serveTrack(
   headers.set("Cache-Control", "private, no-store");
   headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
 
+  if (rangeHeader && isUnsatisfiableByteRange(rangeHeader, object.size)) {
+    void object.body?.cancel().catch(() => {});
+    headers.set("Content-Range", `bytes */${object.size}`);
+    headers.delete("Content-Length");
+    return new Response(null, { status: 416, headers });
+  }
+
   const isRangeResponse =
     Boolean(rangeHeader) && "range" in object && Boolean(object.range);
   if (isRangeResponse && object.range) {
@@ -245,11 +252,7 @@ async function serveTrack(
     );
   }
 
-  if (
-    rangeHeader &&
-    (isUnsatisfiableByteRange(rangeHeader, object.size) ||
-      (request.method !== "HEAD" && !object.body))
-  ) {
+  if (rangeHeader && request.method !== "HEAD" && !object.body) {
     headers.set("Content-Range", `bytes */${object.size}`);
     headers.delete("Content-Length");
     return new Response(null, { status: 416, headers });

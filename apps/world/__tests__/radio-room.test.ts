@@ -785,6 +785,31 @@ test("serveTrack sanitizes legacy unsafe R2 Content-Type and returns 416 on unsa
     "default-src 'none'; sandbox",
   );
   assert.equal(await unsatisfiableRes.text(), "");
+  // Unsatisfiable Range returns 416 even if R2 populates object.range (workerd local R2 behavior)
+  const clampedRangeEnv: typeof env = {
+    ...env,
+    TRACKS: {
+      put: tracksBucket.put.bind(tracksBucket),
+      delete: tracksBucket.delete.bind(tracksBucket),
+      async get(key, options) {
+        const obj = await tracksBucket.get(key, options);
+        if (!obj) return null;
+        return {
+          ...obj,
+          range: { offset: 0, length: obj.size },
+        };
+      },
+    },
+  };
+  const workerdRangeRes = await handleRadioRequest(
+    new Request("http://127.0.0.1:3189/radio/media/cozy/legacy-xss", {
+      headers: { Range: "bytes=99999-" },
+    }),
+    clampedRangeEnv,
+  );
+  assert.equal(workerdRangeRes.status, 416);
+  assert.equal(workerdRangeRes.headers.get("Content-Range"), "bytes */10");
+  assert.equal(await workerdRangeRes.text(), "");
 });
 
 test("RadioRoomHost.broadcast continues delivering to healthy sockets when one socket throws or is closing", async () => {

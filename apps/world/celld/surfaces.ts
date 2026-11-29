@@ -27,6 +27,8 @@ export interface SurfacesEnv {
 }
 
 const CACHE_TTL_MS = 15_000;
+const MAX_SURFACE_JSON_BYTES = 1024 * 1024;
+const MAX_SURFACE_TEXT_BYTES = 1024 * 1024;
 const MAX_REF_MEDIA_BYTES = 20 * 1024 * 1024;
 const MAX_SLIDES_MEDIA_BYTES = 16 * 1024 * 1024;
 
@@ -90,13 +92,18 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&amp;/g, "&");
 }
 
+function stripHtmlMarkup(value: string): string {
+  return value
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]*>/g, " ");
+}
+
 export function stripHtmlToText(input: unknown, maxLength = 220): string {
   if (typeof input !== "string") return "";
-  const withoutScripts = input
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ");
-  const withoutTags = withoutScripts.replace(/<[^>]*>/g, " ");
-  const decoded = decodeHtmlEntities(withoutTags)
+  const decoded = stripHtmlMarkup(decodeHtmlEntities(stripHtmlMarkup(input)))
+    .replace(/<\/?script\b[^>]*>?/gi, " ")
+    .replace(/<\/?style\b[^>]*>?/gi, " ")
     .replace(/\p{Cc}/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -526,6 +533,71 @@ function jsonResponse(body: unknown, head: boolean, status = 200): Response {
   });
 }
 
+const textEncoder = new TextEncoder();
+
+function isValidFourmFeedXml(xml: string): boolean {
+  const trimmed = xml.trim();
+  return (
+    (/<rss\b/i.test(trimmed) && /<\/rss>/i.test(trimmed)) ||
+    (/<feed\b/i.test(trimmed) && /<\/feed>/i.test(trimmed))
+  );
+}
+
+function shouldBypassSurfaceCache(request: Request, url: URL): boolean {
+  const cacheControl = (
+    request.headers.get("Cache-Control") ?? ""
+  ).toLowerCase();
+  const pragma = (request.headers.get("Pragma") ?? "").toLowerCase();
+  return (
+    url.searchParams.get("refresh") === "1" ||
+    cacheControl.includes("no-cache") ||
+    pragma.includes("no-cache")
+  );
+}
+
+async function readResponseTextBounded(
+  response: Response,
+  maxBytes: number,
+): Promise<string | null> {
+  const rawLength = response.headers.get("Content-Length");
+  if (rawLength !== null) {
+    const declared = Number(rawLength.trim());
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      void response.body?.cancel().catch(() => {});
+      return null;
+    }
+  }
+  if (!response.body) {
+    const text = await response.text();
+    return textEncoder.encode(text).byteLength <= maxBytes ? text : null;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(combined);
+}
+
 async function fetchJsonSafe(
   fetchImpl: typeof fetch,
   url: string,
@@ -539,8 +611,19 @@ async function fetchJsonSafe(
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return { ok: false, status: response.status, data: null };
-    const data = (await response.json().catch(() => null)) as unknown;
-    return { ok: data !== null, status: response.status, data };
+    const text = await readResponseTextBounded(
+      response,
+      MAX_SURFACE_JSON_BYTES,
+    );
+    if (text === null) {
+      return { ok: false, status: response.status, data: null };
+    }
+    try {
+      const data = JSON.parse(text) as unknown;
+      return { ok: data !== null, status: response.status, data };
+    } catch {
+      return { ok: false, status: response.status, data: null };
+    }
   } catch {
     return { ok: false, status: 0, data: null };
   }
@@ -559,7 +642,13 @@ async function fetchTextSafe(
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return { ok: false, status: response.status, text: null };
-    const text = await response.text();
+    const text = await readResponseTextBounded(
+      response,
+      MAX_SURFACE_TEXT_BYTES,
+    );
+    if (text === null) {
+      return { ok: false, status: response.status, text: null };
+    }
     return { ok: true, status: response.status, text };
   } catch {
     return { ok: false, status: 0, text: null };
@@ -600,7 +689,9 @@ export async function handleSurfacesRequest(
       );
     }
 
+    const bypassCache = shouldBypassSurfaceCache(request, url);
     if (
+      !bypassCache &&
       cachedFourm &&
       cachedFourm.origin === origin &&
       cachedFourm.expiresAt > now()
@@ -629,7 +720,10 @@ export async function handleSurfacesRequest(
       ),
     ]);
 
-    if (!homeRes.ok && !forumRes.ok && !feedRes.ok) {
+    const validFeed =
+      feedRes.ok && feedRes.text !== null && isValidFourmFeedXml(feedRes.text);
+    if (!homeRes.ok && !forumRes.ok && !validFeed) {
+      if (cachedFourm?.origin === origin) cachedFourm = null;
       return jsonResponse(
         {
           ok: false,
@@ -650,7 +744,7 @@ export async function handleSurfacesRequest(
       origin,
       homeData: homeRes.data,
       forumData: forumRes.data,
-      feedXml: feedRes.text,
+      feedXml: validFeed ? feedRes.text : null,
       fetchedAt: now(),
     });
     cachedFourm = {

@@ -118,37 +118,6 @@ async function measureJumpPeakY(client: WorldRoomClient): Promise<number> {
   return peakY;
 }
 
-function findEntities(client: WorldRoomClient): Record<string, unknown>[] {
-  const results: Record<string, unknown>[] = [];
-  for (let i = client.messages.length - 1; i >= 0; i -= 1) {
-    const msg = client.messages[i]!;
-    if (Array.isArray(msg.entities)) {
-      return msg.entities as Record<string, unknown>[];
-    }
-    if (Array.isArray(msg.doors)) {
-      results.push(...(msg.doors as Record<string, unknown>[]));
-    }
-    if (Array.isArray(msg.props)) {
-      results.push(...(msg.props as Record<string, unknown>[]));
-    }
-    if (results.length > 0) return results;
-  }
-  return results;
-}
-
-function findEntityByName(
-  client: WorldRoomClient,
-  nameOrId: string,
-): Record<string, unknown> | undefined {
-  return findEntities(client).find(
-    (e) =>
-      e.id === nameOrId ||
-      e.name === nameOrId ||
-      e.targetname === nameOrId ||
-      e.classname === nameOrId,
-  );
-}
-
 describe("Tier 1: R2.1–R2.2 Multi-Room Routing & Gurgur Mechanics Coverage", () => {
   it("R2.1-T1-01: home and /rooms/hall return nonce-protected HTML shell and static assets", async () => {
     const worker = await getWorker();
@@ -696,7 +665,7 @@ describe("Tier 2: R2.1–R2.2 Multi-Room & Gurgur Boundary Cases", () => {
         `/room?room=hall&revision=${rev}`,
       );
       try {
-        assert.equal((await silent.waitClose(8_000)).code, 4003);
+        assert.equal((await silent.waitClose(10_000)).code, 4003);
       } finally {
         silent.close();
       }
@@ -782,38 +751,70 @@ describe("Tier 2: R2.1–R2.2 Multi-Room & Gurgur Boundary Cases", () => {
 
   it("R2.2-T2-01: out-of-range (>4.25m) Box3D grab and distant func_button activation are rejected", async () => {
     const worker = await getWorker();
+    const bundle = await getSystemsGardenBundle();
     const client = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
     });
     try {
       await client.waitFor(
-        () => findEntities(client).length > 0,
-        "entities loaded",
+        () => Boolean(client.pose?.grounded),
+        "player grounded in systems-garden",
+        5_000,
       );
-      const prop = findEntities(client).find(
-        (e) => e.classname === "func_physics",
-      );
-      assert.ok(prop, "Expected func_physics prop");
-      const targetId = String(prop.id ?? prop.name);
-      await client.walkTo(
-        Number(prop.x ?? 0) + 6,
-        Number(prop.z ?? 0) + 6,
-        1.5,
-        8_000,
-      );
-      client.send({
-        type: "beginManipulation",
-        target: targetId,
-        claimVersion: 1,
-        localAnchor: [0, 0, 0],
+      const prop = findBundleEntityRef(client, bundle, (e, ref) => {
+        if (e.kind !== "physics-prop" || e.interaction !== "grab") return false;
+        const pos = getBodyPosition(client, ref);
+        return (
+          Boolean(pos) && pos!.x > 2.2 && pos!.x < 2.8 && Math.abs(pos!.z) < 0.5
+        );
       });
-      const err = await client.waitMessage(
-        (m) =>
-          (m.type === "manipulation-rejected" || m.type === "error") &&
-          String(m.reason ?? m.code ?? m.message ?? "").includes("range"),
-        "out-of-range rejection",
+      const button = findBundleEntityRef(
+        client,
+        bundle,
+        (e) => e.kind === "button" && e.target === "door_1",
       );
-      assert.ok(err);
+      const door = findBundleEntityRef(
+        client,
+        bundle,
+        (e) => e.kind === "linear-mover" && e.targetName === "door_1",
+      );
+      assert.ok(prop, "Expected outer grabbable func_physics prop");
+      assert.ok(button && door, "Expected func_button and door_1");
+
+      // Walk to (-2.5, 3.8): >4.25m from outer prop (~2.5, 0) and >3.25m from door_1 button.
+      await client.walkTo(-2.5, 3.8, 0.8, 8_000);
+      const propPos = getBodyPosition(client, prop.ref)!;
+      assert.ok(
+        Math.hypot(client.pose!.x - propPos.x, client.pose!.z - propPos.z) >
+          4.25,
+        "Expected player >4.25m from outer prop",
+      );
+      assert.ok(
+        Math.hypot(
+          client.pose!.x - button.center.x,
+          client.pose!.z - button.center.z,
+        ) > 3.25,
+        "Expected player >3.25m from func_button",
+      );
+
+      const reqId = client.beginManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        1.5,
+      );
+      const denied = await client.waitMessage(
+        (m) => m.type === "manipulation-denied" && m.requestId === reqId,
+        "out-of-range manipulation-denied",
+      );
+      assert.equal(denied.reason, "out-of-range");
+
+      const closedY = getBodyPosition(client, door.ref)!.y;
+      client.sendUseRequest(button.ref.id);
+      await delay(300);
+      assert.ok(
+        (getBodyPosition(client, door.ref)?.y ?? closedY) < closedY + 0.1,
+        "distant func_button activation (>3.25m) must leave door_1 closed",
+      );
     } finally {
       client.close();
     }
@@ -821,40 +822,70 @@ describe("Tier 2: R2.1–R2.2 Multi-Room & Gurgur Boundary Cases", () => {
 
   it("R2.2-T2-02: concurrent grab contention returns busy and preserves holder ownership", async () => {
     const worker = await getWorker();
+    const bundle = await getSystemsGardenBundle();
     const a = await joinWorldRoom(worker.baseUrl, { room: "systems-garden" });
     const b = await joinWorldRoom(worker.baseUrl, { room: "systems-garden" });
     try {
-      await a.waitFor(() => findEntities(a).length > 0, "entities loaded");
-      const prop = findEntities(a).find((e) => e.classname === "func_physics");
-      assert.ok(prop, "Expected func_physics prop");
-      const targetId = String(prop.id ?? prop.name);
       await Promise.all([
-        a.walkTo(Number(prop.x ?? 0), Number(prop.z ?? 0), 2.2, 8_000),
-        b.walkTo(Number(prop.x ?? 0), Number(prop.z ?? 0), 2.2, 8_000),
+        a.waitFor(() => Boolean(a.pose?.grounded), "A grounded", 5_000),
+        b.waitFor(() => Boolean(b.pose?.grounded), "B grounded", 5_000),
       ]);
-      a.send({
-        type: "beginManipulation",
-        target: targetId,
-        claimVersion: 1,
-        localAnchor: [0, 0, 0],
+      await Promise.all([
+        a.walkTo(3.8, 0.7, 0.6, 8_000),
+        b.walkTo(3.8, -0.7, 0.6, 8_000),
+      ]);
+      const prop = findBundleEntityRef(a, bundle, (e, ref) => {
+        if (e.kind !== "physics-prop" || e.interaction !== "grab") return false;
+        const pos = getBodyPosition(a, ref);
+        return (
+          Boolean(pos) && pos!.x > 2.2 && pos!.x < 2.8 && Math.abs(pos!.z) < 0.5
+        );
       });
-      await a.waitFor(() => {
-        const current = findEntityByName(a, targetId);
-        return current?.holder === a.id || current?.claimedBy === a.id;
-      }, "A claims prop");
-      b.send({
-        type: "beginManipulation",
-        target: targetId,
-        claimVersion: 1,
-        localAnchor: [0, 0, 0],
-      });
-      const busyMsg = await b.waitMessage(
+      assert.ok(prop, "Expected outer grabbable func_physics prop");
+      const startPos = getBodyPosition(a, prop.ref)!;
+
+      const reqA = a.beginManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        1.5,
+      );
+      const claimed = await a.waitMessage(
         (m) =>
-          (m.type === "manipulation-rejected" || m.type === "error") &&
-          String(m.reason ?? m.code ?? m.message ?? "").includes("busy"),
+          m.type === "manipulation-changed" &&
+          m.requestId === reqA &&
+          m.manipulatorPlayerId !== null,
+        "A claims prop",
+      );
+      const claimVersion = Number(claimed.claimVersion);
+      await a.waitFor(
+        () => (getBodyFlags(a, prop.ref) & NETWORK_FLAG_HELD) !== 0,
+        "held flag set on claimed prop",
+      );
+
+      const reqB = b.beginManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        1.5,
+      );
+      const busyMsg = await b.waitMessage(
+        (m) => m.type === "manipulation-denied" && m.requestId === reqB,
         "B receives busy rejection",
       );
-      assert.ok(busyMsg);
+      assert.equal(busyMsg.reason, "busy");
+
+      // Holder A retains ownership and can still manipulate the prop.
+      assert.notEqual(getBodyFlags(a, prop.ref) & NETWORK_FLAG_HELD, 0);
+      a.updateManipulation({
+        target: prop.ref.id,
+        authorityVersion: prop.ref.authorityVersion,
+        claimVersion,
+        targetPosition: { x: startPos.x, y: startPos.y + 0.65, z: startPos.z },
+      });
+      await a.waitFor(
+        () =>
+          (getBodyPosition(a, prop.ref)?.y ?? startPos.y) > startPos.y + 0.2,
+        "holder A still moves prop after B busy rejection",
+      );
     } finally {
       a.close();
       b.close();
@@ -863,56 +894,61 @@ describe("Tier 2: R2.1–R2.2 Multi-Room & Gurgur Boundary Cases", () => {
 
   it("R2.2-T2-03: invalid localAnchor and out-of-bounds targetPosition are rejected safely", async () => {
     const worker = await getWorker();
+    const bundle = await getSystemsGardenBundle();
     const client = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
     });
     try {
       await client.waitFor(
-        () => findEntities(client).length > 0,
-        "entities loaded",
+        () => Boolean(client.pose?.grounded),
+        "player grounded",
+        5_000,
       );
-      const prop = findEntities(client).find(
-        (e) => e.classname === "func_physics",
-      );
-      assert.ok(prop, "Expected func_physics prop");
-      const targetId = String(prop.id ?? prop.name);
-      await client.walkTo(Number(prop.x ?? 0), Number(prop.z ?? 0), 2.2, 8_000);
-      client.send({
-        type: "beginManipulation",
-        target: targetId,
-        claimVersion: 1,
-        localAnchor: [99, 99, 99],
+      await client.walkTo(4.0, 0, 0.5, 8_000);
+      const prop = findBundleEntityRef(client, bundle, (e, ref) => {
+        if (e.kind !== "physics-prop" || e.interaction !== "grab") return false;
+        const pos = getBodyPosition(client, ref);
+        return (
+          Boolean(pos) && pos!.x > 2.2 && pos!.x < 2.8 && Math.abs(pos!.z) < 0.5
+        );
       });
-      const rejected = await client.waitMessage(
-        (m) => m.type === "manipulation-rejected" || m.type === "error",
+      assert.ok(prop, "Expected outer grabbable func_physics prop");
+
+      const badReq = client.beginManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        1.5,
+        { x: 99, y: 99, z: 99 },
+      );
+      const denied = await client.waitMessage(
+        (m) => m.type === "manipulation-denied" && m.requestId === badReq,
         "invalid anchor rejected",
       );
-      assert.ok(rejected);
+      assert.equal(denied.reason, "unavailable");
 
-      client.send({
-        type: "beginManipulation",
-        target: targetId,
-        claimVersion: 2,
-        localAnchor: [0, 0, 0],
+      const goodReq = client.beginManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        1.5,
+      );
+      const claimed = await client.waitMessage(
+        (m) =>
+          m.type === "manipulation-changed" &&
+          m.requestId === goodReq &&
+          m.manipulatorPlayerId !== null,
+        "valid claim accepted",
+      );
+      const claimVersion = Number(claimed.claimVersion);
+      client.updateManipulation({
+        target: prop.ref.id,
+        authorityVersion: prop.ref.authorityVersion,
+        claimVersion,
+        targetPosition: { x: 25_000, y: 0, z: 0 },
       });
-      await client.waitFor(() => {
-        const current = findEntityByName(client, targetId);
-        return (
-          current?.holder === client.id || current?.claimedBy === client.id
-        );
-      }, "valid claim accepted");
-      client.send({
-        type: "updateManipulation",
-        target: targetId,
-        claimVersion: 2,
-        stateSequence: 1,
-        targetPosition: [25_000, 0, 0],
-        targetRotation: [0, 0, 0, 1],
-      });
-      await delay(120);
-      const updated = findEntityByName(client, targetId);
+      await delay(200);
+      const updatedPos = getBodyPosition(client, prop.ref);
       assert.ok(
-        Math.abs(Number(updated?.x ?? 0)) < 1000,
+        updatedPos && Math.abs(updatedPos.x) < 1000,
         "prop must reject out-of-bounds targetPosition > 10_000",
       );
     } finally {
@@ -922,37 +958,56 @@ describe("Tier 2: R2.1–R2.2 Multi-Room & Gurgur Boundary Cases", () => {
 
   it("R2.2-T2-04: manipulation auto-releases after 1.5s update silence", async () => {
     const worker = await getWorker();
+    const bundle = await getSystemsGardenBundle();
     const client = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
     });
     try {
       await client.waitFor(
-        () => findEntities(client).length > 0,
-        "entities loaded",
+        () => Boolean(client.pose?.grounded),
+        "player grounded",
+        5_000,
       );
-      const prop = findEntities(client).find(
-        (e) => e.classname === "func_physics",
-      );
-      assert.ok(prop, "Expected func_physics prop");
-      const targetId = String(prop.id ?? prop.name);
-      await client.walkTo(Number(prop.x ?? 0), Number(prop.z ?? 0), 2.2, 8_000);
-      client.send({
-        type: "beginManipulation",
-        target: targetId,
-        claimVersion: 1,
-        localAnchor: [0, 0, 0],
-      });
-      await client.waitFor(() => {
-        const current = findEntityByName(client, targetId);
+      await client.walkTo(4.0, 0, 0.5, 8_000);
+      const prop = findBundleEntityRef(client, bundle, (e, ref) => {
+        if (e.kind !== "physics-prop" || e.interaction !== "grab") return false;
+        const pos = getBodyPosition(client, ref);
         return (
-          current?.holder === client.id || current?.claimedBy === client.id
+          Boolean(pos) && pos!.x > 2.2 && pos!.x < 2.8 && Math.abs(pos!.z) < 0.5
         );
-      }, "prop claimed");
-      await delay(1_700);
-      await client.waitFor(() => {
-        const current = findEntityByName(client, targetId);
-        return !current?.holder && !current?.claimedBy;
-      }, "prop auto-released after 1.5s silence");
+      });
+      assert.ok(prop, "Expected outer grabbable func_physics prop");
+
+      const reqId = client.beginManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        1.5,
+      );
+      await client.waitMessage(
+        (m) =>
+          m.type === "manipulation-changed" &&
+          m.requestId === reqId &&
+          m.manipulatorPlayerId !== null,
+        "prop claimed",
+      );
+      await client.waitFor(
+        () => (getBodyFlags(client, prop.ref) & NETWORK_FLAG_HELD) !== 0,
+        "held flag set",
+      );
+
+      await client.waitMessage(
+        (m) =>
+          m.type === "manipulation-changed" &&
+          (m.target as { readonly index?: number })?.index ===
+            prop.ref.id.index &&
+          m.manipulatorPlayerId === null,
+        "prop auto-released after 1.5s silence",
+        5_000,
+      );
+      await client.waitFor(
+        () => (getBodyFlags(client, prop.ref) & NETWORK_FLAG_HELD) === 0,
+        "held flag cleared after auto-release",
+      );
     } finally {
       client.close();
     }
@@ -960,92 +1015,100 @@ describe("Tier 2: R2.1–R2.2 Multi-Room & Gurgur Boundary Cases", () => {
 
   it("R2.2-T2-05: trigger_once fires only once and func_button enforces cooldown", async () => {
     const worker = await getWorker();
+    const bundle = await getSystemsGardenBundle();
     const client = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
     });
     try {
-      await client.waitFor(
-        () => findEntities(client).length > 0,
-        "entities loaded",
+      const button = findBundleEntityRef(
+        client,
+        bundle,
+        (e) => e.kind === "button" && e.target === "door_1",
       );
-      const button = findEntities(client).find(
-        (e) => e.classname === "func_button",
+      const door1 = findBundleEntityRef(
+        client,
+        bundle,
+        (e) => e.kind === "linear-mover" && e.targetName === "door_1",
       );
-      assert.ok(button, "Expected func_button");
-      const buttonId = String(button.id ?? button.name);
-      const targetDoorName = String(button.target ?? "door_1");
-      const initialPressCount = Number(button.pressCount ?? 0);
+      const door3 = findBundleEntityRef(
+        client,
+        bundle,
+        (e) => e.kind === "linear-mover" && e.targetName === "door_3",
+      );
+      const onceTrigger = bundle.entities.find(
+        (e) => e.kind === "trigger" && e.mode === "once",
+      );
+      assert.ok(button && door1, "Expected func_button and door_1");
+      assert.ok(
+        door3 && onceTrigger && onceTrigger.kind === "trigger",
+        "Expected door_3 and trigger_once",
+      );
 
+      const closedDoor1Y = getBodyPosition(client, door1.ref)!.y;
       await client.walkTo(
-        Number(button.x ?? 0),
-        Number(button.z ?? 0),
-        2.0,
+        button.center.x + 0.5,
+        button.center.z - 1.5,
+        0.8,
         8_000,
       );
-      client.send({
-        type: "use",
-        target: buttonId,
-      });
-      await client.waitFor(() => {
-        const current = findEntityByName(client, buttonId);
-        const door = findEntityByName(client, targetDoorName);
-        return (
-          Number(current?.pressCount ?? 0) === initialPressCount + 1 ||
-          Number(door?.progress ?? 0) > 0.1 ||
-          door?.open === true
-        );
-      }, "first use activates func_button and linked door");
 
-      const afterFirst = findEntityByName(client, buttonId);
-      assert.equal(
-        Number(afterFirst?.pressCount ?? -1),
-        initialPressCount + 1,
-        "first use must increment func_button pressCount to 1",
-      );
-
-      client.send({
-        type: "use",
-        target: buttonId,
-      });
-      await delay(200);
-      const afterCooldown = findEntityByName(client, buttonId);
-      assert.equal(
-        Number(afterCooldown?.pressCount ?? -1),
-        initialPressCount + 1,
-        "second immediate use during cooldown must not increment pressCount",
-      );
-
-      const triggerOnce = findEntities(client).find(
-        (e) => e.classname === "trigger_once",
-      );
-      assert.ok(triggerOnce, "Expected trigger_once in systems-garden");
-      const triggerId = String(
-        triggerOnce.id ?? triggerOnce.name ?? triggerOnce.targetname ?? "",
-      );
-      const tx = Number(triggerOnce.x ?? 0);
-      const tz = Number(triggerOnce.z ?? 0);
-      const isTriggerOnceEvent = (m: Record<string, unknown>) =>
-        (m.type === "trigger" || m.type === "audio-trigger") &&
-        m.active === true &&
-        (!triggerId ||
-          m.target === triggerId ||
-          m.triggerId === triggerId ||
-          m.id === triggerId ||
-          m.classname === "trigger_once");
-
-      const priorCount = client.messages.filter(isTriggerOnceEvent).length;
-      await client.walkTo(tx, tz, 1.2, 8_000);
+      // Open door_1 and wait >1s so func_button cooldown expires while door_1 is open.
+      client.sendUseRequest(button.ref.id);
       await client.waitFor(
         () =>
-          client.messages.filter(isTriggerOnceEvent).length === priorCount + 1,
-        "trigger_once fires on first entry",
+          (getBodyPosition(client, door1.ref)?.y ?? closedDoor1Y) >
+          closedDoor1Y + 1.0,
+        "door_1 opens on first func_button press",
+        5_000,
       );
-      await client.walkTo(tx + 6, tz + 6, 1.5, 8_000);
-      await client.walkTo(tx, tz, 1.2, 8_000);
-      await delay(200);
-      assert.equal(
-        client.messages.filter(isTriggerOnceEvent).length,
-        priorCount + 1,
+      await delay(1_150);
+
+      // Press button to close door_1, then immediately press again during the 1s cooldown:
+      // the second press must be ignored so door_1 finishes closing without reversing open.
+      client.sendUseRequest(button.ref.id);
+      await delay(150);
+      client.sendUseRequest(button.ref.id);
+      await client.waitFor(
+        () =>
+          (getBodyPosition(client, door1.ref)?.y ?? 99) < closedDoor1Y + 0.15,
+        "door_1 closes monotonically despite press during 1s cooldown",
+        5_000,
+      );
+
+      // Once cooldown has elapsed, pressing button opens door_1 again.
+      await delay(1_050);
+      client.sendUseRequest(button.ref.id);
+      await client.waitFor(
+        () =>
+          (getBodyPosition(client, door1.ref)?.y ?? closedDoor1Y) >
+          closedDoor1Y + 1.0,
+        "door_1 re-opens once func_button cooldown expires",
+        5_000,
+      );
+
+      // trigger_once opens door_3 on first entry and stays consumed on re-entry.
+      const onceCenter =
+        bundle.brushes[onceTrigger.body.brushIndices[0]!]!.center;
+      const closedDoor3Y = getBodyPosition(client, door3.ref)!.y;
+      await client.walkTo(onceCenter.x, onceCenter.z, 0.6, 8_000);
+      await client.waitFor(
+        () =>
+          (getBodyPosition(client, door3.ref)?.y ?? closedDoor3Y) >
+          closedDoor3Y + 1.0,
+        "trigger_once opens door_3 on first entry",
+        5_000,
+      );
+      await client.walkTo(0, -4.0, 0.8, 8_000);
+      await client.waitFor(
+        () =>
+          (getBodyPosition(client, door3.ref)?.y ?? 99) < closedDoor3Y + 0.15,
+        "door_3 closes after wait",
+        6_000,
+      );
+      await client.walkTo(onceCenter.x, onceCenter.z, 0.6, 8_000);
+      await delay(300);
+      assert.ok(
+        (getBodyPosition(client, door3.ref)?.y ?? 99) < closedDoor3Y + 0.15,
         "trigger_once must not re-fire on second entry",
       );
     } finally {

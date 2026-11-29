@@ -124,8 +124,14 @@ async function seatTwoPoolPlayers(
     ...(withBot !== undefined ? { withBot } : {}),
   });
   await Promise.all([
-    a.waitFor(() => getPool(a, tableId).phase === "aiming", "rack aiming on A"),
-    b.waitFor(() => getPool(b, tableId).phase === "aiming", "rack aiming on B"),
+    a.waitFor(() => {
+      const state = getPool(a, tableId);
+      return state.phase === "aiming" && state.seats.includes(b.id);
+    }, "rack aiming on A with B seated"),
+    b.waitFor(() => {
+      const state = getPool(b, tableId);
+      return state.phase === "aiming" && state.seats.includes(b.id);
+    }, "rack aiming on B with B seated"),
   ]);
   return { a, b };
 }
@@ -136,9 +142,11 @@ async function releasePoolSeats(
 ): Promise<void> {
   try {
     for (const client of clients) {
-      client.send({ type: "pool-leave", tableId });
+      if (client.ws.readyState === client.ws.OPEN) {
+        client.send({ type: "pool-leave", tableId });
+      }
     }
-    const observer = clients[0];
+    const observer = clients.find((c) => c.ws.readyState === c.ws.OPEN);
     if (observer) {
       await observer.waitFor(
         () =>
@@ -146,6 +154,34 @@ async function releasePoolSeats(
             (c) => !getPool(observer, tableId).seats.includes(c.id),
           ),
         `pool seats released on ${tableId}`,
+        3_000,
+      );
+    }
+  } catch {
+    // Best-effort cleanup before closing sockets.
+  } finally {
+    for (const client of clients) client.close();
+  }
+}
+
+async function releaseChessSeats(
+  clients: readonly WorldRoomClient[],
+  tableId: string,
+): Promise<void> {
+  try {
+    for (const client of clients) {
+      if (client.ws.readyState === client.ws.OPEN) {
+        client.send({ type: "chess-leave", tableId });
+      }
+    }
+    const observer = clients.find((c) => c.ws.readyState === c.ws.OPEN);
+    if (observer) {
+      await observer.waitFor(
+        () =>
+          clients.every(
+            (c) => !getChess(observer, tableId).seats.includes(c.id),
+          ),
+        `chess seats released on ${tableId}`,
         3_000,
       );
     }
@@ -731,8 +767,7 @@ describe("Tier 1: R2.6 Pool & Chess Upgrades Coverage", () => {
         "chess-resign ends match with result",
       );
     } finally {
-      a.close();
-      b.close();
+      await releaseChessSeats([a, b], "chess-table");
     }
   });
 });
@@ -767,7 +802,7 @@ describe("Tier 2: R2.6 Pool & Chess Boundary Cases", () => {
       );
       assert.ok(chess.table.id === "chess-table");
     } finally {
-      a.close();
+      await releasePoolSeats([a], "hall-table");
     }
   });
 
@@ -814,8 +849,7 @@ describe("Tier 2: R2.6 Pool & Chess Boundary Cases", () => {
         "invalid placement must leave phase in ball-in-hand",
       );
     } finally {
-      a.close();
-      b.close();
+      await releasePoolSeats([a, b], "hall-table");
     }
   });
 
@@ -847,8 +881,7 @@ describe("Tier 2: R2.6 Pool & Chess Boundary Cases", () => {
       );
       assert.deepEqual(getPool(a, "hall-table").rematchReady ?? [], []);
     } finally {
-      a.close();
-      b.close();
+      await releasePoolSeats([a, b], "hall-table");
     }
   });
 
@@ -873,19 +906,55 @@ describe("Tier 2: R2.6 Pool & Chess Boundary Cases", () => {
         () => getChess(a, "chess-table").turn === a.id,
         "match active",
       );
+
+      // Reach a promotion-ready position (1. b4 a5 2. bxa5 Ra6 3. e3 Rb6 4. axb6? No: 4. a6 h6 5. a7 h5)
+      const play = async (player: WorldRoomClient, lan: string) => {
+        const cur = getChess(player, "chess-table").turnToken;
+        player.send({
+          type: "chess-move",
+          tableId: "chess-table",
+          turnToken: cur,
+          move: lan,
+        });
+        await a.waitFor(
+          () => getChess(a, "chess-table").turnToken > cur,
+          `move ${lan} applied`,
+        );
+      };
+      await play(a, "b2b4");
+      await play(b, "a7a5");
+      await play(a, "b4a5");
+      await play(b, "a8a6");
+      await play(a, "e2e3");
+      await play(b, "a6b6");
+      await play(a, "a5a6");
+      await play(b, "h7h6");
+      await play(a, "a6a7");
+      await play(b, "h6h5");
+
       const token = getChess(a, "chess-table").turnToken;
+      // Wrong turn (Black tries to move on White's turn)
       b.send({
         type: "chess-move",
         tableId: "chess-table",
         turnToken: token,
-        move: "e7e5",
+        move: "h5h4",
       });
+      // Illegal move
       a.send({
         type: "chess-move",
         tableId: "chess-table",
         turnToken: token,
         move: "e2e5",
       });
+      // Under-specified promotion (missing promotion piece, while a7a8q is legal)
+      a.send({
+        type: "chess-move",
+        tableId: "chess-table",
+        turnToken: token,
+        move: "a7a8",
+      });
+      // Spectator move
       spectator.send({
         type: "chess-move",
         tableId: "chess-table",
@@ -895,9 +964,8 @@ describe("Tier 2: R2.6 Pool & Chess Boundary Cases", () => {
       await delay(150);
       assert.equal(getChess(a, "chess-table").turnToken, token);
     } finally {
-      a.close();
-      b.close();
       spectator.close();
+      await releaseChessSeats([a, b], "chess-table");
     }
   });
 
@@ -944,9 +1012,9 @@ describe("Tier 2: R2.6 Pool & Chess Boundary Cases", () => {
           34_000,
         );
       } finally {
-        a.close();
         b.close();
         bRejoined?.close();
+        await releasePoolSeats([a], "hall-table");
       }
     },
   );
@@ -978,12 +1046,16 @@ describe("Tier 2: R2.6 Pool & Chess Boundary Cases", () => {
         tableId: "chess-table",
         turnToken: token,
       });
+      outsider.send({
+        type: "chess-draw-offer",
+        tableId: "chess-table",
+        turnToken: token,
+      });
       await delay(150);
       assert.equal(getChess(a, "chess-table").result, null);
     } finally {
-      a.close();
-      b.close();
       outsider.close();
+      await releaseChessSeats([a, b], "chess-table");
     }
   });
 });

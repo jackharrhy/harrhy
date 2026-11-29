@@ -61,6 +61,12 @@ test("4orm normalizer strips HTML/scripts, parses RSS pages, and handles unconfi
     ),
     "Hello World & Co",
   );
+  assert.equal(
+    stripHtmlToText(
+      "&lt;script&gt;window.xssFiredForTest=true&lt;/script&gt;Zine",
+    ),
+    "Zine",
+  );
 
   const origin = "https://4orm.example";
   const pages = parseFourmRssPages(
@@ -388,4 +394,154 @@ test("surfaces handle malformed percent-encoding gracefully without throwing URI
   );
   assert.equal(parsedSlides.length, 1);
   assert.equal(parsedSlides[0]?.mediaUrl, null);
+});
+
+test("4orm rejects truncated/malformed feed.xml, supports explicit cache bypass, and bounds oversized upstream responses", async () => {
+  clearSurfacesCache();
+
+  // 1. Malformed /feed.xml when / and /forum fail must return status: "offline" and not poison cache
+  let mode: "malformed" | "ok" | "offline" = "malformed";
+  let upstreamCalls = 0;
+  const malformedRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/4orm"),
+    { HARRHY_WORLD_4ORM_ORIGIN: "https://4orm.example" },
+    {
+      fetchImpl: async (input) => {
+        upstreamCalls += 1;
+        const u = String(input);
+        if (mode === "offline") return new Response(null, { status: 503 });
+        if (mode === "malformed") {
+          if (u.endsWith("/feed.xml")) {
+            return new Response("<rss><broken", {
+              status: 200,
+              headers: { "Content-Type": "application/rss+xml" },
+            });
+          }
+          return new Response("{ invalid json", {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (u.endsWith("/feed.xml")) {
+          return new Response(
+            `<rss><channel><item><title>Zine</title><link>https://4orm.example/u/alice/page/zine</link></item></channel></rss>`,
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ cards: [], threads: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  );
+  assert.equal(malformedRes.status, 200);
+  assert.equal((await malformedRes.json()).status, "offline");
+
+  // 2. Immediately following healthy request succeeds without hitting any poisoned cache,
+  // and subsequent cached request stays warm until bypassed with Cache-Control: no-cache or ?refresh=1
+  mode = "ok";
+  const fakeNow = 10_000;
+  const callsBeforeWarm = upstreamCalls;
+  const warmRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/4orm"),
+    { HARRHY_WORLD_4ORM_ORIGIN: "https://4orm.example" },
+    {
+      now: () => fakeNow,
+      fetchImpl: async (input) => {
+        upstreamCalls += 1;
+        const u = String(input);
+        if (u.endsWith("/feed.xml")) {
+          return new Response(
+            `<rss><channel><item><title>Zine</title><link>https://4orm.example/u/alice/page/zine</link></item></channel></rss>`,
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ cards: [], threads: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  );
+  assert.equal((await warmRes.json()).status, "ok");
+  assert.equal(upstreamCalls - callsBeforeWarm, 3);
+
+  const callsBeforeHit = upstreamCalls;
+  const hitRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/4orm"),
+    { HARRHY_WORLD_4ORM_ORIGIN: "https://4orm.example" },
+    {
+      now: () => fakeNow + 1000,
+      fetchImpl: async () => {
+        upstreamCalls += 1;
+        return new Response(null, { status: 503 });
+      },
+    },
+  );
+  assert.equal((await hitRes.json()).status, "ok");
+  assert.equal(upstreamCalls, callsBeforeHit);
+
+  // Explicit Cache-Control: no-cache bypasses cache and sees offline upstream
+  const bypassRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/4orm", {
+      headers: { "Cache-Control": "no-cache" },
+    }),
+    { HARRHY_WORLD_4ORM_ORIGIN: "https://4orm.example" },
+    {
+      now: () => fakeNow + 1000,
+      fetchImpl: async () => {
+        upstreamCalls += 1;
+        return new Response(null, { status: 503 });
+      },
+    },
+  );
+  assert.equal((await bypassRes.json()).status, "offline");
+  assert.ok(upstreamCalls > callsBeforeHit);
+
+  // ?refresh=1 also bypasses cache
+  mode = "ok";
+  const refreshOk = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/4orm?refresh=1"),
+    { HARRHY_WORLD_4ORM_ORIGIN: "https://4orm.example" },
+    {
+      now: () => fakeNow + 2000,
+      fetchImpl: async (input) => {
+        upstreamCalls += 1;
+        if (String(input).endsWith("/feed.xml")) {
+          return new Response("<rss><channel></channel></rss>", {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ cards: [], threads: [] }), {
+          status: 200,
+        });
+      },
+    },
+  );
+  assert.equal((await refreshOk.json()).status, "ok");
+
+  // 3. Oversized JSON snapshot (>1 MiB) on /surfaces/ref degrades cleanly to status: "offline"
+  const oversizedPayload = JSON.stringify({
+    boardId: "default",
+    items: [{ id: "huge", text: "x".repeat(2 * 1024 * 1024) }],
+  });
+  const oversizedRef = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/ref"),
+    { HARRHY_WORLD_REF_ORIGIN: "http://127.0.0.1:41992" },
+    {
+      fetchImpl: async () =>
+        new Response(oversizedPayload, {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    },
+  );
+  assert.equal(oversizedRef.status, 200);
+  const oversizedRefJson = (await oversizedRef.json()) as {
+    ok: boolean;
+    status: string;
+  };
+  assert.equal(oversizedRefJson.ok, false);
+  assert.equal(oversizedRefJson.status, "offline");
 });

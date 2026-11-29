@@ -237,8 +237,9 @@ type FakeSocket = {
   readyState: number;
   sent: unknown[];
   attachment: unknown;
+  closed?: { code?: number; reason?: string };
   send(data: string): void;
-  close(): void;
+  close(code?: number, reason?: string): void;
   serializeAttachment(value: unknown): void;
   deserializeAttachment(): unknown;
 };
@@ -251,8 +252,9 @@ function makeFakeSocket(): FakeSocket {
     send(data: string) {
       this.sent.push(JSON.parse(data));
     },
-    close() {
+    close(code?: number, reason?: string) {
       this.readyState = 3;
+      this.closed = { code, reason };
     },
     serializeAttachment(value: unknown) {
       this.attachment = value;
@@ -263,76 +265,89 @@ function makeFakeSocket(): FakeSocket {
   };
 }
 
-test("WorldRoomCell admits finite default spawn coordinates for ?spawn=constructor and hello.spawn=constructor across street, hall, and systems-garden", async () => {
-  const workerPath = fileURLToPath(
-    new URL("../celld/worker.ts", import.meta.url),
-  );
-  const built = await build({
-    entryPoints: [workerPath],
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    write: false,
-    loader: {
-      ".bsp": "binary",
-      ".bin": "binary",
-      ".wasm": "binary",
-    },
-    plugins: [
-      {
-        name: "world-room-cell-node-test",
-        setup(pluginBuild) {
-          pluginBuild.onResolve({ filter: /^cloudflare:workers$/ }, () => ({
-            path: "cloudflare:workers",
-            namespace: "cf-mock",
-          }));
-          pluginBuild.onLoad({ filter: /.*/, namespace: "cf-mock" }, () => ({
-            contents: `export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }`,
-            loader: "js",
-          }));
-          pluginBuild.onResolve({ filter: /^box3d\.js($|\/)/ }, (args) => {
-            const parent = args.importer
-              ? pathToFileURL(args.importer).href
-              : pathToFileURL(workerPath).href;
-            return {
-              path: import.meta.resolve(args.path, parent),
-              external: true,
-            };
-          });
-        },
-      },
-    ],
-  });
-
-  const bundledCode = built.outputFiles[0]!.text;
-  const workerModule = (await import(
-    `data:text/javascript;base64,${Buffer.from(bundledCode, "utf8").toString("base64")}`
-  )) as {
-    default: {
-      fetch(
-        req: Request,
-        env: { HARRHY_WORLD_ORIGIN: string; ASSETS: { fetch: () => Response } },
-      ): Promise<Response>;
-    };
-    WorldRoomCell: new (
-      ctx: {
-        getWebSockets(): unknown[];
-        acceptWebSocket(socket: unknown): void;
-      },
-      env: { HARRHY_WORLD_ORIGIN: string },
-    ) => {
-      fetch(request: Request): Promise<Response & { webSocket?: unknown }>;
-      webSocketMessage(socket: unknown, payload: string): Promise<void>;
-      webSocketClose(socket: unknown): Promise<void>;
-    };
+type BundledWorkerModule = {
+  default: {
+    fetch(
+      req: Request,
+      env: { HARRHY_WORLD_ORIGIN: string; ASSETS: { fetch: () => Response } },
+    ): Promise<Response>;
   };
+  WorldRoomCell: new (
+    ctx: {
+      getWebSockets(): unknown[];
+      acceptWebSocket(socket: unknown): void;
+      storage?: {
+        setAlarm(scheduledTime: number): Promise<void>;
+        deleteAlarm?(): Promise<void>;
+      };
+    },
+    env: { HARRHY_WORLD_ORIGIN: string },
+  ) => {
+    fetch(request: Request): Promise<Response & { webSocket?: unknown }>;
+    alarm(): Promise<void>;
+    webSocketMessage(socket: unknown, payload: string): Promise<void>;
+    webSocketClose(socket: unknown): Promise<void>;
+  };
+};
 
+let bundledWorkerModulePromise: Promise<BundledWorkerModule> | undefined;
+
+function loadBundledWorkerModule(): Promise<BundledWorkerModule> {
+  if (bundledWorkerModulePromise) return bundledWorkerModulePromise;
+  bundledWorkerModulePromise = (async () => {
+    const workerPath = fileURLToPath(
+      new URL("../celld/worker.ts", import.meta.url),
+    );
+    const built = await build({
+      entryPoints: [workerPath],
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      write: false,
+      loader: {
+        ".bsp": "binary",
+        ".bin": "binary",
+        ".wasm": "binary",
+      },
+      plugins: [
+        {
+          name: "world-room-cell-node-test",
+          setup(pluginBuild) {
+            pluginBuild.onResolve({ filter: /^cloudflare:workers$/ }, () => ({
+              path: "cloudflare:workers",
+              namespace: "cf-mock",
+            }));
+            pluginBuild.onLoad({ filter: /.*/, namespace: "cf-mock" }, () => ({
+              contents: `export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }`,
+              loader: "js",
+            }));
+            pluginBuild.onResolve({ filter: /^box3d\.js($|\/)/ }, (args) => {
+              const parent = args.importer
+                ? pathToFileURL(args.importer).href
+                : pathToFileURL(workerPath).href;
+              return {
+                path: import.meta.resolve(args.path, parent),
+                external: true,
+              };
+            });
+          },
+        },
+      ],
+    });
+    const bundledCode = built.outputFiles[0]!.text;
+    return (await import(
+      `data:text/javascript;base64,${Buffer.from(bundledCode, "utf8").toString("base64")}`
+    )) as BundledWorkerModule;
+  })();
+  return bundledWorkerModulePromise;
+}
+
+function installFakeWorkerGlobals() {
   const originalGlobals = {
     WebSocketPair: (globalThis as Record<string, unknown>).WebSocketPair,
     WebSocket: (globalThis as Record<string, unknown>).WebSocket,
     Response: globalThis.Response,
   };
-
   let lastPair: [FakeSocket, FakeSocket] | undefined;
   (globalThis as Record<string, unknown>).WebSocketPair = class {
     0: FakeSocket;
@@ -362,12 +377,30 @@ test("WorldRoomCell admits finite default spawn coordinates for ?spawn=construct
       }
     }
   };
+  return {
+    getLastPair: () => lastPair,
+    OriginalResponse,
+    restore() {
+      (globalThis as Record<string, unknown>).WebSocketPair =
+        originalGlobals.WebSocketPair;
+      (globalThis as Record<string, unknown>).WebSocket =
+        originalGlobals.WebSocket;
+      globalThis.Response = originalGlobals.Response;
+    },
+  };
+}
+
+test("WorldRoomCell admits finite default spawn coordinates for ?spawn=constructor and hello.spawn=constructor across street, hall, and systems-garden", async () => {
+  const workerModule = await loadBundledWorkerModule();
+  const globals = installFakeWorkerGlobals();
 
   try {
     const origin = "https://world.example";
     const env = {
       HARRHY_WORLD_ORIGIN: origin,
-      ASSETS: { fetch: () => new OriginalResponse(null, { status: 404 }) },
+      ASSETS: {
+        fetch: () => new globals.OriginalResponse(null, { status: 404 }),
+      },
     };
 
     for (const roomId of ["street", "hall", "systems-garden"] as const) {
@@ -397,7 +430,7 @@ test("WorldRoomCell admits finite default spawn coordinates for ?spawn=construct
         ),
       );
       assert.equal(upgradeRes.status, 101);
-      const serverSocket = lastPair![1];
+      const serverSocket = globals.getLastPair()![1];
       try {
         await cell.webSocketMessage(
           serverSocket,
@@ -459,11 +492,229 @@ test("WorldRoomCell admits finite default spawn coordinates for ?spawn=construct
       }
     }
   } finally {
-    (globalThis as Record<string, unknown>).WebSocketPair =
-      originalGlobals.WebSocketPair;
-    (globalThis as Record<string, unknown>).WebSocket =
-      originalGlobals.WebSocket;
-    globalThis.Response = originalGlobals.Response;
+    globals.restore();
+  }
+});
+
+test("WorldRoomCell uses DO alarm for pending hello timeout across hibernation reconstruction", async () => {
+  const workerModule = await loadBundledWorkerModule();
+  const globals = installFakeWorkerGlobals();
+  const originalDateNow = Date.now;
+  let fakeNow = 1_000_000;
+  Date.now = () => fakeNow;
+
+  try {
+    const origin = "https://world.example";
+    const env = {
+      HARRHY_WORLD_ORIGIN: origin,
+      ASSETS: {
+        fetch: () => new globals.OriginalResponse(null, { status: 404 }),
+      },
+    };
+    const healthRes = await workerModule.default.fetch(
+      new Request(`${origin}/healthz?room=street`),
+      env,
+    );
+    const health = (await healthRes.json()) as { revision: string };
+
+    let scheduledAlarm: number | null = null;
+    const sockets: FakeSocket[] = [];
+    const storage = {
+      async setAlarm(ts: number) {
+        scheduledAlarm = ts;
+      },
+      async deleteAlarm() {
+        scheduledAlarm = null;
+      },
+    };
+    const cell = new workerModule.WorldRoomCell(
+      {
+        getWebSockets: () => sockets,
+        acceptWebSocket(sock) {
+          sockets.push(sock as FakeSocket);
+        },
+        storage,
+      },
+      env,
+    );
+
+    const res = await cell.fetch(
+      new Request(
+        `${origin}/room?room=street&revision=${encodeURIComponent(health.revision)}`,
+        { headers: { Origin: origin, Upgrade: "websocket" } },
+      ),
+    );
+    assert.equal(res.status, 101);
+    const serverSocket = globals.getLastPair()![1];
+    assert.equal(scheduledAlarm, fakeNow + 5000);
+
+    // Reconstruct DO cell (simulating hibernation wake) and verify pending socket is preserved.
+    const wokenCell = new workerModule.WorldRoomCell(
+      {
+        getWebSockets: () => sockets,
+        acceptWebSocket() {},
+        storage,
+      },
+      env,
+    );
+    assert.equal(serverSocket.closed, undefined);
+
+    // Alarm firing after deadline closes silent socket with 4003 and clears alarm.
+    fakeNow += 5001;
+    await wokenCell.alarm();
+    assert.deepEqual(serverSocket.closed, {
+      code: 4003,
+      reason: "Hello timeout",
+    });
+    assert.equal(scheduledAlarm, null);
+  } finally {
+    Date.now = originalDateNow;
+    globals.restore();
+  }
+});
+
+test("WorldRoomCell blocks portal-enter while seated at a table and allows transition after leaving seat", async () => {
+  const workerModule = await loadBundledWorkerModule();
+  const globals = installFakeWorkerGlobals();
+
+  try {
+    const origin = "https://world.example";
+    const env = {
+      HARRHY_WORLD_ORIGIN: origin,
+      ASSETS: {
+        fetch: () => new globals.OriginalResponse(null, { status: 404 }),
+      },
+    };
+    const healthRes = await workerModule.default.fetch(
+      new Request(`${origin}/healthz?room=hall`),
+      env,
+    );
+    const health = (await healthRes.json()) as { revision: string };
+
+    const cell = new workerModule.WorldRoomCell(
+      {
+        getWebSockets: () => [],
+        acceptWebSocket() {},
+      },
+      env,
+    );
+    await cell.fetch(
+      new Request(
+        `${origin}/room?room=hall&revision=${encodeURIComponent(health.revision)}`,
+        { headers: { Origin: origin, Upgrade: "websocket" } },
+      ),
+    );
+    const serverSocket = globals.getLastPair()![1];
+    await cell.webSocketMessage(
+      serverSocket,
+      JSON.stringify({
+        type: "hello",
+        resumeToken: crypto.randomUUID(),
+      }),
+    );
+
+    const welcome = serverSocket.sent.find(
+      (m): m is { type: string; id: string } =>
+        typeof m === "object" &&
+        m !== null &&
+        (m as { type?: string }).type === "welcome",
+    )!;
+    const peerId = welcome.id;
+
+    const latestPose = () => {
+      for (let i = serverSocket.sent.length - 1; i >= 0; i--) {
+        const msg = serverSocket.sent[i] as {
+          type?: string;
+          players?: Array<{ id: string; x: number; z: number }>;
+        };
+        if (msg.type === "motion") {
+          const p = msg.players?.find((entry) => entry.id === peerId);
+          if (p) return p;
+        }
+      }
+      return undefined;
+    };
+
+    const walkTo = async (tx: number, tz: number, tol: number) => {
+      let seq = 1;
+      for (let i = 0; i < 200; i++) {
+        const pose = latestPose();
+        if (pose && Math.hypot(tx - pose.x, tz - pose.z) <= tol) return;
+        const dx = pose ? tx - pose.x : 0;
+        const dz = pose ? tz - pose.z : 1;
+        await cell.webSocketMessage(
+          serverSocket,
+          JSON.stringify({
+            seq: seq++,
+            forward: 0.9,
+            strafe: 0,
+            jump: false,
+            yaw: Math.atan2(-dx, -dz),
+            pitch: 0,
+          }),
+        );
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error(`Did not reach (${tx}, ${tz})`);
+    };
+
+    try {
+      // Walk to hall-table (2.1, -1.33) and take a seat.
+      await walkTo(2.1, -1.33, 2.2);
+      await cell.webSocketMessage(
+        serverSocket,
+        JSON.stringify({ type: "pool-join", tableId: "hall-table" }),
+      );
+      const isSeated = () =>
+        serverSocket.sent.some(
+          (m) =>
+            typeof m === "object" &&
+            m !== null &&
+            (m as { type?: string }).type === "pool" &&
+            ((m as { seats?: string[] }).seats ?? []).includes(peerId),
+        );
+      assert.equal(isSeated(), true);
+
+      // Walk into hall-to-street activation radius while still seated and try portal-enter.
+      await walkTo(0, 6.1, 1.5);
+      await cell.webSocketMessage(
+        serverSocket,
+        JSON.stringify({
+          type: "portal-enter",
+          portalId: "hall-to-street",
+          targetRoom: "street",
+        }),
+      );
+      assert.equal(
+        serverSocket.sent.some(
+          (m) => (m as { type?: string }).type === "room-transition",
+        ),
+        false,
+        "Seated player must be blocked from portal-enter even within portal range",
+      );
+
+      // Leave seat and retry portal-enter -> transition succeeds.
+      await cell.webSocketMessage(
+        serverSocket,
+        JSON.stringify({ type: "pool-leave", tableId: "hall-table" }),
+      );
+      await cell.webSocketMessage(
+        serverSocket,
+        JSON.stringify({
+          type: "portal-enter",
+          portalId: "hall-to-street",
+          targetRoom: "street",
+        }),
+      );
+      const transition = serverSocket.sent.find(
+        (m) => (m as { type?: string }).type === "room-transition",
+      ) as { targetRoom?: string } | undefined;
+      assert.equal(transition?.targetRoom, "street");
+    } finally {
+      await cell.webSocketClose(serverSocket);
+    }
+  } finally {
+    globals.restore();
   }
 });
 

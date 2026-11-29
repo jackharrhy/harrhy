@@ -1173,10 +1173,25 @@ export async function connectRawWorldSocket(
     waitClose(timeoutMs = 8_000) {
       if (closed) return Promise.resolve(closed);
       return new Promise((resolveClose, rejectClose) => {
+        let closingSince: number | null = null;
+        // workerd/wrangler dev proxy sends the WS close frame from DO alarm()
+        // but can withhold TCP FIN until ws's 30s closeTimer; finish TCP once
+        // the server close frame has put ws into CLOSING.
+        const closingPoll = setInterval(() => {
+          if (socket.readyState === WebSocket.CLOSING) {
+            closingSince ??= Date.now();
+            if (Date.now() - closingSince >= 100) {
+              clearInterval(closingPoll);
+              socket.terminate();
+            }
+          }
+        }, 50);
         const timer = setTimeout(() => {
+          clearInterval(closingPoll);
           rejectClose(new Error("Timed out waiting for WS close"));
         }, timeoutMs);
         closeWaiters.push((ev) => {
+          clearInterval(closingPoll);
           clearTimeout(timer);
           resolveClose(ev);
         });

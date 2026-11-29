@@ -75,6 +75,34 @@ type Peer = {
 const noStore = { "Cache-Control": "no-store" };
 const encoder = new TextEncoder();
 const snapshotEvery = 3;
+const HELLO_TIMEOUT_MS = 5000;
+
+type PendingAttachment = {
+  kind: "pending";
+  roomId: RoomId;
+  expiresAt: number;
+  spawn?: string;
+};
+
+type PendingEntry = {
+  roomId: RoomId;
+  expiresAt: number;
+  spawn?: string;
+  timer?: ReturnType<typeof setTimeout>;
+};
+
+function isPendingAttachment(value: unknown): value is PendingAttachment {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    (value as { kind?: unknown }).kind === "pending" &&
+    "roomId" in value &&
+    typeof (value as { roomId?: unknown }).roomId === "string" &&
+    "expiresAt" in value &&
+    typeof (value as { expiresAt?: unknown }).expiresAt === "number"
+  );
+}
 let collision: ReturnType<typeof loadBspCollision> | undefined;
 let systemsGardenRevision: string | undefined;
 
@@ -300,10 +328,7 @@ export class WorldRoomCell extends DurableObject<Env> {
   private streetRoom?: StreetRoomRuntime;
   private tables = new Map<string, Table>();
   private loading?: Promise<void>;
-  private pending = new Map<
-    WebSocket,
-    { timer: ReturnType<typeof setTimeout>; spawn?: string }
-  >();
+  private pending = new Map<WebSocket, PendingEntry>();
   private retained = new Map<
     string,
     { id: string; until: number; timer: ReturnType<typeof setTimeout> }
@@ -314,8 +339,55 @@ export class WorldRoomCell extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    // A replacement cell cannot resume the discarded simulation.
-    for (const socket of ctx.getWebSockets()) socket.close(4001, "Room reset");
+    // A replacement cell cannot resume an active simulation, but pending
+    // handshake sockets survive hibernation until hello or alarm().
+    for (const socket of ctx.getWebSockets()) {
+      const attachment = socket.deserializeAttachment();
+      if (isPendingAttachment(attachment)) {
+        if (this.roomId === undefined) this.roomId = attachment.roomId;
+        this.pending.set(socket, {
+          roomId: attachment.roomId,
+          expiresAt: attachment.expiresAt,
+          ...(attachment.spawn ? { spawn: attachment.spawn } : {}),
+        });
+      } else {
+        socket.close(4001, "Room reset");
+      }
+    }
+  }
+
+  private async syncPendingAlarm(): Promise<void> {
+    const storage = this.ctx.storage as
+      | Pick<DurableObjectStorage, "setAlarm" | "deleteAlarm">
+      | undefined;
+    if (!storage?.setAlarm) return;
+    let nextExpiresAt: number | null = null;
+    for (const entry of this.pending.values()) {
+      if (nextExpiresAt === null || entry.expiresAt < nextExpiresAt) {
+        nextExpiresAt = entry.expiresAt;
+      }
+    }
+    if (nextExpiresAt !== null) {
+      await storage.setAlarm(nextExpiresAt);
+    } else if (storage.deleteAlarm) {
+      await storage.deleteAlarm();
+    }
+  }
+
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    for (const [socket, entry] of this.pending.entries()) {
+      if (entry.expiresAt > now) continue;
+      if (entry.timer !== undefined) clearTimeout(entry.timer);
+      this.pending.delete(socket);
+      try {
+        socket.close(4003, "Hello timeout");
+      } catch {
+        // Socket may already be closed.
+      }
+    }
+    await this.syncPendingAlarm();
+    this.releaseEmptyRoom();
   }
 
   private isBundleRoom() {
@@ -394,14 +466,32 @@ export class WorldRoomCell extends DurableObject<Env> {
     const { 0: client, 1: socket } = new WebSocketPair();
     this.ctx.acceptWebSocket(socket);
     const spawn = normalizeSpawnName(url.searchParams.get("spawn"));
-    this.pending.set(socket, {
-      timer: setTimeout(() => {
-        this.pending.delete(socket);
-        socket.close(4003, "Hello timeout");
-        this.releaseEmptyRoom();
-      }, 5000),
+    const expiresAt = Date.now() + HELLO_TIMEOUT_MS;
+    const attachment: PendingAttachment = {
+      kind: "pending",
+      roomId,
+      expiresAt,
       ...(spawn ? { spawn } : {}),
+    };
+    socket.serializeAttachment(attachment);
+    const hasAlarm = Boolean(
+      (this.ctx.storage as { setAlarm?: unknown } | undefined)?.setAlarm,
+    );
+    this.pending.set(socket, {
+      roomId,
+      expiresAt,
+      ...(spawn ? { spawn } : {}),
+      ...(!hasAlarm
+        ? {
+            timer: setTimeout(() => {
+              this.pending.delete(socket);
+              socket.close(4003, "Hello timeout");
+              this.releaseEmptyRoom();
+            }, HELLO_TIMEOUT_MS),
+          }
+        : {}),
     });
+    await this.syncPendingAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -573,8 +663,9 @@ export class WorldRoomCell extends DurableObject<Env> {
     const streetRoom = isStreet ? this.getStreetRoom() : undefined;
     const pendingEntry = this.pending.get(socket);
     if (pendingEntry !== undefined) {
-      clearTimeout(pendingEntry.timer);
+      if (pendingEntry.timer !== undefined) clearTimeout(pendingEntry.timer);
       this.pending.delete(socket);
+      await this.syncPendingAlarm();
       const identity =
         typeof payload === "string" && payload.length <= 512
           ? parseHello(payload)
@@ -601,8 +692,9 @@ export class WorldRoomCell extends DurableObject<Env> {
       );
       return;
     }
-    const id = socket.deserializeAttachment() as string;
-    const peer = this.peers.get(id);
+    const attachment = socket.deserializeAttachment();
+    const id = typeof attachment === "string" ? attachment : "";
+    const peer = id ? this.peers.get(id) : undefined;
     if (peer?.socket !== socket) return;
     const now = performance.now();
     peer.lastInput = now;
@@ -635,6 +727,8 @@ export class WorldRoomCell extends DurableObject<Env> {
     }
     if (value && typeof value === "object" && "type" in value) {
       if (value.type === "portal-enter") {
+        if ([...this.tables.values()].some((table) => table.hasSeat(id)))
+          return;
         const pose = bspRoom
           ? bspRoom.snapshot().players.find((p) => p.id === id)
           : streetRoom
@@ -755,9 +849,19 @@ export class WorldRoomCell extends DurableObject<Env> {
     }
   }
 
-  async webSocketClose(socket: WebSocket) {
+  async webSocketClose(socket: WebSocket, code?: number, reason?: string) {
     this.disconnect(socket);
-    socket.close();
+    if (socket.readyState !== WebSocket.OPEN) return;
+    if (
+      typeof code === "number" &&
+      code !== 1005 &&
+      code !== 1006 &&
+      code !== 1015
+    ) {
+      socket.close(code, reason);
+    } else {
+      socket.close();
+    }
   }
 
   async webSocketError(socket: WebSocket) {
@@ -766,10 +870,14 @@ export class WorldRoomCell extends DurableObject<Env> {
 
   private disconnect(socket: WebSocket) {
     const pendingEntry = this.pending.get(socket);
-    if (pendingEntry !== undefined) clearTimeout(pendingEntry.timer);
-    this.pending.delete(socket);
-    const id = socket.deserializeAttachment() as string;
-    if (this.peers.get(id)?.socket === socket) this.leave(id);
+    if (pendingEntry !== undefined) {
+      if (pendingEntry.timer !== undefined) clearTimeout(pendingEntry.timer);
+      this.pending.delete(socket);
+      void this.syncPendingAlarm();
+    }
+    const attachment = socket.deserializeAttachment();
+    const id = typeof attachment === "string" ? attachment : "";
+    if (id && this.peers.get(id)?.socket === socket) this.leave(id);
     this.releaseEmptyRoom();
   }
 
