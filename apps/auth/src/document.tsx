@@ -1,5 +1,10 @@
 import { space } from "@harrhy/ui/styles";
-import { cleanTheme, extendTheme, themeRoot, themeStyles } from "@harrhy/ui/theme";
+import {
+  cleanTheme,
+  extendTheme,
+  themeRoot,
+  themeStyles,
+} from "@harrhy/ui/theme";
 import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import { createUiTheme, uiControlStyles } from "@harrhy/ui";
 import { dailyArtwork } from "./appearance.mjs";

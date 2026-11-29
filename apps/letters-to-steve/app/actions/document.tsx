@@ -5,11 +5,7 @@ import { getContext } from "remix/middleware/async-context";
 import { getCspNonce } from "remix/middleware/csp";
 
 import { browserEntry } from "../assets.ts";
-import {
-  steveFontFaces,
-  steveStyles,
-  steveThemeStyles,
-} from "../styles.ts";
+import { steveFontFaces, steveStyles, steveThemeStyles } from "../styles.ts";
 
 export interface DocumentProps {
   browserRuntime?: boolean;

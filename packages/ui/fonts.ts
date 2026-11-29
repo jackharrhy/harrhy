@@ -7,9 +7,7 @@ const packageDir = fileURLToPath(new URL(".", import.meta.url));
 const fontsDir = join(packageDir, "fonts");
 const fontFilePattern = /^[A-Za-z0-9._-]+\.woff2$/;
 
-export function serveUiFonts(options?: {
-  cacheControl?: string;
-}): Middleware {
+export function serveUiFonts(options?: { cacheControl?: string }): Middleware {
   const cacheControl = options?.cacheControl ?? "public, max-age=86400";
   return async (context, next) => {
     if (context.method !== "GET" && context.method !== "HEAD") return next();
