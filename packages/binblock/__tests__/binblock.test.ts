@@ -7,7 +7,7 @@ import {
   radialGradient,
   referenceAlphaMap,
   renderTextureRecipe,
-} from "../dist/index.js";
+} from "../src/index.ts";
 
 test("fill, gradients, and all 18 reference alpha maps produce deterministic RGBA8 surfaces", () => {
   const red = fill("#ff0000", 32);

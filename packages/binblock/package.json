@@ -1,22 +1,17 @@
 {
   "name": "@harrhy/binblock",
   "version": "0.1.0",
+  "private": true,
   "description": "Pure TypeScript Binblock raster primitives, reference alpha maps, and texture recipe renderer",
   "license": "MIT",
-  "files": [
-    "dist",
-    "README.md"
-  ],
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
+    ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsrs -p tsconfig.json",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "build": "tsrs -p tsconfig.json --noEmit",
     "test": "node --test __tests__/binblock.test.ts",
-    "check": "pnpm run build && npm test"
+    "check": "npm run typecheck && npm test"
   }
 }

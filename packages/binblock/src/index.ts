@@ -1,4 +1,4 @@
-export { REFERENCE_ALPHA_MAP_LABELS, referenceAlphaMap } from "./alpha-maps.js";
+export { REFERENCE_ALPHA_MAP_LABELS, referenceAlphaMap } from "./alpha-maps.ts";
 export {
   parseTexturePack,
   renderTextureRecipe,
@@ -8,7 +8,7 @@ export {
   type TextureGroup,
   type TexturePack,
   type TextureRecipe,
-} from "./recipe.js";
+} from "./recipe.ts";
 export {
   alphaField,
   BinSurface,
@@ -21,4 +21,4 @@ export {
   type AlphaMetric,
   type QuarterTurns,
   type Rgba,
-} from "./surface.js";
+} from "./surface.ts";

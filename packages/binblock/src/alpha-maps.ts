@@ -1,4 +1,4 @@
-import { alphaField, type BinSurface } from "./surface.js";
+import { alphaField, type BinSurface } from "./surface.ts";
 
 const BORDER_LEVELS = [53, 101, 146, 179, 206, 255] as const;
 

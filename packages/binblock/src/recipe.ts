@@ -1,11 +1,11 @@
-import { referenceAlphaMap } from "./alpha-maps.js";
+import { referenceAlphaMap } from "./alpha-maps.ts";
 import {
   BinSurface,
   fill,
   linearGradient,
   radialGradient,
   type QuarterTurns,
-} from "./surface.js";
+} from "./surface.ts";
 
 export type TextureGroup =
   | "hall"
