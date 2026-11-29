@@ -90,7 +90,7 @@ async function reserveAndUploadTrack(
   mediaType = "audio/wav",
 ): Promise<{ readonly trackId: string; readonly mediaUrl: string }> {
   const reserve = await fetch(
-    `${baseUrl}/radio/api/rooms/${encodeURIComponent(slug)}/tracks`,
+    `${baseUrl}/radio/rooms/${encodeURIComponent(slug)}/tracks`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: baseUrl },
@@ -111,7 +111,7 @@ async function reserveAndUploadTrack(
   assert.ok(trackId, "Reserve response missing trackId");
   const uploadPath =
     body.uploadUrl ??
-    `/radio/api/rooms/${encodeURIComponent(slug)}/tracks/${encodeURIComponent(trackId)}/content`;
+    `/radio/rooms/${encodeURIComponent(slug)}/tracks/${encodeURIComponent(trackId)}/content`;
   const put = await fetch(
     uploadPath.startsWith("http") ? uploadPath : `${baseUrl}${uploadPath}`,
     {
@@ -305,8 +305,14 @@ describe("Tier 1: R2.8–R2.10 Radio & External Surfaces Coverage", () => {
     try {
       const { page, errors } = await browser.newTrackedPage();
       await page.goto(`${worker.baseUrl}/?renderer=webgl`);
-      await page.getByRole("status").waitFor({ timeout: 15_000 });
-      await delay(500);
+      await page
+        .locator("#status")
+        .filter({ hasText: /player/i })
+        .waitFor({ timeout: 25_000 });
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline && mock4orm.requests.length === 0) {
+        await delay(50);
+      }
       assert.ok(
         mock4orm.requests.length > 0,
         "Expected apps/world to query HARRHY_WORLD_4ORM_ORIGIN for poster/place content",
@@ -336,18 +342,41 @@ describe("Tier 1: R2.8–R2.10 Radio & External Surfaces Coverage", () => {
     assert.match(body, /Alice Zine Poster|zine|forum/i);
   });
 
-  it("R2.9-T1-03: interacting with 4orm poster card in browser works with zero page or CSP errors", async () => {
+  it("R2.9-T1-03: interacting with 4orm poster surface in browser opens drawer with live content and zero page or CSP errors", async () => {
     const { mock4orm, worker } = await getTestContext();
     mock4orm.setMode("ok");
     const browser = await launchWorldBrowser();
     try {
       const { page, errors } = await browser.newTrackedPage();
       await page.goto(`${worker.baseUrl}/?renderer=webgl`);
-      const posterEl = page
-        .locator("[data-surface-kind='4orm'], [data-4orm-poster]")
-        .first();
-      await posterEl.waitFor({ timeout: 10_000 });
-      await posterEl.click();
+      await page
+        .locator("#status")
+        .filter({ hasText: /player/i })
+        .waitFor({ timeout: 25_000 });
+      const canvas = page.locator("canvas[aria-label]");
+      await canvas.focus();
+      await page.keyboard.down("a");
+      try {
+        await page
+          .locator("#interact-hint")
+          .filter({ hasText: /4orm/i })
+          .waitFor({ state: "visible", timeout: 10_000 });
+      } finally {
+        await page.keyboard.up("a");
+      }
+      await page.keyboard.press("e");
+      await page.locator("#surface-drawer").waitFor({
+        state: "visible",
+        timeout: 8_000,
+      });
+      await page.waitForFunction(
+        () =>
+          /Alice Zine Poster|zine|@alice/i.test(
+            document.querySelector("#surface-body")?.textContent ?? "",
+          ),
+        undefined,
+        { timeout: 8_000 },
+      );
       assert.deepEqual(errors.pageErrors, []);
       assert.deepEqual(errors.cspErrors, []);
     } finally {
@@ -386,36 +415,49 @@ describe("Tier 1: R2.8–R2.10 Radio & External Surfaces Coverage", () => {
     const { mockRef, worker } = await getTestContext();
     mockRef.setMode("ok");
     mockRef.requests.length = 0;
-    const res = await fetch(`${worker.baseUrl}/surfaces/ref/b1`);
+    const res = await fetch(`${worker.baseUrl}/surfaces/ref`);
     assert.equal(
       res.status,
       200,
-      `Expected 200 for /surfaces/ref/b1, got ${res.status}`,
+      `Expected 200 for /surfaces/ref, got ${res.status}`,
     );
     const json = (await res.json()) as {
-      readonly items?: readonly { readonly title?: string }[];
+      readonly ok?: boolean;
+      readonly boardId?: string;
+      readonly sequence?: number;
+      readonly items?: readonly {
+        readonly filename?: string;
+        readonly mediaUrl?: string;
+      }[];
     };
-    assert.ok(
-      (json.items ?? []).some((item) => item.title === "Reference Moodboard 1"),
-      "Expected ref board item in wall projection",
+    assert.equal(json.ok, true);
+    assert.equal(json.boardId, "default");
+    const firstItem = (json.items ?? []).find(
+      (item) => item.filename === "Reference Moodboard 1",
     );
+    assert.ok(firstItem, "Expected ref board item in wall projection");
     assert.ok(
-      mockRef.requests.some((r) => r.includes("/api/boards/b1/snapshot")),
+      mockRef.requests.some((r) => r.includes("/api/boards/default/snapshot")),
     );
+    assert.ok(firstItem.mediaUrl, "Expected proxied ref mediaUrl");
+    const mediaRes = await fetch(`${worker.baseUrl}${firstItem.mediaUrl}`);
+    assert.equal(mediaRes.status, 200);
+    assert.equal(mediaRes.headers.get("content-type"), "image/png");
   });
 
   it("R2.10-T1-02: updating mock ref board items reflects on subsequent wall projection refresh", async () => {
     const { mockRef, worker } = await getTestContext();
     mockRef.setMode("ok");
-    mockRef.setBoardItems("b1", [
+    mockRef.setBoardItems("default", [
       {
         id: "item-2",
         kind: "image",
+        filename: "Updated Board Item",
         title: "Updated Board Item",
         assetId: "a2",
       },
     ]);
-    const res = await fetch(`${worker.baseUrl}/surfaces/ref/b1`);
+    const res = await fetch(`${worker.baseUrl}/surfaces/ref`);
     assert.equal(res.status, 200);
     const body = await res.text();
     assert.match(body, /Updated Board Item/);
@@ -431,33 +473,118 @@ describe("Tier 1: R2.8–R2.10 Radio & External Surfaces Coverage", () => {
       200,
       `Expected 200 for /surfaces/slides, got ${res.status}`,
     );
-    const data = (await res.json()) as { readonly slideId?: string };
-    assert.equal(data.slideId, "s1");
+    const data = (await res.json()) as {
+      readonly ok?: boolean;
+      readonly position?: { readonly slideId?: string | null } | null;
+      readonly slides?: readonly {
+        readonly id?: string;
+        readonly mediaUrl?: string | null;
+      }[];
+    };
+    assert.equal(data.ok, true);
+    assert.equal(data.position?.slideId, "s1");
+    assert.ok((data.slides ?? []).some((s) => s.id === "s1"));
     assert.ok(mockSlides.requests.some((r) => r.startsWith("/position")));
+    assert.ok(mockSlides.requests.some((r) => r === "/"));
+    const mediaRes = await fetch(`${worker.baseUrl}/surfaces/slides/media/m1`);
+    assert.equal(mediaRes.status, 200);
   });
 
-  it("R2.10-T1-04: slides live /watch advance pushes updated slideId to world projector", async () => {
+  it("R2.10-T1-04: slides live advance updates world projector surface and drawer", async () => {
     const { mockSlides, worker } = await getTestContext();
     mockSlides.setMode("ok");
     const browser = await launchWorldBrowser();
     try {
       const { page, errors } = await browser.newTrackedPage();
+      let selfId = "";
+      let browserPose: { x: number; y: number; z: number } | undefined;
+      page.on("websocket", (socket) => {
+        if (new URL(socket.url()).pathname !== "/room") return;
+        socket.on("framereceived", ({ payload }) => {
+          try {
+            const msg = JSON.parse(payload.toString()) as {
+              type?: string;
+              id?: string;
+              players?: { id: string; x: number; y: number; z: number }[];
+            };
+            if (msg.type === "welcome" && msg.id) selfId = msg.id;
+            if (msg.type === "motion" && msg.players && selfId) {
+              const me = msg.players.find((p) => p.id === selfId);
+              if (me) browserPose = me;
+            }
+          } catch {
+            // ignore
+          }
+        });
+      });
+
+      const getPose = () => browserPose;
       await page.goto(`${worker.baseUrl}/?renderer=webgl`);
-      const projector = page
-        .locator("[data-surface-kind='slides'], [data-slides-projector]")
-        .first();
-      await projector.waitFor({ timeout: 10_000 });
-      mockSlides.pushPosition({ position: 1, slideId: "s2", mediaId: "m2" });
+      await page
+        .locator("#status")
+        .filter({ hasText: /player/i })
+        .waitFor({ timeout: 25_000 });
+      const canvas = page.locator("canvas[aria-label]");
+      await canvas.focus();
+      // Walk down center aisle to z <= -5.2, then right toward slides-projector at (3.55, -7.23).
+      await page.keyboard.down("w");
+      try {
+        const deadline = Date.now() + 12_000;
+        while (Date.now() < deadline && (!getPose() || getPose()!.z > -5.2)) {
+          await delay(40);
+        }
+      } finally {
+        await page.keyboard.up("w");
+      }
+      await page.keyboard.down("d");
+      try {
+        await page
+          .locator("#interact-hint")
+          .filter({ hasText: /Slides Projector/i })
+          .waitFor({ state: "visible", timeout: 10_000 });
+      } finally {
+        await page.keyboard.up("d");
+      }
+
+      await page.keyboard.press("e");
+      await page.locator("#surface-drawer").waitFor({
+        state: "visible",
+        timeout: 8_000,
+      });
       await page.waitForFunction(
         () =>
-          document.body.textContent?.includes("s2") ||
-          document
-            .querySelector("[data-slides-projector]")
-            ?.getAttribute("data-slide-id") === "s2",
+          (document.querySelector("#surface-body")?.textContent ?? "").includes(
+            "Slide s1",
+          ),
+        undefined,
+        { timeout: 8_000 },
+      );
+
+      mockSlides.requests.length = 0;
+      mockSlides.pushPosition({ position: 1, slideId: "s2", mediaId: "m2" });
+      // Wait for automatic /surfaces/slides/position polling in surfaces-layer.ts, then refresh drawer.
+      const pollDeadline = Date.now() + 6_000;
+      while (
+        Date.now() < pollDeadline &&
+        !mockSlides.requests.some((r) => r.startsWith("/position"))
+      ) {
+        await delay(100);
+      }
+      assert.ok(
+        mockSlides.requests.some((r) => r.startsWith("/position")),
+        "Expected world client to poll /surfaces/slides/position",
+      );
+      await page.locator("#surface-refresh").click();
+      await page.waitForFunction(
+        () =>
+          (document.querySelector("#surface-body")?.textContent ?? "").includes(
+            "Updated slide s2",
+          ),
         undefined,
         { timeout: 8_000 },
       );
       assert.deepEqual(errors.pageErrors, []);
+      assert.deepEqual(errors.cspErrors, []);
     } finally {
       await browser.close();
     }

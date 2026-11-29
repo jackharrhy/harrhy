@@ -84,10 +84,25 @@ export interface BundleRoomRuntime {
 
 export async function createBundleRoomRuntime(
   bytes: ArrayBuffer | ArrayBufferView,
+  runtimeOptions?: {
+    createBox3D?: NonNullable<
+      Parameters<typeof PhysicsWorld.create>[0]
+    >["createBox3D"];
+    instantiateWasm?: (
+      imports: WebAssembly.Imports,
+      receiveInstance: (instance: WebAssembly.Instance) => void,
+    ) => void;
+  },
 ): Promise<BundleRoomRuntime> {
   const bundle = decodeWorldBundle(bytes);
   const physics = await PhysicsWorld.create({
     gravity: bundle.settings.gravity,
+    ...(runtimeOptions?.createBox3D
+      ? { createBox3D: runtimeOptions.createBox3D }
+      : {}),
+    ...(runtimeOptions?.instantiateWasm
+      ? { instantiateWasm: runtimeOptions.instantiateWasm }
+      : {}),
   });
   physics.createStaticMesh({
     vertices: bundle.staticCollision.vertices,

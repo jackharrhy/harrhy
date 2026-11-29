@@ -3,8 +3,11 @@ import { createPoolSession } from "@harrhy/pool/session";
 import type { PoolCommand, PoolTable, PoolState } from "../shared/pool-wire.ts";
 const botId = "house-bot";
 const botThinkMs = 650;
-export async function createWorldTable(table: PoolTable) {
-  const session = await createPoolSession();
+export async function createWorldTable(
+  table: PoolTable,
+  options?: Parameters<typeof createPoolSession>[0],
+) {
+  const session = await createPoolSession(options);
   let readyAt: number | undefined;
   let lastNow: number | undefined;
   const rematchReady = new Set<string>();

@@ -103,13 +103,21 @@ export class PhysicsWorld {
   static async create(
     options: {
       locateFile?(path: string): string;
+      createBox3D?: typeof createBox3D;
+      instantiateWasm?: (
+        imports: WebAssembly.Imports,
+        receiveInstance: (instance: WebAssembly.Instance) => void,
+      ) => void;
       gravity?: Vec3;
     } = {},
   ): Promise<PhysicsWorld> {
+    const factory = options.createBox3D ?? createBox3D;
+    const moduleArg: Record<string, unknown> = {};
+    if (options.locateFile) moduleArg.locateFile = options.locateFile;
+    if (options.instantiateWasm)
+      moduleArg.instantiateWasm = options.instantiateWasm;
     return new PhysicsWorld(
-      await createBox3D(
-        options.locateFile ? { locateFile: options.locateFile } : undefined,
-      ),
+      await factory(moduleArg),
       options.gravity ?? { x: 0, y: -10, z: 0 },
     );
   }

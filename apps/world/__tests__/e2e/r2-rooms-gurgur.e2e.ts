@@ -1,24 +1,42 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { WorldAudio, type WorldAudioState } from "../../app/gurgur/audio.ts";
+import { NETWORK_FLAG_HELD } from "../../shared/gurgur/config.ts";
 import {
+  decodeWorldBundle,
+  type WorldBundle,
+} from "../../shared/gurgur/world.ts";
+import {
+  bundleIdKey,
   connectRawWorldSocket,
   expectWsRejection,
-  extractRoomRevision,
   fetchRoomRevision,
   httpGetStatus,
   joinWorldRoom,
+  resolveTargetDir,
   startWorldWorker,
+  type BundleRuntimeEntityRef,
   type WorldRoomClient,
   type WorldWorkerHandle,
 } from "./lib/harness.ts";
 
 let workerPromise: Promise<WorldWorkerHandle> | null = null;
+let bundlePromise: Promise<WorldBundle> | null = null;
 
 function getWorker(): Promise<WorldWorkerHandle> {
   workerPromise ??= startWorldWorker();
   return workerPromise;
+}
+
+function getSystemsGardenBundle(): Promise<WorldBundle> {
+  bundlePromise ??= readFile(
+    join(resolveTargetDir(), "apps/world/content/systems-garden.bin"),
+  ).then((bytes) => decodeWorldBundle(bytes));
+  return bundlePromise;
 }
 
 after(async () => {
@@ -26,6 +44,79 @@ after(async () => {
   const worker = await workerPromise.catch(() => null);
   await worker?.stop();
 });
+
+function findBundleEntityRef(
+  client: WorldRoomClient,
+  bundle: WorldBundle,
+  predicate: (
+    entity: WorldBundle["entities"][number],
+    ref: BundleRuntimeEntityRef,
+  ) => boolean,
+):
+  | {
+      readonly ref: BundleRuntimeEntityRef;
+      readonly entity: WorldBundle["entities"][number];
+      readonly center: {
+        readonly x: number;
+        readonly y: number;
+        readonly z: number;
+      };
+    }
+  | undefined {
+  for (const ref of client.bundleEntities) {
+    if (ref.kind !== "world-entity" || ref.entityIndex === undefined) continue;
+    const entity = bundle.entities[ref.entityIndex];
+    if (!entity || !predicate(entity, ref)) continue;
+    const brushIdx =
+      entity.body && "brushIndices" in entity.body
+        ? entity.body.brushIndices[0]
+        : undefined;
+    const center =
+      brushIdx !== undefined
+        ? bundle.brushes[brushIdx]!.center
+        : (entity.origin ?? { x: 0, y: 0, z: 0 });
+    return { ref, entity, center };
+  }
+  return undefined;
+}
+
+function getBodyPosition(
+  client: WorldRoomClient,
+  ref: BundleRuntimeEntityRef,
+): { readonly x: number; readonly y: number; readonly z: number } | undefined {
+  const state = client.bundleStates.get(bundleIdKey(ref.id));
+  return state?.position as
+    | { readonly x: number; readonly y: number; readonly z: number }
+    | undefined;
+}
+
+function getBodyFlags(
+  client: WorldRoomClient,
+  ref: BundleRuntimeEntityRef,
+): number {
+  const state = client.bundleStates.get(bundleIdKey(ref.id));
+  return Number(state?.flags ?? 0);
+}
+
+async function measureJumpPeakY(client: WorldRoomClient): Promise<number> {
+  await client.waitFor(
+    () => Boolean(client.pose?.grounded),
+    "player grounded before jump",
+    5_000,
+  );
+  let peakY = client.pose!.y;
+  client.sendInput({ jump: true });
+  const deadline = performance.now() + 2_200;
+  let leftGround = false;
+  while (performance.now() < deadline) {
+    const y = client.pose?.y ?? peakY;
+    if (y > peakY) peakY = y;
+    if (!client.pose?.grounded) leftGround = true;
+    if (leftGround && client.pose?.grounded) break;
+    await delay(20);
+  }
+  return peakY;
+}
 
 function findEntities(client: WorldRoomClient): Record<string, unknown>[] {
   const results: Record<string, unknown>[] = [];
@@ -99,29 +190,50 @@ describe("Tier 1: R2.1–R2.2 Multi-Room Routing & Gurgur Mechanics Coverage", (
     }
   });
 
-  it("R2.1-T1-03: /healthz and /maps/:roomId.bsp serve valid BSP30 revisions and binary bytes", async () => {
+  it("R2.1-T1-03: /healthz and /maps/:roomId.{bsp,bin} serve valid room revisions and binary bytes", async () => {
     const worker = await getWorker();
-    const healthRes = await fetch(`${worker.baseUrl}/healthz`, {
-      cache: "no-store",
-    });
-    assert.equal(healthRes.status, 200);
-    const health = (await healthRes.json()) as Record<string, unknown>;
-    assert.equal(health.status, "ready");
-    for (const roomId of ["hall", "systems-garden"]) {
-      const rev = extractRoomRevision(health, roomId);
-      assert.ok(rev, `Missing revision for ${roomId} in /healthz`);
-      assert.match(rev, /^bsp30-/);
-      const bspPath = `/maps/${roomId}.bsp`;
-      const bspRes = await fetch(`${worker.baseUrl}${bspPath}`);
-      assert.equal(bspRes.status, 200, `Expected 200 for ${bspPath}`);
+    const cases = [
+      {
+        roomId: "hall",
+        mapKind: "bsp",
+        revPattern: /^bsp30-/,
+        mapPath: "/maps/hall.bsp",
+      },
+      {
+        roomId: "systems-garden",
+        mapKind: "world-bundle",
+        revPattern: /^[0-9a-f]{64}$/,
+        mapPath: "/maps/systems-garden.bin",
+      },
+    ] as const;
+    for (const c of cases) {
+      const healthRes = await fetch(
+        `${worker.baseUrl}/healthz?room=${encodeURIComponent(c.roomId)}`,
+        { cache: "no-store" },
+      );
+      assert.equal(healthRes.status, 200);
+      const health = (await healthRes.json()) as {
+        readonly status?: string;
+        readonly room?: string;
+        readonly map?: string;
+        readonly revision?: string;
+      };
+      assert.equal(health.status, "ready");
+      assert.equal(health.room, c.roomId);
+      assert.equal(health.map, c.mapKind);
+      assert.ok(health.revision, `Missing revision for ${c.roomId}`);
+      assert.match(health.revision, c.revPattern);
+
+      const mapRes = await fetch(`${worker.baseUrl}${c.mapPath}`);
+      assert.equal(mapRes.status, 200, `Expected 200 for ${c.mapPath}`);
       assert.equal(
-        bspRes.headers.get("content-type")?.split(";")[0],
+        mapRes.headers.get("content-type")?.split(";")[0],
         "application/octet-stream",
       );
-      assert.equal(bspRes.headers.get("x-content-type-options"), "nosniff");
-      const bytes = Buffer.from(await bspRes.arrayBuffer());
-      assert.ok(bytes.length > 100, `${bspPath} should be non-empty BSP30`);
-      const headRes = await fetch(`${worker.baseUrl}${bspPath}`, {
+      assert.equal(mapRes.headers.get("x-content-type-options"), "nosniff");
+      const bytes = Buffer.from(await mapRes.arrayBuffer());
+      assert.ok(bytes.length > 100, `${c.mapPath} should be non-empty`);
+      const headRes = await fetch(`${worker.baseUrl}${c.mapPath}`, {
         method: "HEAD",
       });
       assert.equal(headRes.status, 200);
@@ -168,27 +280,48 @@ describe("Tier 1: R2.1–R2.2 Multi-Room Routing & Gurgur Mechanics Coverage", (
 
   it("R2.2-T1-01: systems-garden loads systems-garden.map spawn and interactive entities", async () => {
     const worker = await getWorker();
+    const bundle = await getSystemsGardenBundle();
     const client = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
     });
     try {
       assert.ok(client.pose, "Expected initial pose in systems-garden");
-      assert.equal(client.pose.grounded, true);
-      assert.ok(Math.abs(client.pose.x) < 1.5, "Expected spawn near x=0");
-      assert.ok(Math.abs(client.pose.z) < 1.5, "Expected spawn near z=0");
       await client.waitFor(
-        () => findEntities(client).length > 0,
-        "systems-garden entities snapshot",
+        () => Boolean(client.pose?.grounded),
+        "player lands at systems-garden spawn",
         5_000,
       );
-      const entities = findEntities(client);
+      assert.ok(Math.abs(client.pose.x) < 1.5, "Expected spawn near x=0");
+      assert.ok(Math.abs(client.pose.z) < 1.5, "Expected spawn near z=0");
       assert.ok(
-        entities.some((e) => e.classname === "func_door" || e.id === "door_1"),
+        client.bundleEntities.length > 0,
+        "systems-garden must deliver bundle-world runtimeEntities",
+      );
+      assert.ok(
+        findBundleEntityRef(
+          client,
+          bundle,
+          (e) => e.kind === "linear-mover" && e.targetName === "door_1",
+        ),
         "systems-garden must expose func_door entities",
       );
       assert.ok(
-        entities.some((e) => e.classname === "func_physics"),
+        findBundleEntityRef(client, bundle, (e) => e.kind === "physics-prop"),
         "systems-garden must expose func_physics entities",
+      );
+      assert.ok(
+        bundle.entities.some((e) => e.kind === "trigger" && e.mode === "once"),
+        "systems-garden must include trigger_once",
+      );
+      assert.ok(
+        bundle.entities.some(
+          (e) => e.kind === "trigger" && e.mode === "multiple",
+        ),
+        "systems-garden must include trigger_multiple",
+      );
+      assert.ok(
+        bundle.entities.some((e) => e.kind === "gravity-field"),
+        "systems-garden must include trigger_gravity",
       );
     } finally {
       client.close();
@@ -197,138 +330,235 @@ describe("Tier 1: R2.1–R2.2 Multi-Room Routing & Gurgur Mechanics Coverage", (
 
   it("R2.2-T1-02: activating func_button opens linked func_door and resets after wait", async () => {
     const worker = await getWorker();
+    const bundle = await getSystemsGardenBundle();
     const client = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
     });
     try {
+      const button = findBundleEntityRef(
+        client,
+        bundle,
+        (e) => e.kind === "button" && e.target === "door_1",
+      );
+      const door = findBundleEntityRef(
+        client,
+        bundle,
+        (e) => e.kind === "linear-mover" && e.targetName === "door_1",
+      );
+      assert.ok(button, "Expected func_button targeting door_1");
+      assert.ok(door, "Expected func_door door_1");
+      const closedY = getBodyPosition(client, door.ref)!.y;
+
+      await client.walkTo(
+        button.center.x + 0.5,
+        button.center.z - 1.5,
+        0.8,
+        8_000,
+      );
+      client.sendUseRequest(button.ref.id);
       await client.waitFor(
-        () => findEntities(client).length > 0,
-        "entities loaded",
+        () => (getBodyPosition(client, door.ref)?.y ?? closedY) > closedY + 1.0,
+        "door_1 opens after func_button use-request",
+        5_000,
       );
-      const button = findEntities(client).find(
-        (e) => e.classname === "func_button",
+      await client.waitFor(
+        () => (getBodyPosition(client, door.ref)?.y ?? 99) < closedY + 0.15,
+        "door_1 auto-closes after wait",
+        6_000,
       );
-      assert.ok(button, "Expected func_button in systems-garden");
-      const bx = Number(button.x ?? 0);
-      const bz = Number(button.z ?? 0);
-      await client.walkTo(bx, bz, 2.0, 8_000);
-      const targetName = String(button.target ?? "door_1");
-      client.send({
-        type: "use",
-        target: button.id ?? button.name ?? targetName,
-      });
-      await client.waitFor(() => {
-        const door = findEntityByName(client, targetName);
-        return Number(door?.progress ?? 0) > 0.1 || door?.open === true;
-      }, "func_door opens after button use");
     } finally {
       client.close();
     }
   });
 
-  it("R2.2-T1-03: trigger_multiple fires on player entry and stops on exit", async () => {
+  it("R2.2-T1-03: trigger_once and trigger_multiple fire on entry and stop/consume appropriately", async () => {
     const worker = await getWorker();
+    const bundle = await getSystemsGardenBundle();
+    const audioEvents: WorldAudioState[] = [];
+    const audio = new WorldAudio(
+      { dylan: `${worker.baseUrl}/gurgur-audio/dylan.mp3` },
+      (state) => audioEvents.push(state),
+    );
+    audio.setWorld(bundle);
     const client = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
     });
     try {
-      await client.waitFor(
-        () => findEntities(client).length > 0,
-        "entities loaded",
+      const door3 = findBundleEntityRef(
+        client,
+        bundle,
+        (e) => e.kind === "linear-mover" && e.targetName === "door_3",
       );
-      const trigger = findEntities(client).find(
+      const onceTrigger = bundle.entities.find(
+        (e) => e.kind === "trigger" && e.mode === "once",
+      );
+      assert.ok(door3, "Expected door_3");
+      assert.ok(
+        onceTrigger && onceTrigger.kind === "trigger",
+        "Expected trigger_once in systems-garden",
+      );
+      const onceCenter =
+        bundle.brushes[onceTrigger.body.brushIndices[0]!]!.center;
+      const closedDoor3Y = getBodyPosition(client, door3.ref)!.y;
+
+      // Walk into trigger_once volume -> door_3 opens once and auto-closes.
+      await client.walkTo(onceCenter.x, onceCenter.z, 0.6, 8_000);
+      await client.waitFor(
+        () =>
+          (getBodyPosition(client, door3.ref)?.y ?? closedDoor3Y) >
+          closedDoor3Y + 1.0,
+        "door_3 opens on trigger_once entry",
+        5_000,
+      );
+      await client.walkTo(0, -4.0, 0.8, 8_000);
+      await client.waitFor(
+        () =>
+          (getBodyPosition(client, door3.ref)?.y ?? 99) < closedDoor3Y + 0.15,
+        "door_3 closes after wait",
+        6_000,
+      );
+      // Re-entering trigger_once must not re-open door_3.
+      await client.walkTo(onceCenter.x, onceCenter.z, 0.6, 8_000);
+      await delay(300);
+      assert.ok(
+        (getBodyPosition(client, door3.ref)?.y ?? 99) < closedDoor3Y + 0.15,
+        "trigger_once must not re-fire on second entry",
+      );
+
+      // Open door_2 via the east-side func_button and walk into trigger_multiple (trigger.audio.dylan) & back out.
+      const door2Button = findBundleEntityRef(
+        client,
+        bundle,
         (e) =>
-          e.classname === "trigger_multiple" ||
-          e.targetname === "trigger.audio.dylan",
+          e.kind === "button" &&
+          e.target === "door_2" &&
+          (bundle.brushes[e.body.brushIndices[0]!]?.center.x ?? -99) > -9.45,
       );
-      assert.ok(trigger, "Expected trigger_multiple in systems-garden");
+      const door2 = findBundleEntityRef(
+        client,
+        bundle,
+        (e) => e.kind === "linear-mover" && e.targetName === "door_2",
+      );
+      assert.ok(door2Button && door2, "Expected door_2 and its button");
+      const closedDoor2Y = getBodyPosition(client, door2.ref)!.y;
       await client.walkTo(
-        Number(trigger.x ?? 0),
-        Number(trigger.z ?? 0),
-        1.2,
+        door2Button.center.x + 1.0,
+        door2Button.center.z,
+        0.7,
         8_000,
       );
+      client.sendUseRequest(door2Button.ref.id);
       await client.waitFor(
         () =>
-          client.messages.some(
-            (m) =>
-              (m.type === "trigger" || m.type === "audio-trigger") &&
-              m.active === true,
-          ),
-        "trigger_multiple active on enter",
+          (getBodyPosition(client, door2.ref)?.y ?? closedDoor2Y) >
+          closedDoor2Y + 1.0,
+        "door_2 opens before entering west room",
+        5_000,
       );
-      await client.walkTo(
-        Number(trigger.x ?? 0) + 6,
-        Number(trigger.z ?? 0) + 6,
-        1.5,
-        8_000,
+      await client.walkTo(-11.5, -3.25, 0.8, 8_000);
+      audio.update({
+        x: client.pose!.x,
+        y: client.pose!.y,
+        z: client.pose!.z,
+      });
+      assert.ok(
+        audioEvents.some((s) => s.asset === "dylan"),
+        "trigger_multiple activates ambient_audio on entry",
       );
-      await client.waitFor(
-        () =>
-          client.messages.some(
-            (m) =>
-              (m.type === "trigger" || m.type === "audio-trigger") &&
-              m.active === false,
-          ),
-        "trigger_multiple inactive on exit",
+      await client.walkTo(-7.0, -3.25, 0.8, 8_000);
+      audio.update({
+        x: client.pose!.x,
+        y: client.pose!.y,
+        z: client.pose!.z,
+      });
+      assert.equal(
+        audioEvents.at(-1)?.state,
+        "idle",
+        "trigger_multiple stops ambient_audio on exit",
       );
     } finally {
+      audio.dispose();
       client.close();
     }
   });
 
   it("R2.2-T1-04: func_physics Box3D prop grab moves prop and releases cleanly", async () => {
     const worker = await getWorker();
+    const bundle = await getSystemsGardenBundle();
     const client = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
     });
     try {
       await client.waitFor(
-        () => findEntities(client).length > 0,
-        "entities loaded",
+        () => Boolean(client.pose?.grounded),
+        "player grounded",
+        5_000,
       );
-      const prop = findEntities(client).find(
-        (e) => e.classname === "func_physics" && e.grabbable !== false,
-      );
-      assert.ok(prop, "Expected grabbable func_physics prop");
-      const targetId = String(prop.id ?? prop.name);
-      const px = Number(prop.x ?? 0);
-      const pz = Number(prop.z ?? 0);
-      await client.walkTo(px, pz, 2.5, 8_000);
-      client.send({
-        type: "beginManipulation",
-        target: targetId,
-        claimVersion: 1,
-        localAnchor: [0, 0, 0],
-      });
-      await client.waitFor(() => {
-        const current = findEntityByName(client, targetId);
+      // Step off the central crate pyramid onto the floor with capsule clearance from the outer crate.
+      await client.walkTo(4.0, 0, 0.5, 8_000);
+      const prop = findBundleEntityRef(client, bundle, (e, ref) => {
+        if (e.kind !== "physics-prop" || e.interaction !== "grab") return false;
+        const pos = getBodyPosition(client, ref);
         return (
-          current?.holder === client.id || current?.claimedBy === client.id
+          Boolean(pos) && pos!.x > 2.2 && pos!.x < 2.8 && Math.abs(pos!.z) < 0.5
         );
-      }, "prop grab claim accepted");
-      const nextY = Number(prop.y ?? 1) + 0.4;
-      client.send({
-        type: "updateManipulation",
-        target: targetId,
-        claimVersion: 1,
-        stateSequence: 1,
-        targetPosition: [px, nextY, pz],
-        targetRotation: [0, 0, 0, 1],
       });
-      await client.waitFor(() => {
-        const current = findEntityByName(client, targetId);
-        return Math.abs(Number(current?.y ?? 0) - nextY) < 0.25;
-      }, "prop follows targetPosition");
-      client.send({
-        type: "endManipulation",
-        target: targetId,
-        claimVersion: 1,
+      assert.ok(
+        prop,
+        "Expected unobstructed outer grabbable func_physics prop",
+      );
+      const startPos = getBodyPosition(client, prop.ref)!;
+
+      const reqId = client.beginManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        1.5,
+      );
+      const claimed = await client.waitMessage(
+        (m) =>
+          m.type === "manipulation-changed" &&
+          m.requestId === reqId &&
+          m.manipulatorPlayerId !== null,
+        "manipulation-changed claim accepted",
+      );
+      const claimVersion = Number(claimed.claimVersion);
+      assert.ok(claimVersion >= 1);
+      await client.waitFor(
+        () => (getBodyFlags(client, prop.ref) & NETWORK_FLAG_HELD) !== 0,
+        "held flag set on claimed prop",
+      );
+
+      const targetY = startPos.y + 0.65;
+      client.updateManipulation({
+        target: prop.ref.id,
+        authorityVersion: prop.ref.authorityVersion,
+        claimVersion,
+        targetPosition: { x: startPos.x, y: targetY, z: startPos.z },
       });
-      await client.waitFor(() => {
-        const current = findEntityByName(client, targetId);
-        return !current?.holder && !current?.claimedBy;
-      }, "prop released cleanly");
+      await client.waitFor(
+        () =>
+          (getBodyPosition(client, prop.ref)?.y ?? startPos.y) >
+          startPos.y + 0.25,
+        "prop lifts toward targetPosition",
+      );
+
+      client.dropManipulation(
+        prop.ref.id,
+        prop.ref.authorityVersion,
+        claimVersion,
+      );
+      await client.waitMessage(
+        (m) =>
+          m.type === "manipulation-changed" &&
+          (m.target as { readonly index?: number })?.index ===
+            prop.ref.id.index &&
+          m.manipulatorPlayerId === null,
+        "manipulation-changed drop confirmed",
+      );
+      await client.waitFor(
+        () => (getBodyFlags(client, prop.ref) & NETWORK_FLAG_HELD) === 0,
+        "held flag cleared after drop",
+      );
     } finally {
       client.close();
     }
@@ -336,38 +566,41 @@ describe("Tier 1: R2.1–R2.2 Multi-Room Routing & Gurgur Mechanics Coverage", (
 
   it("R2.2-T1-05: trigger_gravity updates gravity factor inside volume and restores 1 on exit", async () => {
     const worker = await getWorker();
+    const bundle = await getSystemsGardenBundle();
     const client = await joinWorldRoom(worker.baseUrl, {
       room: "systems-garden",
     });
     try {
-      await client.waitFor(
-        () => findEntities(client).length > 0,
-        "entities loaded",
+      const gravEntity = bundle.entities.find(
+        (e) => e.kind === "gravity-field",
       );
-      const grav = findEntities(client).find(
-        (e) => e.classname === "trigger_gravity",
+      assert.ok(
+        gravEntity && gravEntity.kind === "gravity-field",
+        "Expected trigger_gravity volume in systems-garden",
       );
-      assert.ok(grav, "Expected trigger_gravity volume in systems-garden");
-      await client.walkTo(Number(grav.x ?? 0), Number(grav.z ?? 0), 1.5, 8_000);
-      await client.waitFor(
-        () =>
-          client.messages.some(
-            (m) => m.type === "gravity" && Number(m.gravityFactor ?? 1) !== 1,
-          ),
-        "gravityFactor changes inside trigger_gravity",
+      const gravCenter =
+        bundle.brushes[gravEntity.body.brushIndices[0]!]!.center;
+
+      // Measure baseline jump apex outside trigger_gravity.
+      await client.walkTo(0, 3.8, 0.7, 8_000);
+      const normalPeakY = await measureJumpPeakY(client);
+
+      // Walk inside trigger_gravity (gravityFactor=0.25) and verify higher jump apex.
+      await client.walkTo(gravCenter.x, gravCenter.z, 0.7, 8_000);
+      await delay(150);
+      const lowGravPeakY = await measureJumpPeakY(client);
+      assert.ok(
+        lowGravPeakY > normalPeakY + 0.6,
+        `Expected low-gravity jump apex (${lowGravPeakY.toFixed(2)}) > baseline (${normalPeakY.toFixed(2)}) + 0.6`,
       );
-      await client.walkTo(
-        Number(grav.x ?? 0) + 6,
-        Number(grav.z ?? 0) + 6,
-        1.5,
-        8_000,
-      );
-      await client.waitFor(
-        () =>
-          client.messages.some(
-            (m) => m.type === "gravity" && Number(m.gravityFactor) === 1,
-          ),
-        "gravityFactor restores to 1 outside trigger_gravity",
+
+      // Walk outside trigger_gravity and verify normal gravity restores.
+      await client.walkTo(1.5, gravCenter.z, 0.7, 8_000);
+      await delay(150);
+      const restoredPeakY = await measureJumpPeakY(client);
+      assert.ok(
+        restoredPeakY < lowGravPeakY - 0.5,
+        `Expected restored jump apex (${restoredPeakY.toFixed(2)}) < low-grav (${lowGravPeakY.toFixed(2)}) - 0.5`,
       );
     } finally {
       client.close();

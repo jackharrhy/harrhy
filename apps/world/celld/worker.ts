@@ -12,6 +12,8 @@ import { createWorldTable } from "./world-table";
 import { dispatchRoomTableCommand } from "./table-command";
 import hall from "../content/hall.bsp";
 import systemsGarden from "../content/systems-garden.bin";
+import box3dWasm from "../node_modules/box3d.js/dist/box3d.wasm";
+import createBox3DWorkerd from "./box3d-workerd.mjs";
 import { loadBspCollision } from "../shared/bsp-collision";
 import { createRoom } from "../shared/room";
 import { type PoolState } from "../shared/pool-wire";
@@ -76,13 +78,34 @@ const snapshotEvery = 3;
 let collision: ReturnType<typeof loadBspCollision> | undefined;
 let systemsGardenRevision: string | undefined;
 
-function getCollision() {
-  return (collision ??= loadBspCollision(
-    hall.buffer.slice(hall.byteOffset, hall.byteOffset + hall.byteLength),
-  ));
+function instantiateBox3DWasm(
+  imports: WebAssembly.Imports,
+  receiveInstance: (instance: WebAssembly.Instance) => void,
+) {
+  if (box3dWasm instanceof WebAssembly.Module) {
+    void WebAssembly.instantiate(box3dWasm, imports).then((instance) => {
+      receiveInstance(instance);
+    });
+    return;
+  }
+  void WebAssembly.compile(box3dWasm)
+    .then((mod) => WebAssembly.instantiate(mod, imports))
+    .then((instance) => {
+      receiveInstance(instance);
+    });
 }
 
-function getBundleBytes(roomId: RoomId): Uint8Array<ArrayBuffer> | null {
+function getCollision() {
+  const buffer =
+    hall instanceof ArrayBuffer
+      ? hall
+      : hall.buffer.slice(hall.byteOffset, hall.byteOffset + hall.byteLength);
+  return (collision ??= loadBspCollision(buffer));
+}
+
+function getBundleBytes(
+  roomId: RoomId,
+): ArrayBuffer | Uint8Array<ArrayBuffer> | null {
   if (roomId === "systems-garden") return systemsGarden;
   return null;
 }
@@ -315,7 +338,10 @@ export class WorldRoomCell extends DurableObject<Env> {
     const roomId = this.roomId ?? DEFAULT_ROOM_ID;
     const bytes = getBundleBytes(roomId);
     if (!bytes) throw new Error(`Missing world bundle for room ${roomId}`);
-    return (this.bundleRoom ??= createBundleRoomRuntime(bytes));
+    return (this.bundleRoom ??= createBundleRoomRuntime(bytes, {
+      createBox3D: createBox3DWorkerd,
+      instantiateWasm: instantiateBox3DWasm,
+    }));
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -386,7 +412,10 @@ export class WorldRoomCell extends DurableObject<Env> {
         hosts.set(
           table.id,
           table.kind === "pool"
-            ? await createWorldTable(table)
+            ? await createWorldTable(table, {
+                createBox3D: createBox3DWorkerd,
+                instantiateWasm: instantiateBox3DWasm,
+              })
             : createChessTable(table),
         );
       this.tables = hosts;

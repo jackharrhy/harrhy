@@ -1,5 +1,9 @@
 import { chooseBotPlacement, chooseBotShot } from "./bot.ts";
-import { initializePoolPhysics, PoolPhysics } from "./engine-core.ts";
+import {
+  initializePoolPhysics,
+  PoolPhysics,
+  type PoolPhysicsInitOptions,
+} from "./engine-core.ts";
 import {
   BALL_RADIUS,
   createShotResult,
@@ -15,8 +19,8 @@ const CUE_PRESENCE_TTL_MS = 1200;
 import { createMatch, resolveShot, startMatch } from "./rules.ts";
 
 /** A single ephemeral table. The host supplies player IDs and drives the clock. */
-export async function createPoolSession() {
-  await initializePoolPhysics();
+export async function createPoolSession(options?: PoolPhysicsInitOptions) {
+  await initializePoolPhysics(options);
   const physics = new PoolPhysics();
   let match = createMatch();
   let turnToken = 0;

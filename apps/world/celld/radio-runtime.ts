@@ -201,9 +201,11 @@ async function serveTrack(
   roomSlug: string,
   trackId: string,
 ): Promise<Response> {
-  const object = await env.TRACKS.get(`rooms/${roomSlug}/tracks/${trackId}`, {
-    range: request.headers,
-  });
+  const rangeHeader = request.headers.get("Range");
+  const object = await env.TRACKS.get(
+    `rooms/${roomSlug}/tracks/${trackId}`,
+    rangeHeader ? { range: request.headers } : undefined,
+  );
   if (!object) return new Response("Not Found", { status: 404 });
   const headers = new Headers();
   object.writeHttpMetadata(headers);
@@ -220,8 +222,8 @@ async function serveTrack(
   headers.set("Cache-Control", "private, no-store");
   headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
 
-  const rangeHeader = request.headers.get("Range");
-  const isRangeResponse = "range" in object && Boolean(object.range);
+  const isRangeResponse =
+    Boolean(rangeHeader) && "range" in object && Boolean(object.range);
   if (isRangeResponse && object.range) {
     const resolved = tryResolveMediaRange(object.range, object.size);
     if (!resolved || (request.method !== "HEAD" && !object.body)) {

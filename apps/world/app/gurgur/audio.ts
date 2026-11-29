@@ -88,6 +88,7 @@ export class WorldAudio {
   #context: AudioContext | null = null;
   #desired: SelectedAudio | null = null;
   #playing: PlayingAudio | null = null;
+  #state: WorldAudioState["state"] = "idle";
   #generation = 0;
   #disposed = false;
 
@@ -97,7 +98,12 @@ export class WorldAudio {
   ) {
     this.#assetUrls = assetUrls;
     this.#onState = onState;
-    this.#onState({ state: "idle" });
+    this.#emitState({ state: "idle" });
+  }
+
+  #emitState(state: WorldAudioState): void {
+    this.#state = state.state;
+    this.#onState(state);
   }
 
   setWorld(bundle: WorldBundle): void {
@@ -108,7 +114,7 @@ export class WorldAudio {
     for (const entity of bundle.entities)
       if (entity.kind === "ambient-audio")
         void this.#encodedAsset(entity.asset).catch(() => {});
-    this.#onState({ state: "idle" });
+    this.#emitState({ state: "idle" });
   }
 
   update(listener: Vec3): void {
@@ -141,19 +147,19 @@ export class WorldAudio {
   async #sync(): Promise<void> {
     const desired = this.#desired;
     const current = this.#playing;
-    if (current?.entityIndex === desired?.entityIndex) return;
+    if (desired && current?.entityIndex === desired.entityIndex) return;
     const generation = ++this.#generation;
     if (current) this.#stopCurrent(current.entity.fadeOutSeconds);
     if (!desired) {
-      this.#onState({ state: "idle" });
+      if (this.#state !== "idle") this.#emitState({ state: "idle" });
       return;
     }
     const context = this.#context;
     if (!context || context.state !== "running") {
-      this.#onState({ state: "locked", asset: desired.entity.asset });
+      this.#emitState({ state: "locked", asset: desired.entity.asset });
       return;
     }
-    this.#onState({ state: "loading", asset: desired.entity.asset });
+    this.#emitState({ state: "loading", asset: desired.entity.asset });
     try {
       const buffer = await this.#decodedAsset(desired.entity.asset, context);
       if (
@@ -178,13 +184,13 @@ export class WorldAudio {
       source.addEventListener("ended", () => {
         if (this.#playing?.source !== source) return;
         this.#playing = null;
-        this.#onState({ state: "idle" });
+        this.#emitState({ state: "idle" });
       });
       source.start();
-      this.#onState({ state: "playing", asset: desired.entity.asset });
+      this.#emitState({ state: "playing", asset: desired.entity.asset });
     } catch {
       if (generation === this.#generation)
-        this.#onState({ state: "error", asset: desired.entity.asset });
+        this.#emitState({ state: "error", asset: desired.entity.asset });
     }
   }
 

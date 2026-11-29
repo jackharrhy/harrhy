@@ -535,7 +535,7 @@ async function fetchJsonSafe(
   try {
     const response = await fetchImpl(url, {
       headers,
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return { ok: false, status: response.status, data: null };
@@ -555,7 +555,7 @@ async function fetchTextSafe(
   try {
     const response = await fetchImpl(url, {
       headers,
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return { ok: false, status: response.status, text: null };
@@ -757,7 +757,7 @@ export async function handleSurfacesRequest(
         {
           method: head ? "HEAD" : "GET",
           headers,
-          redirect: "error",
+          redirect: "manual",
           signal: AbortSignal.timeout(5000),
         },
       );
@@ -914,7 +914,7 @@ export async function handleSurfacesRequest(
         {
           method: head ? "HEAD" : "GET",
           headers,
-          redirect: "error",
+          redirect: "manual",
           signal: AbortSignal.timeout(5000),
         },
       );

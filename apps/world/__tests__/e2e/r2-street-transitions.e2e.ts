@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { getRoomPortals } from "../../shared/portals.ts";
+import type { RoomId } from "../../shared/rooms.ts";
 import {
   connectRawWorldSocket,
   fetchRoomRevision,
@@ -82,15 +84,15 @@ describe("Tier 1: R2.4 Burger Street View & Building-Door Transitions Coverage",
     const peer = await joinWorldRoom(worker.baseUrl, { room: "street" });
     try {
       assert.ok(peer.pose !== null);
-      await peer.waitFor(
-        () => findPortals(peer).length > 0,
-        "street building portals",
-        5_000,
-      );
-      const portals = findPortals(peer);
+      const portals = getRoomPortals("street");
+      assert.ok(portals.length > 0, "street must define building portals");
       assert.ok(
         portals.some((p) => p.targetRoom === "hall"),
         "street must expose portal to hall",
+      );
+      assert.ok(
+        portals.some((p) => p.targetRoom === "systems-garden"),
+        "street must expose portal to systems-garden",
       );
     } finally {
       peer.close();
@@ -101,26 +103,25 @@ describe("Tier 1: R2.4 Burger Street View & Building-Door Transitions Coverage",
     const worker = await getWorker();
     const streetPeer = await joinWorldRoom(worker.baseUrl, { room: "street" });
     try {
-      await streetPeer.waitFor(
-        () => findPortals(streetPeer).some((p) => p.targetRoom === "hall"),
-        "hall portal on street",
-      );
-      const portal = findPortals(streetPeer).find(
+      const portal = getRoomPortals("street").find(
         (p) => p.targetRoom === "hall",
       )!;
-      await streetPeer.walkTo(portal.x, portal.z, 2.0, 8_000);
+      assert.ok(portal, "hall portal on street");
+      await streetPeer.walkTo(portal.stand.x, portal.stand.z, 1.5, 8_000);
       streetPeer.send({
-        type: "door-transition",
-        doorId: portal.id,
+        type: "portal-enter",
+        portalId: portal.id,
         targetRoom: "hall",
       });
       const directive = await waitTransitionMessage(streetPeer, "hall");
-      assert.equal(directive.room ?? directive.targetRoom, "hall");
+      assert.equal(directive.targetRoom, "hall");
+      assert.equal(directive.spawn, "street-door");
       streetPeer.close();
 
       const hallPeer = await joinWorldRoom(worker.baseUrl, {
         room: "hall",
         resumeToken: streetPeer.resumeToken,
+        spawn: directive.spawn,
       });
       try {
         assert.equal(hallPeer.resumeToken, streetPeer.resumeToken);
@@ -137,25 +138,25 @@ describe("Tier 1: R2.4 Burger Street View & Building-Door Transitions Coverage",
     const worker = await getWorker();
     const hallPeer = await joinWorldRoom(worker.baseUrl, { room: "hall" });
     try {
-      await hallPeer.waitFor(
-        () => findPortals(hallPeer).some((p) => p.targetRoom === "street"),
-        "street exit portal in hall",
-      );
-      const portal = findPortals(hallPeer).find(
+      const portal = getRoomPortals("hall").find(
         (p) => p.targetRoom === "street",
       )!;
-      await hallPeer.walkTo(portal.x, portal.z, 2.0, 8_000);
+      assert.ok(portal, "street exit portal in hall");
+      await hallPeer.walkTo(portal.stand.x, portal.stand.z, 1.5, 8_000);
       hallPeer.send({
-        type: "door-transition",
-        doorId: portal.id,
+        type: "portal-enter",
+        portalId: portal.id,
         targetRoom: "street",
       });
-      await waitTransitionMessage(hallPeer, "street");
+      const directive = await waitTransitionMessage(hallPeer, "street");
+      assert.equal(directive.targetRoom, "street");
+      assert.equal(directive.spawn, "hall-door");
       hallPeer.close();
 
       const streetPeer = await joinWorldRoom(worker.baseUrl, {
         room: "street",
         resumeToken: hallPeer.resumeToken,
+        spawn: directive.spawn,
       });
       try {
         assert.equal(streetPeer.resumeToken, hallPeer.resumeToken);
@@ -172,28 +173,28 @@ describe("Tier 1: R2.4 Burger Street View & Building-Door Transitions Coverage",
     const worker = await getWorker();
     const streetPeer = await joinWorldRoom(worker.baseUrl, { room: "street" });
     try {
-      await streetPeer.waitFor(
-        () =>
-          findPortals(streetPeer).some(
-            (p) => p.targetRoom === "systems-garden",
-          ),
-        "systems-garden portal on street",
-      );
-      const portal = findPortals(streetPeer).find(
+      const portal = getRoomPortals("street").find(
         (p) => p.targetRoom === "systems-garden",
       )!;
-      await streetPeer.walkTo(portal.x, portal.z, 2.0, 8_000);
+      assert.ok(portal, "systems-garden portal on street");
+      await streetPeer.walkTo(portal.stand.x, portal.stand.z, 1.5, 8_000);
       streetPeer.send({
-        type: "door-transition",
-        doorId: portal.id,
+        type: "portal-enter",
+        portalId: portal.id,
         targetRoom: "systems-garden",
       });
-      await waitTransitionMessage(streetPeer, "systems-garden");
+      const directive = await waitTransitionMessage(
+        streetPeer,
+        "systems-garden",
+      );
+      assert.equal(directive.targetRoom, "systems-garden");
+      assert.equal(directive.spawn, "street-door");
       streetPeer.close();
 
       const gardenPeer = await joinWorldRoom(worker.baseUrl, {
         room: "systems-garden",
         resumeToken: streetPeer.resumeToken,
+        spawn: directive.spawn,
       });
       try {
         assert.equal(gardenPeer.resumeToken, streetPeer.resumeToken);
@@ -215,17 +216,14 @@ describe("Tier 1: R2.4 Burger Street View & Building-Door Transitions Coverage",
         () => bystander.roster.includes(traveler.id),
         "bystander sees traveler in street",
       );
-      await traveler.waitFor(
-        () => findPortals(traveler).some((p) => p.targetRoom === "hall"),
-        "hall portal",
-      );
-      const portal = findPortals(traveler).find(
+      const portal = getRoomPortals("street" as RoomId).find(
         (p) => p.targetRoom === "hall",
       )!;
-      await traveler.walkTo(portal.x, portal.z, 2.0, 8_000);
+      assert.ok(portal, "hall portal on street");
+      await traveler.walkTo(portal.stand.x, portal.stand.z, 1.5, 8_000);
       traveler.send({
-        type: "door-transition",
-        doorId: portal.id,
+        type: "portal-enter",
+        portalId: portal.id,
         targetRoom: "hall",
       });
       await waitTransitionMessage(traveler, "hall");

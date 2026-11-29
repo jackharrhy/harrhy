@@ -137,6 +137,9 @@ export async function startMock4ormServer(): Promise<Mock4ormServer> {
 
   const server: Server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", origin);
+    const acceptsJson = (request.headers.accept ?? "").includes(
+      "application/json",
+    );
     requests.push(url.pathname + url.search);
     if (mode === "hang") {
       return;
@@ -151,12 +154,67 @@ export async function startMock4ormServer(): Promise<Mock4ormServer> {
       response.end("Not Found");
       return;
     }
-    if (mode === "malformedJson" && url.pathname === "/api/v1/pages") {
-      response.writeHead(200, { "Content-Type": "application/json" });
-      response.end("{ invalid json");
-      return;
+    if (mode === "malformedJson") {
+      if (
+        url.pathname === "/api/v1/pages" ||
+        (acceptsJson && (url.pathname === "/" || url.pathname === "/forum"))
+      ) {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end("{ invalid json");
+        return;
+      }
+      if (url.pathname === "/feed.xml") {
+        response.writeHead(200, { "Content-Type": "application/rss+xml" });
+        response.end("<rss><broken");
+        return;
+      }
     }
     if (mode === "xssPayload") {
+      if (url.pathname === "/" && acceptsJson) {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(
+          JSON.stringify({
+            cards: [
+              {
+                username: "alice",
+                headline: "<script>window.xssFiredForTest=true</script>Zine",
+                content: '<img src=x onerror="window.xssFiredForTest=true">',
+                accent_color: "#e09f3e",
+                border_style: "solid",
+              },
+            ],
+            recent_forum_posts: [],
+          }),
+        );
+        return;
+      }
+      if (url.pathname === "/forum" && acceptsJson) {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(
+          JSON.stringify({
+            threads: [
+              {
+                id: "t1",
+                title: "<script>window.xssFiredForTest=true</script>XSS Thread",
+                author_username: "alice",
+                author_display_name: "Alice",
+                reply_count: 1,
+                is_pinned: false,
+              },
+            ],
+          }),
+        );
+        return;
+      }
+      if (url.pathname === "/feed.xml") {
+        response.writeHead(200, {
+          "Content-Type": "application/rss+xml; charset=utf-8",
+        });
+        response.end(
+          `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><item><title>&lt;script&gt;window.xssFiredForTest=true&lt;/script&gt;Zine</title><link>${origin}/u/alice/page/zine</link></item></channel></rss>`,
+        );
+        return;
+      }
       if (url.pathname === "/api/v1/pages") {
         response.writeHead(200, { "Content-Type": "application/json" });
         response.end(
@@ -204,7 +262,34 @@ export async function startMock4ormServer(): Promise<Mock4ormServer> {
       );
       return;
     }
+    if (url.pathname === "/feed.xml") {
+      response.writeHead(200, {
+        "Content-Type": "application/rss+xml; charset=utf-8",
+      });
+      response.end(
+        `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>4orm</title><item><title>Alice Zine Poster</title><link>${origin}/u/alice/page/zine</link><pubDate>Sat, 28 Nov 2026 00:00:00 GMT</pubDate></item></channel></rss>`,
+      );
+      return;
+    }
     if (url.pathname === "/forum") {
+      if (acceptsJson) {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(
+          JSON.stringify({
+            threads: [
+              {
+                id: "t1",
+                title: "Open threads",
+                author_username: "alice",
+                author_display_name: "Alice",
+                reply_count: 2,
+                is_pinned: true,
+              },
+            ],
+          }),
+        );
+        return;
+      }
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(
         "<html><head><title>4orm Forum</title></head><body><h1>Community Forum</h1><p>Open threads</p></body></html>",
@@ -229,6 +314,32 @@ export async function startMock4ormServer(): Promise<Mock4ormServer> {
       return;
     }
     if (url.pathname === "/") {
+      if (acceptsJson) {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(
+          JSON.stringify({
+            cards: [
+              {
+                username: "alice",
+                headline: "Alice Zine Poster",
+                content: "Welcome to the 4orm neighborhood zine.",
+                accent_color: "#e09f3e",
+                border_style: "solid",
+              },
+            ],
+            recent_forum_posts: [
+              {
+                id: "p1",
+                thread_id: "t1",
+                thread_title: "Open threads",
+                author_username: "alice",
+                content: "Welcome to the forum.",
+              },
+            ],
+          }),
+        );
+        return;
+      }
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(
         "<html><head><title>4orm</title></head><body><h1>4orm</h1></body></html>",
@@ -268,8 +379,9 @@ type MockRefMode =
 
 interface MockRefBoardItem {
   readonly id: string;
-  readonly kind: "image" | "link" | "note";
-  readonly title: string;
+  readonly kind?: "image" | "link" | "note";
+  readonly filename?: string;
+  readonly title?: string;
   readonly assetId?: string;
 }
 
@@ -286,18 +398,19 @@ export async function startMockRefServer(): Promise<MockRefServer> {
   const origin = `http://127.0.0.1:${port}`;
   let mode: MockRefMode = "ok";
   const requests: string[] = [];
+  let sequence = 1;
+  const defaultItems: readonly MockRefBoardItem[] = [
+    {
+      id: "item-1",
+      kind: "image",
+      filename: "Reference Moodboard 1",
+      title: "Reference Moodboard 1",
+      assetId: "a1",
+    },
+  ];
   const boards = new Map<string, readonly MockRefBoardItem[]>([
-    [
-      "b1",
-      [
-        {
-          id: "item-1",
-          kind: "image",
-          title: "Reference Moodboard 1",
-          assetId: "a1",
-        },
-      ],
-    ],
+    ["default", defaultItems],
+    ["b1", defaultItems],
   ]);
 
   const server: Server = createHttpServer((request, response) => {
@@ -355,9 +468,17 @@ export async function startMockRefServer(): Promise<MockRefServer> {
       response.end(
         JSON.stringify({
           boardId,
+          sequence,
           title: `Board ${boardId}`,
-          items: items.map((item) => ({
+          items: items.map((item, idx) => ({
             ...item,
+            filename: item.filename ?? item.title ?? item.assetId ?? item.id,
+            x: idx * 220,
+            y: 0,
+            width: 200,
+            height: 200,
+            rotation: 0,
+            z: idx,
             mediaUrl: item.assetId
               ? `/media/${encodeURIComponent(boardId)}/${encodeURIComponent(item.assetId)}`
               : undefined,
@@ -394,6 +515,7 @@ export async function startMockRefServer(): Promise<MockRefServer> {
       mode = next;
     },
     setBoardItems(boardId, items) {
+      sequence += 1;
       boards.set(boardId, items);
     },
     async close() {
@@ -455,6 +577,16 @@ export async function startMockSlidesServer(): Promise<MockSlidesServer> {
     }
     if (mode === "error503") {
       response.writeHead(503).end("Service Unavailable");
+      return;
+    }
+    if (url.pathname === "/") {
+      response.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      response.end(
+        '<!doctype html><html><body><section class="slide" data-slide-id="s1"><h1>Slide s1</h1><p>Initial slide s1</p><img src="/media/m1" /></section><section class="slide" data-slide-id="s2"><h1>Slide s2</h1><p>Updated slide s2</p><img src="/media/m2" /></section></body></html>',
+      );
       return;
     }
     if (url.pathname === "/position") {
@@ -826,7 +958,7 @@ export async function startWorldWorker(
   };
 }
 
-export function extractRoomRevision(
+function extractRoomRevision(
   health: Record<string, unknown>,
   roomId: string,
 ): string | null {
@@ -862,19 +994,23 @@ export async function fetchRoomRevision(
   baseUrl: string,
   roomId = "hall",
 ): Promise<string> {
-  const response = await fetch(`${baseUrl}/healthz`, {
+  const url =
+    roomId === "hall"
+      ? `${baseUrl}/healthz`
+      : `${baseUrl}/healthz?room=${encodeURIComponent(roomId)}`;
+  const response = await fetch(url, {
     cache: "no-store",
     signal: AbortSignal.timeout(5_000),
   });
   assert.equal(
     response.status,
     200,
-    `Expected /healthz to return 200, got ${response.status}`,
+    `Expected /healthz to return 200 for room '${roomId}', got ${response.status}`,
   );
   const body = (await response.json()) as Record<string, unknown>;
   assert.equal(body.status, "ready", "Expected /healthz status === 'ready'");
   const revision = extractRoomRevision(body, roomId);
-  assert.ok(revision, `Missing BSP revision for room '${roomId}' in /healthz`);
+  assert.ok(revision, `Missing revision for room '${roomId}' in /healthz`);
   return revision;
 }
 
@@ -1082,6 +1218,20 @@ export async function connectRawWorldSocket(
   };
 }
 
+export interface BundleRuntimeId {
+  readonly index: number;
+  readonly generation: number;
+}
+
+export interface BundleRuntimeEntityRef {
+  readonly id: BundleRuntimeId;
+  readonly kind: "world-entity" | "player";
+  readonly entityIndex?: number;
+  readonly ownerPlayerId: BundleRuntimeId | null;
+  readonly authorityVersion: number;
+  readonly transferPolicy: string;
+}
+
 interface RoomPose {
   readonly id: string;
   readonly x: number;
@@ -1101,6 +1251,10 @@ export interface WorldRoomClient {
   readonly roomId: string;
   pose: RoomPose | null;
   roster: string[];
+  worldEpoch: number;
+  bundlePlayerId: BundleRuntimeId | null;
+  bundleEntities: BundleRuntimeEntityRef[];
+  readonly bundleStates: Map<string, Record<string, unknown>>;
   readonly tables: Map<string, Record<string, unknown>>;
   readonly messages: Record<string, unknown>[];
   readonly sounds: Record<string, unknown>[];
@@ -1112,6 +1266,38 @@ export interface WorldRoomClient {
     readonly yaw?: number;
     readonly pitch?: number;
   }): number;
+  sendUseRequest(target: BundleRuntimeId): number;
+  beginManipulation(
+    target: BundleRuntimeId,
+    authorityVersion: number,
+    holdDistance?: number,
+    localAnchor?: {
+      readonly x: number;
+      readonly y: number;
+      readonly z: number;
+    },
+  ): number;
+  updateManipulation(opts: {
+    readonly target: BundleRuntimeId;
+    readonly authorityVersion: number;
+    readonly claimVersion: number;
+    readonly targetPosition: {
+      readonly x: number;
+      readonly y: number;
+      readonly z: number;
+    };
+    readonly targetRotation?: {
+      readonly x: number;
+      readonly y: number;
+      readonly z: number;
+      readonly w: number;
+    };
+  }): number;
+  dropManipulation(
+    target: BundleRuntimeId,
+    authorityVersion: number,
+    claimVersion: number,
+  ): number;
   waitFor(
     predicate: () => boolean,
     label: string,
@@ -1134,6 +1320,10 @@ export interface WorldRoomClient {
   close(): void;
 }
 
+export function bundleIdKey(id: BundleRuntimeId): string {
+  return `${id.index}:${id.generation}`;
+}
+
 export async function joinWorldRoom(
   baseUrl: string,
   options: {
@@ -1141,6 +1331,7 @@ export async function joinWorldRoom(
     readonly revision?: string;
     readonly resumeToken?: string;
     readonly origin?: string;
+    readonly spawn?: string;
   } = {},
 ): Promise<WorldRoomClient> {
   const roomId = options.room ?? "hall";
@@ -1151,17 +1342,30 @@ export async function joinWorldRoom(
   if (options.room !== undefined) {
     query.set("room", options.room);
   }
+  if (options.spawn !== undefined) {
+    query.set("spawn", options.spawn);
+  }
   const path = `/room?${query.toString()}`;
   const raw = await connectRawWorldSocket(baseUrl, path, {
     origin: options.origin ?? baseUrl,
   });
 
-  raw.send(JSON.stringify({ type: "hello", resumeToken }));
+  raw.send(
+    JSON.stringify({
+      type: "hello",
+      resumeToken,
+      ...(options.spawn ? { spawn: options.spawn } : {}),
+    }),
+  );
   const welcome = await raw.waitMessage((m) => m.type === "welcome", 5_000);
   const id = welcome.id as string;
   assert.ok(id, "welcome message missing id");
 
+  let isBundle = roomId === "systems-garden";
   let seq = 0;
+  let jumpCounter = 0;
+  let requestCounter = 0;
+  let manipSeq = 0;
   let closed: { readonly code: number; readonly reason: string } | null = null;
   const client: WorldRoomClient = {
     ws: raw.ws,
@@ -1171,6 +1375,10 @@ export async function joinWorldRoom(
     roomId,
     pose: null,
     roster: [],
+    worldEpoch: 1,
+    bundlePlayerId: null,
+    bundleEntities: [],
+    bundleStates: new Map(),
     tables: new Map(),
     messages: [],
     sounds: [],
@@ -1179,6 +1387,28 @@ export async function joinWorldRoom(
     },
     sendInput(input) {
       seq += 1;
+      if (isBundle) {
+        if (input.jump) jumpCounter += 1;
+        raw.ws.send(
+          JSON.stringify({
+            type: "input",
+            protocolVersion: 7,
+            worldEpoch: client.worldEpoch,
+            sequence: seq,
+            clientTick: seq,
+            moveX: input.strafe ?? 0,
+            moveZ: input.forward ?? 0,
+            lookYaw: input.yaw ?? 0,
+            lookPitch: input.pitch ?? 0,
+            buttons: 0,
+            jumpCounter,
+            interactCounter: 0,
+            interactTarget: null,
+            primaryCounter: 0,
+          }),
+        );
+        return seq;
+      }
       raw.ws.send(
         JSON.stringify({
           seq,
@@ -1190,6 +1420,69 @@ export async function joinWorldRoom(
         }),
       );
       return seq;
+    },
+    sendUseRequest(target) {
+      const requestId = ++requestCounter;
+      raw.ws.send(
+        JSON.stringify({
+          type: "use-request",
+          protocolVersion: 7,
+          worldEpoch: client.worldEpoch,
+          requestId,
+          target,
+        }),
+      );
+      return requestId;
+    },
+    beginManipulation(
+      target,
+      authorityVersion,
+      holdDistance = 1.5,
+      localAnchor = { x: 0, y: 0, z: 0 },
+    ) {
+      const requestId = ++requestCounter;
+      raw.ws.send(
+        JSON.stringify({
+          type: "manipulation-request",
+          protocolVersion: 7,
+          worldEpoch: client.worldEpoch,
+          requestId,
+          target,
+          authorityVersion,
+          localAnchor,
+          holdDistance,
+        }),
+      );
+      return requestId;
+    },
+    updateManipulation(opts) {
+      manipSeq += 1;
+      raw.ws.send(
+        JSON.stringify({
+          type: "manipulation-state",
+          worldEpoch: client.worldEpoch,
+          target: opts.target,
+          authorityVersion: opts.authorityVersion,
+          claimVersion: opts.claimVersion,
+          stateSequence: manipSeq,
+          targetPosition: opts.targetPosition,
+          targetRotation: opts.targetRotation ?? { x: 0, y: 0, z: 0, w: 1 },
+        }),
+      );
+      return manipSeq;
+    },
+    dropManipulation(target, authorityVersion, claimVersion) {
+      raw.ws.send(
+        JSON.stringify({
+          type: "manipulation-drop",
+          protocolVersion: 7,
+          worldEpoch: client.worldEpoch,
+          target,
+          authorityVersion,
+          claimVersion,
+        }),
+      );
+      return claimVersion;
     },
     async waitFor(predicate, label, timeoutMs = 8_000) {
       const deadline = performance.now() + timeoutMs;
@@ -1223,6 +1516,13 @@ export async function joinWorldRoom(
     },
     async walkTo(targetX, targetZ, tolerance = 2.4, timeoutMs = 10_000) {
       await client.waitFor(() => client.pose !== null, "initial pose", 5_000);
+      if (isBundle && !client.pose!.grounded) {
+        await client.waitFor(
+          () => Boolean(client.pose?.grounded),
+          "bundle player grounded before walk",
+          4_000,
+        );
+      }
       const deadline = performance.now() + timeoutMs;
       while (performance.now() < deadline) {
         const pose = client.pose!;
@@ -1248,6 +1548,37 @@ export async function joinWorldRoom(
     },
   };
 
+  const applyBundleStates = (states: unknown) => {
+    if (!Array.isArray(states)) return;
+    for (const rawState of states as Record<string, unknown>[]) {
+      const rid = rawState.id as BundleRuntimeId | undefined;
+      if (!rid) continue;
+      client.bundleStates.set(bundleIdKey(rid), rawState);
+      if (
+        rawState.kind === "player" &&
+        client.bundlePlayerId &&
+        rid.index === client.bundlePlayerId.index &&
+        rid.generation === client.bundlePlayerId.generation
+      ) {
+        const pos = rawState.position as {
+          readonly x: number;
+          readonly y: number;
+          readonly z: number;
+        };
+        client.pose = {
+          id,
+          x: pos.x,
+          y: pos.y,
+          z: pos.z,
+          yaw: Number(rawState.yaw ?? 0),
+          pitch: 0,
+          ack: Number(rawState.lastProcessedInputSequence ?? 0),
+          grounded: Boolean(rawState.grounded),
+        };
+      }
+    }
+  };
+
   const applyMessage = (msg: Record<string, unknown>) => {
     client.messages.push(msg);
     if (client.messages.length > 300) client.messages.shift();
@@ -1263,6 +1594,18 @@ export async function joinWorldRoom(
     if (msg.type === "motion" && Array.isArray(msg.players)) {
       const self = (msg.players as RoomPose[]).find((p) => p.id === id);
       if (self) client.pose = self;
+    }
+    if (msg.type === "bundle-world") {
+      isBundle = true;
+      client.worldEpoch = Number(msg.worldEpoch ?? 1);
+      client.bundlePlayerId = (msg.playerId as BundleRuntimeId) ?? null;
+      if (Array.isArray(msg.runtimeEntities)) {
+        client.bundleEntities = msg.runtimeEntities as BundleRuntimeEntityRef[];
+      }
+      applyBundleStates(msg.states);
+    }
+    if (msg.type === "bundle-states") {
+      applyBundleStates(msg.states);
     }
     if (
       (msg.type === "pool" || msg.type === "chess") &&

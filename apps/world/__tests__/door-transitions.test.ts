@@ -276,6 +276,7 @@ test("WorldRoomCell admits finite default spawn coordinates for ?spawn=construct
     loader: {
       ".bsp": "binary",
       ".bin": "binary",
+      ".wasm": "binary",
     },
     plugins: [
       {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { canPlaceCueAt } from "@harrhy/pool";
 import {
   joinWorldRoom,
   launchWorldBrowser,
@@ -26,6 +27,7 @@ interface PoolBallView {
   readonly id: number;
   readonly x: number;
   readonly z: number;
+  readonly pocketed?: boolean;
 }
 
 interface PoolSnapshotView {
@@ -72,7 +74,10 @@ interface ChessSnapshotView {
   readonly check: boolean;
   readonly result: string | null;
   readonly lastMove?: string;
-  readonly captured?: readonly unknown[];
+  readonly captured?: {
+    readonly w: readonly string[];
+    readonly b: readonly string[];
+  };
   readonly history?: readonly unknown[];
   readonly moves?: readonly unknown[];
 }
@@ -125,6 +130,32 @@ async function seatTwoPoolPlayers(
   return { a, b };
 }
 
+async function releasePoolSeats(
+  clients: readonly WorldRoomClient[],
+  tableId: string,
+): Promise<void> {
+  try {
+    for (const client of clients) {
+      client.send({ type: "pool-leave", tableId });
+    }
+    const observer = clients[0];
+    if (observer) {
+      await observer.waitFor(
+        () =>
+          clients.every(
+            (c) => !getPool(observer, tableId).seats.includes(c.id),
+          ),
+        `pool seats released on ${tableId}`,
+        3_000,
+      );
+    }
+  } catch {
+    // Best-effort cleanup before closing sockets.
+  } finally {
+    for (const client of clients) client.close();
+  }
+}
+
 async function scratchToBallInHand(
   a: WorldRoomClient,
   b: WorldRoomClient,
@@ -155,54 +186,201 @@ async function scratchToBallInHand(
   );
 }
 
+function segmentClear(
+  balls: readonly PoolBallView[],
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  ignoreIds: ReadonlySet<number>,
+): boolean {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const lenSq = vx * vx + vz * vz;
+  if (lenSq <= 1e-8) return true;
+  for (const ball of balls) {
+    if (ball.pocketed || ignoreIds.has(ball.id)) continue;
+    const t = Math.max(
+      0,
+      Math.min(1, ((ball.x - ax) * vx + (ball.z - az) * vz) / lenSq),
+    );
+    const px = ax + t * vx;
+    const pz = az + t * vz;
+    if (Math.hypot(ball.x - px, ball.z - pz) < 0.062) return false;
+  }
+  return true;
+}
+
+async function shootAndWaitSettled(
+  shooter: WorldRoomClient,
+  observer: WorldRoomClient,
+  tableId: string,
+  turnToken: number,
+  yaw: number,
+  power: number,
+  label: string,
+): Promise<void> {
+  shooter.send({ type: "pool-shot", tableId, turnToken, yaw, power });
+  await observer.waitFor(
+    () => {
+      const next = getPool(observer, tableId);
+      return next.turnToken !== turnToken && next.phase !== "rolling";
+    },
+    label,
+    15_000,
+  );
+}
+
 async function sinkEightBallToFinish(
   a: WorldRoomClient,
   b: WorldRoomClient,
   tableId: string,
 ): Promise<void> {
-  await scratchToBallInHand(a, b, tableId);
-  const state = getPool(a, tableId);
-  const placer = state.turn === a.id ? a : b;
-  const eight = state.balls.find((ball) => ball.id === 8)!;
-  const pockets: readonly [number, number][] = [
-    [-0.635, -1.27],
-    [0.635, -1.27],
-    [-0.635, 1.27],
-    [0.635, 1.27],
-  ];
-  let bestPocket = pockets[0]!;
-  let bestDist = Infinity;
-  for (const p of pockets) {
-    const d = Math.hypot(p[0] - eight.x, p[1] - eight.z);
-    if (d < bestDist) {
-      bestDist = d;
-      bestPocket = p;
-    }
-  }
-  const dx = (bestPocket[0] - eight.x) / bestDist;
-  const dz = (bestPocket[1] - eight.z) / bestDist;
-  const placeX = eight.x - dx * 0.085;
-  const placeZ = eight.z - dz * 0.085;
-  placer.send({
-    type: "pool-place",
+  // Open with a full-power break so the 8-ball has space around it.
+  const opening = getPool(a, tableId);
+  const breaker = opening.turn === a.id ? a : b;
+  await shootAndWaitSettled(
+    breaker,
+    a,
     tableId,
-    turnToken: state.turnToken,
-    x: placeX,
-    z: placeZ,
-  });
-  await placer.waitFor(
-    () => getPool(placer, tableId).phase === "aiming",
-    "cue placed for 8-ball shot",
+    opening.turnToken,
+    Math.PI / 2 + 0.04,
+    1,
+    "opening break settles",
   );
-  const aimingState = getPool(placer, tableId);
-  const yaw = Math.atan2(bestPocket[1] - eight.z, bestPocket[0] - eight.x);
-  placer.send({
-    type: "pool-shot",
-    tableId,
-    turnToken: aimingState.turnToken,
-    yaw,
-    power: 0.85,
-  });
+
+  const pockets: readonly [number, number][] = [
+    [-0.675, -1.31],
+    [0.675, -1.31],
+    [-0.7025, 0],
+    [0.7025, 0],
+    [-0.675, 1.31],
+    [0.675, 1.31],
+  ];
+  const ignore = new Set([0, 8]);
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const state = getPool(a, tableId);
+    if (state.phase === "finished") break;
+    const active = state.turn === a.id ? a : b;
+    if (state.phase === "aiming") {
+      // Force ball-in-hand by scratching into an unobstructed corner pocket.
+      const cue = state.balls.find((ball) => ball.id === 0)!;
+      const scratchPocket = pockets.find((p) =>
+        segmentClear(state.balls, cue.x, cue.z, p[0], p[1], new Set([0])),
+      ) ?? [-0.675, -1.31];
+      await shootAndWaitSettled(
+        active,
+        a,
+        tableId,
+        state.turnToken,
+        Math.atan2(scratchPocket[1] - cue.z, scratchPocket[0] - cue.x),
+        0.9,
+        `scratch attempt ${attempt} settles`,
+      );
+      continue;
+    }
+    if (state.phase !== "ball-in-hand") continue;
+
+    const eight = state.balls.find((ball) => ball.id === 8)!;
+    const sortedPockets = [...pockets].toSorted(
+      (p1, p2) =>
+        Math.hypot(p1[0] - eight.x, p1[1] - eight.z) -
+        Math.hypot(p2[0] - eight.x, p2[1] - eight.z),
+    );
+    let chosen: {
+      pocket: readonly [number, number];
+      placeX: number;
+      placeZ: number;
+    } | null = null;
+    for (const pocket of sortedPockets) {
+      const bestDist = Math.hypot(pocket[0] - eight.x, pocket[1] - eight.z);
+      if (bestDist <= 1e-6) continue;
+      const dx = (pocket[0] - eight.x) / bestDist;
+      const dz = (pocket[1] - eight.z) / bestDist;
+      if (
+        !segmentClear(
+          state.balls,
+          eight.x,
+          eight.z,
+          pocket[0],
+          pocket[1],
+          ignore,
+        )
+      ) {
+        continue;
+      }
+      for (const offset of [0.085, 0.11, 0.14, 0.18, 0.24, 0.065]) {
+        const px = eight.x - dx * offset;
+        const pz = eight.z - dz * offset;
+        if (
+          canPlaceCueAt(state.balls, px, pz) &&
+          segmentClear(state.balls, px, pz, eight.x, eight.z, ignore)
+        ) {
+          chosen = { pocket, placeX: px, placeZ: pz };
+          break;
+        }
+      }
+      if (chosen) break;
+    }
+    if (!chosen) {
+      const pocket = sortedPockets[0]!;
+      const dist = Math.hypot(pocket[0] - eight.x, pocket[1] - eight.z);
+      const dx = (pocket[0] - eight.x) / dist;
+      const dz = (pocket[1] - eight.z) / dist;
+      for (
+        let angle = 0;
+        angle < Math.PI * 2 && !chosen;
+        angle += Math.PI / 8
+      ) {
+        for (const offset of [0.09, 0.14, 0.22]) {
+          const px = eight.x + Math.cos(angle) * offset;
+          const pz = eight.z + Math.sin(angle) * offset;
+          if (canPlaceCueAt(state.balls, px, pz)) {
+            chosen = {
+              pocket: [
+                eight.x + (eight.x - px) / offset,
+                eight.z + (eight.z - pz) / offset,
+              ],
+              placeX: px,
+              placeZ: pz,
+            };
+            break;
+          }
+        }
+      }
+      chosen ??= {
+        pocket,
+        placeX: eight.x - dx * 0.085,
+        placeZ: eight.z - dz * 0.085,
+      };
+    }
+    const { pocket: bestPocket, placeX, placeZ } = chosen;
+    active.send({
+      type: "pool-place",
+      tableId,
+      turnToken: state.turnToken,
+      x: placeX,
+      z: placeZ,
+    });
+    await active.waitFor(
+      () =>
+        getPool(active, tableId).turnToken !== state.turnToken &&
+        getPool(active, tableId).phase === "aiming",
+      "cue placed for 8-ball shot",
+    );
+    const aimingState = getPool(active, tableId);
+    const yaw = Math.atan2(bestPocket[1] - eight.z, bestPocket[0] - eight.x);
+    await shootAndWaitSettled(
+      active,
+      a,
+      tableId,
+      aimingState.turnToken,
+      yaw,
+      0.55,
+      `8-ball shot attempt ${attempt} settles`,
+    );
+  }
   await Promise.all([
     a.waitFor(
       () => getPool(a, tableId).phase === "finished",
@@ -260,8 +438,7 @@ describe("Tier 1: R2.6 Pool & Chess Upgrades Coverage", () => {
         );
       }, "watcher receives live ball-in-hand placement ghost");
     } finally {
-      a.close();
-      b.close();
+      await releasePoolSeats([a, b], "hall-table");
     }
   });
 
@@ -298,8 +475,7 @@ describe("Tier 1: R2.6 Pool & Chess Upgrades Coverage", () => {
         ),
       ]);
     } finally {
-      a.close();
-      b.close();
+      await releasePoolSeats([a, b], "hall-table");
     }
   });
 
@@ -339,7 +515,7 @@ describe("Tier 1: R2.6 Pool & Chess Upgrades Coverage", () => {
         "withBot: true seats house-bot",
       );
     } finally {
-      humanOnly.close();
+      await releasePoolSeats([humanOnly], "moss-table");
     }
 
     const browser = await launchWorldBrowser();
@@ -395,8 +571,7 @@ describe("Tier 1: R2.6 Pool & Chess Upgrades Coverage", () => {
         10_000,
       );
     } finally {
-      a.close();
-      b.close();
+      await releasePoolSeats([a, b], "hall-table");
     }
   });
 
@@ -405,27 +580,89 @@ describe("Tier 1: R2.6 Pool & Chess Upgrades Coverage", () => {
     const session = await launchWorldBrowser();
     try {
       const { page, errors } = await session.newTrackedPage();
-      await page.goto(`${worker.baseUrl}/?renderer=webgl`);
-      await page.getByRole("status").waitFor({ timeout: 15_000 });
-      const plaqueInfo = await page.evaluate(() => {
-        const markers = document.querySelectorAll(
-          "[data-table-plaque], [data-plaque]",
-        );
-        return markers.length;
+      let selfId = "";
+      let browserPose: { x: number; y: number; z: number } | undefined;
+      page.on("websocket", (socket) => {
+        if (new URL(socket.url()).pathname !== "/room") return;
+        socket.on("framereceived", ({ payload }) => {
+          try {
+            const msg = JSON.parse(payload.toString()) as {
+              type?: string;
+              id?: string;
+              players?: { id: string; x: number; y: number; z: number }[];
+            };
+            if (msg.type === "welcome" && msg.id) selfId = msg.id;
+            if (msg.type === "motion" && msg.players && selfId) {
+              const me = msg.players.find((p) => p.id === selfId);
+              if (me) browserPose = me;
+            }
+          } catch {
+            // ignore
+          }
+        });
       });
+
+      await page.goto(`${worker.baseUrl}/?renderer=webgl`);
+      await page
+        .locator("#status")
+        .filter({ hasText: /player/i })
+        .waitFor({ timeout: 25_000 });
+
+      const canvas = page.locator("canvas[aria-label]");
+      await canvas.focus();
+      const getPose = () => browserPose;
+      // Walk forward down center aisle toward hall-table (2.1, -1.33) and step right so hall-table is closest (< 3m).
+      await page.keyboard.down("w");
+      try {
+        const deadline = Date.now() + 10_000;
+        while (Date.now() < deadline && (!getPose() || getPose()!.z > -1.0)) {
+          await delay(40);
+        }
+      } finally {
+        await page.keyboard.up("w");
+      }
+      await page.keyboard.down("d");
+      try {
+        const deadline = Date.now() + 6_000;
+        while (Date.now() < deadline && (!getPose() || getPose()!.x < 0.8)) {
+          await delay(40);
+        }
+      } finally {
+        await page.keyboard.up("d");
+      }
+
+      await page.locator("#pool-controls").waitFor({
+        state: "visible",
+        timeout: 10_000,
+      });
+      const beforeCanvas = await canvas.screenshot();
+
       const wsClient = await joinWorldRoom(worker.baseUrl, { room: "hall" });
       try {
+        const { table } = getPool(wsClient, "hall-table");
+        await wsClient.walkTo(table.x, table.z, 2.5, 8_000);
+        wsClient.send({ type: "pool-join", tableId: "hall-table" });
         await wsClient.waitFor(
-          () => wsClient.tables.has("hall-table"),
-          "hall-table snapshot",
+          () => getPool(wsClient, "hall-table").seats.includes(wsClient.id),
+          "wsClient seated at hall-table",
         );
-        const snap = wsClient.tables.get("hall-table")!;
-        assert.ok(
-          plaqueInfo > 0 || "plaque" in snap || "statusLabel" in snap,
-          "Expected 3D table plaque / status metadata",
+
+        await page.waitForFunction(
+          () =>
+            (
+              document.querySelector("#pool-status")?.textContent ?? ""
+            ).includes("Waiting for another player"),
+          undefined,
+          { timeout: 10_000 },
+        );
+        const afterCanvas = await canvas.screenshot();
+        assert.notDeepEqual(
+          afterCanvas,
+          beforeCanvas,
+          "Expected 3D canvas plaque / scene to update on hall-table occupancy",
         );
       } finally {
-        wsClient.close();
+        await releasePoolSeats([wsClient], "hall-table");
       }
       assert.deepEqual(errors.pageErrors, []);
     } finally {
@@ -473,9 +710,9 @@ describe("Tier 1: R2.6 Pool & Chess Upgrades Coverage", () => {
       await play(a, "e4d5");
       const afterCapture = getChess(a, "chess-table");
       assert.ok(
-        Array.isArray(afterCapture.captured) &&
-          afterCapture.captured.length >= 1,
-        "Expected captured pieces list after e4xd5",
+        afterCapture.captured &&
+          afterCapture.captured.w.length + afterCapture.captured.b.length >= 1,
+        "Expected captured pieces after e4xd5",
       );
       assert.ok(
         Array.isArray(afterCapture.history ?? afterCapture.moves) &&
