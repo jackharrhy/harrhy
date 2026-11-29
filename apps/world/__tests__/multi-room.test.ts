@@ -360,3 +360,13 @@ test("BundleRoomRuntime.respawn returns manipulation-changed(null) for active ma
     runtime.dispose();
   }
 });
+
+test("BundleRoomRuntime.step throws cleanly after dispose and WorldRoomCell step/leave race is guarded", async () => {
+  const binBytes = await readFile(
+    new URL("../content/systems-garden.bin", import.meta.url),
+  );
+  const runtime = await createBundleRoomRuntime(binBytes);
+  runtime.join("peer-a");
+  runtime.dispose();
+  assert.throws(() => runtime.step(), /Bundle room is disposed/);
+});

@@ -132,7 +132,11 @@ function safeExternalUrl(raw: unknown): string | null {
 function sanitizeColor(raw: unknown, fallback = "#d99b43"): string {
   if (typeof raw !== "string") return fallback;
   const trimmed = raw.trim();
-  return /^#[0-9a-fA-F]{3,8}$/.test(trimmed) ? trimmed : fallback;
+  return /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(
+    trimmed,
+  )
+    ? trimmed
+    : fallback;
 }
 
 export function parseFourmRssPages(
@@ -278,8 +282,14 @@ export function normalizeFourmPayload(options: {
   };
 }
 
-function finiteNumber(value: unknown, fallback = 0): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+function clampFinite(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
 }
 
 export function normalizeRefSnapshot(options: {
@@ -291,16 +301,16 @@ export function normalizeRefSnapshot(options: {
   if (!snapshot || typeof snapshot !== "object") return null;
   const obj = snapshot as Record<string, unknown>;
   if (!Array.isArray(obj.items)) return null;
-  const sequence =
-    typeof obj.sequence === "number" && Number.isFinite(obj.sequence)
-      ? obj.sequence
-      : 0;
+  const sequence = Math.max(
+    0,
+    Math.trunc(clampFinite(obj.sequence, 0, 0, Number.MAX_SAFE_INTEGER)),
+  );
 
   const items: RefSurfaceItem[] = [];
   for (const raw of obj.items.slice(0, 64)) {
     if (!raw || typeof raw !== "object") continue;
     const item = raw as Record<string, unknown>;
-    const id = typeof item.id === "string" ? item.id : "";
+    const id = typeof item.id === "string" ? item.id.trim().slice(0, 128) : "";
     const assetId = typeof item.assetId === "string" ? item.assetId : "";
     if (!id || !isValidSurfaceId(assetId)) continue;
     const linkObj =
@@ -312,12 +322,12 @@ export function normalizeRefSnapshot(options: {
       id,
       assetId,
       filename: stripHtmlToText(item.filename, 120) || assetId,
-      x: finiteNumber(item.x, 0),
-      y: finiteNumber(item.y, 0),
-      width: Math.max(16, finiteNumber(item.width, 200)),
-      height: Math.max(16, finiteNumber(item.height, 200)),
-      rotation: finiteNumber(item.rotation, 0),
-      z: Math.trunc(finiteNumber(item.z, 0)),
+      x: clampFinite(item.x, 0, -100_000, 100_000),
+      y: clampFinite(item.y, 0, -100_000, 100_000),
+      width: clampFinite(item.width, 200, 16, 100_000),
+      height: clampFinite(item.height, 200, 16, 100_000),
+      rotation: clampFinite(item.rotation, 0, -3600, 3600),
+      z: Math.trunc(clampFinite(item.z, 0, -100_000, 100_000)),
       mediaUrl: `/surfaces/ref/media/${encodeURIComponent(boardId)}/${encodeURIComponent(assetId)}`,
       ...(safeLinkUrl
         ? {
@@ -373,7 +383,7 @@ export function parseSlidesDeckHtml(html: string): SlideEntry[] {
     const classMatch = /\bclass=["']([^"']*)["']/i.exec(attrs);
     const idMatch = /\bdata-slide-id=["']([^"']*)["']/i.exec(attrs);
     const kind = parseSlideKind(classMatch?.[1] ?? "");
-    const id = idMatch?.[1]?.trim() || `slide-${index}`;
+    const id = (idMatch?.[1]?.trim() || `slide-${index}`).slice(0, 128);
     const headingMatch = /<h[12]\b[^>]*>([\s\S]*?)<\/h[12]>/i.exec(inner);
     const title = stripHtmlToText(headingMatch?.[1] ?? "", 140);
 
@@ -397,10 +407,12 @@ export function parseSlidesDeckHtml(html: string): SlideEntry[] {
       const leftVal = /left\s*:\s*([0-9.]+)%/i.exec(style)?.[1];
       const topVal = /top\s*:\s*([0-9.]+)%/i.exec(style)?.[1];
       const widthVal = /width\s*:\s*([0-9.]+)%/i.exec(style)?.[1];
-      if (leftVal && Number.isFinite(Number(leftVal))) x = Number(leftVal);
-      if (topVal && Number.isFinite(Number(topVal))) y = Number(topVal);
+      if (leftVal && Number.isFinite(Number(leftVal)))
+        x = clampFinite(Number(leftVal), 10, -1000, 1000);
+      if (topVal && Number.isFinite(Number(topVal)))
+        y = clampFinite(Number(topVal), 18, -1000, 1000);
       if (widthVal && Number.isFinite(Number(widthVal)))
-        width = Number(widthVal);
+        width = clampFinite(Number(widthVal), 80, 1, 1000);
     }
 
     slides.push({
@@ -425,19 +437,17 @@ function normalizeSlidePosition(raw: unknown): SlidePosition | null {
   const obj = raw as Record<string, unknown>;
   if (typeof obj.position !== "number" || !Number.isFinite(obj.position))
     return null;
+  const rawSlideId =
+    typeof obj.slideId === "string" ? obj.slideId.trim().slice(0, 128) : "";
   return {
-    scope: typeof obj.scope === "string" ? obj.scope : "default",
-    cursor:
-      typeof obj.cursor === "number" && Number.isFinite(obj.cursor)
-        ? obj.cursor
-        : 0,
-    position: Math.max(0, Math.trunc(obj.position)),
-    slideId: typeof obj.slideId === "string" ? obj.slideId : null,
+    scope: stripHtmlToText(obj.scope, 128) || "default",
+    cursor: Math.trunc(clampFinite(obj.cursor, 0, 0, Number.MAX_SAFE_INTEGER)),
+    position: Math.trunc(clampFinite(obj.position, 0, 0, 10_000)),
+    slideId: rawSlideId || null,
     alternate: Boolean(obj.alternate),
-    revision:
-      typeof obj.revision === "number" && Number.isFinite(obj.revision)
-        ? obj.revision
-        : 0,
+    revision: Math.trunc(
+      clampFinite(obj.revision, 0, 0, Number.MAX_SAFE_INTEGER),
+    ),
   };
 }
 
@@ -506,18 +516,18 @@ function normalizeJsonSlides(rawSlides: unknown[]): SlideEntry[] {
       ? (parseMediaIdFromAttr(mediaRaw) ??
         (isValidSurfaceMediaId(mediaRaw) ? mediaRaw : null))
       : null;
+    const rawId = typeof s.id === "string" ? s.id.trim().slice(0, 128) : "";
     result.push({
-      id: typeof s.id === "string" ? s.id : `slide-${index}`,
+      id: rawId || `slide-${index}`,
       kind,
       title: stripHtmlToText(s.title, 140) || `Slide ${index + 1}`,
       body: stripHtmlToText(s.body, 360),
       mediaUrl: mediaId
         ? `/surfaces/slides/media/${encodeURIComponent(mediaId)}`
         : null,
-      x: typeof s.x === "number" && Number.isFinite(s.x) ? s.x : 10,
-      y: typeof s.y === "number" && Number.isFinite(s.y) ? s.y : 18,
-      width:
-        typeof s.width === "number" && Number.isFinite(s.width) ? s.width : 80,
+      x: clampFinite(s.x, 10, -1000, 1000),
+      y: clampFinite(s.y, 18, -1000, 1000),
+      width: clampFinite(s.width, 80, 1, 1000),
     });
   });
   return result;
@@ -553,6 +563,65 @@ function shouldBypassSurfaceCache(request: Request, url: URL): boolean {
     cacheControl.includes("no-cache") ||
     pragma.includes("no-cache")
   );
+}
+
+function createBoundedMediaStream(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  let totalBytes = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            reader.releaseLock();
+            controller.close();
+            return;
+          }
+          if (!value || value.byteLength === 0) continue;
+          totalBytes += value.byteLength;
+          if (totalBytes > maxBytes) {
+            await reader.cancel().catch(() => {});
+            reader.releaseLock();
+            controller.error(
+              new Error("Upstream media payload exceeded size limit"),
+            );
+            return;
+          }
+          controller.enqueue(value);
+          return;
+        }
+      } catch (error) {
+        await reader.cancel().catch(() => {});
+        try {
+          reader.releaseLock();
+        } catch {
+          // Ignore if already released.
+        }
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason).catch(() => {});
+      try {
+        reader.releaseLock();
+      } catch {
+        // Ignore if already released.
+      }
+    },
+  });
+}
+
+function parseContentLengthHeader(headers: Headers): number | null {
+  const rawLength = headers.get("Content-Length");
+  if (rawLength === null) return null;
+  const trimmed = rawLength.trim();
+  if (!/^\d+$/.test(trimmed)) return Number.NaN;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) ? parsed : Number.NaN;
 }
 
 async function readResponseTextBounded(
@@ -856,6 +925,7 @@ export async function handleSurfacesRequest(
         },
       );
       if (!upstream.ok) {
+        void upstream.body?.cancel().catch(() => {});
         return new Response(null, {
           status: upstream.status === 404 ? 404 : 502,
           headers: BASE_HEADERS,
@@ -866,13 +936,16 @@ export async function handleSurfacesRequest(
         .trim()
         .toLowerCase();
       if (!ALLOWED_REF_IMAGE_TYPES.has(contentType)) {
+        void upstream.body?.cancel().catch(() => {});
         return new Response(null, { status: 502, headers: BASE_HEADERS });
       }
-      const declaredLength = Number(upstream.headers.get("Content-Length"));
+      const declaredLength = parseContentLengthHeader(upstream.headers);
       if (
-        Number.isFinite(declaredLength) &&
-        declaredLength > MAX_REF_MEDIA_BYTES
+        declaredLength !== null &&
+        (!Number.isFinite(declaredLength) ||
+          declaredLength > MAX_REF_MEDIA_BYTES)
       ) {
+        void upstream.body?.cancel().catch(() => {});
         return new Response(null, { status: 502, headers: BASE_HEADERS });
       }
       const outHeaders = new Headers(BASE_HEADERS);
@@ -881,10 +954,19 @@ export async function handleSurfacesRequest(
       if (lengthHeader) outHeaders.set("Content-Length", lengthHeader);
       const etag = upstream.headers.get("ETag");
       if (etag) outHeaders.set("ETag", etag);
-      return new Response(head ? null : upstream.body, {
-        status: 200,
-        headers: outHeaders,
-      });
+      if (head) {
+        void upstream.body?.cancel().catch(() => {});
+        return new Response(null, { status: 200, headers: outHeaders });
+      }
+      return new Response(
+        upstream.body
+          ? createBoundedMediaStream(upstream.body, MAX_REF_MEDIA_BYTES)
+          : null,
+        {
+          status: 200,
+          headers: outHeaders,
+        },
+      );
     } catch {
       return new Response(null, { status: 502, headers: BASE_HEADERS });
     }
@@ -1013,6 +1095,7 @@ export async function handleSurfacesRequest(
         },
       );
       if (!upstream.ok) {
+        void upstream.body?.cancel().catch(() => {});
         return new Response(null, {
           status: upstream.status === 404 ? 404 : 502,
           headers: BASE_HEADERS,
@@ -1023,13 +1106,16 @@ export async function handleSurfacesRequest(
         .trim()
         .toLowerCase();
       if (!ALLOWED_SLIDES_MEDIA_TYPES.has(contentType)) {
+        void upstream.body?.cancel().catch(() => {});
         return new Response(null, { status: 502, headers: BASE_HEADERS });
       }
-      const declaredLength = Number(upstream.headers.get("Content-Length"));
+      const declaredLength = parseContentLengthHeader(upstream.headers);
       if (
-        Number.isFinite(declaredLength) &&
-        declaredLength > MAX_SLIDES_MEDIA_BYTES
+        declaredLength !== null &&
+        (!Number.isFinite(declaredLength) ||
+          declaredLength > MAX_SLIDES_MEDIA_BYTES)
       ) {
+        void upstream.body?.cancel().catch(() => {});
         return new Response(null, { status: 502, headers: BASE_HEADERS });
       }
       const outHeaders = new Headers(BASE_HEADERS);
@@ -1043,10 +1129,20 @@ export async function handleSurfacesRequest(
         const val = upstream.headers.get(name);
         if (val) outHeaders.set(name, val);
       }
-      return new Response(head ? null : upstream.body, {
-        status: upstream.status === 206 ? 206 : 200,
-        headers: outHeaders,
-      });
+      const status = upstream.status === 206 ? 206 : 200;
+      if (head) {
+        void upstream.body?.cancel().catch(() => {});
+        return new Response(null, { status, headers: outHeaders });
+      }
+      return new Response(
+        upstream.body
+          ? createBoundedMediaStream(upstream.body, MAX_SLIDES_MEDIA_BYTES)
+          : null,
+        {
+          status,
+          headers: outHeaders,
+        },
+      );
     } catch {
       return new Response(null, { status: 502, headers: BASE_HEADERS });
     }

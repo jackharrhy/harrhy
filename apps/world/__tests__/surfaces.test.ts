@@ -545,3 +545,207 @@ test("4orm rejects truncated/malformed feed.xml, supports explicit cache bypass,
   assert.equal(oversizedRefJson.ok, false);
   assert.equal(oversizedRefJson.status, "offline");
 });
+
+function makeChunkedStream(
+  totalBytes: number,
+  chunkSize: number,
+  onCancel?: () => void,
+) {
+  let sent = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent >= totalBytes) {
+        controller.close();
+        return;
+      }
+      const size = Math.min(chunkSize, totalBytes - sent);
+      sent += size;
+      controller.enqueue(new Uint8Array(size));
+    },
+    cancel() {
+      onCancel?.();
+    },
+  });
+}
+
+test("media proxies enforce byte caps on chunked streams without Content-Length and cancel rejected upstream bodies", async () => {
+  // 1. Chunked ref/media >20 MiB without Content-Length aborts before yielding >20 MiB
+  let refCancelled = false;
+  const refBigRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/ref/media/default/big"),
+    { HARRHY_WORLD_REF_ORIGIN: "http://127.0.0.1:41992" },
+    {
+      fetchImpl: async () =>
+        new Response(
+          makeChunkedStream(25 * 1024 * 1024, 1024 * 1024, () => {
+            refCancelled = true;
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "image/png" },
+          },
+        ),
+    },
+  );
+  if (refBigRes.status === 200) {
+    await assert.rejects(refBigRes.arrayBuffer());
+  } else {
+    assert.equal(refBigRes.status, 502);
+  }
+  assert.equal(refCancelled, true);
+
+  // 2. Chunked slides/media >16 MiB without Content-Length aborts before yielding >16 MiB
+  let slidesCancelled = false;
+  const slidesBigRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/slides/media/big.mp4"),
+    { HARRHY_WORLD_SLIDES_ORIGIN: "http://127.0.0.1:41993" },
+    {
+      fetchImpl: async () =>
+        new Response(
+          makeChunkedStream(20 * 1024 * 1024, 1024 * 1024, () => {
+            slidesCancelled = true;
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "video/mp4" },
+          },
+        ),
+    },
+  );
+  if (slidesBigRes.status === 200) {
+    await assert.rejects(slidesBigRes.arrayBuffer());
+  } else {
+    assert.equal(slidesBigRes.status, 502);
+  }
+  assert.equal(slidesCancelled, true);
+
+  // 3. Rejected upstream responses (404, image/svg+xml, oversized Content-Length) cancel upstream.body
+  const scenarios: ReadonlyArray<{
+    status: number;
+    headers: Record<string, string>;
+    expectedStatus: number;
+  }> = [
+    {
+      status: 404,
+      headers: { "Content-Type": "text/plain" },
+      expectedStatus: 404,
+    },
+    {
+      status: 200,
+      headers: { "Content-Type": "image/svg+xml" },
+      expectedStatus: 502,
+    },
+    {
+      status: 200,
+      headers: { "Content-Type": "image/png", "Content-Length": "99999999" },
+      expectedStatus: 502,
+    },
+  ];
+  for (const scenario of scenarios) {
+    let cancelled = false;
+    const res = await handleSurfacesRequest(
+      new Request("http://127.0.0.1:3189/surfaces/ref/media/default/a1"),
+      { HARRHY_WORLD_REF_ORIGIN: "http://127.0.0.1:41992" },
+      {
+        fetchImpl: async () =>
+          new Response(
+            makeChunkedStream(64, 64, () => {
+              cancelled = true;
+            }),
+            { status: scenario.status, headers: scenario.headers },
+          ),
+      },
+    );
+    assert.equal(res.status, scenario.expectedStatus);
+    assert.equal(cancelled, true);
+  }
+
+  let slidesSvgCancelled = false;
+  const slidesSvgRes = await handleSurfacesRequest(
+    new Request("http://127.0.0.1:3189/surfaces/slides/media/bad.svg"),
+    { HARRHY_WORLD_SLIDES_ORIGIN: "http://127.0.0.1:41993" },
+    {
+      fetchImpl: async () =>
+        new Response(
+          makeChunkedStream(64, 64, () => {
+            slidesSvgCancelled = true;
+          }),
+          { status: 200, headers: { "Content-Type": "image/svg+xml" } },
+        ),
+    },
+  );
+  assert.equal(slidesSvgRes.status, 502);
+  assert.equal(slidesSvgCancelled, true);
+});
+
+test("normalizers clamp extreme numeric coordinates and reject 5/7-digit hex colors", () => {
+  const fourm = normalizeFourmPayload({
+    origin: "https://4orm.example",
+    homeData: {
+      cards: [
+        { username: "a", accent_color: "#12345" },
+        { username: "b", accent_color: "#1234567" },
+        { username: "c", accent_color: "#abc" },
+        { username: "d", accent_color: "#aabbccdd" },
+      ],
+    },
+    forumData: {},
+    feedXml: null,
+  });
+  assert.equal(fourm.cards[0]?.accentColor, "#d99b43");
+  assert.equal(fourm.cards[1]?.accentColor, "#d99b43");
+  assert.equal(fourm.cards[2]?.accentColor, "#abc");
+  assert.equal(fourm.cards[3]?.accentColor, "#aabbccdd");
+
+  const ref = normalizeRefSnapshot({
+    boardId: "default",
+    snapshot: {
+      sequence: 1e308,
+      items: [
+        {
+          id: "x".repeat(300),
+          assetId: "a1",
+          x: 1e308,
+          y: -1e308,
+          width: 1e308,
+          height: 1e308,
+          rotation: 1e308,
+          z: 1e308,
+        },
+      ],
+    },
+  })!;
+  assert.ok(ref.items[0]!.id.length <= 128);
+  assert.ok(ref.items[0]!.x <= 100_000);
+  assert.ok(ref.items[0]!.y >= -100_000);
+  assert.ok(ref.items[0]!.width <= 100_000);
+  assert.ok(ref.items[0]!.rotation <= 3600);
+
+  const slides = normalizeSlidesPayload({
+    position: {
+      scope: "s".repeat(300),
+      cursor: 1e308,
+      position: 1e308,
+      slideId: "id".repeat(100),
+      revision: 1e308,
+    },
+    deckBody: {
+      slides: [
+        {
+          id: "sl".repeat(100),
+          title: "Slide",
+          x: 1e308,
+          y: -1e308,
+          width: 1e308,
+        },
+      ],
+    },
+  })!;
+  assert.ok((slides.position?.scope.length ?? 0) <= 128);
+  assert.ok((slides.position?.position ?? 0) <= 10_000);
+  assert.ok((slides.position?.slideId?.length ?? 0) <= 128);
+  assert.ok(slides.slides[0]!.id.length <= 128);
+  assert.ok(slides.slides[0]!.x <= 1000);
+  assert.ok(slides.slides[0]!.y >= -1000);
+  assert.ok(slides.slides[0]!.width <= 1000);
+});

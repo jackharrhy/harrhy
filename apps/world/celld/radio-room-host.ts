@@ -1,5 +1,9 @@
 import {
   encodeServerMessage,
+  MAX_CLIENT_COMPENSATION_MS,
+  MAX_CLIENT_NUDGE_MS,
+  MAX_CLIENT_RTT_MS,
+  MIN_CLIENT_NUDGE_MS,
   parseClientMessage,
   type ClientInfo,
   type ServerMessage,
@@ -27,6 +31,8 @@ type JoinedSocketAttachment = Extract<SocketAttachment, { state: "joined" }>;
 
 const AUDIO_LOAD_TIMEOUT_MS = 3000;
 const REJECTED_SOCKET_CLOSE_CODE = 4008;
+const MAX_RADIO_WS_MESSAGES_PER_SEC = 120;
+const UPLOAD_LEASE_MS = 5 * 60_000;
 export const MAX_RADIO_WS_MESSAGE_BYTES = 16 * 1024;
 const encoder = new TextEncoder();
 
@@ -34,6 +40,14 @@ export class RadioRoomHost {
   private store: RadioRoomStore;
   private ctx: RadioCellContext;
   private tracksBucket: Pick<RadioR2Bucket, "delete">;
+  private rates = new WeakMap<
+    RadioCellWebSocket,
+    { rateStart: number; messages: number }
+  >();
+  private activeUploads = new Map<
+    string,
+    { attemptId: string; expiresAt: number }
+  >();
 
   constructor(
     ctx: RadioCellContext,
@@ -78,7 +92,21 @@ export class RadioRoomHost {
           : encoder.encode(raw).byteLength
         : raw.byteLength;
     if (size > MAX_RADIO_WS_MESSAGE_BYTES) {
+      socket.serializeAttachment(null);
       socket.close(4009, "Message too large");
+      this.connectionLeft();
+      return;
+    }
+
+    const nowMs = Date.now();
+    let rate = this.rates.get(socket);
+    if (!rate || nowMs - rate.rateStart >= 1000) {
+      rate = { rateStart: nowMs, messages: 0 };
+      this.rates.set(socket, rate);
+    }
+    if (++rate.messages > MAX_RADIO_WS_MESSAGES_PER_SEC) {
+      socket.serializeAttachment(null);
+      socket.close(REJECTED_SOCKET_CLOSE_CODE, "Rate limit exceeded");
       this.connectionLeft();
       return;
     }
@@ -86,7 +114,9 @@ export class RadioRoomHost {
     const attachment =
       socket.deserializeAttachment() as SocketAttachment | null;
     if (attachment?.expiresAt && attachment.expiresAt <= Date.now()) {
+      socket.serializeAttachment(null);
       socket.close(REJECTED_SOCKET_CLOSE_CODE, "Session expired");
+      this.connectionLeft();
       return;
     }
     const message = parseSocketMessage(raw);
@@ -172,15 +202,49 @@ export class RadioRoomHost {
     const trackId = decodeURIComponent(match[1]!);
 
     if (request.method === "GET" && match[2] === "upload") {
+      const now = Date.now();
+      const existingLease = this.activeUploads.get(trackId);
+      if (existingLease && existingLease.expiresAt > now) {
+        return Response.json(
+          { error: "Upload already in progress" },
+          { status: 409 },
+        );
+      }
+      if (existingLease) this.activeUploads.delete(trackId);
       const track = this.store.track(trackId);
-      return track?.upload?.status === "uploading"
-        ? Response.json({ track, objectKey: this.store.objectKey(trackId) })
-        : Response.json({ error: "Upload no longer exists" }, { status: 404 });
+      if (track?.upload?.status !== "uploading") {
+        return Response.json(
+          { error: "Upload no longer exists" },
+          { status: 404 },
+        );
+      }
+      const attemptId = crypto.randomUUID();
+      this.activeUploads.set(trackId, {
+        attemptId,
+        expiresAt: now + UPLOAD_LEASE_MS,
+      });
+      return Response.json({
+        track,
+        objectKey: this.store.objectKey(trackId),
+        attemptId,
+      });
     }
     if (request.method !== "POST")
       return new Response("Method Not Allowed", { status: 405 });
 
+    const attemptId = request.headers.get("x-upload-attempt");
+    const activeLease = this.activeUploads.get(trackId);
     if (match[2] === "complete") {
+      if (
+        (activeLease && attemptId !== activeLease.attemptId) ||
+        (attemptId && !activeLease)
+      ) {
+        return Response.json(
+          { error: "Upload lease mismatch" },
+          { status: 409 },
+        );
+      }
+      this.activeUploads.delete(trackId);
       const track = this.store.completeUpload(trackId);
       if (!track)
         return Response.json(
@@ -191,6 +255,24 @@ export class RadioRoomHost {
       return Response.json({ track });
     }
     if (match[2] === "failed") {
+      if (
+        (activeLease && attemptId !== activeLease.attemptId) ||
+        (attemptId && !activeLease)
+      ) {
+        return Response.json(
+          { error: "Upload lease mismatch" },
+          { status: 409 },
+        );
+      }
+      const current = this.store.track(trackId);
+      if (current?.upload?.status !== "uploading") {
+        this.activeUploads.delete(trackId);
+        return Response.json(
+          { error: "Upload no longer exists" },
+          { status: 409 },
+        );
+      }
+      this.activeUploads.delete(trackId);
       this.store.failUpload(trackId);
       this.broadcastQueue();
       return Response.json({ ok: true });
@@ -257,6 +339,7 @@ export class RadioRoomHost {
         info?.state === "joined" &&
         info.clientId === clientId
       ) {
+        existing.serializeAttachment(null);
         existing.close(1000);
       }
     }
@@ -288,19 +371,27 @@ export class RadioRoomHost {
     >,
   ): void {
     if (message.clientRTT !== undefined && message.clientRTT > 0) {
+      const boundedRtt = Math.max(
+        0,
+        Math.min(MAX_CLIENT_RTT_MS, message.clientRTT),
+      );
       client.rtt =
-        client.rtt > 0
-          ? client.rtt * 0.8 + message.clientRTT * 0.2
-          : message.clientRTT;
+        client.rtt > 0 ? client.rtt * 0.8 + boundedRtt * 0.2 : boundedRtt;
     }
     if (
       message.clientCompensationMs !== undefined &&
       message.clientCompensationMs >= 0
     ) {
-      client.compensationMs = message.clientCompensationMs;
+      client.compensationMs = Math.max(
+        0,
+        Math.min(MAX_CLIENT_COMPENSATION_MS, message.clientCompensationMs),
+      );
     }
     if (message.clientNudgeMs !== undefined)
-      client.nudgeMs = message.clientNudgeMs;
+      client.nudgeMs = Math.max(
+        MIN_CLIENT_NUDGE_MS,
+        Math.min(MAX_CLIENT_NUDGE_MS, message.clientNudgeMs),
+      );
     socket.serializeAttachment(client);
     const t1 = Date.now();
     this.send(socket, {
@@ -398,6 +489,7 @@ export class RadioRoomHost {
 
   private async removeTrack(trackId: string): Promise<void> {
     if (!this.store.track(trackId)) return;
+    this.activeUploads.delete(trackId);
     await this.tracksBucket.delete(this.store.objectKey(trackId));
     this.store.removeTrack(trackId);
     this.broadcastQueue();
@@ -416,7 +508,8 @@ export class RadioRoomHost {
     if (
       playback.type !== "playing" ||
       playback.trackId !== trackId ||
-      this.store.pendingPlay()
+      this.store.pendingPlay() ||
+      Date.now() < playback.serverTimeToExecute
     ) {
       return;
     }
@@ -439,8 +532,17 @@ export class RadioRoomHost {
     let maxRtt = DEFAULT_CLIENT_RTT_MS;
     let maxCompensation = 0;
     for (const client of this.clients()) {
-      maxRtt = Math.max(maxRtt, client.rtt);
-      maxCompensation = Math.max(maxCompensation, client.compensationMs);
+      const rtt = Number.isFinite(client.rtt)
+        ? Math.max(0, Math.min(MAX_CLIENT_RTT_MS, client.rtt))
+        : 0;
+      const comp = Number.isFinite(client.compensationMs)
+        ? Math.max(
+            0,
+            Math.min(MAX_CLIENT_COMPENSATION_MS, client.compensationMs),
+          )
+        : 0;
+      maxRtt = Math.max(maxRtt, rtt);
+      maxCompensation = Math.max(maxCompensation, comp);
     }
     return (
       Date.now() +
@@ -465,6 +567,11 @@ export class RadioRoomHost {
   private clients(): ClientInfo[] {
     return this.ctx
       .getWebSockets()
+      .filter(
+        (socket) =>
+          socket.readyState === undefined ||
+          socket.readyState === WebSocket.OPEN,
+      )
       .map(
         (socket) => socket.deserializeAttachment() as SocketAttachment | null,
       )

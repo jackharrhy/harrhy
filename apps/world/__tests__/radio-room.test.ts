@@ -864,3 +864,366 @@ test("RadioRoomHost.broadcast continues delivering to healthy sockets when one s
     ),
   );
 });
+
+test("RadioRoomHost bounds NTP clientRTT/clientCompensationMs, ignores premature TRACK_ENDED, and rate limits WS floods", async () => {
+  const { env, getRoomHost } = createHarness();
+  const reserveRes = await handleRadioRequest(
+    new Request("http://127.0.0.1:3189/radio/rooms/cozy/tracks", {
+      method: "POST",
+      headers: {
+        Origin: "http://127.0.0.1:3189",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "bounds.wav",
+        mediaType: "audio/wav",
+        sizeBytes: 4,
+      }),
+    }),
+    env,
+  );
+  const { track } = (await reserveRes.json()) as { track: { id: string } };
+  await handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${track.id}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "audio/wav",
+        },
+        body: new Uint8Array([1, 2, 3, 4]),
+      },
+    ),
+    env,
+  );
+
+  const { host, cell } = getRoomHost("cozy");
+  await host.fetch(
+    new Request("https://cell.internal/websocket", {
+      headers: {
+        Upgrade: "websocket",
+        "x-radio-room": "cozy",
+        "x-radio-listener-name": "Alice",
+      },
+    }),
+  );
+  const ws = cell.sockets[0]!;
+  await host.webSocketMessage(
+    ws,
+    JSON.stringify({ type: "JOIN", clientId: "c-alice" }),
+  );
+  await host.webSocketMessage(
+    ws,
+    JSON.stringify({
+      type: "NTP_REQUEST",
+      t0: 1000,
+      clientRTT: 1e15,
+      clientCompensationMs: 1e15,
+      clientNudgeMs: -1e15,
+      probeGroupId: 1,
+      probeGroupIndex: 0,
+    }),
+  );
+  await host.webSocketMessage(
+    ws,
+    JSON.stringify({ type: "PLAY", trackId: track.id, trackTimeSeconds: 0 }),
+  );
+  await host.webSocketMessage(
+    ws,
+    JSON.stringify({ type: "TRACK_READY", trackId: track.id }),
+  );
+  const scheduled = ws.sent.find(
+    (m) => (m as { type?: string }).type === "SCHEDULED_PLAY",
+  ) as { serverTimeToExecute: number } | undefined;
+  assert.ok(scheduled);
+  assert.ok(scheduled.serverTimeToExecute - Date.now() < 15_000);
+
+  // Premature TRACK_ENDED before serverTimeToExecute is ignored
+  ws.sent = [];
+  await host.webSocketMessage(
+    ws,
+    JSON.stringify({
+      type: "TRACK_ENDED",
+      trackId: track.id,
+      trackTimeSeconds: 0,
+    }),
+  );
+  assert.equal(
+    ws.sent.some((m) => (m as { type?: string }).type === "ROOM_STATE"),
+    false,
+  );
+
+  // Rate limit >120 messages/sec closes with 4008
+  for (let i = 0; i < 125; i++) {
+    if (ws.closed) break;
+    await host.webSocketMessage(ws, JSON.stringify({ type: "LIVENESS_PONG" }));
+  }
+  assert.equal(ws.closed?.code, 4008);
+});
+
+test("RadioRoomHost 4009 kick excludes closing socket from PRESENCE and immediately flushes SCHEDULED_PLAY", async () => {
+  const tracksBucket = new MemoryR2Bucket();
+  const storage = new SqliteStorageShim();
+  const sockets: Array<FakeCellSocket & { readyState: number }> = [];
+  const ctx: RadioCellContext = {
+    storage,
+    acceptWebSocket(ws) {
+      sockets.push(ws as FakeCellSocket & { readyState: number });
+    },
+    // Mimic workerd: closing sockets still remain in getWebSockets() until close completes.
+    getWebSockets() {
+      return sockets;
+    },
+    async blockConcurrencyWhile(cb) {
+      return cb();
+    },
+    createWebSocketPair() {
+      const server = new FakeCellSocket() as FakeCellSocket & {
+        readyState: number;
+      };
+      server.readyState = 1;
+      const origClose = server.close.bind(server);
+      server.close = (code?: number, reason?: string) => {
+        server.readyState = 2;
+        origClose(code, reason);
+      };
+      return { client: server, server };
+    },
+    createUpgradeResponse(client) {
+      return { status: 101, webSocket: client } as unknown as Response;
+    },
+  };
+  const host = new RadioRoomHost(ctx, tracksBucket);
+  const env: RadioRouteEnv = {
+    HARRHY_WORLD_ORIGIN: "http://127.0.0.1:3189",
+    TRACKS: tracksBucket,
+    ROOM_DIRECTORY: {
+      getByName: () => ({
+        fetch: async () => Response.json([]),
+      }),
+    },
+    RADIO_ROOMS: {
+      getByName: () => ({
+        fetch: (input, init) =>
+          host.fetch(
+            input instanceof Request ? input : new Request(input, init),
+          ),
+      }),
+    },
+  };
+
+  const reserve = await host.fetch(
+    new Request("https://cell.internal/tracks", {
+      method: "POST",
+      headers: { "x-radio-room": "cozy", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "kick.wav",
+        mediaType: "audio/wav",
+        sizeBytes: 4,
+      }),
+    }),
+  );
+  const { track } = (await reserve.json()) as { track: { id: string } };
+  await handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${track.id}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "audio/wav",
+        },
+        body: new Uint8Array([1, 2, 3, 4]),
+      },
+    ),
+    {
+      ...env,
+      ROOM_DIRECTORY: {
+        getByName: () => ({
+          fetch: async () =>
+            Response.json({ slug: "cozy", name: "Cozy", createdAt: 1 }),
+        }),
+      },
+    },
+  );
+
+  for (const name of ["C1", "C2"]) {
+    await host.fetch(
+      new Request("https://cell.internal/websocket", {
+        headers: {
+          Upgrade: "websocket",
+          "x-radio-room": "cozy",
+          "x-radio-listener-name": name,
+        },
+      }),
+    );
+  }
+  const [c1, c2] = sockets;
+  await host.webSocketMessage(
+    c1!,
+    JSON.stringify({ type: "JOIN", clientId: "c1" }),
+  );
+  await host.webSocketMessage(
+    c2!,
+    JSON.stringify({ type: "JOIN", clientId: "c2" }),
+  );
+  await host.webSocketMessage(
+    c1!,
+    JSON.stringify({ type: "PLAY", trackId: track.id, trackTimeSeconds: 0 }),
+  );
+  await host.webSocketMessage(
+    c1!,
+    JSON.stringify({ type: "TRACK_READY", trackId: track.id }),
+  );
+  c1!.sent = [];
+
+  await host.webSocketMessage(c2!, "x".repeat(MAX_RADIO_WS_MESSAGE_BYTES + 1));
+  assert.equal(c2!.closed?.code, 4009);
+  const presence = c1!.sent.find(
+    (m) => (m as { type?: string }).type === "PRESENCE",
+  ) as { clients: unknown[] } | undefined;
+  assert.equal(presence?.clients.length, 1);
+  assert.ok(
+    c1!.sent.some((m) => (m as { type?: string }).type === "SCHEDULED_PLAY"),
+    "SCHEDULED_PLAY must flush immediately after 4009 kick without waiting for alarm",
+  );
+});
+
+test("uploadTrack prevents concurrent PUT race from deleting completed R2 object and caps chunked PUT bodies", async () => {
+  const { env, tracksBucket } = createHarness();
+  const validBytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+  const reserve = await handleRadioRequest(
+    new Request("http://127.0.0.1:3189/radio/rooms/cozy/tracks", {
+      method: "POST",
+      headers: {
+        Origin: "http://127.0.0.1:3189",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "race.wav",
+        mediaType: "audio/wav",
+        sizeBytes: validBytes.byteLength,
+      }),
+    }),
+    env,
+  );
+  const { track } = (await reserve.json()) as { track: { id: string } };
+
+  // Slow down R2 put on first attempt so second PUT arrives strictly mid-upload
+  const origPut = tracksBucket.put.bind(tracksBucket);
+  let releaseFirstPut!: () => void;
+  let notifyFirstPut!: () => void;
+  const enteredFirstPut = new Promise<void>((resolve) => {
+    notifyFirstPut = resolve;
+  });
+  let putCalls = 0;
+  tracksBucket.put = async (key, value, options) => {
+    putCalls += 1;
+    if (putCalls === 1) {
+      notifyFirstPut();
+      await new Promise<void>((resolve) => {
+        releaseFirstPut = resolve;
+      });
+    }
+    return origPut(key, value, options);
+  };
+
+  const p1 = handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${track.id}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "audio/wav",
+        },
+        body: validBytes,
+      },
+    ),
+    env,
+  );
+  await enteredFirstPut;
+
+  const p2 = handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${track.id}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "audio/wav",
+        },
+        body: new Uint8Array([9, 9]),
+      },
+    ),
+    env,
+  );
+  const res2 = await p2;
+  assert.equal(res2.status, 409);
+
+  releaseFirstPut();
+  const res1 = await p1;
+  assert.equal(res1.status, 200);
+  tracksBucket.put = origPut;
+
+  const mediaRes = await handleRadioRequest(
+    new Request(`http://127.0.0.1:3189/radio/media/cozy/${track.id}`),
+    env,
+  );
+  assert.equal(mediaRes.status, 200);
+  assert.deepEqual(new Uint8Array(await mediaRes.arrayBuffer()), validBytes);
+
+  let pulledChunks = 0;
+  let streamCancelled = false;
+  const oversizedStream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulledChunks += 1;
+      if (pulledChunks <= 20) controller.enqueue(new Uint8Array(64 * 1024));
+      else controller.close();
+    },
+    cancel() {
+      streamCancelled = true;
+    },
+  });
+  const chunkedReserve = await handleRadioRequest(
+    new Request("http://127.0.0.1:3189/radio/rooms/cozy/tracks", {
+      method: "POST",
+      headers: {
+        Origin: "http://127.0.0.1:3189",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "chunked-over.wav",
+        mediaType: "audio/wav",
+        sizeBytes: 64 * 1024,
+      }),
+    }),
+    env,
+  );
+  const chunkedTrack = (
+    (await chunkedReserve.json()) as { track: { id: string } }
+  ).track;
+  const chunkedPut = await handleRadioRequest(
+    new Request(
+      `http://127.0.0.1:3189/radio/rooms/cozy/tracks/${chunkedTrack.id}/content`,
+      {
+        method: "PUT",
+        headers: {
+          Origin: "http://127.0.0.1:3189",
+          "Content-Type": "audio/wav",
+        },
+        body: oversizedStream,
+        duplex: "half",
+      } as RequestInit,
+    ),
+    env,
+  );
+  assert.equal(chunkedPut.status, 400);
+  assert.equal(streamCancelled, true);
+  assert.ok(pulledChunks < 20);
+  assert.equal(
+    tracksBucket.objects.has(`rooms/cozy/tracks/${chunkedTrack.id}`),
+    false,
+  );
+});

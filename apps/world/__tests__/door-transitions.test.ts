@@ -769,3 +769,52 @@ test("BundleSession clears portalPending after timeout if server drops portal-en
     runtime.dispose();
   }
 });
+
+test("WorldRoomCell step() guards against concurrent last-peer leave and BundleRoomRuntime disposal", async () => {
+  const workerModule = await loadBundledWorkerModule();
+  const globals = installFakeWorkerGlobals();
+  try {
+    const origin = "https://world.example";
+    const env = {
+      HARRHY_WORLD_ORIGIN: origin,
+      ASSETS: {
+        fetch: () => new globals.OriginalResponse(null, { status: 404 }),
+      },
+    };
+    const healthRes = await workerModule.default.fetch(
+      new Request(`${origin}/healthz?room=systems-garden`),
+      env,
+    );
+    const health = (await healthRes.json()) as { revision: string };
+    const cell = new workerModule.WorldRoomCell(
+      {
+        getWebSockets: () => [],
+        acceptWebSocket() {},
+      },
+      env,
+    ) as unknown as {
+      fetch(req: Request): Promise<Response>;
+      webSocketMessage(sock: unknown, payload: string): Promise<void>;
+      webSocketClose(sock: unknown): Promise<void>;
+      step(): Promise<void>;
+    };
+    const res = await cell.fetch(
+      new Request(
+        `${origin}/room?room=systems-garden&revision=${encodeURIComponent(health.revision)}`,
+        { headers: { Origin: origin, Upgrade: "websocket" } },
+      ),
+    );
+    assert.equal(res.status, 101);
+    const sock = globals.getLastPair()![1];
+    await cell.webSocketMessage(
+      sock,
+      JSON.stringify({ type: "hello", resumeToken: crypto.randomUUID() }),
+    );
+    // Start step() and concurrently close the last peer so releaseEmptyRoom() disposes bundleRoom.
+    const stepPromise = cell.step();
+    await cell.webSocketClose(sock);
+    await stepPromise;
+  } finally {
+    globals.restore();
+  }
+});

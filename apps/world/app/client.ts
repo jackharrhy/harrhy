@@ -151,6 +151,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   );
   let identity = loadIdentity();
   let stop = noop;
+  let leaveSeatedTable: (() => void) | undefined;
 
   const radioController = createWorldRadioController(root, lifetime, {
     listenerName: identity.displayName ?? "Listener",
@@ -195,6 +196,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       saveIdentity(identity);
     }
     const def = getRoom(targetRoom);
+    if (def.id !== currentRoomId) {
+      leaveSeatedTable?.();
+      leaveSeatedTable = undefined;
+    }
     currentRoomId = def.id;
     pendingSpawn = normalizeSpawnName(spawn);
     if (pushHistory && (location.pathname !== def.route || location.search)) {
@@ -426,9 +431,21 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       pendingPromotion = undefined;
       promotion.hidden = true;
     }
+    leaveSeatedTable = () => {
+      if (ws?.readyState !== WebSocket.OPEN) return;
+      if (pool?.seats.includes(me)) {
+        ws.send(JSON.stringify({ type: "pool-leave", tableId: pool.table.id }));
+      }
+      if (chess?.seats.includes(me)) {
+        ws.send(
+          JSON.stringify({ type: "chess-leave", tableId: chess.table.id }),
+        );
+      }
+    };
     signal.addEventListener(
       "abort",
       () => {
+        leaveSeatedTable = undefined;
         window.clearInterval(tick);
         window.clearTimeout(reconnect);
         cancelAnimationFrame(frame);

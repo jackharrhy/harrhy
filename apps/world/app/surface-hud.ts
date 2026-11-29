@@ -262,7 +262,44 @@ export function createSurfaceHud(
     bodyEl!.append(list);
   }
 
-  async function ensureFetched(surfaceId: SurfaceId) {
+  function markOffline(
+    kind: NonNullable<ReturnType<typeof getAuthoredSurface>>["kind"],
+  ) {
+    if (kind === "ref") {
+      lastState.ref = {
+        ok: false,
+        configured: lastState.ref?.configured ?? true,
+        status: "offline",
+        boardId: lastState.ref?.boardId ?? "default",
+        sequence: 0,
+        items: [],
+        fetchedAt: Date.now(),
+      };
+    } else if (kind === "slides") {
+      lastState.slides = {
+        ok: false,
+        configured: lastState.slides?.configured ?? true,
+        status: "offline",
+        position: null,
+        slides: [],
+        fetchedAt: Date.now(),
+      };
+    } else {
+      lastState.fourm = {
+        ok: false,
+        configured: lastState.fourm?.configured ?? true,
+        status: "offline",
+        origin: lastState.fourm?.origin ?? null,
+        cards: [],
+        pages: [],
+        threads: [],
+        recentPosts: [],
+        fetchedAt: Date.now(),
+      };
+    }
+  }
+
+  async function ensureFetched(surfaceId: SurfaceId, forceRefresh = false) {
     const def = getAuthoredSurface(surfaceId);
     if (!def) return;
     const endpoint =
@@ -271,17 +308,30 @@ export function createSurfaceHud(
         : def.kind === "slides"
           ? "/surfaces/slides"
           : "/surfaces/4orm";
+    const url = forceRefresh ? `${endpoint}?refresh=1` : endpoint;
     try {
-      const res = await fetch(endpoint, { signal, cache: "no-store" });
-      if (!res.ok || signal.aborted) return;
+      const res = await fetch(url, {
+        signal,
+        cache: "no-store",
+        ...(forceRefresh ? { headers: { "Cache-Control": "no-cache" } } : {}),
+      });
+      if (signal.aborted) return;
+      if (!res.ok) {
+        markOffline(def.kind);
+        if (activeSurface === surfaceId) renderCurrent();
+        return;
+      }
       const json = await res.json();
+      if (signal.aborted) return;
       if (def.kind === "ref") lastState.ref = json as RefSurfacePayload;
       else if (def.kind === "slides")
         lastState.slides = json as SlidesSurfacePayload;
       else lastState.fourm = json as FourmSurfacePayload;
       if (activeSurface === surfaceId) renderCurrent();
     } catch {
-      // Offline / aborted.
+      if (signal.aborted) return;
+      markOffline(def.kind);
+      if (activeSurface === surfaceId) renderCurrent();
     }
   }
 
@@ -300,13 +350,22 @@ export function createSurfaceHud(
     "click",
     () => {
       if (!activeSurface) return;
+      const targetSurface = activeSurface;
       if (options?.onRefresh) {
-        void options.onRefresh().then((next) => {
-          if (next) lastState = next;
-          renderCurrent();
-        });
+        void options
+          .onRefresh()
+          .then((next) => {
+            if (next) lastState = next;
+            if (activeSurface === targetSurface) renderCurrent();
+          })
+          .catch(() => {
+            if (signal.aborted) return;
+            const def = getAuthoredSurface(targetSurface);
+            if (def) markOffline(def.kind);
+            if (activeSurface === targetSurface) renderCurrent();
+          });
       } else {
-        void ensureFetched(activeSurface);
+        void ensureFetched(targetSurface, true);
       }
     },
     { signal },
@@ -322,11 +381,7 @@ export function createSurfaceHud(
       activeSurface = surfaceId;
       drawer.hidden = false;
       renderCurrent();
-      const missing =
-        (def.kind === "ref" && !lastState.ref) ||
-        (def.kind === "slides" && !lastState.slides) ||
-        (def.kind.startsWith("4orm") && !lastState.fourm);
-      if (missing) await ensureFetched(surfaceId);
+      await ensureFetched(surfaceId, true);
     },
     close,
   };

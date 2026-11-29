@@ -1,3 +1,8 @@
+export const MAX_CLIENT_RTT_MS = 10_000;
+export const MAX_CLIENT_COMPENSATION_MS = 5_000;
+export const MIN_CLIENT_NUDGE_MS = -5_000;
+export const MAX_CLIENT_NUDGE_MS = 5_000;
+
 export const NTP_CONSTANTS = {
   INITIAL_INTERVAL_MS: 50,
   STEADY_STATE_INTERVAL_MS: 2500,
@@ -188,17 +193,26 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
           clientRTT:
             typeof message.clientRTT === "number" &&
             Number.isFinite(message.clientRTT)
-              ? message.clientRTT
+              ? Math.max(0, Math.min(MAX_CLIENT_RTT_MS, message.clientRTT))
               : undefined,
           clientCompensationMs:
             typeof message.clientCompensationMs === "number" &&
             Number.isFinite(message.clientCompensationMs)
-              ? message.clientCompensationMs
+              ? Math.max(
+                  0,
+                  Math.min(
+                    MAX_CLIENT_COMPENSATION_MS,
+                    message.clientCompensationMs,
+                  ),
+                )
               : undefined,
           clientNudgeMs:
             typeof message.clientNudgeMs === "number" &&
             Number.isFinite(message.clientNudgeMs)
-              ? message.clientNudgeMs
+              ? Math.max(
+                  MIN_CLIENT_NUDGE_MS,
+                  Math.min(MAX_CLIENT_NUDGE_MS, message.clientNudgeMs),
+                )
               : undefined,
           probeGroupId: message.probeGroupId,
           probeGroupIndex: message.probeGroupIndex,

@@ -536,41 +536,129 @@ export function createSurfacesLayer(scene: THREE.Scene) {
     texture.needsUpdate = true;
   }
 
-  async function refreshFourm() {
+  async function refreshFourm(bypassCache = false) {
     try {
-      const res = await fetch("/surfaces/4orm", { signal, cache: "no-store" });
-      if (!res.ok || disposed || signal.aborted) return;
-      state.fourm = (await res.json()) as FourmSurfacePayload;
+      const res = await fetch(
+        bypassCache ? "/surfaces/4orm?refresh=1" : "/surfaces/4orm",
+        {
+          signal,
+          cache: "no-store",
+          ...(bypassCache ? { headers: { "Cache-Control": "no-cache" } } : {}),
+        },
+      );
+      if (disposed || signal.aborted) return;
+      if (!res.ok) {
+        state.fourm = {
+          ok: false,
+          configured: state.fourm?.configured ?? true,
+          status: "offline",
+          origin: state.fourm?.origin ?? null,
+          cards: [],
+          pages: [],
+          threads: [],
+          recentPosts: [],
+          fetchedAt: Date.now(),
+        };
+      } else {
+        state.fourm = (await res.json()) as FourmSurfacePayload;
+      }
       renderFourmSurface("4orm-cards");
       renderFourmSurface("4orm-forum");
       renderFourmSurface("4orm-pages");
     } catch {
-      // Offline / aborted; keep current slate.
+      if (disposed || signal.aborted) return;
+      state.fourm = {
+        ok: false,
+        configured: state.fourm?.configured ?? true,
+        status: "offline",
+        origin: state.fourm?.origin ?? null,
+        cards: [],
+        pages: [],
+        threads: [],
+        recentPosts: [],
+        fetchedAt: Date.now(),
+      };
+      renderFourmSurface("4orm-cards");
+      renderFourmSurface("4orm-forum");
+      renderFourmSurface("4orm-pages");
     }
   }
 
-  async function refreshRef() {
+  async function refreshRef(bypassCache = false) {
     try {
-      const res = await fetch("/surfaces/ref", { signal, cache: "no-store" });
-      if (!res.ok || disposed || signal.aborted) return;
-      state.ref = (await res.json()) as RefSurfacePayload;
+      const res = await fetch(
+        bypassCache ? "/surfaces/ref?refresh=1" : "/surfaces/ref",
+        {
+          signal,
+          cache: "no-store",
+          ...(bypassCache ? { headers: { "Cache-Control": "no-cache" } } : {}),
+        },
+      );
+      if (disposed || signal.aborted) return;
+      if (!res.ok) {
+        state.ref = {
+          ok: false,
+          configured: state.ref?.configured ?? true,
+          status: "offline",
+          boardId: state.ref?.boardId ?? "default",
+          sequence: 0,
+          items: [],
+          fetchedAt: Date.now(),
+        };
+      } else {
+        state.ref = (await res.json()) as RefSurfacePayload;
+      }
       await renderRefWall();
     } catch {
-      // Offline / aborted; keep current slate.
+      if (disposed || signal.aborted) return;
+      state.ref = {
+        ok: false,
+        configured: state.ref?.configured ?? true,
+        status: "offline",
+        boardId: state.ref?.boardId ?? "default",
+        sequence: 0,
+        items: [],
+        fetchedAt: Date.now(),
+      };
+      await renderRefWall();
     }
   }
 
-  async function refreshSlides() {
+  async function refreshSlides(bypassCache = false) {
     try {
-      const res = await fetch("/surfaces/slides", {
-        signal,
-        cache: "no-store",
-      });
-      if (!res.ok || disposed || signal.aborted) return;
-      state.slides = (await res.json()) as SlidesSurfacePayload;
+      const res = await fetch(
+        bypassCache ? "/surfaces/slides?refresh=1" : "/surfaces/slides",
+        {
+          signal,
+          cache: "no-store",
+          ...(bypassCache ? { headers: { "Cache-Control": "no-cache" } } : {}),
+        },
+      );
+      if (disposed || signal.aborted) return;
+      if (!res.ok) {
+        state.slides = {
+          ok: false,
+          configured: state.slides?.configured ?? true,
+          status: "offline",
+          position: null,
+          slides: [],
+          fetchedAt: Date.now(),
+        };
+      } else {
+        state.slides = (await res.json()) as SlidesSurfacePayload;
+      }
       await renderSlidesProjector();
     } catch {
-      // Offline / aborted; keep current slate.
+      if (disposed || signal.aborted) return;
+      state.slides = {
+        ok: false,
+        configured: state.slides?.configured ?? true,
+        status: "offline",
+        position: null,
+        slides: [],
+        fetchedAt: Date.now(),
+      };
+      await renderSlidesProjector();
     }
   }
 
@@ -585,7 +673,14 @@ export function createSurfacesLayer(scene: THREE.Scene) {
         signal,
         cache: "no-store",
       });
-      if (!res.ok || disposed || signal.aborted) return;
+      if (disposed || signal.aborted) return;
+      if (!res.ok) {
+        if (state.slides?.ok) {
+          state.slides = { ...state.slides, ok: false, status: "offline" };
+          await renderSlidesProjector();
+        }
+        return;
+      }
       const body = (await res.json()) as {
         ok: boolean;
         position: SlidesSurfacePayload["position"];
@@ -638,7 +733,11 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       }
     },
     async refreshAll() {
-      await Promise.all([refreshFourm(), refreshRef(), refreshSlides()]);
+      await Promise.all([
+        refreshFourm(true),
+        refreshRef(true),
+        refreshSlides(true),
+      ]);
     },
     dispose() {
       if (disposed) return;

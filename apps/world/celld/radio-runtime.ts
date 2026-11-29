@@ -5,6 +5,7 @@ import type {
 } from "../shared/radio/radio-types.ts";
 import {
   isAllowedMediaType,
+  MAX_UPLOAD_SIZE_BYTES,
   normalizeMediaType,
 } from "../shared/radio/track-metadata.ts";
 import type { RadioCellStub, RadioRuntimeEnv } from "./radio-sql.ts";
@@ -83,12 +84,111 @@ async function markUploadFailed(
   stub: RadioCellStub,
   roomSlug: string,
   trackId: string,
-): Promise<void> {
-  await stub.fetch(
+  attemptId?: string,
+): Promise<boolean> {
+  const response = await stub.fetch(
     cellRequest(roomSlug, `/tracks/${encodeURIComponent(trackId)}/failed`, {
       method: "POST",
+      ...(attemptId ? { headers: { "x-upload-attempt": attemptId } } : {}),
     }),
   );
+  return response.ok;
+}
+
+async function pumpBoundedToFixedLength(
+  body: ReadableStream<Uint8Array>,
+  writable: WritableStream<Uint8Array>,
+  expectedBytes: number,
+  maxBytes: number,
+): Promise<void> {
+  const reader = body.getReader();
+  const writer = writable.getWriter();
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        if (totalBytes !== expectedBytes) {
+          await writer
+            .abort(new Error("Upload size did not match the selected file"))
+            .catch(() => {});
+          return;
+        }
+        await writer.close();
+        return;
+      }
+      if (!value || value.byteLength === 0) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        await writer.abort(new Error("File is too large")).catch(() => {});
+        return;
+      }
+      await writer.write(value);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    await writer.abort(error).catch(() => {});
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore if already released.
+    }
+    try {
+      writer.releaseLock();
+    } catch {
+      // Ignore if already released.
+    }
+  }
+}
+
+function createBoundedUploadStream(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  let totalBytes = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            reader.releaseLock();
+            controller.close();
+            return;
+          }
+          if (!value || value.byteLength === 0) continue;
+          totalBytes += value.byteLength;
+          if (totalBytes > maxBytes) {
+            await reader.cancel().catch(() => {});
+            reader.releaseLock();
+            controller.error(new Error("File is too large"));
+            return;
+          }
+          controller.enqueue(value);
+          return;
+        }
+      } catch (error) {
+        await reader.cancel().catch(() => {});
+        try {
+          reader.releaseLock();
+        } catch {
+          // Ignore if already released.
+        }
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason).catch(() => {});
+      try {
+        reader.releaseLock();
+      } catch {
+        // Ignore if already released.
+      }
+    },
+  });
 }
 
 function isUnsatisfiableByteRange(
@@ -129,12 +229,17 @@ async function uploadTrack(
   const upload = (await uploadResponse.json()) as {
     track: { mediaType?: string; upload: { sizeBytes: number } };
     objectKey: string;
+    attemptId?: string;
   };
   if (!request.body) {
-    await markUploadFailed(stub, roomSlug, trackId);
+    await markUploadFailed(stub, roomSlug, trackId, upload.attemptId);
     return Response.json({ error: "Missing track file" }, { status: 400 });
   }
 
+  const maxBytes = Math.min(
+    upload.track.upload.sizeBytes,
+    MAX_UPLOAD_SIZE_BYTES,
+  );
   const rawLength = request.headers.get("Content-Length");
   if (rawLength !== null) {
     const trimmedLength = rawLength.trim();
@@ -142,14 +247,14 @@ async function uploadTrack(
       ? Number(trimmedLength)
       : Number.NaN;
     if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
-      await markUploadFailed(stub, roomSlug, trackId);
+      await markUploadFailed(stub, roomSlug, trackId, upload.attemptId);
       return Response.json(
         { error: "Invalid Content-Length" },
         { status: 400 },
       );
     }
-    if (declaredLength > upload.track.upload.sizeBytes) {
-      await markUploadFailed(stub, roomSlug, trackId);
+    if (declaredLength > maxBytes) {
+      await markUploadFailed(stub, roomSlug, trackId, upload.attemptId);
       return Response.json({ error: "File is too large" }, { status: 400 });
     }
   }
@@ -163,7 +268,7 @@ async function uploadTrack(
     (requestType === "application/octet-stream" &&
       (!reservedType || isAllowedMediaType(reservedType)));
   if (!isRequestAllowed) {
-    await markUploadFailed(stub, roomSlug, trackId);
+    await markUploadFailed(stub, roomSlug, trackId, upload.attemptId);
     return Response.json({ error: "Unsupported media type" }, { status: 415 });
   }
   const storedContentType = isAllowedMediaType(reservedType)
@@ -173,7 +278,27 @@ async function uploadTrack(
       : "application/octet-stream";
 
   try {
-    const object = await env.TRACKS.put(upload.objectKey, request.body, {
+    let uploadBody: ReadableStream<Uint8Array>;
+    const FixedLengthStreamCtor = (
+      globalThis as {
+        FixedLengthStream?: new (
+          expectedLength: number,
+        ) => TransformStream<Uint8Array, Uint8Array>;
+      }
+    ).FixedLengthStream;
+    if (typeof FixedLengthStreamCtor === "function") {
+      const fixed = new FixedLengthStreamCtor(upload.track.upload.sizeBytes);
+      void pumpBoundedToFixedLength(
+        request.body,
+        fixed.writable,
+        upload.track.upload.sizeBytes,
+        maxBytes,
+      );
+      uploadBody = fixed.readable;
+    } else {
+      uploadBody = createBoundedUploadStream(request.body, maxBytes);
+    }
+    const object = await env.TRACKS.put(upload.objectKey, uploadBody, {
       httpMetadata: {
         contentType: storedContentType,
       },
@@ -185,12 +310,29 @@ async function uploadTrack(
     const completion = await stub.fetch(
       cellRequest(roomSlug, `/tracks/${encodeURIComponent(trackId)}/complete`, {
         method: "POST",
+        ...(upload.attemptId
+          ? { headers: { "x-upload-attempt": upload.attemptId } }
+          : {}),
       }),
     );
-    if (!completion.ok) await env.TRACKS.delete(upload.objectKey);
+    if (
+      !completion.ok &&
+      completion.status !== 404 &&
+      completion.status !== 409
+    ) {
+      await env.TRACKS.delete(upload.objectKey);
+    }
     return completion;
   } catch (error) {
-    await markUploadFailed(stub, roomSlug, trackId);
+    const failedOwned = await markUploadFailed(
+      stub,
+      roomSlug,
+      trackId,
+      upload.attemptId,
+    );
+    if (failedOwned) {
+      await env.TRACKS.delete(upload.objectKey).catch(() => {});
+    }
     return Response.json({ error: errorMessage(error) }, { status: 400 });
   }
 }

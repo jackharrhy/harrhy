@@ -659,7 +659,9 @@ export class WorldRoomCell extends DurableObject<Env> {
     const isStreet = this.isStreetRoom();
     const bspRoom =
       isBundle || isStreet ? undefined : await this.getRoomPromise();
-    const bundleRoom = isBundle ? await this.getBundleRoomPromise() : undefined;
+    const pendingBundle = isBundle ? this.getBundleRoomPromise() : undefined;
+    const bundleRoom = pendingBundle ? await pendingBundle : undefined;
+    if (isBundle && (!bundleRoom || this.bundleRoom !== pendingBundle)) return;
     const streetRoom = isStreet ? this.getStreetRoom() : undefined;
     const pendingEntry = this.pending.get(socket);
     if (pendingEntry !== undefined) {
@@ -957,7 +959,9 @@ export class WorldRoomCell extends DurableObject<Env> {
     const missed = Math.floor(late / TICK_MS);
     this.deadline += (1 + missed) * TICK_MS;
     if (this.isBundleRoom()) {
-      const bundleRoom = await this.getBundleRoomPromise();
+      const pending = this.getBundleRoomPromise();
+      const bundleRoom = await pending;
+      if (!this.peers.size || this.bundleRoom !== pending) return;
       const { timedOutManipulations } = bundleRoom.step();
       for (const msg of timedOutManipulations) this.broadcast(msg);
       const snapshotDue = ++this.frame % snapshotEvery === 0;
@@ -980,7 +984,9 @@ export class WorldRoomCell extends DurableObject<Env> {
         });
       }
     } else {
-      const bspRoom = await this.getRoomPromise();
+      const pending = this.getRoomPromise();
+      const bspRoom = await pending;
+      if (!this.peers.size || this.room !== pending) return;
       bspRoom.step();
       for (const pool of this.tables.values()) {
         if (pool.kind === "pool")
