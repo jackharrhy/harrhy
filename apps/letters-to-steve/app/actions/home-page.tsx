@@ -2,6 +2,7 @@ import type { Handle } from "remix/component";
 
 import type { FontKey } from "../data/schema.ts";
 import { routes } from "../routes.ts";
+import { closedShellStyles } from "../styles.ts";
 import { RichText } from "../ui/rich-text.tsx";
 import { CardComposer } from "./card-composer.tsx";
 import { Document } from "./document.tsx";
@@ -87,7 +88,7 @@ export function HomePage(handle: Handle<HomePageProps>) {
 
 export function SiteClosedPage() {
   return () => (
-    <Document browserRuntime={false}>
+    <Document browserRuntime={false} extraStyles={[closedShellStyles]}>
       <div className="site-closed-shell">
         <main className="site-closed-main">
           <img src="/steve.png" width="264" height="741" alt="Steve" />

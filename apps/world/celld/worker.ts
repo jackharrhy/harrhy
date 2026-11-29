@@ -208,7 +208,6 @@ export default {
       return head ? new Response(null, response) : response;
     }
     if (
-      pathname === "/world.css" ||
       pathname === "/lumen-license.txt" ||
       /^\/(?:assets|textures|billboard|audio|sprites|gurgur-audio|street)\/[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(
         pathname,

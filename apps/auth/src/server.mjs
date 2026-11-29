@@ -272,7 +272,9 @@ const apiRouter = createApiRouter({
   applications,
   origin,
 });
-const css = readFileSync(new URL("./styles.css", import.meta.url));
+const fontsCss = readFileSync(
+  new URL("../../../packages/ui/fonts.css", import.meta.url),
+);
 const doodleAssets = new Map([
   [
     "/assets/doodle-motion.mjs",
@@ -288,11 +290,18 @@ const doodleAssets = new Map([
   ],
 ]);
 const inter = readFileSync(
-  new URL("../public/fonts/inter-variable.woff2", import.meta.url),
+  new URL("../../../packages/ui/fonts/InterVariable.woff2", import.meta.url),
+);
+const interItalic = readFileSync(
+  new URL(
+    "../../../packages/ui/fonts/InterVariable-Italic.woff2",
+    import.meta.url,
+  ),
 );
 const publicRouter = createPublicRouter({
-  styles: css,
+  fontsCss,
   font: inter,
+  fontItalic: interItalic,
   doodles: doodleAssets,
 });
 const sessions = new Map(),

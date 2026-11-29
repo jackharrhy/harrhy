@@ -1,3 +1,9 @@
+import {
+  extendTheme,
+  gardenTheme,
+  themeRoot,
+  themeStyles,
+} from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import { ImportMap } from "remix/component/server";
 import { entryScript } from "../../assets.ts";
@@ -7,6 +13,17 @@ import { EditorApp } from "./editor-app.tsx";
 const TITLE = "marky";
 const FONT_STACK =
   "'Source Code Pro', 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace";
+
+const markyTheme = themeStyles(
+  extendTheme(gardenTheme, {
+    font: {
+      display: FONT_STACK,
+      ui: FONT_STACK,
+      mono: FONT_STACK,
+    },
+    textSize: "14px",
+  }),
+);
 
 export interface EditorPageProps {
   nonce?: string;
@@ -22,7 +39,7 @@ export interface EditorPageProps {
 // client entry (`EditorApp`) that owns the websocket, file list, and editor.
 export function EditorPage(handle: Handle<EditorPageProps>) {
   return () => (
-    <html lang="en">
+    <html lang="en" mix={[markyTheme, themeRoot]}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

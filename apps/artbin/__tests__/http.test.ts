@@ -170,7 +170,7 @@ describe("HTTP integration tests", () => {
       const fontCss = await fetch(`${BASE}/assets/hui/fonts.css`);
       expect(fontCss.status).toBe(200);
       const fonts = await fontCss.text();
-      expect(fonts.match(/@font-face/g)).toHaveLength(3);
+      expect(fonts.match(/@font-face/g)).toHaveLength(5);
       expect(fonts).not.toMatch(/https?:/);
       for (const family of [
         "fraunces-variable",

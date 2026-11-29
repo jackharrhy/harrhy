@@ -5,6 +5,7 @@ import { render } from "remix/middleware/render";
 import { asyncContext } from "remix/middleware/async-context";
 import { staticFiles } from "remix/middleware/static";
 import { cop } from "remix/middleware/cop";
+import { serveUiFonts } from "@harrhy/ui/fonts";
 import { cookieValue, sessionCookie } from "../app/data/auth.ts";
 import type { SiteRuntime } from "../app/site.ts";
 import type { TeaDatabase } from "../app/data/database.ts";
@@ -97,6 +98,7 @@ export function createOperatorRouter(
       staticFiles(fileURLToPath(new URL("./public", import.meta.url)), {
         index: false,
       }),
+      serveUiFonts(),
       staticFiles(fileURLToPath(new URL("../public", import.meta.url)), {
         index: false,
       }),

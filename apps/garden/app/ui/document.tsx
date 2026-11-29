@@ -1,4 +1,5 @@
 import { css, type RemixNode } from "remix/component";
+import { gardenTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { legacyStyles } from "./legacy-styles.ts";
 import { readFileSync } from "node:fs";
 import { Mug } from "./public/mug.tsx";
@@ -13,9 +14,11 @@ const browserEntry = await assets.getScriptEntry(
   new URL("./public/entry.js", import.meta.url).href,
 );
 
+const gardenThemeStyles = themeStyles(gardenTheme);
+
 const documentStyles = css({
-  backgroundColor: "var(--color-paper)",
-  fontFamily: "var(--font-serif)",
+  backgroundColor: tokens.canvas,
+  fontFamily: tokens.font.ui,
   margin: 0,
   width: "100%",
   height: "100%",
@@ -63,7 +66,7 @@ export function document(options: {
     <html
       lang="en"
       class="bg-paper font-serif h-full"
-      mix={[...legacyStyles, documentStyles]}
+      mix={[gardenThemeStyles, themeRoot, ...legacyStyles, documentStyles]}
     >
       <head>
         <meta charSet="UTF-8" />
@@ -83,7 +86,6 @@ export function document(options: {
             ? `${title.replaceAll("/", " / ")} · Jack Harrhy`
             : "Jack Harrhy"}
         </title>
-        <link rel="stylesheet" href="/properties.css" />
         <link
           rel="stylesheet"
           href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css"

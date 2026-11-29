@@ -9,6 +9,7 @@ import {
 import { render } from "remix/middleware/render";
 import { asyncContext } from "remix/middleware/async-context";
 import { staticFiles } from "remix/middleware/static";
+import { serveUiFonts } from "@harrhy/ui/fonts";
 import { cop } from "remix/middleware/cop";
 import { assets } from "./assets.ts";
 import { routes } from "./routes.ts";
@@ -86,6 +87,7 @@ export function createTeaRouter(
           index: false,
         },
       ),
+      serveUiFonts(),
       staticFiles(fileURLToPath(new URL("../public", import.meta.url)), {
         index: false,
       }),

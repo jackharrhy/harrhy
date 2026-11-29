@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRouter } from "remix/router";
 import { staticFiles } from "remix/middleware/static";
+import { serveUiFonts } from "@harrhy/ui/fonts";
 import { render } from "remix/middleware/render";
 import { csp, getCspNonce } from "remix/middleware/csp";
 import { editorDocument } from "./ui/editor.tsx";
@@ -17,6 +18,7 @@ export function createEditorRouter(dist: string) {
     throw new Error("Missing built 8mb browser entry");
   const router = createRouter({
     middleware: [
+      serveUiFonts(),
       staticFiles(dist, { index: false }),
       csp({
         policy: ({ nonce }) => ({

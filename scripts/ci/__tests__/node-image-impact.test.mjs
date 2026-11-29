@@ -230,6 +230,14 @@ test("repository selected Dockerfiles check actual UI consumers without unrelate
       afterManifests: manifests,
       dockerfiles,
     }),
-    ordered("cms", "auth", "artbin"),
+    ordered(
+      "cms",
+      "auth",
+      "artbin",
+      "letters-to-steve",
+      "marky",
+      "rotund",
+      "8mb",
+    ),
   );
 });

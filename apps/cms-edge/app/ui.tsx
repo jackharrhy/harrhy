@@ -1,6 +1,26 @@
+import {
+  cleanTheme,
+  extendTheme,
+  themeRoot,
+  themeStyles,
+} from "@harrhy/ui/theme";
 import type { Handle, RemixNode } from "remix/component";
 import type { Collection, Entry, Field } from "./types.ts";
 import { edgeStyles } from "./styles.ts";
+
+const cmsEdgeTheme = themeStyles(
+  extendTheme(cleanTheme, {
+    canvas: "oklch(.984 .007 85)",
+    surface: "oklch(.995 .003 85)",
+    ink: "oklch(.3 .026 60)",
+    muted: "oklch(.49 .025 65)",
+    border: "oklch(.91 .014 80)",
+    accent: "oklch(.45 .081 125)",
+    onAccent: "oklch(.995 .003 85)",
+    focus: "oklch(.385 .078 125)",
+    textSize: "14px",
+  }),
+);
 
 type Media = { id: string; filename: string };
 
@@ -13,7 +33,7 @@ function AdminDocument(
   }>,
 ) {
   return () => (
-    <html lang="en" mix={edgeStyles}>
+    <html lang="en" mix={[cmsEdgeTheme, themeRoot, edgeStyles]}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />

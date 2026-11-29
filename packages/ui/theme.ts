@@ -557,6 +557,37 @@ export const sluggersTheme: Readonly<ThemeTokens> = extendTheme(cleanTheme, {
   space: space(1.25),
 });
 
+/** Garden paper-and-ink serif palette (Flexoki warm paper with orange accent). */
+export const gardenTheme: Readonly<ThemeTokens> = extendTheme(cleanTheme, {
+  canvas: "#fffcf0",
+  surface: "#fffcf0",
+  elevated: "#f2f0e5",
+  ink: "#100f0f",
+  muted: "#878580",
+  border: "#cecdc3",
+  control: {
+    border: "#9f9d96",
+    radius: "0.375rem",
+  },
+  hoverSurface: "#f2f0e5",
+  selectedSurface: "#fce9d8",
+  selectedInk: "#100f0f",
+  disabledSurface: "#f2f0e5",
+  accent: "#da702c",
+  onAccent: "#fffcf0",
+  focus: "#ea580c",
+  danger: "#c03e35",
+  onDanger: "#fffcf0",
+  dangerSurface: "#fcebeb",
+  font: {
+    display: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+    ui: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+    detail:
+      'ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+  },
+});
+
 const displayTypography = {
   fontFamily: "var(--hui-font-display)",
   fontVariationSettings: "var(--hui-font-display-variation)",
