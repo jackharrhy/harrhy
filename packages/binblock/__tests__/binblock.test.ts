@@ -29,7 +29,7 @@ test("fill, gradients, and all 18 reference alpha maps produce deterministic RGB
   assert.equal(border.data[(32 * 64 + 32) * 4 + 3], 0);
 
   const lg = linearGradient(180, "#ffffff", "#000000", 32);
-  assert.ok(lg.data[0]! > lg.data[(31 * 32) * 4]!);
+  assert.ok(lg.data[0]! > lg.data[31 * 32 * 4]!);
 
   const rg = radialGradient("#ffffff", "#000000", 32);
   assert.ok(rg.data[(16 * 32 + 16) * 4]! > rg.data[0]!);

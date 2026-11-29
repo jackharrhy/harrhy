@@ -24,10 +24,7 @@ import {
   STREET_TILES,
   type StreetNavPoint,
 } from "../shared/street";
-import {
-  cleanMagentaPixel,
-  StreetPredictor,
-} from "../shared/street-predictor";
+import { cleanMagentaPixel, StreetPredictor } from "../shared/street-predictor";
 import { browserBinblockImageLoader } from "./author-dock";
 
 const ZOOM = 3;
@@ -960,7 +957,7 @@ export async function runStreetRoom({
       }
 
       const targetTime = performance.now() - 110;
-      const later = samples.findIndex((sample) => sample.at >= targetTime);
+      const later = samples.findIndex((entry) => entry.at >= targetTime);
       const a =
         samples[Math.max(0, later === -1 ? samples.length - 1 : later - 1)];
       const b = samples[later] ?? a;

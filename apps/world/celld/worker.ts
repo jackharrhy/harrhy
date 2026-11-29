@@ -171,7 +171,9 @@ export default {
     }
     if (pathname.startsWith("/author/")) {
       if (!env.WORLD_ASSETS) {
-        return new Response("Authoring asset store unavailable", { status: 503 });
+        return new Response("Authoring asset store unavailable", {
+          status: 503,
+        });
       }
       const stub = env.WORLD_ASSETS.get(env.WORLD_ASSETS.idFromName("default"));
       return stub.fetch(request);
@@ -355,7 +357,11 @@ export class WorldRoomCell extends DurableObject<Env> {
   private tables = new Map<string, Table>();
   private loading?: Promise<void>;
   private surfaceState: Record<
-    "4orm-cards" | "4orm-forum" | "4orm-pages" | "ref-wall" | "slides-projector",
+    | "4orm-cards"
+    | "4orm-forum"
+    | "4orm-pages"
+    | "ref-wall"
+    | "slides-projector",
     number
   > = {
     "4orm-cards": 0,
@@ -807,7 +813,8 @@ export class WorldRoomCell extends DurableObject<Env> {
         const player = bspRoom.snapshot().players.find((p) => p.id === id);
         if (player) {
           const propId =
-            "propId" in value && typeof (value as { propId?: unknown }).propId === "string"
+            "propId" in value &&
+            typeof (value as { propId?: unknown }).propId === "string"
               ? (value as { propId: string }).propId
               : undefined;
           if (this.propsRuntime.grabOrDrop(player, propId)) {

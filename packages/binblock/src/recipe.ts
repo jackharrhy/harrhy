@@ -115,7 +115,8 @@ export function parseTexturePack(raw: unknown): TexturePack | null {
       : "shared";
     const size = t.size === 32 || t.size === 128 ? t.size : 64;
     const wadName =
-      typeof t.wadName === "string" && /^[A-Z0-9_]{1,15}$/.test(t.wadName.trim())
+      typeof t.wadName === "string" &&
+      /^[A-Z0-9_]{1,15}$/.test(t.wadName.trim())
         ? t.wadName.trim()
         : undefined;
     const streetTile =
@@ -132,7 +133,11 @@ export function parseTexturePack(raw: unknown): TexturePack | null {
       const opacity = clampOpacity(l.opacity);
       if (l.kind === "fill" && typeof l.color === "string") {
         layers.push({ kind: "fill", color: l.color.trim(), opacity, blend });
-      } else if (l.kind === "image" && typeof l.src === "string" && l.src.startsWith("/")) {
+      } else if (
+        l.kind === "image" &&
+        typeof l.src === "string" &&
+        l.src.startsWith("/")
+      ) {
         layers.push({
           kind: "image",
           src: l.src.trim(),
@@ -216,7 +221,8 @@ export async function renderTextureRecipe(
       if (loaded) {
         surface = loaded.resize(size, size);
         if (layer.rotate) surface = surface.rotate(layer.rotate);
-        if (layer.tint) surface = surface.tint(layer.tint, layer.tintAmount ?? 1);
+        if (layer.tint)
+          surface = surface.tint(layer.tint, layer.tintAmount ?? 1);
       }
     } else if (layer.kind === "alpha-map") {
       surface = referenceAlphaMap(layer.map, size);

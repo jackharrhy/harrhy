@@ -123,9 +123,7 @@ export class BinSurface {
           dst[di] = dst[di + 1] = dst[di + 2] = dst[di + 3] = 0;
           continue;
         }
-        dst[di] = clampByte(
-          (src[si]! * sa + dst[di]! * da * (1 - sa)) / outA,
-        );
+        dst[di] = clampByte((src[si]! * sa + dst[di]! * da * (1 - sa)) / outA);
         dst[di + 1] = clampByte(
           (src[si + 1]! * sa + dst[di + 1]! * da * (1 - sa)) / outA,
         );
@@ -182,7 +180,9 @@ export class BinSurface {
     const t = Math.max(0, Math.min(1, amount));
     const out = this.clone();
     for (let i = 0; i < out.data.length; i += 4) {
-      out.data[i] = clampByte(out.data[i]! * (1 - t) + ((out.data[i]! * tr) / 255) * t);
+      out.data[i] = clampByte(
+        out.data[i]! * (1 - t) + ((out.data[i]! * tr) / 255) * t,
+      );
       out.data[i + 1] = clampByte(
         out.data[i + 1]! * (1 - t) + ((out.data[i + 1]! * tg) / 255) * t,
       );
@@ -247,9 +247,15 @@ export class BinSurface {
     if (tw === this.width && th === this.height) return this.clone();
     const out = new BinSurface(tw, th);
     for (let y = 0; y < th; y++) {
-      const sy = Math.min(this.height - 1, Math.floor(((y + 0.5) * this.height) / th));
+      const sy = Math.min(
+        this.height - 1,
+        Math.floor(((y + 0.5) * this.height) / th),
+      );
       for (let x = 0; x < tw; x++) {
-        const sx = Math.min(this.width - 1, Math.floor(((x + 0.5) * this.width) / tw));
+        const sx = Math.min(
+          this.width - 1,
+          Math.floor(((x + 0.5) * this.width) / tw),
+        );
         const si = (sy * this.width + sx) * 4;
         const di = (y * tw + x) * 4;
         out.data[di] = this.data[si]!;
@@ -298,7 +304,11 @@ export class BinSurface {
   }
 }
 
-export function fill(color: string | Rgba, size = 64, height = size): BinSurface {
+export function fill(
+  color: string | Rgba,
+  size = 64,
+  height = size,
+): BinSurface {
   const [r, g, b, a] = parseColor(color);
   const out = new BinSurface(size, height);
   const d = out.data;
@@ -401,7 +411,8 @@ export function alphaField(options: AlphaFieldOptions): BinSurface {
       let alpha = 0;
       if (metric === "border" && levels && levels.length > 0) {
         const edgeDist = Math.min(x, y, width - 1 - x, height - 1 - y);
-        alpha = edgeDist < levels.length ? levels[levels.length - 1 - edgeDist]! : 0;
+        alpha =
+          edgeDist < levels.length ? levels[levels.length - 1 - edgeDist]! : 0;
       } else {
         let norm = 0;
         if (metric === "y") {
@@ -409,7 +420,10 @@ export function alphaField(options: AlphaFieldOptions): BinSurface {
         } else if (metric === "x") {
           norm = radius === 0 ? 1 : (x - centerX) / radius;
         } else if (metric === "euclidean") {
-          norm = radius === 0 ? 1 : Math.hypot(x - centerX, y - centerY) / Math.abs(radius);
+          norm =
+            radius === 0
+              ? 1
+              : Math.hypot(x - centerX, y - centerY) / Math.abs(radius);
         } else if (metric === "chebyshev") {
           norm =
             radius === 0

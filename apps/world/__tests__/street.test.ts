@@ -314,7 +314,11 @@ test("cleanMagentaPixel removes pure and anti-aliased pink border pixels without
   ];
   for (const [r, g, b] of pinkSamples) {
     const [, , , a] = cleanMagentaPixel(r, g, b, 255);
-    assert.equal(a, 0, `expected pink (${r},${g},${b}) to be keyed transparent`);
+    assert.equal(
+      a,
+      0,
+      `expected pink (${r},${g},${b}) to be keyed transparent`,
+    );
   }
 
   // Warm skin tone and dark hair must stay opaque and intact

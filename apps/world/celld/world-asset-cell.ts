@@ -31,7 +31,10 @@ export function buildWorldManifest() {
 }
 
 export class WorldAssetCell extends DurableObject<Env> {
-  private async readTextures(): Promise<{ pack: TexturePack; updatedAt: number }> {
+  private async readTextures(): Promise<{
+    pack: TexturePack;
+    updatedAt: number;
+  }> {
     const stored = await this.ctx.storage.get<TexturePack>(TEXTURES_KEY);
     const updatedAt = (await this.ctx.storage.get<number>(UPDATED_KEY)) ?? 0;
     if (stored) {
@@ -45,7 +48,10 @@ export class WorldAssetCell extends DurableObject<Env> {
     const url = new URL(request.url);
     const { pathname } = url;
 
-    if (pathname === "/author/state" && (request.method === "GET" || request.method === "HEAD")) {
+    if (
+      pathname === "/author/state" &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
       const { pack, updatedAt } = await this.readTextures();
       const body = {
         version: 1,
@@ -53,10 +59,13 @@ export class WorldAssetCell extends DurableObject<Env> {
         textures: pack,
         manifest: buildWorldManifest(),
       };
-      return new Response(request.method === "HEAD" ? null : JSON.stringify(body), {
-        status: 200,
-        headers: JSON_HEADERS,
-      });
+      return new Response(
+        request.method === "HEAD" ? null : JSON.stringify(body),
+        {
+          status: 200,
+          headers: JSON_HEADERS,
+        },
+      );
     }
 
     if (pathname === "/author/textures" && request.method === "PUT") {
@@ -64,10 +73,13 @@ export class WorldAssetCell extends DurableObject<Env> {
       try {
         raw = await request.json();
       } catch {
-        return new Response(JSON.stringify({ ok: false, error: "Invalid JSON" }), {
-          status: 400,
-          headers: JSON_HEADERS,
-        });
+        return new Response(
+          JSON.stringify({ ok: false, error: "Invalid JSON" }),
+          {
+            status: 400,
+            headers: JSON_HEADERS,
+          },
+        );
       }
       const parsed = parseTexturePack(raw);
       if (!parsed) {
@@ -103,7 +115,9 @@ export class WorldAssetCell extends DurableObject<Env> {
       };
       const archive = zipSync({
         "textures.json": strToU8(JSON.stringify(pack, null, 2) + "\n"),
-        "world-manifest.json": strToU8(JSON.stringify(manifest, null, 2) + "\n"),
+        "world-manifest.json": strToU8(
+          JSON.stringify(manifest, null, 2) + "\n",
+        ),
       });
       const bytes = new Uint8Array(archive.byteLength);
       bytes.set(archive);

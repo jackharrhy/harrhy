@@ -31,7 +31,10 @@ function isDevSurfacesEnabled(env: SurfacesEnv): boolean {
   return env.HARRHY_WORLD_DEV_SURFACES === "1";
 }
 
-function devFourmPayload(origin: string, fetchedAt: number): FourmSurfacePayload {
+function devFourmPayload(
+  origin: string,
+  fetchedAt: number,
+): FourmSurfacePayload {
   return {
     ok: true,
     configured: true,
@@ -57,7 +60,8 @@ function devFourmPayload(origin: string, fetchedAt: number): FourmSurfacePayload
       {
         username: "clank",
         headline: "Local dev preview",
-        excerpt: "Sample 4orm member cards wired via HARRHY_WORLD_DEV_SURFACES=1.",
+        excerpt:
+          "Sample 4orm member cards wired via HARRHY_WORLD_DEV_SURFACES=1.",
         accentColor: "#78a6e8",
         borderStyle: "solid",
         profileUrl: `${origin}/u/clank`,
@@ -121,7 +125,8 @@ function devFourmPayload(origin: string, fetchedAt: number): FourmSurfacePayload
         threadId: "hall-layout",
         threadTitle: "Pool Hall layout & street door polish",
         authorUsername: "jack",
-        excerpt: "Moved the street door flush with the south wall and stripped the HUD.",
+        excerpt:
+          "Moved the street door flush with the south wall and stripped the HUD.",
         url: `${origin}/forum/hall-layout#post-p1`,
       },
       {
@@ -129,7 +134,8 @@ function devFourmPayload(origin: string, fetchedAt: number): FourmSurfacePayload
         threadId: "radio-jukebox",
         threadTitle: "Diegetic jukebox track requests",
         authorUsername: "moss",
-        excerpt: "Radio lives in the west-wall jukebox now — walk up or press E.",
+        excerpt:
+          "Radio lives in the west-wall jukebox now — walk up or press E.",
         url: `${origin}/forum/radio-jukebox#post-p2`,
       },
     ],

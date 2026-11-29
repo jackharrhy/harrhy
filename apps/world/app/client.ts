@@ -132,7 +132,8 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
   const roomStubTitle = root.querySelector<HTMLElement>("#room-stub-title");
   const roomStubMessage = root.querySelector<HTMLElement>("#room-stub-message");
   const interactHint = root.querySelector<HTMLElement>("#interact-hint");
-  const contextAction = root.querySelector<HTMLButtonElement>("#context-action");
+  const contextAction =
+    root.querySelector<HTMLButtonElement>("#context-action");
   const hudMenuToggle =
     root.querySelector<HTMLButtonElement>("#hud-menu-toggle");
   const hudMenuDrawer = root.querySelector<HTMLElement>("#hud-menu-drawer");
@@ -319,10 +320,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     const commit = () => {
       currentRoomId = def.id;
       pendingSpawn = normalizeSpawnName(spawn);
-      if (
-        pushHistory &&
-        (location.pathname !== def.route || location.search)
-      ) {
+      if (pushHistory && (location.pathname !== def.route || location.search)) {
         history.pushState({ roomId: def.id }, "", def.route);
       }
       syncRoomChrome(def.id);
@@ -775,7 +773,8 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     const jukeboxPos = { x: -6.82, y: 0, z: -1.6 };
     const jukeboxStand = { x: -5.5, y: 0, z: -1.6 };
     const nearJukebox = (pose: Pick<Pose, "x" | "z">, radius = 3.0) =>
-      isHall && Math.hypot(pose.x - jukeboxPos.x, pose.z - jukeboxPos.z) <= radius;
+      isHall &&
+      Math.hypot(pose.x - jukeboxPos.x, pose.z - jukeboxPos.z) <= radius;
     const syncGardenFilter = () => {
       const holdingFilter = worldProps.some(
         (p) => p.holderId === me && p.kind === "garden-filter",
@@ -783,7 +782,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
       if (holdingFilter) root.dataset.filter = "garden";
       else delete root.dataset.filter;
     };
-    const nearestPropInRange = (pose: Pick<Pose, "x" | "y" | "z">, radius = 3.0) => {
+    const nearestPropInRange = (
+      pose: Pick<Pose, "x" | "y" | "z">,
+      radius = 3.0,
+    ) => {
       let best: WorldPropState | undefined;
       let bestDist = radius;
       for (const prop of worldProps) {
@@ -798,7 +800,9 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
     };
     const sendPropGrab = (propId?: string) => {
       if (ws?.readyState !== WebSocket.OPEN) return;
-      ws.send(JSON.stringify({ type: "prop-grab", ...(propId ? { propId } : {}) }));
+      ws.send(
+        JSON.stringify({ type: "prop-grab", ...(propId ? { propId } : {}) }),
+      );
     };
     const sendPropThrow = () => {
       if (ws?.readyState !== WebSocket.OPEN) return;
@@ -1349,7 +1353,8 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             if (action) {
               if (action.type === "toggle-play") radioController.togglePlay();
               else if (action.type === "sync") radioController.syncNow();
-              else if (action.type === "upload") radioController.triggerUpload();
+              else if (action.type === "upload")
+                radioController.triggerUpload();
               else if (action.type === "select-track")
                 radioController.selectTrack(action.trackId);
               return;
@@ -1362,10 +1367,7 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           }
           const result = view.clickSurfaceAt(event.clientX, event.clientY);
           if (result) {
-            if (
-              result.type === "select" &&
-              ws?.readyState === WebSocket.OPEN
-            ) {
+            if (result.type === "select" && ws?.readyState === WebSocket.OPEN) {
               ws.send(
                 JSON.stringify({
                   type: "surface-action",
@@ -1766,7 +1768,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             ) {
               openingSurface = undefined;
               clearTravel();
-              screenFocus = { type: "surface", id: hitSurf.id as HallSurfaceId };
+              screenFocus = {
+                type: "surface",
+                id: hitSurf.id as HallSurfaceId,
+              };
               showTables();
             } else {
               openingSurface = hitSurf;
@@ -1896,7 +1901,10 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
           if (nearbySurf) {
             e.preventDefault();
             clearTravel();
-            screenFocus = { type: "surface", id: nearbySurf.id as HallSurfaceId };
+            screenFocus = {
+              type: "surface",
+              id: nearbySurf.id as HallSurfaceId,
+            };
             showTables();
           }
           return;
@@ -2161,16 +2169,23 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             const nearbySurf = isHall
               ? nearestSurfaceInRange("hall", pose, 3.2)
               : null;
-            const nearbyProp = !nearbySurf ? nearestPropInRange(pose, 2.8) : undefined;
+            const nearbyProp = !nearbySurf
+              ? nearestPropInRange(pose, 2.8)
+              : undefined;
             if (nearbySurf) {
               setContextAction(`View ${nearbySurf.title}`, () => {
                 clearTravel();
-                screenFocus = { type: "surface", id: nearbySurf.id as HallSurfaceId };
+                screenFocus = {
+                  type: "surface",
+                  id: nearbySurf.id as HallSurfaceId,
+                };
                 showTables();
               });
             } else if (nearbyProp) {
               setContextAction(
-                nearbyProp.kind === "garden-filter" ? "Grab Filter" : "Grab Crate",
+                nearbyProp.kind === "garden-filter"
+                  ? "Grab Filter"
+                  : "Grab Crate",
                 () => sendPropGrab(nearbyProp.id),
               );
             } else if (
@@ -2354,7 +2369,11 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
             { ...pose, yaw, pitch },
             remotes,
             destination,
-            mode === "walk" && !screenFocus ? pose : focused && !screenFocus ? pose : undefined,
+            mode === "walk" && !screenFocus
+              ? pose
+              : focused && !screenFocus
+                ? pose
+                : undefined,
             orbitDistance,
             [...pools.values()].map((state) => ({
               ...state,

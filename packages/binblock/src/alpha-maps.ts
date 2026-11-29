@@ -28,19 +28,19 @@ export const REFERENCE_ALPHA_MAP_LABELS: readonly string[] = [
  */
 export function referenceAlphaMap(index: number, size = 64): BinSurface {
   const idx = Math.max(0, Math.min(17, Math.trunc(index)));
-  const color = idx < 9 ? ([0, 0, 0, 255] as const) : ([255, 255, 255, 255] as const);
+  const color =
+    idx < 9 ? ([0, 0, 0, 255] as const) : ([255, 255, 255, 255] as const);
   // Matches BB_REFERENCE_ALPHA_MAP_SPECS geometry order (note 15/16 swap in libbinblock!)
-  const geometry =
-    idx < 9
-      ? idx
-      : idx === 15
-        ? 7
-        : idx === 16
-          ? 6
-          : idx - 9;
+  const geometry = idx < 9 ? idx : idx === 15 ? 7 : idx === 16 ? 6 : idx - 9;
 
   if (geometry === 0) {
-    return alphaField({ width: size, height: size, metric: "y", radius: size, color });
+    return alphaField({
+      width: size,
+      height: size,
+      metric: "y",
+      radius: size,
+      color,
+    });
   }
   if (geometry === 1) {
     return alphaField({
@@ -53,7 +53,13 @@ export function referenceAlphaMap(index: number, size = 64): BinSurface {
     });
   }
   if (geometry === 2) {
-    return alphaField({ width: size, height: size, metric: "x", radius: size, color });
+    return alphaField({
+      width: size,
+      height: size,
+      metric: "x",
+      radius: size,
+      color,
+    });
   }
   if (geometry === 3) {
     return alphaField({

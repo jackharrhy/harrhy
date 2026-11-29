@@ -495,16 +495,36 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       }
     }
     if (itemsCount > 0) {
-      drawActionButton(entry, 28, barY, 120, 42, "< PREV", accent, false, () => ({
-        type: "select",
-        surfaceId: id,
-        index: (selectedIdx - 1 + itemsCount) % itemsCount,
-      }));
-      drawActionButton(entry, 160, barY, 120, 42, "NEXT >", accent, false, () => ({
-        type: "select",
-        surfaceId: id,
-        index: (selectedIdx + 1) % itemsCount,
-      }));
+      drawActionButton(
+        entry,
+        28,
+        barY,
+        120,
+        42,
+        "< PREV",
+        accent,
+        false,
+        () => ({
+          type: "select",
+          surfaceId: id,
+          index: (selectedIdx - 1 + itemsCount) % itemsCount,
+        }),
+      );
+      drawActionButton(
+        entry,
+        160,
+        barY,
+        120,
+        42,
+        "NEXT >",
+        accent,
+        false,
+        () => ({
+          type: "select",
+          surfaceId: id,
+          index: (selectedIdx + 1) % itemsCount,
+        }),
+      );
       if (selectedUrl) {
         const href = selectedUrl;
         drawActionButton(
@@ -632,34 +652,70 @@ export function createSurfacesLayer(scene: THREE.Scene) {
         ctx.strokeRect(-dw / 2, -dh / 2, dw, dh);
       }
       ctx.restore();
-      const origIndex = data.items.findIndex((entryItem) => entryItem.id === item.id);
+      const origIndex = data.items.findIndex(
+        (entryItem) => entryItem.id === item.id,
+      );
       if (origIndex >= 0) {
         entry.buttons.push({
           x: dx,
           y: dy,
           w: dw,
           h: dh,
-          action: () => ({ type: "select", surfaceId: "ref-wall", index: origIndex }),
+          action: () => ({
+            type: "select",
+            surfaceId: "ref-wall",
+            index: origIndex,
+          }),
         });
       }
     });
     const barY = h - 62;
-    drawActionButton(entry, 36, barY, 120, 40, "< PREV", "#d8a24a", false, () => ({
-      type: "select",
-      surfaceId: "ref-wall",
-      index: (selectedIdx - 1 + data.items.length) % data.items.length,
-    }));
-    drawActionButton(entry, 168, barY, 120, 40, "NEXT >", "#d8a24a", false, () => ({
-      type: "select",
-      surfaceId: "ref-wall",
-      index: (selectedIdx + 1) % data.items.length,
-    }));
+    drawActionButton(
+      entry,
+      36,
+      barY,
+      120,
+      40,
+      "< PREV",
+      "#d8a24a",
+      false,
+      () => ({
+        type: "select",
+        surfaceId: "ref-wall",
+        index: (selectedIdx - 1 + data.items.length) % data.items.length,
+      }),
+    );
+    drawActionButton(
+      entry,
+      168,
+      barY,
+      120,
+      40,
+      "NEXT >",
+      "#d8a24a",
+      false,
+      () => ({
+        type: "select",
+        surfaceId: "ref-wall",
+        index: (selectedIdx + 1) % data.items.length,
+      }),
+    );
     if (selectedItem?.link?.url) {
       const href = selectedItem.link.url;
-      drawActionButton(entry, w - 176, barY, 140, 40, "OPEN ↗", "#d8a24a", true, () => ({
-        type: "open-url",
-        url: href,
-      }));
+      drawActionButton(
+        entry,
+        w - 176,
+        barY,
+        140,
+        40,
+        "OPEN ↗",
+        "#d8a24a",
+        true,
+        () => ({
+          type: "open-url",
+          url: href,
+        }),
+      );
     }
     texture.needsUpdate = true;
   }
@@ -773,16 +829,36 @@ export function createSurfacesLayer(scene: THREE.Scene) {
 
     const barY = h - 62;
     if (data.slides.length > 0) {
-      drawActionButton(entry, 28, barY, 132, 40, "< PREV", "#78b6e6", false, () => ({
-        type: "select",
-        surfaceId: "slides-projector",
-        index: (posIndex - 1 + data.slides.length) % data.slides.length,
-      }));
-      drawActionButton(entry, 172, barY, 132, 40, "NEXT >", "#78b6e6", false, () => ({
-        type: "select",
-        surfaceId: "slides-projector",
-        index: (posIndex + 1) % data.slides.length,
-      }));
+      drawActionButton(
+        entry,
+        28,
+        barY,
+        132,
+        40,
+        "< PREV",
+        "#78b6e6",
+        false,
+        () => ({
+          type: "select",
+          surfaceId: "slides-projector",
+          index: (posIndex - 1 + data.slides.length) % data.slides.length,
+        }),
+      );
+      drawActionButton(
+        entry,
+        172,
+        barY,
+        132,
+        40,
+        "NEXT >",
+        "#78b6e6",
+        false,
+        () => ({
+          type: "select",
+          surfaceId: "slides-projector",
+          index: (posIndex + 1) % data.slides.length,
+        }),
+      );
       drawActionButton(
         entry,
         w - 160,
@@ -1014,7 +1090,12 @@ export function createSurfacesLayer(scene: THREE.Scene) {
       const py = (1 - v) * entry.canvas.height;
       for (let i = entry.buttons.length - 1; i >= 0; i--) {
         const btn = entry.buttons[i]!;
-        if (px >= btn.x && px <= btn.x + btn.w && py >= btn.y && py <= btn.y + btn.h) {
+        if (
+          px >= btn.x &&
+          px <= btn.x + btn.w &&
+          py >= btn.y &&
+          py <= btn.y + btn.h
+        ) {
           return btn.action();
         }
       }

@@ -17,7 +17,10 @@ import { UNITS_PER_METRE as scale } from "../shared/bsp-collision";
 import { billboardAtlasPath } from "./player-billboard";
 import { TablePresence, type LocalPlacement } from "./table-presence.ts";
 import { fixtureOpacity } from "./fixture-visibility.ts";
-import { createSurfacesLayer, type SurfaceClickResult } from "./surfaces-layer.ts";
+import {
+  createSurfacesLayer,
+  type SurfaceClickResult,
+} from "./surfaces-layer.ts";
 import type { HallSurfaceId } from "../shared/surfaces.ts";
 import type { SharedSurfaceState } from "../shared/protocol.ts";
 import type { WorldPropState } from "../shared/props.ts";
@@ -389,7 +392,13 @@ export async function createTableLayer(
   jukeScreenMesh.position.set(0, 1.04, 0.295);
   jukeScreenMesh.userData.isJukeboxScreen = true;
 
-  type JukeBtn = { x: number; y: number; w: number; h: number; action: () => JukeboxAction };
+  type JukeBtn = {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    action: () => JukeboxAction;
+  };
   const jukeButtons: JukeBtn[] = [];
   let lastJukeKey = "";
 
@@ -412,10 +421,19 @@ export async function createTableLayer(
     jukeCtx.font = "bold 30px monospace";
     jukeCtx.textAlign = "left";
     jukeCtx.textBaseline = "middle";
-    jukeCtx.fillText(`RADIO · ${display.station.toUpperCase()}`, 38, 52, w - 180);
+    jukeCtx.fillText(
+      `RADIO · ${display.station.toUpperCase()}`,
+      38,
+      52,
+      w - 180,
+    );
     jukeCtx.textAlign = "right";
     jukeCtx.font = "bold 20px monospace";
-    jukeCtx.fillText(display.playing ? "PLAYING" : display.connected ? "LIVE" : "IDLE", w - 38, 52);
+    jukeCtx.fillText(
+      display.playing ? "PLAYING" : display.connected ? "LIVE" : "IDLE",
+      w - 38,
+      52,
+    );
 
     // Now playing box
     jukeCtx.fillStyle = "#261c14";
@@ -477,7 +495,12 @@ export async function createTableLayer(
     if (!display.tracks.length) {
       jukeCtx.fillStyle = "#8f7d63";
       jukeCtx.font = "20px Georgia, serif";
-      jukeCtx.fillText("Click + TRACK to drop audio onto the jukebox.", 28, y, w - 56);
+      jukeCtx.fillText(
+        "Click + TRACK to drop audio onto the jukebox.",
+        28,
+        y,
+        w - 56,
+      );
     } else {
       for (const track of display.tracks.slice(0, 4)) {
         const isCurrent = track.id === display.currentTrackId;
@@ -489,7 +512,9 @@ export async function createTableLayer(
           jukeCtx.strokeRect(24, y, w - 48, 58);
         }
         jukeCtx.fillStyle = isCurrent ? "#fff5dc" : "#d8c7ab";
-        jukeCtx.font = isCurrent ? "bold 20px Georgia, serif" : "20px Georgia, serif";
+        jukeCtx.font = isCurrent
+          ? "bold 20px Georgia, serif"
+          : "20px Georgia, serif";
         jukeCtx.textAlign = "left";
         jukeCtx.textBaseline = "middle";
         jukeCtx.fillText(
@@ -540,7 +565,11 @@ export async function createTableLayer(
   scene.add(propsGroup);
   const propMeshes = new Map<
     string,
-    { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; kind: WorldPropState["kind"] }
+    {
+      mesh: THREE.Mesh;
+      mat: THREE.MeshStandardMaterial;
+      kind: WorldPropState["kind"];
+    }
   >();
   let highlightedPropId: string | undefined;
 
@@ -646,7 +675,12 @@ export async function createTableLayer(
       const py = (1 - v) * jukeCanvas.height;
       for (let i = jukeButtons.length - 1; i >= 0; i--) {
         const btn = jukeButtons[i]!;
-        if (px >= btn.x && px <= btn.x + btn.w && py >= btn.y && py <= btn.y + btn.h) {
+        if (
+          px >= btn.x &&
+          px <= btn.x + btn.w &&
+          py >= btn.y &&
+          py <= btn.y + btn.h
+        ) {
           return btn.action();
         }
       }
@@ -661,7 +695,11 @@ export async function createTableLayer(
       surfacesLayer?.setHighlighted(id),
     setSharedSurfaceState: (next: SharedSurfaceState) =>
       surfacesLayer?.setSharedState(next),
-    clickSurface: (id: HallSurfaceId, u: number, v: number): SurfaceClickResult =>
+    clickSurface: (
+      id: HallSurfaceId,
+      u: number,
+      v: number,
+    ): SurfaceClickResult =>
       surfacesLayer ? surfacesLayer.clickSurface(id, u, v) : null,
     getSurfaceState: () =>
       surfacesLayer

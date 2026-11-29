@@ -399,7 +399,12 @@ test("WorldRoomCell admits finite default spawn coordinates for ?spawn=construct
       },
     };
 
-    for (const roomId of ["street", "hall", "systems-garden", "surf"] as const) {
+    for (const roomId of [
+      "street",
+      "hall",
+      "systems-garden",
+      "surf",
+    ] as const) {
       const healthRes = await workerModule.default.fetch(
         new Request(`${origin}/healthz?room=${roomId}`),
         env,

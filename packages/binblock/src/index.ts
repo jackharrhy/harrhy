@@ -1,7 +1,4 @@
-export {
-  REFERENCE_ALPHA_MAP_LABELS,
-  referenceAlphaMap,
-} from "./alpha-maps.js";
+export { REFERENCE_ALPHA_MAP_LABELS, referenceAlphaMap } from "./alpha-maps.js";
 export {
   parseTexturePack,
   renderTextureRecipe,

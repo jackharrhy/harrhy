@@ -172,10 +172,7 @@ export class StreetPredictor {
       this.reconcile();
       this.accumulatorMs += clampedDtMs;
       let ticks = 0;
-      while (
-        this.accumulatorMs >= TICK_MS &&
-        ticks < MAX_TICKS_PER_FRAME
-      ) {
+      while (this.accumulatorMs >= TICK_MS && ticks < MAX_TICKS_PER_FRAME) {
         this.accumulatorMs -= TICK_MS;
         ticks += 1;
         this.prevPose = { ...this.currPose };

@@ -201,12 +201,14 @@ export class WorldPropsRuntime {
           changed = true;
         } else {
           const cosPitch = Math.cos(holder.pitch);
-          const targetX = holder.x - Math.sin(holder.yaw) * cosPitch * HOLD_DISTANCE;
+          const targetX =
+            holder.x - Math.sin(holder.yaw) * cosPitch * HOLD_DISTANCE;
           const targetY = Math.max(
             holder.y + prop.halfSize,
             holder.y + 1.15 + Math.sin(holder.pitch) * 0.85,
           );
-          const targetZ = holder.z - Math.cos(holder.yaw) * cosPitch * HOLD_DISTANCE;
+          const targetZ =
+            holder.z - Math.cos(holder.yaw) * cosPitch * HOLD_DISTANCE;
           const blend = Math.min(1, dt * 18);
           const nextX = prop.x + (targetX - prop.x) * blend;
           const nextY = prop.y + (targetY - prop.y) * blend;

@@ -10,13 +10,7 @@ import {
   type TexturePack,
   type TextureRecipe,
 } from "@harrhy/binblock";
-import {
-  Select,
-  Tab,
-  TabList,
-  TabPanel,
-  Tabs,
-} from "@harrhy/ui/interactive";
+import { Select, Tab, TabList, TabPanel, Tabs } from "@harrhy/ui/interactive";
 import {
   Badge,
   Button,
@@ -40,30 +34,98 @@ export interface SourceImageOption {
 
 export const SOURCE_IMAGES: readonly SourceImageOption[] = [
   { src: "/textures/hall-brick.webp", label: "Hall Brick", group: "hall" },
-  { src: "/textures/hall-floor-wood.webp", label: "Hall Wood Floor", group: "hall" },
-  { src: "/textures/hall-green-wood.webp", label: "Hall Green Wainscot", group: "hall" },
-  { src: "/textures/hall-trim-wood.webp", label: "Hall Trim Wood", group: "hall" },
+  {
+    src: "/textures/hall-floor-wood.webp",
+    label: "Hall Wood Floor",
+    group: "hall",
+  },
+  {
+    src: "/textures/hall-green-wood.webp",
+    label: "Hall Green Wainscot",
+    group: "hall",
+  },
+  {
+    src: "/textures/hall-trim-wood.webp",
+    label: "Hall Trim Wood",
+    group: "hall",
+  },
   { src: "/textures/GURGUR/METAL.png", label: "Gurgur Metal", group: "garden" },
-  { src: "/textures/GURGUR/CONCRETE.png", label: "Gurgur Concrete", group: "garden" },
-  { src: "/textures/GURGUR/CAUTION.png", label: "Gurgur Caution", group: "garden" },
-  { src: "/textures/GURGUR/DANGER.png", label: "Gurgur Danger", group: "garden" },
+  {
+    src: "/textures/GURGUR/CONCRETE.png",
+    label: "Gurgur Concrete",
+    group: "garden",
+  },
+  {
+    src: "/textures/GURGUR/CAUTION.png",
+    label: "Gurgur Caution",
+    group: "garden",
+  },
+  {
+    src: "/textures/GURGUR/DANGER.png",
+    label: "Gurgur Danger",
+    group: "garden",
+  },
   { src: "/textures/GURGUR/WOOD.png", label: "Gurgur Wood", group: "garden" },
   { src: "/textures/GURGUR/STONE.png", label: "Gurgur Stone", group: "garden" },
   { src: "/textures/GURGUR/RAMP.png", label: "Gurgur Ramp", group: "garden" },
-  { src: "/textures/GURGUR/RUBBER.png", label: "Gurgur Rubber", group: "garden" },
+  {
+    src: "/textures/GURGUR/RUBBER.png",
+    label: "Gurgur Rubber",
+    group: "garden",
+  },
   { src: "/textures/GURGUR/DOOR.png", label: "Gurgur Door", group: "garden" },
-  { src: "/textures/GURGUR/BUTTON.png", label: "Gurgur Button", group: "garden" },
+  {
+    src: "/textures/GURGUR/BUTTON.png",
+    label: "Gurgur Button",
+    group: "garden",
+  },
   { src: "/textures/GURGUR/SKIP.png", label: "Gurgur Skip", group: "garden" },
-  { src: "/textures/GURGUR/TRIGGER.png", label: "Gurgur Trigger", group: "garden" },
-  { src: "/street/binblock/sidewalk.png", label: "Binblock Sidewalk", group: "street" },
+  {
+    src: "/textures/GURGUR/TRIGGER.png",
+    label: "Gurgur Trigger",
+    group: "garden",
+  },
+  {
+    src: "/street/binblock/sidewalk.png",
+    label: "Binblock Sidewalk",
+    group: "street",
+  },
   { src: "/street/binblock/road.png", label: "Binblock Road", group: "street" },
-  { src: "/street/binblock/hall-brick.png", label: "Binblock Hall Brick", group: "street" },
-  { src: "/street/binblock/hall-felt.png", label: "Binblock Hall Felt", group: "street" },
-  { src: "/street/binblock/hall-trim.png", label: "Binblock Hall Trim", group: "street" },
-  { src: "/street/binblock/garden-wall.png", label: "Binblock Garden Wall", group: "street" },
-  { src: "/street/binblock/garden-glass.png", label: "Binblock Garden Glass", group: "street" },
-  { src: "/street/binblock/surf-dark.png", label: "Binblock Surf Dark", group: "street" },
-  { src: "/street/binblock/surf-orange.png", label: "Binblock Surf Orange", group: "street" },
+  {
+    src: "/street/binblock/hall-brick.png",
+    label: "Binblock Hall Brick",
+    group: "street",
+  },
+  {
+    src: "/street/binblock/hall-felt.png",
+    label: "Binblock Hall Felt",
+    group: "street",
+  },
+  {
+    src: "/street/binblock/hall-trim.png",
+    label: "Binblock Hall Trim",
+    group: "street",
+  },
+  {
+    src: "/street/binblock/garden-wall.png",
+    label: "Binblock Garden Wall",
+    group: "street",
+  },
+  {
+    src: "/street/binblock/garden-glass.png",
+    label: "Binblock Garden Glass",
+    group: "street",
+  },
+  {
+    src: "/street/binblock/surf-dark.png",
+    label: "Binblock Surf Dark",
+    group: "street",
+  },
+  {
+    src: "/street/binblock/surf-orange.png",
+    label: "Binblock Surf Orange",
+    group: "street",
+  },
   { src: "/street/binblock/lamp.png", label: "Binblock Lamp", group: "street" },
 ];
 
@@ -308,10 +370,12 @@ function BinblockPreviewCanvas(
     if (!el) return;
     const { recipe, tiled = false } = handle.props;
     const seq = ++renderSeq;
-    void renderTextureRecipe(recipe, browserBinblockImageLoader).then((surf) => {
-      if (seq !== renderSeq || !canvasEl) return;
-      drawSurfaceToCanvas(canvasEl, surf, tiled);
-    });
+    void renderTextureRecipe(recipe, browserBinblockImageLoader).then(
+      (surf) => {
+        if (seq !== renderSeq || !canvasEl) return;
+        drawSurfaceToCanvas(canvasEl, surf, tiled);
+      },
+    );
   }
 
   return () => {
@@ -344,12 +408,11 @@ function ImageSourcePicker(
 
   return () => {
     const { value, onSelect } = handle.props;
-    const current =
-      SOURCE_IMAGES.find((img) => img.src === value) ?? {
-        src: value,
-        label: value.split("/").pop() ?? value,
-        group: "custom",
-      };
+    const current = SOURCE_IMAGES.find((img) => img.src === value) ?? {
+      src: value,
+      label: value.split("/").pop() ?? value,
+      group: "custom",
+    };
     const needle = query.trim().toLowerCase();
     const filtered = needle
       ? SOURCE_IMAGES.filter(
@@ -408,7 +471,11 @@ function ImageSourcePicker(
                       }),
                     ]}
                   >
-                    <img src={img.src} alt={img.label} mix={pickerThumbStyles} />
+                    <img
+                      src={img.src}
+                      alt={img.label}
+                      mix={pickerThumbStyles}
+                    />
                     <span>{img.label}</span>
                   </Button>
                 ))}
@@ -583,10 +650,7 @@ export function createAuthorDock(
                 </ButtonLink>
                 <Button
                   variant="quiet"
-                  mix={[
-                    compactBtnStyles,
-                    on("click", () => setOpen(false)),
-                  ]}
+                  mix={[compactBtnStyles, on("click", () => setOpen(false))]}
                 >
                   Close
                 </Button>
@@ -652,7 +716,8 @@ export function createAuthorDock(
                         aria-label="Texture label"
                         placeholder="Texture name"
                         mix={on("input", (e) => {
-                          const val = (e.currentTarget as HTMLInputElement).value;
+                          const val = (e.currentTarget as HTMLInputElement)
+                            .value;
                           mutateSelected((r) => {
                             r.label = val;
                           });
@@ -703,7 +768,11 @@ export function createAuthorDock(
                               mutateSelected((r) => {
                                 const layer: BinblockLayer =
                                   kind === "fill"
-                                    ? { kind: "fill", color: "#5c4d3c", opacity: 1 }
+                                    ? {
+                                        kind: "fill",
+                                        color: "#5c4d3c",
+                                        opacity: 1,
+                                      }
                                     : kind === "image"
                                       ? {
                                           kind: "image",
@@ -735,7 +804,12 @@ export function createAuthorDock(
                             ),
                           ]}
                         >
-                          + {kind === "linear-gradient" ? "lg" : kind === "radial-gradient" ? "rg" : kind}
+                          +{" "}
+                          {kind === "linear-gradient"
+                            ? "lg"
+                            : kind === "radial-gradient"
+                              ? "rg"
+                              : kind}
                         </Button>
                       ))}
                     </Inline>
@@ -1025,7 +1099,9 @@ export function createAuthorDock(
                                   defaultValue={String(layer.rotate ?? 0)}
                                   onValueChange={(val) =>
                                     mutateSelected(() => {
-                                      layer.rotate = Number(val) as QuarterTurns;
+                                      layer.rotate = Number(
+                                        val,
+                                      ) as QuarterTurns;
                                     })
                                   }
                                 />
@@ -1061,7 +1137,9 @@ export function createAuthorDock(
                       ).map((group) => (
                         <Button
                           key={group}
-                          variant={filterGroup === group ? "primary" : "secondary"}
+                          variant={
+                            filterGroup === group ? "primary" : "secondary"
+                          }
                           mix={[
                             compactBtnStyles,
                             on("click", () => {

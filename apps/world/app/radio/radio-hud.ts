@@ -605,7 +605,8 @@ export function createWorldRadioController(
         connected: Boolean(st?.connected),
         listeners: st?.clients.length ?? 0,
         currentTrackId: st?.currentTrackId ?? null,
-        currentTitle: current?.title ?? (st?.tracks[0]?.title ?? "No tracks queued"),
+        currentTitle:
+          current?.title ?? st?.tracks[0]?.title ?? "No tracks queued",
         tracks: (st?.tracks ?? []).map((t) => ({ id: t.id, title: t.title })),
       };
     },

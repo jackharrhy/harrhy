@@ -38,7 +38,11 @@ test("WorldPropsRuntime supports grab, hold, garden-filter carry, throw, and flo
     const filter = initial.find((p) => p.kind === "garden-filter")!;
     assert.ok(filter, `${roomId} has a pickupable garden-filter prop`);
 
-    const player = makePose(filter.x, Math.max(0, filter.y - 0.5), filter.z + 1.0);
+    const player = makePose(
+      filter.x,
+      Math.max(0, filter.y - 0.5),
+      filter.z + 1.0,
+    );
     assert.equal(props.grabOrDrop(player, filter.id), true);
     assert.equal(
       props.snapshot().find((p) => p.id === filter.id)?.holderId,
@@ -56,6 +60,10 @@ test("WorldPropsRuntime supports grab, hold, garden-filter carry, throw, and flo
     // Stepping after throw advances physics
     for (let i = 0; i < 30; i++) props.step([player]);
     const after = props.snapshot().find((p) => p.id === filter.id)!;
-    assert.ok(Number.isFinite(after.x) && Number.isFinite(after.y) && Number.isFinite(after.z));
+    assert.ok(
+      Number.isFinite(after.x) &&
+        Number.isFinite(after.y) &&
+        Number.isFinite(after.z),
+    );
   }
 });

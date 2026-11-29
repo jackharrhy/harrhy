@@ -63,7 +63,10 @@ export function createCss3DSurfacesLayer(
   }
 
   // Diegetic Radio console mounted right on the west-wall jukebox face
-  const jukeboxEl = el("section", "world-diegetic-surface world-diegetic-radio");
+  const jukeboxEl = el(
+    "section",
+    "world-diegetic-surface world-diegetic-radio",
+  );
   jukeboxEl.style.width = "360px";
   jukeboxEl.style.height = "460px";
   const jukeObj = new CSS3DObject(jukeboxEl);
@@ -298,7 +301,9 @@ export function createCss3DSurfacesLayer(
     const liveIdx = data.position?.position ?? 0;
     const sharedIdx = shared["slides-projector"];
     const idx =
-      sharedIdx >= 0 ? sharedIdx % data.slides.length : liveIdx % data.slides.length;
+      sharedIdx >= 0
+        ? sharedIdx % data.slides.length
+        : liveIdx % data.slides.length;
     const slide = data.slides[idx] ?? data.slides[0]!;
 
     body.append(el("h2", "diegetic-slide-title", slide.title));

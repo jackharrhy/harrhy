@@ -252,7 +252,7 @@ export async function createBspView(
       if (tableView || roomId !== "hall" || !pointerRay(x, y)) return false;
       const nearestWall = hall.pick(ray)?.distance ?? Infinity;
       const hit = ray.intersectObject(poolLayer.jukeboxGroup(), true)[0];
-      return Boolean(hit && hit.distance <= nearestWall + 0.25);
+      return hit !== undefined && hit.distance <= nearestWall + 0.25;
     },
     setJukeboxHighlight(active) {
       poolLayer.setJukeboxHighlight(active);
@@ -281,7 +281,9 @@ export async function createBspView(
     clickSurfaceAt(x, y) {
       if (!pointerRay(x, y)) return null;
       const hits = ray.intersectObjects(poolLayer.surfaceObjects(), true);
-      const hit = hits.find((h) => h.uv && typeof h.object.userData.surfaceId === "string");
+      const hit = hits.find(
+        (h) => h.uv && typeof h.object.userData.surfaceId === "string",
+      );
       if (!hit?.uv) return null;
       const surfaceId = hit.object.userData.surfaceId as HallSurfaceId;
       return poolLayer.clickSurface(surfaceId, hit.uv.x, hit.uv.y);
@@ -393,10 +395,11 @@ export async function createBspView(
         const halfFovRad = THREE.MathUtils.degToRad(tableCamera.fov / 2);
         if (screenFocus.type === "jukebox") {
           const target = new THREE.Vector3(-6.52, 1.04, -1.6);
-          const dist = Math.max(
-            (0.96 / 2) / Math.tan(halfFovRad),
-            (0.76 / 2) / (Math.tan(halfFovRad) * aspect),
-          ) * 1.18;
+          const dist =
+            Math.max(
+              0.96 / 2 / Math.tan(halfFovRad),
+              0.76 / 2 / (Math.tan(halfFovRad) * aspect),
+            ) * 1.18;
           tableCamera.position.set(target.x + dist, target.y, target.z);
           tableCamera.lookAt(target);
         } else {
@@ -407,11 +410,16 @@ export async function createBspView(
               0,
               Math.cos(surf.yaw),
             );
-            const target = new THREE.Vector3(surf.pos.x, surf.pos.y, surf.pos.z);
-            const dist = Math.max(
-              (surf.size.height / 2) / Math.tan(halfFovRad),
-              (surf.size.width / 2) / (Math.tan(halfFovRad) * aspect),
-            ) * 1.16;
+            const target = new THREE.Vector3(
+              surf.pos.x,
+              surf.pos.y,
+              surf.pos.z,
+            );
+            const dist =
+              Math.max(
+                surf.size.height / 2 / Math.tan(halfFovRad),
+                surf.size.width / 2 / (Math.tan(halfFovRad) * aspect),
+              ) * 1.16;
             tableCamera.position.copy(target).addScaledVector(normal, dist);
             tableCamera.lookAt(target);
           }
