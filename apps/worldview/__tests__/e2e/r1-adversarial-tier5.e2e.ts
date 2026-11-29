@@ -7,6 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { watch } from "@harrhy/live-state/watch";
 import { parseMapSource, type MapDocument } from "@harrhy/maps-editor/core";
 import { newHttpBatchRpcSession, newWebSocketRpcSession } from "capnweb";
+import { unzipSync } from "fflate";
 import type { Locator, Page } from "playwright";
 import type {
   HostedMapLiveState,
@@ -36,12 +37,24 @@ interface CompilerInvocation {
   }[];
 }
 
+interface MockCompilerExtraArtifact {
+  readonly name: string;
+  readonly kind: "bsp" | "package" | "portal" | "leak-path" | "log" | "other";
+  readonly mediaType: string;
+  readonly bytes: Uint8Array;
+}
+
 interface MockCompilerController {
   readonly origin: string;
   readonly requests: CompilerInvocation[];
   setMode(
     mode:
-      | { readonly kind: "ok"; readonly bspVersion?: 29 | 30 }
+      | {
+          readonly kind: "ok";
+          readonly bspVersion?: 29 | 30 | 38;
+          readonly bspMediaType?: string;
+          readonly extraArtifacts?: readonly MockCompilerExtraArtifact[];
+        }
       | { readonly kind: "wrong-revision"; readonly revision: number }
       | { readonly kind: "http-500" }
       | { readonly kind: "hold"; readonly gate: Promise<void> },
@@ -87,12 +100,13 @@ function makeMipTexture(version: 29 | 30, name: string): Uint8Array {
   return result;
 }
 
-function makeMultiTextureWad2(
+function makeMultiTextureWad(
+  version: 2 | 3,
   entries: readonly { readonly name: string }[],
 ): Uint8Array<ArrayBuffer> {
   const encodedTextures = entries.map((entry) => ({
     name: entry.name,
-    bytes: makeMipTexture(29, entry.name),
+    bytes: makeMipTexture(version === 2 ? 29 : 30, entry.name),
   }));
   const dataSize = encodedTextures.reduce(
     (sum, entry) => sum + entry.bytes.byteLength,
@@ -101,7 +115,7 @@ function makeMultiTextureWad2(
   const directoryOffset = 12 + dataSize;
   const out = new Uint8Array(directoryOffset + entries.length * 32);
   const view = new DataView(out.buffer);
-  new TextEncoder().encodeInto("WAD2", out.subarray(0, 4));
+  new TextEncoder().encodeInto(`WAD${version}`, out.subarray(0, 4));
   view.setUint32(4, encodedTextures.length, true);
   view.setUint32(8, directoryOffset, true);
   let offset = 12;
@@ -111,13 +125,27 @@ function makeMultiTextureWad2(
     view.setUint32(dir, offset, true);
     view.setUint32(dir + 4, entry.bytes.byteLength, true);
     view.setUint32(dir + 8, entry.bytes.byteLength, true);
-    view.setUint8(dir + 12, 0x44);
+    view.setUint8(dir + 12, version === 2 ? 0x44 : 0x43);
     new TextEncoder().encodeInto(
       entry.name.slice(0, 15),
       out.subarray(dir + 16, dir + 32),
     );
     offset += entry.bytes.byteLength;
   }
+  return out;
+}
+
+function makeMultiTextureWad2(
+  entries: readonly { readonly name: string }[],
+): Uint8Array<ArrayBuffer> {
+  return makeMultiTextureWad(2, entries);
+}
+
+function makeMinimalIbsp38(): Uint8Array {
+  const out = new Uint8Array(8 + 19 * 8);
+  const view = new DataView(out.buffer);
+  new TextEncoder().encodeInto("IBSP", out.subarray(0, 4));
+  view.setUint32(4, 38, true);
   return out;
 }
 
@@ -211,7 +239,12 @@ async function readBody(request: IncomingMessage): Promise<string> {
 async function startMockCompiler(): Promise<MockCompilerController> {
   const requests: CompilerInvocation[] = [];
   let mode:
-    | { readonly kind: "ok"; readonly bspVersion?: 29 | 30 }
+    | {
+        readonly kind: "ok";
+        readonly bspVersion?: 29 | 30 | 38;
+        readonly bspMediaType?: string;
+        readonly extraArtifacts?: readonly MockCompilerExtraArtifact[];
+      }
     | { readonly kind: "wrong-revision"; readonly revision: number }
     | { readonly kind: "http-500" }
     | { readonly kind: "hold"; readonly gate: Promise<void> } = { kind: "ok" };
@@ -237,7 +270,14 @@ async function startMockCompiler(): Promise<MockCompilerController> {
         }
         const bspVersion =
           currentMode.kind === "ok" ? (currentMode.bspVersion ?? 29) : 29;
-        const bspBytes = makeMinimalBsp(bspVersion);
+        const bspBytes =
+          bspVersion === 38 ? makeMinimalIbsp38() : makeMinimalBsp(bspVersion);
+        const bspMediaType =
+          currentMode.kind === "ok"
+            ? (currentMode.bspMediaType ?? "application/octet-stream")
+            : "application/octet-stream";
+        const extraArtifacts =
+          currentMode.kind === "ok" ? (currentMode.extraArtifacts ?? []) : [];
         const revision =
           currentMode.kind === "wrong-revision"
             ? currentMode.revision
@@ -261,9 +301,15 @@ async function startMockCompiler(): Promise<MockCompilerController> {
               {
                 name: `${parsed.mapName}.bsp`,
                 kind: "bsp",
-                mediaType: "application/octet-stream",
+                mediaType: bspMediaType,
                 base64: Buffer.from(bspBytes).toString("base64"),
               },
+              ...extraArtifacts.map((artifact) => ({
+                name: artifact.name,
+                kind: artifact.kind,
+                mediaType: artifact.mediaType,
+                base64: Buffer.from(artifact.bytes).toString("base64"),
+              })),
             ],
           }),
         );
@@ -305,7 +351,11 @@ let contextPromise: Promise<Tier5Context> | null = null;
 function getTier5Context(): Promise<Tier5Context> {
   contextPromise ??= (async () => {
     const compiler = await startMockCompiler();
-    const worker = await startWorldviewWorker({ compilerUrl: compiler.origin });
+    const worker = await startWorldviewWorker({
+      compilerUrl: compiler.origin,
+      goldsrcCompilerUrl: compiler.origin,
+      gowerCompilerUrl: compiler.origin,
+    });
     try {
       const browserSession = await launchGpuBrowser({ webgpu: true });
       return { compiler, worker, browserSession };
@@ -1644,5 +1694,491 @@ describe("Tier 5: Adversarial Hardening Coverage (Track A)", () => {
       body: "[]",
     });
     assert.equal(crossSiteRpc.status, 403);
+  });
+
+  it("Tier 5-08: blocks same-origin Stored XSS on HTML resource uploads and SVG/HTML build artifact downloads", async () => {
+    const { compiler, worker } = await getTier5Context();
+    const editorJar = await loginUserSession(
+      worker.baseUrl,
+      worker.identity,
+      "editor",
+    );
+    const viewerJar = await loginUserSession(
+      worker.baseUrl,
+      worker.identity,
+      "viewer",
+    );
+    const editorCookie = formatCookieHeader(editorJar);
+    const viewerCookie = formatCookieHeader(viewerJar);
+
+    const project = await rpcClient(worker.baseUrl, editorCookie).createProject(
+      {
+        name: `T5-XSS-${randomUUID().slice(0, 6)}`,
+        game: "quake",
+      },
+    );
+    const access = await rpcClient(
+      worker.baseUrl,
+      editorCookie,
+    ).listProjectAccess(project.id);
+    const viewerUser = access.find((u) => u.username === "viewer");
+    assert.ok(viewerUser);
+    await rpcClient(worker.baseUrl, editorCookie).setProjectMemberRole(
+      project.id,
+      viewerUser.id,
+      "viewer",
+    );
+
+    const map = await rpcClient(worker.baseUrl, editorCookie).createMap(
+      project.id,
+      {
+        name: "xss-arena",
+        format: "quake",
+        source: QUAKE_SAMPLE_WITH_TEX,
+      },
+    );
+
+    // Upload HTML payload claiming text/html; charset=utf-8
+    const uploadResp = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(project.id)}/resources/upload?name=${encodeURIComponent("textures/evil.wad")}&kind=wad`,
+      {
+        method: "PUT",
+        headers: {
+          Cookie: editorCookie,
+          Origin: worker.baseUrl,
+          "Content-Type": "text/html; charset=utf-8",
+        },
+        body: "<script>window.__xss=1</script>",
+      },
+    );
+    assert.equal(uploadResp.status, 201);
+    const uploaded = (await uploadResp.json()) as {
+      mount: { id: string };
+    };
+
+    const resourceResp = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(project.id)}/resources/${encodeURIComponent(uploaded.mount.id)}/content`,
+      { headers: { Cookie: viewerCookie } },
+    );
+    assert.equal(resourceResp.status, 200);
+    assert.equal(
+      resourceResp.headers.get("content-type"),
+      "application/octet-stream",
+    );
+    assert.equal(resourceResp.headers.get("x-content-type-options"), "nosniff");
+    assert.match(
+      resourceResp.headers.get("content-security-policy") ?? "",
+      /default-src 'none'.*sandbox|sandbox.*default-src 'none'/,
+    );
+    assert.match(
+      resourceResp.headers.get("content-disposition") ?? "",
+      /^attachment; filename="evil\.wad"/,
+    );
+
+    // Remove the non-WAD XSS fixture and upload a valid WAD2 before compiling the project's map
+    await rpcClient(worker.baseUrl, editorCookie).removeResource(
+      project.id,
+      uploaded.mount.id,
+    );
+    const validWadResp = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(project.id)}/resources/upload?name=${encodeURIComponent("textures/valid.wad")}&kind=wad`,
+      {
+        method: "PUT",
+        headers: {
+          Cookie: editorCookie,
+          Origin: worker.baseUrl,
+          "Content-Type": "application/octet-stream",
+        },
+        body: makeMultiTextureWad2([{ name: "tier5tex" }]),
+      },
+    );
+    assert.equal(validWadResp.status, 201);
+
+    // Compiler returns active SVG/HTML mediaTypes on artifacts -> neutralized to application/octet-stream + security headers
+    compiler.setMode({
+      kind: "ok",
+      bspVersion: 29,
+      bspMediaType: "image/svg+xml",
+      extraArtifacts: [
+        {
+          name: "report.html",
+          kind: "other",
+          mediaType: "text/html",
+          bytes: new TextEncoder().encode(
+            "<html><script>alert(1)</script></html>",
+          ),
+        },
+      ],
+    });
+    const started = await rpcClient(worker.baseUrl, editorCookie).startBuild(
+      map.id,
+      { quality: "preview", expectedMapVersion: 0 },
+    );
+
+    let finished: {
+      status: string;
+      result?: {
+        artifacts?: readonly {
+          name: string;
+          kind: string;
+          mediaType: string;
+          sha256: string;
+        }[];
+      } | null;
+    } | null = null;
+    await waitForCondition(async () => {
+      const res = await rpcClient(worker.baseUrl, editorCookie).listBuilds(
+        map.id,
+      );
+      const found = res.builds.find((b) => b.id === started.id);
+      if (
+        found &&
+        (found.status === "succeeded" || found.status === "failed")
+      ) {
+        finished = found;
+        return true;
+      }
+      return false;
+    }, "XSS defense build completes");
+    assert.equal(finished!.status, "succeeded");
+    const artifacts = finished!.result?.artifacts ?? [];
+    assert.equal(artifacts.length, 2);
+
+    for (const artifact of artifacts) {
+      assert.equal(artifact.mediaType, "application/octet-stream");
+      const artResp = await fetch(
+        `${worker.baseUrl}/api/maps/${encodeURIComponent(map.id)}/builds/${encodeURIComponent(started.id)}/artifacts/${artifact.sha256}`,
+        { headers: { Cookie: viewerCookie } },
+      );
+      assert.equal(artResp.status, 200);
+      assert.equal(
+        artResp.headers.get("content-type"),
+        "application/octet-stream",
+      );
+      assert.equal(artResp.headers.get("x-content-type-options"), "nosniff");
+      assert.match(
+        artResp.headers.get("content-security-policy") ?? "",
+        /sandbox/,
+      );
+      assert.match(
+        artResp.headers.get("content-disposition") ?? "",
+        /^attachment; filename="/,
+      );
+    }
+    compiler.setMode({ kind: "ok", bspVersion: 29 });
+  });
+
+  it("Tier 5-09: executes goldsrc build with WAD3 subsetting and BSP30 validation", async () => {
+    const { compiler, worker } = await getTier5Context();
+    const outsiderJar = await loginUserSession(
+      worker.baseUrl,
+      worker.identity,
+      "outsider",
+    );
+    const outsiderCookie = formatCookieHeader(outsiderJar);
+
+    const project = await rpcClient(
+      worker.baseUrl,
+      outsiderCookie,
+    ).createProject({
+      name: `T5-GoldSrc-${randomUUID().slice(0, 6)}`,
+      game: "goldsrc",
+    });
+
+    const goldsrcMap = [
+      "// Game: Half-Life",
+      "// Format: Valve",
+      "{",
+      '"classname" "worldspawn"',
+      "{",
+      "( 0 0 0 ) ( 0 64 0 ) ( 64 0 0 ) gstex [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 0 0 64 ) ( 64 0 64 ) ( 0 64 64 ) gstex [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 0 0 0 ) ( 64 0 0 ) ( 0 0 64 ) gstex [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 0 64 0 ) ( 0 64 64 ) ( 64 64 0 ) gstex [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 0 0 0 ) ( 0 0 64 ) ( 0 64 0 ) gstex [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 64 0 0 ) ( 64 64 0 ) ( 64 0 64 ) gstex [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "}",
+      "}",
+      "{",
+      '"classname" "info_player_start"',
+      '"origin" "32 32 24"',
+      "}",
+      "",
+    ].join("\n");
+
+    const map = await rpcClient(worker.baseUrl, outsiderCookie).createMap(
+      project.id,
+      {
+        name: "crossfire",
+        format: "valve-220",
+        source: goldsrcMap,
+      },
+    );
+
+    const wad3Bytes = makeMultiTextureWad(3, [
+      { name: "gstex" },
+      { name: "unused" },
+    ]);
+    const uploadResp = await fetch(
+      `${worker.baseUrl}/api/projects/${encodeURIComponent(project.id)}/resources/upload?name=${encodeURIComponent("textures/hl.wad")}&kind=wad`,
+      {
+        method: "PUT",
+        headers: {
+          Cookie: outsiderCookie,
+          Origin: worker.baseUrl,
+          "Content-Type": "application/octet-stream",
+        },
+        body: wad3Bytes,
+      },
+    );
+    assert.equal(uploadResp.status, 201);
+
+    // Wrong BSP version (29 for goldsrc) fails validation
+    compiler.setMode({ kind: "ok", bspVersion: 29 });
+    const badBuild = await rpcClient(worker.baseUrl, outsiderCookie).startBuild(
+      map.id,
+      { quality: "preview", expectedMapVersion: 0 },
+    );
+    let badResult: {
+      status: string;
+      result?: { error?: string } | null;
+    } | null = null;
+    await waitForCondition(async () => {
+      const res = await rpcClient(worker.baseUrl, outsiderCookie).listBuilds(
+        map.id,
+      );
+      const found = res.builds.find((b) => b.id === badBuild.id);
+      if (
+        found &&
+        (found.status === "succeeded" || found.status === "failed")
+      ) {
+        badResult = found;
+        return true;
+      }
+      return false;
+    }, "GoldSrc wrong-BSP build settles");
+    assert.equal(badResult!.status, "failed");
+    assert.match(badResult!.result?.error ?? "", /wrong BSP format/i);
+
+    // Valid BSP30 build succeeds and subsets WAD3
+    compiler.requests.length = 0;
+    compiler.setMode({ kind: "ok", bspVersion: 30 });
+    const okBuild = await rpcClient(worker.baseUrl, outsiderCookie).startBuild(
+      map.id,
+      { quality: "preview", expectedMapVersion: 0 },
+    );
+    let okResult: {
+      status: string;
+      result?: {
+        artifacts?: readonly { kind: string; sha256: string }[];
+      } | null;
+    } | null = null;
+    await waitForCondition(async () => {
+      const res = await rpcClient(worker.baseUrl, outsiderCookie).listBuilds(
+        map.id,
+      );
+      const found = res.builds.find((b) => b.id === okBuild.id);
+      if (
+        found &&
+        (found.status === "succeeded" || found.status === "failed")
+      ) {
+        okResult = found;
+        return true;
+      }
+      return false;
+    }, "GoldSrc BSP30 build completes");
+    assert.equal(okResult!.status, "succeeded");
+
+    const compileCall = compiler.requests.at(-1);
+    assert.ok(compileCall);
+    const projectWad = compileCall.assets.find(
+      (a) => a.name === "project_1.wad",
+    );
+    assert.ok(projectWad, "GoldSrc compile payload missing subsetted WAD3");
+    const subsetBytes = Buffer.from(projectWad.base64, "base64");
+    assert.equal(subsetBytes.subarray(0, 4).toString("ascii"), "WAD3");
+    assert.ok(subsetBytes.includes(Buffer.from("gstex")));
+    assert.equal(subsetBytes.includes(Buffer.from("unused")), false);
+    compiler.setMode({ kind: "ok", bspVersion: 29 });
+  });
+
+  it('Tier 5-10: executes gower build on map named "My Arena" with game-tree assets, IBSP38 validation, and .gpk zip verification', async () => {
+    const { compiler, worker } = await getTier5Context();
+    const viewerJar = await loginUserSession(
+      worker.baseUrl,
+      worker.identity,
+      "viewer",
+    );
+    const viewerCookie = formatCookieHeader(viewerJar);
+
+    const project = await rpcClient(worker.baseUrl, viewerCookie).createProject(
+      {
+        name: `T5-Gower-${randomUUID().slice(0, 6)}`,
+        game: "gower",
+      },
+    );
+
+    const gowerMap = [
+      "// Game: Gower",
+      "// Format: Valve",
+      "{",
+      '"classname" "worldspawn"',
+      '"sky" "bluesky"',
+      "{",
+      "( 0 0 0 ) ( 0 64 0 ) ( 64 0 0 ) stone [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 0 0 64 ) ( 64 0 64 ) ( 0 64 64 ) stone [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 0 0 0 ) ( 64 0 0 ) ( 0 0 64 ) stone [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 0 64 0 ) ( 0 64 64 ) ( 64 64 0 ) stone [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 0 0 0 ) ( 0 0 64 ) ( 0 64 0 ) stone [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "( 64 0 0 ) ( 64 64 0 ) ( 64 0 64 ) stone [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1",
+      "}",
+      "}",
+      "{",
+      '"classname" "info_player_start"',
+      '"origin" "32 32 24"',
+      "}",
+      "",
+    ].join("\n");
+
+    const map = await rpcClient(worker.baseUrl, viewerCookie).createMap(
+      project.id,
+      {
+        name: "My Arena",
+        format: "valve-220",
+        source: gowerMap,
+      },
+    );
+
+    const stonePng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2]);
+    const stoneWalJson = new TextEncoder().encode(
+      JSON.stringify({ width: 64, height: 64 }),
+    );
+    const skyTgaBytes = new Map<string, Uint8Array>();
+
+    const uploadAsset = async (
+      name: string,
+      kind: string,
+      bytes: Uint8Array,
+      contentType: string,
+    ) => {
+      const resp = await fetch(
+        `${worker.baseUrl}/api/projects/${encodeURIComponent(project.id)}/resources/upload?name=${encodeURIComponent(name)}&kind=${encodeURIComponent(kind)}`,
+        {
+          method: "PUT",
+          headers: {
+            Cookie: viewerCookie,
+            Origin: worker.baseUrl,
+            "Content-Type": contentType,
+          },
+          body: new Uint8Array(bytes),
+        },
+      );
+      assert.equal(resp.status, 201, `Upload failed for ${name}`);
+    };
+
+    await uploadAsset("textures/stone.png", "png", stonePng, "image/png");
+    await uploadAsset(
+      "textures/stone.wal_json",
+      "wal_json",
+      stoneWalJson,
+      "application/json",
+    );
+    for (const [idx, face] of ["rt", "lf", "ft", "bk", "up", "dn"].entries()) {
+      const tga = new Uint8Array(22);
+      tga[2] = 2;
+      tga[18] = idx + 10;
+      const assetPath = `env/bluesky${face}.tga`;
+      skyTgaBytes.set(assetPath, tga);
+      await uploadAsset(assetPath, "tga", tga, "image/tga");
+    }
+
+    compiler.requests.length = 0;
+    compiler.setMode({ kind: "ok", bspVersion: 38 });
+    const started = await rpcClient(worker.baseUrl, viewerCookie).startBuild(
+      map.id,
+      { quality: "preview", expectedMapVersion: 0 },
+    );
+
+    let gowerResult: {
+      status: string;
+      result?: {
+        error?: string;
+        artifacts?: readonly {
+          name: string;
+          kind: string;
+          mediaType: string;
+          sha256: string;
+          size: number;
+        }[];
+      } | null;
+    } | null = null;
+    await waitForCondition(async () => {
+      const res = await rpcClient(worker.baseUrl, viewerCookie).listBuilds(
+        map.id,
+      );
+      const found = res.builds.find((b) => b.id === started.id);
+      if (
+        found &&
+        (found.status === "succeeded" || found.status === "failed")
+      ) {
+        gowerResult = found;
+        return true;
+      }
+      return false;
+    }, "Gower IBSP38 build completes");
+
+    assert.equal(
+      gowerResult!.status,
+      "succeeded",
+      `Expected gower build to succeed, got: ${gowerResult!.result?.error}`,
+    );
+    const artifacts = gowerResult!.result?.artifacts ?? [];
+    const pkgArtifact = artifacts.find((a) => a.kind === "package");
+    assert.ok(pkgArtifact, "Expected .gpk package artifact");
+    assert.equal(pkgArtifact.name, "my-arena.gpk");
+    assert.equal(pkgArtifact.mediaType, "application/zip");
+
+    const pkgResp = await fetch(
+      `${worker.baseUrl}/api/maps/${encodeURIComponent(map.id)}/builds/${encodeURIComponent(started.id)}/artifacts/${pkgArtifact.sha256}`,
+      { headers: { Cookie: viewerCookie } },
+    );
+    assert.equal(pkgResp.status, 200);
+    assert.equal(pkgResp.headers.get("content-type"), "application/zip");
+    assert.equal(pkgResp.headers.get("x-content-type-options"), "nosniff");
+    assert.match(
+      pkgResp.headers.get("content-security-policy") ?? "",
+      /sandbox/,
+    );
+    assert.equal(
+      pkgResp.headers.get("content-disposition"),
+      'attachment; filename="my-arena.gpk"',
+    );
+
+    const zipBytes = new Uint8Array(await pkgResp.arrayBuffer());
+    const entries = unzipSync(zipBytes);
+    assert.ok(
+      entries["maps/my-arena.bsp"],
+      "Missing maps/my-arena.bsp in .gpk",
+    );
+    assert.equal(
+      Buffer.from(entries["maps/my-arena.bsp"].subarray(0, 4)).toString(
+        "ascii",
+      ),
+      "IBSP",
+    );
+    assert.equal(
+      new DataView(
+        entries["maps/my-arena.bsp"].buffer,
+        entries["maps/my-arena.bsp"].byteOffset,
+        entries["maps/my-arena.bsp"].byteLength,
+      ).getUint32(4, true),
+      38,
+    );
+    assert.deepEqual(entries["textures/stone.png"], stonePng);
+    assert.deepEqual(entries["textures/stone.wal_json"], stoneWalJson);
+    for (const [assetPath, expectedBytes] of skyTgaBytes.entries()) {
+      assert.deepEqual(entries[assetPath], expectedBytes);
+    }
+    compiler.setMode({ kind: "ok", bspVersion: 29 });
   });
 });

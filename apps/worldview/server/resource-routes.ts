@@ -1,9 +1,11 @@
 import { HostedResourceMountedResponseSchema } from "@harrhy/maps-protocol";
 import { R2BlobStore } from "./blob-store.ts";
 import {
+  attachmentContentDisposition,
   RESOURCE_KINDS,
   resourceName,
   resourcePathMatchesKind,
+  safeDownloadMediaType,
 } from "./resource-input.ts";
 import {
   MAX_PROJECT_ASSET_BYTES,
@@ -173,8 +175,7 @@ export async function handleResourceBinaryRoute(
         displayName: name,
         size: stored.size,
         metadata: {
-          mimeType:
-            request.headers.get("content-type") ?? "application/octet-stream",
+          mimeType: safeDownloadMediaType(request.headers.get("content-type")),
         },
       });
       if (!mount) {
@@ -209,8 +210,11 @@ export async function handleResourceBinaryRoute(
     return new Response(opened.body, {
       status: 200,
       headers: {
-        "Content-Type": mount.mimeType,
+        "Content-Type": safeDownloadMediaType(mount.mimeType),
         "Content-Length": String(opened.size),
+        "Content-Disposition": attachmentContentDisposition(mount.displayName),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
         "Cache-Control": "private, max-age=31536000, immutable",
         ETag: `"${mount.expectedSha256}"`,
       },
@@ -248,8 +252,11 @@ export async function handleResourceBinaryRoute(
     return new Response(opened.body, {
       status: 200,
       headers: {
-        "Content-Type": artifact.mediaType,
+        "Content-Type": safeDownloadMediaType(artifact.mediaType),
         "Content-Length": String(opened.size),
+        "Content-Disposition": attachmentContentDisposition(artifact.name),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
         "Cache-Control": "private, max-age=31536000, immutable",
       },
     });

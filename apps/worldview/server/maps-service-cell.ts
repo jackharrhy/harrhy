@@ -31,6 +31,7 @@ import { prepareGameTreeBuildResources } from "./game-tree-build-resources.ts";
 import { hostedBuildProfile } from "./hosted-game-profiles.ts";
 import { createHostedId, hostedSlug, isHostedId } from "./hosted-identity.ts";
 import { initializeMapsServiceSchema } from "./maps-service-schema.ts";
+import { safeDownloadMediaType } from "./resource-input.ts";
 import {
   MAX_PROJECT_ASSET_BYTES,
   MAX_RESOURCE_FILE_BYTES,
@@ -49,7 +50,7 @@ import {
   type MapsUser,
 } from "./service-http.ts";
 import { prepareWadBuildResources } from "./wad-build-resources.ts";
-import { createWorldPackage } from "./world-package.ts";
+import { createWorldPackage, safePackageBspName } from "./world-package.ts";
 
 interface SqlUser {
   readonly [key: string]: SqlStorageValue;
@@ -1057,6 +1058,7 @@ export class MapsServiceCell extends DurableObject<Env> {
           )
           .toArray()[0] ?? { value: 0 }
       ).value;
+      const parsedMetadata = ResourceMetadataSchema.parse(input.metadata);
       const createdAt = Date.now();
       this.ctx.storage.sql.exec(
         `INSERT INTO resource_mounts(
@@ -1072,7 +1074,12 @@ export class MapsServiceCell extends DurableObject<Env> {
         input.kind,
         input.displayName,
         JSON.stringify({
-          ...ResourceMetadataSchema.parse(input.metadata),
+          ...parsedMetadata,
+          mimeType: safeDownloadMediaType(
+            typeof parsedMetadata.mimeType === "string"
+              ? parsedMetadata.mimeType
+              : undefined,
+          ),
           size: input.size,
         }),
         input.userId,
@@ -1155,10 +1162,9 @@ export class MapsServiceCell extends DurableObject<Env> {
       expectedSha256: row.expected_sha256,
       kind: row.kind,
       displayName: row.display_name,
-      mimeType:
-        typeof metadata.mimeType === "string"
-          ? metadata.mimeType
-          : "application/octet-stream",
+      mimeType: safeDownloadMediaType(
+        typeof metadata.mimeType === "string" ? metadata.mimeType : undefined,
+      ),
     };
   }
 
@@ -1402,7 +1408,7 @@ export class MapsServiceCell extends DurableObject<Env> {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          mapName: input.mapName.replace(/\.map$/i, ""),
+          mapName: hostedSlug(input.mapName, "map"),
           mapText: input.source,
           quality: input.quality,
           profileId: input.profileId,
@@ -1448,7 +1454,7 @@ export class MapsServiceCell extends DurableObject<Env> {
         artifacts.push({
           name: artifact.name,
           kind: artifact.kind,
-          mediaType: artifact.mediaType,
+          mediaType: safeDownloadMediaType(artifact.mediaType),
           sha256: blob.sha256,
           size: blob.size,
         });
@@ -1462,14 +1468,15 @@ export class MapsServiceCell extends DurableObject<Env> {
           (artifact) => artifact.kind === "bsp",
         );
         if (!bsp) throw new Error("Compiler returned no BSP");
+        const packageBspName = safePackageBspName(bsp.name);
         const packageBytes = createWorldPackage(
-          bsp.name,
+          packageBspName,
           base64ToBytes(bsp.base64),
           input.assets,
         );
         const stored = await blobs.put(packageBytes);
         artifacts.push({
-          name: bsp.name.replace(/\.bsp$/i, `.${packageExtension}`),
+          name: packageBspName.replace(/\.bsp$/i, `.${packageExtension}`),
           kind: "package" as const,
           mediaType: "application/zip",
           sha256: stored.sha256,

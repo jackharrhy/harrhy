@@ -3,6 +3,7 @@ import type { HostedProjectSummary } from "@harrhy/maps-protocol";
 import { newHttpBatchRpcSession, newWebSocketRpcSession } from "capnweb";
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { R2BlobStore } from "../../server/blob-store.ts";
 import { sha256Hex } from "../../server/crypto-helpers.ts";
 import { handleResourceBinaryRoute } from "../../server/resource-routes.ts";
 import {
@@ -675,6 +676,119 @@ describe("Worldview Cap'n Web RPC and @harrhy/live-state", () => {
       );
       expect(oversizedResponse?.status).toBe(413);
       expect(oversizedRequest.bodyUsed).toBe(true);
+    });
+  });
+
+  it("neutralizes active web MIME types and enforces nosniff, sandbox CSP, and attachment headers on resource and artifact downloads", async () => {
+    await withSelfFetch(async () => {
+      const service = env.MAPS_SERVICE.getByName("main");
+      const owner = await service.upsertUser({
+        authSubject: "sub-xss-owner",
+        username: "xss-owner",
+        displayName: "XSS Owner",
+        isAdmin: false,
+      });
+      const session = await service.createSession(
+        owner.id,
+        Math.floor(Date.now() / 1000) + 3600,
+      );
+      const cookieHeader = `tea_maps_session=${encodeURIComponent(session.token)}`;
+
+      const project = await rpcClient(cookieHeader).createProject({
+        name: "XSS Defense Project",
+        game: "quake",
+      });
+      const map = await rpcClient(cookieHeader).createMap(project.id, {
+        name: "xss-map",
+        format: "quake",
+      });
+
+      const xssPayload = new TextEncoder().encode(
+        "<script>window.__xss=1</script>",
+      );
+      const uploadResp = await SELF.fetch(
+        `${ORIGIN}/api/projects/${project.id}/resources/upload?name=${encodeURIComponent("textures/evil.wad")}&kind=wad`,
+        {
+          method: "PUT",
+          headers: {
+            Origin: ORIGIN,
+            Cookie: cookieHeader,
+            "Content-Type": "text/html; charset=utf-8",
+          },
+          body: xssPayload,
+        },
+      );
+      expect(uploadResp.status).toBe(201);
+      const { mount } = (await uploadResp.json()) as {
+        mount: { id: string };
+      };
+
+      const resourceDownload = await SELF.fetch(
+        `${ORIGIN}/api/projects/${project.id}/resources/${mount.id}/content`,
+        {
+          headers: { Cookie: cookieHeader },
+        },
+      );
+      expect(resourceDownload.status).toBe(200);
+      expect(resourceDownload.headers.get("content-type")).toBe(
+        "application/octet-stream",
+      );
+      expect(resourceDownload.headers.get("x-content-type-options")).toBe(
+        "nosniff",
+      );
+      expect(resourceDownload.headers.get("content-security-policy")).toBe(
+        "default-src 'none'; sandbox",
+      );
+      expect(resourceDownload.headers.get("content-disposition")).toMatch(
+        /^attachment; filename="evil\.wad"$/,
+      );
+
+      // Build artifact stored with active SVG/HTML mediaType is sanitized on download too.
+      const svgBytes = new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>',
+      );
+      const storedArtifact = await new R2BlobStore(env.BLOBS).put(svgBytes);
+      const build = await service.createBuild({
+        mapId: map.id,
+        userId: owner.id,
+        mapVersion: 0,
+        profileId: "default",
+        quality: "preview",
+      });
+      await service.updateBuild(build.id, map.id, "succeeded", {
+        diagnostics: [],
+        logs: [],
+        elapsedMilliseconds: 5,
+        artifacts: [
+          {
+            name: "evil.svg",
+            kind: "other",
+            mediaType: "image/svg+xml",
+            sha256: storedArtifact.sha256,
+            size: storedArtifact.size,
+          },
+        ],
+      });
+
+      const artifactDownload = await SELF.fetch(
+        `${ORIGIN}/api/maps/${map.id}/builds/${build.id}/artifacts/${storedArtifact.sha256}`,
+        {
+          headers: { Cookie: cookieHeader },
+        },
+      );
+      expect(artifactDownload.status).toBe(200);
+      expect(artifactDownload.headers.get("content-type")).toBe(
+        "application/octet-stream",
+      );
+      expect(artifactDownload.headers.get("x-content-type-options")).toBe(
+        "nosniff",
+      );
+      expect(artifactDownload.headers.get("content-security-policy")).toBe(
+        "default-src 'none'; sandbox",
+      );
+      expect(artifactDownload.headers.get("content-disposition")).toMatch(
+        /^attachment; filename="evil\.svg"$/,
+      );
     });
   });
 });

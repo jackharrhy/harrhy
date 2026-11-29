@@ -630,6 +630,8 @@ export async function startWorldviewWorker(
     readonly targetDir?: string;
     readonly buildMode?: "dev" | "prod";
     readonly compilerUrl?: string;
+    readonly goldsrcCompilerUrl?: string;
+    readonly gowerCompilerUrl?: string;
   } = {},
 ): Promise<WorldviewWorkerHandle> {
   const targetDir = options.targetDir ?? resolveTargetDir();
@@ -691,6 +693,14 @@ export async function startWorldviewWorker(
   ];
   if (options.compilerUrl) {
     envLines.push(`HARRHY_MAPS_QUAKE_COMPILER_URL=${options.compilerUrl}`);
+  }
+  if (options.goldsrcCompilerUrl) {
+    envLines.push(
+      `HARRHY_MAPS_GOLDSRC_COMPILER_URL=${options.goldsrcCompilerUrl}`,
+    );
+  }
+  if (options.gowerCompilerUrl) {
+    envLines.push(`HARRHY_MAPS_GOWER_COMPILER_URL=${options.gowerCompilerUrl}`);
   }
   await writeFile(envFile, `${envLines.join("\n")}\n`, "utf8");
 
