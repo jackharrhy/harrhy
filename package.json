@@ -33,6 +33,7 @@
     "letters-to-steve:check": "pnpm run tooling:check && pnpm --filter @harrhy/letters-to-steve run check",
     "letters-to-steve:dev": "pnpm --filter @harrhy/letters-to-steve run dev",
     "lint": "node scripts/tooling/tsrslint.mjs lint",
+    "migration:test": "node --test scripts/migration/__tests__/*.test.mjs",
     "logger:check": "pnpm run tooling:check && pnpm --filter @harrhy/logger run check",
     "marky:check": "pnpm run tooling:check && pnpm --filter @harrhy/marky run check",
     "marky:dev": "pnpm --filter @harrhy/marky run dev",
