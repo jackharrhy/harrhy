@@ -26,13 +26,13 @@ import {
 import { space } from "@harrhy/ui/styles";
 import { createRoot, css, on, ref, type Handle } from "remix/component";
 
-export interface SourceImageOption {
+interface SourceImageOption {
   src: string;
   label: string;
   group: string;
 }
 
-export const SOURCE_IMAGES: readonly SourceImageOption[] = [
+const SOURCE_IMAGES: readonly SourceImageOption[] = [
   { src: "/textures/hall-brick.webp", label: "Hall Brick", group: "hall" },
   {
     src: "/textures/hall-floor-wood.webp",

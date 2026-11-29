@@ -4,7 +4,7 @@ import { SYSTEMS_GARDEN_PROPS } from "./gurgur-props-data.ts";
 import { TICK_SECONDS, type Pose } from "./protocol.ts";
 import type { RoomId } from "./rooms.ts";
 
-export type WorldPropKind = "crate" | "garden-filter";
+type WorldPropKind = "crate" | "garden-filter";
 
 export type WorldPropState = {
   id: string;

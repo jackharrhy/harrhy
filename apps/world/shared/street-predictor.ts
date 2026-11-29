@@ -20,10 +20,7 @@ export type StreetRenderSample = {
   cameraY: number;
 };
 
-export function applyStreetPredictedCommand(
-  pose: Pose,
-  cmd: InputCommand,
-): Pose {
+function applyStreetPredictedCommand(pose: Pose, cmd: InputCommand): Pose {
   const moved = moveStreetAndSlide(pose, cmd, TICK_SECONDS);
   return {
     ...pose,

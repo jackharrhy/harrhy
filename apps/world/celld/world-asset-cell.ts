@@ -21,7 +21,7 @@ const JSON_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 } as const;
 
-export function buildWorldManifest() {
+function buildWorldManifest() {
   return {
     version: 1,
     rooms: listRooms(),
