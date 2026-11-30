@@ -239,6 +239,108 @@ sidebarToggle?.addEventListener("click", () => {
 });
 sidebarBackdrop?.addEventListener("click", () => setMobileSidebarOpen(false));
 
+// 2c. Progressive Frame navigation & in-place form actions for TeaCMS plugin panes
+const pluginFrame = document.getElementById("cms-plugin-frame");
+if (pluginFrame) {
+  const applyPluginFrameHtml = (html: string) => {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    for (const styleEl of Array.from(tpl.content.querySelectorAll("style"))) {
+      const cssText = styleEl.textContent ?? "";
+      const exists = Array.from(document.head.querySelectorAll("style")).some(
+        (s) => s.textContent === cssText,
+      );
+      if (!exists && cssText) {
+        document.head.appendChild(document.importNode(styleEl, true));
+      }
+      styleEl.remove();
+    }
+    morphChildren(pluginFrame, tpl.content as unknown as Element);
+  };
+
+  const loadPluginFrame = async (href: string, pushHistory: boolean) => {
+    const u = new URL(href, window.location.origin);
+    const frameUrl = new URL(u.toString());
+    frameUrl.searchParams.set("frame", "1");
+    const res = await fetch(frameUrl.toString(), {
+      headers: { "X-Remix-Frame": "cms-main" },
+    });
+    if (!res.ok) {
+      window.location.href = href;
+      return;
+    }
+    applyPluginFrameHtml(await res.text());
+    if (pushHistory) {
+      window.history.pushState(
+        { pluginFrame: true },
+        "",
+        u.pathname + u.search,
+      );
+    }
+    for (const link of document.querySelectorAll<HTMLAnchorElement>(
+      "a[data-cms-frame-link]",
+    )) {
+      const linkPath = new URL(link.href, window.location.origin).pathname;
+      if (linkPath === u.pathname) {
+        link.setAttribute("aria-current", "page");
+        const crumb = document.getElementById("cms-plugin-crumb");
+        if (crumb) {
+          crumb.textContent = (link.textContent ?? "")
+            .replace(/\s*\(\d+\)\s*$/, "")
+            .trim()
+            .toLowerCase();
+        }
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    }
+  };
+
+  document.addEventListener("click", (e) => {
+    const link = (e.target as HTMLElement | null)?.closest<HTMLAnchorElement>(
+      "a[data-cms-frame-link]",
+    );
+    if (
+      !link ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey ||
+      e.button !== 0
+    ) {
+      return;
+    }
+    e.preventDefault();
+    void loadPluginFrame(link.href, true);
+  });
+
+  pluginFrame.addEventListener("submit", (e) => {
+    const form = e.target as HTMLFormElement | null;
+    if (!form || form.method.toLowerCase() !== "post") return;
+    e.preventDefault();
+    const submitter = (e as SubmitEvent).submitter as
+      | HTMLButtonElement
+      | HTMLInputElement
+      | null;
+    const fd = new FormData(form);
+    if (submitter?.name) {
+      fd.set(submitter.name, submitter.value);
+    }
+    void fetch(form.action || window.location.href, {
+      method: "POST",
+      body: fd,
+    }).then(() => loadPluginFrame(window.location.href, false));
+  });
+
+  window.addEventListener("popstate", () => {
+    if (window.location.pathname.includes("/plugins/")) {
+      void loadPluginFrame(window.location.href, false);
+    } else {
+      window.location.reload();
+    }
+  });
+}
+
 // 3. Edit / Split / Preview view toggle + Split drag handle
 const panes = document.getElementById("cms-panes");
 const splitHandle = document.getElementById("cms-split-handle");

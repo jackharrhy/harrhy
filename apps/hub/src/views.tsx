@@ -46,7 +46,10 @@ import type { SiteStorageStats } from "./site-adapter.ts";
 import { extractRelMeLinks, renderMarkdown } from "./shared/markdown.tsx";
 import { renderProseSsrHtml } from "@harrhy/prose/ssr";
 import { proseEditorStyles } from "@harrhy/prose/styles";
-import type { SitePluginComponentSpec } from "@harrhy/teacms/plugins";
+import type {
+  SitePluginAdminSlot,
+  SitePluginComponentSpec,
+} from "@harrhy/teacms/plugins";
 import type { GuestbookEntryRow } from "./plugins/spaces.ts";
 import { renderPublicPluginComponent } from "./views/plugin-components.tsx";
 
@@ -2407,7 +2410,8 @@ function renderTeaCmsSidebar(props: {
   localDomain: string;
   site: SiteKit;
   sites: SiteKit[];
-  activeTab: "pages" | "assets";
+  activeTab: "pages" | "assets" | "plugin";
+  activePluginKey?: string;
   routeId?: string;
   note?: GardenNote;
   allNotes: GardenNote[];
@@ -2417,7 +2421,8 @@ function renderTeaCmsSidebar(props: {
   authOrigin?: string;
   pluginTabs?: TeaCmsPluginTabItem[];
 }) {
-  const { site, activeTab, routeId, note, allNotes, stats } = props;
+  const { site, activeTab, activePluginKey, routeId, note, allNotes, stats } =
+    props;
   const tree = buildFileTree(allNotes);
   const showExt = site.features.obsidianSync;
   const pct = Math.min(
@@ -2455,19 +2460,29 @@ function renderTeaCmsSidebar(props: {
           >
             Assets ({stats.assetCount})
           </a>
-          {(props.pluginTabs ?? []).map((tab) => (
-            <a
-              key={`${tab.pluginId}:${tab.tabId}`}
-              href={`/${site.id}/plugins/${tab.pluginId}/${tab.tabId}`}
-            >
-              {tab.label}
-              {tab.badge != null ? ` (${tab.badge})` : ""}
-            </a>
-          ))}
+          {(props.pluginTabs ?? []).map((tab) => {
+            const tabKey = `${tab.pluginId}:${tab.tabId}`;
+            return (
+              <a
+                key={tabKey}
+                href={`/${site.id}/plugins/${tab.pluginId}/${tab.tabId}`}
+                data-cms-frame-link="true"
+                data-plugin-key={tabKey}
+                aria-current={
+                  activeTab === "plugin" && activePluginKey === tabKey
+                    ? "page"
+                    : undefined
+                }
+              >
+                {tab.label}
+                {tab.badge != null ? ` (${tab.badge})` : ""}
+              </a>
+            );
+          })}
         </div>
       </div>
 
-      {activeTab === "pages" && (
+      {(activeTab === "pages" || activeTab === "plugin") && (
         <>
           <div mix={cmsSidebarToolbarStyles}>
             <input
@@ -2996,6 +3011,7 @@ export function renderTeaCmsEditor(props: {
               />
               <div
                 id="prose-editor-host"
+                data-site-theme={site.id}
                 mix={proseEditorStyles}
                 innerHTML={unsafeHTML(renderProseSsrHtml(content, site.id))}
               />
@@ -3492,6 +3508,151 @@ export function renderTeaCmsAssets(props: {
               </div>
             )}
           </main>
+        </div>
+      </body>
+    </html>
+  );
+}
+
+export function renderTeaCmsPluginPage(props: {
+  user: PageUser;
+  localDomain: string;
+  site: SiteKit;
+  sites: SiteKit[];
+  allNotes: GardenNote[];
+  stats: SiteStorageStats;
+  sitePublicOrigin: string;
+  clankOrigin: string;
+  authOrigin: string;
+  pluginTabs?: TeaCmsPluginTabItem[];
+  pluginKey: string;
+  pluginLabel: string;
+  slot: SitePluginAdminSlot;
+  fragmentHtml: string;
+}): RemixNode {
+  const { site, sites, allNotes, stats, slot, pluginLabel, pluginKey } = props;
+  const collapseSidebar = slot === "full";
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>{`${pluginLabel} — ${site.domain} — TeaCMS`}</title>
+        <script type="module" src="/assets/site-editor-client.js" />
+      </head>
+      <body mix={[themeStyles(compactGraphiteTheme), themeRoot, cmsBodyStyles]}>
+        <header mix={cmsTopBarStyles}>
+          <div mix={cmsTopGroupStyles}>
+            <button
+              id="cms-sidebar-toggle"
+              type="button"
+              aria-label="Toggle navigation sidebar"
+              title="Toggle sidebar"
+              aria-expanded={collapseSidebar ? "false" : "true"}
+              mix={cmsMobileMenuBtnStyles}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect
+                  x="2"
+                  y="2.5"
+                  width="12"
+                  height="11"
+                  rx="1.5"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                />
+                <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
+              </svg>
+            </button>
+            <span mix={cmsTopSiteWrapStyles}>
+              {sites.length > 1 ? (
+                <>
+                  <button
+                    id="cms-site-trigger"
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-controls="cms-site-menu"
+                    mix={cmsSecretSiteTriggerStyles}
+                  >
+                    {site.domain}
+                  </button>
+                  <div
+                    id="cms-site-menu"
+                    role="menu"
+                    hidden
+                    mix={cmsSiteMenuStyles}
+                  >
+                    {sites.map((s) => (
+                      <a
+                        key={s.id}
+                        role="menuitem"
+                        href={`/${s.id}`}
+                        aria-current={s.id === site.id ? "true" : undefined}
+                      >
+                        <span>{s.domain}</span>
+                        {s.id === site.id && <span aria-hidden="true">✓</span>}
+                      </a>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <a href={`/${site.id}`} mix={cmsBrandStyles}>
+                  {site.domain}
+                </a>
+              )}
+            </span>
+            <span mix={cmsTopSlashStyles}>/</span>
+            <span id="cms-plugin-crumb" mix={cmsTopCrumbStyles}>
+              {pluginLabel.toLowerCase()}
+            </span>
+          </div>
+          <div mix={cmsTopGroupStyles}>
+            <a href={`/${site.id}`} mix={cmsTopLinkStyles}>
+              ← Pages
+            </a>
+          </div>
+        </header>
+
+        <div
+          id="site-plugin-root"
+          data-workspace-grid="true"
+          data-sidebar-collapsed={collapseSidebar ? "true" : undefined}
+          data-site={site.id}
+          mix={cmsWorkspaceGridStyles}
+        >
+          <div
+            id="cms-sidebar-backdrop"
+            data-open="false"
+            mix={cmsSidebarBackdropStyles}
+          />
+          {renderTeaCmsSidebar({
+            user: props.user,
+            localDomain: props.localDomain,
+            site,
+            sites,
+            activeTab: "plugin",
+            activePluginKey: pluginKey,
+            allNotes,
+            stats,
+            sitePublicOrigin: props.sitePublicOrigin,
+            clankOrigin: props.clankOrigin,
+            authOrigin: props.authOrigin,
+            pluginTabs: props.pluginTabs,
+          })}
+
+          <main
+            id="cms-plugin-frame"
+            data-plugin-slot={slot}
+            mix={cmsAssetsMainStyles}
+            innerHTML={unsafeHTML(props.fragmentHtml)}
+          />
         </div>
       </body>
     </html>

@@ -1,5 +1,6 @@
 import { css, type RemixNode } from "remix/component";
 import type { GuestbookEntryRow } from "../plugins/spaces.ts";
+import { resolveRisoImageLayout } from "../shared/component-layout.ts";
 import { parseYouTubeInput } from "../shared/sites.ts";
 
 const pluginFormStyles = css({
@@ -263,54 +264,20 @@ export function renderPublicPluginComponent(
   ctx: PublicPluginRenderContext,
 ): RemixNode | null {
   if (name === "RisoImage") {
-    const src = props.src ?? "";
-    const alt = props.alt || props.label || props.caption || "";
-    const width = props.width ? Number(props.width) : undefined;
-    const risoInk =
-      props.riso && props.riso !== "false"
-        ? props.riso === "true"
-          ? "blue"
-          : props.riso
-        : "";
-    const adornment = props.adornment ?? "";
-    const label = props.label ?? "";
-    const caption = props.caption ?? "";
-    const rotate = props.rotate ? Number(props.rotate) : 0;
-    const borderStyle = props.borderStyle ?? "";
-    const borderColor = props.borderColor ?? "cornflowerblue";
-    const borderWidth =
-      props.borderWidth || (borderStyle === "ridge" ? "1.25rem" : "2px");
-    const align = props.align ?? "";
-    let stickers: Array<{
-      id: string;
-      kind: string;
-      x: number;
-      y: number;
-      rot?: number;
-      imgSrc?: string;
-      filter?: string;
-    }> = [];
-    if (props.stickers) {
-      try {
-        const parsed = JSON.parse(props.stickers) as unknown;
-        if (Array.isArray(parsed)) {
-          stickers = parsed as typeof stickers;
-        }
-      } catch {
-        // Ignore malformed stickers
-      }
-    }
-    let adornments: Array<{ src: string; style?: string }> = [];
-    if (props.adornments) {
-      try {
-        const parsed = JSON.parse(props.adornments) as unknown;
-        if (Array.isArray(parsed)) {
-          adornments = parsed as typeof adornments;
-        }
-      } catch {
-        // Ignore malformed adornments
-      }
-    }
+    const {
+      src,
+      alt,
+      width,
+      risoInk,
+      adornment,
+      label,
+      caption,
+      rotate,
+      borderCss,
+      align,
+      stickers,
+      adornments,
+    } = resolveRisoImageLayout(props);
     const stickerMeta: Record<string, { glyph: string; cls: string }> = {
       "tape-strip": { glyph: "", cls: "sticker-tape" },
       star: { glyph: "✦", cls: "sticker-stamp" },
@@ -320,15 +287,13 @@ export function renderPublicPluginComponent(
     };
     if (!src) return null;
     const imgStyle: Record<string, string> = {};
-    if (width && Number.isFinite(width)) imgStyle.width = `${width}px`;
-    if (borderStyle) {
-      imgStyle.border = `${borderWidth} ${borderStyle} ${borderColor}`;
+    if (width) imgStyle.width = `${width}px`;
+    if (borderCss) {
+      imgStyle.border = borderCss;
       imgStyle.boxSizing = "border-box";
     }
     const frameStyle =
-      Number.isFinite(rotate) && rotate !== 0
-        ? { transform: `rotate(${rotate}deg)` }
-        : undefined;
+      rotate !== 0 ? { transform: `rotate(${rotate}deg)` } : undefined;
     const figureStyle =
       align === "center"
         ? { marginInline: "auto", alignItems: "center" }

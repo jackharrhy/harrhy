@@ -4,6 +4,10 @@ import {
   type ProseComponentRendererContext,
 } from "@harrhy/prose";
 import { signal, type Signal } from "@harrhy/orbit/signal";
+import {
+  resolveRisoImageLayout,
+  type PlacedSticker,
+} from "../shared/component-layout.ts";
 import { parseYouTubeInput } from "../shared/sites.ts";
 
 interface LiveAdornmentGesture {
@@ -26,21 +30,6 @@ export interface LiveImageGesture {
  */
 export const liveImageGesture: Signal<LiveImageGesture | null> =
   signal<LiveImageGesture | null>(null);
-
-interface PlacedSticker {
-  id: string;
-  kind: string;
-  x: number;
-  y: number;
-  rot?: number;
-  imgSrc?: string;
-  filter?: string;
-}
-
-interface ImageAdornmentLayer {
-  src: string;
-  style?: string;
-}
 
 const REAL_TAPE_PNGS: Array<{
   id: string;
@@ -361,41 +350,6 @@ function isPointerOverTrash(clientX: number, clientY: number): boolean {
   );
 }
 
-function parseAdornments(raw: string | undefined): ImageAdornmentLayer[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((a): a is ImageAdornmentLayer =>
-      Boolean(
-        a &&
-        typeof a === "object" &&
-        typeof (a as ImageAdornmentLayer).src === "string",
-      ),
-    );
-  } catch {
-    return [];
-  }
-}
-
-function parseStickers(raw: string | undefined): PlacedSticker[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((s): s is PlacedSticker =>
-      Boolean(
-        s &&
-        typeof s === "object" &&
-        typeof (s as PlacedSticker).id === "string" &&
-        typeof (s as PlacedSticker).kind === "string",
-      ),
-    );
-  } catch {
-    return [];
-  }
-}
-
 function makeInput(
   placeholder: string,
   value: string,
@@ -458,18 +412,15 @@ const renderRisoImageNode: ProseComponentRenderer = (
   ctx: ProseComponentRendererContext,
 ) => {
   const props = { ...ctx.props };
-  const risoInk =
-    props.riso && props.riso !== "false"
-      ? props.riso === "true"
-        ? "blue"
-        : props.riso
-      : "";
-  const adornment = props.adornment ?? "";
-  const labelText = props.label ?? "";
-  const captionText = props.caption ?? "";
-  const src = props.src ? encodeProseAssetSrc(props.src) : "";
-  const stickers = parseStickers(props.stickers);
-  const adornments = parseAdornments(props.adornments);
+  const layout = resolveRisoImageLayout(props);
+  dom.dataset.align = layout.align;
+  const risoInk = layout.risoInk;
+  const adornment = layout.adornment;
+  const labelText = layout.label;
+  const captionText = layout.caption;
+  const src = layout.src ? encodeProseAssetSrc(layout.src) : "";
+  const stickers = layout.stickers;
+  const adornments = layout.adornments;
 
   const targetHandle: SelectedImageTarget = {
     dom,
@@ -588,13 +539,9 @@ const renderRisoImageNode: ProseComponentRenderer = (
     }
   });
 
-  const rotateDeg = Number.isFinite(Number(props.rotate))
-    ? Number(props.rotate)
-    : 0;
-  const borderStyle = props.borderStyle ?? "";
-  const borderColor = props.borderColor ?? "cornflowerblue";
-  const borderWidth =
-    props.borderWidth || (borderStyle === "ridge" ? "1.25rem" : "2px");
+  const rotateDeg = layout.rotate;
+  const borderStyle = layout.borderStyle;
+  const borderColor = layout.borderColor;
 
   if (rotateDeg !== 0) {
     stage.style.transform = `rotate(${rotateDeg}deg)`;
@@ -603,15 +550,14 @@ const renderRisoImageNode: ProseComponentRenderer = (
   if (src) {
     const img = document.createElement("img");
     img.src = src;
-    img.alt = props.alt || labelText || "";
+    img.alt = layout.alt;
     img.className = "riso-canvas-img";
     img.draggable = false;
-    if (props.width) {
-      const w = Number(props.width);
-      if (Number.isFinite(w) && w > 0) img.style.maxWidth = `${w}px`;
+    if (layout.width) {
+      img.style.maxWidth = `${layout.width}px`;
     }
-    if (borderStyle) {
-      img.style.border = `${borderWidth} ${borderStyle} ${borderColor}`;
+    if (layout.borderCss) {
+      img.style.border = layout.borderCss;
       img.style.boxSizing = "border-box";
     }
     stage.appendChild(img);
@@ -1140,6 +1086,34 @@ const renderRisoImageNode: ProseComponentRenderer = (
   lblField.appendChild(lblSpan);
   lblField.appendChild(lblInput);
   popover.appendChild(lblField);
+
+  // First-class Alignment (Left / Center)
+  const alignField = document.createElement("div");
+  alignField.className = "riso-pop-field";
+  const alignLbl = document.createElement("span");
+  alignLbl.textContent = "Align";
+  const alignRow = document.createElement("div");
+  alignRow.className = "riso-pop-border-row";
+  for (const opt of [
+    { id: "left", label: "Left" },
+    { id: "center", label: "Center" },
+  ]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "riso-foot-chip";
+    b.dataset.active = String(layout.align === opt.id);
+    b.textContent = opt.label;
+    b.addEventListener("click", () => {
+      const nextProps = { ...props };
+      if (opt.id === "center") nextProps.align = "center";
+      else delete nextProps.align;
+      ctx.updateProps(nextProps);
+    });
+    alignRow.appendChild(b);
+  }
+  alignField.appendChild(alignLbl);
+  alignField.appendChild(alignRow);
+  popover.appendChild(alignField);
 
   // First-class Border controls (None / Solid / Dashed / Ridge + color swatches)
   const borderField = document.createElement("div");

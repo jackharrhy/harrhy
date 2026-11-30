@@ -15,6 +15,53 @@ export const proseEditorStyles = css({
   fontFamily: tokens.font.ui,
   fontSize: "0.94rem",
   lineHeight: 1.7,
+  "&[data-site-theme='andrew']": {
+    background: "#f2f2f2",
+    color: "#232329",
+    fontFamily: "ui-sans-serif, system-ui, sans-serif",
+    fontSize: "0.98rem",
+    lineHeight: 1.75,
+    "& .ProseMirror": {
+      maxWidth: "65ch",
+      margin: "0 auto",
+    },
+    "& .ProseMirror h1": {
+      fontSize: "2.1em",
+      fontWeight: 800,
+      lineHeight: 1.12,
+    },
+    "& .ProseMirror a": {
+      color: "#494566",
+    },
+  },
+  "&[data-site-theme='luke']": {
+    background: "#0b080f",
+    color: "#eee9f0",
+    fontFamily: '"EB Garamond", Garamond, Georgia, serif',
+    fontSize: "1.12rem",
+    lineHeight: 1.7,
+    "& .ProseMirror": {
+      maxWidth: "65ch",
+      margin: "0 auto",
+    },
+    "& .ProseMirror h1, & .ProseMirror h2, & .ProseMirror h3": {
+      fontWeight: 400,
+    },
+    "& .ProseMirror a": {
+      color: "#eee9f0",
+    },
+  },
+  "&[data-site-theme='jack']": {
+    background: "#fffcf0",
+    color: "#100f0f",
+    fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+    fontSize: "1.05rem",
+    lineHeight: 1.78,
+    "& .ProseMirror": {
+      maxWidth: "65ch",
+      margin: "0 auto",
+    },
+  },
   "& .ProseMirror": {
     minHeight: "100%",
     padding: "1rem 1.25rem 4rem",
@@ -367,6 +414,13 @@ export const proseEditorStyles = css({
     background: "transparent",
     padding: "0.35rem 0",
     margin: "0.5rem 0",
+  },
+  "& .prose-component-risoimage[data-align='center']": {
+    display: "flex",
+    justifyContent: "center",
+  },
+  "& .prose-component-risoimage[data-align='center'] .riso-canvas-wrap": {
+    alignItems: "center",
   },
   "& .riso-canvas-wrap": {
     display: "inline-flex",

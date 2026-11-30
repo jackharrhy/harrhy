@@ -50,9 +50,18 @@ export interface SitePluginAdminContext {
   space?: SitePluginSpaceClient;
 }
 
+export type SitePluginAdminSlot = "main" | "sidebar" | "full";
+
 export interface SitePluginAdminTabSpec {
   id: string;
   label: string;
+  /**
+   * Which TeaCMS shell pane this plugin owns:
+   * - "main" (default): renders inside the main workspace pane while keeping the top bar and collapsible file tree.
+   * - "sidebar": swaps the left sidebar pane while keeping the main workspace visible.
+   * - "full": takes the full workspace under the TeaCMS top bar (sidebar collapsed).
+   */
+  slot?: SitePluginAdminSlot;
   badge?(ctx: {
     siteId: SiteId;
     space?: SitePluginSpaceClient;

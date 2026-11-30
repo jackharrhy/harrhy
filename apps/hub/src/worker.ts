@@ -28,6 +28,7 @@ import {
   renderStandaloneSitePage,
   renderTeaCmsAssets,
   renderTeaCmsEditor,
+  renderTeaCmsPluginPage,
   type TeaCmsPluginTabItem,
 } from "./views.tsx";
 import {
@@ -373,7 +374,38 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         }
         return tab.handleAction(ctx);
       }
-      return tab.render(ctx);
+      const fragmentRes = await tab.render(ctx);
+      const isFrameReq =
+        props.url.searchParams.get("frame") === "1" ||
+        props.request.headers.get("X-Remix-Frame") === "cms-main";
+      if (isFrameReq || !fragmentRes.ok) {
+        return fragmentRes;
+      }
+      const fragmentHtml = await fragmentRes.text();
+      const [siteViews, stats, pluginTabs] = await Promise.all([
+        getSiteViews(env, props.siteId),
+        getSiteStorageStats(env, props.siteId, props.url.origin),
+        loadPluginTabItems(env, props.siteId, plugins),
+      ]);
+      const allNotes = siteViews.pages.map(sitePageRowToGardenNote);
+      return renderHtml(
+        renderTeaCmsPluginPage({
+          user: { did: props.session.did, handle: props.session.handle },
+          localDomain: props.localDomain,
+          site: getSiteKit(props.siteId),
+          sites: props.siteIds.map(getSiteKit),
+          allNotes,
+          stats,
+          sitePublicOrigin: props.sitePublicOrigin,
+          clankOrigin: props.clankOrigin,
+          authOrigin: props.authOrigin,
+          pluginTabs,
+          pluginKey: `${plugin.id}:${tab.id}`,
+          pluginLabel: tab.label,
+          slot: tab.slot ?? "main",
+          fragmentHtml,
+        }),
+      );
     },
     async handlePublicPluginRequest(props) {
       const plugins = await getEnabledSitePlugins(env, props.siteId);

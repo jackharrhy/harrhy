@@ -1,58 +1,30 @@
-import { css, type RemixNode } from "remix/component";
+import { css } from "remix/component";
 import {
   Badge,
   Button,
-  ButtonLink,
   Inline,
   Notice,
   Panel,
   Stack,
   Text,
 } from "@harrhy/ui/native";
-import { themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
+import { tokens } from "@harrhy/ui/theme";
 import { space as spacing } from "@harrhy/ui/spacing";
 import type { SiteId } from "@harrhy/teacms";
 import {
   defineSitePlugin,
   verifyPublicFormPost,
-  type SitePluginAdminContext,
   type SitePluginDefinition,
   type SitePluginSpaceClient,
 } from "@harrhy/teacms/plugins";
 import type { HubEnv } from "../env.ts";
-import { getSiteKit } from "../shared/sites.ts";
-import {
-  compactGraphiteTheme,
-  docShellStyles,
-  renderHtml,
-  shortUsername,
-  workbenchContainerStyles,
-} from "../views/html.ts";
+import { renderHtml } from "../views/html.ts";
 import {
   ContactFormSpace,
   GuestbookSpace,
   type ContactSubmissionRow,
   type GuestbookEntryRow,
 } from "./spaces.ts";
-
-const topBarStyles = css({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: spacing(1.5),
-  paddingBottom: spacing(1.25),
-  marginBottom: spacing(2),
-  borderBottom: `1px solid ${tokens.border}`,
-  flexWrap: "wrap",
-});
-
-const brandStyles = css({
-  color: tokens.ink,
-  textDecoration: "none",
-  fontFamily: tokens.font.display,
-  fontSize: "1.1rem",
-  fontWeight: 700,
-});
 
 const cardMetaStyles = css({
   fontSize: "0.82rem",
@@ -69,59 +41,6 @@ const msgBodyStyles = css({
   lineHeight: 1.55,
   fontSize: "0.94rem",
 });
-
-function renderPluginAdminDocument(props: {
-  ctx: SitePluginAdminContext;
-  title: string;
-  children: RemixNode;
-}): RemixNode {
-  const { ctx } = props;
-  const site = getSiteKit(ctx.siteId);
-  return (
-    <html lang="en">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>
-          {props.title} — {site.name} — TeaCMS
-        </title>
-      </head>
-      <body
-        mix={[themeStyles(compactGraphiteTheme), themeRoot, docShellStyles]}
-      >
-        <div mix={workbenchContainerStyles}>
-          <header mix={topBarStyles}>
-            <Inline>
-              <a href={`/${ctx.siteId}`} mix={brandStyles}>
-                TeaCMS · {site.name}
-              </a>
-              <ButtonLink href={`/${ctx.siteId}`} variant="quiet">
-                ← Back to Pages
-              </ButtonLink>
-              <ButtonLink href={`/${ctx.siteId}/assets`} variant="quiet">
-                Assets
-              </ButtonLink>
-              <ButtonLink href={ctx.sitePublicOrigin} variant="quiet">
-                View Site ↗
-              </ButtonLink>
-            </Inline>
-            <Inline>
-              <Badge>
-                {shortUsername(ctx.session.handle, ctx.localDomain)}
-              </Badge>
-              <form method="post" action={`${ctx.authOrigin}/logout`}>
-                <Button type="submit" variant="quiet">
-                  Sign out
-                </Button>
-              </form>
-            </Inline>
-          </header>
-          <main>{props.children}</main>
-        </div>
-      </body>
-    </html>
-  );
-}
 
 export function createPluginSpaceClient(
   env: HubEnv,
@@ -334,6 +253,7 @@ const contactFormPlugin = defineSitePlugin({
       {
         id: "inbox",
         label: "Inbox",
+        slot: "main",
         async badge({ space }) {
           if (!space) return null;
           const views = await space.readViews();
@@ -348,85 +268,79 @@ const contactFormPlugin = defineSitePlugin({
           const actionBase = `/${ctx.siteId}/plugins/contact-form/inbox`;
 
           return renderHtml(
-            renderPluginAdminDocument({
-              ctx,
-              title: "Inbox",
-              children: (
-                <Stack>
-                  <Inline>
-                    <h1>Contact Inbox</h1>
-                    <Badge>{unreadCount} unread</Badge>
-                    <Badge>{rows.length} total</Badge>
-                  </Inline>
+            <Stack>
+              <Inline>
+                <h1>Contact Inbox</h1>
+                <Badge>{unreadCount} unread</Badge>
+                <Badge>{rows.length} total</Badge>
+              </Inline>
+              <Text tone="muted">
+                Messages submitted via the Contact Form component on your site.
+                Stored in an isolated Orbit Space SQLite database.
+              </Text>
+              {rows.length === 0 ? (
+                <Panel>
                   <Text tone="muted">
-                    Messages submitted via the Contact Form component on your
-                    site. Stored in an isolated Orbit Space SQLite database.
+                    No messages yet. Add a Contact Form component to any page to
+                    receive submissions here.
                   </Text>
-                  {rows.length === 0 ? (
-                    <Panel>
-                      <Text tone="muted">
-                        No messages yet. Add a Contact Form component to any
-                        page to receive submissions here.
-                      </Text>
-                    </Panel>
-                  ) : (
-                    rows.map((row) => (
-                      <Panel key={row.id}>
-                        <Stack>
-                          <Inline>
-                            <strong>{row.name}</strong>
-                            <a href={`mailto:${row.email}`}>{row.email}</a>
-                            <Badge>{row.status}</Badge>
-                          </Inline>
-                          {row.subject && (
-                            <div mix={cardMetaStyles}>
-                              <strong>Subject:</strong> {row.subject}
-                            </div>
+                </Panel>
+              ) : (
+                rows.map((row) => (
+                  <Panel key={row.id}>
+                    <Stack>
+                      <Inline>
+                        <strong>{row.name}</strong>
+                        <a href={`mailto:${row.email}`}>{row.email}</a>
+                        <Badge>{row.status}</Badge>
+                      </Inline>
+                      {row.subject && (
+                        <div mix={cardMetaStyles}>
+                          <strong>Subject:</strong> {row.subject}
+                        </div>
+                      )}
+                      <p mix={msgBodyStyles}>{row.message}</p>
+                      <div mix={cardMetaStyles}>
+                        <span>
+                          {new Date(row.created_at).toLocaleString("en-CA")}
+                        </span>
+                        <form method="post" action={actionBase}>
+                          <input type="hidden" name="id" value={row.id} />
+                          {row.status !== "read" && (
+                            <Button
+                              type="submit"
+                              name="intent"
+                              value="read"
+                              variant="quiet"
+                            >
+                              Mark read
+                            </Button>
                           )}
-                          <p mix={msgBodyStyles}>{row.message}</p>
-                          <div mix={cardMetaStyles}>
-                            <span>
-                              {new Date(row.created_at).toLocaleString("en-CA")}
-                            </span>
-                            <form method="post" action={actionBase}>
-                              <input type="hidden" name="id" value={row.id} />
-                              {row.status !== "read" && (
-                                <Button
-                                  type="submit"
-                                  name="intent"
-                                  value="read"
-                                  variant="quiet"
-                                >
-                                  Mark read
-                                </Button>
-                              )}
-                              {row.status !== "archived" && (
-                                <Button
-                                  type="submit"
-                                  name="intent"
-                                  value="archived"
-                                  variant="quiet"
-                                >
-                                  Archive
-                                </Button>
-                              )}
-                              <Button
-                                type="submit"
-                                name="intent"
-                                value="delete"
-                                variant="quiet"
-                              >
-                                Delete
-                              </Button>
-                            </form>
-                          </div>
-                        </Stack>
-                      </Panel>
-                    ))
-                  )}
-                </Stack>
-              ),
-            }),
+                          {row.status !== "archived" && (
+                            <Button
+                              type="submit"
+                              name="intent"
+                              value="archived"
+                              variant="quiet"
+                            >
+                              Archive
+                            </Button>
+                          )}
+                          <Button
+                            type="submit"
+                            name="intent"
+                            value="delete"
+                            variant="quiet"
+                          >
+                            Delete
+                          </Button>
+                        </form>
+                      </div>
+                    </Stack>
+                  </Panel>
+                ))
+              )}
+            </Stack>,
           );
         },
         async handleAction(ctx) {
@@ -539,6 +453,7 @@ const guestbookPlugin = defineSitePlugin({
       {
         id: "entries",
         label: "Guestbook",
+        slot: "main",
         async badge({ space }) {
           if (!space) return null;
           const views = await space.readViews();
@@ -558,88 +473,82 @@ const guestbookPlugin = defineSitePlugin({
           const actionBase = `/${ctx.siteId}/plugins/guestbook/entries`;
 
           return renderHtml(
-            renderPluginAdminDocument({
-              ctx,
-              title: "Guestbook",
-              children: (
-                <Stack>
-                  <Inline>
-                    <h1>Guestbook Moderation</h1>
-                    <Badge>{pendingCount} pending</Badge>
-                    <Badge>{approvedCount} approved</Badge>
-                  </Inline>
-                  <Notice tone="neutral">
-                    New guestbook notes start as pending and only appear on the
-                    live site after you approve them.
-                  </Notice>
-                  {rows.length === 0 ? (
-                    <Panel>
-                      <Text tone="muted">
-                        No guestbook notes yet. Place a Guestbook component on
-                        any page to let visitors sign it.
-                      </Text>
-                    </Panel>
-                  ) : (
-                    rows.map((row) => (
-                      <Panel key={row.id}>
-                        <Stack>
-                          <Inline>
-                            <strong>{row.author}</strong>
-                            {row.website && (
-                              <a
-                                href={row.website}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                {row.website}
-                              </a>
-                            )}
-                            <Badge>{row.status}</Badge>
-                          </Inline>
-                          <p mix={msgBodyStyles}>{row.message}</p>
-                          <div mix={cardMetaStyles}>
-                            <span>
-                              {new Date(row.created_at).toLocaleString("en-CA")}
-                            </span>
-                            <form method="post" action={actionBase}>
-                              <input type="hidden" name="id" value={row.id} />
-                              {row.status !== "approved" && (
-                                <Button
-                                  type="submit"
-                                  name="intent"
-                                  value="approved"
-                                  variant="quiet"
-                                >
-                                  Approve
-                                </Button>
-                              )}
-                              {row.status !== "hidden" && (
-                                <Button
-                                  type="submit"
-                                  name="intent"
-                                  value="hidden"
-                                  variant="quiet"
-                                >
-                                  Hide
-                                </Button>
-                              )}
-                              <Button
-                                type="submit"
-                                name="intent"
-                                value="delete"
-                                variant="quiet"
-                              >
-                                Delete
-                              </Button>
-                            </form>
-                          </div>
-                        </Stack>
-                      </Panel>
-                    ))
-                  )}
-                </Stack>
-              ),
-            }),
+            <Stack>
+              <Inline>
+                <h1>Guestbook Moderation</h1>
+                <Badge>{pendingCount} pending</Badge>
+                <Badge>{approvedCount} approved</Badge>
+              </Inline>
+              <Notice tone="neutral">
+                New guestbook notes start as pending and only appear on the live
+                site after you approve them.
+              </Notice>
+              {rows.length === 0 ? (
+                <Panel>
+                  <Text tone="muted">
+                    No guestbook notes yet. Place a Guestbook component on any
+                    page to let visitors sign it.
+                  </Text>
+                </Panel>
+              ) : (
+                rows.map((row) => (
+                  <Panel key={row.id}>
+                    <Stack>
+                      <Inline>
+                        <strong>{row.author}</strong>
+                        {row.website && (
+                          <a
+                            href={row.website}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {row.website}
+                          </a>
+                        )}
+                        <Badge>{row.status}</Badge>
+                      </Inline>
+                      <p mix={msgBodyStyles}>{row.message}</p>
+                      <div mix={cardMetaStyles}>
+                        <span>
+                          {new Date(row.created_at).toLocaleString("en-CA")}
+                        </span>
+                        <form method="post" action={actionBase}>
+                          <input type="hidden" name="id" value={row.id} />
+                          {row.status !== "approved" && (
+                            <Button
+                              type="submit"
+                              name="intent"
+                              value="approved"
+                              variant="quiet"
+                            >
+                              Approve
+                            </Button>
+                          )}
+                          {row.status !== "hidden" && (
+                            <Button
+                              type="submit"
+                              name="intent"
+                              value="hidden"
+                              variant="quiet"
+                            >
+                              Hide
+                            </Button>
+                          )}
+                          <Button
+                            type="submit"
+                            name="intent"
+                            value="delete"
+                            variant="quiet"
+                          >
+                            Delete
+                          </Button>
+                        </form>
+                      </div>
+                    </Stack>
+                  </Panel>
+                ))
+              )}
+            </Stack>,
           );
         },
         async handleAction(ctx) {
