@@ -3,7 +3,20 @@ import {
   type ProseComponentRenderer,
   type ProseComponentRendererContext,
 } from "@harrhy/prose";
+import { signal, type Signal } from "@harrhy/orbit/signal";
 import { parseYouTubeInput } from "../shared/sites.ts";
+
+export interface LiveImageGesture {
+  index: number;
+  rotate?: number;
+}
+
+/**
+ * Low-orbit local gesture signal shared between the Prose editor canvas and
+ * the TeaCMS Split preview pane for 60fps lockstep updates (0 bytes in prod).
+ */
+export const liveImageGesture: Signal<LiveImageGesture | null> =
+  signal<LiveImageGesture | null>(null);
 
 interface PlacedSticker {
   id: string;
@@ -930,6 +943,7 @@ const renderRisoImageNode: ProseComponentRenderer = (
     let startAngle = 0;
     let baseDeg = rotateDeg;
     let currentDeg = rotateDeg;
+    let risoIndex = -1;
 
     rotBtn.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
@@ -942,6 +956,12 @@ const renderRisoImageNode: ProseComponentRenderer = (
         (Math.atan2(e.clientY - centerY, e.clientX - centerX) * 180) / Math.PI;
       baseDeg = rotateDeg;
       currentDeg = rotateDeg;
+      const allRiso = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          "#prose-editor-host .prose-component-risoimage",
+        ),
+      );
+      risoIndex = allRiso.indexOf(dom);
       rotating = true;
       pointerId = e.pointerId;
       rotBtn.dataset.dragging = "true";
@@ -965,6 +985,9 @@ const renderRisoImageNode: ProseComponentRenderer = (
       }
       currentDeg = next;
       stage.style.transform = next === 0 ? "" : `rotate(${next}deg)`;
+      if (risoIndex >= 0) {
+        liveImageGesture.set({ index: risoIndex, rotate: next });
+      }
     });
 
     const endRotate = (e: PointerEvent) => {
@@ -974,10 +997,15 @@ const renderRisoImageNode: ProseComponentRenderer = (
       rotBtn.dataset.dragging = "false";
       const committed = Math.round(currentDeg * 10) / 10;
       if (committed !== rotateDeg) {
+        if (risoIndex >= 0) {
+          liveImageGesture.set({ index: risoIndex, rotate: committed });
+        }
         const nextProps = { ...props };
         if (committed === 0) delete nextProps.rotate;
         else nextProps.rotate = String(committed);
         ctx.updateProps(nextProps);
+      } else {
+        liveImageGesture.set(null);
       }
     };
 

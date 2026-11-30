@@ -1,0 +1,218 @@
+/**
+ * @harrhy/orbit/signal — tiny, zero-dependency reactive signals for local UI
+ * gestures and Orbit low-orbit ephemeral/durable state.
+ *
+ * Designed to stay out of static public SSR pages (0 bytes shipped to prod
+ * sites) while powering 60fps interactive surfaces across TeaCMS, Clank,
+ * World, Slides, and Orbit Spaces.
+ */
+
+export interface ReadonlySignal<T> {
+  get(): T;
+  peek(): T;
+  subscribe(listener: (value: T) => void): () => void;
+}
+
+export interface Signal<T> extends ReadonlySignal<T> {
+  set(value: T): void;
+  update(fn: (prev: T) => T): void;
+}
+
+interface Subscriber {
+  notify(): void;
+  deps: Set<Set<Subscriber>>;
+}
+
+let activeSubscriber: Subscriber | null = null;
+let batchDepth = 0;
+const pendingSubscribers = new Set<Subscriber>();
+
+function cleanupDeps(sub: Subscriber) {
+  for (const depSet of sub.deps) {
+    depSet.delete(sub);
+  }
+  sub.deps.clear();
+}
+
+function track(subscribers: Set<Subscriber>) {
+  if (!activeSubscriber) return;
+  subscribers.add(activeSubscriber);
+  activeSubscriber.deps.add(subscribers);
+}
+
+function flushPending() {
+  if (batchDepth > 0 || pendingSubscribers.size === 0) return;
+  // Snapshot and clear before running so re-entrant writes queue cleanly.
+  const queue = [...pendingSubscribers];
+  pendingSubscribers.clear();
+  for (const sub of queue) {
+    sub.notify();
+  }
+  if (pendingSubscribers.size > 0) {
+    flushPending();
+  }
+}
+
+export function batch<T>(fn: () => T): T {
+  batchDepth++;
+  try {
+    return fn();
+  } finally {
+    batchDepth--;
+    if (batchDepth === 0) {
+      flushPending();
+    }
+  }
+}
+
+export function signal<T>(initialValue: T): Signal<T> {
+  let value = initialValue;
+  const subscribers = new Set<Subscriber>();
+  const directListeners = new Set<(value: T) => void>();
+
+  const sig: Signal<T> = {
+    get() {
+      track(subscribers);
+      return value;
+    },
+    peek() {
+      return value;
+    },
+    set(next: T) {
+      if (Object.is(value, next)) return;
+      value = next;
+      for (const listener of Array.from(directListeners)) {
+        listener(value);
+      }
+      if (subscribers.size > 0) {
+        for (const sub of subscribers) {
+          pendingSubscribers.add(sub);
+        }
+        flushPending();
+      }
+    },
+    update(fn: (prev: T) => T) {
+      sig.set(fn(value));
+    },
+    subscribe(listener: (v: T) => void) {
+      directListeners.add(listener);
+      return () => {
+        directListeners.delete(listener);
+      };
+    },
+  };
+
+  return sig;
+}
+
+export function computed<T>(fn: () => T): ReadonlySignal<T> {
+  let value!: T;
+  let initialized = false;
+  let dirty = true;
+  const subscribers = new Set<Subscriber>();
+  const directListeners = new Set<(value: T) => void>();
+
+  const selfSub: Subscriber = {
+    deps: new Set(),
+    notify() {
+      if (dirty) return;
+      dirty = true;
+      if (directListeners.size > 0) {
+        recompute(true);
+        return;
+      }
+      if (subscribers.size > 0) {
+        for (const sub of subscribers) {
+          pendingSubscribers.add(sub);
+        }
+        flushPending();
+      }
+    },
+  };
+
+  function recompute(notifyDownstream = false): T {
+    cleanupDeps(selfSub);
+    const prev = activeSubscriber;
+    activeSubscriber = selfSub;
+    let next: T;
+    try {
+      next = fn();
+    } finally {
+      activeSubscriber = prev;
+    }
+    const changed = !initialized || !Object.is(value, next);
+    value = next;
+    initialized = true;
+    dirty = false;
+    if (changed) {
+      for (const listener of Array.from(directListeners)) {
+        listener(value);
+      }
+      if (notifyDownstream && subscribers.size > 0) {
+        for (const sub of subscribers) {
+          pendingSubscribers.add(sub);
+        }
+        flushPending();
+      }
+    }
+    return value;
+  }
+
+  return {
+    get() {
+      track(subscribers);
+      if (dirty) return recompute();
+      return value;
+    },
+    peek() {
+      if (dirty) return recompute();
+      return value;
+    },
+    subscribe(listener: (v: T) => void) {
+      if (dirty) recompute();
+      directListeners.add(listener);
+      return () => {
+        directListeners.delete(listener);
+      };
+    },
+  };
+}
+
+export function effect(fn: () => void | (() => void)): () => void {
+  let disposed = false;
+  let cleanup: (() => void) | void;
+
+  const run = () => {
+    if (disposed) return;
+    if (typeof cleanup === "function") {
+      cleanup();
+      cleanup = undefined;
+    }
+    cleanupDeps(sub);
+    const prev = activeSubscriber;
+    activeSubscriber = sub;
+    try {
+      cleanup = fn();
+    } finally {
+      activeSubscriber = prev;
+    }
+  };
+
+  const sub: Subscriber = {
+    deps: new Set(),
+    notify: run,
+  };
+
+  run();
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    cleanupDeps(sub);
+    pendingSubscribers.delete(sub);
+    if (typeof cleanup === "function") {
+      cleanup();
+      cleanup = undefined;
+    }
+  };
+}

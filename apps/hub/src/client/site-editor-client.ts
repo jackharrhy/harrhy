@@ -1,11 +1,75 @@
 import { mountProseEditor, type ProseEditorHandle } from "@harrhy/prose";
+import { effect } from "@harrhy/orbit/signal";
 import {
   HUB_PROSE_COMPONENT_RENDERERS,
+  liveImageGesture,
   mountAdornmentEasel,
 } from "./prose-plugins.ts";
 import type { SiteFeatures } from "../shared/sites.ts";
 import PicoCADViewer from "./mug/pico-cad-viewer.js";
 import cuppaModel from "./mug/cuppa.txt?raw";
+
+function morphElement(target: Element, source: Element) {
+  // Preserve live interactive/media subtrees without tearing them down.
+  if (target.tagName === "IFRAME") {
+    const nextSrc = source.getAttribute("src");
+    if (target.getAttribute("src") !== nextSrc && nextSrc !== null) {
+      target.setAttribute("src", nextSrc);
+    }
+    return;
+  }
+  if (target.hasAttribute("data-mug-slot")) {
+    return;
+  }
+  const preserveDetailsOpen =
+    target.tagName === "DETAILS" && target.classList.contains("site-menu");
+
+  for (const attr of Array.from(target.attributes)) {
+    if (preserveDetailsOpen && attr.name === "open") continue;
+    if (!source.hasAttribute(attr.name)) {
+      target.removeAttribute(attr.name);
+    }
+  }
+  for (const attr of Array.from(source.attributes)) {
+    if (preserveDetailsOpen && attr.name === "open") continue;
+    if (target.getAttribute(attr.name) !== attr.value) {
+      target.setAttribute(attr.name, attr.value);
+    }
+  }
+
+  morphChildren(target, source);
+}
+
+function morphChildren(target: Element, source: Element) {
+  const srcNodes = Array.from(source.childNodes);
+  const dstNodes = Array.from(target.childNodes);
+  const maxLen = Math.max(srcNodes.length, dstNodes.length);
+
+  for (let i = 0; i < maxLen; i++) {
+    const src = srcNodes[i];
+    const dst = dstNodes[i];
+    if (!src) {
+      dst?.remove();
+    } else if (!dst) {
+      target.appendChild(document.importNode(src, true));
+    } else if (
+      src.nodeType === Node.TEXT_NODE &&
+      dst.nodeType === Node.TEXT_NODE
+    ) {
+      if (dst.nodeValue !== src.nodeValue) {
+        dst.nodeValue = src.nodeValue;
+      }
+    } else if (
+      src.nodeType === Node.ELEMENT_NODE &&
+      dst.nodeType === Node.ELEMENT_NODE &&
+      (src as Element).tagName === (dst as Element).tagName
+    ) {
+      morphElement(dst as Element, src as Element);
+    } else {
+      target.replaceChild(document.importNode(src, true), dst);
+    }
+  }
+}
 
 let previewMug:
   | { canvas: HTMLCanvasElement; viewer: InstanceType<typeof PicoCADViewer> }
@@ -347,6 +411,20 @@ if (editorRoot) {
     return fallbackTextarea.value;
   }
 
+  if (previewEl) {
+    effect(() => {
+      const gesture = liveImageGesture.get();
+      if (!gesture) return;
+      const frames = previewEl.querySelectorAll<HTMLElement>(".riso-frame");
+      const frame = frames[gesture.index];
+      if (!frame) return;
+      if (gesture.rotate !== undefined) {
+        frame.style.transform =
+          gesture.rotate === 0 ? "" : `rotate(${gesture.rotate}deg)`;
+      }
+    });
+  }
+
   function updatePreview() {
     if (!previewEl) return;
     window.clearTimeout(previewTimer);
@@ -368,8 +446,11 @@ if (editorRoot) {
           r.ok ? r.text() : Promise.reject(new Error("Preview failed")),
         )
         .then((html) => {
-          previewEl.innerHTML = html;
+          const tpl = document.createElement("template");
+          tpl.innerHTML = html;
+          morphChildren(previewEl, tpl.content as unknown as Element);
           mountPreviewMug(previewEl);
+          liveImageGesture.set(null);
         })
         .catch(() => {
           // Keep last good preview
