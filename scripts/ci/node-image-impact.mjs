@@ -10,7 +10,6 @@ import {
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 export const nodeImageApps = [
-  "cms",
   "auth",
   "artbin",
   "letters-to-steve",

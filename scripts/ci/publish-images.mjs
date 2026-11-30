@@ -8,7 +8,6 @@ const checkedApps = [
   "8mb",
   "artbin",
   "auth",
-  "cms",
   "garden",
   "harry-sluggers",
   "letters-to-steve",
@@ -32,7 +31,6 @@ const sharedPaths = new Set([
 const revisionArgs = {
   "8mb": "VCS_REF",
   auth: "HARRHY_AUTH_VERSION",
-  cms: "APP_REVISION",
   ref: "HARRHY_REF_VERSION",
 };
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -89,8 +87,7 @@ function selectApps({ BEFORE: before, EVENT: event, IMAGE: image }, sha) {
 
 const sha = process.env.GITHUB_SHA || readGit(["rev-parse", "HEAD"]).trim();
 const images = selectApps(process.env, sha).map((app) => {
-  const name = app === "cms" ? "teacms" : app;
-  const image = `ghcr.io/jackharrhy/${name}`;
+  const image = `ghcr.io/jackharrhy/${app}`;
   const revisionArg = revisionArgs[app];
   const latest = `${image}:latest`;
   const revision = `${image}:sha-${sha}`;

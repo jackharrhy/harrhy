@@ -1,0 +1,17 @@
+{
+  "name": "@harrhy/atproto",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@harrhy/orbit": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "test": "node --test __tests__/*.test.ts",
+    "check": "npm run typecheck && npm test"
+  }
+}

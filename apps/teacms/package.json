@@ -1,0 +1,19 @@
+{
+  "name": "@harrhy/teacms",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/router.ts",
+    "./site-space": "./src/site-space.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "check": "npm run typecheck"
+  },
+  "dependencies": {
+    "@harrhy/atproto": "workspace:*",
+    "@harrhy/orbit": "workspace:*",
+    "remix": "3.2.0"
+  }
+}

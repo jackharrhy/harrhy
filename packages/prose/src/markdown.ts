@@ -1,0 +1,467 @@
+const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov", ".m4v"]);
+
+export function isVideoFilename(filename: string): boolean {
+  const dot = filename.lastIndexOf(".");
+  if (dot < 0) return false;
+  return VIDEO_EXTS.has(filename.slice(dot).toLowerCase());
+}
+
+export function encodeProseAssetSrc(raw: string): string {
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const clean = raw.replace(/^\/?asset\//i, "").replace(/^\/+/, "");
+  return `/asset/${clean
+    .split("/")
+    .map((s) => {
+      try {
+        return encodeURIComponent(decodeURIComponent(s));
+      } catch {
+        return encodeURIComponent(s);
+      }
+    })
+    .join("/")}`;
+}
+
+export function slugifyWikilinkTarget(rawTarget: string): string {
+  const target = rawTarget
+    .split("|")[0]!
+    .split("#")[0]!
+    .trim()
+    .replace(/^Garden\//i, "")
+    .replace(/\.(md|mdx)$/i, "");
+  return target
+    .split("/")
+    .map((seg) =>
+      seg
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/&/g, " and ")
+        .replace(/['’]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, ""),
+    )
+    .filter(Boolean)
+    .join("/");
+}
+
+export function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function parseMediaSize(sizeSpec?: string): {
+  width?: number;
+  height?: number;
+} {
+  if (!sizeSpec) return {};
+  const trimmed = sizeSpec.trim();
+  const both = /^(\d+)x(\d+)$/i.exec(trimmed);
+  if (both) return { width: Number(both[1]), height: Number(both[2]) };
+  const single = /^(\d+)$/.exec(trimmed);
+  if (single) return { width: Number(single[1]) };
+  return {};
+}
+
+export function parseComponentFence(bodyLines: string[]): {
+  name: string;
+  props: Record<string, string>;
+} {
+  const name = (bodyLines[0] ?? "Component").trim();
+  const props: Record<string, string> = {};
+  for (let i = 1; i < bodyLines.length; i++) {
+    const line = bodyLines[i]!;
+    const colon = line.indexOf(":");
+    if (colon <= 0) continue;
+    const key = line.slice(0, colon).trim();
+    const val = line.slice(colon + 1).trim();
+    if (key) props[key] = val;
+  }
+  return { name, props };
+}
+
+export function serializeComponentBlock(
+  name: string,
+  props: Record<string, string>,
+): string {
+  const lines = ["```component", name];
+  for (const [k, v] of Object.entries(props)) {
+    if (v.trim() !== "") {
+      lines.push(`${k}: ${v.trim()}`);
+    }
+  }
+  lines.push("```");
+  return lines.join("\n");
+}
+
+function renderInlineMarkdownToHtml(text: string, siteId = "jack"): string {
+  // Tokenize inline code first so we don't parse markdown inside backticks
+  const placeholders: string[] = [];
+  const stash = (html: string) => {
+    const idx = placeholders.length;
+    placeholders.push(html);
+    return `@@PROSE_P_${idx}@@`;
+  };
+
+  let out = text.replace(/`([^`]+)`/g, (_, code: string) =>
+    stash(`<code>${escapeHtml(code)}</code>`),
+  );
+
+  // Wikilinks [[Target|Label]] or [[Target]]
+  out = out.replace(/\[\[([^\]]+)\]\]/g, (_, inner: string) => {
+    const pipeIdx = inner.indexOf("|");
+    const target = (pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner).trim();
+    const label = (pipeIdx >= 0 ? inner.slice(pipeIdx + 1) : inner).trim();
+    const route = slugifyWikilinkTarget(target) || "home";
+    return stash(
+      `<a data-prose-wikilink="true" data-target="${escapeHtml(target)}" data-label="${escapeHtml(label)}" href="/${encodeURIComponent(siteId)}/edit/${route}" class="prose-wikilink">${escapeHtml(label)}</a>`,
+    );
+  });
+
+  // Standard markdown links [text](url)
+  out = out.replace(
+    /\[([^\]]+)\]\(([^)]+)\)/g,
+    (_, label: string, url: string) =>
+      stash(`<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`),
+  );
+
+  // Escape remaining raw text
+  out = escapeHtml(out);
+
+  // Bold & italic
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+  out = out.replace(/(^|\s)_([^_]+)_(?=\s|[.,!?;:]|$)/g, "$1<em>$2</em>");
+
+  // Restore stashed inline HTML
+  return out.replace(
+    /@@PROSE_P_(\d+)@@/g,
+    (_, n: string) => placeholders[Number(n)] ?? "",
+  );
+}
+
+function renderComponentInnerHtml(
+  name: string,
+  props: Record<string, string>,
+): string {
+  if (name === "Project") {
+    const thumb = props.image
+      ? `<img class="prose-project-thumb" src="${escapeHtml(encodeProseAssetSrc(props.image))}" alt="" loading="lazy" />`
+      : "";
+    return `${thumb}<div class="prose-project-meta"><div class="prose-project-head"><span class="prose-pill">Project</span><strong>${escapeHtml(props.name || "Untitled project")}</strong></div>${props.description ? `<div class="prose-project-desc">${escapeHtml(props.description)}</div>` : ""}<div class="prose-project-foot">${escapeHtml([props.date, props.link].filter(Boolean).join(" · "))}</div></div><span class="prose-mini-btn">Edit</span>`;
+  }
+  const summary =
+    name === "Feed"
+      ? `${props.source || "linkblog"} · limit ${props.limit || "5"}`
+      : name === "FeedTree"
+        ? `Archive tree · ${props.source || "linkblog"}`
+        : name === "Mug"
+          ? "3D spinning tea mug"
+          : name === "NowPlaying"
+            ? "Last.fm currently playing track"
+            : name === "Letterbird"
+              ? "Contact form embed"
+              : Object.entries(props)
+                  .map(([k, v]) => `${k}: ${v}`)
+                  .join(" · ");
+  return `<span class="prose-pill">${escapeHtml(name)}</span><span class="prose-component-summary">${escapeHtml(summary)}</span><span class="prose-mini-btn">YAML</span>`;
+}
+
+function renderMediaInnerHtml(filename: string, sizeSpec?: string): string {
+  const src = encodeProseAssetSrc(filename);
+  const { width, height } = parseMediaSize(sizeSpec);
+  const styleParts: string[] = [];
+  if (width) styleParts.push(`width:${width}px`);
+  if (height) styleParts.push(`height:${height}px`);
+  const styleAttr =
+    styleParts.length > 0 ? ` style="${styleParts.join(";")}"` : "";
+  const mediaTag = isVideoFilename(filename)
+    ? `<video class="prose-media-el" src="${escapeHtml(src)}" controls playsinline preload="metadata"${styleAttr}></video>`
+    : `<img class="prose-media-el" src="${escapeHtml(src)}" alt="${escapeHtml(filename)}" loading="lazy"${styleAttr} />`;
+  return `<div class="prose-media-stage">${mediaTag}</div><div class="prose-media-caption">${escapeHtml(filename)}${sizeSpec ? ` (${escapeHtml(sizeSpec)})` : ""}</div>`;
+}
+
+/**
+ * Converts Obsidian-flavored Markdown into TipTap-compatible HTML.
+ * Used identically for zero-flash SSR and TipTap client initialization.
+ */
+export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
+  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const blocks: string[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i]!;
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    // Fenced code or component block
+    const fenceMatch = /^```(\w*)\s*$/.exec(trimmed);
+    if (fenceMatch) {
+      const lang = (fenceMatch[1] ?? "").toLowerCase();
+      const bodyLines: string[] = [];
+      i++;
+      while (i < lines.length && lines[i]!.trim() !== "```") {
+        bodyLines.push(lines[i]!);
+        i++;
+      }
+      if (i < lines.length) i++; // consume closing ```
+      if (lang === "component") {
+        const { name, props } = parseComponentFence(bodyLines);
+        const propsJson = JSON.stringify(props);
+        const cls =
+          name === "Project"
+            ? "prose-component prose-component-project"
+            : "prose-component";
+        blocks.push(
+          `<div data-prose-component="true" data-name="${escapeHtml(name)}" data-props="${escapeHtml(propsJson)}" class="${cls}">${renderComponentInnerHtml(name, props)}</div>`,
+        );
+      } else {
+        const langAttr = lang ? ` class="language-${escapeHtml(lang)}"` : "";
+        blocks.push(
+          `<pre><code${langAttr}>${escapeHtml(bodyLines.join("\n"))}</code></pre>`,
+        );
+      }
+      continue;
+    }
+
+    // Standalone media embed ![[filename|size]]
+    const mediaMatch = /^!\[\[([^|\]]+?)(?:\|([^\]]+))?\]\]$/.exec(trimmed);
+    if (mediaMatch) {
+      const filename = mediaMatch[1]!.trim();
+      const sizeSpec = mediaMatch[2]?.trim() ?? "";
+      blocks.push(
+        `<figure data-prose-media="true" data-filename="${escapeHtml(filename)}" data-size="${escapeHtml(sizeSpec)}" class="prose-media">${renderMediaInnerHtml(filename, sizeSpec || undefined)}</figure>`,
+      );
+      i++;
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push("<hr />");
+      i++;
+      continue;
+    }
+
+    // Heading
+    const hMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (hMatch) {
+      const lvl = hMatch[1]!.length;
+      blocks.push(
+        `<h${lvl}>${renderInlineMarkdownToHtml(hMatch[2]!.trim(), siteId)}</h${lvl}>`,
+      );
+      i++;
+      continue;
+    }
+
+    // Standalone raw HTML line (e.g. gossipsweb badge, <link rel="me">, etc.)
+    if (
+      /^<(a|img|link|iframe|div|span|details|table|script|style|section|figure)\b/i.test(
+        trimmed,
+      )
+    ) {
+      blocks.push(
+        `<div data-prose-html="true" data-raw="${escapeHtml(trimmed)}" class="prose-raw-html">${escapeHtml(trimmed)}</div>`,
+      );
+      i++;
+      continue;
+    }
+
+    // Blockquote
+    if (trimmed.startsWith(">")) {
+      const qLines: string[] = [];
+      while (i < lines.length && lines[i]!.trim().startsWith(">")) {
+        qLines.push(lines[i]!.trim().replace(/^>\s?/, ""));
+        i++;
+      }
+      blocks.push(
+        `<blockquote><p>${renderInlineMarkdownToHtml(qLines.join(" "), siteId)}</p></blockquote>`,
+      );
+      continue;
+    }
+
+    // Unordered list
+    if (/^[-*+]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^[-*+]\s+/.test(lines[i]!.trim())) {
+        items.push(
+          `<li><p>${renderInlineMarkdownToHtml(lines[i]!.trim().replace(/^[-*+]\s+/, ""), siteId)}</p></li>`,
+        );
+        i++;
+      }
+      blocks.push(`<ul>${items.join("")}</ul>`);
+      continue;
+    }
+
+    // Ordered list
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i]!.trim())) {
+        items.push(
+          `<li><p>${renderInlineMarkdownToHtml(lines[i]!.trim().replace(/^\d+\.\s+/, ""), siteId)}</p></li>`,
+        );
+        i++;
+      }
+      blocks.push(`<ol>${items.join("")}</ol>`);
+      continue;
+    }
+
+    // Paragraph (join contiguous plain lines)
+    const pLines: string[] = [];
+    while (i < lines.length) {
+      const cur = lines[i]!.trim();
+      if (
+        !cur ||
+        cur.startsWith("```") ||
+        cur.startsWith("![[") ||
+        /^#{1,4}\s+/.test(cur) ||
+        /^(-{3,}|\*{3,}|_{3,})$/.test(cur) ||
+        cur.startsWith(">") ||
+        /^[-*+]\s+/.test(cur) ||
+        /^\d+\.\s+/.test(cur) ||
+        /^<(a|img|link|iframe|div|span|details|table|section|figure)\b/i.test(
+          cur,
+        )
+      ) {
+        break;
+      }
+      pLines.push(lines[i]!);
+      i++;
+    }
+    blocks.push(
+      `<p>${renderInlineMarkdownToHtml(pLines.join("\n"), siteId)}</p>`,
+    );
+  }
+
+  return blocks.join("");
+}
+
+export interface ProseJsonMark {
+  type: string;
+  attrs?: Record<string, unknown>;
+}
+
+export interface ProseJsonNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: ProseJsonNode[];
+  marks?: ProseJsonMark[];
+  text?: string;
+}
+
+function serializeInlineNodes(nodes: ProseJsonNode[] | undefined): string {
+  if (!nodes) return "";
+  return nodes
+    .map((node) => {
+      if (node.type === "hardBreak") return "\n";
+      if (node.type === "wikilink") {
+        const target = String(node.attrs?.target ?? "");
+        const label = String(node.attrs?.label ?? target);
+        return label && label !== target
+          ? `[[${target}|${label}]]`
+          : `[[${target}]]`;
+      }
+      if (node.type !== "text") return "";
+      let text = node.text ?? "";
+      for (const mark of node.marks ?? []) {
+        if (mark.type === "code") {
+          text = `\`${text}\``;
+        } else if (mark.type === "bold") {
+          text = `**${text}**`;
+        } else if (mark.type === "italic") {
+          text = `_${text}_`;
+        } else if (mark.type === "link") {
+          const href = String(mark.attrs?.href ?? "");
+          text = `[${text}](${href})`;
+        }
+      }
+      return text;
+    })
+    .join("");
+}
+
+/**
+ * Serializes a TipTap 3 JSON document back to clean Obsidian-flavored Markdown.
+ */
+export function proseJsonToMarkdown(doc: ProseJsonNode): string {
+  const blocks: string[] = [];
+  for (const node of doc.content ?? []) {
+    switch (node.type) {
+      case "heading": {
+        const lvl = Number(node.attrs?.level ?? 2);
+        const prefix = "#".repeat(Math.min(4, Math.max(1, lvl)));
+        blocks.push(`${prefix} ${serializeInlineNodes(node.content)}`);
+        break;
+      }
+      case "paragraph": {
+        const line = serializeInlineNodes(node.content);
+        blocks.push(line);
+        break;
+      }
+      case "horizontalRule": {
+        blocks.push("---");
+        break;
+      }
+      case "codeBlock": {
+        const lang = String(node.attrs?.language ?? "");
+        const code = (node.content ?? []).map((c) => c.text ?? "").join("");
+        blocks.push(`\`\`\`${lang}\n${code}\n\`\`\``);
+        break;
+      }
+      case "blockquote": {
+        const inner = (node.content ?? [])
+          .map((c) => `> ${serializeInlineNodes(c.content)}`)
+          .join("\n");
+        blocks.push(inner);
+        break;
+      }
+      case "bulletList": {
+        const items = (node.content ?? []).map((li) => {
+          const first = li.content?.[0];
+          return `- ${serializeInlineNodes(first?.content)}`;
+        });
+        blocks.push(items.join("\n"));
+        break;
+      }
+      case "orderedList": {
+        const items = (node.content ?? []).map((li, idx) => {
+          const first = li.content?.[0];
+          return `${idx + 1}. ${serializeInlineNodes(first?.content)}`;
+        });
+        blocks.push(items.join("\n"));
+        break;
+      }
+      case "gardenComponent": {
+        const name = String(node.attrs?.name ?? "Component");
+        const props = (node.attrs?.props as Record<string, string>) ?? {};
+        blocks.push(serializeComponentBlock(name, props));
+        break;
+      }
+      case "mediaEmbed": {
+        const filename = String(node.attrs?.filename ?? "");
+        const size = String(node.attrs?.size ?? "").trim();
+        blocks.push(size ? `![[${filename}|${size}]]` : `![[${filename}]]`);
+        break;
+      }
+      case "rawHtml": {
+        const raw = String(node.attrs?.raw ?? "");
+        if (raw) blocks.push(raw);
+        break;
+      }
+      default: {
+        const fallback = serializeInlineNodes(node.content);
+        if (fallback) blocks.push(fallback);
+        break;
+      }
+    }
+  }
+  return blocks.join("\n\n").trim();
+}

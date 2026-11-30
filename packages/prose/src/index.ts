@@ -1,0 +1,719 @@
+import { Editor, Node, mergeAttributes } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import Placeholder from "@tiptap/extension-placeholder";
+import {
+  encodeProseAssetSrc,
+  isVideoFilename,
+  markdownToProseHtml,
+  parseComponentFence,
+  parseMediaSize,
+  proseJsonToMarkdown,
+  slugifyWikilinkTarget,
+  type ProseJsonNode,
+} from "./markdown.ts";
+
+export {
+  markdownToProseHtml,
+  proseJsonToMarkdown,
+  encodeProseAssetSrc,
+  slugifyWikilinkTarget,
+} from "./markdown.ts";
+
+const WikilinkNode = Node.create({
+  name: "wikilink",
+  group: "inline",
+  inline: true,
+  atom: true,
+
+  addAttributes() {
+    return {
+      target: { default: "" },
+      label: { default: "" },
+      href: { default: "#" },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'a[data-prose-wikilink="true"]',
+        getAttrs: (el) => {
+          const a = el as HTMLAnchorElement;
+          return {
+            target: a.dataset.target ?? a.textContent ?? "",
+            label: a.dataset.label ?? a.textContent ?? "",
+            href: a.getAttribute("href") ?? "#",
+          };
+        },
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    const label = String(HTMLAttributes.label || HTMLAttributes.target || "");
+    return [
+      "a",
+      mergeAttributes({
+        "data-prose-wikilink": "true",
+        "data-target": HTMLAttributes.target,
+        "data-label": label,
+        href: HTMLAttributes.href,
+        class: "prose-wikilink",
+      }),
+      label,
+    ];
+  },
+});
+
+const RawHtmlNode = Node.create({
+  name: "rawHtml",
+  group: "block",
+  atom: true,
+
+  addAttributes() {
+    return {
+      raw: { default: "" },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'div[data-prose-html="true"]',
+        getAttrs: (el) => ({
+          raw: (el as HTMLElement).dataset.raw ?? el.textContent ?? "",
+        }),
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    const raw = String(HTMLAttributes.raw ?? "");
+    return [
+      "div",
+      {
+        "data-prose-html": "true",
+        "data-raw": raw,
+        class: "prose-raw-html",
+      },
+      raw,
+    ];
+  },
+});
+
+const GardenComponentNode = Node.create({
+  name: "gardenComponent",
+  group: "block",
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      name: { default: "Component" },
+      props: { default: {} },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'div[data-prose-component="true"]',
+        getAttrs: (el) => {
+          const div = el as HTMLElement;
+          let props: Record<string, string> = {};
+          try {
+            props = JSON.parse(div.dataset.props ?? "{}") as Record<
+              string,
+              string
+            >;
+          } catch {
+            props = {};
+          }
+          return {
+            name: div.dataset.name ?? "Component",
+            props,
+          };
+        },
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    const name = String(HTMLAttributes.name ?? "Component");
+    const props = (HTMLAttributes.props as Record<string, string>) ?? {};
+    return [
+      "div",
+      {
+        "data-prose-component": "true",
+        "data-name": name,
+        "data-props": JSON.stringify(props),
+        class:
+          name === "Project"
+            ? "prose-component prose-component-project"
+            : "prose-component",
+      },
+      name,
+    ];
+  },
+
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      let currentNode = node;
+      let editingYaml = false;
+      const dom = document.createElement("div");
+
+      const updateAttrs = (
+        nextName: string,
+        nextProps: Record<string, string>,
+      ) => {
+        const pos = typeof getPos === "function" ? getPos() : undefined;
+        if (typeof pos !== "number") return;
+        const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
+          name: nextName,
+          props: nextProps,
+        });
+        editor.view.dispatch(tr);
+      };
+
+      const render = () => {
+        const name = String(currentNode.attrs.name ?? "Component");
+        const props = {
+          ...(currentNode.attrs.props as Record<string, string> | undefined),
+        };
+        dom.className =
+          name === "Project"
+            ? "prose-component prose-component-project"
+            : "prose-component";
+        dom.dataset.proseComponent = "true";
+        dom.replaceChildren();
+
+        if (name === "Project") {
+          if (props.image) {
+            const img = document.createElement("img");
+            img.className = "prose-project-thumb";
+            img.src = encodeProseAssetSrc(props.image);
+            img.alt = "";
+            dom.appendChild(img);
+          }
+          const meta = document.createElement("div");
+          meta.className = "prose-project-meta";
+
+          const head = document.createElement("div");
+          head.className = "prose-project-head";
+          const pill = document.createElement("span");
+          pill.className = "prose-pill";
+          pill.textContent = "Project";
+          const strong = document.createElement("strong");
+          strong.textContent = props.name || "Untitled project";
+          head.appendChild(pill);
+          head.appendChild(strong);
+          meta.appendChild(head);
+
+          if (props.description) {
+            const desc = document.createElement("div");
+            desc.className = "prose-project-desc";
+            desc.textContent = props.description;
+            meta.appendChild(desc);
+          }
+
+          const foot = document.createElement("div");
+          foot.className = "prose-project-foot";
+          foot.textContent = [props.date, props.link]
+            .filter(Boolean)
+            .join(" · ");
+          meta.appendChild(foot);
+          dom.appendChild(meta);
+        } else {
+          const pill = document.createElement("span");
+          pill.className = "prose-pill";
+          pill.textContent = name;
+          dom.appendChild(pill);
+
+          if (name === "Feed" || name === "FeedTree") {
+            const srcSelect = document.createElement("select");
+            srcSelect.className = "prose-inline-select";
+            for (const opt of ["devblog", "linkblog", "posts"]) {
+              const o = document.createElement("option");
+              o.value = opt;
+              o.textContent = opt;
+              o.selected = (props.source ?? "linkblog") === opt;
+              srcSelect.appendChild(o);
+            }
+            srcSelect.addEventListener("change", () => {
+              props.source = srcSelect.value;
+              updateAttrs(name, props);
+            });
+            dom.appendChild(srcSelect);
+
+            if (name === "Feed") {
+              const lbl = document.createElement("span");
+              lbl.className = "prose-component-summary";
+              lbl.style.flex = "0";
+              lbl.textContent = "limit";
+              const limInput = document.createElement("input");
+              limInput.type = "number";
+              limInput.min = "1";
+              limInput.max = "50";
+              limInput.className = "prose-num";
+              limInput.value = props.limit ?? "5";
+              limInput.addEventListener("change", () => {
+                props.limit = limInput.value || "5";
+                updateAttrs(name, props);
+              });
+              dom.appendChild(lbl);
+              dom.appendChild(limInput);
+            }
+            const spacer = document.createElement("span");
+            spacer.className = "prose-component-summary";
+            dom.appendChild(spacer);
+          } else {
+            const summary = document.createElement("span");
+            summary.className = "prose-component-summary";
+            summary.textContent =
+              name === "Mug"
+                ? "3D spinning tea mug"
+                : name === "NowPlaying"
+                  ? "Last.fm currently playing track"
+                  : name === "Letterbird"
+                    ? "Contact form embed"
+                    : Object.entries(props)
+                        .map(([k, v]) => `${k}: ${v}`)
+                        .join(" · ");
+            dom.appendChild(summary);
+          }
+        }
+
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "prose-mini-btn";
+        toggleBtn.textContent = editingYaml
+          ? "Done"
+          : name === "Project"
+            ? "Edit"
+            : "YAML";
+        toggleBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          editingYaml = !editingYaml;
+          render();
+        });
+        dom.appendChild(toggleBtn);
+
+        if (editingYaml) {
+          const editBox = document.createElement("div");
+          editBox.className = "prose-component-editor";
+          const ta = document.createElement("textarea");
+          ta.rows = Math.max(3, Object.keys(props).length + 2);
+          ta.value = [
+            name,
+            ...Object.entries(props).map(([k, v]) => `${k}: ${v}`),
+          ].join("\n");
+          ta.addEventListener("change", () => {
+            const parsed = parseComponentFence(ta.value.split("\n"));
+            updateAttrs(parsed.name, parsed.props);
+          });
+          editBox.appendChild(ta);
+          dom.appendChild(editBox);
+        }
+      };
+
+      render();
+
+      return {
+        dom,
+        stopEvent: () => true,
+        update(updatedNode) {
+          if (updatedNode.type.name !== "gardenComponent") return false;
+          currentNode = updatedNode;
+          render();
+          return true;
+        },
+      };
+    };
+  },
+});
+
+const MediaEmbedNode = Node.create({
+  name: "mediaEmbed",
+  group: "block",
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      filename: { default: "" },
+      size: { default: "" },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'figure[data-prose-media="true"]',
+        getAttrs: (el) => {
+          const fig = el as HTMLElement;
+          return {
+            filename: fig.dataset.filename ?? "",
+            size: fig.dataset.size ?? "",
+          };
+        },
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "figure",
+      {
+        "data-prose-media": "true",
+        "data-filename": HTMLAttributes.filename,
+        "data-size": HTMLAttributes.size,
+        class: "prose-media",
+      },
+      String(HTMLAttributes.filename ?? ""),
+    ];
+  },
+
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      let currentNode = node;
+      let locked = true;
+      let aspectRatio = 1.5;
+      const dom = document.createElement("figure");
+      dom.className = "prose-media";
+      dom.dataset.proseMedia = "true";
+
+      const commitSize = (nextSize: string) => {
+        const pos = typeof getPos === "function" ? getPos() : undefined;
+        if (typeof pos !== "number") return;
+        const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
+          filename: currentNode.attrs.filename,
+          size: nextSize,
+        });
+        editor.view.dispatch(tr);
+      };
+
+      const render = () => {
+        const filename = String(currentNode.attrs.filename ?? "");
+        const sizeSpec = String(currentNode.attrs.size ?? "");
+        const { width, height } = parseMediaSize(sizeSpec || undefined);
+        const src = encodeProseAssetSrc(filename);
+        dom.replaceChildren();
+
+        const stage = document.createElement("div");
+        stage.className = "prose-media-stage";
+
+        let mediaEl: HTMLImageElement | HTMLVideoElement;
+        if (isVideoFilename(filename)) {
+          const vid = document.createElement("video");
+          vid.src = src;
+          vid.controls = true;
+          vid.playsInline = true;
+          vid.preload = "metadata";
+          vid.addEventListener("loadedmetadata", () => {
+            if (vid.videoWidth && vid.videoHeight) {
+              aspectRatio = vid.videoWidth / vid.videoHeight;
+            }
+          });
+          mediaEl = vid;
+        } else {
+          const img = document.createElement("img");
+          img.src = src;
+          img.alt = filename;
+          img.loading = "lazy";
+          img.addEventListener("load", () => {
+            if (img.naturalWidth && img.naturalHeight) {
+              aspectRatio = img.naturalWidth / img.naturalHeight;
+            }
+          });
+          mediaEl = img;
+        }
+        mediaEl.className = "prose-media-el";
+        if (width) mediaEl.style.width = `${width}px`;
+        if (height) mediaEl.style.height = `${height}px`;
+        stage.appendChild(mediaEl);
+
+        const handle = document.createElement("div");
+        handle.className = "prose-resize-handle";
+        handle.title = "Drag to resize";
+        handle.addEventListener("pointerdown", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const startX = ev.clientX;
+          const startW = mediaEl.getBoundingClientRect().width || width || 320;
+          const onMove = (moveEv: PointerEvent) => {
+            const nextW = Math.max(
+              80,
+              Math.min(900, Math.round(startW + (moveEv.clientX - startX))),
+            );
+            mediaEl.style.width = `${nextW}px`;
+            if (!locked && height) {
+              mediaEl.style.height = `${height}px`;
+            } else {
+              mediaEl.style.height = "";
+            }
+          };
+          const onUp = () => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            const finalW = Math.max(
+              80,
+              Math.round(mediaEl.getBoundingClientRect().width),
+            );
+            commitSize(
+              locked
+                ? String(finalW)
+                : `${finalW}x${Math.round(finalW / aspectRatio)}`,
+            );
+          };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        });
+        stage.appendChild(handle);
+        dom.appendChild(stage);
+
+        const controls = document.createElement("div");
+        controls.className = "prose-media-controls";
+
+        const slider = document.createElement("input");
+        slider.type = "range";
+        slider.min = "80";
+        slider.max = "760";
+        slider.step = "10";
+        slider.value = String(width ?? 360);
+        slider.style.width = "92px";
+        slider.addEventListener("change", () => {
+          commitSize(slider.value);
+        });
+        controls.appendChild(slider);
+
+        const wInput = document.createElement("input");
+        wInput.type = "number";
+        wInput.className = "prose-num";
+        wInput.placeholder = "auto";
+        wInput.value = width ? String(width) : "";
+        wInput.addEventListener("change", () => {
+          const w = Number(wInput.value);
+          if (!w) commitSize("");
+          else
+            commitSize(
+              locked || !hInput.value ? String(w) : `${w}x${hInput.value}`,
+            );
+        });
+        controls.appendChild(wInput);
+
+        const xSpan = document.createElement("span");
+        xSpan.textContent = "×";
+        controls.appendChild(xSpan);
+
+        const hInput = document.createElement("input");
+        hInput.type = "number";
+        hInput.className = "prose-num";
+        hInput.placeholder = "auto";
+        hInput.value = height ? String(height) : "";
+        hInput.disabled = locked;
+        hInput.addEventListener("change", () => {
+          const w =
+            Number(wInput.value) ||
+            Math.round(mediaEl.getBoundingClientRect().width) ||
+            320;
+          const h = Number(hInput.value);
+          commitSize(h ? `${w}x${h}` : String(w));
+        });
+        controls.appendChild(hInput);
+
+        const lockLabel = document.createElement("label");
+        lockLabel.style.display = "inline-flex";
+        lockLabel.style.alignItems = "center";
+        lockLabel.style.gap = "0.2rem";
+        const lockCb = document.createElement("input");
+        lockCb.type = "checkbox";
+        lockCb.checked = locked;
+        lockCb.addEventListener("change", () => {
+          locked = lockCb.checked;
+          hInput.disabled = locked;
+        });
+        lockLabel.appendChild(lockCb);
+        lockLabel.appendChild(document.createTextNode("Lock"));
+        controls.appendChild(lockLabel);
+
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "prose-mini-btn";
+        resetBtn.textContent = "Reset";
+        resetBtn.addEventListener("click", () => commitSize(""));
+        controls.appendChild(resetBtn);
+
+        const cap = document.createElement("span");
+        cap.className = "prose-media-caption";
+        cap.textContent = filename;
+        controls.appendChild(cap);
+
+        dom.appendChild(controls);
+      };
+
+      render();
+
+      return {
+        dom,
+        stopEvent: () => true,
+        update(updatedNode) {
+          if (updatedNode.type.name !== "mediaEmbed") return false;
+          currentNode = updatedNode;
+          render();
+          return true;
+        },
+      };
+    };
+  },
+});
+
+export interface ProseEditorHandle {
+  editor: Editor;
+  getMarkdown(): string;
+  toggleBold(): void;
+  toggleItalic(): void;
+  toggleHeading(level?: 1 | 2 | 3): void;
+  toggleCode(): void;
+  insertLink(url: string, label?: string): void;
+  insertWikilink(target: string, label?: string): void;
+  insertMedia(filename: string, size?: string): void;
+  insertComponent(name: string, props?: Record<string, string>): void;
+  destroy(): void;
+}
+
+/**
+ * Mounts the canonical @harrhy/prose TipTap 3 editor into `parent`,
+ * replacing any identical SSR `.ProseMirror` DOM seamlessly in a single frame.
+ */
+export function mountProseEditor(options: {
+  parent: HTMLElement;
+  initialMarkdown: string;
+  siteId?: string;
+  placeholder?: string;
+  onChange: (markdown: string) => void;
+  onSave?: () => void;
+}): ProseEditorHandle {
+  const siteId = options.siteId ?? "jack";
+  const initialHtml =
+    markdownToProseHtml(options.initialMarkdown, siteId) || "<p></p>";
+
+  // Clear SSR placeholder synchronously right as TipTap mounts so there's zero empty frame
+  const mountEl = document.createElement("div");
+  mountEl.style.minHeight = "100%";
+
+  const editor = new Editor({
+    element: mountEl,
+    content: initialHtml,
+    extensions: [
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3, 4] },
+      }),
+      Placeholder.configure({
+        placeholder: options.placeholder ?? "Start writing…",
+      }),
+      WikilinkNode,
+      RawHtmlNode,
+      GardenComponentNode,
+      MediaEmbedNode,
+    ],
+    editorProps: {
+      handleKeyDown(_view, event) {
+        if (
+          (event.metaKey || event.ctrlKey) &&
+          event.key.toLowerCase() === "s"
+        ) {
+          event.preventDefault();
+          options.onSave?.();
+          return true;
+        }
+        return false;
+      },
+      handleClick(_view, _pos, event) {
+        const target = event.target as HTMLElement | null;
+        const link = target?.closest<HTMLAnchorElement>(
+          'a[data-prose-wikilink="true"]',
+        );
+        if (link && link.href) {
+          window.location.href = link.href;
+          return true;
+        }
+        return false;
+      },
+    },
+    onUpdate({ editor: ed }) {
+      options.onChange(proseJsonToMarkdown(ed.getJSON() as ProseJsonNode));
+    },
+  });
+
+  // Swap SSR `.ProseMirror` with live TipTap `.ProseMirror` in a single atomic DOM call
+  options.parent.replaceChildren(...Array.from(mountEl.childNodes));
+
+  return {
+    editor,
+    getMarkdown() {
+      return proseJsonToMarkdown(editor.getJSON() as ProseJsonNode);
+    },
+    toggleBold() {
+      editor.chain().focus().toggleBold().run();
+    },
+    toggleItalic() {
+      editor.chain().focus().toggleItalic().run();
+    },
+    toggleHeading(level = 2) {
+      editor.chain().focus().toggleHeading({ level }).run();
+    },
+    toggleCode() {
+      editor.chain().focus().toggleCode().run();
+    },
+    insertLink(url: string, label?: string) {
+      if (editor.state.selection.empty) {
+        editor
+          .chain()
+          .focus()
+          .insertContent(`<a href="${url}">${label || url}</a>`)
+          .run();
+      } else {
+        editor.chain().focus().setLink({ href: url }).run();
+      }
+    },
+    insertWikilink(target: string, label?: string) {
+      const route = slugifyWikilinkTarget(target) || "home";
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "wikilink",
+          attrs: {
+            target,
+            label: label || target,
+            href: `/${encodeURIComponent(siteId)}/edit/${route}`,
+          },
+        })
+        .run();
+    },
+    insertMedia(filename: string, size = "") {
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "mediaEmbed",
+          attrs: { filename, size },
+        })
+        .run();
+    },
+    insertComponent(name: string, props: Record<string, string> = {}) {
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "gardenComponent",
+          attrs: { name, props },
+        })
+        .run();
+    },
+    destroy() {
+      editor.destroy();
+    },
+  };
+}

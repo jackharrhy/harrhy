@@ -1,0 +1,850 @@
+import { mountProseEditor, type ProseEditorHandle } from "@harrhy/prose";
+import { mountBlockEditor, type BlockEditorHandle } from "./block-editor.ts";
+import type { SiteFeatures } from "../shared/sites.ts";
+import PicoCADViewer from "./mug/pico-cad-viewer.js";
+import cuppaModel from "./mug/cuppa.txt?raw";
+
+let previewMug:
+  | { canvas: HTMLCanvasElement; viewer: InstanceType<typeof PicoCADViewer> }
+  | undefined;
+
+function mountPreviewMug(root: HTMLElement): void {
+  const slot = root.querySelector<HTMLElement>("[data-mug-slot]");
+  if (!slot) return;
+  const home = slot.dataset.mugHome === "true";
+  const width = home ? 250 : 100;
+  const height = home ? 180 : 50;
+
+  if (!previewMug) {
+    const canvas =
+      slot.querySelector("canvas") ?? document.createElement("canvas");
+    canvas.setAttribute("aria-label", "Spinning tea mug");
+    const viewer = new PicoCADViewer({
+      canvas,
+      fov: 15,
+      resolution: { width, height },
+    });
+    previewMug = { canvas, viewer };
+    viewer.backgroundColor = [0, 0, 0, 0];
+    viewer.load(cuppaModel);
+
+    let spin = 0;
+    viewer.startDrawLoop((dt: number) => {
+      spin += dt;
+      viewer.setTurntableCamera(8, spin, 0.07, { x: 0, y: 0.6, z: 0 });
+      viewer.setLightDirectionFromCamera();
+    });
+  }
+
+  previewMug.canvas.width = width;
+  previewMug.canvas.height = height;
+  previewMug.viewer.setResolution(width, height);
+  if (previewMug.canvas.parentElement !== slot) {
+    slot.replaceChildren(previewMug.canvas);
+  }
+}
+
+// 0. Secret Site Switcher popover menu
+const siteTrigger = document.getElementById("cms-site-trigger");
+const siteMenu = document.getElementById("cms-site-menu");
+if (siteTrigger && siteMenu) {
+  const setSiteMenuOpen = (open: boolean) => {
+    siteMenu.hidden = !open;
+    siteTrigger.setAttribute("aria-expanded", String(open));
+  };
+  siteTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setSiteMenuOpen(Boolean(siteMenu.hidden));
+  });
+  document.addEventListener("click", (e) => {
+    if (
+      !siteMenu.hidden &&
+      !siteMenu.contains(e.target as Node) &&
+      e.target !== siteTrigger
+    ) {
+      setSiteMenuOpen(false);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !siteMenu.hidden) {
+      setSiteMenuOpen(false);
+      siteTrigger.focus();
+    }
+  });
+}
+
+// 1. Instant filter over SSR nested folder tree
+const filterInput = document.getElementById(
+  "tree-filter",
+) as HTMLInputElement | null;
+const treeNav = document.getElementById("cms-file-tree");
+if (filterInput && treeNav) {
+  const fileLinks = Array.from(
+    treeNav.querySelectorAll<HTMLAnchorElement>("[data-tree-file]"),
+  );
+  const folders = Array.from(
+    treeNav.querySelectorAll<HTMLDetailsElement>("[data-tree-folder]"),
+  );
+  const initialOpen = new Map<HTMLDetailsElement, boolean>(
+    folders.map((d) => [d, d.open]),
+  );
+
+  filterInput.addEventListener("input", () => {
+    const q = filterInput.value.trim().toLowerCase();
+    if (!q) {
+      for (const link of fileLinks) link.hidden = false;
+      for (const folder of folders) {
+        folder.hidden = false;
+        folder.open = initialOpen.get(folder) ?? false;
+      }
+      return;
+    }
+
+    for (const link of fileLinks) {
+      const hay = link.dataset.treeSearch ?? "";
+      link.hidden = !hay.includes(q);
+    }
+
+    for (const folder of [...folders].toReversed()) {
+      const hasVisible = folder.querySelector("[data-tree-file]:not([hidden])");
+      folder.hidden = !hasVisible;
+      folder.open = Boolean(hasVisible);
+    }
+  });
+}
+
+// 2. Inline "+ New file" toggle
+const newToggle = document.getElementById("tree-new-toggle");
+const newForm = document.getElementById("tree-new-form");
+const newInput = document.getElementById(
+  "tree-new-input",
+) as HTMLInputElement | null;
+newToggle?.addEventListener("click", () => {
+  if (!newForm) return;
+  newForm.hidden = !newForm.hidden;
+  if (!newForm.hidden) {
+    newInput?.focus();
+  }
+});
+
+// 2b. Mobile sidebar drawer toggle
+const sidebarToggle = document.getElementById("cms-sidebar-toggle");
+const sidebarEl = document.getElementById("cms-sidebar");
+const sidebarBackdrop = document.getElementById("cms-sidebar-backdrop");
+const setSidebarOpen = (open: boolean) => {
+  if (!sidebarEl || !sidebarBackdrop) return;
+  sidebarEl.dataset.open = String(open);
+  sidebarBackdrop.dataset.open = String(open);
+  sidebarToggle?.setAttribute("aria-expanded", String(open));
+};
+sidebarToggle?.addEventListener("click", () => {
+  setSidebarOpen(sidebarEl?.dataset.open !== "true");
+});
+sidebarBackdrop?.addEventListener("click", () => setSidebarOpen(false));
+
+const isMobileViewport = () => window.matchMedia("(max-width: 52rem)").matches;
+
+// 3. Edit / Split / Preview view toggle
+const panes = document.getElementById("cms-panes");
+const viewBtns = Array.from(
+  document.querySelectorAll<HTMLButtonElement>("[data-view-btn]"),
+);
+if (panes && viewBtns.length > 0) {
+  const applyView = (mode: string) => {
+    const resolved = isMobileViewport() && mode === "split" ? "edit" : mode;
+    panes.dataset.view = resolved;
+    for (const btn of viewBtns) {
+      btn.setAttribute(
+        "aria-pressed",
+        String(btn.dataset.viewBtn === resolved),
+      );
+    }
+    try {
+      sessionStorage.setItem("teacms:view", resolved);
+    } catch {
+      // Ignore
+    }
+  };
+  try {
+    const saved = sessionStorage.getItem("teacms:view");
+    if (saved === "edit" || saved === "split" || saved === "preview") {
+      applyView(saved);
+    } else if (isMobileViewport()) {
+      applyView("edit");
+    }
+  } catch {
+    if (isMobileViewport()) applyView("edit");
+  }
+  for (const btn of viewBtns) {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.viewBtn) applyView(btn.dataset.viewBtn);
+    });
+  }
+}
+
+// 4. Multi-site Editor (Markdown CM6 for Jack, Visual Block Editor for Andrew/Luke)
+const editorRoot = document.getElementById("site-editor-root");
+if (editorRoot) {
+  const siteId = editorRoot.dataset.site ?? "jack";
+  const editorMode = editorRoot.dataset.editorMode ?? "markdown";
+  const features: SiteFeatures = (() => {
+    try {
+      return JSON.parse(editorRoot.dataset.features ?? "{}") as SiteFeatures;
+    } catch {
+      return {
+        adornments: false,
+        riso: false,
+        sidebarNav: false,
+        obsidianSync: false,
+      };
+    }
+  })();
+  const rkey = editorRoot.dataset.rkey ?? "";
+  const pathInput = document.getElementById("page-path") as HTMLInputElement;
+  const titleInput = document.getElementById("page-title") as HTMLInputElement;
+  const subtitleInput = document.getElementById(
+    "page-subtitle",
+  ) as HTMLInputElement;
+  const visibilitySelect = document.getElementById(
+    "page-visibility",
+  ) as HTMLSelectElement | null;
+  const fallbackTextarea = document.getElementById(
+    "page-content",
+  ) as HTMLTextAreaElement;
+  const proseHost = document.getElementById("prose-editor-host");
+  const blockHost = document.getElementById("block-editor-host");
+  const saveBtn = document.getElementById("page-save-btn") as HTMLButtonElement;
+  const statusEl = document.getElementById("page-save-status")!;
+  const liveLink = document.getElementById(
+    "page-live-link",
+  ) as HTMLAnchorElement | null;
+  const previewEl = document.getElementById("page-preview-body");
+
+  let dirty = false;
+  let previewTimer = 0;
+  let proseEditor: ProseEditorHandle | null = null;
+  let blockEditor: BlockEditorHandle | null = null;
+
+  function getContent(): string {
+    if (proseEditor) return proseEditor.getMarkdown();
+    if (blockEditor) return blockEditor.getValue();
+    return fallbackTextarea.value;
+  }
+
+  function updatePreview() {
+    if (!previewEl) return;
+    window.clearTimeout(previewTimer);
+    previewTimer = window.setTimeout(() => {
+      void fetch("/api/site/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          site: siteId,
+          path: pathInput.value.trim(),
+          title: titleInput.value.trim(),
+          subtitle: subtitleInput.value.trim(),
+          content: getContent(),
+          visibility:
+            visibilitySelect?.value === "private" ? "private" : "public",
+        }),
+      })
+        .then((r) =>
+          r.ok ? r.text() : Promise.reject(new Error("Preview failed")),
+        )
+        .then((html) => {
+          previewEl.innerHTML = html;
+          mountPreviewMug(previewEl);
+        })
+        .catch(() => {
+          // Keep last good preview
+        });
+    }, 200);
+  }
+
+  function markDirty() {
+    dirty = true;
+    statusEl.textContent = "Unsaved";
+    updatePreview();
+  }
+
+  async function savePage() {
+    saveBtn.disabled = true;
+    statusEl.textContent = "Publishing…";
+    try {
+      const res = await fetch("/api/site/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          site: siteId,
+          rkey: rkey || undefined,
+          path: pathInput.value.trim(),
+          title: titleInput.value.trim(),
+          subtitle: subtitleInput.value.trim(),
+          content: getContent(),
+          visibility:
+            visibilitySelect?.value === "private" ? "private" : "public",
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `Save failed (${res.status})`);
+      }
+      const data = (await res.json()) as {
+        ok: boolean;
+        url: string;
+        rkey: string;
+      };
+      dirty = false;
+      statusEl.textContent = "Published";
+      if (liveLink && data.url && siteId === "jack") {
+        liveLink.href = data.url;
+      }
+    } catch (err) {
+      statusEl.textContent = err instanceof Error ? err.message : "Save failed";
+    } finally {
+      saveBtn.disabled = false;
+    }
+  }
+
+  // Media Asset Picker modal (shared by both Markdown & Visual Block editors!)
+  const pickerOpen = document.getElementById("asset-picker-open");
+  const pickerDialog = document.getElementById(
+    "asset-picker-dialog",
+  ) as HTMLDialogElement | null;
+  const pickerClose = document.getElementById("asset-picker-close");
+  const pickerSearch = document.getElementById(
+    "asset-picker-search",
+  ) as HTMLInputElement | null;
+  const pickerGrid = document.getElementById("asset-picker-grid");
+
+  let cachedAssets: Array<{ name: string; kind: string; url: string }> | null =
+    null;
+  let activeAssetCallback: ((url: string, name: string) => void) | null = null;
+
+  function renderPickerAssets(query: string) {
+    if (!pickerGrid || !cachedAssets) return;
+    const q = query.trim().toLowerCase();
+    const matches = cachedAssets
+      .filter((a) => !q || a.name.toLowerCase().includes(q))
+      .slice(0, 80);
+
+    if (matches.length === 0) {
+      const empty = document.createElement("p");
+      empty.textContent = `No assets found. Upload files in Assets tab first.`;
+      empty.style.gridColumn = "1 / -1";
+      empty.style.fontSize = "0.82rem";
+      empty.style.color = "#6c665f";
+      pickerGrid.replaceChildren(empty);
+      return;
+    }
+
+    pickerGrid.replaceChildren(
+      ...matches.map((asset) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        if (asset.kind === "video") {
+          const vid = document.createElement("video");
+          vid.src = asset.url;
+          vid.muted = true;
+          vid.preload = "metadata";
+          btn.appendChild(vid);
+        } else {
+          const img = document.createElement("img");
+          img.src = asset.url;
+          img.alt = asset.name;
+          img.loading = "lazy";
+          btn.appendChild(img);
+        }
+        const label = document.createElement("span");
+        label.textContent = asset.name;
+        btn.appendChild(label);
+        btn.addEventListener("click", () => {
+          if (activeAssetCallback) {
+            activeAssetCallback(asset.url, asset.name);
+            activeAssetCallback = null;
+          } else if (proseEditor) {
+            proseEditor.insertMedia(asset.name);
+          } else if (blockEditor) {
+            blockEditor.insertImageUrl(asset.url, asset.name);
+          }
+          pickerDialog?.close();
+        });
+        return btn;
+      }),
+    );
+  }
+
+  function openAssetPicker(cb?: (url: string, name: string) => void) {
+    if (!pickerDialog) return;
+    activeAssetCallback = cb ?? null;
+    pickerDialog.showModal();
+    pickerSearch?.focus();
+    if (!cachedAssets) {
+      void fetch(`/api/site/assets?site=${encodeURIComponent(siteId)}`)
+        .then(
+          (r) =>
+            r.json() as Promise<{
+              assets?: Array<{ name: string; kind: string; url: string }>;
+            }>,
+        )
+        .then((data) => {
+          cachedAssets = data.assets ?? [];
+          renderPickerAssets(pickerSearch?.value ?? "");
+        });
+    } else {
+      renderPickerAssets(pickerSearch?.value ?? "");
+    }
+  }
+
+  pickerOpen?.addEventListener("click", () => openAssetPicker());
+  pickerClose?.addEventListener("click", () => pickerDialog?.close());
+  pickerDialog?.addEventListener("click", (e) => {
+    if (e.target === pickerDialog) pickerDialog.close();
+  });
+  pickerSearch?.addEventListener("input", () => {
+    renderPickerAssets(pickerSearch.value);
+  });
+
+  // Mount appropriate editor
+  const initialContent = fallbackTextarea.value;
+  fallbackTextarea.hidden = true;
+  if (previewEl) mountPreviewMug(previewEl);
+
+  if (editorMode === "blocks" && blockHost) {
+    blockEditor = mountBlockEditor({
+      parent: blockHost,
+      initialValue: initialContent,
+      features,
+      onChange: () => markDirty(),
+      onPickAsset: (cb) => openAssetPicker(cb),
+    });
+  } else if (proseHost) {
+    proseEditor = mountProseEditor({
+      parent: proseHost,
+      initialMarkdown: initialContent,
+      siteId,
+      onChange: () => markDirty(),
+      onSave: () => {
+        void savePage();
+      },
+    });
+  }
+
+  pathInput.addEventListener("input", markDirty);
+  titleInput.addEventListener("input", markDirty);
+  subtitleInput.addEventListener("input", markDirty);
+  visibilitySelect?.addEventListener("change", markDirty);
+  saveBtn.addEventListener("click", () => {
+    void savePage();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      void savePage();
+    }
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (dirty) e.preventDefault();
+  });
+
+  // Prose toolbar buttons
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(
+    "[data-fmt]",
+  )) {
+    btn.addEventListener("click", () => {
+      if (!proseEditor) return;
+      switch (btn.dataset.fmt) {
+        case "bold":
+          proseEditor.toggleBold();
+          break;
+        case "italic":
+          proseEditor.toggleItalic();
+          break;
+        case "heading":
+          proseEditor.toggleHeading(2);
+          break;
+        case "code":
+          proseEditor.toggleCode();
+          break;
+        case "link": {
+          const url = window.prompt("Link URL", "https://");
+          if (url) proseEditor.insertLink(url);
+          break;
+        }
+        case "wikilink": {
+          const target = window.prompt(
+            "Note path (e.g. Garden/About)",
+            "Garden/",
+          );
+          if (target) proseEditor.insertWikilink(target);
+          break;
+        }
+      }
+    });
+  }
+
+  // Component insert dropdown
+  const compSelect = document.getElementById(
+    "component-insert-select",
+  ) as HTMLSelectElement | null;
+  const COMPONENT_DEFAULTS: Record<string, Record<string, string>> = {
+    Project: {
+      image: "/asset/example.webp",
+      link: "https://example.com",
+      name: "Project Name",
+      description: "Short one-line description.",
+      date: "2026",
+    },
+    Feed: { source: "linkblog", limit: "5" },
+    FeedTree: { source: "linkblog" },
+    Mug: {},
+    NowPlaying: {},
+    Letterbird: {},
+  };
+  compSelect?.addEventListener("change", () => {
+    const name = compSelect.value;
+    if (name && name in COMPONENT_DEFAULTS && proseEditor) {
+      proseEditor.insertComponent(name, COMPONENT_DEFAULTS[name]);
+    }
+    compSelect.value = "";
+  });
+
+  // Delete page button + confirmation dialog
+  const deleteBtn = document.getElementById("page-delete-btn");
+  const deleteDialog = document.getElementById(
+    "delete-confirm-dialog",
+  ) as HTMLDialogElement | null;
+  const deleteTitle = document.getElementById("delete-confirm-title");
+  const deleteUrlEl = document.getElementById("delete-confirm-url");
+  const deleteCancel = document.getElementById("delete-confirm-cancel");
+  const deleteSubmit = document.getElementById(
+    "delete-confirm-submit",
+  ) as HTMLButtonElement | null;
+
+  let pendingDeleteRkey = rkey;
+
+  function openDeleteConfirm(targetRkey: string, targetRouteId: string) {
+    pendingDeleteRkey = targetRkey;
+    if (deleteTitle) deleteTitle.textContent = `Delete ${targetRouteId}?`;
+    if (deleteUrlEl) {
+      deleteUrlEl.textContent =
+        targetRouteId === "home" ? "/" : `/${targetRouteId}`;
+    }
+    deleteDialog?.showModal();
+  }
+
+  deleteBtn?.addEventListener("click", () => {
+    if (!rkey) return;
+    openDeleteConfirm(rkey, pathInput.value.trim());
+  });
+  deleteCancel?.addEventListener("click", () => deleteDialog?.close());
+  deleteDialog?.addEventListener("click", (e) => {
+    if (e.target === deleteDialog) deleteDialog.close();
+  });
+  deleteSubmit?.addEventListener("click", () => {
+    if (!pendingDeleteRkey) return;
+    deleteSubmit.disabled = true;
+    deleteSubmit.textContent = "Deleting…";
+    void fetch("/api/site/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ site: siteId, rkey: pendingDeleteRkey }),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Delete failed (${res.status})`);
+        if (pendingDeleteRkey === rkey) {
+          dirty = false;
+          location.href = `/${encodeURIComponent(siteId)}`;
+        } else {
+          location.reload();
+        }
+      })
+      .catch((err: Error) => {
+        statusEl.textContent = err.message;
+        deleteSubmit.disabled = false;
+        deleteSubmit.textContent = "Delete page";
+        deleteDialog?.close();
+      });
+  });
+
+  // Rename / Move dialog
+  const moveDialog = document.getElementById(
+    "move-file-dialog",
+  ) as HTMLDialogElement | null;
+  const moveForm = document.getElementById(
+    "move-file-form",
+  ) as HTMLFormElement | null;
+  const moveInput = document.getElementById(
+    "move-file-input",
+  ) as HTMLInputElement | null;
+  const moveCancel = document.getElementById("move-file-cancel");
+  const moveSubmit = document.getElementById(
+    "move-file-submit",
+  ) as HTMLButtonElement | null;
+
+  let pendingMoveRkey = "";
+
+  function openMoveDialog(targetRkey: string, currentRouteId: string) {
+    pendingMoveRkey = targetRkey;
+    if (moveInput) moveInput.value = currentRouteId;
+    moveDialog?.showModal();
+    moveInput?.focus();
+    moveInput?.select();
+  }
+
+  moveCancel?.addEventListener("click", () => moveDialog?.close());
+  moveDialog?.addEventListener("click", (e) => {
+    if (e.target === moveDialog) moveDialog.close();
+  });
+  moveForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const toPath = moveInput?.value.trim() ?? "";
+    if (!pendingMoveRkey || !toPath || !moveSubmit) return;
+    moveSubmit.disabled = true;
+    moveSubmit.textContent = "Moving…";
+    void fetch("/api/site/move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        site: siteId,
+        fromRkey: pendingMoveRkey,
+        toPath,
+      }),
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error((await res.text()) || `Move failed (${res.status})`);
+        }
+        return (await res.json()) as { path: string };
+      })
+      .then((data) => {
+        dirty = false;
+        location.href = `/${encodeURIComponent(siteId)}/edit/${data.path}`;
+      })
+      .catch((err: Error) => {
+        statusEl.textContent = err.message;
+        moveSubmit.disabled = false;
+        moveSubmit.textContent = "Rename / Move";
+        moveDialog?.close();
+      });
+  });
+
+  // Right-click context menu on file tree
+  const ctxMenu = document.getElementById("tree-context-menu");
+  if (treeNav && ctxMenu) {
+    let ctxFileRouteId = "";
+    let ctxFileRkey = "";
+    let ctxFolderPath = "";
+
+    const btnOpen =
+      ctxMenu.querySelector<HTMLButtonElement>("[data-ctx='open']");
+    const btnLive =
+      ctxMenu.querySelector<HTMLButtonElement>("[data-ctx='live']");
+    const btnNewInFolder = ctxMenu.querySelector<HTMLButtonElement>(
+      "[data-ctx='new-in-folder']",
+    );
+    const btnMove =
+      ctxMenu.querySelector<HTMLButtonElement>("[data-ctx='move']");
+    const btnDel = ctxMenu.querySelector<HTMLButtonElement>(
+      "[data-ctx='delete']",
+    );
+
+    const closeMenu = () => {
+      ctxMenu.hidden = true;
+    };
+
+    treeNav.addEventListener("contextmenu", (e) => {
+      const target = e.target as HTMLElement | null;
+      const fileEl = target?.closest<HTMLAnchorElement>("[data-tree-file]");
+      const folderEl =
+        target?.closest<HTMLDetailsElement>("[data-tree-folder]");
+      if (!fileEl && !folderEl) return;
+
+      e.preventDefault();
+      ctxFileRouteId = fileEl?.dataset.treeFile ?? "";
+      ctxFileRkey = fileEl?.dataset.treeRkey ?? "";
+      ctxFolderPath =
+        folderEl?.dataset.treeFolder ??
+        (ctxFileRouteId.includes("/")
+          ? ctxFileRouteId.slice(0, ctxFileRouteId.lastIndexOf("/"))
+          : "");
+
+      const hasFile = Boolean(ctxFileRouteId && ctxFileRkey);
+      if (btnOpen) btnOpen.hidden = !hasFile;
+      if (btnLive) btnLive.hidden = !hasFile || siteId !== "jack";
+      if (btnMove) btnMove.hidden = !hasFile;
+      if (btnDel) btnDel.hidden = !hasFile;
+      if (btnNewInFolder) btnNewInFolder.hidden = !ctxFolderPath;
+
+      ctxMenu.hidden = false;
+      const rect = ctxMenu.getBoundingClientRect();
+      const left = Math.min(e.clientX, window.innerWidth - rect.width - 8);
+      const top = Math.min(e.clientY, window.innerHeight - rect.height - 8);
+      ctxMenu.style.left = `${Math.max(8, left)}px`;
+      ctxMenu.style.top = `${Math.max(8, top)}px`;
+    });
+
+    btnOpen?.addEventListener("click", () => {
+      closeMenu();
+      if (ctxFileRouteId) {
+        location.href = `/${encodeURIComponent(siteId)}/edit/${ctxFileRouteId}`;
+      }
+    });
+    btnLive?.addEventListener("click", () => {
+      closeMenu();
+      if (ctxFileRouteId) {
+        window.open(
+          ctxFileRouteId === "home" ? "/" : `/${ctxFileRouteId}`,
+          "_blank",
+          "noopener",
+        );
+      }
+    });
+    btnNewInFolder?.addEventListener("click", () => {
+      closeMenu();
+      if (newForm && newInput) {
+        newForm.hidden = false;
+        newInput.value = ctxFolderPath ? `${ctxFolderPath}/` : "";
+        newInput.focus();
+      }
+    });
+    btnMove?.addEventListener("click", () => {
+      closeMenu();
+      if (ctxFileRkey && ctxFileRouteId) {
+        openMoveDialog(ctxFileRkey, ctxFileRouteId);
+      }
+    });
+    btnDel?.addEventListener("click", () => {
+      closeMenu();
+      if (ctxFileRkey && ctxFileRouteId) {
+        openDeleteConfirm(ctxFileRkey, ctxFileRouteId);
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!ctxMenu.hidden && !ctxMenu.contains(e.target as Node)) {
+        closeMenu();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeMenu();
+    });
+    treeNav.addEventListener("scroll", closeMenu);
+  }
+}
+
+// 5. Colocated Assets Page (Upload + Quota + Search + Copy + Delete)
+const assetsRoot = document.getElementById("site-assets-root");
+if (assetsRoot) {
+  const siteId = assetsRoot.dataset.site ?? "jack";
+  const statusEl = document.getElementById("assets-status");
+  const uploadInput = document.getElementById(
+    "assets-upload-input",
+  ) as HTMLInputElement | null;
+  const dropzone = document.getElementById("assets-dropzone");
+  const searchInput = document.getElementById(
+    "assets-page-search",
+  ) as HTMLInputElement | null;
+  const quotaForm = document.getElementById(
+    "assets-quota-form",
+  ) as HTMLFormElement | null;
+  const quotaMbInput = document.getElementById(
+    "assets-quota-mb",
+  ) as HTMLInputElement | null;
+
+  async function uploadFiles(files: FileList | File[]) {
+    const arr = Array.from(files);
+    if (arr.length === 0) return;
+    if (statusEl) statusEl.textContent = `Uploading ${arr.length} file(s)…`;
+    for (const file of arr) {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(
+        `/api/site/assets/upload?site=${encodeURIComponent(siteId)}`,
+        { method: "POST", body: form },
+      );
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        alert(err.error ?? `Upload failed (${res.status})`);
+        if (statusEl) statusEl.textContent = "Upload failed";
+        return;
+      }
+    }
+    location.reload();
+  }
+
+  uploadInput?.addEventListener("change", () => {
+    if (uploadInput.files) void uploadFiles(uploadInput.files);
+  });
+
+  if (dropzone) {
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.dataset.drag = "true";
+    });
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.dataset.drag = "false";
+    });
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.dataset.drag = "false";
+      if (e.dataTransfer?.files) void uploadFiles(e.dataTransfer.files);
+    });
+  }
+
+  searchInput?.addEventListener("input", () => {
+    const q = searchInput.value.trim().toLowerCase();
+    for (const card of document.querySelectorAll<HTMLElement>(
+      "[data-asset-card]",
+    )) {
+      const name = card.dataset.assetCard ?? "";
+      card.hidden = Boolean(q && !name.includes(q));
+    }
+  });
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(
+    "[data-asset-copy]",
+  )) {
+    btn.addEventListener("click", () => {
+      const val = btn.dataset.assetCopy ?? "";
+      void navigator.clipboard?.writeText(val).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => {
+          btn.textContent = orig;
+        }, 1200);
+      });
+    });
+  }
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(
+    "[data-asset-delete]",
+  )) {
+    btn.addEventListener("click", () => {
+      const name = btn.dataset.assetDelete;
+      if (!name || !confirm(`Delete uploaded asset "${name}"?`)) return;
+      void fetch("/api/site/assets/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ site: siteId, name }),
+      }).then((res) => {
+        if (res.ok) location.reload();
+      });
+    });
+  }
+
+  quotaForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const mb = Number(quotaMbInput?.value);
+    if (!Number.isFinite(mb) || mb < 1) return;
+    void fetch("/api/site/quota", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ site: siteId, quotaMb: mb }),
+    }).then((res) => {
+      if (res.ok) location.reload();
+    });
+  });
+}
