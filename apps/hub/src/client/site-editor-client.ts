@@ -446,9 +446,32 @@ if (editorRoot) {
           r.ok ? r.text() : Promise.reject(new Error("Preview failed")),
         )
         .then((html) => {
+          const prevMenuOpen =
+            previewEl.querySelector<HTMLDetailsElement>(
+              "details.site-menu",
+            )?.open;
           const tpl = document.createElement("template");
           tpl.innerHTML = html;
+          // Move any <style> tags returned by preview SSR into <head> (deduped)
+          // so previewEl's child structure matches initial SSR 1-to-1 for in-place morphing.
+          for (const styleEl of Array.from(
+            tpl.content.querySelectorAll("style"),
+          )) {
+            const cssText = styleEl.textContent ?? "";
+            const exists = Array.from(
+              document.head.querySelectorAll("style"),
+            ).some((s) => s.textContent === cssText);
+            if (!exists && cssText) {
+              document.head.appendChild(document.importNode(styleEl, true));
+            }
+            styleEl.remove();
+          }
           morphChildren(previewEl, tpl.content as unknown as Element);
+          if (typeof prevMenuOpen === "boolean") {
+            const menu =
+              previewEl.querySelector<HTMLDetailsElement>("details.site-menu");
+            if (menu) menu.open = prevMenuOpen;
+          }
           mountPreviewMug(previewEl);
           liveImageGesture.set(null);
         })
