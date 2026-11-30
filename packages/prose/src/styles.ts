@@ -735,22 +735,6 @@ export const proseEditorStyles = css({
     background: tokens.accent,
     borderColor: tokens.accent,
   },
-  "& .riso-rotate-readout": {
-    position: "absolute",
-    left: "calc(100% + 0.35rem)",
-    padding: "0.12rem 0.4rem",
-    borderRadius: "4px",
-    background: tokens.ink,
-    color: tokens.surface,
-    fontFamily: tokens.font.mono,
-    fontSize: "0.68rem",
-    fontWeight: 600,
-    whiteSpace: "nowrap",
-    pointerEvents: "none",
-  },
-  "& .riso-rotate-readout[hidden]": {
-    display: "none",
-  },
   "& .prose-component-youtube": {
     border: "none",
     background: "transparent",

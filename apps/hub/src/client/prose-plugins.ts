@@ -923,11 +923,6 @@ const renderRisoImageNode: ProseComponentRenderer = (
     rotBtn.innerHTML =
       '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.35-3.4"/><path d="M13 2.5v2.6h-2.6"/></svg>';
 
-    const readout = document.createElement("span");
-    readout.className = "riso-rotate-readout";
-    readout.hidden = true;
-    readout.textContent = `${rotateDeg.toFixed(1).replace(/\.0$/, "")}°`;
-
     let rotating = false;
     let pointerId: number | null = null;
     let centerX = 0;
@@ -950,8 +945,6 @@ const renderRisoImageNode: ProseComponentRenderer = (
       rotating = true;
       pointerId = e.pointerId;
       rotBtn.dataset.dragging = "true";
-      readout.hidden = false;
-      readout.textContent = `${currentDeg.toFixed(1).replace(/\.0$/, "")}°`;
       rotBtn.setPointerCapture(e.pointerId);
     });
 
@@ -972,7 +965,6 @@ const renderRisoImageNode: ProseComponentRenderer = (
       }
       currentDeg = next;
       stage.style.transform = next === 0 ? "" : `rotate(${next}deg)`;
-      readout.textContent = `${next.toFixed(1).replace(/\.0$/, "")}°`;
     });
 
     const endRotate = (e: PointerEvent) => {
@@ -980,7 +972,6 @@ const renderRisoImageNode: ProseComponentRenderer = (
       rotating = false;
       pointerId = null;
       rotBtn.dataset.dragging = "false";
-      readout.hidden = true;
       const committed = Math.round(currentDeg * 10) / 10;
       if (committed !== rotateDeg) {
         const nextProps = { ...props };
@@ -1001,7 +992,6 @@ const renderRisoImageNode: ProseComponentRenderer = (
     });
 
     rotWrap.appendChild(rotBtn);
-    rotWrap.appendChild(readout);
     stage.appendChild(rotWrap);
   }
 
