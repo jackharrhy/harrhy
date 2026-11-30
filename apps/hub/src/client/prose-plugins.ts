@@ -596,52 +596,6 @@ const renderRisoImageNode: ProseComponentRenderer = (
   lblField.appendChild(lblInput);
   popover.appendChild(lblField);
 
-  // First-class Tilt slider
-  const tiltField = document.createElement("div");
-  tiltField.className = "riso-pop-field";
-  const tiltTop = document.createElement("div");
-  tiltTop.className = "riso-pop-tilt-head";
-  const tiltLbl = document.createElement("span");
-  tiltLbl.textContent = "Tilt";
-  const tiltVal = document.createElement("span");
-  tiltVal.className = "riso-pop-tilt-val";
-  tiltVal.textContent = `${rotateDeg.toFixed(1).replace(/\.0$/, "")}°`;
-  const tiltReset = document.createElement("button");
-  tiltReset.type = "button";
-  tiltReset.className = "riso-foot-chip";
-  tiltReset.textContent = "0°";
-  tiltReset.title = "Reset rotation";
-  tiltReset.addEventListener("click", () => {
-    const nextProps = { ...props };
-    delete nextProps.rotate;
-    ctx.updateProps(nextProps);
-  });
-  tiltTop.appendChild(tiltLbl);
-  tiltTop.appendChild(tiltVal);
-  if (rotateDeg !== 0) tiltTop.appendChild(tiltReset);
-  const tiltRange = document.createElement("input");
-  tiltRange.type = "range";
-  tiltRange.min = "-25";
-  tiltRange.max = "25";
-  tiltRange.step = "0.5";
-  tiltRange.value = String(Math.max(-25, Math.min(25, rotateDeg)));
-  tiltRange.className = "riso-pop-range";
-  tiltRange.addEventListener("input", () => {
-    const deg = Number(tiltRange.value);
-    stage.style.transform = deg === 0 ? "" : `rotate(${deg}deg)`;
-    tiltVal.textContent = `${deg.toFixed(1).replace(/\.0$/, "")}°`;
-  });
-  tiltRange.addEventListener("change", () => {
-    const deg = Math.round(Number(tiltRange.value) * 10) / 10;
-    const nextProps = { ...props };
-    if (deg === 0) delete nextProps.rotate;
-    else nextProps.rotate = String(deg);
-    ctx.updateProps(nextProps);
-  });
-  tiltField.appendChild(tiltTop);
-  tiltField.appendChild(tiltRange);
-  popover.appendChild(tiltField);
-
   // First-class Border controls (None / Solid / Dashed / Ridge + color swatches)
   const borderField = document.createElement("div");
   borderField.className = "riso-pop-field";
@@ -705,9 +659,22 @@ const renderRisoImageNode: ProseComponentRenderer = (
   }
   popover.appendChild(borderField);
 
-  if (adornment || risoInk) {
+  if (adornment || risoInk || rotateDeg !== 0) {
     const chipsRow = document.createElement("div");
     chipsRow.className = "riso-pop-chips";
+    if (rotateDeg !== 0) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "riso-foot-chip";
+      chip.textContent = `tilt ${rotateDeg.toFixed(1).replace(/\.0$/, "")}° ×`;
+      chip.title = "Reset tilt to 0°";
+      chip.addEventListener("click", () => {
+        const nextProps = { ...props };
+        delete nextProps.rotate;
+        ctx.updateProps(nextProps);
+      });
+      chipsRow.appendChild(chip);
+    }
     if (adornment) {
       const chip = document.createElement("button");
       chip.type = "button";
@@ -793,9 +760,22 @@ const renderRisoImageNode: ProseComponentRenderer = (
     )) {
       openPop.hidden = true;
     }
+    for (const openComp of document.querySelectorAll<HTMLElement>(
+      ".prose-component-risoimage[data-options-open='true']",
+    )) {
+      delete openComp.dataset.optionsOpen;
+      openComp
+        .querySelector(".riso-gear-btn")
+        ?.setAttribute("aria-expanded", "false");
+    }
     popover.hidden = !nextOpen;
     gearBtn.setAttribute("aria-expanded", String(nextOpen));
-    if (nextOpen) capInput.focus();
+    if (nextOpen) {
+      dom.dataset.optionsOpen = "true";
+      capInput.focus();
+    } else {
+      delete dom.dataset.optionsOpen;
+    }
   });
 
   gearWrap.appendChild(gearBtn);
@@ -1215,11 +1195,22 @@ export function mountAdornmentEasel(): void {
   // Deselect image and close open gear popovers when clicking outside
   document.addEventListener("click", (e) => {
     const target = e.target as HTMLElement | null;
-    if (!target?.closest(".riso-gear-wrap")) {
+    if (
+      !target?.closest(".riso-gear-wrap") &&
+      !target?.closest(".riso-rotate-wrap")
+    ) {
       for (const openPop of document.querySelectorAll<HTMLElement>(
         ".riso-gear-popover:not([hidden])",
       )) {
         openPop.hidden = true;
+      }
+      for (const openComp of document.querySelectorAll<HTMLElement>(
+        ".prose-component-risoimage[data-options-open='true']",
+      )) {
+        delete openComp.dataset.optionsOpen;
+        openComp
+          .querySelector(".riso-gear-btn")
+          ?.setAttribute("aria-expanded", "false");
       }
     }
     if (

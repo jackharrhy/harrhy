@@ -654,23 +654,6 @@ export const proseEditorStyles = css({
     color: tokens.surface,
     borderColor: tokens.ink,
   },
-  "& .riso-pop-tilt-head": {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.35rem",
-  },
-  "& .riso-pop-tilt-val": {
-    marginLeft: "auto",
-    fontFamily: tokens.font.mono,
-    fontSize: "0.68rem",
-    color: tokens.ink,
-  },
-  "& .riso-pop-range": {
-    width: "100%",
-    accentColor: tokens.accent,
-    cursor: "pointer",
-    margin: "0.1rem 0 0",
-  },
   "& .riso-pop-border-row": {
     display: "flex",
     flexWrap: "wrap",
@@ -705,6 +688,7 @@ export const proseEditorStyles = css({
     gap: "0.35rem",
     zIndex: 8,
     opacity: 0,
+    pointerEvents: "none",
     transition: "opacity 120ms ease",
   },
   "& .riso-rotate-wrap::before": {
@@ -716,9 +700,10 @@ export const proseEditorStyles = css({
     height: "0.55rem",
     background: tokens.border,
   },
-  "& .riso-canvas-stage:hover .riso-rotate-wrap, & .prose-component-risoimage[data-selected='true'] .riso-rotate-wrap, & .riso-rotate-wrap:has([data-dragging='true'])":
+  "& .prose-component-risoimage[data-options-open='true'] .riso-rotate-wrap, & .riso-rotate-wrap:has([data-dragging='true'])":
     {
       opacity: 1,
+      pointerEvents: "auto",
     },
   "& .riso-rotate-handle": {
     width: "24px",
