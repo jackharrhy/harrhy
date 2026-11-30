@@ -123,9 +123,65 @@ const risoFigureStyles = css({
     border: "1px solid rgb(180 165 120 / 0.45)",
     zIndex: 2,
   },
-  "& .riso-frame[data-riso='true'] img": {
+  "& .riso-frame[data-riso='true'] img, & .riso-frame[data-riso='blue'] img": {
     filter:
-      "grayscale(1) contrast(1.15) sepia(0.55) hue-rotate(210deg) saturate(1.8)",
+      "grayscale(1) contrast(1.15) sepia(0.55) hue-rotate(200deg) saturate(2.1)",
+  },
+  "& .riso-frame[data-riso='pink'] img": {
+    filter:
+      "grayscale(1) contrast(1.15) sepia(0.6) hue-rotate(290deg) saturate(2.8)",
+  },
+  "& .riso-frame[data-riso='sunflower'] img": {
+    filter:
+      "grayscale(1) contrast(1.1) sepia(0.85) hue-rotate(5deg) saturate(2.4)",
+  },
+  "& .riso-frame[data-riso='teal'] img": {
+    filter:
+      "grayscale(1) contrast(1.15) sepia(0.6) hue-rotate(140deg) saturate(2.2)",
+  },
+  "& .riso-frame[data-riso='red'] img": {
+    filter:
+      "grayscale(1) contrast(1.15) sepia(0.75) hue-rotate(325deg) saturate(2.8)",
+  },
+  "& .riso-frame[data-riso='mint'] img": {
+    filter:
+      "grayscale(1) contrast(1.08) sepia(0.5) hue-rotate(115deg) saturate(1.9)",
+  },
+  "& .riso-placed-sticker": {
+    position: "absolute",
+    pointerEvents: "none",
+    zIndex: 3,
+    userSelect: "none",
+  },
+  "& .riso-placed-sticker.sticker-tape": {
+    width: "46px",
+    height: "14px",
+    background: "rgb(235 224 190 / 0.85)",
+    border: "1px solid rgb(180 165 120 / 0.45)",
+    boxShadow: "0 1px 2px rgb(0 0 0 / 0.08)",
+  },
+  "& .riso-placed-sticker.sticker-stamp": {
+    fontSize: "1.45rem",
+    lineHeight: 1,
+    color: "#494566",
+    textShadow: "0 1px 0 rgb(255 255 255 / 0.7)",
+  },
+  "& .riso-placed-sticker.sticker-seal": {
+    width: "28px",
+    height: "28px",
+    borderRadius: "999px",
+    background: "#c83e4d",
+    color: "#fff5f5",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "0.95rem",
+    boxShadow: "0 2px 5px rgb(0 0 0 / 0.25)",
+  },
+  "& .riso-placed-sticker.sticker-heart": {
+    fontSize: "1.3rem",
+    lineHeight: 1,
+    color: "#e84855",
   },
   "& img": {
     display: "block",
@@ -183,17 +239,46 @@ export function renderPublicPluginComponent(
     const src = props.src ?? "";
     const alt = props.alt || props.label || props.caption || "";
     const width = props.width ? Number(props.width) : undefined;
-    const isRiso = props.riso === "true";
+    const risoInk =
+      props.riso && props.riso !== "false"
+        ? props.riso === "true"
+          ? "blue"
+          : props.riso
+        : "";
     const adornment = props.adornment ?? "";
     const label = props.label ?? "";
     const caption = props.caption ?? "";
+    let stickers: Array<{
+      id: string;
+      kind: string;
+      x: number;
+      y: number;
+      rot?: number;
+    }> = [];
+    if (props.stickers) {
+      try {
+        const parsed = JSON.parse(props.stickers) as unknown;
+        if (Array.isArray(parsed)) {
+          stickers = parsed as typeof stickers;
+        }
+      } catch {
+        // Ignore malformed stickers
+      }
+    }
+    const stickerMeta: Record<string, { glyph: string; cls: string }> = {
+      "tape-strip": { glyph: "", cls: "sticker-tape" },
+      star: { glyph: "✦", cls: "sticker-stamp" },
+      note: { glyph: "♪", cls: "sticker-stamp" },
+      seal: { glyph: "✿", cls: "sticker-seal" },
+      heart: { glyph: "♥", cls: "sticker-heart" },
+    };
     if (!src) return null;
     return (
       <figure mix={risoFigureStyles}>
         <div
           className="riso-frame"
           data-adornment={adornment || undefined}
-          data-riso={isRiso ? "true" : undefined}
+          data-riso={risoInk || undefined}
         >
           <img
             src={src}
@@ -205,6 +290,26 @@ export function renderPublicPluginComponent(
                 : undefined
             }
           />
+          {stickers.map((st) => {
+            const meta = stickerMeta[st.kind] ?? {
+              glyph: "✦",
+              cls: "sticker-stamp",
+            };
+            return (
+              <span
+                key={st.id}
+                className={`riso-placed-sticker ${meta.cls}`}
+                style={{
+                  left: `${st.x}%`,
+                  top: `${st.y}%`,
+                  transform: `translate(-50%, -50%) rotate(${st.rot ?? 0}deg)`,
+                }}
+                aria-hidden="true"
+              >
+                {meta.glyph}
+              </span>
+            );
+          })}
           {label && <span className="riso-corner-label">{label}</span>}
         </div>
         {caption && <figcaption>{caption}</figcaption>}

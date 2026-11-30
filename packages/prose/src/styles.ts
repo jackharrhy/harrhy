@@ -362,72 +362,208 @@ export const proseEditorStyles = css({
     color: tokens.ink,
     cursor: "pointer",
   },
-  "& .prose-plugin-riso-body": {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.55rem",
+  "& .prose-component-risoimage": {
+    border: "none",
+    background: "transparent",
+    padding: "0.35rem 0",
+    margin: "0.5rem 0",
   },
-  "& .prose-plugin-riso-stage": {
-    position: "relative",
+  "& .riso-canvas-wrap": {
     display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "flex-start",
-    padding: "0.4rem",
-    background: tokens.surface,
-    border: `1px solid ${tokens.border}`,
-    borderRadius: "4px",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: "0.35rem",
     maxWidth: "100%",
   },
-  "& .prose-plugin-riso-stage[data-adornment='frame']": {
+  "& .riso-canvas-stage": {
+    position: "relative",
+    display: "inline-block",
+    maxWidth: "100%",
+    lineHeight: 0,
+    borderRadius: "4px",
+    transition: "box-shadow 140ms ease, transform 140ms ease",
+  },
+  "& .riso-canvas-stage[data-drop-over='true']": {
+    boxShadow: "0 0 0 3px #5282d6, 0 6px 20px rgb(82 130 214 / 0.25)",
+    transform: "scale(1.01)",
+  },
+  "& .riso-canvas-stage[data-adornment='frame']": {
     border: `4px solid ${tokens.ink}`,
     padding: "0.35rem",
+    background: tokens.surface,
   },
-  "& .prose-plugin-riso-stage[data-adornment='polaroid']": {
-    padding: "0.45rem 0.45rem 1.35rem",
-    boxShadow: "0 2px 6px rgb(0 0 0 / 0.14)",
+  "& .riso-canvas-stage[data-adornment='polaroid']": {
+    padding: "0.45rem 0.45rem 1.55rem",
+    background: "#ffffff",
+    boxShadow: "0 3px 12px rgb(0 0 0 / 0.14)",
   },
-  "& .prose-plugin-riso-stage[data-adornment='stamp']": {
+  "& .riso-canvas-stage[data-adornment='stamp']": {
     border: `2px dashed ${tokens.ink}`,
     padding: "0.45rem",
+    background: tokens.surface,
   },
-  "& .prose-plugin-riso-stage[data-adornment='tape']::before": {
+  "& .riso-canvas-stage[data-adornment='tape']::before": {
     content: '""',
     position: "absolute",
-    top: "-6px",
+    top: "-7px",
     left: "50%",
     transform: "translateX(-50%) rotate(-2deg)",
-    width: "44px",
-    height: "13px",
-    background: "rgb(235 224 190 / 0.8)",
-    border: "1px solid rgb(180 165 120 / 0.4)",
+    width: "52px",
+    height: "15px",
+    background: "rgb(235 224 190 / 0.85)",
+    border: "1px solid rgb(180 165 120 / 0.45)",
+    zIndex: 2,
+    pointerEvents: "none",
   },
-  "& .prose-plugin-riso-stage[data-riso='true'] img": {
+  "& .riso-canvas-stage[data-riso='blue'] img": {
     filter:
-      "grayscale(1) contrast(1.15) sepia(0.55) hue-rotate(210deg) saturate(1.8)",
+      "grayscale(1) contrast(1.15) sepia(0.55) hue-rotate(200deg) saturate(2.1)",
   },
-  "& .prose-plugin-riso-img": {
+  "& .riso-canvas-stage[data-riso='pink'] img": {
+    filter:
+      "grayscale(1) contrast(1.15) sepia(0.6) hue-rotate(290deg) saturate(2.8)",
+  },
+  "& .riso-canvas-stage[data-riso='sunflower'] img": {
+    filter:
+      "grayscale(1) contrast(1.1) sepia(0.85) hue-rotate(5deg) saturate(2.4)",
+  },
+  "& .riso-canvas-stage[data-riso='teal'] img": {
+    filter:
+      "grayscale(1) contrast(1.15) sepia(0.6) hue-rotate(140deg) saturate(2.2)",
+  },
+  "& .riso-canvas-stage[data-riso='red'] img": {
+    filter:
+      "grayscale(1) contrast(1.15) sepia(0.75) hue-rotate(325deg) saturate(2.8)",
+  },
+  "& .riso-canvas-stage[data-riso='mint'] img": {
+    filter:
+      "grayscale(1) contrast(1.08) sepia(0.5) hue-rotate(115deg) saturate(1.9)",
+  },
+  "& .riso-canvas-img": {
     display: "block",
     maxWidth: "100%",
-    maxHeight: "200px",
+    maxHeight: "280px",
     objectFit: "contain",
     borderRadius: "2px",
   },
-  "& .prose-plugin-riso-empty": {
-    padding: "1.1rem 1.25rem",
-    fontSize: "0.78rem",
+  "& .riso-canvas-empty": {
+    padding: "1.4rem 1.8rem",
+    border: `1.5px dashed ${tokens.border}`,
+    borderRadius: "6px",
+    background: "#f8f7f4",
     color: tokens.muted,
+    fontSize: "0.82rem",
+    cursor: "pointer",
+    fontFamily: tokens.font.ui,
   },
-  "& .prose-plugin-riso-label": {
+  "& .riso-canvas-label": {
     position: "absolute",
-    left: "0.5rem",
-    bottom: "0.5rem",
-    padding: "0.14rem 0.45rem",
-    background: "rgb(20 20 26 / 0.85)",
+    left: "0.55rem",
+    bottom: "0.55rem",
+    padding: "0.18rem 0.5rem",
+    background: "rgb(20 20 26 / 0.86)",
     color: "#ffffff",
-    fontSize: "0.7rem",
+    fontSize: "0.72rem",
     fontFamily: tokens.font.mono,
     borderRadius: "3px",
+    cursor: "grab",
+    zIndex: 4,
+    lineHeight: 1.3,
+  },
+  "& .riso-placed-sticker": {
+    position: "absolute",
+    zIndex: 4,
+    cursor: "grab",
+    userSelect: "none",
+    transition: "transform 100ms ease",
+  },
+  "& .riso-placed-sticker:active": {
+    cursor: "grabbing",
+  },
+  "& .riso-placed-sticker.sticker-tape": {
+    width: "46px",
+    height: "14px",
+    background: "rgb(235 224 190 / 0.85)",
+    border: "1px solid rgb(180 165 120 / 0.45)",
+    boxShadow: "0 1px 2px rgb(0 0 0 / 0.1)",
+  },
+  "& .riso-placed-sticker.sticker-stamp": {
+    fontSize: "1.45rem",
+    lineHeight: 1,
+    color: "#494566",
+    textShadow: "0 1px 0 rgb(255 255 255 / 0.75)",
+  },
+  "& .riso-placed-sticker.sticker-seal": {
+    width: "28px",
+    height: "28px",
+    borderRadius: "999px",
+    background: "#c83e4d",
+    color: "#fff5f5",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "0.95rem",
+    boxShadow: "0 2px 5px rgb(0 0 0 / 0.25)",
+  },
+  "& .riso-placed-sticker.sticker-heart": {
+    fontSize: "1.3rem",
+    lineHeight: 1,
+    color: "#e84855",
+  },
+  "& .riso-canvas-micro": {
+    position: "absolute",
+    top: "0.4rem",
+    right: "0.4rem",
+    display: "flex",
+    alignItems: "center",
+    gap: "0.25rem",
+    padding: "0.2rem 0.3rem",
+    borderRadius: "999px",
+    background: "rgb(255 255 255 / 0.92)",
+    border: `1px solid ${tokens.border}`,
+    boxShadow: "0 2px 8px rgb(0 0 0 / 0.12)",
+    opacity: 0,
+    transition: "opacity 120ms ease",
+    zIndex: 5,
+    lineHeight: 1,
+  },
+  "& .riso-canvas-stage:hover .riso-canvas-micro, & .riso-canvas-stage:focus-within .riso-canvas-micro":
+    {
+      opacity: 1,
+    },
+  "& .riso-micro-btn": {
+    border: "none",
+    background: "transparent",
+    color: tokens.ink,
+    fontSize: "0.7rem",
+    fontFamily: tokens.font.ui,
+    fontWeight: 500,
+    padding: "0.18rem 0.42rem",
+    borderRadius: "999px",
+    cursor: "pointer",
+  },
+  "& .riso-micro-btn:hover": {
+    background: tokens.hoverSurface,
+  },
+  "& .riso-micro-danger": {
+    color: tokens.danger,
+    fontWeight: 700,
+  },
+  "& .riso-micro-chip": {
+    fontSize: "0.66rem",
+    fontFamily: tokens.font.mono,
+    padding: "0.14rem 0.38rem",
+    borderRadius: "999px",
+    background: "#ece8e0",
+    color: tokens.ink,
+    cursor: "grab",
+  },
+  "& .riso-canvas-caption": {
+    fontSize: "0.8rem",
+    color: tokens.muted,
+    fontStyle: "italic",
+    cursor: "pointer",
+    lineHeight: 1.4,
   },
   "& .ProseMirror p.is-editor-empty:first-child::before": {
     content: "attr(data-placeholder)",

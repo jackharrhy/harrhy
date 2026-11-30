@@ -1,5 +1,8 @@
 import { mountProseEditor, type ProseEditorHandle } from "@harrhy/prose";
-import { HUB_PROSE_COMPONENT_RENDERERS } from "./prose-plugins.ts";
+import {
+  HUB_PROSE_COMPONENT_RENDERERS,
+  mountAdornmentEasel,
+} from "./prose-plugins.ts";
 import type { SiteFeatures } from "../shared/sites.ts";
 import PicoCADViewer from "./mug/pico-cad-viewer.js";
 import cuppaModel from "./mug/cuppa.txt?raw";
@@ -417,6 +420,9 @@ if (editorRoot) {
         void savePage();
       },
     });
+    if (features.adornments || features.riso) {
+      mountAdornmentEasel();
+    }
   }
 
   pathInput.addEventListener("input", markDirty);
