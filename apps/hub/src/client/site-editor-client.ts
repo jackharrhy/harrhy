@@ -130,25 +130,54 @@ newToggle?.addEventListener("click", () => {
   }
 });
 
-// 2b. Mobile sidebar drawer toggle
+// 2b. Sidebar toggle (desktop collapse + mobile drawer)
+const isMobileViewport = () => window.matchMedia("(max-width: 52rem)").matches;
+const workspaceGrid = document.querySelector<HTMLElement>(
+  "[data-workspace-grid]",
+);
 const sidebarToggle = document.getElementById("cms-sidebar-toggle");
 const sidebarEl = document.getElementById("cms-sidebar");
 const sidebarBackdrop = document.getElementById("cms-sidebar-backdrop");
-const setSidebarOpen = (open: boolean) => {
+const setMobileSidebarOpen = (open: boolean) => {
   if (!sidebarEl || !sidebarBackdrop) return;
   sidebarEl.dataset.open = String(open);
   sidebarBackdrop.dataset.open = String(open);
   sidebarToggle?.setAttribute("aria-expanded", String(open));
 };
+const setDesktopSidebarCollapsed = (collapsed: boolean) => {
+  if (!workspaceGrid) return;
+  workspaceGrid.dataset.sidebarCollapsed = String(collapsed);
+  sidebarToggle?.setAttribute("aria-expanded", String(!collapsed));
+  try {
+    sessionStorage.setItem("teacms:sidebar-collapsed", String(collapsed));
+  } catch {
+    // Ignore
+  }
+};
+if (workspaceGrid && !isMobileViewport()) {
+  try {
+    const savedCollapsed =
+      sessionStorage.getItem("teacms:sidebar-collapsed") === "true";
+    setDesktopSidebarCollapsed(savedCollapsed);
+  } catch {
+    // Ignore
+  }
+} else if (isMobileViewport()) {
+  sidebarToggle?.setAttribute("aria-expanded", "false");
+}
 sidebarToggle?.addEventListener("click", () => {
-  setSidebarOpen(sidebarEl?.dataset.open !== "true");
+  if (isMobileViewport()) {
+    setMobileSidebarOpen(sidebarEl?.dataset.open !== "true");
+    return;
+  }
+  const collapsed = workspaceGrid?.dataset.sidebarCollapsed === "true";
+  setDesktopSidebarCollapsed(!collapsed);
 });
-sidebarBackdrop?.addEventListener("click", () => setSidebarOpen(false));
+sidebarBackdrop?.addEventListener("click", () => setMobileSidebarOpen(false));
 
-const isMobileViewport = () => window.matchMedia("(max-width: 52rem)").matches;
-
-// 3. Edit / Split / Preview view toggle
+// 3. Edit / Split / Preview view toggle + Split drag handle
 const panes = document.getElementById("cms-panes");
+const splitHandle = document.getElementById("cms-split-handle");
 const viewBtns = Array.from(
   document.querySelectorAll<HTMLButtonElement>("[data-view-btn]"),
 );
@@ -183,6 +212,70 @@ if (panes && viewBtns.length > 0) {
       if (btn.dataset.viewBtn) applyView(btn.dataset.viewBtn);
     });
   }
+}
+if (panes && splitHandle) {
+  let splitPct = 50;
+  const applySplit = (pct: number, persist = true) => {
+    splitPct = Math.max(20, Math.min(80, pct));
+    panes.style.setProperty("--cms-split", `${splitPct.toFixed(2)}%`);
+    splitHandle.setAttribute("aria-valuenow", String(Math.round(splitPct)));
+    if (persist) {
+      try {
+        sessionStorage.setItem("teacms:split-pct", splitPct.toFixed(2));
+      } catch {
+        // Ignore
+      }
+    }
+  };
+  try {
+    const savedPct = Number(sessionStorage.getItem("teacms:split-pct"));
+    if (Number.isFinite(savedPct) && savedPct >= 20 && savedPct <= 80) {
+      applySplit(savedPct, false);
+    }
+  } catch {
+    // Ignore
+  }
+  let dragging = false;
+  let activePointerId: number | null = null;
+  splitHandle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || isMobileViewport()) return;
+    e.preventDefault();
+    dragging = true;
+    activePointerId = e.pointerId;
+    splitHandle.dataset.dragging = "true";
+    panes.dataset.resizing = "true";
+    splitHandle.setPointerCapture(e.pointerId);
+  });
+  splitHandle.addEventListener("pointermove", (e) => {
+    if (!dragging || e.pointerId !== activePointerId) return;
+    const rect = panes.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = ((e.clientX - rect.left) / rect.width) * 100;
+    applySplit(pct, false);
+  });
+  const finishDrag = (e: PointerEvent) => {
+    if (!dragging || e.pointerId !== activePointerId) return;
+    dragging = false;
+    activePointerId = null;
+    splitHandle.dataset.dragging = "false";
+    panes.dataset.resizing = "false";
+    applySplit(splitPct, true);
+  };
+  splitHandle.addEventListener("pointerup", finishDrag);
+  splitHandle.addEventListener("pointercancel", finishDrag);
+  splitHandle.addEventListener("dblclick", () => applySplit(50, true));
+  splitHandle.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      applySplit(splitPct - 4, true);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      applySplit(splitPct + 4, true);
+    } else if (e.key === "Home" || e.key === "Enter") {
+      e.preventDefault();
+      applySplit(50, true);
+    }
+  });
 }
 
 // 4. Unified @harrhy/prose Multi-site Editor

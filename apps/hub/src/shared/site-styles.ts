@@ -45,6 +45,8 @@ export const risoStyles = css({
 
 /** Exact 1-to-1 styles from harrhy/apps/cms/sites/andrew/app/styles.ts */
 export const andrewSiteStyles = css({
+  containerType: "inline-size",
+  containerName: "site",
   background: "#f2f2f2",
   color: "#232329",
   fontFamily: "ui-sans-serif, system-ui, sans-serif",
@@ -142,20 +144,74 @@ export const andrewSiteStyles = css({
     margin: "1em 0",
   },
   "& .prose iframe": { maxWidth: "100%", border: 0 },
-  "@media (max-width: 760px)": {
+  "@container site (max-width: 760px)": {
     "& .site-layout": {
       flexDirection: "column",
       alignItems: "center",
       padding: space(3),
       gap: space(3),
     },
-    "& .site-sidebar": { width: "100%" },
+    "& .site-sidebar": {
+      width: "100%",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+    },
+    "& .site-portrait": {
+      width: "6.5rem",
+      height: "6.5rem",
+      margin: `0 auto ${space(1.5)}`,
+    },
+    "& .site-menu": {
+      width: "100%",
+    },
+    "& .site-menu summary": {
+      display: "inline-flex",
+      alignItems: "center",
+      gap: "0.35rem",
+      cursor: "pointer",
+      fontSize: "0.9rem",
+      fontWeight: 600,
+      padding: "0.35rem 0.75rem",
+      border: "1px solid #d4d4d8",
+      borderRadius: "4px",
+      background: "#ffffff",
+      marginBottom: space(2),
+      listStyle: "none",
+    },
+    "& .site-menu > div": {
+      display: "grid",
+      gridTemplateColumns: "repeat(auto-fit, minmax(8.5rem, 1fr))",
+      gap: `${space(1.5)} ${space(2.5)}`,
+      paddingBottom: space(2),
+      borderBottom: "1px solid #d4d4d8",
+    },
+    "& .site-menu section": {
+      marginBottom: 0,
+    },
+    "& .site-menu h2": {
+      fontSize: "1rem",
+      minHeight: "1.5rem",
+    },
+    "& .contact-link": {
+      gridColumn: "1 / -1",
+      margin: `${space(1)} 0 0`,
+    },
+    "& .social-links": {
+      gridColumn: "1 / -1",
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: `${space(1)} ${space(2)}`,
+    },
     "& .site-content": { width: "100%" },
+    "& .prose h1": { fontSize: "1.85em" },
   },
 });
 
 /** Exact 1-to-1 styles from harrhy/apps/cms/sites/luke/app/styles.ts */
 export const lukeSiteStyles = css({
+  containerType: "inline-size",
+  containerName: "site",
   colorScheme: "dark",
   "--surface": "#0b080f",
   "--text": "#eee9f0",
@@ -345,8 +401,31 @@ export const lukeSiteStyles = css({
     gap: space(1.5),
     marginBottom: "10px",
   },
-  "@media (max-width: 700px)": {
+  "@container site (max-width: 700px)": {
+    "& .site-header": {
+      minHeight: "auto",
+      padding: "20px 5% 18px",
+    },
+    "& .site-title": {
+      fontSize: "26px",
+    },
     "& .header-socials": { display: "none" },
+    "& .site-menu": {
+      marginTop: "16px",
+    },
+    "& .site-menu nav": {
+      gap: space(2),
+      fontSize: "17px",
+    },
+    "& .site-content": {
+      padding: "28px 5% 28px",
+    },
+    "& .prose h1": { fontSize: "34px" },
+    "& .prose h2": { fontSize: "24px" },
+    "& .listen-section": {
+      margin: `${space(4)} 0 0`,
+      padding: `${space(4)} ${space(3)}`,
+    },
     "& .page-contact .prose": {
       display: "flex",
       flexDirection: "column",

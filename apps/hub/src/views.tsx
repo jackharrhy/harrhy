@@ -64,6 +64,7 @@ export interface TeaCmsPageInspectorItem {
 }
 
 const gardenShellStyles = css({
+  containerType: "inline-size",
   margin: 0,
   minHeight: "100dvh",
   display: "flex",
@@ -92,11 +93,11 @@ const gardenColumnStyles = css({
   boxSizing: "border-box",
   fontSize: "1rem",
   lineHeight: 1.75,
-  "@media (min-width: 768px)": {
+  "@container (min-width: 768px)": {
     fontSize: "1.125rem",
     lineHeight: 1.7777778,
   },
-  "@media (min-width: 1024px)": {
+  "@container (min-width: 1024px)": {
     fontSize: "1.25rem",
     lineHeight: 1.8,
   },
@@ -112,10 +113,10 @@ const gardenHeaderStyles = css({
   padding: "3rem 2rem 2.5rem",
   lineHeight: 1,
   fontSize: "1rem",
-  "@media (min-width: 768px)": {
+  "@container (min-width: 768px)": {
     fontSize: "1.125rem",
   },
-  "@media (min-width: 1024px)": {
+  "@container (min-width: 1024px)": {
     fontSize: "1.25rem",
   },
   "& a": {
@@ -139,10 +140,10 @@ const headerMugSlotStyles = css({
   display: "none",
   top: "2rem",
   left: "9rem",
-  "@media (min-width: 640px)": {
+  "@container (min-width: 640px)": {
     display: "block",
   },
-  "@media (min-width: 1024px)": {
+  "@container (min-width: 1024px)": {
     left: "-5rem",
   },
 });
@@ -670,16 +671,20 @@ const cmsMobileMenuBtnStyles = css({
   width: "1.85rem",
   height: "1.85rem",
   flexShrink: 0,
-  display: "none",
+  display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
   border: `1px solid ${tokens.border}`,
   background: tokens.canvas,
-  color: tokens.ink,
+  color: tokens.muted,
   borderRadius: "4px",
   cursor: "pointer",
-  "@media (max-width: 52rem)": {
-    display: "inline-flex",
+  "&:hover": {
+    color: tokens.ink,
+    background: tokens.hoverSurface,
+  },
+  "&[aria-expanded='false']": {
+    color: tokens.ink,
   },
 });
 
@@ -773,8 +778,17 @@ const cmsWorkspaceGridStyles = css({
   position: "relative",
   display: "grid",
   gridTemplateColumns: "15.5rem minmax(0, 1fr)",
+  "&[data-sidebar-collapsed='true']": {
+    gridTemplateColumns: "minmax(0, 1fr)",
+    "& #cms-sidebar": {
+      display: "none",
+    },
+  },
   "@media (max-width: 52rem)": {
     gridTemplateColumns: "minmax(0, 1fr)",
+    "&[data-sidebar-collapsed='true'] #cms-sidebar": {
+      display: "flex",
+    },
   },
 });
 
@@ -1121,27 +1135,34 @@ const cmsFileExtStyles = css({
 
 const cmsPanesStyles = css({
   display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+  gridTemplateColumns:
+    "minmax(240px, var(--cms-split, 50%)) 7px minmax(240px, 1fr)",
   minHeight: 0,
+  "&[data-resizing='true']": {
+    userSelect: "none",
+    cursor: "col-resize",
+    "& iframe": {
+      pointerEvents: "none",
+    },
+  },
   "&[data-view='edit']": {
     gridTemplateColumns: "minmax(0, 1fr)",
   },
-  "&[data-view='edit'] [data-editor-pane]": {
-    borderRight: "none",
-  },
-  "&[data-view='edit'] [data-preview-pane]": {
-    display: "none !important",
-  },
+  "&[data-view='edit'] [data-preview-pane], &[data-view='edit'] [data-split-handle]":
+    {
+      display: "none !important",
+    },
   "&[data-view='preview']": {
     gridTemplateColumns: "minmax(0, 1fr)",
   },
-  "&[data-view='preview'] [data-editor-pane]": {
-    display: "none !important",
-  },
+  "&[data-view='preview'] [data-editor-pane], &[data-view='preview'] [data-split-handle]":
+    {
+      display: "none !important",
+    },
   "@media (max-width: 52rem)": {
     gridTemplateColumns: "minmax(0, 1fr)",
-    "& [data-editor-pane]": {
-      borderRight: "none",
+    "& [data-split-handle]": {
+      display: "none !important",
     },
     "&[data-view='split'] [data-preview-pane]": {
       display: "none !important",
@@ -1149,12 +1170,57 @@ const cmsPanesStyles = css({
   },
 });
 
+const cmsSplitHandleStyles = css({
+  position: "relative",
+  cursor: "col-resize",
+  touchAction: "none",
+  background: tokens.canvas,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  transition: "background 120ms ease",
+  "&::before": {
+    content: '""',
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: "50%",
+    width: "1px",
+    transform: "translateX(-50%)",
+    background: tokens.border,
+    transition: "background 120ms ease, width 120ms ease",
+  },
+  "&::after": {
+    content: '""',
+    position: "relative",
+    zIndex: 1,
+    width: "3px",
+    height: "28px",
+    borderRadius: "999px",
+    background: tokens.border,
+    opacity: 0.7,
+    transition: "background 120ms ease, opacity 120ms ease",
+  },
+  "&:hover, &:focus-visible, &[data-dragging='true']": {
+    background: tokens.hoverSurface,
+    outline: "none",
+  },
+  "&:hover::before, &:focus-visible::before, &[data-dragging='true']::before": {
+    background: tokens.accent,
+    width: "2px",
+  },
+  "&:hover::after, &:focus-visible::after, &[data-dragging='true']::after": {
+    background: tokens.accent,
+    opacity: 1,
+  },
+});
+
 const cmsEditorPaneStyles = css({
   display: "flex",
   flexDirection: "column",
   minHeight: 0,
+  minWidth: 0,
   background: tokens.surface,
-  borderRight: `1px solid ${tokens.border}`,
 });
 
 const cmsPropsStripStyles = css({
@@ -1415,7 +1481,9 @@ const cmsAssetGridStyles = css({
 });
 
 const cmsPreviewPaneStyles = css({
+  containerType: "inline-size",
   minHeight: 0,
+  minWidth: 0,
   overflowY: "auto",
   background: "#fffcf0",
   color: "#100f0f",
@@ -2613,8 +2681,9 @@ export function renderTeaCmsEditor(props: {
             <button
               id="cms-sidebar-toggle"
               type="button"
-              aria-label="Toggle files"
-              aria-expanded="false"
+              aria-label="Toggle files sidebar"
+              title="Toggle sidebar"
+              aria-expanded="true"
               mix={cmsMobileMenuBtnStyles}
             >
               <svg
@@ -2624,12 +2693,16 @@ export function renderTeaCmsEditor(props: {
                 fill="none"
                 aria-hidden="true"
               >
-                <path
-                  d="M2.5 4h11M2.5 8h11M2.5 12h11"
+                <rect
+                  x="2"
+                  y="2.5"
+                  width="12"
+                  height="11"
+                  rx="1.5"
                   stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
+                  strokeWidth="1.3"
                 />
+                <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
               </svg>
             </button>
             <span mix={cmsTopSiteWrapStyles}>
@@ -2702,6 +2775,7 @@ export function renderTeaCmsEditor(props: {
 
         <div
           id="site-editor-root"
+          data-workspace-grid="true"
           data-site={site.id}
           data-features={JSON.stringify(site.features)}
           data-rkey={note?.rkey ?? ""}
@@ -2927,6 +3001,17 @@ export function renderTeaCmsEditor(props: {
               />
             </section>
 
+            <div
+              id="cms-split-handle"
+              data-split-handle="true"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize editor and preview panes"
+              title="Drag to resize · double-click to reset"
+              tabIndex={0}
+              mix={cmsSplitHandleStyles}
+            />
+
             <section
               data-preview-pane="true"
               mix={[
@@ -3137,8 +3222,9 @@ export function renderTeaCmsAssets(props: {
             <button
               id="cms-sidebar-toggle"
               type="button"
-              aria-label="Toggle navigation"
-              aria-expanded="false"
+              aria-label="Toggle navigation sidebar"
+              title="Toggle sidebar"
+              aria-expanded="true"
               mix={cmsMobileMenuBtnStyles}
             >
               <svg
@@ -3148,12 +3234,16 @@ export function renderTeaCmsAssets(props: {
                 fill="none"
                 aria-hidden="true"
               >
-                <path
-                  d="M2.5 4h11M2.5 8h11M2.5 12h11"
+                <rect
+                  x="2"
+                  y="2.5"
+                  width="12"
+                  height="11"
+                  rx="1.5"
                   stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
+                  strokeWidth="1.3"
                 />
+                <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
               </svg>
             </button>
             <span mix={cmsTopSiteWrapStyles}>
@@ -3206,6 +3296,7 @@ export function renderTeaCmsAssets(props: {
 
         <div
           id="site-assets-root"
+          data-workspace-grid="true"
           data-site={site.id}
           mix={cmsWorkspaceGridStyles}
         >
