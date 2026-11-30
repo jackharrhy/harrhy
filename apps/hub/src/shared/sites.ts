@@ -180,6 +180,9 @@ export function ensureMarkdownContent(content: string): string {
         if (b.caption) lines.push(`caption: ${b.caption}`);
         if (b.width) lines.push(`width: ${b.width}`);
         if (b.adornment) lines.push(`adornment: ${b.adornment}`);
+        if (b.adornments && b.adornments.length > 0) {
+          lines.push(`adornments: ${JSON.stringify(b.adornments)}`);
+        }
         if (b.riso || b.type === "riso") lines.push("riso: true");
         lines.push("```");
         parts.push(lines.join("\n"));

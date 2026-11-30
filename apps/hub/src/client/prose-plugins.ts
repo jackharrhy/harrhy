@@ -10,13 +10,61 @@ interface PlacedSticker {
   x: number;
   y: number;
   rot?: number;
+  imgSrc?: string;
+  filter?: string;
 }
+
+interface ImageAdornmentLayer {
+  src: string;
+  style?: string;
+}
+
+const REAL_TAPE_PNGS: Array<{
+  id: string;
+  label: string;
+  src: string;
+  filter?: string;
+}> = [
+  {
+    id: "tape-a",
+    label: "Tape A",
+    src: "https://andrewgossecomposer.com/tea/api/media/file/30e6bd85-4d3a-4df6-88d9-00324ba45e57",
+  },
+  {
+    id: "tape-a-45",
+    label: "Tape A (Warm)",
+    src: "https://andrewgossecomposer.com/tea/api/media/file/30e6bd85-4d3a-4df6-88d9-00324ba45e57",
+    filter: "hue-rotate(45deg)",
+  },
+  {
+    id: "tape-a-90",
+    label: "Tape A (Green)",
+    src: "https://andrewgossecomposer.com/tea/api/media/file/30e6bd85-4d3a-4df6-88d9-00324ba45e57",
+    filter: "hue-rotate(90deg)",
+  },
+  {
+    id: "tape-a-180",
+    label: "Tape A (Cool)",
+    src: "https://andrewgossecomposer.com/tea/api/media/file/30e6bd85-4d3a-4df6-88d9-00324ba45e57",
+    filter: "hue-rotate(180deg)",
+  },
+  {
+    id: "tape-b",
+    label: "Tape B",
+    src: "https://andrewgossecomposer.com/tea/api/media/file/e4bcc6eb-aa3a-4710-89ca-0814f69b5a5d",
+  },
+  {
+    id: "tape-b-90",
+    label: "Tape B (Green)",
+    src: "https://andrewgossecomposer.com/tea/api/media/file/e4bcc6eb-aa3a-4710-89ca-0814f69b5a5d",
+    filter: "hue-rotate(90deg)",
+  },
+];
 
 const STICKER_GLYPHS: Record<
   string,
   { label: string; glyph: string; cls: string }
 > = {
-  "tape-strip": { label: "Tape strip", glyph: "", cls: "sticker-tape" },
   star: { label: "Star", glyph: "✦", cls: "sticker-stamp" },
   note: { label: "Note", glyph: "♪", cls: "sticker-stamp" },
   seal: { label: "Seal", glyph: "✿", cls: "sticker-seal" },
@@ -76,6 +124,23 @@ function selectImageTarget(target: SelectedImageTarget | null) {
 function setTrashActive(active: boolean) {
   const trash = document.getElementById("adornment-easel-trash");
   if (trash) trash.dataset.active = active ? "true" : "false";
+}
+
+function parseAdornments(raw: string | undefined): ImageAdornmentLayer[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((a): a is ImageAdornmentLayer =>
+      Boolean(
+        a &&
+        typeof a === "object" &&
+        typeof (a as ImageAdornmentLayer).src === "string",
+      ),
+    );
+  } catch {
+    return [];
+  }
 }
 
 function parseStickers(raw: string | undefined): PlacedSticker[] {
@@ -169,6 +234,7 @@ const renderRisoImageNode: ProseComponentRenderer = (
   const captionText = props.caption ?? "";
   const src = props.src ? encodeProseAssetSrc(props.src) : "";
   const stickers = parseStickers(props.stickers);
+  const adornments = parseAdornments(props.adornments);
 
   const targetHandle: SelectedImageTarget = {
     dom,
@@ -188,14 +254,17 @@ const renderRisoImageNode: ProseComponentRenderer = (
       ctx.updateProps({ ...props, label: props.label || "Label" });
     },
     addSticker(kind) {
+      const tape = REAL_TAPE_PNGS.find((t) => t.id === kind);
       const next: PlacedSticker[] = [
         ...stickers,
         {
           id: `st-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
           kind,
-          x: 78,
-          y: 22,
-          rot: Math.round((Math.random() - 0.5) * 16),
+          x: tape ? 12 : 78,
+          y: tape ? 6 : 22,
+          rot: tape ? -25 : Math.round((Math.random() - 0.5) * 16),
+          imgSrc: tape?.src,
+          filter: tape?.filter,
         },
       ];
       ctx.updateProps({ ...props, stickers: JSON.stringify(next) });
@@ -261,6 +330,7 @@ const renderRisoImageNode: ProseComponentRenderer = (
       } else if (payload.kind === "label") {
         ctx.updateProps({ ...props, label: props.label || "Label" });
       } else if (payload.kind === "sticker") {
+        const tape = REAL_TAPE_PNGS.find((t) => t.id === payload.stickerKind);
         const next: PlacedSticker[] = [
           ...stickers,
           {
@@ -268,7 +338,9 @@ const renderRisoImageNode: ProseComponentRenderer = (
             kind: payload.stickerKind,
             x,
             y,
-            rot: Math.round((Math.random() - 0.5) * 16),
+            rot: tape ? -25 : Math.round((Math.random() - 0.5) * 16),
+            imgSrc: tape?.src,
+            filter: tape?.filter,
           },
         ];
         ctx.updateProps({ ...props, stickers: JSON.stringify(next) });
@@ -307,17 +379,67 @@ const renderRisoImageNode: ProseComponentRenderer = (
     stage.appendChild(empty);
   }
 
+  // Existing real PNG adornment layers from Andrew's site (draggable to Trash!)
+  for (let idx = 0; idx < adornments.length; idx++) {
+    const layer = adornments[idx]!;
+    const aImg = document.createElement("img");
+    aImg.src = layer.src;
+    aImg.alt = "";
+    aImg.className = "riso-placed-adornment-img";
+    aImg.draggable = true;
+    aImg.title = "Real tape PNG — drag to Trash to remove";
+    if (layer.style) aImg.setAttribute("style", layer.style);
+    aImg.addEventListener("dragstart", (e) => {
+      activeDrag = {
+        source: "canvas",
+        kind: "label",
+        remove: () => {
+          const next = adornments.filter((_, i) => i !== idx);
+          const nextProps = { ...props };
+          if (next.length > 0) nextProps.adornments = JSON.stringify(next);
+          else delete nextProps.adornments;
+          ctx.updateProps(nextProps);
+        },
+      };
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", `adorn-${idx}`);
+      }
+      setTrashActive(true);
+    });
+    aImg.addEventListener("dragend", () => {
+      activeDrag = null;
+      setTrashActive(false);
+    });
+    stage.appendChild(aImg);
+  }
+
   for (const st of stickers) {
-    const meta = STICKER_GLYPHS[st.kind] ?? {
-      label: st.kind,
-      glyph: "✦",
-      cls: "sticker-stamp",
-    };
-    const el = document.createElement("span");
-    el.className = `riso-placed-sticker ${meta.cls}`;
+    const tape = st.imgSrc
+      ? { src: st.imgSrc, filter: st.filter }
+      : REAL_TAPE_PNGS.find((t) => t.id === st.kind);
+    const el: HTMLElement = tape
+      ? (() => {
+          const img = document.createElement("img");
+          img.src = tape.src;
+          img.alt = "";
+          img.className = "riso-placed-sticker riso-placed-tape-png";
+          if (tape.filter) img.style.filter = tape.filter;
+          return img;
+        })()
+      : (() => {
+          const meta = STICKER_GLYPHS[st.kind] ?? {
+            label: st.kind,
+            glyph: "✦",
+            cls: "sticker-stamp",
+          };
+          const sp = document.createElement("span");
+          sp.className = `riso-placed-sticker ${meta.cls}`;
+          sp.textContent = meta.glyph;
+          return sp;
+        })();
     el.draggable = true;
-    el.title = `${meta.label} — drag to move or drop in Trash`;
-    el.textContent = meta.glyph;
+    el.title = "Drag to move or drop in Trash";
     el.style.left = `${st.x}%`;
     el.style.top = `${st.y}%`;
     el.style.transform = `translate(-50%, -50%) rotate(${st.rot ?? 0}deg)`;
@@ -739,6 +861,47 @@ export function mountAdornmentEasel(): void {
   }
   secInks.appendChild(inkRow);
   easel.appendChild(secInks);
+
+  // Real Tape PNGs section in the Easel!
+  const secTape = document.createElement("div");
+  secTape.className = "adornment-easel-section";
+  const tLabel = document.createElement("div");
+  tLabel.className = "adornment-easel-label";
+  tLabel.textContent = "Tape PNGs";
+  secTape.appendChild(tLabel);
+
+  const tGrid = document.createElement("div");
+  tGrid.className = "adornment-easel-grid";
+  for (const tape of REAL_TAPE_PNGS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "easel-swatch";
+    btn.draggable = true;
+    btn.title = `${tape.label} — drag onto an image or click`;
+    const img = document.createElement("img");
+    img.src = tape.src;
+    img.alt = tape.label;
+    img.draggable = false;
+    img.style.height = "22px";
+    img.style.maxWidth = "100%";
+    img.style.objectFit = "contain";
+    if (tape.filter) img.style.filter = tape.filter;
+    btn.appendChild(img);
+    btn.addEventListener("click", () => selectedImage?.addSticker(tape.id));
+    btn.addEventListener("dragstart", (e) => {
+      activeDrag = { source: "easel", kind: "sticker", stickerKind: tape.id };
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData("text/plain", tape.id);
+      }
+    });
+    btn.addEventListener("dragend", () => {
+      activeDrag = null;
+    });
+    tGrid.appendChild(btn);
+  }
+  secTape.appendChild(tGrid);
+  easel.appendChild(secTape);
 
   // Stickers & Labels
   const secStickers = document.createElement("div");

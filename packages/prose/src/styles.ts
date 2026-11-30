@@ -487,6 +487,18 @@ export const proseEditorStyles = css({
     zIndex: 5,
     outline: "none",
   },
+  "& .riso-placed-adornment-img": {
+    position: "absolute",
+    zIndex: 4,
+    cursor: "grab",
+    pointerEvents: "auto",
+  },
+  "& .riso-placed-tape-png": {
+    height: "2rem",
+    maxHeight: "2rem",
+    width: "auto",
+    pointerEvents: "auto",
+  },
   "& .riso-placed-sticker": {
     position: "absolute",
     zIndex: 4,

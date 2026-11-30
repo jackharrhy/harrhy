@@ -147,6 +147,16 @@ const risoFigureStyles = css({
     filter:
       "grayscale(1) contrast(1.08) sepia(0.5) hue-rotate(115deg) saturate(1.9)",
   },
+  "& .riso-placed-adornment-img": {
+    position: "absolute",
+    pointerEvents: "none",
+    zIndex: 3,
+  },
+  "& .riso-placed-tape-png": {
+    height: "2rem",
+    maxHeight: "2rem",
+    width: "auto",
+  },
   "& .riso-placed-sticker": {
     position: "absolute",
     pointerEvents: "none",
@@ -230,6 +240,22 @@ export interface PublicPluginRenderContext {
   guestbookEntries?: GuestbookEntryRow[];
 }
 
+function parseLayerStyle(raw?: string): Record<string, string> | undefined {
+  if (!raw) return undefined;
+  const out: Record<string, string> = {};
+  for (const decl of raw.split(";")) {
+    const idx = decl.indexOf(":");
+    if (idx < 0) continue;
+    const k = decl
+      .slice(0, idx)
+      .trim()
+      .replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
+    const v = decl.slice(idx + 1).trim();
+    if (k && v) out[k] = v;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function renderPublicPluginComponent(
   name: string,
   props: Record<string, string>,
@@ -254,6 +280,8 @@ export function renderPublicPluginComponent(
       x: number;
       y: number;
       rot?: number;
+      imgSrc?: string;
+      filter?: string;
     }> = [];
     if (props.stickers) {
       try {
@@ -263,6 +291,17 @@ export function renderPublicPluginComponent(
         }
       } catch {
         // Ignore malformed stickers
+      }
+    }
+    let adornments: Array<{ src: string; style?: string }> = [];
+    if (props.adornments) {
+      try {
+        const parsed = JSON.parse(props.adornments) as unknown;
+        if (Array.isArray(parsed)) {
+          adornments = parsed as typeof adornments;
+        }
+      } catch {
+        // Ignore malformed adornments
       }
     }
     const stickerMeta: Record<string, { glyph: string; cls: string }> = {
@@ -290,7 +329,34 @@ export function renderPublicPluginComponent(
                 : undefined
             }
           />
+          {adornments.map((layer, idx) => (
+            <img
+              key={`adorn-${idx}`}
+              src={layer.src}
+              alt=""
+              className="riso-placed-adornment-img"
+              style={parseLayerStyle(layer.style)}
+              aria-hidden="true"
+            />
+          ))}
           {stickers.map((st) => {
+            if (st.imgSrc) {
+              return (
+                <img
+                  key={st.id}
+                  src={st.imgSrc}
+                  alt=""
+                  className="riso-placed-sticker riso-placed-tape-png"
+                  style={{
+                    left: `${st.x}%`,
+                    top: `${st.y}%`,
+                    transform: `translate(-50%, -50%) rotate(${st.rot ?? 0}deg)`,
+                    filter: st.filter,
+                  }}
+                  aria-hidden="true"
+                />
+              );
+            }
             const meta = stickerMeta[st.kind] ?? {
               glyph: "✦",
               cls: "sticker-stamp",
