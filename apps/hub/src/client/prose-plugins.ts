@@ -112,6 +112,124 @@ interface SelectedImageTarget {
 let activeDrag: DragPayload | null = null;
 let selectedImage: SelectedImageTarget | null = null;
 
+interface ActiveFloatingPopover {
+  popover: HTMLElement;
+  anchor: HTMLElement;
+  onClose: () => void;
+}
+
+let activeFloatingPopover: ActiveFloatingPopover | null = null;
+let floatingListenersBound = false;
+
+function getFloatingLayer(): HTMLElement {
+  const existing = document.getElementById("prose-floating-layer");
+  if (existing) return existing;
+  const layer = document.createElement("div");
+  layer.id = "prose-floating-layer";
+  const host = document.getElementById("prose-editor-host") ?? document.body;
+  host.appendChild(layer);
+  return layer;
+}
+
+function positionFloatingPopover(anchor: HTMLElement, popover: HTMLElement) {
+  const aRect = anchor.getBoundingClientRect();
+  const pRect = popover.getBoundingClientRect();
+  const margin = 8;
+  const gap = 6;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const hostRect = document
+    .getElementById("prose-editor-host")
+    ?.getBoundingClientRect();
+  const minX = Math.max(margin, hostRect ? hostRect.left + margin : margin);
+  const maxRight = Math.min(
+    vw - margin,
+    hostRect ? hostRect.right - margin : vw - margin,
+  );
+  const popW = Math.min(pRect.width || 224, vw - margin * 2);
+  const popH = pRect.height || 240;
+
+  // Prefer right-aligned with the gear button (inward over the image),
+  // clamped cleanly inside the editor pane / viewport with zero overflow.
+  let left = aRect.right - popW;
+  if (left + popW > maxRight) left = maxRight - popW;
+  if (left < minX) left = minX;
+  left = Math.max(margin, Math.min(left, vw - popW - margin));
+
+  // Prefer opening above the anchor when there's room; flip below if near the top.
+  const spaceAbove = aRect.top - margin;
+  const spaceBelow = vh - aRect.bottom - margin;
+  let top: number;
+  if (spaceAbove >= popH + gap) {
+    top = aRect.top - popH - gap;
+  } else if (spaceBelow >= popH + gap) {
+    top = aRect.bottom + gap;
+  } else if (spaceAbove >= spaceBelow) {
+    top = margin;
+  } else {
+    top = vh - popH - margin;
+  }
+  top = Math.max(margin, Math.min(top, vh - popH - margin));
+
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+}
+
+function closeAllGearPopovers() {
+  if (activeFloatingPopover) {
+    const cur = activeFloatingPopover;
+    activeFloatingPopover = null;
+    cur.popover.hidden = true;
+    cur.popover.remove();
+    cur.onClose();
+  }
+  for (const openComp of document.querySelectorAll<HTMLElement>(
+    ".prose-component-risoimage[data-options-open='true']",
+  )) {
+    delete openComp.dataset.optionsOpen;
+    openComp
+      .querySelector(".riso-gear-btn")
+      ?.setAttribute("aria-expanded", "false");
+  }
+}
+
+function openFloatingPopover(
+  anchor: HTMLElement,
+  popover: HTMLElement,
+  onClose: () => void,
+) {
+  closeAllGearPopovers();
+  const layer = getFloatingLayer();
+  popover.hidden = false;
+  layer.appendChild(popover);
+  positionFloatingPopover(anchor, popover);
+  activeFloatingPopover = { popover, anchor, onClose };
+
+  if (!floatingListenersBound) {
+    floatingListenersBound = true;
+    const syncPos = () => {
+      if (!activeFloatingPopover) return;
+      if (!activeFloatingPopover.anchor.isConnected) {
+        closeAllGearPopovers();
+        return;
+      }
+      positionFloatingPopover(
+        activeFloatingPopover.anchor,
+        activeFloatingPopover.popover,
+      );
+    };
+    window.addEventListener("resize", syncPos);
+    document
+      .getElementById("prose-editor-host")
+      ?.addEventListener("scroll", syncPos, { passive: true });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && activeFloatingPopover) {
+        closeAllGearPopovers();
+      }
+    });
+  }
+}
+
 function selectImageTarget(target: SelectedImageTarget | null) {
   if (selectedImage && selectedImage.dom !== target?.dom) {
     delete selectedImage.dom.dataset.selected;
@@ -713,8 +831,7 @@ const renderRisoImageNode: ProseComponentRenderer = (
     swapBtn.className = "riso-foot-btn";
     swapBtn.textContent = "Replace";
     swapBtn.addEventListener("click", () => {
-      popover.hidden = true;
-      gearBtn.setAttribute("aria-expanded", "false");
+      closeAllGearPopovers();
       ctx.pickAsset?.((url, name) => {
         ctx.updateProps({ ...props, src: url, alt: props.alt || name });
       });
@@ -733,8 +850,7 @@ const renderRisoImageNode: ProseComponentRenderer = (
     document
       .getElementById("easel-toggle-btn")
       ?.setAttribute("aria-pressed", "true");
-    popover.hidden = true;
-    gearBtn.setAttribute("aria-expanded", "false");
+    closeAllGearPopovers();
   });
   actionsRow.appendChild(easelBtn);
 
@@ -743,6 +859,7 @@ const renderRisoImageNode: ProseComponentRenderer = (
   delBtn.className = "riso-foot-btn riso-foot-danger";
   delBtn.textContent = "Delete";
   delBtn.addEventListener("click", () => {
+    closeAllGearPopovers();
     if (selectedImage?.dom === dom) selectImageTarget(null);
     ctx.deleteNode();
   });
@@ -754,32 +871,21 @@ const renderRisoImageNode: ProseComponentRenderer = (
     e.preventDefault();
     e.stopPropagation();
     selectImageTarget(targetHandle);
-    const nextOpen = popover.hidden;
-    for (const openPop of document.querySelectorAll<HTMLElement>(
-      ".riso-gear-popover:not([hidden])",
-    )) {
-      openPop.hidden = true;
+    const isAlreadyOpen = activeFloatingPopover?.anchor === gearBtn;
+    if (isAlreadyOpen) {
+      closeAllGearPopovers();
+      return;
     }
-    for (const openComp of document.querySelectorAll<HTMLElement>(
-      ".prose-component-risoimage[data-options-open='true']",
-    )) {
-      delete openComp.dataset.optionsOpen;
-      openComp
-        .querySelector(".riso-gear-btn")
-        ?.setAttribute("aria-expanded", "false");
-    }
-    popover.hidden = !nextOpen;
-    gearBtn.setAttribute("aria-expanded", String(nextOpen));
-    if (nextOpen) {
-      dom.dataset.optionsOpen = "true";
-      capInput.focus();
-    } else {
+    dom.dataset.optionsOpen = "true";
+    gearBtn.setAttribute("aria-expanded", "true");
+    openFloatingPopover(gearBtn, popover, () => {
       delete dom.dataset.optionsOpen;
-    }
+      gearBtn.setAttribute("aria-expanded", "false");
+    });
+    capInput.focus({ preventScroll: true });
   });
 
   gearWrap.appendChild(gearBtn);
-  gearWrap.appendChild(popover);
   stage.appendChild(gearWrap);
 
   // On-canvas Rotate Handle (Figma / Freeform style circular drag knob)
@@ -1197,21 +1303,10 @@ export function mountAdornmentEasel(): void {
     const target = e.target as HTMLElement | null;
     if (
       !target?.closest(".riso-gear-wrap") &&
+      !target?.closest(".riso-gear-popover") &&
       !target?.closest(".riso-rotate-wrap")
     ) {
-      for (const openPop of document.querySelectorAll<HTMLElement>(
-        ".riso-gear-popover:not([hidden])",
-      )) {
-        openPop.hidden = true;
-      }
-      for (const openComp of document.querySelectorAll<HTMLElement>(
-        ".prose-component-risoimage[data-options-open='true']",
-      )) {
-        delete openComp.dataset.optionsOpen;
-        openComp
-          .querySelector(".riso-gear-btn")
-          ?.setAttribute("aria-expanded", "false");
-      }
+      closeAllGearPopovers();
     }
     if (
       !target?.closest(".prose-component-risoimage") &&
@@ -1439,18 +1534,18 @@ const renderYouTubeNode: ProseComponentRenderer = (dom, ctx) => {
 
   gearBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    const opening = popover.hidden;
-    for (const openPop of document.querySelectorAll<HTMLElement>(
-      ".riso-gear-popover:not([hidden])",
-    )) {
-      openPop.hidden = true;
+    const isAlreadyOpen = activeFloatingPopover?.anchor === gearBtn;
+    if (isAlreadyOpen) {
+      closeAllGearPopovers();
+      return;
     }
-    popover.hidden = !opening;
-    gearBtn.setAttribute("aria-expanded", String(opening));
+    gearBtn.setAttribute("aria-expanded", "true");
+    openFloatingPopover(gearBtn, popover, () => {
+      gearBtn.setAttribute("aria-expanded", "false");
+    });
   });
 
   gearWrap.appendChild(gearBtn);
-  gearWrap.appendChild(popover);
   stage.appendChild(gearWrap);
 
   const customTitle =
