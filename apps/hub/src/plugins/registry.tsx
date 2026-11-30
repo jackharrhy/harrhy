@@ -217,9 +217,19 @@ const andrewRisoPlugin = defineSitePlugin({
       },
     },
     {
+      name: "YouTube",
+      label: "YouTube Video",
+      description: "Paste any YouTube watch, share, or shorts link",
+      defaultProps: {
+        id: "",
+        title: "",
+        credit: "",
+      },
+    },
+    {
       name: "AudioEmbed",
-      label: "Audio / Video Embed",
-      description: "SoundCloud, YouTube, or Bandcamp embed player",
+      label: "Audio Embed",
+      description: "SoundCloud or Bandcamp embed player",
       defaultProps: {
         title: "",
         url: "",

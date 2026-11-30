@@ -1,5 +1,6 @@
 import { css, type RemixNode } from "remix/component";
 import type { GuestbookEntryRow } from "../plugins/spaces.ts";
+import { parseYouTubeInput } from "../shared/sites.ts";
 
 const pluginFormStyles = css({
   margin: "1.5rem 0",
@@ -383,9 +384,52 @@ export function renderPublicPluginComponent(
     );
   }
 
+  if (name === "YouTube") {
+    const yt = parseYouTubeInput(props.id || props.url);
+    if (!yt) return null;
+    const startSec = props.start ? Number(props.start) : yt.start;
+    const embedSrc =
+      startSec && Number.isFinite(startSec) && startSec > 0
+        ? `https://www.youtube-nocookie.com/embed/${yt.id}?start=${Math.floor(startSec)}`
+        : yt.embedUrl;
+    const customTitle =
+      props.title && props.title.trim().toLowerCase() !== "youtube video player"
+        ? props.title
+        : "";
+    return (
+      <figure mix={embedBoxStyles}>
+        {customTitle && <div className="embed-title">{customTitle}</div>}
+        <iframe
+          src={embedSrc}
+          title={customTitle || "YouTube video"}
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+          style={{ aspectRatio: "16 / 9", height: "auto" }}
+        />
+        {props.credit && (
+          <figcaption className="embed-credit">{props.credit}</figcaption>
+        )}
+      </figure>
+    );
+  }
+
   if (name === "AudioEmbed") {
     const url = props.url ?? "";
     if (!url) return null;
+    const yt = parseYouTubeInput(url);
+    if (yt) {
+      return renderPublicPluginComponent(
+        "YouTube",
+        {
+          id: yt.id,
+          start: yt.start ? String(yt.start) : "",
+          title: props.title ?? "",
+          credit: props.credit ?? "",
+        },
+        ctx,
+      );
+    }
     return (
       <div mix={embedBoxStyles}>
         {props.title && <div className="embed-title">{props.title}</div>}

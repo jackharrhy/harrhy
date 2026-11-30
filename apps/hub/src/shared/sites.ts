@@ -134,6 +134,88 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+export interface ParsedYouTube {
+  id: string;
+  start?: number;
+  embedUrl: string;
+  watchUrl: string;
+  thumbnailUrl: string;
+}
+
+const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+
+function parseYouTubeStart(raw: string | null): number | undefined {
+  if (!raw) return undefined;
+  if (/^\d+$/.test(raw)) {
+    const n = Number(raw);
+    return n > 0 ? n : undefined;
+  }
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(raw.trim());
+  if (!m) return undefined;
+  const total =
+    Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+  return total > 0 ? total : undefined;
+}
+
+export function parseYouTubeInput(raw?: string): ParsedYouTube | null {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return null;
+  let id: string | null = null;
+  let start: number | undefined;
+  if (YT_ID_RE.test(trimmed)) {
+    id = trimmed;
+  } else {
+    try {
+      const normalized = /^https?:\/\//i.test(trimmed)
+        ? trimmed
+        : `https://${trimmed}`;
+      const u = new URL(normalized);
+      const host = u.hostname.replace(/^www\./i, "").toLowerCase();
+      if (host === "youtu.be") {
+        const seg = u.pathname.split("/").filter(Boolean)[0];
+        if (seg && YT_ID_RE.test(seg)) id = seg;
+      } else if (
+        host === "youtube.com" ||
+        host === "m.youtube.com" ||
+        host === "music.youtube.com" ||
+        host === "youtube-nocookie.com"
+      ) {
+        const v = u.searchParams.get("v");
+        if (v && YT_ID_RE.test(v)) {
+          id = v;
+        } else {
+          const segs = u.pathname.split("/").filter(Boolean);
+          if (
+            segs.length >= 2 &&
+            (segs[0] === "embed" ||
+              segs[0] === "shorts" ||
+              segs[0] === "live" ||
+              segs[0] === "v") &&
+            YT_ID_RE.test(segs[1])
+          ) {
+            id = segs[1];
+          }
+        }
+      }
+      start =
+        parseYouTubeStart(u.searchParams.get("start")) ??
+        parseYouTubeStart(u.searchParams.get("t"));
+    } catch {
+      return null;
+    }
+  }
+  if (!id) return null;
+  const embedParams = start ? `?start=${start}` : "";
+  const watchParams = start ? `&t=${start}s` : "";
+  return {
+    id,
+    start,
+    embedUrl: `https://www.youtube-nocookie.com/embed/${id}${embedParams}`,
+    watchUrl: `https://www.youtube.com/watch?v=${id}${watchParams}`,
+    thumbnailUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+  };
+}
+
 /**
  * Seamlessly converts legacy JSON PageBlock[] pages into Markdown + ```component
  * fences so all sites edit cleanly in @harrhy/prose without losing existing data.
@@ -187,12 +269,27 @@ export function ensureMarkdownContent(content: string): string {
         lines.push("```");
         parts.push(lines.join("\n"));
       } else if (b.type === "embed") {
-        const lines = ["```component", "AudioEmbed"];
-        if (b.title) lines.push(`title: ${b.title}`);
-        if (b.url) lines.push(`url: ${b.url}`);
-        if (b.credit) lines.push(`credit: ${b.credit}`);
-        lines.push("```");
-        parts.push(lines.join("\n"));
+        const yt = parseYouTubeInput(b.url);
+        if (yt) {
+          const lines = ["```component", "YouTube", `id: ${yt.id}`];
+          if (yt.start) lines.push(`start: ${yt.start}`);
+          if (
+            b.title &&
+            b.title.trim().toLowerCase() !== "youtube video player"
+          ) {
+            lines.push(`title: ${b.title}`);
+          }
+          if (b.credit) lines.push(`credit: ${b.credit}`);
+          lines.push("```");
+          parts.push(lines.join("\n"));
+        } else {
+          const lines = ["```component", "AudioEmbed"];
+          if (b.title) lines.push(`title: ${b.title}`);
+          if (b.url) lines.push(`url: ${b.url}`);
+          if (b.credit) lines.push(`credit: ${b.credit}`);
+          lines.push("```");
+          parts.push(lines.join("\n"));
+        }
       }
     }
     return parts.join("\n\n");
