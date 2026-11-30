@@ -55,6 +55,7 @@ const stubStyles = css({
   display: "grid",
   placeItems: "center",
   pointerEvents: "none",
+  "&[hidden]": { display: "none" },
   "& > div": {
     pointerEvents: "auto",
     maxWidth: "26rem",
