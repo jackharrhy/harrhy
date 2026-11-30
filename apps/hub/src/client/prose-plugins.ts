@@ -7,8 +7,8 @@ import {
 interface PlacedSticker {
   id: string;
   kind: string;
-  x: number; // 0..100 %
-  y: number; // 0..100 %
+  x: number;
+  y: number;
   rot?: number;
 }
 
@@ -16,10 +16,10 @@ const STICKER_GLYPHS: Record<
   string,
   { label: string; glyph: string; cls: string }
 > = {
-  "tape-strip": { label: "Corner Tape", glyph: "", cls: "sticker-tape" },
-  star: { label: "Star Stamp", glyph: "✦", cls: "sticker-stamp" },
-  note: { label: "Music Note", glyph: "♪", cls: "sticker-stamp" },
-  seal: { label: "Wax Seal", glyph: "✿", cls: "sticker-seal" },
+  "tape-strip": { label: "Tape strip", glyph: "", cls: "sticker-tape" },
+  star: { label: "Star", glyph: "✦", cls: "sticker-stamp" },
+  note: { label: "Note", glyph: "♪", cls: "sticker-stamp" },
+  seal: { label: "Seal", glyph: "✿", cls: "sticker-seal" },
   heart: { label: "Heart", glyph: "♥", cls: "sticker-heart" },
 };
 
@@ -32,11 +32,11 @@ const RISO_INKS: Array<{ id: string; name: string; color: string }> = [
   { id: "mint", name: "Mint", color: "#4fb8a8" },
 ];
 
-const ADORNMENT_FRAMES: Array<{ id: string; name: string; preview: string }> = [
-  { id: "tape", name: "Masking Tape", preview: "tape" },
-  { id: "frame", name: "Gallery Frame", preview: "frame" },
-  { id: "stamp", name: "Postage Stamp", preview: "stamp" },
-  { id: "polaroid", name: "Polaroid", preview: "polaroid" },
+const ADORNMENT_FRAMES: Array<{ id: string; name: string }> = [
+  { id: "tape", name: "Tape" },
+  { id: "frame", name: "Frame" },
+  { id: "stamp", name: "Stamp" },
+  { id: "polaroid", name: "Polaroid" },
 ];
 
 type DragPayload =
@@ -48,14 +48,30 @@ type DragPayload =
       source: "canvas";
       kind: "sticker";
       stickerId: string;
-      stickerKind: string;
       remove: () => void;
     }
-  | { source: "canvas"; kind: "frame"; remove: () => void }
-  | { source: "canvas"; kind: "riso"; remove: () => void }
   | { source: "canvas"; kind: "label"; remove: () => void };
 
+interface SelectedImageTarget {
+  dom: HTMLElement;
+  applyFrame(frame: string): void;
+  applyRiso(ink: string): void;
+  addLabel(): void;
+  addSticker(kind: string): void;
+}
+
 let activeDrag: DragPayload | null = null;
+let selectedImage: SelectedImageTarget | null = null;
+
+function selectImageTarget(target: SelectedImageTarget | null) {
+  if (selectedImage && selectedImage.dom !== target?.dom) {
+    delete selectedImage.dom.dataset.selected;
+  }
+  selectedImage = target;
+  if (target) {
+    target.dom.dataset.selected = "true";
+  }
+}
 
 function setTrashActive(active: boolean) {
   const trash = document.getElementById("adornment-easel-trash");
@@ -129,11 +145,13 @@ function makeHeader(
 }
 
 /**
- * Gallery-clean visual NodeView for Andrew's Riso Image + Adornments.
- * Zero bulky form chrome — just the artwork itself! Drag frames, riso inks,
- * labels, or stickers straight from the pull-out Adornment Easel onto the image,
- * reposition stickers by dragging, and drag anything to the Easel's trash can
- * to remove it.
+ * KISS, zero-overlay visual NodeView for RisoImage:
+ * - The image itself is never covered by floating toolbars.
+ * - Click the image to select it (clean 1.5px ring); controls sit neatly BELOW
+ *   the artwork on one non-wrapping hairline row, with inline caption editing.
+ * - Drag frames, riso inks, labels, or stickers from the Easel (or click any
+ *   swatch while the image is selected). Drag placed stickers to reposition or
+ *   drop into the Easel trash to remove.
  */
 const renderRisoImageNode: ProseComponentRenderer = (
   dom: HTMLElement,
@@ -152,15 +170,55 @@ const renderRisoImageNode: ProseComponentRenderer = (
   const src = props.src ? encodeProseAssetSrc(props.src) : "";
   const stickers = parseStickers(props.stickers);
 
-  const stageWrap = document.createElement("div");
-  stageWrap.className = "riso-canvas-wrap";
+  const targetHandle: SelectedImageTarget = {
+    dom,
+    applyFrame(frame) {
+      const next = { ...props };
+      if (frame && frame !== adornment) next.adornment = frame;
+      else delete next.adornment;
+      ctx.updateProps(next);
+    },
+    applyRiso(ink) {
+      const next = { ...props };
+      if (ink && ink !== risoInk) next.riso = ink;
+      else delete next.riso;
+      ctx.updateProps(next);
+    },
+    addLabel() {
+      ctx.updateProps({ ...props, label: props.label || "Label" });
+    },
+    addSticker(kind) {
+      const next: PlacedSticker[] = [
+        ...stickers,
+        {
+          id: `st-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+          kind,
+          x: 78,
+          y: 22,
+          rot: Math.round((Math.random() - 0.5) * 16),
+        },
+      ];
+      ctx.updateProps({ ...props, stickers: JSON.stringify(next) });
+    },
+  };
+
+  if (selectedImage?.dom === dom) {
+    selectedImage = targetHandle;
+    dom.dataset.selected = "true";
+  }
+
+  const wrap = document.createElement("div");
+  wrap.className = "riso-canvas-wrap";
+  wrap.addEventListener("click", (e) => {
+    e.stopPropagation();
+    selectImageTarget(targetHandle);
+  });
 
   const stage = document.createElement("div");
   stage.className = "riso-canvas-stage";
   if (adornment) stage.dataset.adornment = adornment;
   if (risoInk) stage.dataset.riso = risoInk;
 
-  // Drop target for Easel items & sticker repositioning
   stage.addEventListener("dragover", (e) => {
     if (!activeDrag) return;
     e.preventDefault();
@@ -184,14 +242,14 @@ const renderRisoImageNode: ProseComponentRenderer = (
     const rect = stage.getBoundingClientRect();
     const x = Math.round(
       Math.max(
-        4,
-        Math.min(96, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100),
+        6,
+        Math.min(94, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100),
       ),
     );
     const y = Math.round(
       Math.max(
-        4,
-        Math.min(96, ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100),
+        6,
+        Math.min(94, ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100),
       ),
     );
 
@@ -210,7 +268,7 @@ const renderRisoImageNode: ProseComponentRenderer = (
             kind: payload.stickerKind,
             x,
             y,
-            rot: Math.round((Math.random() - 0.5) * 18),
+            rot: Math.round((Math.random() - 0.5) * 16),
           },
         ];
         ctx.updateProps({ ...props, stickers: JSON.stringify(next) });
@@ -238,7 +296,7 @@ const renderRisoImageNode: ProseComponentRenderer = (
     const empty = document.createElement("button");
     empty.type = "button";
     empty.className = "riso-canvas-empty";
-    empty.textContent = "+ Click to choose an image";
+    empty.textContent = "+ Choose image";
     empty.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -249,7 +307,6 @@ const renderRisoImageNode: ProseComponentRenderer = (
     stage.appendChild(empty);
   }
 
-  // Placed draggable stickers (drag to reposition, or drag to Trash to remove!)
   for (const st of stickers) {
     const meta = STICKER_GLYPHS[st.kind] ?? {
       label: st.kind,
@@ -259,7 +316,7 @@ const renderRisoImageNode: ProseComponentRenderer = (
     const el = document.createElement("span");
     el.className = `riso-placed-sticker ${meta.cls}`;
     el.draggable = true;
-    el.title = `${meta.label} — drag to move, or drag to Trash to remove`;
+    el.title = `${meta.label} — drag to move or drop in Trash`;
     el.textContent = meta.glyph;
     el.style.left = `${st.x}%`;
     el.style.top = `${st.y}%`;
@@ -269,7 +326,6 @@ const renderRisoImageNode: ProseComponentRenderer = (
         source: "canvas",
         kind: "sticker",
         stickerId: st.id,
-        stickerKind: st.kind,
         remove: () => {
           const next = stickers.filter((item) => item.id !== st.id);
           const nextProps = { ...props };
@@ -291,23 +347,39 @@ const renderRisoImageNode: ProseComponentRenderer = (
     stage.appendChild(el);
   }
 
-  // Inline editable corner label (draggable to Trash to remove!)
+  // Inline-editable corner label (no window.prompt!)
   if (labelText) {
     const badge = document.createElement("span");
     badge.className = "riso-canvas-label";
     badge.draggable = true;
-    badge.title = "Click to edit label · Drag to Trash to remove";
+    badge.title = "Click to edit · Drag to Trash to remove";
     badge.textContent = labelText;
     badge.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const next = window.prompt("Edit label", labelText);
-      if (next !== null) {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "riso-canvas-label-input";
+      input.value = labelText;
+      const commit = () => {
         const nextProps = { ...props };
-        if (next.trim()) nextProps.label = next.trim();
+        if (input.value.trim()) nextProps.label = input.value.trim();
         else delete nextProps.label;
         ctx.updateProps(nextProps);
-      }
+      };
+      input.addEventListener("blur", commit);
+      input.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          input.blur();
+        } else if (ev.key === "Escape") {
+          badge.textContent = labelText;
+          input.replaceWith(badge);
+        }
+      });
+      badge.replaceWith(input);
+      input.focus();
+      input.select();
     });
     badge.addEventListener("dragstart", (e) => {
       activeDrag = {
@@ -332,74 +404,64 @@ const renderRisoImageNode: ProseComponentRenderer = (
     stage.appendChild(badge);
   }
 
-  // Hover micro-toolbar (invisible until hover! Zero resting clutter)
-  const micro = document.createElement("div");
-  micro.className = "riso-canvas-micro";
+  wrap.appendChild(stage);
+
+  // Clean inline caption input below the image (never overlaps artwork!)
+  const capInput = document.createElement("input");
+  capInput.type = "text";
+  capInput.className = "riso-caption-inline";
+  capInput.placeholder = "Add caption…";
+  capInput.value = captionText;
+  if (!captionText) capInput.dataset.empty = "true";
+  capInput.addEventListener("change", () => {
+    const nextProps = { ...props };
+    if (capInput.value.trim()) nextProps.caption = capInput.value.trim();
+    else delete nextProps.caption;
+    ctx.updateProps(nextProps);
+  });
+  wrap.appendChild(capInput);
+
+  // Clean, single-row hairline action bar BELOW the image (shown on hover/select)
+  const footer = document.createElement("div");
+  footer.className = "riso-canvas-footer";
 
   if (adornment) {
-    const frameChip = document.createElement("span");
-    frameChip.className = "riso-micro-chip";
-    frameChip.draggable = true;
-    frameChip.title = "Drag to Trash to remove frame";
-    frameChip.textContent = adornment;
-    frameChip.addEventListener("dragstart", (e) => {
-      activeDrag = {
-        source: "canvas",
-        kind: "frame",
-        remove: () => {
-          const nextProps = { ...props };
-          delete nextProps.adornment;
-          ctx.updateProps(nextProps);
-        },
-      };
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", "frame");
-      }
-      setTrashActive(true);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "riso-foot-chip";
+    chip.title = "Click to remove frame";
+    chip.textContent = `${adornment} ×`;
+    chip.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const nextProps = { ...props };
+      delete nextProps.adornment;
+      ctx.updateProps(nextProps);
     });
-    frameChip.addEventListener("dragend", () => {
-      activeDrag = null;
-      setTrashActive(false);
-    });
-    micro.appendChild(frameChip);
+    footer.appendChild(chip);
   }
 
   if (risoInk) {
-    const inkChip = document.createElement("span");
-    inkChip.className = "riso-micro-chip";
-    inkChip.draggable = true;
-    inkChip.title = "Drag to Trash to remove riso ink";
-    inkChip.textContent = `riso:${risoInk}`;
-    inkChip.addEventListener("dragstart", (e) => {
-      activeDrag = {
-        source: "canvas",
-        kind: "riso",
-        remove: () => {
-          const nextProps = { ...props };
-          delete nextProps.riso;
-          ctx.updateProps(nextProps);
-        },
-      };
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", "riso");
-      }
-      setTrashActive(true);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "riso-foot-chip";
+    chip.title = "Click to remove riso ink";
+    chip.textContent = `${risoInk} ×`;
+    chip.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const nextProps = { ...props };
+      delete nextProps.riso;
+      ctx.updateProps(nextProps);
     });
-    inkChip.addEventListener("dragend", () => {
-      activeDrag = null;
-      setTrashActive(false);
-    });
-    micro.appendChild(inkChip);
+    footer.appendChild(chip);
   }
 
   if (ctx.pickAsset) {
     const swapBtn = document.createElement("button");
     swapBtn.type = "button";
-    swapBtn.className = "riso-micro-btn";
-    swapBtn.textContent = "Image";
-    swapBtn.title = "Swap image";
+    swapBtn.className = "riso-foot-btn";
+    swapBtn.textContent = "Replace";
     swapBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -407,80 +469,28 @@ const renderRisoImageNode: ProseComponentRenderer = (
         ctx.updateProps({ ...props, src: url, alt: props.alt || name });
       });
     });
-    micro.appendChild(swapBtn);
+    footer.appendChild(swapBtn);
   }
-
-  const capBtn = document.createElement("button");
-  capBtn.type = "button";
-  capBtn.className = "riso-micro-btn";
-  capBtn.textContent = captionText ? "Caption" : "+ Caption";
-  capBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const next = window.prompt("Image caption", captionText);
-    if (next !== null) {
-      const nextProps = { ...props };
-      if (next.trim()) nextProps.caption = next.trim();
-      else delete nextProps.caption;
-      ctx.updateProps(nextProps);
-    }
-  });
-  micro.appendChild(capBtn);
-
-  const easelBtn = document.createElement("button");
-  easelBtn.type = "button";
-  easelBtn.className = "riso-micro-btn";
-  easelBtn.textContent = "Easel";
-  easelBtn.title = "Open Adornment Easel";
-  easelBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const easel = document.getElementById("adornment-easel");
-    if (easel) easel.dataset.open = "true";
-  });
-  micro.appendChild(easelBtn);
 
   const delBtn = document.createElement("button");
   delBtn.type = "button";
-  delBtn.className = "riso-micro-btn riso-micro-danger";
-  delBtn.textContent = "×";
-  delBtn.title = "Remove image";
+  delBtn.className = "riso-foot-btn riso-foot-danger";
+  delBtn.textContent = "Delete";
   delBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (selectedImage?.dom === dom) selectImageTarget(null);
     ctx.deleteNode();
   });
-  micro.appendChild(delBtn);
+  footer.appendChild(delBtn);
 
-  stage.appendChild(micro);
-  stageWrap.appendChild(stage);
-
-  if (captionText) {
-    const cap = document.createElement("div");
-    cap.className = "riso-canvas-caption";
-    cap.textContent = captionText;
-    cap.title = "Click to edit caption";
-    cap.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const next = window.prompt("Edit caption", captionText);
-      if (next !== null) {
-        const nextProps = { ...props };
-        if (next.trim()) nextProps.caption = next.trim();
-        else delete nextProps.caption;
-        ctx.updateProps(nextProps);
-      }
-    });
-    stageWrap.appendChild(cap);
-  }
-
-  dom.appendChild(stageWrap);
+  wrap.appendChild(footer);
+  dom.appendChild(wrap);
 };
 
 /**
- * Mounts the playful pull-out Adornment Easel docked to the right edge of the
- * editor. Drag frames, riso inks, labels, or stickers straight onto any image,
- * and drag anything off an image into the trash can to toss it!
+ * Mounts the KISS Adornment Easel tray — toggled by the toolbar "Easel" button.
+ * Supports both drag-and-drop onto any image AND 1-click onto the selected image.
  */
 export function mountAdornmentEasel(): void {
   if (document.getElementById("adornment-easel")) return;
@@ -491,56 +501,46 @@ export function mountAdornmentEasel(): void {
   easel.dataset.open = "false";
   easel.setAttribute("aria-label", "Adornment Easel");
 
-  // Pull-out side tab handle
-  const handle = document.createElement("button");
-  handle.type = "button";
-  handle.className = "adornment-easel-tab";
-  handle.title = "Pull out Adornment Easel";
-  handle.textContent = "✦ Easel";
-  handle.addEventListener("click", () => {
-    easel.dataset.open = easel.dataset.open === "true" ? "false" : "true";
-  });
-  easel.appendChild(handle);
-
-  const panel = document.createElement("div");
-  panel.className = "adornment-easel-panel";
-
   const header = document.createElement("div");
   header.className = "adornment-easel-header";
-  const title = document.createElement("strong");
-  title.textContent = "Adornment Easel";
+  const title = document.createElement("span");
+  title.className = "adornment-easel-title";
+  title.textContent = "Easel";
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "adornment-easel-close";
   closeBtn.textContent = "×";
-  closeBtn.title = "Tuck easel away";
+  closeBtn.title = "Close Easel";
   closeBtn.addEventListener("click", () => {
     easel.dataset.open = "false";
+    document
+      .getElementById("easel-toggle-btn")
+      ?.setAttribute("aria-pressed", "false");
   });
   header.appendChild(title);
   header.appendChild(closeBtn);
-  panel.appendChild(header);
+  easel.appendChild(header);
 
   const hint = document.createElement("p");
   hint.className = "adornment-easel-hint";
-  hint.textContent = "Drag onto any image. Drag off to trash.";
-  panel.appendChild(hint);
+  hint.textContent = "Drag onto an image or click to apply.";
+  easel.appendChild(hint);
 
-  // Section 1: Frames & Tape
+  // Frames
   const secFrames = document.createElement("div");
   secFrames.className = "adornment-easel-section";
   const fLabel = document.createElement("div");
   fLabel.className = "adornment-easel-label";
-  fLabel.textContent = "Frames & Tape";
+  fLabel.textContent = "Frame";
   secFrames.appendChild(fLabel);
 
   const fGrid = document.createElement("div");
   fGrid.className = "adornment-easel-grid";
   for (const frame of ADORNMENT_FRAMES) {
-    const item = document.createElement("div");
-    item.className = `easel-swatch easel-frame-${frame.preview}`;
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = `easel-swatch easel-frame-${frame.id}`;
     item.draggable = true;
-    item.title = `Drag ${frame.name} onto an image`;
     const thumb = document.createElement("span");
     thumb.className = "easel-frame-thumb";
     const name = document.createElement("span");
@@ -548,6 +548,7 @@ export function mountAdornmentEasel(): void {
     name.textContent = frame.name;
     item.appendChild(thumb);
     item.appendChild(name);
+    item.addEventListener("click", () => selectedImage?.applyFrame(frame.id));
     item.addEventListener("dragstart", (e) => {
       activeDrag = { source: "easel", kind: "frame", value: frame.id };
       if (e.dataTransfer) {
@@ -561,24 +562,27 @@ export function mountAdornmentEasel(): void {
     fGrid.appendChild(item);
   }
   secFrames.appendChild(fGrid);
-  panel.appendChild(secFrames);
+  easel.appendChild(secFrames);
 
-  // Section 2: Riso Inks
+  // Riso Inks
   const secInks = document.createElement("div");
   secInks.className = "adornment-easel-section";
   const iLabel = document.createElement("div");
   iLabel.className = "adornment-easel-label";
-  iLabel.textContent = "Riso Inks";
+  iLabel.textContent = "Riso ink";
   secInks.appendChild(iLabel);
 
   const inkRow = document.createElement("div");
   inkRow.className = "adornment-easel-inks";
   for (const ink of RISO_INKS) {
-    const dot = document.createElement("div");
+    const dot = document.createElement("button");
+    dot.type = "button";
     dot.className = "easel-ink-dot";
     dot.draggable = true;
-    dot.title = `Drag ${ink.name} riso ink onto an image`;
+    dot.title = ink.name;
+    dot.setAttribute("aria-label", ink.name);
     dot.style.background = ink.color;
+    dot.addEventListener("click", () => selectedImage?.applyRiso(ink.id));
     dot.addEventListener("dragstart", (e) => {
       activeDrag = { source: "easel", kind: "riso", value: ink.id };
       if (e.dataTransfer) {
@@ -592,25 +596,25 @@ export function mountAdornmentEasel(): void {
     inkRow.appendChild(dot);
   }
   secInks.appendChild(inkRow);
-  panel.appendChild(secInks);
+  easel.appendChild(secInks);
 
-  // Section 3: Stickers & Labels
+  // Stickers & Labels
   const secStickers = document.createElement("div");
   secStickers.className = "adornment-easel-section";
   const sLabel = document.createElement("div");
   sLabel.className = "adornment-easel-label";
-  sLabel.textContent = "Stickers & Labels";
+  sLabel.textContent = "Stickers";
   secStickers.appendChild(sLabel);
 
   const sGrid = document.createElement("div");
   sGrid.className = "adornment-easel-stickers";
 
-  // Corner Label chip
-  const labelChip = document.createElement("div");
+  const labelChip = document.createElement("button");
+  labelChip.type = "button";
   labelChip.className = "easel-sticker-item easel-label-chip";
   labelChip.draggable = true;
-  labelChip.textContent = "LABEL";
-  labelChip.title = "Drag a corner label onto an image";
+  labelChip.textContent = "Label";
+  labelChip.addEventListener("click", () => selectedImage?.addLabel());
   labelChip.addEventListener("dragstart", (e) => {
     activeDrag = { source: "easel", kind: "label" };
     if (e.dataTransfer) {
@@ -624,11 +628,13 @@ export function mountAdornmentEasel(): void {
   sGrid.appendChild(labelChip);
 
   for (const [kind, meta] of Object.entries(STICKER_GLYPHS)) {
-    const st = document.createElement("div");
+    const st = document.createElement("button");
+    st.type = "button";
     st.className = `easel-sticker-item ${meta.cls}`;
     st.draggable = true;
-    st.title = `Drag ${meta.label} onto any spot on an image`;
+    st.title = meta.label;
     st.textContent = meta.glyph || "Tape";
+    st.addEventListener("click", () => selectedImage?.addSticker(kind));
     st.addEventListener("dragstart", (e) => {
       activeDrag = { source: "easel", kind: "sticker", stickerKind: kind };
       if (e.dataTransfer) {
@@ -642,20 +648,14 @@ export function mountAdornmentEasel(): void {
     sGrid.appendChild(st);
   }
   secStickers.appendChild(sGrid);
-  panel.appendChild(secStickers);
+  easel.appendChild(secStickers);
 
-  // Section 4: Playful Trash Can dropzone!
+  // Crisp Trash dropzone
   const trash = document.createElement("div");
   trash.id = "adornment-easel-trash";
   trash.className = "adornment-easel-trash";
   trash.dataset.active = "false";
-  const trashIcon = document.createElement("span");
-  trashIcon.className = "adornment-easel-trash-icon";
-  trashIcon.textContent = "🗑";
-  const trashText = document.createElement("span");
-  trashText.textContent = "Drop here to toss";
-  trash.appendChild(trashIcon);
-  trash.appendChild(trashText);
+  trash.innerHTML = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M5.5 4V2.5h5V4M4 4l.7 9.5h6.6L12 4"/></svg><span>Drop sticker to remove</span>`;
 
   trash.addEventListener("dragover", (e) => {
     if (!activeDrag || activeDrag.source !== "canvas") return;
@@ -676,9 +676,27 @@ export function mountAdornmentEasel(): void {
     setTrashActive(false);
     payload.remove();
   });
-  panel.appendChild(trash);
+  easel.appendChild(trash);
 
-  easel.appendChild(panel);
+  // Wire toolbar Easel toggle button
+  const toggleBtn = document.getElementById("easel-toggle-btn");
+  toggleBtn?.addEventListener("click", () => {
+    const next = easel.dataset.open !== "true";
+    easel.dataset.open = next ? "true" : "false";
+    toggleBtn.setAttribute("aria-pressed", String(next));
+  });
+
+  // Deselect image when clicking outside
+  document.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement | null;
+    if (
+      !target?.closest(".prose-component-risoimage") &&
+      !target?.closest("#adornment-easel")
+    ) {
+      selectImageTarget(null);
+    }
+  });
+
   document.body.appendChild(easel);
 }
 
