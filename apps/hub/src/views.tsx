@@ -780,15 +780,9 @@ const cmsWorkspaceGridStyles = css({
   gridTemplateColumns: "15.5rem minmax(0, 1fr)",
   "&[data-sidebar-collapsed='true']": {
     gridTemplateColumns: "minmax(0, 1fr)",
-    "& #cms-sidebar": {
-      display: "none",
-    },
   },
   "@media (max-width: 52rem)": {
     gridTemplateColumns: "minmax(0, 1fr)",
-    "&[data-sidebar-collapsed='true'] #cms-sidebar": {
-      display: "flex",
-    },
   },
 });
 
@@ -798,7 +792,13 @@ const cmsSidebarStyles = css({
   minHeight: 0,
   background: tokens.canvas,
   borderRight: `1px solid ${tokens.border}`,
+  "[data-sidebar-collapsed='true'] &": {
+    display: "none",
+  },
   "@media (max-width: 52rem)": {
+    "[data-sidebar-collapsed='true'] &": {
+      display: "flex",
+    },
     position: "fixed",
     top: "2.75rem",
     bottom: 0,

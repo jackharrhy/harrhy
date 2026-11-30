@@ -278,6 +278,30 @@ if (panes && splitHandle) {
   });
 }
 
+// 3b. Auto-collapse mobile <details class="site-menu"> in narrow preview pane
+const previewPaneEl = document.querySelector<HTMLElement>(
+  "[data-preview-pane]",
+);
+if (previewPaneEl) {
+  let lastCompact: boolean | null = null;
+  const syncPreviewMenus = () => {
+    const width = previewPaneEl.getBoundingClientRect().width;
+    if (width <= 0) return;
+    const isCompact = width <= 760;
+    if (isCompact === lastCompact) return;
+    lastCompact = isCompact;
+    for (const details of previewPaneEl.querySelectorAll<HTMLDetailsElement>(
+      "details.site-menu",
+    )) {
+      details.open = !isCompact;
+    }
+  };
+  syncPreviewMenus();
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(syncPreviewMenus).observe(previewPaneEl);
+  }
+}
+
 // 4. Unified @harrhy/prose Multi-site Editor
 const editorRoot = document.getElementById("site-editor-root");
 if (editorRoot) {
