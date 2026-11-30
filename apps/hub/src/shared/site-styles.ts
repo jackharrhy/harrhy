@@ -144,6 +144,11 @@ export const andrewSiteStyles = css({
     margin: "1em 0",
   },
   "& .prose iframe": { maxWidth: "100%", border: 0 },
+  "@container site (min-width: 1024px)": {
+    "& .prose": {
+      fontSize: "1.25rem",
+    },
+  },
   "@container site (max-width: 760px)": {
     "& .site-layout": {
       flexDirection: "column",
@@ -153,58 +158,24 @@ export const andrewSiteStyles = css({
     },
     "& .site-sidebar": {
       width: "100%",
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-    },
-    "& .site-portrait": {
-      width: "6.5rem",
-      height: "6.5rem",
-      margin: `0 auto ${space(1.5)}`,
-    },
-    "& .site-menu": {
-      width: "100%",
     },
     "& .site-menu summary": {
-      display: "inline-flex",
-      alignItems: "center",
-      gap: "0.35rem",
+      display: "block",
+      background: "#494566",
+      color: "white",
+      padding: `${space(1)} ${space(2)}`,
       cursor: "pointer",
-      fontSize: "0.9rem",
-      fontWeight: 600,
-      padding: "0.35rem 0.75rem",
-      border: "1px solid #d4d4d8",
-      borderRadius: "4px",
-      background: "#ffffff",
-      marginBottom: space(2),
-      listStyle: "none",
+      fontWeight: 700,
+    },
+    "& .site-menu summary:hover": {
+      background: "#393550",
     },
     "& .site-menu > div": {
-      display: "grid",
-      gridTemplateColumns: "repeat(auto-fit, minmax(8.5rem, 1fr))",
-      gap: `${space(1.5)} ${space(2.5)}`,
-      paddingBottom: space(2),
-      borderBottom: "1px solid #d4d4d8",
+      padding: space(2),
     },
-    "& .site-menu section": {
-      marginBottom: 0,
+    "& .site-content": {
+      width: "100%",
     },
-    "& .site-menu h2": {
-      fontSize: "1rem",
-      minHeight: "1.5rem",
-    },
-    "& .contact-link": {
-      gridColumn: "1 / -1",
-      margin: `${space(1)} 0 0`,
-    },
-    "& .social-links": {
-      gridColumn: "1 / -1",
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: `${space(1)} ${space(2)}`,
-    },
-    "& .site-content": { width: "100%" },
-    "& .prose h1": { fontSize: "1.85em" },
   },
 });
 
