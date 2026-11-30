@@ -115,6 +115,7 @@ let selectedImage: SelectedImageTarget | null = null;
 interface ActiveFloatingPopover {
   popover: HTMLElement;
   anchor: HTMLElement;
+  avoid: HTMLElement;
   onClose: () => void;
 }
 
@@ -131,47 +132,64 @@ function getFloatingLayer(): HTMLElement {
   return layer;
 }
 
-function positionFloatingPopover(anchor: HTMLElement, popover: HTMLElement) {
+function positionFloatingPopover(
+  anchor: HTMLElement,
+  popover: HTMLElement,
+  avoid: HTMLElement,
+) {
   const aRect = anchor.getBoundingClientRect();
+  const sRect = avoid.getBoundingClientRect();
   const pRect = popover.getBoundingClientRect();
   const margin = 8;
-  const gap = 6;
+  const gap = 10;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const hostRect = document
     .getElementById("prose-editor-host")
     ?.getBoundingClientRect();
-  const minX = Math.max(margin, hostRect ? hostRect.left + margin : margin);
-  const maxRight = Math.min(
-    vw - margin,
-    hostRect ? hostRect.right - margin : vw - margin,
-  );
+  const minY = Math.max(margin, hostRect ? hostRect.top + margin : margin);
   const popW = Math.min(pRect.width || 224, vw - margin * 2);
   const popH = pRect.height || 240;
 
-  // Prefer right-aligned with the gear button (inward over the image),
-  // clamped cleanly inside the editor pane / viewport with zero overflow.
-  let left = aRect.right - popW;
-  if (left + popW > maxRight) left = maxRight - popW;
-  if (left < minX) left = minX;
-  left = Math.max(margin, Math.min(left, vw - popW - margin));
+  const clampX = (x: number) =>
+    Math.max(margin, Math.min(x, vw - popW - margin));
+  const clampY = (y: number) =>
+    Math.max(margin, Math.min(y, vh - popH - margin));
 
-  // Prefer opening above the anchor when there's room below the editor toolbar;
-  // flip below when near the top of the editor pane.
-  const minY = Math.max(margin, hostRect ? hostRect.top + margin : margin);
-  const spaceAbove = aRect.top - minY;
-  const spaceBelow = vh - aRect.bottom - margin;
+  const spaceRight = vw - sRect.right - margin;
+  const spaceLeft = sRect.left - margin;
+  const spaceAbove = sRect.top - minY;
+  // Leave extra room below for the on-canvas rotate handle (~32px)
+  const belowOffset = 34;
+  const spaceBelow = vh - (sRect.bottom + belowOffset) - margin;
+
+  let left: number;
   let top: number;
-  if (spaceAbove >= popH + gap) {
-    top = aRect.top - popH - gap;
+
+  if (spaceRight >= popW + gap) {
+    // 1. Right of the image — keeps the entire image and rotate handle clear
+    left = sRect.right + gap;
+    top = clampY(Math.max(minY, sRect.top));
+  } else if (spaceAbove >= popH + gap) {
+    // 2. Above the entire image
+    left = clampX(aRect.right - popW);
+    top = sRect.top - popH - gap;
   } else if (spaceBelow >= popH + gap) {
-    top = aRect.bottom + gap;
-  } else if (spaceAbove >= spaceBelow) {
-    top = minY;
+    // 3. Below the entire image (clearing the rotate handle)
+    left = clampX(aRect.right - popW);
+    top = sRect.bottom + belowOffset;
+  } else if (spaceLeft >= popW + gap) {
+    // 4. Left of the image
+    left = sRect.left - popW - gap;
+    top = clampY(Math.max(minY, sRect.top));
   } else {
-    top = vh - popH - margin;
+    // 5. Fallback on very small screens: place where there is the most room
+    left = clampX(aRect.right - popW);
+    top =
+      spaceAbove >= spaceBelow
+        ? clampY(sRect.top - popH - gap)
+        : clampY(sRect.bottom + belowOffset);
   }
-  top = Math.max(margin, Math.min(top, vh - popH - margin));
 
   popover.style.left = `${Math.round(left)}px`;
   popover.style.top = `${Math.round(top)}px`;
@@ -198,14 +216,15 @@ function closeAllGearPopovers() {
 function openFloatingPopover(
   anchor: HTMLElement,
   popover: HTMLElement,
+  avoid: HTMLElement,
   onClose: () => void,
 ) {
   closeAllGearPopovers();
   const layer = getFloatingLayer();
   popover.hidden = false;
   layer.appendChild(popover);
-  positionFloatingPopover(anchor, popover);
-  activeFloatingPopover = { popover, anchor, onClose };
+  positionFloatingPopover(anchor, popover, avoid);
+  activeFloatingPopover = { popover, anchor, avoid, onClose };
 
   if (!floatingListenersBound) {
     floatingListenersBound = true;
@@ -218,6 +237,7 @@ function openFloatingPopover(
       positionFloatingPopover(
         activeFloatingPopover.anchor,
         activeFloatingPopover.popover,
+        activeFloatingPopover.avoid,
       );
     };
     window.addEventListener("resize", syncPos);
@@ -878,7 +898,7 @@ const renderRisoImageNode: ProseComponentRenderer = (
       closeAllGearPopovers();
       return;
     }
-    openFloatingPopover(gearBtn, popover, () => {
+    openFloatingPopover(gearBtn, popover, stage, () => {
       delete dom.dataset.optionsOpen;
       gearBtn.setAttribute("aria-expanded", "false");
     });
@@ -1542,7 +1562,7 @@ const renderYouTubeNode: ProseComponentRenderer = (dom, ctx) => {
       return;
     }
     gearBtn.setAttribute("aria-expanded", "true");
-    openFloatingPopover(gearBtn, popover, () => {
+    openFloatingPopover(gearBtn, popover, stage, () => {
       gearBtn.setAttribute("aria-expanded", "false");
     });
   });
