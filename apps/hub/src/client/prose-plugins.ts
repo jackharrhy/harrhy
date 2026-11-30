@@ -354,6 +354,18 @@ const renderRisoImageNode: ProseComponentRenderer = (
     }
   });
 
+  const rotateDeg = Number.isFinite(Number(props.rotate))
+    ? Number(props.rotate)
+    : 0;
+  const borderStyle = props.borderStyle ?? "";
+  const borderColor = props.borderColor ?? "cornflowerblue";
+  const borderWidth =
+    props.borderWidth || (borderStyle === "ridge" ? "1.25rem" : "2px");
+
+  if (rotateDeg !== 0) {
+    stage.style.transform = `rotate(${rotateDeg}deg)`;
+  }
+
   if (src) {
     const img = document.createElement("img");
     img.src = src;
@@ -363,6 +375,10 @@ const renderRisoImageNode: ProseComponentRenderer = (
     if (props.width) {
       const w = Number(props.width);
       if (Number.isFinite(w) && w > 0) img.style.maxWidth = `${w}px`;
+    }
+    if (borderStyle) {
+      img.style.border = `${borderWidth} ${borderStyle} ${borderColor}`;
+      img.style.boxSizing = "border-box";
     }
     stage.appendChild(img);
   } else {
@@ -580,6 +596,115 @@ const renderRisoImageNode: ProseComponentRenderer = (
   lblField.appendChild(lblInput);
   popover.appendChild(lblField);
 
+  // First-class Tilt slider
+  const tiltField = document.createElement("div");
+  tiltField.className = "riso-pop-field";
+  const tiltTop = document.createElement("div");
+  tiltTop.className = "riso-pop-tilt-head";
+  const tiltLbl = document.createElement("span");
+  tiltLbl.textContent = "Tilt";
+  const tiltVal = document.createElement("span");
+  tiltVal.className = "riso-pop-tilt-val";
+  tiltVal.textContent = `${rotateDeg.toFixed(1).replace(/\.0$/, "")}°`;
+  const tiltReset = document.createElement("button");
+  tiltReset.type = "button";
+  tiltReset.className = "riso-foot-chip";
+  tiltReset.textContent = "0°";
+  tiltReset.title = "Reset rotation";
+  tiltReset.addEventListener("click", () => {
+    const nextProps = { ...props };
+    delete nextProps.rotate;
+    ctx.updateProps(nextProps);
+  });
+  tiltTop.appendChild(tiltLbl);
+  tiltTop.appendChild(tiltVal);
+  if (rotateDeg !== 0) tiltTop.appendChild(tiltReset);
+  const tiltRange = document.createElement("input");
+  tiltRange.type = "range";
+  tiltRange.min = "-25";
+  tiltRange.max = "25";
+  tiltRange.step = "0.5";
+  tiltRange.value = String(Math.max(-25, Math.min(25, rotateDeg)));
+  tiltRange.className = "riso-pop-range";
+  tiltRange.addEventListener("input", () => {
+    const deg = Number(tiltRange.value);
+    stage.style.transform = deg === 0 ? "" : `rotate(${deg}deg)`;
+    tiltVal.textContent = `${deg.toFixed(1).replace(/\.0$/, "")}°`;
+  });
+  tiltRange.addEventListener("change", () => {
+    const deg = Math.round(Number(tiltRange.value) * 10) / 10;
+    const nextProps = { ...props };
+    if (deg === 0) delete nextProps.rotate;
+    else nextProps.rotate = String(deg);
+    ctx.updateProps(nextProps);
+  });
+  tiltField.appendChild(tiltTop);
+  tiltField.appendChild(tiltRange);
+  popover.appendChild(tiltField);
+
+  // First-class Border controls (None / Solid / Dashed / Ridge + color swatches)
+  const borderField = document.createElement("div");
+  borderField.className = "riso-pop-field";
+  const borderLbl = document.createElement("span");
+  borderLbl.textContent = "Border";
+  const borderRow = document.createElement("div");
+  borderRow.className = "riso-pop-border-row";
+  for (const opt of [
+    { id: "", label: "None" },
+    { id: "solid", label: "Solid" },
+    { id: "dashed", label: "Dashed" },
+    { id: "ridge", label: "Ridge" },
+  ]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "riso-foot-chip";
+    b.dataset.active = String(borderStyle === opt.id);
+    b.textContent = opt.label;
+    b.addEventListener("click", () => {
+      const nextProps = { ...props };
+      if (!opt.id) {
+        delete nextProps.borderStyle;
+        delete nextProps.borderColor;
+        delete nextProps.borderWidth;
+      } else {
+        nextProps.borderStyle = opt.id;
+        if (!nextProps.borderColor) nextProps.borderColor = "cornflowerblue";
+        nextProps.borderWidth = opt.id === "ridge" ? "1.25rem" : "2px";
+      }
+      ctx.updateProps(nextProps);
+    });
+    borderRow.appendChild(b);
+  }
+  borderField.appendChild(borderLbl);
+  borderField.appendChild(borderRow);
+  if (borderStyle) {
+    const swatches = document.createElement("div");
+    swatches.className = "riso-pop-swatches";
+    for (const sw of [
+      { color: "cornflowerblue", label: "Cornflower" },
+      { color: "rgb(98, 168, 229)", label: "Riso Sky" },
+      { color: "#232329", label: "Ink" },
+      { color: "rgb(241, 80, 96)", label: "Riso Coral" },
+      { color: "#494566", label: "Plum" },
+      { color: "seagreen", label: "Sea Green" },
+    ]) {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "riso-pop-swatch";
+      dot.title = sw.label;
+      dot.style.background = sw.color;
+      dot.dataset.active = String(
+        borderColor.toLowerCase() === sw.color.toLowerCase(),
+      );
+      dot.addEventListener("click", () => {
+        ctx.updateProps({ ...props, borderColor: sw.color });
+      });
+      swatches.appendChild(dot);
+    }
+    borderField.appendChild(swatches);
+  }
+  popover.appendChild(borderField);
+
   if (adornment || risoInk) {
     const chipsRow = document.createElement("div");
     chipsRow.className = "riso-pop-chips";
@@ -676,6 +801,101 @@ const renderRisoImageNode: ProseComponentRenderer = (
   gearWrap.appendChild(gearBtn);
   gearWrap.appendChild(popover);
   stage.appendChild(gearWrap);
+
+  // On-canvas Rotate Handle (Figma / Freeform style circular drag knob)
+  if (src) {
+    const rotWrap = document.createElement("div");
+    rotWrap.className = "riso-rotate-wrap";
+
+    const rotBtn = document.createElement("button");
+    rotBtn.type = "button";
+    rotBtn.className = "riso-rotate-handle";
+    rotBtn.title = "Drag to rotate · double-click to reset";
+    rotBtn.setAttribute("aria-label", "Drag to rotate image");
+    rotBtn.innerHTML =
+      '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.35-3.4"/><path d="M13 2.5v2.6h-2.6"/></svg>';
+
+    const readout = document.createElement("span");
+    readout.className = "riso-rotate-readout";
+    readout.hidden = true;
+    readout.textContent = `${rotateDeg.toFixed(1).replace(/\.0$/, "")}°`;
+
+    let rotating = false;
+    let pointerId: number | null = null;
+    let centerX = 0;
+    let centerY = 0;
+    let startAngle = 0;
+    let baseDeg = rotateDeg;
+    let currentDeg = rotateDeg;
+
+    rotBtn.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = stage.getBoundingClientRect();
+      centerX = rect.left + rect.width / 2;
+      centerY = rect.top + rect.height / 2;
+      startAngle =
+        (Math.atan2(e.clientY - centerY, e.clientX - centerX) * 180) / Math.PI;
+      baseDeg = rotateDeg;
+      currentDeg = rotateDeg;
+      rotating = true;
+      pointerId = e.pointerId;
+      rotBtn.dataset.dragging = "true";
+      readout.hidden = false;
+      readout.textContent = `${currentDeg.toFixed(1).replace(/\.0$/, "")}°`;
+      rotBtn.setPointerCapture(e.pointerId);
+    });
+
+    rotBtn.addEventListener("pointermove", (e) => {
+      if (!rotating || e.pointerId !== pointerId) return;
+      const angle =
+        (Math.atan2(e.clientY - centerY, e.clientX - centerX) * 180) / Math.PI;
+      let delta = angle - startAngle;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      let next = Math.max(-45, Math.min(45, baseDeg + delta));
+      if (e.shiftKey) {
+        next = Math.round(next / 5) * 5;
+      } else if (Math.abs(next) < 0.6) {
+        next = 0;
+      } else {
+        next = Math.round(next * 10) / 10;
+      }
+      currentDeg = next;
+      stage.style.transform = next === 0 ? "" : `rotate(${next}deg)`;
+      readout.textContent = `${next.toFixed(1).replace(/\.0$/, "")}°`;
+    });
+
+    const endRotate = (e: PointerEvent) => {
+      if (!rotating || e.pointerId !== pointerId) return;
+      rotating = false;
+      pointerId = null;
+      rotBtn.dataset.dragging = "false";
+      readout.hidden = true;
+      const committed = Math.round(currentDeg * 10) / 10;
+      if (committed !== rotateDeg) {
+        const nextProps = { ...props };
+        if (committed === 0) delete nextProps.rotate;
+        else nextProps.rotate = String(committed);
+        ctx.updateProps(nextProps);
+      }
+    };
+
+    rotBtn.addEventListener("pointerup", endRotate);
+    rotBtn.addEventListener("pointercancel", endRotate);
+    rotBtn.addEventListener("dblclick", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const nextProps = { ...props };
+      delete nextProps.rotate;
+      ctx.updateProps(nextProps);
+    });
+
+    rotWrap.appendChild(rotBtn);
+    rotWrap.appendChild(readout);
+    stage.appendChild(rotWrap);
+  }
 
   wrap.appendChild(stage);
 

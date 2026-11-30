@@ -216,6 +216,50 @@ export function parseYouTubeInput(raw?: string): ParsedYouTube | null {
   };
 }
 
+function extractLegacyImageProps(
+  style?: string,
+  imgStyle?: string,
+): {
+  rotate?: string;
+  borderStyle?: string;
+  borderColor?: string;
+  borderWidth?: string;
+  align?: string;
+} {
+  const out: {
+    rotate?: string;
+    borderStyle?: string;
+    borderColor?: string;
+    borderWidth?: string;
+    align?: string;
+  } = {};
+  const combined = [style ?? "", imgStyle ?? ""].filter(Boolean).join(";");
+  const rotMatch = /transform\s*:\s*rotate\(\s*(-?\d+(?:\.\d+)?)deg\s*\)/i.exec(
+    combined,
+  );
+  if (rotMatch) {
+    const n = Number(rotMatch[1]);
+    if (Number.isFinite(n) && n !== 0) out.rotate = String(n);
+  }
+  // Prefer imgStyle border over wrapper style border if both exist
+  const borderSource = /border\s*:/i.test(imgStyle ?? "")
+    ? (imgStyle ?? "")
+    : (style ?? "");
+  const borderMatch =
+    /border\s*:\s*([\d.]+(?:px|rem|em))\s+(solid|dashed|dotted|ridge)\s+([^;]+)/i.exec(
+      borderSource,
+    );
+  if (borderMatch) {
+    out.borderWidth = borderMatch[1].trim();
+    out.borderStyle = borderMatch[2].toLowerCase();
+    out.borderColor = borderMatch[3].trim();
+  }
+  if (/margin\s*:\s*0\s+auto/i.test(style ?? "")) {
+    out.align = "center";
+  }
+  return out;
+}
+
 /**
  * Seamlessly converts legacy JSON PageBlock[] pages into Markdown + ```component
  * fences so all sites edit cleanly in @harrhy/prose without losing existing data.
@@ -265,6 +309,18 @@ export function ensureMarkdownContent(content: string): string {
         if (b.adornments && b.adornments.length > 0) {
           lines.push(`adornments: ${JSON.stringify(b.adornments)}`);
         }
+        const legacy = extractLegacyImageProps(b.style, b.imgStyle);
+        if (legacy.rotate) lines.push(`rotate: ${legacy.rotate}`);
+        if (legacy.borderStyle) {
+          lines.push(`borderStyle: ${legacy.borderStyle}`);
+        }
+        if (legacy.borderColor) {
+          lines.push(`borderColor: ${legacy.borderColor}`);
+        }
+        if (legacy.borderWidth) {
+          lines.push(`borderWidth: ${legacy.borderWidth}`);
+        }
+        if (legacy.align) lines.push(`align: ${legacy.align}`);
         if (b.riso || b.type === "riso") lines.push("riso: true");
         lines.push("```");
         parts.push(lines.join("\n"));

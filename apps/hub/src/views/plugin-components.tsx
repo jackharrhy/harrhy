@@ -275,6 +275,12 @@ export function renderPublicPluginComponent(
     const adornment = props.adornment ?? "";
     const label = props.label ?? "";
     const caption = props.caption ?? "";
+    const rotate = props.rotate ? Number(props.rotate) : 0;
+    const borderStyle = props.borderStyle ?? "";
+    const borderColor = props.borderColor ?? "cornflowerblue";
+    const borderWidth =
+      props.borderWidth || (borderStyle === "ridge" ? "1.25rem" : "2px");
+    const align = props.align ?? "";
     let stickers: Array<{
       id: string;
       kind: string;
@@ -313,22 +319,33 @@ export function renderPublicPluginComponent(
       heart: { glyph: "♥", cls: "sticker-heart" },
     };
     if (!src) return null;
+    const imgStyle: Record<string, string> = {};
+    if (width && Number.isFinite(width)) imgStyle.width = `${width}px`;
+    if (borderStyle) {
+      imgStyle.border = `${borderWidth} ${borderStyle} ${borderColor}`;
+      imgStyle.boxSizing = "border-box";
+    }
+    const frameStyle =
+      Number.isFinite(rotate) && rotate !== 0
+        ? { transform: `rotate(${rotate}deg)` }
+        : undefined;
+    const figureStyle =
+      align === "center"
+        ? { marginInline: "auto", alignItems: "center" }
+        : undefined;
     return (
-      <figure mix={risoFigureStyles}>
+      <figure mix={risoFigureStyles} style={figureStyle}>
         <div
           className="riso-frame"
           data-adornment={adornment || undefined}
           data-riso={risoInk || undefined}
+          style={frameStyle}
         >
           <img
             src={src}
             alt={alt}
             loading="lazy"
-            style={
-              width && Number.isFinite(width)
-                ? { width: `${width}px` }
-                : undefined
-            }
+            style={Object.keys(imgStyle).length > 0 ? imgStyle : undefined}
           />
           {adornments.map((layer, idx) => (
             <img
