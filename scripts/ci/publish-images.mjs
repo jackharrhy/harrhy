@@ -8,7 +8,6 @@ const checkedApps = [
   "8mb",
   "artbin",
   "auth",
-  "garden",
   "harry-sluggers",
   "letters-to-steve",
   "lists",

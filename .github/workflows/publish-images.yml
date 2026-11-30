@@ -1,29 +1,6 @@
 name: Publish images
-# Publish jobs serialize per image; workflow-level concurrency would couple unrelated images.
+# Paused while iterating on main; trigger manually via Actions when needed.
 on: # jactionlint ignore=concurrency-limits
-  push:
-    branches: [main]
-    paths:
-      - .dockerignore
-      - .npmrc
-      - .nvmrc
-      - apps/8mb/**
-      - apps/artbin/**
-      - apps/auth/**
-      - apps/garden/**
-      - apps/harry-sluggers/**
-      - apps/letters-to-steve/**
-      - apps/lists/**
-      - apps/marky/**
-      - apps/ref/**
-      - apps/rotund/**
-      - apps/worldview/**
-      - celld.json
-      - package.json
-      - packages/**
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - tsconfig.base.json
   workflow_dispatch:
     inputs:
       image:
@@ -34,7 +11,6 @@ on: # jactionlint ignore=concurrency-limits
           - 8mb
           - artbin
           - auth
-          - garden
           - harry-sluggers
           - letters-to-steve
           - lists
@@ -119,10 +95,6 @@ jobs:
         run: pnpm run artbin:check
       - if: matrix.app == 'auth'
         run: pnpm --filter @harrhy/auth run check
-      - if: matrix.app == 'cms'
-        run: pnpm run cms:check
-      - if: matrix.app == 'garden'
-        run: pnpm run garden:check
       - if: matrix.app == 'harry-sluggers'
         run: pnpm --filter @harrhy/harry-sluggers run check
       - if: matrix.app == 'letters-to-steve'

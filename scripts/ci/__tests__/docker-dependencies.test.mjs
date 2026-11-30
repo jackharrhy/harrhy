@@ -44,7 +44,6 @@ const rootToolsApps = new Set(["world", "artbin", "worldview"]);
 const productionApps = new Set([
   "8mb",
   "artbin",
-  "garden",
   "letters-to-steve",
   "lists",
   "marky",

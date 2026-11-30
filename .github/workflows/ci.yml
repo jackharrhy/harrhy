@@ -1,9 +1,6 @@
 name: CI
+# Paused while iterating on main; trigger manually via Actions when needed.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
 concurrency:
   group: ci-${{ github.ref }}

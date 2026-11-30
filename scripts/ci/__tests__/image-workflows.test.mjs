@@ -119,7 +119,7 @@ test("Garden and Sluggers select an npmrc-only merge diff and falls back safely"
       read: (args) => git(...args),
       warn: () => {},
     });
-  for (const app of ["garden", "harry-sluggers"]) {
+  for (const app of ["harry-sluggers"]) {
     assert.ok(select(base, head).includes(app));
     assert.ok(!select(base, base).includes(app));
     assert.ok(select("missing", head).includes(app));
@@ -233,7 +233,7 @@ test("job plan emits only nonempty matrices and rejects invalid selector output"
   const selected = plan({
     CHECK: "true",
     NODE_APPS: '["auth"]',
-    RUNTIME_IMAGES: '["garden","harry-sluggers","ref"]',
+    RUNTIME_IMAGES: '["harry-sluggers","ref"]',
   });
   assert.equal(selected.status, 0, selected.stderr);
   assert.deepEqual(readOutputs(), {
@@ -244,7 +244,7 @@ test("job plan emits only nonempty matrices and rejects invalid selector output"
     },
     node_matrix: { app: ["auth"] },
     runtime_matrix: {
-      app: ["garden", "harry-sluggers", "ref"],
+      app: ["harry-sluggers", "ref"],
     },
   });
   for (const invalid of [

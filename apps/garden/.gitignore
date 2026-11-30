@@ -1,5 +1,0 @@
-.env
-vault
-tmp/
-.garden/
-.coverage/

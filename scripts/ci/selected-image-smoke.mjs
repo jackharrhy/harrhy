@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { smokeGarden } from "../../apps/garden/__tests__/image-smoke.mjs";
 import { smokeSluggers } from "../../apps/harry-sluggers/__tests__/image-smoke.mjs";
 
 const docker = (...args) =>
@@ -38,9 +37,7 @@ const configs = {
     },
   },
 };
-if (app === "garden" && image) {
-  smokeGarden(image);
-} else if (app === "harry-sluggers" && image) {
+if (app === "harry-sluggers" && image) {
   smokeSluggers(image);
 } else {
   await smokeExistingRuntime();

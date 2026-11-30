@@ -121,17 +121,6 @@
     "apps/hub": {
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },
-    "apps/garden": {
-      // Local R2 recovery invokes the operator-installed rclone executable.
-      "ignoreBinaries": ["rclone"],
-      "entry": [
-        "app/ui/public/entry.js",
-        "app/ui/public/debug.js",
-        "scripts/import-styles.mjs",
-      ],
-      // A type-only JSDoc reference left in the upstream bundled picoCAD viewer.
-      "ignoreUnresolved": ["^\\./model-data-parser$"],
-    },
     "apps/worldview": {
       "entry": [
         "app/assets/entry.ts",
