@@ -211,6 +211,30 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           value: JSON.stringify(body.chrome),
         });
       }
+      for (const asset of body.assets ?? []) {
+        if (!asset.name || !asset.base64) continue;
+        const safeName = asset.name
+          .replace(/[^a-zA-Z0-9._ -]+/g, "-")
+          .replace(/\s+/g, "_")
+          .slice(0, 120);
+        const binary = atob(asset.base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        const contentType = asset.contentType || "application/octet-stream";
+        const r2Key = `${siteId}/${safeName}`;
+        await env.MEDIA_BUCKET.put(r2Key, bytes, {
+          httpMetadata: { contentType },
+        });
+        await callSiteSpaceRpc(env, siteId, operatorActor, "registerAsset", {
+          name: safeName,
+          mimeType: contentType,
+          sizeBytes: bytes.byteLength,
+          r2Key,
+          uploadedAt: new Date().toISOString(),
+        });
+      }
       if (body.replace) {
         await callSiteSpaceRpc(env, siteId, operatorActor, "clearPages", {});
       }

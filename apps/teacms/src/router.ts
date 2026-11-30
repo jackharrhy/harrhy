@@ -66,6 +66,11 @@ export interface TeaCmsRouterDeps {
     body: {
       replace?: boolean;
       chrome?: unknown;
+      assets?: Array<{
+        name: string;
+        contentType?: string;
+        base64: string;
+      }>;
       entries?: Array<{
         rkey: string;
         path?: string;
@@ -602,6 +607,11 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
           site?: string;
           replace?: boolean;
           chrome?: unknown;
+          assets?: Array<{
+            name: string;
+            contentType?: string;
+            base64: string;
+          }>;
           entries?: Array<{
             rkey: string;
             path?: string;

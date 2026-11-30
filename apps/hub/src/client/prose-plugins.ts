@@ -40,35 +40,35 @@ const REAL_TAPE_PNGS: Array<{
   {
     id: "tape-a",
     label: "Tape A",
-    src: "https://andrewgossecomposer.com/tea/api/media/file/30e6bd85-4d3a-4df6-88d9-00324ba45e57",
+    src: "/asset/site/andrew/tape-a.png",
   },
   {
     id: "tape-a-45",
     label: "Tape A (Warm)",
-    src: "https://andrewgossecomposer.com/tea/api/media/file/30e6bd85-4d3a-4df6-88d9-00324ba45e57",
+    src: "/asset/site/andrew/tape-a.png",
     filter: "hue-rotate(45deg)",
   },
   {
     id: "tape-a-90",
     label: "Tape A (Green)",
-    src: "https://andrewgossecomposer.com/tea/api/media/file/30e6bd85-4d3a-4df6-88d9-00324ba45e57",
+    src: "/asset/site/andrew/tape-a.png",
     filter: "hue-rotate(90deg)",
   },
   {
     id: "tape-a-180",
     label: "Tape A (Cool)",
-    src: "https://andrewgossecomposer.com/tea/api/media/file/30e6bd85-4d3a-4df6-88d9-00324ba45e57",
+    src: "/asset/site/andrew/tape-a.png",
     filter: "hue-rotate(180deg)",
   },
   {
     id: "tape-b",
     label: "Tape B",
-    src: "https://andrewgossecomposer.com/tea/api/media/file/e4bcc6eb-aa3a-4710-89ca-0814f69b5a5d",
+    src: "/asset/site/andrew/tape-b.png",
   },
   {
     id: "tape-b-90",
     label: "Tape B (Green)",
-    src: "https://andrewgossecomposer.com/tea/api/media/file/e4bcc6eb-aa3a-4710-89ca-0814f69b5a5d",
+    src: "/asset/site/andrew/tape-b.png",
     filter: "hue-rotate(90deg)",
   },
 ];
