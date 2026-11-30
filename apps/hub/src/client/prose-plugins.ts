@@ -156,8 +156,10 @@ function positionFloatingPopover(anchor: HTMLElement, popover: HTMLElement) {
   if (left < minX) left = minX;
   left = Math.max(margin, Math.min(left, vw - popW - margin));
 
-  // Prefer opening above the anchor when there's room; flip below if near the top.
-  const spaceAbove = aRect.top - margin;
+  // Prefer opening above the anchor when there's room below the editor toolbar;
+  // flip below when near the top of the editor pane.
+  const minY = Math.max(margin, hostRect ? hostRect.top + margin : margin);
+  const spaceAbove = aRect.top - minY;
   const spaceBelow = vh - aRect.bottom - margin;
   let top: number;
   if (spaceAbove >= popH + gap) {
@@ -165,7 +167,7 @@ function positionFloatingPopover(anchor: HTMLElement, popover: HTMLElement) {
   } else if (spaceBelow >= popH + gap) {
     top = aRect.bottom + gap;
   } else if (spaceAbove >= spaceBelow) {
-    top = margin;
+    top = minY;
   } else {
     top = vh - popH - margin;
   }
@@ -876,12 +878,12 @@ const renderRisoImageNode: ProseComponentRenderer = (
       closeAllGearPopovers();
       return;
     }
-    dom.dataset.optionsOpen = "true";
-    gearBtn.setAttribute("aria-expanded", "true");
     openFloatingPopover(gearBtn, popover, () => {
       delete dom.dataset.optionsOpen;
       gearBtn.setAttribute("aria-expanded", "false");
     });
+    dom.dataset.optionsOpen = "true";
+    gearBtn.setAttribute("aria-expanded", "true");
     capInput.focus({ preventScroll: true });
   });
 
