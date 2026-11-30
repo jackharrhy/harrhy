@@ -8,10 +8,9 @@ export const worldStyles = css({
     {
       display: "none",
     },
-  "& #room-stub[hidden], & #interact-hint[hidden], & #radio-hud[hidden], & #hud-menu-drawer[hidden], & #context-action[hidden], & #pool-controls[hidden], & #chess-controls[hidden], & #author-dock[hidden]":
-    {
-      display: "none",
-    },
+  "& [hidden]": {
+    display: "none !important",
+  },
   "&[data-authoring]": {
     paddingRight: "min(26rem, 42vw)",
     boxSizing: "border-box",
