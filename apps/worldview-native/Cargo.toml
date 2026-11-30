@@ -1,0 +1,12 @@
+[package]
+name = "worldview-native"
+description = "Native Worldview desktop editor and Fogbrush viewport built with Rune and wgpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rune.workspace = true
+wgpu.workspace = true
+wv-core = { path = "../../crates/wv-core" }
+wv-render = { path = "../../crates/wv-render" }

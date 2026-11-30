@@ -1,0 +1,12 @@
+{
+  "name": "@harrhy/worldview-native",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cargo run --release -p worldview-native --",
+    "build": "cargo build --release -p worldview-native",
+    "test": "cargo test -p wv-core -p wv-render -p worldview-native",
+    "check": "cargo test -p wv-core -p wv-render -p worldview-native && cargo clippy -p wv-core -p wv-render -p wv-wasm -p worldview-native --all-targets -- -D warnings"
+  }
+}

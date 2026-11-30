@@ -50,3 +50,4 @@ apps/ref/app/build-info.ts
 
 /apps/slides/.private-media/
 /.ref-discussion/
+/target/

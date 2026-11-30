@@ -1,0 +1,11 @@
+[package]
+name = "wv-render"
+description = "Shared host-agnostic wgpu 3D renderer for Worldview (native Rune, standalone game, and WASM WebGPU)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+wgpu.workspace = true
+wv-core = { path = "../wv-core" }
