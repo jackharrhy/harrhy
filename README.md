@@ -69,3 +69,4 @@ A monorepo for personal apps and packages: Remix 3 web apps and native tools.
 | Workspace | What it tests | Guide |
 | --- | --- | --- |
 | `experiments/shared-workspace` | Synthetic multiplayer authorization, wire faults, and a disposable guest lab | [Shared workspace](experiments/shared-workspace/README.md) |
+| `experiments/clank-lab` | Browser-local Linux rack and synthetic lease/revocation scenario | [Clank Lab](experiments/clank-lab/README.md) |

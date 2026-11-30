@@ -13,6 +13,7 @@
     "apps/pi/public/**",
     "apps/pi/__tests__/p2/**",
     "apps/pi/__tests__/fixtures/**",
+    "experiments/clank-lab/**",
   ],
   "workspaces": {
     ".": {
