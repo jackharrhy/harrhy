@@ -291,7 +291,7 @@ function setTrashActive(active: boolean) {
 
 function parseRotationFromStyle(style?: string): number {
   if (!style) return 0;
-  const m = /rotate\(\s*(-?\d+(?:\.\d+)?)deg\s*\)/i.exec(style);
+  const m = /(?:^|[^a-z-])rotate\(\s*(-?\d+(?:\.\d+)?)deg\s*\)/i.exec(style);
   if (!m) return 0;
   const n = Number(m[1]);
   return Number.isFinite(n) ? n : 0;
