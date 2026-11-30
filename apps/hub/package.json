@@ -1,0 +1,25 @@
+{
+  "name": "@harrhy/hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm run build && wrangler dev --ip 127.0.0.1 --port 4200 --var ORBIT_HANDLE_DOMAIN:harrhy.xyz --var ORBIT_DEV_LOCAL_PDS:1 --var ORBIT_SESSION_SECRET:local-dev-orbit-secret",
+    "build": "vite build",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "check": "npm run typecheck && npm run build"
+  },
+  "dependencies": {
+    "@harrhy/atproto": "workspace:*",
+    "@harrhy/orbit": "workspace:*",
+    "@harrhy/prose": "workspace:*",
+    "@harrhy/teacms": "workspace:*",
+    "@harrhy/ui": "workspace:*",
+    "remix": "3.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260405.1",
+    "vite": "8.3.8",
+    "wrangler": "^4.79.0"
+  }
+}

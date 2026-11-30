@@ -1,0 +1,18 @@
+{
+  "name": "@harrhy/orbit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "test": "node --test __tests__/*.test.ts",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "remix": "3.2.0"
+  }
+}

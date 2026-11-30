@@ -142,8 +142,6 @@ jobs:
       - env:
           SELECTED_CHECKS: ${{ needs.select.outputs.selected }}
         run: node scripts/ci/run-checks.mjs
-      - if: needs.select.outputs.cms == 'true'
-        run: pnpm --filter @harrhy/cms run test:browser
       - if: needs.select.outputs.ref == 'true'
         run: |
           set -eu

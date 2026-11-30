@@ -40,11 +40,10 @@ function selectedWorkspaces(workspace) {
 
 const bundledApps = new Set();
 const celldApps = new Set(["ref", "worldview", "world"]);
-const rootToolsApps = new Set(["world", "artbin", "cms", "worldview"]);
+const rootToolsApps = new Set(["world", "artbin", "worldview"]);
 const productionApps = new Set([
   "8mb",
   "artbin",
-  "cms",
   "garden",
   "letters-to-steve",
   "lists",
@@ -124,14 +123,6 @@ for (const [name, workspace] of workspaces) {
     if (celldApps.has(app)) {
       assert.match(runtime, /\/app\/tsconfig\.base\.json \/app\//);
       assert.doesNotMatch(runtime, /--from=production-dependencies/);
-    }
-    if (app === "cms") {
-      assert.match(runtime, /\/app\/tsconfig\.base\.json \/app\//);
-      assert.match(
-        runtime,
-        /--from=production-dependencies .*\/app\/node_modules/,
-      );
-      assert.doesNotMatch(dockerfile, /better-sqlite3/);
     }
   });
 }

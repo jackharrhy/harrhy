@@ -117,16 +117,8 @@
       // The build copies these FFmpeg cores as browser-loadable JavaScript and WASM.
       "ignoreDependencies": ["@ffmpeg/core", "@ffmpeg/core-mt"],
     },
-    "apps/cms": {
-      "entry": [
-        "app/actions/public/entry.ts",
-        "sites/*/public/site.js",
-        "public/**/*.js",
-        "operator/public/**/*.js",
-      ],
-    },
-    "apps/cms-edge": {
-      "entry": ["cloudflare.config.ts", "worker.ts"],
+    "apps/hub": {
+      "ignoreUnresolved": ["^\\./model-data-parser$"],
     },
     "apps/garden": {
       // Local R2 recovery invokes the operator-installed rclone executable.

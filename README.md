@@ -19,8 +19,8 @@ A monorepo for personal apps and packages: Remix 3 web apps and native tools.
 | [`@harrhy/auth`](apps/auth/) | Jack Auth browser login, consent, directory, and access management | [README](apps/auth/README.md) |
 | [`@harrhy/artbin-app`](apps/artbin/) | Game asset archive, uploads, previews, and API | [README](apps/artbin/README.md) |
 | [`@harrhy/artbin`](apps/artbin-cli/) | Game asset command-line client | [README](apps/artbin-cli/README.md) |
-| [`@harrhy/cms`](apps/cms/) | Multi-site CMS, operator dashboard, and Node host | [README](apps/cms/README.md) |
-| [`@harrhy/cms-edge`](apps/cms-edge/) | Cloudflare Worker CMS backed by D1 and R2 | [README](apps/cms-edge/README.md) |
+| [`@harrhy/hub`](apps/hub/) | Host-dispatching Worker for Garden, TeaCMS, Clank, Auth, and custom domains | [README](apps/hub/README.md) |
+| [`@harrhy/teacms`](apps/teacms/) | Composable Remix 3 multi-site CMS and SiteSpace data model | [README](apps/teacms/README.md) |
 | [`@harrhy/dirstat`](apps/dirstat/) | Read-only synthetic disk usage preview on Celld | [README](apps/dirstat/README.md) |
 | [`@harrhy/4orm`](apps/4orm/) | Isolated native 4orm community candidate on Celld | [README](apps/4orm/README.md) |
 | [`@harrhy/harry-sluggers`](apps/harry-sluggers/) | Read-only historical Sluggers league website over PostgreSQL | [README](apps/harry-sluggers/README.md) |
@@ -58,7 +58,9 @@ A monorepo for personal apps and packages: Remix 3 web apps and native tools.
 | [`@harrhy/pool`](packages/pool/) | Shared pool rules, Box3D physics, and recordings | [README](packages/pool/README.md) |
 | [`@harrhy/request-body`](packages/request-body/) | Bounded Web request-body reading | [README](packages/request-body/README.md) |
 | [`@harrhy/result`](packages/result/) | Success and failure values and helpers | [README](packages/result/README.md) |
-| [`@harrhy/rich-text`](packages/rich-text/) | Inline document format and rich text editor | [README](packages/rich-text/README.md) |
+| [`@harrhy/atproto`](packages/atproto/) | ATProto PDS client, sealed session cookies, signed auth bounce, and blog Lexicons | [README](packages/atproto/README.md) |
+| [`@harrhy/orbit`](packages/orbit/) | Schema-first Durable Object Spaces on `remix/data-table` and `remix/data-schema` | [README](packages/orbit/README.md) |
+| [`@harrhy/prose`](packages/prose/) | TipTap 3 Obsidian-flavored Markdown editor and zero-flash SSR renderer | [README](packages/prose/README.md) |
 | [`@harrhy/ui`](packages/ui/) | Native Remix components, semantic themes and compatible Ref/Auth control styles | [README](packages/ui/README.md) |
 
 ### Experiments

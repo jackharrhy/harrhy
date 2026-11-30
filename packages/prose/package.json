@@ -1,0 +1,25 @@
+{
+  "name": "@harrhy/prose",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ssr": "./src/ssr.ts",
+    "./markdown": "./src/markdown.ts",
+    "./styles": "./src/styles.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "test": "node --test __tests__/*.test.ts",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@harrhy/ui": "workspace:*",
+    "@tiptap/core": "3.33.1",
+    "@tiptap/extension-placeholder": "3.33.1",
+    "@tiptap/pm": "3.33.1",
+    "@tiptap/starter-kit": "3.33.1",
+    "remix": "3.2.0"
+  }
+}

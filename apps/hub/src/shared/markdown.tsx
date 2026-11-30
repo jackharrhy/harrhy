@@ -1,0 +1,507 @@
+import { css, type RemixNode } from "remix/component";
+import { space } from "@harrhy/ui/spacing";
+
+const markdownRootStyles = css({
+  color: "#100f0f",
+  fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+  "& > *:first-child": {
+    marginTop: 0,
+  },
+  "& > *:last-child": {
+    marginBottom: 0,
+  },
+  "& h1": {
+    fontSize: "2.25em",
+    lineHeight: 1.111,
+    fontWeight: 800,
+    margin: "0 0 0.888em",
+  },
+  "& h2": {
+    fontSize: "1.5em",
+    lineHeight: 1.333,
+    fontWeight: 700,
+    margin: "2em 0 1em",
+  },
+  "& h3": {
+    fontSize: "1.25em",
+    lineHeight: 1.6,
+    fontWeight: 600,
+    margin: "1.6em 0 0.6em",
+  },
+  "& p": {
+    marginTop: 0,
+    marginBottom: "1rem",
+  },
+  "& a": {
+    color: "#ea580c",
+    textDecoration: "underline",
+    fontWeight: 500,
+    textUnderlineOffset: "2px",
+  },
+  "& ul, & ol": {
+    marginTop: "1.25em",
+    marginBottom: "1.25em",
+    paddingLeft: "1.625em",
+  },
+  "& li": {
+    marginTop: 0,
+    marginBottom: 0,
+  },
+  "& li > p": {
+    marginTop: 0,
+    marginBottom: "0.75rem",
+  },
+  "& blockquote": {
+    margin: "1.6em 0",
+    paddingLeft: "1em",
+    borderLeft: "0.25rem solid #cecdc3",
+    fontStyle: "italic",
+    color: "#403e3c",
+  },
+  "& code": {
+    fontFamily:
+      'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+    fontSize: "0.875em",
+    fontWeight: 600,
+  },
+  "& pre": {
+    margin: "1.7em 0",
+    padding: "0.85em 1.15em",
+    overflowX: "auto",
+    borderRadius: "0.375rem",
+    background: "#f2f0e5",
+    border: "1px solid #cecdc3",
+    lineHeight: 1.7,
+  },
+  "& pre code": {
+    fontWeight: 400,
+    fontSize: "0.875em",
+  },
+  "& hr": {
+    border: "none",
+    borderTop: "1px solid #cecdc3",
+    margin: "3em 0",
+  },
+  "& img": {
+    maxWidth: "100%",
+    height: "auto",
+    margin: "1.5em 0",
+  },
+  "& video": {
+    maxWidth: "100%",
+    height: "auto",
+    margin: "1.5em 0",
+  },
+});
+
+const centeredBadgeLinkStyles = css({
+  display: "block",
+  width: "100%",
+  textAlign: "center",
+  margin: `${space(3)} 0`,
+});
+
+export interface MarkdownRenderOptions {
+  resolveLink?: (target: string) => string;
+  renderComponent?: (name: string, props: Record<string, string>) => RemixNode;
+}
+
+const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov", ".m4v"]);
+const AUDIO_EXTS = new Set([".mp3", ".wav", ".ogg", ".m4a"]);
+
+function encodeAssetPath(filename: string): string {
+  return `/asset/${filename
+    .replace(/^\/+/, "")
+    .split("/")
+    .map((s) => encodeURIComponent(s))
+    .join("/")}`;
+}
+
+function isSafeHref(href: string): boolean {
+  const trimmed = href.trim().toLowerCase();
+  return (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("#") ||
+    trimmed.startsWith("mailto:")
+  );
+}
+
+function parseMediaSize(sizeSpec?: string): {
+  width?: number;
+  height?: number;
+} {
+  if (!sizeSpec) return {};
+  const trimmed = sizeSpec.trim();
+  const both = /^(\d+)x(\d+)$/i.exec(trimmed);
+  if (both) {
+    return { width: Number(both[1]), height: Number(both[2]) };
+  }
+  const single = /^(\d+)$/.exec(trimmed);
+  if (single) {
+    return { width: Number(single[1]) };
+  }
+  return {};
+}
+
+function renderEmbed(inner: string, key: string): RemixNode {
+  const [rawTarget, rawSize] = inner.split("|");
+  const filename = (rawTarget ?? "").trim();
+  const extMatch = /\.([a-z0-9]+)$/i.exec(filename);
+  const ext = extMatch ? `.${extMatch[1]!.toLowerCase()}` : "";
+  const src = encodeAssetPath(filename);
+
+  if (VIDEO_EXTS.has(ext)) {
+    return <video key={key} src={src} controls playsInline />;
+  }
+  if (AUDIO_EXTS.has(ext)) {
+    return <audio key={key} src={src} controls />;
+  }
+  const { width, height } = parseMediaSize(rawSize);
+  return (
+    <img
+      key={key}
+      src={src}
+      alt={filename}
+      width={width}
+      height={height}
+      loading="lazy"
+    />
+  );
+}
+
+function renderInline(
+  text: string,
+  keyPrefix: string,
+  options: MarkdownRenderOptions,
+): RemixNode[] {
+  const nodes: RemixNode[] = [];
+  const pattern =
+    /(`[^`]+`|!\[\[[^\]]+\]\]|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<i\s+class="([^"]+)"\s*>\s*<\/i>|\*\*[^*]+\*\*|\*[^*\n]+\*|(?<![a-zA-Z0-9])_[^_\n]+_(?![a-zA-Z0-9]))/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    const key = `${keyPrefix}-${idx++}`;
+
+    if (token.startsWith("`") && token.endsWith("`")) {
+      nodes.push(<code key={key}>{token.slice(1, -1)}</code>);
+    } else if (token.startsWith("![[") && token.endsWith("]]")) {
+      nodes.push(renderEmbed(token.slice(3, -2), key));
+    } else if (token.startsWith("[[") && token.endsWith("]]")) {
+      const inner = token.slice(2, -2);
+      const [rawTarget, rawAlias] = inner.split("|");
+      const target = (rawTarget ?? "").trim();
+      const label = (
+        rawAlias ??
+        target.replace(/^Garden\//i, "").split("#")[0] ??
+        target
+      ).trim();
+      const href = options.resolveLink
+        ? options.resolveLink(target)
+        : `/${target.toLowerCase().replace(/[^a-z0-9/]+/g, "-")}`;
+      nodes.push(
+        <a key={key} href={href}>
+          {label}
+        </a>,
+      );
+    } else if (token.startsWith("[")) {
+      const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
+      if (linkMatch) {
+        const [, label, href] = linkMatch;
+        if (href && isSafeHref(href)) {
+          const external =
+            href.startsWith("http://") || href.startsWith("https://");
+          nodes.push(
+            <a
+              key={key}
+              href={href}
+              target={external ? "_blank" : undefined}
+              rel={external ? "noopener noreferrer" : undefined}
+            >
+              {renderInline(label ?? "", `${key}-lbl`, options)}
+            </a>,
+          );
+        } else {
+          nodes.push(label ?? token);
+        }
+      } else {
+        nodes.push(token);
+      }
+    } else if (token.startsWith("<i ")) {
+      const cls = match[2] ?? "";
+      nodes.push(<i key={key} class={cls} aria-hidden="true" />);
+    } else if (token.startsWith("**") && token.endsWith("**")) {
+      nodes.push(<strong key={key}>{token.slice(2, -2)}</strong>);
+    } else if (
+      (token.startsWith("*") && token.endsWith("*")) ||
+      (token.startsWith("_") && token.endsWith("_"))
+    ) {
+      nodes.push(<em key={key}>{token.slice(1, -1)}</em>);
+    } else {
+      nodes.push(token);
+    }
+
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
+function stripFrontmatter(source: string): string {
+  const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(source);
+  return match ? source.slice(match[0].length) : source;
+}
+
+/**
+ * Extracts `<link href="..." rel="me">` tags from a note so they can be
+ * included in `<head>` for IndieWeb / Fediverse verification.
+ */
+export function extractRelMeLinks(source: string): string[] {
+  const links: string[] = [];
+  const rx = /<link\b[^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = rx.exec(source)) !== null) {
+    const tag = m[0];
+    if (!/\brel=["']me["']/i.test(tag)) continue;
+    const hrefMatch = /\bhref=["']([^"']+)["']/i.exec(tag);
+    if (hrefMatch?.[1] && isSafeHref(hrefMatch[1])) {
+      links.push(hrefMatch[1]);
+    }
+  }
+  return links;
+}
+
+function parseComponentBlock(lines: string[]): {
+  name: string;
+  props: Record<string, string>;
+} | null {
+  const nonEmpty = lines.map((l) => l.trim()).filter(Boolean);
+  if (nonEmpty.length === 0) return null;
+  const name = nonEmpty[0]!;
+  const props: Record<string, string> = {};
+  for (const line of nonEmpty.slice(1)) {
+    const sep = line.indexOf(":");
+    if (sep === -1) continue;
+    const k = line.slice(0, sep).trim();
+    const v = line.slice(sep + 1).trim();
+    if (k) props[k] = v;
+  }
+  return { name, props };
+}
+
+function renderTrustedHtmlLine(line: string, key: string): RemixNode | null {
+  const trimmed = line.trim();
+
+  // <link href="..." rel="me"> (already hoisted to <head>, emit nothing in body)
+  if (/^<link\b[^>]*>$/i.test(trimmed)) {
+    return null;
+  }
+
+  // <a href="..."><img src="..." alt="..." .../></a> (e.g. Gossip's Web badge)
+  const linkedImg = /^<a\b([^>]*)>\s*<img\b([^>]*)\/?>\s*<\/a>$/i.exec(trimmed);
+  if (linkedImg) {
+    const aAttrs = linkedImg[1] ?? "";
+    const imgAttrs = linkedImg[2] ?? "";
+    const href = /\bhref=["']([^"']+)["']/i.exec(aAttrs)?.[1];
+    const src = /\bsrc=["']([^"']+)["']/i.exec(imgAttrs)?.[1];
+    const alt = /\balt=["']([^"']*)["']/i.exec(imgAttrs)?.[1] ?? "";
+    if (href && src && isSafeHref(href) && isSafeHref(src)) {
+      const styleRaw = /\bstyle=["']([^"']+)["']/i.exec(imgAttrs)?.[1] ?? "";
+      const heightMatch = /height:\s*([^;]+)/i.exec(styleRaw);
+      const borderMatch = /border:\s*([^;]+)/i.exec(styleRaw);
+      return (
+        <a
+          key={key}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          mix={centeredBadgeLinkStyles}
+        >
+          <img
+            src={src}
+            alt={alt}
+            mix={css({
+              display: "inline-block",
+              height: heightMatch?.[1]?.trim() ?? "auto",
+              border: borderMatch?.[1]?.trim() ?? "none",
+            })}
+          />
+        </a>
+      );
+    }
+  }
+
+  return undefined as unknown as RemixNode;
+}
+
+export function renderMarkdown(
+  source: string,
+  options: MarkdownRenderOptions = {},
+): RemixNode {
+  const lines = stripFrontmatter(source).replace(/\r\n/g, "\n").split("\n");
+  const blocks: RemixNode[] = [];
+  let i = 0;
+  let blockKey = 0;
+
+  while (i < lines.length) {
+    const line = lines[i]!;
+
+    if (line.trim() === "") {
+      i += 1;
+      continue;
+    }
+
+    // Fenced code block or ```component block
+    const fenceMatch = /^(\s*)```([^\s`]*)\s*$/.exec(line);
+    if (fenceMatch) {
+      const lang = (fenceMatch[2] ?? "").toLowerCase();
+      const codeLines: string[] = [];
+      i += 1;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i]!)) {
+        codeLines.push(lines[i]!);
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+
+      if (lang === "component" && options.renderComponent) {
+        const parsed = parseComponentBlock(codeLines);
+        if (parsed) {
+          const rendered = options.renderComponent(parsed.name, parsed.props);
+          if (rendered !== null && rendered !== undefined) {
+            blocks.push(<span key={`b-${blockKey++}`}>{rendered}</span>);
+          }
+        }
+        continue;
+      }
+
+      blocks.push(
+        <pre key={`b-${blockKey++}`}>
+          <code>{codeLines.join("\n")}</code>
+        </pre>,
+      );
+      continue;
+    }
+
+    // Trusted single-line HTML (e.g. Gossip's Web badge, <link rel="me">)
+    if (line.trim().startsWith("<a ") || line.trim().startsWith("<link ")) {
+      const htmlNode = renderTrustedHtmlLine(line, `b-${blockKey}`);
+      if (htmlNode !== undefined) {
+        if (htmlNode !== null) {
+          blocks.push(htmlNode);
+          blockKey += 1;
+        }
+        i += 1;
+        continue;
+      }
+    }
+
+    // Horizontal rule
+    if (/^\s*(?:---|\*\*\*|___)\s*$/.test(line)) {
+      blocks.push(<hr key={`b-${blockKey++}`} />);
+      i += 1;
+      continue;
+    }
+
+    // Heading
+    const headingMatch = /^(#{1,4})\s+(.+)$/.exec(line);
+    if (headingMatch) {
+      const level = headingMatch[1]!.length;
+      const content = renderInline(
+        headingMatch[2]!.trim(),
+        `h-${blockKey}`,
+        options,
+      );
+      const key = `b-${blockKey++}`;
+      if (level === 1) blocks.push(<h1 key={key}>{content}</h1>);
+      else if (level === 2) blocks.push(<h2 key={key}>{content}</h2>);
+      else if (level === 3) blocks.push(<h3 key={key}>{content}</h3>);
+      else blocks.push(<h4 key={key}>{content}</h4>);
+      i += 1;
+      continue;
+    }
+
+    // Blockquote (recursively renders embeds / code / paragraphs inside)
+    if (line.trimStart().startsWith(">")) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && lines[i]!.trimStart().startsWith(">")) {
+        quoteLines.push(lines[i]!.trimStart().replace(/^>\s?/, ""));
+        i += 1;
+      }
+      const key = `b-${blockKey++}`;
+      blocks.push(
+        <blockquote key={key}>
+          {renderMarkdown(quoteLines.join("\n"), options)}
+        </blockquote>,
+      );
+      continue;
+    }
+
+    // Unordered list
+    if (/^\s*[-*]\s+/.test(line)) {
+      const items: RemixNode[] = [];
+      const listKey = `b-${blockKey++}`;
+      let itemIdx = 0;
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i]!)) {
+        const itemText = lines[i]!.replace(/^\s*[-*]\s+/, "");
+        const itemKey = `${listKey}-li-${itemIdx++}`;
+        items.push(
+          <li key={itemKey}>{renderInline(itemText, itemKey, options)}</li>,
+        );
+        i += 1;
+      }
+      blocks.push(<ul key={listKey}>{items}</ul>);
+      continue;
+    }
+
+    // Ordered list
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items: RemixNode[] = [];
+      const listKey = `b-${blockKey++}`;
+      let itemIdx = 0;
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i]!)) {
+        const itemText = lines[i]!.replace(/^\s*\d+\.\s+/, "");
+        const itemKey = `${listKey}-li-${itemIdx++}`;
+        items.push(
+          <li key={itemKey}>{renderInline(itemText, itemKey, options)}</li>,
+        );
+        i += 1;
+      }
+      blocks.push(<ol key={listKey}>{items}</ol>);
+      continue;
+    }
+
+    // Paragraph
+    const paraLines: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i]!.trim() !== "" &&
+      !/^\s*```/.test(lines[i]!) &&
+      !lines[i]!.trimStart().startsWith(">") &&
+      !lines[i]!.trim().startsWith("<a ") &&
+      !lines[i]!.trim().startsWith("<link ") &&
+      !/^(#{1,4})\s+/.test(lines[i]!) &&
+      !/^\s*[-*]\s+/.test(lines[i]!) &&
+      !/^\s*\d+\.\s+/.test(lines[i]!) &&
+      !/^\s*(?:---|\*\*\*|___)\s*$/.test(lines[i]!)
+    ) {
+      paraLines.push(lines[i]!);
+      i += 1;
+    }
+    const key = `b-${blockKey++}`;
+    blocks.push(
+      <p key={key}>{renderInline(paraLines.join(" "), key, options)}</p>,
+    );
+  }
+
+  return <div mix={markdownRootStyles}>{blocks}</div>;
+}

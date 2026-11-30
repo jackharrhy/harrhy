@@ -10,7 +10,7 @@ import {
   selectNodeImagesFromCommits,
 } from "../node-image-impact.mjs";
 
-const broad = ["cms"];
+const broad = ["rotund"];
 function fixture() {
   const beforeManifests = new Map([
     ["", { name: "root" }],
@@ -230,14 +230,6 @@ test("repository selected Dockerfiles check actual UI consumers without unrelate
       afterManifests: manifests,
       dockerfiles,
     }),
-    ordered(
-      "cms",
-      "auth",
-      "artbin",
-      "letters-to-steve",
-      "marky",
-      "rotund",
-      "8mb",
-    ),
+    ordered("auth", "artbin", "letters-to-steve", "marky", "rotund", "8mb"),
   );
 });

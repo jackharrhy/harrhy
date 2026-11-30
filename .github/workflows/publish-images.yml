@@ -10,7 +10,6 @@ on: # jactionlint ignore=concurrency-limits
       - apps/8mb/**
       - apps/artbin/**
       - apps/auth/**
-      - apps/cms/**
       - apps/garden/**
       - apps/harry-sluggers/**
       - apps/letters-to-steve/**
@@ -35,7 +34,6 @@ on: # jactionlint ignore=concurrency-limits
           - 8mb
           - artbin
           - auth
-          - cms
           - garden
           - harry-sluggers
           - letters-to-steve

@@ -209,6 +209,6 @@ if (
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `selected=${JSON.stringify(checks)}\nany=${checks.length > 0}\nbrowser=${mapsHosted || ["@harrhy/ui-app", "@harrhy/cms", "@harrhy/ref"].some((name) => checks.includes(name))}\ncms=${checks.includes("@harrhy/cms")}\nref=${checks.includes("@harrhy/ref")}\nmaps_hosted=${mapsHosted}\n`,
+      `selected=${JSON.stringify(checks)}\nany=${checks.length > 0}\nbrowser=${mapsHosted || ["@harrhy/ui-app", "@harrhy/ref"].some((name) => checks.includes(name))}\nref=${checks.includes("@harrhy/ref")}\nmaps_hosted=${mapsHosted}\n`,
     );
 }
