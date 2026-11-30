@@ -404,87 +404,165 @@ const renderRisoImageNode: ProseComponentRenderer = (
     stage.appendChild(badge);
   }
 
-  wrap.appendChild(stage);
+  // Tiny, always-discoverable gear button in top-right corner + compact popover
+  const gearWrap = document.createElement("div");
+  gearWrap.className = "riso-gear-wrap";
 
-  // Clean inline caption input below the image (never overlaps artwork!)
+  const gearBtn = document.createElement("button");
+  gearBtn.type = "button";
+  gearBtn.className = "riso-gear-btn";
+  gearBtn.title = "Image settings";
+  gearBtn.setAttribute("aria-label", "Image settings");
+  gearBtn.setAttribute("aria-expanded", "false");
+  gearBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M13.2 8a5.2 5.2 0 0 0-.1-.9l1.3-1-1.2-2.1-1.5.6a5.1 5.1 0 0 0-1.5-.9L10 2H7.6l-.2 1.7a5.1 5.1 0 0 0-1.5.9l-1.5-.6-1.2 2.1 1.3 1a5.2 5.2 0 0 0 0 1.8l-1.3 1 1.2 2.1 1.5-.6a5.1 5.1 0 0 0 1.5.9L7.6 14H10l.2-1.7a5.1 5.1 0 0 0 1.5-.9l1.5.6 1.2-2.1-1.3-1c.1-.3.1-.6.1-.9Z"/></svg>`;
+
+  const popover = document.createElement("div");
+  popover.className = "riso-gear-popover";
+  popover.hidden = true;
+  popover.addEventListener("click", (e) => e.stopPropagation());
+
+  const capLabel = document.createElement("label");
+  capLabel.className = "riso-pop-field";
+  const capSpan = document.createElement("span");
+  capSpan.textContent = "Caption";
   const capInput = document.createElement("input");
   capInput.type = "text";
-  capInput.className = "riso-caption-inline";
   capInput.placeholder = "Add caption…";
   capInput.value = captionText;
-  if (!captionText) capInput.dataset.empty = "true";
   capInput.addEventListener("change", () => {
     const nextProps = { ...props };
     if (capInput.value.trim()) nextProps.caption = capInput.value.trim();
     else delete nextProps.caption;
     ctx.updateProps(nextProps);
   });
-  wrap.appendChild(capInput);
+  capLabel.appendChild(capSpan);
+  capLabel.appendChild(capInput);
+  popover.appendChild(capLabel);
 
-  // Clean, single-row hairline action bar BELOW the image (shown on hover/select)
-  const footer = document.createElement("div");
-  footer.className = "riso-canvas-footer";
+  const lblField = document.createElement("label");
+  lblField.className = "riso-pop-field";
+  const lblSpan = document.createElement("span");
+  lblSpan.textContent = "Corner label";
+  const lblInput = document.createElement("input");
+  lblInput.type = "text";
+  lblInput.placeholder = "Optional badge…";
+  lblInput.value = labelText;
+  lblInput.addEventListener("change", () => {
+    const nextProps = { ...props };
+    if (lblInput.value.trim()) nextProps.label = lblInput.value.trim();
+    else delete nextProps.label;
+    ctx.updateProps(nextProps);
+  });
+  lblField.appendChild(lblSpan);
+  lblField.appendChild(lblInput);
+  popover.appendChild(lblField);
 
-  if (adornment) {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "riso-foot-chip";
-    chip.title = "Click to remove frame";
-    chip.textContent = `${adornment} ×`;
-    chip.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const nextProps = { ...props };
-      delete nextProps.adornment;
-      ctx.updateProps(nextProps);
-    });
-    footer.appendChild(chip);
+  if (adornment || risoInk) {
+    const chipsRow = document.createElement("div");
+    chipsRow.className = "riso-pop-chips";
+    if (adornment) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "riso-foot-chip";
+      chip.textContent = `${adornment} ×`;
+      chip.title = "Remove frame";
+      chip.addEventListener("click", () => {
+        const nextProps = { ...props };
+        delete nextProps.adornment;
+        ctx.updateProps(nextProps);
+      });
+      chipsRow.appendChild(chip);
+    }
+    if (risoInk) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "riso-foot-chip";
+      chip.textContent = `riso:${risoInk} ×`;
+      chip.title = "Remove riso ink";
+      chip.addEventListener("click", () => {
+        const nextProps = { ...props };
+        delete nextProps.riso;
+        ctx.updateProps(nextProps);
+      });
+      chipsRow.appendChild(chip);
+    }
+    popover.appendChild(chipsRow);
   }
 
-  if (risoInk) {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "riso-foot-chip";
-    chip.title = "Click to remove riso ink";
-    chip.textContent = `${risoInk} ×`;
-    chip.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const nextProps = { ...props };
-      delete nextProps.riso;
-      ctx.updateProps(nextProps);
-    });
-    footer.appendChild(chip);
-  }
+  const actionsRow = document.createElement("div");
+  actionsRow.className = "riso-pop-actions";
 
   if (ctx.pickAsset) {
     const swapBtn = document.createElement("button");
     swapBtn.type = "button";
     swapBtn.className = "riso-foot-btn";
     swapBtn.textContent = "Replace";
-    swapBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    swapBtn.addEventListener("click", () => {
+      popover.hidden = true;
+      gearBtn.setAttribute("aria-expanded", "false");
       ctx.pickAsset?.((url, name) => {
         ctx.updateProps({ ...props, src: url, alt: props.alt || name });
       });
     });
-    footer.appendChild(swapBtn);
+    actionsRow.appendChild(swapBtn);
   }
+
+  const easelBtn = document.createElement("button");
+  easelBtn.type = "button";
+  easelBtn.className = "riso-foot-btn";
+  easelBtn.textContent = "Easel";
+  easelBtn.addEventListener("click", () => {
+    selectImageTarget(targetHandle);
+    const easel = document.getElementById("adornment-easel");
+    if (easel) easel.dataset.open = "true";
+    document
+      .getElementById("easel-toggle-btn")
+      ?.setAttribute("aria-pressed", "true");
+    popover.hidden = true;
+    gearBtn.setAttribute("aria-expanded", "false");
+  });
+  actionsRow.appendChild(easelBtn);
 
   const delBtn = document.createElement("button");
   delBtn.type = "button";
   delBtn.className = "riso-foot-btn riso-foot-danger";
   delBtn.textContent = "Delete";
-  delBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
+  delBtn.addEventListener("click", () => {
     if (selectedImage?.dom === dom) selectImageTarget(null);
     ctx.deleteNode();
   });
-  footer.appendChild(delBtn);
+  actionsRow.appendChild(delBtn);
 
-  wrap.appendChild(footer);
+  popover.appendChild(actionsRow);
+
+  gearBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    selectImageTarget(targetHandle);
+    const nextOpen = popover.hidden;
+    for (const openPop of document.querySelectorAll<HTMLElement>(
+      ".riso-gear-popover:not([hidden])",
+    )) {
+      openPop.hidden = true;
+    }
+    popover.hidden = !nextOpen;
+    gearBtn.setAttribute("aria-expanded", String(nextOpen));
+    if (nextOpen) capInput.focus();
+  });
+
+  gearWrap.appendChild(gearBtn);
+  gearWrap.appendChild(popover);
+  stage.appendChild(gearWrap);
+
+  wrap.appendChild(stage);
+
+  if (captionText) {
+    const cap = document.createElement("div");
+    cap.className = "riso-caption-static";
+    cap.textContent = captionText;
+    wrap.appendChild(cap);
+  }
+
   dom.appendChild(wrap);
 };
 
@@ -686,12 +764,20 @@ export function mountAdornmentEasel(): void {
     toggleBtn.setAttribute("aria-pressed", String(next));
   });
 
-  // Deselect image when clicking outside
+  // Deselect image and close open gear popovers when clicking outside
   document.addEventListener("click", (e) => {
     const target = e.target as HTMLElement | null;
+    if (!target?.closest(".riso-gear-wrap")) {
+      for (const openPop of document.querySelectorAll<HTMLElement>(
+        ".riso-gear-popover:not([hidden])",
+      )) {
+        openPop.hidden = true;
+      }
+    }
     if (
       !target?.closest(".prose-component-risoimage") &&
-      !target?.closest("#adornment-easel")
+      !target?.closest("#adornment-easel") &&
+      !target?.closest("#easel-toggle-btn")
     ) {
       selectImageTarget(null);
     }
