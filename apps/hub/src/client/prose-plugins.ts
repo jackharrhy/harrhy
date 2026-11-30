@@ -581,6 +581,7 @@ export function mountAdornmentEasel(): void {
 
   const header = document.createElement("div");
   header.className = "adornment-easel-header";
+  header.title = "Drag to move Easel";
   const title = document.createElement("span");
   title.className = "adornment-easel-title";
   title.textContent = "Easel";
@@ -589,6 +590,7 @@ export function mountAdornmentEasel(): void {
   closeBtn.className = "adornment-easel-close";
   closeBtn.textContent = "×";
   closeBtn.title = "Close Easel";
+  closeBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
   closeBtn.addEventListener("click", () => {
     easel.dataset.open = "false";
     document
@@ -598,6 +600,68 @@ export function mountAdornmentEasel(): void {
   header.appendChild(title);
   header.appendChild(closeBtn);
   easel.appendChild(header);
+
+  // Restore saved Easel position if the user dragged it earlier
+  const applyEaselPosition = (left: number, top: number) => {
+    const maxLeft = Math.max(
+      8,
+      window.innerWidth - (easel.offsetWidth || 216) - 8,
+    );
+    const maxTop = Math.max(8, window.innerHeight - 80);
+    const clampedLeft = Math.max(8, Math.min(maxLeft, Math.round(left)));
+    const clampedTop = Math.max(8, Math.min(maxTop, Math.round(top)));
+    easel.style.left = `${clampedLeft}px`;
+    easel.style.top = `${clampedTop}px`;
+    easel.style.right = "auto";
+    return { left: clampedLeft, top: clampedTop };
+  };
+
+  try {
+    const saved = sessionStorage.getItem("teacms:easel-pos");
+    if (saved) {
+      const parsed = JSON.parse(saved) as { left?: number; top?: number };
+      if (typeof parsed.left === "number" && typeof parsed.top === "number") {
+        applyEaselPosition(parsed.left, parsed.top);
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  header.addEventListener("pointerdown", (startEvent) => {
+    if (startEvent.button !== 0) return;
+    startEvent.preventDefault();
+    const rect = easel.getBoundingClientRect();
+    const offsetX = startEvent.clientX - rect.left;
+    const offsetY = startEvent.clientY - rect.top;
+    header.setPointerCapture(startEvent.pointerId);
+    easel.dataset.dragging = "true";
+
+    const onMove = (moveEvent: PointerEvent) => {
+      applyEaselPosition(
+        moveEvent.clientX - offsetX,
+        moveEvent.clientY - offsetY,
+      );
+    };
+    const onUp = (upEvent: PointerEvent) => {
+      delete easel.dataset.dragging;
+      header.removeEventListener("pointermove", onMove);
+      header.removeEventListener("pointerup", onUp);
+      header.removeEventListener("pointercancel", onUp);
+      const pos = applyEaselPosition(
+        upEvent.clientX - offsetX,
+        upEvent.clientY - offsetY,
+      );
+      try {
+        sessionStorage.setItem("teacms:easel-pos", JSON.stringify(pos));
+      } catch {
+        // Ignore storage errors
+      }
+    };
+    header.addEventListener("pointermove", onMove);
+    header.addEventListener("pointerup", onUp);
+    header.addEventListener("pointercancel", onUp);
+  });
 
   const hint = document.createElement("p");
   hint.className = "adornment-easel-hint";

@@ -364,6 +364,12 @@ const cmsBodyStyles = css({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
+    cursor: "grab",
+    userSelect: "none",
+    touchAction: "none",
+  },
+  "& .adornment-easel[data-dragging='true'] .adornment-easel-header": {
+    cursor: "grabbing",
   },
   "& .adornment-easel-title": {
     fontSize: "0.8rem",
