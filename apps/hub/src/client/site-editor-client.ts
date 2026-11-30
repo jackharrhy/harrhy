@@ -422,6 +422,24 @@ if (editorRoot) {
         frame.style.transform =
           gesture.rotate === 0 ? "" : `rotate(${gesture.rotate}deg)`;
       }
+      if (gesture.adornment) {
+        const { layerType, layerIndex, leftPct, topPct, rot } =
+          gesture.adornment;
+        const selector =
+          layerType === "adornment"
+            ? ".riso-placed-adornment-img"
+            : ".riso-placed-sticker";
+        const target =
+          frame.querySelectorAll<HTMLElement>(selector)[layerIndex];
+        if (target) {
+          target.style.position = "absolute";
+          target.style.right = "auto";
+          target.style.bottom = "auto";
+          target.style.left = `${leftPct}%`;
+          target.style.top = `${topPct}%`;
+          target.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
+        }
+      }
     });
   }
 
