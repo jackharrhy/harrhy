@@ -128,6 +128,21 @@ function renderInlineMarkdownToHtml(text: string, siteId = "jack"): string {
       stash(`<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`),
   );
 
+  // Preserve safe inline HTML tags (<span style="...">, <em>, <strong>, <a href="...">, <br>)
+  out = out.replace(
+    /<span\s+style=(["'])([^"']+)\1\s*>/gi,
+    (_, _q: string, style: string) =>
+      stash(`<span style="${escapeHtml(style)}">`),
+  );
+  out = out.replace(
+    /<a\s+href=(["'])([^"']+)\1[^>]*>/gi,
+    (_, _q: string, href: string) => stash(`<a href="${escapeHtml(href)}">`),
+  );
+  out = out.replace(/<\/?(span|em|strong|b|i|u|a)\s*>/gi, (m) =>
+    stash(m.toLowerCase()),
+  );
+  out = out.replace(/<br\s*\/?>/gi, () => stash("<br />"));
+
   // Escape remaining raw text
   out = escapeHtml(out);
 
@@ -285,14 +300,24 @@ export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
       continue;
     }
 
-    // Standalone raw HTML line (e.g. gossipsweb badge, <link rel="me">, etc.)
+    // Standalone HTML paragraph <p>...</p> -> editable rich paragraph
+    const htmlParaMatch = /^<p(?:\s[^>]*)?>([\s\S]*)<\/p>$/i.exec(trimmed);
+    if (htmlParaMatch) {
+      blocks.push(
+        `<p>${renderInlineMarkdownToHtml(htmlParaMatch[1] ?? "", siteId)}</p>`,
+      );
+      i++;
+      continue;
+    }
+
+    // Standalone raw HTML block (e.g. gossipsweb badge, <link rel="me">, <div>, <table>, etc.)
     if (
-      /^<(a|img|link|iframe|div|span|details|table|script|style|section|figure)\b/i.test(
+      /^<(a|img|link|iframe|div|details|table|script|style|section|figure)\b/i.test(
         trimmed,
       )
     ) {
       blocks.push(
-        `<div data-prose-html="true" data-raw="${escapeHtml(trimmed)}" class="prose-raw-html">${escapeHtml(trimmed)}</div>`,
+        `<div data-prose-html="true" data-raw="${escapeHtml(trimmed)}" class="prose-raw-html"><div class="prose-raw-html-preview">${trimmed}</div></div>`,
       );
       i++;
       continue;
@@ -350,9 +375,7 @@ export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
         cur.startsWith(">") ||
         /^[-*+]\s+/.test(cur) ||
         /^\d+\.\s+/.test(cur) ||
-        /^<(a|img|link|iframe|div|span|details|table|section|figure)\b/i.test(
-          cur,
-        )
+        /^<(a|img|link|iframe|div|details|table|section|figure|p)\b/i.test(cur)
       ) {
         break;
       }
@@ -404,6 +427,11 @@ function serializeInlineNodes(nodes: ProseJsonNode[] | undefined): string {
         } else if (mark.type === "link") {
           const href = String(mark.attrs?.href ?? "");
           text = `[${text}](${href})`;
+        } else if (mark.type === "styledText") {
+          const style = String(mark.attrs?.style ?? "");
+          if (style) {
+            text = `<span style="${style}">${text}</span>`;
+          }
         }
       }
       return text;

@@ -2626,6 +2626,56 @@ export function renderTeaCmsEditor(props: {
                 >
                   Media…
                 </button>
+                {site.features.riso && (
+                  <>
+                    <span mix={cmsFormatSepStyles} />
+                    <input
+                      id="prose-style-color"
+                      type="color"
+                      value="#6495ed"
+                      title="Text color"
+                      aria-label="Text color"
+                      mix={css({
+                        width: "1.6rem",
+                        height: "1.45rem",
+                        padding: "0.08rem",
+                        border: `1px solid ${tokens.border}`,
+                        borderRadius: "4px",
+                        background: "transparent",
+                        cursor: "pointer",
+                      })}
+                    />
+                    <select
+                      id="prose-style-size"
+                      aria-label="Text size"
+                      title="Text size"
+                    >
+                      <option value="">Size…</option>
+                      <option value="0.85rem">Small</option>
+                      <option value="1rem">Normal</option>
+                      <option value="1.4rem">Large</option>
+                      <option value="2rem">Huge</option>
+                    </select>
+                    <select
+                      id="prose-style-font"
+                      aria-label="Font family"
+                      title="Font family"
+                    >
+                      <option value="">Font…</option>
+                      <option value="math">Math</option>
+                      <option value="Georgia, serif">Serif</option>
+                      <option value="ui-monospace, monospace">Mono</option>
+                      <option value="cursive">Cursive</option>
+                    </select>
+                    <button
+                      type="button"
+                      data-fmt="clear-style"
+                      title="Clear text style"
+                    >
+                      Reset
+                    </button>
+                  </>
+                )}
                 <span mix={cmsFormatSepStyles} />
                 <select
                   id="component-insert-select"

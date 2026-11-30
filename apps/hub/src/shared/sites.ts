@@ -156,7 +156,21 @@ export function ensureMarkdownContent(content: string): string {
       } else if (b.type === "text") {
         if (b.text) parts.push(b.text);
       } else if (b.type === "html") {
-        if (b.html) parts.push(b.html);
+        if (b.html) {
+          const compact = b.html.trim().replace(/\r?\n\s*/g, " ");
+          const pMatch = /^<p(?:\s[^>]*)?>([\s\S]*)<\/p>$/i.exec(compact);
+          const hMatch = /^<h([1-4])(?:\s[^>]*)?>([\s\S]*)<\/h\1>$/i.exec(
+            compact,
+          );
+          if (pMatch) {
+            parts.push((pMatch[1] ?? "").trim());
+          } else if (hMatch) {
+            const lvl = Number(hMatch[1] ?? 2);
+            parts.push(`${"#".repeat(lvl)} ${(hMatch[2] ?? "").trim()}`);
+          } else {
+            parts.push(compact);
+          }
+        }
       } else if (b.type === "divider") {
         parts.push("---");
       } else if (b.type === "image" || b.type === "riso") {

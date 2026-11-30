@@ -1,4 +1,4 @@
-import { Editor, Node, mergeAttributes } from "@tiptap/core";
+import { Editor, Mark, Node, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
@@ -65,6 +65,60 @@ const WikilinkNode = Node.create({
   },
 });
 
+const ALLOWED_STYLE_PROPS = new Set([
+  "color",
+  "font-size",
+  "font-family",
+  "background-color",
+  "letter-spacing",
+  "text-decoration",
+]);
+
+function sanitizeInlineStyle(raw: string): string {
+  const parts: string[] = [];
+  for (const decl of raw.split(";")) {
+    const idx = decl.indexOf(":");
+    if (idx < 0) continue;
+    const prop = decl.slice(0, idx).trim().toLowerCase();
+    const val = decl.slice(idx + 1).trim();
+    if (!ALLOWED_STYLE_PROPS.has(prop) || !val) continue;
+    if (/url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
+    parts.push(`${prop}:${val}`);
+  }
+  return parts.join(";");
+}
+
+const StyledTextMark = Mark.create({
+  name: "styledText",
+
+  addAttributes() {
+    return {
+      style: {
+        default: null,
+        parseHTML: (el) => {
+          const raw = (el as HTMLElement).getAttribute("style") ?? "";
+          const clean = sanitizeInlineStyle(raw);
+          return clean || null;
+        },
+        renderHTML: (attrs) => {
+          const clean = attrs.style
+            ? sanitizeInlineStyle(String(attrs.style))
+            : "";
+          return clean ? { style: clean } : {};
+        },
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: "span[style]" }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ["span", mergeAttributes(HTMLAttributes), 0];
+  },
+});
+
 const RawHtmlNode = Node.create({
   name: "rawHtml",
   group: "block",
@@ -98,6 +152,77 @@ const RawHtmlNode = Node.create({
       },
       raw,
     ];
+  },
+
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      let currentNode = node;
+      let editing = false;
+      const dom = document.createElement("div");
+      dom.className = "prose-raw-html";
+      dom.dataset.proseHtml = "true";
+
+      const updateRaw = (nextRaw: string) => {
+        const pos = typeof getPos === "function" ? getPos() : undefined;
+        if (typeof pos !== "number") return;
+        const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
+          raw: nextRaw,
+        });
+        editor.view.dispatch(tr);
+      };
+
+      const render = () => {
+        const raw = String(currentNode.attrs.raw ?? "");
+        dom.dataset.raw = raw;
+        dom.replaceChildren();
+
+        const preview = document.createElement("div");
+        preview.className = "prose-raw-html-preview";
+        preview.innerHTML = raw;
+        dom.appendChild(preview);
+
+        const bar = document.createElement("div");
+        bar.className = "prose-raw-html-bar";
+        const badge = document.createElement("span");
+        badge.className = "prose-pill";
+        badge.textContent = "HTML";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "prose-mini-btn";
+        btn.textContent = editing ? "Done" : "Edit HTML";
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          editing = !editing;
+          render();
+        });
+        bar.appendChild(badge);
+        bar.appendChild(btn);
+        dom.appendChild(bar);
+
+        if (editing) {
+          const ta = document.createElement("textarea");
+          ta.className = "prose-raw-html-input";
+          ta.rows = Math.max(3, raw.split("\n").length + 1);
+          ta.value = raw;
+          ta.addEventListener("change", () => updateRaw(ta.value));
+          dom.appendChild(ta);
+        }
+      };
+
+      render();
+
+      return {
+        dom,
+        stopEvent: () => true,
+        update(updatedNode) {
+          if (updatedNode.type.name !== "rawHtml") return false;
+          currentNode = updatedNode;
+          render();
+          return true;
+        },
+      };
+    };
   },
 });
 
@@ -625,6 +750,12 @@ export interface ProseEditorHandle {
   insertWikilink(target: string, label?: string): void;
   insertMedia(filename: string, size?: string): void;
   insertComponent(name: string, props?: Record<string, string>): void;
+  setTextStyle(style: {
+    color?: string;
+    fontSize?: string;
+    fontFamily?: string;
+  }): void;
+  clearTextStyle(): void;
   destroy(): void;
 }
 
@@ -661,6 +792,7 @@ export function mountProseEditor(options: {
       Placeholder.configure({
         placeholder: options.placeholder ?? "Start writing…",
       }),
+      StyledTextMark,
       WikilinkNode,
       RawHtmlNode,
       createGardenComponentNode({
@@ -772,6 +904,41 @@ export function mountProseEditor(options: {
           { type: "paragraph" },
         ])
         .run();
+    },
+    setTextStyle(style) {
+      const existing =
+        (editor.getAttributes("styledText") as { style?: string }).style ?? "";
+      const map = new Map<string, string>();
+      for (const decl of existing.split(";")) {
+        const idx = decl.indexOf(":");
+        if (idx < 0) continue;
+        const k = decl.slice(0, idx).trim().toLowerCase();
+        const v = decl.slice(idx + 1).trim();
+        if (k && v) map.set(k, v);
+      }
+      if (style.color !== undefined) {
+        if (style.color) map.set("color", style.color);
+        else map.delete("color");
+      }
+      if (style.fontSize !== undefined) {
+        if (style.fontSize) map.set("font-size", style.fontSize);
+        else map.delete("font-size");
+      }
+      if (style.fontFamily !== undefined) {
+        if (style.fontFamily) map.set("font-family", style.fontFamily);
+        else map.delete("font-family");
+      }
+      const next = sanitizeInlineStyle(
+        [...map.entries()].map(([k, v]) => `${k}:${v}`).join(";"),
+      );
+      if (next) {
+        editor.chain().focus().setMark("styledText", { style: next }).run();
+      } else {
+        editor.chain().focus().unsetMark("styledText").run();
+      }
+    },
+    clearTextStyle() {
+      editor.chain().focus().unsetMark("styledText").run();
     },
     destroy() {
       editor.destroy();

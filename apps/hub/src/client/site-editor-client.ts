@@ -470,9 +470,38 @@ if (editorRoot) {
           if (target) proseEditor.insertWikilink(target);
           break;
         }
+        case "clear-style":
+          proseEditor.clearTextStyle();
+          break;
       }
     });
   }
+
+  // Quirky inline text style controls (color, size, font)
+  const styleColorInput = document.getElementById(
+    "prose-style-color",
+  ) as HTMLInputElement | null;
+  styleColorInput?.addEventListener("change", () => {
+    proseEditor?.setTextStyle({ color: styleColorInput.value });
+  });
+  const styleSizeSelect = document.getElementById(
+    "prose-style-size",
+  ) as HTMLSelectElement | null;
+  styleSizeSelect?.addEventListener("change", () => {
+    if (styleSizeSelect.value) {
+      proseEditor?.setTextStyle({ fontSize: styleSizeSelect.value });
+      styleSizeSelect.value = "";
+    }
+  });
+  const styleFontSelect = document.getElementById(
+    "prose-style-font",
+  ) as HTMLSelectElement | null;
+  styleFontSelect?.addEventListener("change", () => {
+    if (styleFontSelect.value) {
+      proseEditor?.setTextStyle({ fontFamily: styleFontSelect.value });
+      styleFontSelect.value = "";
+    }
+  });
 
   // Component insert dropdown
   const compSelect = document.getElementById(

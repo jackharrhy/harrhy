@@ -171,6 +171,32 @@ function renderEmbed(inner: string, key: string): RemixNode {
   );
 }
 
+const SAFE_INLINE_STYLE_PROPS = new Set([
+  "color",
+  "font-size",
+  "font-family",
+  "background-color",
+  "letter-spacing",
+  "text-decoration",
+]);
+
+function parseSafeInlineStyle(raw: string): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  for (const decl of raw.split(";")) {
+    const idx = decl.indexOf(":");
+    if (idx < 0) continue;
+    const prop = decl.slice(0, idx).trim().toLowerCase();
+    const val = decl.slice(idx + 1).trim();
+    if (!SAFE_INLINE_STYLE_PROPS.has(prop) || !val) continue;
+    if (/url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
+    const camel = prop.replace(/-([a-z])/g, (_, ch: string) =>
+      ch.toUpperCase(),
+    );
+    out[camel] = val;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function renderInline(
   text: string,
   keyPrefix: string,
@@ -178,7 +204,7 @@ function renderInline(
 ): RemixNode[] {
   const nodes: RemixNode[] = [];
   const pattern =
-    /(`[^`]+`|!\[\[[^\]]+\]\]|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<i\s+class="([^"]+)"\s*>\s*<\/i>|\*\*[^*]+\*\*|\*[^*\n]+\*|(?<![a-zA-Z0-9])_[^_\n]+_(?![a-zA-Z0-9]))/g;
+    /(`[^`]+`|!\[\[[^\]]+\]\]|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<span\s+style="([^"]+)"\s*>([\s\S]*?)<\/span>|<em\s*>([\s\S]*?)<\/em>|<strong\s*>([\s\S]*?)<\/strong>|<a\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>|<br\s*\/?>|<i\s+class="([^"]+)"\s*>\s*<\/i>|\*\*[^*]+\*\*|\*[^*\n]+\*|(?<![a-zA-Z0-9])_[^_\n]+_(?![a-zA-Z0-9]))/gi;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let idx = 0;
@@ -234,8 +260,47 @@ function renderInline(
       } else {
         nodes.push(token);
       }
+    } else if (/^<span\s/i.test(token)) {
+      const styleObj = parseSafeInlineStyle(match[2] ?? "");
+      const inner = match[3] ?? "";
+      nodes.push(
+        <span key={key} style={styleObj}>
+          {renderInline(inner, `${key}-sp`, options)}
+        </span>,
+      );
+    } else if (/^<em\b/i.test(token)) {
+      nodes.push(
+        <em key={key}>{renderInline(match[4] ?? "", `${key}-em`, options)}</em>,
+      );
+    } else if (/^<strong\b/i.test(token)) {
+      nodes.push(
+        <strong key={key}>
+          {renderInline(match[5] ?? "", `${key}-st`, options)}
+        </strong>,
+      );
+    } else if (/^<a\s/i.test(token)) {
+      const href = match[6] ?? "";
+      const inner = match[7] ?? "";
+      if (href && isSafeHref(href)) {
+        const external =
+          href.startsWith("http://") || href.startsWith("https://");
+        nodes.push(
+          <a
+            key={key}
+            href={href}
+            target={external ? "_blank" : undefined}
+            rel={external ? "noopener noreferrer" : undefined}
+          >
+            {renderInline(inner, `${key}-a`, options)}
+          </a>,
+        );
+      } else {
+        nodes.push(inner);
+      }
+    } else if (/^<br\b/i.test(token)) {
+      nodes.push(<br key={key} />);
     } else if (token.startsWith("<i ")) {
-      const cls = match[2] ?? "";
+      const cls = match[8] ?? "";
       nodes.push(<i key={key} class={cls} aria-hidden="true" />);
     } else if (token.startsWith("**") && token.endsWith("**")) {
       nodes.push(<strong key={key}>{token.slice(2, -2)}</strong>);
