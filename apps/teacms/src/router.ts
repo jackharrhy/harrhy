@@ -116,10 +116,31 @@ export interface TeaCmsRouterDeps {
   renderStandaloneSiteHtml(props: {
     siteId: "andrew" | "luke";
     routeId: string;
+    url: URL;
     pages: SitePageRow[];
     chrome?: unknown;
     canViewPrivate: boolean;
   }): Promise<{ status: number; needsAuth?: boolean; response?: Response }>;
+  handlePluginAdminTab?(props: {
+    request: Request;
+    url: URL;
+    siteId: SiteId;
+    siteIds: SiteId[];
+    session: PdsSession;
+    pluginId: string;
+    tabId: string;
+    localDomain: string;
+    sitePublicOrigin: string;
+    clankOrigin: string;
+    authOrigin: string;
+  }): Promise<Response>;
+  handlePublicPluginRequest?(props: {
+    request: Request;
+    url: URL;
+    siteId: SiteId;
+    pluginId: string;
+    subpath: string;
+  }): Promise<Response>;
 }
 
 function parseSiteId(raw: string | undefined): SiteId | null {
@@ -142,6 +163,8 @@ const cmsRoutes = route({
   apiDevImportSite: post("/api/dev/import-site"),
   siteRoot: get("/:site"),
   siteAssets: get("/:site/assets"),
+  sitePluginTabGet: get("/:site/plugins/:pluginId/:tabId"),
+  sitePluginTabPost: post("/:site/plugins/:pluginId/:tabId"),
   siteEditQuery: get("/:site/edit"),
   siteEditPage: get("/:site/edit/*path"),
 });
@@ -223,6 +246,58 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
           siteIds: deps.getAccessibleSiteIds(session),
           pages,
           stats,
+          sitePublicOrigin: deps.getSitePublicOrigin(url, siteId),
+          clankOrigin: deps.getClankOrigin(url),
+          authOrigin: deps.getAuthOrigin(url),
+        });
+      },
+
+      async sitePluginTabGet({ request, url, params }) {
+        const session = await deps.getSession(request);
+        if (!session) return redirectToLogin(url);
+        const siteId = parseSiteId(params.site);
+        if (!siteId) return new Response("Unknown site", { status: 404 });
+        if (!(await deps.canAccessSite(session, siteId))) {
+          return new Response("Forbidden", { status: 403 });
+        }
+        if (!deps.handlePluginAdminTab) {
+          return new Response("Plugins not configured", { status: 404 });
+        }
+        return deps.handlePluginAdminTab({
+          request,
+          url,
+          siteId,
+          siteIds: deps.getAccessibleSiteIds(session),
+          session,
+          pluginId: params.pluginId ?? "",
+          tabId: params.tabId ?? "",
+          localDomain: deps.getLocalDomain(),
+          sitePublicOrigin: deps.getSitePublicOrigin(url, siteId),
+          clankOrigin: deps.getClankOrigin(url),
+          authOrigin: deps.getAuthOrigin(url),
+        });
+      },
+
+      async sitePluginTabPost({ request, url, params }) {
+        const session = await deps.getSession(request);
+        if (!session) return new Response("Unauthorized", { status: 401 });
+        const siteId = parseSiteId(params.site);
+        if (!siteId) return new Response("Unknown site", { status: 404 });
+        if (!(await deps.canAccessSite(session, siteId))) {
+          return new Response("Forbidden", { status: 403 });
+        }
+        if (!deps.handlePluginAdminTab) {
+          return new Response("Plugins not configured", { status: 404 });
+        }
+        return deps.handlePluginAdminTab({
+          request,
+          url,
+          siteId,
+          siteIds: deps.getAccessibleSiteIds(session),
+          session,
+          pluginId: params.pluginId ?? "",
+          tabId: params.tabId ?? "",
+          localDomain: deps.getLocalDomain(),
           sitePublicOrigin: deps.getSitePublicOrigin(url, siteId),
           clankOrigin: deps.getClankOrigin(url),
           authOrigin: deps.getAuthOrigin(url),
@@ -548,6 +623,8 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
 
 const publicSiteRoutes = route({
   authCallback: get("/_auth/callback"),
+  pluginPublicGet: get("/_plugins/:pluginId/*subpath"),
+  pluginPublicPost: post("/_plugins/:pluginId/*subpath"),
   home: get("/"),
   page: get("/*path"),
 });
@@ -570,6 +647,7 @@ export function createPublicSiteRouter(
     const out = await deps.renderStandaloneSiteHtml({
       siteId,
       routeId,
+      url,
       pages,
       chrome,
       canViewPrivate,
@@ -606,6 +684,32 @@ export function createPublicSiteRouter(
             Location: safeNext,
             "Set-Cookie": buildSessionCookie(sealed, url.origin),
           },
+        });
+      },
+
+      async pluginPublicGet({ request, url, params }) {
+        if (!deps.handlePublicPluginRequest) {
+          return new Response("Not found", { status: 404 });
+        }
+        return deps.handlePublicPluginRequest({
+          request,
+          url,
+          siteId,
+          pluginId: params.pluginId ?? "",
+          subpath: params.subpath ?? "",
+        });
+      },
+
+      async pluginPublicPost({ request, url, params }) {
+        if (!deps.handlePublicPluginRequest) {
+          return new Response("Not found", { status: 404 });
+        }
+        return deps.handlePublicPluginRequest({
+          request,
+          url,
+          siteId,
+          pluginId: params.pluginId ?? "",
+          subpath: params.subpath ?? "",
         });
       },
 

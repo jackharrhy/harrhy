@@ -28,6 +28,10 @@
         "name": "ORBIT_DIRECTORY",
         "class_name": "OrbitDirectoryCell",
       },
+      {
+        "name": "PLUGIN_SPACES",
+        "class_name": "PluginSpaceCell",
+      },
     ],
   },
   "migrations": [
@@ -38,6 +42,10 @@
         "SpaceCell",
         "OrbitDirectoryCell",
       ],
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["PluginSpaceCell"],
     },
   ],
 }

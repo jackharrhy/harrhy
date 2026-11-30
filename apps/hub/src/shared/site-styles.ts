@@ -353,15 +353,3 @@ export const lukeSiteStyles = css({
     },
   },
 });
-
-export const RISO_COLORS: Array<{ name: string; color: string }> = [
-  { name: "Fluorescent Pink", color: "#ff48b0" },
-  { name: "Sunflower", color: "#ffb511" },
-  { name: "Bright Red", color: "#f15060" },
-  { name: "Teal", color: "#00838a" },
-  { name: "Cornflower", color: "#62a8e5" },
-  { name: "Medium Blue", color: "#3255a4" },
-  { name: "Mint", color: "#82d8d5" },
-  { name: "Yellow", color: "#ffe800" },
-  { name: "Black", color: "#000000" },
-];

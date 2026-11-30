@@ -1,6 +1,7 @@
 import { AtprotoPdsClient, type PdsSession } from "@harrhy/atproto";
 import type { JsonObject, PdsBridge } from "@harrhy/orbit";
 import type { OrbitDirectoryCell } from "./cells/directory-cell.ts";
+import type { PluginSpaceCell } from "./cells/plugin-space-cell.ts";
 import type { SiteSpaceCell } from "./cells/site-space-cell.ts";
 import type { SpaceCell } from "./cells/space-cell.ts";
 
@@ -8,6 +9,7 @@ export interface HubEnv {
   SITE_SPACES: DurableObjectNamespace<SiteSpaceCell>;
   SPACE_CELLS: DurableObjectNamespace<SpaceCell>;
   ORBIT_DIRECTORY: DurableObjectNamespace<OrbitDirectoryCell>;
+  PLUGIN_SPACES: DurableObjectNamespace<PluginSpaceCell>;
   MEDIA_BUCKET: R2Bucket;
   ASSETS: Fetcher;
   ORBIT_PDS_URL?: string;
@@ -89,7 +91,9 @@ export function buildSubdomainOrigin(
 export function resolveHostTarget(url: URL): HostTarget {
   const host = url.hostname.toLowerCase();
   if (host.startsWith("auth.")) return { app: "auth" };
-  if (host.startsWith("cms.")) return { app: "cms" };
+  if (host.startsWith("cms.") || host.startsWith("teacms.")) {
+    return { app: "cms" };
+  }
   if (host.startsWith("clank.")) return { app: "clank" };
   if (
     host.startsWith("andrew.") ||

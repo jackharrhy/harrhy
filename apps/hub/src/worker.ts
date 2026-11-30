@@ -2,8 +2,14 @@ import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import {
   createPublicSiteRouter,
   createTeaCmsRouter,
+  type SiteId,
   type TeaCmsRouterDeps,
 } from "@harrhy/teacms";
+import {
+  pageNeedsCrossOriginIsolation,
+  resolveEnabledPlugins,
+  type SitePluginDefinition,
+} from "@harrhy/teacms/plugins";
 import { createAuthRouter } from "./routers/auth.ts";
 import { createClankRouter } from "./routers/clank.ts";
 import { createGardenRouter } from "./routers/garden.ts";
@@ -22,6 +28,7 @@ import {
   renderStandaloneSitePage,
   renderTeaCmsAssets,
   renderTeaCmsEditor,
+  type TeaCmsPluginTabItem,
 } from "./views.tsx";
 import {
   buildNoteIndex,
@@ -34,8 +41,14 @@ import {
   type SiteChrome,
 } from "./shared/sites.ts";
 import { OrbitDirectoryCell } from "./cells/directory-cell.ts";
+import { PluginSpaceCell } from "./cells/plugin-space-cell.ts";
 import { SiteSpaceCell } from "./cells/site-space-cell.ts";
 import { SpaceCell } from "./cells/space-cell.ts";
+import {
+  ALL_SITE_PLUGINS,
+  createPluginSpaceClient,
+} from "./plugins/registry.tsx";
+import type { GuestbookEntryRow } from "./plugins/spaces.ts";
 import {
   buildSubdomainOrigin,
   getCookieDomain,
@@ -57,7 +70,38 @@ import {
   sitePageRowToGardenNote,
 } from "./site-adapter.ts";
 
-export { OrbitDirectoryCell, SiteSpaceCell, SpaceCell };
+export { OrbitDirectoryCell, PluginSpaceCell, SiteSpaceCell, SpaceCell };
+
+async function getEnabledSitePlugins(
+  env: HubEnv,
+  siteId: SiteId,
+): Promise<SitePluginDefinition[]> {
+  const views = await getSiteViews(env, siteId);
+  return resolveEnabledPlugins(ALL_SITE_PLUGINS, siteId, views.settings);
+}
+
+async function loadPluginTabItems(
+  env: HubEnv,
+  siteId: SiteId,
+  plugins: readonly SitePluginDefinition[],
+): Promise<TeaCmsPluginTabItem[]> {
+  const items: TeaCmsPluginTabItem[] = [];
+  for (const plugin of plugins) {
+    const space = plugin.space
+      ? createPluginSpaceClient(env, siteId, plugin.id)
+      : undefined;
+    for (const tab of plugin.cms?.tabs ?? []) {
+      const badge = tab.badge ? await tab.badge({ siteId, space }) : null;
+      items.push({
+        pluginId: plugin.id,
+        tabId: tab.id,
+        label: tab.label,
+        badge,
+      });
+    }
+  }
+  return items;
+}
 
 function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
   const operatorActor = {
@@ -193,6 +237,19 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       const allNotes = props.pages.map(sitePageRowToGardenNote);
       const index = buildNoteIndex(allNotes);
       const note = index.byRouteId.get(props.routeId);
+      const plugins = await getEnabledSitePlugins(env, props.siteId);
+      const pluginTabs = await loadPluginTabItems(env, props.siteId, plugins);
+      const pluginComponents = plugins.flatMap((p) => p.components ?? []);
+      const pageInspectors = plugins
+        .filter((p) => p.cms?.pageInspector)
+        .map((p) => ({
+          id: p.cms!.pageInspector!.id,
+          label: p.cms!.pageInspector!.label,
+          text: p.cms!.pageInspector!.render({
+            siteId: props.siteId,
+            routeId: props.routeId,
+          }),
+        }));
       return renderHtml(
         renderTeaCmsEditor({
           user: props.user,
@@ -208,10 +265,15 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           sitePublicOrigin: props.sitePublicOrigin,
           clankOrigin: props.clankOrigin,
           authOrigin: props.authOrigin,
+          pluginTabs,
+          pluginComponents,
+          pageInspectors,
         }),
       );
     },
     async renderAssetsHtml(props) {
+      const plugins = await getEnabledSitePlugins(env, props.siteId);
+      const pluginTabs = await loadPluginTabItems(env, props.siteId, plugins);
       return renderHtml(
         renderTeaCmsAssets({
           user: props.user,
@@ -223,6 +285,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           sitePublicOrigin: props.sitePublicOrigin,
           clankOrigin: props.clankOrigin,
           authOrigin: props.authOrigin,
+          pluginTabs,
         }),
       );
     },
@@ -253,20 +316,83 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       const visibleNotes = props.canViewPrivate
         ? allNotes
         : allNotes.filter((n) => n.visibility !== "private");
-      return {
-        status: 200,
-        response: await renderHtml(
-          renderStandaloneSitePage({
-            site: getSiteKit(props.siteId),
-            path: matched.path ?? props.routeId,
-            title: matched.title,
-            content: matched.content,
-            allNotes: visibleNotes,
-            chrome: props.chrome as SiteChrome | undefined,
-            linkBase: "",
-          }),
-        ),
+      const plugins = await getEnabledSitePlugins(env, props.siteId);
+      let guestbookEntries: GuestbookEntryRow[] | undefined;
+      if (plugins.some((p) => p.id === "guestbook")) {
+        const gbViews = await createPluginSpaceClient(
+          env,
+          props.siteId,
+          "guestbook",
+        ).readViews();
+        guestbookEntries = (gbViews.entries as GuestbookEntryRow[]) ?? [];
+      }
+      const res = await renderHtml(
+        renderStandaloneSitePage({
+          site: getSiteKit(props.siteId),
+          path: matched.path ?? props.routeId,
+          title: matched.title,
+          content: matched.content,
+          allNotes: visibleNotes,
+          chrome: props.chrome as SiteChrome | undefined,
+          linkBase: "",
+          searchParams: props.url.searchParams,
+          guestbookEntries,
+        }),
+      );
+      if (pageNeedsCrossOriginIsolation(matched.content, plugins)) {
+        res.headers.set("Cross-Origin-Opener-Policy", "same-origin");
+        res.headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+      }
+      return { status: 200, response: res };
+    },
+    async handlePluginAdminTab(props) {
+      const plugins = await getEnabledSitePlugins(env, props.siteId);
+      const plugin = plugins.find((p) => p.id === props.pluginId);
+      const tab = plugin?.cms?.tabs?.find((t) => t.id === props.tabId);
+      if (!plugin || !tab) {
+        return new Response("Plugin tab not found", { status: 404 });
+      }
+      const space = plugin.space
+        ? createPluginSpaceClient(env, props.siteId, plugin.id)
+        : undefined;
+      const ctx = {
+        request: props.request,
+        url: props.url,
+        siteId: props.siteId,
+        siteIds: props.siteIds,
+        session: props.session,
+        localDomain: props.localDomain,
+        sitePublicOrigin: props.sitePublicOrigin,
+        clankOrigin: props.clankOrigin,
+        authOrigin: props.authOrigin,
+        space,
       };
+      if (props.request.method === "POST") {
+        if (!tab.handleAction) {
+          return new Response("Method not allowed", { status: 405 });
+        }
+        return tab.handleAction(ctx);
+      }
+      return tab.render(ctx);
+    },
+    async handlePublicPluginRequest(props) {
+      const plugins = await getEnabledSitePlugins(env, props.siteId);
+      const plugin = plugins.find((p) => p.id === props.pluginId);
+      if (!plugin?.public) {
+        return new Response("Plugin not enabled for this site", {
+          status: 404,
+        });
+      }
+      const space = plugin.space
+        ? createPluginSpaceClient(env, props.siteId, plugin.id)
+        : undefined;
+      return plugin.public.handleRequest({
+        request: props.request,
+        url: props.url,
+        siteId: props.siteId,
+        subpath: props.subpath,
+        space,
+      });
     },
   };
 }

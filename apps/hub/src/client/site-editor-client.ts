@@ -1,5 +1,5 @@
 import { mountProseEditor, type ProseEditorHandle } from "@harrhy/prose";
-import { mountBlockEditor, type BlockEditorHandle } from "./block-editor.ts";
+import { HUB_PROSE_COMPONENT_RENDERERS } from "./prose-plugins.ts";
 import type { SiteFeatures } from "../shared/sites.ts";
 import PicoCADViewer from "./mug/pico-cad-viewer.js";
 import cuppaModel from "./mug/cuppa.txt?raw";
@@ -182,11 +182,10 @@ if (panes && viewBtns.length > 0) {
   }
 }
 
-// 4. Multi-site Editor (Markdown CM6 for Jack, Visual Block Editor for Andrew/Luke)
+// 4. Unified @harrhy/prose Multi-site Editor
 const editorRoot = document.getElementById("site-editor-root");
 if (editorRoot) {
   const siteId = editorRoot.dataset.site ?? "jack";
-  const editorMode = editorRoot.dataset.editorMode ?? "markdown";
   const features: SiteFeatures = (() => {
     try {
       return JSON.parse(editorRoot.dataset.features ?? "{}") as SiteFeatures;
@@ -212,7 +211,6 @@ if (editorRoot) {
     "page-content",
   ) as HTMLTextAreaElement;
   const proseHost = document.getElementById("prose-editor-host");
-  const blockHost = document.getElementById("block-editor-host");
   const saveBtn = document.getElementById("page-save-btn") as HTMLButtonElement;
   const statusEl = document.getElementById("page-save-status")!;
   const liveLink = document.getElementById(
@@ -223,11 +221,9 @@ if (editorRoot) {
   let dirty = false;
   let previewTimer = 0;
   let proseEditor: ProseEditorHandle | null = null;
-  let blockEditor: BlockEditorHandle | null = null;
 
   function getContent(): string {
     if (proseEditor) return proseEditor.getMarkdown();
-    if (blockEditor) return blockEditor.getValue();
     return fallbackTextarea.value;
   }
 
@@ -364,8 +360,6 @@ if (editorRoot) {
             activeAssetCallback = null;
           } else if (proseEditor) {
             proseEditor.insertMedia(asset.name);
-          } else if (blockEditor) {
-            blockEditor.insertImageUrl(asset.url, asset.name);
           }
           pickerDialog?.close();
         });
@@ -405,24 +399,19 @@ if (editorRoot) {
     renderPickerAssets(pickerSearch.value);
   });
 
-  // Mount appropriate editor
+  // Mount unified @harrhy/prose editor for all sites
   const initialContent = fallbackTextarea.value;
   fallbackTextarea.hidden = true;
   if (previewEl) mountPreviewMug(previewEl);
 
-  if (editorMode === "blocks" && blockHost) {
-    blockEditor = mountBlockEditor({
-      parent: blockHost,
-      initialValue: initialContent,
-      features,
-      onChange: () => markDirty(),
-      onPickAsset: (cb) => openAssetPicker(cb),
-    });
-  } else if (proseHost) {
+  if (proseHost) {
     proseEditor = mountProseEditor({
       parent: proseHost,
       initialMarkdown: initialContent,
       siteId,
+      showYamlToggle: features.obsidianSync,
+      componentRenderers: HUB_PROSE_COMPONENT_RENDERERS,
+      onPickAsset: (cb) => openAssetPicker(cb),
       onChange: () => markDirty(),
       onSave: () => {
         void savePage();
@@ -505,8 +494,20 @@ if (editorRoot) {
   };
   compSelect?.addEventListener("change", () => {
     const name = compSelect.value;
-    if (name && name in COMPONENT_DEFAULTS && proseEditor) {
-      proseEditor.insertComponent(name, COMPONENT_DEFAULTS[name]);
+    if (name && proseEditor) {
+      const opt = compSelect.selectedOptions[0];
+      let defaults: Record<string, string> = COMPONENT_DEFAULTS[name] ?? {};
+      if (opt?.dataset.defaultProps) {
+        try {
+          defaults = JSON.parse(opt.dataset.defaultProps) as Record<
+            string,
+            string
+          >;
+        } catch {
+          // Keep fallback
+        }
+      }
+      proseEditor.insertComponent(name, defaults);
     }
     compSelect.value = "";
   });

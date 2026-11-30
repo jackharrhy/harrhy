@@ -101,3 +101,74 @@ test("SchemaSpaceRuntime runs remix/data-table migrations, validates RPC, enforc
   const rows = await runtime.db.findMany(tasks, { where: eq(tasks.id, "t1") });
   assert.ok(rows[0]?.done);
 });
+
+test("SchemaSpaceRuntime allows anonymous callers on public methods while protecting private methods", async () => {
+  const submissions = table({
+    name: "submissions",
+    primaryKey: "id",
+    columns: {
+      id: column.text().primaryKey(),
+      body: column.text(),
+    },
+  });
+
+  const FormSpace = defineSpace({
+    id: "test.public-form",
+    migrations: [
+      {
+        id: "0001",
+        name: "create_submissions",
+        up: `CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, body TEXT NOT NULL);`,
+      },
+    ],
+    views: {
+      all: (db) => db.findMany(submissions),
+    },
+    methods: {
+      submit: spaceMethod(
+        s.object({ id: s.string(), body: s.string() }),
+        async (ctx, input) => {
+          await ctx.db.create(submissions, input);
+          ctx.invalidate("all");
+          return input.id;
+        },
+        { public: true },
+      ),
+      remove: spaceMethod(s.object({ id: s.string() }), async (ctx, input) => {
+        ctx.require("editor");
+        await ctx.db.delete(submissions, input.id);
+        ctx.invalidate("all");
+      }),
+    },
+  });
+
+  const runtime = new SchemaSpaceRuntime(
+    new DatabaseSync(":memory:"),
+    FormSpace,
+  );
+  const owner = { did: "did:plc:owner", handle: "andrew.harrhy.xyz" };
+  const anon = { did: "did:anon:public", handle: "public" };
+  await runtime.create({
+    id: "site:andrew:plugin:contact",
+    title: "Contact",
+    owner,
+  });
+
+  // Anonymous caller can invoke public submit
+  const id = await runtime.callMethod(anon, "submit", {
+    id: "m1",
+    body: "Hello Andrew!",
+  });
+  assert.equal(id, "m1");
+
+  // Anonymous caller cannot invoke private remove
+  await assert.rejects(
+    () => runtime.callMethod(anon, "remove", { id: "m1" }),
+    /not a member|requires/i,
+  );
+
+  // Owner can invoke remove
+  await runtime.callMethod(owner, "remove", { id: "m1" });
+  const remaining = await runtime.readView("all");
+  assert.equal((remaining as unknown[]).length, 0);
+});

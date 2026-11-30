@@ -101,237 +101,283 @@ const RawHtmlNode = Node.create({
   },
 });
 
-const GardenComponentNode = Node.create({
-  name: "gardenComponent",
-  group: "block",
-  atom: true,
-  selectable: true,
+export interface ProseComponentRendererContext {
+  name: string;
+  props: Record<string, string>;
+  siteId: string;
+  updateProps(nextProps: Record<string, string>): void;
+  deleteNode(): void;
+  pickAsset?(onPick: (url: string, name: string) => void): void;
+}
 
-  addAttributes() {
-    return {
-      name: { default: "Component" },
-      props: { default: {} },
-    };
-  },
+export type ProseComponentRenderer = (
+  dom: HTMLElement,
+  ctx: ProseComponentRendererContext,
+) => void;
 
-  parseHTML() {
-    return [
-      {
-        tag: 'div[data-prose-component="true"]',
-        getAttrs: (el) => {
-          const div = el as HTMLElement;
-          let props: Record<string, string> = {};
-          try {
-            props = JSON.parse(div.dataset.props ?? "{}") as Record<
-              string,
-              string
-            >;
-          } catch {
-            props = {};
-          }
-          return {
-            name: div.dataset.name ?? "Component",
-            props,
-          };
-        },
-      },
-    ];
-  },
+function createGardenComponentNode(nodeOptions: {
+  siteId: string;
+  componentRenderers?: Record<string, ProseComponentRenderer>;
+  showYamlToggle?: boolean;
+  onPickAsset?: (callback: (url: string, name: string) => void) => void;
+}) {
+  return Node.create({
+    name: "gardenComponent",
+    group: "block",
+    atom: true,
+    selectable: true,
 
-  renderHTML({ HTMLAttributes }) {
-    const name = String(HTMLAttributes.name ?? "Component");
-    const props = (HTMLAttributes.props as Record<string, string>) ?? {};
-    return [
-      "div",
-      {
-        "data-prose-component": "true",
-        "data-name": name,
-        "data-props": JSON.stringify(props),
-        class:
-          name === "Project"
-            ? "prose-component prose-component-project"
-            : "prose-component",
-      },
-      name,
-    ];
-  },
-
-  addNodeView() {
-    return ({ node, editor, getPos }) => {
-      let currentNode = node;
-      let editingYaml = false;
-      const dom = document.createElement("div");
-
-      const updateAttrs = (
-        nextName: string,
-        nextProps: Record<string, string>,
-      ) => {
-        const pos = typeof getPos === "function" ? getPos() : undefined;
-        if (typeof pos !== "number") return;
-        const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
-          name: nextName,
-          props: nextProps,
-        });
-        editor.view.dispatch(tr);
+    addAttributes() {
+      return {
+        name: { default: "Component" },
+        props: { default: {} },
       };
+    },
 
-      const render = () => {
-        const name = String(currentNode.attrs.name ?? "Component");
-        const props = {
-          ...(currentNode.attrs.props as Record<string, string> | undefined),
-        };
-        dom.className =
-          name === "Project"
-            ? "prose-component prose-component-project"
-            : "prose-component";
-        dom.dataset.proseComponent = "true";
-        dom.replaceChildren();
-
-        if (name === "Project") {
-          if (props.image) {
-            const img = document.createElement("img");
-            img.className = "prose-project-thumb";
-            img.src = encodeProseAssetSrc(props.image);
-            img.alt = "";
-            dom.appendChild(img);
-          }
-          const meta = document.createElement("div");
-          meta.className = "prose-project-meta";
-
-          const head = document.createElement("div");
-          head.className = "prose-project-head";
-          const pill = document.createElement("span");
-          pill.className = "prose-pill";
-          pill.textContent = "Project";
-          const strong = document.createElement("strong");
-          strong.textContent = props.name || "Untitled project";
-          head.appendChild(pill);
-          head.appendChild(strong);
-          meta.appendChild(head);
-
-          if (props.description) {
-            const desc = document.createElement("div");
-            desc.className = "prose-project-desc";
-            desc.textContent = props.description;
-            meta.appendChild(desc);
-          }
-
-          const foot = document.createElement("div");
-          foot.className = "prose-project-foot";
-          foot.textContent = [props.date, props.link]
-            .filter(Boolean)
-            .join(" · ");
-          meta.appendChild(foot);
-          dom.appendChild(meta);
-        } else {
-          const pill = document.createElement("span");
-          pill.className = "prose-pill";
-          pill.textContent = name;
-          dom.appendChild(pill);
-
-          if (name === "Feed" || name === "FeedTree") {
-            const srcSelect = document.createElement("select");
-            srcSelect.className = "prose-inline-select";
-            for (const opt of ["devblog", "linkblog", "posts"]) {
-              const o = document.createElement("option");
-              o.value = opt;
-              o.textContent = opt;
-              o.selected = (props.source ?? "linkblog") === opt;
-              srcSelect.appendChild(o);
+    parseHTML() {
+      return [
+        {
+          tag: 'div[data-prose-component="true"]',
+          getAttrs: (el) => {
+            const div = el as HTMLElement;
+            let props: Record<string, string> = {};
+            try {
+              props = JSON.parse(div.dataset.props ?? "{}") as Record<
+                string,
+                string
+              >;
+            } catch {
+              props = {};
             }
-            srcSelect.addEventListener("change", () => {
-              props.source = srcSelect.value;
-              updateAttrs(name, props);
-            });
-            dom.appendChild(srcSelect);
+            return {
+              name: div.dataset.name ?? "Component",
+              props,
+            };
+          },
+        },
+      ];
+    },
 
-            if (name === "Feed") {
-              const lbl = document.createElement("span");
-              lbl.className = "prose-component-summary";
-              lbl.style.flex = "0";
-              lbl.textContent = "limit";
-              const limInput = document.createElement("input");
-              limInput.type = "number";
-              limInput.min = "1";
-              limInput.max = "50";
-              limInput.className = "prose-num";
-              limInput.value = props.limit ?? "5";
-              limInput.addEventListener("change", () => {
-                props.limit = limInput.value || "5";
+    renderHTML({ HTMLAttributes }) {
+      const name = String(HTMLAttributes.name ?? "Component");
+      const props = (HTMLAttributes.props as Record<string, string>) ?? {};
+      return [
+        "div",
+        {
+          "data-prose-component": "true",
+          "data-name": name,
+          "data-props": JSON.stringify(props),
+          class:
+            name === "Project"
+              ? "prose-component prose-component-project"
+              : "prose-component",
+        },
+        name,
+      ];
+    },
+
+    addNodeView() {
+      return ({ node, editor, getPos }) => {
+        let currentNode = node;
+        let editingYaml = false;
+        const dom = document.createElement("div");
+
+        const updateAttrs = (
+          nextName: string,
+          nextProps: Record<string, string>,
+        ) => {
+          const pos = typeof getPos === "function" ? getPos() : undefined;
+          if (typeof pos !== "number") return;
+          const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
+            name: nextName,
+            props: nextProps,
+          });
+          editor.view.dispatch(tr);
+        };
+
+        const deleteSelf = () => {
+          const pos = typeof getPos === "function" ? getPos() : undefined;
+          if (typeof pos !== "number") return;
+          const tr = editor.state.tr.delete(pos, pos + currentNode.nodeSize);
+          editor.view.dispatch(tr);
+        };
+
+        const render = () => {
+          const name = String(currentNode.attrs.name ?? "Component");
+          const props = {
+            ...(currentNode.attrs.props as Record<string, string> | undefined),
+          };
+          dom.dataset.proseComponent = "true";
+          dom.dataset.name = name;
+          dom.replaceChildren();
+
+          const customRenderer = nodeOptions.componentRenderers?.[name];
+          if (customRenderer) {
+            dom.className = `prose-component prose-component-custom prose-component-${name.toLowerCase()}`;
+            customRenderer(dom, {
+              name,
+              props,
+              siteId: nodeOptions.siteId,
+              updateProps: (nextProps) => updateAttrs(name, nextProps),
+              deleteNode: deleteSelf,
+              pickAsset: nodeOptions.onPickAsset,
+            });
+            return;
+          }
+
+          dom.className =
+            name === "Project"
+              ? "prose-component prose-component-project"
+              : "prose-component";
+
+          if (name === "Project") {
+            if (props.image) {
+              const img = document.createElement("img");
+              img.className = "prose-project-thumb";
+              img.src = encodeProseAssetSrc(props.image);
+              img.alt = "";
+              dom.appendChild(img);
+            }
+            const meta = document.createElement("div");
+            meta.className = "prose-project-meta";
+
+            const head = document.createElement("div");
+            head.className = "prose-project-head";
+            const pill = document.createElement("span");
+            pill.className = "prose-pill";
+            pill.textContent = "Project";
+            const strong = document.createElement("strong");
+            strong.textContent = props.name || "Untitled project";
+            head.appendChild(pill);
+            head.appendChild(strong);
+            meta.appendChild(head);
+
+            if (props.description) {
+              const desc = document.createElement("div");
+              desc.className = "prose-project-desc";
+              desc.textContent = props.description;
+              meta.appendChild(desc);
+            }
+
+            const foot = document.createElement("div");
+            foot.className = "prose-project-foot";
+            foot.textContent = [props.date, props.link]
+              .filter(Boolean)
+              .join(" · ");
+            meta.appendChild(foot);
+            dom.appendChild(meta);
+          } else {
+            const pill = document.createElement("span");
+            pill.className = "prose-pill";
+            pill.textContent = name;
+            dom.appendChild(pill);
+
+            if (name === "Feed" || name === "FeedTree") {
+              const srcSelect = document.createElement("select");
+              srcSelect.className = "prose-inline-select";
+              for (const opt of ["devblog", "linkblog", "posts"]) {
+                const o = document.createElement("option");
+                o.value = opt;
+                o.textContent = opt;
+                o.selected = (props.source ?? "linkblog") === opt;
+                srcSelect.appendChild(o);
+              }
+              srcSelect.addEventListener("change", () => {
+                props.source = srcSelect.value;
                 updateAttrs(name, props);
               });
-              dom.appendChild(lbl);
-              dom.appendChild(limInput);
+              dom.appendChild(srcSelect);
+
+              if (name === "Feed") {
+                const lbl = document.createElement("span");
+                lbl.className = "prose-component-summary";
+                lbl.style.flex = "0";
+                lbl.textContent = "limit";
+                const limInput = document.createElement("input");
+                limInput.type = "number";
+                limInput.min = "1";
+                limInput.max = "50";
+                limInput.className = "prose-num";
+                limInput.value = props.limit ?? "5";
+                limInput.addEventListener("change", () => {
+                  props.limit = limInput.value || "5";
+                  updateAttrs(name, props);
+                });
+                dom.appendChild(lbl);
+                dom.appendChild(limInput);
+              }
+              const spacer = document.createElement("span");
+              spacer.className = "prose-component-summary";
+              dom.appendChild(spacer);
+            } else {
+              const summary = document.createElement("span");
+              summary.className = "prose-component-summary";
+              summary.textContent =
+                name === "Mug"
+                  ? "3D spinning tea mug"
+                  : name === "NowPlaying"
+                    ? "Last.fm currently playing track"
+                    : name === "Letterbird"
+                      ? "Contact form embed"
+                      : Object.entries(props)
+                          .map(([k, v]) => `${k}: ${v}`)
+                          .join(" · ");
+              dom.appendChild(summary);
             }
-            const spacer = document.createElement("span");
-            spacer.className = "prose-component-summary";
-            dom.appendChild(spacer);
-          } else {
-            const summary = document.createElement("span");
-            summary.className = "prose-component-summary";
-            summary.textContent =
-              name === "Mug"
-                ? "3D spinning tea mug"
-                : name === "NowPlaying"
-                  ? "Last.fm currently playing track"
-                  : name === "Letterbird"
-                    ? "Contact form embed"
-                    : Object.entries(props)
-                        .map(([k, v]) => `${k}: ${v}`)
-                        .join(" · ");
-            dom.appendChild(summary);
           }
-        }
 
-        const toggleBtn = document.createElement("button");
-        toggleBtn.type = "button";
-        toggleBtn.className = "prose-mini-btn";
-        toggleBtn.textContent = editingYaml
-          ? "Done"
-          : name === "Project"
-            ? "Edit"
-            : "YAML";
-        toggleBtn.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          editingYaml = !editingYaml;
-          render();
-        });
-        dom.appendChild(toggleBtn);
+          if (nodeOptions.showYamlToggle !== false) {
+            const toggleBtn = document.createElement("button");
+            toggleBtn.type = "button";
+            toggleBtn.className = "prose-mini-btn";
+            toggleBtn.textContent = editingYaml
+              ? "Done"
+              : name === "Project"
+                ? "Edit"
+                : "YAML";
+            toggleBtn.addEventListener("click", (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              editingYaml = !editingYaml;
+              render();
+            });
+            dom.appendChild(toggleBtn);
 
-        if (editingYaml) {
-          const editBox = document.createElement("div");
-          editBox.className = "prose-component-editor";
-          const ta = document.createElement("textarea");
-          ta.rows = Math.max(3, Object.keys(props).length + 2);
-          ta.value = [
-            name,
-            ...Object.entries(props).map(([k, v]) => `${k}: ${v}`),
-          ].join("\n");
-          ta.addEventListener("change", () => {
-            const parsed = parseComponentFence(ta.value.split("\n"));
-            updateAttrs(parsed.name, parsed.props);
-          });
-          editBox.appendChild(ta);
-          dom.appendChild(editBox);
-        }
+            if (editingYaml) {
+              const editBox = document.createElement("div");
+              editBox.className = "prose-component-editor";
+              const ta = document.createElement("textarea");
+              ta.rows = Math.max(3, Object.keys(props).length + 2);
+              ta.value = [
+                name,
+                ...Object.entries(props).map(([k, v]) => `${k}: ${v}`),
+              ].join("\n");
+              ta.addEventListener("change", () => {
+                const parsed = parseComponentFence(ta.value.split("\n"));
+                updateAttrs(parsed.name, parsed.props);
+              });
+              editBox.appendChild(ta);
+              dom.appendChild(editBox);
+            }
+          }
+        };
+
+        render();
+
+        return {
+          dom,
+          stopEvent: () => true,
+          update(updatedNode) {
+            if (updatedNode.type.name !== "gardenComponent") return false;
+            currentNode = updatedNode;
+            render();
+            return true;
+          },
+        };
       };
-
-      render();
-
-      return {
-        dom,
-        stopEvent: () => true,
-        update(updatedNode) {
-          if (updatedNode.type.name !== "gardenComponent") return false;
-          currentNode = updatedNode;
-          render();
-          return true;
-        },
-      };
-    };
-  },
-});
+    },
+  });
+}
 
 const MediaEmbedNode = Node.create({
   name: "mediaEmbed",
@@ -591,6 +637,9 @@ export function mountProseEditor(options: {
   initialMarkdown: string;
   siteId?: string;
   placeholder?: string;
+  showYamlToggle?: boolean;
+  componentRenderers?: Record<string, ProseComponentRenderer>;
+  onPickAsset?: (callback: (url: string, name: string) => void) => void;
   onChange: (markdown: string) => void;
   onSave?: () => void;
 }): ProseEditorHandle {
@@ -614,7 +663,12 @@ export function mountProseEditor(options: {
       }),
       WikilinkNode,
       RawHtmlNode,
-      GardenComponentNode,
+      createGardenComponentNode({
+        siteId,
+        componentRenderers: options.componentRenderers,
+        showYamlToggle: options.showYamlToggle,
+        onPickAsset: options.onPickAsset,
+      }),
       MediaEmbedNode,
     ],
     editorProps: {
@@ -703,13 +757,20 @@ export function mountProseEditor(options: {
         .run();
     },
     insertComponent(name: string, props: Record<string, string> = {}) {
+      const { selection } = editor.state;
+      const insertPos = selection.empty
+        ? selection.to
+        : Math.min(selection.to, editor.state.doc.content.size);
       editor
         .chain()
         .focus()
-        .insertContent({
-          type: "gardenComponent",
-          attrs: { name, props },
-        })
+        .insertContentAt(insertPos, [
+          {
+            type: "gardenComponent",
+            attrs: { name, props },
+          },
+          { type: "paragraph" },
+        ])
         .run();
     },
     destroy() {

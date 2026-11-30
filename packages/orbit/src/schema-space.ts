@@ -36,6 +36,8 @@ export interface SpaceMethodDef<
   TResult = unknown,
   TViewName extends string = string,
 > {
+  /** Allow unauthenticated / non-member callers (e.g. public form submissions). */
+  public?: boolean;
   input?: TInputSchema;
   run(
     ctx: SchemaSpaceContext<TViewName>,
@@ -53,8 +55,9 @@ export function spaceMethod<
     ctx: SchemaSpaceContext<TViewName>,
     input: InferOutput<TInputSchema>,
   ) => Promise<TResult> | TResult,
+  options?: { public?: boolean },
 ): SpaceMethodDef<TInputSchema, TResult, TViewName> {
-  return { input, run };
+  return { input, run, public: options?.public };
 }
 
 export interface SchemaSpaceContext<TViewName extends string = string> {
@@ -388,9 +391,16 @@ export class SchemaSpaceRuntime<
     pds?: PdsBridge,
   ): Promise<unknown> {
     await this.ensureMigrated();
-    const member = await this.requireRole(actor.did, "viewer");
     const def = this.space.methods[methodName];
     if (!def) throw new Error(`Unknown method: ${methodName}`);
+    const member = def.public
+      ? ((await this.getMember(actor.did)) ?? {
+          did: actor.did,
+          handle: actor.handle,
+          role: "viewer" as SpaceRole,
+          addedAt: "",
+        })
+      : await this.requireRole(actor.did, "viewer");
 
     const parsedArg = def.input ? parse(def.input, rawArg) : rawArg;
     const invalidated = new Set<Extract<keyof TViews, string>>();

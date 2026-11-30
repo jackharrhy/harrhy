@@ -153,6 +153,29 @@ function renderComponentInnerHtml(
       : "";
     return `${thumb}<div class="prose-project-meta"><div class="prose-project-head"><span class="prose-pill">Project</span><strong>${escapeHtml(props.name || "Untitled project")}</strong></div>${props.description ? `<div class="prose-project-desc">${escapeHtml(props.description)}</div>` : ""}<div class="prose-project-foot">${escapeHtml([props.date, props.link].filter(Boolean).join(" · "))}</div></div><span class="prose-mini-btn">Edit</span>`;
   }
+  if (name === "RisoImage") {
+    const src = props.src ? encodeProseAssetSrc(props.src) : "";
+    const thumb = src
+      ? `<img class="prose-project-thumb" src="${escapeHtml(src)}" alt="" loading="lazy" />`
+      : "";
+    const labelText = props.label || props.caption || props.alt || "Image";
+    const badges = [
+      props.riso === "true" ? "Riso" : "",
+      props.adornment ? props.adornment : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return `${thumb}<div class="prose-project-meta"><div class="prose-project-head"><span class="prose-pill">Riso Image</span><strong>${escapeHtml(labelText)}</strong></div><div class="prose-project-foot">${escapeHtml(badges || "Visual image block")}</div></div>`;
+  }
+  if (name === "ContactForm") {
+    return `<span class="prose-pill">Contact Form</span><span class="prose-component-summary">${escapeHtml(props.heading || "Send a message")} · saves to TeaCMS Inbox</span>`;
+  }
+  if (name === "Guestbook") {
+    return `<span class="prose-pill">Guestbook</span><span class="prose-component-summary">${escapeHtml(props.heading || "Guestbook")} · moderated in TeaCMS</span>`;
+  }
+  if (name === "AudioEmbed") {
+    return `<span class="prose-pill">Embed</span><span class="prose-component-summary">${escapeHtml(props.title || props.url || "Audio / Video embed")}</span>`;
+  }
   const summary =
     name === "Feed"
       ? `${props.source || "linkblog"} · limit ${props.limit || "5"}`

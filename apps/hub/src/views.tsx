@@ -31,9 +31,8 @@ import {
   type TreeNode,
 } from "./shared/file-tree.ts";
 import {
+  ensureMarkdownContent,
   formatBytes,
-  parseBlocksJson,
-  type PageBlock,
   type SiteChrome,
   type SiteKit,
 } from "./shared/sites.ts";
@@ -41,13 +40,28 @@ import {
   adornmentStyles,
   andrewSiteStyles,
   lukeSiteStyles,
-  RISO_COLORS,
   risoStyles,
 } from "./shared/site-styles.ts";
 import type { SiteStorageStats } from "./site-adapter.ts";
 import { extractRelMeLinks, renderMarkdown } from "./shared/markdown.tsx";
 import { renderProseSsrHtml } from "@harrhy/prose/ssr";
 import { proseEditorStyles } from "@harrhy/prose/styles";
+import type { SitePluginComponentSpec } from "@harrhy/teacms/plugins";
+import type { GuestbookEntryRow } from "./plugins/spaces.ts";
+import { renderPublicPluginComponent } from "./views/plugin-components.tsx";
+
+export interface TeaCmsPluginTabItem {
+  pluginId: string;
+  tabId: string;
+  label: string;
+  badge?: string | number | null;
+}
+
+export interface TeaCmsPageInspectorItem {
+  id: string;
+  label: string;
+  text: string;
+}
 
 const gardenShellStyles = css({
   margin: 0,
@@ -675,125 +689,6 @@ const cmsQuotaFillStyles = css({
   background: tokens.ink,
   borderRadius: "999px",
   transition: "width 180ms ease",
-});
-
-const cmsBlockEditorHostStyles = css({
-  flex: 1,
-  minHeight: 0,
-  overflowY: "auto",
-  padding: "0.85rem 1rem 3rem",
-  "& .teacms-blocks-root": {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.65rem",
-  },
-  "& .teacms-blocks-list": {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.6rem",
-  },
-  "& .teacms-block-card": {
-    border: `1px solid ${tokens.border}`,
-    borderRadius: "5px",
-    background: tokens.canvas,
-    overflow: "hidden",
-  },
-  "& .teacms-block-head": {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: "0.3rem 0.55rem",
-    borderBottom: `1px solid ${tokens.border}`,
-    background: tokens.surface,
-  },
-  "& .teacms-block-badge": {
-    fontFamily: tokens.font.mono,
-    fontSize: "0.7rem",
-    fontWeight: 600,
-    textTransform: "uppercase",
-    color: tokens.muted,
-  },
-  "& .teacms-block-actions": {
-    display: "flex",
-    gap: "0.2rem",
-  },
-  "& .teacms-block-actions button": {
-    appearance: "none",
-    border: `1px solid ${tokens.border}`,
-    background: tokens.canvas,
-    color: tokens.ink,
-    fontSize: "0.72rem",
-    padding: "0.1rem 0.35rem",
-    borderRadius: "3px",
-    cursor: "pointer",
-  },
-  "& .teacms-block-actions button[data-danger='true']:hover": {
-    color: tokens.danger,
-    borderColor: tokens.danger,
-  },
-  "& .teacms-block-body": {
-    padding: "0.55rem",
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.45rem",
-  },
-  "& .teacms-block-row": {
-    display: "flex",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: "0.45rem",
-  },
-  "& .teacms-block-body input[type='text'], & .teacms-block-body input[type='url'], & .teacms-block-body textarea, & .teacms-block-body select":
-    {
-      flex: 1,
-      minWidth: "6rem",
-      padding: "0.3rem 0.45rem",
-      fontSize: "0.82rem",
-      fontFamily: tokens.font.ui,
-      color: tokens.ink,
-      background: tokens.surface,
-      border: `1px solid ${tokens.border}`,
-      borderRadius: "4px",
-    },
-  "& .teacms-block-body select": {
-    flex: "0 0 auto",
-    minWidth: "auto",
-  },
-  "& .teacms-block-thumb": {
-    maxHeight: "140px",
-    maxWidth: "100%",
-    objectFit: "contain",
-    borderRadius: "4px",
-    border: `1px solid ${tokens.border}`,
-    alignSelf: "flex-start",
-  },
-  "& .teacms-block-inline-label": {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "0.35rem",
-    fontSize: "0.76rem",
-    color: tokens.muted,
-  },
-  "& .teacms-blocks-add": {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "0.35rem",
-    paddingTop: "0.25rem",
-  },
-  "& .teacms-block-btn": {
-    appearance: "none",
-    border: `1px solid ${tokens.border}`,
-    background: tokens.surface,
-    color: tokens.ink,
-    fontSize: "0.76rem",
-    fontWeight: 500,
-    padding: "0.3rem 0.55rem",
-    borderRadius: "4px",
-    cursor: "pointer",
-  },
-  "& .teacms-block-btn:hover": {
-    background: tokens.hoverSurface,
-  },
 });
 
 const cmsAssetsMainStyles = css({
@@ -1933,240 +1828,6 @@ function renderGardenPreviewNode(props: {
   );
 }
 
-function parseInlineStyle(
-  raw: string | undefined,
-): Record<string, string> | undefined {
-  if (!raw) return undefined;
-  const out: Record<string, string> = {};
-  for (const part of raw.split(";")) {
-    const idx = part.indexOf(":");
-    if (idx < 0) continue;
-    const key = part.slice(0, idx).trim();
-    const val = part.slice(idx + 1).trim();
-    if (!key || !val) continue;
-    const camel = key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
-    out[camel] = val;
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
-function renderBlockPreviewNodes(
-  blocks: PageBlock[],
-  site: SiteKit,
-): RemixNode[] {
-  return blocks.map((b) => {
-    if (b.type === "heading") {
-      const lvl = b.level ?? 2;
-      if (lvl === 1) return <h1 key={b.id}>{b.text}</h1>;
-      if (lvl === 3) return <h3 key={b.id}>{b.text}</h3>;
-      return <h2 key={b.id}>{b.text}</h2>;
-    }
-    if (b.type === "text") {
-      return (
-        <p key={b.id} mix={css({ whiteSpace: "pre-wrap" })}>
-          {b.text}
-        </p>
-      );
-    }
-    if (b.type === "html" && b.html) {
-      return <div key={b.id} innerHTML={unsafeHTML(b.html)} />;
-    }
-    if (b.type === "divider") {
-      return <hr key={b.id} />;
-    }
-    if (b.type === "riso") {
-      return (
-        <div key={b.id} className="riso-colors">
-          {RISO_COLORS.map((c) => (
-            <button
-              key={c.name}
-              type="button"
-              style={{ backgroundColor: c.color }}
-              title={c.name}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-      );
-    }
-    if (b.type === "embed" && b.url) {
-      const isVideo =
-        /youtube\.com|youtu\.be|vimeo\.com|player\.vimeo\.com/i.test(b.url);
-      const isIframeUrl =
-        /embed|player\.|w\.soundcloud\.com|bandcamp\.com\/EmbeddedPlayer/i.test(
-          b.url,
-        );
-      if (b.title || b.credit || isIframeUrl) {
-        return (
-          <section
-            key={b.id}
-            className={`recording ${isVideo ? "recording-video" : "recording-audio"}`}
-          >
-            {(b.title || b.credit) && (
-              <div className="recording-caption">
-                {b.title && <h3>{b.title}</h3>}
-                {b.credit && <p>{b.credit}</p>}
-              </div>
-            )}
-            <iframe
-              src={b.url}
-              title={b.title ?? "Embedded media"}
-              height={b.height ?? (isVideo ? 360 : 166)}
-              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-            />
-          </section>
-        );
-      }
-      return (
-        <p key={b.id}>
-          <a href={b.url} target="_blank" rel="noopener noreferrer">
-            {b.url}
-          </a>
-        </p>
-      );
-    }
-    if (b.type === "image" && b.src) {
-      // Real layered PNG adornments (1-to-1 Andrew Gosse)
-      if (site.features.adornments && b.adornments && b.adornments.length > 0) {
-        return (
-          <div
-            key={b.id}
-            className="image-with-adornments"
-            style={parseInlineStyle(b.style)}
-          >
-            <img
-              src={b.src}
-              alt={b.alt ?? ""}
-              width={b.width}
-              style={parseInlineStyle(b.imgStyle)}
-              loading="lazy"
-            />
-            {b.adornments.map((layer, idx) => (
-              <img
-                key={`${b.id}-adorn-${idx}`}
-                className="adornment"
-                src={layer.src}
-                alt=""
-                aria-hidden="true"
-                style={parseInlineStyle(layer.style)}
-              />
-            ))}
-          </div>
-        );
-      }
-
-      const adorn = site.features.adornments ? (b.adornment ?? "") : "";
-      const riso = site.features.riso && Boolean(b.riso);
-      if (!adorn && !riso && !b.caption) {
-        return (
-          <img
-            key={b.id}
-            src={b.src}
-            alt={b.alt ?? ""}
-            width={b.width}
-            style={parseInlineStyle(b.style)}
-            loading="lazy"
-          />
-        );
-      }
-      return (
-        <figure
-          key={b.id}
-          mix={css({
-            margin: "1rem 0",
-            display: "inline-block",
-            maxWidth: "100%",
-            position: "relative",
-            padding:
-              adorn === "polaroid"
-                ? "0.75rem 0.75rem 1.75rem"
-                : adorn === "frame"
-                  ? "0.45rem"
-                  : 0,
-            background: adorn === "polaroid" ? "#fff" : "transparent",
-            border:
-              adorn === "frame"
-                ? "3px double #b08d57"
-                : adorn === "polaroid"
-                  ? "1px solid #d4cfc6"
-                  : "none",
-            boxShadow:
-              adorn === "polaroid" ? "0 6px 18px rgb(0 0 0 / 0.12)" : "none",
-          })}
-        >
-          {adorn === "tape" && (
-            <span
-              aria-hidden="true"
-              mix={css({
-                position: "absolute",
-                top: "-8px",
-                left: "50%",
-                transform: "translateX(-50%) rotate(-2deg)",
-                width: "68px",
-                height: "18px",
-                background: "rgb(236 220 170 / 0.75)",
-                border: "1px solid rgb(180 160 110 / 0.5)",
-                pointerEvents: "none",
-              })}
-            />
-          )}
-          {adorn === "stamp" && (
-            <span
-              aria-hidden="true"
-              mix={css({
-                position: "absolute",
-                top: "-10px",
-                right: "-10px",
-                width: "32px",
-                height: "32px",
-                borderRadius: "999px",
-                background: "#494566",
-                color: "#fff",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "0.95rem",
-                boxShadow: "0 2px 6px rgb(0 0 0 / 0.2)",
-              })}
-            >
-              ✦
-            </span>
-          )}
-          <img
-            src={b.src}
-            alt={b.alt ?? ""}
-            width={b.width}
-            style={parseInlineStyle(b.style)}
-            mix={css({
-              display: "block",
-              maxWidth: "100%",
-              height: "auto",
-              filter: riso
-                ? "contrast(1.16) saturate(1.45) sepia(0.28) hue-rotate(-10deg)"
-                : "none",
-            })}
-          />
-          {b.caption && (
-            <figcaption
-              mix={css({
-                marginTop: "0.5rem",
-                fontSize: "0.88rem",
-                opacity: 0.75,
-                fontStyle: "italic",
-              })}
-            >
-              {b.caption}
-            </figcaption>
-          )}
-        </figure>
-      );
-    }
-    return null;
-  });
-}
-
 function renderSitePreviewNode(props: {
   site: SiteKit;
   path: string;
@@ -2177,13 +1838,23 @@ function renderSitePreviewNode(props: {
   chrome?: SiteChrome;
   linkBase?: string;
   origin: string;
+  searchParams?: URLSearchParams;
+  guestbookEntries?: GuestbookEntryRow[];
 }): RemixNode {
   if (props.site.id === "jack") {
     return renderGardenPreviewNode(props);
   }
-  const blocks = parseBlocksJson(props.content);
+  const markdown = ensureMarkdownContent(props.content);
   const routeId = props.path.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
   const linkBase = props.linkBase ?? `/${props.site.id}/edit`;
+  const renderedBody = renderMarkdown(markdown, {
+    renderComponent: (name, componentProps) =>
+      renderPublicPluginComponent(name, componentProps, {
+        routeId,
+        searchParams: props.searchParams,
+        guestbookEntries: props.guestbookEntries,
+      }),
+  });
   const pageHref = (slug: string) => {
     const clean = slug.replace(/^\/+|\/+$/g, "");
     if (!clean || clean === "home") {
@@ -2281,9 +1952,7 @@ function renderSitePreviewNode(props: {
             </details>
           </nav>
           <main className="site-content">
-            <article className="prose">
-              {renderBlockPreviewNodes(blocks, props.site)}
-            </article>
+            <article className="prose">{renderedBody}</article>
           </main>
         </div>
       </div>
@@ -2302,51 +1971,7 @@ function renderSitePreviewNode(props: {
         }));
   const socials = chrome?.socialLinks ?? [];
   const email = chrome?.footerEmail ?? "luke.blackmore.composer@gmail.com";
-
-  // Page-specific body layouts matching harrhy/apps/cms/sites/luke/app/page.tsx
-  let bodyContent: RemixNode;
-  if (routeId === "media") {
-    const listenIdx = blocks.findIndex(
-      (b) =>
-        b.type === "heading" &&
-        (b.text ?? "").trim().toLowerCase() === "listen",
-    );
-    if (listenIdx >= 0) {
-      const before = blocks.slice(0, listenIdx);
-      const listening = blocks.slice(listenIdx);
-      const firstEmbed = listening.findIndex((b) => b.type === "embed");
-      const intro = firstEmbed < 0 ? listening : listening.slice(0, firstEmbed);
-      const recs = firstEmbed < 0 ? [] : listening.slice(firstEmbed);
-      bodyContent = (
-        <>
-          {renderBlockPreviewNodes(before, props.site)}
-          <div className="listen-section">
-            <div className="listen-intro">
-              {renderBlockPreviewNodes(intro, props.site)}
-            </div>
-            <div className="listen-recordings">
-              {renderBlockPreviewNodes(recs, props.site)}
-            </div>
-          </div>
-        </>
-      );
-    } else {
-      bodyContent = renderBlockPreviewNodes(blocks, props.site);
-    }
-  } else if (routeId === "contact") {
-    const nonImages = blocks.filter((b) => b.type !== "image");
-    const images = blocks.filter((b) => b.type === "image");
-    bodyContent = (
-      <>
-        <div className="contact-copy">
-          {renderBlockPreviewNodes(nonImages, props.site)}
-        </div>
-        {renderBlockPreviewNodes(images, props.site)}
-      </>
-    );
-  } else {
-    bodyContent = renderBlockPreviewNodes(blocks, props.site);
-  }
+  const bodyContent = renderedBody;
 
   return (
     <div mix={lukeSiteStyles}>
@@ -2459,8 +2084,20 @@ export function renderStandaloneSitePage(props: {
   allNotes: GardenNote[];
   chrome?: SiteChrome;
   linkBase: string;
+  searchParams?: URLSearchParams;
+  guestbookEntries?: GuestbookEntryRow[];
 }) {
-  const { site, path, title, content, allNotes, chrome, linkBase } = props;
+  const {
+    site,
+    path,
+    title,
+    content,
+    allNotes,
+    chrome,
+    linkBase,
+    searchParams,
+    guestbookEntries,
+  } = props;
   return (
     <html lang="en">
       <head>
@@ -2491,6 +2128,8 @@ export function renderStandaloneSitePage(props: {
           chrome,
           linkBase,
           origin: "",
+          searchParams,
+          guestbookEntries,
         })}
       </body>
     </html>
@@ -2510,10 +2149,11 @@ function renderTeaCmsSidebar(props: {
   sitePublicOrigin?: string;
   clankOrigin?: string;
   authOrigin?: string;
+  pluginTabs?: TeaCmsPluginTabItem[];
 }) {
   const { site, activeTab, routeId, note, allNotes, stats } = props;
   const tree = buildFileTree(allNotes);
-  const showExt = site.editorMode === "markdown";
+  const showExt = site.features.obsidianSync;
   const pct = Math.min(
     100,
     Math.round((stats.totalBytes / Math.max(1, stats.quotaBytes)) * 100),
@@ -2549,6 +2189,15 @@ function renderTeaCmsSidebar(props: {
           >
             Assets ({stats.assetCount})
           </a>
+          {(props.pluginTabs ?? []).map((tab) => (
+            <a
+              key={`${tab.pluginId}:${tab.tabId}`}
+              href={`/${site.id}/plugins/${tab.pluginId}/${tab.tabId}`}
+            >
+              {tab.label}
+              {tab.badge != null ? ` (${tab.badge})` : ""}
+            </a>
+          ))}
         </div>
       </div>
 
@@ -2721,9 +2370,12 @@ export function renderTeaCmsEditor(props: {
   sitePublicOrigin?: string;
   clankOrigin?: string;
   authOrigin?: string;
+  pluginTabs?: TeaCmsPluginTabItem[];
+  pluginComponents?: SitePluginComponentSpec[];
+  pageInspectors?: TeaCmsPageInspectorItem[];
 }) {
   const { site, sites, note, routeId, allNotes, stats, chrome, origin } = props;
-  const isMarkdown = site.editorMode === "markdown";
+  const isObsidian = site.features.obsidianSync;
   const isHome = routeId === "home";
   const liveUrl =
     site.id === "jack"
@@ -2740,14 +2392,14 @@ export function renderTeaCmsEditor(props: {
       .replace(/\b\w/g, (c) => c.toUpperCase()) ||
       "Untitled");
   const subtitle = note?.subtitle ?? "";
-  const content = note?.content ?? (isMarkdown ? "" : "[]");
+  const content = ensureMarkdownContent(note?.content ?? "");
 
   return (
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>{`${isMarkdown ? `${routeId}.md` : title} — TeaCMS`}</title>
+        <title>{`${isObsidian ? `${routeId}.md` : title} — TeaCMS`}</title>
         <link rel="modulepreload" href="/assets/site-editor-client.js" />
         {site.id === "luke" && (
           <link
@@ -2822,7 +2474,7 @@ export function renderTeaCmsEditor(props: {
             </span>
             <span mix={cmsTopSlashStyles}>/</span>
             <span mix={cmsTopCrumbStyles}>
-              {isMarkdown ? `${routeId.replaceAll("/", " / ")}.md` : routeId}
+              {isObsidian ? `${routeId.replaceAll("/", " / ")}.md` : routeId}
             </span>
           </div>
           <div mix={cmsTopGroupStyles}>
@@ -2853,7 +2505,6 @@ export function renderTeaCmsEditor(props: {
         <div
           id="site-editor-root"
           data-site={site.id}
-          data-editor-mode={site.editorMode}
           data-features={JSON.stringify(site.features)}
           data-rkey={note?.rkey ?? ""}
           mix={cmsWorkspaceGridStyles}
@@ -2876,6 +2527,7 @@ export function renderTeaCmsEditor(props: {
             sitePublicOrigin: props.sitePublicOrigin,
             clankOrigin: props.clankOrigin,
             authOrigin: props.authOrigin,
+            pluginTabs: props.pluginTabs,
           })}
 
           <div id="cms-panes" data-view="split" mix={cmsPanesStyles}>
@@ -2921,157 +2573,101 @@ export function renderTeaCmsEditor(props: {
                 </div>
               </div>
 
-              {isMarkdown ? (
-                <>
-                  <div
-                    mix={cmsFormatBarStyles}
-                    role="toolbar"
-                    aria-label="Insert"
-                  >
-                    <button type="button" data-fmt="bold" title="Bold">
-                      <strong>B</strong>
-                    </button>
-                    <button type="button" data-fmt="italic" title="Italic">
-                      <em>I</em>
-                    </button>
-                    <button type="button" data-fmt="heading" title="Heading">
-                      H2
-                    </button>
-                    <button type="button" data-fmt="code" title="Inline code">
-                      {"<>"}
-                    </button>
-                    <span mix={cmsFormatSepStyles} />
-                    <button type="button" data-fmt="link" title="Link">
-                      Link
-                    </button>
-                    <button type="button" data-fmt="wikilink" title="Wikilink">
-                      {"[[Note]]"}
-                    </button>
-                    <button
-                      type="button"
-                      id="asset-picker-open"
-                      title="Browse & insert media"
-                    >
-                      Media…
-                    </button>
-                    <span mix={cmsFormatSepStyles} />
-                    <select
-                      id="component-insert-select"
-                      aria-label="Insert component"
-                    >
-                      <option value="">+ Component…</option>
+              {(props.pageInspectors ?? []).length > 0 && (
+                <div
+                  mix={css({
+                    padding: "0.35rem 1.1rem",
+                    borderBottom: `1px solid ${tokens.border}`,
+                    background: tokens.surface,
+                    fontSize: "0.75rem",
+                    color: tokens.muted,
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "0.5rem",
+                    alignItems: "center",
+                  })}
+                >
+                  {(props.pageInspectors ?? []).map((insp) => (
+                    <span key={insp.id}>
+                      <strong>{insp.label}:</strong> {insp.text}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div mix={cmsFormatBarStyles} role="toolbar" aria-label="Insert">
+                <button type="button" data-fmt="bold" title="Bold">
+                  <strong>B</strong>
+                </button>
+                <button type="button" data-fmt="italic" title="Italic">
+                  <em>I</em>
+                </button>
+                <button type="button" data-fmt="heading" title="Heading">
+                  H2
+                </button>
+                {isObsidian && (
+                  <button type="button" data-fmt="code" title="Inline code">
+                    {"<>"}
+                  </button>
+                )}
+                <span mix={cmsFormatSepStyles} />
+                <button type="button" data-fmt="link" title="Link">
+                  Link
+                </button>
+                {isObsidian && (
+                  <button type="button" data-fmt="wikilink" title="Wikilink">
+                    {"[[Note]]"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  id="asset-picker-open"
+                  title="Browse & insert media"
+                >
+                  Media…
+                </button>
+                <span mix={cmsFormatSepStyles} />
+                <select
+                  id="component-insert-select"
+                  aria-label="Insert component"
+                >
+                  <option value="">+ Insert…</option>
+                  {isObsidian && (
+                    <>
                       <option value="Project">Project card</option>
                       <option value="Feed">Feed (recent posts)</option>
                       <option value="FeedTree">FeedTree (archive)</option>
                       <option value="Mug">Mug (3D cuppa)</option>
                       <option value="NowPlaying">NowPlaying (Last.fm)</option>
                       <option value="Letterbird">Letterbird (contact)</option>
-                    </select>
-                  </div>
-                  <textarea
-                    id="page-content"
-                    hidden
-                    aria-label="Markdown content"
-                    value={content}
-                  />
-                  <div
-                    id="prose-editor-host"
-                    mix={proseEditorStyles}
-                    innerHTML={unsafeHTML(renderProseSsrHtml(content, site.id))}
-                  />
-                </>
-              ) : (
-                <>
-                  <textarea
-                    id="page-content"
-                    hidden
-                    value={content}
-                    aria-label="Page blocks JSON"
-                  />
-                  <div id="block-editor-host" mix={cmsBlockEditorHostStyles}>
-                    <div className="teacms-blocks-root">
-                      <div className="teacms-blocks-list">
-                        {parseBlocksJson(content).map((b) => (
-                          <div key={b.id} className="teacms-block-card">
-                            <div className="teacms-block-head">
-                              <span className="teacms-block-badge">
-                                {b.type}
-                              </span>
-                              <div className="teacms-block-actions">
-                                <button type="button" disabled>
-                                  ↑
-                                </button>
-                                <button type="button" disabled>
-                                  ↓
-                                </button>
-                                <button type="button" disabled>
-                                  ×
-                                </button>
-                              </div>
-                            </div>
-                            <div className="teacms-block-body">
-                              {b.type === "heading" && (
-                                <div className="teacms-block-row">
-                                  <input
-                                    type="text"
-                                    value={b.text ?? ""}
-                                    readOnly
-                                  />
-                                </div>
-                              )}
-                              {b.type === "text" && (
-                                <textarea
-                                  rows={3}
-                                  value={b.text ?? ""}
-                                  readOnly
-                                />
-                              )}
-                              {b.type === "html" && (
-                                <textarea
-                                  rows={4}
-                                  value={b.html ?? ""}
-                                  readOnly
-                                />
-                              )}
-                              {b.type === "image" && (
-                                <>
-                                  {b.src && (
-                                    <img
-                                      src={b.src}
-                                      alt={b.alt ?? ""}
-                                      className="teacms-block-thumb"
-                                    />
-                                  )}
-                                  <div className="teacms-block-row">
-                                    <input
-                                      type="text"
-                                      value={b.src ?? ""}
-                                      readOnly
-                                    />
-                                  </div>
-                                </>
-                              )}
-                              {b.type === "embed" && (
-                                <input
-                                  type="url"
-                                  value={b.url ?? ""}
-                                  readOnly
-                                />
-                              )}
-                              {b.type === "riso" && (
-                                <div className="teacms-block-row">
-                                  Interactive Riso Color Swatches (9 inks)
-                                </div>
-                              )}
-                              {b.type === "divider" && <hr />}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
+                    </>
+                  )}
+                  {(props.pluginComponents ?? []).map((comp) => (
+                    <option
+                      key={comp.name}
+                      value={comp.name}
+                      data-default-props={
+                        comp.defaultProps
+                          ? JSON.stringify(comp.defaultProps)
+                          : undefined
+                      }
+                    >
+                      {comp.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <textarea
+                id="page-content"
+                hidden
+                aria-label="Page content"
+                value={content}
+              />
+              <div
+                id="prose-editor-host"
+                mix={proseEditorStyles}
+                innerHTML={unsafeHTML(renderProseSsrHtml(content, site.id))}
+              />
             </section>
 
             <section
@@ -3259,6 +2855,7 @@ export function renderTeaCmsAssets(props: {
   sitePublicOrigin?: string;
   clankOrigin?: string;
   authOrigin?: string;
+  pluginTabs?: TeaCmsPluginTabItem[];
 }) {
   const { site, sites, allNotes, stats } = props;
   const isOperator =
@@ -3353,7 +2950,6 @@ export function renderTeaCmsAssets(props: {
         <div
           id="site-assets-root"
           data-site={site.id}
-          data-editor-mode={site.editorMode}
           mix={cmsWorkspaceGridStyles}
         >
           <div
@@ -3372,6 +2968,7 @@ export function renderTeaCmsAssets(props: {
             sitePublicOrigin: props.sitePublicOrigin,
             clankOrigin: props.clankOrigin,
             authOrigin: props.authOrigin,
+            pluginTabs: props.pluginTabs,
           })}
 
           <main mix={cmsAssetsMainStyles}>
@@ -3506,7 +3103,7 @@ export function renderTeaCmsAssets(props: {
                         <button
                           type="button"
                           data-asset-copy={
-                            site.editorMode === "markdown"
+                            site.features.obsidianSync
                               ? `![[${asset.name}]]`
                               : asset.url
                           }
