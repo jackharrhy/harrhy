@@ -3,10 +3,11 @@
 use rune::compose::{Compositor, DeviceKey, Frame};
 use rune::render::{EffectSite, KIND_EFFECT};
 use rune::{
-    App, AppSpec, Color, Cx, Drag, El, GpuBackend, Key, KeyEvent, Phase, PointerButton, TextStyle,
-    Tx, col, effect, el, row, spacer, text,
+    App, AppSpec, Color, Cx, Drag, El, GpuBackend, Key, KeyEvent, Phase, PhysicalInput,
+    PhysicalKeyCode, PointerButton, TextStyle, Tx, col, effect, el, row, spacer, text,
 };
 use std::collections::HashSet;
+use std::time::Duration;
 use wv_core::Vec3;
 use wv_core::bsp30::Bsp30World;
 use wv_core::schmovement::{
@@ -345,6 +346,7 @@ fn pill(label: &str, active: bool, on_press: impl Fn(&mut State) + 'static) -> E
         .py(5.0)
         .radius(6.0)
         .fill(bg)
+        .preserve_focus_on_press(true)
         .on_press(on_press)
         .child(
             text(label)
@@ -353,49 +355,105 @@ fn pill(label: &str, active: bool, on_press: impl Fn(&mut State) + 'static) -> E
         )
 }
 
-fn key_name(key: &Key) -> Option<String> {
+fn physical_key_name(key: PhysicalKeyCode) -> Option<&'static str> {
     match key {
-        Key::Text(t) => {
-            if t == " " {
-                Some("space".into())
-            } else {
-                Some(t.to_ascii_lowercase())
-            }
-        }
-        Key::Left => Some("left".into()),
-        Key::Right => Some("right".into()),
-        Key::Up => Some("up".into()),
-        Key::Down => Some("down".into()),
+        PhysicalKeyCode::KeyW => Some("w"),
+        PhysicalKeyCode::KeyA => Some("a"),
+        PhysicalKeyCode::KeyS => Some("s"),
+        PhysicalKeyCode::KeyD => Some("d"),
+        PhysicalKeyCode::KeyC => Some("c"),
+        PhysicalKeyCode::Space => Some("space"),
+        PhysicalKeyCode::ArrowLeft => Some("left"),
+        PhysicalKeyCode::ArrowRight => Some("right"),
+        PhysicalKeyCode::ArrowUp => Some("up"),
+        PhysicalKeyCode::ArrowDown => Some("down"),
         _ => None,
     }
 }
 
-fn handle_key_down(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
+fn handle_physical_input(s: &mut State, ev: &PhysicalInput, tx: &mut Tx) -> bool {
+    match *ev {
+        PhysicalInput::FocusLost => {
+            s.keys.clear();
+            false
+        }
+        PhysicalInput::Modifiers(_) => false,
+        PhysicalInput::Key {
+            key,
+            mods,
+            pressed,
+            repeat,
+        } => {
+            if mods.cmd && pressed && key == PhysicalKeyCode::KeyQ {
+                tx.quit();
+                return true;
+            }
+            if pressed && !repeat {
+                match key {
+                    PhysicalKeyCode::Digit1 => {
+                        s.switch_room(RoomId::Hall);
+                        tx.instant();
+                        return true;
+                    }
+                    PhysicalKeyCode::Digit2 => {
+                        s.switch_room(RoomId::Surf);
+                        tx.instant();
+                        return true;
+                    }
+                    PhysicalKeyCode::Digit3 => {
+                        s.switch_room(RoomId::Garden);
+                        tx.instant();
+                        return true;
+                    }
+                    PhysicalKeyCode::KeyR => {
+                        s.respawn();
+                        tx.instant();
+                        return true;
+                    }
+                    PhysicalKeyCode::KeyB => {
+                        s.surf_mode = !s.surf_mode;
+                        tx.instant();
+                        return true;
+                    }
+                    PhysicalKeyCode::KeyN => {
+                        s.noclip = !s.noclip;
+                        tx.instant();
+                        return true;
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(name) = physical_key_name(key) {
+                if pressed {
+                    s.keys.insert(name.to_string());
+                    tx.wake_after(Duration::from_millis(8));
+                } else {
+                    s.keys.remove(name);
+                }
+                tx.instant();
+                return true;
+            }
+            false
+        }
+    }
+}
+
+fn handle_window_key(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     if let Key::Command('q') = e.key {
         tx.quit();
         return true;
     }
-    if let Some(name) = key_name(&e.key) {
-        match name.as_str() {
-            "1" => s.switch_room(RoomId::Hall),
-            "2" => s.switch_room(RoomId::Surf),
-            "3" => s.switch_room(RoomId::Garden),
-            "r" => s.respawn(),
-            "b" => s.surf_mode = !s.surf_mode,
-            "n" => s.noclip = !s.noclip,
-            _ => {
-                s.keys.insert(name);
-            }
-        }
-        return true;
-    }
-    false
-}
-
-fn handle_key_up(s: &mut State, e: &KeyEvent, _tx: &mut Tx) -> bool {
-    if let Some(name) = key_name(&e.key) {
-        s.keys.remove(&name);
-        return true;
+    if let Some(code) = tx.physical_key() {
+        return handle_physical_input(
+            s,
+            &PhysicalInput::Key {
+                key: code,
+                mods: e.mods,
+                pressed: true,
+                repeat: tx.key_repeat(),
+            },
+            tx,
+        );
     }
     false
 }
@@ -406,18 +464,22 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .grow(1.0)
         .w_full()
         .focusable(true)
-        .on_key(handle_key_down)
-        .on_key_up(handle_key_up)
+        .focus_selected(true)
+        .no_focus_ring()
+        .on_physical_input(handle_physical_input)
+        .on_press(|_s: &mut State| {})
         .pointer_buttons([PointerButton::Primary, PointerButton::Secondary])
-        .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
+        .on_drag(|s: &mut State, d: &mut Drag, tx: &mut Tx| match d.phase {
             Phase::Down => {
                 s.drag_last = [d.dx, d.dy];
+                tx.instant();
             }
             Phase::Move => {
                 let ddx = d.dx - s.drag_last[0];
                 let ddy = d.dy - s.drag_last[1];
                 s.drag_last = [d.dx, d.dy];
                 s.camera.look(ddx, ddy, 0.0045);
+                tx.instant();
             }
             Phase::Up => {}
         });
@@ -509,14 +571,19 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .child(hud_bar)
 }
 
-fn poll(s: &mut State, now: f64, _tx: &mut Tx) -> bool {
-    s.step(now)
+fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
+    let active = s.step(now);
+    if active {
+        tx.instant();
+        tx.wake_after(Duration::from_millis(8));
+    }
+    active
 }
 
 fn main() {
     let spec = AppSpec {
         poll: Some(poll),
-        on_key: Some(handle_key_down),
+        on_key: Some(handle_window_key),
         min_size: Some((800.0, 520.0)),
         ..AppSpec::new("World Native (wgpu)", (1280.0, 800.0), State::new, view)
     };
