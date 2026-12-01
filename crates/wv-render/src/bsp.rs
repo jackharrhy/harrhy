@@ -1,0 +1,489 @@
+//! GoldSrc BSP30 textured + lightmapped `wgpu` renderer and first-person camera.
+
+use bytemuck::{Pod, Zeroable};
+use wgpu::util::DeviceExt as _;
+use wv_core::bsp30::{BspBatch, BspRenderData, BspVertex, RgbaImage};
+use wv_core::{Mat4, Vec3};
+
+#[derive(Clone, Copy, Debug)]
+pub struct FirstPersonCamera {
+    pub eye: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub fov_y_rad: f32,
+}
+
+impl FirstPersonCamera {
+    pub fn new(eye: Vec3, yaw: f32) -> Self {
+        Self {
+            eye,
+            yaw,
+            pitch: 0.0,
+            fov_y_rad: 78.0f32.to_radians(),
+        }
+    }
+
+    pub fn forward(&self) -> Vec3 {
+        let cp = self.pitch.cos();
+        Vec3::new(self.yaw.cos() * cp, self.yaw.sin() * cp, self.pitch.sin()).normalize()
+    }
+
+    pub fn right(&self) -> Vec3 {
+        Vec3::new(self.yaw.sin(), -self.yaw.cos(), 0.0).normalize()
+    }
+
+    pub fn look(&mut self, dx: f32, dy: f32, sensitivity: f32) {
+        self.yaw -= dx * sensitivity;
+        self.pitch = (self.pitch - dy * sensitivity).clamp(-1.52, 1.52);
+    }
+
+    pub fn view_proj(&self, aspect: f32) -> Mat4 {
+        let target = self.eye + self.forward();
+        let view = Mat4::look_at_rh(self.eye, target, Vec3::UP);
+        let proj = Mat4::perspective_rh(self.fov_y_rad, aspect.max(1e-3), 2.0, 12000.0);
+        proj * view
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct BspCameraUniform {
+    view_proj: [[f32; 4]; 4],
+    eye_pos: [f32; 4],
+    fog_color: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct BspMaterialUniform {
+    flags: [u32; 4],
+}
+
+struct UploadedBatch {
+    index_start: u32,
+    index_count: u32,
+    material_bg: wgpu::BindGroup,
+}
+
+pub struct BspRenderer {
+    color_format: wgpu::TextureFormat,
+    pipeline: wgpu::RenderPipeline,
+    global_bgl: wgpu::BindGroupLayout,
+    material_bgl: wgpu::BindGroupLayout,
+    camera_buf: wgpu::Buffer,
+    lightmap_sampler: wgpu::Sampler,
+    albedo_sampler: wgpu::Sampler,
+    global_bg: Option<wgpu::BindGroup>,
+    vertex_buf: Option<wgpu::Buffer>,
+    index_buf: Option<wgpu::Buffer>,
+    batches: Vec<UploadedBatch>,
+    depth_size: (u32, u32),
+    depth_view: Option<wgpu::TextureView>,
+}
+
+fn upload_rgba_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    img: &RgbaImage,
+    format: wgpu::TextureFormat,
+) -> wgpu::TextureView {
+    let tex = device.create_texture_with_data(
+        queue,
+        &wgpu::TextureDescriptor {
+            label: Some(&img.name),
+            size: wgpu::Extent3d {
+                width: img.width.max(1),
+                height: img.height.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        },
+        wgpu::util::TextureDataOrder::LayerMajor,
+        &img.data,
+    );
+    tex.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+impl BspRenderer {
+    pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+    pub fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat) -> Self {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("wv-bsp-shader"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("bsp.wgsl").into()),
+        });
+
+        let global_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("wv-bsp-global-bgl"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+
+        let material_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("wv-bsp-material-bgl"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("wv-bsp-pipeline-layout"),
+            bind_group_layouts: &[Some(&global_bgl), Some(&material_bgl)],
+            immediate_size: 0,
+        });
+
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("wv-bsp-pipeline"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<BspVertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &[
+                        wgpu::VertexAttribute {
+                            offset: 0,
+                            shader_location: 0,
+                            format: wgpu::VertexFormat::Float32x3,
+                        },
+                        wgpu::VertexAttribute {
+                            offset: 12,
+                            shader_location: 1,
+                            format: wgpu::VertexFormat::Float32x3,
+                        },
+                        wgpu::VertexAttribute {
+                            offset: 24,
+                            shader_location: 2,
+                            format: wgpu::VertexFormat::Float32x2,
+                        },
+                        wgpu::VertexAttribute {
+                            offset: 32,
+                            shader_location: 3,
+                            format: wgpu::VertexFormat::Float32x2,
+                        },
+                    ],
+                })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: color_format,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: Some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: Self::DEPTH_FORMAT,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let camera_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("wv-bsp-camera-buf"),
+            contents: bytemuck::bytes_of(&BspCameraUniform {
+                view_proj: [[0.0; 4]; 4],
+                eye_pos: [0.0; 4],
+                fog_color: [0.16, 0.19, 0.24, 1.0],
+            }),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+
+        let lightmap_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("wv-bsp-lm-sampler"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+
+        let albedo_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("wv-bsp-albedo-sampler"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+
+        Self {
+            color_format,
+            pipeline,
+            global_bgl,
+            material_bgl,
+            camera_buf,
+            lightmap_sampler,
+            albedo_sampler,
+            global_bg: None,
+            vertex_buf: None,
+            index_buf: None,
+            batches: Vec::new(),
+            depth_size: (0, 0),
+            depth_view: None,
+        }
+    }
+
+    pub fn color_format(&self) -> wgpu::TextureFormat {
+        self.color_format
+    }
+
+    pub fn upload_bsp(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, data: &BspRenderData) {
+        let lm_view = upload_rgba_texture(
+            device,
+            queue,
+            &data.lightmap,
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+        );
+        self.global_bg = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("wv-bsp-global-bg"),
+            layout: &self.global_bgl,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.camera_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&lm_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.lightmap_sampler),
+                },
+            ],
+        }));
+
+        if data.vertices.is_empty() || data.indices.is_empty() {
+            self.vertex_buf = None;
+            self.index_buf = None;
+            self.batches.clear();
+            return;
+        }
+
+        self.vertex_buf = Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("wv-bsp-vbuf"),
+            contents: bytemuck::cast_slice(&data.vertices),
+            usage: wgpu::BufferUsages::VERTEX,
+        }));
+        self.index_buf = Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("wv-bsp-ibuf"),
+            contents: bytemuck::cast_slice(&data.indices),
+            usage: wgpu::BufferUsages::INDEX,
+        }));
+
+        let tex_views: Vec<wgpu::TextureView> = data
+            .textures
+            .iter()
+            .map(|t| upload_rgba_texture(device, queue, t, wgpu::TextureFormat::Rgba8UnormSrgb))
+            .collect();
+
+        self.batches = data
+            .batches
+            .iter()
+            .map(|b: &BspBatch| {
+                let mat_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("wv-bsp-mat-buf"),
+                    contents: bytemuck::bytes_of(&BspMaterialUniform {
+                        flags: [u32::from(b.is_sky), 0, 0, 0],
+                    }),
+                    usage: wgpu::BufferUsages::UNIFORM,
+                });
+                let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("wv-bsp-mat-bg"),
+                    layout: &self.material_bgl,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(
+                                &tex_views[b.texture_index],
+                            ),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::Sampler(&self.albedo_sampler),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: mat_buf.as_entire_binding(),
+                        },
+                    ],
+                });
+                UploadedBatch {
+                    index_start: b.index_start,
+                    index_count: b.index_count,
+                    material_bg: bg,
+                }
+            })
+            .collect();
+    }
+
+    fn ensure_depth(&mut self, device: &wgpu::Device, width: u32, height: u32) {
+        let w = width.max(1);
+        let h = height.max(1);
+        if self.depth_size == (w, h) && self.depth_view.is_some() {
+            return;
+        }
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("wv-bsp-depth"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: Self::DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        self.depth_view = Some(tex.create_view(&wgpu::TextureViewDescriptor::default()));
+        self.depth_size = (w, h);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_into(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target_view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        camera: &FirstPersonCamera,
+    ) {
+        self.ensure_depth(device, width, height);
+        let aspect = width.max(1) as f32 / height.max(1) as f32;
+        let uniform = BspCameraUniform {
+            view_proj: camera.view_proj(aspect).cols,
+            eye_pos: [camera.eye.x, camera.eye.y, camera.eye.z, 1.0],
+            fog_color: [0.16, 0.19, 0.24, 1.0],
+        };
+        queue.write_buffer(&self.camera_buf, 0, bytemuck::bytes_of(&uniform));
+
+        let Some(depth_view) = self.depth_view.as_ref() else {
+            return;
+        };
+
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("wv-bsp-pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color {
+                        r: 0.11,
+                        g: 0.13,
+                        b: 0.17,
+                        a: 1.0,
+                    }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth_view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+
+        let (Some(global_bg), Some(vbuf), Some(ibuf)) =
+            (self.global_bg.as_ref(), self.vertex_buf.as_ref(), self.index_buf.as_ref())
+        else {
+            return;
+        };
+
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, global_bg, &[]);
+        pass.set_vertex_buffer(0, vbuf.slice(..));
+        pass.set_index_buffer(ibuf.slice(..), wgpu::IndexFormat::Uint32);
+
+        for batch in &self.batches {
+            pass.set_bind_group(1, &batch.material_bg, &[]);
+            pass.draw_indexed(
+                batch.index_start..(batch.index_start + batch.index_count),
+                0,
+                0..1,
+            );
+        }
+    }
+}

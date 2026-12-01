@@ -1,5 +1,9 @@
-//! Pure Rust geometry, Valve 220 `.map` emission, and CPU ray picking for Worldview.
+//! Pure Rust geometry, Valve 220 `.map` emission, GoldSrc BSP30 loading + Hull 1 collision,
+//! GoldSrc `schmovement` physics, and CPU ray picking.
 //! Compiles identically on native targets and `wasm32-unknown-unknown`.
+
+pub mod bsp30;
+pub mod schmovement;
 
 use bytemuck::{Pod, Zeroable};
 use serde::{Deserialize, Serialize};

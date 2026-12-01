@@ -1,0 +1,12 @@
+[package]
+name = "world-native"
+description = "Native Rust + wgpu + Rune desktop client for World (GoldSrc BSP30 + schmovement)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rune.workspace = true
+wgpu.workspace = true
+wv-core = { path = "../../crates/wv-core" }
+wv-render = { path = "../../crates/wv-render" }

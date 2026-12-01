@@ -3855,6 +3855,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "world-native"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "wgpu",
+ "wv-core",
+ "wv-render",
+]
+
+[[package]]
 name = "worldview-native"
 version = "0.1.0"
 dependencies = [

@@ -1,6 +1,8 @@
-//! Shared host-agnostic `wgpu` 3D renderer for Worldview.
+//! Shared host-agnostic `wgpu` 3D renderer for Worldview & World.
 //! Works identically inside Rune's `Compositor<S>` (`GpuBackend::Wgpu`), a standalone native
 //! game window, or a browser `<canvas>` via `wasm32` + WebGPU.
+
+pub mod bsp;
 
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
