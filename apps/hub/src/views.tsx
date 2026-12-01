@@ -945,6 +945,9 @@ const cmsAssetCardStyles = css({
   overflow: "hidden",
   display: "flex",
   flexDirection: "column",
+  "&[hidden]": {
+    display: "none",
+  },
   "& img, & video": {
     width: "100%",
     height: "7.5rem",
