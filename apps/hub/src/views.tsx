@@ -54,6 +54,15 @@ import {
   renderPublicPluginComponent,
   type GuestbookEntryRow,
 } from "./plugins/registry.tsx";
+import {
+  renderStudioShell,
+  studioFooterLinkStyles,
+  studioSidebarFooterRowStyles,
+  studioSidebarFooterStyles,
+  studioSidebarStyles,
+  studioTopCrumbStyles,
+  studioTopSlashStyles,
+} from "./views/studio-shell.tsx";
 
 export interface TeaCmsPluginTabItem {
   pluginId: string;
@@ -657,39 +666,6 @@ const cmsSiteMenuStyles = css({
   },
 });
 
-const cmsTopSlashStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  fontFamily: tokens.font.mono,
-  fontSize: "0.8rem",
-  lineHeight: 1.2,
-  color: tokens.muted,
-  opacity: 0.45,
-  userSelect: "none",
-});
-
-const cmsTopCrumbStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  fontFamily: tokens.font.mono,
-  fontSize: "0.8rem",
-  fontWeight: 400,
-  lineHeight: 1.2,
-  color: tokens.ink,
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  minWidth: 0,
-  "& a": {
-    color: tokens.muted,
-    textDecoration: "none",
-  },
-  "& a:hover": {
-    color: tokens.ink,
-    textDecoration: "underline",
-  },
-});
-
 const cmsMobileMenuBtnStyles = css({
   appearance: "none",
   width: "1.85rem",
@@ -837,36 +813,6 @@ const cmsWorkspaceGridStyles = css({
   },
   "@media (max-width: 52rem)": {
     gridTemplateColumns: "minmax(0, 1fr)",
-  },
-});
-
-const cmsSidebarStyles = css({
-  display: "flex",
-  flexDirection: "column",
-  minHeight: 0,
-  background: tokens.canvas,
-  borderRight: `1px solid ${tokens.border}`,
-  "[data-sidebar-collapsed='true'] &": {
-    display: "none",
-  },
-  "@media (max-width: 52rem)": {
-    "[data-sidebar-collapsed='true'] &": {
-      display: "flex",
-    },
-    position: "fixed",
-    top: "2.75rem",
-    bottom: 0,
-    left: 0,
-    width: "min(17.5rem, 85vw)",
-    zIndex: 40,
-    boxShadow: "0 12px 36px rgb(0 0 0 / 0.18)",
-    transform: "translateX(-100%)",
-    transition: "transform 160ms ease",
-  },
-  "&[data-open='true']": {
-    "@media (max-width: 52rem)": {
-      transform: "translateX(0)",
-    },
   },
 });
 
@@ -1027,17 +973,6 @@ const cmsAssetCardBodyStyles = css({
   display: "flex",
   flexDirection: "column",
   gap: "0.35rem",
-});
-
-const cmsSidebarFooterStyles = css({
-  flexShrink: 0,
-  padding: "0.55rem 0.65rem",
-  borderTop: `1px solid ${tokens.border}`,
-  background: tokens.surface,
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.35rem",
-  fontSize: "0.76rem",
 });
 
 const cmsSidebarFooterRowStyles = css({
@@ -2511,7 +2446,7 @@ function renderTeaCmsSidebar(props: {
     <aside
       id="cms-sidebar"
       data-open="false"
-      mix={cmsSidebarStyles}
+      mix={studioSidebarStyles}
       aria-label="Site navigation"
     >
       <div mix={cmsSidebarSiteBarStyles}>
@@ -2795,10 +2730,10 @@ function renderTeaCmsSidebar(props: {
         </>
       )}
 
-      <div mix={cmsSidebarFooterStyles}>
+      <div mix={studioSidebarFooterStyles}>
         {pct >= 90 && (
           <div mix={cmsQuotaBarWrapStyles}>
-            <div mix={cmsSidebarFooterRowStyles}>
+            <div mix={studioSidebarFooterRowStyles}>
               <a
                 href={`/${site.id}/assets`}
                 mix={css({
@@ -2828,25 +2763,38 @@ function renderTeaCmsSidebar(props: {
             </div>
           </div>
         )}
-        <div mix={cmsSidebarFooterRowStyles}>
-          <a id="page-live-link" href={liveUrl} mix={cmsTopLinkStyles}>
-            {site.domain} ↗
+        <div mix={studioSidebarFooterRowStyles}>
+          <a id="page-live-link" href={liveUrl} mix={studioFooterLinkStyles}>
+            View site ↗
           </a>
-          <a href={clankUrl} mix={cmsTopLinkStyles}>
+          <a href={clankUrl} mix={studioFooterLinkStyles}>
             Clank ↗
           </a>
         </div>
-        <div mix={cmsSidebarFooterRowStyles}>
-          <Badge>{shortUsername(props.user.handle, props.localDomain)}</Badge>
+        <div mix={studioSidebarFooterRowStyles}>
+          <span
+            mix={css({
+              fontFamily: tokens.font.mono,
+              fontSize: "0.72rem",
+              color: tokens.ink,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            })}
+            title={props.user.handle}
+          >
+            @{shortUsername(props.user.handle, props.localDomain)}
+          </span>
           <form method="post" action={logoutAction}>
             <button
               type="submit"
               mix={[
-                cmsTopLinkStyles,
+                studioFooterLinkStyles,
                 css({
                   appearance: "none",
                   border: "none",
                   background: "transparent",
+                  padding: 0,
                   cursor: "pointer",
                 }),
               ]}
@@ -2857,6 +2805,48 @@ function renderTeaCmsSidebar(props: {
         </div>
       </div>
     </aside>
+  );
+}
+
+function renderTeaCmsSiteTrigger(
+  site: SiteKit,
+  sites: SiteKit[],
+  hrefSuffix = "",
+) {
+  return (
+    <span mix={cmsTopSiteWrapStyles}>
+      {sites.length > 1 ? (
+        <>
+          <button
+            id="cms-site-trigger"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="cms-site-menu"
+            mix={cmsSecretSiteTriggerStyles}
+          >
+            {site.domain}
+          </button>
+          <div id="cms-site-menu" role="menu" hidden mix={cmsSiteMenuStyles}>
+            {sites.map((s) => (
+              <a
+                key={s.id}
+                role="menuitem"
+                href={`/${s.id}${hrefSuffix}`}
+                aria-current={s.id === site.id ? "true" : undefined}
+              >
+                <span>{s.domain}</span>
+                {s.id === site.id && <span aria-hidden="true">✓</span>}
+              </a>
+            ))}
+          </div>
+        </>
+      ) : (
+        <a href={`/${site.id}`} mix={cmsBrandStyles}>
+          {site.domain}
+        </a>
+      )}
+    </span>
   );
 }
 
@@ -2943,46 +2933,9 @@ export function renderTeaCmsEditor(props: {
                 <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
               </svg>
             </button>
-            <span mix={cmsTopSiteWrapStyles}>
-              {sites.length > 1 ? (
-                <>
-                  <button
-                    id="cms-site-trigger"
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-expanded="false"
-                    aria-controls="cms-site-menu"
-                    mix={cmsSecretSiteTriggerStyles}
-                  >
-                    {site.domain}
-                  </button>
-                  <div
-                    id="cms-site-menu"
-                    role="menu"
-                    hidden
-                    mix={cmsSiteMenuStyles}
-                  >
-                    {sites.map((s) => (
-                      <a
-                        key={s.id}
-                        role="menuitem"
-                        href={`/${s.id}`}
-                        aria-current={s.id === site.id ? "true" : undefined}
-                      >
-                        <span>{s.domain}</span>
-                        {s.id === site.id && <span aria-hidden="true">✓</span>}
-                      </a>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <a href={`/${site.id}`} mix={cmsBrandStyles}>
-                  {site.domain}
-                </a>
-              )}
-            </span>
-            <span mix={cmsTopSlashStyles}>/</span>
-            <span mix={cmsTopCrumbStyles}>
+            {renderTeaCmsSiteTrigger(site, sites)}
+            <span mix={studioTopSlashStyles}>/</span>
+            <span mix={studioTopCrumbStyles}>
               {isObsidian ? `${routeId.replaceAll("/", " / ")}.md` : routeId}
             </span>
           </div>
@@ -3512,46 +3465,9 @@ export function renderTeaCmsAssets(props: {
                 <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
               </svg>
             </button>
-            <span mix={cmsTopSiteWrapStyles}>
-              {sites.length > 1 ? (
-                <>
-                  <button
-                    id="cms-site-trigger"
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-expanded="false"
-                    aria-controls="cms-site-menu"
-                    mix={cmsSecretSiteTriggerStyles}
-                  >
-                    {site.domain}
-                  </button>
-                  <div
-                    id="cms-site-menu"
-                    role="menu"
-                    hidden
-                    mix={cmsSiteMenuStyles}
-                  >
-                    {sites.map((s) => (
-                      <a
-                        key={s.id}
-                        role="menuitem"
-                        href={`/${s.id}/assets`}
-                        aria-current={s.id === site.id ? "true" : undefined}
-                      >
-                        <span>{s.domain}</span>
-                        {s.id === site.id && <span aria-hidden="true">✓</span>}
-                      </a>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <a href={`/${site.id}`} mix={cmsBrandStyles}>
-                  {site.domain}
-                </a>
-              )}
-            </span>
-            <span mix={cmsTopSlashStyles}>/</span>
-            <span id="cms-assets-crumb" mix={cmsTopCrumbStyles}>
+            {renderTeaCmsSiteTrigger(site, sites, "/assets")}
+            <span mix={studioTopSlashStyles}>/</span>
+            <span id="cms-assets-crumb" mix={studioTopCrumbStyles}>
               assets
             </span>
           </div>
@@ -3799,98 +3715,25 @@ export function renderTeaCmsPluginPage(props: {
         <script type="module" src="/assets/site-editor-client.js" />
       </head>
       <body mix={[themeStyles(compactGraphiteTheme), themeRoot, cmsBodyStyles]}>
-        <header mix={cmsTopBarStyles}>
-          <div mix={cmsTopGroupStyles}>
-            <button
-              id="cms-sidebar-toggle"
-              type="button"
-              aria-label="Toggle navigation sidebar"
-              title="Toggle sidebar"
-              aria-expanded={collapseSidebar ? "false" : "true"}
-              mix={cmsMobileMenuBtnStyles}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 16 16"
-                fill="none"
-                aria-hidden="true"
-              >
-                <rect
-                  x="2"
-                  y="2.5"
-                  width="12"
-                  height="11"
-                  rx="1.5"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                />
-                <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
-              </svg>
-            </button>
-            <span mix={cmsTopSiteWrapStyles}>
-              {sites.length > 1 ? (
-                <>
-                  <button
-                    id="cms-site-trigger"
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-expanded="false"
-                    aria-controls="cms-site-menu"
-                    mix={cmsSecretSiteTriggerStyles}
-                  >
-                    {site.domain}
-                  </button>
-                  <div
-                    id="cms-site-menu"
-                    role="menu"
-                    hidden
-                    mix={cmsSiteMenuStyles}
-                  >
-                    {sites.map((s) => (
-                      <a
-                        key={s.id}
-                        role="menuitem"
-                        href={`/${s.id}`}
-                        aria-current={s.id === site.id ? "true" : undefined}
-                      >
-                        <span>{s.domain}</span>
-                        {s.id === site.id && <span aria-hidden="true">✓</span>}
-                      </a>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <a href={`/${site.id}`} mix={cmsBrandStyles}>
-                  {site.domain}
-                </a>
-              )}
-            </span>
-            <span mix={cmsTopSlashStyles}>/</span>
-            <span id="cms-plugin-crumb" mix={cmsTopCrumbStyles}>
-              {pluginLabel.toLowerCase()}
-            </span>
-          </div>
-          <div mix={cmsTopGroupStyles}>
+        {renderStudioShell({
+          workspaceId: "site-plugin-root",
+          workspaceAttrs: { "data-site": site.id },
+          hideSidebar: collapseSidebar,
+          topLeft: (
+            <>
+              {renderTeaCmsSiteTrigger(site, sites)}
+              <span mix={studioTopSlashStyles}>/</span>
+              <span id="cms-plugin-crumb" mix={studioTopCrumbStyles}>
+                {pluginLabel.toLowerCase()}
+              </span>
+            </>
+          ),
+          topRight: (
             <a href={`/${site.id}`} mix={cmsTopLinkStyles}>
               ← Pages
             </a>
-          </div>
-        </header>
-
-        <div
-          id="site-plugin-root"
-          data-workspace-grid="true"
-          data-sidebar-collapsed={collapseSidebar ? "true" : undefined}
-          data-site={site.id}
-          mix={cmsWorkspaceGridStyles}
-        >
-          <div
-            id="cms-sidebar-backdrop"
-            data-open="false"
-            mix={cmsSidebarBackdropStyles}
-          />
-          {renderTeaCmsSidebar({
+          ),
+          sidebar: renderTeaCmsSidebar({
             user: props.user,
             localDomain: props.localDomain,
             site,
@@ -3903,15 +3746,16 @@ export function renderTeaCmsPluginPage(props: {
             clankOrigin: props.clankOrigin,
             authOrigin: props.authOrigin,
             pluginTabs: props.pluginTabs,
-          })}
-
-          <main
-            id="cms-plugin-frame"
-            data-plugin-slot={slot}
-            mix={cmsAssetsMainStyles}
-            innerHTML={unsafeHTML(props.fragmentHtml)}
-          />
-        </div>
+          }),
+          main: (
+            <main
+              id="cms-plugin-frame"
+              data-plugin-slot={slot}
+              mix={cmsAssetsMainStyles}
+              innerHTML={unsafeHTML(props.fragmentHtml)}
+            />
+          ),
+        })}
       </body>
     </html>
   );
