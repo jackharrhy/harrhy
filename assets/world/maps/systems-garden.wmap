@@ -1,0 +1,67 @@
+// world format:map version:1
+// Systems Garden — brutalist courtyard, reflecting water basin, bridges, stairs, Burger Overview, and portals
+{
+	name = "systems-garden"
+	sky_mode = "night"
+	fog_color = color(#141b29)
+	ambient_color = color(#26334a)
+	brushes = [
+		// Lower courtyard ground slabs surrounding the central reflecting basin (x: -256..256, y: -256..256)
+		{ id = 1 shape = "box" mins = vec3(-768, -768, -32) maxs = vec3(768, -256, 0) material = "concrete" }
+		{ id = 2 shape = "box" mins = vec3(-768, 256, -32) maxs = vec3(768, 768, 0) material = "concrete" }
+		{ id = 3 shape = "box" mins = vec3(-768, -256, -32) maxs = vec3(-256, 256, 0) material = "concrete" }
+		{ id = 4 shape = "box" mins = vec3(256, -256, -32) maxs = vec3(768, 256, 0) material = "concrete" }
+
+		// Sunken basin floor & reflecting water volume
+		{ id = 5 shape = "box" mins = vec3(-256, -256, -64) maxs = vec3(256, 256, -32) material = "asphalt" }
+		{ id = 6 shape = "box" mins = vec3(-256, -256, -32) maxs = vec3(256, 256, -8) material = "water" collision = "none" }
+
+		// Steel footbridge spanning East-West across the reflecting basin
+		{ id = 7 shape = "box" mins = vec3(-256, -64, -4) maxs = vec3(256, 64, 12) material = "steel" }
+
+		// North brutalist upper terrace (z = 128) & smooth playerclip stairs ascending North (run 192, rise 128 -> normal.z = 0.832)
+		{ id = 8 shape = "box" mins = vec3(-512, 512, 0) maxs = vec3(512, 768, 128) material = "concrete" }
+		{ id = 9 shape = "stairs" dir = "north" steps = 8 mins = vec3(-128, 320, 0) maxs = vec3(128, 512, 128) material = "concrete" }
+
+		// East & West brutalist colonnade monoliths
+		{ id = 10 shape = "box" mins = vec3(-640, -192, 0) maxs = vec3(-576, -128, 256) material = "concrete" }
+		{ id = 11 shape = "box" mins = vec3(-640, 128, 0) maxs = vec3(-576, 192, 256) material = "concrete" }
+		{ id = 12 shape = "box" mins = vec3(576, -192, 0) maxs = vec3(640, -128, 256) material = "concrete" }
+		{ id = 13 shape = "box" mins = vec3(576, 128, 0) maxs = vec3(640, 192, 256) material = "concrete" }
+
+		// Courtyard perimeter low walls
+		{ id = 14 shape = "box" mins = vec3(-768, -768, 0) maxs = vec3(768, -736, 96) material = "brick" }
+		{ id = 15 shape = "box" mins = vec3(-768, -736, 0) maxs = vec3(-736, 768, 96) material = "brick" }
+		{ id = 16 shape = "box" mins = vec3(736, -736, 0) maxs = vec3(768, 768, 96) material = "brick" }
+		{ id = 17 shape = "box" mins = vec3(-768, 768, 0) maxs = vec3(768, 800, 192) material = "concrete" }
+
+		// Warm garden lamp bollards
+		{ id = 18 shape = "box" mins = vec3(-304, -304, 0) maxs = vec3(-288, -288, 96) material = "lamp_warm" collision = "none" }
+		{ id = 19 shape = "box" mins = vec3(288, -304, 0) maxs = vec3(304, -288, 96) material = "lamp_warm" collision = "none" }
+		{ id = 20 shape = "box" mins = vec3(-304, 288, 0) maxs = vec3(-288, 304, 96) material = "lamp_warm" collision = "none" }
+		{ id = 21 shape = "box" mins = vec3(288, 288, 0) maxs = vec3(304, 304, 96) material = "lamp_warm" collision = "none" }
+
+		// Portal Archway 1 (West courtyard -> Pool Hall)
+		{ id = 22 shape = "box" mins = vec3(-720, -64, 0) maxs = vec3(-704, -48, 128) material = "steel" }
+		{ id = 23 shape = "box" mins = vec3(-720, 48, 0) maxs = vec3(-704, 64, 128) material = "steel" }
+		{ id = 24 shape = "box" mins = vec3(-716, -48, 4) maxs = vec3(-708, 48, 128) material = "portal_glow" collision = "none" }
+
+		// Portal Archway 2 (East courtyard -> Surf Arena)
+		{ id = 25 shape = "box" mins = vec3(704, -64, 0) maxs = vec3(720, -48, 128) material = "steel" }
+		{ id = 26 shape = "box" mins = vec3(704, 48, 0) maxs = vec3(720, 64, 128) material = "steel" }
+		{ id = 27 shape = "box" mins = vec3(708, -48, 4) maxs = vec3(716, 48, 128) material = "portal_glow" collision = "none" }
+	]
+	lights = [
+		{ id = 1 kind = "sun" position = vec3(-384, 512, 1024) direction = vec3(0.32, -0.42, -0.85) color = color(#a8c4ff) intensity = 1.6 range = 4096.0 cast_shadow = true }
+		{ id = 2 kind = "point" position = vec3(-296, -296, 108) color = color(#ffcc80) intensity = 2.6 range = 440.0 cast_shadow = true }
+		{ id = 3 kind = "point" position = vec3(296, -296, 108) color = color(#ffcc80) intensity = 2.6 range = 440.0 cast_shadow = true }
+		{ id = 4 kind = "point" position = vec3(-296, 296, 108) color = color(#ffcc80) intensity = 2.6 range = 440.0 cast_shadow = true }
+		{ id = 5 kind = "point" position = vec3(296, 296, 108) color = color(#ffcc80) intensity = 2.6 range = 440.0 cast_shadow = true }
+	]
+	entities = [
+		{ id = 1 kind = "player_spawn" position = vec3(0, -512, 40) yaw = 1.5708 }
+		{ id = 2 kind = "burger_overview" position = vec3(0, 640, 128) yaw = -1.5708 }
+		{ id = 3 kind = "portal" position = vec3(-688, 0, 0) yaw = 0.0 label = "POOL HALL" target_map = "hall" target_spawn = "default" }
+		{ id = 4 kind = "portal" position = vec3(688, 0, 0) yaw = 3.1416 label = "SURF ARENA" target_map = "surf" target_spawn = "default" }
+	]
+}

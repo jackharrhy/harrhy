@@ -1,0 +1,12 @@
+// world format:mat version:1
+{
+	id = "concrete"
+	albedo = color(#a3a196)
+	emissive = vec3(0, 0, 0)
+	roughness = 0.86
+	metallic = 0.03
+	uv_scale = 0.014
+	procedural_pattern = "concrete"
+	collision_mask = "all"
+	surface_tag = "concrete"
+}

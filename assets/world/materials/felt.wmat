@@ -1,0 +1,12 @@
+// world format:mat version:1
+{
+	id = "felt"
+	albedo = color(#1c693d)
+	emissive = vec3(0, 0, 0)
+	roughness = 0.92
+	metallic = 0.0
+	uv_scale = 0.025
+	procedural_pattern = "felt"
+	collision_mask = "all"
+	surface_tag = "felt"
+}

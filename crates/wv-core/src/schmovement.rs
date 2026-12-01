@@ -100,6 +100,12 @@ fn clip_velocity(velocity: Vec3, normal: Vec3) -> Vec3 {
     if out.z.abs() < 0.1 {
         out.z = 0.0;
     }
+    // Prevent float rounding or <0.1 snapping from leaving velocity slightly into the plane,
+    // which would otherwise cause fly_move to re-hit the same sloped surf plane at fraction 0.
+    let adjust = out.dot(normal);
+    if adjust < 1e-3 {
+        out = out - normal.scale(adjust - 1e-3);
+    }
     out
 }
 

@@ -8,8 +8,12 @@ pub mod console;
 pub mod demo;
 pub mod ecs;
 pub mod entities;
+pub mod kv3;
 pub mod schmovement;
 pub mod valve_map;
+pub mod wmap;
+pub mod wmat;
+pub mod wpak;
 
 use bytemuck::{Pod, Zeroable};
 use serde::{Deserialize, Serialize};

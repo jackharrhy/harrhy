@@ -1,0 +1,12 @@
+// world format:mat version:1
+{
+	id = "steel"
+	albedo = color(#707a85)
+	emissive = vec3(0, 0, 0)
+	roughness = 0.36
+	metallic = 0.82
+	uv_scale = 0.02
+	procedural_pattern = "steel"
+	collision_mask = "all"
+	surface_tag = "metal"
+}

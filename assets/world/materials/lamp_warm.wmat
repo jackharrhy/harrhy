@@ -1,0 +1,12 @@
+// world format:mat version:1
+{
+	id = "lamp_warm"
+	albedo = color(#ffe8b8)
+	emissive = vec3(3.2, 2.35, 1.25)
+	roughness = 0.2
+	metallic = 0.0
+	uv_scale = 0.025
+	procedural_pattern = "solid"
+	collision_mask = "none"
+	surface_tag = "glass"
+}

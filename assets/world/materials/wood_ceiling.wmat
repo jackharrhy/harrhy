@@ -1,0 +1,12 @@
+// world format:mat version:1
+{
+	id = "wood_ceiling"
+	albedo = color(#473021)
+	emissive = vec3(0, 0, 0)
+	roughness = 0.78
+	metallic = 0.02
+	uv_scale = 0.014
+	procedural_pattern = "wood_planks"
+	collision_mask = "all"
+	surface_tag = "wood"
+}

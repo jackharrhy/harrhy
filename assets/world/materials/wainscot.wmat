@@ -1,0 +1,12 @@
+// world format:mat version:1
+{
+	id = "wainscot"
+	albedo = color(#36241a)
+	emissive = vec3(0, 0, 0)
+	roughness = 0.56
+	metallic = 0.05
+	uv_scale = 0.02
+	procedural_pattern = "wainscot"
+	collision_mask = "all"
+	surface_tag = "wood"
+}

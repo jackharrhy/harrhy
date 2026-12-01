@@ -1,0 +1,12 @@
+// world format:mat version:1
+{
+	id = "portal_glow"
+	albedo = color(#47d1ffd9)
+	emissive = vec3(0.9, 2.4, 3.6)
+	roughness = 0.15
+	metallic = 0.1
+	uv_scale = 0.025
+	procedural_pattern = "glass"
+	collision_mask = "none"
+	surface_tag = "energy"
+}

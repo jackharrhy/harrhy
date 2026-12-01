@@ -1,0 +1,77 @@
+// world format:map version:1
+// Pool Hall + Back Chess Lounge — warm brick, dark wainscoting, HDR pendant lamps, and portals
+{
+	name = "hall"
+	sky_mode = "indoor"
+	fog_color = color(#1a1412)
+	ambient_color = color(#332822)
+	brushes = [
+		// Main Pool Hall floor & ceiling
+		{ id = 1 shape = "box" mins = vec3(-512, -384, -32) maxs = vec3(512, 384, 0) material = "wood_floor" }
+		{ id = 2 shape = "box" mins = vec3(-512, -384, 224) maxs = vec3(512, 384, 256) material = "wood_ceiling" }
+
+		// Back Chess Room floor & ceiling
+		{ id = 3 shape = "box" mins = vec3(-384, 384, -32) maxs = vec3(384, 768, 0) material = "wood_floor" }
+		{ id = 4 shape = "box" mins = vec3(-384, 384, 208) maxs = vec3(384, 768, 240) material = "wood_ceiling" }
+
+		// Main Hall perimeter walls (brick upper + wainscot lower trim)
+		{ id = 5 shape = "box" mins = vec3(-544, -416, 0) maxs = vec3(544, -384, 224) material = "brick" }
+		{ id = 6 shape = "box" mins = vec3(-544, -384, 0) maxs = vec3(-512, 384, 224) material = "brick" }
+		{ id = 7 shape = "box" mins = vec3(512, -384, 0) maxs = vec3(544, 384, 224) material = "brick" }
+
+		// Wainscot dado panels along main hall walls
+		{ id = 8 shape = "box" mins = vec3(-512, -384, 0) maxs = vec3(512, -376, 64) material = "wainscot" }
+		{ id = 9 shape = "box" mins = vec3(-512, -376, 0) maxs = vec3(-504, 376, 64) material = "wainscot" }
+		{ id = 10 shape = "box" mins = vec3(504, -376, 0) maxs = vec3(512, 376, 64) material = "wainscot" }
+
+		// Partition wall between Pool Hall & Chess Room with wide central doorway (x: -96..96, z: 0..144)
+		{ id = 11 shape = "box" mins = vec3(-512, 376, 0) maxs = vec3(-96, 400, 224) material = "brick" }
+		{ id = 12 shape = "box" mins = vec3(96, 376, 0) maxs = vec3(512, 400, 224) material = "brick" }
+		{ id = 13 shape = "box" mins = vec3(-96, 376, 144) maxs = vec3(96, 400, 224) material = "wainscot" }
+
+		// Back Chess Room walls
+		{ id = 14 shape = "box" mins = vec3(-416, 384, 0) maxs = vec3(-384, 768, 208) material = "brick" }
+		{ id = 15 shape = "box" mins = vec3(384, 384, 0) maxs = vec3(416, 768, 208) material = "brick" }
+		{ id = 16 shape = "box" mins = vec3(-416, 768, 0) maxs = vec3(416, 800, 208) material = "brick" }
+		{ id = 17 shape = "box" mins = vec3(-384, 760, 0) maxs = vec3(384, 768, 64) material = "wainscot" }
+
+		// Ceiling beams
+		{ id = 18 shape = "box" mins = vec3(-512, -160, 204) maxs = vec3(512, -136, 224) material = "wainscot" }
+		{ id = 19 shape = "box" mins = vec3(-512, 136, 204) maxs = vec3(512, 160, 224) material = "wainscot" }
+
+		// Emissive pendant lamp fixtures over the Pool tables and Chess lounge
+		{ id = 20 shape = "box" mins = vec3(-224, -16, 164) maxs = vec3(-160, 16, 174) material = "lamp_warm" collision = "none" }
+		{ id = 21 shape = "box" mins = vec3(160, -16, 164) maxs = vec3(224, 16, 174) material = "lamp_warm" collision = "none" }
+		{ id = 22 shape = "box" mins = vec3(-160, 560, 156) maxs = vec3(-128, 592, 166) material = "lamp_warm" collision = "none" }
+		{ id = 23 shape = "box" mins = vec3(128, 560, 156) maxs = vec3(160, 592, 166) material = "lamp_warm" collision = "none" }
+
+		// Portal Archway 1 (West wall -> Surf Arena)
+		{ id = 24 shape = "box" mins = vec3(-504, -224, 0) maxs = vec3(-488, -208, 128) material = "steel" }
+		{ id = 25 shape = "box" mins = vec3(-504, -112, 0) maxs = vec3(-488, -96, 128) material = "steel" }
+		{ id = 26 shape = "box" mins = vec3(-504, -224, 128) maxs = vec3(-488, -96, 144) material = "steel" }
+		{ id = 27 shape = "box" mins = vec3(-500, -208, 4) maxs = vec3(-492, -112, 128) material = "portal_glow" collision = "none" }
+
+		// Portal Archway 2 (East wall -> Systems Garden)
+		{ id = 28 shape = "box" mins = vec3(488, -224, 0) maxs = vec3(504, -208, 128) material = "steel" }
+		{ id = 29 shape = "box" mins = vec3(488, -112, 0) maxs = vec3(504, -96, 128) material = "steel" }
+		{ id = 30 shape = "box" mins = vec3(488, -224, 128) maxs = vec3(504, -96, 144) material = "steel" }
+		{ id = 31 shape = "box" mins = vec3(492, -208, 4) maxs = vec3(500, -112, 128) material = "portal_glow" collision = "none" }
+	]
+	lights = [
+		{ id = 1 kind = "spot" position = vec3(-192, 0, 160) direction = vec3(0, 0, -1) color = color(#ffd494) intensity = 3.4 range = 520.0 cast_shadow = true }
+		{ id = 2 kind = "spot" position = vec3(192, 0, 160) direction = vec3(0, 0, -1) color = color(#ffd494) intensity = 3.4 range = 520.0 cast_shadow = true }
+		{ id = 3 kind = "point" position = vec3(-144, 576, 152) color = color(#ffca82) intensity = 2.6 range = 440.0 cast_shadow = true }
+		{ id = 4 kind = "point" position = vec3(144, 576, 152) color = color(#ffca82) intensity = 2.6 range = 440.0 cast_shadow = true }
+		{ id = 5 kind = "point" position = vec3(-464, -160, 88) color = color(#47d1ff) intensity = 2.2 range = 256.0 cast_shadow = false }
+		{ id = 6 kind = "point" position = vec3(464, -160, 88) color = color(#5ef2b8) intensity = 2.2 range = 256.0 cast_shadow = false }
+	]
+	entities = [
+		{ id = 1 kind = "player_spawn" position = vec3(0, -288, 40) yaw = 1.5708 }
+		{ id = 2 kind = "pool_table" position = vec3(-192, 0, 0) yaw = 0.0 house_bot = true }
+		{ id = 3 kind = "pool_table" position = vec3(192, 0, 0) yaw = 0.0 house_bot = true }
+		{ id = 4 kind = "chess_board" position = vec3(-144, 576, 0) yaw = 0.0 house_bot = true }
+		{ id = 5 kind = "chess_board" position = vec3(144, 576, 0) yaw = 3.1416 house_bot = true }
+		{ id = 6 kind = "portal" position = vec3(-480, -160, 0) yaw = 0.0 label = "SURF ARENA" target_map = "surf" target_spawn = "default" }
+		{ id = 7 kind = "portal" position = vec3(480, -160, 0) yaw = 3.1416 label = "SYSTEMS GARDEN" target_map = "systems-garden" target_spawn = "default" }
+	]
+}

@@ -1,0 +1,12 @@
+// world format:mat version:1
+{
+	id = "water"
+	albedo = color(#1f617ac7)
+	emissive = vec3(0.02, 0.08, 0.12)
+	roughness = 0.12
+	metallic = 0.08
+	uv_scale = 0.012
+	procedural_pattern = "water"
+	collision_mask = "none"
+	surface_tag = "water"
+}

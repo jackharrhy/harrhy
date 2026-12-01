@@ -1,0 +1,12 @@
+// world format:mat version:1
+{
+	id = "asphalt"
+	albedo = color(#383b40)
+	emissive = vec3(0, 0, 0)
+	roughness = 0.9
+	metallic = 0.02
+	uv_scale = 0.016
+	procedural_pattern = "asphalt"
+	collision_mask = "all"
+	surface_tag = "asphalt"
+}
