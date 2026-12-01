@@ -188,11 +188,14 @@ impl FirstPersonCamera {
         self.pitch = (self.pitch - d_pitch).clamp(-1.52, 1.52);
     }
 
+    pub fn proj_matrix(&self, aspect: f32) -> Mat4 {
+        Mat4::perspective_rh(self.fov_y_rad, aspect.max(1e-3), 2.0, 12000.0)
+    }
+
     pub fn view_proj(&self, aspect: f32) -> Mat4 {
         let target = self.eye + self.forward();
         let view = Mat4::look_at_rh(self.eye, target, Vec3::UP);
-        let proj = Mat4::perspective_rh(self.fov_y_rad, aspect.max(1e-3), 2.0, 12000.0);
-        proj * view
+        self.proj_matrix(aspect) * view
     }
 }
 

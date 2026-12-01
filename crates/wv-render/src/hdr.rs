@@ -186,7 +186,7 @@ fn create_hdr_attachments(
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: HDR_DEPTH_FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     });
     let depth_view = depth_tex.create_view(&wgpu::TextureViewDescriptor::default());

@@ -8,6 +8,8 @@ pub mod entities;
 pub mod hdr;
 pub mod macos_edr;
 pub mod sky;
+pub mod ssao;
+pub mod wmap_renderer;
 
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
