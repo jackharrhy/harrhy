@@ -92,7 +92,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let upm = max(u_cam.sun_dir.w, 1.0);
     let p_m = in.world_pos / upm;
 
-    var base_col = in.color.rgb;
+    var base_col = pow(max(in.color.rgb, vec3<f32>(0.0)), vec3<f32>(2.2));
     var roughness = clamp(in.mat_params.x, 0.05, 1.0);
     let metallic = clamp(in.mat_params.y, 0.0, 1.0);
     let extra = in.mat_params.w;
