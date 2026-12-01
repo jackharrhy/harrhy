@@ -12,6 +12,7 @@ use crate::transport::{
 };
 use wv_core::Vec3;
 use wv_core::collision::CollisionWorld;
+use wv_core::ecs::EcsWorld;
 use wv_core::schmovement::GoldSrcMovementInput;
 use wv_core::wmap::{BrushOp, WorldMap};
 
@@ -154,6 +155,40 @@ impl ListenServerSession {
     pub fn send_edit_cursor(&mut self, pos: Vec3, active: bool) -> Result<(), String> {
         self.client
             .send_edit_cursor(&mut self.client_transport, pos, active, self.sim_time_s)
+    }
+
+    pub fn send_pool_shot(&mut self, table_id: u32, angle: f32, power: f32) -> Result<(), String> {
+        self.client.send_pool_shot(
+            &mut self.client_transport,
+            table_id,
+            angle,
+            power,
+            self.sim_time_s,
+        )
+    }
+
+    pub fn send_pool_place_cue(&mut self, table_id: u32, x: f32, z: f32) -> Result<(), String> {
+        self.client.send_pool_place_cue(
+            &mut self.client_transport,
+            table_id,
+            x,
+            z,
+            self.sim_time_s,
+        )
+    }
+
+    pub fn send_pool_rerack(&mut self, table_id: u32) -> Result<(), String> {
+        self.client
+            .send_pool_rerack(&mut self.client_transport, table_id, self.sim_time_s)
+    }
+
+    pub fn send_pool_toggle_bot(&mut self, table_id: u32) -> Result<(), String> {
+        self.client
+            .send_pool_toggle_bot(&mut self.client_transport, table_id, self.sim_time_s)
+    }
+
+    pub fn apply_pool_syncs(&mut self, ecs: &mut EcsWorld) -> bool {
+        self.client.apply_pool_syncs(ecs)
     }
 
     pub fn take_portal_transition(&mut self) -> Option<(String, Option<String>)> {

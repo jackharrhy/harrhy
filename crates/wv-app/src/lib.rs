@@ -87,6 +87,7 @@ pub fn handle_physical_input(s: &mut WvAppState, ev: &PhysicalInput, tx: &mut Tx
                 } else if s.editor_active {
                     s.toggle_editor();
                 } else {
+                    s.pool.charging = false;
                     s.set_paused(!s.paused);
                     if !s.paused {
                         tx.wake_after(Duration::from_millis(8));
@@ -183,6 +184,56 @@ pub fn handle_physical_input(s: &mut WvAppState, ev: &PhysicalInput, tx: &mut Tx
                     return true;
                 }
                 return false;
+            }
+
+            // Pool Mode controls (E enter/leave, Space charge/shoot, V overhead, B bot, R rerack)
+            if pressed && !repeat && key == PhysicalKeyCode::KeyE {
+                if s.pool.is_active() {
+                    s.exit_pool_mode();
+                    tx.instant();
+                    return true;
+                } else if !s.coopedit.active
+                    && let Some(tid) = s.pool.nearby_table_id
+                {
+                    s.enter_pool_table(tid);
+                    tx.wake_after(Duration::from_millis(8));
+                    tx.instant();
+                    return true;
+                }
+            }
+            if s.pool.is_active() {
+                if key == PhysicalKeyCode::Space {
+                    if pressed && !repeat {
+                        s.pool_start_charge();
+                        tx.wake_after(Duration::from_millis(8));
+                        tx.instant();
+                        return true;
+                    } else if !pressed {
+                        s.pool_release_shot();
+                        tx.instant();
+                        return true;
+                    }
+                }
+                if pressed && !repeat {
+                    match key {
+                        PhysicalKeyCode::KeyV => {
+                            s.pool_toggle_overhead();
+                            tx.instant();
+                            return true;
+                        }
+                        PhysicalKeyCode::KeyB => {
+                            s.pool_toggle_bot();
+                            tx.instant();
+                            return true;
+                        }
+                        PhysicalKeyCode::KeyR => {
+                            s.pool_rerack();
+                            tx.instant();
+                            return true;
+                        }
+                        _ => {}
+                    }
+                }
             }
 
             if pressed && !repeat {
@@ -453,6 +504,20 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
         .on_drag(|s: &mut WvAppState, d: &mut Drag, tx: &mut Tx| match d.phase {
             Phase::Down => {
                 s.drag_last = [d.dx, d.dy];
+                if s.pool.is_active()
+                    && tx.button() == PointerButton::Primary
+                    && !s.paused
+                    && !s.console_open
+                    && s.demo_player.is_none()
+                {
+                    if !s.mouse_locked {
+                        s.set_paused(false);
+                    }
+                    s.pool_start_charge();
+                    tx.wake_after(Duration::from_millis(8));
+                    tx.instant();
+                    return;
+                }
                 if s.coopedit.active && tx.button() == PointerButton::Secondary {
                     s.coopedit.radial_open = true;
                     s.unlock_mouse();
@@ -470,11 +535,20 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
                     let ddx = d.dx - s.drag_last[0];
                     let ddy = d.dy - s.drag_last[1];
                     s.drag_last = [d.dx, d.dy];
-                    s.camera.look(ddx, ddy, 0.0045);
+                    if s.pool.is_active() {
+                        s.pool_orbit_aim(ddx);
+                    } else {
+                        s.camera.look(ddx, ddy, 0.0045);
+                    }
                     tx.instant();
                 }
             }
             Phase::Up => {
+                if s.pool.is_active() && tx.button() == PointerButton::Primary {
+                    s.pool_release_shot();
+                    tx.instant();
+                    return;
+                }
                 if tx.button() == PointerButton::Secondary && s.coopedit.radial_open {
                     s.coopedit.radial_open = false;
                     if !s.paused && !s.console_open {
@@ -500,6 +574,9 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
 
     if !s.paused {
         root = root.child(ui::hud::view(s));
+        if let Some(pool_hud) = ui::pool_hud::view(s) {
+            root = root.child(pool_hud);
+        }
         if let Some(radial) = ui::radial::view(s) {
             root = root.child(radial);
         }
@@ -527,7 +604,7 @@ fn poll(s: &mut WvAppState, now: f64, tx: &mut Tx) -> bool {
     let running_live = !s.paused
         && !s.console_open
         && !s.editor_active
-        && (active || s.mouse_locked || demo_playing || s.net.is_some());
+        && (active || s.mouse_locked || demo_playing || s.net.is_some() || s.pool.is_active());
     if running_live {
         if active {
             tx.instant();
@@ -547,6 +624,8 @@ pub fn run(profile: AppProfile) {
         scenes: &[
             ("hud", |s: &mut WvAppState| s.apply_scene("hud")),
             ("hall", |s: &mut WvAppState| s.apply_scene("hall")),
+            ("pool", |s: &mut WvAppState| s.apply_scene("pool")),
+            ("pool_overhead", |s: &mut WvAppState| s.apply_scene("pool_overhead")),
             ("surf", |s: &mut WvAppState| s.apply_scene("surf")),
             ("coopedit", |s: &mut WvAppState| s.apply_scene("coopedit")),
             ("radial", |s: &mut WvAppState| s.apply_scene("radial")),
@@ -908,5 +987,86 @@ mod tests {
         let cfg = state.movement_config();
         let jump_vel = (2.0 * 800.0 * cfg.jump_height).sqrt();
         assert!((jump_vel - 600.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn pool_mode_scene_charging_shooting_and_controls() {
+        use wv_core::entities::pool::{PoolPhase, PoolTableState};
+
+        let mut state = WvAppState::new(AppProfile::World, LaunchOptions::default());
+        let mut tx = Tx::default();
+
+        state.apply_scene("pool");
+        assert_eq!(state.level.map_id, MapId::Hall);
+        assert!(state.pool.is_active());
+        assert!(!state.pool.overhead_cam);
+        let tid = state.pool.active_table_id.unwrap();
+
+        // Toggle overhead via V
+        handle_physical_input(
+            &mut state,
+            &PhysicalInput::Key {
+                key: PhysicalKeyCode::KeyV,
+                mods: Mods::default(),
+                pressed: true,
+                repeat: false,
+            },
+            &mut tx,
+        );
+        assert!(state.pool.overhead_cam);
+
+        // Hold Space to charge, step a few frames, then release Space to shoot
+        handle_physical_input(
+            &mut state,
+            &PhysicalInput::Key {
+                key: PhysicalKeyCode::Space,
+                mods: Mods::default(),
+                pressed: true,
+                repeat: false,
+            },
+            &mut tx,
+        );
+        assert!(state.pool.charging);
+        state.step(0.0);
+        state.step(0.05);
+        state.step(0.10);
+        assert!(state.pool.aim_power > 0.12);
+
+        handle_physical_input(
+            &mut state,
+            &PhysicalInput::Key {
+                key: PhysicalKeyCode::Space,
+                mods: Mods::default(),
+                pressed: false,
+                repeat: false,
+            },
+            &mut tx,
+        );
+        assert!(!state.pool.charging);
+
+        let phase_after = state
+            .level
+            .ecs
+            .world
+            .query::<&PoolTableState>()
+            .iter()
+            .find(|(_, st)| st.table_id == tid)
+            .unwrap()
+            .1
+            .phase;
+        assert_eq!(phase_after, PoolPhase::Rolling);
+
+        // E exits Pool Mode cleanly
+        handle_physical_input(
+            &mut state,
+            &PhysicalInput::Key {
+                key: PhysicalKeyCode::KeyE,
+                mods: Mods::default(),
+                pressed: true,
+                repeat: false,
+            },
+            &mut tx,
+        );
+        assert!(!state.pool.is_active());
     }
 }

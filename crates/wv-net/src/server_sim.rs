@@ -15,6 +15,7 @@ use wv_core::ecs::{
     EcsWorld, PlayerMovement, PlayerPawn, SpawnKind, SpawnPoint, Transform, TriggerKind,
     TriggerVolume, Velocity,
 };
+use wv_core::entities::pool::{PoolPhase, PoolTableState};
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput, step_goldsrc_player};
 use wv_core::wmap::{BrushOp, CoopeditHistory, WorldMap};
 use wv_core::{UNITS_PER_METRE, Vec3};
@@ -350,8 +351,33 @@ impl AuthoritativeWorld {
             }
         }
 
-        // 2. Step ECS gameplay entities (Pool tables, Chess metadata)
+        // 2. Step ECS gameplay entities (Pool tables, Chess metadata) and house bots
+        let rolling_before: Vec<(u32, bool)> = self
+            .ecs
+            .world
+            .query::<&PoolTableState>()
+            .iter()
+            .map(|(_, st)| (st.table_id, st.phase == PoolPhase::Rolling))
+            .collect();
         self.ecs.step_entities(dt, &self.collision);
+        let mut sync_tables: Vec<(u32, String)> = Vec::new();
+        for (_, state) in self.ecs.world.query_mut::<&mut PoolTableState>() {
+            let was_rolling = rolling_before
+                .iter()
+                .find(|(id, _)| *id == state.table_id)
+                .map(|(_, r)| *r)
+                .unwrap_or(false);
+            let settled = was_rolling && state.phase != PoolPhase::Rolling;
+            let bot_shot = state.house_bot && state.step_house_bot(dt);
+            if (settled || bot_shot)
+                && let Ok(state_json) = serde_json::to_string(state)
+            {
+                sync_tables.push((state.table_id, state_json));
+            }
+        }
+        for (table_id, state_json) in sync_tables {
+            self.broadcast_pool_state_sync(table_id, state_json, transport, now_s);
+        }
         self.check_respawns(transport, now_s);
         self.check_portals(transport, now_s);
 
@@ -488,6 +514,20 @@ impl AuthoritativeWorld {
                         now_s,
                     );
                 }
+                for (_, pool_state) in self.ecs.world.query::<&PoolTableState>().iter() {
+                    if let Ok(state_json) = serde_json::to_string(pool_state) {
+                        let pkt = ServerPacket::PoolStateSync {
+                            table_id: pool_state.table_id,
+                            state_json,
+                        };
+                        let _ = transport.send_to(
+                            conn_id,
+                            pkt.channel(),
+                            pkt.encode_with_scale(self.ecs.units_per_metre),
+                            now_s,
+                        );
+                    }
+                }
 
                 // Broadcast new player to existing ready peers
                 for (&other_conn, other) in &self.peers {
@@ -557,6 +597,195 @@ impl AuthoritativeWorld {
             }
             ClientPacket::EditCursor { pos, active } => {
                 self.handle_edit_cursor(conn_id, pos, active, transport, now_s);
+            }
+            ClientPacket::PoolShot {
+                table_id,
+                angle,
+                power,
+            } => {
+                self.handle_pool_shot(conn_id, table_id, angle, power, transport, now_s);
+            }
+            ClientPacket::PoolPlaceCue { table_id, x, z } => {
+                self.handle_pool_place_cue(conn_id, table_id, x, z, transport, now_s);
+            }
+            ClientPacket::PoolRerack { table_id } => {
+                self.handle_pool_rerack(conn_id, table_id, transport, now_s);
+            }
+            ClientPacket::PoolToggleBot { table_id } => {
+                self.handle_pool_toggle_bot(conn_id, table_id, transport, now_s);
+            }
+        }
+    }
+
+    fn handle_pool_shot<T: ServerTransport + ?Sized>(
+        &mut self,
+        conn_id: u32,
+        table_id: u32,
+        angle: f32,
+        power: f32,
+        transport: &mut T,
+        now_s: f64,
+    ) {
+        let Some(peer_name) = self
+            .peers
+            .get(&conn_id)
+            .filter(|p| p.ready)
+            .map(|p| p.name.clone())
+        else {
+            return;
+        };
+        let mut synced = None;
+        for (_, state) in self.ecs.world.query_mut::<&mut PoolTableState>() {
+            if state.table_id != table_id {
+                continue;
+            }
+            if state.phase == PoolPhase::Waiting || state.phase == PoolPhase::Finished {
+                let p0 = if peer_name.eq_ignore_ascii_case("House Bot") {
+                    "Player 1".to_string()
+                } else {
+                    peer_name.clone()
+                };
+                let p1 = if state.house_bot {
+                    "House Bot".to_string()
+                } else {
+                    "Player 2".to_string()
+                };
+                let _ = state.start_match(p0, p1);
+            }
+            if state.shoot(angle, power).is_ok()
+                && let Ok(json) = serde_json::to_string(state)
+            {
+                synced = Some(json);
+            }
+            break;
+        }
+        if let Some(state_json) = synced {
+            self.broadcast_pool_state_sync(table_id, state_json, transport, now_s);
+        }
+    }
+
+    fn handle_pool_place_cue<T: ServerTransport + ?Sized>(
+        &mut self,
+        conn_id: u32,
+        table_id: u32,
+        x: f32,
+        z: f32,
+        transport: &mut T,
+        now_s: f64,
+    ) {
+        if !self.peers.get(&conn_id).is_some_and(|p| p.ready) {
+            return;
+        }
+        let mut synced = None;
+        for (_, state) in self.ecs.world.query_mut::<&mut PoolTableState>() {
+            if state.table_id != table_id {
+                continue;
+            }
+            if state.place_cue_ball(x, z)
+                && let Ok(json) = serde_json::to_string(state)
+            {
+                synced = Some(json);
+            }
+            break;
+        }
+        if let Some(state_json) = synced {
+            self.broadcast_pool_state_sync(table_id, state_json, transport, now_s);
+        }
+    }
+
+    fn handle_pool_rerack<T: ServerTransport + ?Sized>(
+        &mut self,
+        conn_id: u32,
+        table_id: u32,
+        transport: &mut T,
+        now_s: f64,
+    ) {
+        let Some(peer_name) = self
+            .peers
+            .get(&conn_id)
+            .filter(|p| p.ready)
+            .map(|p| p.name.clone())
+        else {
+            return;
+        };
+        let mut synced = None;
+        for (_, state) in self.ecs.world.query_mut::<&mut PoolTableState>() {
+            if state.table_id != table_id {
+                continue;
+            }
+            if state.players[0].is_none() || state.players[1].is_none() {
+                let p0 = if peer_name.eq_ignore_ascii_case("House Bot") {
+                    "Player 1".to_string()
+                } else {
+                    peer_name.clone()
+                };
+                let p1 = if state.house_bot {
+                    "House Bot".to_string()
+                } else {
+                    "Player 2".to_string()
+                };
+                let _ = state.start_match(p0, p1);
+            } else {
+                state.reset_rack();
+            }
+            if let Ok(json) = serde_json::to_string(state) {
+                synced = Some(json);
+            }
+            break;
+        }
+        if let Some(state_json) = synced {
+            self.broadcast_pool_state_sync(table_id, state_json, transport, now_s);
+        }
+    }
+
+    fn handle_pool_toggle_bot<T: ServerTransport + ?Sized>(
+        &mut self,
+        conn_id: u32,
+        table_id: u32,
+        transport: &mut T,
+        now_s: f64,
+    ) {
+        if !self.peers.get(&conn_id).is_some_and(|p| p.ready) {
+            return;
+        }
+        let mut synced = None;
+        for (_, state) in self.ecs.world.query_mut::<&mut PoolTableState>() {
+            if state.table_id != table_id {
+                continue;
+            }
+            state.house_bot = !state.house_bot;
+            if state.house_bot {
+                state.players[1] = Some("House Bot".to_string());
+                state.bot_think_timer = 0.85;
+            } else if state.players[1].as_deref() == Some("House Bot") {
+                state.players[1] = Some("Player 2".to_string());
+            }
+            if let Ok(json) = serde_json::to_string(state) {
+                synced = Some(json);
+            }
+            break;
+        }
+        if let Some(state_json) = synced {
+            self.broadcast_pool_state_sync(table_id, state_json, transport, now_s);
+        }
+    }
+
+    fn broadcast_pool_state_sync<T: ServerTransport + ?Sized>(
+        &self,
+        table_id: u32,
+        state_json: String,
+        transport: &mut T,
+        now_s: f64,
+    ) {
+        let pkt = ServerPacket::PoolStateSync {
+            table_id,
+            state_json,
+        };
+        let ch = pkt.channel();
+        let bytes = pkt.encode_with_scale(self.ecs.units_per_metre);
+        for (&peer_conn, peer) in &self.peers {
+            if peer.ready {
+                let _ = transport.send_to(peer_conn, ch, bytes.clone(), now_s);
             }
         }
     }

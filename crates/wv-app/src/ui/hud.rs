@@ -48,7 +48,7 @@ pub fn view(s: &WvAppState) -> El {
                     ),
             );
         }
-    } else if !s.console_open && !s.coopedit.radial_open {
+    } else if !s.console_open && !s.coopedit.radial_open && !s.pool.is_active() {
         let shape = Shape::new()
             .stroke_with(
                 circle_points(cx, cy, 2.8, 12),
@@ -65,7 +65,9 @@ pub fn view(s: &WvAppState) -> El {
     // Bottom-center speedometer, shifted cleanly up when demo scrubber is visible
     let bottom_clear = if s.demo_player.is_some() { 112.0 } else { 18.0 };
     let speed_top = (vh - bottom_clear - 22.0).max(12.0);
-    if s.demo_player.is_none() || s.demo_cam_mode == crate::state::DemoCamMode::Pov {
+    if !s.pool.is_active()
+        && (s.demo_player.is_none() || s.demo_cam_mode == crate::state::DemoCamMode::Pov)
+    {
         let speed = s.player.horizontal_speed();
         let speed_col = if speed > 450.0 {
             SAGE
@@ -190,6 +192,7 @@ pub fn view(s: &WvAppState) -> El {
         && !s.compare_quad
         && !s.coopedit.active
         && !s.coopedit.radial_open
+        && !s.pool.is_active()
     {
         let hint_y = (cy + 22.0).min(vh - 64.0);
         root = root.child(

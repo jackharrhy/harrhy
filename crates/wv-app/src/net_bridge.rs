@@ -6,6 +6,7 @@ use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use wv_core::collision::CollisionWorld;
+use wv_core::ecs::EcsWorld;
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput};
 use wv_core::wmap::BrushOp;
 use wv_core::Vec3;
@@ -227,6 +228,42 @@ impl ActiveNetSession {
     pub fn send_edit_cursor(&mut self, pos: Vec3, active: bool, now_s: f64) -> Result<(), String> {
         self.client
             .send_edit_cursor(self.transport.as_mut(), pos, active, now_s)
+    }
+
+    pub fn send_pool_shot(
+        &mut self,
+        table_id: u32,
+        angle: f32,
+        power: f32,
+        now_s: f64,
+    ) -> Result<(), String> {
+        self.client
+            .send_pool_shot(self.transport.as_mut(), table_id, angle, power, now_s)
+    }
+
+    pub fn send_pool_place_cue(
+        &mut self,
+        table_id: u32,
+        x: f32,
+        z: f32,
+        now_s: f64,
+    ) -> Result<(), String> {
+        self.client
+            .send_pool_place_cue(self.transport.as_mut(), table_id, x, z, now_s)
+    }
+
+    pub fn send_pool_rerack(&mut self, table_id: u32, now_s: f64) -> Result<(), String> {
+        self.client
+            .send_pool_rerack(self.transport.as_mut(), table_id, now_s)
+    }
+
+    pub fn send_pool_toggle_bot(&mut self, table_id: u32, now_s: f64) -> Result<(), String> {
+        self.client
+            .send_pool_toggle_bot(self.transport.as_mut(), table_id, now_s)
+    }
+
+    pub fn apply_pool_syncs(&mut self, ecs: &mut EcsWorld) -> bool {
+        self.client.apply_pool_syncs(ecs)
     }
 
     pub fn take_portal_transition(&mut self) -> Option<(String, Option<String>)> {

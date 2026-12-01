@@ -181,6 +181,22 @@ pub enum ClientPacket {
         pos: Vec3,
         active: bool,
     },
+    PoolShot {
+        table_id: u32,
+        angle: f32,
+        power: f32,
+    },
+    PoolPlaceCue {
+        table_id: u32,
+        x: f32,
+        z: f32,
+    },
+    PoolRerack {
+        table_id: u32,
+    },
+    PoolToggleBot {
+        table_id: u32,
+    },
 }
 
 impl ClientPacket {
@@ -191,7 +207,11 @@ impl ClientPacket {
             | Self::ConsoleCmd(_)
             | Self::BrushOp { .. }
             | Self::CoopeditUndo
-            | Self::CoopeditRedo => Channel::Reliable,
+            | Self::CoopeditRedo
+            | Self::PoolShot { .. }
+            | Self::PoolPlaceCue { .. }
+            | Self::PoolRerack { .. }
+            | Self::PoolToggleBot { .. } => Channel::Reliable,
             Self::InputBundle { .. } | Self::Ping { .. } | Self::EditCursor { .. } => {
                 Channel::UnreliableOrdered
             }
@@ -257,6 +277,30 @@ impl ClientPacket {
                 w.write_vec3(*pos);
                 w.write_bool(*active);
             }
+            Self::PoolShot {
+                table_id,
+                angle,
+                power,
+            } => {
+                w.write_u8(10);
+                w.write_u32(*table_id);
+                w.write_f32(*angle);
+                w.write_f32(*power);
+            }
+            Self::PoolPlaceCue { table_id, x, z } => {
+                w.write_u8(11);
+                w.write_u32(*table_id);
+                w.write_f32(*x);
+                w.write_f32(*z);
+            }
+            Self::PoolRerack { table_id } => {
+                w.write_u8(12);
+                w.write_u32(*table_id);
+            }
+            Self::PoolToggleBot { table_id } => {
+                w.write_u8(13);
+                w.write_u32(*table_id);
+            }
         }
         w.into_bytes()
     }
@@ -309,6 +353,22 @@ impl ClientPacket {
             9 => Self::EditCursor {
                 pos: r.read_vec3("edit_cursor.pos")?,
                 active: r.read_bool()?,
+            },
+            10 => Self::PoolShot {
+                table_id: r.read_u32()?,
+                angle: r.read_f32("pool_shot.angle")?,
+                power: r.read_f32("pool_shot.power")?,
+            },
+            11 => Self::PoolPlaceCue {
+                table_id: r.read_u32()?,
+                x: r.read_f32("pool_place_cue.x")?,
+                z: r.read_f32("pool_place_cue.z")?,
+            },
+            12 => Self::PoolRerack {
+                table_id: r.read_u32()?,
+            },
+            13 => Self::PoolToggleBot {
+                table_id: r.read_u32()?,
             },
             other => return Err(WireError::InvalidVariant("ClientPacket", other)),
         };
@@ -458,6 +518,10 @@ pub enum ServerPacket {
         map_rev: u64,
         kv3_text: String,
     },
+    PoolStateSync {
+        table_id: u32,
+        state_json: String,
+    },
 }
 
 impl ServerPacket {
@@ -474,7 +538,8 @@ impl ServerPacket {
             | Self::BagOwnership { .. }
             | Self::BrushOpApplied { .. }
             | Self::PortalTransition { .. }
-            | Self::WmapSync { .. } => Channel::Reliable,
+            | Self::WmapSync { .. }
+            | Self::PoolStateSync { .. } => Channel::Reliable,
             Self::OwnerSnapshot { .. }
             | Self::WorldBatch { .. }
             | Self::PeerStats { .. }
@@ -663,6 +728,14 @@ impl ServerPacket {
                 w.write_u64(*map_rev);
                 w.write_long_string(kv3_text);
             }
+            Self::PoolStateSync {
+                table_id,
+                state_json,
+            } => {
+                w.write_u8(18);
+                w.write_u32(*table_id);
+                w.write_long_string(state_json);
+            }
         }
         w.into_bytes()
     }
@@ -839,6 +912,10 @@ impl ServerPacket {
             17 => Self::WmapSync {
                 map_rev: r.read_u64()?,
                 kv3_text: r.read_long_string()?,
+            },
+            18 => Self::PoolStateSync {
+                table_id: r.read_u32()?,
+                state_json: r.read_long_string()?,
             },
             other => return Err(WireError::InvalidVariant("ServerPacket", other)),
         };

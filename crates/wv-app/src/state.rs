@@ -17,6 +17,11 @@ use wv_core::demo::{
     CameraKeyframe, DemoFrame, DemoPlayer, DemoRecorder, DemoRecording, FreeCamRig, PlayerFrame,
     SplineCamera,
 };
+use wv_core::ecs::Transform;
+use wv_core::entities::pool::{
+    BALL_RADIUS, BALL_Y, FELT_Y, PoolPhase, PoolTableState, TABLE_HALF_LENGTH, TABLE_HALF_WIDTH,
+    can_place_cue_at,
+};
 use wv_core::schmovement::{
     GoldSrcMovementConfig, GoldSrcMovementInput, GoldSrcMovementState,
 };
@@ -424,6 +429,39 @@ impl CoopeditState {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct PoolPlayState {
+    pub active_table_id: Option<u32>,
+    pub overhead_cam: bool,
+    pub aim_angle: f32,
+    pub aim_power: f32,
+    pub charging: bool,
+    pub charge_dir: f32,
+    pub fine_aim: bool,
+    pub nearby_table_id: Option<u32>,
+}
+
+impl Default for PoolPlayState {
+    fn default() -> Self {
+        Self {
+            active_table_id: None,
+            overhead_cam: false,
+            aim_angle: 0.0,
+            aim_power: 0.48,
+            charging: false,
+            charge_dir: 1.0,
+            fine_aim: false,
+            nearby_table_id: None,
+        }
+    }
+}
+
+impl PoolPlayState {
+    pub fn is_active(&self) -> bool {
+        self.active_table_id.is_some()
+    }
+}
+
 pub struct WvAppState {
     pub profile: AppProfile,
     pub level: LoadedLevel,
@@ -433,6 +471,7 @@ pub struct WvAppState {
     pub net_wmap_rev: u64,
     pub world_rev: u64,
     pub coopedit: CoopeditState,
+    pub pool: PoolPlayState,
     pub player: GoldSrcMovementState,
     pub camera: FirstPersonCamera,
     pub surf_mode: bool,
@@ -547,6 +586,7 @@ impl WvAppState {
             net_wmap_rev: 0,
             world_rev: 1,
             coopedit: CoopeditState::default(),
+            pool: PoolPlayState::default(),
             player: GoldSrcMovementState::new(spawn),
             camera,
             surf_mode: true,
@@ -1189,7 +1229,10 @@ impl WvAppState {
                 self.world_rev += 1;
                 let spawn = loaded.spawn_origin;
                 let yaw = loaded.spawn_yaw;
-                self.listen = ListenServerSession::new_from_wmap(loaded.wmap.clone(), "local");
+                let mut listen = ListenServerSession::new_from_wmap(loaded.wmap.clone(), "local");
+                let mut loaded = loaded;
+                listen.apply_pool_syncs(&mut loaded.ecs);
+                self.listen = listen;
                 self.listen_wmap_rev = self.listen.wmap_rev();
                 self.level = loaded;
                 self.player = GoldSrcMovementState::new(spawn);
@@ -1203,6 +1246,7 @@ impl WvAppState {
                 self.coopedit.hovered_brush_id = None;
                 self.coopedit.hovered_face = None;
                 self.coopedit.selected_brush_id = None;
+                self.pool = PoolPlayState::default();
                 self.sync_cvars_from_state();
                 self.console.log("map", format!("loaded {}.wmap", map_id.slug()));
             }
@@ -1213,6 +1257,8 @@ impl WvAppState {
     }
 
     pub fn respawn(&mut self) {
+        self.pool.active_table_id = None;
+        self.pool.charging = false;
         let spawn = self.level.spawn_origin;
         let yaw = self.level.spawn_yaw;
         self.player = GoldSrcMovementState::new(spawn);
@@ -1220,6 +1266,276 @@ impl WvAppState {
         self.camera.yaw = yaw;
         self.camera.pitch = -0.04;
         self.peak_speed = 0.0;
+    }
+
+    pub fn enter_pool_table(&mut self, table_id: u32) {
+        self.coopedit.active = false;
+        self.coopedit.radial_open = false;
+        self.pool.active_table_id = Some(table_id);
+        self.pool.overhead_cam = false;
+        self.pool.charging = false;
+        self.pool.charge_dir = 1.0;
+        self.pool.aim_power = 0.48;
+
+        for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
+            if st.table_id != table_id {
+                continue;
+            }
+            if st.phase == PoolPhase::Waiting {
+                let p1 = if st.house_bot { "House Bot" } else { "p2" };
+                let _ = st.start_match("p1", p1);
+            }
+            self.pool.aim_angle = st.cue_yaw;
+            st.aim_active = matches!(st.phase, PoolPhase::Aiming | PoolPhase::BallInHand);
+            st.cue_power = self.pool.aim_power;
+            break;
+        }
+        if self.net.is_none() {
+            for (_, st) in self.listen.world.ecs.world.query_mut::<&mut PoolTableState>() {
+                if st.table_id != table_id {
+                    continue;
+                }
+                if st.phase == PoolPhase::Waiting {
+                    let p1 = if st.house_bot { "House Bot" } else { "p2" };
+                    let _ = st.start_match("p1", p1);
+                }
+                break;
+            }
+        }
+        if !self.paused && !self.console_open {
+            self.lock_mouse();
+        }
+        self.update_pool_camera_and_visuals();
+    }
+
+    pub fn exit_pool_mode(&mut self) {
+        if let Some(tid) = self.pool.active_table_id.take() {
+            for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
+                if st.table_id == tid {
+                    st.aim_active = false;
+                    break;
+                }
+            }
+        }
+        self.pool.charging = false;
+        self.pool.overhead_cam = false;
+        self.camera.eye = Vec3::new(
+            self.player.origin.x,
+            self.player.origin.y,
+            self.player.origin.z + EYE_HEIGHT_OFFSET,
+        );
+        self.camera.pitch = -0.06;
+    }
+
+    pub fn pool_toggle_overhead(&mut self) {
+        if !self.pool.is_active() {
+            return;
+        }
+        self.pool.overhead_cam = !self.pool.overhead_cam;
+        self.update_pool_camera_and_visuals();
+    }
+
+    pub fn pool_orbit_aim(&mut self, dx: f32) {
+        if !dx.is_finite() || !self.pool.is_active() {
+            return;
+        }
+        let mult = if self.pool.fine_aim { 0.25 } else { 1.0 };
+        self.pool.aim_angle += dx * self.mouse_sensitivity * 0.65 * mult;
+    }
+
+    pub fn pool_start_charge(&mut self) {
+        let Some(tid) = self.pool.active_table_id else {
+            return;
+        };
+        let phase = self
+            .level
+            .ecs
+            .world
+            .query::<&PoolTableState>()
+            .iter()
+            .find(|(_, st)| st.table_id == tid)
+            .map(|(_, st)| st.phase);
+        match phase {
+            Some(PoolPhase::BallInHand) => {
+                self.pool_commit_cue_placement();
+            }
+            Some(PoolPhase::Aiming | PoolPhase::Waiting) => {
+                self.pool.charging = true;
+                self.pool.aim_power = 0.08;
+                self.pool.charge_dir = 1.0;
+            }
+            _ => {}
+        }
+    }
+
+    pub fn pool_release_shot(&mut self) {
+        if !self.pool.charging {
+            return;
+        }
+        self.pool.charging = false;
+        let Some(tid) = self.pool.active_table_id else {
+            return;
+        };
+        let angle = self.pool.aim_angle;
+        let power = self.pool.aim_power.clamp(0.08, 1.0);
+        if let Some(net) = &mut self.net {
+            let _ = net.send_pool_shot(tid, angle, power, self.time_secs as f64);
+        } else {
+            let _ = self.listen.send_pool_shot(tid, angle, power);
+        }
+        for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
+            if st.table_id == tid {
+                if st.phase == PoolPhase::Waiting || st.phase == PoolPhase::Finished {
+                    let p1 = if st.house_bot { "House Bot" } else { "p2" };
+                    let _ = st.start_match("p1", p1);
+                }
+                let _ = st.shoot(angle, power);
+                break;
+            }
+        }
+    }
+
+    pub fn pool_commit_cue_placement(&mut self) {
+        let Some(tid) = self.pool.active_table_id else {
+            return;
+        };
+        let cue_xz = self
+            .level
+            .ecs
+            .world
+            .query::<&PoolTableState>()
+            .iter()
+            .find(|(_, st)| st.table_id == tid)
+            .and_then(|(_, st)| st.balls.iter().find(|b| b.id == 0).map(|b| (b.x, b.z)));
+        if let Some((x, z)) = cue_xz {
+            if let Some(net) = &mut self.net {
+                let _ = net.send_pool_place_cue(tid, x, z, self.time_secs as f64);
+            } else {
+                let _ = self.listen.send_pool_place_cue(tid, x, z);
+            }
+            for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
+                if st.table_id == tid {
+                    st.place_cue_ball(x, z);
+                    break;
+                }
+            }
+        }
+    }
+
+    pub fn pool_rerack(&mut self) {
+        let Some(tid) = self.pool.active_table_id else {
+            return;
+        };
+        self.pool.charging = false;
+        self.pool.aim_angle = 0.0;
+        self.pool.aim_power = 0.48;
+        if let Some(net) = &mut self.net {
+            let _ = net.send_pool_rerack(tid, self.time_secs as f64);
+        } else {
+            let _ = self.listen.send_pool_rerack(tid);
+        }
+        for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
+            if st.table_id == tid {
+                st.reset_rack();
+                if st.phase == PoolPhase::Waiting {
+                    let p1 = if st.house_bot { "House Bot" } else { "p2" };
+                    let _ = st.start_match("p1", p1);
+                }
+                break;
+            }
+        }
+        self.update_pool_camera_and_visuals();
+    }
+
+    pub fn pool_toggle_bot(&mut self) {
+        let Some(tid) = self.pool.active_table_id else {
+            return;
+        };
+        if let Some(net) = &mut self.net {
+            let _ = net.send_pool_toggle_bot(tid, self.time_secs as f64);
+        } else {
+            let _ = self.listen.send_pool_toggle_bot(tid);
+        }
+    }
+
+    fn update_pool_proximity(&mut self) {
+        let upm = self.level.units_per_metre.max(1.0);
+        let max_dist = 2.6 * upm;
+        let p = self.player.origin;
+        let mut best: Option<(u32, f32)> = None;
+        for (_, (tf, st)) in self
+            .level
+            .ecs
+            .world
+            .query::<(&Transform, &PoolTableState)>()
+            .iter()
+        {
+            let dist = (tf.position.x - p.x).hypot(tf.position.y - p.y);
+            if dist <= max_dist && best.is_none_or(|(_, bd)| dist < bd) {
+                best = Some((st.table_id, dist));
+            }
+        }
+        self.pool.nearby_table_id = best.map(|(id, _)| id);
+    }
+
+    pub fn update_pool_camera_and_visuals(&mut self) {
+        let Some(tid) = self.pool.active_table_id else {
+            return;
+        };
+        let upm = self.level.units_per_metre.max(1.0);
+        let mut found: Option<(Vec3, f32, f32, f32)> = None;
+        for (_, (tf, st)) in self
+            .level
+            .ecs
+            .world
+            .query_mut::<(&Transform, &mut PoolTableState)>()
+        {
+            if st.table_id != tid {
+                continue;
+            }
+            if matches!(st.phase, PoolPhase::Aiming | PoolPhase::BallInHand) {
+                st.cue_yaw = self.pool.aim_angle;
+                st.cue_power = self.pool.aim_power;
+                st.aim_active = true;
+            }
+            let (cue_x, cue_z) = st
+                .balls
+                .iter()
+                .find(|b| b.id == 0 && !b.pocketed)
+                .map(|b| (b.x, b.z))
+                .unwrap_or((0.0, -TABLE_HALF_LENGTH * 0.5));
+            found = Some((tf.position, tf.yaw, cue_x, cue_z));
+            break;
+        }
+        let Some((tbl_pos, tbl_yaw, cue_x, cue_z)) = found else {
+            return;
+        };
+
+        let to_world = |x_m: f32, y_m: f32, z_m: f32| -> Vec3 {
+            let c = tbl_yaw.cos();
+            let s = tbl_yaw.sin();
+            let lx = x_m * upm;
+            let ly = z_m * upm;
+            let lz = y_m * upm;
+            tbl_pos + Vec3::new(lx * c - ly * s, lx * s + ly * c, lz)
+        };
+
+        if self.pool.overhead_cam {
+            // Position just below the hanging emerald/brass pendant shades (FELT_Y + 1.65m)
+            // so the full 9-ft table, all 6 pockets, cue stick, and rack are completely unobstructed.
+            self.camera.eye = to_world(0.0, FELT_Y + 1.54, 0.0);
+            self.camera.yaw = tbl_yaw;
+            self.camera.pitch = -1.52;
+        } else {
+            let dx = self.pool.aim_angle.sin();
+            let dz = self.pool.aim_angle.cos();
+            let eye_w = to_world(cue_x - dx * 1.36, FELT_Y + 0.48, cue_z - dz * 1.36);
+            let target_w = to_world(cue_x + dx * 0.78, BALL_Y + 0.01, cue_z + dz * 0.78);
+            let dir = (target_w - eye_w).normalize();
+            self.camera.eye = eye_w;
+            self.camera.yaw = dir.y.atan2(dir.x);
+            self.camera.pitch = dir.z.clamp(-0.999, 0.999).asin().clamp(-1.52, 1.52);
+        }
     }
 
     pub fn spawn_entity_in_front(&mut self, kind_name: &str, pos: Option<Vec3>) {
@@ -1610,96 +1926,211 @@ impl WvAppState {
 
         let mut changed = !self.keys.is_empty()
             || self.net.is_some()
-            || self.demo_recorder.is_recording();
+            || self.demo_recorder.is_recording()
+            || self.pool.is_active();
 
         let prev_origin = self.player.origin;
         let prev_speed = self.player.horizontal_speed();
 
-        // Raw macOS mouse delta when cursor-locked (true 360 deg FPS air-strafing)
-        if self.mouse_locked {
-            let (dx, dy) = mac_mouse::drain_delta();
-            if dx != 0.0 || dy != 0.0 {
-                self.camera.look(dx, dy, self.mouse_sensitivity);
+        self.pool.fine_aim = self.keys.contains("shift");
+
+        if self.pool.is_active() {
+            if self.mouse_locked {
+                let (dx, _dy) = mac_mouse::drain_delta();
+                if dx != 0.0 {
+                    self.pool_orbit_aim(dx);
+                    changed = true;
+                }
+            }
+
+            let tid = self.pool.active_table_id.unwrap();
+            let active_phase = self
+                .level
+                .ecs
+                .world
+                .query::<&PoolTableState>()
+                .iter()
+                .find(|(_, st)| st.table_id == tid)
+                .map(|(_, st)| st.phase);
+
+            if active_phase == Some(PoolPhase::BallInHand) {
+                let fwd = (i32::from(self.keys.contains("w"))
+                    - i32::from(self.keys.contains("s"))) as f32;
+                let side = (i32::from(self.keys.contains("d"))
+                    - i32::from(self.keys.contains("a"))) as f32;
+                if fwd != 0.0 || side != 0.0 {
+                    let speed = if self.pool.fine_aim { 0.35 } else { 0.85 } * dt;
+                    let dx_aim = self.pool.aim_angle.sin();
+                    let dz_aim = self.pool.aim_angle.cos();
+                    // Right vector in table-local XZ (90 deg clockwise from (sin, cos) is (cos, -sin))
+                    let rx = dz_aim;
+                    let rz = -dx_aim;
+                    let mx = (dx_aim * fwd + rx * side) * speed;
+                    let mz = (dz_aim * fwd + rz * side) * speed;
+                    for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
+                        if st.table_id != tid {
+                            continue;
+                        }
+                        if let Some((cx, cz)) =
+                            st.balls.iter().find(|b| b.id == 0).map(|b| (b.x, b.z))
+                        {
+                            let max_x = TABLE_HALF_WIDTH - BALL_RADIUS - 0.005;
+                            let max_z = TABLE_HALF_LENGTH - BALL_RADIUS - 0.005;
+                            let nx = (cx + mx).clamp(-max_x, max_x);
+                            let nz = (cz + mz).clamp(-max_z, max_z);
+                            if can_place_cue_at(&st.balls, nx, nz)
+                                && let Some(cue) = st.balls.iter_mut().find(|b| b.id == 0)
+                            {
+                                cue.x = nx;
+                                cue.z = nz;
+                                changed = true;
+                            }
+                        }
+                        break;
+                    }
+                }
+            } else {
+                let aim_mult = if self.pool.fine_aim { 0.25 } else { 1.0 };
+                let aim_step = 1.35 * aim_mult * dt;
+                if self.keys.contains("a") || self.keys.contains("left") {
+                    self.pool.aim_angle -= aim_step;
+                    changed = true;
+                }
+                if self.keys.contains("d") || self.keys.contains("right") {
+                    self.pool.aim_angle += aim_step;
+                    changed = true;
+                }
+            }
+
+            if self.pool.charging {
+                self.pool.aim_power += self.pool.charge_dir * 0.92 * dt;
+                if self.pool.aim_power >= 1.0 {
+                    self.pool.aim_power = 1.0;
+                    self.pool.charge_dir = -1.0;
+                } else if self.pool.aim_power <= 0.08 {
+                    self.pool.aim_power = 0.08;
+                    self.pool.charge_dir = 1.0;
+                }
                 changed = true;
             }
-        }
 
-        // Keyboard look support (arrow keys)
-        let look_speed = 2.1 * dt;
-        if self.keys.contains("left") {
-            self.camera.yaw += look_speed;
-        }
-        if self.keys.contains("right") {
-            self.camera.yaw -= look_speed;
-        }
-        if self.keys.contains("up") {
-            self.camera.pitch = (self.camera.pitch + look_speed * 0.8).clamp(-1.52, 1.52);
-        }
-        if self.keys.contains("down") {
-            self.camera.pitch = (self.camera.pitch - look_speed * 0.8).clamp(-1.52, 1.52);
-        }
-
-        let forward =
-            (i32::from(self.keys.contains("w")) - i32::from(self.keys.contains("s"))) as f32;
-        let side = (i32::from(self.keys.contains("d")) - i32::from(self.keys.contains("a"))) as f32;
-        let jump = self.keys.contains("space");
-
-        if self.noclip {
-            let speed = 520.0 * dt;
-            let fwd = self.camera.forward();
-            let right = self.camera.right();
-            let up = if jump { 1.0 } else { 0.0 }
-                - if self.keys.contains("c") { 1.0 } else { 0.0 };
-            self.player.origin = self.player.origin
-                + fwd.scale(forward * speed)
-                + right.scale(side * speed)
-                + Vec3::UP.scale(up * speed);
-            self.player.velocity = Vec3::ZERO;
-        } else {
-            let cfg = self.movement_config();
-            let input = GoldSrcMovementInput {
-                forward,
-                side,
+            let idle_input = GoldSrcMovementInput {
+                forward: 0.0,
+                side: 0.0,
                 yaw: self.camera.yaw,
-                jump,
+                jump: false,
                 speed_scale: 1.0,
             };
             if let Some(net) = &mut self.net {
-                net.client.predictor.config = cfg;
                 let _ = net.step_input_tick(
-                    input,
+                    idle_input,
                     self.camera.pitch,
                     &self.level.collision,
                     now_secs,
                 );
-                self.player = net.client.predictor.sim_state;
             } else {
-                // Single-player = in-process loopback ListenServerSession (ZERO SP/MP split!)
-                self.listen.world.move_config = cfg;
-                self.listen.client.predictor.config = cfg;
-                self.listen.tick_with_pitch(dt, input, self.camera.pitch);
-                self.player = self.listen.client.predictor.sim_state;
+                self.listen.tick_with_pitch(dt, idle_input, self.camera.pitch);
             }
-        }
+        } else {
+            // Raw macOS mouse delta when cursor-locked (true 360 deg FPS air-strafing)
+            if self.mouse_locked {
+                let (dx, dy) = mac_mouse::drain_delta();
+                if dx != 0.0 || dy != 0.0 {
+                    self.camera.look(dx, dy, self.mouse_sensitivity);
+                    changed = true;
+                }
+            }
 
-        self.camera.eye = Vec3::new(
-            self.player.origin.x,
-            self.player.origin.y,
-            self.player.origin.z + EYE_HEIGHT_OFFSET,
-        );
-        self.peak_speed = self.peak_speed.max(self.player.horizontal_speed());
+            // Keyboard look support (arrow keys)
+            let look_speed = 2.1 * dt;
+            if self.keys.contains("left") {
+                self.camera.yaw += look_speed;
+            }
+            if self.keys.contains("right") {
+                self.camera.yaw -= look_speed;
+            }
+            if self.keys.contains("up") {
+                self.camera.pitch = (self.camera.pitch + look_speed * 0.8).clamp(-1.52, 1.52);
+            }
+            if self.keys.contains("down") {
+                self.camera.pitch = (self.camera.pitch - look_speed * 0.8).clamp(-1.52, 1.52);
+            }
+
+            let forward =
+                (i32::from(self.keys.contains("w")) - i32::from(self.keys.contains("s"))) as f32;
+            let side =
+                (i32::from(self.keys.contains("d")) - i32::from(self.keys.contains("a"))) as f32;
+            let jump = self.keys.contains("space");
+
+            if self.noclip {
+                let speed = 520.0 * dt;
+                let fwd = self.camera.forward();
+                let right = self.camera.right();
+                let up = if jump { 1.0 } else { 0.0 }
+                    - if self.keys.contains("c") { 1.0 } else { 0.0 };
+                self.player.origin = self.player.origin
+                    + fwd.scale(forward * speed)
+                    + right.scale(side * speed)
+                    + Vec3::UP.scale(up * speed);
+                self.player.velocity = Vec3::ZERO;
+            } else {
+                let cfg = self.movement_config();
+                let input = GoldSrcMovementInput {
+                    forward,
+                    side,
+                    yaw: self.camera.yaw,
+                    jump,
+                    speed_scale: 1.0,
+                };
+                if let Some(net) = &mut self.net {
+                    net.client.predictor.config = cfg;
+                    let _ = net.step_input_tick(
+                        input,
+                        self.camera.pitch,
+                        &self.level.collision,
+                        now_secs,
+                    );
+                    self.player = net.client.predictor.sim_state;
+                } else {
+                    // Single-player = in-process loopback ListenServerSession (ZERO SP/MP split!)
+                    self.listen.world.move_config = cfg;
+                    self.listen.client.predictor.config = cfg;
+                    self.listen.tick_with_pitch(dt, input, self.camera.pitch);
+                    self.player = self.listen.client.predictor.sim_state;
+                }
+            }
+
+            self.camera.eye = Vec3::new(
+                self.player.origin.x,
+                self.player.origin.y,
+                self.player.origin.z + EYE_HEIGHT_OFFSET,
+            );
+            self.peak_speed = self.peak_speed.max(self.player.horizontal_speed());
+        }
 
         // Step ECS pool tables, chess boards, and world entities
         self.level.ecs.step_entities(dt, &self.level.collision);
 
-        // Step NetClient if connected and sync authoritative `.wmap` + walkthrough portals
+        // Step NetClient if connected and sync authoritative `.wmap`, Pool tables, + walkthrough portals
         let portal_hit = if let Some(net) = &mut self.net {
             net.poll(&self.level.collision, now_secs, dt);
+            if net.apply_pool_syncs(&mut self.level.ecs) {
+                changed = true;
+            }
             net.take_portal_transition()
         } else {
+            if self.listen.apply_pool_syncs(&mut self.level.ecs) {
+                changed = true;
+            }
             self.listen.take_portal_transition()
         };
         self.sync_wmap_from_session();
+
+        if self.pool.is_active() {
+            self.update_pool_camera_and_visuals();
+        } else {
+            self.update_pool_proximity();
+        }
 
         if let Some((target_map, _target_spawn)) = portal_hit
             && let Some(next_id) = MapId::from_name(&target_map)
@@ -1762,6 +2193,32 @@ impl WvAppState {
                 self.coopedit.radial_open = false;
                 self.compare_quad = false;
                 self.demo_player = None;
+                self.pool = PoolPlayState::default();
+            }
+            "pool" | "pool_overhead" => {
+                self.switch_map(MapId::Hall);
+                self.paused = false;
+                self.console_open = false;
+                self.editor_active = false;
+                self.coopedit.active = false;
+                self.coopedit.radial_open = false;
+                self.compare_quad = false;
+                self.demo_player = None;
+                let first_tid = self
+                    .level
+                    .ecs
+                    .world
+                    .query::<&PoolTableState>()
+                    .iter()
+                    .map(|(_, st)| st.table_id)
+                    .min();
+                if let Some(tid) = first_tid {
+                    self.enter_pool_table(tid);
+                    self.pool.aim_angle = if scene_name == "pool_overhead" { 0.0 } else { 0.028 };
+                    self.pool.aim_power = 0.48;
+                    self.pool.overhead_cam = scene_name == "pool_overhead";
+                    self.update_pool_camera_and_visuals();
+                }
             }
             "surf" => {
                 self.switch_map(MapId::Surf);

@@ -325,3 +325,161 @@ fn two_client_memory_coopedit_sync_cursors_and_late_join_wmap_sync() {
         .expect("WmapSync must already contain Client A's edited brush");
     assert!((c_brush.maxs.x - 80.0).abs() < 1e-3);
 }
+
+#[test]
+fn pool_break_shot_replicates_across_clients_and_reracks() {
+    use wv_core::ecs::EcsWorld;
+    use wv_core::entities::pool::{PoolPhase, PoolTableState};
+
+    // 1. Wire round-trip of all 5 Pool packets
+    let client_pkts = [
+        ClientPacket::PoolShot {
+            table_id: 2,
+            angle: 0.12,
+            power: 0.85,
+        },
+        ClientPacket::PoolPlaceCue {
+            table_id: 2,
+            x: -0.15,
+            z: -0.5,
+        },
+        ClientPacket::PoolRerack { table_id: 2 },
+        ClientPacket::PoolToggleBot { table_id: 2 },
+    ];
+    for pkt in &client_pkts {
+        let decoded = ClientPacket::decode(&pkt.encode()).expect("pool client packet must decode");
+        assert_eq!(&decoded, pkt);
+    }
+    let sample_state = PoolTableState::new(2, true);
+    let sync_pkt = ServerPacket::PoolStateSync {
+        table_id: 2,
+        state_json: serde_json::to_string(&sample_state).unwrap(),
+    };
+    let decoded_sync = ServerPacket::decode(&sync_pkt.encode()).expect("pool sync must decode");
+    assert_eq!(decoded_sync, sync_pkt);
+
+    // 2. Two clients on hall.wmap: Client A breaks table #1, Client B receives PoolStateSync
+    let hall = load_hall_wmap();
+    let mut world = AuthoritativeWorld::from_wmap(hall.clone(), "world");
+    let net = MemoryNetwork::new(2);
+    let mut srv_t = net.server();
+
+    let mut t_a = net.create_client(ImpairmentProfile::PERFECT);
+    let mut t_b = net.create_client(ImpairmentProfile::PERFECT);
+    let mut c_a = NetClient::new(GoldSrcMovementConfig::surf(), world.ecs.units_per_metre);
+    let mut c_b = NetClient::new(GoldSrcMovementConfig::surf(), world.ecs.units_per_metre);
+    let col = hall.to_collision_world();
+
+    let mut ecs_a = EcsWorld::new();
+    hall.populate_ecs(&mut ecs_a);
+    let mut ecs_b = EcsWorld::new();
+    hall.populate_ecs(&mut ecs_b);
+
+    let table_id = world
+        .ecs
+        .world
+        .query::<&PoolTableState>()
+        .iter()
+        .map(|(_, st)| st.table_id)
+        .min()
+        .expect("hall.wmap must contain at least one PoolTableState");
+
+    let initial_cue_z = world
+        .ecs
+        .world
+        .query::<&PoolTableState>()
+        .iter()
+        .find(|(_, st)| st.table_id == table_id)
+        .unwrap()
+        .1
+        .balls
+        .iter()
+        .find(|b| b.id == 0)
+        .unwrap()
+        .z;
+
+    let mut now_s = 0.0;
+    c_a.connect_handshake(&mut t_a, "alice", now_s).unwrap();
+    c_b.connect_handshake(&mut t_b, "bob", now_s).unwrap();
+
+    for _ in 0..6 {
+        now_s += PHYSICS_DT as f64;
+        world.step_tick(PHYSICS_DT, &mut srv_t, now_s);
+        c_a.poll(&mut t_a, &col, now_s, PHYSICS_DT);
+        c_b.poll(&mut t_b, &col, now_s, PHYSICS_DT);
+        c_a.apply_pool_syncs(&mut ecs_a);
+        c_b.apply_pool_syncs(&mut ecs_b);
+    }
+    assert_eq!(c_a.state, ClientConnectionState::Connected);
+    assert_eq!(c_b.state, ClientConnectionState::Connected);
+
+    // Client A fires a straight break shot at 0.90 power
+    c_a.send_pool_shot(&mut t_a, table_id, 0.0, 0.90, now_s)
+        .unwrap();
+
+    // Pump enough ticks for the break shot to travel, scatter the rack, and settle
+    let mut saw_b_rolling = false;
+    for _ in 0..800 {
+        now_s += PHYSICS_DT as f64;
+        world.step_tick(PHYSICS_DT, &mut srv_t, now_s);
+        c_a.poll(&mut t_a, &col, now_s, PHYSICS_DT);
+        c_b.poll(&mut t_b, &col, now_s, PHYSICS_DT);
+        c_a.apply_pool_syncs(&mut ecs_a);
+        if c_b.apply_pool_syncs(&mut ecs_b) {
+            for (_, st) in ecs_b.world.query::<&PoolTableState>().iter() {
+                if st.table_id == table_id && st.phase == PoolPhase::Rolling {
+                    saw_b_rolling = true;
+                }
+            }
+        }
+        ecs_a.step_entities(PHYSICS_DT, &col);
+        ecs_b.step_entities(PHYSICS_DT, &col);
+    }
+
+    assert!(
+        saw_b_rolling,
+        "Client B must receive PoolStateSync when Client A breaks"
+    );
+
+    let b_state = ecs_b
+        .world
+        .query::<&PoolTableState>()
+        .iter()
+        .find(|(_, st)| st.table_id == table_id)
+        .unwrap()
+        .1
+        .clone();
+    assert!(
+        b_state.shot_number >= 1,
+        "break shot should have resolved on Client B (shot_number={})",
+        b_state.shot_number
+    );
+    let b_cue = b_state.balls.iter().find(|b| b.id == 0).unwrap();
+    assert!(
+        (b_cue.z - initial_cue_z).abs() > 0.05 || b_cue.x.abs() > 0.02,
+        "cue ball should have moved after break shot"
+    );
+
+    // Toggle bot and rerack should replicate cleanly
+    let prev_bot = b_state.house_bot;
+    c_a.send_pool_toggle_bot(&mut t_a, table_id, now_s).unwrap();
+    c_a.send_pool_rerack(&mut t_a, table_id, now_s).unwrap();
+    for _ in 0..8 {
+        now_s += PHYSICS_DT as f64;
+        world.step_tick(PHYSICS_DT, &mut srv_t, now_s);
+        c_a.poll(&mut t_a, &col, now_s, PHYSICS_DT);
+        c_b.poll(&mut t_b, &col, now_s, PHYSICS_DT);
+        c_a.apply_pool_syncs(&mut ecs_a);
+        c_b.apply_pool_syncs(&mut ecs_b);
+    }
+    let b_after = ecs_b
+        .world
+        .query::<&PoolTableState>()
+        .iter()
+        .find(|(_, st)| st.table_id == table_id)
+        .unwrap()
+        .1
+        .clone();
+    assert_eq!(b_after.house_bot, !prev_bot);
+    assert_eq!(b_after.shot_number, 0);
+}

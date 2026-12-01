@@ -12,6 +12,8 @@ use crate::stats::NetStats;
 use crate::transport::ClientTransport;
 use std::collections::HashMap;
 use wv_core::collision::CollisionWorld;
+use wv_core::ecs::EcsWorld;
+use wv_core::entities::pool::PoolTableState;
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput};
 use wv_core::wmap::{BrushOp, WorldMap};
 use wv_core::{UNITS_PER_METRE, Vec3};
@@ -90,6 +92,7 @@ pub struct NetClient {
     pub wmap_dirty: bool,
     pub applied_brush_ops: Vec<(u64, BrushOp, u32)>,
     pub remote_cursors: HashMap<u32, RemoteEditCursor>,
+    pub pending_pool_syncs: Vec<PoolTableState>,
     pending_portal: Option<(String, Option<String>)>,
     pub probe: SmoothnessProbe,
     pub stats: NetStats,
@@ -121,6 +124,7 @@ impl NetClient {
             wmap_dirty: false,
             applied_brush_ops: Vec::new(),
             remote_cursors: HashMap::new(),
+            pending_pool_syncs: Vec::new(),
             pending_portal: None,
             probe: SmoothnessProbe::new(),
             stats: NetStats::new(),
@@ -224,6 +228,88 @@ impl NetClient {
         }
         let pkt = ClientPacket::CoopeditRedo;
         transport.send(pkt.channel(), pkt.encode(), now_s)
+    }
+
+    pub fn send_pool_shot<T: ClientTransport + ?Sized>(
+        &mut self,
+        transport: &mut T,
+        table_id: u32,
+        angle: f32,
+        power: f32,
+        now_s: f64,
+    ) -> Result<(), String> {
+        if self.state != ClientConnectionState::Connected {
+            return Err("not connected".to_string());
+        }
+        let pkt = ClientPacket::PoolShot {
+            table_id,
+            angle,
+            power,
+        };
+        transport.send(pkt.channel(), pkt.encode(), now_s)
+    }
+
+    pub fn send_pool_place_cue<T: ClientTransport + ?Sized>(
+        &mut self,
+        transport: &mut T,
+        table_id: u32,
+        x: f32,
+        z: f32,
+        now_s: f64,
+    ) -> Result<(), String> {
+        if self.state != ClientConnectionState::Connected {
+            return Err("not connected".to_string());
+        }
+        let pkt = ClientPacket::PoolPlaceCue { table_id, x, z };
+        transport.send(pkt.channel(), pkt.encode(), now_s)
+    }
+
+    pub fn send_pool_rerack<T: ClientTransport + ?Sized>(
+        &mut self,
+        transport: &mut T,
+        table_id: u32,
+        now_s: f64,
+    ) -> Result<(), String> {
+        if self.state != ClientConnectionState::Connected {
+            return Err("not connected".to_string());
+        }
+        let pkt = ClientPacket::PoolRerack { table_id };
+        transport.send(pkt.channel(), pkt.encode(), now_s)
+    }
+
+    pub fn send_pool_toggle_bot<T: ClientTransport + ?Sized>(
+        &mut self,
+        transport: &mut T,
+        table_id: u32,
+        now_s: f64,
+    ) -> Result<(), String> {
+        if self.state != ClientConnectionState::Connected {
+            return Err("not connected".to_string());
+        }
+        let pkt = ClientPacket::PoolToggleBot { table_id };
+        transport.send(pkt.channel(), pkt.encode(), now_s)
+    }
+
+    pub fn take_pool_syncs(&mut self) -> Vec<PoolTableState> {
+        std::mem::take(&mut self.pending_pool_syncs)
+    }
+
+    pub fn apply_pool_syncs(&mut self, ecs: &mut EcsWorld) -> bool {
+        if self.pending_pool_syncs.is_empty() {
+            return false;
+        }
+        let syncs = std::mem::take(&mut self.pending_pool_syncs);
+        let mut applied = false;
+        for incoming in syncs {
+            for (_, state) in ecs.world.query_mut::<&mut PoolTableState>() {
+                if state.table_id == incoming.table_id {
+                    *state = incoming;
+                    applied = true;
+                    break;
+                }
+            }
+        }
+        applied
     }
 
     /// Sends the local 3D coopedit cursor position (rate-limited to 15 Hz, sending immediately on active toggle).
@@ -560,6 +646,15 @@ impl NetClient {
                     self.wmap = Some(parsed);
                     self.wmap_rev = map_rev;
                     self.wmap_dirty = true;
+                }
+            }
+            ServerPacket::PoolStateSync {
+                table_id,
+                state_json,
+            } => {
+                if let Ok(mut parsed) = serde_json::from_str::<PoolTableState>(&state_json) {
+                    parsed.table_id = table_id;
+                    self.pending_pool_syncs.push(parsed);
                 }
             }
         }
