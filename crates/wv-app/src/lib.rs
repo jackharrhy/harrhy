@@ -2,6 +2,7 @@
 //! and `F5` Worldview editor for `world-native`.
 
 pub mod assets;
+pub mod audio;
 pub mod compositor;
 pub mod mac_mouse;
 pub mod net_bridge;
@@ -14,7 +15,7 @@ use crate::state::{AppProfile, LaunchOptions, WvAppState};
 use rune::compose::Frame;
 use rune::{
     App, AppSpec, Cursor, Cx, Drag, El, GpuBackend, Key, KeyEvent, Phase, PhysicalInput,
-    PhysicalKeyCode, PointerButton, Tx, WheelEvent, col, effect, el, row,
+    PhysicalKeyCode, PointerButton, PointerEvent, Tx, WheelEvent, col, effect, el, row,
 };
 use std::time::Duration;
 use wv_render::macos_edr::{configure_metal_layer_edr, query_macos_edr_headroom};
@@ -216,6 +217,16 @@ pub fn handle_physical_input(s: &mut WvAppState, ev: &PhysicalInput, tx: &mut Tx
                 }
                 if pressed && !repeat {
                     match key {
+                        PhysicalKeyCode::KeyC => {
+                            s.pool_toggle_cutaway();
+                            tx.instant();
+                            return true;
+                        }
+                        PhysicalKeyCode::KeyM => {
+                            s.pool_toggle_sound();
+                            tx.instant();
+                            return true;
+                        }
                         PhysicalKeyCode::KeyV => {
                             s.pool_toggle_overhead();
                             tx.instant();
@@ -479,8 +490,24 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
                 tx.instant();
             }
         })
-        .pointer_buttons([PointerButton::Primary, PointerButton::Secondary])
+        .pointer_buttons([
+            PointerButton::Primary,
+            PointerButton::Secondary,
+            PointerButton::Middle,
+        ])
+        .on_pointer_move_local(|s: &mut WvAppState, e: PointerEvent, tx: &mut Tx| {
+            if s.pool.is_active() && !s.paused && !s.console_open && s.demo_player.is_none() {
+                s.pool_pointer_hover(e.window_x, e.window_y);
+                tx.instant();
+            }
+        })
         .on_wheel(|s: &mut WvAppState, e: WheelEvent, tx: &mut Tx| {
+            if s.pool.is_active() && !s.paused && !s.console_open {
+                s.pool_zoom_by(e.dy);
+                tx.wake_after(Duration::from_millis(8));
+                tx.instant();
+                return true;
+            }
             if s.coopedit.active && !s.paused && !s.console_open {
                 s.coopedit_scroll(e.dy);
                 tx.instant();
@@ -490,6 +517,10 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
         })
         .on_press_tx(|s: &mut WvAppState, tx: &mut Tx| {
             if s.console_open || s.paused || s.demo_player.is_some() {
+                return;
+            }
+            if s.pool.is_active() {
+                // Keep cursor unlocked in pool mode for free felt aiming & drag-back cue!
                 return;
             }
             if !s.mouse_locked && !s.coopedit.radial_open {
@@ -504,16 +535,10 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
         .on_drag(|s: &mut WvAppState, d: &mut Drag, tx: &mut Tx| match d.phase {
             Phase::Down => {
                 s.drag_last = [d.dx, d.dy];
-                if s.pool.is_active()
-                    && tx.button() == PointerButton::Primary
-                    && !s.paused
-                    && !s.console_open
-                    && s.demo_player.is_none()
-                {
-                    if !s.mouse_locked {
-                        s.set_paused(false);
+                if s.pool.is_active() && !s.paused && !s.console_open && s.demo_player.is_none() {
+                    if tx.button() == PointerButton::Primary && !s.keys.contains("shift") {
+                        s.pool_drag_start(d.start_x, d.start_y);
                     }
-                    s.pool_start_charge();
                     tx.wake_after(Duration::from_millis(8));
                     tx.instant();
                     return;
@@ -531,21 +556,38 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
                 tx.instant();
             }
             Phase::Move => {
-                if !s.paused && !s.console_open && !s.mouse_locked && !s.coopedit.radial_open {
+                if !s.paused && !s.console_open && !s.coopedit.radial_open {
                     let ddx = d.dx - s.drag_last[0];
                     let ddy = d.dy - s.drag_last[1];
                     s.drag_last = [d.dx, d.dy];
                     if s.pool.is_active() {
-                        s.pool_orbit_aim(ddx);
-                    } else {
+                        match tx.button() {
+                            PointerButton::Secondary => {
+                                s.pool_orbit_by(ddx, ddy);
+                            }
+                            PointerButton::Middle => {
+                                s.pool_pan_by(ddx, ddy);
+                            }
+                            PointerButton::Primary => {
+                                if s.keys.contains("shift") && s.pool.cue_drag.is_none() {
+                                    s.pool_pan_by(ddx, ddy);
+                                } else {
+                                    s.pool_drag_move(d.x, d.y);
+                                }
+                            }
+                            _ => {}
+                        }
+                        tx.wake_after(Duration::from_millis(8));
+                        tx.instant();
+                    } else if !s.mouse_locked {
                         s.camera.look(ddx, ddy, 0.0045);
+                        tx.instant();
                     }
-                    tx.instant();
                 }
             }
             Phase::Up => {
                 if s.pool.is_active() && tx.button() == PointerButton::Primary {
-                    s.pool_release_shot();
+                    s.pool_drag_end();
                     tx.instant();
                     return;
                 }
@@ -604,7 +646,12 @@ fn poll(s: &mut WvAppState, now: f64, tx: &mut Tx) -> bool {
     let running_live = !s.paused
         && !s.console_open
         && !s.editor_active
-        && (active || s.mouse_locked || demo_playing || s.net.is_some() || s.pool.is_active());
+        && (active
+            || s.mouse_locked
+            || demo_playing
+            || s.net.is_some()
+            || s.pool.is_active()
+            || s.pool.is_transitioning());
     if running_live {
         if active {
             tx.instant();
@@ -626,6 +673,7 @@ pub fn run(profile: AppProfile) {
             ("hall", |s: &mut WvAppState| s.apply_scene("hall")),
             ("pool", |s: &mut WvAppState| s.apply_scene("pool")),
             ("pool_overhead", |s: &mut WvAppState| s.apply_scene("pool_overhead")),
+            ("pool_cutaway", |s: &mut WvAppState| s.apply_scene("pool_cutaway")),
             ("surf", |s: &mut WvAppState| s.apply_scene("surf")),
             ("coopedit", |s: &mut WvAppState| s.apply_scene("coopedit")),
             ("radial", |s: &mut WvAppState| s.apply_scene("radial")),
@@ -1068,5 +1116,100 @@ mod tests {
             &mut tx,
         );
         assert!(!state.pool.is_active());
+    }
+
+    #[test]
+    fn cue_drag_pull_cancel_deadzone_and_power_curve() {
+        use crate::state::CueDrag;
+
+        // Shot pointing straight UP on screen: dir = (0, -1), vh = 800 -> pull_length = 160px
+        let mut drag = CueDrag::new([640.0, 400.0], 0.0, [640.0, 400.0], [640.0, 350.0], 800.0);
+        assert!((drag.pull_length - 160.0).abs() < 1e-4);
+
+        // Inside 6px deadzone -> cancelled (power = 0)
+        assert_eq!(drag.update([640.0, 405.0]), 0.0);
+        // Dragging forward -> cancelled (power = 0)
+        assert_eq!(drag.update([640.0, 360.0]), 0.0);
+        // Dragging backward 80px (downward on screen) -> power = 0.5
+        assert!((drag.update([640.0, 480.0]) - 0.5).abs() < 1e-4);
+        // Dragging backward 240px -> clamped to 1.0
+        assert_eq!(drag.update([640.0, 640.0]), 1.0);
+        // Dragging back inside 6px deadzone cleanly cancels!
+        assert_eq!(drag.update([640.0, 402.0]), 0.0);
+    }
+
+    #[test]
+    fn pool_camera_smooth_pan_in_and_out_plus_cutaway_and_audio_wavs() {
+        use crate::audio::{
+            WAV_CUE, WAV_CUE_CLOTH, WAV_FELT, WAV_FELT_ROLL, WAV_IMPACT, WAV_IMPACT_DRY,
+            WAV_POCKET, WAV_RETURN, WAV_RETURN_ROLL, compute_impact_mix, compute_rolling_mix,
+        };
+        use crate::state::{POOL_FPS_FOV_RAD, POOL_TABLE_FOV_RAD};
+        use wv_core::entities::pool::PoolAudioEvent;
+
+        // Verify all 9 archived WAVs have valid RIFF/WAVE headers
+        for wav in [
+            WAV_IMPACT,
+            WAV_IMPACT_DRY,
+            WAV_CUE,
+            WAV_CUE_CLOTH,
+            WAV_FELT,
+            WAV_POCKET,
+            WAV_RETURN,
+            WAV_FELT_ROLL,
+            WAV_RETURN_ROLL,
+        ] {
+            assert!(wav.len() > 44);
+            assert_eq!(&wav[0..4], b"RIFF");
+            assert_eq!(&wav[8..12], b"WAVE");
+        }
+
+        // Verify audio mix curves
+        let hit = compute_impact_mix(
+            PoolAudioEvent::BallImpact {
+                speed: 3.0,
+                pair: (0, 1),
+                pos: [0.0; 3],
+            },
+            1.0,
+            7,
+        )
+        .unwrap();
+        assert!(hit.gain > 0.1 && hit.rate > 1.0);
+        assert!(compute_rolling_mix(0.02, false, 1.0).gain == 0.0);
+        assert!(compute_rolling_mix(1.2, true, 1.0).gain > 0.02);
+
+        // Verify smooth exponential pan-in and pan-out FOV + transition
+        let mut state = WvAppState::new(AppProfile::World, LaunchOptions::default());
+        state.apply_scene("hall");
+        let tid = state
+            .level
+            .ecs
+            .world
+            .query::<&wv_core::entities::pool::PoolTableState>()
+            .iter()
+            .map(|(_, st)| st.table_id)
+            .min()
+            .unwrap();
+        state.enter_pool_table(tid);
+        assert!(!state.mouse_locked, "cursor must be unlocked in pool mode");
+        assert_eq!(state.pool.cam_transition, 0.0);
+
+        state.step(0.0);
+        state.step(0.05);
+        assert!(state.pool.cam_transition > 0.2 && state.pool.cam_transition < 0.9);
+        assert!(state.camera.fov_y_rad < POOL_FPS_FOV_RAD);
+        assert!(state.camera.fov_y_rad > POOL_TABLE_FOV_RAD);
+
+        for i in 1..=25 {
+            state.step(0.05 + i as f64 * 0.05);
+        }
+        assert!(state.pool.cam_transition > 0.99);
+        assert!((state.camera.fov_y_rad - POOL_TABLE_FOV_RAD).abs() < 0.02);
+
+        // Cutaway scene sets cutaway + active return balls
+        state.apply_scene("pool_cutaway");
+        assert!(state.pool.cutaway);
+        assert!(state.pool.is_active());
     }
 }

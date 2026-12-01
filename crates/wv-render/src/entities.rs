@@ -11,9 +11,9 @@ use wv_core::entities::chess::{
     square_to_local,
 };
 use wv_core::entities::pool::{
-    BALL_RADIUS, BallStage, CUSHION_DEPTH, FELT_Y, POCKET_OPENING, POCKET_WELL_BOTTOM_Y, POCKETS,
-    PoolTableState, RAIL_TOP_Y, RAIL_WIDTH, SIDE_MOUTH, TABLE_HALF_LENGTH, TABLE_HALF_WIDTH,
-    TRAY_FLOOR_Y, quat_rotate_vec3,
+    BALL_RADIUS, BALL_Y, BallStage, CUSHION_DEPTH, FELT_Y, POCKET_OPENING, POCKET_WELL_BOTTOM_Y,
+    POCKETS, PoolTableState, RAIL_TOP_Y, RAIL_WIDTH, RETURN_CHANNEL_WIDTH, SIDE_MOUTH,
+    TABLE_HALF_LENGTH, TABLE_HALF_WIDTH, TRAY_FLOOR_Y, quat_rotate_vec3, return_chutes,
 };
 use wv_core::{Mat4, Vec3};
 
@@ -582,6 +582,25 @@ pub struct PoolTableSnapshot {
     pub pos: Vec3,
     pub yaw: f32,
     pub state: PoolTableState,
+    pub hide_pendant: bool,
+    pub cutaway: bool,
+    /// Optional ball-in-hand placement ghost `(local_x_m, local_z_m, is_valid)`.
+    pub placement_ghost: Option<(f32, f32, bool)>,
+}
+
+/// Computes world-space standing position & facing yaw for seat 0 (player) or seat 1 (opponent/bot)
+/// beside a pool table at `radius = 1.25m`, matching `apps/world/shared/table-placement.ts::tableStand`.
+pub fn pool_table_stand_world(table_pos: Vec3, table_yaw: f32, seat: usize, upm: f32) -> (Vec3, f32) {
+    let radius_m = 1.25;
+    let side = if seat == 0 { -1.0f32 } else { 1.0f32 };
+    let local = Vec3::new(side * radius_m * upm, 0.0, 0.0);
+    let pos = table_pos + rotate_z(local, table_yaw);
+    let facing_yaw = if seat == 0 {
+        table_yaw
+    } else {
+        table_yaw + std::f32::consts::PI
+    };
+    (pos, facing_yaw)
 }
 
 #[derive(Clone, Debug)]
@@ -620,12 +639,26 @@ pub struct RenderSceneSnapshot {
 impl RenderSceneSnapshot {
     pub fn from_ecs(ecs: &EcsWorld) -> Self {
         let mut pool_tables = Vec::new();
+        let mut players = Vec::new();
+        let upm = ecs.units_per_metre.max(1.0);
         for (_, (tf, state)) in ecs.world.query::<(&Transform, &PoolTableState)>().iter() {
             pool_tables.push(PoolTableSnapshot {
                 pos: tf.position,
                 yaw: tf.yaw,
                 state: state.clone(),
+                hide_pendant: false,
+                cutaway: false,
+                placement_ghost: None,
             });
+            if state.house_bot {
+                let (bot_pos, bot_yaw) = pool_table_stand_world(tf.position, tf.yaw, 1, upm);
+                players.push(PlayerSnapshot {
+                    pos: bot_pos,
+                    yaw: bot_yaw,
+                    parry_active: false,
+                    is_bot: true,
+                });
+            }
         }
 
         let mut chess_boards = Vec::new();
@@ -654,7 +687,6 @@ impl RenderSceneSnapshot {
             }
         }
 
-        let mut players = Vec::new();
         for (_, (tf, pawn)) in ecs.world.query::<(&Transform, &PlayerPawn)>().iter() {
             if pawn.is_dead {
                 continue;
@@ -855,30 +887,56 @@ impl RenderSceneSnapshot {
             );
         }
 
-        // 6. Player / bot capsules + active parry glow ring
+        // 6. Stylized player / Moss house-bot pawns matching `old-pool-reference.png`
         for pl in &self.players {
-            let pr = 0.45 * upm;
             let body_col = if pl.is_bot {
-                [0.78, 0.42, 0.36, 1.0]
+                [0.72, 0.34, 0.28, 1.0] // warm terracotta / red-tinted Moss house bot
             } else {
-                [0.36, 0.66, 0.88, 1.0]
+                [0.34, 0.68, 0.88, 1.0] // iconic cyan/sky-blue player pawn
             };
-            mesh.push_rotated_box(
+            let head_col = if pl.is_bot {
+                [0.76, 0.40, 0.34, 1.0]
+            } else {
+                [0.42, 0.75, 0.93, 1.0]
+            };
+            let foot_col = [0.16, 0.19, 0.24, 1.0];
+
+            mesh.set_material(0.75, 0.0, MAT_STANDARD, 0.0);
+            // Two dark charcoal feet flush on z = 0
+            for side in [-1.0f32, 1.0] {
+                let fy = side * 0.11 * upm;
+                mesh.push_rotated_box(
+                    false,
+                    pl.pos,
+                    pl.yaw,
+                    Vec3::new(-0.09 * upm, fy - 0.075 * upm, 0.0),
+                    Vec3::new(0.11 * upm, fy + 0.075 * upm, 0.16 * upm),
+                    foot_col,
+                    [0.0; 3],
+                );
+            }
+            // Tapered pawn torso (0.24m base -> 0.105m neck)
+            mesh.set_material(0.58, 0.0, MAT_STANDARD, 0.0);
+            mesh.push_frustum(
                 false,
-                pl.pos,
-                pl.yaw,
-                Vec3::new(-pr, -pr, 0.0),
-                Vec3::new(pr, pr, 1.8 * upm),
+                pl.pos + Vec3::new(0.0, 0.0, 0.15 * upm),
+                pl.pos + Vec3::new(0.0, 0.0, 1.18 * upm),
+                0.24 * upm,
+                0.105 * upm,
+                16,
+                true,
+                true,
                 body_col,
                 [0.0; 3],
             );
+            // Rounded pawn head
             mesh.push_sphere(
                 false,
-                pl.pos + Vec3::new(0.0, 0.0, 2.0 * upm),
-                0.28 * upm,
-                10,
-                8,
-                [0.90, 0.88, 0.84, 1.0],
+                pl.pos + Vec3::new(0.0, 0.0, 1.40 * upm),
+                0.24 * upm,
+                16,
+                12,
+                head_col,
                 [0.0; 3],
             );
             if pl.parry_active {
@@ -909,9 +967,12 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
     let w = TABLE_HALF_WIDTH;
     let l = TABLE_HALF_LENGTH;
     let rw = RAIL_WIDTH;
-    let rail_y = FELT_Y - 0.025;
-    let wood_cap_y = RAIL_TOP_Y + 0.0025;
+    let top_lift = if tbl.cutaway { 1.0 } else { 0.0 };
+    let felt_y = FELT_Y + top_lift;
+    let rail_y = felt_y - 0.025;
+    let wood_cap_y = RAIL_TOP_Y + top_lift + 0.0025;
     let cab_bottom = 0.30;
+    let cab_top = FELT_Y - 0.025;
 
     let to_world = |x_m: f32, y_m: f32, z_m: f32| -> Vec3 {
         tbl.pos + rotate_z(Vec3::new(x_m * upm, z_m * upm, y_m * upm), tbl.yaw)
@@ -1005,7 +1066,7 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         );
     }
 
-    // --- 2. Recessed dark walnut cabinet shell with open +X ball-return slot ---
+    // --- 2. Recessed dark walnut cabinet shell with open +X ball-return slot (hidden in cutaway) ---
     let cab_w = w + rw - 0.022;
     let cab_l = l + rw - 0.022;
     let wall_t = 0.024;
@@ -1014,110 +1075,203 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
     let tray_y0 = TRAY_FLOOR_Y;
     let tray_y1 = TRAY_FLOOR_Y + 0.15;
 
-    // Bottom floor slab of cabinet
-    mesh.set_material(0.60, 0.0, MAT_WALNUT, 0.0);
-    push_tbox(
-        mesh,
-        false,
-        -cab_w,
-        cab_w,
-        cab_bottom,
-        cab_bottom + 0.024,
-        -cab_l,
-        cab_l,
-        cab_walnut,
-        [0.0; 3],
-    );
-    // -X solid side wall
-    push_tbox(
-        mesh,
-        false,
-        -cab_w,
-        -cab_w + wall_t,
-        cab_bottom,
-        rail_y,
-        -cab_l,
-        cab_l,
-        cab_walnut,
-        [0.0; 3],
-    );
-    // -Z and +Z end cabinet walls
-    mesh.set_material(0.60, 0.0, MAT_WALNUT, 1.0);
-    push_tbox(
-        mesh,
-        false,
-        -cab_w,
-        cab_w,
-        cab_bottom,
-        rail_y,
-        -cab_l,
-        -cab_l + wall_t,
-        cab_walnut,
-        [0.0; 3],
-    );
-    push_tbox(
-        mesh,
-        false,
-        -cab_w,
-        cab_w,
-        cab_bottom,
-        rail_y,
-        cab_l - wall_t,
-        cab_l,
-        cab_walnut,
-        [0.0; 3],
-    );
-    // +X pierced cabinet wall around ball-return tray opening
-    mesh.set_material(0.60, 0.0, MAT_WALNUT, 0.0);
-    push_tbox(
-        mesh,
-        false,
-        cab_w - wall_t,
-        cab_w,
-        cab_bottom,
-        rail_y,
-        -cab_l,
-        tray_z0,
-        cab_walnut,
-        [0.0; 3],
-    );
-    push_tbox(
-        mesh,
-        false,
-        cab_w - wall_t,
-        cab_w,
-        cab_bottom,
-        rail_y,
-        tray_z1,
-        cab_l,
-        cab_walnut,
-        [0.0; 3],
-    );
-    push_tbox(
-        mesh,
-        false,
-        cab_w - wall_t,
-        cab_w,
-        tray_y1,
-        rail_y,
-        tray_z0,
-        tray_z1,
-        cab_walnut,
-        [0.0; 3],
-    );
-    push_tbox(
-        mesh,
-        false,
-        cab_w - wall_t,
-        cab_w,
-        cab_bottom,
-        tray_y0,
-        tray_z0,
-        tray_z1,
-        cab_walnut,
-        [0.0; 3],
-    );
-    // Dark interior ball-return tray floor & back wall so pocketed balls rest cleanly inside
+    if !tbl.cutaway {
+        // Bottom floor slab of cabinet
+        mesh.set_material(0.60, 0.0, MAT_WALNUT, 0.0);
+        push_tbox(
+            mesh,
+            false,
+            -cab_w,
+            cab_w,
+            cab_bottom,
+            cab_bottom + 0.024,
+            -cab_l,
+            cab_l,
+            cab_walnut,
+            [0.0; 3],
+        );
+        // -X solid side wall
+        push_tbox(
+            mesh,
+            false,
+            -cab_w,
+            -cab_w + wall_t,
+            cab_bottom,
+            cab_top,
+            -cab_l,
+            cab_l,
+            cab_walnut,
+            [0.0; 3],
+        );
+        // -Z and +Z end cabinet walls
+        mesh.set_material(0.60, 0.0, MAT_WALNUT, 1.0);
+        push_tbox(
+            mesh,
+            false,
+            -cab_w,
+            cab_w,
+            cab_bottom,
+            cab_top,
+            -cab_l,
+            -cab_l + wall_t,
+            cab_walnut,
+            [0.0; 3],
+        );
+        push_tbox(
+            mesh,
+            false,
+            -cab_w,
+            cab_w,
+            cab_bottom,
+            cab_top,
+            cab_l - wall_t,
+            cab_l,
+            cab_walnut,
+            [0.0; 3],
+        );
+        // Brass-bordered dark green plaque on the +Z front cabinet face (matching old-pool-reference.png)
+        mesh.set_material(0.28, 0.82, MAT_BRASS, 0.0);
+        push_tbox(
+            mesh,
+            false,
+            -0.38,
+            0.38,
+            0.46,
+            0.61,
+            cab_l,
+            cab_l + 0.008,
+            brass,
+            [0.0; 3],
+        );
+        mesh.set_material(0.82, 0.0, MAT_STANDARD, 0.0);
+        push_tbox(
+            mesh,
+            false,
+            -0.365,
+            0.365,
+            0.475,
+            0.595,
+            cab_l + 0.006,
+            cab_l + 0.012,
+            [0.125, 0.216, 0.169, 1.0], // #20372b
+            [0.0; 3],
+        );
+        // +X pierced cabinet wall around ball-return tray opening
+        mesh.set_material(0.60, 0.0, MAT_WALNUT, 0.0);
+        push_tbox(
+            mesh,
+            false,
+            cab_w - wall_t,
+            cab_w,
+            cab_bottom,
+            cab_top,
+            -cab_l,
+            tray_z0,
+            cab_walnut,
+            [0.0; 3],
+        );
+        push_tbox(
+            mesh,
+            false,
+            cab_w - wall_t,
+            cab_w,
+            cab_bottom,
+            cab_top,
+            tray_z1,
+            cab_l,
+            cab_walnut,
+            [0.0; 3],
+        );
+        push_tbox(
+            mesh,
+            false,
+            cab_w - wall_t,
+            cab_w,
+            tray_y1,
+            cab_top,
+            tray_z0,
+            tray_z1,
+            cab_walnut,
+            [0.0; 3],
+        );
+        push_tbox(
+            mesh,
+            false,
+            cab_w - wall_t,
+            cab_w,
+            cab_bottom,
+            tray_y0,
+            tray_z0,
+            tray_z1,
+            cab_walnut,
+            [0.0; 3],
+        );
+    }
+
+    // --- 2b. Internal 6 converging return chutes, rubber landing boots, wide receiving floor & +X tray ---
+    let chute_wood = [0.46, 0.31, 0.18, 1.0];
+    let boot_rubber = [0.12, 0.11, 0.11, 1.0];
+    let chutes = return_chutes();
+    for ch in &chutes {
+        let pk = POCKETS[ch.pocket_idx];
+        // Angled rubber landing boot under each pocket (y = 0.605 -> 0.59)
+        mesh.set_material(0.88, 0.0, MAT_STANDARD, 0.0);
+        mesh.push_frustum(
+            false,
+            to_world(pk.x, 0.585, pk.z),
+            to_world(pk.x, 0.68, pk.z),
+            (pk.radius + 0.008) * upm,
+            (pk.radius + 0.006) * upm,
+            14,
+            true,
+            false,
+            boot_rubber,
+            [0.0; 3],
+        );
+        // Sloped wooden chute floor + twin side guide rails (width = RETURN_CHANNEL_WIDTH = 0.09m)
+        let dx = ch.end[0] - ch.start[0];
+        let dz = ch.end[2] - ch.start[2];
+        let len = dx.hypot(dz).max(1e-4);
+        let rx = -dz / len;
+        let rz = dx / len;
+        let hw = RETURN_CHANNEL_WIDTH * 0.5;
+        let wall_h = 0.055;
+
+        mesh.set_material(0.62, 0.0, MAT_WALNUT, 0.0);
+        let p00 = to_world(ch.start[0] - rx * hw, ch.start[1], ch.start[2] - rz * hw);
+        let p10 = to_world(ch.start[0] + rx * hw, ch.start[1], ch.start[2] + rz * hw);
+        let p11 = to_world(ch.end[0] + rx * hw, ch.end[1], ch.end[2] + rz * hw);
+        let p01 = to_world(ch.end[0] - rx * hw, ch.end[1], ch.end[2] - rz * hw);
+        mesh.push_quad(false, p00, p10, p11, p01, chute_wood, [0.0; 3]);
+
+        // Left & right chute guide rails
+        for side in [-1.0f32, 1.0] {
+            let a0 = to_world(ch.start[0] + rx * hw * side, ch.start[1], ch.start[2] + rz * hw * side);
+            let a1 = to_world(ch.start[0] + rx * hw * side, ch.start[1] + wall_h, ch.start[2] + rz * hw * side);
+            let b1 = to_world(ch.end[0] + rx * hw * side, ch.end[1] + wall_h, ch.end[2] + rz * hw * side);
+            let b0 = to_world(ch.end[0] + rx * hw * side, ch.end[1], ch.end[2] + rz * hw * side);
+            mesh.push_quad(false, a0, b0, b1, a1, rail_outer, [0.0; 3]);
+            mesh.push_quad(false, a0, a1, b1, b0, rail_outer, [0.0; 3]);
+        }
+    }
+    // Wide sloped receiving floor (`[-0.30, 0.465] -> [0.58, 0.395]`, width = 0.50m)
+    mesh.set_material(0.66, 0.0, MAT_WALNUT, 1.0);
+    let rf_hw = 0.25;
+    let rf00 = to_world(-0.30, 0.465, -rf_hw);
+    let rf10 = to_world(0.58, 0.395, -rf_hw);
+    let rf11 = to_world(0.58, 0.395, rf_hw);
+    let rf01 = to_world(-0.30, 0.465, rf_hw);
+    mesh.push_quad(false, rf00, rf10, rf11, rf01, chute_wood, [0.0; 3]);
+    for side in [-1.0f32, 1.0] {
+        let z = side * rf_hw;
+        let a0 = to_world(-0.30, 0.465, z);
+        let b0 = to_world(0.58, 0.395, z);
+        let b1 = to_world(0.58, 0.395 + 0.06, z);
+        let a1 = to_world(-0.30, 0.465 + 0.06, z);
+        mesh.push_quad(false, a0, b0, b1, a1, rail_outer, [0.0; 3]);
+        mesh.push_quad(false, a0, a1, b1, b0, rail_outer, [0.0; 3]);
+    }
+    // Dark interior ball-return tray floor & back wall (`floorY = TRAY_FLOOR_Y = 0.33`)
     mesh.set_material(0.88, 0.0, MAT_STANDARD, 0.0);
     push_tbox(
         mesh,
@@ -1160,10 +1314,10 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
             let radial = ((cx / felt_w).powi(2) * 0.45 + (cz / felt_l).powi(2) * 0.55).sqrt();
             let cone = (1.18 - radial * 0.34).clamp(0.76, 1.18);
             mesh.set_material(0.95, 0.0, MAT_FELT, cone);
-            let p00 = to_world(x0, FELT_Y, z0);
-            let p10 = to_world(x1, FELT_Y, z0);
-            let p11 = to_world(x1, FELT_Y, z1);
-            let p01 = to_world(x0, FELT_Y, z1);
+            let p00 = to_world(x0, felt_y, z0);
+            let p10 = to_world(x1, felt_y, z0);
+            let p11 = to_world(x1, felt_y, z1);
+            let p01 = to_world(x0, felt_y, z1);
             mesh.push_quad(false, p00, p10, p11, p01, felt_col, [0.0; 3]);
         }
     }
@@ -1175,7 +1329,7 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         -felt_w,
         felt_w,
         rail_y,
-        FELT_Y - 0.002,
+        felt_y - 0.002,
         -felt_l,
         felt_l,
         tray_dark,
@@ -1188,10 +1342,10 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
     let line_hw = 0.0022;
     mesh.push_quad(
         true,
-        to_world(-(w - 0.015), FELT_Y + 0.0008, baulk_z - line_hw),
-        to_world(w - 0.015, FELT_Y + 0.0008, baulk_z - line_hw),
-        to_world(w - 0.015, FELT_Y + 0.0008, baulk_z + line_hw),
-        to_world(-(w - 0.015), FELT_Y + 0.0008, baulk_z + line_hw),
+        to_world(-(w - 0.015), felt_y + 0.0008, baulk_z - line_hw),
+        to_world(w - 0.015, felt_y + 0.0008, baulk_z - line_hw),
+        to_world(w - 0.015, felt_y + 0.0008, baulk_z + line_hw),
+        to_world(-(w - 0.015), felt_y + 0.0008, baulk_z + line_hw),
         [0.86, 0.92, 0.85, 0.34],
         [0.0; 3],
     );
@@ -1199,7 +1353,7 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
     for (sz, r_outer) in [(l * 0.5, 0.0105f32), (-l * 0.5, 0.0075f32)] {
         mesh.push_ring(
             true,
-            to_world(0.0, FELT_Y + 0.0009, sz),
+            to_world(0.0, felt_y + 0.0009, sz),
             Vec3::UP,
             0.0,
             r_outer * upm,
@@ -1209,7 +1363,7 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         );
         mesh.push_ring(
             true,
-            to_world(0.0, FELT_Y + 0.0011, sz),
+            to_world(0.0, felt_y + 0.0011, sz),
             Vec3::UP,
             0.0,
             (r_outer * 0.42) * upm,
@@ -1224,7 +1378,7 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
     let side_stop = l - POCKET_OPENING;
     let end_half = w - POCKET_OPENING;
     let cush_h = 0.036;
-    let cush_top = FELT_Y + cush_h;
+    let cush_top = felt_y + cush_h;
     mesh.set_material(0.92, 0.0, MAT_FELT, 0.92);
     for sx in [-1.0f32, 1.0] {
         let (x_in, x_out) = if sx < 0.0 {
@@ -1244,7 +1398,7 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
                 false,
                 x_min,
                 x_max,
-                FELT_Y,
+                felt_y,
                 cush_top,
                 z_min,
                 z_max,
@@ -1279,7 +1433,7 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
             false,
             -end_half,
             end_half,
-            FELT_Y,
+            felt_y,
             cush_top,
             z_min,
             z_max,
@@ -1400,7 +1554,7 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         mesh.set_material(0.95, 0.0, MAT_STANDARD, 0.0);
         mesh.push_ring(
             false,
-            to_world(pk.x, POCKET_WELL_BOTTOM_Y + 0.004, pk.z),
+            to_world(pk.x, POCKET_WELL_BOTTOM_Y + top_lift + 0.004, pk.z),
             Vec3::UP,
             0.0,
             r_well,
@@ -1412,7 +1566,7 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         mesh.set_material(0.86, 0.02, MAT_STANDARD, 0.0);
         mesh.push_ring(
             false,
-            to_world(pk.x, FELT_Y + 0.002, pk.z),
+            to_world(pk.x, felt_y + 0.002, pk.z),
             Vec3::UP,
             0.0,
             r_well * 0.96,
@@ -1464,7 +1618,8 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         }
     }
 
-    // --- 8. Classic hanging billiards pendant rig (2 emerald & brass shades + HDR bulbs) ---
+    // --- 8. Classic hanging billiards pendant rig (hidden while seated at focused table) ---
+    if !tbl.hide_pendant {
     let pend_bottom = FELT_Y + 1.65;
     let ceiling_y = 6.96;
     let shade_profile: [(f32, f32); 9] = [
@@ -1594,15 +1749,25 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         brass,
         [0.0; 3],
     );
+    }
 
-    // --- 9. True striped & rolling pool balls + soft contact shadows ---
+    // --- 9. True striped & rolling pool balls + soft contact shadows (+ ball-in-hand ghost) ---
     let br = BALL_RADIUS * upm;
+    let hide_real_cue = tbl.placement_ghost.is_some();
     for b in &tbl.state.balls {
-        let b_world = to_world(b.x, b.y, b.z);
+        if b.id == 0 && hide_real_cue {
+            continue;
+        }
+        let lift = if b.stage == BallStage::Table {
+            top_lift
+        } else {
+            0.0
+        };
+        let b_world = to_world(b.x, b.y + lift, b.z);
         mesh.push_pool_ball(b_world, br, b.id, b.q, tbl.yaw);
         if !b.pocketed && b.stage == BallStage::Table {
             mesh.push_contact_shadow_disc(
-                to_world(b.x, FELT_Y + 0.001, b.z),
+                to_world(b.x, felt_y + 0.001, b.z),
                 BALL_RADIUS * 1.24 * upm,
                 16,
                 0.56,
@@ -1610,10 +1775,45 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         }
     }
 
+    if let Some((gx, gz, valid)) = tbl.placement_ghost {
+        let ghost_col = if valid {
+            [0.408, 0.831, 0.529, 0.68] // #68d487 green valid
+        } else {
+            [0.878, 0.376, 0.333, 0.68] // #e06055 red invalid
+        };
+        let ghost_em = if valid {
+            [0.24, 0.58, 0.32]
+        } else {
+            [0.65, 0.22, 0.18]
+        };
+        mesh.set_material(0.45, 0.0, MAT_STANDARD, 0.0);
+        mesh.push_sphere(
+            true,
+            to_world(gx, BALL_Y + top_lift, gz),
+            br,
+            16,
+            12,
+            ghost_col,
+            ghost_em,
+        );
+        mesh.push_ring(
+            true,
+            to_world(gx, felt_y + 0.0025, gz),
+            Vec3::UP,
+            BALL_RADIUS * 0.85 * upm,
+            BALL_RADIUS * 1.22 * upm,
+            24,
+            ghost_col,
+            ghost_em,
+        );
+    }
+
     // --- 10. Tapered 4-piece cue stick with automatic rail-clearance elevation ---
-    if let Some(cue_vis) = tbl.state.cue_visual_state() {
-        let tip_w = to_world(cue_vis.tip[0], cue_vis.tip[1], cue_vis.tip[2]);
-        let butt_w = to_world(cue_vis.butt[0], cue_vis.butt[1], cue_vis.butt[2]);
+    if !hide_real_cue
+        && let Some(cue_vis) = tbl.state.cue_visual_state()
+    {
+        let tip_w = to_world(cue_vis.tip[0], cue_vis.tip[1] + top_lift, cue_vis.tip[2]);
+        let butt_w = to_world(cue_vis.butt[0], cue_vis.butt[1] + top_lift, cue_vis.butt[2]);
         let back_dir = (butt_w - tip_w).normalize();
         let p_tip_end = tip_w + back_dir.scale(0.006 * upm);
         let p_ferrule_end = p_tip_end + back_dir.scale(0.026 * upm);
@@ -1678,12 +1878,13 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
     }
 
     // --- 11. 3D Shot Aiming Guide (chalk aim line, ghost ball ring, deflection vectors) ---
-    if tbl.state.cue_visual_state().is_some()
+    if !hide_real_cue
+        && tbl.state.cue_visual_state().is_some()
         && tbl.state.strike_anim <= 0.0
         && let Some(guide) = tbl.state.ghost_hit()
     {
         mesh.set_material(0.9, 0.0, MAT_STANDARD, 0.0);
-        let guide_y = FELT_Y + 0.0026;
+        let guide_y = felt_y + 0.0026;
         let p_cue = to_world(guide.cue_x, guide_y, guide.cue_z);
         let p_ghost = to_world(guide.ghost_x, guide_y, guide.ghost_z);
         push_felt_ribbon(

@@ -376,9 +376,9 @@ fn pool_pockets_corner_and_side_via_physics_shot() {
         }
     }
     side_tbl.shoot(std::f32::consts::FRAC_PI_2, 0.6).unwrap();
-    for _ in 0..360 {
+    for _ in 0..480 {
         side_tbl.step(1.0 / 60.0);
-        if side_tbl.phase != PoolPhase::Rolling {
+        if side_tbl.phase != PoolPhase::Rolling && !side_tbl.any_return_ball_active() {
             break;
         }
     }
@@ -416,9 +416,9 @@ fn pool_pockets_corner_and_side_via_physics_shot() {
     }
     let yaw = dir_x.atan2(dir_z);
     corner_tbl.shoot(yaw, 0.65).unwrap();
-    for _ in 0..360 {
+    for _ in 0..480 {
         corner_tbl.step(1.0 / 60.0);
-        if corner_tbl.phase != PoolPhase::Rolling {
+        if corner_tbl.phase != PoolPhase::Rolling && !corner_tbl.any_return_ball_active() {
             break;
         }
     }

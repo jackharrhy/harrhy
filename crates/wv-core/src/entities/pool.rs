@@ -2,6 +2,7 @@
 //! and ghost-ball raycast matching `packages/pool/src/{dimensions,physics,physical-table,rules}.ts`.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 pub const TABLE_HALF_WIDTH: f32 = 0.635;
 pub const TABLE_HALF_LENGTH: f32 = 1.27;
@@ -14,6 +15,10 @@ pub const RAIL_TOP_Y: f32 = 0.83;
 pub const TRAY_FLOOR_Y: f32 = 0.33;
 pub const POCKET_WELL_BOTTOM_Y: f32 = 0.68;
 pub const FELT_LIP_WIDTH: f32 = 0.012;
+pub const FELT_LIP_DROP: f32 = 0.006;
+pub const RETURN_CHANNEL_WIDTH: f32 = 0.09;
+pub const CUE_CONTACT_SECS: f32 = 0.040;
+pub const SOUND_COOLDOWN_SECS: f32 = 0.050;
 pub const CUE_LENGTH: f32 = 1.45;
 pub const CUE_RADIUS: f32 = 0.015;
 pub const RAIL_CLEARANCE_Y: f32 = 0.85;
@@ -99,6 +104,54 @@ pub fn is_over_pocket(x: f32, z: f32, margin: f32) -> bool {
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReturnChuteSpec {
+    pub pocket_idx: usize,
+    pub start: [f32; 3],
+    pub end: [f32; 3],
+}
+
+/// Exact 6 converging internal return chutes matching `packages/pool/src/physical-table.ts`.
+pub fn return_chutes() -> [ReturnChuteSpec; 6] {
+    let mut out = [ReturnChuteSpec {
+        pocket_idx: 0,
+        start: [0.0; 3],
+        end: [0.0; 3],
+    }; 6];
+    for (i, pk) in POCKETS.iter().enumerate() {
+        let dist = pk.x.hypot(pk.z).max(1e-5);
+        out[i] = ReturnChuteSpec {
+            pocket_idx: i,
+            start: [pk.x, 0.60, pk.z],
+            end: [(pk.x / dist) * 0.21, 0.55, (pk.z / dist) * 0.21],
+        };
+    }
+    out
+}
+
+#[inline]
+pub fn closest_pocket(x: f32, z: f32) -> (usize, f32) {
+    let mut best_idx = 0usize;
+    let mut best_d2 = f32::INFINITY;
+    for (i, p) in POCKETS.iter().enumerate() {
+        let dx = x - p.x;
+        let dz = z - p.z;
+        let d2 = dx * dx + dz * dz;
+        if d2 < best_d2 {
+            best_d2 = d2;
+            best_idx = i;
+        }
+    }
+    (best_idx, best_d2.sqrt())
+}
+
+#[inline]
+pub fn is_in_return_tray(x: f32, y: f32, z: f32) -> bool {
+    (0.55..=0.75).contains(&x)
+        && (-0.30..=0.30).contains(&z)
+        && (TRAY_FLOOR_Y..=TRAY_FLOOR_Y + 2.5 * BALL_RADIUS).contains(&y)
+}
+
 /// Return tray 18-slot position `(x, y, z)` in table-local metres.
 pub fn stored_ball_position(ball_id: u8) -> [f32; 3] {
     let slot = (ball_id as usize).min(17);
@@ -115,7 +168,41 @@ pub fn stored_ball_position(ball_id: u8) -> [f32; 3] {
 pub enum BallStage {
     Table,
     Falling,
+    Return,
     Stored,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PoolAudioEvent {
+    CueStrike {
+        power: f32,
+        speed: f32,
+    },
+    BallImpact {
+        speed: f32,
+        pair: (u8, u8),
+        pos: [f32; 3],
+    },
+    RailImpact {
+        speed: f32,
+        ball_id: u8,
+        pos: [f32; 3],
+    },
+    PocketDrop {
+        speed: f32,
+        ball_id: u8,
+        pos: [f32; 3],
+    },
+    ReturnFloor {
+        speed: f32,
+        ball_id: u8,
+        pos: [f32; 3],
+    },
+    ReturnDrop {
+        speed: f32,
+        ball_id: u8,
+        pos: [f32; 3],
+    },
 }
 
 #[inline]
@@ -180,11 +267,17 @@ pub struct PoolBall {
     pub y: f32,
     pub z: f32,
     pub vx: f32,
+    #[serde(default)]
+    pub vy: f32,
     pub vz: f32,
     #[serde(default = "identity_quat")]
     pub q: [f32; 4],
     pub pocketed: bool,
     pub stage: BallStage,
+    #[serde(default)]
+    pub chute_pocket: u8,
+    #[serde(default)]
+    pub return_hit_floor: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -276,7 +369,19 @@ pub struct PoolTableState {
     #[serde(default)]
     pub strike_anim: f32,
     #[serde(default)]
+    pub strike_power: f32,
+    #[serde(default)]
     pub bot_think_timer: f32,
+    #[serde(skip)]
+    pub sim_time: f32,
+    #[serde(skip)]
+    pub felt_roll_speed: f32,
+    #[serde(skip)]
+    pub return_roll_speed: f32,
+    #[serde(skip)]
+    pub audio_events: Vec<PoolAudioEvent>,
+    #[serde(skip)]
+    pub sound_cooldowns: HashMap<(u8, u8), f32>,
 }
 
 impl Default for PoolTableState {
@@ -293,10 +398,13 @@ pub fn create_rack() -> Vec<PoolBall> {
         y: BALL_Y,
         z: -TABLE_HALF_LENGTH * 0.5,
         vx: 0.0,
+        vy: 0.0,
         vz: 0.0,
         q: identity_quat(),
         pocketed: false,
         stage: BallStage::Table,
+        chute_pocket: 0,
+        return_hit_floor: false,
     });
 
     let spacing = BALL_DIAMETER + 0.0001;
@@ -314,10 +422,13 @@ pub fn create_rack() -> Vec<PoolBall> {
                 y: BALL_Y,
                 z,
                 vx: 0.0,
+                vy: 0.0,
                 vz: 0.0,
                 q: identity_quat(),
                 pocketed: false,
                 stage: BallStage::Table,
+                chute_pocket: 0,
+                return_hit_floor: false,
             });
         }
     }
@@ -417,11 +528,31 @@ impl PoolTableState {
             balls: create_rack(),
             active_shot: ShotResult::default(),
             cue_yaw: 0.0,
-            cue_power: 0.5,
+            cue_power: 0.0,
             aim_active: false,
             strike_anim: 0.0,
+            strike_power: 0.0,
             bot_think_timer: 0.85,
+            sim_time: 0.0,
+            felt_roll_speed: 0.0,
+            return_roll_speed: 0.0,
+            audio_events: Vec::new(),
+            sound_cooldowns: HashMap::new(),
         }
+    }
+
+    pub fn drain_audio_events(&mut self) -> Vec<PoolAudioEvent> {
+        std::mem::take(&mut self.audio_events)
+    }
+
+    fn emit_audio_with_cooldown(&mut self, key: (u8, u8), event: PoolAudioEvent) {
+        if let Some(&last) = self.sound_cooldowns.get(&key)
+            && self.sim_time - last < SOUND_COOLDOWN_SECS
+        {
+            return;
+        }
+        self.sound_cooldowns.insert(key, self.sim_time);
+        self.audio_events.push(event);
     }
 
     pub fn start_match(&mut self, p0: impl Into<String>, p1: impl Into<String>) -> Result<(), String> {
@@ -439,10 +570,14 @@ impl PoolTableState {
         self.balls = create_rack();
         self.active_shot = ShotResult::default();
         self.cue_yaw = 0.0;
-        self.cue_power = 0.5;
+        self.cue_power = 0.0;
         self.aim_active = true;
         self.strike_anim = 0.0;
+        self.strike_power = 0.0;
         self.bot_think_timer = 0.85;
+        self.felt_roll_speed = 0.0;
+        self.return_roll_speed = 0.0;
+        self.sound_cooldowns.clear();
         self.message = format!("{a} to break.");
         Ok(())
     }
@@ -455,9 +590,13 @@ impl PoolTableState {
         self.active_shot = ShotResult::default();
         self.turn = 0;
         self.cue_yaw = 0.0;
-        self.cue_power = 0.5;
+        self.cue_power = 0.0;
         self.strike_anim = 0.0;
+        self.strike_power = 0.0;
         self.bot_think_timer = 0.85;
+        self.felt_roll_speed = 0.0;
+        self.return_roll_speed = 0.0;
+        self.sound_cooldowns.clear();
         if self.players[0].is_some() && self.players[1].is_some() {
             self.phase = PoolPhase::Aiming;
             self.aim_active = true;
@@ -483,10 +622,12 @@ impl PoolTableState {
             cue.y = BALL_Y;
             cue.z = z;
             cue.vx = 0.0;
+            cue.vy = 0.0;
             cue.vz = 0.0;
             cue.q = identity_quat();
             cue.pocketed = false;
             cue.stage = BallStage::Table;
+            cue.return_hit_floor = false;
             if self.phase == PoolPhase::BallInHand {
                 self.phase = PoolPhase::Aiming;
                 self.aim_active = true;
@@ -523,43 +664,64 @@ impl PoolTableState {
             .iter_mut()
             .find(|b| b.id == 0 && !b.pocketed)
             .ok_or_else(|| "Cue ball is pocketed".to_string())?;
-        let speed = shot_speed(power);
+        let clamped_power = power.clamp(0.0, 1.0);
+        let speed = shot_speed(clamped_power);
         cue.vx = yaw.sin() * speed;
+        cue.vy = 0.0;
         cue.vz = yaw.cos() * speed;
         self.cue_yaw = yaw;
-        self.cue_power = power.clamp(0.0, 1.0);
+        self.cue_power = clamped_power;
+        self.strike_power = clamped_power;
         self.aim_active = false;
         self.strike_anim = 1.0;
         self.active_shot = ShotResult::default();
         self.phase = PoolPhase::Rolling;
+        self.audio_events.push(PoolAudioEvent::CueStrike {
+            power: clamped_power,
+            speed,
+        });
         Ok(())
     }
 
     pub fn any_ball_moving(&self) -> bool {
         self.balls.iter().any(|b| {
             !b.pocketed
-                && b.stage == BallStage::Table
-                && (b.vx * b.vx + b.vz * b.vz) > SLEEP_SPEED_THRESHOLD * SLEEP_SPEED_THRESHOLD
+                && (b.stage == BallStage::Falling
+                    || (b.stage == BallStage::Table
+                        && (b.vx * b.vx + b.vz * b.vz)
+                            > SLEEP_SPEED_THRESHOLD * SLEEP_SPEED_THRESHOLD))
         })
+    }
+
+    pub fn any_return_ball_active(&self) -> bool {
+        self.balls
+            .iter()
+            .any(|b| matches!(b.stage, BallStage::Falling | BallStage::Return))
     }
 
     pub fn step(&mut self, dt: f32) {
         if !dt.is_finite() || dt <= 0.0 {
             return;
         }
+        self.sim_time += dt;
         if self.strike_anim > 0.0 {
-            self.strike_anim = (self.strike_anim - dt * 5.0).max(0.0);
+            self.strike_anim = (self.strike_anim - dt / CUE_CONTACT_SECS).max(0.0);
         }
-        if self.phase != PoolPhase::Rolling {
+
+        let need_sim = self.phase == PoolPhase::Rolling || self.any_return_ball_active();
+        if !need_sim {
+            self.felt_roll_speed = 0.0;
+            self.return_roll_speed = 0.0;
             return;
         }
+
         let mut remaining = dt.min(0.25);
         while remaining > 1e-6 {
             let max_speed = self
                 .balls
                 .iter()
-                .filter(|b| !b.pocketed && b.stage == BallStage::Table)
-                .map(|b| (b.vx * b.vx + b.vz * b.vz).sqrt())
+                .filter(|b| b.stage != BallStage::Stored)
+                .map(|b| (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz).sqrt())
                 .fold(0.0f32, f32::max);
             let h = remaining
                 .min(MAX_SUBSTEP_DT)
@@ -568,42 +730,155 @@ impl PoolTableState {
             remaining -= h;
         }
 
-        if !self.any_ball_moving() {
+        if self.phase == PoolPhase::Rolling && !self.any_ball_moving() {
             for b in &mut self.balls {
-                b.vx = 0.0;
-                b.vz = 0.0;
+                if !b.pocketed && b.stage == BallStage::Table {
+                    b.vx = 0.0;
+                    b.vy = 0.0;
+                    b.vz = 0.0;
+                }
             }
             self.resolve_active_shot();
         }
+
+        // Track continuous rolling levels for audio loops (felt-roll.wav & rolling-loop.wav)
+        let mut felt_max = 0.0f32;
+        let mut ret_max = 0.0f32;
+        for b in &self.balls {
+            let spd = b.vx.hypot(b.vz);
+            match b.stage {
+                BallStage::Table if !b.pocketed => felt_max = felt_max.max(spd),
+                BallStage::Return => ret_max = ret_max.max(spd),
+                _ => {}
+            }
+        }
+        self.felt_roll_speed = felt_max;
+        self.return_roll_speed = ret_max;
     }
 
     fn substep(&mut self, h: f32) {
         const SOLVER_ITERATIONS: usize = 6;
         let decel = CLOTH_ROLLING_RESISTANCE * GRAVITY;
+        let chutes = return_chutes();
+        let mut pending_audio: Vec<((u8, u8), PoolAudioEvent)> = Vec::new();
 
-        // 1. Integrate + rolling quaternion + pocket capture + rolling resistance
+        // 1. Integrate balls across all 4 stages: Table -> Falling -> Return -> Stored
         for b in &mut self.balls {
-            if b.pocketed || b.stage != BallStage::Table {
-                continue;
-            }
-            b.x += b.vx * h;
-            b.z += b.vz * h;
-            b.q = integrate_ball_roll(b.q, b.vx, b.vz, h);
+            match b.stage {
+                BallStage::Stored => continue,
+                BallStage::Table => {
+                    if b.pocketed {
+                        continue;
+                    }
+                    // Beveled 12mm felt lip slope into nearby pocket
+                    let (pk_idx, pk_dist) = closest_pocket(b.x, b.z);
+                    let pk = POCKETS[pk_idx];
+                    if pk_dist <= pk.radius && b.y <= BALL_Y + 0.002 {
+                        b.stage = BallStage::Falling;
+                        b.chute_pocket = pk_idx as u8;
+                        b.return_hit_floor = false;
+                        b.vx *= 0.45;
+                        b.vz *= 0.45;
+                        b.vy = b.vy.min(-0.18);
+                        continue;
+                    } else if pk_dist < pk.radius + FELT_LIP_WIDTH && pk_dist > 1e-5 {
+                        let t = 1.0 - (pk_dist - pk.radius) / FELT_LIP_WIDTH;
+                        b.y = BALL_Y - FELT_LIP_DROP * t * t;
+                        let slope_accel = GRAVITY * (2.0 * FELT_LIP_DROP * t / FELT_LIP_WIDTH);
+                        b.vx += ((pk.x - b.x) / pk_dist) * slope_accel * h;
+                        b.vz += ((pk.z - b.z) / pk_dist) * slope_accel * h;
+                    } else {
+                        b.y = BALL_Y;
+                        b.vy = 0.0;
+                    }
 
-            if is_over_pocket(b.x, b.z, 0.0) {
-                Self::capture_ball(b, &mut self.active_shot.potted);
-                continue;
-            }
+                    b.x += b.vx * h;
+                    b.z += b.vz * h;
+                    b.q = integrate_ball_roll(b.q, b.vx, b.vz, h);
 
-            let speed = (b.vx * b.vx + b.vz * b.vz).sqrt();
-            if speed <= SLEEP_SPEED_THRESHOLD || speed <= decel * h {
-                b.vx = 0.0;
-                b.vz = 0.0;
-            } else {
-                let next_speed = (speed - decel * h).max(0.0) * (1.0 - 0.12 * h);
-                let scale = next_speed / speed;
-                b.vx *= scale;
-                b.vz *= scale;
+                    let (pk_idx2, pk_dist2) = closest_pocket(b.x, b.z);
+                    if pk_dist2 <= POCKETS[pk_idx2].radius && b.y <= BALL_Y + 0.002 {
+                        b.stage = BallStage::Falling;
+                        b.chute_pocket = pk_idx2 as u8;
+                        b.return_hit_floor = false;
+                        b.vx *= 0.45;
+                        b.vz *= 0.45;
+                        b.vy = b.vy.min(-0.18);
+                        continue;
+                    }
+
+                    let speed = (b.vx * b.vx + b.vz * b.vz).sqrt();
+                    if speed <= SLEEP_SPEED_THRESHOLD || speed <= decel * h {
+                        b.vx = 0.0;
+                        b.vz = 0.0;
+                    } else {
+                        let next_speed = (speed - decel * h).max(0.0) * (1.0 - 0.12 * h);
+                        let scale = next_speed / speed;
+                        b.vx *= scale;
+                        b.vz *= scale;
+                    }
+                }
+                BallStage::Falling => {
+                    b.vy -= GRAVITY * h;
+                    b.x += b.vx * h;
+                    b.y += b.vy * h;
+                    b.z += b.vz * h;
+                    b.q = integrate_ball_roll(b.q, b.vx, b.vz, h);
+
+                    // Cylindrical pocket well wall containment (leather restitution = 0.05)
+                    let pk = POCKETS[(b.chute_pocket as usize).min(POCKETS.len() - 1)];
+                    let dx = b.x - pk.x;
+                    let dz = b.z - pk.z;
+                    let d = dx.hypot(dz);
+                    let max_r = (pk.radius - BALL_RADIUS * 0.45).max(0.015);
+                    if d > max_r && d > 1e-6 {
+                        let nx = dx / d;
+                        let nz = dz / d;
+                        b.x = pk.x + nx * max_r;
+                        b.z = pk.z + nz * max_r;
+                        let vn = b.vx * nx + b.vz * nz;
+                        if vn > 0.0 {
+                            b.vx -= 1.05 * vn * nx;
+                            b.vz -= 1.05 * vn * nz;
+                        }
+                    }
+
+                    // Glancing recovery if ball climbs back onto felt outside pocket
+                    if !b.pocketed
+                        && !is_over_pocket(b.x, b.z, 0.0)
+                        && b.y >= BALL_Y - 0.005
+                        && b.vy >= 0.0
+                    {
+                        b.y = BALL_Y;
+                        b.vy = 0.0;
+                        b.stage = BallStage::Table;
+                        continue;
+                    }
+
+                    // Crossed below felt bed: mark pocketed & enter Return chute stage
+                    if b.y < FELT_Y - BALL_RADIUS {
+                        if !b.pocketed {
+                            b.pocketed = true;
+                            if !self.active_shot.potted.contains(&b.id) {
+                                self.active_shot.potted.push(b.id);
+                            }
+                            let drop_spd = b.vy.abs().hypot(b.vx.hypot(b.vz)).max(0.65);
+                            pending_audio.push((
+                                (b.id, 251),
+                                PoolAudioEvent::PocketDrop {
+                                    speed: drop_spd,
+                                    ball_id: b.id,
+                                    pos: [b.x, b.y, b.z],
+                                },
+                            ));
+                        }
+                        b.stage = BallStage::Return;
+                        b.return_hit_floor = false;
+                    }
+                }
+                BallStage::Return => {
+                    step_return_ball(b, &chutes, h, &mut pending_audio);
+                }
             }
         }
 
@@ -649,45 +924,134 @@ impl PoolTableState {
                     let rvz = self.balls[j].vz - self.balls[i].vz;
                     let vn = rvx * nx + rvz * nz;
                     if vn < 0.0 {
+                        let impact_speed = -vn;
                         let imp = -(1.0 + BALL_RESTITUTION) * vn * 0.5;
                         self.balls[i].vx -= imp * nx;
                         self.balls[i].vz -= imp * nz;
                         self.balls[j].vx += imp * nx;
                         self.balls[j].vz += imp * nz;
+
+                        if impact_speed >= 0.04 {
+                            let a = self.balls[i].id.min(self.balls[j].id);
+                            let bb = self.balls[i].id.max(self.balls[j].id);
+                            let mid = [
+                                0.5 * (self.balls[i].x + self.balls[j].x),
+                                0.5 * (self.balls[i].y + self.balls[j].y),
+                                0.5 * (self.balls[i].z + self.balls[j].z),
+                            ];
+                            pending_audio.push((
+                                (a, bb),
+                                PoolAudioEvent::BallImpact {
+                                    speed: impact_speed,
+                                    pair: (a, bb),
+                                    pos: mid,
+                                },
+                            ));
+                        }
                     }
                 }
             }
 
-            // Cushion + corner-jaw containment with pocket mouth openings, plus pocket capture
+            // Cushion + corner-jaw containment with pocket mouth openings
             for b in &mut self.balls {
                 if b.pocketed || b.stage != BallStage::Table {
                     continue;
                 }
-                if is_over_pocket(b.x, b.z, 0.0) {
-                    Self::capture_ball(b, &mut self.active_shot.potted);
+                let (pk_idx, pk_dist) = closest_pocket(b.x, b.z);
+                if pk_dist <= POCKETS[pk_idx].radius {
+                    b.stage = BallStage::Falling;
+                    b.chute_pocket = pk_idx as u8;
+                    b.return_hit_floor = false;
+                    b.vx *= 0.45;
+                    b.vz *= 0.45;
+                    b.vy = b.vy.min(-0.18);
                     continue;
                 }
-                if resolve_cushion_collisions(b) && self.active_shot.first_contact.is_some() {
-                    self.active_shot.rail_after_contact = true;
+                let pre_spd = b.vx.hypot(b.vz);
+                if resolve_cushion_collisions(b) {
+                    if self.active_shot.first_contact.is_some() {
+                        self.active_shot.rail_after_contact = true;
+                    }
+                    if pre_spd >= 0.04 {
+                        pending_audio.push((
+                            (b.id, 250),
+                            PoolAudioEvent::RailImpact {
+                                speed: pre_spd,
+                                ball_id: b.id,
+                                pos: [b.x, b.y, b.z],
+                            },
+                        ));
+                    }
                 }
-                if is_over_pocket(b.x, b.z, 0.0) {
-                    Self::capture_ball(b, &mut self.active_shot.potted);
+                let (pk_idx2, pk_dist2) = closest_pocket(b.x, b.z);
+                if pk_dist2 <= POCKETS[pk_idx2].radius {
+                    b.stage = BallStage::Falling;
+                    b.chute_pocket = pk_idx2 as u8;
+                    b.return_hit_floor = false;
+                    b.vx *= 0.45;
+                    b.vz *= 0.45;
+                    b.vy = b.vy.min(-0.18);
                 }
             }
         }
-    }
 
-    fn capture_ball(b: &mut PoolBall, potted: &mut Vec<u8>) {
-        b.pocketed = true;
-        b.vx = 0.0;
-        b.vz = 0.0;
-        b.stage = BallStage::Stored;
-        let slot = stored_ball_position(b.id);
-        b.x = slot[0];
-        b.y = slot[1];
-        b.z = slot[2];
-        if !potted.contains(&b.id) {
-            potted.push(b.id);
+        // 3. Pairwise ball-ball collision inside the +X return tray so stored/returning balls stack cleanly
+        for i in 0..n {
+            if !matches!(self.balls[i].stage, BallStage::Return | BallStage::Stored) {
+                continue;
+            }
+            if !is_in_return_tray(self.balls[i].x, self.balls[i].y, self.balls[i].z) {
+                continue;
+            }
+            for j in (i + 1)..n {
+                if !matches!(self.balls[j].stage, BallStage::Return | BallStage::Stored) {
+                    continue;
+                }
+                if !is_in_return_tray(self.balls[j].x, self.balls[j].y, self.balls[j].z) {
+                    continue;
+                }
+                let dx = self.balls[j].x - self.balls[i].x;
+                let dz = self.balls[j].z - self.balls[i].z;
+                let dist_sq = dx * dx + dz * dz;
+                if dist_sq >= BALL_DIAMETER * BALL_DIAMETER {
+                    continue;
+                }
+                let dist = dist_sq.sqrt().max(1e-6);
+                let nx = dx / dist;
+                let nz = dz / dist;
+                let overlap = (BALL_DIAMETER - dist) * 0.5;
+                self.balls[i].x = (self.balls[i].x - nx * overlap).clamp(0.55 + BALL_RADIUS, 0.75 - BALL_RADIUS);
+                self.balls[i].z = (self.balls[i].z - nz * overlap).clamp(-0.29 + BALL_RADIUS, 0.29 - BALL_RADIUS);
+                self.balls[j].x = (self.balls[j].x + nx * overlap).clamp(0.55 + BALL_RADIUS, 0.75 - BALL_RADIUS);
+                self.balls[j].z = (self.balls[j].z + nz * overlap).clamp(-0.29 + BALL_RADIUS, 0.29 - BALL_RADIUS);
+
+                let rvx = self.balls[j].vx - self.balls[i].vx;
+                let rvz = self.balls[j].vz - self.balls[i].vz;
+                let vn = rvx * nx + rvz * nz;
+                if vn < 0.0 {
+                    let imp = -(1.0 + 0.35) * vn * 0.5;
+                    self.balls[i].vx -= imp * nx;
+                    self.balls[i].vz -= imp * nz;
+                    self.balls[j].vx += imp * nx;
+                    self.balls[j].vz += imp * nz;
+                    if -vn >= 0.08 {
+                        let a = self.balls[i].id.min(self.balls[j].id);
+                        let bb = self.balls[i].id.max(self.balls[j].id);
+                        pending_audio.push((
+                            (a, bb),
+                            PoolAudioEvent::BallImpact {
+                                speed: (-vn).min(2.0),
+                                pair: (a, bb),
+                                pos: [self.balls[i].x, self.balls[i].y, self.balls[i].z],
+                            },
+                        ));
+                    }
+                }
+            }
+        }
+
+        for (key, ev) in pending_audio {
+            self.emit_audio_with_cooldown(key, ev);
         }
     }
 
@@ -763,8 +1127,10 @@ impl PoolTableState {
                     cue.y = BALL_Y;
                     cue.z = spot_z;
                     cue.vx = 0.0;
+                    cue.vy = 0.0;
                     cue.vz = 0.0;
                     cue.q = identity_quat();
+                    cue.return_hit_floor = false;
                 }
             }
             self.turn = opponent;
@@ -951,11 +1317,14 @@ impl PoolTableState {
 
         let contact = self.strike_anim > 0.0;
         let pull = if contact {
-            0.0
+            // 40ms quadratic follow-through: progress = 1 - strike_anim, pull = strike_power * (1 - progress)^2
+            let rem = self.strike_anim.clamp(0.0, 1.0);
+            self.strike_power.clamp(0.0, 1.0) * rem * rem
         } else {
             self.cue_power.clamp(0.0, 1.0)
         };
-        let distance = BALL_RADIUS + if contact { 0.0 } else { 0.018 } + pull * 0.25;
+        let touching = contact && self.strike_anim <= 0.05;
+        let distance = BALL_RADIUS + if touching { 0.0 } else { 0.018 } + pull * 0.25;
         let tip = [
             cue.x - axis[0] * distance,
             y - axis[1] * distance,
@@ -991,6 +1360,21 @@ impl PoolTableState {
         }
 
         self.bot_think_timer -= dt;
+        // Compute planned shot so Moss's live cue stick aims & pulls back visibly during think time
+        if let Some((plan_yaw, plan_power)) = self.plan_house_bot_shot() {
+            let blend = 1.0 - (-12.0 * dt).exp();
+            let mut diff = plan_yaw - self.cue_yaw;
+            while diff > std::f32::consts::PI {
+                diff -= std::f32::consts::TAU;
+            }
+            while diff < -std::f32::consts::PI {
+                diff += std::f32::consts::TAU;
+            }
+            self.cue_yaw += diff * blend;
+            let pull_t = ((0.55 - self.bot_think_timer) / 0.55).clamp(0.0, 1.0);
+            self.cue_power = plan_power * pull_t;
+            self.aim_active = true;
+        }
         if self.bot_think_timer > 0.0 {
             return false;
         }
@@ -1001,14 +1385,16 @@ impl PoolTableState {
             self.place_cue(sx, sz);
         }
 
-        let Some(cue) = self
+        let (yaw, power) = self.plan_house_bot_shot().unwrap_or((0.0, 0.85));
+        self.shoot(yaw, power).is_ok()
+    }
+
+    fn plan_house_bot_shot(&self) -> Option<(f32, f32)> {
+        let cue = self
             .balls
             .iter()
             .find(|b| b.id == 0 && !b.pocketed && b.stage == BallStage::Table)
-            .copied()
-        else {
-            return false;
-        };
+            .copied()?;
 
         let my_group = self.groups[self.turn];
         let mut legal_targets: Vec<PoolBall> = self
@@ -1071,16 +1457,186 @@ impl PoolTableState {
             }
         }
 
-        let (yaw, power) = if let Some((_, y, p)) = best_shot {
-            (y, p)
+        if let Some((_, y, p)) = best_shot {
+            Some((y, p))
         } else if let Some(target) = legal_targets.first() {
             let yaw = (target.x - cue.x).atan2(target.z - cue.z);
-            (yaw, 0.72)
+            Some((yaw, 0.72))
         } else {
-            (0.0, 0.85)
-        };
+            Some((0.0, 0.85))
+        }
+    }
+}
 
-        self.shoot(yaw, power).is_ok()
+/// Simulates a pocketed ball dropping onto its rubber boot, rolling down one of the 6 converging
+/// internal return chutes, dropping onto the wide sloped receiving floor, and settling smoothly
+/// in the `+X` ball-return tray (`floorY = 0.33`).
+fn step_return_ball(
+    b: &mut PoolBall,
+    chutes: &[ReturnChuteSpec; 6],
+    h: f32,
+    pending_audio: &mut Vec<((u8, u8), PoolAudioEvent)>,
+) {
+    let chute = chutes[(b.chute_pocket as usize).min(chutes.len() - 1)];
+    b.vy -= GRAVITY * h;
+    b.x += b.vx * h;
+    b.y += b.vy * h;
+    b.z += b.vz * h;
+    b.q = integrate_ball_roll(b.q, b.vx, b.vz, h);
+
+    // Determine which segment of the internal return path the ball is currently in:
+    // Segment A: Pocket boot & converging chute (`start -> end`, y: 0.60 -> 0.55)
+    // Segment B: Wide receiving floor (`[-0.30, 0.465] -> [0.58, 0.395]`)
+    // Segment C: `+X` return tray (`x: 0.55..0.75, z: -0.30..0.30, floorY: 0.33`)
+    let cx = chute.end[0] - chute.start[0];
+    let cz = chute.end[2] - chute.start[2];
+    let clen = cx.hypot(cz).max(1e-5);
+    let ux = cx / clen;
+    let uz = cz / clen;
+    let proj = (b.x - chute.start[0]) * ux + (b.z - chute.start[2]) * uz;
+    let on_chute = !b.return_hit_floor && proj <= clen + 0.02 && b.y >= 0.52;
+
+    if on_chute {
+        let t = (proj / clen).clamp(0.0, 1.0);
+        let chute_y = chute.start[1] + (chute.end[1] - chute.start[1]) * t;
+        let floor_y = chute_y + BALL_RADIUS;
+
+        // Lateral containment inside 0.09m chute channel
+        let rx = -uz;
+        let rz = ux;
+        let lat = (b.x - chute.start[0]) * rx + (b.z - chute.start[2]) * rz;
+        let max_lat = (RETURN_CHANNEL_WIDTH * 0.5 - BALL_RADIUS).max(0.01);
+        if lat.abs() > max_lat {
+            let sign = lat.signum();
+            let push = lat - sign * max_lat;
+            b.x -= rx * push;
+            b.z -= rz * push;
+            let vlat = b.vx * rx + b.vz * rz;
+            if vlat * sign > 0.0 {
+                b.vx -= 1.25 * vlat * rx;
+                b.vz -= 1.25 * vlat * rz;
+            }
+        }
+
+        if b.y <= floor_y {
+            let impact = -b.vy;
+            b.y = floor_y;
+            if impact > 0.25 {
+                pending_audio.push((
+                    (b.id, 253),
+                    PoolAudioEvent::ReturnDrop {
+                        speed: impact.min(3.0),
+                        ball_id: b.id,
+                        pos: [b.x, b.y, b.z],
+                    },
+                ));
+            }
+            b.vy = (impact * 0.12).max(0.0);
+            // Gravity component along sloped chute toward table center
+            let slope_accel = 1.65;
+            b.vx += ux * slope_accel * h;
+            b.vz += uz * slope_accel * h;
+            // Gentle damping
+            let damp = (1.0 - 0.65 * h).max(0.0);
+            b.vx *= damp;
+            b.vz *= damp;
+        }
+        return;
+    }
+
+    // Segment B: Wide receiving floor (`x: -0.30..0.58, z: -0.25..0.25, y: 0.465 -> 0.395`)
+    if b.x < 0.56 {
+        let tx = ((b.x - (-0.30)) / (0.58 - (-0.30))).clamp(0.0, 1.0);
+        let rec_y = 0.465 + (0.395 - 0.465) * tx;
+        let floor_y = rec_y + BALL_RADIUS;
+
+        // Keep within 0.50m wide receiving floor
+        let max_z = 0.25 - BALL_RADIUS;
+        if b.z.abs() > max_z {
+            b.z = b.z.clamp(-max_z, max_z);
+            b.vz = -b.vz * 0.25;
+        }
+        if b.x < -0.30 + BALL_RADIUS {
+            b.x = -0.30 + BALL_RADIUS;
+            if b.vx < 0.0 {
+                b.vx = -b.vx * 0.2;
+            }
+        }
+
+        if b.y <= floor_y {
+            let impact = -b.vy;
+            b.y = floor_y;
+            if !b.return_hit_floor {
+                b.return_hit_floor = true;
+                pending_audio.push((
+                    (b.id, 252),
+                    PoolAudioEvent::ReturnFloor {
+                        speed: impact.clamp(0.75, 3.5),
+                        ball_id: b.id,
+                        pos: [b.x, b.y, b.z],
+                    },
+                ));
+            }
+            b.vy = (impact * 0.10).max(0.0);
+            // Roll toward +X return tray
+            b.vx += 1.45 * h;
+            // Gentle steering toward tray z slot so balls spread cleanly across tray
+            let slot = stored_ball_position(b.id);
+            b.vz += (slot[2] - b.z) * 1.2 * h;
+            let damp = (1.0 - 0.55 * h).max(0.0);
+            b.vx *= damp;
+            b.vz *= damp;
+        }
+        return;
+    }
+
+    // Segment C: +X return tray (`x: 0.55..0.75, z: -0.30..0.30, floorY = TRAY_FLOOR_Y = 0.33`)
+    let floor_y = TRAY_FLOOR_Y + BALL_RADIUS;
+    if b.y <= floor_y {
+        let impact = -b.vy;
+        b.y = floor_y;
+        if impact > 0.22 {
+            pending_audio.push((
+                (b.id, 253),
+                PoolAudioEvent::ReturnDrop {
+                    speed: impact.min(2.5),
+                    ball_id: b.id,
+                    pos: [b.x, b.y, b.z],
+                },
+            ));
+        }
+        b.vy = 0.0;
+        let damp = (1.0 - 3.2 * h).max(0.0);
+        b.vx *= damp;
+        b.vz *= damp;
+    }
+
+    // Tray wall bounds
+    let min_x = 0.55 + BALL_RADIUS;
+    let max_x = 0.75 - BALL_RADIUS;
+    let max_z = 0.29 - BALL_RADIUS;
+    if b.x < min_x {
+        b.x = min_x;
+        b.vx = b.vx.abs() * 0.25;
+    } else if b.x > max_x {
+        b.x = max_x;
+        b.vx = -b.vx.abs() * 0.25;
+    }
+    if b.z < -max_z {
+        b.z = -max_z;
+        b.vz = b.vz.abs() * 0.25;
+    } else if b.z > max_z {
+        b.z = max_z;
+        b.vz = -b.vz.abs() * 0.25;
+    }
+
+    let spd = b.vx.hypot(b.vz);
+    if is_in_return_tray(b.x, b.y, b.z) && (b.y - floor_y).abs() < 0.004 && spd < 0.045 {
+        b.vx = 0.0;
+        b.vy = 0.0;
+        b.vz = 0.0;
+        b.y = floor_y;
+        b.stage = BallStage::Stored;
     }
 }
 
@@ -1279,4 +1835,107 @@ fn resolve_circle_obb(
         b.vz -= factor * vn * nz;
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn four_stage_ball_drop_falling_return_stored_and_audio_events() {
+        let mut tbl = PoolTableState::new(1, false);
+        tbl.start_match("p1", "p2").unwrap();
+
+        // Position ball 1 right at the +X side pocket lip and drive it in
+        if let Some(b1) = tbl.balls.iter_mut().find(|b| b.id == 1) {
+            b1.x = TABLE_HALF_WIDTH - 0.02;
+            b1.z = 0.0;
+            b1.vx = 1.6;
+            b1.vz = 0.0;
+        }
+        // Keep cue ball stationary so turn resolves while ball 1 is still rolling down the chute
+        tbl.phase = PoolPhase::Rolling;
+        tbl.active_shot.first_contact = Some(1);
+
+        let mut saw_falling = false;
+        let mut saw_return = false;
+        let mut saw_stored = false;
+        let mut saw_pocket_audio = false;
+        let mut saw_floor_audio = false;
+        let mut saw_return_roll_speed = false;
+
+        for _ in 0..450 {
+            tbl.step(1.0 / 60.0);
+            for ev in tbl.drain_audio_events() {
+                match ev {
+                    PoolAudioEvent::PocketDrop { ball_id: 1, .. } => saw_pocket_audio = true,
+                    PoolAudioEvent::ReturnFloor { ball_id: 1, .. } => saw_floor_audio = true,
+                    _ => {}
+                }
+            }
+            if tbl.return_roll_speed > 0.05 {
+                saw_return_roll_speed = true;
+            }
+            let b1 = tbl.balls.iter().find(|b| b.id == 1).unwrap();
+            match b1.stage {
+                BallStage::Falling => saw_falling = true,
+                BallStage::Return => saw_return = true,
+                BallStage::Stored => {
+                    saw_stored = true;
+                    break;
+                }
+                BallStage::Table => {}
+            }
+        }
+
+        assert!(saw_falling, "ball must transition Table -> Falling");
+        assert!(saw_return, "ball must transition Falling -> Return");
+        assert!(saw_stored, "ball must transition Return -> Stored in +X tray");
+        assert!(saw_pocket_audio, "must emit PocketDrop audio event");
+        assert!(saw_floor_audio, "must emit ReturnFloor audio event");
+        assert!(saw_return_roll_speed, "must track continuous return_roll_speed");
+
+        let b1 = tbl.balls.iter().find(|b| b.id == 1).unwrap();
+        assert!(is_in_return_tray(b1.x, b1.y, b1.z));
+        assert!((b1.y - (TRAY_FLOOR_Y + BALL_RADIUS)).abs() < 0.005);
+    }
+
+    #[test]
+    fn audio_event_cooldown_enforces_50ms_per_pair() {
+        let mut tbl = PoolTableState::new(1, false);
+        tbl.sim_time = 1.0;
+        let ev = PoolAudioEvent::BallImpact {
+            speed: 2.0,
+            pair: (0, 1),
+            pos: [0.0, BALL_Y, 0.0],
+        };
+        tbl.emit_audio_with_cooldown((0, 1), ev);
+        tbl.sim_time = 1.02; // 20ms later -> suppressed
+        tbl.emit_audio_with_cooldown((0, 1), ev);
+        assert_eq!(tbl.audio_events.len(), 1);
+
+        tbl.sim_time = 1.06; // 60ms later -> emitted
+        tbl.emit_audio_with_cooldown((0, 1), ev);
+        assert_eq!(tbl.audio_events.len(), 2);
+    }
+
+    #[test]
+    fn cue_contact_follow_through_is_40ms_quadratic() {
+        let mut tbl = PoolTableState::new(1, false);
+        tbl.start_match("p1", "p2").unwrap();
+        tbl.shoot(0.0, 0.8).unwrap();
+        assert_eq!(tbl.strike_anim, 1.0);
+        let vis0 = tbl.cue_visual_state().unwrap();
+        assert!((vis0.pull - 0.8).abs() < 1e-3);
+
+        // At 20ms (halfway through 40ms), pull = 0.8 * (0.5)^2 = 0.2
+        tbl.step(0.020);
+        let vis_mid = tbl.cue_visual_state().unwrap();
+        assert!((vis_mid.pull - 0.2).abs() < 0.03);
+
+        // After 45ms, strike_anim is 0 and cue hides while balls roll
+        tbl.step(0.025);
+        assert_eq!(tbl.strike_anim, 0.0);
+        assert!(tbl.cue_visual_state().is_none());
+    }
 }

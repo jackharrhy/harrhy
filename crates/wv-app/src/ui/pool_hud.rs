@@ -186,9 +186,37 @@ pub fn view(s: &WvAppState) -> Option<El> {
                     .color(CHALK_SUBTLE),
             )
             .child(
-                text("bot")
+                text("moss")
                     .font(TextStyle::new(10.0, 600.0).mono())
                     .color(SAGE),
+            );
+    }
+
+    if s.pool.cutaway {
+        top_pill = top_pill
+            .child(
+                text("·")
+                    .font(TextStyle::new(11.0, 400.0).mono())
+                    .color(CHALK_SUBTLE),
+            )
+            .child(
+                text("cutaway")
+                    .font(TextStyle::new(10.0, 600.0).mono())
+                    .color(OCHRE),
+            );
+    }
+
+    if !s.pool.sound_enabled {
+        top_pill = top_pill
+            .child(
+                text("·")
+                    .font(TextStyle::new(11.0, 400.0).mono())
+                    .color(CHALK_SUBTLE),
+            )
+            .child(
+                text("muted")
+                    .font(TextStyle::new(10.0, 600.0).mono())
+                    .color(CHALK_MUTED),
             );
     }
 
@@ -222,12 +250,12 @@ pub fn view(s: &WvAppState) -> Option<El> {
                 .fill(BG_OBSIDIAN)
                 .border(1.0, with_alpha(OCHRE, 0.50))
                 .child(
-                    text("ball in hand · wasd position cue · click/space place")
+                    text("ball in hand · move cursor over felt · click to place")
                         .font(TextStyle::new(10.5, 500.0).mono())
                         .color(OCHRE),
                 ),
         );
-    } else if matches!(tbl.phase, PoolPhase::Aiming | PoolPhase::Waiting) {
+    } else if matches!(tbl.phase, PoolPhase::Aiming | PoolPhase::Waiting) && (s.pool.charging || power > 0.01) {
         let track = el()
             .w(track_w)
             .h(6.0)
@@ -254,11 +282,7 @@ pub fn view(s: &WvAppState) -> Option<El> {
         bottom_stack = bottom_stack.child(power_row);
     }
 
-    let legend = if s.pool.overhead_cam {
-        "hold click/space shoot · shift fine · v low cam · b bot · r rerack · e leave"
-    } else {
-        "hold click/space shoot · shift fine · v overhead · b bot · r rerack · e leave"
-    };
+    let legend = "aim mouse · drag back shoot · rmb orbit · scroll zoom · c cutaway · b bot · r rerack · m sound · e leave";
     bottom_stack = bottom_stack.child(
         el().px(10.0)
             .py(4.0)

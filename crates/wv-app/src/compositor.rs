@@ -210,6 +210,36 @@ impl Compositor<WvAppState> for WvCompositor {
         // Dynamic entity upload EVERY frame so moving pool balls, chess pieces,
         // and remote players animate smoothly.
         let mut snap = RenderSceneSnapshot::from_ecs(&f.rt.state.level.ecs);
+        let focus_tid = f
+            .rt
+            .state
+            .pool
+            .active_table_id
+            .or_else(|| f.rt.state.pool.is_transitioning().then_some(f.rt.state.pool.last_table_id).flatten());
+        if let Some(tid) = focus_tid {
+            let upm = snap.units_per_metre.max(1.0);
+            for tbl in &mut snap.pool_tables {
+                if tbl.state.table_id == tid {
+                    tbl.hide_pendant = true;
+                    tbl.cutaway = f.rt.state.pool.is_active() && f.rt.state.pool.cutaway;
+                    tbl.placement_ghost = if f.rt.state.pool.is_active() {
+                        f.rt.state.pool.placement_hover
+                    } else {
+                        None
+                    };
+                    // Render local player's stylized cyan pawn standing at seat 0 beside the table
+                    let (stand_pos, stand_yaw) =
+                        wv_render::entities::pool_table_stand_world(tbl.pos, tbl.yaw, 0, upm);
+                    snap.players.push(PlayerSnapshot {
+                        pos: stand_pos,
+                        yaw: stand_yaw,
+                        parry_active: false,
+                        is_bot: false,
+                    });
+                    break;
+                }
+            }
+        }
         if let Some(ref net) = f.rt.state.net {
             for rp in net.client.remote_players.values() {
                 snap.players.push(PlayerSnapshot {

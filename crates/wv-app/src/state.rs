@@ -3,6 +3,7 @@
 //! Demo Recorder/Player, NetClient session, and F5 Worldview Editor.
 
 use crate::assets::{LoadedLevel, MATERIAL_IDS, MapId, embedded_materials, load_map_level};
+use crate::audio::PoolAudioEngine;
 use crate::mac_mouse;
 use crate::net_bridge::{
     ActiveNetSession, ServerBrowserSnapshot, spawn_server_browser_refresh,
@@ -19,8 +20,8 @@ use wv_core::demo::{
 };
 use wv_core::ecs::Transform;
 use wv_core::entities::pool::{
-    BALL_RADIUS, BALL_Y, FELT_Y, PoolPhase, PoolTableState, TABLE_HALF_LENGTH, TABLE_HALF_WIDTH,
-    can_place_cue_at,
+    BALL_RADIUS, BallStage, FELT_Y, PoolPhase, PoolTableState, RAIL_TOP_Y, RAIL_WIDTH,
+    TABLE_HALF_LENGTH, TABLE_HALF_WIDTH, can_place_cue_at,
 };
 use wv_core::schmovement::{
     GoldSrcMovementConfig, GoldSrcMovementInput, GoldSrcMovementState,
@@ -429,14 +430,86 @@ impl CoopeditState {
     }
 }
 
+pub const POOL_FPS_FOV_RAD: f32 = 70.0 * std::f32::consts::PI / 180.0;
+pub const POOL_TABLE_FOV_RAD: f32 = 43.0 * std::f32::consts::PI / 180.0;
+
+/// Exact port of `packages/pool/src/cue-drag.ts`:
+/// Left-click and drag backward along the 2D screen-projected shot axis (`6px` cancel deadzone,
+/// `pullLength = clamp(vh * 0.2, 90, 180)px`, `power ∈ [0.05, 1.0]`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CueDrag {
+    pub start_screen: [f32; 2],
+    pub aim_angle: f32,
+    pub screen_dir: [f32; 2],
+    pub pull_length: f32,
+    pub power: f32,
+}
+
+impl CueDrag {
+    pub const CANCEL_DEADZONE_PX: f32 = 6.0;
+
+    pub fn new(
+        start_screen: [f32; 2],
+        aim_angle: f32,
+        cue_screen: [f32; 2],
+        end_screen: [f32; 2],
+        viewport_height: f32,
+    ) -> Self {
+        let dx = end_screen[0] - cue_screen[0];
+        let dy = end_screen[1] - cue_screen[1];
+        let len = dx.hypot(dy);
+        let screen_dir = if len > 1e-4 {
+            [dx / len, dy / len]
+        } else {
+            [0.0, -1.0]
+        };
+        let pull_length = (viewport_height * 0.2).clamp(90.0, 180.0);
+        Self {
+            start_screen,
+            aim_angle,
+            screen_dir,
+            pull_length,
+            power: 0.0,
+        }
+    }
+
+    pub fn update(&mut self, cur_screen: [f32; 2]) -> f32 {
+        let backward = (self.start_screen[0] - cur_screen[0]) * self.screen_dir[0]
+            + (self.start_screen[1] - cur_screen[1]) * self.screen_dir[1];
+        if backward < Self::CANCEL_DEADZONE_PX {
+            self.power = 0.0;
+        } else {
+            self.power = (backward / self.pull_length).clamp(0.05, 1.0);
+        }
+        self.power
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PoolPlayState {
     pub active_table_id: Option<u32>,
+    pub last_table_id: Option<u32>,
+    pub cam_transition: f32,
+    pub fps_eye: Vec3,
+    pub fps_yaw: f32,
+    pub fps_pitch: f32,
+    pub orbit_yaw: f32,
+    pub target_orbit_yaw: f32,
+    pub orbit_tilt: f32,
+    pub target_orbit_tilt: f32,
+    pub orbit_zoom: f32,
+    pub target_orbit_zoom: f32,
+    pub pan_local: [f32; 2],
+    pub target_pan_local: [f32; 2],
     pub overhead_cam: bool,
+    pub cutaway: bool,
+    pub sound_enabled: bool,
     pub aim_angle: f32,
     pub aim_power: f32,
     pub charging: bool,
     pub charge_dir: f32,
+    pub cue_drag: Option<CueDrag>,
+    pub placement_hover: Option<(f32, f32, bool)>,
     pub fine_aim: bool,
     pub nearby_table_id: Option<u32>,
 }
@@ -445,11 +518,28 @@ impl Default for PoolPlayState {
     fn default() -> Self {
         Self {
             active_table_id: None,
+            last_table_id: None,
+            cam_transition: 0.0,
+            fps_eye: Vec3::ZERO,
+            fps_yaw: 0.0,
+            fps_pitch: -0.04,
+            orbit_yaw: 0.0,
+            target_orbit_yaw: 0.0,
+            orbit_tilt: 0.0,
+            target_orbit_tilt: 0.0,
+            orbit_zoom: 1.0,
+            target_orbit_zoom: 1.0,
+            pan_local: [0.0, 0.0],
+            target_pan_local: [0.0, 0.0],
             overhead_cam: false,
+            cutaway: false,
+            sound_enabled: true,
             aim_angle: 0.0,
-            aim_power: 0.48,
+            aim_power: 0.0,
             charging: false,
             charge_dir: 1.0,
+            cue_drag: None,
+            placement_hover: None,
             fine_aim: false,
             nearby_table_id: None,
         }
@@ -459,6 +549,22 @@ impl Default for PoolPlayState {
 impl PoolPlayState {
     pub fn is_active(&self) -> bool {
         self.active_table_id.is_some()
+    }
+
+    pub fn is_transitioning(&self) -> bool {
+        self.cam_transition > 0.001
+    }
+
+    pub fn recenter_rig(&mut self) {
+        self.orbit_yaw = 0.0;
+        self.target_orbit_yaw = 0.0;
+        self.orbit_tilt = 0.0;
+        self.target_orbit_tilt = 0.0;
+        self.orbit_zoom = 1.0;
+        self.target_orbit_zoom = 1.0;
+        self.pan_local = [0.0, 0.0];
+        self.target_pan_local = [0.0, 0.0];
+        self.overhead_cam = false;
     }
 }
 
@@ -472,6 +578,7 @@ pub struct WvAppState {
     pub world_rev: u64,
     pub coopedit: CoopeditState,
     pub pool: PoolPlayState,
+    pub pool_audio: PoolAudioEngine,
     pub player: GoldSrcMovementState,
     pub camera: FirstPersonCamera,
     pub surf_mode: bool,
@@ -587,6 +694,7 @@ impl WvAppState {
             world_rev: 1,
             coopedit: CoopeditState::default(),
             pool: PoolPlayState::default(),
+            pool_audio: PoolAudioEngine::new(),
             player: GoldSrcMovementState::new(spawn),
             camera,
             surf_mode: true,
@@ -832,7 +940,11 @@ impl WvAppState {
         if paused {
             self.keys.clear();
             self.unlock_mouse();
-        } else if !self.console_open && !self.editor_active && self.demo_player.is_none() {
+        } else if !self.console_open
+            && !self.editor_active
+            && self.demo_player.is_none()
+            && !self.pool.is_active()
+        {
             self.lock_mouse();
         }
     }
@@ -848,7 +960,11 @@ impl WvAppState {
         } else {
             self.console_input.focused = false;
             self.console_tab_active = false;
-            if !self.paused && !self.editor_active && self.demo_player.is_none() {
+            if !self.paused
+                && !self.editor_active
+                && self.demo_player.is_none()
+                && !self.pool.is_active()
+            {
                 self.lock_mouse();
             }
         }
@@ -1258,24 +1374,43 @@ impl WvAppState {
 
     pub fn respawn(&mut self) {
         self.pool.active_table_id = None;
+        self.pool.last_table_id = None;
+        self.pool.cam_transition = 0.0;
         self.pool.charging = false;
+        self.pool.cue_drag = None;
+        self.pool.placement_hover = None;
+        self.pool.cutaway = false;
         let spawn = self.level.spawn_origin;
         let yaw = self.level.spawn_yaw;
         self.player = GoldSrcMovementState::new(spawn);
         self.camera.eye = Vec3::new(spawn.x, spawn.y, spawn.z + EYE_HEIGHT_OFFSET);
         self.camera.yaw = yaw;
         self.camera.pitch = -0.04;
+        self.camera.fov_y_rad = 78.0f32.to_radians();
         self.peak_speed = 0.0;
     }
 
     pub fn enter_pool_table(&mut self, table_id: u32) {
         self.coopedit.active = false;
         self.coopedit.radial_open = false;
+        if !self.pool.is_active() {
+            self.pool.fps_eye = Vec3::new(
+                self.player.origin.x,
+                self.player.origin.y,
+                self.player.origin.z + EYE_HEIGHT_OFFSET,
+            );
+            self.pool.fps_yaw = self.camera.yaw;
+            self.pool.fps_pitch = self.camera.pitch;
+        }
         self.pool.active_table_id = Some(table_id);
-        self.pool.overhead_cam = false;
+        self.pool.last_table_id = Some(table_id);
+        self.pool.recenter_rig();
         self.pool.charging = false;
         self.pool.charge_dir = 1.0;
-        self.pool.aim_power = 0.48;
+        self.pool.aim_power = 0.0;
+        self.pool.cue_drag = None;
+        self.pool.placement_hover = None;
+        self.pool.cutaway = false;
 
         for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
             if st.table_id != table_id {
@@ -1302,14 +1437,14 @@ impl WvAppState {
                 break;
             }
         }
-        if !self.paused && !self.console_open {
-            self.lock_mouse();
-        }
-        self.update_pool_camera_and_visuals();
+        // Unlock mouse cursor while seated so player can freely aim on felt and drag-back to shoot!
+        self.unlock_mouse();
+        self.update_pool_camera_and_visuals(0.0);
     }
 
     pub fn exit_pool_mode(&mut self) {
         if let Some(tid) = self.pool.active_table_id.take() {
+            self.pool.last_table_id = Some(tid);
             for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
                 if st.table_id == tid {
                     st.aim_active = false;
@@ -1318,13 +1453,23 @@ impl WvAppState {
             }
         }
         self.pool.charging = false;
+        self.pool.cue_drag = None;
+        self.pool.placement_hover = None;
         self.pool.overhead_cam = false;
-        self.camera.eye = Vec3::new(
+        self.pool.cutaway = false;
+        self.pool.fps_eye = Vec3::new(
             self.player.origin.x,
             self.player.origin.y,
             self.player.origin.z + EYE_HEIGHT_OFFSET,
         );
-        self.camera.pitch = -0.06;
+        self.pool.fps_pitch = -0.06;
+        // If not transitioning smoothly yet, restore immediately
+        if self.pool.cam_transition <= 0.001 {
+            self.camera.eye = self.pool.fps_eye;
+            self.camera.yaw = self.pool.fps_yaw;
+            self.camera.pitch = self.pool.fps_pitch;
+            self.camera.fov_y_rad = 78.0f32.to_radians();
+        }
     }
 
     pub fn pool_toggle_overhead(&mut self) {
@@ -1332,7 +1477,54 @@ impl WvAppState {
             return;
         }
         self.pool.overhead_cam = !self.pool.overhead_cam;
-        self.update_pool_camera_and_visuals();
+        self.update_pool_camera_and_visuals(0.0);
+    }
+
+    pub fn pool_toggle_cutaway(&mut self) {
+        if !self.pool.is_active() {
+            return;
+        }
+        self.pool.cutaway = !self.pool.cutaway;
+    }
+
+    pub fn pool_toggle_sound(&mut self) {
+        self.pool.sound_enabled = self.pool_audio.toggle();
+    }
+
+    pub fn pool_orbit_by(&mut self, dx: f32, dy: f32) {
+        if !dx.is_finite() || !dy.is_finite() || !self.pool.is_active() {
+            return;
+        }
+        self.pool.overhead_cam = false;
+        self.pool.target_orbit_yaw -= dx * 0.006;
+        self.pool.target_orbit_tilt = (self.pool.target_orbit_tilt + dy * 0.005).clamp(-0.75, 0.45);
+    }
+
+    pub fn pool_pan_by(&mut self, dx: f32, dy: f32) {
+        if !dx.is_finite() || !dy.is_finite() || !self.pool.is_active() {
+            return;
+        }
+        let vh = self.viewport_rect[3].max(240.0);
+        let scale = 3.2 * self.pool.orbit_zoom / vh;
+        let cy = self.pool.orbit_yaw.cos();
+        let sy = self.pool.orbit_yaw.sin();
+        // Screen right in table-local XZ is (cos(yaw), sin(yaw)); screen down moves along (-sin(yaw), cos(yaw))
+        let nx = self.pool.target_pan_local[0] - (dx * cy - dy * sy) * scale;
+        let nz = self.pool.target_pan_local[1] - (dx * sy + dy * cy) * scale;
+        let len = nx.hypot(nz);
+        if len > 1.8 {
+            self.pool.target_pan_local = [nx / len * 1.8, nz / len * 1.8];
+        } else {
+            self.pool.target_pan_local = [nx, nz];
+        }
+    }
+
+    pub fn pool_zoom_by(&mut self, delta_y: f32) {
+        if !delta_y.is_finite() || !self.pool.is_active() {
+            return;
+        }
+        self.pool.target_orbit_zoom =
+            (self.pool.target_orbit_zoom * (delta_y * 0.001).exp()).clamp(0.78, 1.65);
     }
 
     pub fn pool_orbit_aim(&mut self, dx: f32) {
@@ -1341,6 +1533,213 @@ impl WvAppState {
         }
         let mult = if self.pool.fine_aim { 0.25 } else { 1.0 };
         self.pool.aim_angle += dx * self.mouse_sensitivity * 0.65 * mult;
+    }
+
+    fn active_pool_table_transform(&self, tid: u32) -> Option<(Vec3, f32)> {
+        self.level
+            .ecs
+            .world
+            .query::<(&Transform, &PoolTableState)>()
+            .iter()
+            .find(|(_, (_, st))| st.table_id == tid)
+            .map(|(_, (tf, _))| (tf.position, tf.yaw))
+    }
+
+    /// Raycasts a screen coordinate `(px, py)` onto the active pool table's horizontal felt plane
+    /// (`y = FELT_Y`), returning table-local `(x_m, z_m)`.
+    pub fn pick_pool_felt(&self, px: f32, py: f32) -> Option<(f32, f32)> {
+        let tid = self.pool.active_table_id?;
+        let (tbl_pos, tbl_yaw) = self.active_pool_table_transform(tid)?;
+        let upm = self.level.units_per_metre.max(1.0);
+        let [vx, vy, vw, vh] = self.viewport_rect;
+        let vw = vw.max(1.0);
+        let vh = vh.max(1.0);
+        let ndc_x = ((px - vx) / vw) * 2.0 - 1.0;
+        let ndc_y = 1.0 - ((py - vy) / vh) * 2.0;
+
+        let aspect = vw / vh;
+        let fwd = self.camera.forward();
+        let right = self.camera.right();
+        let up = right.cross(fwd).normalize();
+        let tan_y = (self.camera.fov_y_rad * 0.5).tan();
+        let tan_x = tan_y * aspect;
+        let ray_dir = (fwd + right.scale(ndc_x * tan_x) + up.scale(ndc_y * tan_y)).normalize();
+
+        if ray_dir.z.abs() < 1e-5 {
+            return None;
+        }
+        let felt_world_z = tbl_pos.z + FELT_Y * upm;
+        let t = (felt_world_z - self.camera.eye.z) / ray_dir.z;
+        if !t.is_finite() || t <= 0.0 {
+            return None;
+        }
+        let hit_w = self.camera.eye + ray_dir.scale(t);
+        let rel = hit_w - tbl_pos;
+        let c = (-tbl_yaw).cos();
+        let s = (-tbl_yaw).sin();
+        let lx = (rel.x * c - rel.y * s) / upm;
+        let lz = (rel.x * s + rel.y * c) / upm;
+        Some((lx, lz))
+    }
+
+    /// Projects a table-local point `(x_m, y_m, z_m)` into window/viewport 2D coordinates.
+    pub fn project_pool_to_screen(&self, tid: u32, x_m: f32, y_m: f32, z_m: f32) -> Option<[f32; 2]> {
+        let (tbl_pos, tbl_yaw) = self.active_pool_table_transform(tid)?;
+        let upm = self.level.units_per_metre.max(1.0);
+        let [vx, vy, vw, vh] = self.viewport_rect;
+        let vw = vw.max(1.0);
+        let vh = vh.max(1.0);
+        let aspect = vw / vh;
+
+        let c = tbl_yaw.cos();
+        let s = tbl_yaw.sin();
+        let lx = x_m * upm;
+        let ly = z_m * upm;
+        let lz = y_m * upm;
+        let p = tbl_pos + Vec3::new(lx * c - ly * s, lx * s + ly * c, lz);
+        let vp = self.camera.view_proj(aspect);
+        let m = vp.cols;
+        let cx = m[0][0] * p.x + m[1][0] * p.y + m[2][0] * p.z + m[3][0];
+        let cy = m[0][1] * p.x + m[1][1] * p.y + m[2][1] * p.z + m[3][1];
+        let cw = m[0][3] * p.x + m[1][3] * p.y + m[2][3] * p.z + m[3][3];
+        if !cw.is_finite() || cw.abs() < 1e-5 {
+            return None;
+        }
+        let ndc_x = cx / cw;
+        let ndc_y = cy / cw;
+        Some([vx + (ndc_x * 0.5 + 0.5) * vw, vy + (0.5 - ndc_y * 0.5) * vh])
+    }
+
+    /// Hovering the unlocked cursor in pool mode raycasts onto the felt plane to aim or
+    /// preview the green/red ball-in-hand placement ghost.
+    pub fn pool_pointer_hover(&mut self, px: f32, py: f32) {
+        let Some(tid) = self.pool.active_table_id else {
+            return;
+        };
+        if self.pool.cue_drag.is_some() || self.pool.charging {
+            return;
+        }
+        let Some((lx, lz)) = self.pick_pool_felt(px, py) else {
+            return;
+        };
+        let mut phase_and_cue = None;
+        for (_, st) in self.level.ecs.world.query::<&PoolTableState>().iter() {
+            if st.table_id != tid {
+                continue;
+            }
+            let cue = st
+                .balls
+                .iter()
+                .find(|b| b.id == 0)
+                .map(|b| (b.x, b.z))
+                .unwrap_or((0.0, -TABLE_HALF_LENGTH * 0.5));
+            let valid = can_place_cue_at(
+                &st.balls,
+                lx.clamp(-(TABLE_HALF_WIDTH - BALL_RADIUS), TABLE_HALF_WIDTH - BALL_RADIUS),
+                lz.clamp(-(TABLE_HALF_LENGTH - BALL_RADIUS), TABLE_HALF_LENGTH - BALL_RADIUS),
+            );
+            phase_and_cue = Some((st.phase, cue, valid));
+            break;
+        }
+        let Some((phase, (cx, cz), valid)) = phase_and_cue else {
+            return;
+        };
+        match phase {
+            PoolPhase::BallInHand => {
+                let gx = lx.clamp(-(TABLE_HALF_WIDTH - BALL_RADIUS), TABLE_HALF_WIDTH - BALL_RADIUS);
+                let gz = lz.clamp(-(TABLE_HALF_LENGTH - BALL_RADIUS), TABLE_HALF_LENGTH - BALL_RADIUS);
+                self.pool.placement_hover = Some((gx, gz, valid));
+            }
+            PoolPhase::Aiming | PoolPhase::Waiting => {
+                self.pool.placement_hover = None;
+                let dx = lx - cx;
+                let dz = lz - cz;
+                if dx.hypot(dz) > 0.01 {
+                    self.pool.aim_angle = dx.atan2(dz);
+                }
+            }
+            _ => {
+                self.pool.placement_hover = None;
+            }
+        }
+    }
+
+    /// Starts a `CueDrag` gesture on primary pointer down (or places cue ball in `BallInHand`).
+    pub fn pool_drag_start(&mut self, px: f32, py: f32) {
+        let Some(tid) = self.pool.active_table_id else {
+            return;
+        };
+        self.pool_pointer_hover(px, py);
+        let phase_and_cue = self
+            .level
+            .ecs
+            .world
+            .query::<&PoolTableState>()
+            .iter()
+            .find(|(_, st)| st.table_id == tid)
+            .map(|(_, st)| {
+                let cue = st
+                    .balls
+                    .iter()
+                    .find(|b| b.id == 0)
+                    .map(|b| (b.x, b.z))
+                    .unwrap_or((0.0, -TABLE_HALF_LENGTH * 0.5));
+                (st.phase, cue)
+            });
+        let Some((phase, (cx, cz))) = phase_and_cue else {
+            return;
+        };
+        match phase {
+            PoolPhase::BallInHand => {
+                if let Some((gx, gz, valid)) = self.pool.placement_hover {
+                    if valid {
+                        self.pool_place_cue_at(gx, gz);
+                    }
+                } else {
+                    self.pool_commit_cue_placement();
+                }
+            }
+            PoolPhase::Aiming | PoolPhase::Waiting => {
+                let angle = self.pool.aim_angle;
+                let cue_s = self
+                    .project_pool_to_screen(tid, cx, FELT_Y, cz)
+                    .unwrap_or([px, py]);
+                let end_s = self
+                    .project_pool_to_screen(
+                        tid,
+                        cx + angle.sin() * 0.3,
+                        FELT_Y,
+                        cz + angle.cos() * 0.3,
+                    )
+                    .unwrap_or([px, py - 40.0]);
+                let vh = self.viewport_rect[3].max(240.0);
+                self.pool.cue_drag = Some(CueDrag::new([px, py], angle, cue_s, end_s, vh));
+                self.pool.aim_power = 0.0;
+                self.pool.charging = true;
+            }
+            _ => {}
+        }
+    }
+
+    pub fn pool_drag_move(&mut self, px: f32, py: f32) {
+        if let Some(ref mut drag) = self.pool.cue_drag {
+            self.pool.aim_power = drag.update([px, py]);
+        }
+    }
+
+    pub fn pool_drag_end(&mut self) {
+        let Some(drag) = self.pool.cue_drag.take() else {
+            return;
+        };
+        self.pool.charging = false;
+        if drag.power <= 0.0 {
+            self.pool.aim_power = 0.0;
+            return;
+        }
+        self.pool.aim_angle = drag.aim_angle;
+        self.pool.aim_power = drag.power;
+        self.pool_fire_shot(drag.aim_angle, drag.power);
+        self.pool.aim_power = 0.0;
     }
 
     pub fn pool_start_charge(&mut self) {
@@ -1357,7 +1756,13 @@ impl WvAppState {
             .map(|(_, st)| st.phase);
         match phase {
             Some(PoolPhase::BallInHand) => {
-                self.pool_commit_cue_placement();
+                if let Some((gx, gz, valid)) = self.pool.placement_hover {
+                    if valid {
+                        self.pool_place_cue_at(gx, gz);
+                    }
+                } else {
+                    self.pool_commit_cue_placement();
+                }
             }
             Some(PoolPhase::Aiming | PoolPhase::Waiting) => {
                 self.pool.charging = true;
@@ -1369,15 +1774,24 @@ impl WvAppState {
     }
 
     pub fn pool_release_shot(&mut self) {
+        if self.pool.cue_drag.is_some() {
+            self.pool_drag_end();
+            return;
+        }
         if !self.pool.charging {
             return;
         }
         self.pool.charging = false;
+        let angle = self.pool.aim_angle;
+        let power = self.pool.aim_power.clamp(0.05, 1.0);
+        self.pool_fire_shot(angle, power);
+    }
+
+    fn pool_fire_shot(&mut self, angle: f32, power: f32) {
         let Some(tid) = self.pool.active_table_id else {
             return;
         };
-        let angle = self.pool.aim_angle;
-        let power = self.pool.aim_power.clamp(0.08, 1.0);
+        let power = power.clamp(0.05, 1.0);
         if let Some(net) = &mut self.net {
             let _ = net.send_pool_shot(tid, angle, power, self.time_secs as f64);
         } else {
@@ -1390,6 +1804,25 @@ impl WvAppState {
                     let _ = st.start_match("p1", p1);
                 }
                 let _ = st.shoot(angle, power);
+                break;
+            }
+        }
+    }
+
+    pub fn pool_place_cue_at(&mut self, x: f32, z: f32) {
+        let Some(tid) = self.pool.active_table_id else {
+            return;
+        };
+        if let Some(net) = &mut self.net {
+            let _ = net.send_pool_place_cue(tid, x, z, self.time_secs as f64);
+        } else {
+            let _ = self.listen.send_pool_place_cue(tid, x, z);
+        }
+        for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
+            if st.table_id == tid {
+                if st.place_cue_ball(x, z) {
+                    self.pool.placement_hover = None;
+                }
                 break;
             }
         }
@@ -1408,17 +1841,7 @@ impl WvAppState {
             .find(|(_, st)| st.table_id == tid)
             .and_then(|(_, st)| st.balls.iter().find(|b| b.id == 0).map(|b| (b.x, b.z)));
         if let Some((x, z)) = cue_xz {
-            if let Some(net) = &mut self.net {
-                let _ = net.send_pool_place_cue(tid, x, z, self.time_secs as f64);
-            } else {
-                let _ = self.listen.send_pool_place_cue(tid, x, z);
-            }
-            for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
-                if st.table_id == tid {
-                    st.place_cue_ball(x, z);
-                    break;
-                }
-            }
+            self.pool_place_cue_at(x, z);
         }
     }
 
@@ -1427,8 +1850,10 @@ impl WvAppState {
             return;
         };
         self.pool.charging = false;
+        self.pool.cue_drag = None;
+        self.pool.placement_hover = None;
         self.pool.aim_angle = 0.0;
-        self.pool.aim_power = 0.48;
+        self.pool.aim_power = 0.0;
         if let Some(net) = &mut self.net {
             let _ = net.send_pool_rerack(tid, self.time_secs as f64);
         } else {
@@ -1444,7 +1869,7 @@ impl WvAppState {
                 break;
             }
         }
-        self.update_pool_camera_and_visuals();
+        self.update_pool_camera_and_visuals(0.0);
     }
 
     pub fn pool_toggle_bot(&mut self) {
@@ -1478,12 +1903,36 @@ impl WvAppState {
         self.pool.nearby_table_id = best.map(|(id, _)| id);
     }
 
-    pub fn update_pool_camera_and_visuals(&mut self) {
-        let Some(tid) = self.pool.active_table_id else {
+    /// Smooth exponential pan-in/pan-out (`1 - exp(-dt_ms * 0.009)`) + full-table framing
+    /// angled orbit camera (`43°` FOV, `base_elev = atan2(7.3, 3.8) ≈ 62.5°`, dynamic
+    /// aspect-aware bounding-box distance framing all 4 rail corners).
+    pub fn update_pool_camera_and_visuals(&mut self, dt: f32) {
+        let has_focus = self.pool.active_table_id.is_some();
+        let target_t = if has_focus { 1.0 } else { 0.0 };
+        if dt > 0.0 {
+            let dt_ms = (dt * 1000.0).min(100.0);
+            let ease = 1.0 - (-dt_ms * 0.009).exp();
+            self.pool.cam_transition += (target_t - self.pool.cam_transition) * ease;
+            if (target_t - self.pool.cam_transition).abs() < 0.0005 {
+                self.pool.cam_transition = target_t;
+            }
+            let rig_ease = 1.0 - (-dt * 9.0).exp();
+            let pan_ease = 1.0 - (-dt * 6.0).exp();
+            self.pool.orbit_yaw += (self.pool.target_orbit_yaw - self.pool.orbit_yaw) * rig_ease;
+            self.pool.orbit_tilt += (self.pool.target_orbit_tilt - self.pool.orbit_tilt) * rig_ease;
+            self.pool.orbit_zoom += (self.pool.target_orbit_zoom - self.pool.orbit_zoom) * rig_ease;
+            self.pool.pan_local[0] +=
+                (self.pool.target_pan_local[0] - self.pool.pan_local[0]) * pan_ease;
+            self.pool.pan_local[1] +=
+                (self.pool.target_pan_local[1] - self.pool.pan_local[1]) * pan_ease;
+        }
+
+        let Some(tid) = self.pool.active_table_id.or(self.pool.last_table_id) else {
             return;
         };
+
         let upm = self.level.units_per_metre.max(1.0);
-        let mut found: Option<(Vec3, f32, f32, f32)> = None;
+        let mut found: Option<(Vec3, f32)> = None;
         for (_, (tf, st)) in self
             .level
             .ecs
@@ -1493,23 +1942,29 @@ impl WvAppState {
             if st.table_id != tid {
                 continue;
             }
-            if matches!(st.phase, PoolPhase::Aiming | PoolPhase::BallInHand) {
-                st.cue_yaw = self.pool.aim_angle;
-                st.cue_power = self.pool.aim_power;
-                st.aim_active = true;
+            if has_focus && matches!(st.phase, PoolPhase::Aiming | PoolPhase::BallInHand) {
+                let is_bot_turn = st.house_bot
+                    && st.players[st.turn]
+                        .as_deref()
+                        .is_some_and(|p| p.eq_ignore_ascii_case("House Bot") || p.eq_ignore_ascii_case("bot"));
+                if !is_bot_turn {
+                    st.cue_yaw = self.pool.aim_angle;
+                    st.cue_power = self.pool.aim_power;
+                    st.aim_active = true;
+                }
             }
-            let (cue_x, cue_z) = st
-                .balls
-                .iter()
-                .find(|b| b.id == 0 && !b.pocketed)
-                .map(|b| (b.x, b.z))
-                .unwrap_or((0.0, -TABLE_HALF_LENGTH * 0.5));
-            found = Some((tf.position, tf.yaw, cue_x, cue_z));
+            found = Some((tf.position, tf.yaw));
             break;
         }
-        let Some((tbl_pos, tbl_yaw, cue_x, cue_z)) = found else {
+        let Some((tbl_pos, tbl_yaw)) = found else {
             return;
         };
+
+        if self.pool.cam_transition <= 0.001 && !has_focus {
+            self.pool.last_table_id = None;
+            self.camera.fov_y_rad = POOL_FPS_FOV_RAD;
+            return;
+        }
 
         let to_world = |x_m: f32, y_m: f32, z_m: f32| -> Vec3 {
             let c = tbl_yaw.cos();
@@ -1520,22 +1975,81 @@ impl WvAppState {
             tbl_pos + Vec3::new(lx * c - ly * s, lx * s + ly * c, lz)
         };
 
-        if self.pool.overhead_cam {
-            // Position just below the hanging emerald/brass pendant shades (FELT_Y + 1.65m)
-            // so the full 9-ft table, all 6 pockets, cue stick, and rack are completely unobstructed.
-            self.camera.eye = to_world(0.0, FELT_Y + 1.54, 0.0);
-            self.camera.yaw = tbl_yaw;
-            self.camera.pitch = -1.52;
+        let aspect = (self.viewport_rect[2].max(320.0) / self.viewport_rect[3].max(240.0)).max(0.5);
+        let base_elev = 7.3_f32.atan2(3.8); // ~1.091 rad (62.5 deg)
+        let elev = if self.pool.overhead_cam {
+            1.48
         } else {
-            let dx = self.pool.aim_angle.sin();
-            let dz = self.pool.aim_angle.cos();
-            let eye_w = to_world(cue_x - dx * 1.36, FELT_Y + 0.48, cue_z - dz * 1.36);
-            let target_w = to_world(cue_x + dx * 0.78, BALL_Y + 0.01, cue_z + dz * 0.78);
-            let dir = (target_w - eye_w).normalize();
-            self.camera.eye = eye_w;
-            self.camera.yaw = dir.y.atan2(dir.x);
-            self.camera.pitch = dir.z.clamp(-0.999, 0.999).asin().clamp(-1.52, 1.52);
+            (base_elev + self.pool.orbit_tilt).clamp(0.45, 1.35)
+        };
+        let az = self.pool.orbit_yaw;
+
+        // Table-local Y-up unit backward vector from focus toward camera
+        let bx = az.sin() * elev.cos();
+        let by = elev.sin();
+        let bz = -az.cos() * elev.cos();
+        let back = [bx, by, bz];
+        // right = normalize(cross((0, 1, 0), back)) = normalize((bz, 0, -bx))
+        let rlen = bz.hypot(-bx).max(1e-5);
+        let right = [bz / rlen, 0.0, -bx / rlen];
+        // up = cross(back, right)
+        let up = [
+            back[1] * right[2] - back[2] * right[1],
+            back[2] * right[0] - back[0] * right[2],
+            back[0] * right[1] - back[1] * right[0],
+        ];
+
+        // Dynamic bounding-box distance framing all 4 rail corners at 43° FOV
+        let half_w = TABLE_HALF_WIDTH + RAIL_WIDTH;
+        let half_l = TABLE_HALF_LENGTH + RAIL_WIDTH;
+        let corner_y = RAIL_TOP_Y - FELT_Y;
+        let vertical = (POOL_TABLE_FOV_RAD * 0.5).tan() * 0.9;
+        let horizontal = vertical * aspect;
+        let mut req_dist = 2.6_f32;
+        for sx in [-1.0f32, 1.0] {
+            for sz in [-1.0f32, 1.0] {
+                let c = [sx * half_w, corner_y, sz * half_l];
+                let along_b = c[0] * back[0] + c[1] * back[1] + c[2] * back[2];
+                let along_r = (c[0] * right[0] + c[1] * right[1] + c[2] * right[2]).abs();
+                let along_u = (c[0] * up[0] + c[1] * up[1] + c[2] * up[2]).abs();
+                req_dist = req_dist
+                    .max(along_b + along_r / horizontal)
+                    .max(along_b + along_u / vertical);
+            }
         }
+        let dist = req_dist * self.pool.orbit_zoom;
+        let focus_y = if self.pool.cutaway {
+            FELT_Y + 0.15
+        } else {
+            FELT_Y
+        };
+        let fx = self.pool.pan_local[0];
+        let fz = self.pool.pan_local[1];
+        let eye_local = [fx + back[0] * dist, focus_y + back[1] * dist, fz + back[2] * dist];
+
+        let table_eye = to_world(eye_local[0], eye_local[1], eye_local[2]);
+        let table_focus = to_world(fx, focus_y, fz);
+        let dir = (table_focus - table_eye).normalize();
+        let table_yaw = dir.y.atan2(dir.x);
+        let table_pitch = dir.z.clamp(-0.999, 0.999).asin().clamp(-1.52, 1.52);
+
+        let t = self.pool.cam_transition.clamp(0.0, 1.0);
+        let fps_eye = self.pool.fps_eye;
+        self.camera.eye = Vec3::new(
+            fps_eye.x + (table_eye.x - fps_eye.x) * t,
+            fps_eye.y + (table_eye.y - fps_eye.y) * t,
+            fps_eye.z + (table_eye.z - fps_eye.z) * t,
+        );
+        let mut dyaw = table_yaw - self.pool.fps_yaw;
+        while dyaw > std::f32::consts::PI {
+            dyaw -= std::f32::consts::TAU;
+        }
+        while dyaw < -std::f32::consts::PI {
+            dyaw += std::f32::consts::TAU;
+        }
+        self.camera.yaw = self.pool.fps_yaw + dyaw * t;
+        self.camera.pitch = self.pool.fps_pitch + (table_pitch - self.pool.fps_pitch) * t;
+        self.camera.fov_y_rad = POOL_FPS_FOV_RAD + (POOL_TABLE_FOV_RAD - POOL_FPS_FOV_RAD) * t;
     }
 
     pub fn spawn_entity_in_front(&mut self, kind_name: &str, pos: Option<Vec3>) {
@@ -1927,7 +2441,8 @@ impl WvAppState {
         let mut changed = !self.keys.is_empty()
             || self.net.is_some()
             || self.demo_recorder.is_recording()
-            || self.pool.is_active();
+            || self.pool.is_active()
+            || self.pool.is_transitioning();
 
         let prev_origin = self.player.origin;
         let prev_speed = self.player.horizontal_speed();
@@ -2002,7 +2517,7 @@ impl WvAppState {
                 }
             }
 
-            if self.pool.charging {
+            if self.pool.charging && self.pool.cue_drag.is_none() {
                 self.pool.aim_power += self.pool.charge_dir * 0.92 * dt;
                 if self.pool.aim_power >= 1.0 {
                     self.pool.aim_power = 1.0;
@@ -2111,6 +2626,36 @@ impl WvAppState {
         // Step ECS pool tables, chess boards, and world entities
         self.level.ecs.step_entities(dt, &self.level.collision);
 
+        // Drain structured PoolAudioEvents & update continuous felt/return rolling loops
+        {
+            let upm = self.level.units_per_metre.max(1.0);
+            let cam_eye = self.camera.eye;
+            let mut best_felt = 0.0f32;
+            let mut best_ret = 0.0f32;
+            let mut best_dist = 30.0f32;
+            let mut drained: Vec<(wv_core::entities::pool::PoolAudioEvent, f32)> = Vec::new();
+            for (_, (tf, st)) in self
+                .level
+                .ecs
+                .world
+                .query_mut::<(&Transform, &mut PoolTableState)>()
+            {
+                let dist_m = ((tf.position - cam_eye).len() / upm).max(1.0);
+                for ev in st.drain_audio_events() {
+                    drained.push((ev, dist_m));
+                }
+                if st.felt_roll_speed > best_felt || st.return_roll_speed > best_ret {
+                    best_felt = best_felt.max(st.felt_roll_speed);
+                    best_ret = best_ret.max(st.return_roll_speed);
+                    best_dist = best_dist.min(dist_m);
+                }
+            }
+            for (ev, dist_m) in drained {
+                self.pool_audio.play_event(ev, dist_m);
+            }
+            self.pool_audio.update_rolling(best_felt, best_ret, best_dist);
+        }
+
         // Step NetClient if connected and sync authoritative `.wmap`, Pool tables, + walkthrough portals
         let portal_hit = if let Some(net) = &mut self.net {
             net.poll(&self.level.collision, now_secs, dt);
@@ -2126,9 +2671,10 @@ impl WvAppState {
         };
         self.sync_wmap_from_session();
 
-        if self.pool.is_active() {
-            self.update_pool_camera_and_visuals();
-        } else {
+        if self.pool.is_active() || self.pool.is_transitioning() {
+            self.update_pool_camera_and_visuals(dt);
+        }
+        if !self.pool.is_active() {
             self.update_pool_proximity();
         }
 
@@ -2195,7 +2741,7 @@ impl WvAppState {
                 self.demo_player = None;
                 self.pool = PoolPlayState::default();
             }
-            "pool" | "pool_overhead" => {
+            "pool" | "pool_overhead" | "pool_cutaway" => {
                 self.switch_map(MapId::Hall);
                 self.paused = false;
                 self.console_open = false;
@@ -2214,10 +2760,57 @@ impl WvAppState {
                     .min();
                 if let Some(tid) = first_tid {
                     self.enter_pool_table(tid);
-                    self.pool.aim_angle = if scene_name == "pool_overhead" { 0.0 } else { 0.028 };
-                    self.pool.aim_power = 0.48;
+                    self.pool.cam_transition = 1.0;
+                    self.pool.aim_angle = if scene_name == "pool_overhead" { 0.0 } else { 0.035 };
+                    self.pool.aim_power = 0.52;
                     self.pool.overhead_cam = scene_name == "pool_overhead";
-                    self.update_pool_camera_and_visuals();
+                    if scene_name == "pool_cutaway" {
+                        self.pool.cutaway = true;
+                        self.pool.orbit_yaw = 0.72;
+                        self.pool.target_orbit_yaw = 0.72;
+                        self.pool.orbit_tilt = -0.45;
+                        self.pool.target_orbit_tilt = -0.45;
+                        self.pool.orbit_zoom = 0.92;
+                        self.pool.target_orbit_zoom = 0.92;
+                        // Place 2 balls visibly mid-drop / rolling down the internal return chutes
+                        // and 1 ball settled in the +X return tray!
+                        for (_, st) in self.level.ecs.world.query_mut::<&mut PoolTableState>() {
+                            if st.table_id != tid {
+                                continue;
+                            }
+                            if let Some(b1) = st.balls.iter_mut().find(|b| b.id == 1) {
+                                b1.pocketed = true;
+                                b1.stage = BallStage::Return;
+                                b1.chute_pocket = 5;
+                                b1.x = 0.42;
+                                b1.y = 0.578 + BALL_RADIUS;
+                                b1.z = 0.78;
+                                b1.vx = -0.45;
+                                b1.vz = -0.82;
+                            }
+                            if let Some(b2) = st.balls.iter_mut().find(|b| b.id == 2) {
+                                b2.pocketed = true;
+                                b2.stage = BallStage::Return;
+                                b2.chute_pocket = 0;
+                                b2.return_hit_floor = true;
+                                b2.x = 0.14;
+                                b2.y = 0.430 + BALL_RADIUS;
+                                b2.z = -0.04;
+                                b2.vx = 0.95;
+                                b2.vz = 0.0;
+                            }
+                            if let Some(b3) = st.balls.iter_mut().find(|b| b.id == 3) {
+                                b3.pocketed = true;
+                                b3.stage = BallStage::Stored;
+                                let slot = wv_core::entities::pool::stored_ball_position(3);
+                                b3.x = slot[0];
+                                b3.y = slot[1];
+                                b3.z = slot[2];
+                            }
+                            break;
+                        }
+                    }
+                    self.update_pool_camera_and_visuals(0.0);
                 }
             }
             "surf" => {
