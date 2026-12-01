@@ -166,7 +166,7 @@ export async function getSiteStorageStats(
     }
   >();
 
-  if (siteId === "jack") {
+  if (siteId === "jack" && uploadedRows.length === 0) {
     const manifestRes = await env.ASSETS.fetch(
       new Request(new URL("/asset-manifest.json", origin)),
     );
@@ -275,7 +275,9 @@ export async function serveAssetRequest(
       .split("/")
       .map(decodeURIComponent)
       .join("/");
-    const obj = await env.MEDIA_BUCKET.get(`jack/${name}`);
+    const obj =
+      (await env.MEDIA_BUCKET.get(`jack/${name}`)) ??
+      (await env.MEDIA_BUCKET.get(`jack/${sanitizeAssetPath(name)}`));
     if (!obj) return new Response("Not found", { status: 404 });
     return new Response(obj.body, {
       status: 200,
