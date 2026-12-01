@@ -6,7 +6,6 @@ members = [
   "crates/wv-net",
   "crates/wv-app",
   "crates/wv-wasm",
-  "apps/worldview-native",
   "apps/world-native",
   "apps/world-server",
 ]

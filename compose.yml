@@ -332,37 +332,6 @@ services:
     networks:
       - web
 
-  worldview:
-    build:
-      context: .
-      dockerfile: apps/worldview/Dockerfile
-    environment:
-      CELLD_VAR_HARRHY_MAPS_URL: http://localhost:8790
-      CELLD_VAR_HARRHY_MAPS_REALTIME_TICKET_SECRET: ${MAPS_REALTIME_TICKET_SECRET:-tea-maps-local-realtime-ticket-secret-change-me}
-      CELLD_VAR_AUTH_ISSUER: ${AUTH_ISSUER:-https://auth.jackharrhy.dev}
-      CELLD_VAR_AUTH_CLIENT_ID: ${MAPS_AUTH_CLIENT_ID:-}
-      CELLD_VAR_AUTH_PROJECT_ID: ${AUTH_MAPS_PROJECT_ID:-}
-      CELLD_VAR_AUTH_ORGANIZATION_ID: ${AUTH_ORGANIZATION_ID:-}
-      CELLD_VAR_AUTH_INTROSPECTION_CLIENT_ID: ${MAPS_AUTH_INTROSPECTION_CLIENT_ID:-}
-      CELLD_VAR_AUTH_INTROSPECTION_SECRET: ${MAPS_AUTH_INTROSPECTION_SECRET:-}
-      CELLD_VAR_HARRHY_MAPS_ARTBIN_URL: ${HARRHY_MAPS_ARTBIN_URL:-}
-      CELLD_VAR_AUTH_ARTBIN_PROJECT_ID: ${AUTH_ARTBIN_PROJECT_ID:-}
-      CELLD_VAR_AUTH_ARTBIN_CLIENT_ID: ${AUTH_ARTBIN_CLIENT_ID:-}
-      CELLD_VAR_AUTH_ARTBIN_CLIENT_SECRET: ${AUTH_ARTBIN_CLIENT_SECRET:-}
-    extra_hosts:
-      - host.docker.internal:host-gateway
-    ports:
-      - "127.0.0.1:8790:8790"
-    volumes:
-      - maps-data:/app/.celld
-    labels:
-      traefik.enable: "true"
-      traefik.http.routers.worldview.rule: "Host(`worldview.localhost`)"
-      traefik.http.routers.worldview.entrypoints: web
-      traefik.http.services.worldview.loadbalancer.server.port: "8790"
-    networks:
-      - web
-
   world:
     build:
       context: .
@@ -392,7 +361,6 @@ volumes:
   lists-mailpit-data:
   marky-data:
   ref-data:
-  maps-data:
   world-data:
 
 configs:

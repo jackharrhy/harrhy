@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  isWvParityRenderer,
   parseWvParityOptions,
+  resolveWorldMapId,
   resolveWvMapEntry,
 } from "../app/wv-parity-config.ts";
 
-test("isWvParityRenderer detects ?renderer=wv without affecting default Three.js", () => {
-  assert.equal(isWvParityRenderer(""), false);
-  assert.equal(isWvParityRenderer("?room=hall"), false);
-  assert.equal(isWvParityRenderer("?renderer=three"), false);
-  assert.equal(isWvParityRenderer("?renderer=wv"), true);
-  assert.equal(isWvParityRenderer("?room=surf&renderer=wv"), true);
+test("resolveWorldMapId resolves canonical ids and aliases", () => {
+  assert.equal(resolveWorldMapId("hall"), "hall");
+  assert.equal(resolveWorldMapId("pool-hall"), "hall");
+  assert.equal(resolveWorldMapId("surf.bsp"), "surf");
+  assert.equal(resolveWorldMapId("surf_arena"), "surf");
+  assert.equal(resolveWorldMapId("garden"), "systems-garden");
+  assert.equal(resolveWorldMapId("systems-garden.bsp"), "systems-garden");
+  assert.equal(resolveWorldMapId("unknown"), null);
 });
 
 test("resolveWvMapEntry maps World BSP aliases cleanly", () => {
@@ -24,21 +26,19 @@ test("resolveWvMapEntry maps World BSP aliases cleanly", () => {
     resolveWvMapEntry("systems-garden", "hall").url,
     "/maps/systems-garden.bsp",
   );
-  assert.equal(resolveWvMapEntry(null, "street").id, "hall");
 });
 
 test("parseWvParityOptions resolves ws override, sauce preset, and player name", () => {
   const opts = parseWvParityOptions(
-    "?renderer=wv&map=systems-garden&sauce=modern&ws=ws://127.0.0.1:7778&name=jack",
+    "?map=systems-garden&sauce=modern&ws=ws://127.0.0.1:7778&name=jack",
     "hall",
   );
-  assert.equal(opts.enabled, true);
   assert.equal(opts.map.id, "systems-garden");
   assert.equal(opts.sauce, "modern");
   assert.equal(opts.wsUrl, "ws://127.0.0.1:7778/");
   assert.equal(opts.playerName, "jack");
 
-  const invalidWs = parseWvParityOptions("?renderer=wv&ws=http://bad", "surf");
+  const invalidWs = parseWvParityOptions("?ws=http://bad", "surf");
   assert.equal(invalidWs.wsUrl, null);
   assert.equal(invalidWs.map.id, "surf");
   assert.equal(invalidWs.sauce, "90s");

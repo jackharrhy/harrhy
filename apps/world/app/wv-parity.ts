@@ -1,7 +1,8 @@
-import type { RoomDefinition } from "../shared/rooms";
 import {
+  DEFAULT_MAP_ID,
   WV_PARITY_MAPS,
   parseWvParityOptions,
+  resolveWorldMapId,
   resolveWvMapEntry,
   type WvMapEntry,
   type WvSaucePreset,
@@ -59,34 +60,29 @@ interface WvWasmModule {
   };
 }
 
-export async function runWvParity(opts: {
+export function mount(canvas: HTMLCanvasElement, signal: AbortSignal): void {
+  const root =
+    canvas.closest<HTMLElement>("#hall") ??
+    canvas.parentElement ??
+    document.body;
+  void mountWvParity({ root, canvas, signal }).catch((error: unknown) => {
+    if (signal.aborted) return;
+    const statusChip = root.querySelector<HTMLElement>("#wv-hud-status");
+    const msg = error instanceof Error ? error.message : String(error);
+    if (statusChip) statusChip.textContent = `WebGPU error: ${msg}`;
+  });
+}
+
+async function mountWvParity(opts: {
   root: HTMLElement;
   canvas: HTMLCanvasElement;
   signal: AbortSignal;
-  roomDef: RoomDefinition;
 }): Promise<void> {
-  const { root, canvas, signal, roomDef } = opts;
-  const hallStatus = root.querySelector<HTMLElement>("#status");
-  const enterButton = root.querySelector<HTMLButtonElement>("#enter");
-  const controlsText = root.querySelector<HTMLElement>("#controls");
-  const poolControls = root.querySelector<HTMLElement>("#pool-controls");
-  const chessControls = root.querySelector<HTMLElement>("#chess-controls");
-  const hudDock = root.querySelector<HTMLElement>("#hud-dock");
-  const authorDock = root.querySelector<HTMLElement>("#author-dock");
-  if (poolControls) poolControls.hidden = true;
-  if (chessControls) chessControls.hidden = true;
-  if (hudDock) hudDock.hidden = true;
-  if (authorDock) authorDock.hidden = true;
-
-  const parity = parseWvParityOptions(location.search, roomDef.id);
+  const { root, canvas, signal } = opts;
+  const fallbackMapId = resolveWorldMapId(root.dataset.room) ?? DEFAULT_MAP_ID;
+  const parity = parseWvParityOptions(location.search, fallbackMapId);
   root.dataset.renderer = "wv";
   root.dataset.mode = "fps";
-  if (hallStatus)
-    hallStatus.textContent = `Initializing WebGPU (${parity.map.title})…`;
-  if (controlsText) {
-    controlsText.textContent =
-      "Click to look · WASD move · Space jump · C crouch · ~ console · 1/2 sauce";
-  }
 
   const overlay = document.createElement("div");
   overlay.id = "wv-parity-hud";
@@ -109,13 +105,13 @@ export async function runWvParity(opts: {
 
   const mapSelect = document.createElement("select");
   mapSelect.id = "wv-map-select";
-  mapSelect.setAttribute("aria-label", "WebGPU parity map");
+  mapSelect.setAttribute("aria-label", "World map");
   mapSelect.style.cssText =
     "background:rgba(15,17,22,0.86);color:#f4f4f5;border:1px solid rgba(255,255,255,0.2);border-radius:6px;padding:5px 8px;font-size:12px;";
   for (const entry of WV_PARITY_MAPS) {
     const opt = document.createElement("option");
     opt.value = entry.id;
-    opt.textContent = `${entry.title} (${entry.kind})`;
+    opt.textContent = entry.title;
     if (entry.id === parity.map.id) opt.selected = true;
     mapSelect.appendChild(opt);
   }
@@ -134,13 +130,7 @@ export async function runWvParity(opts: {
     "background:rgba(15,17,22,0.86);color:#f4f4f5;border:1px solid rgba(255,255,255,0.2);border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;";
   consoleBtn.textContent = "~ Console";
 
-  const threeLink = document.createElement("a");
-  threeLink.href = "?";
-  threeLink.textContent = "Three.js";
-  threeLink.style.cssText =
-    "background:rgba(15,17,22,0.86);color:#a5f3fc;border:1px solid rgba(165,243,252,0.35);border-radius:6px;padding:5px 9px;font-size:12px;text-decoration:none;";
-
-  actionRow.append(mapSelect, sauceBtn, consoleBtn, threeLink);
+  actionRow.append(mapSelect, sauceBtn, consoleBtn);
   topBar.append(statusChip, actionRow);
 
   const consolePanel = document.createElement("div");
@@ -183,7 +173,6 @@ export async function runWvParity(opts: {
     () => {
       overlay.remove();
       delete root.dataset.renderer;
-      if (hudDock) hudDock.hidden = false;
     },
   ];
   signal.addEventListener(
@@ -203,7 +192,6 @@ export async function runWvParity(opts: {
   if (!("gpu" in navigator) || !navigator.gpu) {
     statusChip.textContent =
       "WebGPU unavailable in this browser (try Chromium with WebGPU enabled)";
-    if (hallStatus) hallStatus.textContent = statusChip.textContent;
     return;
   }
 
@@ -253,17 +241,11 @@ export async function runWvParity(opts: {
     currentSauce = sauceOverride ?? entry.defaultSauce;
     viewport.set_sauce_preset(currentSauce);
     sauceBtn.textContent = `Sauce: ${currentSauce}`;
-    document.title = `World (WebGPU) | ${entry.title}`;
-    if (hallStatus)
-      hallStatus.textContent = `WebGPU Parity · ${entry.title} (${currentSauce})`;
+    document.title = `World | ${entry.title}`;
   }
 
   await loadMapEntry(parity.map, parity.sauce);
   if (signal.aborted) return;
-  if (enterButton) {
-    enterButton.disabled = false;
-    enterButton.textContent = "Click canvas to look";
-  }
 
   let ws: WebSocket | undefined;
   if (parity.wsUrl) {
@@ -320,7 +302,7 @@ export async function runWvParity(opts: {
   mapSelect.addEventListener(
     "change",
     () => {
-      const target = resolveWvMapEntry(mapSelect.value, roomDef.id);
+      const target = resolveWvMapEntry(mapSelect.value, fallbackMapId);
       void loadMapEntry(target);
     },
     { signal },
@@ -337,7 +319,7 @@ export async function runWvParity(opts: {
       if (output) consoleLog.textContent = output;
       const mapReq = viewport.take_pending_map_request();
       if (mapReq) {
-        const entry = resolveWvMapEntry(mapReq, roomDef.id);
+        const entry = resolveWvMapEntry(mapReq, fallbackMapId);
         mapSelect.value = entry.id;
         void loadMapEntry(entry);
       }
@@ -435,10 +417,6 @@ export async function runWvParity(opts: {
     },
     { signal },
   );
-
-  enterButton?.addEventListener("click", () => canvas.requestPointerLock?.(), {
-    signal,
-  });
 
   let lastMs = performance.now();
   let hudTick = 0;

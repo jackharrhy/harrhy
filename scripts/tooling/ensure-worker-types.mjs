@@ -6,7 +6,6 @@ const workers = [
   ["apps/4orm", "wrangler", "worker-configuration.d.ts"],
   ["apps/ref", "wrangler", "worker-configuration.d.ts"],
   ["apps/slides", "wrangler", "worker-configuration.d.ts"],
-  ["apps/worldview", "wrangler", "worker-configuration.d.ts"],
 ];
 
 for (const [workspace, tool, typesFile] of workers) {

@@ -15,8 +15,7 @@ const checkedApps = [
   "rotund",
   "world",
 ];
-const worldview = ["worldview"];
-const groups = [...checkedApps.map((app) => [app]), worldview];
+const groups = checkedApps.map((app) => [app]);
 const sharedPaths = new Set([
   ".dockerignore",
   ".npmrc",
@@ -67,8 +66,7 @@ function selectApps({ BEFORE: before, EVENT: event, IMAGE: image }, sha) {
 
   // Keep the old per-workflow path gates before running dependency selection.
   return groups.flatMap((apps) => {
-    const usesCelld =
-      apps === worldview || apps.includes("ref") || apps.includes("world");
+    const usesCelld = apps.includes("ref") || apps.includes("world");
     const triggered = paths.some(
       (path) =>
         sharedPaths.has(path) ||
@@ -93,9 +91,7 @@ const images = selectApps(process.env, sha).map((app) => {
     image,
     check: checkedApps.includes(app),
     build_args: revisionArg ? `${revisionArg}=${sha}` : "",
-    tags: worldview.includes(app)
-      ? `${revision},${latest}`
-      : `${latest}\n${revision}`,
+    tags: `${latest}\n${revision}`,
   };
 });
 const output = `images=${JSON.stringify(images)}\n`;

@@ -134,8 +134,6 @@ jobs:
           identify -version
       - if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/artbin-app') || contains(fromJSON(needs.select.outputs.selected), '@harrhy/letters-to-steve') || needs.select.outputs.browser == 'true'
         run: pnpm --filter @harrhy/ui-app exec playwright install --only-shell chromium
-      - if: needs.select.outputs.maps_hosted == 'true'
-        run: pnpm --filter @harrhy/worldview exec playwright install --only-shell chromium
       - env:
           SELECTED_CHECKS: ${{ needs.select.outputs.selected }}
         run: node scripts/ci/run-checks.mjs
@@ -177,12 +175,6 @@ jobs:
           chmod +x "$RUNNER_TEMP/ref-celld"
           node scripts/celld-runtime.mjs verify "$RUNNER_TEMP/ref-celld"
           CELLD_BIN="$RUNNER_TEMP/ref-celld" pnpm --filter @harrhy/ref run test:celld --output "$RUNNER_TEMP/ref-celld-smoke.json"
-      - if: needs.select.outputs.maps_hosted == 'true'
-        run: pnpm --filter @harrhy/worldview run test:hosted --output "$RUNNER_TEMP/maps-hosted-smoke.json"
-      - if: needs.select.outputs.maps_hosted == 'true'
-        run: pnpm --filter @harrhy/worldview run test:gpu
-      - if: needs.select.outputs.maps_hosted == 'true'
-        run: pnpm --filter @harrhy/worldview run test:embed
   workflows:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -49,10 +49,6 @@
     "apps/review": {
       "entry": ["worker.ts", "browser.ts"],
     },
-    "packages/maps-protocol": {
-      // Emitted declarations name renderer types inferred through maps-editor.
-      "ignoreDependencies": ["@harrhy/worldview-renderer"],
-    },
     "apps/pi": {
       "entry": ["harrhy/*.mjs", "__tests__/*.mjs"],
       "ignoreBinaries": ["bwrap"],
@@ -116,18 +112,6 @@
     "apps/hub": {
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },
-    "apps/worldview": {
-      "entry": [
-        "app/assets/entry.ts",
-        "app/assets/viewer.ts",
-        "scripts/extract-bsp-corpus.mjs",
-        "__tests__/worker/**/*.test.ts",
-      ],
-      // tsconfig.worker.json maps #document-router to this ambient type stub;
-      // the embed test serves /standalone.js from its in-process HTTP server.
-      "ignore": ["server/document-router-stub.d.ts"],
-      "ignoreUnresolved": ["^/standalone\\.js$"],
-    },
     "apps/artbin": {
       // The CLI completion browser test generates a local ephemeral TLS certificate.
       "ignoreBinaries": ["openssl"],
@@ -162,7 +146,7 @@
       "ignoreDependencies": ["prosemirror-schema-basic"],
     },
     "apps/world": {
-      "entry": ["celld/worker.ts", "scripts/bench-room.mjs"],
+      "entry": ["worker.ts"],
       "ignore": ["public/assets/wv-wasm/**"],
       "ignoreBinaries": ["wasm-bindgen"],
     },
@@ -180,14 +164,6 @@
     },
     "packages/mcp": {
       "entry": ["__tests__/binding.types.ts"],
-    },
-    "packages/pool": {
-      // The physical cabinet and gameplay table share the same measured bounds.
-      "ignoreIssues": { "src/physical-table.ts": ["duplicates"] },
-    },
-    "packages/maps-editor": {
-      // BrushId is a branded PrimitiveId and intentionally shares its parser.
-      "ignoreIssues": { "src/core/runtime-schemas.ts": ["duplicates"] },
     },
   },
 }

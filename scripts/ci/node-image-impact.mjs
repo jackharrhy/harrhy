@@ -17,13 +17,7 @@ export const nodeImageApps = [
   "rotund",
 ];
 
-export const runtimeApps = [
-  "harry-sluggers",
-  "ref",
-  "world",
-  "worldview",
-  "lists",
-];
+export const runtimeApps = ["harry-sluggers", "ref", "world", "lists"];
 
 // Image checks intentionally have stricter root gates than publication. Root
 // scripts/config can bootstrap builds without being manifest dependencies.

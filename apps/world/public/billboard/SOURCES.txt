@@ -1,2 +1,0 @@
-First-party player billboard atlas and camera metadata imported from
-git history (revision bc06ea85) when Gurgur was consolidated into World.

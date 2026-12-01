@@ -1,9 +1,10 @@
-import type { RoomId } from "../shared/rooms";
-
+export type WorldMapId = "hall" | "surf" | "systems-garden";
 export type WvSaucePreset = "90s" | "modern";
 
+export const DEFAULT_MAP_ID: WorldMapId = "hall";
+
 export interface WvMapEntry {
-  readonly id: string;
+  readonly id: WorldMapId;
   readonly title: string;
   readonly kind: "bsp";
   readonly url: string;
@@ -38,29 +39,31 @@ export const WV_PARITY_MAPS: readonly WvMapEntry[] = [
   },
 ];
 
-export function isWvParityRenderer(search: string): boolean {
-  return new URLSearchParams(search).get("renderer") === "wv";
-}
+const MAP_ALIASES: Record<string, WorldMapId> = {
+  hall: "hall",
+  pool_hall: "hall",
+  surf: "surf",
+  surf_arena: "surf",
+  systems_garden: "systems-garden",
+  garden: "systems-garden",
+};
 
-export function resolveWvMapEntry(
-  rawMap: string | null | undefined,
-  fallbackRoomId: RoomId = "hall",
-): WvMapEntry {
-  const norm = (rawMap ?? "")
+export function resolveWorldMapId(
+  raw: string | null | undefined,
+): WorldMapId | null {
+  const norm = (raw ?? "")
     .trim()
     .toLowerCase()
     .replace(/\.bsp$/, "")
     .replaceAll("-", "_");
-  const aliases: Record<string, string> = {
-    hall: "hall",
-    pool_hall: "hall",
-    surf: "surf",
-    surf_arena: "surf",
-    systems_garden: "systems-garden",
-    garden: "systems-garden",
-  };
-  const targetId =
-    aliases[norm] ?? (fallbackRoomId === "street" ? "hall" : fallbackRoomId);
+  return MAP_ALIASES[norm] ?? null;
+}
+
+export function resolveWvMapEntry(
+  rawMap: string | null | undefined,
+  fallbackId: WorldMapId = DEFAULT_MAP_ID,
+): WvMapEntry {
+  const targetId = resolveWorldMapId(rawMap) ?? fallbackId;
   return (
     WV_PARITY_MAPS.find((entry) => entry.id === targetId) ?? WV_PARITY_MAPS[0]!
   );
@@ -79,16 +82,15 @@ function resolveWvSaucePreset(
 
 export function parseWvParityOptions(
   search: string,
-  fallbackRoomId: RoomId = "hall",
+  fallbackId: WorldMapId = DEFAULT_MAP_ID,
 ): {
-  enabled: boolean;
   map: WvMapEntry;
   sauce: WvSaucePreset;
   wsUrl: string | null;
   playerName: string;
 } {
   const params = new URLSearchParams(search);
-  const map = resolveWvMapEntry(params.get("map"), fallbackRoomId);
+  const map = resolveWvMapEntry(params.get("map"), fallbackId);
   const sauce = resolveWvSaucePreset(params.get("sauce"), map.defaultSauce);
   const rawWs = params.get("ws")?.trim() ?? "";
   let wsUrl: string | null = null;
@@ -104,7 +106,6 @@ export function parseWvParityOptions(
   }
   const playerName = params.get("name")?.trim() || "web_player";
   return {
-    enabled: params.get("renderer") === "wv",
     map,
     sauce,
     wsUrl,

@@ -1080,151 +1080,19 @@ importers:
 
   apps/world:
     dependencies:
-      '@harrhy/binblock':
-        specifier: 0.1.0
-        version: link:../../packages/binblock
-      '@harrhy/pool':
-        specifier: 0.1.0
-        version: link:../../packages/pool
-      '@harrhy/schmovement':
-        specifier: 0.1.0
-        version: link:../../packages/schmovement
-      '@harrhy/ui':
-        specifier: 0.1.0
-        version: link:../../packages/ui
-      '@harrhy/worldview-renderer':
-        specifier: 0.2.0
-        version: link:../../packages/maps-renderer
-      bitecs:
-        specifier: 0.4.0
-        version: 0.4.0
-      box3d.js:
-        specifier: 0.1.1
-        version: 0.1.1
-      chess.js:
-        specifier: 1.4.0
-        version: 1.4.0
-      fflate:
-        specifier: ^0.8.3
-        version: 0.8.3
       remix:
         specifier: 3.2.0
         version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
-      three:
-        specifier: 0.187.0
-        version: 0.187.0
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 5.20261112.1
         version: 5.20261112.1
-      '@playwright/test':
-        specifier: 1.65.0
-        version: 1.65.0
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
-      '@types/three':
-        specifier: 0.187.0
-        version: 0.187.0
-      '@types/ws':
-        specifier: 8.18.2
-        version: 8.18.2
-      esbuild:
-        specifier: 0.28.2
-        version: 0.28.2
       vite:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      ws:
-        specifier: 8.22.2
-        version: 8.22.2
-
-  apps/worldview:
-    dependencies:
-      '@harrhy/identity':
-        specifier: 0.1.0
-        version: link:../../packages/identity
-      '@harrhy/live-state':
-        specifier: 0.1.0
-        version: link:../../packages/live-state
-      '@harrhy/maps-editor':
-        specifier: 0.1.0
-        version: link:../../packages/maps-editor
-      '@harrhy/maps-protocol':
-        specifier: 0.1.0
-        version: link:../../packages/maps-protocol
-      '@harrhy/mcp':
-        specifier: 0.1.0
-        version: link:../../packages/mcp
-      '@harrhy/request-body':
-        specifier: 0.1.0
-        version: link:../../packages/request-body
-      '@harrhy/ui':
-        specifier: 0.1.0
-        version: link:../../packages/ui
-      '@harrhy/webmcp':
-        specifier: 0.1.0
-        version: link:../../packages/webmcp
-      '@harrhy/worldview-renderer':
-        specifier: 0.2.0
-        version: link:../../packages/maps-renderer
-      '@phosphor-icons/web':
-        specifier: ^2.1.2
-        version: 2.1.2
-      '@sindresorhus/slugify':
-        specifier: ^4.0.1
-        version: 4.0.1
-      capnweb:
-        specifier: 0.13.0
-        version: 0.13.0
-      fflate:
-        specifier: ^0.8.3
-        version: 0.8.3
-      idb:
-        specifier: ^8.0.4
-        version: 8.0.4
-      nanoid:
-        specifier: ^6.0.2
-        version: 6.0.2
-      remix:
-        specifier: 3.2.0
-        version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@cloudflare/vitest-plugin':
-        specifier: 1.8.1
-        version: 1.8.1(@cloudflare/workers-types@5.20261112.1)(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0)
-      '@cloudflare/workers-types':
-        specifier: 5.20261112.1
-        version: 5.20261112.1
-      '@modelcontextprotocol/client':
-        specifier: 2.4.0
-        version: 2.4.0
-      '@types/node':
-        specifier: ^26.6.6
-        version: 26.6.6
-      esbuild:
-        specifier: ^0.28.2
-        version: 0.28.2
-      fake-indexeddb:
-        specifier: ^6.2.8
-        version: 6.2.8
-      playwright:
-        specifier: 1.65.0
-        version: 1.65.0
-      vite:
-        specifier: ^8.3.8
-        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      vitest:
-        specifier: ^5.1.0
-        version: 5.1.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      wrangler:
-        specifier: ^4.161.0
-        version: 4.161.0(@cloudflare/workers-types@5.20261112.1)(@types/node@26.6.6)
-
-  apps/worldview-native: {}
 
   experiments/shared-workspace:
     dependencies:
@@ -1284,8 +1152,6 @@ importers:
       '@harrhy/orbit':
         specifier: workspace:*
         version: link:../orbit
-
-  packages/binblock: {}
 
   packages/board:
     devDependencies:
@@ -1371,62 +1237,6 @@ importers:
         specifier: 3.2.0
         version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
 
-  packages/maps-editor:
-    dependencies:
-      '@harrhy/worldview-renderer':
-        specifier: 0.2.0
-        version: link:../maps-renderer
-      typegpu:
-        specifier: 0.12.10
-        version: 0.12.10
-      wgpu-matrix:
-        specifier: ^3.4.2
-        version: 3.4.2
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@fast-check/vitest':
-        specifier: ^0.5.0
-        version: 0.5.0(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0)
-      '@types/node':
-        specifier: ^26.6.6
-        version: 26.6.6
-      '@webgpu/types':
-        specifier: ^0.1.74
-        version: 0.1.74
-      unplugin-typegpu:
-        specifier: 0.12.8
-        version: 0.12.8(acorn@8.19.0)(esbuild@0.28.2)(rolldown@1.2.18)(rollup@4.68.2)(supports-color@10.2.2)(typegpu@0.12.10)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      vite:
-        specifier: ^8.3.8
-        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      vitest:
-        specifier: ^5.1.0
-        version: 5.1.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
-  packages/maps-protocol:
-    dependencies:
-      '@harrhy/maps-editor':
-        specifier: 0.1.0
-        version: link:../maps-editor
-      '@harrhy/worldview-renderer':
-        specifier: workspace:^
-        version: link:../maps-renderer
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.6
-        version: 26.6.6
-      vite:
-        specifier: ^8.3.8
-        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      vitest:
-        specifier: ^5.1.0
-        version: 5.1.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
   packages/maps-renderer:
     dependencies:
       '@harrhy/schmovement':
@@ -1494,31 +1304,6 @@ importers:
       remix:
         specifier: 3.2.0
         version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
-
-  packages/pool:
-    dependencies:
-      box3d.js:
-        specifier: 0.1.1
-        version: 0.1.1
-      delaunator:
-        specifier: 5.1.0
-        version: 5.1.0
-      three:
-        specifier: 0.187.0
-        version: 0.187.0
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.6
-        version: 26.6.6
-      '@types/three':
-        specifier: 0.187.0
-        version: 0.187.0
-      vitest:
-        specifier: ^5.1.0
-        version: 5.1.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/prose:
     dependencies:
@@ -1792,11 +1577,6 @@ packages:
     peerDependenciesMeta:
       workerd:
         optional: true
-
-  '@cloudflare/vitest-plugin@1.8.1':
-    resolution: {integrity: sha512-YVrXJcU89Vol5oIsksBJgyOpiqTIDAW1V8SWDNu+Un2LN92ponHroUjmPwXjRf0DTW9czbrwiZgi7Ukjw+Ic4w==}
-    peerDependencies:
-      vitest: ^4.1.0 || ^5.0.0
 
   '@cloudflare/workerd-darwin-64@1.20261110.1':
     resolution: {integrity: sha512-RazOdADqTgwYhE60+i6c/R5BA1J5aC//39oousnWBxmoVAiqUh1qsXNCGMbaEV6UC5RnZyWsIBRIcAYNDe1xTg==}
@@ -2505,11 +2285,6 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
-
-  '@fast-check/vitest@0.5.0':
-    resolution: {integrity: sha512-Kgbj2smuq1P4OhGKuPATs5i2fAxNmGbJ/zSmTrzWhQSLUrHREbKWgv9WGbNUOXcx77q6joLVMmTygyXuwP2Bog==}
-    peerDependencies:
-      vitest: ^4.1.0 || ^5.0.0
 
   '@ffmpeg/ffmpeg@0.12.15':
     resolution: {integrity: sha512-1C8Obr4GsN3xw+/1Ww6PFM84wSQAGsdoTuTWPOj2OizsRDLT4CXTaVjPhkw6ARyDus1B9X/L2LiXHqYYsGnRFw==}
@@ -3712,9 +3487,6 @@ packages:
     resolution: {integrity: sha512-bKWQI1g9jn8bWUZsvhbOLfgva576Fbp1KwoTNSUCMdT9tlTAvQS2JkifX1UrhPPdyN4GHvM20HhvIMqqU1yotQ==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
-  '@phosphor-icons/web@2.1.2':
-    resolution: {integrity: sha512-rPAR9o/bEcp4Cw4DEeZHXf+nlGCMNGkNDRizYHM47NLxz9vvEHp/Tt6FMK1NcWadzw/pFDPnRBGi/ofRya958A==}
-
   '@pierre/diffs@1.6.4':
     resolution: {integrity: sha512-RsKoruCOp50qaDM3a7BQan5K77xMkGWT1NF01fiYP1PfT3v4CvIjwytNk5WjZG0BesBkMOP2UbrBIDigB1k0ug==}
     peerDependencies:
@@ -4457,14 +4229,6 @@ packages:
   '@sindresorhus/is@7.2.0':
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
     engines: {node: '>=18'}
-
-  '@sindresorhus/slugify@4.0.1':
-    resolution: {integrity: sha512-DsuqdYRMBj9zcLBQ6m0KrkrWi8PuxXcPlO7CEjrhCOZWt8JPEMCuD3LD3FOgET/sHqgOE++xvkZI0HONqFyaug==}
-    engines: {node: '>=22'}
-
-  '@sindresorhus/transliterate@3.0.0':
-    resolution: {integrity: sha512-mqOUtMxpY419WtwwYw1EX865Oh+QWpa37yhGLXNmVc6d91wsBYLG51TgSePqrdnCSnTJn2AygX+35StK86tNOA==}
-    engines: {node: '>=22'}
 
   '@sinonjs/commons@3.0.1':
     resolution: {integrity: sha512-K3mCHKQ9sVh8o1C9cxkwxaOmXoAMlDxC1mYyHrjqOWEcBjYr76t96zL2zlj5dUGZ3HSw240X1qgH3Mjf1yJWpQ==}
@@ -5561,9 +5325,6 @@ packages:
     resolution: {integrity: sha512-JjyLCATp+VLxZVFyWkicyzKYwpEFLCrV4MmshW97xv3JXdhw5jBDcsbEWRGm2L/96E+k7rtjON8q9nml05h3Pw==}
     engines: {node: '>=22'}
 
-  bitecs@0.4.0:
-    resolution: {integrity: sha512-ho6Zop/L79DRTnBAfakPpGPuX7y0+lAjX06CpaAW+5tnAc7BH3L3RlSrWAXAqwnQGDZ10GsoxaxyTTsddlun3g==}
-
   blake3-wasm@2.1.5:
     resolution: {integrity: sha512-F1+K8EbfOZE49dtoPtmxUQrpXaBIl3ICvasLh+nJta0xkz+9kF/7uet9fLnwKqhDrmj6g+6K3Tw9yQPUg2ka5g==}
 
@@ -5576,9 +5337,6 @@ packages:
 
   bowser@2.15.0:
     resolution: {integrity: sha512-xic6KSZglg/I4ymp45fdM4GWfYpBK79Fxd/TOvJktlaPgQqqDxvmGwOPZl2V0dyeS3Lj5c180bLhXF43iyAjZQ==}
-
-  box3d.js@0.1.1:
-    resolution: {integrity: sha512-N3jkFuCpj5WxW3gmJDj/ai9Ticq6bIMMRk/tIJBkeOw4VZviHv6pAQEDFQczRwQQEtIo32Iy6OyhyxPxhzdF6w==}
 
   brace-expansion@5.0.12:
     resolution: {integrity: sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==}
@@ -5668,9 +5426,6 @@ packages:
     resolution: {integrity: sha512-WDrybc/gKFpTYQutKIK6UvfcuxijIZfMfXaYm8NMsPQxSYvf+13fXUJ4rztGGbJcBQ/GF55gvrZ0Bc0bj/mqvg==}
     engines: {node: '>=20.18.1'}
 
-  chess.js@1.4.0:
-    resolution: {integrity: sha512-BBJgrrtKQOzFLonR0l+k64A98NLemPwNsCskwb+29bRwobUa4iTm51E1kwGPbWXAcfdDa18nad6vpPPKPWarqw==}
-
   chokidar@4.0.3:
     resolution: {integrity: sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA==}
     engines: {node: '>= 14.16.0'}
@@ -5682,9 +5437,6 @@ packages:
   chownr@3.0.0:
     resolution: {integrity: sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==}
     engines: {node: '>=18'}
-
-  cjs-module-lexer@1.2.3:
-    resolution: {integrity: sha512-0TNiGstbQmCFwt4akjjBg5pLRTSyj/PkWQ1ZoO2zntmg9yLqSRxwEa4iCfQLGjqhiqBfOJa7W/E8wfGrTDmlZQ==}
 
   cliui@8.0.1:
     resolution: {integrity: sha512-BSeNnyus75C4//NQ9gQt1/csTXyo/8Sb+afLAkzAptFuMsod9HFokGNudZpi/oQV73hnVK+sR+5PVRMd+Dr7YQ==}
@@ -6486,14 +6238,6 @@ packages:
   extend@3.0.2:
     resolution: {integrity: sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==}
 
-  fake-indexeddb@6.2.8:
-    resolution: {integrity: sha512-mpVW/HLUqwKXJ6F/s0hMgdK1eQfM4ncTHDioNGHWL0WKV3VcZCoZq1NKgboBbAge07aRCO7L48yziKssL59XEQ==}
-    engines: {node: '>=18'}
-
-  fast-check@4.10.2:
-    resolution: {integrity: sha512-iK2f+YrcmoeGqk6fA0ea2bptcu/itMIm4NfEozq6N25+aG6h7s5HZbB/k1aV7b5w5sFLMCbbtRUsTVR+BgC3xw==}
-    engines: {node: '>=12.17.0'}
-
   fast-decode-uri-component@1.0.1:
     resolution: {integrity: sha512-WKgKWg5eUxvRZGwW8FvfbaH7AXSh2cL+3j5fMGzUMCxWBJ3dV3a7Wz8y2f/uQ0e3B6WmodD3oS54jTQ9HVTIIg==}
 
@@ -6751,9 +6495,6 @@ packages:
   iconv-lite@0.7.3:
     resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
     engines: {node: '>=0.10.0'}
-
-  idb@8.0.4:
-    resolution: {integrity: sha512-jd0ITCrN+Zah4J7R/Z2jnR3W7A4BXDAjmo62MwWuSjxCiueUAf7X5rbodEdidWzeknwXHmLpdZkoiiCppNi30Q==}
 
   ieee754@1.2.1:
     resolution: {integrity: sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==}
@@ -8049,9 +7790,6 @@ packages:
     resolution: {integrity: sha512-uxFIHU0YlHYhDQtV4R9J6a52SLx28BCjT+4ieh7IGbgwVJWO+km431c4yRlREUAsAmt/uMjQUyQHNEPf0M39CA==}
     engines: {node: '>=6'}
 
-  pure-rand@8.4.2:
-    resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
-
   pureimage@0.4.20:
     resolution: {integrity: sha512-YbvmJQgAGbdEJa5p8den46AdZ5Ffa+XMOPdvrRoyYDdkV1i+m/QKgK2xY0QNgs3wY75T3kDQc/X6gQC+tG0lpA==}
     engines: {node: '>=14.19.0'}
@@ -9001,9 +8739,6 @@ packages:
     peerDependencies:
       zod: ^3.25.28 || ^4
 
-  zod@4.6.6:
-    resolution: {integrity: sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==}
-
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
@@ -9334,24 +9069,6 @@ snapshots:
       unenv: 2.0.0-rc.24
     optionalDependencies:
       workerd: 1.20261110.1
-
-  '@cloudflare/vitest-plugin@1.8.1(@cloudflare/workers-types@5.20261112.1)(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0)':
-    dependencies:
-      cjs-module-lexer: 1.2.3
-      esbuild: 0.28.2
-      miniflare: 5.20261110.2-beta(@types/node@26.6.6)
-      vitest: 5.1.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      wrangler: 4.161.0(@cloudflare/workers-types@5.20261112.1)(@types/node@26.6.6)
-      zod: 4.6.6
-    transitivePeerDependencies:
-      - '@cloudflare/workers-types'
-      - '@types/node'
-      - '@vitest/browser-preview'
-      - '@vitest/ui'
-      - bufferutil
-      - kerberos
-      - utf-8-validate
-      - vite
 
   '@cloudflare/workerd-darwin-64@1.20261110.1':
     optional: true
@@ -9803,15 +9520,6 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
-
-  '@fast-check/vitest@0.5.0(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0)':
-    dependencies:
-      fast-check: 4.10.2
-      vitest: 5.1.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-    transitivePeerDependencies:
-      - '@vitest/browser-preview'
-      - '@vitest/ui'
-      - vite
 
   '@ffmpeg/ffmpeg@0.12.15':
     dependencies:
@@ -10542,8 +10250,6 @@ snapshots:
 
   '@oxlint/plugins@1.93.0': {}
 
-  '@phosphor-icons/web@2.1.2': {}
-
   '@pierre/diffs@1.6.4(@shikijs/themes@4.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@pierre/highlights': 0.4.0
@@ -11204,13 +10910,6 @@ snapshots:
     optional: true
 
   '@sindresorhus/is@7.2.0': {}
-
-  '@sindresorhus/slugify@4.0.1':
-    dependencies:
-      '@sindresorhus/transliterate': 3.0.0
-      escape-string-regexp: 5.0.0
-
-  '@sindresorhus/transliterate@3.0.0': {}
 
   '@sinonjs/commons@3.0.1':
     dependencies:
@@ -12231,8 +11930,6 @@ snapshots:
       node-addon-api: 8.9.2
       node-gyp: 12.3.0
 
-  bitecs@0.4.0: {}
-
   blake3-wasm@2.1.5: {}
 
   body-parser@2.4.0(supports-color@10.2.2):
@@ -12252,8 +11949,6 @@ snapshots:
   boolbase@1.0.0: {}
 
   bowser@2.15.0: {}
-
-  box3d.js@0.1.1: {}
 
   brace-expansion@5.0.12:
     dependencies:
@@ -12364,8 +12059,6 @@ snapshots:
       undici: 7.30.2
       whatwg-mimetype: 4.0.0
 
-  chess.js@1.4.0: {}
-
   chokidar@4.0.3:
     dependencies:
       readdirp: 4.1.2
@@ -12375,8 +12068,6 @@ snapshots:
       readdirp: 5.1.1
 
   chownr@3.0.0: {}
-
-  cjs-module-lexer@1.2.3: {}
 
   cliui@8.0.1:
     dependencies:
@@ -13148,12 +12839,6 @@ snapshots:
 
   extend@3.0.2: {}
 
-  fake-indexeddb@6.2.8: {}
-
-  fast-check@4.10.2:
-    dependencies:
-      pure-rand: 8.4.2
-
   fast-decode-uri-component@1.0.1:
     optional: true
 
@@ -13502,8 +13187,6 @@ snapshots:
   iconv-lite@0.7.3:
     dependencies:
       safer-buffer: 2.1.2
-
-  idb@8.0.4: {}
 
   ieee754@1.2.1: {}
 
@@ -15457,8 +15140,6 @@ snapshots:
 
   punycode.js@2.3.1: {}
 
-  pure-rand@8.4.2: {}
-
   pureimage@0.4.20:
     dependencies:
       jpeg-js: 0.4.4
@@ -16653,8 +16334,6 @@ snapshots:
   zod-to-json-schema@3.25.2(zod@4.6.7):
     dependencies:
       zod: 4.6.7
-
-  zod@4.6.6: {}
 
   zod@4.6.7: {}
 

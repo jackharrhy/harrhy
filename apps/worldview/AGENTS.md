@@ -1,3 +1,0 @@
-# Worldview workspace
-
-Read this README and the root guidance before editing. Keep app routes, Worker server modules (`server/`), and UI in this workspace, and import the renderer and editor through their public package entry points. Use Remix 3 controllers and `css(...)` mixins for static UI, Cap'n Web (`POST /rpc`) and `@harrhy/live-state` (`GET /rpc/live`) for hosted browser reads/mutations/subscriptions, and native HTTP for documents, OAuth redirects, and binary resource/artifact streams. Do not add game assets to the repository. Run this app's `check` (`types:worker`, `build:client`, `typecheck`, `test:unit`, `test:worker`, `wrangler deploy --dry-run`) and affected package checks after changing interfaces.

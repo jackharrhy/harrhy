@@ -4120,16 +4120,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "worldview-native"
-version = "0.1.0"
-dependencies = [
- "rune",
- "wgpu",
- "wv-core",
- "wv-render",
-]
-
-[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -39,8 +39,8 @@ function selectedWorkspaces(workspace) {
 }
 
 const bundledApps = new Set();
-const celldApps = new Set(["ref", "worldview", "world"]);
-const rootToolsApps = new Set(["world", "artbin", "worldview"]);
+const celldApps = new Set(["ref", "world"]);
+const rootToolsApps = new Set(["world", "artbin"]);
 const productionApps = new Set([
   "artbin",
   "letters-to-steve",

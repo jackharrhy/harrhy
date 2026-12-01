@@ -15,14 +15,6 @@ const configs = {
       ["/mcp", 401],
     ],
   },
-  worldview: {
-    port: 8790,
-    paths: [
-      ["/", 200],
-      ["/viewer", 200],
-      ["/editor", 200],
-    ],
-  },
   lists: {
     port: 8080,
     paths: [["/health", 200]],

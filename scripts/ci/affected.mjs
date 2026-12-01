@@ -48,12 +48,7 @@ export function selectChecks(paths, workspaces) {
 
   for (const path of paths) {
     if (path === "celld.json" || path === "scripts/celld-runtime.mjs") {
-      for (const name of [
-        "@harrhy/ref",
-        "@harrhy/world",
-        "@harrhy/worldview",
-        "@harrhy/4orm",
-      ]) {
+      for (const name of ["@harrhy/ref", "@harrhy/world", "@harrhy/4orm"]) {
         affected.add(name);
       }
       continue;
@@ -200,12 +195,9 @@ if (
       `### pnpm affected shadow (advisory)\n${report}\n\n`,
     );
   }
-  const mapsHosted = [
-    "@harrhy/worldview",
-    "@harrhy/maps-editor",
-    "@harrhy/worldview-renderer",
-    "@harrhy/maps-protocol",
-  ].some((name) => checks.includes(name));
+  const mapsHosted = ["@harrhy/worldview-renderer"].some((name) =>
+    checks.includes(name),
+  );
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(
       process.env.GITHUB_OUTPUT,

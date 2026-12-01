@@ -4,41 +4,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p celld/tsconfig.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.worker.json --noEmit",
     "test": "node --test __tests__/*.test.ts",
-    "test:e2e": "node --test --test-concurrency=1 __tests__/e2e/*.e2e.ts",
     "build": "vite build",
     "build:wasm": "cargo build --target wasm32-unknown-unknown --release -p wv-wasm && wasm-bindgen --target web --out-dir public/assets/wv-wasm ../../target/wasm32-unknown-unknown/release/wv_wasm.wasm",
-    "bake": "node scripts/bake-assets.mjs",
-    "test:browser": "node __tests__/browser-smoke.mjs",
-    "test:pool-live": "node __tests__/pool-smoke.mjs",
-    "check": "pnpm run typecheck && npm test && pnpm run build",
-    "prebuild": "pnpm --filter @harrhy/binblock run build && pnpm --filter @harrhy/worldview-renderer run build",
-    "pretypecheck": "pnpm --filter @harrhy/binblock run build && pnpm --filter @harrhy/worldview-renderer run build",
-    "pretest": "pnpm --filter @harrhy/binblock run build && pnpm --filter @harrhy/worldview-renderer run build",
-    "test:surface": "node --test __tests__/frontend.test.mjs"
+    "check": "pnpm run typecheck && npm test && pnpm run build"
   },
   "dependencies": {
-    "@harrhy/binblock": "0.1.0",
-    "@harrhy/pool": "0.1.0",
-    "@harrhy/schmovement": "0.1.0",
-    "@harrhy/ui": "0.1.0",
-    "@harrhy/worldview-renderer": "0.2.0",
-    "bitecs": "0.4.0",
-    "box3d.js": "0.1.1",
-    "chess.js": "1.4.0",
-    "fflate": "^0.8.3",
-    "remix": "3.2.0",
-    "three": "0.187.0"
+    "remix": "3.2.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261112.1",
-    "@playwright/test": "1.65.0",
     "@types/node": "26.6.6",
-    "@types/three": "0.187.0",
-    "@types/ws": "8.18.2",
-    "esbuild": "0.28.2",
-    "vite": "^8.3.8",
-    "ws": "8.22.2"
+    "vite": "^8.3.8"
   }
 }
