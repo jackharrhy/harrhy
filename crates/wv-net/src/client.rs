@@ -13,7 +13,33 @@ use crate::transport::ClientTransport;
 use std::collections::HashMap;
 use wv_core::collision::CollisionWorld;
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput};
+use wv_core::wmap::{BrushOp, WorldMap};
 use wv_core::{UNITS_PER_METRE, Vec3};
+
+const EDIT_CURSOR_INTERVAL_S: f64 = 1.0 / 15.0;
+
+#[derive(Clone, Debug)]
+pub struct RemoteEditCursor {
+    pub peer_id: u32,
+    pub pos: Vec3,
+    pub active: bool,
+    pub color: [f32; 3],
+    pub last_seen_s: f64,
+}
+
+pub fn peer_cursor_color(peer_id: u32) -> [f32; 3] {
+    const PALETTE: [[f32; 3]; 8] = [
+        [0.28, 0.85, 1.0],
+        [1.0, 0.56, 0.24],
+        [0.42, 0.96, 0.58],
+        [0.98, 0.36, 0.72],
+        [1.0, 0.88, 0.28],
+        [0.64, 0.52, 1.0],
+        [0.32, 0.94, 0.86],
+        [1.0, 0.44, 0.38],
+    ];
+    PALETTE[(peer_id as usize) % PALETTE.len()]
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClientConnectionState {
@@ -59,11 +85,19 @@ pub struct NetClient {
     pub bags: HashMap<u32, ReplicatedBagState>,
     pub cvars: HashMap<String, String>,
     pub peer_stats: HashMap<u32, PeerStatEntry>,
+    pub wmap: Option<WorldMap>,
+    pub wmap_rev: u64,
+    pub wmap_dirty: bool,
+    pub applied_brush_ops: Vec<(u64, BrushOp, u32)>,
+    pub remote_cursors: HashMap<u32, RemoteEditCursor>,
+    pending_portal: Option<(String, Option<String>)>,
     pub probe: SmoothnessProbe,
     pub stats: NetStats,
     pub last_reconcile: ReconcileOutcome,
     ping_seq: u32,
     last_ping_sent_s: f64,
+    last_cursor_sent_s: f64,
+    last_cursor_active: bool,
     pending_pings: HashMap<u32, f64>,
 }
 
@@ -82,11 +116,19 @@ impl NetClient {
             bags: HashMap::new(),
             cvars: HashMap::new(),
             peer_stats: HashMap::new(),
+            wmap: None,
+            wmap_rev: 0,
+            wmap_dirty: false,
+            applied_brush_ops: Vec::new(),
+            remote_cursors: HashMap::new(),
+            pending_portal: None,
             probe: SmoothnessProbe::new(),
             stats: NetStats::new(),
             last_reconcile: ReconcileOutcome::default(),
             ping_seq: 1,
             last_ping_sent_s: -10.0,
+            last_cursor_sent_s: -10.0,
+            last_cursor_active: false,
             pending_pings: HashMap::new(),
         }
     }
@@ -145,6 +187,87 @@ impl NetClient {
     ) -> Result<(), String> {
         let pkt = ClientPacket::ConsoleCmd(cmd.to_string());
         transport.send(pkt.channel(), pkt.encode(), now_s)
+    }
+
+    pub fn send_brush_op<T: ClientTransport + ?Sized>(
+        &mut self,
+        transport: &mut T,
+        op: BrushOp,
+        now_s: f64,
+    ) -> Result<(), String> {
+        if self.state != ClientConnectionState::Connected {
+            return Err("not connected".to_string());
+        }
+        let pkt = ClientPacket::BrushOp { op };
+        transport.send(pkt.channel(), pkt.encode(), now_s)
+    }
+
+    pub fn send_coopedit_undo<T: ClientTransport + ?Sized>(
+        &mut self,
+        transport: &mut T,
+        now_s: f64,
+    ) -> Result<(), String> {
+        if self.state != ClientConnectionState::Connected {
+            return Err("not connected".to_string());
+        }
+        let pkt = ClientPacket::CoopeditUndo;
+        transport.send(pkt.channel(), pkt.encode(), now_s)
+    }
+
+    pub fn send_coopedit_redo<T: ClientTransport + ?Sized>(
+        &mut self,
+        transport: &mut T,
+        now_s: f64,
+    ) -> Result<(), String> {
+        if self.state != ClientConnectionState::Connected {
+            return Err("not connected".to_string());
+        }
+        let pkt = ClientPacket::CoopeditRedo;
+        transport.send(pkt.channel(), pkt.encode(), now_s)
+    }
+
+    /// Sends the local 3D coopedit cursor position (rate-limited to 15 Hz, sending immediately on active toggle).
+    pub fn send_edit_cursor<T: ClientTransport + ?Sized>(
+        &mut self,
+        transport: &mut T,
+        pos: Vec3,
+        active: bool,
+        now_s: f64,
+    ) -> Result<(), String> {
+        if self.state != ClientConnectionState::Connected {
+            return Err("not connected".to_string());
+        }
+        let toggled = active != self.last_cursor_active;
+        if !toggled && (now_s - self.last_cursor_sent_s) < EDIT_CURSOR_INTERVAL_S {
+            return Ok(());
+        }
+        self.last_cursor_sent_s = now_s;
+        self.last_cursor_active = active;
+        let pkt = ClientPacket::EditCursor { pos, active };
+        transport.send(pkt.channel(), pkt.encode(), now_s)
+    }
+
+    pub fn take_portal_transition(&mut self) -> Option<(String, Option<String>)> {
+        self.pending_portal.take()
+    }
+
+    pub fn take_wmap_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.wmap_dirty)
+    }
+
+    pub fn take_applied_brush_ops(&mut self) -> Vec<(u64, BrushOp, u32)> {
+        std::mem::take(&mut self.applied_brush_ops)
+    }
+
+    pub fn remote_cursor_list(&self) -> Vec<(u32, Vec3, [f32; 3])> {
+        let mut out: Vec<(u32, Vec3, [f32; 3])> = self
+            .remote_cursors
+            .values()
+            .filter(|c| c.active)
+            .map(|c| (c.peer_id, c.pos, c.color))
+            .collect();
+        out.sort_by_key(|(peer_id, _, _)| *peer_id);
+        out
     }
 
     pub fn poll<T: ClientTransport + ?Sized>(
@@ -290,6 +413,7 @@ impl NetClient {
             }
             ServerPacket::DespawnPlayer { peer_id } => {
                 self.remote_players.remove(&peer_id);
+                self.remote_cursors.remove(&peer_id);
             }
             ServerPacket::SpawnBag(b) => {
                 self.spawn_bag_info(b, now_s);
@@ -388,6 +512,55 @@ impl NetClient {
                 let sent_at = self.pending_pings.remove(&seq).unwrap_or(client_time_s);
                 let rtt_ms = ((now_s - sent_at).max(0.0) * 1000.0) as f32;
                 self.stats.record_rtt(rtt_ms);
+            }
+            ServerPacket::BrushOpApplied {
+                map_rev,
+                op,
+                actor_peer_id,
+            } => {
+                if let Some(wmap) = self.wmap.as_mut() {
+                    let _ = wmap.apply_op(&op);
+                    self.wmap_dirty = true;
+                }
+                self.wmap_rev = map_rev;
+                self.applied_brush_ops.push((map_rev, op, actor_peer_id));
+            }
+            ServerPacket::EditCursor {
+                peer_id,
+                pos,
+                active,
+            } => {
+                if Some(peer_id) == self.local_peer_id {
+                    return;
+                }
+                if active {
+                    self.remote_cursors.insert(
+                        peer_id,
+                        RemoteEditCursor {
+                            peer_id,
+                            pos,
+                            active: true,
+                            color: peer_cursor_color(peer_id),
+                            last_seen_s: now_s,
+                        },
+                    );
+                } else {
+                    self.remote_cursors.remove(&peer_id);
+                }
+            }
+            ServerPacket::PortalTransition {
+                target_map,
+                target_spawn,
+            } => {
+                self.pending_portal = Some((target_map, target_spawn));
+            }
+            ServerPacket::WmapSync { map_rev, kv3_text } => {
+                if let Ok(parsed) = WorldMap::from_kv3_str(&kv3_text) {
+                    self.map_name = parsed.name.clone();
+                    self.wmap = Some(parsed);
+                    self.wmap_rev = map_rev;
+                    self.wmap_dirty = true;
+                }
             }
         }
     }

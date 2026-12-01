@@ -431,6 +431,8 @@ pub enum ImpairmentProfile {
 }
 
 impl ImpairmentProfile {
+    pub const PERFECT: Self = Self::None;
+
     pub fn params(self) -> (f32, f32, f32, f32) {
         match self {
             Self::None => (0.0, 0.0, 0.0, 0.0),
@@ -769,7 +771,7 @@ impl ServerTransport for MemoryServerTransport {
     }
 }
 
-#[cfg(feature = "native-net")]
+#[cfg(all(feature = "native-net", not(target_arch = "wasm32")))]
 pub mod native {
     use super::*;
     use futures_util::{SinkExt, StreamExt};
@@ -804,7 +806,7 @@ pub mod native {
 
             let rx_sock = Arc::clone(&socket);
             tokio::spawn(async move {
-                let mut buf = vec![0u8; 2048];
+                let mut buf = vec![0u8; 65536];
                 loop {
                     tokio::select! {
                         biased;
@@ -972,7 +974,7 @@ pub mod native {
 
             let rx_sock = Arc::clone(&socket);
             tokio::spawn(async move {
-                let mut buf = vec![0u8; 2048];
+                let mut buf = vec![0u8; 65536];
                 loop {
                     tokio::select! {
                         biased;

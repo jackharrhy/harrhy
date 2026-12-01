@@ -10,16 +10,19 @@ use crate::transport::{ServerTransport, TransportEvent};
 use crate::wire::{BagDelta, MAX_PACKET_BYTES, PlayerDelta, PlayerNetSnapshot};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
-use wv_core::collision::{CollisionWorld, PLAYER_HULL_MINS};
+use wv_core::collision::{CollisionWorld, PLAYER_HULL_MAXS, PLAYER_HULL_MINS};
 use wv_core::ecs::{
-    EcsWorld, PlayerMovement, PlayerPawn, SpawnKind, SpawnPoint, Transform, Velocity,
+    EcsWorld, PlayerMovement, PlayerPawn, SpawnKind, SpawnPoint, Transform, TriggerKind,
+    TriggerVolume, Velocity,
 };
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput, step_goldsrc_player};
+use wv_core::wmap::{BrushOp, CoopeditHistory, WorldMap};
 use wv_core::{UNITS_PER_METRE, Vec3};
 
 const SNAPSHOT_INTERVAL_S: f64 = 1.0 / 30.0;
 const PEER_STATS_INTERVAL_S: f64 = 1.0;
 const KEYFRAME_FLUSH_INTERVAL: u32 = 12;
+const PORTAL_COOLDOWN_S: f64 = 1.5;
 
 #[derive(Clone, Debug)]
 struct ServerPeer {
@@ -35,6 +38,7 @@ struct ServerPeer {
     has_synced: bool,
     last_synced: Option<PlayerNetSnapshot>,
     prev_dead: bool,
+    portal_cooldown_until_s: f64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -82,6 +86,9 @@ pub struct TelemetrySnapshot {
 pub struct AuthoritativeWorld {
     pub ecs: EcsWorld,
     pub collision: CollisionWorld,
+    pub wmap: Option<WorldMap>,
+    pub wmap_rev: u64,
+    pub coopedit_history: CoopeditHistory,
     pub map_name: String,
     pub mode: String,
     pub move_config: GoldSrcMovementConfig,
@@ -131,6 +138,9 @@ impl AuthoritativeWorld {
         Self {
             ecs,
             collision,
+            wmap: None,
+            wmap_rev: 0,
+            coopedit_history: CoopeditHistory::new(),
             map_name: map_name.into(),
             mode: mode.into(),
             move_config: GoldSrcMovementConfig::surf(),
@@ -148,6 +158,18 @@ impl AuthoritativeWorld {
             tick_durations_ms: VecDeque::with_capacity(120),
             latest_peer_stats: Vec::new(),
         }
+    }
+
+    /// Builds an authoritative simulation world directly from a `.wmap` room,
+    /// populating its `CollisionWorld` and `EcsWorld` (spawns, portals, lights, Pool, Chess, Burger).
+    pub fn from_wmap(map: WorldMap, mode: impl Into<String>) -> Self {
+        let mut ecs = EcsWorld::new();
+        map.populate_ecs(&mut ecs);
+        let collision = map.to_collision_world();
+        let mut world = Self::new(map.name.clone(), mode, ecs, collision);
+        world.wmap = Some(map);
+        world.wmap_rev = 1;
+        world
     }
 
     pub fn human_count(&self) -> usize {
@@ -331,6 +353,7 @@ impl AuthoritativeWorld {
         // 2. Step ECS gameplay entities (Pool tables, Chess metadata)
         self.ecs.step_entities(dt, &self.collision);
         self.check_respawns(transport, now_s);
+        self.check_portals(transport, now_s);
 
         // 5. 30 Hz OwnerSnapshot + MTU-chunked WorldBatch
         self.snapshot_accum_s += dt as f64;
@@ -453,6 +476,18 @@ impl AuthoritativeWorld {
                     bulk.encode_with_scale(self.ecs.units_per_metre),
                     now_s,
                 );
+                if let Some(wmap) = &self.wmap {
+                    let sync = ServerPacket::WmapSync {
+                        map_rev: self.wmap_rev,
+                        kv3_text: wmap.to_kv3_string(),
+                    };
+                    let _ = transport.send_to(
+                        conn_id,
+                        sync.channel(),
+                        sync.encode_with_scale(self.ecs.units_per_metre),
+                        now_s,
+                    );
+                }
 
                 // Broadcast new player to existing ready peers
                 for (&other_conn, other) in &self.peers {
@@ -485,6 +520,7 @@ impl AuthoritativeWorld {
                         has_synced: false,
                         last_synced: None,
                         prev_dead: false,
+                        portal_cooldown_until_s: 0.0,
                     },
                 );
             }
@@ -510,6 +546,204 @@ impl AuthoritativeWorld {
                 );
             }
             ClientPacket::ConsoleCmd(_) => {}
+            ClientPacket::BrushOp { op } => {
+                self.handle_brush_op(conn_id, op, transport, now_s);
+            }
+            ClientPacket::CoopeditUndo => {
+                self.handle_coopedit_undo(conn_id, transport, now_s);
+            }
+            ClientPacket::CoopeditRedo => {
+                self.handle_coopedit_redo(conn_id, transport, now_s);
+            }
+            ClientPacket::EditCursor { pos, active } => {
+                self.handle_edit_cursor(conn_id, pos, active, transport, now_s);
+            }
+        }
+    }
+
+    fn handle_brush_op<T: ServerTransport + ?Sized>(
+        &mut self,
+        conn_id: u32,
+        op: BrushOp,
+        transport: &mut T,
+        now_s: f64,
+    ) {
+        let Some(actor_peer_id) = self
+            .peers
+            .get(&conn_id)
+            .filter(|p| p.ready)
+            .map(|p| p.peer_id)
+        else {
+            return;
+        };
+        let Some(wmap) = self.wmap.as_mut() else {
+            return;
+        };
+        if self.coopedit_history.apply(wmap, op.clone()).is_ok() {
+            self.collision = wmap.to_collision_world();
+            self.wmap_rev = self.wmap_rev.wrapping_add(1);
+            self.broadcast_brush_op_applied(actor_peer_id, op, transport, now_s);
+        }
+    }
+
+    fn handle_coopedit_undo<T: ServerTransport + ?Sized>(
+        &mut self,
+        conn_id: u32,
+        transport: &mut T,
+        now_s: f64,
+    ) {
+        let Some(actor_peer_id) = self
+            .peers
+            .get(&conn_id)
+            .filter(|p| p.ready)
+            .map(|p| p.peer_id)
+        else {
+            return;
+        };
+        let Some(wmap) = self.wmap.as_mut() else {
+            return;
+        };
+        if let Ok(Some(applied_op)) = self.coopedit_history.undo(wmap) {
+            self.collision = wmap.to_collision_world();
+            self.wmap_rev = self.wmap_rev.wrapping_add(1);
+            self.broadcast_brush_op_applied(actor_peer_id, applied_op, transport, now_s);
+        }
+    }
+
+    fn handle_coopedit_redo<T: ServerTransport + ?Sized>(
+        &mut self,
+        conn_id: u32,
+        transport: &mut T,
+        now_s: f64,
+    ) {
+        let Some(actor_peer_id) = self
+            .peers
+            .get(&conn_id)
+            .filter(|p| p.ready)
+            .map(|p| p.peer_id)
+        else {
+            return;
+        };
+        let Some(wmap) = self.wmap.as_mut() else {
+            return;
+        };
+        if let Ok(Some(applied_op)) = self.coopedit_history.redo(wmap) {
+            self.collision = wmap.to_collision_world();
+            self.wmap_rev = self.wmap_rev.wrapping_add(1);
+            self.broadcast_brush_op_applied(actor_peer_id, applied_op, transport, now_s);
+        }
+    }
+
+    fn broadcast_brush_op_applied<T: ServerTransport + ?Sized>(
+        &self,
+        actor_peer_id: u32,
+        op: BrushOp,
+        transport: &mut T,
+        now_s: f64,
+    ) {
+        let pkt = ServerPacket::BrushOpApplied {
+            map_rev: self.wmap_rev,
+            op,
+            actor_peer_id,
+        };
+        let ch = pkt.channel();
+        let bytes = pkt.encode_with_scale(self.ecs.units_per_metre);
+        for (&peer_conn, peer) in &self.peers {
+            if peer.ready {
+                let _ = transport.send_to(peer_conn, ch, bytes.clone(), now_s);
+            }
+        }
+    }
+
+    fn handle_edit_cursor<T: ServerTransport + ?Sized>(
+        &self,
+        conn_id: u32,
+        pos: Vec3,
+        active: bool,
+        transport: &mut T,
+        now_s: f64,
+    ) {
+        let Some(peer_id) = self
+            .peers
+            .get(&conn_id)
+            .filter(|p| p.ready)
+            .map(|p| p.peer_id)
+        else {
+            return;
+        };
+        let pkt = ServerPacket::EditCursor {
+            peer_id,
+            pos,
+            active,
+        };
+        let ch = pkt.channel();
+        let bytes = pkt.encode_with_scale(self.ecs.units_per_metre);
+        for (&other_conn, other) in &self.peers {
+            if other.ready && other_conn != conn_id {
+                let _ = transport.send_to(other_conn, ch, bytes.clone(), now_s);
+            }
+        }
+    }
+
+    fn check_portals<T: ServerTransport + ?Sized>(&mut self, transport: &mut T, now_s: f64) {
+        let portals: Vec<(Vec3, Vec3, String, Option<String>)> = self
+            .ecs
+            .world
+            .query::<(&Transform, &TriggerVolume)>()
+            .iter()
+            .filter_map(|(_, (tf, tv))| match &tv.kind {
+                TriggerKind::Portal {
+                    target_map,
+                    target_role,
+                    ..
+                } => Some((
+                    tf.position + tv.mins,
+                    tf.position + tv.maxs,
+                    target_map.clone(),
+                    if target_role.is_empty() {
+                        None
+                    } else {
+                        Some(target_role.clone())
+                    },
+                )),
+                _ => None,
+            })
+            .collect();
+
+        if portals.is_empty() {
+            return;
+        }
+
+        let mut transitions = Vec::new();
+        for peer in self.peers.values_mut() {
+            if !peer.ready || now_s < peer.portal_cooldown_until_s {
+                continue;
+            }
+            let Ok(tf) = self.ecs.world.get::<&Transform>(peer.entity) else {
+                continue;
+            };
+            let pmin = tf.position + PLAYER_HULL_MINS;
+            let pmax = tf.position + PLAYER_HULL_MAXS;
+            for (tmin, tmax, target_map, target_spawn) in &portals {
+                if aabb_overlaps(pmin, pmax, *tmin, *tmax) {
+                    peer.portal_cooldown_until_s = now_s + PORTAL_COOLDOWN_S;
+                    transitions.push((peer.conn_id, target_map.clone(), target_spawn.clone()));
+                    break;
+                }
+            }
+        }
+
+        for (conn_id, target_map, target_spawn) in transitions {
+            let pkt = ServerPacket::PortalTransition {
+                target_map,
+                target_spawn,
+            };
+            let _ = transport.send_to(
+                conn_id,
+                pkt.channel(),
+                pkt.encode_with_scale(self.ecs.units_per_metre),
+                now_s,
+            );
         }
     }
 
@@ -852,6 +1086,15 @@ impl AuthoritativeWorld {
             }
         }
     }
+}
+
+fn aabb_overlaps(a_min: Vec3, a_max: Vec3, b_min: Vec3, b_max: Vec3) -> bool {
+    a_min.x <= b_max.x
+        && a_max.x >= b_min.x
+        && a_min.y <= b_max.y
+        && a_max.y >= b_min.y
+        && a_min.z <= b_max.z
+        && a_max.z >= b_min.z
 }
 
 pub fn default_units_per_metre() -> f32 {

@@ -2,14 +2,16 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use world_server::{ServerConfig, WorldServer, load_level};
-use wv_core::collision::CollisionWorld;
+use world_server::{ServerConfig, WorldServer, load_level, resolve_map_path};
+use wv_core::collision::{CollisionMask, CollisionWorld};
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput};
+use wv_core::wmap::{BrushOp, BrushShape, WorldBrush};
+use wv_core::{UNITS_PER_METRE, Vec3};
 use wv_net::client::{ClientConnectionState, NetClient};
 use wv_net::transport::ClientTransport;
 use wv_net::transport::native::{UdpClientTransport, WsClientTransport};
 
-const WORLD_BSP_UNITS_PER_METRE: f32 = 60.0;
+const WORLD_UNITS_PER_METRE: f32 = UNITS_PER_METRE;
 
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -46,8 +48,8 @@ async fn run_two_client_scenario<T1: ClientTransport, T2: ClientTransport>(
     mut t2: T2,
     col: &CollisionWorld,
 ) -> (NetClient, NetClient, T1, T2) {
-    let mut c1 = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_BSP_UNITS_PER_METRE);
-    let mut c2 = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_BSP_UNITS_PER_METRE);
+    let mut c1 = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_UNITS_PER_METRE);
+    let mut c2 = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_UNITS_PER_METRE);
     let start = Instant::now();
 
     c1.connect_handshake(&mut t1, "player_one", 0.0).unwrap();
@@ -339,8 +341,8 @@ async fn regression_live_udp_spoofed_u32_max_does_not_desync() {
     let mut t_obs = UdpClientTransport::connect(&handle.udp_addr.to_string())
         .await
         .unwrap();
-    let mut c_evil = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_BSP_UNITS_PER_METRE);
-    let mut c_obs = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_BSP_UNITS_PER_METRE);
+    let mut c_evil = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_UNITS_PER_METRE);
+    let mut c_obs = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_UNITS_PER_METRE);
     let start = Instant::now();
     let mut interval = tokio::time::interval(Duration::from_millis(10));
 
@@ -414,12 +416,160 @@ async fn regression_live_udp_spoofed_u32_max_does_not_desync() {
     let evil_obs_pos = c_obs.remote_players.get(&evil_id).unwrap().pos;
     let evil_obs_moved = (evil_obs_pos - evil_start).len();
     let desync_m =
-        (c_evil.predictor.sim_state.origin - evil_obs_pos).len() / WORLD_BSP_UNITS_PER_METRE;
+        (c_evil.predictor.sim_state.origin - evil_obs_pos).len() / WORLD_UNITS_PER_METRE;
     assert!(evil_local_moved > 50.0, "evil moved {evil_local_moved}");
     assert!(evil_obs_moved > 50.0, "observer must see evil move ({evil_obs_moved})");
     assert!(desync_m < 1.0, "desync must be small ({desync_m}m)");
 
     drop(t_evil);
     drop(t_obs);
+    handle.shutdown().await;
+}
+
+#[test]
+fn resolves_wmap_rooms_first_for_world_server() {
+    let root = workspace_root();
+    for name in ["hall", "surf", "systems-garden"] {
+        let path = resolve_map_path(name, Some(&root)).unwrap();
+        assert_eq!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("wmap"),
+            "{name} should resolve to .wmap first, got {}",
+            path.display()
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn live_world_server_coopedit_udp_ws_cursors_and_late_join_wmap_sync() {
+    let cfg = ServerConfig {
+        bind_host: "127.0.0.1".to_string(),
+        public_host: "127.0.0.1".to_string(),
+        udp_port: 0,
+        ws_port: 0,
+        http_port: 0,
+        map: "hall".to_string(),
+        mode: "world".to_string(),
+        workspace_root: Some(workspace_root()),
+        ..ServerConfig::default()
+    };
+    let handle = WorldServer::start(cfg).await.unwrap();
+    let col = hall_collision();
+    let ws_url = format!("ws://{}", handle.ws_addr);
+
+    // Client A over UDP, Client B over WebSocket
+    let mut t_a = UdpClientTransport::connect(&handle.udp_addr.to_string())
+        .await
+        .unwrap();
+    let mut t_b = WsClientTransport::connect(&ws_url).await.unwrap();
+    let mut c_a = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_UNITS_PER_METRE);
+    let mut c_b = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_UNITS_PER_METRE);
+
+    let start = Instant::now();
+    let mut interval = tokio::time::interval(Duration::from_millis(10));
+    c_a.connect_handshake(&mut t_a, "alice_udp", 0.0).unwrap();
+    c_b.connect_handshake(&mut t_b, "bob_ws", 0.0).unwrap();
+
+    let mut ready = false;
+    for _ in 0..150 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        c_a.poll(&mut t_a, &col, now_s, 0.01);
+        c_b.poll(&mut t_b, &col, now_s, 0.01);
+        if c_a.state == ClientConnectionState::Connected
+            && c_b.state == ClientConnectionState::Connected
+            && c_a.wmap.is_some()
+            && c_b.wmap.is_some()
+        {
+            ready = true;
+            break;
+        }
+    }
+    assert!(ready, "both UDP and WS clients must receive initial WmapSync");
+    assert_eq!(c_a.wmap_rev, 1);
+    assert_eq!(c_b.wmap_rev, 1);
+
+    // Client A places + face-pulls a brush and broadcasts 15Hz EditCursor
+    let new_id = c_a.wmap.as_ref().unwrap().next_brush_id();
+    let brush = WorldBrush {
+        id: new_id,
+        shape: BrushShape::Box,
+        mins: Vec3::new(-40.0, -40.0, 0.0),
+        maxs: Vec3::new(40.0, 40.0, 48.0),
+        material: "brick".to_string(),
+        tint: [1.0, 1.0, 1.0, 1.0],
+        collision_mask: CollisionMask::ALL,
+    };
+    let now_s = start.elapsed().as_secs_f64();
+    c_a.send_brush_op(&mut t_a, BrushOp::Place(brush), now_s)
+        .unwrap();
+    c_a.send_brush_op(
+        &mut t_a,
+        BrushOp::FacePull {
+            id: new_id,
+            face: 5,
+            delta: 24.0,
+        },
+        now_s,
+    )
+    .unwrap();
+    let cursor_pos = Vec3::new(16.0, 24.0, 72.0);
+    c_a.send_edit_cursor(&mut t_a, cursor_pos, true, now_s)
+        .unwrap();
+
+    let mut synced = false;
+    for _ in 0..150 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        c_a.poll(&mut t_a, &col, now_s, 0.01);
+        c_b.poll(&mut t_b, &col, now_s, 0.01);
+        if c_a.wmap_rev == 3 && c_b.wmap_rev == 3 && !c_b.remote_cursor_list().is_empty() {
+            synced = true;
+            break;
+        }
+    }
+    assert!(
+        synced,
+        "Client B must receive BrushOpApplied (rev 3) and remote EditCursor (rev_a={}, rev_b={}, cursors={})",
+        c_a.wmap_rev,
+        c_b.wmap_rev,
+        c_b.remote_cursor_list().len()
+    );
+
+    let b_brush = c_b.wmap.as_ref().unwrap().brush(new_id).unwrap();
+    assert!((b_brush.maxs.z - 72.0).abs() < 1e-3);
+    let b_cursors = c_b.remote_cursor_list();
+    assert_eq!(b_cursors[0].0, c_a.local_peer_id.unwrap());
+    assert!((b_cursors[0].1 - cursor_pos).len() < 1e-3);
+
+    // Late-joining Client C connects over WebSocket and receives WmapSync with Client A's brush!
+    let mut t_c = WsClientTransport::connect(&ws_url).await.unwrap();
+    let mut c_c = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_UNITS_PER_METRE);
+    c_c.connect_handshake(&mut t_c, "charlie_late", start.elapsed().as_secs_f64())
+        .unwrap();
+
+    let mut c_synced = false;
+    for _ in 0..150 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        c_c.poll(&mut t_c, &col, now_s, 0.01);
+        if c_c.state == ClientConnectionState::Connected && c_c.wmap.is_some() {
+            c_synced = true;
+            break;
+        }
+    }
+    assert!(c_synced, "late-joining Client C must receive WmapSync");
+    assert_eq!(c_c.wmap_rev, 3);
+    let c_brush = c_c
+        .wmap
+        .as_ref()
+        .unwrap()
+        .brush(new_id)
+        .expect("late-joining Client C must see Client A's brush in WmapSync");
+    assert!((c_brush.maxs.z - 72.0).abs() < 1e-3);
+
+    drop(t_a);
+    drop(t_b);
+    drop(t_c);
     handle.shutdown().await;
 }

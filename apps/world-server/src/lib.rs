@@ -17,6 +17,7 @@ use wv_core::bsp30::Bsp30World;
 use wv_core::collision::CollisionWorld;
 use wv_core::ecs::EcsWorld;
 use wv_core::valve_map::{ParsedValveMap, populate_ecs_from_bsp};
+use wv_core::wmap::WorldMap;
 use wv_net::prediction::PHYSICS_TICK_HZ;
 use wv_net::protocol::Channel;
 use wv_net::server_sim::AuthoritativeWorld;
@@ -209,8 +210,11 @@ pub struct WorldServer;
 
 impl WorldServer {
     pub async fn start(config: ServerConfig) -> Result<WorldServerHandle, String> {
-        let (map_name, ecs, collision) =
-            load_level(&config.map, config.workspace_root.as_deref())?;
+        let mut world = load_authoritative_world(
+            &config.map,
+            &config.mode,
+            config.workspace_root.as_deref(),
+        )?;
 
         let udp_bind = format!("{}:{}", config.bind_host, config.udp_port);
         let ws_bind = format!("{}:{}", config.bind_host, config.ws_port);
@@ -228,7 +232,6 @@ impl WorldServer {
             .local_addr()
             .map_err(|e| format!("HTTP local_addr failed: {e}"))?;
 
-        let mut world = AuthoritativeWorld::new(map_name.clone(), config.mode.clone(), ecs, collision);
         let pid = std::process::id();
         let initial_rss = sample_rss_mb();
 
@@ -378,6 +381,34 @@ fn build_http_state(
     }
 }
 
+pub fn load_authoritative_world(
+    map_or_path: &str,
+    mode: &str,
+    workspace_root: Option<&Path>,
+) -> Result<AuthoritativeWorld, String> {
+    let path = resolve_map_path(map_or_path, workspace_root)?;
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ext == "wmap" {
+        let src = std::fs::read_to_string(&path)
+            .map_err(|e| format!("failed reading `.wmap` `{}`: {e}", path.display()))?;
+        let mut wmap = WorldMap::from_kv3_str(&src)?;
+        if wmap.name.is_empty() || wmap.name == "untitled" {
+            wmap.name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(map_or_path)
+                .to_string();
+        }
+        return Ok(AuthoritativeWorld::from_wmap(wmap, mode));
+    }
+    let (map_name, ecs, collision) = load_level(map_or_path, workspace_root)?;
+    Ok(AuthoritativeWorld::new(map_name, mode, ecs, collision))
+}
+
 pub fn load_level(
     map_or_path: &str,
     workspace_root: Option<&Path>,
@@ -396,6 +427,18 @@ pub fn load_level(
 
     let mut ecs = EcsWorld::new();
     match ext.as_str() {
+        "wmap" => {
+            let src = std::fs::read_to_string(&path)
+                .map_err(|e| format!("failed reading `.wmap` `{}`: {e}", path.display()))?;
+            let wmap = WorldMap::from_kv3_str(&src)?;
+            wmap.populate_ecs(&mut ecs);
+            let name = if wmap.name.is_empty() || wmap.name == "untitled" {
+                map_name
+            } else {
+                wmap.name.clone()
+            };
+            Ok((name, ecs, wmap.to_collision_world()))
+        }
         "map" => {
             let src = std::fs::read_to_string(&path)
                 .map_err(|e| format!("failed reading `.map` `{}`: {e}", path.display()))?;
@@ -442,8 +485,12 @@ pub fn resolve_map_path(
         roots.push(manifest_root.to_path_buf());
     }
 
-    let clean = map_or_path.trim_end_matches(".map").trim_end_matches(".bsp");
+    let clean = map_or_path
+        .trim_end_matches(".wmap")
+        .trim_end_matches(".map")
+        .trim_end_matches(".bsp");
     let candidates = [
+        format!("assets/world/maps/{clean}.wmap"),
         format!("apps/world/content/{clean}.bsp"),
         format!("apps/world/content/{clean}.map"),
         map_or_path.to_string(),

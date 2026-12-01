@@ -5,6 +5,7 @@ use crate::wire::{
     BagDelta, NetReader, NetWriter, PlayerDelta, WireError,
 };
 use serde::{Deserialize, Serialize};
+use wv_core::wmap::BrushOp;
 use wv_core::{UNITS_PER_METRE, Vec3};
 
 pub const PROTOCOL_COMPAT_VERSION: &str = "0.1";
@@ -171,15 +172,29 @@ pub enum ClientPacket {
         client_time_s: f64,
     },
     ConsoleCmd(String),
+    BrushOp {
+        op: BrushOp,
+    },
+    CoopeditUndo,
+    CoopeditRedo,
+    EditCursor {
+        pos: Vec3,
+        active: bool,
+    },
 }
 
 impl ClientPacket {
     pub fn channel(&self) -> Channel {
         match self {
-            Self::Handshake { .. } | Self::FootAction { .. } | Self::ConsoleCmd(_) => {
-                Channel::Reliable
+            Self::Handshake { .. }
+            | Self::FootAction { .. }
+            | Self::ConsoleCmd(_)
+            | Self::BrushOp { .. }
+            | Self::CoopeditUndo
+            | Self::CoopeditRedo => Channel::Reliable,
+            Self::InputBundle { .. } | Self::Ping { .. } | Self::EditCursor { .. } => {
+                Channel::UnreliableOrdered
             }
-            Self::InputBundle { .. } | Self::Ping { .. } => Channel::UnreliableOrdered,
         }
     }
 
@@ -226,6 +241,22 @@ impl ClientPacket {
                 w.write_u8(5);
                 w.write_string(cmd);
             }
+            Self::BrushOp { op } => {
+                w.write_u8(6);
+                let json = serde_json::to_string(op).unwrap_or_default();
+                w.write_long_string(&json);
+            }
+            Self::CoopeditUndo => {
+                w.write_u8(7);
+            }
+            Self::CoopeditRedo => {
+                w.write_u8(8);
+            }
+            Self::EditCursor { pos, active } => {
+                w.write_u8(9);
+                w.write_vec3(*pos);
+                w.write_bool(*active);
+            }
         }
         w.into_bytes()
     }
@@ -267,6 +298,18 @@ impl ClientPacket {
                 client_time_s: r.read_f64("ping.client_time_s")?,
             },
             5 => Self::ConsoleCmd(r.read_string()?),
+            6 => {
+                let json = r.read_long_string()?;
+                let op: BrushOp = serde_json::from_str(&json)
+                    .map_err(|_| WireError::InvalidPayload("BrushOp"))?;
+                Self::BrushOp { op }
+            }
+            7 => Self::CoopeditUndo,
+            8 => Self::CoopeditRedo,
+            9 => Self::EditCursor {
+                pos: r.read_vec3("edit_cursor.pos")?,
+                active: r.read_bool()?,
+            },
             other => return Err(WireError::InvalidVariant("ClientPacket", other)),
         };
         if r.remaining() != 0 {
@@ -397,6 +440,24 @@ pub enum ServerPacket {
         client_time_s: f64,
         server_time_s: f64,
     },
+    BrushOpApplied {
+        map_rev: u64,
+        op: BrushOp,
+        actor_peer_id: u32,
+    },
+    EditCursor {
+        peer_id: u32,
+        pos: Vec3,
+        active: bool,
+    },
+    PortalTransition {
+        target_map: String,
+        target_spawn: Option<String>,
+    },
+    WmapSync {
+        map_rev: u64,
+        kv3_text: String,
+    },
 }
 
 impl ServerPacket {
@@ -410,11 +471,15 @@ impl ServerPacket {
             | Self::DespawnPlayer { .. }
             | Self::SpawnBag(_)
             | Self::DespawnBag { .. }
-            | Self::BagOwnership { .. } => Channel::Reliable,
+            | Self::BagOwnership { .. }
+            | Self::BrushOpApplied { .. }
+            | Self::PortalTransition { .. }
+            | Self::WmapSync { .. } => Channel::Reliable,
             Self::OwnerSnapshot { .. }
             | Self::WorldBatch { .. }
             | Self::PeerStats { .. }
-            | Self::Pong { .. } => Channel::UnreliableOrdered,
+            | Self::Pong { .. }
+            | Self::EditCursor { .. } => Channel::UnreliableOrdered,
         }
     }
 
@@ -561,6 +626,43 @@ impl ServerPacket {
                 w.write_f64(*client_time_s);
                 w.write_f64(*server_time_s);
             }
+            Self::BrushOpApplied {
+                map_rev,
+                op,
+                actor_peer_id,
+            } => {
+                w.write_u8(14);
+                w.write_u64(*map_rev);
+                w.write_u32(*actor_peer_id);
+                let json = serde_json::to_string(op).unwrap_or_default();
+                w.write_long_string(&json);
+            }
+            Self::EditCursor {
+                peer_id,
+                pos,
+                active,
+            } => {
+                w.write_u8(15);
+                w.write_u32(*peer_id);
+                w.write_vec3(*pos);
+                w.write_bool(*active);
+            }
+            Self::PortalTransition {
+                target_map,
+                target_spawn,
+            } => {
+                w.write_u8(16);
+                w.write_string(target_map);
+                w.write_bool(target_spawn.is_some());
+                if let Some(sp) = target_spawn {
+                    w.write_string(sp);
+                }
+            }
+            Self::WmapSync { map_rev, kv3_text } => {
+                w.write_u8(17);
+                w.write_u64(*map_rev);
+                w.write_long_string(kv3_text);
+            }
         }
         w.into_bytes()
     }
@@ -703,6 +805,40 @@ impl ServerPacket {
                 seq: r.read_u32()?,
                 client_time_s: r.read_f64("pong.client_time_s")?,
                 server_time_s: r.read_f64("pong.server_time_s")?,
+            },
+            14 => {
+                let map_rev = r.read_u64()?;
+                let actor_peer_id = r.read_u32()?;
+                let json = r.read_long_string()?;
+                let op: BrushOp = serde_json::from_str(&json)
+                    .map_err(|_| WireError::InvalidPayload("BrushOpApplied"))?;
+                Self::BrushOpApplied {
+                    map_rev,
+                    op,
+                    actor_peer_id,
+                }
+            }
+            15 => Self::EditCursor {
+                peer_id: r.read_u32()?,
+                pos: r.read_vec3("server_edit_cursor.pos")?,
+                active: r.read_bool()?,
+            },
+            16 => {
+                let target_map = r.read_string()?;
+                let has_spawn = r.read_bool()?;
+                let target_spawn = if has_spawn {
+                    Some(r.read_string()?)
+                } else {
+                    None
+                };
+                Self::PortalTransition {
+                    target_map,
+                    target_spawn,
+                }
+            }
+            17 => Self::WmapSync {
+                map_rev: r.read_u64()?,
+                kv3_text: r.read_long_string()?,
             },
             other => return Err(WireError::InvalidVariant("ServerPacket", other)),
         };

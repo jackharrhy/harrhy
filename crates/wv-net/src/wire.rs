@@ -7,6 +7,7 @@ use wv_core::{UNITS_PER_METRE, Vec3};
 
 pub const MAX_PACKET_BYTES: usize = 980;
 pub const MAX_WIRE_STRING_BYTES: usize = 512;
+pub const MAX_LONG_STRING_BYTES: usize = 512 * 1024;
 pub const MAX_CHUNK_ITEMS: usize = 512;
 
 pub const PLAYER_DIRTY_POS: u8 = 1 << 0;
@@ -29,6 +30,7 @@ pub enum WireError {
     BufferTooLarge(usize),
     ChunkItemTooLarge(usize),
     TrailingBytes(usize),
+    InvalidPayload(&'static str),
 }
 
 impl fmt::Display for WireError {
@@ -43,6 +45,7 @@ impl fmt::Display for WireError {
             Self::BufferTooLarge(len) => write!(f, "NetWire buffer length {len} exceeds limit"),
             Self::ChunkItemTooLarge(len) => write!(f, "chunk item length {len} exceeds chunk limit"),
             Self::TrailingBytes(n) => write!(f, "unexpected {n} trailing bytes in NetWire packet"),
+            Self::InvalidPayload(kind) => write!(f, "invalid `{kind}` payload in NetWire packet"),
         }
     }
 }
@@ -105,6 +108,10 @@ impl NetWriter {
         self.buf.extend_from_slice(&v.to_le_bytes());
     }
 
+    pub fn write_u64(&mut self, v: u64) {
+        self.buf.extend_from_slice(&v.to_le_bytes());
+    }
+
     pub fn write_f32(&mut self, v: f32) {
         let safe = if v.is_finite() { v } else { 0.0 };
         self.buf.extend_from_slice(&safe.to_le_bytes());
@@ -149,6 +156,13 @@ impl NetWriter {
         let end = s.floor_char_boundary(MAX_WIRE_STRING_BYTES);
         let bytes = &s.as_bytes()[..end];
         self.write_u16(bytes.len() as u16);
+        self.buf.extend_from_slice(bytes);
+    }
+
+    pub fn write_long_string(&mut self, s: &str) {
+        let end = s.floor_char_boundary(MAX_LONG_STRING_BYTES);
+        let bytes = &s.as_bytes()[..end];
+        self.write_u32(bytes.len() as u32);
         self.buf.extend_from_slice(bytes);
     }
 
@@ -212,6 +226,10 @@ impl<'a> NetReader<'a> {
         Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
     }
 
+    pub fn read_u64(&mut self) -> Result<u64, WireError> {
+        Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+    }
+
     pub fn read_f32(&mut self, field: &'static str) -> Result<f32, WireError> {
         let v = f32::from_le_bytes(self.take(4)?.try_into().unwrap());
         if !v.is_finite() {
@@ -262,6 +280,17 @@ impl<'a> NetReader<'a> {
     pub fn read_string(&mut self) -> Result<String, WireError> {
         let len = self.read_u16()? as usize;
         if len > MAX_WIRE_STRING_BYTES {
+            return Err(WireError::StringTooLong(len));
+        }
+        let raw = self.take(len)?;
+        std::str::from_utf8(raw)
+            .map(ToString::to_string)
+            .map_err(|_| WireError::InvalidUtf8)
+    }
+
+    pub fn read_long_string(&mut self) -> Result<String, WireError> {
+        let len = self.read_u32()? as usize;
+        if len > MAX_LONG_STRING_BYTES {
             return Err(WireError::StringTooLong(len));
         }
         let raw = self.take(len)?;
