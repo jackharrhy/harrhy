@@ -3,7 +3,7 @@
 //! Exports:
 //! - `WebViewport`: legacy `worldview` scene viewer (kept intact).
 //! - `WorldWasmViewport`: unified `.bsp`30 + Valve 220 `.map` + `hecs` ECS + `schmovement` +
-//!   `Rgba16Float` HDR/bloom + Footbag + `~` console + `BrowserBridgeTransport` WS netplay.
+//!   `Rgba16Float` HDR/bloom + `~` console + `BrowserBridgeTransport` WS netplay.
 //!
 //! Pure simulation and `BrowserBridgeTransport` live outside `#[cfg(target_arch = "wasm32")]` so
 //! `cargo test -p wv-wasm` verifies them natively on the host.
@@ -12,20 +12,14 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use wv_core::bsp30::{Bsp30World, BspRenderData, RgbaImage};
 use wv_core::collision::{CollisionWorld, MapBrushCollision};
 use wv_core::console::{Console, ConsoleAction};
-use wv_core::ecs::{
-    EcsWorld, EntityKind, FootbagBall, FootbagState, NetReplicated, Transform, Velocity,
-};
-use wv_core::entities::footbag::{
-    AimPreviewData, FootbagCombatState, FootbagController, JuggleOutcome, KickOutcome,
-    compute_aim_preview,
-};
+use wv_core::ecs::EcsWorld;
 use wv_core::schmovement::{
     GoldSrcMovementConfig, GoldSrcMovementInput, GoldSrcMovementState, step_goldsrc_player,
 };
 use wv_core::valve_map::{MapWorldConfig, ParsedValveMap, decode_png_rgba, populate_ecs_from_bsp};
 use wv_core::{UNITS_PER_METRE, Vec3};
 use wv_net::client::{ClientConnectionState, NetClient};
-use wv_net::protocol::{Channel, FootAction};
+use wv_net::protocol::Channel;
 use wv_net::transport::{ClientTransport, TransportStats};
 use wv_render::bsp::{
     ColorMode, FirstPersonCamera, RenderResolution, RenderSauce, SkyMode, TexelFilter,
@@ -115,8 +109,6 @@ pub struct WorldSimulation {
     pub ecs: EcsWorld,
     pub player: GoldSrcMovementState,
     pub camera: FirstPersonCamera,
-    pub footbag_ctrl: FootbagController,
-    pub footbag_combat: FootbagCombatState,
     pub console: Console,
     pub sauce: RenderSauce,
     pub sauce_label: String,
@@ -131,14 +123,10 @@ pub struct WorldSimulation {
     pub peak_speed: f32,
     pub noclip: bool,
     pub surf_mode: bool,
-    pub can_catch_world_bag: bool,
-    pub aim_preview: Option<AimPreviewData>,
     pub textures: HashMap<String, RgbaImage>,
     pub net: Option<(NetClient, BrowserBridgeTransport)>,
     pub pending_render_upload: Option<BspRenderData>,
     pub pending_map_request: Option<String>,
-    prev_action_primary: bool,
-    prev_action_parry: bool,
 }
 
 impl Default for WorldSimulation {
@@ -158,8 +146,6 @@ impl WorldSimulation {
             ecs,
             player: GoldSrcMovementState::new(spawn),
             camera,
-            footbag_ctrl: FootbagController::default(),
-            footbag_combat: FootbagCombatState::default(),
             console: Console::new(),
             sauce: RenderSauce::default(),
             sauce_label: "90s".to_string(),
@@ -174,14 +160,10 @@ impl WorldSimulation {
             peak_speed: 0.0,
             noclip: false,
             surf_mode: true,
-            can_catch_world_bag: false,
-            aim_preview: None,
             textures: HashMap::new(),
             net: None,
             pending_render_upload: None,
             pending_map_request: None,
-            prev_action_primary: false,
-            prev_action_parry: false,
         };
         sim.sync_cvars_from_state();
         sim
@@ -215,7 +197,6 @@ impl WorldSimulation {
         self.ecs = ecs;
         self.pending_render_upload = Some(world.render);
         self.map_name = "bsp".to_string();
-        self.ensure_footbag_present();
         self.respawn();
         self.console
             .log("map", format!("loaded BSP30 ({upm:.0} u/m)"));
@@ -264,30 +245,12 @@ impl WorldSimulation {
         self.ecs = ecs;
         self.pending_render_upload = Some(render);
         self.map_name = name.clone();
-        self.ensure_footbag_present();
         self.respawn();
         self.console.log(
             "map",
             format!("loaded Valve 220 .map `{name}` ({upm:.0} u/m)"),
         );
         Ok(())
-    }
-
-    fn ensure_footbag_present(&mut self) {
-        let has_bag = self
-            .ecs
-            .world
-            .query::<&FootbagBall>()
-            .iter()
-            .next()
-            .is_some();
-        if !has_bag {
-            let upm = self.units_per_metre;
-            let yaw = self.spawn_yaw;
-            let pos = self.spawn_origin
-                + Vec3::new(yaw.cos() * 1.9 * upm, yaw.sin() * 1.9 * upm, 0.85 * upm);
-            self.ecs.spawn_by_kind(EntityKind::Footbag, pos, yaw);
-        }
     }
 
     pub fn respawn(&mut self) {
@@ -298,8 +261,6 @@ impl WorldSimulation {
         );
         self.camera.pitch = -0.04;
         self.peak_speed = 0.0;
-        self.footbag_ctrl = FootbagController::default();
-        self.aim_preview = None;
     }
 
     pub fn set_sauce_preset(&mut self, name: &str) {
@@ -316,18 +277,6 @@ impl WorldSimulation {
                     liquid_swell: true,
                 };
                 self.sauce_label = "modern".to_string();
-            }
-            "footbag" | "3" => {
-                self.sauce = RenderSauce {
-                    texel_filter: TexelFilter::Linear,
-                    resolution: RenderResolution::Native,
-                    color_mode: ColorMode::TrueColor,
-                    dark_floor: false,
-                    sky_mode: SkyMode::FootbagStylized,
-                    overbright_glow: true,
-                    liquid_swell: false,
-                };
-                self.sauce_label = "footbag".to_string();
             }
             _ => {
                 self.sauce = RenderSauce::default();
@@ -355,7 +304,6 @@ impl WorldSimulation {
         let sky = match self.sauce.sky_mode {
             SkyMode::TremorNight => "tremor_night",
             SkyMode::DuskGradient => "dusk_gradient",
-            SkyMode::FootbagStylized => "footbag_stylized",
         };
         let _ = self.console.set_cvar("r_sauce_texel", texel, true);
         let _ = self.console.set_cvar("r_sauce_res", res, true);
@@ -424,7 +372,6 @@ impl WorldSimulation {
         if let Some(v) = self.console.get_str("r_sauce_sky") {
             self.sauce.sky_mode = match v {
                 "dusk_gradient" => SkyMode::DuskGradient,
-                "footbag_stylized" => SkyMode::FootbagStylized,
                 _ => SkyMode::TremorNight,
             };
         }
@@ -520,94 +467,6 @@ impl WorldSimulation {
         cfg
     }
 
-    fn try_catch_nearest_bag(&mut self) -> bool {
-        if self.footbag_ctrl.holding_bag_net_id.is_some() {
-            return false;
-        }
-        let upm = self.units_per_metre;
-        let mut found = None;
-        for (_, (net, tf, vel, ball)) in self
-            .ecs
-            .world
-            .query::<(&NetReplicated, &Transform, &Velocity, &FootbagBall)>()
-            .iter()
-        {
-            if self.footbag_ctrl.can_catch_bag(
-                self.player.origin,
-                self.camera.yaw,
-                ball,
-                tf.position,
-                vel.linear,
-                LOCAL_PEER_ID,
-                upm,
-            ) {
-                found = Some(net.net_id);
-                break;
-            }
-        }
-        let Some(target_id) = found else {
-            return false;
-        };
-        for (_, (net, ball)) in self
-            .ecs
-            .world
-            .query_mut::<(&NetReplicated, &mut FootbagBall)>()
-        {
-            if net.net_id == target_id {
-                self.footbag_ctrl.catch_bag(target_id, ball, LOCAL_PEER_ID);
-                return true;
-            }
-        }
-        false
-    }
-
-    fn release_kick(&mut self) {
-        let Some(held_id) = self.footbag_ctrl.holding_bag_net_id else {
-            return;
-        };
-        let upm = self.units_per_metre;
-        let origin = self.camera.eye - Vec3::new(0.0, 0.0, 8.0);
-        let aim_dir = self.camera.forward();
-        let carrier_vel = self.player.velocity;
-        let kicked_pos = origin + aim_dir.scale(0.9 * upm);
-        let mut kicked = false;
-        for (_, (net, tf, vel, ball)) in self.ecs.world.query_mut::<(
-            &NetReplicated,
-            &mut Transform,
-            &mut Velocity,
-            &mut FootbagBall,
-        )>() {
-            if net.net_id == held_id {
-                if let Some(outcome) =
-                    self.footbag_ctrl
-                        .release_kick(ball, origin, aim_dir, carrier_vel, upm)
-                {
-                    kicked = true;
-                    match outcome {
-                        KickOutcome::Projectile { velocity, .. } => {
-                            tf.position = kicked_pos;
-                            vel.linear = velocity;
-                        }
-                        KickOutcome::Hitscan { .. } => {
-                            tf.position = kicked_pos;
-                            vel.linear = aim_dir.scale(48.0 * upm);
-                        }
-                    }
-                }
-                break;
-            }
-        }
-        self.aim_preview = None;
-        if kicked && let Some((client, transport)) = &mut self.net {
-            let _ = client.send_action(
-                transport,
-                FootAction::ShootRelease,
-                aim_dir,
-                self.time_secs as f64,
-            );
-        }
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn step_tick(
         &mut self,
@@ -616,8 +475,8 @@ impl WorldSimulation {
         strafe: f32,
         jump: bool,
         crouch: bool,
-        action_primary: bool,
-        action_parry: bool,
+        _action_primary: bool,
+        _action_secondary: bool,
     ) {
         let dt = dt.clamp(0.0, 0.05);
         if !dt.is_finite() || dt <= 0.0 {
@@ -635,69 +494,6 @@ impl WorldSimulation {
         };
         self.time_secs += dt;
         let now_s = self.time_secs as f64;
-
-        let primary_edge = action_primary && !self.prev_action_primary;
-        let parry_pressed = action_parry && !self.prev_action_parry;
-        let parry_released = !action_parry && self.prev_action_parry;
-        self.prev_action_primary = action_primary;
-        self.prev_action_parry = action_parry;
-
-        if parry_pressed {
-            if self.footbag_ctrl.holding_bag_net_id.is_some() {
-                self.footbag_ctrl.begin_aim();
-            } else {
-                self.footbag_ctrl.trigger_parry();
-                self.try_catch_nearest_bag();
-                if let Some((client, transport)) = &mut self.net {
-                    let _ = client.send_action(
-                        transport,
-                        FootAction::Parry,
-                        self.camera.forward(),
-                        now_s,
-                    );
-                }
-            }
-        } else if parry_released && self.footbag_ctrl.aiming {
-            self.release_kick();
-        }
-
-        if primary_edge {
-            if let Some(held_id) = self.footbag_ctrl.holding_bag_net_id {
-                if self.footbag_ctrl.aiming {
-                    self.release_kick();
-                } else {
-                    for (_, (net, ball)) in self
-                        .ecs
-                        .world
-                        .query_mut::<(&NetReplicated, &mut FootbagBall)>()
-                    {
-                        if net.net_id == held_id {
-                            let _ = self.footbag_ctrl.trigger_juggle(ball);
-                            break;
-                        }
-                    }
-                    if let Some((client, transport)) = &mut self.net {
-                        let _ = client.send_action(
-                            transport,
-                            FootAction::Juggle,
-                            self.camera.forward(),
-                            now_s,
-                        );
-                    }
-                }
-            } else {
-                self.footbag_ctrl.trigger_parry();
-                self.try_catch_nearest_bag();
-                if let Some((client, transport)) = &mut self.net {
-                    let _ = client.send_action(
-                        transport,
-                        FootAction::Parry,
-                        self.camera.forward(),
-                        now_s,
-                    );
-                }
-            }
-        }
 
         if self.noclip {
             let speed = 520.0 * dt;
@@ -748,116 +544,11 @@ impl WorldSimulation {
         );
         self.peak_speed = self.peak_speed.max(self.player.horizontal_speed());
 
-        let upm = self.units_per_metre;
-        let held_id = self.footbag_ctrl.holding_bag_net_id;
-        let mut fumbled = false;
-        let mut held_follow_pos = None;
-        if let Some(hid) = held_id {
-            for (_, (net, ball)) in self
-                .ecs
-                .world
-                .query_mut::<(&NetReplicated, &mut FootbagBall)>()
-            {
-                if net.net_id == hid {
-                    if let Some(JuggleOutcome::Fumbled) = self.footbag_ctrl.step(dt, Some(ball)) {
-                        fumbled = true;
-                    } else {
-                        held_follow_pos = Some(self.footbag_ctrl.held_bag_position(
-                            self.player.origin,
-                            self.camera.yaw,
-                            upm,
-                        ));
-                    }
-                    break;
-                }
-            }
-        } else {
-            self.footbag_ctrl.step(dt, None);
-        }
-
-        if let Some(hid) = held_id {
-            for (_, (net, tf, vel)) in self
-                .ecs
-                .world
-                .query_mut::<(&NetReplicated, &mut Transform, &mut Velocity)>()
-            {
-                if net.net_id == hid {
-                    if fumbled {
-                        vel.linear = self.player.velocity;
-                    } else if let Some(bpos) = held_follow_pos {
-                        tf.position = bpos;
-                        vel.linear = Vec3::ZERO;
-                    }
-                    break;
-                }
-            }
-        }
-
         self.ecs.step_entities(dt, &self.collision);
-
-        self.can_catch_world_bag = false;
-        for (_, (tf, vel, ball)) in self
-            .ecs
-            .world
-            .query::<(&Transform, &Velocity, &FootbagBall)>()
-            .iter()
-        {
-            if ball.state != FootbagState::World {
-                continue;
-            }
-            if self.footbag_ctrl.can_catch_bag(
-                self.player.origin,
-                self.camera.yaw,
-                ball,
-                tf.position,
-                vel.linear,
-                LOCAL_PEER_ID,
-                upm,
-            ) {
-                self.can_catch_world_bag = true;
-                break;
-            }
-        }
-        if self.footbag_ctrl.parry_active() && self.can_catch_world_bag {
-            self.try_catch_nearest_bag();
-        }
-
-        if self.footbag_ctrl.aiming && self.footbag_ctrl.holding_bag_net_id.is_some() {
-            let origin = self.camera.eye - Vec3::new(0.0, 0.0, 8.0);
-            let combo = self.held_bag_combo();
-            self.aim_preview = Some(compute_aim_preview(
-                origin,
-                self.camera.forward(),
-                self.player.velocity,
-                combo,
-                &self.collision,
-                &[],
-                upm,
-            ));
-        } else {
-            self.aim_preview = None;
-        }
 
         if let Some((client, transport)) = &mut self.net {
             client.poll(transport, &self.collision, now_s, dt);
         }
-    }
-
-    pub fn held_bag_combo(&self) -> u16 {
-        let Some(held_id) = self.footbag_ctrl.holding_bag_net_id else {
-            return 0;
-        };
-        for (_, (net, ball)) in self
-            .ecs
-            .world
-            .query::<(&NetReplicated, &FootbagBall)>()
-            .iter()
-        {
-            if net.net_id == held_id {
-                return ball.combo;
-            }
-        }
-        0
     }
 
     pub fn connect_net(&mut self, player_name: &str) -> Result<(), String> {
@@ -901,9 +592,6 @@ impl WorldSimulation {
 
     pub fn build_entity_mesh(&self) -> EntityMeshData {
         let mut snap = RenderSceneSnapshot::from_ecs(&self.ecs);
-        if let Some(ref aim) = self.aim_preview {
-            snap.aim_previews.push(aim.clone());
-        }
         if let Some((ref client, _)) = self.net {
             for rp in client.remote_players.values() {
                 snap.players.push(PlayerSnapshot {
@@ -978,15 +666,6 @@ impl WorldSimulation {
             "surf_mode": self.surf_mode,
             "sauce": self.sauce_label,
             "pos": [self.player.origin.x, self.player.origin.y, self.player.origin.z],
-            "footbag": {
-                "holding": self.footbag_ctrl.holding_bag_net_id.is_some(),
-                "combo": self.held_bag_combo(),
-                "aiming": self.footbag_ctrl.aiming,
-                "aim_hold_time": self.footbag_ctrl.aim_hold_time,
-                "parry_active": self.footbag_ctrl.parry_active(),
-                "can_catch": self.can_catch_world_bag,
-                "jug_progress": self.footbag_ctrl.jug_progress,
-            },
             "net": net_json,
             "console_tail": console_tail,
         })
@@ -1470,23 +1149,22 @@ mod tests {
         assert_eq!(sim.map_name, "Test Yard");
         assert!(sim.pending_render_upload.is_some());
 
-        let spawn_out = sim.spawn_entity("footbag");
+        let spawn_out = sim.spawn_entity("pool_table");
         assert!(spawn_out.contains("spawned"));
 
         let c_out = sim.exec_console("sv_cheats 1; noclip 1");
         assert!(!c_out.is_empty());
         assert!(sim.noclip);
 
-        sim.set_sauce_preset("footbag");
-        assert_eq!(sim.sauce_label, "footbag");
-        assert_eq!(sim.sauce.sky_mode, SkyMode::FootbagStylized);
+        sim.set_sauce_preset("modern");
+        assert_eq!(sim.sauce_label, "modern");
+        assert_eq!(sim.sauce.sky_mode, SkyMode::DuskGradient);
 
         sim.step_tick(1.0 / 60.0, 1.0, 0.0, false, false, false, false);
         let hud: serde_json::Value = serde_json::from_str(&sim.hud_json()).expect("valid hud json");
         assert_eq!(hud["map"], "Test Yard");
         assert_eq!(hud["noclip"], true);
-        assert_eq!(hud["sauce"], "footbag");
-        assert!(hud["footbag"].is_object());
+        assert_eq!(hud["sauce"], "modern");
         assert!(hud["net"].is_object());
 
         // Also verify real BSP30 loading from apps/world/content/hall.bsp
@@ -1520,8 +1198,6 @@ mod tests {
             for coord in pos {
                 assert!(coord.is_number(), "pos coord must be number: {hud}");
             }
-            assert!(hud["footbag"]["aim_hold_time"].is_number());
-            assert!(hud["footbag"]["jug_progress"].is_number());
             assert!(hud["net"]["rtt_ms"].is_number());
             assert!(hud["net"]["jitter_ms"].is_number());
             assert!(hud["net"]["loss_pct"].is_number());

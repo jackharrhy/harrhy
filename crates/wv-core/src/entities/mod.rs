@@ -2,6 +2,5 @@
 
 pub mod burger;
 pub mod chess;
-pub mod footbag;
 pub mod pool;
 pub mod portals;

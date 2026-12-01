@@ -2,7 +2,7 @@
 //! and direct Valve 220 `.map` convex brush geometry with per-entity collision masks.
 
 use crate::bsp30::{BSP_CONTENTS_EMPTY, BSP_CONTENTS_SOLID, BspCollision, HullTrace};
-use crate::{Aabb, UNITS_PER_METRE, Vec3};
+use crate::{Aabb, Vec3};
 use serde::{Deserialize, Serialize};
 
 /// Surface clip epsilon matching GoldSrc `1 / 32` unit spacing.
@@ -12,15 +12,8 @@ const SURFACE_CLIP_EPSILON: f32 = 1.0 / 32.0;
 pub const PLAYER_HULL_MINS: Vec3 = Vec3::new(-16.0, -16.0, -36.0);
 pub const PLAYER_HULL_MAXS: Vec3 = Vec3::new(16.0, 16.0, 36.0);
 
-/// Footbag sphere/box radius (`0.28 m * 32 u/m = 8.96` Quake units).
-pub const FOOTBAG_RADIUS_UNITS: f32 = 0.28 * UNITS_PER_METRE;
-pub const FOOTBAG_HULL_MINS: Vec3 =
-    Vec3::new(-FOOTBAG_RADIUS_UNITS, -FOOTBAG_RADIUS_UNITS, -FOOTBAG_RADIUS_UNITS);
-pub const FOOTBAG_HULL_MAXS: Vec3 =
-    Vec3::new(FOOTBAG_RADIUS_UNITS, FOOTBAG_RADIUS_UNITS, FOOTBAG_RADIUS_UNITS);
-
 /// Collision filter bitmask distinguishing players (`func_playerclip`),
-/// footbags (`func_bagclip`), and full solid geometry (`worldspawn`, `func_clip`).
+/// dynamic props (`func_bagclip`), and full solid geometry (`worldspawn`, `func_clip`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CollisionMask(pub u8);
 
@@ -352,17 +345,6 @@ impl CollisionWorld {
             PLAYER_HULL_MINS,
             PLAYER_HULL_MAXS,
             CollisionMask::PLAYER,
-        )
-    }
-
-    /// Convenience trace using footbag bounds and `CollisionMask::BAG`.
-    pub fn trace_bag(&self, start: Vec3, end: Vec3) -> HullTrace {
-        self.trace_hull(
-            start,
-            end,
-            FOOTBAG_HULL_MINS,
-            FOOTBAG_HULL_MAXS,
-            CollisionMask::BAG,
         )
     }
 

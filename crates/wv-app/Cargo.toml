@@ -1,6 +1,6 @@
 [package]
 name = "wv-app"
-description = "Shared Rune UI shell, HDR compositor, ~ console, demo scrubber, and F5 Worldview editor for World & Footbag native binaries"
+description = "Shared Rune UI shell, HDR compositor, ~ console, demo scrubber, and F5 Worldview editor for World"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

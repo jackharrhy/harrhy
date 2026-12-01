@@ -1,7 +1,6 @@
 import type { RoomDefinition } from "../shared/rooms";
 import {
   WV_PARITY_MAPS,
-  extractValveMapTextures,
   parseWvParityOptions,
   resolveWvMapEntry,
   type WvMapEntry,
@@ -15,13 +14,6 @@ interface WvHudSnapshot {
   grounded: boolean;
   noclip: boolean;
   sauce: string;
-  footbag: {
-    holding: boolean;
-    combo: number;
-    aiming: boolean;
-    parry_active: boolean;
-    can_catch: boolean;
-  };
   net: {
     enabled: boolean;
     connected: boolean;
@@ -34,9 +26,7 @@ interface WvHudSnapshot {
 
 interface WvWasmViewportInstance {
   resize(width: number, height: number): void;
-  register_png_texture(name: string, bytes: Uint8Array): void;
   load_bsp(bytes: Uint8Array, unitsPerMetre: number): void;
-  load_valve_map(source: string, unitsPerMetre: number): void;
   set_sauce_preset(name: string): void;
   exec_console(cmd: string): string;
   take_pending_map_request(): string | undefined;
@@ -50,7 +40,7 @@ interface WvWasmViewportInstance {
     jump: boolean,
     crouch: boolean,
     actionPrimary: boolean,
-    actionParry: boolean,
+    actionSecondary: boolean,
   ): void;
   render(nowS: number): void;
   hud_json(): string;
@@ -95,7 +85,7 @@ export async function runWvParity(opts: {
     hallStatus.textContent = `Initializing WebGPU (${parity.map.title})…`;
   if (controlsText) {
     controlsText.textContent =
-      "Click to look · WASD move · Space jump · C crouch · Left kick/juggle · Right parry/aim · ~ console · 1/2/3 sauce";
+      "Click to look · WASD move · Space jump · C crouch · ~ console · 1/2 sauce";
   }
 
   const overlay = document.createElement("div");
@@ -169,8 +159,7 @@ export async function runWvParity(opts: {
   const consoleInput = document.createElement("input");
   consoleInput.id = "wv-console-input";
   consoleInput.type = "text";
-  consoleInput.placeholder =
-    "sv_cheats 1; spawn footbag; r_sauce_sky footbag_stylized";
+  consoleInput.placeholder = "sv_cheats 1; noclip; map surf";
   consoleInput.style.cssText =
     "flex:1;background:#18181b;color:#fafafa;border:1px solid rgba(255,255,255,0.2);border-radius:4px;padding:5px 8px;font-size:12px;font-family:inherit;";
   const consoleRun = document.createElement("button");
@@ -249,7 +238,6 @@ export async function runWvParity(opts: {
   resizeObserver.observe(canvas);
   cleanupFns.push(() => resizeObserver.disconnect());
 
-  const loadedTextures = new Set<string>();
   let currentSauce: WvSaucePreset = parity.sauce;
 
   async function loadMapEntry(
@@ -257,34 +245,11 @@ export async function runWvParity(opts: {
     sauceOverride?: WvSaucePreset,
   ) {
     statusChip.textContent = `WebGPU · Loading ${entry.title}…`;
-    if (entry.kind === "bsp") {
-      const res = await fetch(entry.url, { signal });
-      if (!res.ok) throw Error(`Failed to fetch ${entry.url}`);
-      const buf = new Uint8Array(await res.arrayBuffer());
-      if (signal.aborted) return;
-      viewport.load_bsp(buf, entry.unitsPerMetre);
-    } else {
-      const res = await fetch(entry.url, { signal });
-      if (!res.ok) throw Error(`Failed to fetch ${entry.url}`);
-      const source = await res.text();
-      if (signal.aborted) return;
-      const needed = extractValveMapTextures(source).filter(
-        (key) => !loadedTextures.has(key),
-      );
-      await Promise.all(
-        needed.map(async (key) => {
-          const texRes = await fetch(`/assets/footbag/textures/${key}.png`, {
-            signal,
-          });
-          if (!texRes.ok) return;
-          const bytes = new Uint8Array(await texRes.arrayBuffer());
-          viewport.register_png_texture(key, bytes);
-          loadedTextures.add(key);
-        }),
-      );
-      if (signal.aborted) return;
-      viewport.load_valve_map(source, entry.unitsPerMetre);
-    }
+    const res = await fetch(entry.url, { signal });
+    if (!res.ok) throw Error(`Failed to fetch ${entry.url}`);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (signal.aborted) return;
+    viewport.load_bsp(buf, entry.unitsPerMetre);
     currentSauce = sauceOverride ?? entry.defaultSauce;
     viewport.set_sauce_preset(currentSauce);
     sauceBtn.textContent = `Sauce: ${currentSauce}`;
@@ -325,7 +290,7 @@ export async function runWvParity(opts: {
 
   const keys = new Set<string>();
   let actionPrimary = false;
-  let actionParry = false;
+  let actionSecondary = false;
   let draggingLook = false;
   let lastX = 0;
   let lastY = 0;
@@ -343,7 +308,7 @@ export async function runWvParity(opts: {
   sauceBtn.addEventListener(
     "click",
     () => {
-      const order: WvSaucePreset[] = ["modern", "90s", "footbag"];
+      const order: WvSaucePreset[] = ["modern", "90s"];
       currentSauce =
         order[(order.indexOf(currentSauce) + 1) % order.length] ?? "90s";
       viewport.set_sauce_preset(currentSauce);
@@ -398,16 +363,12 @@ export async function runWvParity(opts: {
         currentSauce = "90s";
         viewport.set_sauce_preset("90s");
         sauceBtn.textContent = "Sauce: 90s";
-      } else if (e.code === "Digit3") {
-        currentSauce = "footbag";
-        viewport.set_sauce_preset("footbag");
-        sauceBtn.textContent = "Sauce: footbag";
       } else if (e.code === "KeyR") {
         viewport.respawn();
       } else if (e.code === "KeyE") {
         actionPrimary = true;
       } else if (e.code === "KeyQ") {
-        actionParry = true;
+        actionSecondary = true;
       }
       keys.add(e.code);
     },
@@ -419,7 +380,7 @@ export async function runWvParity(opts: {
     (e) => {
       keys.delete(e.code);
       if (e.code === "KeyE") actionPrimary = false;
-      if (e.code === "KeyQ") actionParry = false;
+      if (e.code === "KeyQ") actionSecondary = false;
     },
     { signal },
   );
@@ -438,7 +399,7 @@ export async function runWvParity(opts: {
         }
       } else if (e.button === 2) {
         if (document.pointerLockElement === canvas) {
-          actionParry = true;
+          actionSecondary = true;
         } else {
           draggingLook = true;
           lastX = e.clientX;
@@ -454,7 +415,7 @@ export async function runWvParity(opts: {
     (e) => {
       if (e.button === 0) actionPrimary = false;
       if (e.button === 2) {
-        actionParry = false;
+        actionSecondary = false;
         draggingLook = false;
       }
     },
@@ -507,7 +468,7 @@ export async function runWvParity(opts: {
       jump,
       crouch,
       active && actionPrimary,
-      active && actionParry,
+      active && actionSecondary,
     );
 
     if (ws?.readyState === WebSocket.OPEN) {
@@ -523,16 +484,11 @@ export async function runWvParity(opts: {
     if (hudTick % 6 === 0) {
       try {
         const snap = JSON.parse(viewport.hud_json()) as WvHudSnapshot;
-        const bagLabel = snap.footbag.holding
-          ? `HOLDING · x${snap.footbag.combo}${snap.footbag.aiming ? " · AIM" : ""}`
-          : snap.footbag.can_catch
-            ? "CATCH READY"
-            : "BAG IN WORLD";
         const netLabel = snap.net.enabled
           ? ` · WS ${snap.net.state} (${snap.net.rtt_ms.toFixed(0)}ms, ${snap.net.remote_players}p)`
           : "";
         statusChip.textContent = `WebGPU · ${snap.map} · ${snap.sauce}${netLabel}`;
-        bottomMeter.textContent = `${snap.speed.toFixed(0)} u/s (peak ${snap.peak_speed.toFixed(0)}) · ${bagLabel}${snap.noclip ? " · NOCLIP" : ""}`;
+        bottomMeter.textContent = `${snap.speed.toFixed(0)} u/s (peak ${snap.peak_speed.toFixed(0)})${snap.noclip ? " · NOCLIP" : ""}`;
         if (!consolePanel.hidden && snap.console_tail.length > 0) {
           consoleLog.textContent = snap.console_tail
             .map((l) => `[${l.channel}] ${l.text}`)

@@ -1,9 +1,0 @@
-[package]
-name = "footbag-native"
-description = "Dedicated zero-clutter native Footbag desktop binary (alley_yard, arena_test, dev_map)"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-
-[dependencies]
-wv-app = { path = "../../crates/wv-app" }

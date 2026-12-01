@@ -1,6 +1,6 @@
 [package]
 name = "world-server"
-description = "Headless authoritative 100 Hz World/Footbag server (UDP + WebSocket binary + HTTP telemetry JSON)"
+description = "Headless authoritative 100 Hz World server (UDP + WebSocket binary + HTTP telemetry JSON)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

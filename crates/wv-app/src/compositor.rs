@@ -188,12 +188,9 @@ impl Compositor<WvAppState> for WvCompositor {
             f.rt.state.level.units_per_metre,
         );
 
-        // Dynamic entity upload EVERY frame so moving footbags, aim-arc ribbons,
-        // pool balls, chess pieces, and remote players animate smoothly.
+        // Dynamic entity upload EVERY frame so moving pool balls, chess pieces,
+        // and remote players animate smoothly.
         let mut snap = RenderSceneSnapshot::from_ecs(&f.rt.state.level.ecs);
-        if let Some(ref aim) = f.rt.state.aim_preview {
-            snap.aim_previews.push(aim.clone());
-        }
         if let Some(ref net) = f.rt.state.net {
             for rp in net.client.remote_players.values() {
                 snap.players.push(PlayerSnapshot {

@@ -1,4 +1,4 @@
-//! Headless authoritative 100 Hz World/Footbag server library (`WorldServer`).
+//! Headless authoritative 100 Hz World server library (`WorldServer`).
 //! Combines `UdpServerTransport` + `WsServerTransport` into a single `AuthoritativeWorld`
 //! alongside an HTTP telemetry & fleet JSON endpoint.
 
@@ -47,8 +47,8 @@ impl Default for ServerConfig {
             udp_port: 7777,
             ws_port: 7778,
             http_port: 7770,
-            map: "alley_yard".to_string(),
-            mode: "sandbox".to_string(),
+            map: "hall".to_string(),
+            mode: "world".to_string(),
             workspace_root: None,
         }
     }
@@ -444,7 +444,6 @@ pub fn resolve_map_path(
 
     let clean = map_or_path.trim_end_matches(".map").trim_end_matches(".bsp");
     let candidates = [
-        format!("assets/footbag/maps/{clean}.map"),
         format!("apps/world/content/{clean}.bsp"),
         format!("apps/world/content/{clean}.map"),
         map_or_path.to_string(),

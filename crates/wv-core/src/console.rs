@@ -1,4 +1,4 @@
-//! Typed Quake/Source `~` Console & CVar registry modeled on `footbag/core/console/console.gd`.
+//! Typed Quake/Source `~` Console & CVar registry.
 //! Pure Rust, zero platform dependencies, deterministic, and `wasm32`-compatible.
 
 use crate::ecs::EntityKind;
@@ -261,9 +261,6 @@ impl Console {
                 "hall".into(),
                 "surf".into(),
                 "systems-garden".into(),
-                "alley_yard".into(),
-                "arena_test".into(),
-                "dev_map".into(),
             ],
             available_demos: Vec::new(),
         };
@@ -356,7 +353,7 @@ impl Console {
             "r_sauce_sky",
             V::Enum {
                 value: "tremor_night".into(),
-                variants: vec!["tremor_night".into(), "dusk_gradient".into(), "footbag_stylized".into()],
+                variants: vec!["tremor_night".into(), "dusk_gradient".into()],
             },
             cli_saved,
             "Sky rendering style",
@@ -372,14 +369,6 @@ impl Console {
         self.register_cvar("cl_sens", V::Float { value: 0.08, min: 0.01, max: 2.0 }, cli_saved, "Mouse look sensitivity", false);
         self.register_cvar("sky_time", V::Float { value: 0.17, min: 0.0, max: 1.0 }, rep_cheat, "Normalized time of day (0..1)", false);
         self.register_cvar("sky_clouds", V::Float { value: 0.56, min: 0.0, max: 1.0 }, rep_cheat, "Cloud coverage (0..1)", false);
-
-        // Footbag gameplay
-        self.register_cvar("bag_scale", V::Float { value: 1.0, min: 0.2, max: 8.0 }, rep_cheat, "Footbag size multiplier", false);
-        self.register_cvar("bag_gravity", V::Float { value: 1.0, min: 0.0, max: 4.0 }, rep_cheat, "Footbag gravity multiplier", false);
-        self.register_cvar("bag_bounce", V::Float { value: 0.1, min: 0.0, max: 1.0 }, rep_cheat, "Footbag restitution bounce", false);
-        self.register_cvar("bag_kick", V::Float { value: 18.0, min: 4.0, max: 80.0 }, rep_cheat, "Base kick speed (m/s)", false);
-        self.register_cvar("bag_combo", V::Float { value: 3.0, min: 0.0, max: 20.0 }, rep_cheat, "Bonus speed per juggle combo (m/s)", false);
-        self.register_cvar("bag_juggle_speed", V::Float { value: 100.0, min: 20.0, max: 300.0 }, rep_cheat, "Juggle rhythm bar speed (u/s)", false);
 
         // Console / admin
         self.register_cvar("con_filter", V::String(String::new()), F::CLIENT, "Filter console log channel", false);

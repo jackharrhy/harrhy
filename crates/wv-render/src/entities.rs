@@ -4,14 +4,12 @@
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt as _;
 use wv_core::ecs::{
-    EcsWorld, FootbagBall, FootbagState, LightEmitter, PlayerPawn, RenderMeshRef, Transform,
-    TriggerKind, TriggerVolume,
+    EcsWorld, LightEmitter, PlayerPawn, RenderMeshRef, Transform, TriggerKind, TriggerVolume,
 };
 use wv_core::entities::chess::{
     CHESS_BOARD_Y_M, CHESS_HALF_WIDTH_M, CHESS_TILE_M, ChessBoardState, PieceColor, PieceKind,
     square_to_local,
 };
-use wv_core::entities::footbag::{AimPreviewData, FootbagController};
 use wv_core::entities::pool::{
     BALL_RADIUS, FELT_Y, POCKET_OPENING, POCKETS, PoolPhase, PoolTableState, RAIL_CLEARANCE_Y,
     RAIL_TOP_Y, RAIL_WIDTH, SIDE_MOUTH, TABLE_HALF_LENGTH, TABLE_HALF_WIDTH,
@@ -235,13 +233,6 @@ impl EntityMeshData {
 }
 
 #[derive(Clone, Debug)]
-pub struct FootbagSnapshot {
-    pub pos: Vec3,
-    pub ball: FootbagBall,
-    pub emissive: [f32; 3],
-}
-
-#[derive(Clone, Debug)]
 pub struct PoolTableSnapshot {
     pub pos: Vec3,
     pub yaw: f32,
@@ -274,31 +265,15 @@ pub struct PlayerSnapshot {
 #[derive(Clone, Debug)]
 pub struct RenderSceneSnapshot {
     pub units_per_metre: f32,
-    pub footbags: Vec<FootbagSnapshot>,
     pub pool_tables: Vec<PoolTableSnapshot>,
     pub chess_boards: Vec<ChessBoardSnapshot>,
     pub portals: Vec<PortalSnapshot>,
     pub players: Vec<PlayerSnapshot>,
     pub lights: Vec<(Vec3, LightEmitter)>,
-    pub aim_previews: Vec<AimPreviewData>,
 }
 
 impl RenderSceneSnapshot {
     pub fn from_ecs(ecs: &EcsWorld) -> Self {
-        let mut footbags = Vec::new();
-        for (_, (tf, ball, mesh_ref)) in ecs
-            .world
-            .query::<(&Transform, &FootbagBall, Option<&RenderMeshRef>)>()
-            .iter()
-        {
-            let emissive = mesh_ref.map(|m| m.emissive).unwrap_or([0.35, 0.9, 0.72]);
-            footbags.push(FootbagSnapshot {
-                pos: tf.position,
-                ball: *ball,
-                emissive,
-            });
-        }
-
         let mut pool_tables = Vec::new();
         for (_, (tf, state)) in ecs.world.query::<(&Transform, &PoolTableState)>().iter() {
             pool_tables.push(PoolTableSnapshot {
@@ -335,18 +310,14 @@ impl RenderSceneSnapshot {
         }
 
         let mut players = Vec::new();
-        for (_, (tf, pawn, ctrl)) in ecs
-            .world
-            .query::<(&Transform, &PlayerPawn, Option<&FootbagController>)>()
-            .iter()
-        {
+        for (_, (tf, pawn)) in ecs.world.query::<(&Transform, &PlayerPawn)>().iter() {
             if pawn.is_dead {
                 continue;
             }
             players.push(PlayerSnapshot {
                 pos: tf.position,
                 yaw: tf.yaw,
-                parry_active: pawn.parry_timer > 0.0 || ctrl.is_some_and(|c| c.parry_active()),
+                parry_active: false,
                 is_bot: pawn.is_bot,
             });
         }
@@ -358,157 +329,19 @@ impl RenderSceneSnapshot {
 
         Self {
             units_per_metre: ecs.units_per_metre,
-            footbags,
             pool_tables,
             chess_boards,
             portals,
             players,
             lights,
-            aim_previews: Vec::new(),
         }
     }
 
-    pub fn build_mesh(&self, eye_pos: Vec3) -> EntityMeshData {
+    pub fn build_mesh(&self, _eye_pos: Vec3) -> EntityMeshData {
         let mut mesh = EntityMeshData::default();
         let upm = self.units_per_metre.max(1.0);
 
-        // 1. Footbag balls + glowing parry/catch sweet-spot indicator rings + combo aura + sparks
-        for fb in &self.footbags {
-            if fb.ball.state == FootbagState::Dead {
-                continue;
-            }
-            let r = fb.ball.radius.max(0.28 * upm);
-            let combo_boost = (fb.ball.combo as f32 * 0.12).min(2.4);
-            let ball_col = if fb.ball.is_shot {
-                [0.98, 0.86, 0.56, 1.0]
-            } else {
-                [0.86, 0.78, 0.64, 1.0]
-            };
-            let ball_emissive = if fb.ball.is_shot || fb.ball.combo > 0 {
-                [
-                    fb.emissive[0] * (0.45 + combo_boost),
-                    fb.emissive[1] * (0.45 + combo_boost),
-                    fb.emissive[2] * (0.45 + combo_boost),
-                ]
-            } else {
-                [0.10, 0.09, 0.07]
-            };
-            mesh.push_sphere(false, fb.pos, r, 14, 10, ball_col, ball_emissive);
-
-            // Catch / parry indicator ring (> 1.0 HDR)
-            let ring_col = if fb.ball.combo > 0 || fb.ball.state == FootbagState::Held {
-                [0.35, 0.96, 0.68, 0.92]
-            } else {
-                [0.92, 0.84, 0.68, 0.75]
-            };
-            let ring_emissive = if fb.ball.combo > 0 || fb.ball.state == FootbagState::Held {
-                [
-                    0.55 + combo_boost * 0.5,
-                    1.95 + combo_boost * 0.8,
-                    1.35 + combo_boost * 0.6,
-                ]
-            } else {
-                [1.15, 1.05, 0.85]
-            };
-            mesh.push_ring(
-                true,
-                fb.pos,
-                Vec3::UP,
-                r * 1.42,
-                r * 1.72,
-                24,
-                ring_col,
-                ring_emissive,
-            );
-
-            // Kick impact sparks / aura around shot footbag
-            if fb.ball.is_shot || fb.ball.combo >= 5 {
-                let spark_r = r * (0.10 + (fb.ball.combo.min(20) as f32) * 0.005);
-                for k in 0..4 {
-                    let ang = fb.ball.spin_angle + k as f32 * std::f32::consts::FRAC_PI_2;
-                    let sp = fb.pos + Vec3::new(ang.cos() * r * 1.55, ang.sin() * r * 1.55, 0.0);
-                    mesh.push_box(
-                        true,
-                        sp - Vec3::new(spark_r, spark_r, spark_r),
-                        sp + Vec3::new(spark_r, spark_r, spark_r),
-                        [1.0, 0.82, 0.35, 0.95],
-                        [2.4, 1.6, 0.55],
-                    );
-                }
-            }
-        }
-
-        // 2. 3D Aim Arc ribbons & Impact Reticles
-        for aim in &self.aim_previews {
-            if aim.arc_points.len() >= 2 {
-                let base_w = if aim.hits_player || aim.is_hitscan {
-                    0.044 * 1.15 * upm
-                } else {
-                    0.044 * upm
-                };
-                let emissive = [
-                    aim.color[0] * aim.emissive_boost,
-                    aim.color[1] * aim.emissive_boost,
-                    aim.color[2] * aim.emissive_boost,
-                ];
-                let count = aim.arc_points.len();
-                for i in 0..(count - 1) {
-                    let p0 = aim.arc_points[i];
-                    let p1 = aim.arc_points[i + 1];
-                    let t0 = i as f32 / (count - 1) as f32;
-                    let t1 = (i + 1) as f32 / (count - 1) as f32;
-                    let w0 = base_w * (0.65 + 0.60 * t0);
-                    let w1 = base_w * (0.65 + 0.60 * t1);
-                    let dir = (p1 - p0).normalize();
-                    let to_cam = (eye_pos - p0).normalize();
-                    let side = dir.cross(to_cam).normalize();
-                    let s0 = side.scale(w0 * 0.5);
-                    let s1 = side.scale(w1 * 0.5);
-                    mesh.push_quad(
-                        true,
-                        p0 - s0,
-                        p0 + s0,
-                        p1 + s1,
-                        p1 - s1,
-                        aim.color,
-                        emissive,
-                    );
-                }
-            }
-            if let (Some(hit), Some(n)) = (aim.impact_pos, aim.impact_normal) {
-                let n = n.normalize();
-                let dist_m = (hit - eye_pos).len() / upm;
-                let scale = (0.85 + dist_m * 0.028).clamp(0.85, 2.3);
-                let c = hit + n.scale(0.03 * upm);
-                let emissive = [
-                    aim.color[0] * aim.emissive_boost * 1.15,
-                    aim.color[1] * aim.emissive_boost * 1.15,
-                    aim.color[2] * aim.emissive_boost * 1.15,
-                ];
-                mesh.push_ring(
-                    true,
-                    c,
-                    n,
-                    0.20 * scale * upm,
-                    0.24 * scale * upm,
-                    28,
-                    aim.color,
-                    emissive,
-                );
-                mesh.push_ring(
-                    true,
-                    c,
-                    n,
-                    0.0,
-                    0.0576 * scale * upm,
-                    12,
-                    aim.color,
-                    emissive,
-                );
-            }
-        }
-
-        // 3. Pool Tables (felt, walnut rails, pockets, 16 balls, cue, HDR pendant bulbs)
+        // 1. Pool Tables (felt, walnut rails, pockets, 16 balls, cue, HDR pendant bulbs)
         for tbl in &self.pool_tables {
             let w = TABLE_HALF_WIDTH * upm;
             let l = TABLE_HALF_LENGTH * upm;

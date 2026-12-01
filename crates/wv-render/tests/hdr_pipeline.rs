@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 use wv_core::bsp30::Bsp30World;
-use wv_core::collision::CollisionWorld;
-use wv_core::ecs::{EcsWorld, EntityKind, FootbagBall, FootbagState};
-use wv_core::entities::footbag::compute_aim_preview;
+use wv_core::ecs::{EcsWorld, EntityKind};
 use wv_core::valve_map::populate_ecs_from_bsp;
 use wv_core::{UNITS_PER_METRE, Vec3};
 use wv_render::bsp::{
@@ -204,31 +202,14 @@ fn hdr_rgba16float_sky_entities_bloom_and_agx_aces_edr() {
     let mut entity_renderer = EntityRenderer::new(&device, HDR_FORMAT);
     let mut tonemapper = HdrTonemapper::new(&device);
 
-    // Build ECS world with Footbag, PoolTable, ChessBoard, Portal, Player, and AimPreview
+    // Build ECS world with PoolTable, ChessBoard, Portal, and Player
     let mut ecs = EcsWorld::new_with_scale(UNITS_PER_METRE);
     ecs.spawn_player(1, Vec3::new(0.0, 0.0, 0.0), 0.0, false);
-    let bag_e = ecs.spawn_by_kind(EntityKind::Footbag, Vec3::new(96.0, 0.0, 48.0), 0.0);
-    {
-        let mut fb = ecs.world.get::<&mut FootbagBall>(bag_e).unwrap();
-        fb.combo = 12;
-        fb.is_shot = true;
-        fb.state = FootbagState::World;
-    }
     ecs.spawn_by_kind(EntityKind::PoolTable, Vec3::new(160.0, 96.0, 0.0), 0.0);
     ecs.spawn_by_kind(EntityKind::ChessBoard, Vec3::new(160.0, -96.0, 0.0), 0.0);
     ecs.spawn_by_kind(EntityKind::Portal, Vec3::new(220.0, 0.0, 0.0), 0.0);
 
-    let mut snap = RenderSceneSnapshot::from_ecs(&ecs);
-    let aim = compute_aim_preview(
-        Vec3::new(32.0, 0.0, 56.0),
-        Vec3::new(1.0, 0.0, 0.15),
-        Vec3::ZERO,
-        20,
-        &CollisionWorld::Empty,
-        &[],
-        UNITS_PER_METRE,
-    );
-    snap.aim_previews.push(aim);
+    let snap = RenderSceneSnapshot::from_ecs(&ecs);
 
     let mut cam = FirstPersonCamera::new(Vec3::new(-40.0, 0.0, 64.0), 0.0);
     cam.pitch = 0.05;
@@ -441,7 +422,7 @@ fn bsp_4_slot_hdr_render_and_macos_edr_fallbacks() {
             resolution: RenderResolution::Native,
             color_mode: ColorMode::TrueColor,
             dark_floor: false,
-            sky_mode: SkyMode::FootbagStylized,
+            sky_mode: SkyMode::DuskGradient,
             overbright_glow: true,
             liquid_swell: false,
         },

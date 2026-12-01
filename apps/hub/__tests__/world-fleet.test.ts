@@ -73,7 +73,7 @@ const mockOnlineFetch: typeof fetch = async (input) => {
       tick_hz: 60,
       players: 1,
       bots: 1,
-      map: "alley_yard",
+      map: "hall",
       instances: 1,
     });
   }
@@ -87,7 +87,7 @@ const mockOnlineFetch: typeof fetch = async (input) => {
         {
           id: "primary",
           role: "arena",
-          map: "alley_yard",
+          map: "hall",
           mode: "sandbox",
           port: 7777,
           ws_port: 7778,
@@ -108,7 +108,7 @@ const mockOnlineFetch: typeof fetch = async (input) => {
   if (url.endsWith("/telemetry")) {
     return Response.json({
       server_health: {
-        map: "alley_yard",
+        map: "hall",
         mode: "sandbox",
         tick_hz: 60,
         tick_avg_ms: 0.42,
@@ -116,7 +116,6 @@ const mockOnlineFetch: typeof fetch = async (input) => {
         uptime_s: 42.5,
         humans: 1,
         bots: 1,
-        bags: 1,
         rss_mb: 24.4,
       },
       net_health: {
@@ -162,7 +161,7 @@ test("fetchWorldFleetSnapshot aggregates health, instances, and telemetry when o
   assert.equal(snap.ok, true);
   assert.equal(snap.online, true);
   assert.equal(snap.serverUrl, "http://127.0.0.1:7770");
-  assert.equal(snap.instances?.instances[0]?.map, "alley_yard");
+  assert.equal(snap.instances?.instances[0]?.map, "hall");
   assert.equal(snap.telemetry?.peers[0]?.name, "jack");
 });
 
@@ -180,10 +179,10 @@ test("garden router /world SSR and /api/world/fleet handle offline and online sn
   );
   assert.equal(offlineHtmlRes.status, 200);
   const offlineHtml = await offlineHtmlRes.text();
-  assert.match(offlineHtml, /World &amp; Footbag Fleet/);
+  assert.match(offlineHtml, /World Fleet/);
   assert.match(offlineHtml, /Offline/);
   assert.match(offlineHtml, /world-native/);
-  assert.match(offlineHtml, /footbag-native/);
+  assert.match(offlineHtml, /world-server/);
   assert.match(offlineHtml, /world-fleet-client\.js/);
 
   const offlineApiRes = await offlineRouter.fetch(
@@ -205,7 +204,7 @@ test("garden router /world SSR and /api/world/fleet handle offline and online sn
       tick_hz: 60,
       players: 2,
       bots: 1,
-      map: "alley_yard",
+      map: "hall",
       instances: 1,
     },
     instances: {
@@ -215,9 +214,9 @@ test("garden router /world SSR and /api/world/fleet handle offline and online sn
       ws_port: 7778,
       instances: [
         {
-          id: "alley-1",
+          id: "hall-1",
           role: "arena",
-          map: "alley_yard",
+          map: "hall",
           mode: "sandbox",
           port: 7777,
           ws_port: 7778,
@@ -236,7 +235,7 @@ test("garden router /world SSR and /api/world/fleet handle offline and online sn
     },
     telemetry: {
       server_health: {
-        map: "alley_yard",
+        map: "hall",
         mode: "sandbox",
         tick_hz: 60,
         tick_avg_ms: 0.31,
@@ -244,7 +243,6 @@ test("garden router /world SSR and /api/world/fleet handle offline and online sn
         uptime_s: 10,
         humans: 2,
         bots: 1,
-        bags: 1,
         rss_mb: 18.2,
       },
       net_health: {
@@ -275,7 +273,7 @@ test("garden router /world SSR and /api/world/fleet handle offline and online sn
   assert.equal(onlineHtmlRes.status, 200);
   const onlineHtml = await onlineHtmlRes.text();
   assert.match(onlineHtml, /Online/);
-  assert.match(onlineHtml, /alley-1/);
+  assert.match(onlineHtml, /hall-1/);
   assert.match(onlineHtml, /alice/);
   assert.match(onlineHtml, /60 Hz/);
 });

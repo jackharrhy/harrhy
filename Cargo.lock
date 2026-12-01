@@ -943,13 +943,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "footbag-native"
-version = "0.1.0"
-dependencies = [
- "wv-app",
-]
-
-[[package]]
 name = "foreign-types"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

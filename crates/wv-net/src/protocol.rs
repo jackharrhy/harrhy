@@ -71,7 +71,7 @@ pub enum ConnectionQuality {
 }
 
 impl ConnectionQuality {
-    /// Worst-metric-wins tiering matching Footbag's netcode spec.
+    /// Worst-metric-wins tiering for connection quality.
     pub fn classify(rtt_ms: f32, jitter_ms: f32, loss_pct: f32) -> Self {
         let rtt = if rtt_ms.is_finite() { rtt_ms.max(0.0) } else { 9999.0 };
         let jit = if jitter_ms.is_finite() { jitter_ms.max(0.0) } else { 9999.0 };

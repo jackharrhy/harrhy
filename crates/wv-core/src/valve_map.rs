@@ -1,4 +1,4 @@
-//! Valve 220 `.map` parser, `f64` convex brush CSG builder, `Footbag.fgd` entity
+//! Valve 220 `.map` parser, `f64` convex brush CSG builder, entity
 //! classification, PNG texture decoder, and `BspRenderData` / `EcsWorld` bridge.
 
 use crate::bsp30::{Bsp30World, BspBatch, BspRenderData, BspVertex, RgbaImage};
@@ -7,9 +7,8 @@ use crate::collision::{
     PLAYER_HULL_MAXS, PLAYER_HULL_MINS,
 };
 use crate::ecs::{
-    ChessBoard, EcsWorld, EntityKind, HullCollider, LightEmitter, LightKind, NetReplicated,
-    PoolTable, RenderMeshRef, SkyCamera, SpawnKind, SpawnPoint, Transform, TriggerKind,
-    TriggerVolume,
+    ChessBoard, EcsWorld, HullCollider, LightEmitter, LightKind, NetReplicated, PoolTable,
+    RenderMeshRef, SkyCamera, SpawnKind, SpawnPoint, Transform, TriggerKind, TriggerVolume,
 };
 use crate::entities::chess::ChessBoardState;
 use crate::entities::pool::PoolTableState;
@@ -742,7 +741,7 @@ fn parse_color255(s: &str, default: [f32; 3]) -> [f32; 3] {
 }
 
 fn godot_dir_to_zup(v: Vec3) -> Vec3 {
-    // Footbag.fgd stores Godot `(gx, gy, gz)` where `id_to_opengl(x, y, z) = (y, z, x)`.
+    // TrenchBroom/Godot stores `(gx, gy, gz)` where `id_to_opengl(x, y, z) = (y, z, x)`.
     // Inverse mapping to Z-up Quake space is `(gz, gx, gy)`.
     Vec3::new(v.z, v.x, v.y).normalize()
 }
@@ -946,7 +945,7 @@ impl ParsedValveMap {
                     let kind = match ent.classname.to_ascii_lowercase().as_str() {
                         "trigger_portal" => TriggerKind::Portal {
                             label: ent.prop("portal_label").unwrap_or("PORTAL").to_string(),
-                            target_map: ent.prop("target_map").unwrap_or("arena_test").to_string(),
+                            target_map: ent.prop("target_map").unwrap_or("surf").to_string(),
                             target_mode: ent.prop("target_mode").unwrap_or("sandbox").to_string(),
                             target_role: ent.prop("target_role").unwrap_or("arena").to_string(),
                             show_label: ent.prop_i32("show_label", 1) != 0,
@@ -1002,13 +1001,6 @@ impl ParsedValveMap {
                         yaw,
                     },
                 }),
-                "footbag_spawn" => spawns.push(ParsedSpawn {
-                    position: origin,
-                    spawn: SpawnPoint {
-                        kind: SpawnKind::Footbag,
-                        yaw,
-                    },
-                }),
                 "bot_surf_launch" => spawns.push(ParsedSpawn {
                     position: origin,
                     spawn: SpawnPoint {
@@ -1043,7 +1035,7 @@ impl ParsedValveMap {
                                 label: ent.prop("portal_label").unwrap_or("PORTAL").to_string(),
                                 target_map: ent
                                     .prop("target_map")
-                                    .unwrap_or("arena_test")
+                                    .unwrap_or("surf")
                                     .to_string(),
                                 target_mode: ent
                                     .prop("target_mode")
@@ -1145,28 +1137,6 @@ impl ParsedValveMap {
             (fallback_pos, 0.0, true)
         };
 
-        if !spawns
-            .iter()
-            .any(|s| matches!(s.spawn.kind, SpawnKind::Footbag))
-        {
-            let bag_pos = if used_fallback_spawn {
-                Vec3::new(-70.0, 40.0, 24.0)
-            } else {
-                Vec3::new(
-                    spawn_origin.x + 64.0 * spawn_yaw.cos(),
-                    spawn_origin.y + 64.0 * spawn_yaw.sin(),
-                    spawn_origin.z,
-                )
-            };
-            spawns.push(ParsedSpawn {
-                position: bag_pos,
-                spawn: SpawnPoint {
-                    kind: SpawnKind::Footbag,
-                    yaw: 0.0,
-                },
-            });
-        }
-
         Ok(Self {
             config,
             entities,
@@ -1191,21 +1161,13 @@ impl ParsedValveMap {
         CollisionWorld::Map(self.collision.clone())
     }
 
-    /// Populates `EcsWorld` with spawns, lights, sky camera, triggers, and footbags from this map.
-    /// Pass `32.0` (`wv_core::UNITS_PER_METRE`) for Footbag `.map` levels.
+    /// Populates `EcsWorld` with spawns, lights, sky camera, and triggers from this map.
     pub fn populate_ecs(&self, ecs: &mut EcsWorld, units_per_metre: f32) {
         let upm = units_per_metre.max(1.0);
         ecs.units_per_metre = upm;
         for sp in &self.spawns {
-            match sp.spawn.kind {
-                SpawnKind::Footbag => {
-                    ecs.spawn_by_kind(EntityKind::Footbag, sp.position, sp.spawn.yaw);
-                }
-                _ => {
-                    ecs.world
-                        .spawn((Transform::from_pos_yaw(sp.position, sp.spawn.yaw), sp.spawn.clone()));
-                }
-            }
+            ecs.world
+                .spawn((Transform::from_pos_yaw(sp.position, sp.spawn.yaw), sp.spawn.clone()));
         }
         for l in &self.lights {
             ecs.world
@@ -1363,9 +1325,6 @@ pub fn populate_ecs_from_bsp(bsp: &Bsp30World, ecs: &mut EcsWorld, units_per_met
                         yaw,
                     },
                 ));
-            }
-            "footbag_spawn" => {
-                ecs.spawn_by_kind(EntityKind::Footbag, origin, yaw);
             }
             "world_pool_table" => {
                 let net_id = ecs.alloc_net_id();

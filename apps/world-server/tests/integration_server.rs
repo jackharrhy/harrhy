@@ -3,14 +3,13 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use world_server::{ServerConfig, WorldServer, load_level};
-use wv_core::UNITS_PER_METRE;
-use wv_core::Vec3;
 use wv_core::collision::CollisionWorld;
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput};
 use wv_net::client::{ClientConnectionState, NetClient};
-use wv_net::protocol::{BagNetState, FootAction};
 use wv_net::transport::ClientTransport;
 use wv_net::transport::native::{UdpClientTransport, WsClientTransport};
+
+const WORLD_BSP_UNITS_PER_METRE: f32 = 60.0;
 
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -21,8 +20,8 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn alley_collision() -> CollisionWorld {
-    let (_, _, col) = load_level("alley_yard", Some(&workspace_root())).unwrap();
+fn hall_collision() -> CollisionWorld {
+    let (_, _, col) = load_level("hall", Some(&workspace_root())).unwrap();
     col
 }
 
@@ -47,12 +46,10 @@ async fn run_two_client_scenario<T1: ClientTransport, T2: ClientTransport>(
     mut t2: T2,
     col: &CollisionWorld,
 ) -> (NetClient, NetClient, T1, T2) {
-    let mut c1 = NetClient::new(GoldSrcMovementConfig::surf(), UNITS_PER_METRE);
-    let mut c2 = NetClient::new(GoldSrcMovementConfig::surf(), UNITS_PER_METRE);
+    let mut c1 = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_BSP_UNITS_PER_METRE);
+    let mut c2 = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_BSP_UNITS_PER_METRE);
     let start = Instant::now();
 
-    // Connect c1 first so c1 deterministically takes spawn 0 (near the synthesized footbag),
-    // then connect c2 on spawn 1.
     c1.connect_handshake(&mut t1, "player_one", 0.0).unwrap();
     let mut interval = tokio::time::interval(Duration::from_millis(10));
     let mut c1_ready = false;
@@ -60,17 +57,17 @@ async fn run_two_client_scenario<T1: ClientTransport, T2: ClientTransport>(
         interval.tick().await;
         let now_s = start.elapsed().as_secs_f64();
         c1.poll(&mut t1, col, now_s, 0.01);
-        if c1.state == ClientConnectionState::Connected && !c1.bags.is_empty() {
+        if c1.state == ClientConnectionState::Connected {
             c1_ready = true;
             break;
         }
     }
-    assert!(c1_ready, "client 1 must handshake and receive bags");
+    assert!(c1_ready, "client 1 must complete handshake");
 
     c2.connect_handshake(&mut t2, "player_two", start.elapsed().as_secs_f64())
         .unwrap();
 
-    // 1. Wait until both complete handshake and see each other + bags
+    // 1. Wait until both complete handshake and see each other
     let mut connected = false;
     for _ in 0..150 {
         interval.tick().await;
@@ -81,8 +78,6 @@ async fn run_two_client_scenario<T1: ClientTransport, T2: ClientTransport>(
             && c2.state == ClientConnectionState::Connected
             && !c1.remote_players.is_empty()
             && !c2.remote_players.is_empty()
-            && !c1.bags.is_empty()
-            && !c2.bags.is_empty()
         {
             connected = true;
             break;
@@ -95,7 +90,7 @@ async fn run_two_client_scenario<T1: ClientTransport, T2: ClientTransport>(
     let p1_id = c1.local_peer_id.unwrap();
     assert_ne!(p1_id, p2_id);
 
-    // 2. Strafe sideways + jump for 60 ticks (0.6s) without touching the bag in front of spawn 0
+    // 2. Move + jump for 60 ticks (0.6s)
     for tick in 0..60 {
         interval.tick().await;
         let now_s = start.elapsed().as_secs_f64();
@@ -103,8 +98,8 @@ async fn run_two_client_scenario<T1: ClientTransport, T2: ClientTransport>(
         c1.step_input_tick(
             &mut t1,
             GoldSrcMovementInput {
-                forward: 0.0,
-                side: 1.0,
+                forward: 1.0,
+                side: 0.0,
                 yaw,
                 jump: tick == 10,
                 speed_scale: 1.0,
@@ -148,94 +143,24 @@ async fn run_two_client_scenario<T1: ClientTransport, T2: ClientTransport>(
         "client 2 must observe client 1 movement via WorldBatch"
     );
 
-    // 3. Steer player 1 dynamically toward the bag, catch it, and kick it!
-    let bag_id = *c1.bags.keys().next().unwrap();
-    c1.send_action(
-        &mut t1,
-        FootAction::Parry,
-        Vec3::new(1.0, 0.0, 0.0),
-        start.elapsed().as_secs_f64(),
-    )
-    .unwrap();
-
-    let mut caught = false;
-    for _ in 0..160 {
-        interval.tick().await;
-        let now_s = start.elapsed().as_secs_f64();
-        let bag_pos = c1.bags[&bag_id].pos;
-        let to_bag = bag_pos - c1.predictor.sim_state.origin;
-        let aim_yaw = to_bag.y.atan2(to_bag.x);
-        c1.step_input_tick(
-            &mut t1,
-            GoldSrcMovementInput {
-                forward: 1.0,
-                side: 0.0,
-                yaw: aim_yaw,
-                jump: false,
-                speed_scale: 1.0,
-            },
-            0.0,
-            col,
-            now_s,
-        )
-        .unwrap();
-        c1.poll(&mut t1, col, now_s, 0.01);
-        c2.poll(&mut t2, col, now_s, 0.01);
-        if c1
-            .bags
-            .get(&bag_id)
-            .is_some_and(|b| b.state == BagNetState::Held && b.owner_peer_id == Some(p1_id))
-            && c2
-                .bags
-                .get(&bag_id)
-                .is_some_and(|b| b.state == BagNetState::Held && b.owner_peer_id == Some(p1_id))
-        {
-            caught = true;
-            break;
-        }
-    }
-    assert!(caught, "both clients must observe BagOwnership(Held) when player 1 catches bag");
-
-    // Kick the bag!
-    c1.send_action(
-        &mut t1,
-        FootAction::ShootRelease,
-        Vec3::new(1.0, 0.0, 0.2),
-        start.elapsed().as_secs_f64(),
-    )
-    .unwrap();
-
-    let mut kicked = false;
-    for _ in 0..60 {
-        interval.tick().await;
-        let now_s = start.elapsed().as_secs_f64();
-        c1.poll(&mut t1, col, now_s, 0.01);
-        c2.poll(&mut t2, col, now_s, 0.01);
-        if c2.bags.get(&bag_id).is_some_and(|b| b.state == BagNetState::World && b.owner_peer_id.is_none()) {
-            kicked = true;
-            break;
-        }
-    }
-    assert!(kicked, "client 2 must observe BagOwnership(World) after player 1 kicks footbag");
-
     (c1, c2, t1, t2)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn two_client_udp_movement_reconciliation_footbag_and_http_telemetry() {
+async fn two_client_udp_movement_reconciliation_and_http_telemetry() {
     let cfg = ServerConfig {
         bind_host: "127.0.0.1".to_string(),
         public_host: "127.0.0.1".to_string(),
         udp_port: 0,
         ws_port: 0,
         http_port: 0,
-        map: "alley_yard".to_string(),
-        mode: "sandbox".to_string(),
+        map: "hall".to_string(),
+        mode: "world".to_string(),
         workspace_root: Some(workspace_root()),
         ..ServerConfig::default()
     };
     let handle = WorldServer::start(cfg).await.unwrap();
-    let col = alley_collision();
+    let col = hall_collision();
 
     let t1 = UdpClientTransport::connect(&handle.udp_addr.to_string())
         .await
@@ -257,7 +182,7 @@ async fn two_client_udp_movement_reconciliation_footbag_and_http_telemetry() {
     assert_eq!(health["ok"], true);
     assert_eq!(health["tick_hz"], 100);
     assert_eq!(health["players"], 2);
-    assert_eq!(health["map"], "alley_yard");
+    assert_eq!(health["map"], "hall");
 
     let (_, i_body) = http_get(handle.http_addr, "/instances").await;
     let instances: serde_json::Value = serde_json::from_str(&i_body).unwrap();
@@ -272,7 +197,6 @@ async fn two_client_udp_movement_reconciliation_footbag_and_http_telemetry() {
     let (_, t_body) = http_get(handle.http_addr, "/telemetry").await;
     let tel: serde_json::Value = serde_json::from_str(&t_body).unwrap();
     assert_eq!(tel["server_health"]["humans"], 2);
-    assert!(tel["server_health"]["bags"].as_u64().unwrap() >= 1);
     assert_eq!(tel["server_health"]["tick_hz"], 100);
     assert!(tel["net_health"]["rtt_avg_ms"].is_f64());
 
@@ -282,20 +206,20 @@ async fn two_client_udp_movement_reconciliation_footbag_and_http_telemetry() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn udp_and_websocket_crossplay_clients_share_world_and_footbag() {
+async fn udp_and_websocket_crossplay_clients_share_world() {
     let cfg = ServerConfig {
         bind_host: "127.0.0.1".to_string(),
         public_host: "127.0.0.1".to_string(),
         udp_port: 0,
         ws_port: 0,
         http_port: 0,
-        map: "alley_yard".to_string(),
-        mode: "sandbox".to_string(),
+        map: "hall".to_string(),
+        mode: "world".to_string(),
         workspace_root: Some(workspace_root()),
         ..ServerConfig::default()
     };
     let handle = WorldServer::start(cfg).await.unwrap();
-    let col = alley_collision();
+    let col = hall_collision();
     let ws_url = format!("ws://{}", handle.ws_addr);
 
     let t_udp = UdpClientTransport::connect(&handle.udp_addr.to_string())
@@ -311,20 +235,20 @@ async fn udp_and_websocket_crossplay_clients_share_world_and_footbag() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn two_client_websocket_movement_reconciliation_and_footbag_sync() {
+async fn two_client_websocket_movement_reconciliation() {
     let cfg = ServerConfig {
         bind_host: "127.0.0.1".to_string(),
         public_host: "127.0.0.1".to_string(),
         udp_port: 0,
         ws_port: 0,
         http_port: 0,
-        map: "alley_yard".to_string(),
-        mode: "sandbox".to_string(),
+        map: "hall".to_string(),
+        mode: "world".to_string(),
         workspace_root: Some(workspace_root()),
         ..ServerConfig::default()
     };
     let handle = WorldServer::start(cfg).await.unwrap();
-    let col = alley_collision();
+    let col = hall_collision();
     let ws_url = format!("ws://{}", handle.ws_addr);
 
     let t1 = WsClientTransport::connect(&ws_url).await.unwrap();
@@ -338,9 +262,9 @@ async fn two_client_websocket_movement_reconciliation_and_footbag_sync() {
 }
 
 #[test]
-fn loads_both_map_and_bsp30_levels_for_world_server() {
+fn loads_world_bsp30_levels_for_world_server() {
     let root = workspace_root();
-    for name in ["alley_yard", "arena_test", "dev_map", "hall", "surf", "systems-garden"] {
+    for name in ["hall", "surf", "systems-garden"] {
         let (loaded_name, ecs, _col) = load_level(name, Some(&root)).unwrap();
         assert_eq!(loaded_name, name);
         assert!(!ecs.world.is_empty(), "{name} should populate ECS");
@@ -355,8 +279,8 @@ async fn regression_http_strict_method_and_eof_headers() {
         udp_port: 0,
         ws_port: 0,
         http_port: 0,
-        map: "alley_yard".to_string(),
-        mode: "sandbox".to_string(),
+        map: "hall".to_string(),
+        mode: "world".to_string(),
         workspace_root: Some(workspace_root()),
         ..ServerConfig::default()
     };
@@ -401,13 +325,13 @@ async fn regression_live_udp_spoofed_u32_max_does_not_desync() {
         udp_port: 0,
         ws_port: 0,
         http_port: 0,
-        map: "alley_yard".to_string(),
-        mode: "sandbox".to_string(),
+        map: "hall".to_string(),
+        mode: "world".to_string(),
         workspace_root: Some(workspace_root()),
         ..ServerConfig::default()
     };
     let handle = WorldServer::start(cfg).await.unwrap();
-    let col = alley_collision();
+    let col = hall_collision();
 
     let mut t_evil = UdpClientTransport::connect(&handle.udp_addr.to_string())
         .await
@@ -415,8 +339,8 @@ async fn regression_live_udp_spoofed_u32_max_does_not_desync() {
     let mut t_obs = UdpClientTransport::connect(&handle.udp_addr.to_string())
         .await
         .unwrap();
-    let mut c_evil = NetClient::new(GoldSrcMovementConfig::surf(), UNITS_PER_METRE);
-    let mut c_obs = NetClient::new(GoldSrcMovementConfig::surf(), UNITS_PER_METRE);
+    let mut c_evil = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_BSP_UNITS_PER_METRE);
+    let mut c_obs = NetClient::new(GoldSrcMovementConfig::surf(), WORLD_BSP_UNITS_PER_METRE);
     let start = Instant::now();
     let mut interval = tokio::time::interval(Duration::from_millis(10));
 
@@ -440,6 +364,7 @@ async fn regression_live_udp_spoofed_u32_max_does_not_desync() {
     assert!(connected);
     let evil_id = c_evil.local_peer_id.unwrap();
     let evil_start = c_evil.predictor.sim_state.origin;
+    let evil_yaw = c_evil.predictor.yaw;
 
     // Inject spoofed u32::MAX tick bundle directly on the wire
     let spoof = ClientPacket::InputBundle {
@@ -448,7 +373,7 @@ async fn regression_live_udp_spoofed_u32_max_does_not_desync() {
             forward: 1.0,
             side: 0.0,
             jump: false,
-            yaw: 0.0,
+            yaw: evil_yaw,
             pitch: 0.0,
         }],
     };
@@ -466,7 +391,7 @@ async fn regression_live_udp_spoofed_u32_max_does_not_desync() {
                 GoldSrcMovementInput {
                     forward: 1.0,
                     side: 0.0,
-                    yaw: 0.0,
+                    yaw: evil_yaw,
                     jump: false,
                     speed_scale: 1.0,
                 },
@@ -488,7 +413,8 @@ async fn regression_live_udp_spoofed_u32_max_does_not_desync() {
     let evil_local_moved = (c_evil.predictor.sim_state.origin - evil_start).len();
     let evil_obs_pos = c_obs.remote_players.get(&evil_id).unwrap().pos;
     let evil_obs_moved = (evil_obs_pos - evil_start).len();
-    let desync_m = (c_evil.predictor.sim_state.origin - evil_obs_pos).len() / UNITS_PER_METRE;
+    let desync_m =
+        (c_evil.predictor.sim_state.origin - evil_obs_pos).len() / WORLD_BSP_UNITS_PER_METRE;
     assert!(evil_local_moved > 50.0, "evil moved {evil_local_moved}");
     assert!(evil_obs_moved > 50.0, "observer must see evil move ({evil_obs_moved})");
     assert!(desync_m < 1.0, "desync must be small ({desync_m}m)");

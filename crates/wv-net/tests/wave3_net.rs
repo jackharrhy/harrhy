@@ -1,4 +1,3 @@
-use std::path::Path;
 use wv_core::collision::CollisionWorld;
 use wv_core::ecs::EcsWorld;
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput};
@@ -22,14 +21,33 @@ use wv_net::wire::{
     pack_chunks, unpack_chunks,
 };
 
-fn load_alley_world() -> (EcsWorld, CollisionWorld) {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
-    let src = std::fs::read_to_string(root.join("assets/footbag/maps/alley_yard.map")).unwrap();
-    let parsed = ParsedValveMap::parse(&src).unwrap();
+const SYNTHETIC_ARENA_MAP: &str = r#"
+{
+"classname" "worldspawn"
+"mapversion" "220"
+{
+( -2048 -2048 -32 ) ( 2048 -2048 -32 ) ( -2048 2048 -32 ) dev/floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( -2048 -2048 0 ) ( -2048 2048 0 ) ( 2048 -2048 0 ) dev/floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( -2048 -2048 -32 ) ( -2048 -2048 0 ) ( 2048 -2048 -32 ) dev/floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -2048 2048 -32 ) ( 2048 2048 -32 ) ( 2048 2048 0 ) dev/floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -2048 -2048 -32 ) ( -2048 2048 -32 ) ( -2048 -2048 0 ) dev/floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 2048 -2048 -32 ) ( 2048 -2048 0 ) ( 2048 2048 -32 ) dev/floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+}
+{
+"classname" "info_player_start"
+"origin" "0 0 36"
+"angle" "0"
+}
+{
+"classname" "info_player_start"
+"origin" "128 0 36"
+"angle" "180"
+}
+"#;
+
+fn load_test_world() -> (EcsWorld, CollisionWorld) {
+    let parsed = ParsedValveMap::parse(SYNTHETIC_ARENA_MAP).unwrap();
     let mut ecs = EcsWorld::new();
     parsed.populate_ecs(&mut ecs, UNITS_PER_METRE);
     (ecs, parsed.into_collision_world())
@@ -166,7 +184,7 @@ fn netwire_primitives_vel16_surf_headroom_sparse_deltas_and_mtu_chunking() {
 
 #[test]
 fn prediction_6tick_redundancy_4step_queue_reconciliation_and_45ms_decay() {
-    let (_, collision) = load_alley_world();
+    let (_, collision) = load_test_world();
     let cfg = GoldSrcMovementConfig::surf();
     let mut predictor = ClientPredictor::new(Vec3::new(0.0, 0.0, 36.0), cfg, UNITS_PER_METRE);
     let mut queue = ServerInputQueue::new();
@@ -353,8 +371,8 @@ fn memory_transport_impairment_matrix_lan_nlva_far_awful() {
     .into_iter()
     .enumerate()
     {
-        let (ecs, collision) = load_alley_world();
-        let mut world = AuthoritativeWorld::new("alley_yard", "sandbox", ecs, collision.clone());
+        let (ecs, collision) = load_test_world();
+        let mut world = AuthoritativeWorld::new("hall", "world", ecs, collision.clone());
         let net = MemoryNetwork::new(1000 + idx as u64);
         let mut srv_transport = net.server();
 
@@ -403,7 +421,6 @@ fn memory_transport_impairment_matrix_lan_nlva_far_awful() {
         );
         assert!(!c1.remote_players.is_empty(), "c1 sees c2 under {profile:?}");
         assert!(!c2.remote_players.is_empty(), "c2 sees c1 under {profile:?}");
-        assert!(!c1.bags.is_empty(), "c1 sees footbag under {profile:?}");
         assert!(c1.predictor.sim_state.origin.x.is_finite());
         assert!(c1.probe.overall_hiccup_pct().is_finite());
     }
@@ -411,8 +428,8 @@ fn memory_transport_impairment_matrix_lan_nlva_far_awful() {
 
 #[test]
 fn version_mismatch_sends_reject_version() {
-    let (ecs, collision) = load_alley_world();
-    let mut world = AuthoritativeWorld::new("alley_yard", "sandbox", ecs, collision.clone());
+    let (ecs, collision) = load_test_world();
+    let mut world = AuthoritativeWorld::new("hall", "world", ecs, collision.clone());
     let net = MemoryNetwork::new(77);
     let mut srv = net.server();
     let mut cli = net.create_client(ImpairmentProfile::None);
@@ -443,7 +460,7 @@ fn version_mismatch_sends_reject_version() {
 
 #[test]
 fn regression_input_queue_u32_max_out_of_order_and_reconcile_fallback() {
-    let (_, collision) = load_alley_world();
+    let (_, collision) = load_test_world();
     let cfg = GoldSrcMovementConfig::surf();
 
     // 1. Spoofed u32::MAX must NOT lock subsequent normal ticks 1..=5
@@ -599,11 +616,11 @@ fn regression_interpolation_and_dead_reckoning_reject_nan_inf() {
 
 #[test]
 fn regression_awful_loss_converges_after_idle_across_60_seeds() {
-    let (ecs_base, collision) = load_alley_world();
+    let (ecs_base, collision) = load_test_world();
     drop(ecs_base);
     for seed in 1..=60u64 {
-        let (ecs, _) = load_alley_world();
-        let mut world = AuthoritativeWorld::new("alley_yard", "sandbox", ecs, collision.clone());
+        let (ecs, _) = load_test_world();
+        let mut world = AuthoritativeWorld::new("hall", "world", ecs, collision.clone());
         let net = MemoryNetwork::new(seed);
         let mut srv_transport = net.server();
 
@@ -694,101 +711,4 @@ fn regression_pack_chunks_oversized_and_trailing_bytes() {
         ServerPacket::decode(&pong_bytes),
         Err(WireError::TrailingBytes(2))
     );
-}
-
-#[test]
-fn regression_hitscan_kick_damages_bot_not_shooter() {
-    use wv_core::ecs::PlayerPawn;
-    use wv_core::entities::footbag::{FootbagCombatState, FootbagController};
-
-    let (mut ecs, collision) = load_alley_world();
-    let bot_pos = Vec3::new(-448.0, 0.0, 36.0);
-    let bot_ent = ecs.spawn_player(9001, bot_pos, 0.0, true);
-    let bag_id = ecs
-        .world
-        .query::<(&wv_core::ecs::NetReplicated, &wv_core::ecs::FootbagBall)>()
-        .iter()
-        .map(|(_, (n, _))| n.net_id)
-        .next()
-        .unwrap();
-
-    let mut world = AuthoritativeWorld::new("alley_yard", "sandbox", ecs, collision.clone());
-    let net = MemoryNetwork::new(55);
-    let mut srv = net.server();
-    let mut cli = net.create_client(ImpairmentProfile::None);
-    let mut client = NetClient::new(GoldSrcMovementConfig::surf(), UNITS_PER_METRE);
-    client.connect_handshake(&mut cli, "kicker", 0.0).unwrap();
-
-    for i in 1..=5 {
-        let t = i as f64 * 0.01;
-        world.step_tick(0.01, &mut srv, t);
-        client.poll(&mut cli, &collision, t, 0.01);
-    }
-    assert_eq!(client.state, ClientConnectionState::Connected);
-
-    let shooter_id = client.local_peer_id.unwrap();
-    let shooter_ent = world
-        .ecs
-        .world
-        .query::<&PlayerPawn>()
-        .iter()
-        .find_map(|(e, p)| (p.peer_id == shooter_id).then_some(e))
-        .unwrap();
-
-    // Place shooter facing bot and holding bag at combo 25 (triggers hitscan kick)
-    let shooter_pos = Vec3::new(-544.0, 0.0, 36.0);
-    if let Ok(mut tf) = world.ecs.world.get::<&mut wv_core::ecs::Transform>(shooter_ent) {
-        tf.position = shooter_pos;
-        tf.yaw = 0.0;
-    }
-    if let Ok(mut mov) = world
-        .ecs
-        .world
-        .get::<&mut wv_core::ecs::PlayerMovement>(shooter_ent)
-    {
-        mov.0.origin = shooter_pos;
-    }
-    let bag_ent = world
-        .ecs
-        .world
-        .query::<(&wv_core::ecs::NetReplicated, &wv_core::ecs::FootbagBall)>()
-        .iter()
-        .find_map(|(e, (n, _))| (n.net_id == bag_id).then_some(e));
-    if let Some(bag_ent) = bag_ent {
-        let mut ctrl = world
-            .ecs
-            .world
-            .get::<&mut FootbagController>(shooter_ent)
-            .unwrap();
-        let mut ball = world
-            .ecs
-            .world
-            .get::<&mut wv_core::ecs::FootbagBall>(bag_ent)
-            .unwrap();
-        ctrl.catch_bag(bag_id, &mut ball, shooter_id);
-        ball.combo = 25;
-    }
-
-    client
-        .send_action(&mut cli, FootAction::ShootRelease, Vec3::new(1.0, 0.0, 0.0), 0.10)
-        .unwrap();
-    for i in 11..=15 {
-        let t = i as f64 * 0.01;
-        world.step_tick(0.01, &mut srv, t);
-    }
-
-    let bot_hp = world
-        .ecs
-        .world
-        .get::<&FootbagCombatState>(bot_ent)
-        .unwrap()
-        .health;
-    let shooter_hp = world
-        .ecs
-        .world
-        .get::<&FootbagCombatState>(shooter_ent)
-        .unwrap()
-        .health;
-    assert!(bot_hp < 100.0, "bot must take hitscan damage (hp={bot_hp})");
-    assert_eq!(shooter_hp, 100.0, "shooter must not take self-damage");
 }

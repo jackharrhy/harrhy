@@ -1,5 +1,5 @@
 //! Shared Rune UI shell, unified HDR compositor, `~` console, demo scrubber,
-//! and `F5` Worldview editor for `world-native` and `footbag-native`.
+//! and `F5` Worldview editor for `world-native`.
 
 pub mod assets;
 pub mod compositor;
@@ -184,47 +184,17 @@ pub fn handle_physical_input(s: &mut WvAppState, ev: &PhysicalInput, tx: &mut Tx
             if pressed && !repeat {
                 match key {
                     PhysicalKeyCode::Digit1 => {
-                        let target = if s.profile == AppProfile::World {
-                            MapId::Hall
-                        } else {
-                            MapId::AlleyYard
-                        };
-                        s.switch_map(target);
+                        s.switch_map(MapId::Hall);
                         tx.instant();
                         return true;
                     }
                     PhysicalKeyCode::Digit2 => {
-                        let target = if s.profile == AppProfile::World {
-                            MapId::Surf
-                        } else {
-                            MapId::ArenaTest
-                        };
-                        s.switch_map(target);
+                        s.switch_map(MapId::Surf);
                         tx.instant();
                         return true;
                     }
                     PhysicalKeyCode::Digit3 => {
-                        let target = if s.profile == AppProfile::World {
-                            MapId::SystemsGarden
-                        } else {
-                            MapId::DevMap
-                        };
-                        s.switch_map(target);
-                        tx.instant();
-                        return true;
-                    }
-                    PhysicalKeyCode::Digit4 if s.profile == AppProfile::World => {
-                        s.switch_map(MapId::AlleyYard);
-                        tx.instant();
-                        return true;
-                    }
-                    PhysicalKeyCode::Digit5 if s.profile == AppProfile::World => {
-                        s.switch_map(MapId::ArenaTest);
-                        tx.instant();
-                        return true;
-                    }
-                    PhysicalKeyCode::Digit6 if s.profile == AppProfile::World => {
-                        s.switch_map(MapId::DevMap);
+                        s.switch_map(MapId::SystemsGarden);
                         tx.instant();
                         return true;
                     }
@@ -244,16 +214,6 @@ pub fn handle_physical_input(s: &mut WvAppState, ev: &PhysicalInput, tx: &mut Tx
                         tx.instant();
                         return true;
                     }
-                    PhysicalKeyCode::KeyE => {
-                        s.trigger_primary_action();
-                        tx.instant();
-                        return true;
-                    }
-                    PhysicalKeyCode::KeyQ => {
-                        s.footbag_ctrl.swap_foot();
-                        tx.instant();
-                        return true;
-                    }
                     PhysicalKeyCode::Tab => {
                         s.compare_quad = !s.compare_quad;
                         tx.instant();
@@ -261,12 +221,6 @@ pub fn handle_physical_input(s: &mut WvAppState, ev: &PhysicalInput, tx: &mut Tx
                     }
                     _ => {}
                 }
-            }
-
-            if key == PhysicalKeyCode::KeyF && !repeat {
-                s.set_aiming(pressed);
-                tx.instant();
-                return true;
             }
 
             if let Some(name) = physical_key_name(key) {
@@ -428,21 +382,14 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
                 s.set_paused(false);
                 tx.wake_after(Duration::from_millis(8));
                 tx.instant();
-            } else if tx.button() == PointerButton::Primary {
-                s.trigger_primary_action();
-                tx.instant();
             }
         })
         .on_drag(|s: &mut WvAppState, d: &mut Drag, tx: &mut Tx| match d.phase {
             Phase::Down => {
                 s.drag_last = [d.dx, d.dy];
-                if !s.paused && !s.console_open && s.demo_player.is_none() {
-                    if !s.mouse_locked {
-                        s.set_paused(false);
-                        tx.wake_after(Duration::from_millis(8));
-                    } else if tx.button() == PointerButton::Secondary {
-                        s.set_aiming(true);
-                    }
+                if !s.paused && !s.console_open && s.demo_player.is_none() && !s.mouse_locked {
+                    s.set_paused(false);
+                    tx.wake_after(Duration::from_millis(8));
                 }
                 tx.instant();
             }
@@ -455,12 +402,7 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
                     tx.instant();
                 }
             }
-            Phase::Up => {
-                if tx.button() == PointerButton::Secondary && s.footbag_ctrl.aiming {
-                    s.set_aiming(false);
-                    tx.instant();
-                }
-            }
+            Phase::Up => {}
         })
         .child(surface);
 
@@ -526,7 +468,6 @@ pub fn run(profile: AppProfile) {
             ("scrubber", |s: &mut WvAppState| s.apply_scene("scrubber")),
             ("editor", |s: &mut WvAppState| s.apply_scene("editor")),
             ("compare", |s: &mut WvAppState| s.apply_scene("compare")),
-            ("juggle", |s: &mut WvAppState| s.apply_scene("juggle")),
         ],
         ..AppSpec::new(
             profile.title(),
@@ -574,8 +515,7 @@ pub type AppFrame<'a> = Frame<'a, WvAppState>;
 mod tests {
     use super::*;
     use crate::assets::load_map_level;
-    use crate::state::{compute_bag_wisp, project_world_to_screen};
-    use crate::ui::hud::build_juggle_bezier_points;
+    use crate::state::project_world_to_screen;
     use rune::Mods;
     use wv_core::{Mat4, Vec3};
     use wv_render::bsp::{ColorMode, RenderResolution, SkyMode, TexelFilter};
@@ -599,25 +539,7 @@ mod tests {
     }
 
     #[test]
-    fn footbag_profile_defaults_match_stylized_alley_yard_and_spawns_bag() {
-        let state = WvAppState::new(AppProfile::Footbag, LaunchOptions::default());
-        assert_eq!(state.level.map_id, MapId::AlleyYard);
-        assert_eq!(state.sauce.sky_mode, SkyMode::FootbagStylized);
-        assert_eq!(state.sauce.texel_filter, TexelFilter::Linear);
-        assert!(!state.sauce.dark_floor);
-        assert!(state.hdr.bloom_enabled);
-        let bag_count = state
-            .level
-            .ecs
-            .world
-            .query::<&wv_core::ecs::FootbagBall>()
-            .iter()
-            .count();
-        assert!(bag_count >= 1, "footbag profile should spawn a FootbagBall");
-    }
-
-    #[test]
-    fn all_embedded_bsp_and_map_levels_load_cleanly() {
+    fn all_embedded_world_bsp_levels_load_cleanly() {
         for &map_id in MapId::WORLD_MAPS {
             let loaded = load_map_level(map_id).expect("map should load");
             assert!(
@@ -642,25 +564,25 @@ mod tests {
         assert!(!state.hdr.bloom_enabled);
         assert!((state.hdr.hdr_headroom - 3.5).abs() < 1e-3);
 
-        state.execute_console_line("map alley_yard");
-        assert_eq!(state.level.map_id, MapId::AlleyYard);
+        state.execute_console_line("map surf");
+        assert_eq!(state.level.map_id, MapId::Surf);
 
-        let before_bags = state
+        let before_tables = state
             .level
             .ecs
             .world
-            .query::<&wv_core::ecs::FootbagBall>()
+            .query::<&wv_core::ecs::PoolTable>()
             .iter()
             .count();
-        state.execute_console_line("spawn footbag");
-        let after_bags = state
+        state.execute_console_line("spawn pool_table");
+        let after_tables = state
             .level
             .ecs
             .world
-            .query::<&wv_core::ecs::FootbagBall>()
+            .query::<&wv_core::ecs::PoolTable>()
             .iter()
             .count();
-        assert_eq!(after_bags, before_bags + 1);
+        assert_eq!(after_tables, before_tables + 1);
 
         state.execute_console_line("record test_rec");
         assert!(state.demo_recorder.is_recording());
@@ -725,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn hud_projection_bag_wisp_and_bezier_tether_are_accurate() {
+    fn hud_world_to_screen_projection_is_accurate() {
         let eye = Vec3::new(0.0, 0.0, 28.0);
         let target = Vec3::new(100.0, 0.0, 28.0);
         let view = Mat4::look_at_rh(eye, target, Vec3::UP);
@@ -739,25 +661,11 @@ mod tests {
 
         let behind = project_world_to_screen(Vec3::new(-100.0, 0.0, 28.0), vp, 1280.0, 800.0);
         assert!(behind.is_none());
-
-        // Bag to the right of camera forward (+X forward, -Y right in Z-up)
-        let wisp = compute_bag_wisp(
-            eye,
-            Vec3::new(1.0, 0.0, 0.0),
-            Vec3::new(0.0, -1.0, 0.0),
-            Vec3::new(10.0, -40.0, 28.0),
-        );
-        assert!(wisp.is_some());
-
-        let pts = build_juggle_bezier_points([700.0, 440.0], [680.0, 430.0], [650.0, 410.0], [640.0, 390.0], 12);
-        assert_eq!(pts.len(), 13);
-        assert_eq!(pts[0], [700.0, 440.0]);
-        assert_eq!(pts[12], [640.0, 390.0]);
     }
 
     #[test]
     fn scene_presets_and_demo_scrubber_controls_work() {
-        let mut state = WvAppState::new(AppProfile::Footbag, LaunchOptions::default());
+        let mut state = WvAppState::new(AppProfile::World, LaunchOptions::default());
         state.apply_scene("scrubber");
         assert!(state.demo_player.is_some());
         assert_eq!(state.demo_spline.keyframes.len(), 3);
@@ -765,10 +673,8 @@ mod tests {
         p.seek_time(6.0);
         assert!((p.current_time - 6.0).abs() < 1e-4);
 
-        state.apply_scene("juggle");
-        assert!(state.footbag_ctrl.holding_bag_net_id.is_some());
-        assert_eq!(state.held_bag_combo(), 7);
-        assert!(!state.footbag_ctrl.aiming);
+        state.apply_scene("editor");
+        assert!(state.editor_active);
     }
 
     #[test]
@@ -858,20 +764,7 @@ mod tests {
     }
 
     #[test]
-    fn nan_and_inf_safety_for_bag_wisp_and_editor_height() {
-        let eye = Vec3::new(0.0, 0.0, 28.0);
-        let fwd = Vec3::new(1.0, 0.0, 0.0);
-        let right = Vec3::new(0.0, -1.0, 0.0);
-
-        assert!(
-            compute_bag_wisp(eye, fwd, right, Vec3::new(f32::INFINITY, 0.0, 28.0)).is_none(),
-            "infinite bag position must return None"
-        );
-        assert!(
-            compute_bag_wisp(eye, fwd, right, Vec3::new(f32::NAN, 0.0, 28.0)).is_none(),
-            "NaN bag position must return None"
-        );
-
+    fn nan_safety_for_editor_height() {
         let mut ed = crate::state::WorldviewEditorState::default();
         let prev_height = ed.selected_building().expect("selected building").height;
         let prev_rev = ed.scene_rev;
@@ -905,27 +798,21 @@ mod tests {
     }
 
     #[test]
-    fn wired_cvars_and_profile_guards_and_unknown_map_log() {
+    fn wired_cvars_and_unknown_map_log() {
         let mut state = WvAppState::new(
-            AppProfile::Footbag,
+            AppProfile::World,
             LaunchOptions {
                 map: Some("nonexistent_map".into()),
                 ..Default::default()
             },
         );
-        assert_eq!(state.level.map_id, MapId::AlleyYard);
+        assert_eq!(state.level.map_id, MapId::Hall);
         assert!(
             state
                 .console
                 .lines()
                 .iter()
                 .any(|l| l.is_error && l.text.contains("nonexistent_map"))
-        );
-
-        state.apply_scene("editor");
-        assert!(
-            !state.editor_active,
-            "editor scene must remain disabled on Footbag profile"
         );
 
         state.execute_console_line("sv_cheats 1; sv_jump 600; sv_timescale 2.0");

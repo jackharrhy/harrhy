@@ -66,7 +66,6 @@ impl ColorMode {
 pub enum SkyMode {
     TremorNight,
     DuskGradient,
-    FootbagStylized,
 }
 
 impl SkyMode {
@@ -74,7 +73,6 @@ impl SkyMode {
         match self {
             Self::TremorNight => "Moon & Stars",
             Self::DuskGradient => "Dusk",
-            Self::FootbagStylized => "Footbag Stylized",
         }
     }
 
@@ -82,7 +80,6 @@ impl SkyMode {
         match self {
             Self::TremorNight => 0,
             Self::DuskGradient => 1,
-            Self::FootbagStylized => 2,
         }
     }
 }
@@ -144,7 +141,6 @@ impl RenderSauce {
             match self.sky_mode {
                 SkyMode::TremorNight => "tremor_night",
                 SkyMode::DuskGradient => "dusk_gradient",
-                SkyMode::FootbagStylized => "footbag_stylized",
             },
             self.overbright_glow,
             self.liquid_swell,

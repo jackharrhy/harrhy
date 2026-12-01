@@ -1,6 +1,6 @@
 [package]
 name = "world-native"
-description = "Unified native World desktop binary (Play World + Play Footbag + F5 Worldview Editor)"
+description = "Unified native World desktop binary (Play World + F5 Worldview Editor)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

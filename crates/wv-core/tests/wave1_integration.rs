@@ -1,23 +1,23 @@
 use std::path::{Path, PathBuf};
 use wv_core::bsp30::Bsp30World;
-use wv_core::collision::{
-    CollisionMask, CollisionWorld, FOOTBAG_HULL_MAXS, FOOTBAG_HULL_MINS, PLAYER_HULL_MAXS,
-    PLAYER_HULL_MINS,
-};
+use wv_core::collision::{CollisionMask, CollisionWorld, PLAYER_HULL_MAXS, PLAYER_HULL_MINS};
 use wv_core::console::{CVarValue, Console, ConsoleAction, MAX_EXEC_DEPTH};
 use wv_core::demo::{
     BagFrame, CameraKeyframe, DemoEvent, DemoFrame, DemoInputFrame, DemoPlayer, DemoRecorder,
     DemoRecording, FreeCamRig, PlayerFrame, SplineCamera,
 };
 use wv_core::ecs::{
-    BurgerOverview, ChessBoard, EcsWorld, EntityKind, FootbagBall, LightEmitter, PoolTable,
-    SpawnPoint, TriggerKind, TriggerVolume,
+    BurgerOverview, ChessBoard, EcsWorld, EntityKind, LightEmitter, PoolTable, SpawnPoint,
+    TriggerKind, TriggerVolume,
 };
 use wv_core::schmovement::{
     GoldSrcMovementConfig, GoldSrcMovementInput, GoldSrcMovementState, step_goldsrc_player,
 };
-use wv_core::valve_map::{ParsedValveMap, decode_png_rgba, populate_ecs_from_bsp};
+use wv_core::valve_map::{ParsedValveMap, populate_ecs_from_bsp};
 use wv_core::{UNITS_PER_METRE, Vec3};
+
+const PROP_HULL_MINS: Vec3 = Vec3::new(-9.0, -9.0, -9.0);
+const PROP_HULL_MAXS: Vec3 = Vec3::new(9.0, 9.0, 9.0);
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -28,68 +28,81 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn collect_pngs(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf)>) {
-    for entry in std::fs::read_dir(dir).expect("read textures dir") {
-        let entry = entry.expect("dir entry");
-        let path = entry.path();
-        if path.is_dir() {
-            collect_pngs(&path, root, out);
-        } else if path.extension().and_then(|e| e.to_str()) == Some("png") {
-            let rel = path
-                .strip_prefix(root)
-                .unwrap()
-                .with_extension("")
-                .to_string_lossy()
-                .replace('\\', "/");
-            out.push((rel, path));
-        }
-    }
+fn synthetic_world_valve_map() -> String {
+    let floor = synthetic_box_brush(
+        Vec3::new(-512.0, -512.0, -32.0),
+        Vec3::new(512.0, 576.0, 0.0),
+        ["dev/floor"; 6],
+    );
+    let north_wall = synthetic_box_brush(
+        Vec3::new(-512.0, 576.0, 0.0),
+        Vec3::new(512.0, 608.0, 256.0),
+        ["dev/wall"; 6],
+    );
+    let portal_a = synthetic_box_brush(
+        Vec3::new(128.0, -64.0, 0.0),
+        Vec3::new(192.0, 64.0, 128.0),
+        ["tools/trigger"; 6],
+    );
+    let portal_b = synthetic_box_brush(
+        Vec3::new(-192.0, -64.0, 0.0),
+        Vec3::new(-128.0, 64.0, 128.0),
+        ["tools/trigger"; 6],
+    );
+    format!(
+        concat!(
+            "{{\n\"classname\" \"worldspawn\"\n\"mapversion\" \"220\"\n\"display_name\" \"Synthetic World\"\n{floor}{north_wall}}}\n",
+            "{{\n\"classname\" \"info_player_start\"\n\"origin\" \"0 0 36\"\n\"angle\" \"90\"\n}}\n",
+            "{{\n\"classname\" \"light\"\n\"origin\" \"0 0 192\"\n\"light\" \"300\"\n}}\n",
+            "{{\n\"classname\" \"light\"\n\"origin\" \"128 128 192\"\n\"light\" \"250\"\n}}\n",
+            "{{\n\"classname\" \"sky_camera\"\n\"origin\" \"0 0 512\"\n\"horizon_style\" \"city\"\n}}\n",
+            "{{\n\"classname\" \"trigger_portal\"\n\"target_map\" \"surf\"\n\"label\" \"Surf Arena\"\n{portal_a}}}\n",
+            "{{\n\"classname\" \"trigger_portal\"\n\"target_map\" \"systems-garden\"\n\"label\" \"Systems Garden\"\n{portal_b}}}\n",
+        ),
+        floor = floor,
+        north_wall = north_wall,
+        portal_a = portal_a,
+        portal_b = portal_b,
+    )
 }
 
 #[test]
-fn parses_all_real_footbag_maps_and_decodes_all_58_textures() {
+fn parses_all_world_bsp30_rooms_and_synthetic_valve220_map() {
     let root = workspace_root();
-    let tex_dir = root.join("assets/footbag/textures");
-    let mut png_paths = Vec::new();
-    collect_pngs(&tex_dir, &tex_dir, &mut png_paths);
-    assert_eq!(png_paths.len(), 58, "expected all 58 PNG textures copied");
-
-    let mut decoded_textures = Vec::with_capacity(png_paths.len());
-    for (name, path) in &png_paths {
-        let bytes = std::fs::read(path).expect("read png");
-        let img = decode_png_rgba(name, &bytes).expect("decode png cleanly");
-        assert!(img.width > 0 && img.height > 0);
-        assert_eq!(img.data.len(), (img.width * img.height * 4) as usize);
-        decoded_textures.push(img);
+    for rel in [
+        "apps/world/content/hall.bsp",
+        "apps/world/content/surf.bsp",
+        "apps/world/content/systems-garden.bsp",
+    ] {
+        let bytes = std::fs::read(root.join(rel)).expect("read world bsp");
+        let world = Bsp30World::parse(&bytes).expect("world bsp should parse");
+        assert!(!world.render.vertices.is_empty(), "{rel} should have vertices");
+        assert!(!world.render.indices.is_empty(), "{rel} should have indices");
+        assert!(!world.render.batches.is_empty(), "{rel} should have batches");
     }
 
-    let footbag_png = std::fs::read(root.join("assets/footbag/footbag.png")).expect("footbag.png");
-    let fb_img = decode_png_rgba("footbag", &footbag_png).expect("decode footbag.png");
-    assert_eq!((fb_img.width, fb_img.height), (400, 400));
-
-    // 1. alley_yard.map (synced with footbag 455bc5e9: 31 entities w/ player & bot spawns)
-    let alley_src =
-        std::fs::read_to_string(root.join("assets/footbag/maps/alley_yard.map")).unwrap();
-    let alley = ParsedValveMap::parse(&alley_src).expect("alley_yard.map should parse");
-    assert_eq!(alley.entities.len(), 31);
-    assert!(alley.collision.brushes.len() >= 40);
-    assert!(alley.visible_faces.len() >= 200);
-    assert_eq!(alley.lights.len(), 2);
-    assert_eq!(alley.triggers.len(), 2);
+    let map_src = synthetic_world_valve_map();
+    let parsed = ParsedValveMap::parse(&map_src).expect("synthetic Valve 220 map should parse");
+    assert_eq!(parsed.entities.len(), 7);
+    assert_eq!(parsed.collision.brushes.len(), 2);
+    assert_eq!(parsed.visible_faces.len(), 12);
+    assert_eq!(parsed.lights.len(), 2);
+    assert_eq!(parsed.triggers.len(), 2);
     assert_eq!(
-        alley.sky_camera.as_ref().map(|s| s.camera.horizon_style.as_str()),
+        parsed
+            .sky_camera
+            .as_ref()
+            .map(|s| s.camera.horizon_style.as_str()),
         Some("city")
     );
-    assert!(!alley.used_fallback_spawn);
-    assert!(alley
-        .spawns
-        .iter()
-        .any(|s| matches!(s.spawn.kind, wv_core::ecs::SpawnKind::Player)));
-    assert!(alley
-        .spawns
-        .iter()
-        .any(|s| matches!(s.spawn.kind, wv_core::ecs::SpawnKind::Bot)));
-    for face in &alley.visible_faces {
+    assert!(!parsed.used_fallback_spawn);
+    assert!(
+        parsed
+            .spawns
+            .iter()
+            .any(|s| matches!(s.spawn.kind, wv_core::ecs::SpawnKind::Player))
+    );
+    for face in &parsed.visible_faces {
         assert!(face.vertices.len() >= 3);
         assert!(face.normal.x.is_finite() && face.normal.y.is_finite() && face.normal.z.is_finite());
         for v in &face.vertices {
@@ -97,38 +110,15 @@ fn parses_all_real_footbag_maps_and_decodes_all_58_textures() {
         }
     }
 
-    let render_data = alley.to_bsp_render_data(decoded_textures);
-    assert!(render_data.vertices.len() > 500);
-    assert!(render_data.indices.len() > 500);
-    assert!(render_data.batches.len() >= 3);
+    let render_data = parsed.to_bsp_render_data(Vec::new());
+    assert!(!render_data.vertices.is_empty());
+    assert!(!render_data.indices.is_empty());
+    assert!(!render_data.batches.is_empty());
     assert_eq!(&render_data.lightmap.data[0..4], &[160, 160, 160, 255]);
     for v in &render_data.vertices {
         assert!(v.uv[0].is_finite() && v.uv[1].is_finite());
         assert!(v.normal[0].is_finite() && v.normal[1].is_finite() && v.normal[2].is_finite());
     }
-
-    // 2. arena_test.map
-    let arena_src =
-        std::fs::read_to_string(root.join("assets/footbag/maps/arena_test.map")).unwrap();
-    let arena = ParsedValveMap::parse(&arena_src).expect("arena_test.map should parse");
-    assert_eq!(arena.entities.len(), 13);
-    assert!(!arena.used_fallback_spawn);
-    assert_eq!(arena.triggers.len(), 1);
-    assert_eq!(
-        arena.sky_camera.as_ref().map(|s| s.camera.horizon_style.as_str()),
-        Some("arena")
-    );
-
-    // 3. dev_map.map
-    let dev_src = std::fs::read_to_string(root.join("assets/footbag/maps/dev_map.map")).unwrap();
-    let dev = ParsedValveMap::parse(&dev_src).expect("dev_map.map should parse");
-    assert_eq!(dev.entities.len(), 30);
-    assert!(dev.collision.brushes.len() >= 700);
-    assert!(!dev.used_fallback_spawn);
-    assert_eq!(
-        dev.sky_camera.as_ref().map(|s| s.camera.horizon_style.as_str()),
-        Some("surf")
-    );
 }
 
 #[test]
@@ -175,19 +165,18 @@ fn unified_collision_world_runs_schmovement_on_bsp_and_map() {
     assert!(!bsp_state.on_ground);
     assert!(bsp_state.velocity.z > 200.0);
 
-    // Test 2: Valve 220 `.map` (`alley_yard.map`)
-    let alley_src =
-        std::fs::read_to_string(root.join("assets/footbag/maps/alley_yard.map")).unwrap();
-    let alley = ParsedValveMap::parse(&alley_src).unwrap();
-    let alley_spawn = alley.spawn_origin;
-    let alley_yaw = alley.spawn_yaw;
-    let alley_world = alley.into_collision_world();
+    // Test 2: Synthetic Valve 220 `.map`
+    let map_src = synthetic_world_valve_map();
+    let parsed = ParsedValveMap::parse(&map_src).unwrap();
+    let map_spawn = parsed.spawn_origin;
+    let map_yaw = parsed.spawn_yaw;
+    let map_world = parsed.into_collision_world();
 
     // Start slightly above floor and verify gravity settles onto z=0 floor (origin.z ~ 36)
-    let mut map_state = GoldSrcMovementState::new(alley_spawn + Vec3::new(0.0, 0.0, 24.0));
+    let mut map_state = GoldSrcMovementState::new(map_spawn + Vec3::new(0.0, 0.0, 24.0));
     for _ in 0..45 {
         map_state = step_goldsrc_player(
-            |a, b| alley_world.trace_player(a, b),
+            |a, b| map_world.trace_player(a, b),
             map_state,
             GoldSrcMovementInput::default(),
             1.0 / 60.0,
@@ -196,19 +185,19 @@ fn unified_collision_world_runs_schmovement_on_bsp_and_map() {
     }
     assert!(
         map_state.on_ground,
-        "player dropped onto alley_yard floor should settle on ground (z={})",
+        "player dropped onto synthetic map floor should settle on ground (z={})",
         map_state.origin.z
     );
     assert!((map_state.origin.z - 36.0).abs() < 0.25);
 
     // Jump & move forward
     let jumped = step_goldsrc_player(
-        |a, b| alley_world.trace_player(a, b),
+        |a, b| map_world.trace_player(a, b),
         map_state,
         GoldSrcMovementInput {
             forward: 1.0,
             side: 0.0,
-            yaw: alley_yaw,
+            yaw: map_yaw,
             jump: true,
             speed_scale: 1.0,
         },
@@ -219,33 +208,14 @@ fn unified_collision_world_runs_schmovement_on_bsp_and_map() {
     assert!(jumped.velocity.z > 200.0);
     assert!(jumped.horizontal_speed() > 10.0);
 
-    // Wall collision test: alley_yard has North wall at y = +576; trace player toward y = +700
-    let wall_trace = alley_world.trace_player(
+    // Wall collision test: synthetic map has North wall at y = +576; trace player toward y = +700
+    let wall_trace = map_world.trace_player(
         Vec3::new(0.0, 500.0, 48.0),
         Vec3::new(0.0, 700.0, 48.0),
     );
     assert!(wall_trace.fraction < 1.0);
     assert!(wall_trace.end_position.y <= 560.5); // 576 - 16 = 560
     assert!(wall_trace.plane_normal.y < -0.9);
-
-    // Test 3: arena_test.map & dev_map.map spawns are valid non-solid and settle onto ground
-    for rel in ["assets/footbag/maps/arena_test.map", "assets/footbag/maps/dev_map.map"] {
-        let src = std::fs::read_to_string(root.join(rel)).unwrap();
-        let parsed = ParsedValveMap::parse(&src).unwrap();
-        let sp = parsed.spawn_origin;
-        let cw = parsed.into_collision_world();
-        let mut st = GoldSrcMovementState::new(sp);
-        for _ in 0..10 {
-            st = step_goldsrc_player(
-                |a, b| cw.trace_player(a, b),
-                st,
-                GoldSrcMovementInput::default(),
-                1.0 / 60.0,
-                &cfg,
-            );
-        }
-        assert!(st.on_ground, "{rel} spawn should settle on ground");
-    }
 }
 
 #[test]
@@ -308,21 +278,21 @@ fn filters_tool_textures_and_enforces_playerclip_vs_bagclip_masks() {
     let b_pass = world.trace_hull(
         Vec3::new(0.0, 0.0, 48.0),
         Vec3::new(140.0, 0.0, 48.0),
-        FOOTBAG_HULL_MINS,
-        FOOTBAG_HULL_MAXS,
+        PROP_HULL_MINS,
+        PROP_HULL_MAXS,
         CollisionMask::BAG,
     );
-    assert_eq!(b_pass.fraction, 1.0, "playerclip must NOT block footbag");
+    assert_eq!(b_pass.fraction, 1.0, "playerclip must NOT block prop hull");
 
     // Bagclip at x in [-96, -64] blocks BAG, lets PLAYER pass
     let b_hit = world.trace_hull(
         Vec3::new(0.0, 0.0, 48.0),
         Vec3::new(-140.0, 0.0, 48.0),
-        FOOTBAG_HULL_MINS,
-        FOOTBAG_HULL_MAXS,
+        PROP_HULL_MINS,
+        PROP_HULL_MAXS,
         CollisionMask::BAG,
     );
-    assert!(b_hit.fraction < 1.0, "bagclip must block footbag");
+    assert!(b_hit.fraction < 1.0, "bagclip must block prop hull");
 
     let p_pass = world.trace_hull(
         Vec3::new(0.0, 0.0, 48.0),
@@ -337,31 +307,28 @@ fn filters_tool_textures_and_enforces_playerclip_vs_bagclip_masks() {
 #[test]
 fn ecs_world_spawn_registry_and_map_population() {
     let mut ecs = EcsWorld::new();
-    let e_bag = ecs.spawn_by_name("footbag", Vec3::new(10.0, 20.0, 30.0), 0.0).unwrap();
     let e_pool = ecs.spawn_by_name("pool_table", Vec3::new(100.0, 0.0, 0.0), 1.5).unwrap();
     let e_chess = ecs.spawn_by_name("chess", Vec3::new(-100.0, 0.0, 0.0), 0.0).unwrap();
+    let e_portal = ecs.spawn_by_name("portal", Vec3::new(10.0, 20.0, 30.0), 0.0).unwrap();
     let e_burger = ecs.spawn_by_kind(EntityKind::BurgerOverview, Vec3::ZERO, 0.0);
     let e_player = ecs.spawn_player(7, Vec3::new(0.0, 0.0, 36.0), 0.5, false);
 
-    assert!(ecs.world.get::<&FootbagBall>(e_bag).is_ok());
     assert!(ecs.world.get::<&PoolTable>(e_pool).is_ok());
     assert!(ecs.world.get::<&ChessBoard>(e_chess).is_ok());
+    assert!(ecs.world.get::<&TriggerVolume>(e_portal).is_ok());
     assert!(ecs.world.get::<&BurgerOverview>(e_burger).is_ok());
     assert_eq!(ecs.world.query::<&wv_core::ecs::Transform>().iter().count(), 5);
     assert!(ecs.world.get::<&wv_core::ecs::PlayerPawn>(e_player).is_ok());
     assert_eq!(ecs.step_tick(), 1);
     assert!(ecs.spawn_by_name("nonexistent_thing", Vec3::ZERO, 0.0).is_err());
 
-    // Populate from alley_yard.map
-    let root = workspace_root();
-    let alley_src =
-        std::fs::read_to_string(root.join("assets/footbag/maps/alley_yard.map")).unwrap();
-    let alley = ParsedValveMap::parse(&alley_src).unwrap();
+    // Populate from synthetic Valve 220 map
+    let map_src = synthetic_world_valve_map();
+    let parsed = ParsedValveMap::parse(&map_src).unwrap();
     let mut map_ecs = EcsWorld::new();
-    alley.populate_ecs(&mut map_ecs, UNITS_PER_METRE);
+    parsed.populate_ecs(&mut map_ecs, UNITS_PER_METRE);
     assert_eq!(map_ecs.world.query::<&LightEmitter>().iter().count(), 2);
     assert_eq!(map_ecs.world.query::<&TriggerVolume>().iter().count(), 2);
-    assert!(map_ecs.world.query::<&FootbagBall>().iter().count() >= 1);
     let portal_targets: Vec<String> = map_ecs
         .world
         .query::<&TriggerVolume>()
@@ -371,10 +338,11 @@ fn ecs_world_spawn_registry_and_map_population() {
             _ => None,
         })
         .collect();
-    assert!(portal_targets.contains(&"arena_test".to_string()));
-    assert!(portal_targets.contains(&"dev_map".to_string()));
+    assert!(portal_targets.contains(&"surf".to_string()));
+    assert!(portal_targets.contains(&"systems-garden".to_string()));
 
     // Populate from hall.bsp
+    let root = workspace_root();
     let hall_bytes = std::fs::read(root.join("apps/world/content/hall.bsp")).unwrap();
     let hall = Bsp30World::parse(&hall_bytes).unwrap();
     let mut bsp_ecs = EcsWorld::new();
@@ -441,15 +409,15 @@ fn console_cvars_chaining_cheats_secrets_exec_and_autocomplete() {
     // Autocomplete
     let sp_comp = con.complete("sp");
     assert!(sp_comp.iter().any(|c| c.text == "spawn"));
-    let spawn_args = con.complete("spawn f");
-    assert_eq!(spawn_args.first().map(|c| c.text.as_str()), Some("spawn footbag"));
+    let spawn_args = con.complete("spawn po");
+    assert!(spawn_args.iter().any(|c| c.text == "spawn pool_table"));
     assert_eq!(con.inline_ghost("r_hdr_head"), Some("room".to_string()));
 }
 
 #[test]
 fn demo_binary_roundtrip_seek_teleport_guard_and_cameras() {
     let mut rec = DemoRecorder::new();
-    rec.start("alley_yard", "0.1.0", 30.0);
+    rec.start("hall", "0.1.0", 30.0);
 
     let f0 = DemoFrame {
         time: 0.0,
@@ -657,11 +625,11 @@ fn skip_face_preserves_solid_collision_and_entity_clip_roles_ignore_tool_texture
     let hit_b = world.trace_hull(
         Vec3::new(0.0, 0.0, 48.0),
         Vec3::new(140.0, 0.0, 48.0),
-        FOOTBAG_HULL_MINS,
-        FOOTBAG_HULL_MAXS,
+        PROP_HULL_MINS,
+        PROP_HULL_MAXS,
         CollisionMask::BAG,
     );
-    assert!(hit_b.fraction < 1.0, "skip-faced solid brush must block bag");
+    assert!(hit_b.fraction < 1.0, "skip-faced solid brush must block prop hull");
 
     // func_playerclip with tools/clip at x in [-96, -64] blocks PLAYER, lets BAG pass
     let p_blocked = world.trace_hull(
@@ -675,11 +643,11 @@ fn skip_face_preserves_solid_collision_and_entity_clip_roles_ignore_tool_texture
     let b_clear = world.trace_hull(
         Vec3::new(0.0, 0.0, 48.0),
         Vec3::new(-140.0, 0.0, 48.0),
-        FOOTBAG_HULL_MINS,
-        FOOTBAG_HULL_MAXS,
+        PROP_HULL_MINS,
+        PROP_HULL_MAXS,
         CollisionMask::BAG,
     );
-    assert_eq!(b_clear.fraction, 1.0, "func_playerclip with tools/clip must NOT block bag");
+    assert_eq!(b_clear.fraction, 1.0, "func_playerclip with tools/clip must NOT block prop hull");
 
     // func_illusionary with tools/clip at y in [128, 160] blocks neither
     let illus_pass = world.trace_hull(
@@ -708,10 +676,6 @@ fn valve_map_fallback_spawn_synthesis_nan_uv_rejection_and_quake1_rotated_uvs() 
         .spawns
         .iter()
         .any(|s| matches!(s.spawn.kind, wv_core::ecs::SpawnKind::Player)));
-    assert!(parsed
-        .spawns
-        .iter()
-        .any(|s| matches!(s.spawn.kind, wv_core::ecs::SpawnKind::Footbag)));
 
     // 2. Reject NaN / Inf UV floats in .map
     let nan_axis_map = "{\n\"classname\" \"worldspawn\"\n\"mapversion\" \"220\"\n{\n( 0 0 0 ) ( 64 0 0 ) ( 0 64 0 ) tex [ NaN 0 0 0 ] [ 0 -1 0 0 ] 0 1 1\n}\n}\n";
@@ -803,8 +767,8 @@ fn console_target_secret_masking_and_completion_edge_cases() {
     // Autocomplete on trailing semicolon-separated statement & mixed-case inline ghost
     let chained = con.complete("sv_cheats 1; sp");
     assert!(chained.iter().any(|c| c.text == "spawn"));
-    let chained_args = con.complete("sv_cheats 1; spawn f");
-    assert_eq!(chained_args.first().map(|c| c.text.as_str()), Some("spawn footbag"));
+    let chained_args = con.complete("sv_cheats 1; spawn po");
+    assert!(chained_args.iter().any(|c| c.text == "spawn pool_table"));
 
     con.submit("target MyBot");
     assert_eq!(con.inline_ghost("target myb"), Some("ot".to_string()));
@@ -823,7 +787,7 @@ fn demo_utf8_truncation_nan_payload_rejection_and_schmovement_nan_sanitization()
     assert_eq!(decoded.header.map_name.len(), 4095);
 
     // 2. Non-finite float payloads inside all 4 frame sub-structs must be rejected on decode
-    let mut rec_with_frame = DemoRecording::new("alley_yard", "1.0", 30.0);
+    let mut rec_with_frame = DemoRecording::new("hall", "1.0", 30.0);
     rec_with_frame.frames.push(DemoFrame {
         time: 0.0,
         sky_time: 0.2,
@@ -886,12 +850,10 @@ fn demo_utf8_truncation_nan_payload_rejection_and_schmovement_nan_sanitization()
     }
 
     // 3. Schmovement NaN/Inf input sanitization
-    let root = workspace_root();
-    let alley_src =
-        std::fs::read_to_string(root.join("assets/footbag/maps/alley_yard.map")).unwrap();
-    let alley = ParsedValveMap::parse(&alley_src).unwrap();
-    let spawn = alley.spawn_origin;
-    let cw = alley.into_collision_world();
+    let map_src = synthetic_world_valve_map();
+    let parsed = ParsedValveMap::parse(&map_src).unwrap();
+    let spawn = parsed.spawn_origin;
+    let cw = parsed.into_collision_world();
     let st = GoldSrcMovementState::new(spawn);
     let next = step_goldsrc_player(
         |a, b| cw.trace_player(a, b),

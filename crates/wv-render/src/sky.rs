@@ -1,4 +1,4 @@
-//! Procedural Z-up sky pass (`SkyMode::FootbagStylized | TremorNight | DuskGradient`)
+//! Procedural Z-up sky pass (`SkyMode::TremorNight | DuskGradient`)
 //! and batched Z-up `HorizonBackdrop` (`City`, `Arena`, `Surf`) with `> 1.0` HDR floodlights & beacons.
 
 use crate::bsp::SkyMode;
@@ -39,7 +39,7 @@ pub struct SkyParams {
 impl Default for SkyParams {
     fn default() -> Self {
         Self {
-            mode: SkyMode::FootbagStylized,
+            mode: SkyMode::TremorNight,
             sky_time: 0.17,
             sky_clouds: 0.56,
             sky_aurora: 0.0,
@@ -223,7 +223,7 @@ impl DetRng {
 }
 
 /// Builds Z-up `HorizonBackdrop` geometry (`City`, `Arena`, `Surf`) ported from
-/// `footbag/gameplay/world/horizon_backdrop.gd` with `> 1.0` HDR floodlights (`3.2x`) & beacons.
+/// Procedural horizon backdrop with `> 1.0` HDR floodlights (`3.2x`) & beacons.
 pub fn build_horizon_mesh(style: HorizonStyle, units_per_metre: f32) -> EntityMeshData {
     let mut mesh = EntityMeshData::default();
     let upm = if units_per_metre > 0.0 {

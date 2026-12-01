@@ -1,5 +1,5 @@
-//! Unified application state for `world-native` and `footbag-native`:
-//! profile defaults, ECS + schmovement + Footbag simulation, Console/CVars,
+//! Unified application state for `world-native`:
+//! profile defaults, ECS + schmovement simulation, Console/CVars,
 //! Demo Recorder/Player, NetClient session, and F5 Worldview Editor.
 
 use crate::assets::{LoadedLevel, MapId, load_map_level};
@@ -13,13 +13,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use wv_core::console::{Completion, Console, ConsoleAction};
 use wv_core::demo::{
-    BagFrame, CameraKeyframe, DemoFrame, DemoPlayer, DemoRecorder, DemoRecording, FreeCamRig,
-    PlayerFrame, SplineCamera,
-};
-use wv_core::ecs::{EntityKind, FootbagBall, FootbagState, NetReplicated, Transform, Velocity};
-use wv_core::entities::footbag::{
-    AimPreviewData, FOOTBAG_RADIUS_M, FootbagCombatState, FootbagController, JuggleOutcome,
-    KickOutcome, compute_aim_preview,
+    CameraKeyframe, DemoFrame, DemoPlayer, DemoRecorder, DemoRecording, FreeCamRig, PlayerFrame,
+    SplineCamera,
 };
 use wv_core::schmovement::{
     GoldSrcMovementConfig, GoldSrcMovementInput, GoldSrcMovementState, step_goldsrc_player,
@@ -38,21 +33,18 @@ pub const EYE_HEIGHT_OFFSET: f32 = 28.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppProfile {
     World,
-    Footbag,
 }
 
 impl AppProfile {
     pub fn title(self) -> &'static str {
         match self {
             Self::World => "World",
-            Self::Footbag => "Footbag",
         }
     }
 
     pub fn default_map(self) -> MapId {
         match self {
             Self::World => MapId::Hall,
-            Self::Footbag => MapId::AlleyYard,
         }
     }
 
@@ -66,15 +58,6 @@ impl AppProfile {
                 sky_mode: SkyMode::TremorNight,
                 overbright_glow: true,
                 liquid_swell: true,
-            },
-            Self::Footbag => RenderSauce {
-                texel_filter: TexelFilter::Linear,
-                resolution: RenderResolution::Native,
-                color_mode: ColorMode::TrueColor,
-                dark_floor: false,
-                sky_mode: SkyMode::FootbagStylized,
-                overbright_glow: true,
-                liquid_swell: false,
             },
         }
     }
@@ -307,14 +290,6 @@ pub struct WvAppState {
     pub world_rev: u64,
     pub player: GoldSrcMovementState,
     pub camera: FirstPersonCamera,
-    pub footbag_ctrl: FootbagController,
-    pub footbag_combat: FootbagCombatState,
-    pub can_catch_world_bag: bool,
-    pub nearest_world_bag_pos: Option<Vec3>,
-    pub aim_preview: Option<AimPreviewData>,
-    pub hitmarker_ttl: f32,
-    pub hitmarker_kill: bool,
-    pub juggle_hit_pop: f32,
     pub surf_mode: bool,
     pub noclip: bool,
     pub paused: bool,
@@ -376,10 +351,7 @@ impl WvAppState {
             None => profile.default_map(),
         };
 
-        let mut level = load_map_level(initial_map).expect("embedded map should load");
-        if profile == AppProfile::Footbag || initial_map.is_footbag_map() {
-            ensure_footbag_present(&mut level);
-        }
+        let level = load_map_level(initial_map).expect("embedded map should load");
 
         let spawn = level.spawn_origin;
         let yaw = level.spawn_yaw;
@@ -422,14 +394,6 @@ impl WvAppState {
             world_rev: 1,
             player: GoldSrcMovementState::new(spawn),
             camera,
-            footbag_ctrl: FootbagController::default(),
-            footbag_combat: FootbagCombatState::default(),
-            can_catch_world_bag: false,
-            nearest_world_bag_pos: None,
-            aim_preview: None,
-            hitmarker_ttl: 0.0,
-            hitmarker_kill: false,
-            juggle_hit_pop: 0.0,
             surf_mode: true,
             noclip: false,
             paused: false,
@@ -508,7 +472,6 @@ impl WvAppState {
         let sky = match self.sauce.sky_mode {
             SkyMode::TremorNight => "tremor_night",
             SkyMode::DuskGradient => "dusk_gradient",
-            SkyMode::FootbagStylized => "footbag_stylized",
         };
         let _ = self.console.set_cvar("r_sauce_texel", texel, true);
         let _ = self.console.set_cvar("r_sauce_res", res, true);
@@ -593,7 +556,6 @@ impl WvAppState {
         if let Some(v) = self.console.get_str("r_sauce_sky") {
             self.sauce.sky_mode = match v {
                 "dusk_gradient" => SkyMode::DuskGradient,
-                "footbag_stylized" => SkyMode::FootbagStylized,
                 _ => SkyMode::TremorNight,
             };
         }
@@ -729,10 +691,7 @@ impl WvAppState {
             return;
         }
         match load_map_level(map_id) {
-            Ok(mut loaded) => {
-                if self.profile == AppProfile::Footbag || map_id.is_footbag_map() {
-                    ensure_footbag_present(&mut loaded);
-                }
+            Ok(loaded) => {
                 self.world_rev += 1;
                 let spawn = loaded.spawn_origin;
                 let yaw = loaded.spawn_yaw;
@@ -741,17 +700,10 @@ impl WvAppState {
                 self.camera.eye = Vec3::new(spawn.x, spawn.y, spawn.z + EYE_HEIGHT_OFFSET);
                 self.camera.yaw = yaw;
                 self.camera.pitch = -0.04;
-                self.footbag_ctrl = FootbagController::default();
-                self.footbag_combat = FootbagCombatState::default();
-                self.aim_preview = None;
                 self.peak_speed = 0.0;
                 self.sky_time_override = None;
                 self.sky_clouds_override = None;
-                if self.profile == AppProfile::World && map_id.is_footbag_map() {
-                    self.sauce.sky_mode = SkyMode::FootbagStylized;
-                } else if self.profile == AppProfile::World && map_id.is_bsp() {
-                    self.sauce.sky_mode = SkyMode::TremorNight;
-                }
+                self.sauce.sky_mode = SkyMode::TremorNight;
                 self.sync_cvars_from_state();
                 self.console.log("map", format!("loaded {}", map_id.slug()));
             }
@@ -769,25 +721,6 @@ impl WvAppState {
         self.camera.yaw = yaw;
         self.camera.pitch = -0.04;
         self.peak_speed = 0.0;
-        self.footbag_ctrl = FootbagController::default();
-        self.aim_preview = None;
-        // Release any held bags back to world
-        for (_, (tf, vel, ball)) in self
-            .level
-            .ecs
-            .world
-            .query_mut::<(&mut Transform, &mut Velocity, &mut FootbagBall)>()
-        {
-            if ball.owner_peer_id == Some(LOCAL_PEER_ID) {
-                ball.state = FootbagState::World;
-                ball.owner_peer_id = None;
-                ball.combo = 0;
-                ball.sleeping = false;
-                tf.position = spawn
-                    + Vec3::new(yaw.cos() * 64.0, yaw.sin() * 64.0, 24.0);
-                vel.linear = Vec3::ZERO;
-            }
-        }
     }
 
     pub fn spawn_entity_in_front(&mut self, kind_name: &str, pos: Option<Vec3>) {
@@ -1090,198 +1023,6 @@ impl WvAppState {
         self.console_tab_active = false;
     }
 
-    pub fn trigger_primary_action(&mut self) {
-        if self.paused || self.console_open || self.editor_active || self.demo_player.is_some() {
-            return;
-        }
-        let upm = self.level.units_per_metre;
-        let now_s = self.time_secs as f64;
-
-        if let Some(held_id) = self.footbag_ctrl.holding_bag_net_id {
-            if self.footbag_ctrl.aiming {
-                // Release kick
-                let origin = self.camera.eye - Vec3::new(0.0, 0.0, 8.0);
-                let aim_dir = self.camera.forward();
-                let carrier_vel = self.player.velocity;
-                let kicked_pos = origin + aim_dir.scale(0.9 * upm);
-                let mut kicked = false;
-
-                for (_, (net, tf, vel, ball)) in self
-                    .level
-                    .ecs
-                    .world
-                    .query_mut::<(&NetReplicated, &mut Transform, &mut Velocity, &mut FootbagBall)>()
-                {
-                    if net.net_id == held_id {
-                        if let Some(outcome) = self.footbag_ctrl.release_kick(
-                            ball,
-                            origin,
-                            aim_dir,
-                            carrier_vel,
-                            upm,
-                        ) {
-                            kicked = true;
-                            match outcome {
-                                KickOutcome::Projectile { velocity, .. } => {
-                                    tf.position = kicked_pos;
-                                    vel.linear = velocity;
-                                }
-                                KickOutcome::Hitscan { .. } => {
-                                    tf.position = kicked_pos;
-                                    vel.linear = aim_dir.scale(48.0 * upm);
-                                    self.hitmarker_ttl = 0.25;
-                                    self.hitmarker_kill = true;
-                                }
-                            }
-                        }
-                        break;
-                    }
-                }
-                self.aim_preview = None;
-                if kicked && let Some(net) = &mut self.net {
-                    let _ = net.send_action(
-                        wv_net::protocol::FootAction::ShootRelease,
-                        aim_dir,
-                        now_s,
-                    );
-                }
-                return;
-            }
-
-            // Juggle the held bag
-            for (_, (net, ball)) in self
-                .level
-                .ecs
-                .world
-                .query_mut::<(&NetReplicated, &mut FootbagBall)>()
-            {
-                if net.net_id == held_id {
-                    let outcome = self.footbag_ctrl.trigger_juggle(ball);
-                    match outcome {
-                        JuggleOutcome::Perfect => {
-                            self.juggle_hit_pop = 1.0;
-                            self.hitmarker_ttl = 0.14;
-                            self.hitmarker_kill = false;
-                        }
-                        JuggleOutcome::Imperfect => {
-                            self.juggle_hit_pop = 0.6;
-                        }
-                        JuggleOutcome::Fumbled => {
-                            self.juggle_hit_pop = 0.0;
-                        }
-                    }
-                    break;
-                }
-            }
-            if let Some(net) = &mut self.net {
-                let _ = net.send_action(
-                    wv_net::protocol::FootAction::Juggle,
-                    self.camera.forward(),
-                    now_s,
-                );
-            }
-        } else {
-            // Not holding: trigger parry and immediately try catch
-            self.footbag_ctrl.trigger_parry();
-            self.try_catch_nearest_bag();
-            if let Some(net) = &mut self.net {
-                let _ = net.send_action(
-                    wv_net::protocol::FootAction::Parry,
-                    self.camera.forward(),
-                    now_s,
-                );
-            }
-        }
-    }
-
-    pub fn set_aiming(&mut self, aiming: bool) {
-        if aiming {
-            if self.footbag_ctrl.holding_bag_net_id.is_some() {
-                self.footbag_ctrl.begin_aim();
-            }
-        } else if self.footbag_ctrl.aiming {
-            self.trigger_primary_action();
-        }
-    }
-
-    fn try_catch_nearest_bag(&mut self) -> bool {
-        if self.footbag_ctrl.holding_bag_net_id.is_some() {
-            return false;
-        }
-        let upm = self.level.units_per_metre;
-        let mut found: Option<u32> = None;
-        for (_, (net, tf, vel, ball)) in self
-            .level
-            .ecs
-            .world
-            .query::<(&NetReplicated, &Transform, &Velocity, &FootbagBall)>()
-            .iter()
-        {
-            if self.footbag_ctrl.can_catch_bag(
-                self.player.origin,
-                self.camera.yaw,
-                ball,
-                tf.position,
-                vel.linear,
-                LOCAL_PEER_ID,
-                upm,
-            ) {
-                found = Some(net.net_id);
-                break;
-            }
-        }
-        let Some(target_id) = found else {
-            return false;
-        };
-        for (_, (net, ball)) in self
-            .level
-            .ecs
-            .world
-            .query_mut::<(&NetReplicated, &mut FootbagBall)>()
-        {
-            if net.net_id == target_id {
-                self.footbag_ctrl
-                    .catch_bag(target_id, ball, LOCAL_PEER_ID);
-                return true;
-            }
-        }
-        false
-    }
-
-    pub fn held_bag_combo(&self) -> u16 {
-        let Some(held_id) = self.footbag_ctrl.holding_bag_net_id else {
-            return 0;
-        };
-        for (_, (net, ball)) in self
-            .level
-            .ecs
-            .world
-            .query::<(&NetReplicated, &FootbagBall)>()
-            .iter()
-        {
-            if net.net_id == held_id {
-                return ball.combo;
-            }
-        }
-        0
-    }
-
-    pub fn held_bag_position(&self) -> Option<Vec3> {
-        let held_id = self.footbag_ctrl.holding_bag_net_id?;
-        for (_, (net, tf)) in self
-            .level
-            .ecs
-            .world
-            .query::<(&NetReplicated, &Transform)>()
-            .iter()
-        {
-            if net.net_id == held_id {
-                return Some(tf.position);
-            }
-        }
-        None
-    }
-
     pub fn step(&mut self, now_secs: f64) -> bool {
         let raw_dt = match self.last_time {
             Some(prev) => ((now_secs - prev) as f32).clamp(0.0, 0.05),
@@ -1295,10 +1036,6 @@ impl WvAppState {
         let dt = raw_dt * timescale;
         self.last_time = Some(now_secs);
         self.time_secs = now_secs as f32;
-        let prev_hitmarker = self.hitmarker_ttl;
-        let prev_juggle_pop = self.juggle_hit_pop;
-        self.hitmarker_ttl = (self.hitmarker_ttl - dt).max(0.0);
-        self.juggle_hit_pop = (self.juggle_hit_pop - dt * 5.0).max(0.0);
 
         if dt <= 0.0 {
             return false;
@@ -1359,7 +1096,6 @@ impl WvAppState {
                         }
                     }
                 }
-                sync_demo_frame_into_ecs(&mut self.level.ecs, &frame);
             }
             return !was_paused
                 || (self.demo_cam_mode == DemoCamMode::Free && !self.keys.is_empty());
@@ -1369,17 +1105,12 @@ impl WvAppState {
             return false;
         }
 
-        let mut changed = (self.hitmarker_ttl - prev_hitmarker).abs() > 1e-6
-            || (self.juggle_hit_pop - prev_juggle_pop).abs() > 1e-6
-            || !self.keys.is_empty()
-            || self.footbag_ctrl.holding_bag_net_id.is_some()
-            || self.footbag_ctrl.parry_active()
+        let mut changed = !self.keys.is_empty()
             || self.net.is_some()
             || self.demo_recorder.is_recording();
 
         let prev_origin = self.player.origin;
         let prev_speed = self.player.horizontal_speed();
-        let prev_catchable = self.can_catch_world_bag;
 
         // Raw macOS mouse delta when cursor-locked (true 360 deg FPS air-strafing)
         if self.mouse_locked {
@@ -1454,110 +1185,8 @@ impl WvAppState {
         );
         self.peak_speed = self.peak_speed.max(self.player.horizontal_speed());
 
-        // Step local FootbagController & held bag follow
-        let upm = self.level.units_per_metre;
-        let held_id = self.footbag_ctrl.holding_bag_net_id;
-        let mut fumbled = false;
-        let mut held_follow_pos = None;
-        if let Some(hid) = held_id {
-            for (_, (net, ball)) in self
-                .level
-                .ecs
-                .world
-                .query_mut::<(&NetReplicated, &mut FootbagBall)>()
-            {
-                if net.net_id == hid {
-                    if let Some(JuggleOutcome::Fumbled) = self.footbag_ctrl.step(dt, Some(ball)) {
-                        fumbled = true;
-                    } else {
-                        held_follow_pos = Some(self.footbag_ctrl.held_bag_position(
-                            self.player.origin,
-                            self.camera.yaw,
-                            upm,
-                        ));
-                    }
-                    break;
-                }
-            }
-        } else {
-            self.footbag_ctrl.step(dt, None);
-        }
-
-        if let Some(hid) = held_id {
-            for (_, (net, tf, vel)) in self
-                .level
-                .ecs
-                .world
-                .query_mut::<(&NetReplicated, &mut Transform, &mut Velocity)>()
-            {
-                if net.net_id == hid {
-                    if fumbled {
-                        vel.linear = self.player.velocity;
-                    } else if let Some(bpos) = held_follow_pos {
-                        tf.position = bpos;
-                        vel.linear = Vec3::ZERO;
-                    }
-                    break;
-                }
-            }
-        }
-
-        // Step ECS world balls, pool tables, chess boards
+        // Step ECS pool tables, chess boards, and world entities
         self.level.ecs.step_entities(dt, &self.level.collision);
-
-        // Update catchability & nearest world bag for HUD indicators
-        self.can_catch_world_bag = false;
-        self.nearest_world_bag_pos = None;
-        let mut best_dist_sq = f32::INFINITY;
-        for (_, (tf, vel, ball)) in self
-            .level
-            .ecs
-            .world
-            .query::<(&Transform, &Velocity, &FootbagBall)>()
-            .iter()
-        {
-            if ball.state != FootbagState::World {
-                continue;
-            }
-            let dvec = tf.position - self.camera.eye;
-            let dsq = dvec.dot(dvec);
-            if dsq < best_dist_sq {
-                best_dist_sq = dsq;
-                self.nearest_world_bag_pos = Some(tf.position);
-            }
-            if self.footbag_ctrl.can_catch_bag(
-                self.player.origin,
-                self.camera.yaw,
-                ball,
-                tf.position,
-                vel.linear,
-                LOCAL_PEER_ID,
-                upm,
-            ) {
-                self.can_catch_world_bag = true;
-            }
-        }
-
-        if self.footbag_ctrl.parry_active() && self.can_catch_world_bag {
-            self.try_catch_nearest_bag();
-        }
-
-        // Compute 3D AimPreviewData when aiming
-        if self.footbag_ctrl.aiming && self.footbag_ctrl.holding_bag_net_id.is_some() {
-            let origin = self.camera.eye - Vec3::new(0.0, 0.0, 8.0);
-            let combo = self.held_bag_combo();
-            self.aim_preview = Some(compute_aim_preview(
-                origin,
-                self.camera.forward(),
-                self.player.velocity,
-                combo,
-                &self.level.collision,
-                &[],
-                upm,
-            ));
-        } else {
-            self.aim_preview = None;
-        }
 
         // Step NetClient if connected
         if let Some(net) = &mut self.net {
@@ -1566,28 +1195,6 @@ impl WvAppState {
 
         // Record demo frame if recording
         if self.demo_recorder.is_recording() {
-            let mut bags = Vec::new();
-            for (_, (net, tf, vel, ball)) in self
-                .level
-                .ecs
-                .world
-                .query::<(&NetReplicated, &Transform, &Velocity, &FootbagBall)>()
-                .iter()
-            {
-                bags.push(BagFrame {
-                    net_id: net.net_id as u16,
-                    pos: tf.position,
-                    vel: vel.linear,
-                    state: match ball.state {
-                        FootbagState::World => 0,
-                        FootbagState::Held => 1,
-                        FootbagState::Dead => 2,
-                    },
-                    owner_id: ball.owner_peer_id.unwrap_or(0),
-                    is_dyn: true,
-                    combo: ball.combo,
-                });
-            }
             let frame = DemoFrame {
                 time: self.time_secs,
                 sky_time: self
@@ -1598,12 +1205,12 @@ impl WvAppState {
                     pos: self.player.origin,
                     yaw: self.camera.yaw,
                     pitch: self.camera.pitch,
-                    health: self.footbag_combat.health.round().clamp(0.0, 255.0) as u8,
+                    health: 100,
                     flags: 0,
                     arch_idx: 0,
-                    combo: self.held_bag_combo(),
+                    combo: 0,
                 }],
-                bags,
+                bags: Vec::new(),
                 events: Vec::new(),
                 inputs: Vec::new(),
             };
@@ -1613,14 +1220,7 @@ impl WvAppState {
         let moved_player = (self.player.origin - prev_origin).len() > 1e-3
             || (self.player.horizontal_speed() - prev_speed).abs() > 0.25
             || self.player.velocity.len() > 0.1;
-        let moving_bags = self
-            .level
-            .ecs
-            .world
-            .query::<(&Velocity, &FootbagBall)>()
-            .iter()
-            .any(|(_, (vel, ball))| !ball.sleeping && vel.linear.len() > 0.1);
-        changed |= moved_player || moving_bags || prev_catchable != self.can_catch_world_bag;
+        changed |= moved_player;
 
         changed
     }
@@ -1705,73 +1305,16 @@ impl WvAppState {
                     roll: 0.0,
                     fov_deg: 74.0,
                 });
-                if let Some(frame) = player.sample_at(4.2) {
-                    sync_demo_frame_into_ecs(&mut self.level.ecs, &frame);
-                    if let Some(p) = frame.players.first() {
-                        self.camera.eye = Vec3::new(p.pos.x, p.pos.y, p.pos.z + EYE_HEIGHT_OFFSET);
-                        self.camera.yaw = p.yaw;
-                        self.camera.pitch = p.pitch;
-                    }
+                if let Some(frame) = player.sample_at(4.2)
+                    && let Some(p) = frame.players.first()
+                {
+                    self.camera.eye = Vec3::new(p.pos.x, p.pos.y, p.pos.z + EYE_HEIGHT_OFFSET);
+                    self.camera.yaw = p.yaw;
+                    self.camera.pitch = p.pitch;
                 }
                 self.demo_player = Some(player);
                 self.demo_cam_mode = DemoCamMode::Pov;
-                self.demo_status = "alley_yard_highlight.wvdemo".into();
-            }
-            "juggle" => {
-                self.paused = false;
-                self.console_open = false;
-                self.editor_active = false;
-                self.compare_quad = false;
-                self.demo_player = None;
-                self.footbag_combat.health = 74.0;
-                self.footbag_ctrl.aiming = false;
-                self.footbag_ctrl.jug_progress = 6.0;
-                self.footbag_ctrl.jug_zone_position = 0.0;
-                self.footbag_ctrl.held_arc_t = 0.45;
-                self.hitmarker_ttl = 0.15;
-
-                // Ensure we have a held FootbagBall in front of the player
-                let held_pos = self.footbag_ctrl.held_bag_position(
-                    self.player.origin,
-                    self.camera.yaw,
-                    self.level.units_per_metre,
-                );
-                let mut attached = false;
-                if let Some((_, (net, tf, ball))) = self
-                    .level
-                    .ecs
-                    .world
-                    .query_mut::<(&NetReplicated, &mut Transform, &mut FootbagBall)>()
-                    .into_iter()
-                    .next()
-                {
-                    self.footbag_ctrl
-                        .catch_bag(net.net_id, ball, LOCAL_PEER_ID);
-                    ball.combo = 7;
-                    self.footbag_ctrl.jug_progress = 6.0;
-                    self.footbag_ctrl.jug_zone_position = 0.0;
-                    self.footbag_ctrl.held_arc_t = 0.45;
-                    tf.position = held_pos;
-                    attached = true;
-                }
-                if !attached {
-                    let ent = self.level.ecs.spawn_by_kind(
-                        EntityKind::Footbag,
-                        held_pos,
-                        self.camera.yaw,
-                    );
-                    if let (Ok(net), Ok(mut ball)) = (
-                        self.level.ecs.world.get::<&NetReplicated>(ent).map(|n| *n),
-                        self.level.ecs.world.get::<&mut FootbagBall>(ent),
-                    ) {
-                        self.footbag_ctrl
-                            .catch_bag(net.net_id, &mut ball, LOCAL_PEER_ID);
-                        ball.combo = 7;
-                        self.footbag_ctrl.jug_progress = 6.0;
-                        self.footbag_ctrl.jug_zone_position = 0.0;
-                        self.footbag_ctrl.held_arc_t = 0.45;
-                    }
-                }
+                self.demo_status = "hall_highlight.wvdemo".into();
             }
             _ => {}
         }
@@ -1784,74 +1327,12 @@ impl Drop for WvAppState {
     }
 }
 
-fn ensure_footbag_present(level: &mut LoadedLevel) {
-    let has_bag = level
-        .ecs
-        .world
-        .query::<&FootbagBall>()
-        .iter()
-        .next()
-        .is_some();
-    if !has_bag {
-        let upm = level.units_per_metre;
-        let yaw = level.spawn_yaw;
-        let bag_pos = level.spawn_origin
-            + Vec3::new(yaw.cos() * 1.9 * upm, yaw.sin() * 1.9 * upm, 0.85 * upm);
-        level
-            .ecs
-            .spawn_by_kind(EntityKind::Footbag, bag_pos, yaw);
-    }
-}
-
-fn sync_demo_frame_into_ecs(ecs: &mut wv_core::ecs::EcsWorld, frame: &wv_core::demo::SampledDemoFrame) {
-    // Update existing footbags or spawn if needed
-    let bag_ents: Vec<hecs::Entity> = ecs
-        .world
-        .query::<&FootbagBall>()
-        .iter()
-        .map(|(e, _)| e)
-        .collect();
-    for (idx, bf) in frame.bags.iter().enumerate() {
-        let state = match bf.state {
-            1 => FootbagState::Held,
-            2 => FootbagState::Dead,
-            _ => FootbagState::World,
-        };
-        if let Some(&ent) = bag_ents.get(idx) {
-            if let Ok(mut tf) = ecs.world.get::<&mut Transform>(ent) {
-                tf.position = bf.pos;
-            }
-            if let Ok(mut ball) = ecs.world.get::<&mut FootbagBall>(ent) {
-                ball.state = state;
-                ball.combo = bf.combo;
-                ball.owner_peer_id = if bf.owner_id == 0 {
-                    None
-                } else {
-                    Some(bf.owner_id)
-                };
-            }
-        } else {
-            let ent = ecs.spawn_by_kind(EntityKind::Footbag, bf.pos, 0.0);
-            if let Ok(mut ball) = ecs.world.get::<&mut FootbagBall>(ent) {
-                ball.state = state;
-                ball.combo = bf.combo;
-                ball.radius = FOOTBAG_RADIUS_M * ecs.units_per_metre;
-            }
-        }
-    }
-}
-
 fn build_synthetic_demo(map_id: MapId, spawn: Vec3, yaw: f32, upm: f32) -> DemoRecording {
     let mut rec = DemoRecording::new(map_id.slug(), "0.1.0", 30.0);
     for i in 0..=120 {
         let t = i as f32 * 0.1;
         let fwd = Vec3::new(yaw.cos(), yaw.sin(), 0.0);
-        let right = Vec3::new(yaw.sin(), -yaw.cos(), 0.0);
         let p_pos = spawn + fwd.scale((t * 1.4).sin() * 1.5 * upm);
-        let bag_pos = p_pos
-            + fwd.scale(2.2 * upm)
-            + right.scale((t * 3.0).sin() * 0.6 * upm)
-            + Vec3::new(0.0, 0.0, (0.35 + (t * 3.0).cos().abs() * 0.45) * upm);
         rec.frames.push(DemoFrame {
             time: t,
             sky_time: 0.17 + t * 0.004,
@@ -1860,20 +1341,12 @@ fn build_synthetic_demo(map_id: MapId, spawn: Vec3, yaw: f32, upm: f32) -> DemoR
                 pos: p_pos,
                 yaw: yaw + (t * 0.4).sin() * 0.15,
                 pitch: -0.05,
-                health: 88,
+                health: 100,
                 flags: 0,
                 arch_idx: 0,
-                combo: 5,
+                combo: 0,
             }],
-            bags: vec![BagFrame {
-                net_id: 1,
-                pos: bag_pos,
-                vel: Vec3::ZERO,
-                state: 1,
-                owner_id: 1,
-                is_dyn: true,
-                combo: 5,
-            }],
+            bags: Vec::new(),
             events: Vec::new(),
             inputs: Vec::new(),
         });
@@ -1928,49 +1401,4 @@ fn read_safe_cfg(base_dir: Option<&std::path::Path>, raw: &str) -> Result<String
     };
     let bytes = std::fs::read(&full_path).map_err(|e| format!("failed to read `{trimmed}`: {e}"))?;
     String::from_utf8(bytes).map_err(|_| format!("config `{trimmed}` is not valid UTF-8"))
-}
-
-fn vec3_is_finite(v: Vec3) -> bool {
-    v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
-}
-
-/// Computes the 2D screen-space angle (in Rune screen radians where +X right, +Y down) and visibility alpha
-/// for the tapered bag wisp arc around screen center.
-pub fn compute_bag_wisp(
-    eye: Vec3,
-    cam_forward: Vec3,
-    cam_right: Vec3,
-    bag_pos: Vec3,
-) -> Option<(f32, f32)> {
-    if !vec3_is_finite(eye)
-        || !vec3_is_finite(cam_forward)
-        || !vec3_is_finite(cam_right)
-        || !vec3_is_finite(bag_pos)
-    {
-        return None;
-    }
-    let diff = bag_pos - eye;
-    let len = diff.len();
-    if !len.is_finite() || len < 1e-4 {
-        return None;
-    }
-    let to_bag = diff.scale(1.0 / len);
-    let cam_up = cam_right.cross(cam_forward).normalize();
-    if !vec3_is_finite(to_bag) || !vec3_is_finite(cam_up) {
-        return None;
-    }
-    let dot_fwd = to_bag.dot(cam_forward).clamp(-1.0, 1.0);
-    // Fade out when looking right at the bag (within ~14 deg)
-    let ang_off = dot_fwd.acos();
-    if !ang_off.is_finite() || ang_off < 0.24 {
-        return None;
-    }
-    let alpha = ((ang_off - 0.24) / 0.35).clamp(0.0, 1.0);
-    let sx = to_bag.dot(cam_right);
-    let sy = -to_bag.dot(cam_up);
-    let angle = sy.atan2(sx);
-    if !angle.is_finite() || !alpha.is_finite() {
-        return None;
-    }
-    Some((angle, alpha))
 }

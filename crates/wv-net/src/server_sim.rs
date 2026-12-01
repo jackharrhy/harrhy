@@ -1,12 +1,10 @@
 //! Headless authoritative 100 Hz `AuthoritativeWorld` simulation driving `wv_core::EcsWorld`,
-//! `ServerInputQueue`, `FootbagBall`/`FootbagController`/`FootbagCombatState` replication,
-//! 30 Hz `OwnerSnapshot` + MTU-chunked `WorldBatch`, and 1 Hz `PeerStats`. WASM-safe.
+//! `ServerInputQueue`, 30 Hz `OwnerSnapshot` + MTU-chunked `WorldBatch`, and 1 Hz `PeerStats`. WASM-safe.
 
 use crate::prediction::{PHYSICS_DT, PHYSICS_TICK_HZ, ServerInputQueue};
 use crate::protocol::{
-    BagNetState, BagSpawnInfo, Capabilities, ClientPacket, ConnectionQuality, CvarSyncEntry,
-    FootAction, MAP_VERSION, MAX_DYNAMIC_BAGS_PER_FLUSH, PROTOCOL_COMPAT_VERSION, PeerStatEntry,
-    PlayerSpawnInfo, ServerPacket, minor_compat_key,
+    Capabilities, ClientPacket, ConnectionQuality, CvarSyncEntry, FootAction, MAP_VERSION,
+    PROTOCOL_COMPAT_VERSION, PeerStatEntry, PlayerSpawnInfo, ServerPacket, minor_compat_key,
 };
 use crate::transport::{ServerTransport, TransportEvent};
 use crate::wire::{BagDelta, MAX_PACKET_BYTES, PlayerDelta, PlayerNetSnapshot};
@@ -14,12 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use wv_core::collision::{CollisionWorld, PLAYER_HULL_MINS};
 use wv_core::ecs::{
-    EcsWorld, FootbagBall, FootbagState, NetReplicated, PlayerMovement, PlayerPawn, SpawnKind,
-    SpawnPoint, Transform, Velocity,
-};
-use wv_core::entities::footbag::{
-    FootbagCombatState, FootbagController, JuggleOutcome, KickOutcome, MIN_DAMAGE_SPEED_MPS,
-    swept_hitscan_intersects_player,
+    EcsWorld, PlayerMovement, PlayerPawn, SpawnKind, SpawnPoint, Transform, Velocity,
 };
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput, step_goldsrc_player};
 use wv_core::{UNITS_PER_METRE, Vec3};
@@ -42,15 +35,6 @@ struct ServerPeer {
     has_synced: bool,
     last_synced: Option<PlayerNetSnapshot>,
     prev_dead: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct BagSyncRecord {
-    last_pos: Option<Vec3>,
-    last_vel: Option<Vec3>,
-    last_vel_zero: bool,
-    last_state: Option<BagNetState>,
-    last_owner: Option<u32>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -109,8 +93,6 @@ pub struct AuthoritativeWorld {
     next_spawn_idx: usize,
     next_peer_id: u32,
     peers: HashMap<u32, ServerPeer>,
-    bag_sync: HashMap<u32, BagSyncRecord>,
-    bag_rr_cursor: usize,
     flush_seq: u32,
     snapshot_accum_s: f64,
     stats_accum_s: f64,
@@ -160,8 +142,6 @@ impl AuthoritativeWorld {
             next_spawn_idx: 0,
             next_peer_id: 1,
             peers: HashMap::new(),
-            bag_sync: HashMap::new(),
-            bag_rr_cursor: 0,
             flush_seq: 0,
             snapshot_accum_s: 0.0,
             stats_accum_s: 0.0,
@@ -184,7 +164,7 @@ impl AuthoritativeWorld {
     }
 
     pub fn bag_count(&self) -> usize {
-        self.ecs.world.query::<&FootbagBall>().iter().count()
+        0
     }
 
     pub fn peer_caps(&self, conn_id: u32) -> Option<Capabilities> {
@@ -348,15 +328,8 @@ impl AuthoritativeWorld {
             }
         }
 
-        // 2. Auto-catch world bags when within easy pickup or active parry cylinder
-        self.check_bag_catches(transport, now_s, upm);
-
-        // 3. Step ECS gameplay entities (Footbag ballistics, held arc/juggle, combat regen/respawn)
+        // 2. Step ECS gameplay entities (Pool tables, Chess metadata)
         self.ecs.step_entities(dt, &self.collision);
-
-        // 4. Detect held -> world auto-fumble or respawn transitions and broadcast
-        self.sync_bag_transitions(transport, now_s);
-        self.check_projectile_hits(transport, now_s, upm);
         self.check_respawns(transport, now_s);
 
         // 5. 30 Hz OwnerSnapshot + MTU-chunked WorldBatch
@@ -548,438 +521,24 @@ impl AuthoritativeWorld {
         transport: &mut T,
         now_s: f64,
     ) {
-        let Some((peer_id, entity)) = self.peers.get(&conn_id).map(|p| (p.peer_id, p.entity))
+        let Some((_peer_id, entity)) = self.peers.get(&conn_id).map(|p| (p.peer_id, p.entity))
         else {
             return;
         };
-        let upm = self.ecs.units_per_metre.max(1.0);
+        let _ = (aim_dir, transport, now_s);
 
-        match action {
-            FootAction::Parry => {
-                if let Ok(mut ctrl) = self.ecs.world.get::<&mut FootbagController>(entity) {
-                    ctrl.trigger_parry();
-                }
+        if matches!(action, FootAction::Restart) {
+            let (sp_pos, sp_yaw) = self.next_spawn();
+            if let Ok(mut mov) = self.ecs.world.get::<&mut PlayerMovement>(entity) {
+                mov.0.origin = sp_pos;
+                mov.0.velocity = Vec3::ZERO;
             }
-            FootAction::JuggleSwap => {
-                if let Ok(mut ctrl) = self.ecs.world.get::<&mut FootbagController>(entity) {
-                    ctrl.swap_foot();
-                }
+            if let Ok(mut tf) = self.ecs.world.get::<&mut Transform>(entity) {
+                tf.position = sp_pos;
+                tf.yaw = sp_yaw;
             }
-            FootAction::Shoot => {
-                if let Ok(mut ctrl) = self.ecs.world.get::<&mut FootbagController>(entity) {
-                    ctrl.begin_aim();
-                }
-            }
-            FootAction::Restart => {
-                let (sp_pos, sp_yaw) = self.next_spawn();
-                if let Ok(mut mov) = self.ecs.world.get::<&mut PlayerMovement>(entity) {
-                    mov.0.origin = sp_pos;
-                    mov.0.velocity = Vec3::ZERO;
-                }
-                if let Ok(mut tf) = self.ecs.world.get::<&mut Transform>(entity) {
-                    tf.position = sp_pos;
-                    tf.yaw = sp_yaw;
-                }
-                if let Some(peer) = self.peers.get_mut(&conn_id) {
-                    peer.teleport_seq = peer.teleport_seq.wrapping_add(1);
-                }
-            }
-            FootAction::Juggle => {
-                let held_id = self
-                    .ecs
-                    .world
-                    .get::<&FootbagController>(entity)
-                    .ok()
-                    .and_then(|c| c.holding_bag_net_id);
-                let Some(bag_id) = held_id else { return };
-                let Some(bag_ent) = self.find_bag_entity(bag_id) else {
-                    return;
-                };
-                let outcome = {
-                    let Ok(mut ctrl) = self.ecs.world.get::<&mut FootbagController>(entity) else {
-                        return;
-                    };
-                    let Ok(mut bag) = self.ecs.world.get::<&mut FootbagBall>(bag_ent) else {
-                        return;
-                    };
-                    ctrl.trigger_juggle(&mut bag)
-                };
-                if outcome == JuggleOutcome::Fumbled {
-                    let pos = self
-                        .ecs
-                        .world
-                        .get::<&Transform>(bag_ent)
-                        .map(|t| t.position)
-                        .unwrap_or(Vec3::ZERO);
-                    let pvel = self
-                        .ecs
-                        .world
-                        .get::<&Velocity>(entity)
-                        .map(|v| v.linear)
-                        .unwrap_or(Vec3::ZERO);
-                    if let Ok(mut bvel) = self.ecs.world.get::<&mut Velocity>(bag_ent) {
-                        bvel.linear = pvel;
-                    }
-                    self.broadcast_bag_ownership(
-                        bag_id,
-                        BagNetState::World,
-                        None,
-                        pos,
-                        pvel,
-                        0,
-                        transport,
-                        now_s,
-                    );
-                }
-            }
-            FootAction::ShootRelease => {
-                let held_id = self
-                    .ecs
-                    .world
-                    .get::<&FootbagController>(entity)
-                    .ok()
-                    .and_then(|c| c.holding_bag_net_id);
-                let Some(bag_id) = held_id else { return };
-                let Some(bag_ent) = self.find_bag_entity(bag_id) else {
-                    return;
-                };
-                let (ppos, pyaw, pvel) = {
-                    let pos = self
-                        .ecs
-                        .world
-                        .get::<&Transform>(entity)
-                        .map(|t| t.position)
-                        .unwrap_or(Vec3::ZERO);
-                    let yaw = self
-                        .ecs
-                        .world
-                        .get::<&Transform>(entity)
-                        .map(|t| t.yaw)
-                        .unwrap_or(0.0);
-                    let vel = self
-                        .ecs
-                        .world
-                        .get::<&Velocity>(entity)
-                        .map(|v| v.linear)
-                        .unwrap_or(Vec3::ZERO);
-                    (pos, yaw, vel)
-                };
-                let launch_origin = ppos
-                    + Vec3::new(pyaw.cos(), pyaw.sin(), 0.0).scale(1.1 * upm)
-                    + Vec3::new(0.0, 0.0, 1.0 * upm);
-
-                let kick = {
-                    let Ok(mut ctrl) = self.ecs.world.get::<&mut FootbagController>(entity) else {
-                        return;
-                    };
-                    let Ok(mut bag) = self.ecs.world.get::<&mut FootbagBall>(bag_ent) else {
-                        return;
-                    };
-                    ctrl.release_kick(&mut bag, launch_origin, aim_dir, pvel, upm)
-                };
-
-                match kick {
-                    Some(KickOutcome::Projectile { velocity, combo }) => {
-                        if let Ok(mut btf) = self.ecs.world.get::<&mut Transform>(bag_ent) {
-                            btf.position = launch_origin;
-                        }
-                        if let Ok(mut bvel) = self.ecs.world.get::<&mut Velocity>(bag_ent) {
-                            bvel.linear = velocity;
-                        }
-                        self.broadcast_bag_ownership(
-                            bag_id,
-                            BagNetState::World,
-                            None,
-                            launch_origin,
-                            velocity,
-                            combo,
-                            transport,
-                            now_s,
-                        );
-                    }
-                    Some(KickOutcome::Hitscan {
-                        origin,
-                        dir,
-                        range_units,
-                        ..
-                    }) => {
-                        let mut targets: Vec<(u32, hecs::Entity, Vec3, f32, bool)> = Vec::new();
-                        for (target_ent, (tf, pawn, ctrl)) in self
-                            .ecs
-                            .world
-                            .query::<(&Transform, &PlayerPawn, &FootbagController)>()
-                            .iter()
-                        {
-                            if pawn.peer_id != peer_id && !pawn.is_dead {
-                                targets.push((
-                                    pawn.peer_id,
-                                    target_ent,
-                                    tf.position,
-                                    tf.yaw,
-                                    ctrl.parry_active(),
-                                ));
-                            }
-                        }
-                        let mut best: Option<(f32, hecs::Entity, Vec3, f32, bool)> = None;
-                        for &(_, tent, tpos, tyaw, parry) in &targets {
-                            if let Some(t) = swept_hitscan_intersects_player(
-                                origin,
-                                dir,
-                                range_units,
-                                tpos,
-                                1.0,
-                                upm,
-                            ) && best.is_none_or(|b| t < b.0)
-                            {
-                                best = Some((t, tent, tpos, tyaw, parry));
-                            }
-                        }
-                        if let Some((_, tent, tpos, tyaw, parry)) = best
-                            && let Ok(mut combat) = self.ecs.world.get::<&mut FootbagCombatState>(tent)
-                        {
-                            let res = combat.apply_hitscan_hit(origin, tpos, tyaw, parry, upm);
-                            drop(combat);
-                            if res.applied_damage > 0.0
-                                && let Ok(mut mov) = self.ecs.world.get::<&mut PlayerMovement>(tent)
-                            {
-                                mov.0.velocity = mov.0.velocity + res.knockback_velocity;
-                            }
-                        }
-                        if let Ok(mut btf) = self.ecs.world.get::<&mut Transform>(bag_ent) {
-                            btf.position = launch_origin;
-                        }
-                        self.broadcast_bag_ownership(
-                            bag_id,
-                            BagNetState::World,
-                            None,
-                            launch_origin,
-                            Vec3::ZERO,
-                            0,
-                            transport,
-                            now_s,
-                        );
-                    }
-                    None => {}
-                }
-            }
-        }
-    }
-
-    fn find_bag_entity(&self, bag_id: u32) -> Option<hecs::Entity> {
-        for (ent, (net, _)) in self
-            .ecs
-            .world
-            .query::<(&NetReplicated, &FootbagBall)>()
-            .iter()
-        {
-            if net.net_id == bag_id {
-                return Some(ent);
-            }
-        }
-        None
-    }
-
-    fn check_bag_catches<T: ServerTransport + ?Sized>(
-        &mut self,
-        transport: &mut T,
-        now_s: f64,
-        upm: f32,
-    ) {
-        let mut bags: Vec<(u32, hecs::Entity, Vec3, Vec3)> = Vec::new();
-        for (ent, (net, tf, vel, ball)) in self
-            .ecs
-            .world
-            .query::<(&NetReplicated, &Transform, &Velocity, &FootbagBall)>()
-            .iter()
-        {
-            if ball.state == FootbagState::World {
-                bags.push((net.net_id, ent, tf.position, vel.linear));
-            }
-        }
-
-        let mut players: Vec<(u32, hecs::Entity, Vec3, f32)> = Vec::new();
-        for (ent, (tf, pawn, ctrl)) in self
-            .ecs
-            .world
-            .query::<(&Transform, &PlayerPawn, &FootbagController)>()
-            .iter()
-        {
-            if !pawn.is_dead && ctrl.holding_bag_net_id.is_none() {
-                players.push((pawn.peer_id, ent, tf.position, tf.yaw));
-            }
-        }
-
-        for (bag_id, bag_ent, bag_pos, bag_vel) in bags {
-            for &(peer_id, p_ent, ppos, pyaw) in &players {
-                let can_catch = {
-                    let Ok(ctrl) = self.ecs.world.get::<&FootbagController>(p_ent) else {
-                        continue;
-                    };
-                    let Ok(ball) = self.ecs.world.get::<&FootbagBall>(bag_ent) else {
-                        continue;
-                    };
-                    ctrl.can_catch_bag(ppos, pyaw, &ball, bag_pos, bag_vel, peer_id, upm)
-                };
-                if can_catch {
-                    let combo = {
-                        let Ok(mut ctrl) = self.ecs.world.get::<&mut FootbagController>(p_ent) else {
-                            continue;
-                        };
-                        let Ok(mut ball) = self.ecs.world.get::<&mut FootbagBall>(bag_ent) else {
-                            continue;
-                        };
-                        ctrl.catch_bag(bag_id, &mut ball, peer_id);
-                        ball.combo
-                    };
-                    self.broadcast_bag_ownership(
-                        bag_id,
-                        BagNetState::Held,
-                        Some(peer_id),
-                        bag_pos,
-                        Vec3::ZERO,
-                        combo,
-                        transport,
-                        now_s,
-                    );
-                    break;
-                }
-            }
-        }
-    }
-
-    fn sync_bag_transitions<T: ServerTransport + ?Sized>(
-        &mut self,
-        transport: &mut T,
-        now_s: f64,
-    ) {
-        let mut updates = Vec::new();
-        for (_, (net, tf, vel, ball)) in self
-            .ecs
-            .world
-            .query::<(&NetReplicated, &Transform, &Velocity, &FootbagBall)>()
-            .iter()
-        {
-            let net_state = match ball.state {
-                FootbagState::World => BagNetState::World,
-                FootbagState::Held => BagNetState::Held,
-                FootbagState::Dead => BagNetState::Dead,
-            };
-            let rec = self.bag_sync.entry(net.net_id).or_default();
-            if rec.last_state.is_some_and(|prev| prev != net_state)
-                || rec.last_owner != ball.owner_peer_id
-            {
-                updates.push((
-                    net.net_id,
-                    net_state,
-                    ball.owner_peer_id,
-                    tf.position,
-                    vel.linear,
-                    ball.combo,
-                ));
-            }
-            rec.last_state = Some(net_state);
-            rec.last_owner = ball.owner_peer_id;
-        }
-        for (bag_id, state, owner_peer_id, pos, vel, combo) in updates {
-            self.broadcast_bag_ownership(
-                bag_id,
-                state,
-                owner_peer_id,
-                pos,
-                vel,
-                combo,
-                transport,
-                now_s,
-            );
-        }
-    }
-
-    fn check_projectile_hits<T: ServerTransport + ?Sized>(
-        &mut self,
-        transport: &mut T,
-        now_s: f64,
-        upm: f32,
-    ) {
-        let mut shot_bags: Vec<(u32, hecs::Entity, Vec3, Vec3, u16, Option<u32>)> = Vec::new();
-        for (ent, (net, tf, vel, ball)) in self
-            .ecs
-            .world
-            .query::<(&NetReplicated, &Transform, &Velocity, &FootbagBall)>()
-            .iter()
-        {
-            if ball.state == FootbagState::World
-                && ball.is_shot
-                && vel.linear.len() / upm >= MIN_DAMAGE_SPEED_MPS
-            {
-                shot_bags.push((
-                    net.net_id,
-                    ent,
-                    tf.position,
-                    vel.linear,
-                    ball.combo,
-                    ball.last_carrier_id,
-                ));
-            }
-        }
-        if shot_bags.is_empty() {
-            return;
-        }
-
-        let mut players: Vec<(u32, hecs::Entity, Vec3, bool)> = Vec::new();
-        for (ent, (tf, pawn, ctrl)) in self
-            .ecs
-            .world
-            .query::<(&Transform, &PlayerPawn, &FootbagController)>()
-            .iter()
-        {
-            if !pawn.is_dead {
-                players.push((pawn.peer_id, ent, tf.position, ctrl.parry_active()));
-            }
-        }
-
-        for (bag_id, bag_ent, bpos, bvel, combo, last_carrier) in shot_bags {
-            let self_grace = self
-                .ecs
-                .world
-                .get::<&FootbagBall>(bag_ent)
-                .map(|b| b.self_hit_grace > 0.0)
-                .unwrap_or(false);
-            for &(peer_id, p_ent, ppos, parry) in &players {
-                if self_grace && last_carrier == Some(peer_id) {
-                    continue;
-                }
-                let center = ppos + Vec3::new(0.0, 0.0, 0.2 * upm);
-                if (bpos - center).len() <= 1.05 * upm {
-                    let res = {
-                        let Ok(mut combat) = self.ecs.world.get::<&mut FootbagCombatState>(p_ent)
-                        else {
-                            continue;
-                        };
-                        combat.apply_projectile_hit(combo, bvel, 1.0, 1.0, parry, upm)
-                    };
-                    if res.applied_damage > 0.0 {
-                        if let Ok(mut mov) = self.ecs.world.get::<&mut PlayerMovement>(p_ent) {
-                            mov.0.velocity = mov.0.velocity + res.knockback_velocity;
-                        }
-                        if let Ok(mut ball) = self.ecs.world.get::<&mut FootbagBall>(bag_ent) {
-                            ball.is_shot = false;
-                        }
-                        if let Ok(mut bvel_mut) = self.ecs.world.get::<&mut Velocity>(bag_ent) {
-                            bvel_mut.linear = bvel.scale(-0.35);
-                        }
-                        self.broadcast_bag_ownership(
-                            bag_id,
-                            BagNetState::World,
-                            None,
-                            bpos,
-                            bvel.scale(-0.35),
-                            0,
-                            transport,
-                            now_s,
-                        );
-                        break;
-                    }
-                }
+            if let Some(peer) = self.peers.get_mut(&conn_id) {
+                peer.teleport_seq = peer.teleport_seq.wrapping_add(1);
             }
         }
     }
@@ -1019,41 +578,6 @@ impl AuthoritativeWorld {
                 .get::<&PlayerPawn>(peer.entity)
                 .map(|p| p.is_dead)
                 .unwrap_or(false);
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn broadcast_bag_ownership<T: ServerTransport + ?Sized>(
-        &mut self,
-        bag_id: u32,
-        state: BagNetState,
-        owner_peer_id: Option<u32>,
-        pos: Vec3,
-        vel: Vec3,
-        combo: u16,
-        transport: &mut T,
-        now_s: f64,
-    ) {
-        if let Some(rec) = self.bag_sync.get_mut(&bag_id) {
-            rec.last_state = Some(state);
-            rec.last_owner = owner_peer_id;
-            rec.last_pos = Some(pos);
-            rec.last_vel = Some(vel);
-            rec.last_vel_zero = vel.len() < 1e-3;
-        }
-        let pkt = ServerPacket::BagOwnership {
-            bag_id,
-            state,
-            owner_peer_id,
-            pos,
-            vel,
-            combo,
-        };
-        let bytes = pkt.encode_with_scale(self.ecs.units_per_metre);
-        for (&conn_id, peer) in &self.peers {
-            if peer.ready {
-                let _ = transport.send_to(conn_id, pkt.channel(), bytes.clone(), now_s);
-            }
         }
     }
 
@@ -1192,69 +716,7 @@ impl AuthoritativeWorld {
             }
         }
 
-        // 3. Gather sparse BagDeltas (`MAX_DYNAMIC_BAGS_PER_FLUSH = 40` RR + resting zero flush)
-        let mut moving_bags = Vec::new();
-        let mut resting_bags = Vec::new();
-        for (_, (net, tf, vel, ball)) in self
-            .ecs
-            .world
-            .query::<(&NetReplicated, &Transform, &Velocity, &FootbagBall)>()
-            .iter()
-        {
-            if ball.state != FootbagState::World {
-                continue;
-            }
-            if ball.sleeping {
-                resting_bags.push((net.net_id, tf.position, Vec3::ZERO));
-            } else {
-                moving_bags.push((net.net_id, tf.position, vel.linear));
-            }
-        }
-
-        resting_bags.sort_by_key(|&(id, _, _)| id);
-        let mut bag_deltas = Vec::new();
-        for (idx, (bag_id, pos, vel)) in resting_bags.into_iter().enumerate() {
-            let rec = self.bag_sync.entry(bag_id).or_default();
-            let force_keyframe =
-                (self.flush_seq as usize + idx).is_multiple_of(KEYFRAME_FLUSH_INTERVAL as usize);
-            if !rec.last_vel_zero || force_keyframe {
-                let prev_pos = if force_keyframe { None } else { rec.last_pos };
-                let prev_vel = if force_keyframe { None } else { rec.last_vel };
-                if let Some(delta) =
-                    BagDelta::diff(bag_id, prev_pos, pos, prev_vel, vel, true, upm)
-                {
-                    bag_deltas.push(delta);
-                }
-                rec.last_pos = Some(pos);
-                rec.last_vel = Some(Vec3::ZERO);
-                rec.last_vel_zero = true;
-            }
-        }
-
-        moving_bags.sort_by_key(|&(id, _, _)| id);
-        if !moving_bags.is_empty() {
-            let count = moving_bags.len();
-            let start = self.bag_rr_cursor % count;
-            let take_n = count.min(MAX_DYNAMIC_BAGS_PER_FLUSH);
-            for i in 0..take_n {
-                let (bag_id, pos, vel) = moving_bags[(start + i) % count];
-                let rec = self.bag_sync.entry(bag_id).or_default();
-                let force_keyframe =
-                    (self.flush_seq as usize + i).is_multiple_of(KEYFRAME_FLUSH_INTERVAL as usize);
-                let prev_pos = if force_keyframe { None } else { rec.last_pos };
-                let prev_vel = if force_keyframe { None } else { rec.last_vel };
-                if let Some(delta) =
-                    BagDelta::diff(bag_id, prev_pos, pos, prev_vel, vel, false, upm)
-                {
-                    bag_deltas.push(delta);
-                    rec.last_pos = Some(pos);
-                    rec.last_vel = Some(vel);
-                    rec.last_vel_zero = false;
-                }
-            }
-            self.bag_rr_cursor = (start + take_n) % count;
-        }
-
+        let bag_deltas = Vec::new();
         if player_deltas.is_empty() && bag_deltas.is_empty() {
             return;
         }
@@ -1364,29 +826,10 @@ impl AuthoritativeWorld {
             });
         }
 
-        let mut bags = Vec::new();
-        for (_, (net, tf, vel, ball)) in self
-            .ecs
-            .world
-            .query::<(&NetReplicated, &Transform, &Velocity, &FootbagBall)>()
-            .iter()
-        {
-            let state = match ball.state {
-                FootbagState::World => BagNetState::World,
-                FootbagState::Held => BagNetState::Held,
-                FootbagState::Dead => BagNetState::Dead,
-            };
-            bags.push(BagSpawnInfo {
-                bag_id: net.net_id,
-                pos: tf.position,
-                vel: vel.linear,
-                state,
-                owner_peer_id: ball.owner_peer_id,
-                combo: ball.combo,
-            });
+        ServerPacket::SpawnWorldBulk {
+            players,
+            bags: Vec::new(),
         }
-
-        ServerPacket::SpawnWorldBulk { players, bags }
     }
 
     fn remove_peer<T: ServerTransport + ?Sized>(
@@ -1398,37 +841,6 @@ impl AuthoritativeWorld {
         let Some(peer) = self.peers.remove(&conn_id) else {
             return;
         };
-        let held_bag = self
-            .ecs
-            .world
-            .get::<&FootbagController>(peer.entity)
-            .ok()
-            .and_then(|c| c.holding_bag_net_id);
-        if let Some(bag_id) = held_bag
-            && let Some(bag_ent) = self.find_bag_entity(bag_id)
-        {
-            if let Ok(mut ball) = self.ecs.world.get::<&mut FootbagBall>(bag_ent) {
-                ball.state = FootbagState::World;
-                ball.owner_peer_id = None;
-                ball.sleeping = false;
-            }
-            let pos = self
-                .ecs
-                .world
-                .get::<&Transform>(bag_ent)
-                .map(|t| t.position)
-                .unwrap_or(Vec3::ZERO);
-            self.broadcast_bag_ownership(
-                bag_id,
-                BagNetState::World,
-                None,
-                pos,
-                Vec3::ZERO,
-                0,
-                transport,
-                now_s,
-            );
-        }
         let _ = self.ecs.world.despawn(peer.entity);
         let despawn = ServerPacket::DespawnPlayer {
             peer_id: peer.peer_id,

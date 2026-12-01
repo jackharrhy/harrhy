@@ -51,7 +51,7 @@ impl InterpolationBuffer {
         Self::new(PLAYER_INTERP_DELAY_S, PLAYER_UPDATE_INTERVAL_S)
     }
 
-    pub fn for_footbag() -> Self {
+    pub fn for_dynamic_body() -> Self {
         Self::new(BAG_INTERP_DELAY_S, BAG_UPDATE_INTERVAL_S)
     }
 
@@ -207,7 +207,7 @@ impl Default for BagDeadReckoning {
 impl BagDeadReckoning {
     pub fn new() -> Self {
         Self {
-            buffer: InterpolationBuffer::for_footbag(),
+            buffer: InterpolationBuffer::for_dynamic_body(),
             launch_pos: Vec3::ZERO,
             launch_vel: Vec3::ZERO,
             launch_time_s: 0.0,

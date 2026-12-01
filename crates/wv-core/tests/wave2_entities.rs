@@ -3,20 +3,12 @@ use wv_core::bsp30::Bsp30World;
 use wv_core::collision::{CollisionWorld, PLAYER_HULL_MAXS, PLAYER_HULL_MINS};
 use wv_core::console::Console;
 use wv_core::demo::{DemoFrame, DemoPlayer, DemoRecorder};
-use wv_core::ecs::{
-    EcsWorld, EntityKind, FootbagBall, FootbagState, PoolTable, TriggerVolume,
-};
+use wv_core::ecs::{EcsWorld, EntityKind, PoolTable, TriggerVolume};
 use wv_core::entities::burger::{
     BurgerStreetState, STREET_BUILDINGS, STREET_COLS, STREET_ROWS,
 };
 use wv_core::entities::chess::{
     ChessBoardState, ChessOutcome, PieceColor, PieceKind, local_to_square, square_to_local,
-};
-use wv_core::entities::footbag::{
-    DEATH_RESPAWN_TIME_S, FOOTBAG_RADIUS_M, FootbagCombatState, FootbagController,
-    HITSCAN_COMBO, HITSCAN_RANGE_M, JuggleOutcome, KickOutcome, PARRY_COOLDOWN_S,
-    PARRY_WINDOW_S, REGEN_DELAY_S, compute_aim_preview, kick_speed_mps, shot_damage,
-    step_footbag_ball, swept_hitscan_intersects_player,
 };
 use wv_core::entities::pool::{
     BALL_DIAMETER, BALL_RADIUS, BallStage, POCKETS, PoolGroup, PoolPhase, PoolTableState,
@@ -53,7 +45,7 @@ fn wave1_residual_hardening_bsp_demo_console() {
 
     // 2. DemoPlayer: NaN/Inf guards on seek_time, set_speed, set_trim
     let mut rec = DemoRecorder::new();
-    rec.start("alley_yard", "0.1.0", 30.0);
+    rec.start("hall", "0.1.0", 30.0);
     rec.push_frame(DemoFrame {
         time: 0.0,
         sky_time: 0.17,
@@ -108,170 +100,6 @@ fn wave1_residual_hardening_bsp_demo_console() {
     malformed[vert_off + 4..vert_off + 8].copy_from_slice(&huge);
     let parsed_malformed = Bsp30World::parse(&malformed);
     assert!(parsed_malformed.is_ok(), "extreme vertex coords must not overflow-panic");
-}
-
-#[test]
-fn footbag_physics_parry_juggle_kick_hitscan_and_combat() {
-    let root = workspace_root();
-    let alley_src =
-        std::fs::read_to_string(root.join("assets/footbag/maps/alley_yard.map")).unwrap();
-    let alley = ParsedValveMap::parse(&alley_src).unwrap();
-    let collision = alley.into_collision_world();
-    let upm = UNITS_PER_METRE;
-
-    // 1. Ballistic drop, ground reset, and sleep settle
-    let mut bag = FootbagBall {
-        radius: FOOTBAG_RADIUS_M * upm,
-        combo: 5,
-        is_shot: true,
-        self_hit_grace: 0.2,
-        ..FootbagBall::default()
-    };
-    let mut pos = Vec3::new(0.0, 0.0, 64.0);
-    let mut vel = Vec3::new(32.0, 0.0, 0.0);
-    for _ in 0..240 {
-        step_footbag_ball(&mut bag, &mut pos, &mut vel, 1.0 / 100.0, &collision, upm);
-    }
-    assert_eq!(bag.combo, 0, "ground contact resets combo");
-    assert!(!bag.is_shot, "ground contact clears is_shot");
-    assert_eq!(bag.self_hit_grace, 0.0);
-    assert!(bag.sleeping, "ball settles and sleeps on floor");
-    assert!((pos.z - FOOTBAG_RADIUS_M * upm).abs() < 1.5);
-
-    // 2. Parry window & cooldown, catch checks, juggle rhythm, foot swap, aim hold & kick
-    let mut ctrl = FootbagController::default();
-    assert!(ctrl.trigger_parry());
-    assert!(ctrl.parry_active());
-    assert!(!ctrl.trigger_parry(), "cannot retrigger while active");
-
-    // Fast ball caught via active parry inside ParryArea
-    let fast_bag = FootbagBall {
-        state: FootbagState::World,
-        ..FootbagBall::default()
-    };
-    assert!(ctrl.can_catch_bag(
-        Vec3::ZERO,
-        0.0,
-        &fast_bag,
-        Vec3::new(1.0 * upm, 0.0, 1.0 * upm),
-        Vec3::new(-15.0 * upm, 0.0, 0.0),
-        1,
-        upm,
-    ));
-
-    // Step past parry window -> enters cooldown
-    ctrl.step(PARRY_WINDOW_S + 0.01, None);
-    assert!(!ctrl.parry_active());
-    assert!(ctrl.parry_cooldown > 0.0);
-    assert!(!ctrl.trigger_parry(), "cooldown blocks immediate parry");
-    ctrl.step(PARRY_COOLDOWN_S + 0.01, None);
-    assert_eq!(ctrl.parry_cooldown, 0.0);
-
-    // Catch bag and execute sweet-spot + imperfect juggles
-    let mut held_bag = FootbagBall::default();
-    ctrl.catch_bag(1, &mut held_bag, 1);
-    assert_eq!(held_bag.state, FootbagState::Held);
-    assert_eq!(ctrl.jug_progress, 64.0);
-
-    // Advance 0.64s at -100/s -> jug_progress == 0.0 (inside +-8.5 sweet spot)
-    ctrl.step(0.64, Some(&mut held_bag));
-    assert!(ctrl.jug_progress.abs() < 1.0);
-    assert!(ctrl.indicator_data(Some(&held_bag)).emissive_intensity > 1.5);
-    assert_eq!(ctrl.trigger_juggle(&mut held_bag), JuggleOutcome::Perfect);
-    assert_eq!(held_bag.combo, 1);
-    assert_eq!(ctrl.jug_zone_position, 0.0);
-
-    // Imperfect juggle at +20.0 (after 0.44s from +64)
-    ctrl.step(0.44, Some(&mut held_bag));
-    assert_eq!(ctrl.trigger_juggle(&mut held_bag), JuggleOutcome::Imperfect);
-    assert_eq!(held_bag.combo, 2);
-    assert!(ctrl.jug_zone_position > 10.0);
-
-    // Held arc & aim freeze
-    let held_pos = ctrl.held_bag_position(Vec3::ZERO, 0.0, upm);
-    assert!(held_pos.z > 0.5 * upm);
-    let frozen_prog = ctrl.jug_progress;
-    ctrl.begin_aim();
-    ctrl.step(0.5, Some(&mut held_bag));
-    assert_eq!(ctrl.jug_progress, frozen_prog);
-
-    // Kick velocity scaling & preview
-    let preview = compute_aim_preview(
-        Vec3::new(0.0, 0.0, 64.0),
-        Vec3::new(1.0, 0.0, 0.1),
-        Vec3::ZERO,
-        held_bag.combo,
-        &collision,
-        &[],
-        upm,
-    );
-    assert!(preview.arc_points.len() >= 3);
-    assert!(preview.emissive_boost > 1.0);
-
-    assert_eq!(kick_speed_mps(0), 18.0);
-    assert_eq!(kick_speed_mps(19), 75.0);
-    assert_eq!(kick_speed_mps(25), 75.0);
-    assert!((shot_damage(0, 1.0) - 20.0).abs() < 1e-4);
-    assert!((shot_damage(19, 1.0) - 90.0).abs() < 1e-4);
-
-    let kicked = ctrl
-        .release_kick(&mut held_bag, Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0), Vec3::ZERO, upm)
-        .unwrap();
-    assert!(matches!(kicked, KickOutcome::Projectile { combo: 2, .. }));
-    assert!(held_bag.is_shot);
-    assert_eq!(held_bag.self_hit_grace, 0.2);
-
-    // 3. Combo 20+ 1000m swept hitscan instakill unless parried
-    held_bag.combo = HITSCAN_COMBO;
-    ctrl.catch_bag(1, &mut held_bag, 1);
-    held_bag.combo = HITSCAN_COMBO;
-    let hs = ctrl
-        .release_kick(&mut held_bag, Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0), Vec3::ZERO, upm)
-        .unwrap();
-    assert!(matches!(
-        hs,
-        KickOutcome::Hitscan { range_units, damage: 1000.0, combo: 20, .. }
-        if (range_units - HITSCAN_RANGE_M * upm).abs() < 1.0
-    ));
-    let hit_t = swept_hitscan_intersects_player(
-        Vec3::new(0.0, 0.0, 32.0),
-        Vec3::new(1.0, 0.0, 0.0),
-        HITSCAN_RANGE_M * upm,
-        Vec3::new(200.0 * upm, 0.0, 0.0),
-        1.0,
-        upm,
-    );
-    assert!(hit_t.is_some());
-
-    // Parrying facing shooter deflects instakill; unparried dies & respawns after 1.65s
-    let mut combat = FootbagCombatState::default();
-    let parried = combat.apply_hitscan_hit(
-        Vec3::ZERO,
-        Vec3::new(100.0, 0.0, 0.0),
-        std::f32::consts::PI, // facing -X toward shooter at origin
-        true,
-        upm,
-    );
-    assert!(parried.parried);
-    assert_eq!(combat.health, 100.0);
-
-    // Projectile hit + regen after 4s
-    let hit = combat.apply_projectile_hit(19, Vec3::new(25.0 * upm, 0.0, 0.0), 1.0, 1.0, false, upm);
-    assert!((hit.applied_damage - 90.0).abs() < 1e-3);
-    assert!(!hit.killed);
-    assert!((combat.health - 10.0).abs() < 1e-3);
-    combat.step(REGEN_DELAY_S);
-    combat.step(1.0);
-    assert!((combat.health - 38.0).abs() < 1e-2, "28 hp/s regen after 4s delay");
-
-    // Fatal hitscan -> death + respawn at 1.65s
-    let fatal = combat.apply_hitscan_hit(Vec3::ZERO, Vec3::new(100.0, 0.0, 0.0), 0.0, false, upm);
-    assert!(fatal.killed);
-    assert!(combat.dead);
-    assert!(!combat.step(1.0));
-    assert!(combat.step(DEATH_RESPAWN_TIME_S));
-    assert!(!combat.dead);
-    assert_eq!(combat.health, 100.0);
 }
 
 #[test]
@@ -499,13 +327,50 @@ fn burger_street_grid_astar_and_portals() {
     let surf_def = resolve_room_spawn(RoomId::Surf, None);
     assert!((surf_def.y - 4.2).abs() < 1e-5);
 
-    // .map trigger_portal resolution on alley_yard.map
-    let root = workspace_root();
-    let alley_src =
-        std::fs::read_to_string(root.join("assets/footbag/maps/alley_yard.map")).unwrap();
-    let alley = ParsedValveMap::parse(&alley_src).unwrap();
+    // .map trigger_portal resolution on an inline synthetic Valve 220 map
+    let portal_map_src = r#"
+{
+"classname" "worldspawn"
+"mapversion" "220"
+{
+( -256 -256 -16 ) ( 256 -256 -16 ) ( -256 256 -16 ) dev/floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( -256 -256 0 ) ( -256 256 0 ) ( 256 -256 0 ) dev/floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( -256 -256 -16 ) ( -256 -256 0 ) ( 256 -256 -16 ) dev/floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -256 256 -16 ) ( 256 256 -16 ) ( 256 256 0 ) dev/floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -256 -256 -16 ) ( -256 256 -16 ) ( -256 -256 0 ) dev/floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 256 -256 -16 ) ( 256 -256 0 ) ( 256 256 -16 ) dev/floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+}
+{
+"classname" "trigger_portal"
+"target_map" "surf"
+"label" "Surf Arena"
+{
+( 64 -64 0 ) ( 128 -64 0 ) ( 64 64 0 ) tools/trigger [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 64 -64 128 ) ( 64 64 128 ) ( 128 -64 128 ) tools/trigger [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 64 -64 0 ) ( 64 -64 128 ) ( 128 -64 0 ) tools/trigger [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 64 64 0 ) ( 128 64 0 ) ( 128 64 128 ) tools/trigger [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 64 -64 0 ) ( 64 64 0 ) ( 64 -64 128 ) tools/trigger [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 128 -64 0 ) ( 128 -64 128 ) ( 128 64 0 ) tools/trigger [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+}
+{
+"classname" "trigger_portal"
+"target_map" "systems-garden"
+"label" "Systems Garden"
+{
+( -128 -64 0 ) ( -64 -64 0 ) ( -128 64 0 ) tools/trigger [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( -128 -64 128 ) ( -128 64 128 ) ( -64 -64 128 ) tools/trigger [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( -128 -64 0 ) ( -128 -64 128 ) ( -64 -64 0 ) tools/trigger [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -128 64 0 ) ( -64 64 0 ) ( -64 64 128 ) tools/trigger [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -128 -64 0 ) ( -128 64 0 ) ( -128 -64 128 ) tools/trigger [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -64 -64 0 ) ( -64 -64 128 ) ( -64 64 0 ) tools/trigger [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+}
+"#;
+    let parsed_portals = ParsedValveMap::parse(portal_map_src).unwrap();
     let mut map_ecs = EcsWorld::new();
-    alley.populate_ecs(&mut map_ecs, UNITS_PER_METRE);
+    parsed_portals.populate_ecs(&mut map_ecs, UNITS_PER_METRE);
     let triggers: Vec<(Vec3, TriggerVolume)> = map_ecs
         .world
         .query::<(&wv_core::ecs::Transform, &TriggerVolume)>()
@@ -523,11 +388,11 @@ fn burger_street_grid_astar_and_portals() {
 }
 
 #[test]
-fn ecs_step_entities_drives_footbag_and_pool_together() {
+fn ecs_step_entities_drives_pool_and_chess_together() {
     let mut ecs = EcsWorld::new_with_scale(UNITS_PER_METRE);
     let _p = ecs.spawn_player(1, Vec3::new(0.0, 0.0, 36.0), 0.0, false);
-    let bag_e = ecs.spawn_by_kind(EntityKind::Footbag, Vec3::new(0.0, 0.0, 96.0), 0.0);
     let pool_e = ecs.spawn_by_kind(EntityKind::PoolTable, Vec3::new(128.0, 0.0, 0.0), 0.0);
+    let chess_e = ecs.spawn_by_kind(EntityKind::ChessBoard, Vec3::new(-128.0, 0.0, 0.0), 0.0);
     {
         let mut tbl = ecs.world.get::<&mut PoolTableState>(pool_e).unwrap();
         tbl.start_match("a", "b").unwrap();
@@ -538,10 +403,10 @@ fn ecs_step_entities_drives_footbag_and_pool_together() {
         ecs.step_entities(1.0 / 60.0, &CollisionWorld::Empty);
     }
 
-    let bag_pos = ecs.world.get::<&wv_core::ecs::Transform>(bag_e).unwrap().position;
-    assert!(bag_pos.z < 96.0, "gravity pulled footbag downward");
     let tbl = ecs.world.get::<&PoolTableState>(pool_e).unwrap();
     assert!(tbl.balls.iter().any(|b| b.id != 0 && (b.vx.abs() > 0.0 || b.vz.abs() > 0.0)) || tbl.shot_number > 0);
+    let chess = ecs.world.get::<&ChessBoardState>(chess_e).unwrap();
+    assert_eq!(chess.legal_moves_lan().len(), 20);
 }
 
 #[test]
@@ -692,37 +557,8 @@ fn pool_break_overlap_scratch_headspot_and_nan_raycast() {
 }
 
 #[test]
-fn nan_guards_for_footbag_demo_and_burger() {
-    // 1. Footbag NaN guards
-    let mut combat = FootbagCombatState::default();
-    let hit_nan_vel =
-        combat.apply_projectile_hit(5, Vec3::new(f32::NAN, 0.0, 0.0), 1.0, 1.0, false, UNITS_PER_METRE);
-    assert_eq!(hit_nan_vel.applied_damage, 0.0);
-    assert_eq!(hit_nan_vel.knockback_velocity, Vec3::ZERO);
-    assert_eq!(combat.health, 100.0);
-
-    let hit_nan_kb =
-        combat.apply_projectile_hit(5, Vec3::new(1000.0, 0.0, 0.0), 1.0, f32::NAN, false, UNITS_PER_METRE);
-    assert_eq!(hit_nan_kb.applied_damage, 0.0);
-    assert_eq!(hit_nan_kb.knockback_velocity, Vec3::ZERO);
-
-    let hs_nan = combat.apply_hitscan_hit(Vec3::ZERO, Vec3::new(100.0, 0.0, 0.0), f32::NAN, false, UNITS_PER_METRE);
-    assert_eq!(hs_nan.applied_damage, 0.0);
-    assert_eq!(combat.health, 100.0);
-
-    let ctrl = FootbagController::default();
-    let held = ctrl.held_bag_position(Vec3::ZERO, f32::NAN, UNITS_PER_METRE);
-    assert!(held.x.is_finite() && held.y.is_finite() && held.z.is_finite());
-
-    let mut bag = FootbagBall::default();
-    let mut pos = Vec3::new(0.0, 0.0, 32.0);
-    let mut vel = Vec3::new(f32::NAN, 0.0, 0.0);
-    step_footbag_ball(&mut bag, &mut pos, &mut vel, 1.0 / 60.0, &CollisionWorld::Empty, UNITS_PER_METRE);
-    assert!(pos.x.is_finite() && pos.y.is_finite() && pos.z.is_finite());
-    assert!(vel.x.is_finite() && vel.y.is_finite() && vel.z.is_finite());
-    assert!(bag.spin_angle.is_finite());
-
-    // 2. DemoPlayer::sample_at(NaN) returns None
+fn nan_guards_for_demo_and_burger() {
+    // 1. DemoPlayer::sample_at(NaN) returns None
     let mut rec = DemoRecorder::new();
     rec.start("test", "0.1.0", 30.0);
     rec.push_frame(DemoFrame {
@@ -745,7 +581,7 @@ fn nan_guards_for_footbag_demo_and_burger() {
     assert!(player.sample_at(f32::NAN).is_none());
     assert!(player.sample_at(f32::INFINITY).is_none());
 
-    // 3. BurgerStreetState::move_and_slide(NaN) returns finite result
+    // 2. BurgerStreetState::move_and_slide(NaN) returns finite result
     let street = BurgerStreetState::new();
     let res = street.move_and_slide(0.0, 2.5, f32::NAN, 0.0, 0.0, 0.1);
     assert!(res.x.is_finite() && res.z.is_finite() && res.vx.is_finite() && res.vz.is_finite());
@@ -757,8 +593,7 @@ fn nan_guards_for_footbag_demo_and_burger() {
             && res_pos_nan.vz.is_finite()
     );
 
-    // 4. Wave 2 residual hardening: DemoPlayer::step overflow, FreeCamRig::step NaN,
-    //    Footbag bounce/release_kick/compute_aim_preview/apply_projectile_hit clamping
+    // 3. Wave 2 residual hardening: DemoPlayer::step overflow and FreeCamRig::step NaN
     let mut loop_player = player;
     loop_player.looping = true;
     loop_player.set_speed(2.0);
@@ -779,57 +614,4 @@ fn nan_guards_for_footbag_demo_and_burger() {
     rig.step(0.016, Vec3::new(f32::NAN, 1.0, f32::INFINITY), (f32::NAN, f32::INFINITY), f32::NAN, false, false);
     assert!(rig.pos.x.is_finite() && rig.pos.y.is_finite() && rig.pos.z.is_finite());
     assert!(rig.yaw.is_finite() && rig.pitch.is_finite() && rig.roll.is_finite());
-
-    let mut bounce_bag = FootbagBall {
-        bounce: f32::NAN,
-        ..FootbagBall::default()
-    };
-    let mut bpos = Vec3::new(0.0, 0.0, 64.0);
-    let mut bvel = Vec3::new(0.0, 0.0, -100.0);
-    let floor_map = ParsedValveMap::parse(&std::fs::read_to_string(workspace_root().join("assets/footbag/maps/alley_yard.map")).unwrap())
-        .unwrap()
-        .into_collision_world();
-    for _ in 0..30 {
-        step_footbag_ball(&mut bounce_bag, &mut bpos, &mut bvel, 0.02, &floor_map, UNITS_PER_METRE);
-    }
-    assert!(bpos.z.is_finite() && bvel.z.is_finite());
-
-    let mut kctrl = FootbagController::default();
-    let mut kbag = FootbagBall::default();
-    kctrl.catch_bag(1, &mut kbag, 1);
-    let kicked_nan = kctrl
-        .release_kick(
-            &mut kbag,
-            Vec3::new(f32::NAN, 0.0, 0.0),
-            Vec3::new(f32::NAN, 0.0, 0.0),
-            Vec3::new(0.0, f32::INFINITY, 0.0),
-            f32::NAN,
-        )
-        .unwrap();
-    if let KickOutcome::Projectile { velocity, .. } = kicked_nan {
-        assert!(velocity.x.is_finite() && velocity.y.is_finite() && velocity.z.is_finite());
-    }
-    let prev_nan = compute_aim_preview(
-        Vec3::new(f32::NAN, 0.0, 0.0),
-        Vec3::new(f32::NAN, 0.0, 0.0),
-        Vec3::new(f32::INFINITY, 0.0, 0.0),
-        0,
-        &floor_map,
-        &[],
-        f32::NAN,
-    );
-    assert!(!prev_nan.arc_points.is_empty());
-    assert!(prev_nan.arc_points.iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()));
-
-    let mut clamped_combat = FootbagCombatState::default();
-    let huge_scale_hit = clamped_combat.apply_projectile_hit(
-        0,
-        Vec3::new(20.0 * UNITS_PER_METRE, 0.0, 0.0),
-        1e20,
-        1e20,
-        false,
-        UNITS_PER_METRE,
-    );
-    assert!(huge_scale_hit.applied_damage.is_finite() && huge_scale_hit.applied_damage <= 2000.0);
-    assert!(huge_scale_hit.knockback_velocity.len() < 1e7);
 }

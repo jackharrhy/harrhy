@@ -186,7 +186,7 @@ function renderFleetUpdate(root: HTMLElement, data: FleetApiPayload): void {
       fleetBody.replaceChildren(
         el(
           "p",
-          `world-server unreachable at ${data.serverUrl} (${data.error ?? "offline"}). Run: cargo run --release -p world-server -- --map alley_yard`,
+          `world-server unreachable at ${data.serverUrl} (${data.error ?? "offline"}). Run: cargo run --release -p world-server -- --map hall`,
           "padding:0.6rem 0.8rem;border-radius:4px;background:#fef7e0;color:#7a4f01;margin:0;font-size:0.88rem;",
         ),
       );

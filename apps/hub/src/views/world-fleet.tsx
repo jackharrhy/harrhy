@@ -59,7 +59,6 @@ interface WorldTelemetrySnapshot {
     uptime_s: number;
     humans: number;
     bots: number;
-    bags: number;
     rss_mb: number;
   };
   net_health: {
@@ -404,7 +403,6 @@ export function renderWorldFleetPage(props: {
     : [];
   const safeClientUrl = sanitizeWorldClientUrl(worldClientUrl);
   const webParityUrl = `${safeClientUrl}/?renderer=wv`;
-  const footbagParityUrl = `${safeClientUrl}/?renderer=wv&map=alley_yard`;
 
   return (
     <GardenDocument
@@ -419,7 +417,7 @@ export function renderWorldFleetPage(props: {
       >
         <Stack mix={css({ gap: "1.5rem" })}>
           <div mix={pageHeaderStyles}>
-            <h1>World &amp; Footbag Fleet</h1>
+            <h1>World Fleet</h1>
             <Inline>
               <span data-fleet-status-badge="true">
                 <Badge
@@ -441,9 +439,6 @@ export function renderWorldFleetPage(props: {
           <Inline>
             <a href={webParityUrl} mix={actionLinkStyles}>
               Launch WebGPU World
-            </a>
-            <a href={footbagParityUrl} mix={actionLinkStyles}>
-              Launch Alley Yard (WebGPU)
             </a>
           </Inline>
 
@@ -505,9 +500,7 @@ export function renderWorldFleetPage(props: {
                 <Notice tone="neutral">
                   world-server unreachable at {snapshot.serverUrl} (
                   {snapshot.error ?? "offline"}). Start locally with:{" "}
-                  <code>
-                    cargo run --release -p world-server -- --map alley_yard
-                  </code>
+                  <code>cargo run --release -p world-server -- --map hall</code>
                 </Notice>
               )}
             </div>
@@ -603,21 +596,10 @@ export function renderWorldFleetPage(props: {
                 <div mix={binaryCardStyles}>
                   <h3>world-native</h3>
                   <p>
-                    Unified super-binary: Pool Hall, Surf, Systems Garden,
-                    Footbag maps, 90s sauce preset, Apple XDR HDR, and F5
-                    Worldview Editor.
+                    Unified super-binary: Pool Hall, Surf, Systems Garden, 90s
+                    sauce preset, Apple XDR HDR, and F5 Worldview Editor.
                   </p>
                   <pre>cargo run --release -p world-native</pre>
-                </div>
-                <div mix={binaryCardStyles}>
-                  <h3>footbag-native</h3>
-                  <p>
-                    Dedicated bright stylized client for alley_yard, arena_test,
-                    and dev_map with UDP/WS netplay and parry/juggle HUD.
-                  </p>
-                  <pre>
-                    cargo run --release -p footbag-native -- --map alley_yard
-                  </pre>
                 </div>
                 <div mix={binaryCardStyles}>
                   <h3>world-server</h3>
@@ -626,9 +608,7 @@ export function renderWorldFleetPage(props: {
                     (:7777), WebSocket binary (:7778), and JSON telemetry
                     (:7770).
                   </p>
-                  <pre>
-                    cargo run --release -p world-server -- --map alley_yard
-                  </pre>
+                  <pre>cargo run --release -p world-server -- --map hall</pre>
                 </div>
                 <div mix={binaryCardStyles}>
                   <h3>.wvdemo Playback &amp; Recording</h3>
@@ -658,24 +638,6 @@ export function renderWorldFleetPage(props: {
                         "BSP30",
                         "60 u/m",
                         "/?renderer=wv&map=systems-garden",
-                      ],
-                      [
-                        "alley_yard",
-                        "Valve 220 .map",
-                        "32 u/m",
-                        "/?renderer=wv&map=alley_yard",
-                      ],
-                      [
-                        "arena_test",
-                        "Valve 220 .map",
-                        "32 u/m",
-                        "/?renderer=wv&map=arena_test",
-                      ],
-                      [
-                        "dev_map",
-                        "Valve 220 .map",
-                        "32 u/m",
-                        "/?renderer=wv&map=dev_map",
                       ],
                     ].map(([name, fmt, scale, query]) => (
                       <tr key={name}>

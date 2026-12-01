@@ -1,11 +1,11 @@
 import type { RoomId } from "../shared/rooms";
 
-export type WvSaucePreset = "90s" | "modern" | "footbag";
+export type WvSaucePreset = "90s" | "modern";
 
 export interface WvMapEntry {
   readonly id: string;
   readonly title: string;
-  readonly kind: "bsp" | "map";
+  readonly kind: "bsp";
   readonly url: string;
   readonly unitsPerMetre: number;
   readonly defaultSauce: WvSaucePreset;
@@ -36,45 +36,7 @@ export const WV_PARITY_MAPS: readonly WvMapEntry[] = [
     unitsPerMetre: 60,
     defaultSauce: "90s",
   },
-  {
-    id: "alley_yard",
-    title: "Alley Yard",
-    kind: "map",
-    url: "/assets/footbag/maps/alley_yard.map",
-    unitsPerMetre: 32,
-    defaultSauce: "footbag",
-  },
-  {
-    id: "arena_test",
-    title: "Arena Test",
-    kind: "map",
-    url: "/assets/footbag/maps/arena_test.map",
-    unitsPerMetre: 32,
-    defaultSauce: "footbag",
-  },
-  {
-    id: "dev_map",
-    title: "Dev Map",
-    kind: "map",
-    url: "/assets/footbag/maps/dev_map.map",
-    unitsPerMetre: 32,
-    defaultSauce: "footbag",
-  },
 ];
-
-const TOOL_TEXTURES = new Set([
-  "clip",
-  "playerclip",
-  "bagclip",
-  "skip",
-  "origin",
-  "trigger",
-  "aaatrigger",
-  "hint",
-  "skybox",
-  "null",
-  "bevel",
-]);
 
 export function isWvParityRenderer(search: string): boolean {
   return new URLSearchParams(search).get("renderer") === "wv";
@@ -87,7 +49,7 @@ export function resolveWvMapEntry(
   const norm = (rawMap ?? "")
     .trim()
     .toLowerCase()
-    .replace(/\.(bsp|map)$/, "")
+    .replace(/\.bsp$/, "")
     .replaceAll("-", "_");
   const aliases: Record<string, string> = {
     hall: "hall",
@@ -96,16 +58,9 @@ export function resolveWvMapEntry(
     surf_arena: "surf",
     systems_garden: "systems-garden",
     garden: "systems-garden",
-    alley_yard: "alley_yard",
-    alley: "alley_yard",
-    arena_test: "arena_test",
-    arena: "arena_test",
-    dev_map: "dev_map",
-    dev: "dev_map",
   };
   const targetId =
-    aliases[norm] ??
-    (fallbackRoomId === "street" ? "alley_yard" : fallbackRoomId);
+    aliases[norm] ?? (fallbackRoomId === "street" ? "hall" : fallbackRoomId);
   return (
     WV_PARITY_MAPS.find((entry) => entry.id === targetId) ?? WV_PARITY_MAPS[0]!
   );
@@ -119,7 +74,6 @@ function resolveWvSaucePreset(
   if (norm === "modern" || norm === "1") return "modern";
   if (norm === "90s" || norm === "sauce" || norm === "world" || norm === "2")
     return "90s";
-  if (norm === "footbag" || norm === "3") return "footbag";
   return fallback;
 }
 
@@ -156,28 +110,4 @@ export function parseWvParityOptions(
     wsUrl,
     playerName,
   };
-}
-
-function normalizeFootbagTextureKey(raw: string): string {
-  return raw
-    .trim()
-    .replaceAll("\\", "/")
-    .toLowerCase()
-    .replace(/^textures\//, "")
-    .replace(/\.png$/, "");
-}
-
-export function extractValveMapTextures(mapSource: string): string[] {
-  const seen = new Set<string>();
-  const faceRe = /\)\s+([^\s[]+)\s+\[/;
-  for (const line of mapSource.split(/\r?\n/)) {
-    const match = faceRe.exec(line);
-    if (!match) continue;
-    const key = normalizeFootbagTextureKey(match[1]!);
-    if (!key) continue;
-    const base = key.split("/").pop() ?? key;
-    if (TOOL_TEXTURES.has(base)) continue;
-    seen.add(key);
-  }
-  return Array.from(seen).toSorted();
 }

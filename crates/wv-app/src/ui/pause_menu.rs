@@ -1,7 +1,7 @@
 //! Translucent `Esc` pause / settings / server-browser modal (`max_h(vh - 48)` + inner scroll).
 
 use crate::assets::MapId;
-use crate::state::{AppProfile, PauseTab, WvAppState};
+use crate::state::{PauseTab, WvAppState};
 use crate::ui::theme::{
     AMBER_ACCENT, BONE_INK, BORDER_STRONG, BORDER_SUBTLE, DARK_INK, MINT_ACCENT, MUTED_INK,
     RADIUS, SCRIM_BG, SURFACE_DARK, danger_pill, mint_pill, pill, rgba, section_label,
@@ -94,41 +94,24 @@ pub fn view(s: &WvAppState) -> El {
 
     match s.pause_tab {
         PauseTab::Play => {
-            if s.profile == AppProfile::World {
-                tab_col = tab_col.child(section_label("WORLD MAPS (BSP30)")).child(
-                    row()
-                        .w_full()
-                        .gap(6.0)
-                        .child(pill("Pool Hall", s.level.map_id == MapId::Hall, |s| {
-                            s.switch_map(MapId::Hall)
-                        }))
-                        .child(pill("Surf Arena", s.level.map_id == MapId::Surf, |s| {
-                            s.switch_map(MapId::Surf)
-                        }))
-                        .child(pill(
-                            "Systems Garden",
-                            s.level.map_id == MapId::SystemsGarden,
-                            |s| s.switch_map(MapId::SystemsGarden),
-                        )),
-                );
-            }
-
-            tab_col = tab_col.child(section_label("FOOTBAG MAPS (VALVE 220 .MAP)")).child(
+            tab_col = tab_col.child(section_label("WORLD MAPS (BSP30)")).child(
                 row()
                     .w_full()
                     .gap(6.0)
-                    .child(pill("Alley Yard", s.level.map_id == MapId::AlleyYard, |s| {
-                        s.switch_map(MapId::AlleyYard)
+                    .child(pill("Pool Hall", s.level.map_id == MapId::Hall, |s| {
+                        s.switch_map(MapId::Hall)
                     }))
-                    .child(pill("Arena Test", s.level.map_id == MapId::ArenaTest, |s| {
-                        s.switch_map(MapId::ArenaTest)
+                    .child(pill("Surf Arena", s.level.map_id == MapId::Surf, |s| {
+                        s.switch_map(MapId::Surf)
                     }))
-                    .child(pill("Dev Hub", s.level.map_id == MapId::DevMap, |s| {
-                        s.switch_map(MapId::DevMap)
-                    })),
+                    .child(pill(
+                        "Systems Garden",
+                        s.level.map_id == MapId::SystemsGarden,
+                        |s| s.switch_map(MapId::SystemsGarden),
+                    )),
             );
 
-            let mut mode_row = row()
+            let mode_row = row()
                 .w_full()
                 .gap(6.0)
                 .child(pill("Single View", !s.compare_quad, |s| {
@@ -140,15 +123,12 @@ pub fn view(s: &WvAppState) -> El {
                 .child(mint_pill("~ Console", s.console_open, |s| {
                     s.set_paused(false);
                     s.set_console_open(true);
-                }));
-
-            if s.profile == AppProfile::World {
-                mode_row = mode_row.child(mint_pill(
+                }))
+                .child(mint_pill(
                     "Worldview Editor (F5)",
                     s.editor_active,
                     |s| s.toggle_editor(),
                 ));
-            }
 
             tab_col = tab_col
                 .child(section_label("VIEW & TOOLS"))
@@ -185,9 +165,6 @@ pub fn view(s: &WvAppState) -> El {
                     row()
                         .w_full()
                         .gap(6.0)
-                        .child(pill("+ Footbag", false, |s| {
-                            s.spawn_entity_in_front("footbag", None)
-                        }))
                         .child(pill("+ Pool Table", false, |s| {
                             s.spawn_entity_in_front("pool_table", None)
                         }))
@@ -295,8 +272,7 @@ pub fn view(s: &WvAppState) -> El {
                             |s| {
                                 s.sauce.sky_mode = match s.sauce.sky_mode {
                                     SkyMode::TremorNight => SkyMode::DuskGradient,
-                                    SkyMode::DuskGradient => SkyMode::FootbagStylized,
-                                    SkyMode::FootbagStylized => SkyMode::TremorNight,
+                                    SkyMode::DuskGradient => SkyMode::TremorNight,
                                 };
                                 s.sync_cvars_from_state();
                             },

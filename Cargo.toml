@@ -8,7 +8,6 @@ members = [
   "crates/wv-wasm",
   "apps/worldview-native",
   "apps/world-native",
-  "apps/footbag-native",
   "apps/world-server",
 ]
 exclude = [

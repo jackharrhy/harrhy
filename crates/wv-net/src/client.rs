@@ -1,4 +1,4 @@
-//! High-level `NetClient` driving `ClientPredictor`, remote player & footbag interpolation,
+//! High-level `NetClient` driving `ClientPredictor`, remote player & entity interpolation,
 //! `SmoothnessProbe`, reliable action sending, and ping/stats tracking. WASM-safe.
 
 use crate::interpolation::{BagDeadReckoning, InterpolationBuffer};

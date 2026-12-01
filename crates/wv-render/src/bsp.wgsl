@@ -126,26 +126,6 @@ fn render_tremor_sky(dir: vec3<f32>, time: f32) -> vec3<f32> {
     return sky;
 }
 
-fn render_footbag_bsp_sky(dir: vec3<f32>) -> vec3<f32> {
-    let ez = dir.z;
-    let sun_dir = normalize(vec3<f32>(0.65, 0.58, 0.48));
-    let zenith = vec3<f32>(0.20, 0.28, 0.38);
-    let mid = vec3<f32>(0.36, 0.44, 0.52);
-    let horizon = vec3<f32>(0.56, 0.61, 0.66);
-    let nadir = vec3<f32>(0.03, 0.035, 0.045);
-
-    var sky = select(
-        mix(nadir, horizon, smoothstep(-0.6, 0.0, ez)),
-        mix(mix(horizon, mid, pow(max(smoothstep(0.0, 0.42, ez), 1e-5), 0.78)), zenith, smoothstep(0.24, 0.96, ez)),
-        ez >= 0.0,
-    );
-    let ang = acos(clamp(dot(dir, sun_dir), -1.0, 1.0));
-    let sun_disc = smoothstep(0.045, 0.035, ang);
-    let sun_halo = exp(-ang * 6.5) * 0.42 + exp(-ang * 2.2) * 0.14;
-    sky += vec3<f32>(0.95, 0.92, 0.86) * (sun_disc * 2.2 + sun_halo);
-    return sky;
-}
-
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let time = u_cam.eye_pos.w;
@@ -158,8 +138,6 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let dir = normalize(in.world_pos - u_cam.eye_pos.xyz);
         if u_cam.sauce_flags.y == 0u {
             final_rgb = render_tremor_sky(dir, time);
-        } else if u_cam.sauce_flags.y == 2u {
-            final_rgb = render_footbag_bsp_sky(dir);
         } else {
             let h = clamp(dir.z * 0.5 + 0.5, 0.0, 1.0);
             let horizon = vec3<f32>(0.55, 0.62, 0.72);
