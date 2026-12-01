@@ -121,6 +121,27 @@ export async function callSiteSpaceRpc(
   };
 }
 
+export function sanitizeAssetPath(raw: string): string {
+  const parts = raw
+    .replaceAll("\\", "/")
+    .split("/")
+    .map((seg) =>
+      seg
+        .trim()
+        .replace(/[^a-zA-Z0-9._ -]+/g, "-")
+        .replace(/\s+/g, "_"),
+    )
+    .filter((seg) => seg && seg !== "." && seg !== "..");
+  return parts.join("/").slice(0, 180);
+}
+
+export function buildSiteAssetUrl(siteId: SiteId, assetName: string): string {
+  const encoded = assetName.split("/").map(encodeURIComponent).join("/");
+  return siteId === "jack"
+    ? `/asset/${encoded}`
+    : `/asset/site/${encodeURIComponent(siteId)}/${encoded}`;
+}
+
 export async function getSiteStorageStats(
   env: HubEnv,
   siteId: SiteId,
@@ -174,10 +195,7 @@ export async function getSiteStorageStats(
       name: row.name,
       kind: kindFromName(row.name),
       size: row.size_bytes,
-      url:
-        siteId === "jack"
-          ? `/asset/${encodeURIComponent(row.name)}`
-          : `/asset/site/${encodeURIComponent(siteId)}/${encodeURIComponent(row.name)}`,
+      url: buildSiteAssetUrl(siteId, row.name),
       source: "uploaded",
       uploadedAt: row.uploaded_at,
     });
@@ -234,7 +252,10 @@ export async function serveAssetRequest(
   const siteAssetMatch = /^\/asset\/site\/([^/]+)\/(.+)$/.exec(pathname);
   if (siteAssetMatch && request.method === "GET") {
     const siteId = decodeURIComponent(siteAssetMatch[1]!);
-    const name = decodeURIComponent(siteAssetMatch[2]!);
+    const name = siteAssetMatch[2]!
+      .split("/")
+      .map(decodeURIComponent)
+      .join("/");
     const obj = await env.MEDIA_BUCKET.get(`${siteId}/${name}`);
     if (!obj) return new Response("Not found", { status: 404 });
     return new Response(obj.body, {
@@ -249,7 +270,11 @@ export async function serveAssetRequest(
   if (pathname.startsWith("/asset/") && request.method === "GET") {
     const staticRes = await env.ASSETS.fetch(request);
     if (staticRes.status !== 404) return staticRes;
-    const name = decodeURIComponent(pathname.slice("/asset/".length));
+    const name = pathname
+      .slice("/asset/".length)
+      .split("/")
+      .map(decodeURIComponent)
+      .join("/");
     const obj = await env.MEDIA_BUCKET.get(`jack/${name}`);
     if (!obj) return new Response("Not found", { status: 404 });
     return new Response(obj.body, {

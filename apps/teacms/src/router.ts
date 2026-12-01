@@ -53,6 +53,7 @@ export interface TeaCmsRouterDeps {
     siteId: SiteId,
     session: PdsSession,
     file: File,
+    folder?: string,
   ): Promise<
     { ok: true; asset: unknown } | { ok: false; status: number; error: string }
   >;
@@ -61,10 +62,20 @@ export interface TeaCmsRouterDeps {
     session: PdsSession,
     name: string,
   ): Promise<{ ok: boolean; status: number }>;
+  renameSiteAssetInR2(
+    siteId: SiteId,
+    session: PdsSession,
+    fromName: string,
+    toName: string,
+  ): Promise<
+    | { ok: true; name: string; url: string; updatedPages: number }
+    | { ok: false; status: number; error: string }
+  >;
   devImportSite(
     siteId: SiteId,
     body: {
       replace?: boolean;
+      replaceAssets?: boolean;
       chrome?: unknown;
       assets?: Array<{
         name: string;
@@ -158,6 +169,7 @@ const cmsRoutes = route({
   root: get("/"),
   apiAssets: get("/api/site/assets"),
   apiAssetUpload: post("/api/site/assets/upload"),
+  apiAssetRename: post("/api/site/assets/rename"),
   apiAssetDelete: post("/api/site/assets/delete"),
   apiQuota: post("/api/site/quota"),
   apiPreview: post("/api/site/preview"),
@@ -379,14 +391,50 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         }
         const form = await request.formData();
         const file = form.get("file");
+        const folder = String(form.get("folder") ?? "").trim();
         if (!(file instanceof File)) {
           return new Response("Missing file", { status: 400 });
         }
-        const res = await deps.uploadSiteAssetToR2(siteId, session, file);
+        const res = await deps.uploadSiteAssetToR2(
+          siteId,
+          session,
+          file,
+          folder || undefined,
+        );
         if (!res.ok) {
           return Response.json({ error: res.error }, { status: res.status });
         }
         return Response.json({ ok: true, asset: res.asset });
+      },
+
+      async apiAssetRename({ request }) {
+        const session = await deps.getSession(request);
+        if (!session) return new Response("Unauthorized", { status: 401 });
+        const body = (await request.json()) as {
+          site?: string;
+          fromName?: string;
+          toName?: string;
+        };
+        const siteId = parseSiteId(body.site) ?? "jack";
+        if (!(await deps.canAccessSite(session, siteId))) {
+          return new Response("Forbidden", { status: 403 });
+        }
+        if (!body.fromName || !body.toName) {
+          return Response.json(
+            { error: "Missing fromName or toName" },
+            { status: 400 },
+          );
+        }
+        const res = await deps.renameSiteAssetInR2(
+          siteId,
+          session,
+          body.fromName,
+          body.toName,
+        );
+        if (!res.ok) {
+          return Response.json({ error: res.error }, { status: res.status });
+        }
+        return Response.json(res);
       },
 
       async apiAssetDelete({ request }) {
@@ -606,6 +654,7 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         const body = (await request.json()) as {
           site?: string;
           replace?: boolean;
+          replaceAssets?: boolean;
           chrome?: unknown;
           assets?: Array<{
             name: string;

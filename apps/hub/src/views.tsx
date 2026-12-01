@@ -2554,22 +2554,177 @@ function renderTeaCmsSidebar(props: {
       )}
 
       {activeTab === "assets" && (
-        <div
-          mix={css({
-            flex: 1,
-            padding: "0.75rem",
-            color: tokens.muted,
-            fontSize: "0.78rem",
-          })}
-        >
-          <p mix={css({ margin: "0 0 0.5rem" })}>
-            Colocated media library for <strong>{site.domain}</strong>.
-          </p>
-          <p mix={css({ margin: 0 })}>
-            Upload images, GIFs, audio, or video. Enforces your per-site Space
-            storage limit.
-          </p>
-        </div>
+        <>
+          <div mix={cmsSidebarToolbarStyles}>
+            <input
+              id="asset-tree-filter"
+              type="search"
+              placeholder={`Filter ${stats.assetCount} assets…`}
+              aria-label="Filter assets in sidebar"
+              mix={cmsSearchInputStyles}
+            />
+          </div>
+          <nav id="cms-asset-tree" mix={cmsTreeScrollStyles}>
+            {(() => {
+              const folders = new Map<string, typeof stats.assets>();
+              const rootFiles: typeof stats.assets = [];
+              for (const asset of stats.assets) {
+                const slash = asset.name.lastIndexOf("/");
+                if (slash > 0) {
+                  const dir = asset.name.slice(0, slash);
+                  const list = folders.get(dir) ?? [];
+                  list.push(asset);
+                  folders.set(dir, list);
+                } else {
+                  rootFiles.push(asset);
+                }
+              }
+              const sortedFolders = [...folders.keys()].toSorted((a, b) =>
+                a.localeCompare(b),
+              );
+              return (
+                <>
+                  <button
+                    type="button"
+                    data-asset-folder=""
+                    aria-current="true"
+                    mix={cmsFileLinkStyles}
+                    style={{
+                      width: "100%",
+                      border: "none",
+                      background: "transparent",
+                      textAlign: "left",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <rect
+                        x="2"
+                        y="2.5"
+                        width="12"
+                        height="11"
+                        rx="1.5"
+                        stroke="currentColor"
+                        strokeWidth="1.2"
+                      />
+                      <circle cx="5.5" cy="6" r="1.2" fill="currentColor" />
+                      <path
+                        d="M3.5 11.5l3-3 2 2 2.5-2.5 1.5 1.5"
+                        stroke="currentColor"
+                        strokeWidth="1.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span>All files ({stats.assetCount})</span>
+                  </button>
+                  {sortedFolders.map((dir) => {
+                    const list = folders.get(dir) ?? [];
+                    return (
+                      <details
+                        key={dir}
+                        data-asset-folder-group={dir}
+                        mix={cmsFolderDetailsStyles}
+                      >
+                        <summary>
+                          <span
+                            data-asset-folder={dir}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "0.35rem",
+                              flex: 1,
+                              minWidth: 0,
+                            }}
+                          >
+                            <svg
+                              width="13"
+                              height="13"
+                              viewBox="0 0 16 16"
+                              fill="none"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z"
+                                stroke="currentColor"
+                                strokeWidth="1.2"
+                              />
+                            </svg>
+                            <span>{dir}</span>
+                            <span mix={cmsFileExtStyles}>({list.length})</span>
+                          </span>
+                        </summary>
+                        <div mix={cmsFolderChildrenStyles}>
+                          {list.map((asset) => {
+                            const base = asset.name.slice(
+                              asset.name.lastIndexOf("/") + 1,
+                            );
+                            return (
+                              <button
+                                key={asset.name}
+                                type="button"
+                                data-asset-file-btn={asset.name}
+                                data-asset-search={asset.name.toLowerCase()}
+                                mix={cmsFileLinkStyles}
+                                style={{
+                                  width: "100%",
+                                  border: "none",
+                                  background: "transparent",
+                                  textAlign: "left",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                  }}
+                                >
+                                  {base}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </details>
+                    );
+                  })}
+                  {rootFiles.map((asset) => (
+                    <button
+                      key={asset.name}
+                      type="button"
+                      data-asset-file-btn={asset.name}
+                      data-asset-search={asset.name.toLowerCase()}
+                      mix={cmsFileLinkStyles}
+                      style={{
+                        width: "100%",
+                        border: "none",
+                        background: "transparent",
+                        textAlign: "left",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <span
+                        style={{
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {asset.name}
+                      </span>
+                    </button>
+                  ))}
+                </>
+              );
+            })()}
+          </nav>
+        </>
       )}
 
       <div mix={cmsSidebarFooterStyles}>
@@ -3484,22 +3639,39 @@ export function renderTeaCmsAssets(props: {
                           Copy
                         </button>
                         {asset.source === "uploaded" && (
-                          <button
-                            type="button"
-                            data-asset-delete={asset.name}
-                            mix={[
-                              cmsTopLinkStyles,
-                              css({
-                                border: `1px solid ${tokens.border}`,
-                                background: tokens.surface,
-                                color: tokens.danger,
-                                cursor: "pointer",
-                                fontSize: "0.72rem",
-                              }),
-                            ]}
-                          >
-                            Delete
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              data-asset-rename={asset.name}
+                              mix={[
+                                cmsTopLinkStyles,
+                                css({
+                                  border: `1px solid ${tokens.border}`,
+                                  background: tokens.surface,
+                                  cursor: "pointer",
+                                  fontSize: "0.72rem",
+                                }),
+                              ]}
+                            >
+                              Rename
+                            </button>
+                            <button
+                              type="button"
+                              data-asset-delete={asset.name}
+                              mix={[
+                                cmsTopLinkStyles,
+                                css({
+                                  border: `1px solid ${tokens.border}`,
+                                  background: tokens.surface,
+                                  color: tokens.danger,
+                                  cursor: "pointer",
+                                  fontSize: "0.72rem",
+                                }),
+                              ]}
+                            >
+                              Delete
+                            </button>
+                          </>
                         )}
                       </Inline>
                     </div>

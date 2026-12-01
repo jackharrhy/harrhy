@@ -40,35 +40,35 @@ const REAL_TAPE_PNGS: Array<{
   {
     id: "tape-a",
     label: "Tape A",
-    src: "/asset/site/andrew/tape-a.png",
+    src: "/asset/site/andrew/adornments/tape-a.png",
   },
   {
     id: "tape-a-45",
     label: "Tape A (Warm)",
-    src: "/asset/site/andrew/tape-a.png",
+    src: "/asset/site/andrew/adornments/tape-a.png",
     filter: "hue-rotate(45deg)",
   },
   {
     id: "tape-a-90",
     label: "Tape A (Green)",
-    src: "/asset/site/andrew/tape-a.png",
+    src: "/asset/site/andrew/adornments/tape-a.png",
     filter: "hue-rotate(90deg)",
   },
   {
     id: "tape-a-180",
     label: "Tape A (Cool)",
-    src: "/asset/site/andrew/tape-a.png",
+    src: "/asset/site/andrew/adornments/tape-a.png",
     filter: "hue-rotate(180deg)",
   },
   {
     id: "tape-b",
     label: "Tape B",
-    src: "/asset/site/andrew/tape-b.png",
+    src: "/asset/site/andrew/adornments/tape-b.png",
   },
   {
     id: "tape-b-90",
     label: "Tape B (Green)",
-    src: "/asset/site/andrew/tape-b.png",
+    src: "/asset/site/andrew/adornments/tape-b.png",
     filter: "hue-rotate(90deg)",
   },
 ];

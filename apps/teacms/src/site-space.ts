@@ -293,6 +293,91 @@ export const SiteSpace = defineSpace({
       },
     ),
 
+    renameAsset: spaceMethod(
+      s.object({
+        fromName: s.string(),
+        toName: s.string(),
+        toR2Key: s.string(),
+        oldUrl: s.string(),
+        newUrl: s.string(),
+      }),
+      async (ctx, input) => {
+        ctx.require("editor");
+        const existing = (await ctx.db.find(
+          siteAssets,
+          input.fromName,
+        )) as unknown as SiteAssetRow | null;
+        if (!existing) {
+          return { ok: false, oldR2Key: null };
+        }
+        const conflict = await ctx.db.find(siteAssets, input.toName);
+        if (conflict && input.toName !== input.fromName) {
+          await ctx.db.delete(siteAssets, input.toName);
+        }
+        await ctx.db.delete(siteAssets, input.fromName);
+        await ctx.db.create(siteAssets, {
+          name: input.toName,
+          mime_type: existing.mime_type,
+          size_bytes: existing.size_bytes,
+          r2_key: input.toR2Key,
+          uploaded_at: existing.uploaded_at,
+        });
+
+        // Rewrite all references in pages and chrome_json so renaming never breaks links
+        let updatedPages = 0;
+        const allPages = (await ctx.db.findMany(
+          sitePages,
+        )) as unknown as SitePageRow[];
+        for (const p of allPages) {
+          const nextContent = p.content.replaceAll(input.oldUrl, input.newUrl);
+          const nextOg = (p.og_image ?? "").replaceAll(
+            input.oldUrl,
+            input.newUrl,
+          );
+          if (nextContent !== p.content || nextOg !== (p.og_image ?? "")) {
+            await ctx.db.update(sitePages, p.rkey, {
+              content: nextContent,
+              og_image: nextOg,
+              updated_at: Date.now(),
+            });
+            updatedPages++;
+          }
+        }
+        const chromeRow = (await ctx.db.find(
+          siteSettings,
+          "chrome_json",
+        )) as unknown as { key: string; value: string } | null;
+        if (chromeRow && chromeRow.value.includes(input.oldUrl)) {
+          await ctx.db.update(siteSettings, "chrome_json", {
+            value: chromeRow.value.replaceAll(input.oldUrl, input.newUrl),
+          });
+          ctx.invalidate("settings");
+        }
+        ctx.invalidate("assets");
+        if (updatedPages > 0) ctx.invalidate("pages");
+        return {
+          ok: true,
+          oldR2Key: existing.r2_key,
+          mimeType: existing.mime_type,
+          updatedPages,
+        };
+      },
+    ),
+
+    clearAssets: spaceMethod(s.object({}), async (ctx) => {
+      ctx.require("owner");
+      const all = (await ctx.db.findMany(
+        siteAssets,
+      )) as unknown as SiteAssetRow[];
+      const r2Keys: string[] = [];
+      for (const a of all) {
+        r2Keys.push(a.r2_key);
+        await ctx.db.delete(siteAssets, a.name);
+      }
+      ctx.invalidate("assets");
+      return { r2Keys };
+    }),
+
     setSetting: spaceMethod(
       s.object({ key: s.string(), value: s.string() }),
       async (ctx, input) => {

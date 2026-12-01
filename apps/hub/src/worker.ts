@@ -61,12 +61,14 @@ import {
   type HubEnv,
 } from "./env.ts";
 import {
+  buildSiteAssetUrl,
   callSiteSpaceRpc,
   canMemberAccessSite,
   getSiteChromeFromSpace,
   getSiteStorageStats,
   getSiteViews,
   kindFromName,
+  sanitizeAssetPath,
   serveAssetRequest,
   sitePageRowToGardenNote,
 } from "./site-adapter.ts";
@@ -136,7 +138,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         arg,
         session,
       ),
-    async uploadSiteAssetToR2(siteId, session, file) {
+    async uploadSiteAssetToR2(siteId, session, file, folder) {
       const stats = await getSiteStorageStats(env, siteId, "http://localhost");
       if (stats.totalBytes + file.size > stats.quotaBytes) {
         return {
@@ -145,10 +147,8 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           error: `Upload (${Math.ceil(file.size / 1024)} KB) exceeds site storage limit (${Math.round(stats.quotaBytes / (1024 * 1024))} MB).`,
         };
       }
-      const safeName = file.name
-        .replace(/[^a-zA-Z0-9._ -]+/g, "-")
-        .replace(/\s+/g, "_")
-        .slice(0, 120);
+      const rawPath = folder ? `${folder}/${file.name}` : file.name;
+      const safeName = sanitizeAssetPath(rawPath) || "asset";
       const r2Key = `${siteId}/${safeName}`;
       await env.MEDIA_BUCKET.put(r2Key, await file.arrayBuffer(), {
         httpMetadata: { contentType: file.type || "application/octet-stream" },
@@ -175,10 +175,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           error: rpc.error ?? "Upload failed",
         };
       }
-      const url =
-        siteId === "jack"
-          ? `/asset/${encodeURIComponent(safeName)}`
-          : `/asset/site/${encodeURIComponent(siteId)}/${encodeURIComponent(safeName)}`;
+      const url = buildSiteAssetUrl(siteId, safeName);
       return {
         ok: true,
         asset: {
@@ -188,6 +185,59 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           url,
           source: "uploaded",
         },
+      };
+    },
+    async renameSiteAssetInR2(siteId, session, fromName, toName) {
+      const cleanTo = sanitizeAssetPath(toName);
+      if (!cleanTo) {
+        return { ok: false, status: 400, error: "Invalid asset path" };
+      }
+      const oldUrl = buildSiteAssetUrl(siteId, fromName);
+      const newUrl = buildSiteAssetUrl(siteId, cleanTo);
+      const toR2Key = `${siteId}/${cleanTo}`;
+      const rpc = await callSiteSpaceRpc(
+        env,
+        siteId,
+        { did: session.did, handle: session.handle },
+        "renameAsset",
+        { fromName, toName: cleanTo, toR2Key, oldUrl, newUrl },
+        session,
+      );
+      if (!rpc.ok) {
+        return {
+          ok: false,
+          status: rpc.status,
+          error: rpc.error ?? "Rename failed",
+        };
+      }
+      const result = (rpc.result ?? {}) as {
+        ok?: boolean;
+        oldR2Key?: string | null;
+        mimeType?: string;
+        updatedPages?: number;
+      };
+      if (!result.ok || !result.oldR2Key) {
+        return { ok: false, status: 404, error: "Asset not found" };
+      }
+      if (result.oldR2Key !== toR2Key) {
+        const obj = await env.MEDIA_BUCKET.get(result.oldR2Key);
+        if (obj) {
+          await env.MEDIA_BUCKET.put(toR2Key, obj.body, {
+            httpMetadata: {
+              contentType:
+                obj.httpMetadata?.contentType ??
+                result.mimeType ??
+                "application/octet-stream",
+            },
+          });
+          await env.MEDIA_BUCKET.delete(result.oldR2Key);
+        }
+      }
+      return {
+        ok: true,
+        name: cleanTo,
+        url: newUrl,
+        updatedPages: result.updatedPages ?? 0,
       };
     },
     async deleteSiteAssetFromR2(siteId, session, name) {
@@ -211,12 +261,24 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           value: JSON.stringify(body.chrome),
         });
       }
+      if (body.replaceAssets) {
+        const cleared = await callSiteSpaceRpc(
+          env,
+          siteId,
+          operatorActor,
+          "clearAssets",
+          {},
+        );
+        const oldKeys =
+          (cleared.result as { r2Keys?: string[] } | undefined)?.r2Keys ?? [];
+        for (const k of oldKeys) {
+          await env.MEDIA_BUCKET.delete(k);
+        }
+      }
       for (const asset of body.assets ?? []) {
         if (!asset.name || !asset.base64) continue;
-        const safeName = asset.name
-          .replace(/[^a-zA-Z0-9._ -]+/g, "-")
-          .replace(/\s+/g, "_")
-          .slice(0, 120);
+        const safeName = sanitizeAssetPath(asset.name);
+        if (!safeName) continue;
         const binary = atob(asset.base64);
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i++) {

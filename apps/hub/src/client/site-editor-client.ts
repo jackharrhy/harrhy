@@ -1138,6 +1138,7 @@ if (assetsRoot) {
     for (const file of arr) {
       const form = new FormData();
       form.append("file", file);
+      if (activeAssetFolder) form.append("folder", activeAssetFolder);
       const res = await fetch(
         `/api/site/assets/upload?site=${encodeURIComponent(siteId)}`,
         { method: "POST", body: form },
@@ -1171,15 +1172,142 @@ if (assetsRoot) {
     });
   }
 
-  searchInput?.addEventListener("input", () => {
-    const q = searchInput.value.trim().toLowerCase();
+  let activeAssetFolder = "";
+  const applyAssetFilters = () => {
+    const q = (searchInput?.value ?? "").trim().toLowerCase();
+    const folderPrefix = activeAssetFolder ? `${activeAssetFolder}/` : "";
     for (const card of document.querySelectorAll<HTMLElement>(
       "[data-asset-card]",
     )) {
       const name = card.dataset.assetCard ?? "";
-      card.hidden = Boolean(q && !name.includes(q));
+      const matchesFolder = !folderPrefix || name.startsWith(folderPrefix);
+      const matchesQuery = !q || name.includes(q);
+      card.hidden = !(matchesFolder && matchesQuery);
+    }
+  };
+
+  searchInput?.addEventListener("input", applyAssetFilters);
+
+  const assetTreeFilter = document.getElementById(
+    "asset-tree-filter",
+  ) as HTMLInputElement | null;
+  assetTreeFilter?.addEventListener("input", () => {
+    const q = assetTreeFilter.value.trim().toLowerCase();
+    for (const btn of document.querySelectorAll<HTMLElement>(
+      "[data-asset-file-btn]",
+    )) {
+      const hay = btn.dataset.assetSearch ?? "";
+      btn.hidden = Boolean(q && !hay.includes(q));
+    }
+    for (const grp of document.querySelectorAll<HTMLDetailsElement>(
+      "[data-asset-folder-group]",
+    )) {
+      if (!q) {
+        grp.hidden = false;
+      } else {
+        const hasVisible = grp.querySelector(
+          "[data-asset-file-btn]:not([hidden])",
+        );
+        grp.hidden = !hasVisible;
+        if (hasVisible) grp.open = true;
+      }
     }
   });
+
+  const setActiveAssetFolder = (folder: string) => {
+    activeAssetFolder = folder;
+    for (const el of document.querySelectorAll<HTMLElement>(
+      "[data-asset-folder]",
+    )) {
+      if ((el.dataset.assetFolder ?? "") === folder) {
+        el.setAttribute("aria-current", "true");
+      } else {
+        el.removeAttribute("aria-current");
+      }
+    }
+    applyAssetFilters();
+  };
+
+  for (const el of document.querySelectorAll<HTMLElement>(
+    "[data-asset-folder]",
+  )) {
+    el.addEventListener("click", () => {
+      setActiveAssetFolder(el.dataset.assetFolder ?? "");
+    });
+  }
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(
+    "[data-asset-file-btn]",
+  )) {
+    btn.addEventListener("click", () => {
+      const fullName = btn.dataset.assetFileBtn ?? "";
+      const slash = fullName.lastIndexOf("/");
+      setActiveAssetFolder(slash > 0 ? fullName.slice(0, slash) : "");
+      if (searchInput) {
+        searchInput.value = fullName;
+        applyAssetFilters();
+      }
+    });
+  }
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(
+    "[data-asset-rename]",
+  )) {
+    btn.addEventListener("click", () => {
+      const fromName = btn.dataset.assetRename;
+      if (!fromName) return;
+      const card = btn.closest<HTMLElement>("[data-asset-card]");
+      const nameSpan = card?.querySelector<HTMLElement>("span[title]");
+      if (!card || !nameSpan) return;
+      if (card.querySelector("input[data-rename-input]")) return;
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.value = fromName;
+      input.dataset.renameInput = "true";
+      input.style.width = "100%";
+      input.style.boxSizing = "border-box";
+      input.style.fontFamily = "ui-monospace, monospace";
+      input.style.fontSize = "0.72rem";
+      input.style.padding = "0.18rem 0.35rem";
+      nameSpan.replaceWith(input);
+      input.focus();
+      input.select();
+
+      const cancel = () => {
+        input.replaceWith(nameSpan);
+      };
+      const commit = async () => {
+        const toName = input.value.trim();
+        if (!toName || toName === fromName) {
+          cancel();
+          return;
+        }
+        input.disabled = true;
+        const res = await fetch("/api/site/assets/rename", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ site: siteId, fromName, toName }),
+        });
+        if (res.ok) {
+          location.reload();
+        } else {
+          input.disabled = false;
+          cancel();
+        }
+      };
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          void commit();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          cancel();
+        }
+      });
+      input.addEventListener("blur", () => void commit());
+    });
+  }
 
   for (const btn of document.querySelectorAll<HTMLButtonElement>(
     "[data-asset-copy]",
