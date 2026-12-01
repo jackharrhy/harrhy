@@ -1121,9 +1121,6 @@ if (assetsRoot) {
     "assets-upload-input",
   ) as HTMLInputElement | null;
   const dropzone = document.getElementById("assets-dropzone");
-  const searchInput = document.getElementById(
-    "assets-page-search",
-  ) as HTMLInputElement | null;
   const quotaForm = document.getElementById(
     "assets-quota-form",
   ) as HTMLFormElement | null;
@@ -1173,25 +1170,30 @@ if (assetsRoot) {
   }
 
   let activeAssetFolder = "";
+  let activeAssetExact = "";
+  const uploadTargetEl = document.getElementById("assets-upload-target");
+  const defaultUploadTarget =
+    dropzone?.dataset.defaultTarget ?? uploadTargetEl?.textContent ?? "";
+
   const applyAssetFilters = () => {
-    const q = (searchInput?.value ?? "").trim().toLowerCase();
+    const q = (assetTreeFilter?.value ?? "").trim().toLowerCase();
     const folderPrefix = activeAssetFolder ? `${activeAssetFolder}/` : "";
     for (const card of document.querySelectorAll<HTMLElement>(
       "[data-asset-card]",
     )) {
       const name = card.dataset.assetCard ?? "";
+      const matchesExact = !activeAssetExact || name === activeAssetExact;
       const matchesFolder = !folderPrefix || name.startsWith(folderPrefix);
       const matchesQuery = !q || name.includes(q);
-      card.hidden = !(matchesFolder && matchesQuery);
+      card.hidden = !(matchesExact && matchesFolder && matchesQuery);
     }
   };
-
-  searchInput?.addEventListener("input", applyAssetFilters);
 
   const assetTreeFilter = document.getElementById(
     "asset-tree-filter",
   ) as HTMLInputElement | null;
   assetTreeFilter?.addEventListener("input", () => {
+    activeAssetExact = "";
     const q = assetTreeFilter.value.trim().toLowerCase();
     for (const btn of document.querySelectorAll<HTMLElement>(
       "[data-asset-file-btn]",
@@ -1212,10 +1214,15 @@ if (assetsRoot) {
         if (hasVisible) grp.open = true;
       }
     }
+    applyAssetFilters();
   });
 
   const setActiveAssetFolder = (folder: string) => {
     activeAssetFolder = folder;
+    activeAssetExact = "";
+    if (uploadTargetEl) {
+      uploadTargetEl.textContent = folder ? `${folder}/` : defaultUploadTarget;
+    }
     for (const el of document.querySelectorAll<HTMLElement>(
       "[data-asset-folder]",
     )) {
@@ -1243,10 +1250,8 @@ if (assetsRoot) {
       const fullName = btn.dataset.assetFileBtn ?? "";
       const slash = fullName.lastIndexOf("/");
       setActiveAssetFolder(slash > 0 ? fullName.slice(0, slash) : "");
-      if (searchInput) {
-        searchInput.value = fullName;
-        applyAssetFilters();
-      }
+      activeAssetExact = fullName.toLowerCase();
+      applyAssetFilters();
     });
   }
 

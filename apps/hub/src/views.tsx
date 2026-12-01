@@ -917,18 +917,32 @@ const cmsAssetsMainStyles = css({
 });
 
 const cmsUploadDropzoneStyles = css({
-  border: `2px dashed ${tokens.border}`,
+  border: `1.5px dashed ${tokens.border}`,
   borderRadius: "6px",
-  padding: "1.1rem 1.25rem",
+  padding: "0.7rem 1rem",
   background: tokens.canvas,
+  color: tokens.muted,
+  fontSize: "0.82rem",
   display: "flex",
   alignItems: "center",
-  justifyContent: "space-between",
-  flexWrap: "wrap",
-  gap: "0.75rem",
-  "&[data-drag='true']": {
+  justifyContent: "center",
+  gap: "0.4rem",
+  cursor: "pointer",
+  transition:
+    "border-color 120ms ease, background 120ms ease, color 120ms ease",
+  "& code": {
+    fontFamily: tokens.font.mono,
+    fontSize: "0.78rem",
+    color: tokens.ink,
+    background: tokens.surface,
+    border: `1px solid ${tokens.border}`,
+    borderRadius: "4px",
+    padding: "0.08rem 0.35rem",
+  },
+  "&:hover, &[data-drag='true']": {
     borderColor: tokens.ink,
     background: tokens.hoverSurface,
+    color: tokens.ink,
   },
 });
 
@@ -3494,77 +3508,66 @@ export function renderTeaCmsAssets(props: {
           })}
 
           <main mix={cmsAssetsMainStyles}>
-            <Panel>
-              <Stack>
-                <div mix={cmsSidebarFooterRowStyles}>
-                  <div>
-                    <strong>Space Storage</strong>{" "}
-                    <Text tone="muted">
-                      ({formatBytes(stats.assetBytes)} assets +{" "}
-                      {formatBytes(stats.pageBytes)} pages ={" "}
-                      <strong>{formatBytes(stats.totalBytes)}</strong> /{" "}
-                      {formatBytes(stats.quotaBytes)})
-                    </Text>
+            {pct >= 90 && (
+              <Panel>
+                <Stack>
+                  <div mix={cmsSidebarFooterRowStyles}>
+                    <div>
+                      <strong>Space Storage</strong>{" "}
+                      <Text tone="muted">
+                        ({formatBytes(stats.assetBytes)} assets +{" "}
+                        {formatBytes(stats.pageBytes)} pages ={" "}
+                        <strong>{formatBytes(stats.totalBytes)}</strong> /{" "}
+                        {formatBytes(stats.quotaBytes)})
+                      </Text>
+                    </div>
+                    <Badge>{pct}% used</Badge>
                   </div>
-                  <Badge>{pct}% used</Badge>
-                </div>
-                <div mix={cmsQuotaTrackStyles}>
-                  <div
-                    mix={[
-                      cmsQuotaFillStyles,
-                      css({
-                        width: `${pct}%`,
-                        background: pct >= 90 ? tokens.danger : tokens.ink,
-                      }),
-                    ]}
-                  />
-                </div>
-                {isOperator && (
-                  <form id="assets-quota-form">
-                    <Inline>
-                      <label htmlFor="assets-quota-mb">Site limit (MB)</label>
-                      <input
-                        id="assets-quota-mb"
-                        type="number"
-                        min="1"
-                        max="10240"
-                        value={String(quotaMb)}
-                        mix={[
-                          cmsSearchInputStyles,
-                          css({ maxWidth: "6.5rem" }),
-                        ]}
-                      />
-                      <button type="submit" mix={cmsSaveBtnStyles}>
-                        Update limit
-                      </button>
-                    </Inline>
-                  </form>
-                )}
-              </Stack>
-            </Panel>
+                  <div mix={cmsQuotaTrackStyles}>
+                    <div
+                      mix={[
+                        cmsQuotaFillStyles,
+                        css({
+                          width: `${pct}%`,
+                          background: tokens.danger,
+                        }),
+                      ]}
+                    />
+                  </div>
+                  {isOperator && (
+                    <form id="assets-quota-form">
+                      <Inline>
+                        <label htmlFor="assets-quota-mb">Site limit (MB)</label>
+                        <input
+                          id="assets-quota-mb"
+                          type="number"
+                          min="1"
+                          max="10240"
+                          value={String(quotaMb)}
+                          mix={[
+                            cmsSearchInputStyles,
+                            css({ maxWidth: "6.5rem" }),
+                          ]}
+                        />
+                        <button type="submit" mix={cmsSaveBtnStyles}>
+                          Update limit
+                        </button>
+                      </Inline>
+                    </form>
+                  )}
+                </Stack>
+              </Panel>
+            )}
 
-            <div id="assets-dropzone" mix={cmsUploadDropzoneStyles}>
-              <div>
-                <strong>Upload media to {site.domain}</strong>
-                <Text tone="muted">
-                  Drop files here or choose images, GIFs, audio, or video.
-                </Text>
-              </div>
-              <label mix={cmsSaveBtnStyles}>
-                Upload files
-                <input id="assets-upload-input" type="file" multiple hidden />
-              </label>
-            </div>
-
-            <div mix={cmsSidebarFooterRowStyles}>
-              <input
-                id="assets-page-search"
-                type="search"
-                placeholder={`Filter ${stats.assetCount} assets…`}
-                aria-label="Filter assets"
-                mix={[cmsSearchInputStyles, css({ maxWidth: "22rem" })]}
-              />
-            </div>
+            <label
+              id="assets-dropzone"
+              data-default-target={site.domain}
+              mix={cmsUploadDropzoneStyles}
+            >
+              <span>Drop or click to upload into</span>
+              <code id="assets-upload-target">{site.domain}</code>
+              <input id="assets-upload-input" type="file" multiple hidden />
+            </label>
 
             {stats.assets.length === 0 ? (
               <Notice>
