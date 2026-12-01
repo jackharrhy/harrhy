@@ -45,7 +45,7 @@ impl Default for ServerConfig {
             udp_port: 7777,
             ws_port: 7778,
             http_port: 7770,
-            map: "hall".to_string(),
+            map: "sandbox".to_string(),
             mode: "world".to_string(),
             workspace_root: None,
         }

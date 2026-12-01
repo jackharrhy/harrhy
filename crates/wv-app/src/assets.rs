@@ -8,6 +8,7 @@ use wv_core::{UNITS_PER_METRE, Vec3};
 use wv_render::camera::SkyMode;
 use wv_render::sky::{HorizonStyle, SkyParams};
 
+const SANDBOX_WMAP: &str = include_str!("../../../assets/world/maps/sandbox.wmap");
 const HALL_WMAP: &str = include_str!("../../../assets/world/maps/hall.wmap");
 const SURF_WMAP: &str = include_str!("../../../assets/world/maps/surf.wmap");
 const GARDEN_WMAP: &str = include_str!("../../../assets/world/maps/systems-garden.wmap");
@@ -50,6 +51,7 @@ pub fn embedded_materials() -> MaterialRegistry {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MapId {
+    Sandbox,
     Hall,
     Surf,
     SystemsGarden,
@@ -57,6 +59,7 @@ pub enum MapId {
 
 impl MapId {
     pub const WORLD_MAPS: &'static [MapId] = &[
+        MapId::Sandbox,
         MapId::Hall,
         MapId::Surf,
         MapId::SystemsGarden,
@@ -69,6 +72,7 @@ impl MapId {
             .trim_end_matches(".wmap")
             .to_string();
         match norm.as_str() {
+            "sandbox" | "flat" | "canvas" => Some(Self::Sandbox),
             "hall" | "pool_hall" | "poolhall" => Some(Self::Hall),
             "surf" | "surf_arena" => Some(Self::Surf),
             "systems-garden" | "systems_garden" | "garden" => Some(Self::SystemsGarden),
@@ -78,6 +82,7 @@ impl MapId {
 
     pub fn slug(self) -> &'static str {
         match self {
+            Self::Sandbox => "sandbox",
             Self::Hall => "hall",
             Self::Surf => "surf",
             Self::SystemsGarden => "systems-garden",
@@ -86,6 +91,7 @@ impl MapId {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Sandbox => "Sandbox",
             Self::Hall => "Pool Hall",
             Self::Surf => "Surf Arena",
             Self::SystemsGarden => "Systems Garden",
@@ -118,12 +124,13 @@ impl LoadedLevel {
         sky_time_override: Option<f32>,
         clouds_override: Option<f32>,
     ) -> SkyParams {
+        let is_day = self.wmap.sky_mode == WmapSkyMode::Day;
         SkyParams {
             mode,
             sky_time: sky_time_override.unwrap_or(self.sky_time),
             sky_clouds: clouds_override.unwrap_or(self.sky_clouds),
-            sky_aurora: 0.28,
-            sky_stars: 0.72,
+            sky_aurora: if is_day { 0.0 } else { 0.28 },
+            sky_stars: if is_day { 0.0 } else { 0.72 },
             sun_azimuth_deg: 42.0,
             time_secs,
         }
@@ -137,6 +144,7 @@ impl LoadedLevel {
 
 pub fn load_map_level(map_id: MapId) -> Result<LoadedLevel, String> {
     let src = match map_id {
+        MapId::Sandbox => SANDBOX_WMAP,
         MapId::Hall => HALL_WMAP,
         MapId::Surf => SURF_WMAP,
         MapId::SystemsGarden => GARDEN_WMAP,
@@ -155,6 +163,7 @@ pub fn load_map_level(map_id: MapId) -> Result<LoadedLevel, String> {
         WmapSkyMode::Indoor => 0.17,
     };
     let horizon_style = match map_id {
+        MapId::Sandbox => HorizonStyle::None,
         MapId::Surf => HorizonStyle::Surf,
         MapId::SystemsGarden => HorizonStyle::City,
         MapId::Hall => HorizonStyle::None,

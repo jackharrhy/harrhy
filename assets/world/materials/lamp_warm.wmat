@@ -2,7 +2,7 @@
 {
 	id = "lamp_warm"
 	albedo = color(#ffe8b8)
-	emissive = vec3(3.2, 2.35, 1.25)
+	emissive = vec3(2.2, 1.65, 0.95)
 	roughness = 0.2
 	metallic = 0.0
 	uv_scale = 0.025

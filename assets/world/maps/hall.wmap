@@ -58,12 +58,12 @@
 		{ id = 31 shape = "box" mins = vec3(492, -208, 4) maxs = vec3(500, -112, 128) material = "portal_glow" collision = "none" }
 	]
 	lights = [
-		{ id = 1 kind = "spot" position = vec3(-192, 0, 160) direction = vec3(0, 0, -1) color = color(#ffd494) intensity = 3.4 range = 520.0 cast_shadow = true }
-		{ id = 2 kind = "spot" position = vec3(192, 0, 160) direction = vec3(0, 0, -1) color = color(#ffd494) intensity = 3.4 range = 520.0 cast_shadow = true }
-		{ id = 3 kind = "point" position = vec3(-144, 576, 152) color = color(#ffca82) intensity = 2.6 range = 440.0 cast_shadow = true }
-		{ id = 4 kind = "point" position = vec3(144, 576, 152) color = color(#ffca82) intensity = 2.6 range = 440.0 cast_shadow = true }
-		{ id = 5 kind = "point" position = vec3(-464, -160, 88) color = color(#47d1ff) intensity = 2.2 range = 256.0 cast_shadow = false }
-		{ id = 6 kind = "point" position = vec3(464, -160, 88) color = color(#5ef2b8) intensity = 2.2 range = 256.0 cast_shadow = false }
+		{ id = 1 kind = "spot" position = vec3(-192, 0, 160) direction = vec3(0, 0, -1) color = color(#ffd494) intensity = 1.35 range = 480.0 cast_shadow = true }
+		{ id = 2 kind = "spot" position = vec3(192, 0, 160) direction = vec3(0, 0, -1) color = color(#ffd494) intensity = 1.35 range = 480.0 cast_shadow = true }
+		{ id = 3 kind = "point" position = vec3(-144, 576, 152) color = color(#ffca82) intensity = 1.25 range = 420.0 cast_shadow = true }
+		{ id = 4 kind = "point" position = vec3(144, 576, 152) color = color(#ffca82) intensity = 1.25 range = 420.0 cast_shadow = true }
+		{ id = 5 kind = "point" position = vec3(-464, -160, 88) color = color(#47d1ff) intensity = 1.1 range = 220.0 cast_shadow = false }
+		{ id = 6 kind = "point" position = vec3(464, -160, 88) color = color(#5ef2b8) intensity = 1.1 range = 220.0 cast_shadow = false }
 	]
 	entities = [
 		{ id = 1 kind = "player_spawn" position = vec3(0, -288, 40) yaw = 1.5708 }

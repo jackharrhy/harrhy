@@ -49,9 +49,9 @@ impl Default for HdrConfig {
             exposure: 1.0,
             hdr_headroom: 1.0,
             bloom_enabled: true,
-            bloom_threshold: 1.0,
-            bloom_knee: 0.45,
-            bloom_intensity: 0.32,
+            bloom_threshold: 1.45,
+            bloom_knee: 0.25,
+            bloom_intensity: 0.14,
             bloom_radius: 1.0,
         }
     }
@@ -141,8 +141,8 @@ impl HdrTarget {
         }
         self.bloom
             .ensure_size(device, &self.hdr_view, self.size.0, self.size.1);
-        let threshold = finite_or(cfg.bloom_threshold, 1.0).clamp(0.0, 64.0);
-        let knee = finite_or(cfg.bloom_knee, 0.45).clamp(1e-4, 16.0);
+        let threshold = finite_or(cfg.bloom_threshold, 1.45).clamp(0.0, 64.0);
+        let knee = finite_or(cfg.bloom_knee, 0.25).clamp(1e-4, 16.0);
         let radius = finite_or(cfg.bloom_radius, 1.0).clamp(0.0, 8.0);
         self.bloom.execute(queue, encoder, threshold, knee, radius);
     }
@@ -346,7 +346,7 @@ impl HdrTonemapper {
     ) {
         let exposure = finite_or(cfg.exposure, 1.0).clamp(0.01, 64.0);
         let bloom_intensity = if cfg.bloom_enabled {
-            finite_or(cfg.bloom_intensity, 0.32).clamp(0.0, 16.0)
+            finite_or(cfg.bloom_intensity, 0.14).clamp(0.0, 16.0)
         } else {
             0.0
         };

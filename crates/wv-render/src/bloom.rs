@@ -323,12 +323,12 @@ impl BloomPass {
         let threshold = if threshold.is_finite() {
             threshold.clamp(0.0, 64.0)
         } else {
-            1.0
+            1.45
         };
         let knee = if knee.is_finite() {
             knee.clamp(1e-4, 16.0)
         } else {
-            0.45
+            0.25
         };
         let filter_radius = if filter_radius.is_finite() {
             filter_radius.clamp(0.0, 8.0)

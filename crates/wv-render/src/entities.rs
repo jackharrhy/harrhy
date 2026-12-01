@@ -513,30 +513,53 @@ impl RenderSceneSnapshot {
                     [0.0; 3],
                 );
             }
-            // 2 Glowing incandescent pendant bulbs (> 1.0 HDR) at (0, +/-0.635, 2.43) m
-            for pz in [-0.635f32, 0.635f32] {
-                let bulb_pos = tbl.pos + rotate_z(Vec3::new(0.0, pz * upm, 2.43 * upm), tbl.yaw);
-                mesh.push_sphere(
-                    true,
-                    bulb_pos,
-                    0.12 * upm,
-                    12,
-                    8,
-                    [1.0, 0.93, 0.81, 1.0],
-                    [2.6, 2.1, 1.45],
-                );
-            }
+            // (Overhead pendant lamp fixtures are authored as world brushes in .wmap)
         }
 
-        // 4. Chess Boards (walnut table + 64 tiles + 3D piece silhouettes)
+        // 4. Chess Boards (grounded walnut table + legs + 64 tiles + 3D piece silhouettes)
         for cb in &self.chess_boards {
             let hw = CHESS_HALF_WIDTH_M * upm;
             let board_z = CHESS_BOARD_Y_M * upm;
+            let tabletop_bottom_z = 0.72 * upm;
+            let apron_bottom_z = 0.64 * upm;
+            let leg_w = 0.08 * upm;
+            let leg_inset = 0.10 * upm;
+
+            // 4 Walnut legs resting flush on z = 0 floor
+            for sx in [-1.0f32, 1.0] {
+                for sy in [-1.0f32, 1.0] {
+                    let lx = sx * (hw - leg_inset);
+                    let ly = sy * (hw - leg_inset);
+                    mesh.push_rotated_box(
+                        false,
+                        cb.pos,
+                        cb.yaw,
+                        Vec3::new(lx - leg_w * 0.5, ly - leg_w * 0.5, 0.0),
+                        Vec3::new(lx + leg_w * 0.5, ly + leg_w * 0.5, tabletop_bottom_z),
+                        [0.20, 0.12, 0.07, 1.0],
+                        [0.0; 3],
+                    );
+                }
+            }
+
+            // Recessed walnut under-apron linking the 4 legs
+            let apron_hw = hw - leg_inset * 0.65;
             mesh.push_rotated_box(
                 false,
                 cb.pos,
                 cb.yaw,
-                Vec3::new(-hw, -hw, 0.72 * upm),
+                Vec3::new(-apron_hw, -apron_hw, apron_bottom_z),
+                Vec3::new(apron_hw, apron_hw, tabletop_bottom_z),
+                [0.22, 0.13, 0.08, 1.0],
+                [0.0; 3],
+            );
+
+            // Walnut tabletop slab
+            mesh.push_rotated_box(
+                false,
+                cb.pos,
+                cb.yaw,
+                Vec3::new(-hw, -hw, tabletop_bottom_z),
                 Vec3::new(hw, hw, board_z - 0.01 * upm),
                 [0.26, 0.16, 0.10, 1.0],
                 [0.0; 3],

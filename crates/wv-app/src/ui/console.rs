@@ -1,9 +1,10 @@
-//! Drop-down `~` console drawer (`h = clamp(vh * 0.34, 200, 340)`) with root-mounted autocomplete popover.
+//! Drop-down `~` console drawer (`h = clamp(vh * 0.34, 200, 340)`) in matte obsidian & warm chalk
+//! with muted semantic log channels, sharp `2px` input bar, and inline autocomplete rows.
 
 use crate::state::WvAppState;
 use crate::ui::theme::{
-    AMBER_ACCENT, BONE_INK, BORDER_STRONG, BORDER_SUBTLE, CONSOLE_BG, DANGER_INK, INPUT_BG,
-    MINT_ACCENT, MUTED_INK, POPOVER_BG, RADIUS, rgba,
+    BG_OBSIDIAN, BORDER_HOVER, BORDER_NORMAL, CHALK, CHALK_MUTED, CHALK_SUBTLE, CONSOLE_BG,
+    INPUT_BG, OCHRE, POPOVER_BG, RADIUS, TEAL, TERRACOTTA, with_alpha,
 };
 use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, TextStyle, Tx, col, el, row, text, text_input};
 
@@ -13,15 +14,15 @@ pub fn drawer_height(vh: f32) -> f32 {
 
 fn channel_color(channel: &str, is_error: bool, is_command: bool) -> rune::Color {
     if is_error {
-        return DANGER_INK;
+        return TERRACOTTA;
     }
     if is_command {
-        return AMBER_ACCENT;
+        return OCHRE;
     }
     match channel {
-        "cvar" | "net" => MINT_ACCENT,
-        "map" | "demo" | "spawn" => BONE_INK,
-        _ => rgba(0.84, 0.85, 0.86, 0.92),
+        "cvar" | "net" => TEAL,
+        "map" | "demo" | "spawn" => CHALK,
+        _ => with_alpha(CHALK, 0.78),
     }
 }
 
@@ -142,13 +143,13 @@ pub fn view(s: &WvAppState) -> El {
         if !tag.is_empty() {
             r = r.child(
                 text(tag)
-                    .font(TextStyle::new(11.5, 500.0).mono())
-                    .color(rgba(0.43, 0.44, 0.46, 0.92)),
+                    .font(TextStyle::new(11.0, 500.0).mono())
+                    .color(CHALK_SUBTLE),
             );
         }
         r = r.child(
             text(&line.text)
-                .font(TextStyle::new(12.0, 400.0).mono())
+                .font(TextStyle::new(11.5, 400.0).mono())
                 .color(msg_col)
                 .wrap(),
         );
@@ -158,25 +159,25 @@ pub fn view(s: &WvAppState) -> El {
     let ghost = s.console_ghost_suffix();
     let mut prompt_row = row()
         .w_full()
-        .h(26.0)
         .px(8.0)
+        .py(6.0)
         .gap(6.0)
         .fill(INPUT_BG)
-        .border(1.0, BORDER_SUBTLE)
+        .border(1.0, BORDER_HOVER)
         .radius(RADIUS)
         .child(
-            text("]")
-                .font(TextStyle::new(13.0, 700.0).mono())
-                .color(MINT_ACCENT),
+            text(">")
+                .font(TextStyle::new(12.5, 700.0).mono())
+                .color(TEAL),
         )
         .child(
-            text_input(&s.console_input, TextStyle::new(12.5, 400.0).mono())
+            text_input(&s.console_input, TextStyle::new(12.0, 400.0).mono())
                 .key("console-input")
-                .color(BONE_INK)
+                .color(CHALK)
                 .single_line()
                 .grow(1.0)
-                .placeholder("type command or cvar · Tab complete · Esc close", MUTED_INK)
-                .caret(MINT_ACCENT, rgba(0.451, 0.941, 0.780, 0.28))
+                .placeholder("type command or cvar · tab complete · esc close", CHALK_SUBTLE)
+                .caret(TEAL, with_alpha(TEAL, 0.28))
                 .on_edit(|s: &mut WvAppState| &mut s.console_input)
                 .on_submit(|s: &mut WvAppState, tx: &mut Tx| {
                     s.submit_console_input();
@@ -194,8 +195,8 @@ pub fn view(s: &WvAppState) -> El {
     if let Some(ref g) = ghost {
         prompt_row = prompt_row.child(
             text(format!("tab -> {}{}", s.console_input.text, g))
-                .font(TextStyle::new(11.0, 400.0).mono())
-                .color(rgba(0.918, 0.918, 0.902, 0.36))
+                .font(TextStyle::new(10.5, 400.0).mono())
+                .color(CHALK_SUBTLE)
                 .truncate(),
         );
     }
@@ -207,40 +208,41 @@ pub fn view(s: &WvAppState) -> El {
         .w(vw)
         .h(drawer_h)
         .min_h(0.0)
-        .px(10.0)
-        .pt(28.0)
-        .pb(6.0)
-        .gap(4.0)
+        .px(14.0)
+        .pt(12.0)
+        .pb(10.0)
+        .gap(6.0)
         .fill(CONSOLE_BG)
-        .border_sides([0.0, 0.0, 1.0, 0.0], BORDER_STRONG)
+        .border_sides([0.0, 0.0, 1.0, 0.0], BORDER_HOVER)
         .child(
             row()
                 .w_full()
                 .gap(8.0)
                 .child(
-                    text(format!("CONSOLE · {}", s.level.map_id.slug()))
-                        .font(TextStyle::new(10.5, 700.0).mono())
-                        .color(MUTED_INK),
+                    text(format!("console · {}", s.level.map_id.slug()))
+                        .font(TextStyle::new(10.5, 600.0).mono())
+                        .color(CHALK_MUTED),
                 )
                 .child(el().grow(1.0))
                 .child(
-                    text("~ close · PgUp/PgDn scroll · Tab complete")
-                        .font(TextStyle::new(10.0, 500.0).mono())
-                        .color(rgba(0.918, 0.918, 0.902, 0.40)),
+                    text("~ close · tab complete · pgup/pgdn")
+                        .font(TextStyle::new(10.0, 400.0).mono())
+                        .color(CHALK_SUBTLE),
                 ),
         )
+        .child(el().w_full().h(1.0).fill(BORDER_NORMAL))
         .child(log_col)
         .child(prompt_row);
 
     let mut overlay = el().absolute(0.0, 0.0).size(vw, vh).child(drawer);
 
-    // Mount autocomplete popover in the root overlay layer so it escapes drawer bounds cleanly.
+    // Inline autocomplete drawer directly below the input bar
     let typed = s.console_input.text.trim();
     if !typed.is_empty() || s.console_tab_active {
         let completions = s.console_completions();
         if !completions.is_empty() {
-            let pop_w = (vw - 36.0).clamp(280.0, 600.0);
-            let max_show = 7usize;
+            let pop_w = (vw - 28.0).clamp(280.0, 560.0);
+            let max_show = 6usize;
             let total = completions.len();
             let active_idx = s.console_completion_idx.min(total - 1);
             let start = if active_idx >= max_show {
@@ -252,28 +254,29 @@ pub fn view(s: &WvAppState) -> El {
 
             let mut pop = col()
                 .key("console-popover")
-                .absolute(18.0, drawer_h + 2.0)
+                .absolute(14.0, drawer_h + 4.0)
                 .w(pop_w)
                 .px(8.0)
                 .py(6.0)
-                .gap(3.0)
+                .gap(2.0)
                 .radius(RADIUS)
                 .fill(POPOVER_BG)
-                .border(1.0, BORDER_STRONG)
+                .border(1.0, BORDER_HOVER)
                 .child(
                     row()
                         .w_full()
+                        .pb(2.0)
                         .gap(8.0)
                         .child(
-                            text("COMPLETIONS")
-                                .font(TextStyle::new(10.0, 700.0).mono())
-                                .color(MUTED_INK),
+                            text("completions")
+                                .font(TextStyle::new(9.5, 600.0).mono())
+                                .color(CHALK_SUBTLE),
                         )
                         .child(el().grow(1.0))
                         .child(
                             text(format!("{}/{total}", active_idx + 1))
-                                .font(TextStyle::new(10.0, 600.0).mono())
-                                .color(MINT_ACCENT),
+                                .font(TextStyle::new(9.5, 500.0).mono())
+                                .color(TEAL),
                         ),
                 );
 
@@ -290,9 +293,9 @@ pub fn view(s: &WvAppState) -> El {
                         .gap(10.0)
                         .radius(RADIUS)
                         .fill(if selected {
-                            rgba(0.451, 0.941, 0.780, 0.16)
+                            with_alpha(TEAL, 0.14)
                         } else {
-                            rgba(0.0, 0.0, 0.0, 0.0)
+                            with_alpha(BG_OBSIDIAN, 0.0)
                         })
                         .cursor(Cursor::Pointer)
                         .preserve_focus_on_press(true)
@@ -304,15 +307,15 @@ pub fn view(s: &WvAppState) -> El {
                         .child(
                             text(format!("{prefix} {}", comp.text))
                                 .w(200.0)
-                                .font(TextStyle::new(11.5, if selected { 700.0 } else { 500.0 }).mono())
-                                .color(if selected { MINT_ACCENT } else { BONE_INK })
+                                .font(TextStyle::new(11.0, if selected { 600.0 } else { 400.0 }).mono())
+                                .color(if selected { TEAL } else { CHALK })
                                 .truncate(),
                         )
                         .child(
                             text(&comp.description)
                                 .grow(1.0)
-                                .font(TextStyle::new(11.0, 400.0).mono())
-                                .color(MUTED_INK)
+                                .font(TextStyle::new(10.5, 400.0).mono())
+                                .color(CHALK_MUTED)
                                 .truncate(),
                         ),
                 );

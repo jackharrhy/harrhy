@@ -258,6 +258,7 @@ impl Console {
             history: Vec::with_capacity(MAX_HISTORY),
             target: None,
             available_maps: vec![
+                "sandbox".into(),
                 "hall".into(),
                 "surf".into(),
                 "systems-garden".into(),

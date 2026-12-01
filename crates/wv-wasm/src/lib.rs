@@ -34,6 +34,7 @@ pub const LOCAL_PEER_ID: u32 = 1;
 pub const EYE_HEIGHT_OFFSET: f32 = 28.0;
 pub const CROUCH_EYE_HEIGHT_OFFSET: f32 = 16.0;
 
+const SANDBOX_WMAP: &str = include_str!("../../../assets/world/maps/sandbox.wmap");
 const HALL_WMAP: &str = include_str!("../../../assets/world/maps/hall.wmap");
 const SURF_WMAP: &str = include_str!("../../../assets/world/maps/surf.wmap");
 const GARDEN_WMAP: &str = include_str!("../../../assets/world/maps/systems-garden.wmap");
@@ -67,6 +68,7 @@ fn embedded_room_source(name: &str) -> Option<(&'static str, &'static str)> {
         .trim_end_matches(".wmap")
         .replace('_', "-");
     match norm.as_str() {
+        "sandbox" | "flat" | "canvas" => Some(("sandbox", SANDBOX_WMAP)),
         "hall" | "pool-hall" | "poolhall" => Some(("hall", HALL_WMAP)),
         "surf" | "surf-arena" => Some(("surf", SURF_WMAP)),
         "systems-garden" | "garden" => Some(("systems-garden", GARDEN_WMAP)),
@@ -181,7 +183,7 @@ impl Default for WorldSimulation {
 impl WorldSimulation {
     pub fn new() -> Self {
         let materials = embedded_materials();
-        let wmap = WorldMap::from_kv3_str(HALL_WMAP).expect("embedded hall.wmap parses");
+        let wmap = WorldMap::from_kv3_str(SANDBOX_WMAP).expect("embedded sandbox.wmap parses");
         let collision = wmap.to_collision_world();
         let mut ecs = EcsWorld::new();
         wmap.populate_ecs(&mut ecs);
@@ -206,11 +208,11 @@ impl WorldSimulation {
             sauce_label: "90s".to_string(),
             hdr: HdrConfig::default(),
             ssao: SsaoConfig::default(),
-            sky_time: 0.17,
+            sky_time: 0.35,
             sky_clouds: 0.56,
             horizon_style: HorizonStyle::None,
             units_per_metre: UNITS_PER_METRE,
-            map_name: "hall".to_string(),
+            map_name: "sandbox".to_string(),
             spawn_origin: spawn,
             spawn_yaw: yaw,
             time_secs: 0.0,
@@ -1322,10 +1324,10 @@ mod tests {
     #[test]
     fn world_simulation_loads_kv3_rooms_runs_coopedit_console_and_hud() {
         let mut sim = WorldSimulation::new();
-        assert_eq!(sim.map_name, "hall");
+        assert_eq!(sim.map_name, "sandbox");
         assert!(sim.pending_wmap_upload);
 
-        for room in ["surf", "systems-garden", "hall"] {
+        for room in ["sandbox", "surf", "systems-garden", "hall"] {
             sim.load_room(room).expect("embedded room loads");
             assert_eq!(sim.map_name, room);
         }

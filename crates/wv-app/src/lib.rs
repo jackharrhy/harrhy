@@ -234,16 +234,21 @@ pub fn handle_physical_input(s: &mut WvAppState, ev: &PhysicalInput, tx: &mut Tx
 
                 match key {
                     PhysicalKeyCode::Digit1 => {
-                        s.switch_map(MapId::Hall);
+                        s.switch_map(MapId::Sandbox);
                         tx.instant();
                         return true;
                     }
                     PhysicalKeyCode::Digit2 => {
-                        s.switch_map(MapId::Surf);
+                        s.switch_map(MapId::Hall);
                         tx.instant();
                         return true;
                     }
                     PhysicalKeyCode::Digit3 => {
+                        s.switch_map(MapId::Surf);
+                        tx.instant();
+                        return true;
+                    }
+                    PhysicalKeyCode::Digit4 => {
                         s.switch_map(MapId::SystemsGarden);
                         tx.instant();
                         return true;
@@ -541,6 +546,7 @@ pub fn run(profile: AppProfile) {
         min_size: Some((800.0, 520.0)),
         scenes: &[
             ("hud", |s: &mut WvAppState| s.apply_scene("hud")),
+            ("hall", |s: &mut WvAppState| s.apply_scene("hall")),
             ("surf", |s: &mut WvAppState| s.apply_scene("surf")),
             ("coopedit", |s: &mut WvAppState| s.apply_scene("coopedit")),
             ("radial", |s: &mut WvAppState| s.apply_scene("radial")),
@@ -604,7 +610,7 @@ mod tests {
     #[test]
     fn world_profile_defaults_match_baked_90s_sauce_preset() {
         let state = WvAppState::new(AppProfile::World, LaunchOptions::default());
-        assert_eq!(state.level.map_id, MapId::Hall);
+        assert_eq!(state.level.map_id, MapId::Sandbox);
         assert_eq!(state.sauce.texel_filter, TexelFilter::Nearest);
         assert_eq!(state.sauce.resolution, RenderResolution::Native);
         assert_eq!(state.sauce.color_mode, ColorMode::QuakeBandsBayer);
@@ -889,7 +895,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(state.level.map_id, MapId::Hall);
+        assert_eq!(state.level.map_id, MapId::Sandbox);
         assert!(
             state
                 .console

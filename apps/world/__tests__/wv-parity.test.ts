@@ -7,6 +7,8 @@ import {
 } from "../app/wv-parity-config.ts";
 
 test("resolveWorldMapId resolves canonical ids and aliases", () => {
+  assert.equal(resolveWorldMapId("sandbox"), "sandbox");
+  assert.equal(resolveWorldMapId("flat"), "sandbox");
   assert.equal(resolveWorldMapId("hall"), "hall");
   assert.equal(resolveWorldMapId("pool-hall"), "hall");
   assert.equal(resolveWorldMapId("surf.wmap"), "surf");
@@ -17,6 +19,7 @@ test("resolveWorldMapId resolves canonical ids and aliases", () => {
 });
 
 test("resolveWvMapEntry maps World KV3 .wmap aliases cleanly", () => {
+  assert.equal(resolveWvMapEntry(null).id, "sandbox");
   assert.equal(resolveWvMapEntry(null, "hall").id, "hall");
   assert.equal(resolveWvMapEntry("pool-hall", "hall").id, "hall");
   assert.equal(resolveWvMapEntry("surf.wmap", "hall").kind, "wmap");

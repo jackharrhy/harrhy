@@ -50,7 +50,7 @@ impl AppProfile {
 
     pub fn default_map(self) -> MapId {
         match self {
-            Self::World => MapId::Hall,
+            Self::World => MapId::Sandbox,
         }
     }
 
@@ -312,11 +312,11 @@ impl CoopeditTool {
 
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Place => "PLACE",
-            Self::FacePull => "FACE PULL",
-            Self::Move => "MOVE",
-            Self::Paint => "PAINT",
-            Self::Delete => "DELETE",
+            Self::Place => "place",
+            Self::FacePull => "pull",
+            Self::Move => "move",
+            Self::Paint => "paint",
+            Self::Delete => "delete",
         }
     }
 }
@@ -351,13 +351,13 @@ impl CoopeditPlaceItem {
 
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Box => "Box",
-            Self::Ramp => "Ramp",
-            Self::Stairs => "Stairs",
-            Self::PoolTable => "Pool",
-            Self::ChessBoard => "Chess",
-            Self::Portal => "Portal",
-            Self::Light => "Light",
+            Self::Box => "box",
+            Self::Ramp => "ramp",
+            Self::Stairs => "stairs",
+            Self::PoolTable => "pool",
+            Self::ChessBoard => "chess",
+            Self::Portal => "portal",
+            Self::Light => "light",
         }
     }
 }
@@ -385,7 +385,7 @@ impl Default for CoopeditState {
             tool: CoopeditTool::FacePull,
             outer_mode: CoopeditOuterMode::ShapesAndEntities,
             place_item: CoopeditPlaceItem::Box,
-            grid_idx: 2, // 1.0m (32 Quake units)
+            grid_idx: 1, // 0.50m (16 Quake units)
             material_idx: 0,
             hovered_brush_id: None,
             hovered_face: None,
@@ -1745,6 +1745,16 @@ impl WvAppState {
     pub fn apply_scene(&mut self, scene_name: &str) {
         match scene_name {
             "hud" => {
+                self.paused = false;
+                self.console_open = false;
+                self.editor_active = false;
+                self.coopedit.active = false;
+                self.coopedit.radial_open = false;
+                self.compare_quad = false;
+                self.demo_player = None;
+            }
+            "hall" => {
+                self.switch_map(MapId::Hall);
                 self.paused = false;
                 self.console_open = false;
                 self.editor_active = false;

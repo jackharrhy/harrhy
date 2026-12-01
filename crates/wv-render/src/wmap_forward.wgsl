@@ -356,11 +356,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let ambient = mix(ground_tint, sky_tint, hemi_factor);
     var lit = albedo * (ambient + quant_direct) + spec_light;
 
-    // High-energy >1.0 linear HDR additive overbright glow on hot light pools (for bloom & EDR)
+    // Subtle warm overbright lift on genuinely hot light pools without blowing out wood/brick floors
     if u_cam.sauce_flags.z != 0u {
         let lum = dot(quant_direct, vec3<f32>(0.299, 0.587, 0.114));
-        let hot = max(lum - 0.85, 0.0);
-        lit += albedo * quant_direct * (hot * hot * 0.65);
+        let hot = max(lum - 1.15, 0.0);
+        lit += albedo * quant_direct * min(hot * 0.22, 0.35);
     }
 
     // Distance fog

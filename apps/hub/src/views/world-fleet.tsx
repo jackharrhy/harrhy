@@ -631,12 +631,18 @@ export function renderWorldFleetPage(props: {
                   </thead>
                   <tbody>
                     {[
-                      ["hall", "BSP30", "60 u/m", "/?renderer=wv&map=hall"],
-                      ["surf", "BSP30", "60 u/m", "/?renderer=wv&map=surf"],
+                      [
+                        "sandbox",
+                        "KV3 .wmap",
+                        "32 u/m",
+                        "/?renderer=wv&map=sandbox",
+                      ],
+                      ["hall", "KV3 .wmap", "32 u/m", "/?renderer=wv&map=hall"],
+                      ["surf", "KV3 .wmap", "32 u/m", "/?renderer=wv&map=surf"],
                       [
                         "systems-garden",
-                        "BSP30",
-                        "60 u/m",
+                        "KV3 .wmap",
+                        "32 u/m",
                         "/?renderer=wv&map=systems-garden",
                       ],
                     ].map(([name, fmt, scale, query]) => (

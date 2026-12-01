@@ -1,0 +1,19 @@
+// world format:map version:1
+// Sandbox Flat — clean -32..32m starter canvas under open sky with subtle sun shadows and one portal to Hall
+{
+	name = "sandbox"
+	sky_mode = "day"
+	fog_color = color(#8ca4bc)
+	ambient_color = color(#556474)
+	brushes = [
+		// Crisp flat -32..32m concrete pad (-1024..1024 units at 32 u/m)
+		{ id = 1 shape = "box" mins = vec3(-1024, -1024, -32) maxs = vec3(1024, 1024, 0) material = "concrete" }
+	]
+	lights = [
+		{ id = 1 kind = "sun" direction = vec3(0.38, 0.28, -0.88) color = color(#fff3de) intensity = 1.15 range = 4096.0 cast_shadow = true }
+	]
+	entities = [
+		{ id = 1 kind = "player_spawn" position = vec3(0, -192, 40) yaw = 1.5708 }
+		{ id = 2 kind = "portal" position = vec3(0, 640, 0) yaw = 0.0 label = "POOL HALL" target_map = "hall" target_spawn = "default" }
+	]
+}
