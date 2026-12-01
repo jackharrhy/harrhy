@@ -6,7 +6,7 @@ import {
   AudioSampleSink,
 } from "mediabunny";
 import { $ } from "./ui";
-import { conversionAdvice } from "./domain.mjs";
+import { conversionAdvice } from "./domain.ts";
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));

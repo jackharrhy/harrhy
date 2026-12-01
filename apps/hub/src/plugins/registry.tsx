@@ -11,6 +11,8 @@ import type {
 } from "@harrhy/teacms/plugins";
 import type { HubEnv } from "../env.ts";
 import { renderCoreMediaComponent } from "../views/core-components.tsx";
+import { eightMbPlugin } from "./8mb/index.tsx";
+import { renderEightMbPublic } from "./8mb/ssr.tsx";
 import { contactFormPlugin } from "./contact-form/index.tsx";
 import { ContactFormSpace } from "./contact-form/space.ts";
 import { renderContactFormPublic } from "./contact-form/ssr.tsx";
@@ -26,6 +28,7 @@ export const ALL_SITE_PLUGINS: SitePluginDefinition[] = [
   andrewRisoPlugin,
   contactFormPlugin,
   guestbookPlugin,
+  eightMbPlugin,
 ];
 
 export const PLUGIN_SPACE_BY_ID: Record<
@@ -58,6 +61,7 @@ export function renderPublicPluginComponent(
   if (name === "RisoImage") return renderRisoImagePublic(props);
   if (name === "ContactForm") return renderContactFormPublic(props, ctx);
   if (name === "Guestbook") return renderGuestbookPublic(props, ctx);
+  if (name === "EightMb") return renderEightMbPublic(props);
   return null;
 }
 

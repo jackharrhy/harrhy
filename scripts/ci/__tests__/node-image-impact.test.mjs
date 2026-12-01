@@ -41,10 +41,10 @@ const ordered = (...apps) => nodeImageApps.filter((app) => apps.includes(app));
 
 test("app-only changes avoid unrelated narrow images but retain whole-context images", () => {
   const f = fixture();
-  f.dockerfiles["8mb"] = "FROM node";
+  f.dockerfiles["marky"] = "FROM node";
   assert.deepEqual(
-    selectNodeImages({ ...f, paths: ["apps/8mb/server.ts"] }),
-    ordered(...broad, "8mb"),
+    selectNodeImages({ ...f, paths: ["apps/marky/server.ts"] }),
+    ordered(...broad, "marky"),
   );
   assert.deepEqual(
     selectNodeImages({ ...fixture(), paths: ["apps/unrelated/source.ts"] }),
@@ -230,6 +230,6 @@ test("repository selected Dockerfiles check actual UI consumers without unrelate
       afterManifests: manifests,
       dockerfiles,
     }),
-    ordered("auth", "artbin", "letters-to-steve", "marky", "rotund", "8mb"),
+    ordered("auth", "artbin", "letters-to-steve", "marky", "rotund"),
   );
 });

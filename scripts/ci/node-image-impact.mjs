@@ -15,7 +15,6 @@ export const nodeImageApps = [
   "letters-to-steve",
   "marky",
   "rotund",
-  "8mb",
 ];
 
 export const runtimeApps = [

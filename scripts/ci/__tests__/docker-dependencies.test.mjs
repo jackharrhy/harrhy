@@ -42,7 +42,6 @@ const bundledApps = new Set();
 const celldApps = new Set(["ref", "worldview", "world"]);
 const rootToolsApps = new Set(["world", "artbin", "worldview"]);
 const productionApps = new Set([
-  "8mb",
   "artbin",
   "letters-to-steve",
   "lists",

@@ -1,11 +1,17 @@
 export const MIB = 1024 * 1024;
 export const WASM_INPUT_LIMIT = 2 * 1024 ** 3;
-export function conversionAdvice(fileSize) {
+export const DEFAULT_LIMIT = 8_000_000;
+
+export function conversionAdvice(fileSize: number): string {
   return fileSize >= WASM_INPUT_LIMIT
     ? "This file is too large for browser FFmpeg. Use desktop HandBrake or FFmpeg."
     : "Try FFmpeg in Advanced.";
 }
-export async function supportedVideoBitrate(requested, supports) {
+
+export async function supportedVideoBitrate(
+  requested: number,
+  supports: (bitrate: number) => Promise<boolean>,
+): Promise<number | null> {
   if (await supports(requested)) return requested;
   let upper = requested;
   let lower = Math.floor(requested / 2);
@@ -21,34 +27,56 @@ export async function supportedVideoBitrate(requested, supports) {
   }
   return lower;
 }
-export function calibratedVideoBitrate(bitrate, size, limit, audioBytes) {
+
+export function calibratedVideoBitrate(
+  bitrate: number,
+  size: number,
+  limit: number,
+  audioBytes: number,
+): number | null {
   if (size < limit * 0.6 || size >= limit * 0.88) return null;
   const ratio = (limit * 0.96 - audioBytes) / Math.max(1, size - audioBytes);
   return Math.floor(bitrate * Math.min(1.5, ratio));
 }
-export function encoderRateStalled(previous, bitrate, size) {
-  return (
-    previous && bitrate < previous.bitrate * 0.8 && size > previous.size * 0.95
+
+export function encoderRateStalled(
+  previous: { bitrate: number; size: number } | undefined,
+  bitrate: number,
+  size: number,
+): boolean {
+  return Boolean(
+    previous && bitrate < previous.bitrate * 0.8 && size > previous.size * 0.95,
   );
 }
-export function videoBudget(targetMiB, duration, audioBytes) {
+
+export function videoBudget(
+  targetMiB: number,
+  duration: number,
+  audioBytes: number,
+): { bytes: number; bitrate: number } {
   if (
     ![targetMiB, duration, audioBytes].every(Number.isFinite) ||
     targetMiB <= 0 ||
     duration <= 0 ||
     audioBytes < 0
-  )
+  ) {
     throw new Error("Enter a positive size and a valid clip range.");
+  }
   const bytes = Math.floor(targetMiB * MIB);
   const video = ((bytes * 0.94 - audioBytes) * 8) / duration;
-  if (video < 10000)
+  if (video < 10000) {
     throw new Error(
       "The audio and clip length exceed this size budget. Increase the target size, shorten the clip, or compress/remove audio.",
     );
+  }
   return { bytes, bitrate: Math.floor(video) };
 }
-export function parseCommand(command, inputPath) {
-  const args = [];
+
+export function parseCommand(
+  command: string,
+  inputPath: string,
+): { args: string[]; output: string } {
+  const args: string[] = [];
   let token = "";
   let quote = "";
   let escaped = false;
@@ -78,12 +106,14 @@ export function parseCommand(command, inputPath) {
       started = true;
     }
   }
-  if (quote || escaped)
+  if (quote || escaped) {
     throw new Error("Close the quotes or finish the escape in your command.");
+  }
   if (started) args.push(token);
   if (args[0] === "ffmpeg") args.shift();
-  if (!args.length)
+  if (!args.length) {
     throw new Error("Enter FFmpeg arguments and an output filename.");
+  }
   const replaced = args.map((x) => (x === "input.ext" ? inputPath : x));
   if (!replaced.includes("-i")) replaced.unshift("-i", inputPath);
   const output = replaced.at(-1);
@@ -93,28 +123,38 @@ export function parseCommand(command, inputPath) {
     output.includes("/") ||
     output === "input.ext" ||
     !/^[\w .-]+\.[a-z0-9]+$/i.test(output)
-  )
+  ) {
     throw new Error(
       "End the command with a simple output filename, such as output.mp4.",
     );
+  }
   return { args: replaced, output };
 }
-export function timeLabel(seconds) {
+
+export function timeLabel(seconds: number): string {
   const s = Math.max(0, seconds || 0);
   return `${Math.floor(s / 60)}:${Math.floor(s % 60)
     .toString()
     .padStart(2, "0")}`;
 }
 
-export const DEFAULT_LIMIT = 8_000_000;
-export function fitDimensions(width, height, scale) {
+export function fitDimensions(
+  width: number,
+  height: number,
+  scale: number,
+): { width: number; height: number } {
   return {
     width: Math.max(2, Math.floor((width * Math.min(1, scale)) / 2) * 2),
     height: Math.max(2, Math.floor((height * Math.min(1, scale)) / 2) * 2),
   };
 }
-export function automaticDimensions(width, height, bitrate, fps) {
-  // Estimate a starting pixel budget; actual encoded bytes decide subsequent adjustments.
+
+export function automaticDimensions(
+  width: number,
+  height: number,
+  bitrate: number,
+  fps?: number,
+): { width: number; height: number } {
   const pixels = bitrate / (Math.max(15, Math.min(60, fps || 30)) * 0.07);
   return fitDimensions(
     width,
@@ -126,7 +166,12 @@ export function automaticDimensions(width, height, bitrate, fps) {
     ),
   );
 }
-export function smallerDimensions(width, height, ratio = 0.75) {
+
+export function smallerDimensions(
+  width: number,
+  height: number,
+  ratio = 0.75,
+): { width: number; height: number } | null {
   if (Math.min(width, height) <= 96) return null;
   return fitDimensions(
     width,
@@ -135,7 +180,7 @@ export function smallerDimensions(width, height, ratio = 0.75) {
   );
 }
 
-export function automaticAudioBitrate(limit, duration) {
+export function automaticAudioBitrate(limit: number, duration: number): number {
   return Math.min(
     128000,
     Math.max(

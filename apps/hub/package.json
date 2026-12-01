@@ -10,11 +10,15 @@
     "check": "npm run typecheck && npm run build"
   },
   "dependencies": {
+    "@ffmpeg/ffmpeg": "0.12.15",
     "@harrhy/atproto": "workspace:*",
     "@harrhy/orbit": "workspace:*",
     "@harrhy/prose": "workspace:*",
     "@harrhy/teacms": "workspace:*",
     "@harrhy/ui": "workspace:*",
+    "@mediabunny/aac-encoder": "1.65.2",
+    "lucide": "1.72.0",
+    "mediabunny": "1.65.2",
     "remix": "3.2.0",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.33"

@@ -27,7 +27,7 @@ import {
   automaticAudioBitrate,
   fitDimensions,
   smallerDimensions,
-} from "./domain.mjs";
+} from "./domain.ts";
 import type { ExportOptions, MediaRequest, MediaResponse } from "./types";
 const send = (message: MediaResponse) => postMessage(message);
 let current: Conversion | undefined;
@@ -497,7 +497,7 @@ async function encode(file: File, options: ExportOptions) {
           best = undefined;
           return;
         }
-        resize = !!encoderRateStalled(previousOversize, bitrate, size);
+        resize = encoderRateStalled(previousOversize, bitrate, size);
         previousOversize = { bitrate, size };
         if (!resize) {
           bitrate = Math.floor(

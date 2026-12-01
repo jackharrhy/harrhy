@@ -477,7 +477,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         loadPluginTabItems(env, props.siteId, plugins),
       ]);
       const allNotes = siteViews.pages.map(sitePageRowToGardenNote);
-      return renderHtml(
+      const res = await renderHtml(
         renderTeaCmsPluginPage({
           user: { did: props.session.did, handle: props.session.handle },
           localDomain: props.localDomain,
@@ -495,6 +495,11 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           fragmentHtml,
         }),
       );
+      if (plugin.components?.some((c) => c.isolated)) {
+        res.headers.set("Cross-Origin-Opener-Policy", "same-origin");
+        res.headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+      }
+      return res;
     },
     async handlePublicPluginRequest(props) {
       const plugins = await getEnabledSitePlugins(env, props.siteId);
@@ -525,6 +530,35 @@ export default {
       return Response.json({
         ok: true,
         mode: isDevLocalPds(env) ? "dev-pds" : "pds",
+      });
+    }
+
+    if (url.pathname.startsWith("/_plugins/8mb/runtime/")) {
+      const rel = url.pathname
+        .slice("/_plugins/8mb/runtime/".length)
+        .replace(/^\/+/, "");
+      if (
+        !rel ||
+        rel.includes("..") ||
+        !(rel.startsWith("ffmpeg/") || rel.startsWith("ffmpeg-mt/"))
+      ) {
+        return new Response("Not found", { status: 404 });
+      }
+      const obj = await env.MEDIA_BUCKET.get(`_runtime/8mb/${rel}`);
+      if (!obj) {
+        return new Response("FFmpeg runtime not uploaded to R2", {
+          status: 404,
+        });
+      }
+      const contentType = rel.endsWith(".wasm")
+        ? "application/wasm"
+        : "application/javascript; charset=utf-8";
+      return new Response(obj.body, {
+        headers: {
+          "Content-Type": contentType,
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "Cross-Origin-Resource-Policy": "same-origin",
+        },
       });
     }
 

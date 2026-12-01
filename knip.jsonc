@@ -113,11 +113,6 @@
         "^/assets/doodle-webgl\\.mjs$",
       ],
     },
-    "apps/8mb": {
-      "entry": ["public/sw.js"],
-      // The build copies these FFmpeg cores as browser-loadable JavaScript and WASM.
-      "ignoreDependencies": ["@ffmpeg/core", "@ffmpeg/core-mt"],
-    },
     "apps/hub": {
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },

@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 import { selectFromCommits } from "./publish-impact.mjs";
 
 const checkedApps = [
-  "8mb",
   "artbin",
   "auth",
   "harry-sluggers",
@@ -28,7 +27,6 @@ const sharedPaths = new Set([
   "tsconfig.base.json",
 ]);
 const revisionArgs = {
-  "8mb": "VCS_REF",
   auth: "HARRHY_AUTH_VERSION",
   ref: "HARRHY_REF_VERSION",
 };

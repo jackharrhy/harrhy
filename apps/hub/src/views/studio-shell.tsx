@@ -1,7 +1,7 @@
 import { css, type RemixNode } from "remix/component";
 import { tokens } from "@harrhy/ui/theme";
 
-export const studioTopBarStyles = css({
+const studioTopBarStyles = css({
   height: "2.75rem",
   flexShrink: 0,
   display: "flex",
@@ -14,14 +14,14 @@ export const studioTopBarStyles = css({
   minWidth: 0,
 });
 
-export const studioTopGroupStyles = css({
+const studioTopGroupStyles = css({
   display: "flex",
   alignItems: "center",
   gap: "0.35rem",
   minWidth: 0,
 });
 
-export const studioIconBtnStyles = css({
+const studioIconBtnStyles = css({
   appearance: "none",
   border: `1px solid ${tokens.border}`,
   background: tokens.surface,
@@ -58,7 +58,7 @@ export const studioTopCrumbStyles = css({
   whiteSpace: "nowrap",
 });
 
-export const studioWorkspaceGridStyles = css({
+const studioWorkspaceGridStyles = css({
   flex: 1,
   minHeight: 0,
   position: "relative",
@@ -102,7 +102,7 @@ export const studioSidebarStyles = css({
   },
 });
 
-export const studioSidebarBackdropStyles = css({
+const studioSidebarBackdropStyles = css({
   display: "none",
   "@media (max-width: 52rem)": {
     position: "fixed",

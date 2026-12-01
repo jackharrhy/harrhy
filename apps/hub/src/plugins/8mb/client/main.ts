@@ -1,7 +1,4 @@
-import {
-  createDiagnostics,
-  diagnosticReason,
-} from "../app/ui/public/diagnostics.mjs";
+import { createDiagnostics, diagnosticReason } from "./diagnostics.ts";
 import { clearStaleExports } from "./storage";
 import { initAdvanced } from "./advanced";
 import { clearLegacyCache } from "./legacy-cache";
@@ -23,7 +20,7 @@ import {
   conversionAdvice,
   MIB,
   automaticAudioBitrate,
-} from "./domain.mjs";
+} from "./domain.ts";
 import type { Crop, Metadata, ExportOptions, MediaResponse } from "./types";
 createIcons({
   icons: { FolderOpen, Film, Crop: CropIcon, Play, Download },
@@ -56,12 +53,23 @@ const diagnostics = createDiagnostics({
     audioCodec: meta?.audioCodec,
   }),
 });
-const consent = $<HTMLInputElement>("diagnostics-consent");
-consent.checked = diagnostics.enabled;
-consent.addEventListener("change", () =>
-  diagnostics.setEnabled(consent.checked),
+const consent = document.getElementById(
+  "diagnostics-consent",
+) as HTMLInputElement | null;
+if (consent) {
+  consent.checked = diagnostics.enabled;
+  consent.addEventListener("change", () =>
+    diagnostics.setEnabled(consent.checked),
+  );
+}
+const rootEl = document.querySelector<HTMLElement>(".eightmb-plugin-root");
+const customTarget = Number(rootEl?.dataset.defaultTargetMb ?? "");
+setValue(
+  "target",
+  Number.isFinite(customTarget) && customTarget > 0
+    ? customTarget
+    : DEFAULT_LIMIT / 1e6,
 );
-setValue("target", DEFAULT_LIMIT / 1e6);
 const playback = createPreview((text) => {
   error(text);
   diagnostics.report({

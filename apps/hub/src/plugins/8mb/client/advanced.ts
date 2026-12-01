@@ -1,6 +1,6 @@
-import { diagnosticReason } from "../app/ui/public/diagnostics.mjs";
+import { diagnosticReason } from "./diagnostics.ts";
 import { FFmpeg, FFFSType } from "@ffmpeg/ffmpeg";
-import { parseCommand, WASM_INPUT_LIMIT, conversionAdvice } from "./domain.mjs";
+import { parseCommand, WASM_INPUT_LIMIT, conversionAdvice } from "./domain.ts";
 import { $, value, setValue, bytes } from "./ui";
 export function initAdvanced({
   getFile,
@@ -112,7 +112,7 @@ export function initAdvanced({
       const threaded =
         crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
       const coreBase = new URL(
-        `${import.meta.env.BASE_URL}${threaded ? "ffmpeg-mt" : "ffmpeg"}/`,
+        `/_plugins/8mb/runtime/${threaded ? "ffmpeg-mt" : "ffmpeg"}/`,
         location.origin,
       );
       await engine.load({

@@ -1,4 +1,4 @@
-export const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+export const $ = <T = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 export const num = (id: string) => Number($<HTMLInputElement>(id).value);
 export const value = (id: string) => $<HTMLInputElement>(id).value;
