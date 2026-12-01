@@ -562,3 +562,51 @@ fn nan_guards_for_demo_and_burger() {
     assert!(rig.pos.x.is_finite() && rig.pos.y.is_finite() && rig.pos.z.is_finite());
     assert!(rig.yaw.is_finite() && rig.pitch.is_finite() && rig.roll.is_finite());
 }
+
+#[test]
+fn pool_rolling_quaternion_aim_guide_cue_and_house_bot() {
+    let mut table = PoolTableState::new(77, true);
+    table.start_match("alice", "House Bot").unwrap();
+
+    // All balls start with identity orientation quaternion
+    for b in &table.balls {
+        assert_eq!(b.q, [0.0, 0.0, 0.0, 1.0]);
+    }
+
+    // Cut shot aim guide returns ghost impact, target direction, and cue-ball tangent
+    table.cue_yaw = 0.022;
+    let guide = table.ghost_hit().expect("aim guide hits rack");
+    assert_eq!(guide.target_ball_id, Some(1));
+    assert!(guide.cue_tangent_dir.is_some(), "cut shot produces cue-ball tangent");
+
+    // Cue visual state elevates cleanly above rail
+    let cue_vis = table.cue_visual_state().expect("cue visible while aiming");
+    assert!(cue_vis.elevation >= 0.11);
+    assert!(cue_vis.butt[1] > cue_vis.tip[1], "cue butt rises above tip");
+
+    // Shoot and verify cue ball orientation rotates and remains normalized
+    table.shoot(0.02, 0.85).unwrap();
+    assert!((table.strike_anim - 1.0).abs() < 1e-6);
+    for _ in 0..30 {
+        table.step(1.0 / 60.0);
+    }
+    let cue = table.balls.iter().find(|b| b.id == 0).unwrap();
+    let qlen = (cue.q[0] * cue.q[0] + cue.q[1] * cue.q[1] + cue.q[2] * cue.q[2] + cue.q[3] * cue.q[3]).sqrt();
+    assert!((qlen - 1.0).abs() < 1e-4, "quaternion stays normalized");
+    assert!((cue.q[3] - 1.0).abs() > 1e-3, "rolling integrates ball orientation");
+
+    // Reset rack & verify house bot takes its turn cleanly
+    table.reset_rack();
+    assert_eq!(table.phase, PoolPhase::Aiming);
+    assert!(table.place_cue_ball(0.0, -0.5));
+    table.turn = 1;
+    let mut bot_shot = false;
+    for _ in 0..90 {
+        if table.step_house_bot(1.0 / 60.0) {
+            bot_shot = true;
+            break;
+        }
+    }
+    assert!(bot_shot, "house bot shoots on its turn");
+    assert_eq!(table.phase, PoolPhase::Rolling);
+}

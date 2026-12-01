@@ -118,6 +118,61 @@ pub enum BallStage {
     Stored,
 }
 
+#[inline]
+pub fn identity_quat() -> [f32; 4] {
+    [0.0, 0.0, 0.0, 1.0]
+}
+
+#[inline]
+pub fn quat_mul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [
+        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+    ]
+}
+
+#[inline]
+pub fn quat_normalize(q: [f32; 4]) -> [f32; 4] {
+    let len = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+    if !len.is_finite() || len <= 1e-8 {
+        return identity_quat();
+    }
+    let inv = 1.0 / len;
+    [q[0] * inv, q[1] * inv, q[2] * inv, q[3] * inv]
+}
+
+#[inline]
+pub fn quat_rotate_vec3(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
+    let tx = 2.0 * (q[1] * v[2] - q[2] * v[1]);
+    let ty = 2.0 * (q[2] * v[0] - q[0] * v[2]);
+    let tz = 2.0 * (q[0] * v[1] - q[1] * v[0]);
+    [
+        v[0] + q[3] * tx + (q[1] * tz - q[2] * ty),
+        v[1] + q[3] * ty + (q[2] * tx - q[0] * tz),
+        v[2] + q[3] * tz + (q[0] * ty - q[1] * tx),
+    ]
+}
+
+/// Integrates pure rolling rotation of a sphere of radius `BALL_RADIUS` moving on the XZ felt plane.
+#[inline]
+pub fn integrate_ball_roll(q: [f32; 4], vx: f32, vz: f32, dt: f32) -> [f32; 4] {
+    if !dt.is_finite() || dt <= 0.0 || !vx.is_finite() || !vz.is_finite() {
+        return q;
+    }
+    let speed = vx.hypot(vz);
+    if speed <= 1e-6 {
+        return q;
+    }
+    let ax = vz / speed;
+    let az = -vx / speed;
+    let half_angle = 0.5 * (speed * dt / BALL_RADIUS);
+    let s = half_angle.sin();
+    let dq = [ax * s, 0.0, az * s, half_angle.cos()];
+    quat_normalize(quat_mul(dq, q))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PoolBall {
     pub id: u8,
@@ -126,6 +181,8 @@ pub struct PoolBall {
     pub z: f32,
     pub vx: f32,
     pub vz: f32,
+    #[serde(default = "identity_quat")]
+    pub q: [f32; 4],
     pub pocketed: bool,
     pub stage: BallStage,
 }
@@ -178,6 +235,27 @@ pub struct GhostBallHit {
     pub distance: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PoolAimGuide {
+    pub cue_x: f32,
+    pub cue_z: f32,
+    pub ghost_x: f32,
+    pub ghost_z: f32,
+    pub target_ball_id: Option<u8>,
+    pub target_dir: [f32; 2],
+    pub cue_tangent_dir: Option<[f32; 2]>,
+    pub distance: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PoolCueVisualState {
+    pub tip: [f32; 3],
+    pub butt: [f32; 3],
+    pub axis: [f32; 3],
+    pub elevation: f32,
+    pub pull: f32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PoolTableState {
     pub table_id: u32,
@@ -193,6 +271,12 @@ pub struct PoolTableState {
     pub active_shot: ShotResult,
     pub cue_yaw: f32,
     pub cue_power: f32,
+    #[serde(default)]
+    pub aim_active: bool,
+    #[serde(default)]
+    pub strike_anim: f32,
+    #[serde(default)]
+    pub bot_think_timer: f32,
 }
 
 impl Default for PoolTableState {
@@ -210,6 +294,7 @@ pub fn create_rack() -> Vec<PoolBall> {
         z: -TABLE_HALF_LENGTH * 0.5,
         vx: 0.0,
         vz: 0.0,
+        q: identity_quat(),
         pocketed: false,
         stage: BallStage::Table,
     });
@@ -230,6 +315,7 @@ pub fn create_rack() -> Vec<PoolBall> {
                 z,
                 vx: 0.0,
                 vz: 0.0,
+                q: identity_quat(),
                 pocketed: false,
                 stage: BallStage::Table,
             });
@@ -332,6 +418,9 @@ impl PoolTableState {
             active_shot: ShotResult::default(),
             cue_yaw: 0.0,
             cue_power: 0.5,
+            aim_active: false,
+            strike_anim: 0.0,
+            bot_think_timer: 0.85,
         }
     }
 
@@ -349,8 +438,40 @@ impl PoolTableState {
         self.shot_number = 0;
         self.balls = create_rack();
         self.active_shot = ShotResult::default();
+        self.cue_yaw = 0.0;
+        self.cue_power = 0.5;
+        self.aim_active = true;
+        self.strike_anim = 0.0;
+        self.bot_think_timer = 0.85;
         self.message = format!("{a} to break.");
         Ok(())
+    }
+
+    pub fn reset_rack(&mut self) {
+        self.balls = create_rack();
+        self.groups = [None, None];
+        self.winner = None;
+        self.shot_number = 0;
+        self.active_shot = ShotResult::default();
+        self.turn = 0;
+        self.cue_yaw = 0.0;
+        self.cue_power = 0.5;
+        self.strike_anim = 0.0;
+        self.bot_think_timer = 0.85;
+        if self.players[0].is_some() && self.players[1].is_some() {
+            self.phase = PoolPhase::Aiming;
+            self.aim_active = true;
+            let breaker = self.players[0].as_deref().unwrap_or("Player 1");
+            self.message = format!("{breaker} to break.");
+        } else {
+            self.phase = PoolPhase::Waiting;
+            self.aim_active = false;
+            self.message = "Waiting for two players.".to_string();
+        }
+    }
+
+    pub fn place_cue_ball(&mut self, x: f32, z: f32) -> bool {
+        self.place_cue(x, z)
     }
 
     pub fn place_cue(&mut self, x: f32, z: f32) -> bool {
@@ -363,10 +484,12 @@ impl PoolTableState {
             cue.z = z;
             cue.vx = 0.0;
             cue.vz = 0.0;
+            cue.q = identity_quat();
             cue.pocketed = false;
             cue.stage = BallStage::Table;
             if self.phase == PoolPhase::BallInHand {
                 self.phase = PoolPhase::Aiming;
+                self.aim_active = true;
             }
             return true;
         }
@@ -405,6 +528,8 @@ impl PoolTableState {
         cue.vz = yaw.cos() * speed;
         self.cue_yaw = yaw;
         self.cue_power = power.clamp(0.0, 1.0);
+        self.aim_active = false;
+        self.strike_anim = 1.0;
         self.active_shot = ShotResult::default();
         self.phase = PoolPhase::Rolling;
         Ok(())
@@ -419,7 +544,13 @@ impl PoolTableState {
     }
 
     pub fn step(&mut self, dt: f32) {
-        if !dt.is_finite() || dt <= 0.0 || self.phase != PoolPhase::Rolling {
+        if !dt.is_finite() || dt <= 0.0 {
+            return;
+        }
+        if self.strike_anim > 0.0 {
+            self.strike_anim = (self.strike_anim - dt * 5.0).max(0.0);
+        }
+        if self.phase != PoolPhase::Rolling {
             return;
         }
         let mut remaining = dt.min(0.25);
@@ -450,13 +581,14 @@ impl PoolTableState {
         const SOLVER_ITERATIONS: usize = 6;
         let decel = CLOTH_ROLLING_RESISTANCE * GRAVITY;
 
-        // 1. Integrate + pocket capture + rolling resistance
+        // 1. Integrate + rolling quaternion + pocket capture + rolling resistance
         for b in &mut self.balls {
             if b.pocketed || b.stage != BallStage::Table {
                 continue;
             }
             b.x += b.vx * h;
             b.z += b.vz * h;
+            b.q = integrate_ball_roll(b.q, b.vx, b.vz, h);
 
             if is_over_pocket(b.x, b.z, 0.0) {
                 Self::capture_ball(b, &mut self.active_shot.potted);
@@ -632,6 +764,7 @@ impl PoolTableState {
                     cue.z = spot_z;
                     cue.vx = 0.0;
                     cue.vz = 0.0;
+                    cue.q = identity_quat();
                 }
             }
             self.turn = opponent;
@@ -736,6 +869,218 @@ impl PoolTableState {
             target_dir: [dx, dz],
             distance: t_wall,
         })
+    }
+
+    /// Computes full aiming guide (cue position, ghost-ball impact point, predicted object-ball
+    /// direction, and cue-ball tangent deflection direction) for the given shot yaw.
+    pub fn aim_guide(&self, yaw: f32) -> Option<PoolAimGuide> {
+        let cue = self
+            .balls
+            .iter()
+            .find(|b| b.id == 0 && !b.pocketed && b.stage == BallStage::Table)?;
+        let hit = self.ghost_ball_raycast(yaw)?;
+        let dx = yaw.sin();
+        let dz = yaw.cos();
+        let cue_tangent_dir = if hit.target_ball_id.is_some() {
+            let dot = dx * hit.target_dir[0] + dz * hit.target_dir[1];
+            let tx = dx - dot * hit.target_dir[0];
+            let tz = dz - dot * hit.target_dir[1];
+            let tlen = tx.hypot(tz);
+            if tlen > 0.06 {
+                Some([tx / tlen, tz / tlen])
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        Some(PoolAimGuide {
+            cue_x: cue.x,
+            cue_z: cue.z,
+            ghost_x: hit.ghost_x,
+            ghost_z: hit.ghost_z,
+            target_ball_id: hit.target_ball_id,
+            target_dir: hit.target_dir,
+            cue_tangent_dir,
+            distance: hit.distance,
+        })
+    }
+
+    /// Aiming guide for the current `self.cue_yaw`.
+    pub fn ghost_hit(&self) -> Option<PoolAimGuide> {
+        self.aim_guide(self.cue_yaw)
+    }
+
+    /// Computes tapered cue-stick 3D pose with automatic rail-clearance elevation
+    /// matching `packages/pool/src/presentation/cue.ts::cuePose`.
+    pub fn cue_visual_state(&self) -> Option<PoolCueVisualState> {
+        let show = matches!(self.phase, PoolPhase::Aiming | PoolPhase::BallInHand)
+            || self.strike_anim > 0.0;
+        if !show {
+            return None;
+        }
+        let cue = self
+            .balls
+            .iter()
+            .find(|b| b.id == 0 && !b.pocketed && b.stage == BallStage::Table)?;
+        let yaw = if self.cue_yaw.is_finite() {
+            self.cue_yaw
+        } else {
+            0.0
+        };
+        let dx = yaw.sin();
+        let dz = yaw.cos();
+
+        let mut rail_distance = f32::INFINITY;
+        for (pos, dir, limit) in [
+            (cue.x, -dx, TABLE_HALF_WIDTH),
+            (cue.z, -dz, TABLE_HALF_LENGTH),
+        ] {
+            if dir.abs() > 1e-8 {
+                let edge = if dir > 0.0 { limit } else { -limit };
+                rail_distance = rail_distance.min((edge - pos) / dir);
+            }
+        }
+        let y = BALL_Y;
+        let elevation = (RAIL_CLEARANCE_Y - y)
+            .atan2(rail_distance.max(0.005))
+            .max(0.11);
+        let ce = elevation.cos();
+        let se = elevation.sin();
+        let axis = [dx * ce, -se, dz * ce];
+
+        let contact = self.strike_anim > 0.0;
+        let pull = if contact {
+            0.0
+        } else {
+            self.cue_power.clamp(0.0, 1.0)
+        };
+        let distance = BALL_RADIUS + if contact { 0.0 } else { 0.018 } + pull * 0.25;
+        let tip = [
+            cue.x - axis[0] * distance,
+            y - axis[1] * distance,
+            cue.z - axis[2] * distance,
+        ];
+        let butt = [
+            tip[0] - axis[0] * CUE_LENGTH,
+            tip[1] - axis[1] * CUE_LENGTH,
+            tip[2] - axis[2] * CUE_LENGTH,
+        ];
+        Some(PoolCueVisualState {
+            tip,
+            butt,
+            axis,
+            elevation,
+            pull,
+        })
+    }
+
+    /// Advances the optional house bot when it is the bot's turn. Returns `true` if the bot shot.
+    pub fn step_house_bot(&mut self, dt: f32) -> bool {
+        if !self.house_bot || !dt.is_finite() || dt <= 0.0 {
+            return false;
+        }
+        if self.phase != PoolPhase::Aiming && self.phase != PoolPhase::BallInHand {
+            return false;
+        }
+        let current_player = self.players[self.turn].as_deref().unwrap_or("");
+        let is_bot_turn = current_player.eq_ignore_ascii_case("House Bot")
+            || current_player.eq_ignore_ascii_case("bot");
+        if !is_bot_turn {
+            return false;
+        }
+
+        self.bot_think_timer -= dt;
+        if self.bot_think_timer > 0.0 {
+            return false;
+        }
+        self.bot_think_timer = 0.85;
+
+        if self.phase == PoolPhase::BallInHand {
+            let (sx, sz) = find_nearest_cue_spot(&self.balls, 0.0, -TABLE_HALF_LENGTH * 0.5);
+            self.place_cue(sx, sz);
+        }
+
+        let Some(cue) = self
+            .balls
+            .iter()
+            .find(|b| b.id == 0 && !b.pocketed && b.stage == BallStage::Table)
+            .copied()
+        else {
+            return false;
+        };
+
+        let my_group = self.groups[self.turn];
+        let mut legal_targets: Vec<PoolBall> = self
+            .balls
+            .iter()
+            .copied()
+            .filter(|b| {
+                !b.pocketed
+                    && b.stage == BallStage::Table
+                    && b.id != 0
+                    && match my_group {
+                        Some(g) => PoolGroup::of_ball(b.id) == Some(g),
+                        None => b.id != 8,
+                    }
+            })
+            .collect();
+        if legal_targets.is_empty()
+            && let Some(eight) = self
+                .balls
+                .iter()
+                .copied()
+                .find(|b| b.id == 8 && !b.pocketed && b.stage == BallStage::Table)
+        {
+            legal_targets.push(eight);
+        }
+
+        let mut best_shot: Option<(f32, f32, f32)> = None; // (score, yaw, power)
+        for target in &legal_targets {
+            for pk in &POCKETS {
+                let to_pk_x = pk.x - target.x;
+                let to_pk_z = pk.z - target.z;
+                let pk_dist = to_pk_x.hypot(to_pk_z);
+                if pk_dist < 1e-4 {
+                    continue;
+                }
+                let dir_x = to_pk_x / pk_dist;
+                let dir_z = to_pk_z / pk_dist;
+                let ghost_x = target.x - dir_x * BALL_DIAMETER;
+                let ghost_z = target.z - dir_z * BALL_DIAMETER;
+                let shot_x = ghost_x - cue.x;
+                let shot_z = ghost_z - cue.z;
+                let shot_dist = shot_x.hypot(shot_z);
+                if shot_dist < 1e-4 {
+                    continue;
+                }
+                let align = (shot_x / shot_dist) * dir_x + (shot_z / shot_dist) * dir_z;
+                if align <= 0.25 {
+                    continue;
+                }
+                let yaw = shot_x.atan2(shot_z);
+                if let Some(hit) = self.ghost_ball_raycast(yaw)
+                    && hit.target_ball_id == Some(target.id)
+                {
+                    let score = align * 2.0 - (shot_dist + pk_dist) * 0.25;
+                    let power = (0.38 + (shot_dist + pk_dist) * 0.18).clamp(0.35, 0.88);
+                    if best_shot.is_none_or(|(best_s, _, _)| score > best_s) {
+                        best_shot = Some((score, yaw, power));
+                    }
+                }
+            }
+        }
+
+        let (yaw, power) = if let Some((_, y, p)) = best_shot {
+            (y, p)
+        } else if let Some(target) = legal_targets.first() {
+            let yaw = (target.x - cue.x).atan2(target.z - cue.z);
+            (yaw, 0.72)
+        } else {
+            (0.0, 0.85)
+        };
+
+        self.shoot(yaw, power).is_ok()
     }
 }
 

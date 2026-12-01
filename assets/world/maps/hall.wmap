@@ -39,9 +39,7 @@
 		{ id = 18 shape = "box" mins = vec3(-512, -160, 204) maxs = vec3(512, -136, 224) material = "wainscot" }
 		{ id = 19 shape = "box" mins = vec3(-512, 136, 204) maxs = vec3(512, 160, 224) material = "wainscot" }
 
-		// Emissive pendant lamp fixtures over the Pool tables and Chess lounge
-		{ id = 20 shape = "box" mins = vec3(-224, -16, 164) maxs = vec3(-160, 16, 174) material = "lamp_warm" collision = "none" }
-		{ id = 21 shape = "box" mins = vec3(160, -16, 164) maxs = vec3(224, 16, 174) material = "lamp_warm" collision = "none" }
+		// Emissive lamp fixtures over the Chess lounge (Pool tables bring their own hanging billiards pendant rigs)
 		{ id = 22 shape = "box" mins = vec3(-160, 560, 156) maxs = vec3(-128, 592, 166) material = "lamp_warm" collision = "none" }
 		{ id = 23 shape = "box" mins = vec3(128, 560, 156) maxs = vec3(160, 592, 166) material = "lamp_warm" collision = "none" }
 
@@ -58,8 +56,8 @@
 		{ id = 31 shape = "box" mins = vec3(492, -208, 4) maxs = vec3(500, -112, 128) material = "portal_glow" collision = "none" }
 	]
 	lights = [
-		{ id = 1 kind = "spot" position = vec3(-192, 0, 160) direction = vec3(0, 0, -1) color = color(#ffd494) intensity = 1.35 range = 480.0 cast_shadow = true }
-		{ id = 2 kind = "spot" position = vec3(192, 0, 160) direction = vec3(0, 0, -1) color = color(#ffd494) intensity = 1.35 range = 480.0 cast_shadow = true }
+		{ id = 1 kind = "spot" position = vec3(-192, 0, 96) direction = vec3(0, 0, -1) color = color(#ffd494) intensity = 1.45 range = 420.0 cast_shadow = true }
+		{ id = 2 kind = "spot" position = vec3(192, 0, 96) direction = vec3(0, 0, -1) color = color(#ffd494) intensity = 1.45 range = 420.0 cast_shadow = true }
 		{ id = 3 kind = "point" position = vec3(-144, 576, 152) color = color(#ffca82) intensity = 1.25 range = 420.0 cast_shadow = true }
 		{ id = 4 kind = "point" position = vec3(144, 576, 152) color = color(#ffca82) intensity = 1.25 range = 420.0 cast_shadow = true }
 		{ id = 5 kind = "point" position = vec3(-464, -160, 88) color = color(#47d1ff) intensity = 1.1 range = 220.0 cast_shadow = false }
