@@ -1,0 +1,155 @@
+@BaseClass size(-8.0 -8.0 -8.0, 8.0 8.0 8.0) color(204 204 204) = VertexMergeDistance
+[
+	_vertex_merge_distance(float) : "Adjustable value to snap vertices to on map build. This can reduce instances of seams between polygons." : "0.03125"
+]
+
+@BaseClass size(-8.0 -8.0 -8.0, 8.0 8.0 8.0) color(204 204 204) = CullInteriorFaces
+[
+	_cull_interior_faces(choices) : "If true, cull interior faces with matching vertices or faces that are flush within a larger face. Note: This has a performance impact that scales with how many brushes are in the brush entity." : 0 = 
+	[
+		0 : "No"
+		1 : "Yes"
+	]
+]
+
+@BaseClass size(-8.0 -8.0 -8.0, 8.0 8.0 8.0) color(204 204 204) = Phong
+[
+	_phong(choices) : "Phong shading" : 0 = 
+	[
+		0 : "Disabled"
+		1 : "Smooth shading"
+	]
+	_phong_angle(float) : "Phong smoothing angle" : "89.0"
+]
+
+@SolidClass color(204 204 204) base(VertexMergeDistance, CullInteriorFaces) = worldspawn : "Static world geometry + map-level sky, fog, sun, mode, and kill-plane configuration." 
+[
+	display_name(string) : "Human-readable map title (empty = use MapDef)" : ""
+	default_mode(string) : "Default gamemode: sandbox or elimination (empty = use MapDef)" : ""
+	sky_time(float) : "Time of day 0..1 (0=dawn, 0.33=noon, 0.60=sunset, 0.83=night; -1=default)" : "-1.0"
+	sky_speed(float) : "Day/night cycle speed multiplier (0=frozen; -1=default)" : "-1.0"
+	sky_clouds(float) : "Cloud coverage 0..1 (-1=default)" : "-1.0"
+	sky_aurora(float) : "Night aurora intensity 0..1.5 (-1=default)" : "-1.0"
+	sky_stars(float) : "Night star intensity 0..2 (-1=default)" : "-1.0"
+	sun_yaw(float) : "Directional sun yaw in degrees (-999=default)" : "-999.0"
+	sun_pitch(float) : "Directional sun pitch in degrees (-999=default)" : "-999.0"
+	sun_energy(float) : "Directional sun light energy (-1=default)" : "-1.0"
+	fog_density(float) : "Volumetric/exponential fog density (-1=default)" : "-1.0"
+	fog_color(color255) : "Fog tint color (alpha 0=default)" : "0 0 0"
+	kill_plane_y(float) : "Explicit fall-death Y threshold in meters (-9999=auto min_y - 40)" : "-9999.0"
+]
+
+@SolidClass color(140 191 217) base(Phong, VertexMergeDistance) = func_detail : "Solid decorative detail brush (excluded from bot navmesh baking so trim/pipes do not confuse bots)." []
+
+@SolidClass color(204 204 204) base(Phong, VertexMergeDistance, CullInteriorFaces) = func_illusionary : "Static geometry with no collision. Builds a Node3D with a MeshInstance3D and an Occluder3D to aid in render culling of other VisualInstance3D nodes." []
+
+@SolidClass color(217 71 61) = func_clip : "Invisible solid collision brush blocking BOTH players and footbags." []
+
+@SolidClass color(209 66 158) = func_playerclip : "Invisible clip brush blocking ONLY players (footbags pass through). Ideal for stair ramps and out-of-bounds." []
+
+@SolidClass color(51 184 173) = func_bagclip : "Invisible clip brush blocking ONLY footbags (players pass through). Ideal for arena nets/ceilings." []
+
+@SolidClass color(82 173 245) base(VertexMergeDistance) = func_skybox : "Miniature 3D skybox geometry rendered at sky_scale around sky_camera. Zero collision, no shadows." []
+
+@SolidClass color(61 199 255) = trigger_portal : "Brush-based walk-in server/map portal trigger. Model the doorway in TrenchBroom and place this brush inside it." 
+[
+	portal_label(string) : "Floating sign title above the portal (empty = no sign)" : "VS ARENA"
+	target_map(string) : "Destination map id from levels.tres" : "arena_test"
+	target_mode(string) : "Destination gamemode (sandbox or elimination)" : "elimination"
+	target_role(string) : "Destination instance role (arena or hub)" : "arena"
+	show_label(integer) : "1 to show floating Label3D sign, 0 for invisible doorway trigger" : 1
+]
+
+@SolidClass color(71 235 143) = trigger_push : "Jump pad (push_mode=impulse) or continuous surf wind booster (push_mode=wind)." 
+[
+	push_dir(string) : "Launch/push direction vector in Godot space (e.g. 0 1 0 = up)" : "0.0 1.0 0.0"
+	push_speed(float) : "Launch speed in m/s (or wind acceleration)" : "14.0"
+	push_mode(string) : "impulse (jump pad) or wind (continuous surf boost)" : "impulse"
+	affect_bags(integer) : "1 to push footbags too, 0 for players only" : 1
+]
+
+@SolidClass color(184 107 250) = trigger_teleport : "Teleports players to a matching info_teleport_destination (preserves surf speed when keep_velocity=1)." 
+[
+	target(string) : "Matching targetname of an info_teleport_destination entity" : ""
+	keep_velocity(integer) : "1 to keep horizontal surf speed rotated to destination yaw, 0 to stop" : 1
+]
+
+@SolidClass color(245 66 61) = trigger_hurt : "Hazard or surf-fail reset volume (respawn_only=1 resets to spawn, 0 deals damage)." 
+[
+	damage(float) : "Damage dealt on entry when respawn_only=0" : "100.0"
+	respawn_only(integer) : "1 for instant surf-fail restart, 0 to deal damage" : 1
+]
+
+@PointClass color(64 230 115) size(-16.0 -16.0 0.0, 32.0 32.0 72.0) = info_player_start : "Player spawn. When a level loads, one player spawns on each of these." []
+
+@PointClass color(242 217 64) size(-16.0 -16.0 0.0, 32.0 32.0 72.0) = info_bot_start : "Weird Nick test bot spawn location." []
+
+@PointClass color(242 89 64) size(-8.0 -8.0 -8.0, 16.0 16.0 16.0) = footbag_spawn : "Footbag spawn. Spawns a footbag when the level loads; the bag respawns here if it falls out of the map." []
+
+@PointClass color(64 235 140) size(-16.0 -16.0 0.0, 32.0 32.0 48.0) = bot_surf_launch : "Surf ramp launch-lip waypoint for surfer bots." []
+
+@PointClass color(51 217 242) size(-24.0 -24.0 -24.0, 48.0 48.0 48.0) = bot_surf_waypoint : "Mid-course surf ramp target waypoint for surfer bots (auto-ordered along +Z)." []
+
+@PointClass color(61 199 255) size(-32.0 -32.0 0.0, 64.0 64.0 96.0) = portal_trigger : "Walk-in server/map portal trigger." 
+[
+	portal_label(string) : "Floating sign title above the portal" : "VS ARENA"
+	target_map(string) : "Destination map id from levels.tres" : "arena_test"
+	target_mode(string) : "Destination gamemode (sandbox or elimination)" : "elimination"
+	target_role(string) : "Destination instance role (arena or hub)" : "arena"
+	trigger_radius(float) : "Trigger cylinder radius in meters" : "2.0"
+]
+
+@PointClass color(71 184 255) size(-16.0 -16.0 -16.0, 16.0 16.0 16.0) = sky_camera : "Hybrid Source 3D Skybox + Procedural Horizon anchor. Set horizon_style (city/arena/surf/none) and optionally layer miniature func_skybox brushes around this point." 
+[
+	horizon_style(string) : "Procedural backdrop preset: city, arena, surf, or none" : "none"
+	horizon_yaw(float) : "Rotate procedural horizon in degrees" : "0.0"
+	horizon_y_offset(float) : "Vertical offset for procedural horizon in meters" : "0.0"
+	horizon_tint(color255) : "Optional color tint for procedural horizon (alpha 0 = default)" : "0 0 0"
+	sky_scale(float) : "Scale multiplier for custom func_skybox brushes (16 = Source 1/16 miniature)" : "16.0"
+	follow_parallax(integer) : "1 for Source camera parallax on func_skybox, 0 to lock infinitely far" : 1
+]
+
+@PointClass color(214 143 255) size(-16.0 -16.0 0.0, 16.0 16.0 72.0) = info_teleport_destination : "Destination marker for trigger_teleport brushes." 
+[
+	targetname(string) : "Unique destination name referenced by trigger_teleport.target" : ""
+]
+
+@PointClass color(255 235 143) size(-8.0 -8.0 -8.0, 8.0 8.0 8.0) = light_omni : "Point light (OmniLight3D) placed directly in TrenchBroom." 
+[
+	light_color(color255) : "Light tint color" : "255 240 214"
+	light_energy(float) : "Light brightness multiplier" : "2.0"
+	omni_range(float) : "Falloff radius in meters" : "12.0"
+	shadow_enabled(choices) : "Enable real-time shadows (use sparingly)" : 0 = 
+	[
+		0 : "No"
+		1 : "Yes"
+	]
+]
+
+@PointClass color(255 219 107) size(-8.0 -8.0 -8.0, 8.0 8.0 8.0) = light_spot : "Spotlight (SpotLight3D) for streetlights, alley lamps, and tunnels." 
+[
+	light_color(color255) : "Spotlight tint color" : "255 240 214"
+	light_energy(float) : "Spotlight brightness multiplier" : "3.0"
+	spot_range(float) : "Cone reach in meters" : "18.0"
+	spot_angle(float) : "Cone half-angle in degrees" : "42.0"
+	shadow_enabled(choices) : "Enable real-time shadows" : 0 = 
+	[
+		0 : "No"
+		1 : "Yes"
+	]
+]
+
+@PointClass color(158 224 184) size(-16.0 -16.0 0.0, 16.0 16.0 32.0) = prop_static : "Instances a .tscn or .glb prop scene at this location." 
+[
+	model(string) : "Resource path to .tscn or .glb (e.g. res://maps/props/dumpster.tscn)" : ""
+	prop_scale(float) : "Uniform scale multiplier" : "1.0"
+	angles(string) : "Euler rotation in degrees (pitch yaw roll)" : "0.0 0.0 0.0"
+]
+
+@PointClass color(242 184 92) size(-8.0 -8.0 -8.0, 8.0 8.0 8.0) = ambient_sound : "Spatial 3D looping ambient sound emitter." 
+[
+	sound(string) : "Resource path to .ogg or .wav stream" : ""
+	volume_db(float) : "Playback gain in dB" : "-8.0"
+	max_distance(float) : "Audible falloff distance in meters" : "25.0"
+	pitch_scale(float) : "Playback pitch multiplier" : "1.0"
+]

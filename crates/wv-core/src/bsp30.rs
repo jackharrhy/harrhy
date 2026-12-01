@@ -172,7 +172,9 @@ fn parse_textures(lump: &[u8]) -> Vec<RgbaImage> {
     if lump.len() < 4 {
         return vec![fallback_texture("default", 0)];
     }
-    let count = read_i32(lump, 0).max(0) as usize;
+    let raw_count = read_i32(lump, 0).max(0) as usize;
+    let max_entries = lump.len().saturating_sub(4) / 4;
+    let count = raw_count.min(max_entries);
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
         let ptr_off = 4 + i * 4;
@@ -181,7 +183,11 @@ fn parse_textures(lump: &[u8]) -> Vec<RgbaImage> {
             continue;
         }
         let tex_off = read_i32(lump, ptr_off);
-        if tex_off < 0 || (tex_off as usize) + 40 > lump.len() {
+        if tex_off < 0
+            || (tex_off as usize)
+                .checked_add(40)
+                .is_none_or(|e| e > lump.len())
+        {
             out.push(fallback_texture("missing", i));
             continue;
         }
@@ -198,10 +204,28 @@ fn parse_textures(lump: &[u8]) -> Vec<RgbaImage> {
             out.push(fallback_texture(&name, i));
             continue;
         }
-        let px_count = (width as usize) * (height as usize);
+        let Some(px_count) = (width as usize).checked_mul(height as usize) else {
+            out.push(fallback_texture(&name, i));
+            continue;
+        };
         let mip3_size = ((width as usize) / 8).max(1) * ((height as usize) / 8).max(1);
-        let pal_off = base + mip3 + mip3_size + 2;
-        if base + mip0 + px_count > lump.len() || pal_off + 256 * 3 > lump.len() {
+        let Some(mip0_end) = base.checked_add(mip0).and_then(|v| v.checked_add(px_count)) else {
+            out.push(fallback_texture(&name, i));
+            continue;
+        };
+        let Some(pal_off) = base
+            .checked_add(mip3)
+            .and_then(|v| v.checked_add(mip3_size))
+            .and_then(|v| v.checked_add(2))
+        else {
+            out.push(fallback_texture(&name, i));
+            continue;
+        };
+        let Some(pal_end) = pal_off.checked_add(256 * 3) else {
+            out.push(fallback_texture(&name, i));
+            continue;
+        };
+        if mip0_end > lump.len() || pal_end > lump.len() {
             out.push(fallback_texture(&name, i));
             continue;
         }
@@ -386,12 +410,20 @@ impl Bsp30World {
         }
 
         let lump = |id: usize| -> Result<&[u8], String> {
-            let off = read_i32(bytes, 4 + id * 8) as usize;
-            let len = read_i32(bytes, 8 + id * 8) as usize;
-            if off + len > bytes.len() {
+            let off_i32 = read_i32(bytes, 4 + id * 8);
+            let len_i32 = read_i32(bytes, 8 + id * 8);
+            if off_i32 < 0 || len_i32 < 0 {
+                return Err(format!("Lump {id} has negative offset or length"));
+            }
+            let off = off_i32 as usize;
+            let len = len_i32 as usize;
+            let end = off
+                .checked_add(len)
+                .ok_or_else(|| format!("Lump {id} offset overflow"))?;
+            if end > bytes.len() {
                 return Err(format!("Lump {id} out of bounds"));
             }
-            Ok(&bytes[off..off + len])
+            Ok(&bytes[off..end])
         };
 
         let entities_lump = lump(LUMP_ENTITIES)?;
@@ -474,15 +506,28 @@ impl Bsp30World {
         let lighting_lump = lump(LUMP_LIGHTING)?;
 
         let clip_lump = lump(LUMP_CLIPNODES)?;
-        let clipnodes: Vec<BspClipNode> = (0..clip_lump.len() / 8)
-            .map(|i| {
-                let o = i * 8;
-                BspClipNode {
-                    plane_index: read_i32(clip_lump, o).max(0) as usize,
-                    children: [read_i16(clip_lump, o + 4) as i32, read_i16(clip_lump, o + 6) as i32],
+        let clip_count = clip_lump.len() / 8;
+        let mut clipnodes = Vec::with_capacity(clip_count);
+        for i in 0..clip_count {
+            let o = i * 8;
+            let plane_raw = read_i32(clip_lump, o);
+            if plane_raw < 0 || (plane_raw as usize) >= planes.len() {
+                return Err(format!("Clipnode {i} plane_index {plane_raw} out of bounds"));
+            }
+            let children = [
+                read_i16(clip_lump, o + 4) as i32,
+                read_i16(clip_lump, o + 6) as i32,
+            ];
+            for child in children {
+                if child >= 0 && (child as usize) >= clip_count {
+                    return Err(format!("Clipnode {i} child {child} out of bounds"));
                 }
-            })
-            .collect();
+            }
+            clipnodes.push(BspClipNode {
+                plane_index: plane_raw as usize,
+                children,
+            });
+        }
 
         let edges_lump = lump(LUMP_EDGES)?;
         let edges: Vec<[u16; 2]> = (0..edges_lump.len() / 4)
@@ -515,6 +560,9 @@ impl Bsp30World {
             .collect();
 
         let head_node = models.first().map(|m| m.headnodes[1]).unwrap_or(-1);
+        if head_node >= 0 && (head_node as usize) >= clipnodes.len() {
+            return Err(format!("Model 0 headnode {head_node} out of bounds"));
+        }
         let collision = BspCollision {
             planes: planes.clone(),
             clipnodes,
@@ -581,19 +629,27 @@ impl Bsp30World {
             let mut min_t = f32::INFINITY;
             let mut max_t = f32::NEG_INFINITY;
 
+            if face.first_edge < 0 {
+                return Err(format!("BSP face negative first_edge {}", face.first_edge));
+            }
+            let first_edge = face.first_edge as usize;
             for e_i in 0..(face.num_edges as usize) {
-                let se_idx = (face.first_edge as usize) + e_i;
-                if se_idx >= surfedges.len() {
-                    break;
-                }
+                let se_idx = first_edge
+                    .checked_add(e_i)
+                    .filter(|&idx| idx < surfedges.len())
+                    .ok_or_else(|| "BSP face surfedge index out of bounds".to_string())?;
                 let se = surfedges[se_idx];
+                let edge_idx = se.unsigned_abs() as usize;
+                let edge = edges
+                    .get(edge_idx)
+                    .ok_or_else(|| format!("BSP face edge index {edge_idx} out of bounds"))?;
                 let v_idx = if se >= 0 {
-                    edges[se as usize][0] as usize
+                    edge[0] as usize
                 } else {
-                    edges[(-se) as usize][1] as usize
+                    edge[1] as usize
                 };
                 if v_idx >= bsp_verts.len() {
-                    break;
+                    return Err(format!("BSP face vertex index {v_idx} out of bounds"));
                 }
                 let p = bsp_verts[v_idx];
                 let s = p.dot(ti.s_vec) + ti.s_off;
@@ -616,11 +672,16 @@ impl Bsp30World {
             let lm_w = ((bmax_s - bmin_s) as i32 + 1).clamp(1, 256) as u32;
             let lm_h = ((bmax_t - bmin_t) as i32 + 1).clamp(1, 256) as u32;
 
+            let lm_bytes = (lm_w as usize)
+                .checked_mul(lm_h as usize)
+                .and_then(|px| px.checked_mul(3));
             let has_light = !is_sky
                 && (ti.flags & 1) == 0
                 && face.light_ofs >= 0
                 && face.styles[0] != 255
-                && (face.light_ofs as usize) + ((lm_w * lm_h * 3) as usize) <= lighting_lump.len();
+                && lm_bytes
+                    .and_then(|n| (face.light_ofs as usize).checked_add(n))
+                    .is_some_and(|end| end <= lighting_lump.len());
 
             let lm_slot = if has_light {
                 let start = face.light_ofs as usize;
@@ -698,9 +759,9 @@ impl Bsp30World {
 }
 
 impl BspCollision {
-    fn plane_diff(&self, plane_index: usize, p: Vec3) -> f32 {
-        let pl = self.planes[plane_index];
-        pl.normal.dot(p) - pl.dist
+    fn plane_diff(&self, plane_index: usize, p: Vec3) -> Option<f32> {
+        let pl = self.planes.get(plane_index)?;
+        Some(pl.normal.dot(p) - pl.dist)
     }
 
     pub fn point_contents(&self, head_node: i32, point: Vec3) -> i32 {
@@ -710,8 +771,13 @@ impl BspCollision {
             if node < 0 {
                 return node;
             }
-            let cn = self.clipnodes[node as usize];
-            node = if self.plane_diff(cn.plane_index, point) < 0.0 {
+            let Some(cn) = self.clipnodes.get(node as usize) else {
+                return BSP_CONTENTS_SOLID;
+            };
+            let Some(diff) = self.plane_diff(cn.plane_index, point) else {
+                return BSP_CONTENTS_SOLID;
+            };
+            node = if diff < 0.0 {
                 cn.children[1]
             } else {
                 cn.children[0]
@@ -779,9 +845,15 @@ impl BspCollision {
             return true;
         }
 
-        let cn = self.clipnodes[node as usize];
-        let t1 = self.plane_diff(cn.plane_index, p1);
-        let t2 = self.plane_diff(cn.plane_index, p2);
+        let Some(cn) = self.clipnodes.get(node as usize) else {
+            return false;
+        };
+        let (Some(t1), Some(t2)) = (
+            self.plane_diff(cn.plane_index, p1),
+            self.plane_diff(cn.plane_index, p2),
+        ) else {
+            return false;
+        };
 
         if t1 >= 0.0 && t2 >= 0.0 {
             return self.visit_hull(
@@ -852,7 +924,9 @@ impl BspCollision {
         }
 
         let dir = if side == 0 { 1.0 } else { -1.0 };
-        let pl = self.planes[cn.plane_index];
+        let Some(pl) = self.planes.get(cn.plane_index) else {
+            return false;
+        };
         trace.plane_normal = pl.normal.scale(dir);
         trace.fraction = midf;
         trace.end_position = mid;

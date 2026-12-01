@@ -3,7 +3,12 @@
 //! Compiles identically on native targets and `wasm32-unknown-unknown`.
 
 pub mod bsp30;
+pub mod collision;
+pub mod console;
+pub mod demo;
+pub mod ecs;
 pub mod schmovement;
+pub mod valve_map;
 
 use bytemuck::{Pod, Zeroable};
 use serde::{Deserialize, Serialize};

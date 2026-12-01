@@ -112,13 +112,18 @@ fn accelerate(state: &mut GoldSrcMovementState, wish_dir: Vec3, wish_speed: f32,
     state.velocity = state.velocity + wish_dir.scale(accel_speed);
 }
 
+fn sanitize_finite(v: f32, fallback: f32) -> f32 {
+    if v.is_finite() { v } else { fallback }
+}
+
 fn wish_velocity(input: GoldSrcMovementInput, max_speed: f32) -> (Vec3, f32) {
-    let fwd_amt = input.forward.clamp(-1.0, 1.0);
-    let side_amt = input.side.clamp(-1.0, 1.0);
-    let fx = input.yaw.cos();
-    let fy = input.yaw.sin();
-    let rx = input.yaw.sin();
-    let ry = -input.yaw.cos();
+    let fwd_amt = sanitize_finite(input.forward, 0.0).clamp(-1.0, 1.0);
+    let side_amt = sanitize_finite(input.side, 0.0).clamp(-1.0, 1.0);
+    let yaw = sanitize_finite(input.yaw, 0.0);
+    let fx = yaw.cos();
+    let fy = yaw.sin();
+    let rx = yaw.sin();
+    let ry = -yaw.cos();
     let mut x = fx * fwd_amt + rx * side_amt;
     let mut y = fy * fwd_amt + ry * side_amt;
     let mag = x.hypot(y);
@@ -336,7 +341,14 @@ pub fn step_goldsrc_player<F: Fn(Vec3, Vec3) -> HullTrace>(
     delta_seconds: f32,
     config: &GoldSrcMovementConfig,
 ) -> GoldSrcMovementState {
-    let dt = delta_seconds.clamp(0.0, 0.05);
+    let input = GoldSrcMovementInput {
+        forward: sanitize_finite(input.forward, 0.0),
+        side: sanitize_finite(input.side, 0.0),
+        yaw: sanitize_finite(input.yaw, 0.0),
+        jump: input.jump,
+        speed_scale: sanitize_finite(input.speed_scale, 1.0),
+    };
+    let dt = sanitize_finite(delta_seconds, 0.0).clamp(0.0, 0.05);
     categorize_position(&sweep, &mut state);
     state.velocity.z -= config.gravity * dt * 0.5;
 
