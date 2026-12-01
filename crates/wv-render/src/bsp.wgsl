@@ -163,10 +163,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
         var lm = textureSample(t_lightmap, s_lightmap, in.lm_uv).rgb;
 
-        // Quake colormap discrete light-band quantization (24 bands + Bayer dither)
+        // Quake colormap discrete light-band quantization (perceptual sRGB bands + Bayer dither)
         if u_cam.sauce_flags.x == 2u {
-            let bands = 24.0;
-            lm = floor(lm * bands + dither + 0.5) / bands;
+            let lm_srgb = pow(max(lm, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+            let bands = 14.0;
+            let q = clamp(floor(lm_srgb * bands + dither * 0.75 + 0.5) / bands, vec3<f32>(0.0), vec3<f32>(1.0));
+            lm = pow(q, vec3<f32>(2.2));
         }
 
         let n = normalize(in.normal);
@@ -191,12 +193,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         final_rgb = mix(lit, u_cam.fog_color.rgb, fog_t);
     }
 
-    // 16-bit 3dfx Voodoo RGB565 + 4x4 Bayer ordered dithering
+    // 16-bit 3dfx Voodoo RGB565 + 4x4 Bayer ordered dithering (in perceptual sRGB space)
     if u_cam.sauce_flags.x == 1u {
-        let r = floor(clamp(final_rgb.r, 0.0, 1.0) * 31.0 + dither + 0.5) / 31.0;
-        let g = floor(clamp(final_rgb.g, 0.0, 1.0) * 63.0 + dither + 0.5) / 63.0;
-        let b = floor(clamp(final_rgb.b, 0.0, 1.0) * 31.0 + dither + 0.5) / 31.0;
-        final_rgb = vec3<f32>(r, g, b);
+        let srgb = pow(clamp(final_rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));
+        let r = clamp(floor(srgb.r * 31.0 + dither + 0.5) / 31.0, 0.0, 1.0);
+        let g = clamp(floor(srgb.g * 63.0 + dither + 0.5) / 63.0, 0.0, 1.0);
+        let b = clamp(floor(srgb.b * 31.0 + dither + 0.5) / 31.0, 0.0, 1.0);
+        final_rgb = pow(vec3<f32>(r, g, b), vec3<f32>(2.2));
     }
 
     return vec4<f32>(final_rgb, 1.0);

@@ -19,7 +19,7 @@ use wv_render::bsp::{
     BspRenderer, ColorMode, FirstPersonCamera, RenderResolution, RenderSauce, SkyMode, TexelFilter,
 };
 
-const VIEWPORT_MARK: u32 = 1;
+const VIEWPORT_MARKS: [u32; 4] = [1, 2, 3, 4];
 const OFFSCREEN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 /// GoldSrc standing eye offset above the 72-unit Hull 1 center (64 - 36 = 28 units).
 const EYE_HEIGHT_OFFSET: f32 = 28.0;
@@ -99,6 +99,7 @@ struct State {
     noclip: bool,
     paused: bool,
     mouse_locked: bool,
+    compare_quad: bool,
     sauce: RenderSauce,
     copied_flash: bool,
     viewport_rect: [f32; 4],
@@ -107,6 +108,48 @@ struct State {
     time_secs: f32,
     drag_last: [f32; 2],
     peak_speed: f32,
+}
+
+fn compare_presets(current: RenderSauce) -> [(&'static str, RenderSauce); 4] {
+    [
+        (
+            "Clean Modern · Linear 24-bit",
+            RenderSauce {
+                texel_filter: TexelFilter::Linear,
+                resolution: RenderResolution::Native,
+                color_mode: ColorMode::TrueColor,
+                dark_floor: false,
+                sky_mode: SkyMode::DuskGradient,
+                overbright_glow: false,
+                liquid_swell: false,
+            },
+        ),
+        ("Your Sauce · Live", current),
+        (
+            "90s Software · 640×360 Quake",
+            RenderSauce {
+                texel_filter: TexelFilter::Nearest,
+                resolution: RenderResolution::Retro640x360,
+                color_mode: ColorMode::QuakeBandsBayer,
+                dark_floor: true,
+                sky_mode: SkyMode::TremorNight,
+                overbright_glow: true,
+                liquid_swell: true,
+            },
+        ),
+        (
+            "DOS 1996 · 320×200 RGB565",
+            RenderSauce {
+                texel_filter: TexelFilter::Nearest,
+                resolution: RenderResolution::Retro320x200,
+                color_mode: ColorMode::Rgb565Bayer,
+                dark_floor: true,
+                sky_mode: SkyMode::TremorNight,
+                overbright_glow: true,
+                liquid_swell: true,
+            },
+        ),
+    ]
 }
 
 impl State {
@@ -133,6 +176,7 @@ impl State {
             noclip: false,
             paused,
             mouse_locked: false,
+            compare_quad: false,
             sauce,
             copied_flash: false,
             viewport_rect: [0.0, 0.0, 1280.0, 800.0],
@@ -168,11 +212,13 @@ impl State {
         let sauce = self.sauce;
         let paused = self.paused;
         let locked = self.mouse_locked;
+        let compare_quad = self.compare_quad;
         let rect = self.viewport_rect;
         *self = Self::load_room(room, sauce, paused);
         self.world_rev = next_rev;
         self.surf_mode = surf_mode;
         self.mouse_locked = locked;
+        self.compare_quad = compare_quad;
         self.viewport_rect = rect;
     }
 
@@ -282,43 +328,56 @@ impl Drop for State {
     }
 }
 
+struct PaneTarget {
+    size: (u32, u32),
+    nearest: bool,
+    view: wgpu::TextureView,
+    blit_bg: wgpu::BindGroup,
+}
+
+impl PaneTarget {
+    fn new(device: &wgpu::Device, blit: &ViewportBlit, size: (u32, u32), nearest: bool) -> Self {
+        let (view, blit_bg) = create_offscreen(device, blit, size, nearest);
+        Self {
+            size,
+            nearest,
+            view,
+            blit_bg,
+        }
+    }
+
+    fn resize(&mut self, device: &wgpu::Device, blit: &ViewportBlit, size: (u32, u32), nearest: bool) {
+        if self.size == size && self.nearest == nearest {
+            return;
+        }
+        let (view, blit_bg) = create_offscreen(device, blit, size, nearest);
+        self.size = size;
+        self.nearest = nearest;
+        self.view = view;
+        self.blit_bg = blit_bg;
+    }
+}
+
 struct GpuState {
     device_key: DeviceKey,
     renderer: BspRenderer,
     blit: ViewportBlit,
-    offscreen_size: (u32, u32),
-    offscreen_nearest: bool,
-    offscreen_view: wgpu::TextureView,
-    blit_bg: wgpu::BindGroup,
+    panes: [PaneTarget; 4],
     uploaded_rev: u64,
 }
 
 impl GpuState {
-    fn new(device: &wgpu::Device, device_key: DeviceKey, size: (u32, u32), nearest: bool) -> Self {
+    fn new(device: &wgpu::Device, device_key: DeviceKey) -> Self {
         let renderer = BspRenderer::new(device, OFFSCREEN_FORMAT);
         let blit = ViewportBlit::new(device);
-        let (offscreen_view, blit_bg) = create_offscreen(device, &blit, size, nearest);
+        let panes = std::array::from_fn(|_| PaneTarget::new(device, &blit, (64, 64), false));
         Self {
             device_key,
             renderer,
             blit,
-            offscreen_size: size,
-            offscreen_nearest: nearest,
-            offscreen_view,
-            blit_bg,
+            panes,
             uploaded_rev: 0,
         }
-    }
-
-    fn resize(&mut self, device: &wgpu::Device, size: (u32, u32), nearest: bool) {
-        if self.offscreen_size == size && self.offscreen_nearest == nearest {
-            return;
-        }
-        let (view, bg) = create_offscreen(device, &self.blit, size, nearest);
-        self.offscreen_size = size;
-        self.offscreen_nearest = nearest;
-        self.offscreen_view = view;
-        self.blit_bg = bg;
     }
 }
 
@@ -360,52 +419,60 @@ struct WorldNativeCompositor {
 
 impl Compositor<State> for WorldNativeCompositor {
     fn render(&mut self, f: &mut Frame<'_, State>) {
-        let mut slot_rect: Option<[f32; 4]> = None;
+        let mut slot_rects: [Option<[f32; 4]>; 4] = [None; 4];
         for (idx, inst) in f.rt.instances.iter().enumerate() {
-            if inst.params[1] == KIND_EFFECT && f.rt.marks.get(idx).copied() == Some(VIEWPORT_MARK)
-            {
-                slot_rect = Some(inst.rect);
-                break;
+            if inst.params[1] == KIND_EFFECT {
+                if let Some(mark) = f.rt.marks.get(idx).copied() {
+                    if let Some(slot) = VIEWPORT_MARKS.iter().position(|&m| m == mark) {
+                        slot_rects[slot] = Some(inst.rect);
+                    }
+                }
             }
         }
-        let native_size = slot_rect
-            .map(|r| (r[2].round().max(1.0) as u32, r[3].round().max(1.0) as u32))
-            .unwrap_or((f.size.0.max(1), f.size.1.max(1)));
-        let sauce = f.rt.state.sauce;
-        let target_size = sauce.resolution.target_size(native_size);
-        let use_nearest_blit = sauce.resolution != RenderResolution::Native;
 
         let device_key = f.device_key();
         let needs_init = self.gpu.as_ref().is_none_or(|g| g.device_key != device_key);
         if needs_init {
-            self.gpu = Some(GpuState::new(
-                f.device,
-                device_key,
-                target_size,
-                use_nearest_blit,
-            ));
+            self.gpu = Some(GpuState::new(f.device, device_key));
         }
 
         let gpu = self.gpu.as_mut().expect("gpu initialized");
-        gpu.resize(f.device, target_size, use_nearest_blit);
-
         if gpu.uploaded_rev != f.rt.state.world_rev {
             gpu.renderer
                 .upload_bsp(f.device, f.queue, &f.rt.state.world.render);
             gpu.uploaded_rev = f.rt.state.world_rev;
         }
 
-        gpu.renderer.render_into(
-            f.device,
-            f.queue,
-            f.encoder,
-            &gpu.offscreen_view,
-            gpu.offscreen_size.0,
-            gpu.offscreen_size.1,
-            &f.rt.state.camera,
-            &sauce,
-            f.rt.state.time_secs,
-        );
+        let compare_quad = f.rt.state.compare_quad;
+        let presets = compare_presets(f.rt.state.sauce);
+        let active_slots = if compare_quad { 4 } else { 1 };
+        let fallback_size = (f.size.0.max(1), f.size.1.max(1));
+
+        for slot in 0..active_slots {
+            let sauce = if compare_quad {
+                presets[slot].1
+            } else {
+                f.rt.state.sauce
+            };
+            let native_size = slot_rects[slot]
+                .map(|r| (r[2].round().max(1.0) as u32, r[3].round().max(1.0) as u32))
+                .unwrap_or(fallback_size);
+            let target_size = sauce.resolution.target_size(native_size);
+            let use_nearest_blit = sauce.resolution != RenderResolution::Native;
+            gpu.panes[slot].resize(f.device, &gpu.blit, target_size, use_nearest_blit);
+            gpu.renderer.render_into_slot(
+                slot,
+                f.device,
+                f.queue,
+                f.encoder,
+                &gpu.panes[slot].view,
+                gpu.panes[slot].size.0,
+                gpu.panes[slot].size.1,
+                &f.rt.state.camera,
+                &sauce,
+                f.rt.state.time_secs,
+            );
+        }
 
         gpu.blit
             .prepare(f.device, f.queue, f.format, f.srgb_blend());
@@ -419,18 +486,21 @@ impl Compositor<State> for WorldNativeCompositor {
             f.size,
         );
         let blit = &gpu.blit;
-        let blit_bg = &gpu.blit_bg;
+        let panes = &gpu.panes;
         f.ui.draw_with(
             f.encoder,
             f.target,
             clear,
             &mut |pass, site: &EffectSite<'_>| {
-                if site.mark != VIEWPORT_MARK {
+                let Some(slot) = VIEWPORT_MARKS.iter().position(|&m| m == site.mark) else {
+                    return;
+                };
+                if slot >= active_slots {
                     return;
                 }
                 let r = site.instance.rect;
                 let local_rect = [r[0] - site.origin[0], r[1] - site.origin[1], r[2], r[3]];
-                blit.draw(pass, site.format, blit_bg, local_rect, site.size);
+                blit.draw(pass, site.format, &panes[slot].blit_bg, local_rect, site.size);
             },
         );
     }
@@ -548,6 +618,11 @@ fn handle_physical_input(s: &mut State, ev: &PhysicalInput, tx: &mut Tx) -> bool
                         tx.instant();
                         return true;
                     }
+                    PhysicalKeyCode::Tab => {
+                        s.compare_quad = !s.compare_quad;
+                        tx.instant();
+                        return true;
+                    }
                     _ => {}
                 }
             }
@@ -598,7 +673,7 @@ fn handle_window_key(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
 fn pause_menu(s: &State) -> El {
     let menu_w = 430.0;
     let left = ((s.viewport_rect[2] - menu_w) * 0.5).max(16.0);
-    let top = ((s.viewport_rect[3] - 450.0) * 0.5).max(20.0);
+    let top = ((s.viewport_rect[3] - 490.0) * 0.5).max(16.0);
 
     let copy_label = if s.copied_flash {
         "Copied preset!"
@@ -672,6 +747,17 @@ fn pause_menu(s: &State) -> El {
                     s.noclip = !s.noclip
                 }))
                 .child(pill("Respawn", false, |s| s.respawn())),
+        )
+        .child(section_label("VIEW"))
+        .child(
+            row()
+                .gap(6.0)
+                .child(pill("Single", !s.compare_quad, |s| {
+                    s.compare_quad = false
+                }))
+                .child(pill("4-Way Compare (Tab)", s.compare_quad, |s| {
+                    s.compare_quad = true
+                })),
         )
         .child(section_label("90s RENDER SAUCE"))
         .child(
@@ -777,7 +863,7 @@ fn pause_menu(s: &State) -> El {
                 )
                 .child(el().grow(1.0))
                 .child(
-                    text("WASD · Space · Esc")
+                    text("WASD · Space · Tab · Esc")
                         .font(TextStyle::new(11.0, 400.0))
                         .color(rgb(0.50, 0.56, 0.66)),
                 ),
@@ -785,7 +871,42 @@ fn pause_menu(s: &State) -> El {
 }
 
 fn view(s: &State, _: &mut Cx<State>) -> El {
-    let viewport = effect(VIEWPORT_MARK)
+    let presets = compare_presets(s.sauce);
+    let surface = if s.compare_quad {
+        let pane = |slot: usize| {
+            let label = presets[slot].0;
+            el().grow(1.0)
+                .h_full()
+                .child(effect(VIEWPORT_MARKS[slot]).w_full().h_full())
+                .child(
+                    el().absolute(10.0, 10.0)
+                        .px(8.0)
+                        .py(4.0)
+                        .radius(4.0)
+                        .fill(rgba(0.04, 0.05, 0.08, 0.72))
+                        .child(
+                            text(label)
+                                .font(TextStyle::new(11.0, 600.0))
+                                .color(if slot == 1 {
+                                    rgb(0.45, 0.78, 1.0)
+                                } else {
+                                    rgba(1.0, 1.0, 1.0, 0.88)
+                                }),
+                        ),
+                )
+        };
+        col()
+            .w_full()
+            .h_full()
+            .gap(2.0)
+            .fill(rgb(0.03, 0.04, 0.06))
+            .child(row().grow(1.0).w_full().gap(2.0).child(pane(0)).child(pane(1)))
+            .child(row().grow(1.0).w_full().gap(2.0).child(pane(2)).child(pane(3)))
+    } else {
+        effect(VIEWPORT_MARKS[0]).w_full().h_full()
+    };
+
+    let viewport = el()
         .key("world-viewport")
         .w_full()
         .h_full()
@@ -832,7 +953,8 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 }
             }
             Phase::Up => {}
-        });
+        })
+        .child(surface);
 
     let mut root = el()
         .w_full()
@@ -843,14 +965,16 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     if s.paused {
         root = root.child(pause_menu(s));
     } else {
-        // Ultra-clean minimal HUD: crisp 4px crosshair + floating bottom-center speedometer
-        let cx = (s.viewport_rect[2] * 0.5 - 2.0).max(0.0);
-        let cy = (s.viewport_rect[3] * 0.5 - 2.0).max(0.0);
-        let crosshair = el()
-            .absolute(cx, cy)
-            .size(4.0, 4.0)
-            .radius(2.0)
-            .fill(rgba(1.0, 1.0, 1.0, 0.85));
+        if !s.compare_quad {
+            let cx = (s.viewport_rect[2] * 0.5 - 2.0).max(0.0);
+            let cy = (s.viewport_rect[3] * 0.5 - 2.0).max(0.0);
+            let crosshair = el()
+                .absolute(cx, cy)
+                .size(4.0, 4.0)
+                .radius(2.0)
+                .fill(rgba(1.0, 1.0, 1.0, 0.85));
+            root = root.child(crosshair);
+        }
 
         let speed = s.player.horizontal_speed();
         let speed_color = if speed > 450.0 {
@@ -874,11 +998,15 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                     .color(speed_color),
             );
 
-        root = root.child(crosshair).child(speed_pill);
+        root = root.child(speed_pill);
 
         if !s.mouse_locked {
             let hint_left = (s.viewport_rect[2] * 0.5 - 92.0).max(12.0);
-            let hint_top = (s.viewport_rect[3] * 0.5 + 18.0).max(12.0);
+            let hint_top = if s.compare_quad {
+                (s.viewport_rect[3] - 74.0).max(12.0)
+            } else {
+                (s.viewport_rect[3] * 0.5 + 18.0).max(12.0)
+            };
             root = root.child(
                 el().absolute(hint_left, hint_top)
                     .px(10.0)
@@ -918,9 +1046,14 @@ fn main() {
         poll: Some(poll),
         on_key: Some(handle_window_key),
         min_size: Some((800.0, 520.0)),
-        scenes: &[("paused", |s: &mut State| {
-            s.paused = true;
-        })],
+        scenes: &[
+            ("paused", |s: &mut State| {
+                s.paused = true;
+            }),
+            ("compare", |s: &mut State| {
+                s.compare_quad = true;
+            }),
+        ],
         ..AppSpec::new("World", (1280.0, 800.0), State::new, view)
     };
     App::new(spec)

@@ -214,17 +214,17 @@ pub struct BspRenderer {
     pipeline: wgpu::RenderPipeline,
     global_bgl: wgpu::BindGroupLayout,
     material_bgl: wgpu::BindGroupLayout,
-    camera_buf: wgpu::Buffer,
+    camera_bufs: [wgpu::Buffer; 4],
     lightmap_sampler: wgpu::Sampler,
     albedo_sampler_nearest: wgpu::Sampler,
     albedo_sampler_linear: wgpu::Sampler,
-    global_bg_nearest: Option<wgpu::BindGroup>,
-    global_bg_linear: Option<wgpu::BindGroup>,
+    global_bgs_nearest: [Option<wgpu::BindGroup>; 4],
+    global_bgs_linear: [Option<wgpu::BindGroup>; 4],
     vertex_buf: Option<wgpu::Buffer>,
     index_buf: Option<wgpu::Buffer>,
     batches: Vec<UploadedBatch>,
-    depth_size: (u32, u32),
-    depth_view: Option<wgpu::TextureView>,
+    depth_sizes: [(u32, u32); 4],
+    depth_views: [Option<wgpu::TextureView>; 4],
 }
 
 fn upload_rgba_texture(
@@ -396,15 +396,17 @@ impl BspRenderer {
             cache: None,
         });
 
-        let camera_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("wv-bsp-camera-buf"),
-            contents: bytemuck::bytes_of(&BspCameraUniform {
-                view_proj: [[0.0; 4]; 4],
-                eye_pos: [0.0; 4],
-                fog_color: [0.10, 0.12, 0.17, 1.0],
-                sauce_flags: [0; 4],
-            }),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        let camera_bufs = std::array::from_fn(|_| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("wv-bsp-camera-buf"),
+                contents: bytemuck::bytes_of(&BspCameraUniform {
+                    view_proj: [[0.0; 4]; 4],
+                    eye_pos: [0.0; 4],
+                    fog_color: [0.10, 0.12, 0.17, 1.0],
+                    sauce_flags: [0; 4],
+                }),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            })
         });
 
         let lightmap_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -439,17 +441,17 @@ impl BspRenderer {
             pipeline,
             global_bgl,
             material_bgl,
-            camera_buf,
+            camera_bufs,
             lightmap_sampler,
             albedo_sampler_nearest,
             albedo_sampler_linear,
-            global_bg_nearest: None,
-            global_bg_linear: None,
+            global_bgs_nearest: [None, None, None, None],
+            global_bgs_linear: [None, None, None, None],
             vertex_buf: None,
             index_buf: None,
             batches: Vec::new(),
-            depth_size: (0, 0),
-            depth_view: None,
+            depth_sizes: [(0, 0); 4],
+            depth_views: [None, None, None, None],
         }
     }
 
@@ -464,14 +466,14 @@ impl BspRenderer {
             &data.lightmap,
             wgpu::TextureFormat::Rgba8UnormSrgb,
         );
-        let make_global = |sampler: &wgpu::Sampler, label: &str| {
+        let make_global = |slot: usize, sampler: &wgpu::Sampler, label: &str| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(label),
                 layout: &self.global_bgl,
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: self.camera_buf.as_entire_binding(),
+                        resource: self.camera_bufs[slot].as_entire_binding(),
                     },
                     wgpu::BindGroupEntry {
                         binding: 1,
@@ -488,8 +490,12 @@ impl BspRenderer {
                 ],
             })
         };
-        self.global_bg_nearest = Some(make_global(&self.albedo_sampler_nearest, "wv-bsp-global-nearest"));
-        self.global_bg_linear = Some(make_global(&self.albedo_sampler_linear, "wv-bsp-global-linear"));
+        for slot in 0..4 {
+            self.global_bgs_nearest[slot] =
+                Some(make_global(slot, &self.albedo_sampler_nearest, "wv-bsp-global-nearest"));
+            self.global_bgs_linear[slot] =
+                Some(make_global(slot, &self.albedo_sampler_linear, "wv-bsp-global-linear"));
+        }
 
         if data.vertices.is_empty() || data.indices.is_empty() {
             self.vertex_buf = None;
@@ -551,10 +557,10 @@ impl BspRenderer {
             .collect();
     }
 
-    fn ensure_depth(&mut self, device: &wgpu::Device, width: u32, height: u32) {
+    fn ensure_depth(&mut self, slot: usize, device: &wgpu::Device, width: u32, height: u32) {
         let w = width.max(1);
         let h = height.max(1);
-        if self.depth_size == (w, h) && self.depth_view.is_some() {
+        if self.depth_sizes[slot] == (w, h) && self.depth_views[slot].is_some() {
             return;
         }
         let tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -571,8 +577,8 @@ impl BspRenderer {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
-        self.depth_view = Some(tex.create_view(&wgpu::TextureViewDescriptor::default()));
-        self.depth_size = (w, h);
+        self.depth_views[slot] = Some(tex.create_view(&wgpu::TextureViewDescriptor::default()));
+        self.depth_sizes[slot] = (w, h);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -588,7 +594,36 @@ impl BspRenderer {
         sauce: &RenderSauce,
         time_secs: f32,
     ) {
-        self.ensure_depth(device, width, height);
+        self.render_into_slot(
+            0,
+            device,
+            queue,
+            encoder,
+            target_view,
+            width,
+            height,
+            camera,
+            sauce,
+            time_secs,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_into_slot(
+        &mut self,
+        slot: usize,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target_view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        camera: &FirstPersonCamera,
+        sauce: &RenderSauce,
+        time_secs: f32,
+    ) {
+        let slot = slot % 4;
+        self.ensure_depth(slot, device, width, height);
         let aspect = width.max(1) as f32 / height.max(1) as f32;
         let uniform = BspCameraUniform {
             view_proj: camera.view_proj(aspect).cols,
@@ -606,9 +641,9 @@ impl BspRenderer {
                 u32::from(sauce.liquid_swell),
             ],
         };
-        queue.write_buffer(&self.camera_buf, 0, bytemuck::bytes_of(&uniform));
+        queue.write_buffer(&self.camera_bufs[slot], 0, bytemuck::bytes_of(&uniform));
 
-        let Some(depth_view) = self.depth_view.as_ref() else {
+        let Some(depth_view) = self.depth_views[slot].as_ref() else {
             return;
         };
 
@@ -642,8 +677,8 @@ impl BspRenderer {
         });
 
         let global_bg = match sauce.texel_filter {
-            TexelFilter::Nearest => self.global_bg_nearest.as_ref(),
-            TexelFilter::Linear => self.global_bg_linear.as_ref(),
+            TexelFilter::Nearest => self.global_bgs_nearest[slot].as_ref(),
+            TexelFilter::Linear => self.global_bgs_linear[slot].as_ref(),
         };
         let (Some(global_bg), Some(vbuf), Some(ibuf)) =
             (global_bg, self.vertex_buf.as_ref(), self.index_buf.as_ref())
