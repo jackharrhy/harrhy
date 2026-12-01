@@ -1,6 +1,9 @@
-import { Editor, Mark, Node, mergeAttributes } from "@tiptap/core";
+import { Editor, Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
+import { yCursorPlugin, ySyncPlugin, yUndoPlugin } from "y-prosemirror";
+import type * as Y from "yjs";
+import type { Awareness } from "y-protocols/awareness";
 import {
   encodeProseAssetSrc,
   isVideoFilename,
@@ -760,6 +763,36 @@ export interface ProseEditorHandle {
   destroy(): void;
 }
 
+export interface ProseCollaborationOptions {
+  fragment: Y.XmlFragment;
+  awareness: Awareness;
+}
+
+function buildRemoteCursor(user: { name?: string; color?: string }) {
+  const cursor = document.createElement("span");
+  cursor.className = "ProseMirror-yjs-cursor";
+  cursor.style.borderColor = user.color || "#2f6fed";
+  const label = document.createElement("span");
+  label.className = "ProseMirror-yjs-cursor-label";
+  label.style.backgroundColor = user.color || "#2f6fed";
+  label.textContent = user.name || "peer";
+  cursor.appendChild(label);
+  return cursor;
+}
+
+function createOrbitYjsExtension(collab: ProseCollaborationOptions) {
+  return Extension.create({
+    name: "orbitYjs",
+    addProseMirrorPlugins() {
+      return [
+        ySyncPlugin(collab.fragment),
+        yCursorPlugin(collab.awareness, { cursorBuilder: buildRemoteCursor }),
+        yUndoPlugin(),
+      ];
+    },
+  });
+}
+
 /**
  * Mounts the canonical @harrhy/prose TipTap 3 editor into `parent`,
  * replacing any identical SSR `.ProseMirror` DOM seamlessly in a single frame.
@@ -771,6 +804,7 @@ export function mountProseEditor(options: {
   placeholder?: string;
   showYamlToggle?: boolean;
   componentRenderers?: Record<string, ProseComponentRenderer>;
+  collaboration?: ProseCollaborationOptions;
   onPickAsset?: (callback: (url: string, name: string) => void) => void;
   onChange: (markdown: string) => void;
   onSave?: () => void;
@@ -778,32 +812,41 @@ export function mountProseEditor(options: {
   const siteId = options.siteId ?? "jack";
   const initialHtml =
     markdownToProseHtml(options.initialMarkdown, siteId) || "<p></p>";
+  const hydrateFromYjs =
+    Boolean(options.collaboration) &&
+    options.collaboration!.fragment.length > 0;
 
   // Clear SSR placeholder synchronously right as TipTap mounts so there's zero empty frame
   const mountEl = document.createElement("div");
   mountEl.style.minHeight = "100%";
 
+  const extensions = [
+    StarterKit.configure({
+      heading: { levels: [1, 2, 3, 4] },
+      ...(options.collaboration ? { undoRedo: false } : {}),
+    }),
+    Placeholder.configure({
+      placeholder: options.placeholder ?? "Start writing…",
+    }),
+    StyledTextMark,
+    WikilinkNode,
+    RawHtmlNode,
+    createGardenComponentNode({
+      siteId,
+      componentRenderers: options.componentRenderers,
+      showYamlToggle: options.showYamlToggle,
+      onPickAsset: options.onPickAsset,
+    }),
+    MediaEmbedNode,
+    ...(options.collaboration
+      ? [createOrbitYjsExtension(options.collaboration)]
+      : []),
+  ];
+
   const editor = new Editor({
     element: mountEl,
-    content: initialHtml,
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3, 4] },
-      }),
-      Placeholder.configure({
-        placeholder: options.placeholder ?? "Start writing…",
-      }),
-      StyledTextMark,
-      WikilinkNode,
-      RawHtmlNode,
-      createGardenComponentNode({
-        siteId,
-        componentRenderers: options.componentRenderers,
-        showYamlToggle: options.showYamlToggle,
-        onPickAsset: options.onPickAsset,
-      }),
-      MediaEmbedNode,
-    ],
+    content: options.collaboration ? undefined : initialHtml,
+    extensions,
     editorProps: {
       handleKeyDown(_view, event) {
         if (
@@ -835,6 +878,10 @@ export function mountProseEditor(options: {
 
   // Swap SSR `.ProseMirror` with live TipTap `.ProseMirror` in a single atomic DOM call
   options.parent.replaceChildren(...Array.from(mountEl.childNodes));
+
+  if (options.collaboration && !hydrateFromYjs) {
+    editor.commands.setContent(initialHtml, { emitUpdate: false });
+  }
 
   return {
     editor,

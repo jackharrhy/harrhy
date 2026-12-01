@@ -3019,6 +3019,7 @@ export function renderTeaCmsEditor(props: {
           id="site-editor-root"
           data-workspace-grid="true"
           data-site={site.id}
+          data-user-handle={props.user.handle}
           data-features={JSON.stringify(site.features)}
           data-rkey={note?.rkey ?? ""}
           mix={cmsWorkspaceGridStyles}

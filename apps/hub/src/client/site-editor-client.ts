@@ -1,3 +1,10 @@
+import * as Y from "yjs";
+import {
+  Awareness,
+  applyAwarenessUpdate,
+  encodeAwarenessUpdate,
+  removeAwarenessStates,
+} from "y-protocols/awareness";
 import { mountProseEditor, type ProseEditorHandle } from "@harrhy/prose";
 import { connectSchemaSpaceSignals } from "@harrhy/orbit/client";
 import { effect } from "@harrhy/orbit/signal";
@@ -24,12 +31,6 @@ type TeaCmsEphemeral = {
       topPct: number;
       rot: number;
     };
-  } | null;
-  draft?: {
-    rev: number;
-    title: string;
-    subtitle: string;
-    content: string;
   } | null;
 };
 
@@ -614,49 +615,145 @@ if (editorRoot) {
 
   let dirty = false;
   let previewTimer = 0;
-  let draftBroadcastTimer = 0;
-  let localDraftRev = 0;
   let proseEditor: ProseEditorHandle | null = null;
+  let proseMounted = false;
 
   function getContent(): string {
     if (proseEditor) return proseEditor.getMarkdown();
     return fallbackTextarea.value;
   }
 
-  // Multiplayer Orbit Space connection (presence + ~30Hz gesture sync + durable Publish view push)
+  // Multiplayer Orbit Space connection (presence + ~30Hz gesture sync + binary Yjs CRDT + durable Publish view push)
   const peerId = crypto.randomUUID();
   const peerColor = pickPeerColor(peerId);
+  const userHandle = editorRoot.dataset.userHandle ?? "peer";
+  const shortUserHandle = userHandle.split(".")[0] || userHandle;
+  const yjsRouteId = pathInput.value.trim() || "home";
   const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
   const wsUrl = `${wsProto}//${window.location.host}/api/site/ws?site=${encodeURIComponent(siteId)}&peerId=${encodeURIComponent(peerId)}`;
   const orbit = connectSchemaSpaceSignals<SiteSpaceViews, TeaCmsEphemeral>(
     wsUrl,
   );
-  const appliedDraftRevs = new Map<string, number>();
+  const ydoc = new Y.Doc();
+  const yFragment = ydoc.getXmlFragment("prosemirror");
+  const yMeta = ydoc.getMap<string>("meta");
+  const awareness = new Awareness(ydoc);
+  awareness.setLocalStateField("user", {
+    name: shortUserHandle,
+    color: peerColor,
+  });
   let seenInitialPagesView = false;
 
-  function applyRemoteDocument(next: {
-    title: string;
-    subtitle: string;
-    content: string;
-    statusLabel?: string;
-  }) {
-    if (liveImageGesture.peek()) return;
-    const currentContent = getContent();
-    const sameContent = currentContent === next.content;
-    const sameTitle = titleInput.value === next.title;
-    const sameSubtitle = subtitleInput.value === next.subtitle;
-    if (sameContent && sameTitle && sameSubtitle) return;
-    if (!sameTitle) titleInput.value = next.title;
-    if (!sameSubtitle) subtitleInput.value = next.subtitle;
-    if (!sameContent) {
-      fallbackTextarea.value = next.content;
-      proseEditor?.setMarkdown(next.content);
+  yMeta.observe((_event, tr) => {
+    if (tr.origin === "local") return;
+    const nextTitle = yMeta.get("title");
+    const nextSubtitle = yMeta.get("subtitle");
+    let changed = false;
+    if (typeof nextTitle === "string" && titleInput.value !== nextTitle) {
+      titleInput.value = nextTitle;
+      changed = true;
     }
-    if (next.statusLabel) {
-      statusEl.textContent = next.statusLabel;
+    if (
+      typeof nextSubtitle === "string" &&
+      subtitleInput.value !== nextSubtitle
+    ) {
+      subtitleInput.value = nextSubtitle;
+      changed = true;
     }
-    updatePreview();
+    if (changed) updatePreview();
+  });
+
+  ydoc.on("update", (update: Uint8Array, origin: unknown) => {
+    if (origin === "remote") {
+      updatePreview();
+      return;
+    }
+    orbit.sendBinary(`yjs:update:${yjsRouteId}`, update);
+  });
+
+  awareness.on(
+    "update",
+    (
+      changes: { added: number[]; updated: number[]; removed: number[] },
+      origin: unknown,
+    ) => {
+      if (origin === "remote") return;
+      const changed = [
+        ...changes.added,
+        ...changes.updated,
+        ...changes.removed,
+      ];
+      if (changed.length === 0) return;
+      orbit.sendBinary(
+        `yjs:aw:${yjsRouteId}`,
+        encodeAwarenessUpdate(awareness, changed),
+      );
+    },
+  );
+
+  function ensureProseMounted(seedFromLocal: boolean) {
+    if (proseMounted) return;
+    proseMounted = true;
+    if (seedFromLocal && !yMeta.has("title")) {
+      ydoc.transact(() => {
+        yMeta.set("title", titleInput.value);
+        yMeta.set("subtitle", subtitleInput.value);
+      }, "local");
+    } else if (yMeta.has("title")) {
+      const syncedTitle = yMeta.get("title");
+      const syncedSubtitle = yMeta.get("subtitle");
+      if (typeof syncedTitle === "string") titleInput.value = syncedTitle;
+      if (typeof syncedSubtitle === "string")
+        subtitleInput.value = syncedSubtitle;
+    }
+    if (proseHost) {
+      proseEditor = mountProseEditor({
+        parent: proseHost,
+        initialMarkdown: fallbackTextarea.value,
+        siteId,
+        showYamlToggle: features.obsidianSync,
+        componentRenderers: HUB_PROSE_COMPONENT_RENDERERS,
+        collaboration: { fragment: yFragment, awareness },
+        onPickAsset: (cb) => openAssetPicker(cb),
+        onChange: () => markDirty(),
+        onSave: () => {
+          void savePage();
+        },
+      });
+      if (features.adornments || features.riso) {
+        mountAdornmentEasel();
+      }
+    }
+    if (seedFromLocal && orbit.connected.peek()) {
+      orbit.sendBinary(`yjs:update:${yjsRouteId}`, Y.encodeStateAsUpdate(ydoc));
+    }
   }
+
+  orbit.onBinary((channel, payload) => {
+    if (channel === `yjs:sync:${yjsRouteId}`) {
+      const hasRemoteState = payload.length > 0;
+      if (hasRemoteState) {
+        Y.applyUpdate(ydoc, payload, "remote");
+      }
+      ensureProseMounted(!hasRemoteState);
+      orbit.sendBinary(
+        `yjs:aw:${yjsRouteId}`,
+        encodeAwarenessUpdate(awareness, [ydoc.clientID]),
+      );
+      if (hasRemoteState) updatePreview();
+      return;
+    }
+    if (channel === `yjs:update:${yjsRouteId}`) {
+      Y.applyUpdate(ydoc, payload, "remote");
+      return;
+    }
+    if (channel === `yjs:aw:${yjsRouteId}`) {
+      applyAwarenessUpdate(awareness, payload, "remote");
+    }
+  });
+
+  // Fallback mount if WebSocket is slow/offline so the editor never blocks
+  window.setTimeout(() => ensureProseMounted(true), 450);
 
   effect(() => {
     if (!orbit.connected.get()) return;
@@ -665,6 +762,7 @@ if (editorRoot) {
       color: peerColor,
       gesture: liveImageGesture.peek(),
     });
+    orbit.sendBinary(`yjs:join:${yjsRouteId}`, new Uint8Array(0));
   });
 
   effect(() => {
@@ -714,7 +812,7 @@ if (editorRoot) {
     clearRemotePeerOutlines(proseHost);
     clearRemotePeerOutlines(previewEl);
 
-    for (const [remoteId, entry] of entries) {
+    for (const [, entry] of entries) {
       if (entry.payload.routeId !== myRoute) continue;
       if (entry.payload.gesture) {
         applyImageGestureToContainer(
@@ -729,15 +827,6 @@ if (editorRoot) {
           entry.payload.gesture,
           entry.payload.color,
         );
-      }
-      const draft = entry.payload.draft;
-      if (draft && appliedDraftRevs.get(remoteId) !== draft.rev) {
-        appliedDraftRevs.set(remoteId, draft.rev);
-        applyRemoteDocument({
-          title: draft.title,
-          subtitle: draft.subtitle,
-          content: draft.content,
-        });
       }
     }
   });
@@ -755,15 +844,12 @@ if (editorRoot) {
       (p) => (rkey && p.rkey === rkey) || p.path === myRoute,
     );
     if (!match) return;
-    applyRemoteDocument({
-      title: match.title,
-      subtitle: match.subtitle,
-      content: match.content,
-      statusLabel: "Synced",
-    });
+    statusEl.textContent = "Published";
+    dirty = false;
   });
 
   window.addEventListener("pagehide", () => {
+    removeAwarenessStates(awareness, [ydoc.clientID], "local");
     orbit.close();
   });
 
@@ -827,24 +913,6 @@ if (editorRoot) {
     dirty = true;
     statusEl.textContent = "Unsaved";
     updatePreview();
-    window.clearTimeout(draftBroadcastTimer);
-    draftBroadcastTimer = window.setTimeout(() => {
-      if (!orbit.connected.peek()) return;
-      const content = getContent();
-      if (content.length > 48_000) return;
-      localDraftRev += 1;
-      orbit.sendEphemeral({
-        routeId: pathInput.value.trim(),
-        color: peerColor,
-        gesture: liveImageGesture.peek(),
-        draft: {
-          rev: localDraftRev,
-          title: titleInput.value,
-          subtitle: subtitleInput.value,
-          content,
-        },
-      });
-    }, 180);
   }
 
   async function savePage() {
@@ -983,32 +1051,23 @@ if (editorRoot) {
     renderPickerAssets(pickerSearch.value);
   });
 
-  // Mount unified @harrhy/prose editor for all sites
-  const initialContent = fallbackTextarea.value;
+  // Hide fallback textarea; @harrhy/prose mounts once Yjs sync handshake arrives (with 450ms fallback)
   fallbackTextarea.hidden = true;
   if (previewEl) mountPreviewMug(previewEl);
 
-  if (proseHost) {
-    proseEditor = mountProseEditor({
-      parent: proseHost,
-      initialMarkdown: initialContent,
-      siteId,
-      showYamlToggle: features.obsidianSync,
-      componentRenderers: HUB_PROSE_COMPONENT_RENDERERS,
-      onPickAsset: (cb) => openAssetPicker(cb),
-      onChange: () => markDirty(),
-      onSave: () => {
-        void savePage();
-      },
-    });
-    if (features.adornments || features.riso) {
-      mountAdornmentEasel();
-    }
-  }
-
   pathInput.addEventListener("input", markDirty);
-  titleInput.addEventListener("input", markDirty);
-  subtitleInput.addEventListener("input", markDirty);
+  titleInput.addEventListener("input", () => {
+    ydoc.transact(() => {
+      yMeta.set("title", titleInput.value);
+    }, "local");
+    markDirty();
+  });
+  subtitleInput.addEventListener("input", () => {
+    ydoc.transact(() => {
+      yMeta.set("subtitle", subtitleInput.value);
+    }, "local");
+    markDirty();
+  });
   visibilitySelect?.addEventListener("change", markDirty);
   saveBtn.addEventListener("click", () => {
     void savePage();

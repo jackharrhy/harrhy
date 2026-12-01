@@ -1,4 +1,5 @@
 import { applyDeltaOps, type JsonObject, type JsonValue } from "./delta.ts";
+import { decodeBinaryFrame, encodeBinaryFrame } from "./binary.ts";
 import type { SpaceMember, SpaceMeta, SpaceServerMessage } from "./space.ts";
 import type { SchemaSpaceServerMessage } from "./schema-space.ts";
 import { batch, signal, type ReadonlySignal, type Signal } from "./signal.ts";
@@ -239,6 +240,10 @@ export interface OrbitSchemaSpaceClient<
   ): () => void;
   call<TResult = unknown>(method: string, arg?: unknown): Promise<TResult>;
   sendEphemeral(payload: TEphemeral): void;
+  sendBinary(channel: string, payload: Uint8Array): void;
+  onBinary(
+    listener: (channel: string, payload: Uint8Array) => void,
+  ): () => void;
   close(): void;
 }
 
@@ -253,6 +258,9 @@ export function connectSchemaSpace<
     (snap: SchemaSpaceSnapshot<TViews, TEphemeral>) => void
   >();
   const viewListeners = new Map<keyof TViews, Set<(data: unknown) => void>>();
+  const binaryListeners = new Set<
+    (channel: string, payload: Uint8Array) => void
+  >();
   const pendingRpc = new Map<
     string,
     { resolve: (v: unknown) => void; reject: (e: Error) => void }
@@ -294,6 +302,7 @@ export function connectSchemaSpace<
   function open() {
     if (closed) return;
     const ws = new WebSocket(wsUrl);
+    ws.binaryType = "arraybuffer";
     socket = ws;
     ws.addEventListener("open", () => {
       if (snap) {
@@ -302,7 +311,20 @@ export function connectSchemaSpace<
       }
     });
     ws.addEventListener("message", (event) => {
-      if (typeof event.data !== "string") return;
+      if (typeof event.data !== "string") {
+        const dispatchBinary = (raw: unknown) => {
+          const frame = decodeBinaryFrame(raw);
+          if (frame) {
+            for (const fn of binaryListeners) fn(frame.channel, frame.payload);
+          }
+        };
+        if (typeof Blob !== "undefined" && event.data instanceof Blob) {
+          void event.data.arrayBuffer().then(dispatchBinary);
+        } else {
+          dispatchBinary(event.data);
+        }
+        return;
+      }
       const msg = JSON.parse(event.data) as SchemaSpaceServerMessage;
       switch (msg.type) {
         case "snapshot":
@@ -426,6 +448,16 @@ export function connectSchemaSpace<
         ephemeralTimer = window.setTimeout(flushEphemeral, 33 - elapsed);
       }
     },
+    sendBinary(channel: string, payload: Uint8Array) {
+      if (socket?.readyState !== WebSocket.OPEN) return;
+      socket.send(encodeBinaryFrame(channel, payload));
+    },
+    onBinary(listener: (channel: string, payload: Uint8Array) => void) {
+      binaryListeners.add(listener);
+      return () => {
+        binaryListeners.delete(listener);
+      };
+    },
     close() {
       closed = true;
       window.clearTimeout(reconnectTimer);
@@ -433,6 +465,7 @@ export function connectSchemaSpace<
       socket?.close();
       listeners.clear();
       viewListeners.clear();
+      binaryListeners.clear();
     },
   };
 }
@@ -451,6 +484,10 @@ export interface OrbitSchemaSpaceSignalsClient<
   view<K extends keyof TViews>(name: K): ReadonlySignal<TViews[K] | undefined>;
   call<TResult = unknown>(method: string, arg?: unknown): Promise<TResult>;
   sendEphemeral(payload: TEphemeral): void;
+  sendBinary(channel: string, payload: Uint8Array): void;
+  onBinary(
+    listener: (channel: string, payload: Uint8Array) => void,
+  ): () => void;
   close(): void;
 }
 
@@ -513,6 +550,12 @@ export function connectSchemaSpaceSignals<
     },
     sendEphemeral(payload: TEphemeral) {
       client.sendEphemeral(payload);
+    },
+    sendBinary(channel: string, payload: Uint8Array) {
+      client.sendBinary(channel, payload);
+    },
+    onBinary(listener: (channel: string, payload: Uint8Array) => void) {
+      return client.onBinary(listener);
     },
     close() {
       unsubAll();

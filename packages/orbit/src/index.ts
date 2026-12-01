@@ -1,3 +1,4 @@
+export { decodeBinaryFrame, encodeBinaryFrame } from "./binary.ts";
 export {
   applyDeltaOps,
   cloneJson,
