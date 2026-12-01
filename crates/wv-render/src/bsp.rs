@@ -1,9 +1,152 @@
-//! GoldSrc BSP30 textured + lightmapped `wgpu` renderer and first-person camera.
+//! GoldSrc BSP30 textured + lightmapped `wgpu` renderer, 90s Plush/Quake sauce toggles,
+//! and first-person camera.
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt as _;
 use wv_core::bsp30::{BspBatch, BspRenderData, BspVertex, RgbaImage};
 use wv_core::{Mat4, Vec3};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TexelFilter {
+    Nearest,
+    Linear,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RenderResolution {
+    Native,
+    Retro640x360,
+    Retro320x200,
+}
+
+impl RenderResolution {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Native => "Native",
+            Self::Retro640x360 => "640x360",
+            Self::Retro320x200 => "320x200",
+        }
+    }
+
+    pub fn target_size(self, native: (u32, u32)) -> (u32, u32) {
+        match self {
+            Self::Native => (native.0.max(1), native.1.max(1)),
+            Self::Retro640x360 => (640, 360),
+            Self::Retro320x200 => (320, 200),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColorMode {
+    TrueColor,
+    Rgb565Bayer,
+    QuakeBandsBayer,
+}
+
+impl ColorMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::TrueColor => "24-bit",
+            Self::Rgb565Bayer => "RGB565 + Bayer",
+            Self::QuakeBandsBayer => "Quake Bands",
+        }
+    }
+
+    fn as_u32(self) -> u32 {
+        match self {
+            Self::TrueColor => 0,
+            Self::Rgb565Bayer => 1,
+            Self::QuakeBandsBayer => 2,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkyMode {
+    TremorNight,
+    DuskGradient,
+}
+
+impl SkyMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::TremorNight => "Moon & Stars",
+            Self::DuskGradient => "Dusk",
+        }
+    }
+
+    fn as_u32(self) -> u32 {
+        match self {
+            Self::TremorNight => 0,
+            Self::DuskGradient => 1,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RenderSauce {
+    pub texel_filter: TexelFilter,
+    pub resolution: RenderResolution,
+    pub color_mode: ColorMode,
+    pub dark_floor: bool,
+    pub sky_mode: SkyMode,
+    pub overbright_glow: bool,
+    pub liquid_swell: bool,
+}
+
+impl Default for RenderSauce {
+    fn default() -> Self {
+        Self {
+            texel_filter: TexelFilter::Nearest,
+            resolution: RenderResolution::Native,
+            color_mode: ColorMode::QuakeBandsBayer,
+            dark_floor: true,
+            sky_mode: SkyMode::TremorNight,
+            overbright_glow: true,
+            liquid_swell: true,
+        }
+    }
+}
+
+impl RenderSauce {
+    pub fn to_preset_json(self) -> String {
+        format!(
+            concat!(
+                "{{\n",
+                "  \"texel_filter\": \"{}\",\n",
+                "  \"resolution\": \"{}\",\n",
+                "  \"color_mode\": \"{}\",\n",
+                "  \"dark_floor\": {},\n",
+                "  \"sky_mode\": \"{}\",\n",
+                "  \"overbright_glow\": {},\n",
+                "  \"liquid_swell\": {}\n",
+                "}}"
+            ),
+            match self.texel_filter {
+                TexelFilter::Nearest => "nearest",
+                TexelFilter::Linear => "linear",
+            },
+            match self.resolution {
+                RenderResolution::Native => "native",
+                RenderResolution::Retro640x360 => "640x360",
+                RenderResolution::Retro320x200 => "320x200",
+            },
+            match self.color_mode {
+                ColorMode::TrueColor => "true_color",
+                ColorMode::Rgb565Bayer => "rgb565_bayer",
+                ColorMode::QuakeBandsBayer => "quake_bands_bayer",
+            },
+            self.dark_floor,
+            match self.sky_mode {
+                SkyMode::TremorNight => "tremor_night",
+                SkyMode::DuskGradient => "dusk_gradient",
+            },
+            self.overbright_glow,
+            self.liquid_swell,
+        )
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct FirstPersonCamera {
@@ -51,6 +194,7 @@ struct BspCameraUniform {
     view_proj: [[f32; 4]; 4],
     eye_pos: [f32; 4],
     fog_color: [f32; 4],
+    sauce_flags: [u32; 4],
 }
 
 #[repr(C)]
@@ -72,8 +216,10 @@ pub struct BspRenderer {
     material_bgl: wgpu::BindGroupLayout,
     camera_buf: wgpu::Buffer,
     lightmap_sampler: wgpu::Sampler,
-    albedo_sampler: wgpu::Sampler,
-    global_bg: Option<wgpu::BindGroup>,
+    albedo_sampler_nearest: wgpu::Sampler,
+    albedo_sampler_linear: wgpu::Sampler,
+    global_bg_nearest: Option<wgpu::BindGroup>,
+    global_bg_linear: Option<wgpu::BindGroup>,
     vertex_buf: Option<wgpu::Buffer>,
     index_buf: Option<wgpu::Buffer>,
     batches: Vec<UploadedBatch>,
@@ -147,6 +293,12 @@ impl BspRenderer {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         });
 
@@ -165,13 +317,7 @@ impl BspRenderer {
                 },
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -255,7 +401,8 @@ impl BspRenderer {
             contents: bytemuck::bytes_of(&BspCameraUniform {
                 view_proj: [[0.0; 4]; 4],
                 eye_pos: [0.0; 4],
-                fog_color: [0.16, 0.19, 0.24, 1.0],
+                fog_color: [0.10, 0.12, 0.17, 1.0],
+                sauce_flags: [0; 4],
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
@@ -269,8 +416,17 @@ impl BspRenderer {
             ..Default::default()
         });
 
-        let albedo_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("wv-bsp-albedo-sampler"),
+        let albedo_sampler_nearest = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("wv-bsp-albedo-nearest"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
+
+        let albedo_sampler_linear = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("wv-bsp-albedo-linear"),
             address_mode_u: wgpu::AddressMode::Repeat,
             address_mode_v: wgpu::AddressMode::Repeat,
             mag_filter: wgpu::FilterMode::Linear,
@@ -285,8 +441,10 @@ impl BspRenderer {
             material_bgl,
             camera_buf,
             lightmap_sampler,
-            albedo_sampler,
-            global_bg: None,
+            albedo_sampler_nearest,
+            albedo_sampler_linear,
+            global_bg_nearest: None,
+            global_bg_linear: None,
             vertex_buf: None,
             index_buf: None,
             batches: Vec::new(),
@@ -306,24 +464,32 @@ impl BspRenderer {
             &data.lightmap,
             wgpu::TextureFormat::Rgba8UnormSrgb,
         );
-        self.global_bg = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("wv-bsp-global-bg"),
-            layout: &self.global_bgl,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self.camera_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&lm_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&self.lightmap_sampler),
-                },
-            ],
-        }));
+        let make_global = |sampler: &wgpu::Sampler, label: &str| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(label),
+                layout: &self.global_bgl,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.camera_buf.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&lm_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&self.lightmap_sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::Sampler(sampler),
+                    },
+                ],
+            })
+        };
+        self.global_bg_nearest = Some(make_global(&self.albedo_sampler_nearest, "wv-bsp-global-nearest"));
+        self.global_bg_linear = Some(make_global(&self.albedo_sampler_linear, "wv-bsp-global-linear"));
 
         if data.vertices.is_empty() || data.indices.is_empty() {
             self.vertex_buf = None;
@@ -356,7 +522,7 @@ impl BspRenderer {
                 let mat_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                     label: Some("wv-bsp-mat-buf"),
                     contents: bytemuck::bytes_of(&BspMaterialUniform {
-                        flags: [u32::from(b.is_sky), 0, 0, 0],
+                        flags: [u32::from(b.is_sky), u32::from(b.is_liquid), 0, 0],
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });
@@ -372,10 +538,6 @@ impl BspRenderer {
                         },
                         wgpu::BindGroupEntry {
                             binding: 1,
-                            resource: wgpu::BindingResource::Sampler(&self.albedo_sampler),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
                             resource: mat_buf.as_entire_binding(),
                         },
                     ],
@@ -423,13 +585,26 @@ impl BspRenderer {
         width: u32,
         height: u32,
         camera: &FirstPersonCamera,
+        sauce: &RenderSauce,
+        time_secs: f32,
     ) {
         self.ensure_depth(device, width, height);
         let aspect = width.max(1) as f32 / height.max(1) as f32;
         let uniform = BspCameraUniform {
             view_proj: camera.view_proj(aspect).cols,
-            eye_pos: [camera.eye.x, camera.eye.y, camera.eye.z, 1.0],
-            fog_color: [0.16, 0.19, 0.24, 1.0],
+            eye_pos: [camera.eye.x, camera.eye.y, camera.eye.z, time_secs],
+            fog_color: [
+                0.08,
+                0.10,
+                0.15,
+                if sauce.dark_floor { 1.0 } else { 0.0 },
+            ],
+            sauce_flags: [
+                sauce.color_mode.as_u32(),
+                sauce.sky_mode.as_u32(),
+                u32::from(sauce.overbright_glow),
+                u32::from(sauce.liquid_swell),
+            ],
         };
         queue.write_buffer(&self.camera_buf, 0, bytemuck::bytes_of(&uniform));
 
@@ -445,9 +620,9 @@ impl BspRenderer {
                 resolve_target: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: 0.11,
-                        g: 0.13,
-                        b: 0.17,
+                        r: 0.05,
+                        g: 0.06,
+                        b: 0.09,
                         a: 1.0,
                     }),
                     store: wgpu::StoreOp::Store,
@@ -466,8 +641,12 @@ impl BspRenderer {
             multiview_mask: None,
         });
 
+        let global_bg = match sauce.texel_filter {
+            TexelFilter::Nearest => self.global_bg_nearest.as_ref(),
+            TexelFilter::Linear => self.global_bg_linear.as_ref(),
+        };
         let (Some(global_bg), Some(vbuf), Some(ibuf)) =
-            (self.global_bg.as_ref(), self.vertex_buf.as_ref(), self.index_buf.as_ref())
+            (global_bg, self.vertex_buf.as_ref(), self.index_buf.as_ref())
         else {
             return;
         };

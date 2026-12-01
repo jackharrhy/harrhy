@@ -348,6 +348,7 @@ pub struct ViewportBlit {
     bgl: wgpu::BindGroupLayout,
     layout: wgpu::PipelineLayout,
     sampler: wgpu::Sampler,
+    sampler_nearest: wgpu::Sampler,
     params_buf: wgpu::Buffer,
     pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
 }
@@ -400,6 +401,12 @@ impl ViewportBlit {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
+        let sampler_nearest = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("wv-blit-sampler-nearest"),
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
         let params_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("wv-blit-params"),
             size: std::mem::size_of::<BlitParams>() as u64,
@@ -411,12 +418,30 @@ impl ViewportBlit {
             bgl,
             layout,
             sampler,
+            sampler_nearest,
             params_buf,
             pipelines: HashMap::new(),
         }
     }
 
     pub fn bind_texture(&self, device: &wgpu::Device, view: &wgpu::TextureView) -> wgpu::BindGroup {
+        self.bind_texture_with(device, view, &self.sampler)
+    }
+
+    pub fn bind_texture_nearest(
+        &self,
+        device: &wgpu::Device,
+        view: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        self.bind_texture_with(device, view, &self.sampler_nearest)
+    }
+
+    fn bind_texture_with(
+        &self,
+        device: &wgpu::Device,
+        view: &wgpu::TextureView,
+        sampler: &wgpu::Sampler,
+    ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("wv-blit-bg"),
             layout: &self.bgl,
@@ -427,7 +452,7 @@ impl ViewportBlit {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    resource: wgpu::BindingResource::Sampler(sampler),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,

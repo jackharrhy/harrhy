@@ -43,6 +43,7 @@ pub struct BspBatch {
     pub index_start: u32,
     pub index_count: u32,
     pub is_sky: bool,
+    pub is_liquid: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -533,9 +534,17 @@ impl Bsp30World {
 
         // Build per-texture triangle buckets for world model (model 0) + all brush submodels
         let mut packer = LightmapPacker::new(1024, 1024);
-        let mut per_tex: Vec<(bool, Vec<BspVertex>, Vec<u32>)> = textures
+        let mut per_tex: Vec<(bool, bool, Vec<BspVertex>, Vec<u32>)> = textures
             .iter()
-            .map(|t| (t.name.eq_ignore_ascii_case("sky"), Vec::new(), Vec::new()))
+            .map(|t| {
+                let lower = t.name.to_ascii_lowercase();
+                let is_sky = lower == "sky";
+                let is_liquid = lower.starts_with('!')
+                    || lower.starts_with('*')
+                    || lower.contains("water")
+                    || lower.contains("lava");
+                (is_sky, is_liquid, Vec::new(), Vec::new())
+            })
             .collect();
 
         let face_range = if let Some(m0) = models.first() {
@@ -626,7 +635,7 @@ impl Bsp30World {
             let tw = tex.width as f32;
             let th = tex.height as f32;
 
-            let (_, verts, idxs) = &mut per_tex[ti.miptex];
+            let (_, _, verts, idxs) = &mut per_tex[ti.miptex];
             let base_v = verts.len() as u32;
             for (p, &(s, t)) in poly_pos.iter().zip(poly_st.iter()) {
                 let lm_uv = if let Some((ox, oy)) = lm_slot {
@@ -656,7 +665,7 @@ impl Bsp30World {
         let mut all_indices = Vec::new();
         let mut batches = Vec::new();
 
-        for (tex_idx, (is_sky, verts, idxs)) in per_tex.into_iter().enumerate() {
+        for (tex_idx, (is_sky, is_liquid, verts, idxs)) in per_tex.into_iter().enumerate() {
             if idxs.is_empty() {
                 continue;
             }
@@ -669,6 +678,7 @@ impl Bsp30World {
                 index_start: i_start,
                 index_count: (all_indices.len() as u32) - i_start,
                 is_sky,
+                is_liquid,
             });
         }
 
