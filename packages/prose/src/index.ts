@@ -742,6 +742,7 @@ const MediaEmbedNode = Node.create({
 export interface ProseEditorHandle {
   editor: Editor;
   getMarkdown(): string;
+  setMarkdown(markdown: string): void;
   toggleBold(): void;
   toggleItalic(): void;
   toggleHeading(level?: 1 | 2 | 3): void;
@@ -939,6 +940,10 @@ export function mountProseEditor(options: {
     },
     clearTextStyle() {
       editor.chain().focus().unsetMark("styledText").run();
+    },
+    setMarkdown(markdown: string) {
+      const html = markdownToProseHtml(markdown, siteId) || "<p></p>";
+      editor.commands.setContent(html, { emitUpdate: false });
     },
     destroy() {
       editor.destroy();

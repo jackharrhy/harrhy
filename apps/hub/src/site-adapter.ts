@@ -91,6 +91,28 @@ export async function canMemberAccessSite(
   return Boolean(member);
 }
 
+export async function connectSiteSpaceWs(
+  env: HubEnv,
+  siteId: SiteId,
+  session: PdsSession,
+  request: Request,
+): Promise<Response> {
+  const incomingUrl = new URL(request.url);
+  const peerId = incomingUrl.searchParams.get("peerId") || crypto.randomUUID();
+  const cell = getSiteCell(env, siteId);
+  const headers = new Headers(request.headers);
+  headers.set("x-orbit-session", JSON.stringify(session));
+  return cell.fetch(
+    new Request(
+      `http://site/ws?siteId=${encodeURIComponent(siteId)}&peerId=${encodeURIComponent(peerId)}`,
+      {
+        method: request.method,
+        headers,
+      },
+    ),
+  );
+}
+
 export async function callSiteSpaceRpc(
   env: HubEnv,
   siteId: SiteId,

@@ -133,6 +133,8 @@ export type SchemaSpaceClientMessage =
 export interface SchemaSpacePeerSink {
   readonly did: string;
   readonly handle: string;
+  /** Optional per-connection identifier so multiple tabs for the same user stay distinct in ephemeral presence. */
+  readonly peerId?: string;
   send(message: SchemaSpaceServerMessage): void;
 }
 
@@ -456,8 +458,9 @@ export class SchemaSpaceRuntime<
 
   detachPeer(peer: SchemaSpacePeerSink): void {
     this.peers.delete(peer);
-    if (this.ephemeralState.delete(peer.did)) {
-      this.broadcast({ type: "ephemeral-leave", did: peer.did });
+    const peerKey = peer.peerId ?? peer.did;
+    if (this.ephemeralState.delete(peerKey)) {
+      this.broadcast({ type: "ephemeral-leave", did: peerKey });
     }
   }
 
@@ -468,7 +471,8 @@ export class SchemaSpaceRuntime<
   ): Promise<void> {
     if (msg.type === "ephemeral") {
       const at = Date.now();
-      this.ephemeralState.set(peer.did, {
+      const peerKey = peer.peerId ?? peer.did;
+      this.ephemeralState.set(peerKey, {
         handle: peer.handle,
         payload: msg.payload,
         at,
@@ -476,7 +480,7 @@ export class SchemaSpaceRuntime<
       this.broadcast(
         {
           type: "ephemeral",
-          did: peer.did,
+          did: peerKey,
           handle: peer.handle,
           payload: msg.payload,
           at,

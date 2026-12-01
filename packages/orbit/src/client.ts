@@ -1,6 +1,7 @@
 import { applyDeltaOps, type JsonObject, type JsonValue } from "./delta.ts";
 import type { SpaceMember, SpaceMeta, SpaceServerMessage } from "./space.ts";
 import type { SchemaSpaceServerMessage } from "./schema-space.ts";
+import { batch, signal, type ReadonlySignal, type Signal } from "./signal.ts";
 
 export interface SpaceSnapshotView<
   TState extends JsonObject,
@@ -432,6 +433,93 @@ export function connectSchemaSpace<
       socket?.close();
       listeners.clear();
       viewListeners.clear();
+    },
+  };
+}
+
+export interface OrbitSchemaSpaceSignalsClient<
+  TViews extends Record<string, unknown> = Record<string, unknown>,
+  TEphemeral extends JsonValue = JsonValue,
+> {
+  readonly connected: ReadonlySignal<boolean>;
+  readonly meta: ReadonlySignal<SpaceMeta | null>;
+  readonly members: ReadonlySignal<SpaceMember[]>;
+  readonly views: ReadonlySignal<Partial<TViews>>;
+  readonly ephemeral: ReadonlySignal<
+    Record<string, { handle: string; payload: TEphemeral; at: number }>
+  >;
+  view<K extends keyof TViews>(name: K): ReadonlySignal<TViews[K] | undefined>;
+  call<TResult = unknown>(method: string, arg?: unknown): Promise<TResult>;
+  sendEphemeral(payload: TEphemeral): void;
+  close(): void;
+}
+
+/**
+ * Reactive `@harrhy/orbit/signal` bridge over `connectSchemaSpace`.
+ * Keeps high-frequency `ephemeral` (~30Hz) updates isolated from per-view
+ * durable `view(name)` signals so gesture sync never triggers unrelated work.
+ */
+export function connectSchemaSpaceSignals<
+  TViews extends Record<string, unknown> = Record<string, unknown>,
+  TEphemeral extends JsonValue = JsonValue,
+>(wsUrl: string): OrbitSchemaSpaceSignalsClient<TViews, TEphemeral> {
+  const client = connectSchemaSpace<TViews, TEphemeral>(wsUrl);
+  const connected = signal<boolean>(false);
+  const meta = signal<SpaceMeta | null>(null);
+  const members = signal<SpaceMember[]>([]);
+  const views = signal<Partial<TViews>>({});
+  const ephemeral = signal<
+    Record<string, { handle: string; payload: TEphemeral; at: number }>
+  >({});
+  const viewSignals = new Map<keyof TViews, Signal<unknown>>();
+  const viewUnsubs: Array<() => void> = [];
+
+  const unsubAll = client.watch((snap) => {
+    batch(() => {
+      connected.set(snap.connected);
+      meta.set(snap.meta);
+      members.set(snap.members);
+      views.set(snap.views);
+      ephemeral.set(snap.ephemeral);
+    });
+  });
+
+  return {
+    connected,
+    meta,
+    members,
+    views,
+    ephemeral,
+    view<K extends keyof TViews>(
+      name: K,
+    ): ReadonlySignal<TViews[K] | undefined> {
+      let sig = viewSignals.get(name) as
+        | Signal<TViews[K] | undefined>
+        | undefined;
+      if (!sig) {
+        const current = views.peek()[name];
+        sig = signal<TViews[K] | undefined>(current);
+        viewSignals.set(name, sig as Signal<unknown>);
+        viewUnsubs.push(
+          client.watchView(name, (data) => {
+            sig!.set(data);
+          }),
+        );
+      }
+      return sig;
+    },
+    call<TResult = unknown>(method: string, arg?: unknown): Promise<TResult> {
+      return client.call<TResult>(method, arg);
+    },
+    sendEphemeral(payload: TEphemeral) {
+      client.sendEphemeral(payload);
+    },
+    close() {
+      unsubAll();
+      for (const unsub of viewUnsubs) unsub();
+      viewUnsubs.length = 0;
+      viewSignals.clear();
+      client.close();
     },
   };
 }

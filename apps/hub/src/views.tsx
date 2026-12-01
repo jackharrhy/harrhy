@@ -757,6 +757,36 @@ const cmsSegmentedStyles = css({
   },
 });
 
+const cmsPresenceStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.3rem",
+  fontSize: "0.72rem",
+  fontFamily: tokens.font.mono,
+  color: tokens.muted,
+  "&[data-peers='0']": {
+    display: "none",
+  },
+  "& .cms-peer-pill": {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.28rem",
+    padding: "0.12rem 0.45rem",
+    borderRadius: "999px",
+    border: `1px solid ${tokens.border}`,
+    background: tokens.surface,
+    color: tokens.ink,
+    lineHeight: 1.3,
+    whiteSpace: "nowrap",
+  },
+  "& .cms-peer-dot": {
+    width: "0.45rem",
+    height: "0.45rem",
+    borderRadius: "999px",
+    flexShrink: 0,
+  },
+});
+
 const cmsStatusStyles = css({
   fontSize: "0.76rem",
   color: tokens.muted,
@@ -2955,6 +2985,12 @@ export function renderTeaCmsEditor(props: {
             </span>
           </div>
           <div mix={cmsTopGroupStyles}>
+            <div
+              id="cms-presence"
+              data-peers="0"
+              aria-live="polite"
+              mix={cmsPresenceStyles}
+            />
             <div mix={cmsSegmentedStyles} role="group" aria-label="Editor view">
               <button type="button" data-view-btn="edit" aria-pressed="false">
                 Edit

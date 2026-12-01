@@ -4,6 +4,9 @@ import {
   OrbitAuthError,
   SchemaSpaceRuntime,
   type DurableSqlStorage,
+  type SchemaSpaceClientMessage,
+  type SchemaSpacePeerSink,
+  type SchemaSpaceServerMessage,
   type SpaceRole,
 } from "@harrhy/orbit";
 import {
@@ -29,6 +32,8 @@ export class SiteSpaceCell extends DurableObject<HubEnv> {
     typeof SiteSpace.views,
     typeof SiteSpace.methods
   >;
+  private readonly socketSinks = new Map<WebSocket, SchemaSpacePeerSink>();
+  private readonly socketSessions = new Map<WebSocket, PdsSession>();
 
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
@@ -124,6 +129,68 @@ export class SiteSpaceCell extends DurableObject<HubEnv> {
       }
     }
 
+    if (pathname === "/ws") {
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return new Response("Expected WebSocket", { status: 426 });
+      }
+      const sessionHeader = request.headers.get("x-orbit-session");
+      if (!sessionHeader) return new Response("Unauthorized", { status: 401 });
+      const session = JSON.parse(sessionHeader) as PdsSession;
+      if (!(await this.runtime.getMember(session.did))) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      const peerId = url.searchParams.get("peerId") || crypto.randomUUID();
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
+      server.accept();
+
+      const sink: SchemaSpacePeerSink = {
+        did: session.did,
+        handle: session.handle,
+        peerId,
+        send(message: SchemaSpaceServerMessage) {
+          if (server.readyState === WebSocket.OPEN) {
+            server.send(JSON.stringify(message));
+          }
+        },
+      };
+      this.socketSinks.set(server, sink);
+      this.socketSessions.set(server, session);
+      await this.runtime.attachPeer(sink);
+
+      server.addEventListener("message", (event) => {
+        if (typeof event.data !== "string") return;
+        void this.handleWsMessage(server, event.data);
+      });
+      server.addEventListener("close", () => this.cleanupSocket(server));
+      server.addEventListener("error", () => this.cleanupSocket(server));
+
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
     return new Response("Not found", { status: 404 });
+  }
+
+  private async handleWsMessage(ws: WebSocket, raw: string): Promise<void> {
+    const sink = this.socketSinks.get(ws);
+    const session = this.socketSessions.get(ws);
+    if (!sink || !session) return;
+    let msg: SchemaSpaceClientMessage;
+    try {
+      msg = JSON.parse(raw) as SchemaSpaceClientMessage;
+    } catch {
+      return;
+    }
+    const pds = makePdsBridge(this.env, session);
+    await this.runtime.handleClientMessage(sink, msg, pds);
+  }
+
+  private cleanupSocket(ws: WebSocket): void {
+    const sink = this.socketSinks.get(ws);
+    if (sink) {
+      this.runtime.detachPeer(sink);
+      this.socketSinks.delete(ws);
+    }
+    this.socketSessions.delete(ws);
   }
 }

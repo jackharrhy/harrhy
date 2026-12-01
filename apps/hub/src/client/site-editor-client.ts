@@ -1,13 +1,120 @@
 import { mountProseEditor, type ProseEditorHandle } from "@harrhy/prose";
+import { connectSchemaSpaceSignals } from "@harrhy/orbit/client";
 import { effect } from "@harrhy/orbit/signal";
 import {
   HUB_PROSE_COMPONENT_RENDERERS,
   liveImageGesture,
   mountAdornmentEasel,
+  type LiveImageGesture,
 } from "./prose-plugins.ts";
 import type { SiteFeatures } from "../shared/sites.ts";
 import PicoCADViewer from "./mug/pico-cad-viewer.js";
 import cuppaModel from "./mug/cuppa.txt?raw";
+
+type TeaCmsEphemeral = {
+  routeId: string;
+  color: string;
+  gesture?: {
+    index: number;
+    rotate?: number;
+    adornment?: {
+      layerType: "adornment" | "sticker";
+      layerIndex: number;
+      leftPct: number;
+      topPct: number;
+      rot: number;
+    };
+  } | null;
+  draft?: {
+    rev: number;
+    title: string;
+    subtitle: string;
+    content: string;
+  } | null;
+};
+
+type SiteSpacePageView = {
+  rkey: string;
+  path: string;
+  title: string;
+  subtitle: string;
+  content: string;
+  visibility: string;
+};
+
+type SiteSpaceViews = {
+  pages: SiteSpacePageView[];
+};
+
+const PEER_PALETTE = [
+  "#2f6fed",
+  "#d946ef",
+  "#0ea5e9",
+  "#16a34a",
+  "#ea580c",
+  "#e11d48",
+];
+
+function pickPeerColor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return PEER_PALETTE[Math.abs(hash) % PEER_PALETTE.length]!;
+}
+
+function applyImageGestureToContainer(
+  container: HTMLElement | null,
+  frameSelector: string,
+  gesture: LiveImageGesture,
+  peerColor?: string,
+) {
+  if (!container) return;
+  const frames = container.querySelectorAll<HTMLElement>(frameSelector);
+  const frame = frames[gesture.index];
+  if (!frame) return;
+  if (gesture.rotate !== undefined) {
+    frame.style.transform =
+      gesture.rotate === 0 ? "" : `rotate(${gesture.rotate}deg)`;
+  }
+  if (peerColor) {
+    frame.style.outline = `2px solid ${peerColor}`;
+    frame.style.outlineOffset = "3px";
+    frame.dataset.remotePeer = peerColor;
+  }
+  if (gesture.adornment) {
+    const { layerType, layerIndex, leftPct, topPct, rot } = gesture.adornment;
+    const selector =
+      layerType === "adornment"
+        ? ".riso-placed-adornment-img"
+        : ".riso-placed-sticker";
+    const target = frame.querySelectorAll<HTMLElement>(selector)[layerIndex];
+    if (target) {
+      target.style.position = "absolute";
+      target.style.right = "auto";
+      target.style.bottom = "auto";
+      target.style.left = `${leftPct}%`;
+      target.style.top = `${topPct}%`;
+      target.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
+      if (peerColor) {
+        target.style.outline = `2px solid ${peerColor}`;
+        target.style.outlineOffset = "2px";
+        target.dataset.remotePeer = peerColor;
+      }
+    }
+  }
+}
+
+function clearRemotePeerOutlines(container: HTMLElement | null) {
+  if (!container) return;
+  for (const el of Array.from(
+    container.querySelectorAll<HTMLElement>("[data-remote-peer]"),
+  )) {
+    el.style.outline = "";
+    el.style.outlineOffset = "";
+    delete el.dataset.remotePeer;
+  }
+}
 
 function morphElement(target: Element, source: Element) {
   // Preserve live interactive/media subtrees without tearing them down.
@@ -503,9 +610,12 @@ if (editorRoot) {
     "page-live-link",
   ) as HTMLAnchorElement | null;
   const previewEl = document.getElementById("page-preview-body");
+  const presenceEl = document.getElementById("cms-presence");
 
   let dirty = false;
   let previewTimer = 0;
+  let draftBroadcastTimer = 0;
+  let localDraftRev = 0;
   let proseEditor: ProseEditorHandle | null = null;
 
   function getContent(): string {
@@ -513,37 +623,149 @@ if (editorRoot) {
     return fallbackTextarea.value;
   }
 
-  if (previewEl) {
-    effect(() => {
-      const gesture = liveImageGesture.get();
-      if (!gesture) return;
-      const frames = previewEl.querySelectorAll<HTMLElement>(".riso-frame");
-      const frame = frames[gesture.index];
-      if (!frame) return;
-      if (gesture.rotate !== undefined) {
-        frame.style.transform =
-          gesture.rotate === 0 ? "" : `rotate(${gesture.rotate}deg)`;
-      }
-      if (gesture.adornment) {
-        const { layerType, layerIndex, leftPct, topPct, rot } =
-          gesture.adornment;
-        const selector =
-          layerType === "adornment"
-            ? ".riso-placed-adornment-img"
-            : ".riso-placed-sticker";
-        const target =
-          frame.querySelectorAll<HTMLElement>(selector)[layerIndex];
-        if (target) {
-          target.style.position = "absolute";
-          target.style.right = "auto";
-          target.style.bottom = "auto";
-          target.style.left = `${leftPct}%`;
-          target.style.top = `${topPct}%`;
-          target.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
-        }
-      }
-    });
+  // Multiplayer Orbit Space connection (presence + ~30Hz gesture sync + durable Publish view push)
+  const peerId = crypto.randomUUID();
+  const peerColor = pickPeerColor(peerId);
+  const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const wsUrl = `${wsProto}//${window.location.host}/api/site/ws?site=${encodeURIComponent(siteId)}&peerId=${encodeURIComponent(peerId)}`;
+  const orbit = connectSchemaSpaceSignals<SiteSpaceViews, TeaCmsEphemeral>(
+    wsUrl,
+  );
+  const appliedDraftRevs = new Map<string, number>();
+  let seenInitialPagesView = false;
+
+  function applyRemoteDocument(next: {
+    title: string;
+    subtitle: string;
+    content: string;
+    statusLabel?: string;
+  }) {
+    if (liveImageGesture.peek()) return;
+    const currentContent = getContent();
+    const sameContent = currentContent === next.content;
+    const sameTitle = titleInput.value === next.title;
+    const sameSubtitle = subtitleInput.value === next.subtitle;
+    if (sameContent && sameTitle && sameSubtitle) return;
+    if (!sameTitle) titleInput.value = next.title;
+    if (!sameSubtitle) subtitleInput.value = next.subtitle;
+    if (!sameContent) {
+      fallbackTextarea.value = next.content;
+      proseEditor?.setMarkdown(next.content);
+    }
+    if (next.statusLabel) {
+      statusEl.textContent = next.statusLabel;
+    }
+    updatePreview();
   }
+
+  effect(() => {
+    if (!orbit.connected.get()) return;
+    orbit.sendEphemeral({
+      routeId: pathInput.value.trim(),
+      color: peerColor,
+      gesture: liveImageGesture.peek(),
+    });
+  });
+
+  effect(() => {
+    const gesture = liveImageGesture.get();
+    if (gesture) {
+      applyImageGestureToContainer(previewEl, ".riso-frame", gesture);
+    }
+    if (orbit.connected.peek()) {
+      orbit.sendEphemeral({
+        routeId: pathInput.value.trim(),
+        color: peerColor,
+        gesture,
+      });
+    }
+  });
+
+  effect(() => {
+    const peersMap = orbit.ephemeral.get();
+    const myRoute = pathInput.value.trim();
+    const entries = Object.entries(peersMap).filter(([id]) => id !== peerId);
+
+    if (presenceEl) {
+      presenceEl.dataset.peers = String(entries.length);
+      presenceEl.replaceChildren(
+        ...entries.map(([, entry]) => {
+          const pill = document.createElement("span");
+          pill.className = "cms-peer-pill";
+          const shortHandle = entry.handle.split(".")[0] || entry.handle;
+          const onSamePage = entry.payload.routeId === myRoute;
+          pill.title = onSamePage
+            ? `${entry.handle} is editing this page`
+            : `${entry.handle} is on /${entry.payload.routeId}`;
+          const dot = document.createElement("span");
+          dot.className = "cms-peer-dot";
+          dot.style.background = entry.payload.color || "#2f6fed";
+          const label = document.createElement("span");
+          label.textContent = onSamePage
+            ? shortHandle
+            : `${shortHandle} · /${entry.payload.routeId}`;
+          pill.appendChild(dot);
+          pill.appendChild(label);
+          return pill;
+        }),
+      );
+    }
+
+    clearRemotePeerOutlines(proseHost);
+    clearRemotePeerOutlines(previewEl);
+
+    for (const [remoteId, entry] of entries) {
+      if (entry.payload.routeId !== myRoute) continue;
+      if (entry.payload.gesture) {
+        applyImageGestureToContainer(
+          proseHost,
+          ".riso-canvas-stage",
+          entry.payload.gesture,
+          entry.payload.color,
+        );
+        applyImageGestureToContainer(
+          previewEl,
+          ".riso-frame",
+          entry.payload.gesture,
+          entry.payload.color,
+        );
+      }
+      const draft = entry.payload.draft;
+      if (draft && appliedDraftRevs.get(remoteId) !== draft.rev) {
+        appliedDraftRevs.set(remoteId, draft.rev);
+        applyRemoteDocument({
+          title: draft.title,
+          subtitle: draft.subtitle,
+          content: draft.content,
+        });
+      }
+    }
+  });
+
+  const pagesViewSig = orbit.view("pages");
+  effect(() => {
+    const pages = pagesViewSig.get();
+    if (!pages) return;
+    if (!seenInitialPagesView) {
+      seenInitialPagesView = true;
+      return;
+    }
+    const myRoute = pathInput.value.trim();
+    const match = pages.find(
+      (p) => (rkey && p.rkey === rkey) || p.path === myRoute,
+    );
+    if (!match) return;
+    applyRemoteDocument({
+      title: match.title,
+      subtitle: match.subtitle,
+      content: match.content,
+      statusLabel: "Synced",
+    });
+  });
+
+  window.addEventListener("pagehide", () => {
+    orbit.close();
+  });
 
   function updatePreview() {
     if (!previewEl) return;
@@ -605,6 +827,24 @@ if (editorRoot) {
     dirty = true;
     statusEl.textContent = "Unsaved";
     updatePreview();
+    window.clearTimeout(draftBroadcastTimer);
+    draftBroadcastTimer = window.setTimeout(() => {
+      if (!orbit.connected.peek()) return;
+      const content = getContent();
+      if (content.length > 48_000) return;
+      localDraftRev += 1;
+      orbit.sendEphemeral({
+        routeId: pathInput.value.trim(),
+        color: peerColor,
+        gesture: liveImageGesture.peek(),
+        draft: {
+          rev: localDraftRev,
+          title: titleInput.value,
+          subtitle: subtitleInput.value,
+          content,
+        },
+      });
+    }, 180);
   }
 
   async function savePage() {

@@ -49,6 +49,11 @@ export interface TeaCmsRouterDeps {
     method: string,
     arg: Record<string, unknown>,
   ): Promise<{ ok: boolean; status: number; result?: unknown; error?: string }>;
+  connectSiteWs?(
+    siteId: SiteId,
+    session: PdsSession,
+    request: Request,
+  ): Promise<Response>;
   uploadSiteAssetToR2(
     siteId: SiteId,
     session: PdsSession,
@@ -167,6 +172,7 @@ function parseSiteId(raw: string | undefined): SiteId | null {
 const cmsRoutes = route({
   authCallback: get("/_auth/callback"),
   root: get("/"),
+  apiSiteWs: get("/api/site/ws"),
   apiAssets: get("/api/site/assets"),
   apiAssetUpload: post("/api/site/assets/upload"),
   apiAssetRename: post("/api/site/assets/rename"),
@@ -368,6 +374,20 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
           clankOrigin: deps.getClankOrigin(url),
           authOrigin: deps.getAuthOrigin(url),
         });
+      },
+
+      async apiSiteWs({ request, url }) {
+        const session = await deps.getSession(request);
+        if (!session) return new Response("Unauthorized", { status: 401 });
+        const siteId =
+          parseSiteId(url.searchParams.get("site") ?? "jack") ?? "jack";
+        if (!(await deps.canAccessSite(session, siteId))) {
+          return new Response("Forbidden", { status: 403 });
+        }
+        if (!deps.connectSiteWs) {
+          return new Response("WebSocket not configured", { status: 501 });
+        }
+        return deps.connectSiteWs(siteId, session, request);
       },
 
       async apiAssets({ request, url }) {

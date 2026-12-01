@@ -64,6 +64,7 @@ import {
   buildSiteAssetUrl,
   callSiteSpaceRpc,
   canMemberAccessSite,
+  connectSiteSpaceWs,
   getSiteChromeFromSpace,
   getSiteStorageStats,
   getSiteViews,
@@ -138,6 +139,8 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         arg,
         session,
       ),
+    connectSiteWs: (siteId, session, request) =>
+      connectSiteSpaceWs(env, siteId, session, request),
     async uploadSiteAssetToR2(siteId, session, file, folder) {
       const stats = await getSiteStorageStats(env, siteId, "http://localhost");
       if (stats.totalBytes + file.size > stats.quotaBytes) {
