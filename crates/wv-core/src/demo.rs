@@ -460,10 +460,16 @@ impl DemoPlayer {
     }
 
     pub fn set_speed(&mut self, speed: f32) {
+        if !speed.is_finite() {
+            return;
+        }
         self.playback_speed = speed.clamp(0.25, 2.0);
     }
 
     pub fn set_trim(&mut self, trim_in: f32, trim_out: f32) {
+        if !trim_in.is_finite() || !trim_out.is_finite() {
+            return;
+        }
         let min_t = self.recording.frames.first().map(|f| f.time).unwrap_or(0.0);
         let max_t = self.recording.frames.last().map(|f| f.time).unwrap_or(min_t);
         self.trim_in = trim_in.clamp(min_t, max_t);
@@ -472,10 +478,16 @@ impl DemoPlayer {
     }
 
     pub fn seek_time(&mut self, t: f32) {
+        if !t.is_finite() {
+            return;
+        }
         self.current_time = t.clamp(self.trim_in, self.trim_out);
     }
 
     pub fn step(&mut self, dt: f32) -> Option<SampledDemoFrame> {
+        if !dt.is_finite() {
+            return self.sample_at(self.current_time);
+        }
         if !self.paused && dt > 0.0 && self.trim_out > self.trim_in {
             self.current_time += dt * self.playback_speed;
             if self.current_time > self.trim_out {
@@ -493,6 +505,9 @@ impl DemoPlayer {
 
     /// Binary-searches frames and interpolates with a `10m` teleport snap guard + wrapped `sky_time`.
     pub fn sample_at(&self, t: f32) -> Option<SampledDemoFrame> {
+        if !t.is_finite() {
+            return None;
+        }
         let frames = &self.recording.frames;
         if frames.is_empty() {
             return None;
@@ -698,6 +713,9 @@ impl SplineCamera {
     }
 
     pub fn evaluate(&self, t: f32) -> Option<CameraKeyframe> {
+        if !t.is_finite() {
+            return None;
+        }
         let n = self.keyframes.len();
         if n == 0 {
             return None;

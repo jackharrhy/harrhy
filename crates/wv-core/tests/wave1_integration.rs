@@ -358,7 +358,7 @@ fn ecs_world_spawn_registry_and_map_population() {
         std::fs::read_to_string(root.join("assets/footbag/maps/alley_yard.map")).unwrap();
     let alley = ParsedValveMap::parse(&alley_src).unwrap();
     let mut map_ecs = EcsWorld::new();
-    alley.populate_ecs(&mut map_ecs);
+    alley.populate_ecs(&mut map_ecs, UNITS_PER_METRE);
     assert_eq!(map_ecs.world.query::<&LightEmitter>().iter().count(), 2);
     assert_eq!(map_ecs.world.query::<&TriggerVolume>().iter().count(), 2);
     assert!(map_ecs.world.query::<&FootbagBall>().iter().count() >= 1);
@@ -378,8 +378,10 @@ fn ecs_world_spawn_registry_and_map_population() {
     let hall_bytes = std::fs::read(root.join("apps/world/content/hall.bsp")).unwrap();
     let hall = Bsp30World::parse(&hall_bytes).unwrap();
     let mut bsp_ecs = EcsWorld::new();
-    populate_ecs_from_bsp(&hall, &mut bsp_ecs);
+    populate_ecs_from_bsp(&hall, &mut bsp_ecs, 60.0);
     assert_eq!(bsp_ecs.world.query::<&SpawnPoint>().iter().count(), 1);
+    assert_eq!(bsp_ecs.world.query::<&PoolTable>().iter().count(), 2);
+    assert_eq!(bsp_ecs.world.query::<&ChessBoard>().iter().count(), 2);
 }
 
 #[test]

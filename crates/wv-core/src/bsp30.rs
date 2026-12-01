@@ -3,6 +3,7 @@
 
 use bytemuck::{Pod, Zeroable};
 use crate::Vec3;
+use std::collections::BTreeMap;
 
 const LUMP_ENTITIES: usize = 0;
 const LUMP_PLANES: usize = 1;
@@ -85,10 +86,49 @@ pub struct BspCollision {
     pub head_node: i32,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BspEntity {
+    pub classname: String,
+    pub properties: BTreeMap<String, String>,
+}
+
+impl BspEntity {
+    pub fn prop(&self, key: &str) -> Option<&str> {
+        self.properties.get(key).map(String::as_str)
+    }
+
+    pub fn prop_vec3(&self, key: &str) -> Option<Vec3> {
+        let val = self.prop(key)?;
+        let mut nums = val.split_whitespace().filter_map(|t| t.parse::<f32>().ok());
+        let x = nums.next()?;
+        let y = nums.next()?;
+        let z = nums.next()?;
+        if x.is_finite() && y.is_finite() && z.is_finite() {
+            Some(Vec3::new(x, y, z))
+        } else {
+            None
+        }
+    }
+
+    pub fn prop_f32(&self, key: &str, default: f32) -> f32 {
+        self.prop(key)
+            .and_then(|s| s.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .unwrap_or(default)
+    }
+
+    pub fn prop_i32(&self, key: &str, default: i32) -> i32 {
+        self.prop(key)
+            .and_then(|s| s.trim().parse::<i32>().ok())
+            .unwrap_or(default)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Bsp30World {
     pub render: BspRenderData,
     pub collision: BspCollision,
+    pub entities: Vec<BspEntity>,
 }
 
 struct TexInfo {
@@ -259,24 +299,27 @@ fn parse_textures(lump: &[u8]) -> Vec<RgbaImage> {
     out
 }
 
-fn parse_spawn(entities_str: &str) -> (Vec3, f32) {
+fn parse_entities(entities_str: &str) -> Vec<BspEntity> {
+    let mut out = Vec::new();
     let mut in_entity = false;
     let mut classname = String::new();
-    let mut origin: Option<Vec3> = None;
-    let mut angle: f32 = 0.0;
+    let mut properties = BTreeMap::new();
 
     for raw_line in entities_str.lines() {
         let line = raw_line.trim();
+        if line.is_empty() || line.starts_with("//") {
+            continue;
+        }
         if line == "{" {
             in_entity = true;
             classname.clear();
-            origin = None;
-            angle = 0.0;
+            properties.clear();
         } else if line == "}" {
-            if in_entity && classname == "info_player_start" {
-                if let Some(pos) = origin {
-                    return (pos, angle.to_radians());
-                }
+            if in_entity {
+                out.push(BspEntity {
+                    classname: std::mem::take(&mut classname),
+                    properties: std::mem::take(&mut properties),
+                });
             }
             in_entity = false;
         } else if in_entity {
@@ -285,24 +328,22 @@ fn parse_spawn(entities_str: &str) -> (Vec3, f32) {
             let Some(key) = parts.next() else { continue };
             let _ = parts.next();
             let Some(val) = parts.next() else { continue };
-            match key {
-                "classname" => classname = val.to_string(),
-                "origin" => {
-                    let nums: Vec<f32> = val
-                        .split_whitespace()
-                        .filter_map(|t| t.parse::<f32>().ok())
-                        .collect();
-                    if nums.len() == 3 {
-                        origin = Some(Vec3::new(nums[0], nums[1], nums[2]));
-                    }
-                }
-                "angle" => {
-                    if let Ok(a) = val.parse::<f32>() {
-                        angle = a;
-                    }
-                }
-                _ => {}
+            if key == "classname" {
+                classname = val.to_string();
             }
+            properties.insert(key.to_string(), val.to_string());
+        }
+    }
+    out
+}
+
+fn find_spawn(entities: &[BspEntity]) -> (Vec3, f32) {
+    for ent in entities {
+        if ent.classname == "info_player_start"
+            && let Some(pos) = ent.prop_vec3("origin")
+        {
+            let angle = ent.prop_f32("angle", 0.0);
+            return (pos, angle.to_radians());
         }
     }
     (Vec3::new(0.0, 0.0, 64.0), 0.0)
@@ -428,7 +469,8 @@ impl Bsp30World {
 
         let entities_lump = lump(LUMP_ENTITIES)?;
         let entities_str = String::from_utf8_lossy(entities_lump);
-        let (raw_spawn, spawn_yaw) = parse_spawn(&entities_str);
+        let entities = parse_entities(&entities_str);
+        let (raw_spawn, spawn_yaw) = find_spawn(&entities);
 
         let planes_lump = lump(LUMP_PLANES)?;
         let planes: Vec<BspPlane> = (0..planes_lump.len() / 20)
@@ -669,8 +711,18 @@ impl Bsp30World {
             let bmax_s = (max_s / 16.0).ceil();
             let bmin_t = (min_t / 16.0).floor();
             let bmax_t = (max_t / 16.0).ceil();
-            let lm_w = ((bmax_s - bmin_s) as i32 + 1).clamp(1, 256) as u32;
-            let lm_h = ((bmax_t - bmin_t) as i32 + 1).clamp(1, 256) as u32;
+            let span_s = if bmax_s.is_finite() && bmin_s.is_finite() {
+                (bmax_s - bmin_s).clamp(0.0, 255.0)
+            } else {
+                0.0
+            };
+            let span_t = if bmax_t.is_finite() && bmin_t.is_finite() {
+                (bmax_t - bmin_t).clamp(0.0, 255.0)
+            } else {
+                0.0
+            };
+            let lm_w = (span_s as i32 + 1).clamp(1, 256) as u32;
+            let lm_h = (span_t as i32 + 1).clamp(1, 256) as u32;
 
             let lm_bytes = (lm_w as usize)
                 .checked_mul(lm_h as usize)
@@ -754,6 +806,7 @@ impl Bsp30World {
                 spawn_yaw,
             },
             collision,
+            entities,
         })
     }
 }

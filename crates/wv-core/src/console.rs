@@ -700,7 +700,7 @@ impl Console {
                         Some(t) => self.log("general", format!("target = {t}")),
                         None => self.log("general", "target = (none)"),
                     },
-                    Some("clear") | Some("none") => {
+                    Some(v) if v.eq_ignore_ascii_case("clear") || v.eq_ignore_ascii_case("none") => {
                         self.target = None;
                         self.log("general", "target cleared");
                     }

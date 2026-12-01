@@ -7,9 +7,12 @@ use crate::collision::{
     PLAYER_HULL_MAXS, PLAYER_HULL_MINS,
 };
 use crate::ecs::{
-    EcsWorld, EntityKind, LightEmitter, LightKind, SkyCamera, SpawnKind, SpawnPoint, Transform,
-    TriggerKind, TriggerVolume,
+    ChessBoard, EcsWorld, EntityKind, HullCollider, LightEmitter, LightKind, NetReplicated,
+    PoolTable, RenderMeshRef, SkyCamera, SpawnKind, SpawnPoint, Transform, TriggerKind,
+    TriggerVolume,
 };
+use crate::entities::chess::ChessBoardState;
+use crate::entities::pool::PoolTableState;
 use crate::{Aabb, UNITS_PER_METRE, Vec3};
 use std::collections::HashMap;
 use std::io::Cursor;
@@ -1189,7 +1192,10 @@ impl ParsedValveMap {
     }
 
     /// Populates `EcsWorld` with spawns, lights, sky camera, triggers, and footbags from this map.
-    pub fn populate_ecs(&self, ecs: &mut EcsWorld) {
+    /// Pass `32.0` (`wv_core::UNITS_PER_METRE`) for Footbag `.map` levels.
+    pub fn populate_ecs(&self, ecs: &mut EcsWorld, units_per_metre: f32) {
+        let upm = units_per_metre.max(1.0);
+        ecs.units_per_metre = upm;
         for sp in &self.spawns {
             match sp.spawn.kind {
                 SpawnKind::Footbag => {
@@ -1323,15 +1329,163 @@ impl ParsedValveMap {
     }
 }
 
-/// Populates `EcsWorld` from a compiled GoldSrc `.bsp`30 world.
-pub fn populate_ecs_from_bsp(bsp: &Bsp30World, ecs: &mut EcsWorld) {
-    ecs.world.spawn((
-        Transform::from_pos_yaw(bsp.render.spawn_origin, bsp.render.spawn_yaw),
-        SpawnPoint {
-            kind: SpawnKind::Player,
-            yaw: bsp.render.spawn_yaw,
-        },
-    ));
+/// Populates `EcsWorld` from a compiled GoldSrc `.bsp`30 world (`entities` lump + spawn).
+/// Pass `60.0` for `hall.bsp`/`surf.bsp`/`systems-garden.bsp`, `32.0` for standard GoldSrc maps.
+pub fn populate_ecs_from_bsp(bsp: &Bsp30World, ecs: &mut EcsWorld, units_per_metre: f32) {
+    let upm = units_per_metre.max(1.0);
+    ecs.units_per_metre = upm;
+
+    let mut has_player_spawn = false;
+    for ent in &bsp.entities {
+        let origin = ent.prop_vec3("origin").unwrap_or(Vec3::ZERO);
+        let yaw = ent.prop_f32("angle", 0.0).to_radians();
+        match ent.classname.to_ascii_lowercase().as_str() {
+            "info_player_start" => {
+                let pos = if !has_player_spawn {
+                    bsp.render.spawn_origin
+                } else {
+                    origin
+                };
+                has_player_spawn = true;
+                ecs.world.spawn((
+                    Transform::from_pos_yaw(pos, yaw),
+                    SpawnPoint {
+                        kind: SpawnKind::Player,
+                        yaw,
+                    },
+                ));
+            }
+            "info_bot_start" => {
+                ecs.world.spawn((
+                    Transform::from_pos_yaw(origin, yaw),
+                    SpawnPoint {
+                        kind: SpawnKind::Bot,
+                        yaw,
+                    },
+                ));
+            }
+            "footbag_spawn" => {
+                ecs.spawn_by_kind(EntityKind::Footbag, origin, yaw);
+            }
+            "world_pool_table" => {
+                let net_id = ecs.alloc_net_id();
+                let house_bot = ent.prop_i32("house_bot", 0) != 0;
+                let tbl = PoolTable::with_scale(net_id, upm);
+                let hw = tbl.width * 0.5;
+                let hl = tbl.length * 0.5;
+                ecs.world.spawn((
+                    Transform::from_pos_yaw(origin, yaw),
+                    HullCollider {
+                        mins: Vec3::new(-hw, -hl, 0.0),
+                        maxs: Vec3::new(hw, hl, tbl.height),
+                        mask: CollisionMask::ALL,
+                        solid: true,
+                    },
+                    RenderMeshRef::new("pool_table"),
+                    NetReplicated {
+                        net_id,
+                        owner_peer_id: None,
+                        dirty_mask: 0xFF,
+                    },
+                    tbl,
+                    PoolTableState::new(net_id, house_bot),
+                ));
+            }
+            "world_chess_table" => {
+                let net_id = ecs.alloc_net_id();
+                let house_bot = ent.prop_i32("house_bot", 0) != 0;
+                let board = ChessBoard::with_scale(net_id, upm);
+                let half = board.square_size * 4.0;
+                ecs.world.spawn((
+                    Transform::from_pos_yaw(origin, yaw),
+                    HullCollider {
+                        mins: Vec3::new(-half, -half, 0.0),
+                        maxs: Vec3::new(half, half, 0.9 * upm),
+                        mask: CollisionMask::ALL,
+                        solid: true,
+                    },
+                    RenderMeshRef::new("chess_board"),
+                    NetReplicated {
+                        net_id,
+                        owner_peer_id: None,
+                        dirty_mask: 0xFF,
+                    },
+                    board,
+                    ChessBoardState::new(net_id, house_bot),
+                ));
+            }
+            "light" | "light_omni" => {
+                let (color, energy) = parse_bsp_light(ent);
+                let range = ent.prop_f32("omni_range", 12.0) * upm;
+                ecs.world.spawn((
+                    Transform::from_pos_yaw(origin, yaw),
+                    LightEmitter {
+                        kind: LightKind::Omni,
+                        color,
+                        energy,
+                        range,
+                        spot_angle_deg: 360.0,
+                        shadow_enabled: false,
+                    },
+                ));
+            }
+            "light_spot" => {
+                let (color, energy) = parse_bsp_light(ent);
+                let range = ent.prop_f32("spot_range", 18.0) * upm;
+                ecs.world.spawn((
+                    Transform::from_pos_yaw(origin, yaw),
+                    LightEmitter {
+                        kind: LightKind::Spot,
+                        color,
+                        energy,
+                        range,
+                        spot_angle_deg: ent.prop_f32("spot_angle", 42.0),
+                        shadow_enabled: false,
+                    },
+                ));
+            }
+            _ => {}
+        }
+    }
+
+    if !has_player_spawn {
+        ecs.world.spawn((
+            Transform::from_pos_yaw(bsp.render.spawn_origin, bsp.render.spawn_yaw),
+            SpawnPoint {
+                kind: SpawnKind::Player,
+                yaw: bsp.render.spawn_yaw,
+            },
+        ));
+    }
+}
+
+fn parse_bsp_light(ent: &crate::bsp30::BspEntity) -> ([f32; 3], f32) {
+    if let Some(raw) = ent.prop("_light") {
+        let nums: Vec<f32> = raw
+            .split_whitespace()
+            .filter_map(|t| t.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .collect();
+        if nums.len() >= 3 {
+            let color = [
+                (nums[0] / 255.0).clamp(0.0, 1.0),
+                (nums[1] / 255.0).clamp(0.0, 1.0),
+                (nums[2] / 255.0).clamp(0.0, 1.0),
+            ];
+            let energy = nums.get(3).copied().map(|b| (b / 100.0).max(0.1)).unwrap_or(2.0);
+            return (color, energy);
+        }
+    }
+    let color = ent
+        .prop("light_color")
+        .map(|s| parse_color255(s, [1.0, 0.94, 0.84]))
+        .unwrap_or([1.0, 0.94, 0.84]);
+    let energy = ent
+        .prop("light_energy")
+        .and_then(|s| s.parse::<f32>().ok())
+        .filter(|v| v.is_finite())
+        .unwrap_or_else(|| (ent.prop_f32("light", 200.0) / 100.0).max(0.1));
+    (color, energy)
 }
 
 fn normalize_tex_key(name: &str) -> String {

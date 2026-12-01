@@ -11,16 +11,19 @@ use std::collections::HashSet;
 use std::time::Duration;
 use wv_core::Vec3;
 use wv_core::bsp30::Bsp30World;
+use wv_core::ecs::EcsWorld;
 use wv_core::schmovement::{
     GoldSrcMovementConfig, GoldSrcMovementInput, GoldSrcMovementState, step_goldsrc_player,
 };
-use wv_render::ViewportBlit;
+use wv_core::valve_map::populate_ecs_from_bsp;
 use wv_render::bsp::{
     BspRenderer, ColorMode, FirstPersonCamera, RenderResolution, RenderSauce, SkyMode, TexelFilter,
 };
+use wv_render::entities::{EntityRenderer, RenderSceneSnapshot};
+use wv_render::hdr::{HDR_FORMAT, HdrConfig, HdrTarget, HdrTonemapper, TonemapMode};
+use wv_render::macos_edr::{configure_metal_layer_edr, query_macos_edr_headroom};
 
 const VIEWPORT_MARKS: [u32; 4] = [1, 2, 3, 4];
-const OFFSCREEN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 /// GoldSrc standing eye offset above the 72-unit Hull 1 center (64 - 36 = 28 units).
 const EYE_HEIGHT_OFFSET: f32 = 28.0;
 
@@ -92,6 +95,7 @@ impl RoomId {
 struct State {
     room: RoomId,
     world: Bsp30World,
+    ecs: EcsWorld,
     world_rev: u64,
     player: GoldSrcMovementState,
     camera: FirstPersonCamera,
@@ -101,6 +105,7 @@ struct State {
     mouse_locked: bool,
     compare_quad: bool,
     sauce: RenderSauce,
+    hdr: HdrConfig,
     copied_flash: bool,
     viewport_rect: [f32; 4],
     keys: HashSet<String>,
@@ -154,11 +159,13 @@ fn compare_presets(current: RenderSauce) -> [(&'static str, RenderSauce); 4] {
 
 impl State {
     fn new() -> Self {
-        Self::load_room(RoomId::Hall, RenderSauce::default(), false)
+        Self::load_room(RoomId::Hall, RenderSauce::default(), HdrConfig::default(), false)
     }
 
-    fn load_room(room: RoomId, sauce: RenderSauce, paused: bool) -> Self {
+    fn load_room(room: RoomId, sauce: RenderSauce, hdr: HdrConfig, paused: bool) -> Self {
         let world = Bsp30World::parse(room.bytes()).expect("embedded BSP30 map should parse");
+        let mut ecs = EcsWorld::new_with_scale(60.0);
+        populate_ecs_from_bsp(&world, &mut ecs, 60.0);
         let spawn = world.render.spawn_origin;
         let yaw = world.render.spawn_yaw;
         let mut camera = FirstPersonCamera::new(
@@ -169,6 +176,7 @@ impl State {
         Self {
             room,
             world,
+            ecs,
             world_rev: 1,
             player: GoldSrcMovementState::new(spawn),
             camera,
@@ -178,6 +186,7 @@ impl State {
             mouse_locked: false,
             compare_quad: false,
             sauce,
+            hdr,
             copied_flash: false,
             viewport_rect: [0.0, 0.0, 1280.0, 800.0],
             keys: HashSet::new(),
@@ -210,11 +219,12 @@ impl State {
         let next_rev = self.world_rev + 1;
         let surf_mode = self.surf_mode;
         let sauce = self.sauce;
+        let hdr = self.hdr;
         let paused = self.paused;
         let locked = self.mouse_locked;
         let compare_quad = self.compare_quad;
         let rect = self.viewport_rect;
-        *self = Self::load_room(room, sauce, paused);
+        *self = Self::load_room(room, sauce, hdr, paused);
         self.world_rev = next_rev;
         self.surf_mode = surf_mode;
         self.mouse_locked = locked;
@@ -328,88 +338,30 @@ impl Drop for State {
     }
 }
 
-struct PaneTarget {
-    size: (u32, u32),
-    nearest: bool,
-    view: wgpu::TextureView,
-    blit_bg: wgpu::BindGroup,
-}
-
-impl PaneTarget {
-    fn new(device: &wgpu::Device, blit: &ViewportBlit, size: (u32, u32), nearest: bool) -> Self {
-        let (view, blit_bg) = create_offscreen(device, blit, size, nearest);
-        Self {
-            size,
-            nearest,
-            view,
-            blit_bg,
-        }
-    }
-
-    fn resize(&mut self, device: &wgpu::Device, blit: &ViewportBlit, size: (u32, u32), nearest: bool) {
-        if self.size == size && self.nearest == nearest {
-            return;
-        }
-        let (view, blit_bg) = create_offscreen(device, blit, size, nearest);
-        self.size = size;
-        self.nearest = nearest;
-        self.view = view;
-        self.blit_bg = blit_bg;
-    }
-}
-
 struct GpuState {
     device_key: DeviceKey,
     renderer: BspRenderer,
-    blit: ViewportBlit,
-    panes: [PaneTarget; 4],
+    entity_renderer: EntityRenderer,
+    tonemapper: HdrTonemapper,
+    hdr_targets: [HdrTarget; 4],
     uploaded_rev: u64,
 }
 
 impl GpuState {
-    fn new(device: &wgpu::Device, device_key: DeviceKey) -> Self {
-        let renderer = BspRenderer::new(device, OFFSCREEN_FORMAT);
-        let blit = ViewportBlit::new(device);
-        let panes = std::array::from_fn(|_| PaneTarget::new(device, &blit, (64, 64), false));
+    fn new(device: &wgpu::Device, queue: &wgpu::Queue, device_key: DeviceKey) -> Self {
+        let renderer = BspRenderer::new(device, HDR_FORMAT);
+        let entity_renderer = EntityRenderer::new(device, HDR_FORMAT);
+        let tonemapper = HdrTonemapper::new(device);
+        let hdr_targets = std::array::from_fn(|_| HdrTarget::new(device, queue, (64, 64)));
         Self {
             device_key,
             renderer,
-            blit,
-            panes,
+            entity_renderer,
+            tonemapper,
+            hdr_targets,
             uploaded_rev: 0,
         }
     }
-}
-
-fn create_offscreen(
-    device: &wgpu::Device,
-    blit: &ViewportBlit,
-    size: (u32, u32),
-    nearest: bool,
-) -> (wgpu::TextureView, wgpu::BindGroup) {
-    let w = size.0.max(1);
-    let h = size.1.max(1);
-    let tex = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("world-native-offscreen"),
-        size: wgpu::Extent3d {
-            width: w,
-            height: h,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: OFFSCREEN_FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
-    });
-    let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
-    let bg = if nearest {
-        blit.bind_texture_nearest(device, &view)
-    } else {
-        blit.bind_texture(device, &view)
-    };
-    (view, bg)
 }
 
 #[derive(Default)]
@@ -421,25 +373,27 @@ impl Compositor<State> for WorldNativeCompositor {
     fn render(&mut self, f: &mut Frame<'_, State>) {
         let mut slot_rects: [Option<[f32; 4]>; 4] = [None; 4];
         for (idx, inst) in f.rt.instances.iter().enumerate() {
-            if inst.params[1] == KIND_EFFECT {
-                if let Some(mark) = f.rt.marks.get(idx).copied() {
-                    if let Some(slot) = VIEWPORT_MARKS.iter().position(|&m| m == mark) {
-                        slot_rects[slot] = Some(inst.rect);
-                    }
-                }
+            if inst.params[1] == KIND_EFFECT
+                && let Some(mark) = f.rt.marks.get(idx).copied()
+                && let Some(slot) = VIEWPORT_MARKS.iter().position(|&m| m == mark)
+            {
+                slot_rects[slot] = Some(inst.rect);
             }
         }
 
         let device_key = f.device_key();
         let needs_init = self.gpu.as_ref().is_none_or(|g| g.device_key != device_key);
         if needs_init {
-            self.gpu = Some(GpuState::new(f.device, device_key));
+            self.gpu = Some(GpuState::new(f.device, f.queue, device_key));
         }
 
         let gpu = self.gpu.as_mut().expect("gpu initialized");
         if gpu.uploaded_rev != f.rt.state.world_rev {
             gpu.renderer
                 .upload_bsp(f.device, f.queue, &f.rt.state.world.render);
+            let snap = RenderSceneSnapshot::from_ecs(&f.rt.state.ecs);
+            let ent_mesh = snap.build_mesh(f.rt.state.camera.eye);
+            gpu.entity_renderer.upload_mesh(f.device, &ent_mesh);
             gpu.uploaded_rev = f.rt.state.world_rev;
         }
 
@@ -447,6 +401,10 @@ impl Compositor<State> for WorldNativeCompositor {
         let presets = compare_presets(f.rt.state.sauce);
         let active_slots = if compare_quad { 4 } else { 1 };
         let fallback_size = (f.size.0.max(1), f.size.1.max(1));
+        let hdr_cfg = f.rt.state.hdr;
+
+        gpu.tonemapper
+            .prepare_pipeline(f.device, f.format, true);
 
         for slot in 0..active_slots {
             let sauce = if compare_quad {
@@ -458,24 +416,54 @@ impl Compositor<State> for WorldNativeCompositor {
                 .map(|r| (r[2].round().max(1.0) as u32, r[3].round().max(1.0) as u32))
                 .unwrap_or(fallback_size);
             let target_size = sauce.resolution.target_size(native_size);
-            let use_nearest_blit = sauce.resolution != RenderResolution::Native;
-            gpu.panes[slot].resize(f.device, &gpu.blit, target_size, use_nearest_blit);
-            gpu.renderer.render_into_slot(
+            let use_nearest = sauce.resolution != RenderResolution::Native;
+            let slot_hdr = if compare_quad && slot == 0 {
+                HdrConfig {
+                    tonemap: TonemapMode::Aces,
+                    bloom_enabled: false,
+                    ..hdr_cfg
+                }
+            } else {
+                hdr_cfg
+            };
+
+            let target = &mut gpu.hdr_targets[slot];
+            target.resize(f.device, target_size);
+            gpu.renderer.render_into_slot_with_depth(
                 slot,
-                f.device,
                 f.queue,
                 f.encoder,
-                &gpu.panes[slot].view,
-                gpu.panes[slot].size.0,
-                gpu.panes[slot].size.1,
+                &target.hdr_view,
+                &target.depth_view,
+                target.size.0,
+                target.size.1,
                 &f.rt.state.camera,
                 &sauce,
                 f.rt.state.time_secs,
+                true,
+            );
+            let aspect = target.size.0.max(1) as f32 / target.size.1.max(1) as f32;
+            gpu.entity_renderer.render_into_slot(
+                slot,
+                f.queue,
+                f.encoder,
+                &target.hdr_view,
+                &target.depth_view,
+                f.rt.state.camera.view_proj(aspect),
+                f.rt.state.camera.eye,
+                false,
+            );
+            target.run_bloom(f.device, f.queue, f.encoder, &slot_hdr);
+            gpu.tonemapper.update_target_uniforms(
+                f.device,
+                f.queue,
+                target,
+                &slot_hdr,
+                f.format,
+                f.srgb_blend(),
+                use_nearest,
             );
         }
-
-        gpu.blit
-            .prepare(f.device, f.queue, f.format, f.srgb_blend());
 
         let clear = f.rt.clear_color();
         f.ui.prepare(
@@ -485,8 +473,8 @@ impl Compositor<State> for WorldNativeCompositor {
             &f.rt.instances,
             f.size,
         );
-        let blit = &gpu.blit;
-        let panes = &gpu.panes;
+        let tonemapper = &gpu.tonemapper;
+        let hdr_targets = &gpu.hdr_targets;
         f.ui.draw_with(
             f.encoder,
             f.target,
@@ -500,7 +488,15 @@ impl Compositor<State> for WorldNativeCompositor {
                 }
                 let r = site.instance.rect;
                 let local_rect = [r[0] - site.origin[0], r[1] - site.origin[1], r[2], r[3]];
-                blit.draw(pass, site.format, &panes[slot].blit_bg, local_rect, site.size);
+                tonemapper.draw_into_pass(
+                    pass,
+                    &hdr_targets[slot],
+                    site.format,
+                    true,
+                    hdr_cfg.bloom_enabled && !(compare_quad && slot == 0),
+                    local_rect,
+                    site.size,
+                );
             },
         );
     }
@@ -820,11 +816,12 @@ fn pause_menu(s: &State) -> El {
                 }))
                 .child(pill(
                     s.sauce.sky_mode.label(),
-                    s.sauce.sky_mode == SkyMode::TremorNight,
+                    s.sauce.sky_mode != SkyMode::DuskGradient,
                     |s| {
                         s.sauce.sky_mode = match s.sauce.sky_mode {
                             SkyMode::TremorNight => SkyMode::DuskGradient,
-                            SkyMode::DuskGradient => SkyMode::TremorNight,
+                            SkyMode::DuskGradient => SkyMode::FootbagStylized,
+                            SkyMode::FootbagStylized => SkyMode::TremorNight,
                         }
                     },
                 ))
@@ -1058,6 +1055,14 @@ fn main() {
     };
     App::new(spec)
         .gpu_backend(GpuBackend::Wgpu)
+        .on_window(|handle| {
+            let _ = handle.with_raw_handle(|raw| {
+                let caps = query_macos_edr_headroom(Some(raw.as_raw()));
+                if caps.supported {
+                    let _ = configure_metal_layer_edr(Some(raw.as_raw()), true);
+                }
+            });
+        })
         .compositor(WorldNativeCompositor::default())
         .run();
 }

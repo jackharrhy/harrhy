@@ -66,6 +66,7 @@ impl ColorMode {
 pub enum SkyMode {
     TremorNight,
     DuskGradient,
+    FootbagStylized,
 }
 
 impl SkyMode {
@@ -73,13 +74,15 @@ impl SkyMode {
         match self {
             Self::TremorNight => "Moon & Stars",
             Self::DuskGradient => "Dusk",
+            Self::FootbagStylized => "Footbag Stylized",
         }
     }
 
-    fn as_u32(self) -> u32 {
+    pub fn as_u32(self) -> u32 {
         match self {
             Self::TremorNight => 0,
             Self::DuskGradient => 1,
+            Self::FootbagStylized => 2,
         }
     }
 }
@@ -141,6 +144,7 @@ impl RenderSauce {
             match self.sky_mode {
                 SkyMode::TremorNight => "tremor_night",
                 SkyMode::DuskGradient => "dusk_gradient",
+                SkyMode::FootbagStylized => "footbag_stylized",
             },
             self.overbright_glow,
             self.liquid_swell,
@@ -624,6 +628,43 @@ impl BspRenderer {
     ) {
         let slot = slot % 4;
         self.ensure_depth(slot, device, width, height);
+        let Some(depth_view) = self.depth_views[slot].as_ref().cloned() else {
+            return;
+        };
+        self.render_into_slot_with_depth(
+            slot,
+            queue,
+            encoder,
+            target_view,
+            &depth_view,
+            width,
+            height,
+            camera,
+            sauce,
+            time_secs,
+            true,
+        );
+    }
+
+    /// Renders BSP geometry into `target_view` using an externally owned `depth_view`
+    /// (e.g. `HdrTarget::depth_view`) so downstream `HorizonRenderer` / `EntityRenderer`
+    /// share the exact depth buffer.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_into_slot_with_depth(
+        &mut self,
+        slot: usize,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target_view: &wgpu::TextureView,
+        depth_view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        camera: &FirstPersonCamera,
+        sauce: &RenderSauce,
+        time_secs: f32,
+        clear_color: bool,
+    ) {
+        let slot = slot % 4;
         let aspect = width.max(1) as f32 / height.max(1) as f32;
         let uniform = BspCameraUniform {
             view_proj: camera.view_proj(aspect).cols,
@@ -643,10 +684,6 @@ impl BspRenderer {
         };
         queue.write_buffer(&self.camera_bufs[slot], 0, bytemuck::bytes_of(&uniform));
 
-        let Some(depth_view) = self.depth_views[slot].as_ref() else {
-            return;
-        };
-
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("wv-bsp-pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -654,12 +691,16 @@ impl BspRenderer {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: 0.05,
-                        g: 0.06,
-                        b: 0.09,
-                        a: 1.0,
-                    }),
+                    load: if clear_color {
+                        wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.05,
+                            g: 0.06,
+                            b: 0.09,
+                            a: 1.0,
+                        })
+                    } else {
+                        wgpu::LoadOp::Load
+                    },
                     store: wgpu::StoreOp::Store,
                 },
             })],

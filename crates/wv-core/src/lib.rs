@@ -7,6 +7,7 @@ pub mod collision;
 pub mod console;
 pub mod demo;
 pub mod ecs;
+pub mod entities;
 pub mod schmovement;
 pub mod valve_map;
 

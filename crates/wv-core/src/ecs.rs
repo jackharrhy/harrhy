@@ -2,8 +2,15 @@
 //! Pure Rust simulation state — shared by native clients, headless server, and `wv-wasm`.
 
 use crate::collision::{
-    CollisionMask, FOOTBAG_HULL_MAXS, FOOTBAG_HULL_MINS, FOOTBAG_RADIUS_UNITS, PLAYER_HULL_MAXS,
-    PLAYER_HULL_MINS,
+    CollisionMask, CollisionWorld, FOOTBAG_RADIUS_UNITS, PLAYER_HULL_MAXS, PLAYER_HULL_MINS,
+};
+use crate::entities::burger::BurgerStreetState;
+use crate::entities::chess::{CHESS_TILE_M, ChessBoardState};
+use crate::entities::footbag::{
+    FOOTBAG_BOUNCE, FOOTBAG_RADIUS_M, FootbagCombatState, FootbagController, step_footbag_ball,
+};
+use crate::entities::pool::{
+    FELT_Y, PoolTableState, TABLE_HALF_LENGTH, TABLE_HALF_WIDTH,
 };
 use crate::schmovement::GoldSrcMovementState;
 use crate::{UNITS_PER_METRE, Vec3};
@@ -260,18 +267,28 @@ pub struct FootbagBall {
     pub combo: u16,
     pub spin_angle: f32,
     pub is_shot: bool,
+    pub self_hit_grace: f32,
+    pub settle_timer: f32,
+    pub sleeping: bool,
+    pub fumbled_by_id: Option<u32>,
+    pub last_carrier_id: Option<u32>,
 }
 
 impl Default for FootbagBall {
     fn default() -> Self {
         Self {
             radius: FOOTBAG_RADIUS_UNITS,
-            bounce: 0.1,
+            bounce: FOOTBAG_BOUNCE,
             state: FootbagState::World,
             owner_peer_id: None,
             combo: 0,
             spin_angle: 0.0,
             is_shot: false,
+            self_hit_grace: 0.0,
+            settle_timer: 0.0,
+            sleeping: false,
+            fumbled_by_id: None,
+            last_carrier_id: None,
         }
     }
 }
@@ -287,11 +304,18 @@ pub struct PoolTable {
 
 impl Default for PoolTable {
     fn default() -> Self {
+        Self::with_scale(1, UNITS_PER_METRE)
+    }
+}
+
+impl PoolTable {
+    pub fn with_scale(table_id: u32, units_per_metre: f32) -> Self {
+        let upm = units_per_metre.max(1.0);
         Self {
-            table_id: 1,
-            width: 1.42 * UNITS_PER_METRE,
-            length: 2.54 * UNITS_PER_METRE,
-            height: 0.80 * UNITS_PER_METRE,
+            table_id,
+            width: TABLE_HALF_WIDTH * 2.0 * upm,
+            length: TABLE_HALF_LENGTH * 2.0 * upm,
+            height: FELT_Y * upm,
             active_rack: true,
         }
     }
@@ -307,9 +331,16 @@ pub struct ChessBoard {
 
 impl Default for ChessBoard {
     fn default() -> Self {
+        Self::with_scale(1, UNITS_PER_METRE)
+    }
+}
+
+impl ChessBoard {
+    pub fn with_scale(board_id: u32, units_per_metre: f32) -> Self {
+        let upm = units_per_metre.max(1.0);
         Self {
-            board_id: 1,
-            square_size: 0.12 * UNITS_PER_METRE,
+            board_id,
+            square_size: CHESS_TILE_M * upm,
             white_turn: true,
             move_count: 0,
         }
@@ -352,8 +383,8 @@ impl EntityKind {
     pub fn from_name(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
             "footbag" | "footbag_spawn" | "bag" => Some(Self::Footbag),
-            "pool_table" | "pool" => Some(Self::PoolTable),
-            "chess" | "chess_board" | "chessboard" => Some(Self::ChessBoard),
+            "pool_table" | "world_pool_table" | "pool" => Some(Self::PoolTable),
+            "chess" | "chess_board" | "chessboard" | "world_chess_table" => Some(Self::ChessBoard),
             "burger_overview" | "burger" => Some(Self::BurgerOverview),
             "portal" | "trigger_portal" => Some(Self::Portal),
             "player" | "info_player_start" => Some(Self::PlayerStart),
@@ -397,6 +428,7 @@ impl EntityKind {
 pub struct EcsWorld {
     pub world: hecs::World,
     pub tick: u64,
+    pub units_per_metre: f32,
     next_net_id: u32,
 }
 
@@ -408,9 +440,14 @@ impl Default for EcsWorld {
 
 impl EcsWorld {
     pub fn new() -> Self {
+        Self::new_with_scale(UNITS_PER_METRE)
+    }
+
+    pub fn new_with_scale(units_per_metre: f32) -> Self {
         Self {
             world: hecs::World::new(),
             tick: 0,
+            units_per_metre: units_per_metre.max(1.0),
             next_net_id: 1,
         }
     }
@@ -423,6 +460,143 @@ impl EcsWorld {
 
     pub fn step_tick(&mut self) -> u64 {
         self.tick += 1;
+        self.tick
+    }
+
+    /// Advances gameplay entities (Footbag balls, player FootbagController/CombatState,
+    /// Pool tables, and Chess summary metadata) by `dt` seconds against `collision`.
+    pub fn step_entities(&mut self, dt: f32, collision: &CollisionWorld) -> u64 {
+        self.tick += 1;
+        let upm = self.units_per_metre.max(1.0);
+
+        // 1. Collect held bag entities keyed by net_id for controller updates
+        let mut held_map: Vec<(u32, hecs::Entity)> = Vec::new();
+        for (ent, (net, ball)) in self.world.query::<(&NetReplicated, &FootbagBall)>().iter() {
+            if ball.state == FootbagState::Held {
+                held_map.push((net.net_id, ent));
+            }
+        }
+
+        // 2. Step player FootbagController + FootbagCombatState + sync PlayerPawn
+        let mut drop_events: Vec<(hecs::Entity, Vec3)> = Vec::new();
+        let mut held_follow: Vec<(hecs::Entity, Vec3)> = Vec::new();
+        let mut player_entities: Vec<hecs::Entity> = Vec::new();
+        for (ent, _) in self.world.query::<&PlayerPawn>().iter() {
+            player_entities.push(ent);
+        }
+
+        for pe in player_entities {
+            let (player_pos, player_yaw, player_vel) = {
+                let Ok(tf) = self.world.get::<&Transform>(pe) else {
+                    continue;
+                };
+                let vel = self
+                    .world
+                    .get::<&Velocity>(pe)
+                    .map(|v| v.linear)
+                    .unwrap_or(Vec3::ZERO);
+                (tf.position, tf.yaw, vel)
+            };
+
+            let holding_id = self
+                .world
+                .get::<&FootbagController>(pe)
+                .ok()
+                .and_then(|c| c.holding_bag_net_id);
+            let bag_ent = holding_id.and_then(|id| {
+                held_map
+                    .iter()
+                    .find_map(|&(nid, bent)| (nid == id).then_some(bent))
+            });
+
+            let mut fumbled = false;
+            let mut next_bag_pos = None;
+            let mut parry_timer = 0.0f32;
+            let mut parry_cooldown = 0.0f32;
+
+            if let Ok(mut ctrl) = self.world.get::<&mut FootbagController>(pe) {
+                if let Some(bent) = bag_ent {
+                    if let Ok(mut bag) = self.world.get::<&mut FootbagBall>(bent) {
+                        if let Some(crate::entities::footbag::JuggleOutcome::Fumbled) =
+                            ctrl.step(dt, Some(&mut bag))
+                        {
+                            fumbled = true;
+                        } else {
+                            next_bag_pos = Some(ctrl.held_bag_position(player_pos, player_yaw, upm));
+                        }
+                    } else {
+                        ctrl.step(dt, None);
+                    }
+                } else {
+                    ctrl.step(dt, None);
+                }
+                parry_timer = ctrl.parry_timer;
+                parry_cooldown = ctrl.parry_cooldown;
+            }
+
+            if let Some(bent) = bag_ent {
+                if fumbled {
+                    drop_events.push((bent, player_vel));
+                } else if let Some(bpos) = next_bag_pos {
+                    held_follow.push((bent, bpos));
+                }
+            }
+
+            let mut combat_sync = None;
+            if let Ok(mut combat) = self.world.get::<&mut FootbagCombatState>(pe) {
+                combat.step(dt);
+                combat_sync = Some((combat.health.round().clamp(0.0, 255.0) as u8, combat.dead));
+            }
+            if let Ok(mut pawn) = self.world.get::<&mut PlayerPawn>(pe) {
+                pawn.parry_timer = parry_timer;
+                pawn.parry_cooldown = parry_cooldown;
+                if let Some((hp, dead)) = combat_sync {
+                    pawn.health = hp;
+                    pawn.is_dead = dead;
+                }
+            }
+        }
+
+        for (bent, vel) in drop_events {
+            if let Ok(mut bv) = self.world.get::<&mut Velocity>(bent) {
+                bv.linear = vel;
+            }
+        }
+        for (bent, bpos) in held_follow {
+            if let Ok(mut btf) = self.world.get::<&mut Transform>(bent) {
+                btf.position = bpos;
+            }
+            if let Ok(mut bv) = self.world.get::<&mut Velocity>(bent) {
+                bv.linear = Vec3::ZERO;
+            }
+        }
+
+        // 3. Step world FootbagBalls
+        for (_, (tf, vel, ball)) in self
+            .world
+            .query_mut::<(&mut Transform, &mut Velocity, &mut FootbagBall)>()
+        {
+            step_footbag_ball(ball, &mut tf.position, &mut vel.linear, dt, collision, upm);
+        }
+
+        // 4. Step PoolTables & sync PoolTable summary component
+        for (_, (tbl, state)) in self.world.query_mut::<(&mut PoolTable, &mut PoolTableState)>() {
+            state.step(dt);
+            tbl.active_rack = state
+                .balls
+                .iter()
+                .any(|b| b.id != 0 && !b.pocketed);
+        }
+
+        // 5. Sync ChessBoard summary component with ChessBoardState
+        for (_, (board, state)) in self
+            .world
+            .query_mut::<(&mut ChessBoard, &ChessBoardState)>()
+        {
+            board.white_turn = state.turn == crate::entities::chess::PieceColor::White;
+            board.move_count = state.history.len() as u32;
+        }
+
         self.tick
     }
 
@@ -457,6 +631,8 @@ impl EcsWorld {
             },
             PlayerPawn::new(peer_id, is_bot),
             PlayerMovement(GoldSrcMovementState::new(pos)),
+            FootbagController::default(),
+            FootbagCombatState::default(),
         ))
     }
 
@@ -466,15 +642,17 @@ impl EcsWorld {
         pos: Vec3,
         yaw: f32,
     ) -> hecs::Entity {
+        let upm = self.units_per_metre.max(1.0);
         match kind {
             EntityKind::Footbag => {
                 let net_id = self.alloc_net_id();
+                let r = FOOTBAG_RADIUS_M * upm;
                 self.world.spawn((
                     Transform::from_pos_yaw(pos, yaw),
                     Velocity::default(),
                     HullCollider {
-                        mins: FOOTBAG_HULL_MINS,
-                        maxs: FOOTBAG_HULL_MAXS,
+                        mins: Vec3::new(-r, -r, -r),
+                        maxs: Vec3::new(r, r, r),
                         mask: CollisionMask::BAG,
                         solid: true,
                     },
@@ -484,12 +662,15 @@ impl EcsWorld {
                         owner_peer_id: None,
                         dirty_mask: 0xFF,
                     },
-                    FootbagBall::default(),
+                    FootbagBall {
+                        radius: r,
+                        ..FootbagBall::default()
+                    },
                 ))
             }
             EntityKind::PoolTable => {
                 let net_id = self.alloc_net_id();
-                let tbl = PoolTable::default();
+                let tbl = PoolTable::with_scale(net_id, upm);
                 let hw = tbl.width * 0.5;
                 let hl = tbl.length * 0.5;
                 self.world.spawn((
@@ -507,17 +688,18 @@ impl EcsWorld {
                         dirty_mask: 0xFF,
                     },
                     tbl,
+                    PoolTableState::new(net_id, false),
                 ))
             }
             EntityKind::ChessBoard => {
                 let net_id = self.alloc_net_id();
-                let board = ChessBoard::default();
+                let board = ChessBoard::with_scale(net_id, upm);
                 let half = board.square_size * 4.0;
                 self.world.spawn((
                     Transform::from_pos_yaw(pos, yaw),
                     HullCollider {
                         mins: Vec3::new(-half, -half, 0.0),
-                        maxs: Vec3::new(half, half, 4.0),
+                        maxs: Vec3::new(half, half, 0.9 * upm),
                         mask: CollisionMask::ALL,
                         solid: true,
                     },
@@ -528,6 +710,7 @@ impl EcsWorld {
                         dirty_mask: 0xFF,
                     },
                     board,
+                    ChessBoardState::new(net_id, false),
                 ))
             }
             EntityKind::BurgerOverview => self.world.spawn((
@@ -536,6 +719,7 @@ impl EcsWorld {
                     center: pos,
                     ..BurgerOverview::default()
                 },
+                BurgerStreetState::default(),
             )),
             EntityKind::Portal => self.world.spawn((
                 Transform::from_pos_yaw(pos, yaw),

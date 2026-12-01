@@ -2,7 +2,12 @@
 //! Works identically inside Rune's `Compositor<S>` (`GpuBackend::Wgpu`), a standalone native
 //! game window, or a browser `<canvas>` via `wasm32` + WebGPU.
 
+pub mod bloom;
 pub mod bsp;
+pub mod entities;
+pub mod hdr;
+pub mod macos_edr;
+pub mod sky;
 
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
