@@ -3,9 +3,11 @@ resolver = "2"
 members = [
   "crates/wv-core",
   "crates/wv-render",
+  "crates/wv-net",
   "crates/wv-wasm",
   "apps/worldview-native",
   "apps/world-native",
+  "apps/world-server",
 ]
 exclude = [
   "apps/img",

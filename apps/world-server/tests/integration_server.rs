@@ -1,0 +1,499 @@
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use world_server::{ServerConfig, WorldServer, load_level};
+use wv_core::UNITS_PER_METRE;
+use wv_core::Vec3;
+use wv_core::collision::CollisionWorld;
+use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput};
+use wv_net::client::{ClientConnectionState, NetClient};
+use wv_net::protocol::{BagNetState, FootAction};
+use wv_net::transport::ClientTransport;
+use wv_net::transport::native::{UdpClientTransport, WsClientTransport};
+
+fn workspace_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
+}
+
+fn alley_collision() -> CollisionWorld {
+    let (_, _, col) = load_level("alley_yard", Some(&workspace_root())).unwrap();
+    col
+}
+
+async fn http_raw(addr: std::net::SocketAddr, raw_req: &str) -> (String, String) {
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    stream.write_all(raw_req.as_bytes()).await.unwrap();
+    stream.shutdown().await.unwrap();
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).await.unwrap();
+    let text = String::from_utf8_lossy(&raw).to_string();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    (head.to_string(), body.to_string())
+}
+
+async fn http_get(addr: std::net::SocketAddr, path: &str) -> (String, String) {
+    let req = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    http_raw(addr, &req).await
+}
+
+async fn run_two_client_scenario<T1: ClientTransport, T2: ClientTransport>(
+    mut t1: T1,
+    mut t2: T2,
+    col: &CollisionWorld,
+) -> (NetClient, NetClient, T1, T2) {
+    let mut c1 = NetClient::new(GoldSrcMovementConfig::surf(), UNITS_PER_METRE);
+    let mut c2 = NetClient::new(GoldSrcMovementConfig::surf(), UNITS_PER_METRE);
+    let start = Instant::now();
+
+    // Connect c1 first so c1 deterministically takes spawn 0 (near the synthesized footbag),
+    // then connect c2 on spawn 1.
+    c1.connect_handshake(&mut t1, "player_one", 0.0).unwrap();
+    let mut interval = tokio::time::interval(Duration::from_millis(10));
+    let mut c1_ready = false;
+    for _ in 0..150 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        c1.poll(&mut t1, col, now_s, 0.01);
+        if c1.state == ClientConnectionState::Connected && !c1.bags.is_empty() {
+            c1_ready = true;
+            break;
+        }
+    }
+    assert!(c1_ready, "client 1 must handshake and receive bags");
+
+    c2.connect_handshake(&mut t2, "player_two", start.elapsed().as_secs_f64())
+        .unwrap();
+
+    // 1. Wait until both complete handshake and see each other + bags
+    let mut connected = false;
+    for _ in 0..150 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        c1.poll(&mut t1, col, now_s, 0.01);
+        c2.poll(&mut t2, col, now_s, 0.01);
+        if c1.state == ClientConnectionState::Connected
+            && c2.state == ClientConnectionState::Connected
+            && !c1.remote_players.is_empty()
+            && !c2.remote_players.is_empty()
+            && !c1.bags.is_empty()
+            && !c2.bags.is_empty()
+        {
+            connected = true;
+            break;
+        }
+    }
+    assert!(connected, "both clients must handshake and receive world bulk");
+
+    let p1_initial = c1.predictor.sim_state.origin;
+    let p2_id = c2.local_peer_id.unwrap();
+    let p1_id = c1.local_peer_id.unwrap();
+    assert_ne!(p1_id, p2_id);
+
+    // 2. Strafe sideways + jump for 60 ticks (0.6s) without touching the bag in front of spawn 0
+    for tick in 0..60 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        let yaw = c1.predictor.yaw;
+        c1.step_input_tick(
+            &mut t1,
+            GoldSrcMovementInput {
+                forward: 0.0,
+                side: 1.0,
+                yaw,
+                jump: tick == 10,
+                speed_scale: 1.0,
+            },
+            0.0,
+            col,
+            now_s,
+        )
+        .unwrap();
+        c2.step_input_tick(
+            &mut t2,
+            GoldSrcMovementInput {
+                forward: 0.0,
+                side: 0.5,
+                yaw: 0.0,
+                jump: false,
+                speed_scale: 1.0,
+            },
+            0.0,
+            col,
+            now_s,
+        )
+        .unwrap();
+        c1.poll(&mut t1, col, now_s, 0.01);
+        c2.poll(&mut t2, col, now_s, 0.01);
+    }
+
+    // Wait briefly for 30 Hz WorldBatch interpolation to catch up on client 2
+    for _ in 0..35 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        c1.poll(&mut t1, col, now_s, 0.01);
+        c2.poll(&mut t2, col, now_s, 0.01);
+    }
+
+    let p1_moved = (c1.predictor.sim_state.origin - p1_initial).len();
+    assert!(p1_moved > 20.0, "client 1 must move locally ({p1_moved})");
+    let p1_on_c2 = c2.remote_players.get(&p1_id).unwrap().pos;
+    assert!(
+        (p1_on_c2 - p1_initial).len() > 5.0,
+        "client 2 must observe client 1 movement via WorldBatch"
+    );
+
+    // 3. Steer player 1 dynamically toward the bag, catch it, and kick it!
+    let bag_id = *c1.bags.keys().next().unwrap();
+    c1.send_action(
+        &mut t1,
+        FootAction::Parry,
+        Vec3::new(1.0, 0.0, 0.0),
+        start.elapsed().as_secs_f64(),
+    )
+    .unwrap();
+
+    let mut caught = false;
+    for _ in 0..160 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        let bag_pos = c1.bags[&bag_id].pos;
+        let to_bag = bag_pos - c1.predictor.sim_state.origin;
+        let aim_yaw = to_bag.y.atan2(to_bag.x);
+        c1.step_input_tick(
+            &mut t1,
+            GoldSrcMovementInput {
+                forward: 1.0,
+                side: 0.0,
+                yaw: aim_yaw,
+                jump: false,
+                speed_scale: 1.0,
+            },
+            0.0,
+            col,
+            now_s,
+        )
+        .unwrap();
+        c1.poll(&mut t1, col, now_s, 0.01);
+        c2.poll(&mut t2, col, now_s, 0.01);
+        if c1
+            .bags
+            .get(&bag_id)
+            .is_some_and(|b| b.state == BagNetState::Held && b.owner_peer_id == Some(p1_id))
+            && c2
+                .bags
+                .get(&bag_id)
+                .is_some_and(|b| b.state == BagNetState::Held && b.owner_peer_id == Some(p1_id))
+        {
+            caught = true;
+            break;
+        }
+    }
+    assert!(caught, "both clients must observe BagOwnership(Held) when player 1 catches bag");
+
+    // Kick the bag!
+    c1.send_action(
+        &mut t1,
+        FootAction::ShootRelease,
+        Vec3::new(1.0, 0.0, 0.2),
+        start.elapsed().as_secs_f64(),
+    )
+    .unwrap();
+
+    let mut kicked = false;
+    for _ in 0..60 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        c1.poll(&mut t1, col, now_s, 0.01);
+        c2.poll(&mut t2, col, now_s, 0.01);
+        if c2.bags.get(&bag_id).is_some_and(|b| b.state == BagNetState::World && b.owner_peer_id.is_none()) {
+            kicked = true;
+            break;
+        }
+    }
+    assert!(kicked, "client 2 must observe BagOwnership(World) after player 1 kicks footbag");
+
+    (c1, c2, t1, t2)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_client_udp_movement_reconciliation_footbag_and_http_telemetry() {
+    let cfg = ServerConfig {
+        bind_host: "127.0.0.1".to_string(),
+        public_host: "127.0.0.1".to_string(),
+        udp_port: 0,
+        ws_port: 0,
+        http_port: 0,
+        map: "alley_yard".to_string(),
+        mode: "sandbox".to_string(),
+        workspace_root: Some(workspace_root()),
+        ..ServerConfig::default()
+    };
+    let handle = WorldServer::start(cfg).await.unwrap();
+    let col = alley_collision();
+
+    let t1 = UdpClientTransport::connect(&handle.udp_addr.to_string())
+        .await
+        .unwrap();
+    let t2 = UdpClientTransport::connect(&handle.udp_addr.to_string())
+        .await
+        .unwrap();
+
+    let (_c1, _c2, t1, t2) = run_two_client_scenario(t1, t2, &col).await;
+
+    // Wait slightly past 1 Hz PeerStats flush so /telemetry has peer metrics
+    tokio::time::sleep(Duration::from_millis(250)).await;
+
+    // Check HTTP /health, /instances, /telemetry
+    let (h_head, h_body) = http_get(handle.http_addr, "/health").await;
+    assert!(h_head.contains("Access-Control-Allow-Origin: *"));
+    assert!(h_head.contains("Cache-Control: no-store"));
+    let health: serde_json::Value = serde_json::from_str(&h_body).unwrap();
+    assert_eq!(health["ok"], true);
+    assert_eq!(health["tick_hz"], 100);
+    assert_eq!(health["players"], 2);
+    assert_eq!(health["map"], "alley_yard");
+
+    let (_, i_body) = http_get(handle.http_addr, "/instances").await;
+    let instances: serde_json::Value = serde_json::from_str(&i_body).unwrap();
+    assert_eq!(instances["ok"], true);
+    assert_eq!(instances["public_port"], handle.udp_addr.port());
+    assert_eq!(instances["ws_port"], handle.ws_addr.port());
+    let inst = &instances["instances"][0];
+    assert_eq!(inst["status"], "running");
+    assert_eq!(inst["players"], 2);
+    assert_eq!(inst["round_state"], "active");
+
+    let (_, t_body) = http_get(handle.http_addr, "/telemetry").await;
+    let tel: serde_json::Value = serde_json::from_str(&t_body).unwrap();
+    assert_eq!(tel["server_health"]["humans"], 2);
+    assert!(tel["server_health"]["bags"].as_u64().unwrap() >= 1);
+    assert_eq!(tel["server_health"]["tick_hz"], 100);
+    assert!(tel["net_health"]["rtt_avg_ms"].is_f64());
+
+    drop(t1);
+    drop(t2);
+    handle.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn udp_and_websocket_crossplay_clients_share_world_and_footbag() {
+    let cfg = ServerConfig {
+        bind_host: "127.0.0.1".to_string(),
+        public_host: "127.0.0.1".to_string(),
+        udp_port: 0,
+        ws_port: 0,
+        http_port: 0,
+        map: "alley_yard".to_string(),
+        mode: "sandbox".to_string(),
+        workspace_root: Some(workspace_root()),
+        ..ServerConfig::default()
+    };
+    let handle = WorldServer::start(cfg).await.unwrap();
+    let col = alley_collision();
+    let ws_url = format!("ws://{}", handle.ws_addr);
+
+    let t_udp = UdpClientTransport::connect(&handle.udp_addr.to_string())
+        .await
+        .unwrap();
+    let t_ws = WsClientTransport::connect(&ws_url).await.unwrap();
+
+    let (_c1, _c2, t_udp, t_ws) = run_two_client_scenario(t_udp, t_ws, &col).await;
+
+    drop(t_udp);
+    drop(t_ws);
+    handle.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_client_websocket_movement_reconciliation_and_footbag_sync() {
+    let cfg = ServerConfig {
+        bind_host: "127.0.0.1".to_string(),
+        public_host: "127.0.0.1".to_string(),
+        udp_port: 0,
+        ws_port: 0,
+        http_port: 0,
+        map: "alley_yard".to_string(),
+        mode: "sandbox".to_string(),
+        workspace_root: Some(workspace_root()),
+        ..ServerConfig::default()
+    };
+    let handle = WorldServer::start(cfg).await.unwrap();
+    let col = alley_collision();
+    let ws_url = format!("ws://{}", handle.ws_addr);
+
+    let t1 = WsClientTransport::connect(&ws_url).await.unwrap();
+    let t2 = WsClientTransport::connect(&ws_url).await.unwrap();
+
+    let (_c1, _c2, t1, t2) = run_two_client_scenario(t1, t2, &col).await;
+
+    drop(t1);
+    drop(t2);
+    handle.shutdown().await;
+}
+
+#[test]
+fn loads_both_map_and_bsp30_levels_for_world_server() {
+    let root = workspace_root();
+    for name in ["alley_yard", "arena_test", "dev_map", "hall", "surf", "systems-garden"] {
+        let (loaded_name, ecs, _col) = load_level(name, Some(&root)).unwrap();
+        assert_eq!(loaded_name, name);
+        assert!(!ecs.world.is_empty(), "{name} should populate ECS");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn regression_http_strict_method_and_eof_headers() {
+    let cfg = ServerConfig {
+        bind_host: "127.0.0.1".to_string(),
+        public_host: "127.0.0.1".to_string(),
+        udp_port: 0,
+        ws_port: 0,
+        http_port: 0,
+        map: "alley_yard".to_string(),
+        mode: "sandbox".to_string(),
+        workspace_root: Some(workspace_root()),
+        ..ServerConfig::default()
+    };
+    let handle = WorldServer::start(cfg).await.unwrap();
+
+    // GET /health -> 200 OK
+    let (head, body) = http_get(handle.http_addr, "/health").await;
+    assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
+    assert!(head.contains("Access-Control-Allow-Origin: *"));
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["ok"], true);
+
+    // POST /health -> 405 Method Not Allowed (JSON + CORS)
+    let (post_head, post_body) = http_raw(
+        handle.http_addr,
+        "POST /health HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n",
+    )
+    .await;
+    assert!(post_head.starts_with("HTTP/1.1 405 Method Not Allowed"), "{post_head}");
+    assert!(post_head.contains("Access-Control-Allow-Origin: *"));
+    assert!(post_head.contains("Allow: GET, OPTIONS"));
+    let pv: serde_json::Value = serde_json::from_str(&post_body).unwrap();
+    assert_eq!(pv["ok"], false);
+
+    // Truncated GET + EOF lacking \r\n\r\n -> 400 Bad Request (JSON + CORS)
+    let (trunc_head, trunc_body) = http_raw(handle.http_addr, "GET /health HTTP/1.1\r\n").await;
+    assert!(trunc_head.starts_with("HTTP/1.1 400 Bad Request"), "{trunc_head}");
+    assert!(trunc_head.contains("Access-Control-Allow-Origin: *"));
+    let tv: serde_json::Value = serde_json::from_str(&trunc_body).unwrap();
+    assert_eq!(tv["ok"], false);
+
+    handle.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn regression_live_udp_spoofed_u32_max_does_not_desync() {
+    use wv_net::protocol::{Channel, ClientPacket, InputTick};
+
+    let cfg = ServerConfig {
+        bind_host: "127.0.0.1".to_string(),
+        public_host: "127.0.0.1".to_string(),
+        udp_port: 0,
+        ws_port: 0,
+        http_port: 0,
+        map: "alley_yard".to_string(),
+        mode: "sandbox".to_string(),
+        workspace_root: Some(workspace_root()),
+        ..ServerConfig::default()
+    };
+    let handle = WorldServer::start(cfg).await.unwrap();
+    let col = alley_collision();
+
+    let mut t_evil = UdpClientTransport::connect(&handle.udp_addr.to_string())
+        .await
+        .unwrap();
+    let mut t_obs = UdpClientTransport::connect(&handle.udp_addr.to_string())
+        .await
+        .unwrap();
+    let mut c_evil = NetClient::new(GoldSrcMovementConfig::surf(), UNITS_PER_METRE);
+    let mut c_obs = NetClient::new(GoldSrcMovementConfig::surf(), UNITS_PER_METRE);
+    let start = Instant::now();
+    let mut interval = tokio::time::interval(Duration::from_millis(10));
+
+    c_evil.connect_handshake(&mut t_evil, "evil", 0.0).unwrap();
+    c_obs.connect_handshake(&mut t_obs, "observer", 0.0).unwrap();
+
+    let mut connected = false;
+    for _ in 0..150 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        c_evil.poll(&mut t_evil, &col, now_s, 0.01);
+        c_obs.poll(&mut t_obs, &col, now_s, 0.01);
+        if c_evil.state == ClientConnectionState::Connected
+            && c_obs.state == ClientConnectionState::Connected
+            && !c_obs.remote_players.is_empty()
+        {
+            connected = true;
+            break;
+        }
+    }
+    assert!(connected);
+    let evil_id = c_evil.local_peer_id.unwrap();
+    let evil_start = c_evil.predictor.sim_state.origin;
+
+    // Inject spoofed u32::MAX tick bundle directly on the wire
+    let spoof = ClientPacket::InputBundle {
+        inputs: vec![InputTick {
+            tick: u32::MAX,
+            forward: 1.0,
+            side: 0.0,
+            jump: false,
+            yaw: 0.0,
+            pitch: 0.0,
+        }],
+    };
+    t_evil
+        .send(Channel::UnreliableOrdered, spoof.encode(), start.elapsed().as_secs_f64())
+        .unwrap();
+
+    // Send 60 normal forward ticks 1..=60
+    for _ in 0..60 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        c_evil
+            .step_input_tick(
+                &mut t_evil,
+                GoldSrcMovementInput {
+                    forward: 1.0,
+                    side: 0.0,
+                    yaw: 0.0,
+                    jump: false,
+                    speed_scale: 1.0,
+                },
+                0.0,
+                &col,
+                now_s,
+            )
+            .unwrap();
+        c_evil.poll(&mut t_evil, &col, now_s, 0.01);
+        c_obs.poll(&mut t_obs, &col, now_s, 0.01);
+    }
+    for _ in 0..35 {
+        interval.tick().await;
+        let now_s = start.elapsed().as_secs_f64();
+        c_evil.poll(&mut t_evil, &col, now_s, 0.01);
+        c_obs.poll(&mut t_obs, &col, now_s, 0.01);
+    }
+
+    let evil_local_moved = (c_evil.predictor.sim_state.origin - evil_start).len();
+    let evil_obs_pos = c_obs.remote_players.get(&evil_id).unwrap().pos;
+    let evil_obs_moved = (evil_obs_pos - evil_start).len();
+    let desync_m = (c_evil.predictor.sim_state.origin - evil_obs_pos).len() / UNITS_PER_METRE;
+    assert!(evil_local_moved > 50.0, "evil moved {evil_local_moved}");
+    assert!(evil_obs_moved > 50.0, "observer must see evil move ({evil_obs_moved})");
+    assert!(desync_m < 1.0, "desync must be small ({desync_m}m)");
+
+    drop(t_evil);
+    drop(t_obs);
+    handle.shutdown().await;
+}

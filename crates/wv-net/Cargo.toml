@@ -1,0 +1,28 @@
+[package]
+name = "wv-net"
+description = "WASM-safe NetWire binary protocol, client prediction, interpolation, smoothness probe, and pluggable UDP/WS/memory transports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["native-net"]
+native-net = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
+
+[dependencies]
+hecs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wv-core = { path = "../wv-core" }
+
+tokio = { version = "1", features = [
+  "io-util",
+  "macros",
+  "net",
+  "rt",
+  "rt-multi-thread",
+  "sync",
+  "time",
+], optional = true }
+tokio-tungstenite = { version = "0.26", optional = true }
+futures-util = { version = "0.3", features = ["sink"], optional = true }

@@ -271,7 +271,37 @@ impl FootbagController {
         units_per_metre: f32,
     ) -> Option<KickOutcome> {
         self.holding_bag_net_id?;
-        let dir = aim_dir.normalize();
+        let upm = if units_per_metre.is_finite() {
+            units_per_metre.max(1.0)
+        } else {
+            crate::UNITS_PER_METRE
+        };
+        let origin = if origin.x.is_finite() && origin.y.is_finite() && origin.z.is_finite() {
+            origin
+        } else {
+            Vec3::ZERO
+        };
+        let carrier_vel = if carrier_vel.x.is_finite()
+            && carrier_vel.y.is_finite()
+            && carrier_vel.z.is_finite()
+        {
+            carrier_vel
+        } else {
+            Vec3::ZERO
+        };
+        let raw_dir = if aim_dir.x.is_finite() && aim_dir.y.is_finite() && aim_dir.z.is_finite() {
+            aim_dir
+        } else {
+            Vec3::new(1.0, 0.0, 0.0)
+        };
+        let dir = {
+            let d = raw_dir.normalize();
+            if d.len() < 1e-5 {
+                Vec3::new(1.0, 0.0, 0.0)
+            } else {
+                d
+            }
+        };
         let combo = bag.combo;
         self.holding_bag_net_id = None;
         self.aiming = false;
@@ -286,15 +316,15 @@ impl FootbagController {
             Some(KickOutcome::Hitscan {
                 origin,
                 dir,
-                range_units: HITSCAN_RANGE_M * units_per_metre,
+                range_units: HITSCAN_RANGE_M * upm,
                 damage: INSTAKILL_DAMAGE,
                 combo,
             })
         } else {
             let speed_mps = kick_speed_mps(combo);
             let velocity = carrier_vel
-                + dir.scale(speed_mps * units_per_metre)
-                + Vec3::new(0.0, 0.0, KICK_UP_BOOST_MPS * units_per_metre);
+                + dir.scale(speed_mps * upm)
+                + Vec3::new(0.0, 0.0, KICK_UP_BOOST_MPS * upm);
             Some(KickOutcome::Projectile { velocity, combo })
         }
     }
@@ -507,11 +537,13 @@ impl FootbagCombatState {
                 parried: false,
             };
         }
-        let dmg = shot_damage(combo, damage_scale);
+        let dmg_scale = damage_scale.clamp(0.0, 100.0);
+        let kb_scale = knockback_scale.clamp(0.0, 100.0);
+        let dmg = shot_damage(combo, dmg_scale);
         let horiz = Vec3::new(impact_vel.x, impact_vel.y, 0.0).normalize();
         let kb_horiz = (speed_mps * 0.4).clamp(3.0, 11.0);
         let knockback_velocity = (horiz.scale(kb_horiz * upm) + Vec3::new(0.0, 0.0, 2.2 * upm))
-            .scale(knockback_scale.max(0.0));
+            .scale(kb_scale);
 
         self.apply_raw_damage(dmg, knockback_velocity)
     }
@@ -722,6 +754,15 @@ pub fn step_footbag_ball(
     if !ball.spin_angle.is_finite() {
         ball.spin_angle = 0.0;
     }
+    if !ball.self_hit_grace.is_finite() {
+        ball.self_hit_grace = 0.0;
+    }
+    if !ball.settle_timer.is_finite() {
+        ball.settle_timer = 0.0;
+    }
+    if !ball.bounce.is_finite() {
+        ball.bounce = FOOTBAG_BOUNCE;
+    }
     let dt = dt.clamp(0.0, 0.1);
     ball.self_hit_grace = (ball.self_hit_grace - dt).max(0.0);
 
@@ -773,7 +814,11 @@ pub fn step_footbag_ball(
 
         let vn = vel.dot(n);
         if vn < 0.0 {
-            let bounce = ball.bounce.clamp(0.0, 1.0);
+            let bounce = if ball.bounce.is_finite() {
+                ball.bounce.clamp(0.0, 1.0)
+            } else {
+                FOOTBAG_BOUNCE
+            };
             *vel = *vel - n.scale((1.0 + bounce) * vn);
         }
         remaining *= 1.0 - trace.fraction;
@@ -834,8 +879,37 @@ pub fn compute_aim_preview(
     player_targets: &[(u32, Vec3)],
     units_per_metre: f32,
 ) -> AimPreviewData {
-    let upm = units_per_metre.max(1.0);
-    let dir = aim_dir.normalize();
+    let upm = if units_per_metre.is_finite() {
+        units_per_metre.max(1.0)
+    } else {
+        crate::UNITS_PER_METRE
+    };
+    let origin = if origin.x.is_finite() && origin.y.is_finite() && origin.z.is_finite() {
+        origin
+    } else {
+        Vec3::ZERO
+    };
+    let carrier_vel = if carrier_vel.x.is_finite()
+        && carrier_vel.y.is_finite()
+        && carrier_vel.z.is_finite()
+    {
+        carrier_vel
+    } else {
+        Vec3::ZERO
+    };
+    let raw_dir = if aim_dir.x.is_finite() && aim_dir.y.is_finite() && aim_dir.z.is_finite() {
+        aim_dir
+    } else {
+        Vec3::new(1.0, 0.0, 0.0)
+    };
+    let dir = {
+        let d = raw_dir.normalize();
+        if d.len() < 1e-5 {
+            Vec3::new(1.0, 0.0, 0.0)
+        } else {
+            d
+        }
+    };
     let is_hitscan = combo >= HITSCAN_COMBO;
 
     if is_hitscan {

@@ -1,0 +1,22 @@
+[package]
+name = "world-server"
+description = "Headless authoritative 100 Hz World/Footbag server (UDP + WebSocket binary + HTTP telemetry JSON)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = [
+  "io-util",
+  "macros",
+  "net",
+  "rt",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
+wv-core = { path = "../../crates/wv-core" }
+wv-net = { path = "../../crates/wv-net", features = ["native-net"] }

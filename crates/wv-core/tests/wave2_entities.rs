@@ -756,4 +756,80 @@ fn nan_guards_for_footbag_demo_and_burger() {
             && res_pos_nan.vx.is_finite()
             && res_pos_nan.vz.is_finite()
     );
+
+    // 4. Wave 2 residual hardening: DemoPlayer::step overflow, FreeCamRig::step NaN,
+    //    Footbag bounce/release_kick/compute_aim_preview/apply_projectile_hit clamping
+    let mut loop_player = player;
+    loop_player.looping = true;
+    loop_player.set_speed(2.0);
+    let huge_step = loop_player.step(f32::MAX);
+    assert!(huge_step.is_some());
+    assert!(loop_player.current_time.is_finite());
+    assert!(loop_player.current_time >= loop_player.trim_in && loop_player.current_time <= loop_player.trim_out);
+    loop_player.trim_in = f32::NAN;
+    loop_player.trim_out = f32::INFINITY;
+    loop_player.seek_time(0.1);
+    let _ = loop_player.step(0.016);
+    assert!(loop_player.trim_in.is_finite() && loop_player.trim_out.is_finite());
+    assert!(loop_player.current_time.is_finite());
+
+    let mut rig = wv_core::demo::FreeCamRig::default();
+    rig.step(f32::NAN, Vec3::new(1.0, 0.0, 0.0), (0.5, 0.5), 1.0, false, false);
+    assert!(rig.pos.x.is_finite() && rig.yaw.is_finite());
+    rig.step(0.016, Vec3::new(f32::NAN, 1.0, f32::INFINITY), (f32::NAN, f32::INFINITY), f32::NAN, false, false);
+    assert!(rig.pos.x.is_finite() && rig.pos.y.is_finite() && rig.pos.z.is_finite());
+    assert!(rig.yaw.is_finite() && rig.pitch.is_finite() && rig.roll.is_finite());
+
+    let mut bounce_bag = FootbagBall {
+        bounce: f32::NAN,
+        ..FootbagBall::default()
+    };
+    let mut bpos = Vec3::new(0.0, 0.0, 64.0);
+    let mut bvel = Vec3::new(0.0, 0.0, -100.0);
+    let floor_map = ParsedValveMap::parse(&std::fs::read_to_string(workspace_root().join("assets/footbag/maps/alley_yard.map")).unwrap())
+        .unwrap()
+        .into_collision_world();
+    for _ in 0..30 {
+        step_footbag_ball(&mut bounce_bag, &mut bpos, &mut bvel, 0.02, &floor_map, UNITS_PER_METRE);
+    }
+    assert!(bpos.z.is_finite() && bvel.z.is_finite());
+
+    let mut kctrl = FootbagController::default();
+    let mut kbag = FootbagBall::default();
+    kctrl.catch_bag(1, &mut kbag, 1);
+    let kicked_nan = kctrl
+        .release_kick(
+            &mut kbag,
+            Vec3::new(f32::NAN, 0.0, 0.0),
+            Vec3::new(f32::NAN, 0.0, 0.0),
+            Vec3::new(0.0, f32::INFINITY, 0.0),
+            f32::NAN,
+        )
+        .unwrap();
+    if let KickOutcome::Projectile { velocity, .. } = kicked_nan {
+        assert!(velocity.x.is_finite() && velocity.y.is_finite() && velocity.z.is_finite());
+    }
+    let prev_nan = compute_aim_preview(
+        Vec3::new(f32::NAN, 0.0, 0.0),
+        Vec3::new(f32::NAN, 0.0, 0.0),
+        Vec3::new(f32::INFINITY, 0.0, 0.0),
+        0,
+        &floor_map,
+        &[],
+        f32::NAN,
+    );
+    assert!(!prev_nan.arc_points.is_empty());
+    assert!(prev_nan.arc_points.iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()));
+
+    let mut clamped_combat = FootbagCombatState::default();
+    let huge_scale_hit = clamped_combat.apply_projectile_hit(
+        0,
+        Vec3::new(20.0 * UNITS_PER_METRE, 0.0, 0.0),
+        1e20,
+        1e20,
+        false,
+        UNITS_PER_METRE,
+    );
+    assert!(huge_scale_hit.applied_damage.is_finite() && huge_scale_hit.applied_damage <= 2000.0);
+    assert!(huge_scale_hit.knockback_velocity.len() < 1e7);
 }

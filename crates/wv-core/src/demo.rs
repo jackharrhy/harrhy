@@ -481,20 +481,55 @@ impl DemoPlayer {
         if !t.is_finite() {
             return;
         }
+        self.sanitize_trim();
         self.current_time = t.clamp(self.trim_in, self.trim_out);
     }
 
+    fn sanitize_trim(&mut self) {
+        if !self.trim_in.is_finite() {
+            self.trim_in = self.recording.frames.first().map(|f| f.time).unwrap_or(0.0);
+        }
+        if !self.trim_out.is_finite() {
+            self.trim_out = self
+                .recording
+                .frames
+                .last()
+                .map(|f| f.time)
+                .unwrap_or(self.trim_in);
+        }
+        if self.trim_out < self.trim_in {
+            self.trim_out = self.trim_in;
+        }
+    }
+
     pub fn step(&mut self, dt: f32) -> Option<SampledDemoFrame> {
+        self.sanitize_trim();
+        if !self.current_time.is_finite() {
+            self.current_time = self.trim_in;
+        }
         if !dt.is_finite() {
             return self.sample_at(self.current_time);
         }
         if !self.paused && dt > 0.0 && self.trim_out > self.trim_in {
-            self.current_time += dt * self.playback_speed;
-            if self.current_time > self.trim_out {
-                if self.looping {
-                    let span = (self.trim_out - self.trim_in).max(1e-5);
-                    self.current_time = self.trim_in + ((self.current_time - self.trim_in) % span);
+            let speed = if self.playback_speed.is_finite() {
+                self.playback_speed.clamp(0.0, 100.0)
+            } else {
+                1.0
+            };
+            let advance = (dt as f64) * (speed as f64);
+            if self.looping {
+                let span = ((self.trim_out - self.trim_in) as f64).max(1e-5);
+                let offset = (self.current_time - self.trim_in) as f64 + advance;
+                let wrapped = if offset.is_finite() {
+                    offset.rem_euclid(span)
                 } else {
+                    0.0
+                };
+                self.current_time = (self.trim_in as f64 + wrapped) as f32;
+            } else {
+                let next = (self.current_time as f64 + advance).min(self.trim_out as f64);
+                self.current_time = next as f32;
+                if self.current_time >= self.trim_out {
                     self.current_time = self.trim_out;
                     self.paused = true;
                 }
@@ -655,11 +690,48 @@ impl FreeCamRig {
         boost: bool,
         crawl: bool,
     ) {
+        if !dt.is_finite() || dt <= 0.0 {
+            return;
+        }
         let dt = dt.clamp(0.0, 0.1);
+        if !self.pos.x.is_finite() || !self.pos.y.is_finite() || !self.pos.z.is_finite() {
+            self.pos = Vec3::ZERO;
+        }
+        if !self.velocity.x.is_finite()
+            || !self.velocity.y.is_finite()
+            || !self.velocity.z.is_finite()
+        {
+            self.velocity = Vec3::ZERO;
+        }
+        if !self.yaw.is_finite() {
+            self.yaw = 0.0;
+        }
+        if !self.pitch.is_finite() {
+            self.pitch = 0.0;
+        }
+        if !self.roll.is_finite() {
+            self.roll = 0.0;
+        }
+        if !self.speed.is_finite() {
+            self.speed = 16.0 * UNITS_PER_METRE;
+        }
+        if !self.smooth.is_finite() {
+            self.smooth = 0.0;
+        }
+
+        let look_x = if look_delta.0.is_finite() { look_delta.0 } else { 0.0 };
+        let look_y = if look_delta.1.is_finite() { look_delta.1 } else { 0.0 };
+        let roll_in = if roll_input.is_finite() { roll_input } else { 0.0 };
+        let move_in = Vec3::new(
+            if move_input.x.is_finite() { move_input.x } else { 0.0 },
+            if move_input.y.is_finite() { move_input.y } else { 0.0 },
+            if move_input.z.is_finite() { move_input.z } else { 0.0 },
+        );
+
         let max_pitch = 89.0f32.to_radians();
-        self.yaw -= look_delta.0;
-        self.pitch = (self.pitch - look_delta.1).clamp(-max_pitch, max_pitch);
-        self.roll += roll_input * 55.0f32.to_radians() * dt;
+        self.yaw -= look_x;
+        self.pitch = (self.pitch - look_y).clamp(-max_pitch, max_pitch);
+        self.roll += roll_in * 55.0f32.to_radians() * dt;
 
         let cp = self.pitch.cos();
         let fwd = Vec3::new(self.yaw.cos() * cp, self.yaw.sin() * cp, self.pitch.sin()).normalize();
@@ -674,7 +746,7 @@ impl FreeCamRig {
             1.0
         };
         let wish_dir =
-            (fwd.scale(move_input.x) + right.scale(move_input.y) + up.scale(move_input.z))
+            (fwd.scale(move_in.x) + right.scale(move_in.y) + up.scale(move_in.z))
                 .normalize();
         let target_vel = wish_dir.scale(self.speed * mult);
 
