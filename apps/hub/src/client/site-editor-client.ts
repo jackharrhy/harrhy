@@ -1223,6 +1223,10 @@ if (assetsRoot) {
     if (uploadTargetEl) {
       uploadTargetEl.textContent = folder ? `${folder}/` : defaultUploadTarget;
     }
+    const assetsCrumb = document.getElementById("cms-assets-crumb");
+    if (assetsCrumb) {
+      assetsCrumb.textContent = folder ? `assets / ${folder}` : "assets";
+    }
     for (const el of document.querySelectorAll<HTMLElement>(
       "[data-asset-folder]",
     )) {

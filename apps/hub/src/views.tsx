@@ -560,17 +560,26 @@ const cmsTopBarStyles = css({
 const cmsTopGroupStyles = css({
   display: "flex",
   alignItems: "center",
-  gap: "0.45rem",
+  gap: "0.35rem",
   minWidth: 0,
 });
 
 const cmsBrandStyles = css({
-  color: tokens.ink,
+  display: "inline-flex",
+  alignItems: "center",
+  color: tokens.muted,
   textDecoration: "none",
-  fontWeight: 700,
-  fontSize: "0.92rem",
-  letterSpacing: "-0.02em",
+  fontFamily: tokens.font.mono,
+  fontWeight: 400,
+  fontSize: "0.8rem",
+  lineHeight: 1.2,
+  padding: "0.2rem 0.3rem",
+  borderRadius: tokens.option.radius,
   whiteSpace: "nowrap",
+  "&:hover": {
+    color: tokens.ink,
+    background: tokens.hoverSurface,
+  },
 });
 
 const cmsTopSiteWrapStyles = css({
@@ -582,20 +591,22 @@ const cmsTopSiteWrapStyles = css({
 
 const cmsSecretSiteTriggerStyles = css({
   appearance: "none",
+  display: "inline-flex",
+  alignItems: "center",
   border: "none",
   background: "transparent",
-  color: tokens.ink,
-  fontFamily: tokens.font.ui,
-  fontSize: "0.88rem",
-  fontWeight: 700,
-  letterSpacing: "-0.02em",
-  padding: "0.2rem 0.35rem",
-  margin: "0 -0.2rem",
+  color: tokens.muted,
+  fontFamily: tokens.font.mono,
+  fontSize: "0.8rem",
+  fontWeight: 400,
+  lineHeight: 1.2,
+  padding: "0.2rem 0.3rem",
   borderRadius: tokens.option.radius,
   cursor: "pointer",
   whiteSpace: "nowrap",
-  transition: `background ${tokens.motion} ease`,
+  transition: `background ${tokens.motion} ease, color ${tokens.motion} ease`,
   "&:hover, &[aria-expanded='true']": {
+    color: tokens.ink,
     background: tokens.hoverSurface,
   },
   "&:focus-visible": {
@@ -645,16 +656,24 @@ const cmsSiteMenuStyles = css({
 });
 
 const cmsTopSlashStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  fontFamily: tokens.font.mono,
+  fontSize: "0.8rem",
+  lineHeight: 1.2,
   color: tokens.muted,
-  fontSize: "0.82rem",
-  opacity: 0.65,
+  opacity: 0.45,
   userSelect: "none",
 });
 
 const cmsTopCrumbStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
   fontFamily: tokens.font.mono,
-  fontSize: "0.78rem",
-  color: tokens.muted,
+  fontSize: "0.8rem",
+  fontWeight: 400,
+  lineHeight: 1.2,
+  color: tokens.ink,
   whiteSpace: "nowrap",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -3473,7 +3492,9 @@ export function renderTeaCmsAssets(props: {
               )}
             </span>
             <span mix={cmsTopSlashStyles}>/</span>
-            <span mix={cmsTopCrumbStyles}>assets</span>
+            <span id="cms-assets-crumb" mix={cmsTopCrumbStyles}>
+              assets
+            </span>
           </div>
           <div mix={cmsTopGroupStyles}>
             <span id="assets-status" mix={cmsStatusStyles}>
