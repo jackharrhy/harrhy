@@ -270,23 +270,21 @@ export async function serveAssetRequest(
   if (pathname.startsWith("/asset/") && request.method === "GET") {
     const staticRes = await env.ASSETS.fetch(request);
     if (staticRes.status !== 404) return staticRes;
-    const rawRest = pathname.slice("/asset/".length);
-    const name = rawRest.split("/").map(decodeURIComponent).join("/");
+    const name = pathname
+      .slice("/asset/".length)
+      .split("/")
+      .map(decodeURIComponent)
+      .join("/");
     const obj = await env.MEDIA_BUCKET.get(`jack/${name}`);
-    if (obj) {
-      return new Response(obj.body, {
-        status: 200,
-        headers: {
-          "Content-Type":
-            obj.httpMetadata?.contentType ?? "application/octet-stream",
-          "Cache-Control": "public, max-age=3600",
-        },
-      });
-    }
-    if (rawRest) {
-      return Response.redirect(`https://garden.jack.camera/${rawRest}`, 302);
-    }
-    return new Response("Not found", { status: 404 });
+    if (!obj) return new Response("Not found", { status: 404 });
+    return new Response(obj.body, {
+      status: 200,
+      headers: {
+        "Content-Type":
+          obj.httpMetadata?.contentType ?? "application/octet-stream",
+        "Cache-Control": "public, max-age=3600",
+      },
+    });
   }
   return null;
 }
