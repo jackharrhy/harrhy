@@ -13,7 +13,7 @@ use wv_core::entities::chess::{
 };
 use wv_core::entities::footbag::{AimPreviewData, FootbagController};
 use wv_core::entities::pool::{
-    BALL_RADIUS, FELT_Y, POCKETS, POCKET_OPENING, PoolPhase, PoolTableState, RAIL_CLEARANCE_Y,
+    BALL_RADIUS, FELT_Y, POCKET_OPENING, POCKETS, PoolPhase, PoolTableState, RAIL_CLEARANCE_Y,
     RAIL_TOP_Y, RAIL_WIDTH, SIDE_MOUTH, TABLE_HALF_LENGTH, TABLE_HALF_WIDTH,
 };
 use wv_core::{Mat4, Vec3};
@@ -36,14 +36,26 @@ pub struct EntityMeshData {
 }
 
 impl EntityMeshData {
-    pub fn push_tri(&mut self, emissive_pass: bool, a: Vec3, b: Vec3, c: Vec3, color: [f32; 4], emissive: [f32; 3]) {
+    pub fn push_tri(
+        &mut self,
+        emissive_pass: bool,
+        a: Vec3,
+        b: Vec3,
+        c: Vec3,
+        color: [f32; 4],
+        emissive: [f32; 3],
+    ) {
         let (verts, idxs) = if emissive_pass {
             (&mut self.emissive_vertices, &mut self.emissive_indices)
         } else {
             (&mut self.opaque_vertices, &mut self.opaque_indices)
         };
         let n = (b - a).cross(c - a).normalize();
-        let n_arr = if n.len() > 1e-5 { n.to_array() } else { [0.0, 0.0, 1.0] };
+        let n_arr = if n.len() > 1e-5 {
+            n.to_array()
+        } else {
+            [0.0, 0.0, 1.0]
+        };
         let base = verts.len() as u32;
         for p in [a, b, c] {
             verts.push(EntityVertex {
@@ -390,7 +402,11 @@ impl RenderSceneSnapshot {
                 [0.92, 0.84, 0.68, 0.75]
             };
             let ring_emissive = if fb.ball.combo > 0 || fb.ball.state == FootbagState::Held {
-                [0.55 + combo_boost * 0.5, 1.95 + combo_boost * 0.8, 1.35 + combo_boost * 0.6]
+                [
+                    0.55 + combo_boost * 0.5,
+                    1.95 + combo_boost * 0.8,
+                    1.35 + combo_boost * 0.6,
+                ]
             } else {
                 [1.15, 1.05, 0.85]
             };
@@ -448,7 +464,15 @@ impl RenderSceneSnapshot {
                     let side = dir.cross(to_cam).normalize();
                     let s0 = side.scale(w0 * 0.5);
                     let s1 = side.scale(w1 * 0.5);
-                    mesh.push_quad(true, p0 - s0, p0 + s0, p1 + s1, p1 - s1, aim.color, emissive);
+                    mesh.push_quad(
+                        true,
+                        p0 - s0,
+                        p0 + s0,
+                        p1 + s1,
+                        p1 - s1,
+                        aim.color,
+                        emissive,
+                    );
                 }
             }
             if let (Some(hit), Some(n)) = (aim.impact_pos, aim.impact_normal) {
@@ -606,7 +630,11 @@ impl RenderSceneSnapshot {
             }
             // 6 Visible pocket wells inside the rails
             for pk in &POCKETS {
-                let p_world = tbl.pos + rotate_z(Vec3::new(pk.x * upm, pk.z * upm, felt_z + 0.004 * upm), tbl.yaw);
+                let p_world = tbl.pos
+                    + rotate_z(
+                        Vec3::new(pk.x * upm, pk.z * upm, felt_z + 0.004 * upm),
+                        tbl.yaw,
+                    );
                 mesh.push_ring(
                     false,
                     p_world,
@@ -633,11 +661,15 @@ impl RenderSceneSnapshot {
                 let cy = tbl.state.cue_yaw;
                 let dir = Vec3::new(cy.sin(), cy.cos(), 0.0);
                 let pullback = (BALL_RADIUS + 0.02 + tbl.state.cue_power * 0.25) * upm;
-                let tip = Vec3::new(cue.x * upm, cue.z * upm, RAIL_CLEARANCE_Y * upm) - dir.scale(pullback);
+                let tip = Vec3::new(cue.x * upm, cue.z * upm, RAIL_CLEARANCE_Y * upm)
+                    - dir.scale(pullback);
                 let butt = tip - dir.scale(1.45 * upm);
                 let world_tip = tbl.pos + rotate_z(tip, tbl.yaw);
                 let world_butt = tbl.pos + rotate_z(butt, tbl.yaw);
-                let side = (world_butt - world_tip).cross(Vec3::UP).normalize().scale(0.015 * upm);
+                let side = (world_butt - world_tip)
+                    .cross(Vec3::UP)
+                    .normalize()
+                    .scale(0.015 * upm);
                 mesh.push_quad(
                     false,
                     world_tip - side,
@@ -925,69 +957,70 @@ impl EntityRenderer {
             immediate_size: 0,
         });
 
-        let make_pipeline = |label: &str, cull: Option<wgpu::Face>, depth_write: bool, blend: wgpu::BlendState| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_main"),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<EntityVertex>() as u64,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &[
-                            wgpu::VertexAttribute {
-                                format: wgpu::VertexFormat::Float32x3,
-                                offset: 0,
-                                shader_location: 0,
-                            },
-                            wgpu::VertexAttribute {
-                                format: wgpu::VertexFormat::Float32x3,
-                                offset: 12,
-                                shader_location: 1,
-                            },
-                            wgpu::VertexAttribute {
-                                format: wgpu::VertexFormat::Float32x4,
-                                offset: 24,
-                                shader_location: 2,
-                            },
-                            wgpu::VertexAttribute {
-                                format: wgpu::VertexFormat::Float32x3,
-                                offset: 40,
-                                shader_location: 3,
-                            },
-                        ],
-                    })],
-                },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleList,
-                    front_face: wgpu::FrontFace::Ccw,
-                    cull_mode: cull,
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: Self::DEPTH_FORMAT,
-                    depth_write_enabled: Some(depth_write),
-                    depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("fs_main"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: color_format,
-                        blend: Some(blend),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
+        let make_pipeline =
+            |label: &str, cull: Option<wgpu::Face>, depth_write: bool, blend: wgpu::BlendState| {
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some("vs_main"),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: std::mem::size_of::<EntityVertex>() as u64,
+                            step_mode: wgpu::VertexStepMode::Vertex,
+                            attributes: &[
+                                wgpu::VertexAttribute {
+                                    format: wgpu::VertexFormat::Float32x3,
+                                    offset: 0,
+                                    shader_location: 0,
+                                },
+                                wgpu::VertexAttribute {
+                                    format: wgpu::VertexFormat::Float32x3,
+                                    offset: 12,
+                                    shader_location: 1,
+                                },
+                                wgpu::VertexAttribute {
+                                    format: wgpu::VertexFormat::Float32x4,
+                                    offset: 24,
+                                    shader_location: 2,
+                                },
+                                wgpu::VertexAttribute {
+                                    format: wgpu::VertexFormat::Float32x3,
+                                    offset: 40,
+                                    shader_location: 3,
+                                },
+                            ],
+                        })],
+                    },
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleList,
+                        front_face: wgpu::FrontFace::Ccw,
+                        cull_mode: cull,
+                        ..Default::default()
+                    },
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: Self::DEPTH_FORMAT,
+                        depth_write_enabled: Some(depth_write),
+                        depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                        stencil: Default::default(),
+                        bias: Default::default(),
+                    }),
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some("fs_main"),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: color_format,
+                            blend: Some(blend),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                })
+            };
 
         let opaque_pipeline = make_pipeline(
             "wv-entities-opaque",
@@ -1022,16 +1055,20 @@ impl EntityRenderer {
             self.opaque_ib = None;
             self.opaque_count = 0;
         } else {
-            self.opaque_vb = Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("wv-ent-opaque-vb"),
-                contents: bytemuck::cast_slice(&mesh.opaque_vertices),
-                usage: wgpu::BufferUsages::VERTEX,
-            }));
-            self.opaque_ib = Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("wv-ent-opaque-ib"),
-                contents: bytemuck::cast_slice(&mesh.opaque_indices),
-                usage: wgpu::BufferUsages::INDEX,
-            }));
+            self.opaque_vb = Some(
+                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("wv-ent-opaque-vb"),
+                    contents: bytemuck::cast_slice(&mesh.opaque_vertices),
+                    usage: wgpu::BufferUsages::VERTEX,
+                }),
+            );
+            self.opaque_ib = Some(
+                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("wv-ent-opaque-ib"),
+                    contents: bytemuck::cast_slice(&mesh.opaque_indices),
+                    usage: wgpu::BufferUsages::INDEX,
+                }),
+            );
             self.opaque_count = mesh.opaque_indices.len() as u32;
         }
 
@@ -1040,16 +1077,20 @@ impl EntityRenderer {
             self.emissive_ib = None;
             self.emissive_count = 0;
         } else {
-            self.emissive_vb = Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("wv-ent-emissive-vb"),
-                contents: bytemuck::cast_slice(&mesh.emissive_vertices),
-                usage: wgpu::BufferUsages::VERTEX,
-            }));
-            self.emissive_ib = Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("wv-ent-emissive-ib"),
-                contents: bytemuck::cast_slice(&mesh.emissive_indices),
-                usage: wgpu::BufferUsages::INDEX,
-            }));
+            self.emissive_vb = Some(
+                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("wv-ent-emissive-vb"),
+                    contents: bytemuck::cast_slice(&mesh.emissive_vertices),
+                    usage: wgpu::BufferUsages::VERTEX,
+                }),
+            );
+            self.emissive_ib = Some(
+                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("wv-ent-emissive-ib"),
+                    contents: bytemuck::cast_slice(&mesh.emissive_indices),
+                    usage: wgpu::BufferUsages::INDEX,
+                }),
+            );
             self.emissive_count = mesh.emissive_indices.len() as u32;
         }
     }
@@ -1065,7 +1106,9 @@ impl EntityRenderer {
         eye_pos: Vec3,
         clear: bool,
     ) {
-        self.render_into_slot(0, queue, encoder, color_view, depth_view, view_proj, eye_pos, clear);
+        self.render_into_slot(
+            0, queue, encoder, color_view, depth_view, view_proj, eye_pos, clear,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]

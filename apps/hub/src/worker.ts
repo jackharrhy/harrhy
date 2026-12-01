@@ -16,6 +16,10 @@ import { createGardenRouter } from "./routers/garden.ts";
 import { renderHtml } from "./views/html.ts";
 import { renderNowPlayingFragment } from "./views/now-playing.tsx";
 import {
+  fetchWorldFleetSnapshot,
+  renderWorldFleetPage,
+} from "./views/world-fleet.tsx";
+import {
   renderClaimPage,
   renderClankHomePage,
   renderLoginPage,
@@ -745,6 +749,15 @@ export default {
           notes.find((n) => n.rkey === targetId)
         );
       },
+      fetchWorldFleet: () => fetchWorldFleetSnapshot(env.WORLD_SERVER_URL),
+      renderWorldFleetHtml: ({ origin, snapshot }) =>
+        renderHtml(
+          renderWorldFleetPage({
+            origin,
+            snapshot,
+            worldClientUrl: env.WORLD_CLIENT_URL ?? "http://127.0.0.1:3190",
+          }),
+        ),
     });
     return gardenRouter.fetch(request);
   },

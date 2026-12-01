@@ -12,7 +12,26 @@ const router = createRouter<Context>({
   middleware: [
     csp({
       policy: ({ nonce, context }) => {
-        const { host, protocol } = new URL(context.request.url);
+        const reqUrl = new URL(context.request.url);
+        const { host, protocol } = reqUrl;
+        const connectSrc = [
+          "data:",
+          "'self'",
+          (protocol === "https:" ? "wss://" : "ws://") + host,
+        ];
+        if (reqUrl.searchParams.get("renderer") === "wv") {
+          const wsParam = reqUrl.searchParams.get("ws");
+          if (wsParam) {
+            try {
+              const wsUrl = new URL(wsParam);
+              if (wsUrl.protocol === "ws:" || wsUrl.protocol === "wss:") {
+                connectSrc.push(wsUrl.origin);
+              }
+            } catch {
+              // Ignore malformed ws override
+            }
+          }
+        }
         return {
           defaultSrc: ["'none'"],
           scriptSrc: [
@@ -23,11 +42,7 @@ const router = createRouter<Context>({
           ],
           styleSrc: ["'self'", "'nonce-" + nonce + "'"],
           styleSrcAttr: ["'unsafe-inline'"],
-          connectSrc: [
-            "data:",
-            "'self'",
-            (protocol === "https:" ? "wss://" : "ws://") + host,
-          ],
+          connectSrc,
           imgSrc: ["'self'", "data:", "blob:"],
           mediaSrc: ["'self'", "data:", "blob:"],
           baseUri: ["'none'"],

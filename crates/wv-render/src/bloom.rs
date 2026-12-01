@@ -122,10 +122,16 @@ impl BloomPass {
             },
         };
 
-        let prefilter_pipeline =
-            make_pipeline("wv-bloom-prefilter", "fs_prefilter_downsample", wgpu::BlendState::REPLACE);
-        let downsample_pipeline =
-            make_pipeline("wv-bloom-downsample", "fs_downsample", wgpu::BlendState::REPLACE);
+        let prefilter_pipeline = make_pipeline(
+            "wv-bloom-prefilter",
+            "fs_prefilter_downsample",
+            wgpu::BlendState::REPLACE,
+        );
+        let downsample_pipeline = make_pipeline(
+            "wv-bloom-downsample",
+            "fs_downsample",
+            wgpu::BlendState::REPLACE,
+        );
         let upsample_pipeline = make_pipeline("wv-bloom-upsample", "fs_upsample", additive);
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -215,7 +221,8 @@ impl BloomPass {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: BLOOM_FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             });
             views.push(tex.create_view(&wgpu::TextureViewDescriptor::default()));
@@ -337,7 +344,10 @@ impl BloomPass {
                 self.mips[i - 1].size
             };
             let params = BloomParams {
-                texel_size: [1.0 / src_size.0.max(1) as f32, 1.0 / src_size.1.max(1) as f32],
+                texel_size: [
+                    1.0 / src_size.0.max(1) as f32,
+                    1.0 / src_size.1.max(1) as f32,
+                ],
                 threshold,
                 knee,
                 filter_radius,
@@ -375,7 +385,10 @@ impl BloomPass {
             let src = &self.mips[i];
             let dst = &self.mips[i - 1];
             let params = BloomParams {
-                texel_size: [1.0 / src.size.0.max(1) as f32, 1.0 / src.size.1.max(1) as f32],
+                texel_size: [
+                    1.0 / src.size.0.max(1) as f32,
+                    1.0 / src.size.1.max(1) as f32,
+                ],
                 threshold,
                 knee,
                 filter_radius,

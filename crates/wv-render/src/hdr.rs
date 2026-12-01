@@ -123,7 +123,8 @@ impl HdrTarget {
         self.depth_tex = depth_tex;
         self.depth_view = depth_view;
         self.size = size;
-        self.bloom.ensure_size(device, &self.hdr_view, size.0, size.1);
+        self.bloom
+            .ensure_size(device, &self.hdr_view, size.0, size.1);
         self.tonemap_bg = None;
         self.tonemap_bg_no_bloom = None;
     }

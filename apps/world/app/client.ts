@@ -48,6 +48,7 @@ import {
   type ServerMessage,
 } from "../shared/protocol";
 import { runBundleRoom } from "./gurgur/bundle-client";
+import { isWvParityRenderer } from "./wv-parity-config";
 import { createWorldRadioController } from "./radio/radio-hud";
 import { createAuthorDock } from "./author-dock";
 import { createSurfaceHud } from "./surface-hud";
@@ -392,6 +393,12 @@ export function mount(canvas: HTMLCanvasElement, lifetime: AbortSignal) {
 
   async function run(signal: AbortSignal) {
     const roomDef = getRoom(currentRoomId);
+    if (isWvParityRenderer(location.search)) {
+      const { runWvParity } = await import("./wv-parity");
+      if (signal.aborted) return;
+      await runWvParity({ root, canvas, signal, roomDef });
+      return;
+    }
     hallStatus.textContent =
       roomDef.id === "hall"
         ? "Preparing the hall…"

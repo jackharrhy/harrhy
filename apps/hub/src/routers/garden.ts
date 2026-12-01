@@ -6,6 +6,7 @@ import {
   unsealAuthBounce,
   type PdsSession,
 } from "@harrhy/atproto";
+import type { WorldFleetSnapshot } from "../views/world-fleet.tsx";
 
 interface GardenPageRecord {
   uri: string;
@@ -54,12 +55,19 @@ export interface GardenRouterDeps {
     notes: GardenPageRecord[],
     targetId: string,
   ): GardenPageRecord | undefined;
+  fetchWorldFleet(): Promise<WorldFleetSnapshot>;
+  renderWorldFleetHtml(props: {
+    origin: string;
+    snapshot: WorldFleetSnapshot;
+  }): Promise<Response>;
 }
 
 const gardenRoutes = route({
   authCallback: get("/_auth/callback"),
   lastFm: get("/tools/lastfm/now-playing"),
   rss: get("/:source/rss.xml"),
+  worldFleet: get("/world"),
+  worldFleetApi: get("/api/world/fleet"),
   home: get("/"),
   note: get("/*path"),
 });
@@ -192,6 +200,22 @@ export function createGardenRouter(deps: GardenRouterDeps) {
             "Content-Type": "application/rss+xml; charset=utf-8",
             "Cache-Control": "no-store",
           },
+        });
+      },
+
+      async worldFleet({ url }) {
+        const snapshot = await deps.fetchWorldFleet();
+        return deps.renderWorldFleetHtml({
+          origin: url.origin,
+          snapshot,
+        });
+      },
+
+      async worldFleetApi() {
+        const snapshot = await deps.fetchWorldFleet();
+        return Response.json(snapshot, {
+          status: 200,
+          headers: { "Cache-Control": "no-store" },
         });
       },
 

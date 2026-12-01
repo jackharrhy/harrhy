@@ -405,12 +405,7 @@ impl HorizonRenderer {
         }
     }
 
-    pub fn set_style(
-        &mut self,
-        device: &wgpu::Device,
-        style: HorizonStyle,
-        units_per_metre: f32,
-    ) {
+    pub fn set_style(&mut self, device: &wgpu::Device, style: HorizonStyle, units_per_metre: f32) {
         if self.style == style {
             return;
         }
@@ -431,7 +426,8 @@ impl HorizonRenderer {
         if self.style == HorizonStyle::None {
             return;
         }
-        self.inner
-            .render_into(queue, encoder, color_view, depth_view, view_proj, eye_pos, false);
+        self.inner.render_into(
+            queue, encoder, color_view, depth_view, view_proj, eye_pos, false,
+        );
     }
 }

@@ -8,6 +8,7 @@
     "test": "node --test __tests__/*.test.ts",
     "test:e2e": "node --test --test-concurrency=1 __tests__/e2e/*.e2e.ts",
     "build": "vite build",
+    "build:wasm": "cargo build --target wasm32-unknown-unknown --release -p wv-wasm && wasm-bindgen --target web --out-dir public/assets/wv-wasm ../../target/wasm32-unknown-unknown/release/wv_wasm.wasm",
     "bake": "node scripts/bake-assets.mjs",
     "test:browser": "node __tests__/browser-smoke.mjs",
     "test:pool-live": "node __tests__/pool-smoke.mjs",

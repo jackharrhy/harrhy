@@ -9,10 +9,13 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+serde_json.workspace = true
 wv-core = { path = "../wv-core" }
+wv-net = { path = "../wv-net", default-features = false }
 wv-render = { path = "../wv-render" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }

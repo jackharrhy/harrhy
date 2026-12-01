@@ -18,6 +18,8 @@ export interface HubEnv {
   ORBIT_DEV_LOCAL_PDS?: string;
   ORBIT_HUB_OWNER_DID?: string;
   JACKHARRHY_LASTFM_API_KEY?: string;
+  WORLD_SERVER_URL?: string;
+  WORLD_CLIENT_URL?: string;
 }
 
 export type HostTarget =

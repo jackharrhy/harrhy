@@ -246,7 +246,14 @@ fn hdr_rgba16float_sky_entities_bloom_and_agx_aces_edr() {
         &SkyParams::default(),
     );
     let vp = cam.view_proj(w as f32 / h as f32);
-    horizon_renderer.render_into(&queue, &mut enc, &hdr_target.hdr_view, &hdr_target.depth_view, vp, cam.eye);
+    horizon_renderer.render_into(
+        &queue,
+        &mut enc,
+        &hdr_target.hdr_view,
+        &hdr_target.depth_view,
+        vp,
+        cam.eye,
+    );
     entity_renderer.render_into(
         &queue,
         &mut enc,
@@ -405,7 +412,10 @@ fn bsp_4_slot_hdr_render_and_macos_edr_fallbacks() {
         hall.render.spawn_origin + Vec3::new(0.0, 0.0, 28.0),
         hall.render.spawn_yaw,
     );
-    entity_renderer.upload_mesh(&device, &RenderSceneSnapshot::from_ecs(&ecs).build_mesh(cam.eye));
+    entity_renderer.upload_mesh(
+        &device,
+        &RenderSceneSnapshot::from_ecs(&ecs).build_mesh(cam.eye),
+    );
 
     let mut target = HdrTarget::new(&device, &queue, (96, 64));
     let mut tonemapper = HdrTonemapper::new(&device);
@@ -616,9 +626,13 @@ fn hdr_f16_overflow_and_nan_config_never_emit_nan_and_4slot_entities_are_isolate
     ecs.spawn_by_kind(EntityKind::PoolTable, Vec3::new(160.0, 0.0, 0.0), 0.0);
     let cam = FirstPersonCamera::new(Vec3::new(0.0, 0.0, 64.0), 0.0);
     let mut entity_renderer = EntityRenderer::new(&device, HDR_FORMAT);
-    entity_renderer.upload_mesh(&device, &RenderSceneSnapshot::from_ecs(&ecs).build_mesh(cam.eye));
+    entity_renderer.upload_mesh(
+        &device,
+        &RenderSceneSnapshot::from_ecs(&ecs).build_mesh(cam.eye),
+    );
 
-    let slot_targets: [HdrTarget; 4] = std::array::from_fn(|_| HdrTarget::new(&device, &queue, (64, 64)));
+    let slot_targets: [HdrTarget; 4] =
+        std::array::from_fn(|_| HdrTarget::new(&device, &queue, (64, 64)));
     let aspects = [1.0f32, 1.5, 1.778, 3.0];
     let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     for slot in 0..4 {

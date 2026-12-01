@@ -163,6 +163,8 @@
     },
     "apps/world": {
       "entry": ["celld/worker.ts", "scripts/bench-room.mjs"],
+      "ignore": ["public/assets/wv-wasm/**"],
+      "ignoreBinaries": ["wasm-bindgen"],
     },
     "apps/ref": {
       "entry": [

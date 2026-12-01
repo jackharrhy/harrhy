@@ -79,7 +79,7 @@ fn hash21(p: vec2<f32>) -> f32 {
 fn render_tremor_sky(dir: vec3<f32>, time: f32) -> vec3<f32> {
     // Plush tremor cubic horizon-to-zenith falloff
     let up = clamp(dir.z, 0.0, 1.0);
-    let t = pow(1.0 - up, 3.0);
+    let t = pow(max(1.0 - up, 1e-5), 3.0);
     let zenith = vec3<f32>(0.025, 0.04, 0.095);
     let horizon = vec3<f32>(0.18, 0.22, 0.34);
     let nadir = vec3<f32>(0.02, 0.02, 0.03);
@@ -136,7 +136,7 @@ fn render_footbag_bsp_sky(dir: vec3<f32>) -> vec3<f32> {
 
     var sky = select(
         mix(nadir, horizon, smoothstep(-0.6, 0.0, ez)),
-        mix(mix(horizon, mid, pow(smoothstep(0.0, 0.42, ez), 0.78)), zenith, smoothstep(0.24, 0.96, ez)),
+        mix(mix(horizon, mid, pow(max(smoothstep(0.0, 0.42, ez), 1e-5), 0.78)), zenith, smoothstep(0.24, 0.96, ez)),
         ez >= 0.0,
     );
     let ang = acos(clamp(dot(dir, sun_dir), -1.0, 1.0));
@@ -187,9 +187,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
         // Quake colormap discrete light-band quantization (perceptual sRGB bands + Bayer dither)
         if u_cam.sauce_flags.x == 2u {
-            let lm_srgb = pow(max(lm, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+            let lm_srgb = pow(max(lm, vec3<f32>(1e-5)), vec3<f32>(1.0 / 2.2));
             let bands = 14.0;
-            let q = clamp(floor(lm_srgb * bands + dither * 0.75 + 0.5) / bands, vec3<f32>(0.0), vec3<f32>(1.0));
+            let q = clamp(floor(lm_srgb * bands + dither * 0.75 + 0.5) / bands, vec3<f32>(1e-5), vec3<f32>(1.0));
             lm = pow(q, vec3<f32>(2.2));
         }
 
@@ -217,11 +217,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // 16-bit 3dfx Voodoo RGB565 + 4x4 Bayer ordered dithering (in perceptual sRGB space)
     if u_cam.sauce_flags.x == 1u {
-        let srgb = pow(clamp(final_rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));
+        let srgb = pow(clamp(final_rgb, vec3<f32>(1e-5), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));
         let r = clamp(floor(srgb.r * 31.0 + dither + 0.5) / 31.0, 0.0, 1.0);
         let g = clamp(floor(srgb.g * 63.0 + dither + 0.5) / 63.0, 0.0, 1.0);
         let b = clamp(floor(srgb.b * 31.0 + dither + 0.5) / 31.0, 0.0, 1.0);
-        final_rgb = pow(vec3<f32>(r, g, b), vec3<f32>(2.2));
+        final_rgb = pow(max(vec3<f32>(r, g, b), vec3<f32>(1e-5)), vec3<f32>(2.2));
     }
 
     return vec4<f32>(final_rgb, 1.0);

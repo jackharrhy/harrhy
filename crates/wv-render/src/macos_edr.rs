@@ -138,9 +138,8 @@ mod macos {
         if !is_metal.as_bool() {
             return false;
         }
-        let _: () = unsafe {
-            msg_send![layer, setWantsExtendedDynamicRangeContent: Bool::new(enable_edr)]
-        };
+        let _: () =
+            unsafe { msg_send![layer, setWantsExtendedDynamicRangeContent: Bool::new(enable_edr)] };
         true
     }
 }

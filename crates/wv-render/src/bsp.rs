@@ -180,8 +180,16 @@ impl FirstPersonCamera {
     }
 
     pub fn look(&mut self, dx: f32, dy: f32, sensitivity: f32) {
-        self.yaw -= dx * sensitivity;
-        self.pitch = (self.pitch - dy * sensitivity).clamp(-1.52, 1.52);
+        if !dx.is_finite() || !dy.is_finite() || !sensitivity.is_finite() {
+            return;
+        }
+        let d_yaw = dx * sensitivity;
+        let d_pitch = dy * sensitivity;
+        if !d_yaw.is_finite() || !d_pitch.is_finite() {
+            return;
+        }
+        self.yaw -= d_yaw;
+        self.pitch = (self.pitch - d_pitch).clamp(-1.52, 1.52);
     }
 
     pub fn view_proj(&self, aspect: f32) -> Mat4 {
@@ -495,10 +503,16 @@ impl BspRenderer {
             })
         };
         for slot in 0..4 {
-            self.global_bgs_nearest[slot] =
-                Some(make_global(slot, &self.albedo_sampler_nearest, "wv-bsp-global-nearest"));
-            self.global_bgs_linear[slot] =
-                Some(make_global(slot, &self.albedo_sampler_linear, "wv-bsp-global-linear"));
+            self.global_bgs_nearest[slot] = Some(make_global(
+                slot,
+                &self.albedo_sampler_nearest,
+                "wv-bsp-global-nearest",
+            ));
+            self.global_bgs_linear[slot] = Some(make_global(
+                slot,
+                &self.albedo_sampler_linear,
+                "wv-bsp-global-linear",
+            ));
         }
 
         if data.vertices.is_empty() || data.indices.is_empty() {
@@ -508,16 +522,20 @@ impl BspRenderer {
             return;
         }
 
-        self.vertex_buf = Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("wv-bsp-vbuf"),
-            contents: bytemuck::cast_slice(&data.vertices),
-            usage: wgpu::BufferUsages::VERTEX,
-        }));
-        self.index_buf = Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("wv-bsp-ibuf"),
-            contents: bytemuck::cast_slice(&data.indices),
-            usage: wgpu::BufferUsages::INDEX,
-        }));
+        self.vertex_buf = Some(
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("wv-bsp-vbuf"),
+                contents: bytemuck::cast_slice(&data.vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            }),
+        );
+        self.index_buf = Some(
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("wv-bsp-ibuf"),
+                contents: bytemuck::cast_slice(&data.indices),
+                usage: wgpu::BufferUsages::INDEX,
+            }),
+        );
 
         let tex_views: Vec<wgpu::TextureView> = data
             .textures
@@ -669,12 +687,7 @@ impl BspRenderer {
         let uniform = BspCameraUniform {
             view_proj: camera.view_proj(aspect).cols,
             eye_pos: [camera.eye.x, camera.eye.y, camera.eye.z, time_secs],
-            fog_color: [
-                0.08,
-                0.10,
-                0.15,
-                if sauce.dark_floor { 1.0 } else { 0.0 },
-            ],
+            fog_color: [0.08, 0.10, 0.15, if sauce.dark_floor { 1.0 } else { 0.0 }],
             sauce_flags: [
                 sauce.color_mode.as_u32(),
                 sauce.sky_mode.as_u32(),

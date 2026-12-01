@@ -337,6 +337,9 @@ export function HomePage(handle: Handle<{ nonce?: string; roomId?: RoomId }>) {
                   </Button>
                   <Button id="hud-author-toggle">Author</Button>
                   <Button id="hud-respawn">Respawn</Button>
+                  <a href="?renderer=wv" mix={roomLinkStyles}>
+                    WebGPU Parity
+                  </a>
                 </Inline>
               </Panel>
               <Text id="interact-hint" tone="muted" mix={hintStyles} hidden />

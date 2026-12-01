@@ -230,6 +230,9 @@ export default {
       }
       // Use the browser-facing origin rather than the listener address for CSP.
       const docUrl = new URL(docPath, publicUrl.origin);
+      if (url.searchParams.get("renderer") === "wv") {
+        docUrl.search = url.search;
+      }
       const response = await router.fetch(new Request(docUrl.href));
       response.headers.set("Cache-Control", "private, no-store");
       return head ? new Response(null, response) : response;

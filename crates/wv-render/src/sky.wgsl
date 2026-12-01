@@ -129,7 +129,8 @@ fn render_footbag_stylized_sky(dir: vec3<f32>) -> vec3<f32> {
     ));
     let moon_dir = -sun_dir;
 
-    let evening_raw = exp(-pow((sun_elev - 0.10) / 0.24, 2.0));
+    let d_ev = (sun_elev - 0.10) / 0.24;
+    let evening_raw = exp(-(d_ev * d_ev));
     let night_raw = smoothstep(0.08, -0.22, sun_elev);
     let day_raw = smoothstep(-0.02, 0.34, sun_elev);
     let w_sum = max(evening_raw + night_raw + day_raw, 1e-4);
