@@ -48,8 +48,8 @@ import { SpaceCell } from "./cells/space-cell.ts";
 import {
   ALL_SITE_PLUGINS,
   createPluginSpaceClient,
+  type GuestbookEntryRow,
 } from "./plugins/registry.tsx";
-import type { GuestbookEntryRow } from "./plugins/spaces.ts";
 import {
   buildSubdomainOrigin,
   getCookieDomain,

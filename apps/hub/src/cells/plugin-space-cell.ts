@@ -14,7 +14,7 @@ import {
   makePdsBridge,
   type HubEnv,
 } from "../env.ts";
-import { PLUGIN_SPACE_BY_ID } from "../plugins/spaces.ts";
+import { PLUGIN_SPACE_BY_ID } from "../plugins/registry.tsx";
 
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_KEY = 10;

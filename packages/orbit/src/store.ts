@@ -66,28 +66,3 @@ export class DurableObjectKVStore implements OrbitKVStore {
       .map((r) => ({ key: r.key, value: r.value }));
   }
 }
-
-export class MemoryKVStore implements OrbitKVStore {
-  private readonly map = new Map<string, string>();
-
-  get(key: string): string | null {
-    return this.map.get(key) ?? null;
-  }
-
-  put(key: string, value: string): void {
-    this.map.set(key, value);
-  }
-
-  del(key: string): void {
-    this.map.delete(key);
-  }
-
-  list(prefix: string): Array<{ key: string; value: string }> {
-    const out: Array<{ key: string; value: string }> = [];
-    for (const [key, value] of this.map) {
-      if (key.startsWith(prefix)) out.push({ key, value });
-    }
-    out.sort((a, b) => a.key.localeCompare(b.key));
-    return out;
-  }
-}

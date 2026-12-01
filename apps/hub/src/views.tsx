@@ -50,8 +50,10 @@ import type {
   SitePluginAdminSlot,
   SitePluginComponentSpec,
 } from "@harrhy/teacms/plugins";
-import type { GuestbookEntryRow } from "./plugins/spaces.ts";
-import { renderPublicPluginComponent } from "./views/plugin-components.tsx";
+import {
+  renderPublicPluginComponent,
+  type GuestbookEntryRow,
+} from "./plugins/registry.tsx";
 
 export interface TeaCmsPluginTabItem {
   pluginId: string;
@@ -3206,6 +3208,26 @@ export function renderTeaCmsEditor(props: {
                   aria-label="Insert component"
                 >
                   <option value="">+ Insert…</option>
+                  <option
+                    value="YouTube"
+                    data-default-props={JSON.stringify({
+                      id: "",
+                      title: "",
+                      credit: "",
+                    })}
+                  >
+                    YouTube Video
+                  </option>
+                  <option
+                    value="AudioEmbed"
+                    data-default-props={JSON.stringify({
+                      title: "",
+                      url: "",
+                      credit: "",
+                    })}
+                  >
+                    Audio Embed
+                  </option>
                   {isObsidian && (
                     <>
                       <option value="Project">Project card</option>

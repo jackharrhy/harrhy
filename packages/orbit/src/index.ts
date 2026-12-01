@@ -1,46 +1,24 @@
 export { decodeBinaryFrame, encodeBinaryFrame } from "./binary.ts";
 export {
-  applyDeltaOps,
-  cloneJson,
-  diffJson,
-  jsonEqual,
-  type DeltaOp,
-  type JsonArray,
-  type JsonObject,
-  type JsonPrimitive,
-  type JsonValue,
-  type StateDelta,
-} from "./delta.ts";
-export {
   DurableObjectKVStore,
-  MemoryKVStore,
   type DurableSqlStorage,
   type OrbitKVStore,
 } from "./store.ts";
 export {
-  defineUnit,
   hasRole,
+  OrbitAuthError,
+  type JsonArray,
+  type JsonObject,
+  type JsonPrimitive,
+  type JsonValue,
   type PdsBridge,
   type PdsRecordResult,
   type Principal,
-  type PrivateUnitContext,
-  type PublishableUnitContext,
-  type SpaceRole,
-  type UnitContext,
-  type UnitDefinition,
-  type UnitMethod,
-  type UnitVisibility,
-} from "./unit.ts";
-export {
-  OrbitAuthError,
-  SpaceRuntime,
-  type SpaceClientMessage,
   type SpaceInvite,
   type SpaceMember,
   type SpaceMeta,
-  type SpacePeerSink,
-  type SpaceServerMessage,
-} from "./space.ts";
+  type SpaceRole,
+} from "./types.ts";
 export { createDurableObjectSqliteClient } from "./do-sqlite.ts";
 export {
   defineSpace,

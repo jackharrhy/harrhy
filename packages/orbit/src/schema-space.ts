@@ -9,20 +9,18 @@ import {
   type SqliteDatabaseClient,
 } from "remix/data-table/sqlite";
 import { createDurableObjectSqliteClient } from "./do-sqlite.ts";
-import type { JsonValue } from "./delta.ts";
 import type { DurableSqlStorage } from "./store.ts";
 import {
   hasRole,
+  OrbitAuthError,
+  type JsonValue,
   type PdsBridge,
   type Principal,
-  type SpaceRole,
-} from "./unit.ts";
-import {
-  OrbitAuthError,
   type SpaceInvite,
   type SpaceMember,
   type SpaceMeta,
-} from "./space.ts";
+  type SpaceRole,
+} from "./types.ts";
 
 export interface SpaceActor {
   readonly did: string;
