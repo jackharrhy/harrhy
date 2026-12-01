@@ -398,6 +398,7 @@ impl Console {
             ("spawn", "Spawn an ECS entity in front of player", "spawn <kind> [x y z]", ArgHint::EntityKind, false),
             ("record", "Start recording a demo", "record <name>", ArgHint::DemoName, false),
             ("stop", "Stop active demo recording", "stop", ArgHint::None, false),
+            ("stopdemo", "Stop active demo recording", "stopdemo", ArgHint::None, false),
             ("playdemo", "Play back a recorded demo", "playdemo <name>", ArgHint::DemoName, false),
             ("connect", "Connect to a multiplayer server", "connect <host:port>", ArgHint::None, false),
             ("disconnect", "Disconnect from current server", "disconnect", ArgHint::None, false),
@@ -757,7 +758,7 @@ impl Console {
                 };
                 Some(ConsoleAction::Record(demo.clone()))
             }
-            "stop" => Some(ConsoleAction::StopDemo),
+            "stop" | "stopdemo" => Some(ConsoleAction::StopDemo),
             "playdemo" => {
                 let Some(demo) = args.first() else {
                     self.log_error("general", "usage: playdemo <demo_name>");

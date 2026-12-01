@@ -407,10 +407,10 @@ impl RenderSceneSnapshot {
 
             // Kick impact sparks / aura around shot footbag
             if fb.ball.is_shot || fb.ball.combo >= 5 {
-                let spark_r = r * (0.28 + (fb.ball.combo.min(20) as f32) * 0.02);
+                let spark_r = r * (0.10 + (fb.ball.combo.min(20) as f32) * 0.005);
                 for k in 0..4 {
                     let ang = fb.ball.spin_angle + k as f32 * std::f32::consts::FRAC_PI_2;
-                    let sp = fb.pos + Vec3::new(ang.cos() * r * 1.8, ang.sin() * r * 1.8, 0.0);
+                    let sp = fb.pos + Vec3::new(ang.cos() * r * 1.55, ang.sin() * r * 1.55, 0.0);
                     mesh.push_box(
                         true,
                         sp - Vec3::new(spark_r, spark_r, spark_r),

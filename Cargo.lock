@@ -943,6 +943,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "footbag-native"
+version = "0.1.0"
+dependencies = [
+ "wv-app",
+]
+
+[[package]]
 name = "foreign-types"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2680,6 +2687,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-kit"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=938ba14f09bb3381946b3486ef8aa36363a3e8b2#938ba14f09bb3381946b3486ef8aa36363a3e8b2"
+dependencies = [
+ "rune",
+ "rune-motion",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "rune-motion"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=938ba14f09bb3381946b3486ef8aa36363a3e8b2#938ba14f09bb3381946b3486ef8aa36363a3e8b2"
@@ -4095,10 +4112,7 @@ dependencies = [
 name = "world-native"
 version = "0.1.0"
 dependencies = [
- "rune",
- "wgpu",
- "wv-core",
- "wv-render",
+ "wv-app",
 ]
 
 [[package]]
@@ -4127,6 +4141,22 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
+name = "wv-app"
+version = "0.1.0"
+dependencies = [
+ "hecs",
+ "rune",
+ "rune-kit",
+ "serde",
+ "serde_json",
+ "tokio",
+ "wgpu",
+ "wv-core",
+ "wv-net",
+ "wv-render",
+]
 
 [[package]]
 name = "wv-core"
