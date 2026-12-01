@@ -3,7 +3,8 @@
 //! game window, or a browser `<canvas>` via `wasm32` + WebGPU.
 
 pub mod bloom;
-pub mod bsp;
+pub mod camera;
+pub use camera as bsp;
 pub mod entities;
 pub mod hdr;
 pub mod macos_edr;

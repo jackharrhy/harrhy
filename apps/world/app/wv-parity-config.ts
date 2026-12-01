@@ -6,8 +6,7 @@ export const DEFAULT_MAP_ID: WorldMapId = "hall";
 export interface WvMapEntry {
   readonly id: WorldMapId;
   readonly title: string;
-  readonly kind: "bsp";
-  readonly url: string;
+  readonly kind: "wmap";
   readonly unitsPerMetre: number;
   readonly defaultSauce: WvSaucePreset;
 }
@@ -16,25 +15,22 @@ export const WV_PARITY_MAPS: readonly WvMapEntry[] = [
   {
     id: "hall",
     title: "Pool Hall",
-    kind: "bsp",
-    url: "/maps/hall.bsp",
-    unitsPerMetre: 60,
+    kind: "wmap",
+    unitsPerMetre: 32,
     defaultSauce: "90s",
   },
   {
     id: "surf",
     title: "Surf Arena",
-    kind: "bsp",
-    url: "/maps/surf.bsp",
-    unitsPerMetre: 60,
+    kind: "wmap",
+    unitsPerMetre: 32,
     defaultSauce: "90s",
   },
   {
     id: "systems-garden",
     title: "Systems Garden",
-    kind: "bsp",
-    url: "/maps/systems-garden.bsp",
-    unitsPerMetre: 60,
+    kind: "wmap",
+    unitsPerMetre: 32,
     defaultSauce: "90s",
   },
 ];
@@ -54,7 +50,7 @@ export function resolveWorldMapId(
   const norm = (raw ?? "")
     .trim()
     .toLowerCase()
-    .replace(/\.bsp$/, "")
+    .replace(/\.wmap$/, "")
     .replaceAll("-", "_");
   return MAP_ALIASES[norm] ?? null;
 }

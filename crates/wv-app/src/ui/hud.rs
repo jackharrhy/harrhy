@@ -104,6 +104,34 @@ pub fn view(s: &WvAppState) -> El {
         );
     }
 
+    // Top-center Coopedit live status bar when F5 coopedit mode is active
+    if s.coopedit.active {
+        let hover_label = match (s.coopedit.hovered_brush_id, s.coopedit.hovered_face) {
+            (Some(id), Some(face)) => format!("brush #{id} face {face}"),
+            _ => "no face".to_string(),
+        };
+        let status = format!(
+            "COOPEDIT · {} · {} · grid {:.2}m · {} · [Scroll] pull · [Hold RMB] radial · [G] grid · [Y] mat · [Ctrl+Z/Y] undo",
+            s.coopedit.tool.label(),
+            s.coopedit.active_material(),
+            s.coopedit.grid_metres(),
+            hover_label,
+        );
+        layer = layer.child(
+            el().absolute((cx - 340.0).max(12.0), 14.0)
+                .px(10.0)
+                .py(5.0)
+                .radius(RADIUS)
+                .fill(rgba(0.048, 0.056, 0.064, 0.86))
+                .border(1.0, rgba(0.451, 0.941, 0.780, 0.48))
+                .child(
+                    text(status)
+                        .font(TextStyle::new(10.5, 600.0).mono())
+                        .color(MINT_ACCENT),
+                ),
+        );
+    }
+
     // Top-right REC indicator
     if s.demo_recorder.is_recording() {
         layer = layer.child(
@@ -124,7 +152,13 @@ pub fn view(s: &WvAppState) -> El {
     let mut root = el().absolute(0.0, 0.0).size(vw, vh).child(layer);
 
     // Interactive click-to-lock hint when mouse is unlocked during live gameplay
-    if !s.mouse_locked && !s.console_open && s.demo_player.is_none() && !s.compare_quad {
+    if !s.mouse_locked
+        && !s.console_open
+        && s.demo_player.is_none()
+        && !s.compare_quad
+        && !s.coopedit.active
+        && !s.coopedit.radial_open
+    {
         let hint_y = (cy + 24.0).min(vh - 64.0);
         root = root.child(
             el().absolute((cx - 108.0).max(12.0), hint_y)

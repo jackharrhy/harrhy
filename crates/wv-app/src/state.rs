@@ -2,7 +2,7 @@
 //! profile defaults, ECS + schmovement simulation, Console/CVars,
 //! Demo Recorder/Player, NetClient session, and F5 Worldview Editor.
 
-use crate::assets::{LoadedLevel, MapId, load_map_level};
+use crate::assets::{LoadedLevel, MATERIAL_IDS, MapId, embedded_materials, load_map_level};
 use crate::mac_mouse;
 use crate::net_bridge::{
     ActiveNetSession, ServerBrowserSnapshot, spawn_server_browser_refresh,
@@ -11,20 +11,26 @@ use rune::TextEdit;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use wv_core::collision::CollisionMask;
 use wv_core::console::{Completion, Console, ConsoleAction};
 use wv_core::demo::{
     CameraKeyframe, DemoFrame, DemoPlayer, DemoRecorder, DemoRecording, FreeCamRig, PlayerFrame,
     SplineCamera,
 };
 use wv_core::schmovement::{
-    GoldSrcMovementConfig, GoldSrcMovementInput, GoldSrcMovementState, step_goldsrc_player,
+    GoldSrcMovementConfig, GoldSrcMovementInput, GoldSrcMovementState,
 };
-use wv_core::{BuildingSolid, Mat4, Scene, Vec3};
+use wv_core::wmap::{BrushOp, BrushShape, CardinalDir, WorldBrush};
+use wv_core::wmat::MaterialRegistry;
+use wv_core::{BuildingSolid, Mat4, Scene, UNITS_PER_METRE, Vec3};
+use wv_net::listen::ListenServerSession;
 use wv_render::OrbitCamera;
-use wv_render::bsp::{
+use wv_render::camera::{
     ColorMode, FirstPersonCamera, RenderResolution, RenderSauce, SkyMode, TexelFilter,
 };
 use wv_render::hdr::HdrConfig;
+use wv_render::ssao::SsaoConfig;
+use wv_render::wmap_renderer::{CoopeditOverlay, brush_face_centers};
 
 pub const LOCAL_PEER_ID: u32 = 1;
 /// GoldSrc standing eye offset above the 72-unit Hull 1 center (64 - 36 = 28 units).
@@ -284,10 +290,149 @@ pub fn compare_presets(current: RenderSauce) -> [(&'static str, RenderSauce); 4]
     ]
 }
 
+pub const GRID_STEPS_M: [f32; 5] = [0.25, 0.5, 1.0, 2.0, 4.0];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoopeditTool {
+    Place,
+    FacePull,
+    Move,
+    Paint,
+    Delete,
+}
+
+impl CoopeditTool {
+    pub const ALL: [Self; 5] = [
+        Self::Place,
+        Self::FacePull,
+        Self::Move,
+        Self::Paint,
+        Self::Delete,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Place => "PLACE",
+            Self::FacePull => "FACE PULL",
+            Self::Move => "MOVE",
+            Self::Paint => "PAINT",
+            Self::Delete => "DELETE",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoopeditOuterMode {
+    ShapesAndEntities,
+    Materials,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoopeditPlaceItem {
+    Box,
+    Ramp,
+    Stairs,
+    PoolTable,
+    ChessBoard,
+    Portal,
+    Light,
+}
+
+impl CoopeditPlaceItem {
+    pub const ALL: [Self; 7] = [
+        Self::Box,
+        Self::Ramp,
+        Self::Stairs,
+        Self::PoolTable,
+        Self::ChessBoard,
+        Self::Portal,
+        Self::Light,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Box => "Box",
+            Self::Ramp => "Ramp",
+            Self::Stairs => "Stairs",
+            Self::PoolTable => "Pool",
+            Self::ChessBoard => "Chess",
+            Self::Portal => "Portal",
+            Self::Light => "Light",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct CoopeditState {
+    pub active: bool,
+    pub radial_open: bool,
+    pub tool: CoopeditTool,
+    pub outer_mode: CoopeditOuterMode,
+    pub place_item: CoopeditPlaceItem,
+    pub grid_idx: usize,
+    pub material_idx: usize,
+    pub hovered_brush_id: Option<u32>,
+    pub hovered_face: Option<u8>,
+    pub hovered_point: Option<Vec3>,
+    pub selected_brush_id: Option<u32>,
+}
+
+impl Default for CoopeditState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            radial_open: false,
+            tool: CoopeditTool::FacePull,
+            outer_mode: CoopeditOuterMode::ShapesAndEntities,
+            place_item: CoopeditPlaceItem::Box,
+            grid_idx: 2, // 1.0m (32 Quake units)
+            material_idx: 0,
+            hovered_brush_id: None,
+            hovered_face: None,
+            hovered_point: None,
+            selected_brush_id: None,
+        }
+    }
+}
+
+impl CoopeditState {
+    pub fn grid_metres(&self) -> f32 {
+        GRID_STEPS_M[self.grid_idx % GRID_STEPS_M.len()]
+    }
+
+    pub fn grid_units(&self) -> f32 {
+        self.grid_metres() * UNITS_PER_METRE
+    }
+
+    pub fn cycle_grid(&mut self) {
+        self.grid_idx = (self.grid_idx + 1) % GRID_STEPS_M.len();
+    }
+
+    pub fn cycle_material(&mut self) {
+        self.material_idx = (self.material_idx + 1) % MATERIAL_IDS.len();
+    }
+
+    pub fn active_material(&self) -> &'static str {
+        MATERIAL_IDS[self.material_idx % MATERIAL_IDS.len()]
+    }
+
+    pub fn toggle_outer_mode(&mut self) {
+        self.outer_mode = match self.outer_mode {
+            CoopeditOuterMode::ShapesAndEntities => CoopeditOuterMode::Materials,
+            CoopeditOuterMode::Materials => CoopeditOuterMode::ShapesAndEntities,
+        };
+    }
+}
+
 pub struct WvAppState {
     pub profile: AppProfile,
     pub level: LoadedLevel,
+    pub materials: MaterialRegistry,
+    pub listen: ListenServerSession,
+    pub listen_wmap_rev: u64,
+    pub net_wmap_rev: u64,
     pub world_rev: u64,
+    pub coopedit: CoopeditState,
     pub player: GoldSrcMovementState,
     pub camera: FirstPersonCamera,
     pub surf_mode: bool,
@@ -300,6 +445,7 @@ pub struct WvAppState {
     pub editor: WorldviewEditorState,
     pub sauce: RenderSauce,
     pub hdr: HdrConfig,
+    pub ssao: SsaoConfig,
     pub edr_supported: bool,
     pub edr_max_headroom: f32,
     pub sky_time_override: Option<f32>,
@@ -352,6 +498,9 @@ impl WvAppState {
         };
 
         let level = load_map_level(initial_map).expect("embedded map should load");
+        let materials = embedded_materials();
+        let listen = ListenServerSession::new_from_wmap(level.wmap.clone(), "local");
+        let listen_wmap_rev = listen.wmap_rev();
 
         let spawn = level.spawn_origin;
         let yaw = level.spawn_yaw;
@@ -363,11 +512,12 @@ impl WvAppState {
 
         let sauce = profile.default_sauce();
         let hdr = profile.default_hdr();
+        let ssao = SsaoConfig::default();
         let mut console = Console::new();
         console.log(
             "sys",
             format!(
-                "{} initialized · map={} ({:.0} u/m)",
+                "{} initialized · map={} ({:.0} u/m · KV3)",
                 profile.title(),
                 initial_map.slug(),
                 level.units_per_metre
@@ -391,7 +541,12 @@ impl WvAppState {
         let mut state = Self {
             profile,
             level,
+            materials,
+            listen,
+            listen_wmap_rev,
+            net_wmap_rev: 0,
             world_rev: 1,
+            coopedit: CoopeditState::default(),
             player: GoldSrcMovementState::new(spawn),
             camera,
             surf_mode: true,
@@ -404,6 +559,7 @@ impl WvAppState {
             editor: WorldviewEditorState::default(),
             sauce,
             hdr,
+            ssao,
             edr_supported: false,
             edr_max_headroom: 1.0,
             sky_time_override: None,
@@ -498,6 +654,11 @@ impl WvAppState {
             true,
         );
         let _ = self.console.set_cvar(
+            "r_ssao",
+            if self.ssao.enabled { "1" } else { "0" },
+            true,
+        );
+        let _ = self.console.set_cvar(
             "r_hdr_headroom",
             &format!("{:.2}", self.hdr.hdr_headroom),
             true,
@@ -505,12 +666,8 @@ impl WvAppState {
         let _ = self
             .console
             .set_cvar("noclip", if self.noclip { "1" } else { "0" }, true);
-        let sky_time = self
-            .sky_time_override
-            .unwrap_or(self.level.map_config.sky_time);
-        let sky_clouds = self
-            .sky_clouds_override
-            .unwrap_or(self.level.map_config.sky_clouds);
+        let sky_time = self.sky_time_override.unwrap_or(self.level.sky_time);
+        let sky_clouds = self.sky_clouds_override.unwrap_or(self.level.sky_clouds);
         let _ = self
             .console
             .set_cvar("sky_time", &format!("{sky_time:.3}"), true);
@@ -568,6 +725,9 @@ impl WvAppState {
         if let Some(b) = self.console.get_bool("r_bloom") {
             self.hdr.bloom_enabled = b;
         }
+        if let Some(b) = self.console.get_bool("r_ssao") {
+            self.ssao.enabled = b;
+        }
         if let Some(h) = self.console.get_f32("r_hdr_headroom") {
             self.hdr.hdr_headroom = h.clamp(1.0, 16.0);
         }
@@ -586,7 +746,7 @@ impl WvAppState {
         if let Some(st) = self.console.get_f32("sky_time") {
             let clamped = st.clamp(0.0, 1.0);
             if self.sky_time_override.is_some()
-                || (clamped - self.level.map_config.sky_time).abs() > 1e-3
+                || (clamped - self.level.sky_time).abs() > 1e-3
             {
                 self.sky_time_override = Some(clamped);
             }
@@ -594,7 +754,7 @@ impl WvAppState {
         if let Some(sc) = self.console.get_f32("sky_clouds") {
             let clamped = sc.clamp(0.0, 1.0);
             if self.sky_clouds_override.is_some()
-                || (clamped - self.level.map_config.sky_clouds).abs() > 1e-3
+                || (clamped - self.level.sky_clouds).abs() > 1e-3
             {
                 self.sky_clouds_override = Some(clamped);
             }
@@ -655,20 +815,354 @@ impl WvAppState {
     }
 
     pub fn toggle_editor(&mut self) {
+        self.toggle_coopedit();
+    }
+
+    pub fn toggle_coopedit(&mut self) {
         if self.profile != AppProfile::World {
             return;
         }
-        self.editor_active = !self.editor_active;
-        self.keys.clear();
-        if self.editor_active {
-            self.paused = false;
-            self.unlock_mouse();
-            self.console.log("sys", "Worldview F5 editor enabled");
-        } else {
-            self.console.log("sys", "Returned to World engine playtest");
+        self.coopedit.active = !self.coopedit.active;
+        if !self.coopedit.active {
+            self.coopedit.radial_open = false;
+            self.coopedit.hovered_brush_id = None;
+            self.coopedit.hovered_face = None;
+            self.coopedit.hovered_point = None;
+            self.console.log("coopedit", "Coopedit mode disabled");
             if !self.paused && !self.console_open {
                 self.lock_mouse();
             }
+        } else {
+            self.paused = false;
+            self.editor_active = false;
+            self.update_coopedit_hover();
+            self.console.log(
+                "coopedit",
+                "Coopedit enabled · Scroll face-pull · Hold RMB radial · G grid · Y material · Ctrl+Z/Y undo",
+            );
+        }
+    }
+
+    pub fn update_coopedit_hover(&mut self) {
+        if !self.coopedit.active {
+            return;
+        }
+        if let Some(hit) = self
+            .level
+            .wmap
+            .raycast_brush_face(self.camera.eye, self.camera.forward(), 2048.0)
+        {
+            self.coopedit.hovered_brush_id = Some(hit.brush_id);
+            self.coopedit.hovered_face = Some(hit.face);
+            self.coopedit.hovered_point = Some(hit.point);
+            let now_s = self.time_secs as f64;
+            if let Some(net) = &mut self.net {
+                let _ = net.send_edit_cursor(hit.point, true, now_s);
+            } else {
+                let _ = self.listen.send_edit_cursor(hit.point, true);
+            }
+        } else {
+            self.coopedit.hovered_brush_id = None;
+            self.coopedit.hovered_face = None;
+            self.coopedit.hovered_point = None;
+        }
+    }
+
+    pub fn build_coopedit_overlay(&self) -> CoopeditOverlay {
+        if !self.coopedit.active {
+            return CoopeditOverlay::default();
+        }
+        let target_id = self
+            .coopedit
+            .selected_brush_id
+            .or(self.coopedit.hovered_brush_id);
+        let face_handles = target_id
+            .and_then(|id| self.level.wmap.brush(id))
+            .map(|b| {
+                let bb = b.aabb();
+                brush_face_centers(bb.min, bb.max)
+            })
+            .unwrap_or([Vec3::ZERO; 6]);
+        let remote_cursors = if let Some(ref net) = self.net {
+            net.client
+                .remote_cursor_list()
+                .into_iter()
+                .map(|(_, pos, col)| (pos, col))
+                .collect()
+        } else {
+            self.listen
+                .remote_cursors()
+                .into_iter()
+                .map(|(_, pos, col)| (pos, col))
+                .collect()
+        };
+        CoopeditOverlay {
+            hovered_brush_id: self.coopedit.hovered_brush_id,
+            hovered_face: self.coopedit.hovered_face,
+            selected_brush_id: self.coopedit.selected_brush_id,
+            face_handles,
+            remote_cursors,
+        }
+    }
+
+    pub fn sync_wmap_from_session(&mut self) {
+        if let Some(ref net) = self.net {
+            if net.client.wmap_rev != self.net_wmap_rev
+                && let Some(ref wmap) = net.client.wmap
+            {
+                self.level.apply_wmap_update(wmap.clone());
+                self.net_wmap_rev = net.client.wmap_rev;
+                self.world_rev += 1;
+            }
+        } else if self.listen.wmap_rev() != self.listen_wmap_rev {
+            let wmap = self.listen.current_wmap().clone();
+            self.level.apply_wmap_update(wmap);
+            self.listen_wmap_rev = self.listen.wmap_rev();
+            self.world_rev += 1;
+        }
+    }
+
+    pub fn dispatch_brush_op(&mut self, op: BrushOp) {
+        let now_s = self.time_secs as f64;
+        if let Some(net) = &mut self.net {
+            if let Err(e) = net.send_brush_op(op, now_s) {
+                self.console.log_error("coopedit", e);
+            }
+        } else {
+            if let Err(e) = self.listen.send_brush_op(op) {
+                self.console.log_error("coopedit", e);
+                return;
+            }
+            // Pump loopback immediately so local SP sees 0-frame latency
+            self.listen
+                .tick_with_pitch(0.01, GoldSrcMovementInput::default(), self.camera.pitch);
+            self.sync_wmap_from_session();
+        }
+    }
+
+    pub fn coopedit_scroll(&mut self, delta_y: f32) {
+        if !self.coopedit.active || delta_y.abs() < 1e-4 {
+            return;
+        }
+        let step_dir = if delta_y > 0.0 { 1.0 } else { -1.0 };
+        if self.coopedit.radial_open {
+            match self.coopedit.outer_mode {
+                CoopeditOuterMode::ShapesAndEntities => {
+                    let len = CoopeditPlaceItem::ALL.len();
+                    let cur = CoopeditPlaceItem::ALL
+                        .iter()
+                        .position(|&i| i == self.coopedit.place_item)
+                        .unwrap_or(0);
+                    let next = if step_dir > 0.0 {
+                        (cur + 1) % len
+                    } else {
+                        (cur + len - 1) % len
+                    };
+                    self.coopedit.place_item = CoopeditPlaceItem::ALL[next];
+                }
+                CoopeditOuterMode::Materials => {
+                    let len = MATERIAL_IDS.len();
+                    self.coopedit.material_idx = if step_dir > 0.0 {
+                        (self.coopedit.material_idx + 1) % len
+                    } else {
+                        (self.coopedit.material_idx + len - 1) % len
+                    };
+                }
+            }
+            return;
+        }
+
+        if let (Some(brush_id), Some(face)) =
+            (self.coopedit.hovered_brush_id, self.coopedit.hovered_face)
+        {
+            self.coopedit.selected_brush_id = Some(brush_id);
+            let delta = step_dir * self.coopedit.grid_units();
+            self.dispatch_brush_op(BrushOp::FacePull {
+                id: brush_id,
+                face,
+                delta,
+            });
+        }
+    }
+
+    pub fn coopedit_primary_action(&mut self) {
+        if !self.coopedit.active || self.coopedit.radial_open {
+            return;
+        }
+        self.update_coopedit_hover();
+        let grid = self.coopedit.grid_units();
+        match self.coopedit.tool {
+            CoopeditTool::Place => {
+                match self.coopedit.place_item {
+                    CoopeditPlaceItem::PoolTable => {
+                        self.spawn_entity_in_front("pool_table", self.coopedit.hovered_point);
+                        return;
+                    }
+                    CoopeditPlaceItem::ChessBoard => {
+                        self.spawn_entity_in_front("chess", self.coopedit.hovered_point);
+                        return;
+                    }
+                    CoopeditPlaceItem::Portal => {
+                        self.spawn_entity_in_front("portal", self.coopedit.hovered_point);
+                        return;
+                    }
+                    CoopeditPlaceItem::Light => {
+                        self.console.log("coopedit", "placed warm light marker");
+                        return;
+                    }
+                    CoopeditPlaceItem::Box | CoopeditPlaceItem::Ramp | CoopeditPlaceItem::Stairs => {}
+                }
+                let shape = match self.coopedit.place_item {
+                    CoopeditPlaceItem::Ramp => BrushShape::Ramp {
+                        dir: CardinalDir::North,
+                    },
+                    CoopeditPlaceItem::Stairs => BrushShape::Stairs {
+                        dir: CardinalDir::North,
+                        steps: 6,
+                    },
+                    _ => BrushShape::Box,
+                };
+                let anchor = self.coopedit.hovered_point.unwrap_or_else(|| {
+                    self.camera.eye + self.camera.forward().scale(128.0)
+                });
+                let snap = |v: f32| (v / grid).round() * grid;
+                let half = (grid * 1.5).max(16.0);
+                let cx = snap(anchor.x);
+                let cy = snap(anchor.y);
+                let cz = snap(anchor.z);
+                let id = self.level.wmap.next_brush_id();
+                let brush = WorldBrush {
+                    id,
+                    shape,
+                    mins: Vec3::new(cx - half, cy - half, cz),
+                    maxs: Vec3::new(cx + half, cy + half, cz + half * 2.0),
+                    material: self.coopedit.active_material().to_string(),
+                    tint: [1.0; 4],
+                    collision_mask: CollisionMask::ALL,
+                };
+                self.coopedit.selected_brush_id = Some(id);
+                self.dispatch_brush_op(BrushOp::Place(brush));
+            }
+            CoopeditTool::FacePull => {
+                if let (Some(id), Some(face)) =
+                    (self.coopedit.hovered_brush_id, self.coopedit.hovered_face)
+                {
+                    self.coopedit.selected_brush_id = Some(id);
+                    self.dispatch_brush_op(BrushOp::FacePull {
+                        id,
+                        face,
+                        delta: grid,
+                    });
+                }
+            }
+            CoopeditTool::Move => {
+                if let Some(id) = self
+                    .coopedit
+                    .hovered_brush_id
+                    .or(self.coopedit.selected_brush_id)
+                {
+                    self.coopedit.selected_brush_id = Some(id);
+                    let fwd = self.camera.forward();
+                    let delta = if fwd.x.abs() >= fwd.y.abs() {
+                        Vec3::new(fwd.x.signum() * grid, 0.0, 0.0)
+                    } else {
+                        Vec3::new(0.0, fwd.y.signum() * grid, 0.0)
+                    };
+                    self.dispatch_brush_op(BrushOp::Move { id, delta });
+                }
+            }
+            CoopeditTool::Paint => {
+                if let Some(id) = self
+                    .coopedit
+                    .hovered_brush_id
+                    .or(self.coopedit.selected_brush_id)
+                {
+                    self.coopedit.selected_brush_id = Some(id);
+                    self.dispatch_brush_op(BrushOp::Paint {
+                        id,
+                        material: self.coopedit.active_material().to_string(),
+                    });
+                }
+            }
+            CoopeditTool::Delete => {
+                self.coopedit_delete();
+            }
+        }
+    }
+
+    pub fn coopedit_rotate(&mut self) {
+        if let Some(id) = self
+            .coopedit
+            .hovered_brush_id
+            .or(self.coopedit.selected_brush_id)
+        {
+            self.coopedit.selected_brush_id = Some(id);
+            self.dispatch_brush_op(BrushOp::Rotate { id });
+        }
+    }
+
+    pub fn coopedit_delete(&mut self) {
+        if let Some(id) = self
+            .coopedit
+            .hovered_brush_id
+            .or(self.coopedit.selected_brush_id)
+        {
+            if self.coopedit.selected_brush_id == Some(id) {
+                self.coopedit.selected_brush_id = None;
+            }
+            self.dispatch_brush_op(BrushOp::Delete { id });
+        }
+    }
+
+    pub fn coopedit_undo(&mut self) {
+        let now_s = self.time_secs as f64;
+        if let Some(net) = &mut self.net {
+            let _ = net.send_undo(now_s);
+        } else {
+            let _ = self.listen.send_undo();
+            self.listen
+                .tick_with_pitch(0.01, GoldSrcMovementInput::default(), self.camera.pitch);
+            self.sync_wmap_from_session();
+        }
+    }
+
+    pub fn coopedit_redo(&mut self) {
+        let now_s = self.time_secs as f64;
+        if let Some(net) = &mut self.net {
+            let _ = net.send_redo(now_s);
+        } else {
+            let _ = self.listen.send_redo();
+            self.listen
+                .tick_with_pitch(0.01, GoldSrcMovementInput::default(), self.camera.pitch);
+            self.sync_wmap_from_session();
+        }
+    }
+
+    pub fn save_current_wmap(&mut self, name_opt: Option<&str>) {
+        let raw_name = name_opt
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| self.level.map_id.slug());
+        let clean = raw_name
+            .trim_end_matches(".wmap")
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect::<String>();
+        if clean.is_empty() {
+            self.console.log_error("save", "invalid map name");
+            return;
+        }
+        let dir = PathBuf::from("assets/world/maps");
+        let path = dir.join(format!("{clean}.wmap"));
+        let mut map = self.level.wmap.clone();
+        map.name = clean.clone();
+        let text = map.to_kv3_string();
+        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, text)) {
+            self.console
+                .log_error("save", format!("failed writing {}: {e}", path.display()));
+        } else {
+            self.console
+                .log("save", format!("wrote KV3 map to {}", path.display()));
         }
     }
 
@@ -695,6 +1189,8 @@ impl WvAppState {
                 self.world_rev += 1;
                 let spawn = loaded.spawn_origin;
                 let yaw = loaded.spawn_yaw;
+                self.listen = ListenServerSession::new_from_wmap(loaded.wmap.clone(), "local");
+                self.listen_wmap_rev = self.listen.wmap_rev();
                 self.level = loaded;
                 self.player = GoldSrcMovementState::new(spawn);
                 self.camera.eye = Vec3::new(spawn.x, spawn.y, spawn.z + EYE_HEIGHT_OFFSET);
@@ -704,8 +1200,11 @@ impl WvAppState {
                 self.sky_time_override = None;
                 self.sky_clouds_override = None;
                 self.sauce.sky_mode = SkyMode::TremorNight;
+                self.coopedit.hovered_brush_id = None;
+                self.coopedit.hovered_face = None;
+                self.coopedit.selected_brush_id = None;
                 self.sync_cvars_from_state();
-                self.console.log("map", format!("loaded {}", map_id.slug()));
+                self.console.log("map", format!("loaded {}.wmap", map_id.slug()));
             }
             Err(err) => {
                 self.console.log_error("map", format!("failed to load {}: {err}", map_id.slug()));
@@ -931,7 +1430,11 @@ impl WvAppState {
                         let _ = net.send_console_cmd(&format!("rcon {cmd}"), now_s);
                     }
                 }
-                ConsoleAction::Custom { .. } => {}
+                ConsoleAction::Custom { name, args } => match name.as_str() {
+                    "edit" => self.toggle_coopedit(),
+                    "save" => self.save_current_wmap(args.first().map(String::as_str)),
+                    _ => {}
+                },
             }
         }
     }
@@ -1161,20 +1664,21 @@ impl WvAppState {
                 jump,
                 speed_scale: 1.0,
             };
-            self.player = step_goldsrc_player(
-                |a, b| self.level.collision.trace_player(a, b),
-                self.player,
-                input,
-                dt,
-                &cfg,
-            );
             if let Some(net) = &mut self.net {
+                net.client.predictor.config = cfg;
                 let _ = net.step_input_tick(
                     input,
                     self.camera.pitch,
                     &self.level.collision,
                     now_secs,
                 );
+                self.player = net.client.predictor.sim_state;
+            } else {
+                // Single-player = in-process loopback ListenServerSession (ZERO SP/MP split!)
+                self.listen.world.move_config = cfg;
+                self.listen.client.predictor.config = cfg;
+                self.listen.tick_with_pitch(dt, input, self.camera.pitch);
+                self.player = self.listen.client.predictor.sim_state;
             }
         }
 
@@ -1188,18 +1692,31 @@ impl WvAppState {
         // Step ECS pool tables, chess boards, and world entities
         self.level.ecs.step_entities(dt, &self.level.collision);
 
-        // Step NetClient if connected
-        if let Some(net) = &mut self.net {
+        // Step NetClient if connected and sync authoritative `.wmap` + walkthrough portals
+        let portal_hit = if let Some(net) = &mut self.net {
             net.poll(&self.level.collision, now_secs, dt);
+            net.take_portal_transition()
+        } else {
+            self.listen.take_portal_transition()
+        };
+        self.sync_wmap_from_session();
+
+        if let Some((target_map, _target_spawn)) = portal_hit
+            && let Some(next_id) = MapId::from_name(&target_map)
+        {
+            self.switch_map(next_id);
+            changed = true;
+        }
+
+        if self.coopedit.active {
+            self.update_coopedit_hover();
         }
 
         // Record demo frame if recording
         if self.demo_recorder.is_recording() {
             let frame = DemoFrame {
                 time: self.time_secs,
-                sky_time: self
-                    .sky_time_override
-                    .unwrap_or(self.level.map_config.sky_time),
+                sky_time: self.sky_time_override.unwrap_or(self.level.sky_time),
                 players: vec![PlayerFrame {
                     peer_id: LOCAL_PEER_ID,
                     pos: self.player.origin,
@@ -1231,12 +1748,68 @@ impl WvAppState {
                 self.paused = false;
                 self.console_open = false;
                 self.editor_active = false;
+                self.coopedit.active = false;
+                self.coopedit.radial_open = false;
                 self.compare_quad = false;
                 self.demo_player = None;
+            }
+            "surf" => {
+                self.switch_map(MapId::Surf);
+                self.paused = false;
+                self.console_open = false;
+                self.editor_active = false;
+                self.coopedit.active = false;
+                self.coopedit.radial_open = false;
+                self.compare_quad = false;
+                self.demo_player = None;
+            }
+            "coopedit" => {
+                self.paused = false;
+                self.console_open = false;
+                self.editor_active = false;
+                self.compare_quad = false;
+                self.demo_player = None;
+                self.coopedit.active = true;
+                self.coopedit.radial_open = false;
+                self.coopedit.tool = CoopeditTool::FacePull;
+                // Place a clean architectural demo brush in front of the player so the hovered face,
+                // HDR cyan wireframe, and all 6 diegetic 3D face handles are unmistakably visible.
+                let fwd = Vec3::new(self.camera.yaw.cos(), self.camera.yaw.sin(), 0.0).normalize();
+                let center = self.player.origin + fwd.scale(192.0);
+                let demo_id = self.level.wmap.next_brush_id();
+                self.dispatch_brush_op(BrushOp::Place(WorldBrush {
+                    id: demo_id,
+                    shape: BrushShape::Box,
+                    mins: Vec3::new(center.x - 40.0, center.y - 40.0, 0.0),
+                    maxs: Vec3::new(center.x + 40.0, center.y + 40.0, 72.0),
+                    material: "concrete".to_string(),
+                    tint: [1.0; 4],
+                    collision_mask: CollisionMask::ALL,
+                }));
+                self.camera.pitch = -0.14;
+                self.coopedit.hovered_brush_id = Some(demo_id);
+                self.coopedit.hovered_face = Some(2); // front -Y face facing spawn
+                self.coopedit.selected_brush_id = Some(demo_id);
+            }
+            "radial" => {
+                self.paused = false;
+                self.console_open = false;
+                self.editor_active = false;
+                self.compare_quad = false;
+                self.demo_player = None;
+                self.coopedit.active = true;
+                self.coopedit.radial_open = true;
+                self.coopedit.tool = CoopeditTool::FacePull;
+                self.coopedit.outer_mode = CoopeditOuterMode::ShapesAndEntities;
+                self.camera.pitch = -0.12;
+                self.update_coopedit_hover();
+                self.coopedit.selected_brush_id = self.coopedit.hovered_brush_id;
             }
             "console" => {
                 self.paused = false;
                 self.editor_active = false;
+                self.coopedit.active = false;
+                self.coopedit.radial_open = false;
                 self.compare_quad = false;
                 self.demo_player = None;
                 self.console.log("cvar", "sv_airaccelerate = 100.0");
@@ -1250,9 +1823,10 @@ impl WvAppState {
             }
             "paused" => {
                 self.paused = true;
-                self.pause_tab = PauseTab::Play;
+                self.pause_tab = PauseTab::Render;
                 self.console_open = false;
                 self.editor_active = false;
+                self.coopedit.radial_open = false;
             }
             "editor" => {
                 if self.profile != AppProfile::World {

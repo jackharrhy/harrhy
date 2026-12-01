@@ -12,11 +12,8 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
-use wv_core::UNITS_PER_METRE;
-use wv_core::bsp30::Bsp30World;
 use wv_core::collision::CollisionWorld;
 use wv_core::ecs::EcsWorld;
-use wv_core::valve_map::{ParsedValveMap, populate_ecs_from_bsp};
 use wv_core::wmap::WorldMap;
 use wv_net::prediction::PHYSICS_TICK_HZ;
 use wv_net::protocol::Channel;
@@ -439,26 +436,7 @@ pub fn load_level(
             };
             Ok((name, ecs, wmap.to_collision_world()))
         }
-        "map" => {
-            let src = std::fs::read_to_string(&path)
-                .map_err(|e| format!("failed reading `.map` `{}`: {e}", path.display()))?;
-            let parsed = ParsedValveMap::parse(&src)?;
-            parsed.populate_ecs(&mut ecs, UNITS_PER_METRE);
-            Ok((map_name, ecs, parsed.into_collision_world()))
-        }
-        "bsp" => {
-            let bytes = std::fs::read(&path)
-                .map_err(|e| format!("failed reading `.bsp` `{}`: {e}", path.display()))?;
-            let bsp = Bsp30World::parse(&bytes)?;
-            let upm = if matches!(map_name.as_str(), "hall" | "surf" | "systems-garden") {
-                60.0
-            } else {
-                UNITS_PER_METRE
-            };
-            populate_ecs_from_bsp(&bsp, &mut ecs, upm);
-            Ok((map_name, ecs, CollisionWorld::Bsp(bsp.collision)))
-        }
-        other => Err(format!("unsupported level extension `.{other}`")),
+        other => Err(format!("unsupported level extension `.{other}` (expected `.wmap`)")),
     }
 }
 
@@ -485,14 +463,9 @@ pub fn resolve_map_path(
         roots.push(manifest_root.to_path_buf());
     }
 
-    let clean = map_or_path
-        .trim_end_matches(".wmap")
-        .trim_end_matches(".map")
-        .trim_end_matches(".bsp");
+    let clean = map_or_path.trim_end_matches(".wmap");
     let candidates = [
         format!("assets/world/maps/{clean}.wmap"),
-        format!("apps/world/content/{clean}.bsp"),
-        format!("apps/world/content/{clean}.map"),
         map_or_path.to_string(),
     ];
 
@@ -504,7 +477,7 @@ pub fn resolve_map_path(
             }
         }
     }
-    Err(format!("could not locate map or bsp `{map_or_path}`"))
+    Err(format!("could not locate `.wmap` `{map_or_path}`"))
 }
 
 fn sample_rss_mb() -> f64 {

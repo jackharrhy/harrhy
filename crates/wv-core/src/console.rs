@@ -363,6 +363,7 @@ impl Console {
         self.register_cvar("r_sauce_liquid", V::Bool(true), cli_saved, "Quake liquid warp swell", false);
         self.register_cvar("r_hdr_headroom", V::Float { value: 1.0, min: 1.0, max: 16.0 }, cli_saved, "EDR/HDR peak luminance headroom multiplier", false);
         self.register_cvar("r_bloom", V::Bool(true), cli_saved, "Enable multi-pass HDR emissive bloom", false);
+        self.register_cvar("r_ssao", V::Bool(true), cli_saved, "Enable screen-space depth SSAO contact shadows", false);
 
         // Client & sky
         self.register_cvar("cl_fov", V::Float { value: 78.0, min: 60.0, max: 120.0 }, cli_saved, "Vertical field of view (degrees)", false);
@@ -383,7 +384,9 @@ impl Console {
             ("reset_cvars", "Reset all CVars to defaults", "reset_cvars", ArgHint::None, false),
             ("exec", "Execute a .cfg script", "exec <script.cfg>", ArgHint::None, false),
             ("target", "Set or inspect $target substitution token", "target [id|clear]", ArgHint::Target, false),
-            ("map", "Load a .map or .bsp level", "map <name>", ArgHint::MapName, false),
+            ("map", "Load a .wmap level", "map <name>", ArgHint::MapName, false),
+            ("edit", "Toggle Sauerbraten-style live coopedit mode (F5)", "edit", ArgHint::None, false),
+            ("save", "Save active .wmap KV3 map to assets/world/maps/<name>.wmap", "save [name]", ArgHint::None, false),
             ("spawn", "Spawn an ECS entity in front of player", "spawn <kind> [x y z]", ArgHint::EntityKind, false),
             ("record", "Start recording a demo", "record <name>", ArgHint::DemoName, false),
             ("stop", "Stop active demo recording", "stop", ArgHint::None, false),

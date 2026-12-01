@@ -19,15 +19,17 @@ export class WorldWasmViewport {
     free(): void;
     [Symbol.dispose](): void;
     connect_net(player_name: string): void;
+    coopedit_face_pull(steps: number): void;
+    coopedit_redo(): void;
+    coopedit_undo(): void;
     static create(canvas: HTMLCanvasElement): Promise<WorldWasmViewport>;
     drain_net_frames(): Array<any>;
     exec_console(cmd: string): string;
     hud_json(): string;
-    load_bsp(bytes: Uint8Array | number[], units_per_metre: number): void;
-    load_valve_map(source: string, units_per_metre: number): void;
+    load_room(name: string): void;
+    load_wmap(source: string): void;
     look(dx: number, dy: number): void;
     push_net_frame(bytes: Uint8Array | number[]): void;
-    register_png_texture(name: string, bytes: Uint8Array | number[]): void;
     render(now_s: number): void;
     resize(width: number, height: number): void;
     respawn(): void;
@@ -35,6 +37,7 @@ export class WorldWasmViewport {
     spawn_entity(kind: string): string;
     step_tick(dt: number, fwd: number, strafe: number, jump: boolean, crouch: boolean, action_primary: boolean, action_parry: boolean): void;
     take_pending_map_request(): string | undefined;
+    toggle_coopedit(): boolean;
 }
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -51,15 +54,17 @@ export interface InitOutput {
     readonly webviewport_resize: (a: number, b: number, c: number) => void;
     readonly webviewport_zoom: (a: number, b: number) => void;
     readonly worldwasmviewport_connect_net: (a: number, b: number, c: number) => [number, number];
+    readonly worldwasmviewport_coopedit_face_pull: (a: number, b: number) => [number, number];
+    readonly worldwasmviewport_coopedit_redo: (a: number) => [number, number];
+    readonly worldwasmviewport_coopedit_undo: (a: number) => [number, number];
     readonly worldwasmviewport_create: (a: any) => any;
     readonly worldwasmviewport_drain_net_frames: (a: number) => any;
     readonly worldwasmviewport_exec_console: (a: number, b: number, c: number) => [number, number];
     readonly worldwasmviewport_hud_json: (a: number) => [number, number];
-    readonly worldwasmviewport_load_bsp: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly worldwasmviewport_load_valve_map: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly worldwasmviewport_load_room: (a: number, b: number, c: number) => [number, number];
+    readonly worldwasmviewport_load_wmap: (a: number, b: number, c: number) => [number, number];
     readonly worldwasmviewport_look: (a: number, b: number, c: number) => void;
     readonly worldwasmviewport_push_net_frame: (a: number, b: number, c: number) => void;
-    readonly worldwasmviewport_register_png_texture: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly worldwasmviewport_render: (a: number, b: number) => [number, number];
     readonly worldwasmviewport_resize: (a: number, b: number, c: number) => void;
     readonly worldwasmviewport_respawn: (a: number) => void;
@@ -67,11 +72,12 @@ export interface InitOutput {
     readonly worldwasmviewport_spawn_entity: (a: number, b: number, c: number) => [number, number];
     readonly worldwasmviewport_step_tick: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly worldwasmviewport_take_pending_map_request: (a: number) => [number, number];
+    readonly worldwasmviewport_toggle_coopedit: (a: number) => number;
     readonly wasm_bindgen_793c3168f91a513b___convert__closures_____invoke___js_sys_9f20965c7119bedd___Function_fn_wasm_bindgen_793c3168f91a513b___JsValue_____wasm_bindgen_793c3168f91a513b___sys__Undefined___js_sys_9f20965c7119bedd___Function_fn_wasm_bindgen_793c3168f91a513b___JsValue_____wasm_bindgen_793c3168f91a513b___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_793c3168f91a513b___convert__closures_____invoke___wasm_bindgen_793c3168f91a513b___JsValue__core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_793c3168f91a513b___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_793c3168f91a513b___convert__closures_____invoke___wasm_bindgen_793c3168f91a513b___sys__JsNullable_wgpu_86f9625795b8d7d___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_793c3168f91a513b___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_793c3168f91a513b___convert__closures_____invoke___wasm_bindgen_793c3168f91a513b___sys__JsNullable_wgpu_86f9625795b8d7d___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_793c3168f91a513b___JsError___true__27: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_793c3168f91a513b___convert__closures_____invoke___wasm_bindgen_793c3168f91a513b___sys__JsNullable_wgpu_86f9625795b8d7d___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_793c3168f91a513b___JsError___true__28: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_793c3168f91a513b___convert__closures_____invoke___wasm_bindgen_793c3168f91a513b___sys__JsNullable_wgpu_86f9625795b8d7d___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_793c3168f91a513b___JsError___true__30: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_793c3168f91a513b___convert__closures_____invoke___wasm_bindgen_793c3168f91a513b___sys__JsNullable_wgpu_86f9625795b8d7d___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_793c3168f91a513b___JsError___true__31: (a: number, b: number, c: any) => [number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

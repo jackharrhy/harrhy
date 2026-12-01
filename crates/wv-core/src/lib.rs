@@ -1,8 +1,7 @@
-//! Pure Rust geometry, Valve 220 `.map` emission, GoldSrc BSP30 loading + Hull 1 collision,
-//! GoldSrc `schmovement` physics, and CPU ray picking.
+//! Pure Rust KV3 `.wmap`/`.wmat`/`.wpak` geometry, convex brush collision,
+//! GoldSrc `schmovement` physics, ECS, console/CVars, and CPU ray picking.
 //! Compiles identically on native targets and `wasm32-unknown-unknown`.
 
-pub mod bsp30;
 pub mod collision;
 pub mod console;
 pub mod demo;
@@ -10,7 +9,6 @@ pub mod ecs;
 pub mod entities;
 pub mod kv3;
 pub mod schmovement;
-pub mod valve_map;
 pub mod wmap;
 pub mod wmat;
 pub mod wpak;

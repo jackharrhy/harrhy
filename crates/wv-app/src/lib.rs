@@ -14,7 +14,7 @@ use crate::state::{AppProfile, LaunchOptions, WvAppState};
 use rune::compose::Frame;
 use rune::{
     App, AppSpec, Cursor, Cx, Drag, El, GpuBackend, Key, KeyEvent, Phase, PhysicalInput,
-    PhysicalKeyCode, PointerButton, Tx, col, effect, el, row,
+    PhysicalKeyCode, PointerButton, Tx, WheelEvent, col, effect, el, row,
 };
 use std::time::Duration;
 use wv_render::macos_edr::{configure_metal_layer_edr, query_macos_edr_headroom};
@@ -80,7 +80,11 @@ pub fn handle_physical_input(s: &mut WvAppState, ev: &PhysicalInput, tx: &mut Tx
             }
 
             if pressed && !repeat && key == PhysicalKeyCode::Escape {
-                if s.editor_active {
+                if s.coopedit.radial_open {
+                    s.coopedit.radial_open = false;
+                } else if s.coopedit.active {
+                    s.toggle_coopedit();
+                } else if s.editor_active {
                     s.toggle_editor();
                 } else {
                     s.set_paused(!s.paused);
@@ -182,6 +186,52 @@ pub fn handle_physical_input(s: &mut WvAppState, ev: &PhysicalInput, tx: &mut Tx
             }
 
             if pressed && !repeat {
+                // Coopedit-specific hotkeys (Undo/Redo, Grid, Material, Rotate, Delete, Radial Tab)
+                if s.coopedit.active {
+                    if (mods.ctrl || mods.cmd) && key == PhysicalKeyCode::KeyZ {
+                        if mods.shift {
+                            s.coopedit_redo();
+                        } else {
+                            s.coopedit_undo();
+                        }
+                        tx.instant();
+                        return true;
+                    }
+                    if (mods.ctrl || mods.cmd) && key == PhysicalKeyCode::KeyY {
+                        s.coopedit_redo();
+                        tx.instant();
+                        return true;
+                    }
+                    match key {
+                        PhysicalKeyCode::KeyG => {
+                            s.coopedit.cycle_grid();
+                            tx.instant();
+                            return true;
+                        }
+                        PhysicalKeyCode::KeyY => {
+                            s.coopedit.cycle_material();
+                            tx.instant();
+                            return true;
+                        }
+                        PhysicalKeyCode::KeyR => {
+                            s.coopedit_rotate();
+                            tx.instant();
+                            return true;
+                        }
+                        PhysicalKeyCode::KeyX | PhysicalKeyCode::Backspace => {
+                            s.coopedit_delete();
+                            tx.instant();
+                            return true;
+                        }
+                        PhysicalKeyCode::Tab if s.coopedit.radial_open => {
+                            s.coopedit.toggle_outer_mode();
+                            tx.instant();
+                            return true;
+                        }
+                        _ => {}
+                    }
+                }
+
                 match key {
                     PhysicalKeyCode::Digit1 => {
                         s.switch_map(MapId::Hall);
@@ -374,19 +424,36 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
             }
         })
         .pointer_buttons([PointerButton::Primary, PointerButton::Secondary])
+        .on_wheel(|s: &mut WvAppState, e: WheelEvent, tx: &mut Tx| {
+            if s.coopedit.active && !s.paused && !s.console_open {
+                s.coopedit_scroll(e.dy);
+                tx.instant();
+                return true;
+            }
+            false
+        })
         .on_press_tx(|s: &mut WvAppState, tx: &mut Tx| {
             if s.console_open || s.paused || s.demo_player.is_some() {
                 return;
             }
-            if !s.mouse_locked {
+            if !s.mouse_locked && !s.coopedit.radial_open {
                 s.set_paused(false);
                 tx.wake_after(Duration::from_millis(8));
+                tx.instant();
+            } else if s.coopedit.active && !s.coopedit.radial_open {
+                s.coopedit_primary_action();
                 tx.instant();
             }
         })
         .on_drag(|s: &mut WvAppState, d: &mut Drag, tx: &mut Tx| match d.phase {
             Phase::Down => {
                 s.drag_last = [d.dx, d.dy];
+                if s.coopedit.active && tx.button() == PointerButton::Secondary {
+                    s.coopedit.radial_open = true;
+                    s.unlock_mouse();
+                    tx.instant();
+                    return;
+                }
                 if !s.paused && !s.console_open && s.demo_player.is_none() && !s.mouse_locked {
                     s.set_paused(false);
                     tx.wake_after(Duration::from_millis(8));
@@ -394,7 +461,7 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
                 tx.instant();
             }
             Phase::Move => {
-                if !s.paused && !s.console_open && !s.mouse_locked {
+                if !s.paused && !s.console_open && !s.mouse_locked && !s.coopedit.radial_open {
                     let ddx = d.dx - s.drag_last[0];
                     let ddy = d.dy - s.drag_last[1];
                     s.drag_last = [d.dx, d.dy];
@@ -402,7 +469,15 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
                     tx.instant();
                 }
             }
-            Phase::Up => {}
+            Phase::Up => {
+                if tx.button() == PointerButton::Secondary && s.coopedit.radial_open {
+                    s.coopedit.radial_open = false;
+                    if !s.paused && !s.console_open {
+                        s.lock_mouse();
+                    }
+                    tx.instant();
+                }
+            }
         })
         .child(surface);
 
@@ -420,6 +495,9 @@ pub fn view(s: &WvAppState, _: &mut Cx<WvAppState>) -> El {
 
     if !s.paused {
         root = root.child(ui::hud::view(s));
+        if let Some(radial) = ui::radial::view(s) {
+            root = root.child(radial);
+        }
         if let Some(scrubber) = ui::demo_scrubber::view(s) {
             root = root.child(scrubber);
         }
@@ -463,6 +541,9 @@ pub fn run(profile: AppProfile) {
         min_size: Some((800.0, 520.0)),
         scenes: &[
             ("hud", |s: &mut WvAppState| s.apply_scene("hud")),
+            ("surf", |s: &mut WvAppState| s.apply_scene("surf")),
+            ("coopedit", |s: &mut WvAppState| s.apply_scene("coopedit")),
+            ("radial", |s: &mut WvAppState| s.apply_scene("radial")),
             ("console", |s: &mut WvAppState| s.apply_scene("console")),
             ("paused", |s: &mut WvAppState| s.apply_scene("paused")),
             ("scrubber", |s: &mut WvAppState| s.apply_scene("scrubber")),
@@ -539,16 +620,18 @@ mod tests {
     }
 
     #[test]
-    fn all_embedded_world_bsp_levels_load_cleanly() {
+    fn all_embedded_world_wmap_levels_load_cleanly() {
+        let mats = crate::assets::embedded_materials();
         for &map_id in MapId::WORLD_MAPS {
             let loaded = load_map_level(map_id).expect("map should load");
+            let mesh = loaded.wmap.build_triplanar_mesh(&mats);
             assert!(
-                !loaded.render.vertices.is_empty(),
+                !mesh.vertices.is_empty(),
                 "map {:?} should have vertices",
                 map_id
             );
             assert!(
-                !loaded.render.indices.is_empty(),
+                !mesh.indices.is_empty(),
                 "map {:?} should have indices",
                 map_id
             );
@@ -630,7 +713,7 @@ mod tests {
         assert!(!took_w);
         assert!(!state.keys.contains("w"));
 
-        // Close console and toggle F5 Worldview Editor
+        // Close console and toggle F5 live Coopedit mode
         state.set_console_open(false);
         let took_f5 = handle_physical_input(
             &mut state,
@@ -643,7 +726,7 @@ mod tests {
             &mut tx,
         );
         assert!(took_f5);
-        assert!(state.editor_active);
+        assert!(state.coopedit.active);
     }
 
     #[test]

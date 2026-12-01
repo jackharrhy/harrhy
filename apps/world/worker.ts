@@ -1,12 +1,5 @@
 import { router } from "./app/router";
-import {
-  WV_PARITY_MAPS,
-  resolveWorldMapId,
-  type WorldMapId,
-} from "./app/wv-parity-config";
-import hallBsp from "./content/hall.bsp";
-import surfBsp from "./content/surf.bsp";
-import systemsGardenBsp from "./content/systems-garden.bsp";
+import { WV_PARITY_MAPS } from "./app/wv-parity-config";
 
 interface Env {
   ASSETS: Fetcher;
@@ -14,12 +7,6 @@ interface Env {
 }
 
 const noStore = { "Cache-Control": "no-store" };
-
-function getBspBytes(mapId: WorldMapId): ArrayBuffer | Uint8Array<ArrayBuffer> {
-  if (mapId === "surf") return surfBsp;
-  if (mapId === "systems-garden") return systemsGardenBsp;
-  return hallBsp;
-}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -36,32 +23,15 @@ export default {
           ? null
           : JSON.stringify({
               status: "ready",
+              format: "kv3-wmap",
               maps: WV_PARITY_MAPS.map((m) => ({
                 id: m.id,
                 title: m.title,
-                url: m.url,
+                kind: m.kind,
               })),
             }),
         { headers: { ...noStore, "Content-Type": "application/json" } },
       );
-    }
-
-    if (pathname.startsWith("/maps/")) {
-      const mapName = pathname.slice("/maps/".length);
-      if (!mapName || mapName.includes("/") || !mapName.endsWith(".bsp")) {
-        return new Response(null, { status: 404 });
-      }
-      const mapId = resolveWorldMapId(mapName);
-      if (!mapId) return new Response(null, { status: 404 });
-      const bytes = getBspBytes(mapId);
-      return new Response(head ? null : bytes, {
-        headers: {
-          ...noStore,
-          "Content-Type": "application/octet-stream",
-          "Content-Length": String(bytes.byteLength),
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
     }
 
     if (/^\/assets\/[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(pathname)) {

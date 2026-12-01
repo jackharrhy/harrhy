@@ -2,9 +2,9 @@
 // Surf Arena — launch deck, banked GoldSrc surf wedges (~51 deg), sky islands, and return portals
 {
 	name = "surf"
-	sky_mode = "day"
-	fog_color = color(#7da8cc)
-	ambient_color = color(#4d5e73)
+	sky_mode = "night"
+	fog_color = color(#1c293a)
+	ambient_color = color(#1c2533)
 	brushes = [
 		// Launch deck (elevated at z = 320)
 		{ id = 1 shape = "box" mins = vec3(-256, -640, 288) maxs = vec3(256, -320, 320) material = "concrete" }
@@ -46,10 +46,10 @@
 		{ id = 21 shape = "box" mins = vec3(-48, 1748, 4) maxs = vec3(48, 1756, 128) material = "portal_glow" collision = "none" }
 	]
 	lights = [
-		{ id = 1 kind = "sun" position = vec3(512, -512, 1024) direction = vec3(-0.35, 0.45, -0.82) color = color(#fff4db) intensity = 3.2 range = 4096.0 cast_shadow = true }
-		{ id = 2 kind = "point" position = vec3(0, -352, 432) color = color(#ffd28a) intensity = 2.8 range = 640.0 cast_shadow = false }
-		{ id = 3 kind = "point" position = vec3(0, 512, 240) color = color(#73d8ff) intensity = 2.6 range = 640.0 cast_shadow = false }
-		{ id = 4 kind = "point" position = vec3(0, 1696, 128) color = color(#66f0c2) intensity = 2.8 range = 560.0 cast_shadow = true }
+		{ id = 1 kind = "sun" position = vec3(512, -512, 1024) direction = vec3(-0.35, 0.45, -0.82) color = color(#c8dcf5) intensity = 0.85 range = 4096.0 cast_shadow = true }
+		{ id = 2 kind = "point" position = vec3(0, -352, 432) color = color(#ffbe73) intensity = 0.9 range = 520.0 cast_shadow = false }
+		{ id = 3 kind = "point" position = vec3(0, 512, 240) color = color(#58c4ff) intensity = 1.1 range = 640.0 cast_shadow = false }
+		{ id = 4 kind = "point" position = vec3(0, 1696, 128) color = color(#4de8b8) intensity = 1.2 range = 560.0 cast_shadow = true }
 	]
 	entities = [
 		{ id = 1 kind = "player_spawn" position = vec3(0, -512, 360) yaw = 1.5708 }

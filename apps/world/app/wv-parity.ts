@@ -27,12 +27,17 @@ interface WvHudSnapshot {
 
 interface WvWasmViewportInstance {
   resize(width: number, height: number): void;
-  load_bsp(bytes: Uint8Array, unitsPerMetre: number): void;
+  load_room(name: string): void;
+  load_wmap(source: string): void;
   set_sauce_preset(name: string): void;
   exec_console(cmd: string): string;
   take_pending_map_request(): string | undefined;
   spawn_entity(kind: string): string;
   respawn(): void;
+  toggle_coopedit(): boolean;
+  coopedit_face_pull(steps: number): void;
+  coopedit_undo(): void;
+  coopedit_redo(): void;
   look(dx: number, dy: number): void;
   step_tick(
     dt: number,
@@ -233,11 +238,8 @@ async function mountWvParity(opts: {
     sauceOverride?: WvSaucePreset,
   ) {
     statusChip.textContent = `WebGPU · Loading ${entry.title}…`;
-    const res = await fetch(entry.url, { signal });
-    if (!res.ok) throw Error(`Failed to fetch ${entry.url}`);
-    const buf = new Uint8Array(await res.arrayBuffer());
     if (signal.aborted) return;
-    viewport.load_bsp(buf, entry.unitsPerMetre);
+    viewport.load_room(entry.id);
     currentSauce = sauceOverride ?? entry.defaultSauce;
     viewport.set_sauce_preset(currentSauce);
     sauceBtn.textContent = `Sauce: ${currentSauce}`;

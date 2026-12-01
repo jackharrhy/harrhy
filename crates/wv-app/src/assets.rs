@@ -1,18 +1,52 @@
-//! Embedded `.bsp`30 World rooms and generic Valve 220 `.map` level loading.
+//! Embedded KV3 `.wmat` material registry and `.wmap` World rooms.
 
-use wv_core::bsp30::{Bsp30World, BspRenderData, RgbaImage};
 use wv_core::collision::CollisionWorld;
 use wv_core::ecs::EcsWorld;
-use wv_core::valve_map::{MapWorldConfig, ParsedValveMap, populate_ecs_from_bsp};
+use wv_core::wmap::{SkyMode as WmapSkyMode, WorldMap};
+use wv_core::wmat::MaterialRegistry;
 use wv_core::{UNITS_PER_METRE, Vec3};
-use wv_render::bsp::SkyMode;
+use wv_render::camera::SkyMode;
 use wv_render::sky::{HorizonStyle, SkyParams};
 
-pub const WORLD_BSP_UNITS_PER_METRE: f32 = 60.0;
+const HALL_WMAP: &str = include_str!("../../../assets/world/maps/hall.wmap");
+const SURF_WMAP: &str = include_str!("../../../assets/world/maps/surf.wmap");
+const GARDEN_WMAP: &str = include_str!("../../../assets/world/maps/systems-garden.wmap");
 
-const HALL_BSP: &[u8] = include_bytes!("../../../apps/world/content/hall.bsp");
-const SURF_BSP: &[u8] = include_bytes!("../../../apps/world/content/surf.bsp");
-const GARDEN_BSP: &[u8] = include_bytes!("../../../apps/world/content/systems-garden.bsp");
+const EMBEDDED_WMATS: &[(&str, &str)] = &[
+    ("asphalt", include_str!("../../../assets/world/materials/asphalt.wmat")),
+    ("brick", include_str!("../../../assets/world/materials/brick.wmat")),
+    ("concrete", include_str!("../../../assets/world/materials/concrete.wmat")),
+    ("felt", include_str!("../../../assets/world/materials/felt.wmat")),
+    ("lamp_warm", include_str!("../../../assets/world/materials/lamp_warm.wmat")),
+    ("portal_glow", include_str!("../../../assets/world/materials/portal_glow.wmat")),
+    ("steel", include_str!("../../../assets/world/materials/steel.wmat")),
+    ("wainscot", include_str!("../../../assets/world/materials/wainscot.wmat")),
+    ("water", include_str!("../../../assets/world/materials/water.wmat")),
+    ("wood_ceiling", include_str!("../../../assets/world/materials/wood_ceiling.wmat")),
+    ("wood_floor", include_str!("../../../assets/world/materials/wood_floor.wmat")),
+];
+
+pub const MATERIAL_IDS: &[&str] = &[
+    "concrete",
+    "brick",
+    "wood_floor",
+    "wood_ceiling",
+    "wainscot",
+    "steel",
+    "felt",
+    "asphalt",
+    "water",
+    "lamp_warm",
+    "portal_glow",
+];
+
+pub fn embedded_materials() -> MaterialRegistry {
+    let mut reg = MaterialRegistry::with_builtin_defaults();
+    for &(id, src) in EMBEDDED_WMATS {
+        let _ = reg.load_kv3_str(src, id);
+    }
+    reg
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MapId {
@@ -32,8 +66,7 @@ impl MapId {
         let norm = raw
             .trim()
             .to_ascii_lowercase()
-            .trim_end_matches(".bsp")
-            .trim_end_matches(".map")
+            .trim_end_matches(".wmap")
             .to_string();
         match norm.as_str() {
             "hall" | "pool_hall" | "poolhall" => Some(Self::Hall),
@@ -60,19 +93,20 @@ impl MapId {
     }
 
     pub fn units_per_metre(self) -> f32 {
-        WORLD_BSP_UNITS_PER_METRE
+        UNITS_PER_METRE
     }
 }
 
 pub struct LoadedLevel {
     pub map_id: MapId,
-    pub render: BspRenderData,
+    pub wmap: WorldMap,
     pub collision: CollisionWorld,
     pub ecs: EcsWorld,
     pub units_per_metre: f32,
     pub spawn_origin: Vec3,
     pub spawn_yaw: f32,
-    pub map_config: MapWorldConfig,
+    pub sky_time: f32,
+    pub sky_clouds: f32,
     pub horizon_style: HorizonStyle,
 }
 
@@ -86,75 +120,55 @@ impl LoadedLevel {
     ) -> SkyParams {
         SkyParams {
             mode,
-            sky_time: sky_time_override.unwrap_or(self.map_config.sky_time),
-            sky_clouds: clouds_override.unwrap_or(self.map_config.sky_clouds),
-            sky_aurora: self.map_config.sky_aurora,
-            sky_stars: self.map_config.sky_stars,
-            sun_azimuth_deg: self.map_config.sun_yaw + 42.0,
+            sky_time: sky_time_override.unwrap_or(self.sky_time),
+            sky_clouds: clouds_override.unwrap_or(self.sky_clouds),
+            sky_aurora: 0.28,
+            sky_stars: 0.72,
+            sun_azimuth_deg: 42.0,
             time_secs,
         }
+    }
+
+    pub fn apply_wmap_update(&mut self, wmap: WorldMap) {
+        self.collision = wmap.to_collision_world();
+        self.wmap = wmap;
     }
 }
 
 pub fn load_map_level(map_id: MapId) -> Result<LoadedLevel, String> {
-    let bytes = match map_id {
-        MapId::Hall => HALL_BSP,
-        MapId::Surf => SURF_BSP,
-        MapId::SystemsGarden => GARDEN_BSP,
+    let src = match map_id {
+        MapId::Hall => HALL_WMAP,
+        MapId::Surf => SURF_WMAP,
+        MapId::SystemsGarden => GARDEN_WMAP,
     };
-    let world = Bsp30World::parse(bytes)?;
-    let upm = WORLD_BSP_UNITS_PER_METRE;
-    let mut ecs = EcsWorld::new_with_scale(upm);
-    populate_ecs_from_bsp(&world, &mut ecs, upm);
-    let spawn_origin = world.render.spawn_origin;
-    let spawn_yaw = world.render.spawn_yaw;
-    let horizon_style = if map_id == MapId::Surf {
-        HorizonStyle::Surf
-    } else {
-        HorizonStyle::None
+    let wmap = WorldMap::from_kv3_str(src)?;
+    let mut ecs = EcsWorld::new();
+    wmap.populate_ecs(&mut ecs);
+    let (spawn_origin, spawn_yaw) = wmap
+        .first_player_spawn()
+        .unwrap_or((Vec3::new(0.0, 0.0, 36.0), 0.0));
+    let collision = wmap.to_collision_world();
+    let sky_time = match wmap.sky_mode {
+        WmapSkyMode::Day => 0.35,
+        WmapSkyMode::Dusk => 0.72,
+        WmapSkyMode::Night => 0.12,
+        WmapSkyMode::Indoor => 0.17,
+    };
+    let horizon_style = match map_id {
+        MapId::Surf => HorizonStyle::Surf,
+        MapId::SystemsGarden => HorizonStyle::City,
+        MapId::Hall => HorizonStyle::None,
     };
     Ok(LoadedLevel {
         map_id,
-        render: world.render,
-        collision: CollisionWorld::Bsp(world.collision),
-        ecs,
-        units_per_metre: upm,
-        spawn_origin,
-        spawn_yaw,
-        map_config: MapWorldConfig::default(),
-        horizon_style,
-    })
-}
-
-/// Loads a generic Valve 220 `.map` source string (e.g. from Worldview export or custom maps).
-pub fn load_valve_map_level(
-    map_id: MapId,
-    src: &str,
-    textures: Vec<RgbaImage>,
-) -> Result<LoadedLevel, String> {
-    let parsed = ParsedValveMap::parse(src)?;
-    let render = parsed.to_bsp_render_data(textures);
-    let upm = UNITS_PER_METRE;
-    let mut ecs = EcsWorld::new_with_scale(upm);
-    parsed.populate_ecs(&mut ecs, upm);
-    let horizon_style = parsed
-        .sky_camera
-        .as_ref()
-        .map(|sc| HorizonStyle::from_name(&sc.camera.horizon_style))
-        .unwrap_or(HorizonStyle::None);
-    let spawn_origin = parsed.spawn_origin;
-    let spawn_yaw = parsed.spawn_yaw;
-    let map_config = parsed.config.clone();
-    let collision = parsed.into_collision_world();
-    Ok(LoadedLevel {
-        map_id,
-        render,
+        wmap,
         collision,
         ecs,
-        units_per_metre: upm,
+        units_per_metre: UNITS_PER_METRE,
         spawn_origin,
         spawn_yaw,
-        map_config,
+        sky_time,
+        sky_clouds: 0.56,
         horizon_style,
     })
 }

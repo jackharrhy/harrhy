@@ -1,6 +1,6 @@
 //! 1-to-1 Rust port of `@harrhy/schmovement` (GoldSrc / Quake bhop & surf movement).
 
-use crate::bsp30::HullTrace;
+use crate::collision::HullTrace;
 use crate::Vec3;
 
 #[derive(Clone, Copy, Debug)]

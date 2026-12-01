@@ -295,6 +295,10 @@ pub fn view(s: &WvAppState) -> El {
                             s.hdr.bloom_enabled = !s.hdr.bloom_enabled;
                             s.sync_cvars_from_state();
                         }))
+                        .child(mint_pill("Depth SSAO", s.ssao.enabled, |s| {
+                            s.ssao.enabled = !s.ssao.enabled;
+                            s.sync_cvars_from_state();
+                        }))
                         .child(pill(
                             "AgX",
                             s.hdr.tonemap == TonemapMode::Agx,

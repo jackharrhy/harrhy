@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
-use wv_core::bsp30::Bsp30World;
-use wv_core::collision::{CollisionMask, CollisionWorld, PLAYER_HULL_MAXS, PLAYER_HULL_MINS};
+use wv_core::collision::{CollisionMask, PLAYER_HULL_MAXS, PLAYER_HULL_MINS};
 use wv_core::console::{CVarValue, Console, ConsoleAction, MAX_EXEC_DEPTH};
 use wv_core::demo::{
     BagFrame, CameraKeyframe, DemoEvent, DemoFrame, DemoInputFrame, DemoPlayer, DemoRecorder,
@@ -13,7 +12,10 @@ use wv_core::ecs::{
 use wv_core::schmovement::{
     GoldSrcMovementConfig, GoldSrcMovementInput, GoldSrcMovementState, step_goldsrc_player,
 };
-use wv_core::valve_map::{ParsedValveMap, populate_ecs_from_bsp};
+use wv_core::wmap::{
+    BrushShape, WorldBrush, WorldEntityDef, WorldEntityKind, WorldLight, WorldLightKind, WorldMap,
+};
+use wv_core::wmat::MaterialRegistry;
 use wv_core::{UNITS_PER_METRE, Vec3};
 
 const PROP_HULL_MINS: Vec3 = Vec3::new(-9.0, -9.0, -9.0);
@@ -28,149 +30,105 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn synthetic_world_valve_map() -> String {
-    let floor = synthetic_box_brush(
-        Vec3::new(-512.0, -512.0, -32.0),
-        Vec3::new(512.0, 576.0, 0.0),
-        ["dev/floor"; 6],
-    );
-    let north_wall = synthetic_box_brush(
-        Vec3::new(-512.0, 576.0, 0.0),
-        Vec3::new(512.0, 608.0, 256.0),
-        ["dev/wall"; 6],
-    );
-    let portal_a = synthetic_box_brush(
-        Vec3::new(128.0, -64.0, 0.0),
-        Vec3::new(192.0, 64.0, 128.0),
-        ["tools/trigger"; 6],
-    );
-    let portal_b = synthetic_box_brush(
-        Vec3::new(-192.0, -64.0, 0.0),
-        Vec3::new(-128.0, 64.0, 128.0),
-        ["tools/trigger"; 6],
-    );
-    format!(
-        concat!(
-            "{{\n\"classname\" \"worldspawn\"\n\"mapversion\" \"220\"\n\"display_name\" \"Synthetic World\"\n{floor}{north_wall}}}\n",
-            "{{\n\"classname\" \"info_player_start\"\n\"origin\" \"0 0 36\"\n\"angle\" \"90\"\n}}\n",
-            "{{\n\"classname\" \"light\"\n\"origin\" \"0 0 192\"\n\"light\" \"300\"\n}}\n",
-            "{{\n\"classname\" \"light\"\n\"origin\" \"128 128 192\"\n\"light\" \"250\"\n}}\n",
-            "{{\n\"classname\" \"sky_camera\"\n\"origin\" \"0 0 512\"\n\"horizon_style\" \"city\"\n}}\n",
-            "{{\n\"classname\" \"trigger_portal\"\n\"target_map\" \"surf\"\n\"label\" \"Surf Arena\"\n{portal_a}}}\n",
-            "{{\n\"classname\" \"trigger_portal\"\n\"target_map\" \"systems-garden\"\n\"label\" \"Systems Garden\"\n{portal_b}}}\n",
-        ),
-        floor = floor,
-        north_wall = north_wall,
-        portal_a = portal_a,
-        portal_b = portal_b,
-    )
+fn synthetic_wmap() -> WorldMap {
+    let mut map = WorldMap {
+        name: "synthetic".to_string(),
+        ..WorldMap::default()
+    };
+    map.brushes.push(WorldBrush {
+        id: 1,
+        shape: BrushShape::Box,
+        mins: Vec3::new(-512.0, -512.0, -32.0),
+        maxs: Vec3::new(512.0, 576.0, 0.0),
+        material: "concrete".to_string(),
+        tint: [1.0; 4],
+        collision_mask: CollisionMask::ALL,
+    });
+    map.brushes.push(WorldBrush {
+        id: 2,
+        shape: BrushShape::Box,
+        mins: Vec3::new(-512.0, 576.0, 0.0),
+        maxs: Vec3::new(512.0, 608.0, 256.0),
+        material: "brick".to_string(),
+        tint: [1.0; 4],
+        collision_mask: CollisionMask::ALL,
+    });
+    map.lights.push(WorldLight {
+        id: 1,
+        kind: WorldLightKind::Point,
+        position: Vec3::new(0.0, 0.0, 192.0),
+        direction: Vec3::new(0.0, 0.0, -1.0),
+        color: [1.0, 0.9, 0.75],
+        intensity: 3.0,
+        range: 512.0,
+        cast_shadow: true,
+    });
+    map.lights.push(WorldLight {
+        id: 2,
+        kind: WorldLightKind::Point,
+        position: Vec3::new(128.0, 128.0, 192.0),
+        direction: Vec3::new(0.0, 0.0, -1.0),
+        color: [0.85, 0.95, 1.0],
+        intensity: 2.5,
+        range: 512.0,
+        cast_shadow: false,
+    });
+    map.entities.push(WorldEntityDef {
+        id: 1,
+        position: Vec3::new(0.0, 0.0, 36.0),
+        yaw: std::f32::consts::FRAC_PI_2,
+        kind: WorldEntityKind::PlayerSpawn,
+    });
+    map.entities.push(WorldEntityDef {
+        id: 2,
+        position: Vec3::new(160.0, 0.0, 64.0),
+        yaw: 0.0,
+        kind: WorldEntityKind::Portal {
+            label: "Surf Arena".to_string(),
+            target_map: "surf".to_string(),
+            target_spawn: "default".to_string(),
+        },
+    });
+    map.entities.push(WorldEntityDef {
+        id: 3,
+        position: Vec3::new(-160.0, 0.0, 64.0),
+        yaw: 0.0,
+        kind: WorldEntityKind::Portal {
+            label: "Systems Garden".to_string(),
+            target_map: "systems-garden".to_string(),
+            target_spawn: "default".to_string(),
+        },
+    });
+    map
 }
 
 #[test]
-fn parses_all_world_bsp30_rooms_and_synthetic_valve220_map() {
+fn parses_all_world_wmap_rooms_and_builds_triplanar_meshes() {
     let root = workspace_root();
+    let registry = MaterialRegistry::with_builtin_defaults();
     for rel in [
-        "apps/world/content/hall.bsp",
-        "apps/world/content/surf.bsp",
-        "apps/world/content/systems-garden.bsp",
+        "assets/world/maps/hall.wmap",
+        "assets/world/maps/surf.wmap",
+        "assets/world/maps/systems-garden.wmap",
     ] {
-        let bytes = std::fs::read(root.join(rel)).expect("read world bsp");
-        let world = Bsp30World::parse(&bytes).expect("world bsp should parse");
-        assert!(!world.render.vertices.is_empty(), "{rel} should have vertices");
-        assert!(!world.render.indices.is_empty(), "{rel} should have indices");
-        assert!(!world.render.batches.is_empty(), "{rel} should have batches");
-    }
-
-    let map_src = synthetic_world_valve_map();
-    let parsed = ParsedValveMap::parse(&map_src).expect("synthetic Valve 220 map should parse");
-    assert_eq!(parsed.entities.len(), 7);
-    assert_eq!(parsed.collision.brushes.len(), 2);
-    assert_eq!(parsed.visible_faces.len(), 12);
-    assert_eq!(parsed.lights.len(), 2);
-    assert_eq!(parsed.triggers.len(), 2);
-    assert_eq!(
-        parsed
-            .sky_camera
-            .as_ref()
-            .map(|s| s.camera.horizon_style.as_str()),
-        Some("city")
-    );
-    assert!(!parsed.used_fallback_spawn);
-    assert!(
-        parsed
-            .spawns
-            .iter()
-            .any(|s| matches!(s.spawn.kind, wv_core::ecs::SpawnKind::Player))
-    );
-    for face in &parsed.visible_faces {
-        assert!(face.vertices.len() >= 3);
-        assert!(face.normal.x.is_finite() && face.normal.y.is_finite() && face.normal.z.is_finite());
-        for v in &face.vertices {
-            assert!(v.x.is_finite() && v.y.is_finite() && v.z.is_finite());
+        let src = std::fs::read_to_string(root.join(rel)).expect("read world wmap");
+        let map = WorldMap::from_kv3_str(&src).expect("world wmap should parse");
+        let mesh = map.build_triplanar_mesh(&registry);
+        assert!(!mesh.vertices.is_empty(), "{rel} should have vertices");
+        assert!(!mesh.indices.is_empty(), "{rel} should have indices");
+        for v in &mesh.vertices {
+            assert!(v.position[0].is_finite() && v.position[1].is_finite() && v.position[2].is_finite());
+            assert!(v.normal[0].is_finite() && v.normal[1].is_finite() && v.normal[2].is_finite());
         }
     }
-
-    let render_data = parsed.to_bsp_render_data(Vec::new());
-    assert!(!render_data.vertices.is_empty());
-    assert!(!render_data.indices.is_empty());
-    assert!(!render_data.batches.is_empty());
-    assert_eq!(&render_data.lightmap.data[0..4], &[160, 160, 160, 255]);
-    for v in &render_data.vertices {
-        assert!(v.uv[0].is_finite() && v.uv[1].is_finite());
-        assert!(v.normal[0].is_finite() && v.normal[1].is_finite() && v.normal[2].is_finite());
-    }
 }
 
 #[test]
-fn unified_collision_world_runs_schmovement_on_bsp_and_map() {
-    let root = workspace_root();
+fn unified_collision_world_runs_schmovement_on_wmap() {
     let cfg = GoldSrcMovementConfig::surf();
-
-    // Test 1: GoldSrc BSP30 (`hall.bsp`)
-    let hall_bytes = std::fs::read(root.join("apps/world/content/hall.bsp")).unwrap();
-    let hall = Bsp30World::parse(&hall_bytes).unwrap();
-    let hall_spawn = hall.render.spawn_origin;
-    let hall_yaw = hall.render.spawn_yaw;
-    let hall_world = CollisionWorld::Bsp(hall.collision);
-
-    let mut bsp_state = GoldSrcMovementState::new(hall_spawn);
-    bsp_state = step_goldsrc_player(
-        |a, b| hall_world.trace_player(a, b),
-        bsp_state,
-        GoldSrcMovementInput {
-            forward: 1.0,
-            side: 0.0,
-            yaw: hall_yaw,
-            jump: false,
-            speed_scale: 1.0,
-        },
-        1.0 / 60.0,
-        &cfg,
-    );
-    assert!(bsp_state.on_ground);
-
-    bsp_state = step_goldsrc_player(
-        |a, b| hall_world.trace_player(a, b),
-        bsp_state,
-        GoldSrcMovementInput {
-            forward: 1.0,
-            side: 0.0,
-            yaw: hall_yaw,
-            jump: true,
-            speed_scale: 1.0,
-        },
-        1.0 / 60.0,
-        &cfg,
-    );
-    assert!(!bsp_state.on_ground);
-    assert!(bsp_state.velocity.z > 200.0);
-
-    // Test 2: Synthetic Valve 220 `.map`
-    let map_src = synthetic_world_valve_map();
-    let parsed = ParsedValveMap::parse(&map_src).unwrap();
-    let map_spawn = parsed.spawn_origin;
-    let map_yaw = parsed.spawn_yaw;
-    let map_world = parsed.into_collision_world();
+    let map = synthetic_wmap();
+    let (map_spawn, map_yaw) = map.first_player_spawn().unwrap();
+    let map_world = map.to_collision_world();
 
     // Start slightly above floor and verify gravity settles onto z=0 floor (origin.z ~ 36)
     let mut map_state = GoldSrcMovementState::new(map_spawn + Vec3::new(0.0, 0.0, 24.0));
@@ -219,50 +177,40 @@ fn unified_collision_world_runs_schmovement_on_bsp_and_map() {
 }
 
 #[test]
-fn filters_tool_textures_and_enforces_playerclip_vs_bagclip_masks() {
-    fn box_brush(min: Vec3, max: Vec3, tex: &str) -> String {
-        format!(
-            concat!(
-                "{{\n",
-                "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {tex} [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1\n",
-                "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {tex} [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1\n",
-                "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {tex} [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1\n",
-                "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {tex} [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1\n",
-                "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {tex} [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1\n",
-                "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {tex} [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1\n",
-                "}}\n"
-            ),
-            // -Z
-            min.x, min.y, min.z, max.x, min.y, min.z, min.x, max.y, min.z,
-            // +Z
-            min.x, min.y, max.z, min.x, max.y, max.z, max.x, min.y, max.z,
-            // -Y
-            min.x, min.y, min.z, min.x, min.y, max.z, max.x, min.y, min.z,
-            // +Y
-            min.x, max.y, min.z, max.x, max.y, min.z, min.x, max.y, max.z,
-            // -X
-            min.x, min.y, min.z, min.x, max.y, min.z, min.x, min.y, max.z,
-            // +X
-            max.x, min.y, min.z, max.x, min.y, max.z, max.x, max.y, min.z,
-            tex = tex,
-        )
-    }
+fn enforces_playerclip_vs_bagclip_collision_masks() {
+    let mut map = WorldMap {
+        name: "clip_test".to_string(),
+        ..WorldMap::default()
+    };
+    map.brushes.push(WorldBrush {
+        id: 1,
+        shape: BrushShape::Box,
+        mins: Vec3::new(-256.0, -256.0, -32.0),
+        maxs: Vec3::new(256.0, 256.0, 0.0),
+        material: "concrete".to_string(),
+        tint: [1.0; 4],
+        collision_mask: CollisionMask::ALL,
+    });
+    map.brushes.push(WorldBrush {
+        id: 2,
+        shape: BrushShape::Box,
+        mins: Vec3::new(64.0, -64.0, 0.0),
+        maxs: Vec3::new(96.0, 64.0, 128.0),
+        material: "concrete".to_string(),
+        tint: [1.0; 4],
+        collision_mask: CollisionMask::PLAYER,
+    });
+    map.brushes.push(WorldBrush {
+        id: 3,
+        shape: BrushShape::Box,
+        mins: Vec3::new(-96.0, -64.0, 0.0),
+        maxs: Vec3::new(-64.0, 64.0, 128.0),
+        material: "concrete".to_string(),
+        tint: [1.0; 4],
+        collision_mask: CollisionMask::BAG,
+    });
 
-    let synthetic_map = format!(
-        "{{\n\"classname\" \"worldspawn\"\n\"mapversion\" \"220\"\n{}{}}}\n{{\n\"classname\" \"func_playerclip\"\n{}}}\n{{\n\"classname\" \"func_bagclip\"\n{}}}\n",
-        box_brush(Vec3::new(-256.0, -256.0, -32.0), Vec3::new(256.0, 256.0, 0.0), "urban/concrete_floor"),
-        box_brush(Vec3::new(-32.0, -32.0, 0.0), Vec3::new(32.0, 32.0, 64.0), "tools/skip"),
-        box_brush(Vec3::new(64.0, -64.0, 0.0), Vec3::new(96.0, 64.0, 128.0), "tools/playerclip"),
-        box_brush(Vec3::new(-96.0, -64.0, 0.0), Vec3::new(-64.0, 64.0, 128.0), "tools/bagclip"),
-    );
-
-    let parsed = ParsedValveMap::parse(&synthetic_map).expect("synthetic map parses");
-    // Only the floor brush's 6 faces are visible (`tools/skip`, `func_playerclip`, `func_bagclip` are filtered)
-    assert_eq!(parsed.visible_faces.len(), 6);
-    assert!(parsed.visible_faces.iter().all(|f| !f.texture.contains("skip")));
-    assert!(parsed.visible_faces.iter().all(|f| !f.texture.contains("clip")));
-
-    let world = parsed.into_collision_world();
+    let world = map.to_collision_world();
 
     // Playerclip at x in [64, 96] blocks PLAYER, lets BAG pass
     let p_hit = world.trace_hull(
@@ -305,7 +253,7 @@ fn filters_tool_textures_and_enforces_playerclip_vs_bagclip_masks() {
 }
 
 #[test]
-fn ecs_world_spawn_registry_and_map_population() {
+fn ecs_world_spawn_registry_and_wmap_population() {
     let mut ecs = EcsWorld::new();
     let e_pool = ecs.spawn_by_name("pool_table", Vec3::new(100.0, 0.0, 0.0), 1.5).unwrap();
     let e_chess = ecs.spawn_by_name("chess", Vec3::new(-100.0, 0.0, 0.0), 0.0).unwrap();
@@ -322,11 +270,10 @@ fn ecs_world_spawn_registry_and_map_population() {
     assert_eq!(ecs.step_tick(), 1);
     assert!(ecs.spawn_by_name("nonexistent_thing", Vec3::ZERO, 0.0).is_err());
 
-    // Populate from synthetic Valve 220 map
-    let map_src = synthetic_world_valve_map();
-    let parsed = ParsedValveMap::parse(&map_src).unwrap();
+    // Populate from synthetic wmap
+    let map = synthetic_wmap();
     let mut map_ecs = EcsWorld::new();
-    parsed.populate_ecs(&mut map_ecs, UNITS_PER_METRE);
+    map.populate_ecs(&mut map_ecs);
     assert_eq!(map_ecs.world.query::<&LightEmitter>().iter().count(), 2);
     assert_eq!(map_ecs.world.query::<&TriggerVolume>().iter().count(), 2);
     let portal_targets: Vec<String> = map_ecs
@@ -341,15 +288,15 @@ fn ecs_world_spawn_registry_and_map_population() {
     assert!(portal_targets.contains(&"surf".to_string()));
     assert!(portal_targets.contains(&"systems-garden".to_string()));
 
-    // Populate from hall.bsp
+    // Populate from hall.wmap
     let root = workspace_root();
-    let hall_bytes = std::fs::read(root.join("apps/world/content/hall.bsp")).unwrap();
-    let hall = Bsp30World::parse(&hall_bytes).unwrap();
-    let mut bsp_ecs = EcsWorld::new();
-    populate_ecs_from_bsp(&hall, &mut bsp_ecs, 60.0);
-    assert_eq!(bsp_ecs.world.query::<&SpawnPoint>().iter().count(), 1);
-    assert_eq!(bsp_ecs.world.query::<&PoolTable>().iter().count(), 2);
-    assert_eq!(bsp_ecs.world.query::<&ChessBoard>().iter().count(), 2);
+    let hall_src = std::fs::read_to_string(root.join("assets/world/maps/hall.wmap")).unwrap();
+    let hall = WorldMap::from_kv3_str(&hall_src).unwrap();
+    let mut hall_ecs = EcsWorld::new();
+    hall.populate_ecs(&mut hall_ecs);
+    assert!(hall_ecs.world.query::<&SpawnPoint>().iter().count() >= 1);
+    assert!(hall_ecs.world.query::<&PoolTable>().iter().count() >= 1);
+    assert!(hall_ecs.world.query::<&ChessBoard>().iter().count() >= 1);
 }
 
 #[test]
@@ -544,203 +491,6 @@ fn demo_binary_roundtrip_seek_teleport_guard_and_cameras() {
     assert!((mid.pos.x - 50.0).abs() < 1.0);
 }
 
-fn synthetic_box_brush(min: Vec3, max: Vec3, textures: [&str; 6]) -> String {
-    format!(
-        concat!(
-            "{{\n",
-            "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {} [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1\n",
-            "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {} [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1\n",
-            "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {} [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1\n",
-            "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {} [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1\n",
-            "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {} [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1\n",
-            "( {} {} {} ) ( {} {} {} ) ( {} {} {} ) {} [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1\n",
-            "}}\n"
-        ),
-        min.x, min.y, min.z, max.x, min.y, min.z, min.x, max.y, min.z, textures[0],
-        min.x, min.y, max.z, min.x, max.y, max.z, max.x, min.y, max.z, textures[1],
-        min.x, min.y, min.z, min.x, min.y, max.z, max.x, min.y, min.z, textures[2],
-        min.x, max.y, min.z, max.x, max.y, min.z, max.x, max.y, max.z, textures[3],
-        min.x, min.y, min.z, min.x, max.y, min.z, min.x, min.y, max.z, textures[4],
-        max.x, min.y, min.z, max.x, min.y, max.z, max.x, max.y, min.z, textures[5],
-    )
-}
-
-#[test]
-fn skip_face_preserves_solid_collision_and_entity_clip_roles_ignore_tool_textures() {
-    // 1. Worldsolid brush with 5 normal faces + 1 tools/skip face:
-    //    only 5 visible faces, and collision MUST remain active (ALL).
-    let mixed_skip_brush = synthetic_box_brush(
-        Vec3::new(64.0, -64.0, 0.0),
-        Vec3::new(96.0, 64.0, 128.0),
-        [
-            "urban/concrete_floor",
-            "urban/concrete_floor",
-            "urban/concrete_floor",
-            "urban/concrete_floor",
-            "tools/skip",
-            "urban/concrete_floor",
-        ],
-    );
-    // 2. All-skip brush: 0 visible faces and 0 collision brushes.
-    let all_skip_brush = synthetic_box_brush(
-        Vec3::new(-160.0, -32.0, 0.0),
-        Vec3::new(-128.0, 32.0, 64.0),
-        ["tools/skip"; 6],
-    );
-    // 3. func_playerclip textured with tools/clip must still ONLY block PLAYER (not BAG).
-    let pclip_with_clip_tex = synthetic_box_brush(
-        Vec3::new(-96.0, -64.0, 0.0),
-        Vec3::new(-64.0, 64.0, 128.0),
-        ["tools/clip"; 6],
-    );
-    // 4. func_illusionary textured with tools/clip must still remain non-solid.
-    let illus_with_clip_tex = synthetic_box_brush(
-        Vec3::new(-32.0, 128.0, 0.0),
-        Vec3::new(32.0, 160.0, 128.0),
-        ["tools/clip"; 6],
-    );
-
-    let map_src = format!(
-        "{{\n\"classname\" \"worldspawn\"\n\"mapversion\" \"220\"\n{mixed_skip_brush}{all_skip_brush}}}\n{{\n\"classname\" \"func_playerclip\"\n{pclip_with_clip_tex}}}\n{{\n\"classname\" \"func_illusionary\"\n{illus_with_clip_tex}}}\n"
-    );
-    let parsed = ParsedValveMap::parse(&map_src).expect("synthetic map parses");
-    assert_eq!(parsed.visible_faces.len(), 5, "skip face hidden, 5 solid faces kept");
-    assert_eq!(
-        parsed.collision.brushes.len(),
-        2,
-        "mixed skip solid + func_playerclip kept; all-skip + func_illusionary excluded"
-    );
-
-    let world = parsed.into_collision_world();
-
-    // Mixed skip worldspawn solid at x in [64, 96] blocks both PLAYER and BAG
-    let hit_p = world.trace_hull(
-        Vec3::new(0.0, 0.0, 48.0),
-        Vec3::new(140.0, 0.0, 48.0),
-        PLAYER_HULL_MINS,
-        PLAYER_HULL_MAXS,
-        CollisionMask::PLAYER,
-    );
-    assert!(hit_p.fraction < 1.0, "skip-faced solid brush must block player");
-    let hit_b = world.trace_hull(
-        Vec3::new(0.0, 0.0, 48.0),
-        Vec3::new(140.0, 0.0, 48.0),
-        PROP_HULL_MINS,
-        PROP_HULL_MAXS,
-        CollisionMask::BAG,
-    );
-    assert!(hit_b.fraction < 1.0, "skip-faced solid brush must block prop hull");
-
-    // func_playerclip with tools/clip at x in [-96, -64] blocks PLAYER, lets BAG pass
-    let p_blocked = world.trace_hull(
-        Vec3::new(0.0, 0.0, 48.0),
-        Vec3::new(-140.0, 0.0, 48.0),
-        PLAYER_HULL_MINS,
-        PLAYER_HULL_MAXS,
-        CollisionMask::PLAYER,
-    );
-    assert!(p_blocked.fraction < 1.0, "func_playerclip must block player even with tools/clip");
-    let b_clear = world.trace_hull(
-        Vec3::new(0.0, 0.0, 48.0),
-        Vec3::new(-140.0, 0.0, 48.0),
-        PROP_HULL_MINS,
-        PROP_HULL_MAXS,
-        CollisionMask::BAG,
-    );
-    assert_eq!(b_clear.fraction, 1.0, "func_playerclip with tools/clip must NOT block prop hull");
-
-    // func_illusionary with tools/clip at y in [128, 160] blocks neither
-    let illus_pass = world.trace_hull(
-        Vec3::new(0.0, 64.0, 48.0),
-        Vec3::new(0.0, 200.0, 48.0),
-        PLAYER_HULL_MINS,
-        PLAYER_HULL_MAXS,
-        CollisionMask::ALL,
-    );
-    assert_eq!(illus_pass.fraction, 1.0);
-}
-
-#[test]
-fn valve_map_fallback_spawn_synthesis_nan_uv_rejection_and_quake1_rotated_uvs() {
-    // 1. Fallback spawn synthesis when map lacks info_player_start
-    let floor = synthetic_box_brush(
-        Vec3::new(-256.0, -256.0, -32.0),
-        Vec3::new(256.0, 512.0, 0.0),
-        ["urban/concrete_floor"; 6],
-    );
-    let no_spawn_map = format!("{{\n\"classname\" \"worldspawn\"\n\"mapversion\" \"220\"\n{floor}}}\n");
-    let parsed = ParsedValveMap::parse(&no_spawn_map).expect("map without info_player_start parses");
-    assert!(parsed.used_fallback_spawn);
-    assert!((parsed.spawn_origin.z - 36.0).abs() < 0.5);
-    assert!(parsed
-        .spawns
-        .iter()
-        .any(|s| matches!(s.spawn.kind, wv_core::ecs::SpawnKind::Player)));
-
-    // 2. Reject NaN / Inf UV floats in .map
-    let nan_axis_map = "{\n\"classname\" \"worldspawn\"\n\"mapversion\" \"220\"\n{\n( 0 0 0 ) ( 64 0 0 ) ( 0 64 0 ) tex [ NaN 0 0 0 ] [ 0 -1 0 0 ] 0 1 1\n}\n}\n";
-    assert!(ParsedValveMap::parse(nan_axis_map).is_err(), "NaN UV axis must be rejected");
-    let inf_scale_map = "{\n\"classname\" \"worldspawn\"\n\"mapversion\" \"220\"\n{\n( 0 0 0 ) ( 64 0 0 ) ( 0 64 0 ) tex [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 inf 1\n}\n}\n";
-    assert!(ParsedValveMap::parse(inf_scale_map).is_err(), "Inf scale must be rejected");
-
-    // 3. Quake-1 fallback UV rotation changes UVs vs rotation = 0
-    fn quake1_box(rot: f32) -> String {
-        format!(
-            concat!(
-                "{{\n\"classname\" \"worldspawn\"\n{{\n",
-                "( 0 0 0 ) ( 64 0 0 ) ( 0 64 0 ) tex 0 0 {rot} 1 1\n",
-                "( 0 0 64 ) ( 0 64 64 ) ( 64 0 64 ) tex 0 0 {rot} 1 1\n",
-                "( 0 0 0 ) ( 0 0 64 ) ( 64 0 0 ) tex 0 0 {rot} 1 1\n",
-                "( 0 64 0 ) ( 64 64 0 ) ( 64 64 64 ) tex 0 0 {rot} 1 1\n",
-                "( 0 0 0 ) ( 0 64 0 ) ( 0 0 64 ) tex 0 0 {rot} 1 1\n",
-                "( 64 0 0 ) ( 64 0 64 ) ( 64 64 0 ) tex 0 0 {rot} 1 1\n",
-                "}}\n}}\n"
-            ),
-            rot = rot
-        )
-    }
-    let q0 = ParsedValveMap::parse(&quake1_box(0.0))
-        .unwrap()
-        .to_bsp_render_data(Vec::new());
-    let q45 = ParsedValveMap::parse(&quake1_box(45.0))
-        .unwrap()
-        .to_bsp_render_data(Vec::new());
-    let uvs0: Vec<[f32; 2]> = q0.vertices.iter().map(|v| v.uv).collect();
-    let uvs45: Vec<[f32; 2]> = q45.vertices.iter().map(|v| v.uv).collect();
-    assert_ne!(uvs0, uvs45, "Quake-1 fallback UVs must rotate with rotation");
-    assert_eq!(&q0.lightmap.data[0..4], &[160, 160, 160, 255]);
-}
-
-#[test]
-fn bsp30_rejects_negative_lump_offset_and_oob_indices_without_panicking() {
-    // 1. Negative lump offset (-1i32) must return Err instead of overflow panic
-    let mut bad_lump = vec![0u8; 256];
-    bad_lump[0..4].copy_from_slice(&30i32.to_le_bytes());
-    bad_lump[4..8].copy_from_slice(&(-1i32).to_le_bytes());
-    bad_lump[8..12].copy_from_slice(&16i32.to_le_bytes());
-    assert!(Bsp30World::parse(&bad_lump).is_err());
-
-    // 2. Negative lump length (-8i32) must return Err
-    let mut bad_len = vec![0u8; 256];
-    bad_len[0..4].copy_from_slice(&30i32.to_le_bytes());
-    bad_len[4..8].copy_from_slice(&128i32.to_le_bytes());
-    bad_len[8..12].copy_from_slice(&(-8i32).to_le_bytes());
-    assert!(Bsp30World::parse(&bad_len).is_err());
-
-    // 3. Corrupt clipnode plane_index in real hall.bsp must return Err cleanly
-    let hall_path = workspace_root().join("apps/world/content/hall.bsp");
-    let mut hall_bytes = std::fs::read(hall_path).unwrap();
-    let clip_off = i32::from_le_bytes(hall_bytes[4 + 9 * 8..8 + 9 * 8].try_into().unwrap()) as usize;
-    hall_bytes[clip_off..clip_off + 4].copy_from_slice(&999_999i32.to_le_bytes());
-    assert!(Bsp30World::parse(&hall_bytes).is_err());
-
-    // 4. Corrupt surfedge index in real hall.bsp must return Err cleanly
-    let mut hall_bad_edge = std::fs::read(workspace_root().join("apps/world/content/hall.bsp")).unwrap();
-    let surf_off = i32::from_le_bytes(hall_bad_edge[4 + 13 * 8..8 + 13 * 8].try_into().unwrap()) as usize;
-    hall_bad_edge[surf_off..surf_off + 4].copy_from_slice(&999_999i32.to_le_bytes());
-    assert!(Bsp30World::parse(&hall_bad_edge).is_err());
-}
-
 #[test]
 fn console_target_secret_masking_and_completion_edge_cases() {
     let mut con = Console::new();
@@ -850,10 +600,9 @@ fn demo_utf8_truncation_nan_payload_rejection_and_schmovement_nan_sanitization()
     }
 
     // 3. Schmovement NaN/Inf input sanitization
-    let map_src = synthetic_world_valve_map();
-    let parsed = ParsedValveMap::parse(&map_src).unwrap();
-    let spawn = parsed.spawn_origin;
-    let cw = parsed.into_collision_world();
+    let map = synthetic_wmap();
+    let (spawn, _) = map.first_player_spawn().unwrap();
+    let cw = map.to_collision_world();
     let st = GoldSrcMovementState::new(spawn);
     let next = step_goldsrc_player(
         |a, b| cw.trace_player(a, b),

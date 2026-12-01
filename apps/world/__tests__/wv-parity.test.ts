@@ -9,23 +9,20 @@ import {
 test("resolveWorldMapId resolves canonical ids and aliases", () => {
   assert.equal(resolveWorldMapId("hall"), "hall");
   assert.equal(resolveWorldMapId("pool-hall"), "hall");
-  assert.equal(resolveWorldMapId("surf.bsp"), "surf");
+  assert.equal(resolveWorldMapId("surf.wmap"), "surf");
   assert.equal(resolveWorldMapId("surf_arena"), "surf");
   assert.equal(resolveWorldMapId("garden"), "systems-garden");
-  assert.equal(resolveWorldMapId("systems-garden.bsp"), "systems-garden");
+  assert.equal(resolveWorldMapId("systems-garden.wmap"), "systems-garden");
   assert.equal(resolveWorldMapId("unknown"), null);
 });
 
-test("resolveWvMapEntry maps World BSP aliases cleanly", () => {
+test("resolveWvMapEntry maps World KV3 .wmap aliases cleanly", () => {
   assert.equal(resolveWvMapEntry(null, "hall").id, "hall");
   assert.equal(resolveWvMapEntry("pool-hall", "hall").id, "hall");
-  assert.equal(resolveWvMapEntry("surf.bsp", "hall").kind, "bsp");
+  assert.equal(resolveWvMapEntry("surf.wmap", "hall").kind, "wmap");
   assert.equal(resolveWvMapEntry("surf_arena", "hall").id, "surf");
   assert.equal(resolveWvMapEntry("garden", "hall").id, "systems-garden");
-  assert.equal(
-    resolveWvMapEntry("systems-garden", "hall").url,
-    "/maps/systems-garden.bsp",
-  );
+  assert.equal(resolveWvMapEntry("systems-garden", "hall").unitsPerMetre, 32);
 });
 
 test("parseWvParityOptions resolves ws override, sauce preset, and player name", () => {

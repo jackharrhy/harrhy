@@ -1,11 +1,12 @@
 use std::path::{Path, PathBuf};
-use wv_core::bsp30::Bsp30World;
 use wv_core::ecs::{EcsWorld, EntityKind};
-use wv_core::valve_map::populate_ecs_from_bsp;
+use wv_core::wmap::WorldMap;
+use wv_core::wmat::MaterialRegistry;
 use wv_core::{UNITS_PER_METRE, Vec3};
-use wv_render::bsp::{
-    BspRenderer, ColorMode, FirstPersonCamera, RenderResolution, RenderSauce, SkyMode, TexelFilter,
+use wv_render::camera::{
+    ColorMode, FirstPersonCamera, RenderResolution, RenderSauce, SkyMode, TexelFilter,
 };
+use wv_render::wmap_renderer::WmapRenderer;
 use wv_render::entities::{EntityRenderer, RenderSceneSnapshot};
 use wv_render::hdr::{HDR_FORMAT, HdrConfig, HdrTarget, HdrTonemapper, TonemapMode};
 use wv_render::macos_edr::{configure_metal_layer_edr, query_macos_edr_headroom};
@@ -376,23 +377,25 @@ fn bsp_4_slot_hdr_render_and_macos_edr_fallbacks() {
         );
     }
 
-    // 3. BSP30 4-slot HDR render on hall.bsp
+    // 3. KV3 .wmap 4-slot HDR render on hall.wmap
     let Some((device, queue)) = create_headless_device() else {
         return;
     };
-    let hall_bytes = std::fs::read(workspace_root().join("apps/world/content/hall.bsp")).unwrap();
-    let hall = Bsp30World::parse(&hall_bytes).unwrap();
-    let mut ecs = EcsWorld::new_with_scale(60.0);
-    populate_ecs_from_bsp(&hall, &mut ecs, 60.0);
+    let hall_src =
+        std::fs::read_to_string(workspace_root().join("assets/world/maps/hall.wmap")).unwrap();
+    let hall = WorldMap::from_kv3_str(&hall_src).unwrap();
+    let materials = MaterialRegistry::with_builtin_defaults();
+    let mut ecs = EcsWorld::new();
+    hall.populate_ecs(&mut ecs);
 
-    let mut bsp_renderer = BspRenderer::new(&device, HDR_FORMAT);
-    bsp_renderer.upload_bsp(&device, &queue, &hall.render);
+    let mut wmap_renderer = WmapRenderer::new(&device, HDR_FORMAT);
+    wmap_renderer.upload_wmap(&device, &queue, &hall, &materials);
 
     let mut entity_renderer = EntityRenderer::new(&device, HDR_FORMAT);
-    let cam = FirstPersonCamera::new(
-        hall.render.spawn_origin + Vec3::new(0.0, 0.0, 28.0),
-        hall.render.spawn_yaw,
-    );
+    let (spawn_origin, spawn_yaw) = hall
+        .first_player_spawn()
+        .unwrap_or((Vec3::new(0.0, 0.0, 36.0), 0.0));
+    let cam = FirstPersonCamera::new(spawn_origin + Vec3::new(0.0, 0.0, 28.0), spawn_yaw);
     entity_renderer.upload_mesh(
         &device,
         &RenderSceneSnapshot::from_ecs(&ecs).build_mesh(cam.eye),
@@ -401,7 +404,7 @@ fn bsp_4_slot_hdr_render_and_macos_edr_fallbacks() {
     let mut target = HdrTarget::new(&device, &queue, (96, 64));
     let mut tonemapper = HdrTonemapper::new(&device);
     let dst_tex = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("test-bsp-sdr"),
+        label: Some("test-wmap-sdr"),
         size: wgpu::Extent3d {
             width: 96,
             height: 64,
@@ -439,7 +442,7 @@ fn bsp_4_slot_hdr_render_and_macos_edr_fallbacks() {
 
     for (slot, sauce) in sauces.iter().enumerate() {
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        bsp_renderer.render_into_slot_with_depth(
+        wmap_renderer.render_into_slot_with_depth(
             slot,
             &queue,
             &mut enc,

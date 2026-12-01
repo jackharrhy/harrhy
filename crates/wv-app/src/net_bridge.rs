@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use wv_core::collision::CollisionWorld;
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput};
+use wv_core::wmap::BrushOp;
 use wv_core::Vec3;
 use wv_net::client::{ClientConnectionState, NetClient};
 use wv_net::protocol::FootAction;
@@ -206,6 +207,30 @@ impl ActiveNetSession {
     pub fn send_console_cmd(&mut self, cmd: &str, now_s: f64) -> Result<(), String> {
         self.client
             .send_console_cmd(self.transport.as_mut(), cmd, now_s)
+    }
+
+    pub fn send_brush_op(&mut self, op: BrushOp, now_s: f64) -> Result<(), String> {
+        self.client
+            .send_brush_op(self.transport.as_mut(), op, now_s)
+    }
+
+    pub fn send_undo(&mut self, now_s: f64) -> Result<(), String> {
+        self.client
+            .send_coopedit_undo(self.transport.as_mut(), now_s)
+    }
+
+    pub fn send_redo(&mut self, now_s: f64) -> Result<(), String> {
+        self.client
+            .send_coopedit_redo(self.transport.as_mut(), now_s)
+    }
+
+    pub fn send_edit_cursor(&mut self, pos: Vec3, active: bool, now_s: f64) -> Result<(), String> {
+        self.client
+            .send_edit_cursor(self.transport.as_mut(), pos, active, now_s)
+    }
+
+    pub fn take_portal_transition(&mut self) -> Option<(String, Option<String>)> {
+        self.client.take_portal_transition()
     }
 
     pub fn status_label(&self) -> String {

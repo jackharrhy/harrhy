@@ -1,12 +1,14 @@
-//! Unified `wgpu` HDR + Worldview `Compositor<WvAppState>` for Rune `GpuBackend::Wgpu`.
+//! Unified `wgpu` KV3 `.wmap` + 4×4 Shadow Atlas + SSAO + HDR `Compositor<WvAppState>` for Rune `GpuBackend::Wgpu`.
 
 use crate::state::{WvAppState, compare_presets};
 use rune::compose::{Compositor, DeviceKey, Frame};
 use rune::render::{EffectSite, KIND_EFFECT};
-use wv_render::bsp::RenderResolution;
+use wv_render::camera::RenderResolution;
 use wv_render::entities::{EntityRenderer, PlayerSnapshot, RenderSceneSnapshot};
 use wv_render::hdr::{HDR_FORMAT, HdrConfig, HdrTarget, HdrTonemapper, TonemapMode};
 use wv_render::sky::{HorizonRenderer, SkyRenderer};
+use wv_render::ssao::SsaoPass;
+use wv_render::wmap_renderer::{CoopeditOverlay, WmapRenderer};
 use wv_render::{ViewportBlit, WorldRenderer};
 
 pub const VIEWPORT_MARKS: [u32; 4] = [1, 2, 3, 4];
@@ -57,7 +59,8 @@ impl EditorTarget {
 struct GpuState {
     device_key: DeviceKey,
     sky_renderer: SkyRenderer,
-    bsp_renderer: wv_render::bsp::BspRenderer,
+    wmap_renderer: WmapRenderer,
+    ssao_pass: SsaoPass,
     horizon_renderer: HorizonRenderer,
     entity_renderer: EntityRenderer,
     tonemapper: HdrTonemapper,
@@ -67,12 +70,14 @@ struct GpuState {
     editor_target: EditorTarget,
     uploaded_world_rev: u64,
     uploaded_scene_rev: u64,
+    last_coopedit_overlay: Option<CoopeditOverlay>,
 }
 
 impl GpuState {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, device_key: DeviceKey) -> Self {
         let sky_renderer = SkyRenderer::new(device, HDR_FORMAT);
-        let bsp_renderer = wv_render::bsp::BspRenderer::new(device, HDR_FORMAT);
+        let wmap_renderer = WmapRenderer::new(device, HDR_FORMAT);
+        let ssao_pass = SsaoPass::new_hdr(device);
         let horizon_renderer = HorizonRenderer::new(device, HDR_FORMAT);
         let entity_renderer = EntityRenderer::new(device, HDR_FORMAT);
         let tonemapper = HdrTonemapper::new(device);
@@ -83,7 +88,8 @@ impl GpuState {
         Self {
             device_key,
             sky_renderer,
-            bsp_renderer,
+            wmap_renderer,
+            ssao_pass,
             horizon_renderer,
             entity_renderer,
             tonemapper,
@@ -93,6 +99,7 @@ impl GpuState {
             editor_target,
             uploaded_world_rev: 0,
             uploaded_scene_rev: 0,
+            last_coopedit_overlay: None,
         }
     }
 }
@@ -175,11 +182,23 @@ impl Compositor<WvAppState> for WvCompositor {
             return;
         }
 
-        // Upload static BSP / Valve .map geometry when level changes
+        // Upload `.wmap` geometry & lights whenever the room or any coopedit brush changes
         if gpu.uploaded_world_rev != f.rt.state.world_rev {
-            gpu.bsp_renderer
-                .upload_bsp(f.device, f.queue, &f.rt.state.level.render);
+            gpu.wmap_renderer.upload_wmap(
+                f.device,
+                f.queue,
+                &f.rt.state.level.wmap,
+                &f.rt.state.materials,
+            );
             gpu.uploaded_world_rev = f.rt.state.world_rev;
+            gpu.last_coopedit_overlay = None;
+        }
+
+        // Upload dynamic 3D Coopedit overlay (hovered face, wireframe, 6 face handles, remote cursors)
+        let overlay = f.rt.state.build_coopedit_overlay();
+        if gpu.last_coopedit_overlay.as_ref() != Some(&overlay) {
+            gpu.wmap_renderer.set_coopedit_overlay(f.device, &overlay);
+            gpu.last_coopedit_overlay = Some(overlay);
         }
 
         gpu.horizon_renderer.set_style(
@@ -208,6 +227,7 @@ impl Compositor<WvAppState> for WvCompositor {
         let presets = compare_presets(f.rt.state.sauce);
         let active_slots = if compare_quad { 4 } else { 1 };
         let hdr_cfg = f.rt.state.hdr;
+        let ssao_cfg = f.rt.state.ssao;
 
         gpu.tonemapper
             .prepare_pipeline(f.device, f.format, true);
@@ -253,7 +273,8 @@ impl Compositor<WvAppState> for WvCompositor {
                 &sky_params,
             );
 
-            gpu.bsp_renderer.render_into_slot_with_depth(
+            // Pass 1 (dirty-flagged 4×4 shadow atlas) + Pass 2 (triplanar forward + Coopedit gizmos)
+            gpu.wmap_renderer.render_into_slot_with_depth(
                 slot,
                 f.queue,
                 f.encoder,
@@ -288,6 +309,22 @@ impl Compositor<WvAppState> for WvCompositor {
                 cam.eye,
                 false,
             );
+
+            // Pass 3: Lightweight Depth SSAO contact shadows (before bloom + tonemap)
+            if ssao_cfg.enabled {
+                gpu.ssao_pass.execute_slot(
+                    slot,
+                    f.device,
+                    f.queue,
+                    f.encoder,
+                    &target.hdr_view,
+                    &target.depth_view,
+                    target.size.0,
+                    target.size.1,
+                    cam.proj_matrix(aspect),
+                    &ssao_cfg,
+                );
+            }
 
             target.run_bloom(f.device, f.queue, f.encoder, &slot_hdr);
             gpu.tonemapper.update_target_uniforms(

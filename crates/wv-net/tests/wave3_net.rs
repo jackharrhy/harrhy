@@ -1,7 +1,7 @@
-use wv_core::collision::CollisionWorld;
+use wv_core::collision::{CollisionMask, CollisionWorld};
 use wv_core::ecs::EcsWorld;
 use wv_core::schmovement::{GoldSrcMovementConfig, GoldSrcMovementInput};
-use wv_core::valve_map::ParsedValveMap;
+use wv_core::wmap::{BrushShape, WorldBrush, WorldEntityDef, WorldEntityKind, WorldMap};
 use wv_core::{UNITS_PER_METRE, Vec3};
 use wv_net::client::{ClientConnectionState, NetClient};
 use wv_net::interpolation::{BagDeadReckoning, InterpolationBuffer, lerp_angle};
@@ -21,36 +21,35 @@ use wv_net::wire::{
     pack_chunks, unpack_chunks,
 };
 
-const SYNTHETIC_ARENA_MAP: &str = r#"
-{
-"classname" "worldspawn"
-"mapversion" "220"
-{
-( -2048 -2048 -32 ) ( 2048 -2048 -32 ) ( -2048 2048 -32 ) dev/floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
-( -2048 -2048 0 ) ( -2048 2048 0 ) ( 2048 -2048 0 ) dev/floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
-( -2048 -2048 -32 ) ( -2048 -2048 0 ) ( 2048 -2048 -32 ) dev/floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( -2048 2048 -32 ) ( 2048 2048 -32 ) ( 2048 2048 0 ) dev/floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( -2048 -2048 -32 ) ( -2048 2048 -32 ) ( -2048 -2048 0 ) dev/floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( 2048 -2048 -32 ) ( 2048 -2048 0 ) ( 2048 2048 -32 ) dev/floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
-}
-}
-{
-"classname" "info_player_start"
-"origin" "0 0 36"
-"angle" "0"
-}
-{
-"classname" "info_player_start"
-"origin" "128 0 36"
-"angle" "180"
-}
-"#;
-
 fn load_test_world() -> (EcsWorld, CollisionWorld) {
-    let parsed = ParsedValveMap::parse(SYNTHETIC_ARENA_MAP).unwrap();
+    let mut map = WorldMap {
+        name: "arena".to_string(),
+        ..WorldMap::default()
+    };
+    map.brushes.push(WorldBrush {
+        id: 1,
+        shape: BrushShape::Box,
+        mins: Vec3::new(-2048.0, -2048.0, -32.0),
+        maxs: Vec3::new(2048.0, 2048.0, 0.0),
+        material: "concrete".to_string(),
+        tint: [1.0; 4],
+        collision_mask: CollisionMask::ALL,
+    });
+    map.entities.push(WorldEntityDef {
+        id: 1,
+        position: Vec3::new(0.0, 0.0, 36.0),
+        yaw: 0.0,
+        kind: WorldEntityKind::PlayerSpawn,
+    });
+    map.entities.push(WorldEntityDef {
+        id: 2,
+        position: Vec3::new(128.0, 0.0, 36.0),
+        yaw: std::f32::consts::PI,
+        kind: WorldEntityKind::PlayerSpawn,
+    });
     let mut ecs = EcsWorld::new();
-    parsed.populate_ecs(&mut ecs, UNITS_PER_METRE);
-    (ecs, parsed.into_collision_world())
+    map.populate_ecs(&mut ecs);
+    (ecs, map.to_collision_world())
 }
 
 #[test]

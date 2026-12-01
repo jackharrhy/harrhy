@@ -264,7 +264,7 @@ async fn two_client_websocket_movement_reconciliation() {
 }
 
 #[test]
-fn loads_world_bsp30_levels_for_world_server() {
+fn loads_world_wmap_levels_for_world_server() {
     let root = workspace_root();
     for name in ["hall", "surf", "systems-garden"] {
         let (loaded_name, ecs, _col) = load_level(name, Some(&root)).unwrap();

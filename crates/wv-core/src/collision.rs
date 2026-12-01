@@ -1,9 +1,20 @@
-//! Unified collision world supporting both compiled GoldSrc `.bsp`30 trees
-//! and direct Valve 220 `.map` convex brush geometry with per-entity collision masks.
+//! Unified convex brush collision world for KV3 `.wmap` geometry with per-brush collision masks.
 
-use crate::bsp30::{BSP_CONTENTS_EMPTY, BSP_CONTENTS_SOLID, BspCollision, HullTrace};
 use crate::{Aabb, Vec3};
 use serde::{Deserialize, Serialize};
+
+pub const BSP_CONTENTS_EMPTY: i32 = -1;
+pub const BSP_CONTENTS_SOLID: i32 = -2;
+
+/// Result of a convex hull trace against `CollisionWorld`.
+#[derive(Clone, Copy, Debug)]
+pub struct HullTrace {
+    pub all_solid: bool,
+    pub start_solid: bool,
+    pub fraction: f32,
+    pub end_position: Vec3,
+    pub plane_normal: Vec3,
+}
 
 /// Surface clip epsilon matching GoldSrc `1 / 32` unit spacing.
 const SURFACE_CLIP_EPSILON: f32 = 1.0 / 32.0;
@@ -294,10 +305,9 @@ impl MapBrushCollision {
     }
 }
 
-/// Unified collision world backing both compiled GoldSrc `.bsp`30 maps and raw `.map` brushes.
+/// Unified collision world backing KV3 `.wmap` convex brushes.
 #[derive(Clone, Debug)]
 pub enum CollisionWorld {
-    Bsp(BspCollision),
     Map(MapBrushCollision),
     Empty,
 }
@@ -321,11 +331,6 @@ impl CollisionWorld {
             };
         }
         match self {
-            Self::Bsp(bsp) => {
-                // BSP30 Hull 1 is pre-expanded for standing player bounds (`PLAYER_HULL_MINS/MAXS`).
-                let _ = (mins, maxs);
-                bsp.trace_hull(start, end)
-            }
             Self::Map(map) => map.trace_hull(start, end, mins, maxs, mask),
             Self::Empty => HullTrace {
                 all_solid: false,
@@ -363,7 +368,6 @@ impl CollisionWorld {
             return BSP_CONTENTS_EMPTY;
         }
         match self {
-            Self::Bsp(bsp) => bsp.point_contents(bsp.head_node, point),
             Self::Map(map) => map.point_contents(point, mins, maxs, mask),
             Self::Empty => BSP_CONTENTS_EMPTY,
         }

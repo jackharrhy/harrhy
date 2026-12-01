@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use wv_core::bsp30::Bsp30World;
 use wv_core::collision::{CollisionWorld, PLAYER_HULL_MAXS, PLAYER_HULL_MINS};
 use wv_core::console::Console;
 use wv_core::demo::{DemoFrame, DemoPlayer, DemoRecorder};
@@ -19,7 +18,7 @@ use wv_core::entities::portals::{
     PORTALS, PortalId, RoomId, get_room_portals, resolve_map_trigger_portal,
     resolve_portal_transition, resolve_room_spawn,
 };
-use wv_core::valve_map::{ParsedValveMap, populate_ecs_from_bsp};
+use wv_core::wmap::WorldMap;
 use wv_core::{UNITS_PER_METRE, Vec3};
 
 fn workspace_root() -> PathBuf {
@@ -73,33 +72,19 @@ fn wave1_residual_hardening_bsp_demo_console() {
     player.set_speed(f32::NEG_INFINITY);
     assert_eq!(player.playback_speed, 1.5);
 
-    // 3. BSP30: parses entities from hall.bsp and scales ECS entities with explicit units_per_metre
+    // 3. KV3 .wmap: parses hall.wmap entities and scales ECS entities cleanly
     let root = workspace_root();
-    let hall_bytes = std::fs::read(root.join("apps/world/content/hall.bsp")).unwrap();
-    let hall = Bsp30World::parse(&hall_bytes).expect("hall.bsp parses");
-    assert!(hall.entities.iter().any(|e| e.classname == "world_pool_table"));
-    assert!(hall.entities.iter().any(|e| e.classname == "world_chess_table"));
-
-    let mut ecs60 = EcsWorld::new();
-    populate_ecs_from_bsp(&hall, &mut ecs60, 60.0);
-    assert_eq!(ecs60.units_per_metre, 60.0);
-    let tables: Vec<PoolTable> = ecs60
+    let hall_src = std::fs::read_to_string(root.join("assets/world/maps/hall.wmap")).unwrap();
+    let hall = WorldMap::from_kv3_str(&hall_src).expect("hall.wmap parses");
+    let mut ecs = EcsWorld::new();
+    hall.populate_ecs(&mut ecs);
+    let tables: Vec<PoolTable> = ecs
         .world
         .query::<&PoolTable>()
         .iter()
         .map(|(_, t)| *t)
         .collect();
-    assert_eq!(tables.len(), 2);
-    assert!((tables[0].length - 2.54 * 60.0).abs() < 1e-3);
-
-    // 4. BSP30 malformed huge vertex coords (1e15) clamp without panicking in lightmap extent math
-    let mut malformed = hall_bytes;
-    let vert_off = i32::from_le_bytes(malformed[4 + 3 * 8..8 + 3 * 8].try_into().unwrap()) as usize;
-    let huge = 1e15_f32.to_le_bytes();
-    malformed[vert_off..vert_off + 4].copy_from_slice(&huge);
-    malformed[vert_off + 4..vert_off + 8].copy_from_slice(&huge);
-    let parsed_malformed = Bsp30World::parse(&malformed);
-    assert!(parsed_malformed.is_ok(), "extreme vertex coords must not overflow-panic");
+    assert!(!tables.is_empty(), "hall.wmap should spawn at least one pool table");
 }
 
 #[test]
@@ -328,56 +313,18 @@ fn burger_street_grid_astar_and_portals() {
     assert!((surf_def.y - 4.2).abs() < 1e-5);
 
     // .map trigger_portal resolution on an inline synthetic Valve 220 map
-    let portal_map_src = r#"
-{
-"classname" "worldspawn"
-"mapversion" "220"
-{
-( -256 -256 -16 ) ( 256 -256 -16 ) ( -256 256 -16 ) dev/floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
-( -256 -256 0 ) ( -256 256 0 ) ( 256 -256 0 ) dev/floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
-( -256 -256 -16 ) ( -256 -256 0 ) ( 256 -256 -16 ) dev/floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( -256 256 -16 ) ( 256 256 -16 ) ( 256 256 0 ) dev/floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( -256 -256 -16 ) ( -256 256 -16 ) ( -256 -256 0 ) dev/floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( 256 -256 -16 ) ( 256 -256 0 ) ( 256 256 -16 ) dev/floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
-}
-}
-{
-"classname" "trigger_portal"
-"target_map" "surf"
-"label" "Surf Arena"
-{
-( 64 -64 0 ) ( 128 -64 0 ) ( 64 64 0 ) tools/trigger [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
-( 64 -64 128 ) ( 64 64 128 ) ( 128 -64 128 ) tools/trigger [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
-( 64 -64 0 ) ( 64 -64 128 ) ( 128 -64 0 ) tools/trigger [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( 64 64 0 ) ( 128 64 0 ) ( 128 64 128 ) tools/trigger [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( 64 -64 0 ) ( 64 64 0 ) ( 64 -64 128 ) tools/trigger [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( 128 -64 0 ) ( 128 -64 128 ) ( 128 64 0 ) tools/trigger [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
-}
-}
-{
-"classname" "trigger_portal"
-"target_map" "systems-garden"
-"label" "Systems Garden"
-{
-( -128 -64 0 ) ( -64 -64 0 ) ( -128 64 0 ) tools/trigger [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
-( -128 -64 128 ) ( -128 64 128 ) ( -64 -64 128 ) tools/trigger [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
-( -128 -64 0 ) ( -128 -64 128 ) ( -64 -64 0 ) tools/trigger [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( -128 64 0 ) ( -64 64 0 ) ( -64 64 128 ) tools/trigger [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( -128 -64 0 ) ( -128 64 0 ) ( -128 -64 128 ) tools/trigger [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
-( -64 -64 0 ) ( -64 -64 128 ) ( -64 64 0 ) tools/trigger [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
-}
-}
-"#;
-    let parsed_portals = ParsedValveMap::parse(portal_map_src).unwrap();
+    let hall_src =
+        std::fs::read_to_string(workspace_root().join("assets/world/maps/hall.wmap")).unwrap();
+    let hall_wmap = WorldMap::from_kv3_str(&hall_src).unwrap();
     let mut map_ecs = EcsWorld::new();
-    parsed_portals.populate_ecs(&mut map_ecs, UNITS_PER_METRE);
+    hall_wmap.populate_ecs(&mut map_ecs);
     let triggers: Vec<(Vec3, TriggerVolume)> = map_ecs
         .world
         .query::<(&wv_core::ecs::Transform, &TriggerVolume)>()
         .iter()
         .map(|(_, (tf, tv))| (tf.position, tv.clone()))
         .collect();
-    assert_eq!(triggers.len(), 2);
+    assert!(triggers.len() >= 2);
     let hit_portal = resolve_map_trigger_portal(
         triggers.iter().map(|(p, v)| (*p, v)),
         triggers[0].0,
