@@ -86,7 +86,17 @@ fn wave4_wire_protocol_roundtrips_coopedit_and_portal_packets() {
 
 #[test]
 fn listen_server_session_loopback_movement_coopedit_and_portal() {
-    let hall = load_hall_wmap();
+    let mut hall = load_hall_wmap();
+    hall.entities.push(wv_core::wmap::WorldEntityDef {
+        id: 999,
+        position: Vec3::new(-280.0, -160.0, 0.0),
+        yaw: 0.0,
+        kind: wv_core::wmap::WorldEntityKind::Portal {
+            label: "TEST PORTAL".to_string(),
+            target_map: "surf".to_string(),
+            target_spawn: "default".to_string(),
+        },
+    });
     let mut session = ListenServerSession::new_from_wmap(hall, "solo");
 
     assert_eq!(session.client.state, ClientConnectionState::Connected);
@@ -192,7 +202,7 @@ fn listen_server_session_loopback_movement_coopedit_and_portal() {
     let mut transition = None;
     for _ in 0..450 {
         let pos = session.client.predictor.sim_state.origin;
-        let to_portal = Vec3::new(-480.0 - pos.x, -160.0 - pos.y, 0.0);
+        let to_portal = Vec3::new(-280.0 - pos.x, -160.0 - pos.y, 0.0);
         let yaw = to_portal.y.atan2(to_portal.x);
         session.tick(
             PHYSICS_DT,

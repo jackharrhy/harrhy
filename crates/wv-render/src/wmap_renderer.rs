@@ -10,8 +10,11 @@
 //! 100% portable across native Metal and `wasm32` WebGPU (`wgpu 30`).
 
 use crate::bsp::{ColorMode, FirstPersonCamera, RenderSauce};
+use crate::entities::EntityVertex;
+use crate::walnut_texture_rgba;
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use wgpu::util::DeviceExt as _;
 use wv_core::wmap::{TriplanarVertex, WorldLight, WorldLightKind, WorldMap};
 use wv_core::wmat::MaterialRegistry;
@@ -366,7 +369,7 @@ pub fn compute_light_view_proj(light: &WorldLight, scene_bounds: (Vec3, Vec3)) -
             };
             let far = light.range.max(32.0);
             let view = Mat4::look_at_rh(light.position, light.position + dir, safe_up(dir));
-            let proj = Mat4::perspective_rh(82.0f32.to_radians(), 1.0, 4.0, far);
+            let proj = Mat4::perspective_rh(104.0f32.to_radians(), 1.0, 4.0, far);
             proj * view
         }
         WorldLightKind::Point => {
@@ -420,10 +423,13 @@ struct ShadowLightSlot {
 pub struct WmapRenderer {
     color_format: wgpu::TextureFormat,
     shadow_pipeline: wgpu::RenderPipeline,
+    entity_shadow_pipeline: wgpu::RenderPipeline,
     shadow_buf: wgpu::Buffer,
     shadow_bg: wgpu::BindGroup,
     _shadow_tex: wgpu::Texture,
     shadow_view: wgpu::TextureView,
+    walnut_tex: wgpu::Texture,
+    walnut_uploaded: AtomicBool,
     shadow_tile_count: usize,
     shadow_dirty: bool,
 
@@ -571,6 +577,72 @@ impl WmapRenderer {
             cache: None,
         });
 
+        let entity_shadow_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("wv-wmap-entity-shadow-pipeline"),
+            layout: Some(&shadow_layout),
+            vertex: wgpu::VertexState {
+                module: &shadow_shader,
+                entry_point: Some("vs_shadow"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<EntityVertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &[wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x3,
+                        offset: 0,
+                        shader_location: 0,
+                    }],
+                })],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: Self::DEPTH_FORMAT,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState {
+                    constant: 2,
+                    slope_scale: 2.0,
+                    clamp: 0.0,
+                },
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            fragment: None,
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let (walnut_w, walnut_h, _) = walnut_texture_rgba();
+        let walnut_tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("wv-wmap-walnut-tex"),
+            size: wgpu::Extent3d {
+                width: walnut_w,
+                height: walnut_h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let walnut_view = walnut_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let walnut_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("wv-wmap-walnut-sampler"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
+        });
+
         // --- Forward Triplanar Pass ---
         let forward_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("wv-wmap-forward-bgl"),
@@ -609,6 +681,22 @@ impl WmapRenderer {
                     binding: 3,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
             ],
@@ -802,6 +890,14 @@ impl WmapRenderer {
                         binding: 3,
                         resource: wgpu::BindingResource::Sampler(&shadow_sampler),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&walnut_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::Sampler(&walnut_sampler),
+                    },
                 ],
             })
         });
@@ -820,10 +916,13 @@ impl WmapRenderer {
         Self {
             color_format,
             shadow_pipeline,
+            entity_shadow_pipeline,
             shadow_buf,
             shadow_bg,
             _shadow_tex: shadow_tex,
             shadow_view,
+            walnut_tex,
+            walnut_uploaded: AtomicBool::new(false),
             shadow_tile_count: 0,
             shadow_dirty: true,
             forward_pipeline,
@@ -877,6 +976,40 @@ impl WmapRenderer {
 
     pub fn slot_depth_view(&self, slot: usize) -> Option<&wgpu::TextureView> {
         self.depth_views[slot % 4].as_ref()
+    }
+
+    pub fn lights_buf(&self) -> &wgpu::Buffer {
+        &self.lights_buf
+    }
+
+    pub fn shadow_view(&self) -> &wgpu::TextureView {
+        &self.shadow_view
+    }
+
+    fn ensure_walnut_uploaded(&self, queue: &wgpu::Queue) {
+        if self.walnut_uploaded.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let (w, h, rgba) = walnut_texture_rgba();
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.walnut_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
     }
 
     /// Uploads a `.wmap`'s world-space triplanar geometry and lights, marking the 4×4 shadow atlas dirty.
@@ -1017,7 +1150,19 @@ impl WmapRenderer {
     /// Renders all shadow-casting light tiles into the `2048×2048` 4×4 shadow atlas if dirty.
     /// Returns `true` if the shadow pass actually executed, `false` when skipped (0 ms cost).
     pub fn update_shadow_atlas(&mut self, encoder: &mut wgpu::CommandEncoder) -> bool {
-        if !self.shadow_dirty {
+        self.update_shadow_atlas_with_entities(encoder, None)
+    }
+
+    /// Renders world brushes AND optional opaque entity meshes into the 4×4 shadow atlas.
+    /// When `entity_shadow` is `Some`, the atlas refreshes each frame so moving balls, cues,
+    /// and pawns cast live shadows onto the felt and hardwood floor.
+    pub fn update_shadow_atlas_with_entities(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        entity_shadow: Option<(&wgpu::Buffer, &wgpu::Buffer, u32)>,
+    ) -> bool {
+        let has_entities = entity_shadow.is_some_and(|(_, _, count)| count > 0);
+        if !self.shadow_dirty && !has_entities {
             return false;
         }
         self.shadow_dirty = false;
@@ -1038,24 +1183,42 @@ impl WmapRenderer {
             multiview_mask: None,
         });
 
-        let (Some(vbuf), Some(ibuf)) = (self.vertex_buf.as_ref(), self.index_buf.as_ref()) else {
-            return true;
-        };
-        if self.index_count == 0 || self.shadow_tile_count == 0 {
+        if self.shadow_tile_count == 0 {
             return true;
         }
 
-        pass.set_pipeline(&self.shadow_pipeline);
-        pass.set_vertex_buffer(0, vbuf.slice(..));
-        pass.set_index_buffer(ibuf.slice(..), wgpu::IndexFormat::Uint32);
+        if let (Some(vbuf), Some(ibuf)) = (self.vertex_buf.as_ref(), self.index_buf.as_ref())
+            && self.index_count > 0
+        {
+            pass.set_pipeline(&self.shadow_pipeline);
+            pass.set_vertex_buffer(0, vbuf.slice(..));
+            pass.set_index_buffer(ibuf.slice(..), wgpu::IndexFormat::Uint32);
 
-        for tile in 0..self.shadow_tile_count {
-            let (vx, vy, vw, vh) = shadow_tile_viewport(tile);
-            let dyn_offset = (tile * SHADOW_UNIFORM_STRIDE) as u32;
-            pass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
-            pass.set_scissor_rect(vx as u32, vy as u32, vw as u32, vh as u32);
-            pass.set_bind_group(0, &self.shadow_bg, &[dyn_offset]);
-            pass.draw_indexed(0..self.index_count, 0, 0..1);
+            for tile in 0..self.shadow_tile_count {
+                let (vx, vy, vw, vh) = shadow_tile_viewport(tile);
+                let dyn_offset = (tile * SHADOW_UNIFORM_STRIDE) as u32;
+                pass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                pass.set_scissor_rect(vx as u32, vy as u32, vw as u32, vh as u32);
+                pass.set_bind_group(0, &self.shadow_bg, &[dyn_offset]);
+                pass.draw_indexed(0..self.index_count, 0, 0..1);
+            }
+        }
+
+        if let Some((evbuf, eibuf, ecount)) = entity_shadow
+            && ecount > 0
+        {
+            pass.set_pipeline(&self.entity_shadow_pipeline);
+            pass.set_vertex_buffer(0, evbuf.slice(..));
+            pass.set_index_buffer(eibuf.slice(..), wgpu::IndexFormat::Uint32);
+
+            for tile in 0..self.shadow_tile_count {
+                let (vx, vy, vw, vh) = shadow_tile_viewport(tile);
+                let dyn_offset = (tile * SHADOW_UNIFORM_STRIDE) as u32;
+                pass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                pass.set_scissor_rect(vx as u32, vy as u32, vw as u32, vh as u32);
+                pass.set_bind_group(0, &self.shadow_bg, &[dyn_offset]);
+                pass.draw_indexed(0..ecount, 0, 0..1);
+            }
         }
 
         true
@@ -1164,8 +1327,42 @@ impl WmapRenderer {
         time_secs: f32,
         clear_color: bool,
     ) {
-        // Pass 1: Update 4x4 shadow atlas only when dirty (0 ms during normal movement)
-        self.update_shadow_atlas(encoder);
+        self.render_into_slot_with_depth_and_entities(
+            slot,
+            queue,
+            encoder,
+            target_view,
+            depth_view,
+            width,
+            height,
+            camera,
+            sauce,
+            time_secs,
+            clear_color,
+            None,
+        );
+    }
+
+    /// Same as `render_into_slot_with_depth`, also drawing opaque entity meshes into the 4×4 shadow atlas.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_into_slot_with_depth_and_entities(
+        &mut self,
+        slot: usize,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target_view: &wgpu::TextureView,
+        depth_view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        camera: &FirstPersonCamera,
+        sauce: &RenderSauce,
+        time_secs: f32,
+        clear_color: bool,
+        entity_shadow: Option<(&wgpu::Buffer, &wgpu::Buffer, u32)>,
+    ) {
+        self.ensure_walnut_uploaded(queue);
+        // Pass 1: Update 4x4 shadow atlas (includes world brushes + opaque entities)
+        self.update_shadow_atlas_with_entities(encoder, entity_shadow);
 
         let slot = slot % 4;
         let aspect = width.max(1) as f32 / height.max(1) as f32;

@@ -106,20 +106,15 @@ fn synthetic_wmap() -> WorldMap {
 fn parses_all_world_wmap_rooms_and_builds_triplanar_meshes() {
     let root = workspace_root();
     let registry = MaterialRegistry::with_builtin_defaults();
-    for rel in [
-        "assets/world/maps/hall.wmap",
-        "assets/world/maps/surf.wmap",
-        "assets/world/maps/systems-garden.wmap",
-    ] {
-        let src = std::fs::read_to_string(root.join(rel)).expect("read world wmap");
-        let map = WorldMap::from_kv3_str(&src).expect("world wmap should parse");
-        let mesh = map.build_triplanar_mesh(&registry);
-        assert!(!mesh.vertices.is_empty(), "{rel} should have vertices");
-        assert!(!mesh.indices.is_empty(), "{rel} should have indices");
-        for v in &mesh.vertices {
-            assert!(v.position[0].is_finite() && v.position[1].is_finite() && v.position[2].is_finite());
-            assert!(v.normal[0].is_finite() && v.normal[1].is_finite() && v.normal[2].is_finite());
-        }
+    let rel = "assets/world/maps/hall.wmap";
+    let src = std::fs::read_to_string(root.join(rel)).expect("read world wmap");
+    let map = WorldMap::from_kv3_str(&src).expect("world wmap should parse");
+    let mesh = map.build_triplanar_mesh(&registry);
+    assert!(!mesh.vertices.is_empty(), "{rel} should have vertices");
+    assert!(!mesh.indices.is_empty(), "{rel} should have indices");
+    for v in &mesh.vertices {
+        assert!(v.position[0].is_finite() && v.position[1].is_finite() && v.position[2].is_finite());
+        assert!(v.normal[0].is_finite() && v.normal[1].is_finite() && v.normal[2].is_finite());
     }
 }
 
@@ -295,8 +290,7 @@ fn ecs_world_spawn_registry_and_wmap_population() {
     let mut hall_ecs = EcsWorld::new();
     hall.populate_ecs(&mut hall_ecs);
     assert!(hall_ecs.world.query::<&SpawnPoint>().iter().count() >= 1);
-    assert!(hall_ecs.world.query::<&PoolTable>().iter().count() >= 1);
-    assert!(hall_ecs.world.query::<&ChessBoard>().iter().count() >= 1);
+    assert_eq!(hall_ecs.world.query::<&PoolTable>().iter().count(), 4);
 }
 
 #[test]

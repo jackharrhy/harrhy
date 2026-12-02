@@ -1,11 +1,11 @@
 // world format:mat version:1
 {
 	id = "wood_floor"
-	albedo = color(#754d2e)
+	albedo = color(#382112)
 	emissive = vec3(0, 0, 0)
-	roughness = 0.62
-	metallic = 0.04
-	uv_scale = 0.016
+	roughness = 0.56
+	metallic = 0.02
+	uv_scale = 0.015
 	procedural_pattern = "wood_planks"
 	collision_mask = "all"
 	surface_tag = "wood"

@@ -1,10 +1,10 @@
 // world format:mat version:1
 {
 	id = "brick"
-	albedo = color(#8f4536)
+	albedo = color(#6b3328)
 	emissive = vec3(0, 0, 0)
-	roughness = 0.88
-	metallic = 0.02
+	roughness = 0.90
+	metallic = 0.01
 	uv_scale = 0.018
 	procedural_pattern = "brick"
 	collision_mask = "all"

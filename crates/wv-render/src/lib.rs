@@ -14,8 +14,51 @@ pub mod wmap_renderer;
 
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use wgpu::util::DeviceExt as _;
 use wv_core::{Mat4, MeshData, MeshVertex, Ray, Vec3};
+
+const WALNUT_PNG_BYTES: &[u8] = include_bytes!("../../../assets/world/textures/walnut.png");
+
+/// Decodes the embedded canonical `walnut.png` once per process into `(width, height, rgba8)`.
+pub(crate) fn walnut_texture_rgba() -> (u32, u32, &'static [u8]) {
+    static CACHE: OnceLock<(u32, u32, Vec<u8>)> = OnceLock::new();
+    let (w, h, data) = CACHE.get_or_init(|| {
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(WALNUT_PNG_BYTES));
+        decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+        let mut reader = decoder.read_info().expect("embedded walnut.png header valid");
+        let mut buf = vec![0u8; reader.output_buffer_size()];
+        let info = reader.next_frame(&mut buf).expect("embedded walnut.png decodes");
+        let raw = &buf[..info.buffer_size()];
+        let rgba = match info.color_type {
+            png::ColorType::Rgba => raw.to_vec(),
+            png::ColorType::Rgb => {
+                let mut out = Vec::with_capacity((info.width * info.height * 4) as usize);
+                for px in raw.as_chunks::<3>().0 {
+                    out.extend_from_slice(&[px[0], px[1], px[2], 255]);
+                }
+                out
+            }
+            png::ColorType::Grayscale => {
+                let mut out = Vec::with_capacity((info.width * info.height * 4) as usize);
+                for &g in raw {
+                    out.extend_from_slice(&[g, g, g, 255]);
+                }
+                out
+            }
+            png::ColorType::GrayscaleAlpha => {
+                let mut out = Vec::with_capacity((info.width * info.height * 4) as usize);
+                for px in raw.as_chunks::<2>().0 {
+                    out.extend_from_slice(&[px[0], px[0], px[0], px[1]]);
+                }
+                out
+            }
+            _ => [64, 40, 24, 255].repeat((info.width * info.height) as usize),
+        };
+        (info.width, info.height, rgba)
+    });
+    (*w, *h, data.as_slice())
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct OrbitCamera {

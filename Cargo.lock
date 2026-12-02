@@ -4560,6 +4560,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "objc2 0.6.5",
+ "png 0.17.16",
  "raw-window-handle",
  "wgpu",
  "wv-core",

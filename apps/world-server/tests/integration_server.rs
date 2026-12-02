@@ -266,11 +266,10 @@ async fn two_client_websocket_movement_reconciliation() {
 #[test]
 fn loads_world_wmap_levels_for_world_server() {
     let root = workspace_root();
-    for name in ["hall", "surf", "systems-garden"] {
-        let (loaded_name, ecs, _col) = load_level(name, Some(&root)).unwrap();
-        assert_eq!(loaded_name, name);
-        assert!(!ecs.world.is_empty(), "{name} should populate ECS");
-    }
+    let name = "hall";
+    let (loaded_name, ecs, _col) = load_level(name, Some(&root)).unwrap();
+    assert_eq!(loaded_name, name);
+    assert!(!ecs.world.is_empty(), "{name} should populate ECS");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -429,15 +428,14 @@ async fn regression_live_udp_spoofed_u32_max_does_not_desync() {
 #[test]
 fn resolves_wmap_rooms_first_for_world_server() {
     let root = workspace_root();
-    for name in ["hall", "surf", "systems-garden"] {
-        let path = resolve_map_path(name, Some(&root)).unwrap();
-        assert_eq!(
-            path.extension().and_then(|e| e.to_str()),
-            Some("wmap"),
-            "{name} should resolve to .wmap first, got {}",
-            path.display()
-        );
-    }
+    let name = "hall";
+    let path = resolve_map_path(name, Some(&root)).unwrap();
+    assert_eq!(
+        path.extension().and_then(|e| e.to_str()),
+        Some("wmap"),
+        "{name} should resolve to .wmap first, got {}",
+        path.display()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -8,10 +8,7 @@ use wv_core::{UNITS_PER_METRE, Vec3};
 use wv_render::camera::SkyMode;
 use wv_render::sky::{HorizonStyle, SkyParams};
 
-const SANDBOX_WMAP: &str = include_str!("../../../assets/world/maps/sandbox.wmap");
 const HALL_WMAP: &str = include_str!("../../../assets/world/maps/hall.wmap");
-const SURF_WMAP: &str = include_str!("../../../assets/world/maps/surf.wmap");
-const GARDEN_WMAP: &str = include_str!("../../../assets/world/maps/systems-garden.wmap");
 
 const EMBEDDED_WMATS: &[(&str, &str)] = &[
     ("asphalt", include_str!("../../../assets/world/materials/asphalt.wmat")),
@@ -51,19 +48,11 @@ pub fn embedded_materials() -> MaterialRegistry {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MapId {
-    Sandbox,
     Hall,
-    Surf,
-    SystemsGarden,
 }
 
 impl MapId {
-    pub const WORLD_MAPS: &'static [MapId] = &[
-        MapId::Sandbox,
-        MapId::Hall,
-        MapId::Surf,
-        MapId::SystemsGarden,
-    ];
+    pub const WORLD_MAPS: &'static [MapId] = &[MapId::Hall];
 
     pub fn from_name(raw: &str) -> Option<Self> {
         let norm = raw
@@ -72,29 +61,20 @@ impl MapId {
             .trim_end_matches(".wmap")
             .to_string();
         match norm.as_str() {
-            "sandbox" | "flat" | "canvas" => Some(Self::Sandbox),
-            "hall" | "pool_hall" | "poolhall" => Some(Self::Hall),
-            "surf" | "surf_arena" => Some(Self::Surf),
-            "systems-garden" | "systems_garden" | "garden" => Some(Self::SystemsGarden),
+            "hall" | "pool_hall" | "pool-hall" | "poolhall" | "pool" => Some(Self::Hall),
             _ => None,
         }
     }
 
     pub fn slug(self) -> &'static str {
         match self {
-            Self::Sandbox => "sandbox",
             Self::Hall => "hall",
-            Self::Surf => "surf",
-            Self::SystemsGarden => "systems-garden",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Sandbox => "Sandbox",
             Self::Hall => "Pool Hall",
-            Self::Surf => "Surf Arena",
-            Self::SystemsGarden => "Systems Garden",
         }
     }
 
@@ -144,10 +124,7 @@ impl LoadedLevel {
 
 pub fn load_map_level(map_id: MapId) -> Result<LoadedLevel, String> {
     let src = match map_id {
-        MapId::Sandbox => SANDBOX_WMAP,
         MapId::Hall => HALL_WMAP,
-        MapId::Surf => SURF_WMAP,
-        MapId::SystemsGarden => GARDEN_WMAP,
     };
     let wmap = WorldMap::from_kv3_str(src)?;
     let mut ecs = EcsWorld::new();
@@ -163,9 +140,6 @@ pub fn load_map_level(map_id: MapId) -> Result<LoadedLevel, String> {
         WmapSkyMode::Indoor => 0.17,
     };
     let horizon_style = match map_id {
-        MapId::Sandbox => HorizonStyle::None,
-        MapId::Surf => HorizonStyle::Surf,
-        MapId::SystemsGarden => HorizonStyle::City,
         MapId::Hall => HorizonStyle::None,
     };
     Ok(LoadedLevel {

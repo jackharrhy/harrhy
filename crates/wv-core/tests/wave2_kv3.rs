@@ -1,18 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use wv_core::collision::CollisionMask;
-use wv_core::ecs::{
-    BurgerOverview, ChessBoard, EcsWorld, LightEmitter, PoolTable, SpawnPoint, TriggerKind,
-    TriggerVolume,
-};
+use wv_core::ecs::{EcsWorld, LightEmitter, PoolTable, SpawnPoint};
 use wv_core::kv3::{self, KvDocument, KvValue};
 use wv_core::schmovement::{
     GoldSrcMovementConfig, GoldSrcMovementInput, GoldSrcMovementState, step_goldsrc_player,
 };
 use wv_core::wmap::{
-    BrushOp, BrushShape, CardinalDir, CoopeditHistory, SkyMode, WorldBrush, WorldEntityKind,
-    WorldMap,
+    BrushOp, BrushShape, CardinalDir, CoopeditHistory, SkyMode, WorldBrush, WorldMap,
 };
 use wv_core::wmat::{MaterialRegistry, ProceduralPattern, WorldMaterial};
 use wv_core::wpak;
@@ -149,94 +144,44 @@ fn load_world_room(name: &str) -> WorldMap {
 }
 
 #[test]
-fn load_all_three_rooms_and_verify_bidirectional_portals_and_ecs() {
+fn load_canonical_pool_hall_and_verify_kv3_roundtrip_and_ecs() {
     let mut reg = MaterialRegistry::empty();
     reg.load_dir(&workspace_root().join("assets/world/materials"))
         .expect("load materials");
 
-    let room_names = ["hall", "surf", "systems-garden"];
-    let mut rooms: BTreeMap<String, WorldMap> = BTreeMap::new();
-    for name in room_names {
-        let map = load_world_room(name);
-        assert_eq!(map.name, name);
-        assert!(!map.brushes.is_empty(), "{name} should have brushes");
-        assert!(!map.lights.is_empty(), "{name} should have lights");
-        assert!(map.first_player_spawn().is_some(), "{name} should have a player spawn");
+    let hall = load_world_room("hall");
+    assert_eq!(hall.name, "hall");
+    assert!(!hall.brushes.is_empty(), "hall should have brushes");
+    assert!(!hall.lights.is_empty(), "hall should have lights");
+    assert!(hall.first_player_spawn().is_some(), "hall should have a player spawn");
 
-        // KV3 roundtrip check
-        let serialized = map.to_kv3_string();
-        let reparsed = WorldMap::from_kv3_str(&serialized).expect("reparse .wmap");
-        assert_eq!(reparsed.name, map.name);
-        assert_eq!(reparsed.brushes.len(), map.brushes.len());
-        assert_eq!(reparsed.lights.len(), map.lights.len());
-        assert_eq!(reparsed.entities.len(), map.entities.len());
+    // KV3 roundtrip check
+    let serialized = hall.to_kv3_string();
+    let reparsed = WorldMap::from_kv3_str(&serialized).expect("reparse .wmap");
+    assert_eq!(reparsed.name, hall.name);
+    assert_eq!(reparsed.brushes.len(), hall.brushes.len());
+    assert_eq!(reparsed.lights.len(), hall.lights.len());
+    assert_eq!(reparsed.entities.len(), hall.entities.len());
 
-        // Triplanar mesh build check
-        let mesh = map.build_triplanar_mesh(&reg);
-        assert!(!mesh.vertices.is_empty(), "{name} mesh should have vertices");
-        assert_eq!(mesh.indices.len() % 3, 0, "{name} mesh indices must be triangles");
+    // Triplanar mesh build check
+    let mesh = hall.build_triplanar_mesh(&reg);
+    assert!(!mesh.vertices.is_empty(), "hall mesh should have vertices");
+    assert_eq!(mesh.indices.len() % 3, 0, "hall mesh indices must be triangles");
 
-        rooms.insert(name.to_string(), map);
-    }
-
-    // Verify every pair of rooms has bidirectional portals!
-    let mut edges: BTreeSet<(String, String)> = BTreeSet::new();
-    for (src, map) in &rooms {
-        for ent in &map.entities {
-            if let WorldEntityKind::Portal { target_map, .. } = &ent.kind {
-                assert!(
-                    rooms.contains_key(target_map),
-                    "portal in `{src}` points to unknown room `{target_map}`"
-                );
-                edges.insert((src.clone(), target_map.clone()));
-            }
-        }
-    }
-    for a in room_names {
-        for b in room_names {
-            if a != b {
-                assert!(
-                    edges.contains(&(a.to_string(), b.to_string())),
-                    "missing portal from `{a}` to `{b}`"
-                );
-            }
-        }
-    }
-
-    // Verify ECS population for Pool Hall (2 Pool tables, 2 Chess boards, 2 Portals, 6 Lights)
-    let hall = &rooms["hall"];
+    // Verify ECS population for canonical Pool Hall (4 Pool tables, 1 Spawn, 4 Spotlight Lamps)
     assert_eq!(hall.sky_mode, SkyMode::Indoor);
     let mut hall_ecs = EcsWorld::new();
     hall.populate_ecs(&mut hall_ecs);
-    assert_eq!(hall_ecs.world.query::<&PoolTable>().iter().count(), 2);
-    assert_eq!(hall_ecs.world.query::<&ChessBoard>().iter().count(), 2);
+    assert_eq!(hall_ecs.world.query::<&PoolTable>().iter().count(), 4);
     assert_eq!(hall_ecs.world.query::<&SpawnPoint>().iter().count(), 1);
-    assert_eq!(hall_ecs.world.query::<&LightEmitter>().iter().count(), 6);
-    let hall_portals: Vec<String> = hall_ecs
-        .world
-        .query::<&TriggerVolume>()
-        .iter()
-        .filter_map(|(_, tv)| match &tv.kind {
-            TriggerKind::Portal { target_map, .. } => Some(target_map.clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(hall_portals.len(), 2);
-
-    // Verify ECS population for Systems Garden (Burger Overview + Portals + Lights)
-    let garden = &rooms["systems-garden"];
-    assert_eq!(garden.sky_mode, SkyMode::Night);
-    let mut garden_ecs = EcsWorld::new();
-    garden.populate_ecs(&mut garden_ecs);
-    assert_eq!(garden_ecs.world.query::<&BurgerOverview>().iter().count(), 1);
-    assert_eq!(garden_ecs.world.query::<&TriggerVolume>().iter().count(), 2);
+    assert_eq!(hall_ecs.world.query::<&LightEmitter>().iter().count(), 4);
 }
 
 #[test]
-fn schmovement_walking_and_surfing_across_all_three_rooms() {
+fn schmovement_walking_in_canonical_pool_hall() {
     let dt = 1.0 / 60.0;
 
-    // 1. Hall: spawn lands cleanly on wood floor and walks North toward Chess room
+    // Hall: spawn lands cleanly on wood floor and walks North down the center aisle
     let hall = load_world_room("hall");
     let hall_col = hall.to_collision_world();
     let (spawn_pos, spawn_yaw) = hall.first_player_spawn().expect("hall spawn");
@@ -268,64 +213,6 @@ fn schmovement_walking_and_surfing_across_all_three_rooms() {
         "player should walk North in hall (y={} -> {})",
         spawn_pos.y,
         state.origin.y
-    );
-
-    // 2. Surf: player slides along the banked ~51 deg surf wedge without getting stuck on_ground
-    let surf = load_world_room("surf");
-    let surf_col = surf.to_collision_world();
-    // Drop onto the left banked wedge (id 4: x in -128..0, y in -224..352, z in 96..256, rising East)
-    let mut surf_state = GoldSrcMovementState::new(Vec3::new(-80.0, -160.0, 240.0));
-    surf_state.velocity = Vec3::new(0.0, 380.0, -40.0);
-    let surf_cfg = GoldSrcMovementConfig::surf();
-    for _ in 0..40 {
-        surf_state = step_goldsrc_player(
-            |s, e| surf_col.trace_player(s, e),
-            surf_state,
-            GoldSrcMovementInput {
-                forward: 0.0,
-                side: 1.0, // strafe right into the East-rising ramp
-                yaw: std::f32::consts::FRAC_PI_2,
-                jump: false,
-                speed_scale: 1.0,
-            },
-            dt,
-            &surf_cfg,
-        );
-    }
-    assert!(
-        !surf_state.on_ground,
-        "banked 51-deg surf wedge must stay non-walkable (surfable)"
-    );
-    assert!(
-        surf_state.origin.y > 0.0,
-        "player should surf forward along the ramp, got y={}",
-        surf_state.origin.y
-    );
-
-    // 3. Systems Garden: player walks smoothly up the North stairs onto the z=128 upper terrace
-    let garden = load_world_room("systems-garden");
-    let garden_col = garden.to_collision_world();
-    let mut garden_state = GoldSrcMovementState::new(Vec3::new(0.0, 280.0, 40.0));
-    for _ in 0..90 {
-        garden_state = step_goldsrc_player(
-            |s, e| garden_col.trace_player(s, e),
-            garden_state,
-            GoldSrcMovementInput {
-                forward: 1.0,
-                side: 0.0,
-                yaw: std::f32::consts::FRAC_PI_2,
-                jump: false,
-                speed_scale: 1.0,
-            },
-            dt,
-            &cfg,
-        );
-    }
-    assert!(garden_state.on_ground, "player should remain grounded on stairs/terrace");
-    assert!(
-        garden_state.origin.z > 150.0,
-        "player should climb stairs onto z=128 terrace (center ~164u), got z={}",
-        garden_state.origin.z
     );
 }
 

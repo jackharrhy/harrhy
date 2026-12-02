@@ -56,7 +56,7 @@ impl AppProfile {
 
     pub fn default_map(self) -> MapId {
         match self {
-            Self::World => MapId::Sandbox,
+            Self::World => MapId::Hall,
         }
     }
 
@@ -2750,19 +2750,28 @@ impl WvAppState {
                 self.coopedit.radial_open = false;
                 self.compare_quad = false;
                 self.demo_player = None;
-                let first_tid = self
+                let target_tid = self
                     .level
                     .ecs
                     .world
                     .query::<&PoolTableState>()
                     .iter()
+                    .find(|(_, st)| st.house_bot)
                     .map(|(_, st)| st.table_id)
-                    .min();
-                if let Some(tid) = first_tid {
+                    .or_else(|| {
+                        self.level
+                            .ecs
+                            .world
+                            .query::<&PoolTableState>()
+                            .iter()
+                            .map(|(_, st)| st.table_id)
+                            .min()
+                    });
+                if let Some(tid) = target_tid {
                     self.enter_pool_table(tid);
                     self.pool.cam_transition = 1.0;
-                    self.pool.aim_angle = if scene_name == "pool_overhead" { 0.0 } else { 0.035 };
-                    self.pool.aim_power = 0.52;
+                    self.pool.aim_angle = 0.0;
+                    self.pool.aim_power = 0.0;
                     self.pool.overhead_cam = scene_name == "pool_overhead";
                     if scene_name == "pool_cutaway" {
                         self.pool.cutaway = true;
@@ -2812,16 +2821,6 @@ impl WvAppState {
                     }
                     self.update_pool_camera_and_visuals(0.0);
                 }
-            }
-            "surf" => {
-                self.switch_map(MapId::Surf);
-                self.paused = false;
-                self.console_open = false;
-                self.editor_active = false;
-                self.coopedit.active = false;
-                self.coopedit.radial_open = false;
-                self.compare_quad = false;
-                self.demo_player = None;
             }
             "coopedit" => {
                 self.paused = false;

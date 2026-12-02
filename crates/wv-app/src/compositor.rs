@@ -79,7 +79,12 @@ impl GpuState {
         let wmap_renderer = WmapRenderer::new(device, HDR_FORMAT);
         let ssao_pass = SsaoPass::new_hdr(device);
         let horizon_renderer = HorizonRenderer::new(device, HDR_FORMAT);
-        let entity_renderer = EntityRenderer::new(device, HDR_FORMAT);
+        let mut entity_renderer = EntityRenderer::new(device, HDR_FORMAT);
+        entity_renderer.bind_wmap_lighting(
+            device,
+            wmap_renderer.lights_buf(),
+            wmap_renderer.shadow_view(),
+        );
         let tonemapper = HdrTonemapper::new(device);
         let hdr_targets = std::array::from_fn(|_| HdrTarget::new(device, queue, (64, 64)));
         let world_renderer = WorldRenderer::new(device, EDITOR_OFFSCREEN_FORMAT);
@@ -227,14 +232,18 @@ impl Compositor<WvAppState> for WvCompositor {
                     } else {
                         None
                     };
-                    // Render local player's stylized cyan pawn standing at seat 0 beside the table
+                    // Render local player's canonical octagonal wooden pawn at seat 0 beside the table
                     let (stand_pos, stand_yaw) =
                         wv_render::entities::pool_table_stand_world(tbl.pos, tbl.yaw, 0, upm);
+                    let player_turn = !tbl.state.players[tbl.state.turn]
+                        .as_deref()
+                        .is_some_and(|p| p.eq_ignore_ascii_case("House Bot") || p.eq_ignore_ascii_case("bot"));
                     snap.players.push(PlayerSnapshot {
                         pos: stand_pos,
                         yaw: stand_yaw,
                         parry_active: false,
                         is_bot: false,
+                        active_turn: player_turn,
                     });
                     break;
                 }
@@ -247,11 +256,14 @@ impl Compositor<WvAppState> for WvCompositor {
                     yaw: rp.yaw,
                     parry_active: false,
                     is_bot: rp.is_bot,
+                    active_turn: false,
                 });
             }
         }
         let ent_mesh = snap.build_mesh(f.rt.state.camera.eye);
         gpu.entity_renderer.upload_mesh(f.device, &ent_mesh);
+        gpu.entity_renderer
+            .set_light_count(gpu.wmap_renderer.light_count());
 
         let compare_quad = f.rt.state.compare_quad;
         let presets = compare_presets(f.rt.state.sauce);
@@ -303,8 +315,8 @@ impl Compositor<WvAppState> for WvCompositor {
                 &sky_params,
             );
 
-            // Pass 1 (dirty-flagged 4×4 shadow atlas) + Pass 2 (triplanar forward + Coopedit gizmos)
-            gpu.wmap_renderer.render_into_slot_with_depth(
+            // Pass 1 (4×4 shadow atlas including opaque entities) + Pass 2 (triplanar forward + Coopedit gizmos)
+            gpu.wmap_renderer.render_into_slot_with_depth_and_entities(
                 slot,
                 f.queue,
                 f.encoder,
@@ -316,6 +328,7 @@ impl Compositor<WvAppState> for WvCompositor {
                 &sauce,
                 f.rt.state.time_secs,
                 false,
+                gpu.entity_renderer.shadow_mesh_buffers(),
             );
 
             let aspect = target.size.0.max(1) as f32 / target.size.1.max(1) as f32;

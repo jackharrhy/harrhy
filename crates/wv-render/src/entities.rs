@@ -1,7 +1,9 @@
 //! 3D Entity + Aim-Arc + Emissive HDR mesh builder and `wgpu` renderer.
 //! Reads `wv_core::ecs::EcsWorld` via `RenderSceneSnapshot::from_ecs(&ecs)`.
 
+use crate::walnut_texture_rgba;
 use bytemuck::{Pod, Zeroable};
+use std::sync::atomic::{AtomicBool, Ordering};
 use wgpu::util::DeviceExt as _;
 use wv_core::ecs::{
     EcsWorld, LightEmitter, PlayerPawn, RenderMeshRef, Transform, TriggerKind, TriggerVolume,
@@ -41,6 +43,8 @@ pub struct EntityMeshData {
     pub opaque_indices: Vec<u32>,
     pub emissive_vertices: Vec<EntityVertex>,
     pub emissive_indices: Vec<u32>,
+    /// Index ranges in `opaque_indices` excluded from casting shadows (e.g. pendant shades below lights).
+    pub no_shadow_ranges: Vec<(usize, usize)>,
     pub current_mat: [f32; 4],
     pub units_per_metre: f32,
 }
@@ -52,6 +56,7 @@ impl Default for EntityMeshData {
             opaque_indices: Vec::new(),
             emissive_vertices: Vec::new(),
             emissive_indices: Vec::new(),
+            no_shadow_ranges: Vec::new(),
             current_mat: [0.65, 0.0, MAT_STANDARD, 0.0],
             units_per_metre: 32.0,
         }
@@ -59,6 +64,74 @@ impl Default for EntityMeshData {
 }
 
 impl EntityMeshData {
+    pub fn begin_no_shadow(&mut self) -> usize {
+        self.opaque_indices.len()
+    }
+
+    pub fn end_no_shadow(&mut self, start: usize) {
+        let end = self.opaque_indices.len();
+        if end > start {
+            self.no_shadow_ranges.push((start, end));
+        }
+    }
+
+    /// Flat-shaded frustum/cone along `a -> b` where every side facet has its own crisp face normal.
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_flat_frustum(
+        &mut self,
+        emissive_pass: bool,
+        a: Vec3,
+        b: Vec3,
+        r0: f32,
+        r1: f32,
+        segs: u32,
+        cap_bottom: bool,
+        cap_top: bool,
+        color: [f32; 4],
+        emissive: [f32; 3],
+    ) {
+        let axis = b - a;
+        if axis.len() < 1e-5 {
+            return;
+        }
+        let dir = axis.normalize();
+        let ref_up = if dir.z.abs() > 0.92 {
+            Vec3::new(1.0, 0.0, 0.0)
+        } else {
+            Vec3::UP
+        };
+        let u = ref_up.cross(dir).normalize();
+        let v = dir.cross(u).normalize();
+        let n_segs = segs.max(3);
+        let step = std::f32::consts::TAU / n_segs as f32;
+        let phase = std::f32::consts::FRAC_PI_8; // align octagon faces nicely with table axes
+
+        for i in 0..n_segs {
+            let a0 = phase + i as f32 * step;
+            let a1 = phase + (i + 1) as f32 * step;
+            let d0 = u.scale(a0.cos()) + v.scale(a0.sin());
+            let d1 = u.scale(a1.cos()) + v.scale(a1.sin());
+            let p00 = a + d0.scale(r0);
+            let p10 = a + d1.scale(r0);
+            let p11 = b + d1.scale(r1);
+            let p01 = b + d0.scale(r1);
+
+            if r1 <= 1e-4 {
+                self.push_tri(emissive_pass, p00, p10, b, color, emissive);
+            } else if r0 <= 1e-4 {
+                self.push_tri(emissive_pass, a, p11, p01, color, emissive);
+            } else {
+                self.push_quad(emissive_pass, p00, p10, p11, p01, color, emissive);
+            }
+
+            if cap_bottom && r0 > 1e-4 {
+                self.push_tri(emissive_pass, a, p10, p00, color, emissive);
+            }
+            if cap_top && r1 > 1e-4 {
+                self.push_tri(emissive_pass, b, p01, p11, color, emissive);
+            }
+        }
+    }
     pub fn set_material(&mut self, roughness: f32, metallic: f32, surface_kind: f32, extra: f32) {
         self.current_mat = [roughness, metallic, surface_kind, extra];
     }
@@ -624,6 +697,7 @@ pub struct PlayerSnapshot {
     pub yaw: f32,
     pub parry_active: bool,
     pub is_bot: bool,
+    pub active_turn: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -652,11 +726,15 @@ impl RenderSceneSnapshot {
             });
             if state.house_bot {
                 let (bot_pos, bot_yaw) = pool_table_stand_world(tf.position, tf.yaw, 1, upm);
+                let bot_turn = state.players[state.turn]
+                    .as_deref()
+                    .is_some_and(|p| p.eq_ignore_ascii_case("House Bot") || p.eq_ignore_ascii_case("bot"));
                 players.push(PlayerSnapshot {
                     pos: bot_pos,
                     yaw: bot_yaw,
                     parry_active: false,
                     is_bot: true,
+                    active_turn: bot_turn,
                 });
             }
         }
@@ -696,6 +774,7 @@ impl RenderSceneSnapshot {
                 yaw: tf.yaw,
                 parry_active: false,
                 is_bot: pawn.is_bot,
+                active_turn: false,
             });
         }
 
@@ -887,58 +966,88 @@ impl RenderSceneSnapshot {
             );
         }
 
-        // 6. Stylized player / Moss house-bot pawns matching `old-pool-reference.png`
+        // 6. Canonical flat-shaded octagonal wooden pawns matching `canonical-8ball-table.png`
         for pl in &self.players {
             let body_col = if pl.is_bot {
-                [0.72, 0.34, 0.28, 1.0] // warm terracotta / red-tinted Moss house bot
+                [0.72, 0.76, 0.47, 1.0] // #b7c278 warm olive/sage Moss (bot)
             } else {
-                [0.34, 0.68, 0.88, 1.0] // iconic cyan/sky-blue player pawn
+                [0.91, 0.65, 0.36, 1.0] // #e8a55d warm orange-amber Player
             };
             let head_col = if pl.is_bot {
-                [0.76, 0.40, 0.34, 1.0]
+                [0.77, 0.81, 0.53, 1.0]
             } else {
-                [0.42, 0.75, 0.93, 1.0]
+                [0.95, 0.71, 0.42, 1.0]
             };
-            let foot_col = [0.16, 0.19, 0.24, 1.0];
+            let brim_col = [0.24, 0.16, 0.10, 1.0]; // dark espresso-wood collar/brim ring
 
-            mesh.set_material(0.75, 0.0, MAT_STANDARD, 0.0);
-            // Two dark charcoal feet flush on z = 0
-            for side in [-1.0f32, 1.0] {
-                let fy = side * 0.11 * upm;
-                mesh.push_rotated_box(
-                    false,
-                    pl.pos,
-                    pl.yaw,
-                    Vec3::new(-0.09 * upm, fy - 0.075 * upm, 0.0),
-                    Vec3::new(0.11 * upm, fy + 0.075 * upm, 0.16 * upm),
-                    foot_col,
-                    [0.0; 3],
-                );
-            }
-            // Tapered pawn torso (0.24m base -> 0.105m neck)
-            mesh.set_material(0.58, 0.0, MAT_STANDARD, 0.0);
-            mesh.push_frustum(
+            mesh.set_material(0.56, 0.0, MAT_STANDARD, 0.0);
+            // Tapered 8-sided flat-shaded wooden cone body resting flush on z = 0
+            mesh.push_flat_frustum(
                 false,
-                pl.pos + Vec3::new(0.0, 0.0, 0.15 * upm),
-                pl.pos + Vec3::new(0.0, 0.0, 1.18 * upm),
-                0.24 * upm,
-                0.105 * upm,
-                16,
+                pl.pos + Vec3::new(0.0, 0.0, 0.0),
+                pl.pos + Vec3::new(0.0, 0.0, 0.92 * upm),
+                0.27 * upm,
+                0.095 * upm,
+                8,
                 true,
                 true,
                 body_col,
                 [0.0; 3],
             );
-            // Rounded pawn head
-            mesh.push_sphere(
+            // Dark espresso-wood octagonal brim/collar ring around the head base
+            mesh.set_material(0.62, 0.0, MAT_STANDARD, 0.0);
+            mesh.push_flat_frustum(
                 false,
-                pl.pos + Vec3::new(0.0, 0.0, 1.40 * upm),
-                0.24 * upm,
-                16,
-                12,
+                pl.pos + Vec3::new(0.0, 0.0, 0.90 * upm),
+                pl.pos + Vec3::new(0.0, 0.0, 0.99 * upm),
+                0.25 * upm,
+                0.27 * upm,
+                8,
+                true,
+                true,
+                brim_col,
+                [0.0; 3],
+            );
+            // Faceted flat-shaded octagonal pointed/domed head nestled inside the brim
+            mesh.set_material(0.50, 0.0, MAT_STANDARD, 0.0);
+            mesh.push_flat_frustum(
+                false,
+                pl.pos + Vec3::new(0.0, 0.0, 0.98 * upm),
+                pl.pos + Vec3::new(0.0, 0.0, 1.07 * upm),
+                0.195 * upm,
+                0.21 * upm,
+                8,
+                false,
+                false,
                 head_col,
                 [0.0; 3],
             );
+            mesh.push_flat_frustum(
+                false,
+                pl.pos + Vec3::new(0.0, 0.0, 1.07 * upm),
+                pl.pos + Vec3::new(0.0, 0.0, 1.38 * upm),
+                0.21 * upm,
+                0.0,
+                8,
+                false,
+                false,
+                head_col,
+                [0.0; 3],
+            );
+            // Glowing cream active-turn ring on the hardwood floor beneath the active shooter
+            if pl.active_turn {
+                mesh.set_material(0.85, 0.0, MAT_STANDARD, 0.0);
+                mesh.push_ring(
+                    true,
+                    pl.pos + Vec3::new(0.0, 0.0, 0.015 * upm),
+                    Vec3::UP,
+                    0.29 * upm,
+                    0.335 * upm,
+                    32,
+                    [0.96, 0.92, 0.78, 0.94],
+                    [0.52, 0.48, 0.34],
+                );
+            }
             if pl.parry_active {
                 mesh.push_ring(
                     true,
@@ -998,18 +1107,19 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         );
     };
 
-    // Palette matching 8ball.harrhy.xyz
-    let felt_col = [0.068, 0.325, 0.185, 1.0]; // #175534 tournament emerald
-    let cushion_col = [0.082, 0.365, 0.210, 1.0];
-    let rail_walnut = [0.42, 0.27, 0.15, 1.0]; // #9a6c42 warm American walnut
-    let rail_outer = [0.34, 0.21, 0.115, 1.0];
-    let cab_walnut = [0.24, 0.145, 0.082, 1.0]; // #5c3c26 recessed dark walnut
-    let leg_walnut = [0.29, 0.175, 0.098, 1.0];
-    let foot_dark = [0.11, 0.098, 0.082, 1.0]; // #302b23 leveling feet
-    let leather = [0.055, 0.044, 0.039, 1.0]; // #161210 pocket leather
-    let pocket_void = [0.018, 0.015, 0.014, 1.0];
-    let brass = [0.68, 0.54, 0.26, 1.0]; // #c9a65b inlaid brass
-    let tray_dark = [0.045, 0.048, 0.042, 1.0];
+    // Palette matching canonical 8ball.jackharrhy.dev
+    let felt_col = [0.165, 0.365, 0.175, 1.0]; // classic warm tournament emerald baize
+    let cushion_col = [0.135, 0.315, 0.148, 1.0]; // slightly deeper cushion edge bevel
+    // For MAT_WALNUT, vertex color tints the real espresso walnut.png texture in linear space
+    let rail_walnut = [0.76, 0.62, 0.50, 1.0]; // rich dark espresso-walnut rail top
+    let rail_outer = [0.58, 0.46, 0.36, 1.0]; // deeper walnut outer apron
+    let cab_walnut = [0.44, 0.34, 0.27, 1.0]; // dark espresso cabinet
+    let leg_walnut = [0.52, 0.40, 0.32, 1.0];
+    let foot_dark = [0.09, 0.075, 0.065, 1.0]; // leveling feet
+    let leather = [0.032, 0.024, 0.020, 1.0]; // deep recessed dark leather pocket
+    let pocket_void = [0.010, 0.008, 0.008, 1.0];
+    let brass = [0.68, 0.54, 0.28, 1.0]; // understated warm gold diamond sights
+    let tray_dark = [0.038, 0.040, 0.036, 1.0];
 
     // --- 1. Four tapered octagonal walnut legs + dark leveling feet + stretcher beams ---
     let leg_x = w - 0.14;
@@ -1547,7 +1657,8 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         );
     }
 
-    // --- 6. Six dark leather pocket wells & curved liners + brass corner/side pocket trim ---
+    // --- 6. Six recessed dark leather pockets tucked cleanly inside the walnut rail corners ---
+    // (No bright yellow brass rings sticking up above the rail — matches canonical-8ball-table.png)
     for pk in &POCKETS {
         let r_well = pk.radius * upm;
         // Dark void bottom inside pocket well
@@ -1562,46 +1673,48 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
             pocket_void,
             [0.0; 3],
         );
-        // Dark leather recessed collar & inner lip
-        mesh.set_material(0.86, 0.02, MAT_STANDARD, 0.0);
+        // Deep dark pocket opening disc just above felt level
         mesh.push_ring(
             false,
-            to_world(pk.x, felt_y + 0.002, pk.z),
+            to_world(pk.x, felt_y + 0.0025, pk.z),
             Vec3::UP,
             0.0,
-            r_well * 0.96,
-            16,
+            r_well * 1.04,
+            18,
             pocket_void,
             [0.0; 3],
         );
+        // Recessed dark leather liner cylinder tucked cleanly inside the walnut rail cutout
+        mesh.set_material(0.84, 0.02, MAT_STANDARD, 0.0);
+        mesh.push_frustum(
+            false,
+            to_world(pk.x, felt_y + 0.002, pk.z),
+            to_world(pk.x, wood_cap_y - 0.002, pk.z),
+            (pk.radius + 0.010) * upm,
+            (pk.radius + 0.010) * upm,
+            18,
+            false,
+            false,
+            leather,
+            [0.0; 3],
+        );
+        // Subtle dark leather flush rim (no bright brass ring)
         mesh.push_ring(
             false,
-            to_world(pk.x, wood_cap_y + 0.0012, pk.z),
+            to_world(pk.x, wood_cap_y - 0.0015, pk.z),
             Vec3::UP,
-            r_well * 0.96,
-            (pk.radius + 0.015) * upm,
+            r_well * 0.94,
+            (pk.radius + 0.012) * upm,
             18,
             leather,
             [0.0; 3],
         );
-        // Brass pocket trim collar around the outer lip
-        mesh.set_material(0.28, 0.82, MAT_BRASS, 0.0);
-        mesh.push_ring(
-            false,
-            to_world(pk.x, wood_cap_y + 0.002, pk.z),
-            Vec3::UP,
-            (pk.radius + 0.014) * upm,
-            (pk.radius + 0.025) * upm,
-            18,
-            brass,
-            [0.0; 3],
-        );
     }
 
-    // --- 7. Eighteen inlaid brass diamond sights (#c9a65b) on the walnut rails ---
-    mesh.set_material(0.24, 0.85, MAT_BRASS, 0.0);
-    let sight_y = wood_cap_y + 0.0014;
-    let sight_r = 0.0072;
+    // --- 7. Eighteen subtle flush warm-gold diamond sights on the walnut rails ---
+    mesh.set_material(0.28, 0.78, MAT_BRASS, 0.0);
+    let sight_y = wood_cap_y + 0.0010;
+    let sight_r = 0.0052;
     let push_diamond = |mesh: &mut EntityMeshData, sx: f32, sz: f32| {
         let p_n = to_world(sx, sight_y, sz + sight_r);
         let p_e = to_world(sx + sight_r, sight_y, sz);
@@ -1618,8 +1731,9 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         }
     }
 
-    // --- 8. Classic hanging billiards pendant rig (hidden while seated at focused table) ---
+    // --- 8. Classic hanging billiards pendant rig (hidden while seated; excluded from shadow casting) ---
     if !tbl.hide_pendant {
+    let pend_no_shadow = mesh.begin_no_shadow();
     let pend_bottom = FELT_Y + 1.65;
     let ceiling_y = 6.96;
     let shade_profile: [(f32, f32); 9] = [
@@ -1749,6 +1863,7 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
         brass,
         [0.0; 3],
     );
+    mesh.end_no_shadow(pend_no_shadow);
     }
 
     // --- 9. True striped & rolling pool balls + soft contact shadows (+ ball-in-hand ghost) ---
@@ -1847,8 +1962,8 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
             [0.94, 0.91, 0.81, 1.0],
             [0.0; 3],
         );
-        // Tapered maple shaft (#d8b77c)
-        mesh.set_material(0.42, 0.0, MAT_WALNUT, 0.0);
+        // Tapered maple shaft (#e4cb96)
+        mesh.set_material(0.38, 0.0, MAT_STANDARD, 0.0);
         mesh.push_frustum(
             false,
             p_ferrule_end,
@@ -1858,11 +1973,11 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
             10,
             false,
             false,
-            [0.78, 0.64, 0.40, 1.0],
+            [0.89, 0.78, 0.56, 1.0],
             [0.0; 3],
         );
-        // Mahogany butt/grip (#4d3024)
-        mesh.set_material(0.48, 0.0, MAT_WALNUT, 0.0);
+        // Mahogany butt/grip
+        mesh.set_material(0.46, 0.0, MAT_WALNUT, 0.0);
         mesh.push_frustum(
             false,
             p_shaft_end,
@@ -1872,75 +1987,55 @@ fn build_pool_table_mesh(mesh: &mut EntityMeshData, tbl: &PoolTableSnapshot, upm
             10,
             false,
             true,
-            [0.26, 0.145, 0.10, 1.0],
+            [0.62, 0.44, 0.34, 1.0],
             [0.0; 3],
         );
     }
 
-    // --- 11. 3D Shot Aiming Guide (chalk aim line, ghost ball ring, deflection vectors) ---
+    // --- 11. Canonical Dashed Translucent White Aim Line + Soft Ghost Ball ---
     if !hide_real_cue
         && tbl.state.cue_visual_state().is_some()
         && tbl.state.strike_anim <= 0.0
         && let Some(guide) = tbl.state.ghost_hit()
     {
         mesh.set_material(0.9, 0.0, MAT_STANDARD, 0.0);
-        let guide_y = felt_y + 0.0026;
-        let p_cue = to_world(guide.cue_x, guide_y, guide.cue_z);
-        let p_ghost = to_world(guide.ghost_x, guide_y, guide.ghost_z);
-        push_felt_ribbon(
-            mesh,
-            p_cue,
-            p_ghost,
-            0.0045 * upm,
-            [0.95, 0.96, 0.90, 0.54],
-            [0.18, 0.20, 0.16],
-        );
-        // Translucent ghost ball ring at impact point
-        mesh.push_ring(
+        let guide_y = felt_y + 0.0032;
+        let dx = guide.ghost_x - guide.cue_x;
+        let dz = guide.ghost_z - guide.cue_z;
+        let total_dist = dx.hypot(dz);
+        if total_dist > BALL_RADIUS * 2.2 {
+            let ux = dx / total_dist;
+            let uz = dz / total_dist;
+            let dash_len = 0.068;
+            let gap_len = 0.068;
+            let pitch = dash_len + gap_len;
+            let mut t = BALL_RADIUS * 1.45;
+            let t_end = (total_dist - BALL_RADIUS * 1.15).max(t);
+            while t < t_end {
+                let t1 = (t + dash_len).min(t_end);
+                let pa = to_world(guide.cue_x + ux * t, guide_y, guide.cue_z + uz * t);
+                let pb = to_world(guide.cue_x + ux * t1, guide_y, guide.cue_z + uz * t1);
+                push_felt_ribbon(
+                    mesh,
+                    pa,
+                    pb,
+                    0.0044 * upm,
+                    [0.96, 0.97, 0.94, 0.56],
+                    [0.24, 0.25, 0.23],
+                );
+                t += pitch;
+            }
+        }
+        // Soft translucent white sphere ghost ball right at the impact point
+        mesh.push_sphere(
             true,
-            to_world(guide.ghost_x, guide_y + 0.0005, guide.ghost_z),
-            Vec3::UP,
-            BALL_RADIUS * 0.80 * upm,
-            BALL_RADIUS * 1.02 * upm,
-            24,
-            [0.98, 0.95, 0.84, 0.64],
-            [0.24, 0.22, 0.16],
+            to_world(guide.ghost_x, BALL_Y + top_lift, guide.ghost_z),
+            br * 0.98,
+            16,
+            12,
+            [0.97, 0.97, 0.95, 0.74],
+            [0.36, 0.36, 0.34],
         );
-        // Predicted object-ball deflection vector
-        if let Some(tid) = guide.target_ball_id
-            && let Some(target) = tbl.state.balls.iter().find(|b| b.id == tid && !b.pocketed)
-        {
-            let p_tgt = to_world(target.x, guide_y + 0.0003, target.z);
-            let p_end = to_world(
-                target.x + guide.target_dir[0] * 0.42,
-                guide_y + 0.0003,
-                target.z + guide.target_dir[1] * 0.42,
-            );
-            push_felt_ribbon(
-                mesh,
-                p_tgt,
-                p_end,
-                0.0052 * upm,
-                [0.96, 0.86, 0.46, 0.68],
-                [0.28, 0.24, 0.10],
-            );
-        }
-        // Cue-ball tangent deflection vector
-        if let Some(tan) = guide.cue_tangent_dir {
-            let p_tan_end = to_world(
-                guide.ghost_x + tan[0] * 0.20,
-                guide_y + 0.0002,
-                guide.ghost_z + tan[1] * 0.20,
-            );
-            push_felt_ribbon(
-                mesh,
-                p_ghost,
-                p_tan_end,
-                0.0036 * upm,
-                [0.86, 0.92, 0.96, 0.36],
-                [0.12, 0.14, 0.16],
-            );
-        }
     }
 }
 
@@ -1981,16 +2076,31 @@ struct EntityCameraUniform {
     view_proj: [[f32; 4]; 4],
     eye_pos: [f32; 4],
     sun_dir: [f32; 4],
+    light_info: [f32; 4],
 }
+
+/// 32-light uniform buffer size matching `wmap_renderer::GpuLightBuffer` (`32 * 128 = 4096` bytes).
+const FALLBACK_LIGHTS_BUF_SIZE: u64 = 32 * 128;
 
 pub struct EntityRenderer {
     opaque_pipeline: wgpu::RenderPipeline,
     emissive_pipeline: wgpu::RenderPipeline,
+    bgl: wgpu::BindGroupLayout,
     camera_bufs: [wgpu::Buffer; 4],
     camera_bgs: [wgpu::BindGroup; 4],
+    walnut_tex: wgpu::Texture,
+    walnut_view: wgpu::TextureView,
+    walnut_sampler: wgpu::Sampler,
+    walnut_uploaded: AtomicBool,
+    _fallback_lights_buf: wgpu::Buffer,
+    _fallback_shadow_tex: wgpu::Texture,
+    shadow_sampler: wgpu::Sampler,
+    light_count: u32,
     opaque_vb: Option<wgpu::Buffer>,
     opaque_ib: Option<wgpu::Buffer>,
     opaque_count: u32,
+    shadow_ib: Option<wgpu::Buffer>,
+    shadow_count: u32,
     emissive_vb: Option<wgpu::Buffer>,
     emissive_ib: Option<wgpu::Buffer>,
     emissive_count: u32,
@@ -2006,18 +2116,120 @@ impl EntityRenderer {
             source: wgpu::ShaderSource::Wgsl(include_str!("entities.wgsl").into()),
         });
 
+        let (walnut_w, walnut_h, _) = walnut_texture_rgba();
+        let walnut_tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("wv-entities-walnut-tex"),
+            size: wgpu::Extent3d {
+                width: walnut_w,
+                height: walnut_h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let walnut_view = walnut_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let walnut_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("wv-entities-walnut-sampler"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
+        });
+
+        let fallback_lights_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("wv-entities-fallback-lights"),
+            size: FALLBACK_LIGHTS_BUF_SIZE,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let fallback_shadow_tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("wv-entities-fallback-shadow"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: Self::DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let fallback_shadow_view =
+            fallback_shadow_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("wv-entities-shadow-cmp"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            compare: Some(wgpu::CompareFunction::LessEqual),
+            ..Default::default()
+        });
+
         let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("wv-entities-bgl"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                    count: None,
+                },
+            ],
         });
 
         let camera_bufs: [wgpu::Buffer; 4] = std::array::from_fn(|_| {
@@ -2033,10 +2245,32 @@ impl EntityRenderer {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("wv-entities-cam-bg"),
                 layout: &bgl,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: camera_bufs[i].as_entire_binding(),
-                }],
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: camera_bufs[i].as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&walnut_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&walnut_sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: fallback_lights_buf.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&fallback_shadow_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::Sampler(&shadow_sampler),
+                    },
+                ],
             })
         });
 
@@ -2132,16 +2366,110 @@ impl EntityRenderer {
         Self {
             opaque_pipeline,
             emissive_pipeline,
+            bgl,
             camera_bufs,
             camera_bgs,
+            walnut_tex,
+            walnut_view,
+            walnut_sampler,
+            walnut_uploaded: AtomicBool::new(false),
+            _fallback_lights_buf: fallback_lights_buf,
+            _fallback_shadow_tex: fallback_shadow_tex,
+            shadow_sampler,
+            light_count: 0,
             opaque_vb: None,
             opaque_ib: None,
             opaque_count: 0,
+            shadow_ib: None,
+            shadow_count: 0,
             emissive_vb: None,
             emissive_ib: None,
             emissive_count: 0,
             units_per_metre: 32.0,
         }
+    }
+
+    /// Binds `WmapRenderer`'s live lights buffer and 4×4 shadow atlas so pool balls, rails,
+    /// felt, and wooden pawns receive real spotlight lighting and soft shadows.
+    pub fn bind_wmap_lighting(
+        &mut self,
+        device: &wgpu::Device,
+        lights_buf: &wgpu::Buffer,
+        shadow_view: &wgpu::TextureView,
+    ) {
+        self.camera_bgs = std::array::from_fn(|i| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("wv-entities-cam-bg"),
+                layout: &self.bgl,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.camera_bufs[i].as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&self.walnut_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&self.walnut_sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: lights_buf.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(shadow_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
+                    },
+                ],
+            })
+        });
+    }
+
+    pub fn set_light_count(&mut self, light_count: u32) {
+        self.light_count = light_count;
+    }
+
+    /// Returns `(vertex_buf, index_buf, index_count)` for shadow-casting opaque entities.
+    pub fn shadow_mesh_buffers(&self) -> Option<(&wgpu::Buffer, &wgpu::Buffer, u32)> {
+        let vb = self.opaque_vb.as_ref()?;
+        if let Some(sib) = self.shadow_ib.as_ref() {
+            (self.shadow_count > 0).then_some((vb, sib, self.shadow_count))
+        } else {
+            let ib = self.opaque_ib.as_ref()?;
+            (self.opaque_count > 0).then_some((vb, ib, self.opaque_count))
+        }
+    }
+
+    fn ensure_walnut_uploaded(&self, queue: &wgpu::Queue) {
+        if self.walnut_uploaded.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let (w, h, rgba) = walnut_texture_rgba();
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.walnut_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
     }
 
     pub fn upload_mesh(&mut self, device: &wgpu::Device, mesh: &EntityMeshData) {
@@ -2152,6 +2480,8 @@ impl EntityRenderer {
             self.opaque_vb = None;
             self.opaque_ib = None;
             self.opaque_count = 0;
+            self.shadow_ib = None;
+            self.shadow_count = 0;
         } else {
             self.opaque_vb = Some(
                 device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -2168,6 +2498,36 @@ impl EntityRenderer {
                 }),
             );
             self.opaque_count = mesh.opaque_indices.len() as u32;
+
+            if mesh.no_shadow_ranges.is_empty() {
+                self.shadow_ib = None;
+                self.shadow_count = self.opaque_count;
+            } else {
+                let mut shadow_indices = Vec::with_capacity(mesh.opaque_indices.len());
+                let mut cursor = 0usize;
+                for &(start, end) in &mesh.no_shadow_ranges {
+                    if start > cursor {
+                        shadow_indices.extend_from_slice(&mesh.opaque_indices[cursor..start]);
+                    }
+                    cursor = cursor.max(end);
+                }
+                if cursor < mesh.opaque_indices.len() {
+                    shadow_indices.extend_from_slice(&mesh.opaque_indices[cursor..]);
+                }
+                if shadow_indices.is_empty() {
+                    self.shadow_ib = None;
+                    self.shadow_count = 0;
+                } else {
+                    self.shadow_ib = Some(
+                        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("wv-ent-shadow-ib"),
+                            contents: bytemuck::cast_slice(&shadow_indices),
+                            usage: wgpu::BufferUsages::INDEX,
+                        }),
+                    );
+                    self.shadow_count = shadow_indices.len() as u32;
+                }
+            }
         }
 
         if mesh.emissive_indices.is_empty() {
@@ -2224,11 +2584,13 @@ impl EntityRenderer {
         if self.opaque_count == 0 && self.emissive_count == 0 && !clear {
             return;
         }
+        self.ensure_walnut_uploaded(queue);
         let slot = slot.min(3);
         let uniform = EntityCameraUniform {
             view_proj: view_proj.cols,
             eye_pos: [eye_pos.x, eye_pos.y, eye_pos.z, 1.0],
             sun_dir: [0.55, -0.45, 0.72, self.units_per_metre],
+            light_info: [self.light_count as f32, 0.0, 0.0, 0.0],
         };
         queue.write_buffer(&self.camera_bufs[slot], 0, bytemuck::bytes_of(&uniform));
 

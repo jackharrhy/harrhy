@@ -1,10 +1,10 @@
 // world format:mat version:1
 {
 	id = "wainscot"
-	albedo = color(#36241a)
+	albedo = color(#2d543e)
 	emissive = vec3(0, 0, 0)
-	roughness = 0.56
-	metallic = 0.05
+	roughness = 0.62
+	metallic = 0.02
 	uv_scale = 0.02
 	procedural_pattern = "wainscot"
 	collision_mask = "all"

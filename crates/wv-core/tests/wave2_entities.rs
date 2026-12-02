@@ -315,7 +315,27 @@ fn burger_street_grid_astar_and_portals() {
     // .map trigger_portal resolution on an inline synthetic Valve 220 map
     let hall_src =
         std::fs::read_to_string(workspace_root().join("assets/world/maps/hall.wmap")).unwrap();
-    let hall_wmap = WorldMap::from_kv3_str(&hall_src).unwrap();
+    let mut hall_wmap = WorldMap::from_kv3_str(&hall_src).unwrap();
+    hall_wmap.entities.push(wv_core::wmap::WorldEntityDef {
+        id: 901,
+        position: Vec3::new(-320.0, -160.0, 0.0),
+        yaw: 0.0,
+        kind: wv_core::wmap::WorldEntityKind::Portal {
+            label: "PORTAL A".to_string(),
+            target_map: "hall".to_string(),
+            target_spawn: "default".to_string(),
+        },
+    });
+    hall_wmap.entities.push(wv_core::wmap::WorldEntityDef {
+        id: 902,
+        position: Vec3::new(320.0, -160.0, 0.0),
+        yaw: std::f32::consts::PI,
+        kind: wv_core::wmap::WorldEntityKind::Portal {
+            label: "PORTAL B".to_string(),
+            target_map: "hall".to_string(),
+            target_spawn: "default".to_string(),
+        },
+    });
     let mut map_ecs = EcsWorld::new();
     hall_wmap.populate_ecs(&mut map_ecs);
     let triggers: Vec<(Vec3, TriggerVolume)> = map_ecs

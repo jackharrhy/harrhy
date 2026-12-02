@@ -34,10 +34,7 @@ pub const LOCAL_PEER_ID: u32 = 1;
 pub const EYE_HEIGHT_OFFSET: f32 = 28.0;
 pub const CROUCH_EYE_HEIGHT_OFFSET: f32 = 16.0;
 
-const SANDBOX_WMAP: &str = include_str!("../../../assets/world/maps/sandbox.wmap");
 const HALL_WMAP: &str = include_str!("../../../assets/world/maps/hall.wmap");
-const SURF_WMAP: &str = include_str!("../../../assets/world/maps/surf.wmap");
-const GARDEN_WMAP: &str = include_str!("../../../assets/world/maps/systems-garden.wmap");
 
 const EMBEDDED_WMATS: &[(&str, &str)] = &[
     ("asphalt", include_str!("../../../assets/world/materials/asphalt.wmat")),
@@ -68,10 +65,7 @@ fn embedded_room_source(name: &str) -> Option<(&'static str, &'static str)> {
         .trim_end_matches(".wmap")
         .replace('_', "-");
     match norm.as_str() {
-        "sandbox" | "flat" | "canvas" => Some(("sandbox", SANDBOX_WMAP)),
-        "hall" | "pool-hall" | "poolhall" => Some(("hall", HALL_WMAP)),
-        "surf" | "surf-arena" => Some(("surf", SURF_WMAP)),
-        "systems-garden" | "garden" => Some(("systems-garden", GARDEN_WMAP)),
+        "hall" | "pool-hall" | "poolhall" | "pool" => Some(("hall", HALL_WMAP)),
         _ => None,
     }
 }
@@ -183,7 +177,7 @@ impl Default for WorldSimulation {
 impl WorldSimulation {
     pub fn new() -> Self {
         let materials = embedded_materials();
-        let wmap = WorldMap::from_kv3_str(SANDBOX_WMAP).expect("embedded sandbox.wmap parses");
+        let wmap = WorldMap::from_kv3_str(HALL_WMAP).expect("embedded hall.wmap parses");
         let collision = wmap.to_collision_world();
         let mut ecs = EcsWorld::new();
         wmap.populate_ecs(&mut ecs);
@@ -212,7 +206,7 @@ impl WorldSimulation {
             sky_clouds: 0.56,
             horizon_style: HorizonStyle::None,
             units_per_metre: UNITS_PER_METRE,
-            map_name: "sandbox".to_string(),
+            map_name: "hall".to_string(),
             spawn_origin: spawn,
             spawn_yaw: yaw,
             time_secs: 0.0,
@@ -739,6 +733,7 @@ impl WorldSimulation {
                     yaw: rp.yaw,
                     parry_active: false,
                     is_bot: rp.is_bot,
+                    active_turn: false,
                 });
             }
         }
@@ -1040,7 +1035,12 @@ mod web {
             let wmap_renderer = WmapRenderer::new(&device, HDR_FORMAT);
             let ssao_pass = SsaoPass::new_hdr(&device);
             let horizon_renderer = HorizonRenderer::new(&device, HDR_FORMAT);
-            let entity_renderer = EntityRenderer::new(&device, HDR_FORMAT);
+            let mut entity_renderer = EntityRenderer::new(&device, HDR_FORMAT);
+            entity_renderer.bind_wmap_lighting(
+                &device,
+                wmap_renderer.lights_buf(),
+                wmap_renderer.shadow_view(),
+            );
             let hdr_target = HdrTarget::new(&device, &queue, (width, height));
             let tonemapper = HdrTonemapper::new(&device);
 
@@ -1159,6 +1159,8 @@ mod web {
             );
             let ent_mesh = self.sim.build_entity_mesh();
             self.entity_renderer.upload_mesh(&self.device, &ent_mesh);
+            self.entity_renderer
+                .set_light_count(self.wmap_renderer.light_count());
 
             self.sim.time_secs = now_s as f32;
             let frame = match self.surface.get_current_texture() {
@@ -1191,7 +1193,7 @@ mod web {
                 &sky_params,
             );
 
-            self.wmap_renderer.render_into_slot_with_depth(
+            self.wmap_renderer.render_into_slot_with_depth_and_entities(
                 0,
                 &self.queue,
                 &mut encoder,
@@ -1203,6 +1205,7 @@ mod web {
                 &self.sim.sauce,
                 self.sim.time_secs,
                 false,
+                self.entity_renderer.shadow_mesh_buffers(),
             );
 
             let aspect = target_size.0.max(1) as f32 / target_size.1.max(1) as f32;
@@ -1324,13 +1327,11 @@ mod tests {
     #[test]
     fn world_simulation_loads_kv3_rooms_runs_coopedit_console_and_hud() {
         let mut sim = WorldSimulation::new();
-        assert_eq!(sim.map_name, "sandbox");
+        assert_eq!(sim.map_name, "hall");
         assert!(sim.pending_wmap_upload);
 
-        for room in ["sandbox", "surf", "systems-garden", "hall"] {
-            sim.load_room(room).expect("embedded room loads");
-            assert_eq!(sim.map_name, room);
-        }
+        sim.load_room("hall").expect("embedded hall room loads");
+        assert_eq!(sim.map_name, "hall");
 
         let spawn_out = sim.spawn_entity("pool_table");
         assert!(spawn_out.contains("spawned"));

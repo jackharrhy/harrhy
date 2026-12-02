@@ -30,6 +30,12 @@ var t_shadow_atlas: texture_depth_2d;
 @group(0) @binding(3)
 var s_shadow_cmp: sampler_comparison;
 
+@group(0) @binding(4)
+var t_walnut: texture_2d<f32>;
+
+@group(0) @binding(5)
+var s_walnut: sampler;
+
 struct VsIn {
     @location(0) pos: vec3<f32>,
     @location(1) normal: vec3<f32>,
@@ -124,20 +130,26 @@ fn eval_pattern_2d(uv: vec2<f32>, pattern_id: u32, time: f32, liquid_swell: bool
             let mul = mix(0.46, tone * grit, brick_mask);
             return vec3<f32>(mul, mix(0.10, 0.0, brick_mask), 0.0);
         }
-        // 2: WoodPlanks (long strips + grain waves)
+        // 2: WoodPlanks (rich dark stained oak/walnut hardwood planks using real walnut grain)
         case 2u: {
-            let plank_y = uv.y * 3.5;
+            let plank_y = uv.y * 6.8;
             let row = floor(plank_y);
-            let plank_x = uv.x * 0.75 + hash21(vec2<f32>(row, 3.7)) * 3.0;
+            let plank_x = uv.x * 1.10 + hash21(vec2<f32>(row, 3.7)) * 3.0;
             let local_y = fract(plank_y);
             let local_x = fract(plank_x);
-            let seam_y = smoothstep(0.0, 0.04, local_y) * smoothstep(0.0, 0.04, 1.0 - local_y);
+            // Soft recessed plank seams (subtle dark bevels, zero harsh cartoon gridlines)
+            let seam_y = smoothstep(0.0, 0.045, local_y) * smoothstep(0.0, 0.045, 1.0 - local_y);
             let seam_x = smoothstep(0.0, 0.018, local_x) * smoothstep(0.0, 0.018, 1.0 - local_x);
-            let seam = seam_x * seam_y;
-            let grain = sin(uv.y * 28.0 + value_noise(uv * vec2<f32>(2.5, 14.0)) * 5.0) * 0.07;
-            let plank_var = 0.88 + hash21(vec2<f32>(floor(plank_x), row)) * 0.24;
-            let mul = mix(0.42, plank_var + grain, seam);
-            return vec3<f32>(mul, mix(0.12, -0.05, seam), 0.04 * seam);
+            let seam = mix(0.38, 1.0, seam_x * seam_y);
+            // Sample real walnut grain rotated horizontally along each plank with per-plank UV jitter
+            let plank_id = vec2<f32>(floor(plank_x), row);
+            let jitter = vec2<f32>(hash21(plank_id + vec2<f32>(11.3, 4.1)), hash21(plank_id + vec2<f32>(2.7, 19.3)));
+            let tex_uv = vec2<f32>(uv.y * 2.2, uv.x * 0.65) + jitter;
+            let grain_sample = textureSampleLevel(t_walnut, s_walnut, tex_uv, 0.0).rgb;
+            let grain_lum = clamp(dot(grain_sample, vec3<f32>(0.35, 0.45, 0.20)) * 9.0, 0.55, 1.25);
+            let plank_var = 0.80 + hash21(plank_id) * 0.32;
+            let mul = seam * plank_var * grain_lum;
+            return vec3<f32>(mul, mix(0.12, -0.06, seam_x * seam_y), 0.06 * seam_x * seam_y);
         }
         // 3: Concrete (formwork panels + multi-octave speckle)
         case 3u: {
@@ -253,20 +265,28 @@ fn sample_shadow_pcf(light: GpuLight, world_pos: vec3<f32>, normal: vec3<f32>, l
     }
 
     let atlas_texel = 1.0 / 2048.0;
-    let uv_min = light.shadow_rect.xy + vec2<f32>(atlas_texel * 1.5);
-    let uv_max = light.shadow_rect.xy + light.shadow_rect.zw - vec2<f32>(atlas_texel * 1.5);
+    let uv_min = light.shadow_rect.xy + vec2<f32>(atlas_texel * 2.5);
+    let uv_max = light.shadow_rect.xy + light.shadow_rect.zw - vec2<f32>(atlas_texel * 2.5);
     let center_uv = clamp(light.shadow_rect.xy + local_uv * light.shadow_rect.zw, uv_min, uv_max);
 
-    let bias = max(0.0014 * (1.0 - ndl), 0.00045);
+    let bias = max(0.0012 * (1.0 - ndl), 0.00038);
     let ref_depth = clamp(depth - bias, 0.0, 1.0);
-    let spread = atlas_texel * 0.85;
+    let spread = atlas_texel * 1.65;
 
+    // 9-tap soft 3x3 PCF for smooth pool-hall overhead spotlight penumbra
     var sum = 0.0;
-    sum += textureSampleCompareLevel(t_shadow_atlas, s_shadow_cmp, clamp(center_uv + vec2<f32>(-spread, -spread), uv_min, uv_max), ref_depth);
-    sum += textureSampleCompareLevel(t_shadow_atlas, s_shadow_cmp, clamp(center_uv + vec2<f32>( spread, -spread), uv_min, uv_max), ref_depth);
-    sum += textureSampleCompareLevel(t_shadow_atlas, s_shadow_cmp, clamp(center_uv + vec2<f32>(-spread,  spread), uv_min, uv_max), ref_depth);
-    sum += textureSampleCompareLevel(t_shadow_atlas, s_shadow_cmp, clamp(center_uv + vec2<f32>( spread,  spread), uv_min, uv_max), ref_depth);
-    return sum * 0.25;
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            let off = vec2<f32>(f32(dx) * spread, f32(dy) * spread);
+            sum += textureSampleCompareLevel(
+                t_shadow_atlas,
+                s_shadow_cmp,
+                clamp(center_uv + off, uv_min, uv_max),
+                ref_depth,
+            );
+        }
+    }
+    return sum / 9.0;
 }
 
 @fragment
@@ -282,7 +302,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let liquid_swell = u_cam.sauce_flags.w != 0u;
 
     let pat = eval_triplanar(in.world_pos, n, in.mat_params.x, in.pattern_id, time, liquid_swell);
-    let albedo = max(in.color.rgb * pat.x, vec3<f32>(0.0));
+    // Convert sRGB brush albedo to linear before shading so dark stained wood & green wainscoting stay rich
+    let linear_base = pow(max(in.color.rgb, vec3<f32>(0.0)), vec3<f32>(2.2));
+    let albedo = max(linear_base * pat.x, vec3<f32>(0.0));
     let roughness = clamp(in.mat_params.y + pat.y, 0.04, 1.0);
     let metallic = clamp(in.mat_params.z, 0.0, 1.0);
     let spec_pow = mix(96.0, 8.0, roughness * roughness);
@@ -321,10 +343,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             atten = (smooth_falloff * smooth_falloff) / (1.0 + 0.35 * ratio * ratio);
 
             if kind == 2u {
-                // Spot cone attenuation
+                // Spot cone attenuation — bright pool over table + pawns, smooth falloff to moody dark corners
                 let spot_dir = normalize(light.dir_kind.xyz);
                 let cos_ang = dot(-l_dir, spot_dir);
-                let cone = smoothstep(0.52, 0.82, cos_ang);
+                let cone = smoothstep(0.46, 0.86, cos_ang);
                 atten *= cone;
             }
         }

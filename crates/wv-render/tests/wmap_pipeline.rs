@@ -362,7 +362,7 @@ fn wmap_renderer_full_3_pass_hall_hdr_ssao_bloom_tonemap() {
 
     renderer.upload_wmap(&device, &queue, &map, &materials);
     assert!(renderer.is_shadow_dirty());
-    assert_eq!(renderer.light_count(), 6);
+    assert_eq!(renderer.light_count(), 4);
     assert_eq!(renderer.shadow_tile_count(), 4);
     assert!(renderer.index_count() > 0);
 

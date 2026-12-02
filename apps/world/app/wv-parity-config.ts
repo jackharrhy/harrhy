@@ -1,7 +1,7 @@
-export type WorldMapId = "sandbox" | "hall" | "surf" | "systems-garden";
+export type WorldMapId = "hall";
 export type WvSaucePreset = "90s" | "modern";
 
-export const DEFAULT_MAP_ID: WorldMapId = "sandbox";
+export const DEFAULT_MAP_ID: WorldMapId = "hall";
 
 export interface WvMapEntry {
   readonly id: WorldMapId;
@@ -13,29 +13,8 @@ export interface WvMapEntry {
 
 export const WV_PARITY_MAPS: readonly WvMapEntry[] = [
   {
-    id: "sandbox",
-    title: "Sandbox",
-    kind: "wmap",
-    unitsPerMetre: 32,
-    defaultSauce: "90s",
-  },
-  {
     id: "hall",
     title: "Pool Hall",
-    kind: "wmap",
-    unitsPerMetre: 32,
-    defaultSauce: "90s",
-  },
-  {
-    id: "surf",
-    title: "Surf Arena",
-    kind: "wmap",
-    unitsPerMetre: 32,
-    defaultSauce: "90s",
-  },
-  {
-    id: "systems-garden",
-    title: "Systems Garden",
     kind: "wmap",
     unitsPerMetre: 32,
     defaultSauce: "90s",
@@ -43,15 +22,10 @@ export const WV_PARITY_MAPS: readonly WvMapEntry[] = [
 ];
 
 const MAP_ALIASES: Record<string, WorldMapId> = {
-  sandbox: "sandbox",
-  flat: "sandbox",
-  canvas: "sandbox",
   hall: "hall",
   pool_hall: "hall",
-  surf: "surf",
-  surf_arena: "surf",
-  systems_garden: "systems-garden",
-  garden: "systems-garden",
+  poolhall: "hall",
+  pool: "hall",
 };
 
 export function resolveWorldMapId(

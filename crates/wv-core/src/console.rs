@@ -257,12 +257,7 @@ impl Console {
             lines: VecDeque::with_capacity(MAX_LOG_LINES),
             history: Vec::with_capacity(MAX_HISTORY),
             target: None,
-            available_maps: vec![
-                "sandbox".into(),
-                "hall".into(),
-                "surf".into(),
-                "systems-garden".into(),
-            ],
+            available_maps: vec!["hall".into()],
             available_demos: Vec::new(),
         };
         c.register_default_cvars();

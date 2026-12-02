@@ -9,7 +9,6 @@ pub mod net_bridge;
 pub mod state;
 pub mod ui;
 
-use crate::assets::MapId;
 use crate::compositor::{VIEWPORT_MARKS, WvCompositor};
 use crate::state::{AppProfile, LaunchOptions, WvAppState};
 use rune::compose::Frame;
@@ -295,26 +294,6 @@ pub fn handle_physical_input(s: &mut WvAppState, ev: &PhysicalInput, tx: &mut Tx
                 }
 
                 match key {
-                    PhysicalKeyCode::Digit1 => {
-                        s.switch_map(MapId::Sandbox);
-                        tx.instant();
-                        return true;
-                    }
-                    PhysicalKeyCode::Digit2 => {
-                        s.switch_map(MapId::Hall);
-                        tx.instant();
-                        return true;
-                    }
-                    PhysicalKeyCode::Digit3 => {
-                        s.switch_map(MapId::Surf);
-                        tx.instant();
-                        return true;
-                    }
-                    PhysicalKeyCode::Digit4 => {
-                        s.switch_map(MapId::SystemsGarden);
-                        tx.instant();
-                        return true;
-                    }
                     PhysicalKeyCode::KeyR => {
                         s.respawn();
                         tx.instant();
@@ -674,7 +653,6 @@ pub fn run(profile: AppProfile) {
             ("pool", |s: &mut WvAppState| s.apply_scene("pool")),
             ("pool_overhead", |s: &mut WvAppState| s.apply_scene("pool_overhead")),
             ("pool_cutaway", |s: &mut WvAppState| s.apply_scene("pool_cutaway")),
-            ("surf", |s: &mut WvAppState| s.apply_scene("surf")),
             ("coopedit", |s: &mut WvAppState| s.apply_scene("coopedit")),
             ("radial", |s: &mut WvAppState| s.apply_scene("radial")),
             ("console", |s: &mut WvAppState| s.apply_scene("console")),
@@ -728,7 +706,7 @@ pub type AppFrame<'a> = Frame<'a, WvAppState>;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::load_map_level;
+    use crate::assets::{MapId, load_map_level};
     use crate::state::project_world_to_screen;
     use rune::Mods;
     use wv_core::{Mat4, Vec3};
@@ -737,7 +715,7 @@ mod tests {
     #[test]
     fn world_profile_defaults_match_baked_90s_sauce_preset() {
         let state = WvAppState::new(AppProfile::World, LaunchOptions::default());
-        assert_eq!(state.level.map_id, MapId::Sandbox);
+        assert_eq!(state.level.map_id, MapId::Hall);
         assert_eq!(state.sauce.texel_filter, TexelFilter::Nearest);
         assert_eq!(state.sauce.resolution, RenderResolution::Native);
         assert_eq!(state.sauce.color_mode, ColorMode::QuakeBandsBayer);
@@ -780,8 +758,8 @@ mod tests {
         assert!(!state.hdr.bloom_enabled);
         assert!((state.hdr.hdr_headroom - 3.5).abs() < 1e-3);
 
-        state.execute_console_line("map surf");
-        assert_eq!(state.level.map_id, MapId::Surf);
+        state.execute_console_line("map hall");
+        assert_eq!(state.level.map_id, MapId::Hall);
 
         let before_tables = state
             .level
@@ -1022,7 +1000,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(state.level.map_id, MapId::Sandbox);
+        assert_eq!(state.level.map_id, MapId::Hall);
         assert!(
             state
                 .console

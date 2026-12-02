@@ -1,6 +1,5 @@
 //! Minimal `Esc` pause card (`310px` matte obsidian, `2px` sharp corners, `1px` chalk hairlines).
 
-use crate::assets::MapId;
 use crate::state::WvAppState;
 use crate::ui::theme::{
     BG_OBSIDIAN, BG_SCRIM, BORDER_HOVER, CHALK, CHALK_MUTED, CHALK_SUBTLE, OCHRE, RADIUS, SAGE,
@@ -22,38 +21,6 @@ pub fn view(s: &WvAppState) -> El {
 
     let is_90s = s.sauce.color_mode != ColorMode::TrueColor
         || s.sauce.texel_filter == TexelFilter::Nearest;
-
-    let maps_row = row()
-        .w_full()
-        .gap(5.0)
-        .child(
-            el().w(38.0).py(4.0).child(
-                text("maps")
-                    .font(TextStyle::new(10.0, 500.0).mono())
-                    .color(CHALK_SUBTLE),
-            ),
-        )
-        .child(chip("sandbox", s.level.map_id == MapId::Sandbox, Some(TEAL), |s| {
-            s.switch_map(MapId::Sandbox);
-            s.set_paused(false);
-        }))
-        .child(chip("hall", s.level.map_id == MapId::Hall, Some(TEAL), |s| {
-            s.switch_map(MapId::Hall);
-            s.set_paused(false);
-        }))
-        .child(chip("surf", s.level.map_id == MapId::Surf, Some(TEAL), |s| {
-            s.switch_map(MapId::Surf);
-            s.set_paused(false);
-        }))
-        .child(chip(
-            "garden",
-            s.level.map_id == MapId::SystemsGarden,
-            Some(TEAL),
-            |s| {
-                s.switch_map(MapId::SystemsGarden);
-                s.set_paused(false);
-            },
-        ));
 
     let look_row = row()
         .w_full()
@@ -143,7 +110,7 @@ pub fn view(s: &WvAppState) -> El {
                 })),
         )
         .child(hairline())
-        .child(col().w_full().gap(6.0).child(maps_row).child(look_row))
+        .child(col().w_full().gap(6.0).child(look_row))
         .child(hairline())
         .child(action_row("quit", None, Some(TERRACOTTA), false, |s| {
             s.should_quit = true;

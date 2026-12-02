@@ -154,7 +154,7 @@ async function mountWvParity(opts: {
   const consoleInput = document.createElement("input");
   consoleInput.id = "wv-console-input";
   consoleInput.type = "text";
-  consoleInput.placeholder = "sv_cheats 1; noclip; map surf";
+  consoleInput.placeholder = "sv_cheats 1; noclip; map hall";
   consoleInput.style.cssText =
     "flex:1;background:#18181b;color:#fafafa;border:1px solid rgba(255,255,255,0.2);border-radius:4px;padding:5px 8px;font-size:12px;font-family:inherit;";
   const consoleRun = document.createElement("button");
