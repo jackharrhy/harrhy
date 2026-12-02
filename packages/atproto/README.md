@@ -1,13 +1,13 @@
 # `@harrhy/atproto`
 
-ATProto PDS client, sealed session cookies, signed cross-domain auth bounce tokens, and blog entry Lexicons.
+Standalone ATProto adapter for OAuth 2.1, public PDS records, and ATProto Spaces (`@atproto/lex-space`, `@atproto/lex-client`, `@atproto/lex-schema`, `@atproto/oauth-client`, `@atproto/jwk-webcrypto`, `@atproto/crypto`).
 
 ## What it provides
 
-- `createSession` / `listRecords` / `getRecord` / `putRecord` / `deleteRecord` / `uploadBlob` — lightweight PDS HTTP client.
-- `sealSession` / `unsealSession` — HMAC-signed session cookies with optional shared `Domain`.
-- `sealAuthBounce` / `unsealAuthBounce` — short-lived signed handoff tokens for custom-domain and `*.localhost` login.
-- `BLOG_ENTRY_COLLECTION` (`com.whtwnd.blog.entry`) with `"public"` and `"private"` visibility.
+- **OAuth 2.1 (`oauth.ts`)** — `createAtprotoOAuthClient`, `buildOAuthClientMetadata` (with `space:` scopes), pure WebCrypto ES256 runtime, and JSON KV `StateStore` / `SessionStore` adapters for Workers and Node.
+- **ATProto Spaces (`spaces.ts`)** — `ensureSiteAtprotoSpace`, `putSitePageInSpace`, `createOAuthSiteAtprotoSync`, `handleManagedSpaceCheckAccess` (with `verifyAtprotoServiceAuthJwt`), `handleSpaceConfirmRegistration`, and `handleSpaceUpdateNotification`.
+- **Lexicons (`lexicons.ts`)** — `com.whtwnd.blog.entry` and the `xyz.harrhy.teacms.site` Space Lexicon (`xyz.harrhy.teacms.page`, `xyz.harrhy.teacms.setting`).
+- **PDS & Sessions (`pds.ts`, `session.ts`)** — `AtprotoPdsClient`, DID document resolution (`resolvePdsEndpoint`), HMAC-signed session cookies, and cross-domain auth bounce tokens.
 
 ## Checks
 

@@ -1,6 +1,11 @@
 import type { PdsSession } from "./pds.ts";
 
-const COOKIE_NAME = "orbit_session";
+const COOKIE_NAME = "harrhy_session";
+export const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
+
+export function isSafeRelativeRedirectPath(raw: string): boolean {
+  return raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\");
+}
 
 function toBase64Url(bytes: Uint8Array): string {
   let bin = "";
@@ -26,13 +31,21 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
   );
 }
 
+interface SealedSessionBody {
+  session?: PdsSession;
+  exp?: number;
+}
+
 export async function sealSession(
   session: PdsSession,
   secret: string,
+  ttlSeconds = DEFAULT_SESSION_TTL_SECONDS,
 ): Promise<string> {
-  const payload = toBase64Url(
-    new TextEncoder().encode(JSON.stringify(session)),
-  );
+  const body: SealedSessionBody = {
+    session,
+    exp: Date.now() + ttlSeconds * 1000,
+  };
+  const payload = toBase64Url(new TextEncoder().encode(JSON.stringify(body)));
   const key = await hmacKey(secret);
   const sig = new Uint8Array(
     await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)),
@@ -43,6 +56,7 @@ export async function sealSession(
 export async function unsealSession(
   token: string,
   secret: string,
+  nowMs = Date.now(),
 ): Promise<PdsSession | null> {
   const dot = token.indexOf(".");
   if (dot <= 0) return null;
@@ -59,9 +73,17 @@ export async function unsealSession(
     );
     if (!valid) return null;
     const json = new TextDecoder().decode(fromBase64Url(payload));
-    const parsed = JSON.parse(json) as PdsSession;
-    if (!parsed?.did || !parsed?.handle) return null;
-    return parsed;
+    const parsed = JSON.parse(json) as SealedSessionBody;
+    if (
+      !parsed?.session?.did ||
+      !parsed.session.handle ||
+      typeof parsed.exp !== "number" ||
+      !Number.isFinite(parsed.exp) ||
+      nowMs > parsed.exp
+    ) {
+      return null;
+    }
+    return parsed.session;
   } catch {
     return null;
   }
@@ -87,7 +109,7 @@ export async function readSessionFromRequest(
   request: Request,
   secret: string,
 ): Promise<PdsSession | null> {
-  const raw = readCookie(request);
+  const raw = readCookie(request, COOKIE_NAME);
   if (!raw) return null;
   return unsealSession(raw, secret);
 }
@@ -100,7 +122,7 @@ export function buildSessionCookie(
   const maxAgeSeconds =
     typeof options === "number"
       ? options
-      : (options?.maxAgeSeconds ?? 60 * 60 * 24 * 14);
+      : (options?.maxAgeSeconds ?? DEFAULT_SESSION_TTL_SECONDS);
   const domain =
     typeof options === "object" && options?.domain
       ? `; Domain=${options.domain.replace(/^\.+/, "")}`
@@ -116,6 +138,36 @@ export function buildClearSessionCookie(
   const domainAttr = domain ? `; Domain=${domain.replace(/^\.+/, "")}` : "";
   const secure = origin.startsWith("https://") ? "; Secure" : "";
   return `${COOKIE_NAME}=; Path=/${domainAttr}; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+}
+
+/**
+ * Redeems a short-lived cross-origin bounce token on `/_auth/callback` and
+ * sets the host-scoped `harrhy_session` cookie before redirecting locally.
+ */
+export async function handleAuthBounceCallback(
+  requestUrl: URL,
+  secret: string,
+  options?: { maxAgeSeconds?: number; domain?: string },
+): Promise<Response> {
+  const token = requestUrl.searchParams.get("token") ?? "";
+  const next = requestUrl.searchParams.get("next") ?? "/";
+  const safeNext = isSafeRelativeRedirectPath(next) ? next : "/";
+  const session = await unsealAuthBounce(token, requestUrl.origin, secret);
+  if (!session) {
+    return new Response("Invalid or expired auth token", { status: 401 });
+  }
+  const sealed = await sealSession(
+    session,
+    secret,
+    options?.maxAgeSeconds ?? DEFAULT_SESSION_TTL_SECONDS,
+  );
+  return new Response(null, {
+    status: 303,
+    headers: {
+      Location: safeNext,
+      "Set-Cookie": buildSessionCookie(sealed, requestUrl.origin, options),
+    },
+  });
 }
 
 export async function sealAuthBounce(
@@ -172,24 +224,4 @@ export async function unsealAuthBounce(
   } catch {
     return null;
   }
-}
-
-/**
- * Generates the ATProto OAuth 2.1 Client ID Metadata Document served at
- * `/.well-known/oauth-client-metadata.json` for external Atmosphere sign-in.
- */
-export function buildOAuthClientMetadata(origin: string) {
-  const base = origin.replace(/\/+$/, "");
-  return {
-    client_id: `${base}/.well-known/oauth-client-metadata.json`,
-    client_name: "Orbit",
-    client_uri: base,
-    redirect_uris: [`${base}/auth/oauth/callback`],
-    scope: "atproto transition:generic",
-    grant_types: ["authorization_code", "refresh_token"],
-    response_types: ["code"],
-    token_endpoint_auth_method: "none",
-    application_type: "web",
-    dpop_bound_access_tokens: true,
-  };
 }
