@@ -79,8 +79,6 @@ function shouldInterceptUrl(url: URL): boolean {
   if (url.origin !== location.origin) return false;
   if (
     url.pathname.startsWith("/auth/") ||
-    url.pathname.startsWith("/clank") ||
-    url.pathname.startsWith("/spaces/") ||
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/asset/") ||
     url.pathname.startsWith("/assets/") ||

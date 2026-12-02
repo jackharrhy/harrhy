@@ -5,8 +5,16 @@ export interface SiteFeatures {
   obsidianSync: boolean;
 }
 
+export const KNOWN_SITE_IDS = ["jack", "andrew", "luke"] as const;
+export type HubSiteId = (typeof KNOWN_SITE_IDS)[number];
+
+export function parseHubSiteId(raw: string | undefined): HubSiteId | null {
+  if (raw === "jack" || raw === "andrew" || raw === "luke") return raw;
+  return null;
+}
+
 export interface SiteKit {
-  id: "jack" | "andrew" | "luke";
+  id: HubSiteId;
   name: string;
   domain: string;
   collection: string;
@@ -106,23 +114,10 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
   },
 };
 
-const SITE_KIT_LIST: SiteKit[] = [
-  SITE_KITS.jack,
-  SITE_KITS.andrew,
-  SITE_KITS.luke,
-];
-
 export function getSiteKit(id: string | undefined): SiteKit {
   if (id === "andrew") return SITE_KITS.andrew;
   if (id === "luke") return SITE_KITS.luke;
   return SITE_KITS.jack;
-}
-
-export function getSitesForUser(handle: string): SiteKit[] {
-  const short = handle.toLowerCase().split(".")[0] ?? "";
-  if (short === "andrew") return [SITE_KITS.andrew];
-  if (short === "luke") return [SITE_KITS.luke];
-  return SITE_KIT_LIST;
 }
 
 export function formatBytes(bytes: number): string {

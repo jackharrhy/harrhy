@@ -1,15 +1,20 @@
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
+import { currentLog } from "@harrhy/logger";
 import {
   AtprotoPdsClient,
   buildClearSessionCookie,
   buildOAuthClientMetadata,
   buildSessionCookie,
+  isSafeRelativeRedirectPath,
   normalizeHandleInput,
+  resolvePdsEndpoint,
   sealAuthBounce,
   sealSession,
+  type OAuthClient,
   type PdsSession,
 } from "@harrhy/atproto";
+import { warnCurrentLog } from "../logging.ts";
 
 export interface AuthRouterDeps {
   getSession(request: Request): Promise<PdsSession | null>;
@@ -17,8 +22,10 @@ export interface AuthRouterDeps {
   getSessionSecret(): string;
   getCookieDomain(url: URL): string | undefined;
   getDefaultAfterLoginUrl(url: URL): string;
+  isAllowedBounceOrigin?(origin: string, url: URL): boolean;
   isDevLocalPds(): boolean;
   getPdsUrl(): string | undefined;
+  createOAuthClient(origin: string): OAuthClient;
   createDevSession(handle: string, password: string): Promise<PdsSession>;
   renderLoginHtml(props: {
     localDomain: string;
@@ -36,6 +43,8 @@ const authRoutes = route({
   home: get("/"),
   loginForm: get("/login"),
   loginSubmit: post("/login"),
+  oauthLogin: post("/oauth/login"),
+  oauthCallback: get("/oauth/callback"),
   claimForm: get("/claim"),
   claimSubmit: post("/claim"),
   logout: post("/logout"),
@@ -43,28 +52,45 @@ const authRoutes = route({
   oauthMeta: get("/.well-known/oauth-client-metadata.json"),
 });
 
-function sanitizeNext(raw: string | null, fallback: string): string {
-  if (!raw) return fallback;
-  if (raw.startsWith("/")) return raw;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.toString();
-    }
-  } catch {
-    // Ignore malformed URLs
-  }
-  return fallback;
-}
-
 export function createAuthRouter(deps: AuthRouterDeps) {
   const router = createRouter();
+
+  function allowBounceOrigin(candidateOrigin: string, url: URL): boolean {
+    return deps.isAllowedBounceOrigin
+      ? deps.isAllowedBounceOrigin(candidateOrigin, url)
+      : candidateOrigin === url.origin;
+  }
+
+  function sanitizeNext(
+    raw: string | null,
+    fallback: string,
+    url: URL,
+  ): string {
+    if (!raw) return fallback;
+    if (isSafeRelativeRedirectPath(raw)) return raw;
+    try {
+      const parsed = new URL(raw);
+      if (
+        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+        allowBounceOrigin(parsed.origin, url)
+      ) {
+        return parsed.toString();
+      }
+    } catch {
+      // Ignore malformed redirect URLs
+    }
+    return fallback;
+  }
 
   async function finishSignIn(
     nextSession: PdsSession,
     url: URL,
     next: string,
   ): Promise<Response> {
+    currentLog()?.set({
+      "actor.did": nextSession.did,
+      "auth.mode": nextSession.authMode ?? "password",
+    });
     const secret = deps.getSessionSecret();
     const sealed = await sealSession(nextSession, secret);
     const cookieDomain = deps.getCookieDomain(url);
@@ -72,32 +98,42 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       domain: cookieDomain,
     });
 
-    // If redirecting to another origin that doesn't share our cookie domain
+    // If redirecting to another allowed origin that doesn't share our cookie domain
     // (e.g. `*.localhost` in dev or custom domains like `jackharrhy.com`),
     // hand off via a signed 60s bounce token to `/_auth/callback`.
     let location = next;
     try {
       const targetUrl = new URL(next, url.origin);
-      const sharesCookie =
-        targetUrl.origin === url.origin ||
-        Boolean(
-          cookieDomain &&
-          (targetUrl.hostname === cookieDomain ||
-            targetUrl.hostname.endsWith(`.${cookieDomain}`)),
-        );
-      if (!sharesCookie) {
-        const token = await sealAuthBounce(
-          nextSession,
-          targetUrl.origin,
-          secret,
-        );
-        const cb = new URL("/_auth/callback", targetUrl.origin);
-        cb.searchParams.set("token", token);
-        cb.searchParams.set("next", `${targetUrl.pathname}${targetUrl.search}`);
-        location = cb.toString();
+      if (!allowBounceOrigin(targetUrl.origin, url)) {
+        warnCurrentLog("auth.finish_signin_origin_rejected", undefined, {
+          "auth.target_origin": targetUrl.origin,
+        });
+        location = deps.getDefaultAfterLoginUrl(url);
+      } else {
+        const sharesCookie =
+          targetUrl.origin === url.origin ||
+          Boolean(
+            cookieDomain &&
+            (targetUrl.hostname === cookieDomain ||
+              targetUrl.hostname.endsWith(`.${cookieDomain}`)),
+          );
+        if (!sharesCookie) {
+          const token = await sealAuthBounce(
+            nextSession,
+            targetUrl.origin,
+            secret,
+          );
+          const cb = new URL("/_auth/callback", targetUrl.origin);
+          cb.searchParams.set("token", token);
+          cb.searchParams.set(
+            "next",
+            `${targetUrl.pathname}${targetUrl.search}`,
+          );
+          location = cb.toString();
+        }
       }
-    } catch {
-      // Keep original next
+    } catch (err) {
+      warnCurrentLog("auth.finish_signin_target_invalid", err);
     }
 
     return new Response(null, {
@@ -123,6 +159,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         const next = sanitizeNext(
           url.searchParams.get("next"),
           deps.getDefaultAfterLoginUrl(url),
+          url,
         );
         return deps.renderLoginHtml({
           localDomain: deps.getLocalDomain(),
@@ -132,6 +169,85 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         });
       },
 
+      async oauthLogin({ request, url }) {
+        const form = await request.formData();
+        const rawHandle = String(form.get("handle") ?? "");
+        const fallback = deps.getDefaultAfterLoginUrl(url);
+        const next = sanitizeNext(
+          String(form.get("next") ?? ""),
+          fallback,
+          url,
+        );
+
+        try {
+          const { handle } = normalizeHandleInput(
+            rawHandle,
+            deps.getLocalDomain(),
+          );
+          const oauth = deps.createOAuthClient(url.origin);
+          const authUrl = await oauth.authorize(handle, {
+            state: next,
+          });
+          currentLog()?.set({ "auth.mode": "oauth" });
+          return Response.redirect(authUrl.toString(), 303);
+        } catch (err) {
+          warnCurrentLog("auth.oauth_login_failed", err);
+          const message =
+            err instanceof Error ? err.message : "ATProto OAuth sign-in failed";
+          return deps.renderLoginHtml({
+            localDomain: deps.getLocalDomain(),
+            next,
+            error: message,
+            devLocalPds: deps.isDevLocalPds(),
+          });
+        }
+      },
+
+      async oauthCallback({ url }) {
+        const fallback = deps.getDefaultAfterLoginUrl(url);
+        try {
+          const oauth = deps.createOAuthClient(url.origin);
+          const { session: oauthSession, state } = await oauth.callback(
+            url.searchParams,
+          );
+          const did = oauthSession.did;
+          const resolved = await resolvePdsEndpoint(did).catch((err) => {
+            warnCurrentLog("auth.resolve_pds_failed", err, {
+              "actor.did": did,
+            });
+            return null;
+          });
+          const handle = resolved?.handle ?? did;
+          const localDomain = deps.getLocalDomain().toLowerCase();
+          const isLocal =
+            handle.toLowerCase() === localDomain ||
+            handle.toLowerCase().endsWith(`.${localDomain}`);
+          const nextSession: PdsSession = {
+            did,
+            handle,
+            accessJwt: "",
+            refreshJwt: "",
+            pdsUrl: resolved?.pdsUrl ?? deps.getPdsUrl() ?? "",
+            isLocal,
+            authMode: "oauth",
+          };
+          const next = sanitizeNext(state, fallback, url);
+          return await finishSignIn(nextSession, url, next);
+        } catch (err) {
+          warnCurrentLog("auth.oauth_callback_failed", err);
+          const message =
+            err instanceof Error
+              ? err.message
+              : "ATProto OAuth callback failed";
+          return deps.renderLoginHtml({
+            localDomain: deps.getLocalDomain(),
+            next: fallback,
+            error: message,
+            devLocalPds: deps.isDevLocalPds(),
+          });
+        }
+      },
+
       async loginSubmit({ request, url }) {
         const form = await request.formData();
         const rawHandle = String(
@@ -139,7 +255,11 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         );
         const password = String(form.get("password") ?? "");
         const fallback = deps.getDefaultAfterLoginUrl(url);
-        const next = sanitizeNext(String(form.get("next") ?? ""), fallback);
+        const next = sanitizeNext(
+          String(form.get("next") ?? ""),
+          fallback,
+          url,
+        );
 
         try {
           const { handle, isLocal } = normalizeHandleInput(
@@ -150,11 +270,14 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           if (deps.isDevLocalPds()) {
             nextSession = await deps.createDevSession(handle, password);
           } else {
-            const client = new AtprotoPdsClient({ pdsUrl: deps.getPdsUrl()! });
+            const pdsUrl = deps.getPdsUrl();
+            if (!pdsUrl) throw new Error("PDS URL not configured");
+            const client = new AtprotoPdsClient({ pdsUrl });
             nextSession = await client.createSession(handle, password, isLocal);
           }
           return await finishSignIn(nextSession, url, next);
         } catch (err) {
+          warnCurrentLog("auth.login_failed", err);
           const message = err instanceof Error ? err.message : "Sign-in failed";
           return deps.renderLoginHtml({
             localDomain: deps.getLocalDomain(),
@@ -186,7 +309,9 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           if (deps.isDevLocalPds()) {
             nextSession = await deps.createDevSession(handle, password);
           } else {
-            const client = new AtprotoPdsClient({ pdsUrl: deps.getPdsUrl()! });
+            const pdsUrl = deps.getPdsUrl();
+            if (!pdsUrl) throw new Error("PDS URL not configured");
+            const client = new AtprotoPdsClient({ pdsUrl });
             nextSession = await client.createAccount({
               handle,
               email,
@@ -200,6 +325,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             deps.getDefaultAfterLoginUrl(url),
           );
         } catch (err) {
+          warnCurrentLog("auth.claim_failed", err);
           return deps.renderClaimHtml({
             localDomain: deps.getLocalDomain(),
             error: err instanceof Error ? err.message : "Claim failed",
@@ -210,7 +336,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       async logout({ request, url }) {
         const form = await request.formData().catch(() => null);
         const rawNext = form ? String(form.get("next") ?? "") : "";
-        const next = sanitizeNext(rawNext, `${url.origin}/login`);
+        const next = sanitizeNext(rawNext, `${url.origin}/login`, url);
         return new Response(null, {
           status: 303,
           headers: {
@@ -234,6 +360,15 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         } catch {
           return new Response("Invalid next URL", { status: 400 });
         }
+        if (
+          (targetUrl.protocol !== "http:" && targetUrl.protocol !== "https:") ||
+          !allowBounceOrigin(targetUrl.origin, url)
+        ) {
+          warnCurrentLog("auth.bounce_origin_rejected", undefined, {
+            "auth.target_origin": targetUrl.origin,
+          });
+          return new Response("Forbidden redirect origin", { status: 400 });
+        }
         const session = await deps.getSession(request);
         if (!session) {
           const returnHere = `${url.pathname}${url.search}`;
@@ -242,6 +377,10 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             303,
           );
         }
+        currentLog()?.set({
+          "actor.did": session.did,
+          "auth.bounce_origin": targetUrl.origin,
+        });
         const token = await sealAuthBounce(
           session,
           targetUrl.origin,

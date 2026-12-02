@@ -1,9 +1,5 @@
 import type { PdsSession } from "@harrhy/atproto";
-import type {
-  SpaceDefinition,
-  SpaceMethodDef,
-  SpaceViewsMap,
-} from "@harrhy/orbit";
+import type { OrbDefinition, OrbMethodDef, OrbViewsMap } from "@harrhy/orbit";
 import type { SiteId } from "./router.ts";
 
 export interface SitePluginComponentSpec {
@@ -23,7 +19,7 @@ export interface SitePluginComponentSpec {
   isolated?: boolean;
 }
 
-export interface SitePluginSpaceClient {
+export interface SitePluginOrbClient {
   readViews(): Promise<Record<string, unknown>>;
   callRpc(
     session: PdsSession,
@@ -45,9 +41,8 @@ export interface SitePluginAdminContext {
   session: PdsSession;
   localDomain: string;
   sitePublicOrigin: string;
-  clankOrigin: string;
   authOrigin: string;
-  space?: SitePluginSpaceClient;
+  orb?: SitePluginOrbClient;
 }
 
 export type SitePluginAdminSlot = "main" | "sidebar" | "full";
@@ -64,7 +59,7 @@ export interface SitePluginAdminTabSpec {
   slot?: SitePluginAdminSlot;
   badge?(ctx: {
     siteId: SiteId;
-    space?: SitePluginSpaceClient;
+    orb?: SitePluginOrbClient;
   }): Promise<string | number | null>;
   render(ctx: SitePluginAdminContext): Promise<Response>;
   handleAction?(ctx: SitePluginAdminContext): Promise<Response>;
@@ -82,7 +77,7 @@ export interface SitePluginPublicContext {
   url: URL;
   siteId: SiteId;
   subpath: string;
-  space?: SitePluginSpaceClient;
+  orb?: SitePluginOrbClient;
 }
 
 export interface SitePluginDefinition {
@@ -91,8 +86,8 @@ export interface SitePluginDefinition {
   description: string;
   /** Sites that enable this plugin by default (overridable via site_settings["plugins"]). */
   defaultSites: SiteId[];
-  /** Optional child Orbit Space (hosted in PluginSpaceCell at site:<siteId>:plugin:<id>). */
-  space?: SpaceDefinition<SpaceViewsMap, Record<string, SpaceMethodDef>>;
+  /** Optional child Orbit Orb (hosted in PluginOrbObject at site:<siteId>:plugin:<id>). */
+  orb?: OrbDefinition<OrbViewsMap, Record<string, OrbMethodDef>>;
   /** Components exposed to @harrhy/prose and public site rendering. */
   components?: SitePluginComponentSpec[];
   /** Optional TeaCMS admin UI hooks (sidebar tabs + editor page inspector). */

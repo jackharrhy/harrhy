@@ -1,27 +1,25 @@
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
-import {
-  buildSessionCookie,
-  sealSession,
-  unsealAuthBounce,
-  type PdsSession,
-} from "@harrhy/atproto";
-import type { SitePageRow } from "./site-space.ts";
+import { handleAuthBounceCallback, type PdsSession } from "@harrhy/atproto";
+import { canonicalRouteId, type SitePageRow } from "./site-orb.ts";
 
-export type SiteId = "jack" | "andrew" | "luke";
+export type SiteId = string;
+
+export { canonicalRouteId, sanitizeAssetPath } from "./site-orb.ts";
 
 export interface TeaCmsRouterDeps {
+  knownSiteIds: readonly SiteId[];
+  defaultSiteId?: SiteId;
   getSession(request: Request): Promise<PdsSession | null>;
   getAuthOrigin(url: URL): string;
-  getClankOrigin(url: URL): string;
   getSitePublicOrigin(url: URL, siteId: SiteId): string;
   getLocalDomain(): string;
   getSessionSecret(): string;
   isDevLocalPds(): boolean;
   isOperator(session: PdsSession): boolean;
   canAccessSite(session: PdsSession, siteId: SiteId): Promise<boolean>;
-  getAccessibleSiteIds(session: PdsSession): SiteId[];
-  canonicalRouteId(raw: string): string;
+  getAccessibleSiteIds(session: PdsSession): Promise<SiteId[]> | SiteId[];
+  canonicalRouteId?(raw: string): string;
   listSitePages(siteId: SiteId): Promise<SitePageRow[]>;
   getSiteChrome(siteId: SiteId): Promise<unknown>;
   getSiteStats(
@@ -43,12 +41,6 @@ export interface TeaCmsRouterDeps {
     pageCount: number;
     assetCount: number;
   }>;
-  callSiteRpc(
-    siteId: SiteId,
-    session: PdsSession,
-    method: string,
-    arg: Record<string, unknown>,
-  ): Promise<{ ok: boolean; status: number; result?: unknown; error?: string }>;
   connectSiteWs?(
     siteId: SiteId,
     session: PdsSession,
@@ -61,20 +53,6 @@ export interface TeaCmsRouterDeps {
     folder?: string,
   ): Promise<
     { ok: true; asset: unknown } | { ok: false; status: number; error: string }
-  >;
-  deleteSiteAssetFromR2(
-    siteId: SiteId,
-    session: PdsSession,
-    name: string,
-  ): Promise<{ ok: boolean; status: number }>;
-  renameSiteAssetInR2(
-    siteId: SiteId,
-    session: PdsSession,
-    fromName: string,
-    toName: string,
-  ): Promise<
-    | { ok: true; name: string; url: string; updatedPages: number }
-    | { ok: false; status: number; error: string }
   >;
   devImportSite(
     siteId: SiteId,
@@ -110,18 +88,17 @@ export interface TeaCmsRouterDeps {
     chrome?: unknown;
     origin: string;
     sitePublicOrigin: string;
-    clankOrigin: string;
     authOrigin: string;
   }): Promise<Response>;
   renderAssetsHtml(props: {
     user: { did: string; handle: string };
+    isOperator: boolean;
     localDomain: string;
     siteId: SiteId;
     siteIds: SiteId[];
     pages: SitePageRow[];
     stats: Awaited<ReturnType<TeaCmsRouterDeps["getSiteStats"]>>;
     sitePublicOrigin: string;
-    clankOrigin: string;
     authOrigin: string;
   }): Promise<Response>;
   renderPreviewHtml(props: {
@@ -135,7 +112,7 @@ export interface TeaCmsRouterDeps {
     origin: string;
   }): Promise<string>;
   renderStandaloneSiteHtml(props: {
-    siteId: "andrew" | "luke";
+    siteId: SiteId;
     routeId: string;
     url: URL;
     pages: SitePageRow[];
@@ -152,7 +129,6 @@ export interface TeaCmsRouterDeps {
     tabId: string;
     localDomain: string;
     sitePublicOrigin: string;
-    clankOrigin: string;
     authOrigin: string;
   }): Promise<Response>;
   handlePublicPluginRequest?(props: {
@@ -164,24 +140,28 @@ export interface TeaCmsRouterDeps {
   }): Promise<Response>;
 }
 
-function parseSiteId(raw: string | undefined): SiteId | null {
-  if (raw === "jack" || raw === "andrew" || raw === "luke") return raw;
-  return null;
+function resolveKnownSiteId(
+  raw: string | null | undefined,
+  deps: Pick<TeaCmsRouterDeps, "knownSiteIds" | "defaultSiteId">,
+  fallback?: SiteId,
+): SiteId | null {
+  const trimmed = raw?.trim();
+  if (trimmed) {
+    return deps.knownSiteIds.includes(trimmed) ? trimmed : null;
+  }
+  const resolvedFallback =
+    fallback ?? deps.defaultSiteId ?? deps.knownSiteIds[0];
+  return resolvedFallback && deps.knownSiteIds.includes(resolvedFallback)
+    ? resolvedFallback
+    : null;
 }
 
 const cmsRoutes = route({
   authCallback: get("/_auth/callback"),
   root: get("/"),
   apiSiteWs: get("/api/site/ws"),
-  apiAssets: get("/api/site/assets"),
   apiAssetUpload: post("/api/site/assets/upload"),
-  apiAssetRename: post("/api/site/assets/rename"),
-  apiAssetDelete: post("/api/site/assets/delete"),
-  apiQuota: post("/api/site/quota"),
   apiPreview: post("/api/site/preview"),
-  apiSave: post("/api/site/save"),
-  apiMove: post("/api/site/move"),
-  apiDelete: post("/api/site/delete"),
   apiDevImport: post("/api/dev/import"),
   apiDevImportSite: post("/api/dev/import-site"),
   siteRoot: get("/:site"),
@@ -194,6 +174,7 @@ const cmsRoutes = route({
 
 export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
   const router = createRouter();
+  const normalizeRoute = deps.canonicalRouteId ?? canonicalRouteId;
 
   function redirectToLogin(url: URL): Response {
     const bounce = new URL("/bounce", deps.getAuthOrigin(url));
@@ -204,38 +185,26 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
   router.map(cmsRoutes, {
     actions: {
       async authCallback({ url }) {
-        const token = url.searchParams.get("token") ?? "";
-        const next = url.searchParams.get("next") ?? "/";
-        const safeNext = next.startsWith("/") ? next : "/";
-        const session = await unsealAuthBounce(
-          token,
-          url.origin,
-          deps.getSessionSecret(),
-        );
-        if (!session) {
-          return new Response("Invalid or expired auth token", { status: 401 });
-        }
-        const sealed = await sealSession(session, deps.getSessionSecret());
-        return new Response(null, {
-          status: 303,
-          headers: {
-            Location: safeNext,
-            "Set-Cookie": buildSessionCookie(sealed, url.origin),
-          },
-        });
+        return handleAuthBounceCallback(url, deps.getSessionSecret());
       },
 
       async root({ request, url }) {
         const session = await deps.getSession(request);
         if (!session) return redirectToLogin(url);
-        const firstSite = deps.getAccessibleSiteIds(session)[0] ?? "jack";
+        const accessible = await deps.getAccessibleSiteIds(session);
+        const firstSite = accessible[0];
+        if (!firstSite) {
+          return new Response("No accessible sites", { status: 403 });
+        }
         return Response.redirect(`${url.origin}/${firstSite}`, 303);
       },
 
       async siteRoot({ request, url, params }) {
         const session = await deps.getSession(request);
         if (!session) return redirectToLogin(url);
-        const siteId = parseSiteId(params.site);
+        const siteId = params.site
+          ? resolveKnownSiteId(params.site, deps)
+          : null;
         if (!siteId) return new Response("Unknown site", { status: 404 });
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
@@ -253,24 +222,27 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
       async siteAssets({ request, url, params }) {
         const session = await deps.getSession(request);
         if (!session) return redirectToLogin(url);
-        const siteId = parseSiteId(params.site);
+        const siteId = params.site
+          ? resolveKnownSiteId(params.site, deps)
+          : null;
         if (!siteId) return new Response("Unknown site", { status: 404 });
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
         }
-        const [pages, stats] = await Promise.all([
+        const [pages, stats, siteIds] = await Promise.all([
           deps.listSitePages(siteId),
           deps.getSiteStats(siteId, url.origin),
+          deps.getAccessibleSiteIds(session),
         ]);
         return deps.renderAssetsHtml({
           user: { did: session.did, handle: session.handle },
+          isOperator: deps.isOperator(session),
           localDomain: deps.getLocalDomain(),
           siteId,
-          siteIds: deps.getAccessibleSiteIds(session),
+          siteIds,
           pages,
           stats,
           sitePublicOrigin: deps.getSitePublicOrigin(url, siteId),
-          clankOrigin: deps.getClankOrigin(url),
           authOrigin: deps.getAuthOrigin(url),
         });
       },
@@ -278,7 +250,9 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
       async sitePluginTabGet({ request, url, params }) {
         const session = await deps.getSession(request);
         if (!session) return redirectToLogin(url);
-        const siteId = parseSiteId(params.site);
+        const siteId = params.site
+          ? resolveKnownSiteId(params.site, deps)
+          : null;
         if (!siteId) return new Response("Unknown site", { status: 404 });
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
@@ -286,17 +260,17 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         if (!deps.handlePluginAdminTab) {
           return new Response("Plugins not configured", { status: 404 });
         }
+        const siteIds = await deps.getAccessibleSiteIds(session);
         return deps.handlePluginAdminTab({
           request,
           url,
           siteId,
-          siteIds: deps.getAccessibleSiteIds(session),
+          siteIds,
           session,
           pluginId: params.pluginId ?? "",
           tabId: params.tabId ?? "",
           localDomain: deps.getLocalDomain(),
           sitePublicOrigin: deps.getSitePublicOrigin(url, siteId),
-          clankOrigin: deps.getClankOrigin(url),
           authOrigin: deps.getAuthOrigin(url),
         });
       },
@@ -304,7 +278,9 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
       async sitePluginTabPost({ request, url, params }) {
         const session = await deps.getSession(request);
         if (!session) return new Response("Unauthorized", { status: 401 });
-        const siteId = parseSiteId(params.site);
+        const siteId = params.site
+          ? resolveKnownSiteId(params.site, deps)
+          : null;
         if (!siteId) return new Response("Unknown site", { status: 404 });
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
@@ -312,17 +288,17 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         if (!deps.handlePluginAdminTab) {
           return new Response("Plugins not configured", { status: 404 });
         }
+        const siteIds = await deps.getAccessibleSiteIds(session);
         return deps.handlePluginAdminTab({
           request,
           url,
           siteId,
-          siteIds: deps.getAccessibleSiteIds(session),
+          siteIds,
           session,
           pluginId: params.pluginId ?? "",
           tabId: params.tabId ?? "",
           localDomain: deps.getLocalDomain(),
           sitePublicOrigin: deps.getSitePublicOrigin(url, siteId),
-          clankOrigin: deps.getClankOrigin(url),
           authOrigin: deps.getAuthOrigin(url),
         });
       },
@@ -330,14 +306,15 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
       async siteEditQuery({ request, url, params }) {
         const session = await deps.getSession(request);
         if (!session) return redirectToLogin(url);
-        const siteId = parseSiteId(params.site);
+        const siteId = params.site
+          ? resolveKnownSiteId(params.site, deps)
+          : null;
         if (!siteId) return new Response("Unknown site", { status: 404 });
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
         }
         const routeId =
-          deps.canonicalRouteId(url.searchParams.get("path") ?? "home") ||
-          "home";
+          normalizeRoute(url.searchParams.get("path") ?? "home") || "home";
         return Response.redirect(
           `${url.origin}/${siteId}/edit/${routeId}`,
           303,
@@ -347,31 +324,32 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
       async siteEditPage({ request, url, params }) {
         const session = await deps.getSession(request);
         if (!session) return redirectToLogin(url);
-        const siteId = parseSiteId(params.site);
+        const siteId = params.site
+          ? resolveKnownSiteId(params.site, deps)
+          : null;
         if (!siteId) return new Response("Unknown site", { status: 404 });
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
         }
         const routeId =
-          deps.canonicalRouteId(decodeURIComponent(params.path ?? "home")) ||
-          "home";
-        const [pages, stats, chrome] = await Promise.all([
+          normalizeRoute(decodeURIComponent(params.path ?? "home")) || "home";
+        const [pages, stats, chrome, siteIds] = await Promise.all([
           deps.listSitePages(siteId),
           deps.getSiteStats(siteId, url.origin),
           deps.getSiteChrome(siteId),
+          deps.getAccessibleSiteIds(session),
         ]);
         return deps.renderEditorHtml({
           user: { did: session.did, handle: session.handle },
           localDomain: deps.getLocalDomain(),
           siteId,
-          siteIds: deps.getAccessibleSiteIds(session),
+          siteIds,
           routeId,
           pages,
           stats,
           chrome,
           origin: url.origin,
           sitePublicOrigin: deps.getSitePublicOrigin(url, siteId),
-          clankOrigin: deps.getClankOrigin(url),
           authOrigin: deps.getAuthOrigin(url),
         });
       },
@@ -379,8 +357,8 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
       async apiSiteWs({ request, url }) {
         const session = await deps.getSession(request);
         if (!session) return new Response("Unauthorized", { status: 401 });
-        const siteId =
-          parseSiteId(url.searchParams.get("site") ?? "jack") ?? "jack";
+        const siteId = resolveKnownSiteId(url.searchParams.get("site"), deps);
+        if (!siteId) return new Response("Unknown site", { status: 404 });
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
         }
@@ -390,22 +368,11 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         return deps.connectSiteWs(siteId, session, request);
       },
 
-      async apiAssets({ request, url }) {
-        const session = await deps.getSession(request);
-        if (!session) return new Response("Unauthorized", { status: 401 });
-        const siteId =
-          parseSiteId(url.searchParams.get("site") ?? "jack") ?? "jack";
-        if (!(await deps.canAccessSite(session, siteId))) {
-          return new Response("Forbidden", { status: 403 });
-        }
-        return Response.json(await deps.getSiteStats(siteId, url.origin));
-      },
-
       async apiAssetUpload({ request, url }) {
         const session = await deps.getSession(request);
         if (!session) return new Response("Unauthorized", { status: 401 });
-        const siteId =
-          parseSiteId(url.searchParams.get("site") ?? "jack") ?? "jack";
+        const siteId = resolveKnownSiteId(url.searchParams.get("site"), deps);
+        if (!siteId) return new Response("Unknown site", { status: 404 });
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
         }
@@ -427,82 +394,6 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         return Response.json({ ok: true, asset: res.asset });
       },
 
-      async apiAssetRename({ request }) {
-        const session = await deps.getSession(request);
-        if (!session) return new Response("Unauthorized", { status: 401 });
-        const body = (await request.json()) as {
-          site?: string;
-          fromName?: string;
-          toName?: string;
-        };
-        const siteId = parseSiteId(body.site) ?? "jack";
-        if (!(await deps.canAccessSite(session, siteId))) {
-          return new Response("Forbidden", { status: 403 });
-        }
-        if (!body.fromName || !body.toName) {
-          return Response.json(
-            { error: "Missing fromName or toName" },
-            { status: 400 },
-          );
-        }
-        const res = await deps.renameSiteAssetInR2(
-          siteId,
-          session,
-          body.fromName,
-          body.toName,
-        );
-        if (!res.ok) {
-          return Response.json({ error: res.error }, { status: res.status });
-        }
-        return Response.json(res);
-      },
-
-      async apiAssetDelete({ request }) {
-        const session = await deps.getSession(request);
-        if (!session) return new Response("Unauthorized", { status: 401 });
-        const body = (await request.json()) as { site?: string; name?: string };
-        const siteId = parseSiteId(body.site) ?? "jack";
-        if (!(await deps.canAccessSite(session, siteId))) {
-          return new Response("Forbidden", { status: 403 });
-        }
-        if (!body.name) return new Response("Missing name", { status: 400 });
-        const res = await deps.deleteSiteAssetFromR2(
-          siteId,
-          session,
-          body.name,
-        );
-        return Response.json({ ok: res.ok }, { status: res.status });
-      },
-
-      async apiQuota({ request }) {
-        const session = await deps.getSession(request);
-        if (!session) return new Response("Unauthorized", { status: 401 });
-        if (!deps.isOperator(session)) {
-          return new Response("Only operator can adjust site quotas", {
-            status: 403,
-          });
-        }
-        const body = (await request.json()) as {
-          site?: string;
-          quotaMb?: number;
-        };
-        const siteId = parseSiteId(body.site) ?? "jack";
-        const mb = Number(body.quotaMb);
-        if (!Number.isFinite(mb) || mb < 1 || mb > 10240) {
-          return new Response("Quota must be between 1 and 10240 MB", {
-            status: 400,
-          });
-        }
-        const quotaBytes = Math.round(mb * 1024 * 1024);
-        const rpc = await deps.callSiteRpc(siteId, session, "setSetting", {
-          key: "quota_bytes",
-          value: String(quotaBytes),
-        });
-        if (!rpc.ok)
-          return new Response(rpc.error ?? "Failed", { status: rpc.status });
-        return Response.json({ ok: true, quotaBytes });
-      },
-
       async apiPreview({ request, url }) {
         const session = await deps.getSession(request);
         if (!session) return new Response("Unauthorized", { status: 401 });
@@ -513,7 +404,8 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
           subtitle?: string;
           content?: string;
         };
-        const siteId = parseSiteId(body.site) ?? "jack";
+        const siteId = resolveKnownSiteId(body.site, deps);
+        if (!siteId) return new Response("Unknown site", { status: 404 });
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
         }
@@ -537,117 +429,14 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         });
       },
 
-      async apiSave({ request, url }) {
-        const session = await deps.getSession(request);
-        if (!session) return new Response("Unauthorized", { status: 401 });
-        const body = (await request.json()) as {
-          site?: string;
-          rkey?: string;
-          path?: string;
-          title?: string;
-          subtitle?: string;
-          content?: string;
-          visibility?: "public" | "private";
-        };
-        const siteId = parseSiteId(body.site) ?? "jack";
-        if (!(await deps.canAccessSite(session, siteId))) {
-          return new Response("Forbidden", { status: 403 });
-        }
-        const routeId = deps.canonicalRouteId(body.path ?? "home") || "home";
-        const rkey = (body.rkey?.trim() || routeId.replace(/\//g, "-")).slice(
-          0,
-          64,
-        );
-        const visibility = body.visibility === "private" ? "private" : "public";
-        const rpc = await deps.callSiteRpc(siteId, session, "savePage", {
-          rkey,
-          path: routeId,
-          title: (body.title ?? "").trim() || routeId,
-          subtitle: body.subtitle?.trim() ?? "",
-          content: body.content ?? "",
-          visibility,
-          theme: siteId,
-          syncPds: visibility === "public",
-        });
-        if (!rpc.ok)
-          return new Response(rpc.error ?? "Save failed", {
-            status: rpc.status,
-          });
-        const publicOrigin = deps.getSitePublicOrigin(url, siteId);
-        return Response.json({
-          ok: true,
-          site: siteId,
-          rkey,
-          path: routeId,
-          url:
-            routeId === "home"
-              ? `${publicOrigin}/`
-              : `${publicOrigin}/${routeId}`,
-        });
-      },
-
-      async apiMove({ request }) {
-        const session = await deps.getSession(request);
-        if (!session) return new Response("Unauthorized", { status: 401 });
-        const body = (await request.json()) as {
-          site?: string;
-          fromRkey?: string;
-          toPath?: string;
-        };
-        const siteId = parseSiteId(body.site) ?? "jack";
-        if (!(await deps.canAccessSite(session, siteId))) {
-          return new Response("Forbidden", { status: 403 });
-        }
-        const fromRkey = body.fromRkey?.trim();
-        const nextRouteId = deps.canonicalRouteId(body.toPath ?? "");
-        if (!fromRkey || !nextRouteId) {
-          return new Response("Missing fromRkey or toPath", { status: 400 });
-        }
-        const toRkey = nextRouteId.replace(/\//g, "-").slice(0, 64);
-        const rpc = await deps.callSiteRpc(siteId, session, "movePage", {
-          fromRkey,
-          toRkey,
-          toPath: nextRouteId,
-        });
-        if (!rpc.ok)
-          return new Response(rpc.error ?? "Move failed", {
-            status: rpc.status,
-          });
-        return Response.json({
-          ok: true,
-          site: siteId,
-          path: nextRouteId,
-          rkey: toRkey,
-          url: `/${siteId}/edit/${nextRouteId}`,
-        });
-      },
-
-      async apiDelete({ request }) {
-        const session = await deps.getSession(request);
-        if (!session) return new Response("Unauthorized", { status: 401 });
-        const body = (await request.json()) as { site?: string; rkey?: string };
-        const siteId = parseSiteId(body.site) ?? "jack";
-        if (!(await deps.canAccessSite(session, siteId))) {
-          return new Response("Forbidden", { status: 403 });
-        }
-        if (!body.rkey?.trim())
-          return new Response("Missing rkey", { status: 400 });
-        const rpc = await deps.callSiteRpc(siteId, session, "deletePage", {
-          rkey: body.rkey.trim(),
-        });
-        if (!rpc.ok)
-          return new Response(rpc.error ?? "Delete failed", {
-            status: rpc.status,
-          });
-        return Response.json({ ok: true });
-      },
-
       async apiDevImport({ request }) {
         if (!deps.isDevLocalPds()) {
           return new Response("Not available outside local dev mode", {
             status: 404,
           });
         }
+        const siteId = resolveKnownSiteId(undefined, deps);
+        if (!siteId) return new Response("Unknown site", { status: 404 });
         const body = (await request.json()) as {
           replace?: boolean;
           entries?: Array<{
@@ -661,8 +450,8 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
             createdAt?: string;
           }>;
         };
-        const { imported } = await deps.devImportSite("jack", body);
-        return Response.json({ ok: true, site: "jack", imported });
+        const { imported } = await deps.devImportSite(siteId, body);
+        return Response.json({ ok: true, site: siteId, imported });
       },
 
       async apiDevImportSite({ request }) {
@@ -690,7 +479,12 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
             createdAt?: string;
           }>;
         };
-        const siteId = parseSiteId(body.site) ?? "andrew";
+        const siteId = resolveKnownSiteId(
+          body.site,
+          deps,
+          deps.knownSiteIds[1] ?? deps.knownSiteIds[0],
+        );
+        if (!siteId) return new Response("Unknown site", { status: 404 });
         const { imported } = await deps.devImportSite(siteId, body);
         return Response.json({ ok: true, site: siteId, imported });
       },
@@ -708,11 +502,9 @@ const publicSiteRoutes = route({
   page: get("/*path"),
 });
 
-export function createPublicSiteRouter(
-  siteId: "andrew" | "luke",
-  deps: TeaCmsRouterDeps,
-) {
+export function createPublicSiteRouter(siteId: SiteId, deps: TeaCmsRouterDeps) {
   const router = createRouter();
+  const normalizeRoute = deps.canonicalRouteId ?? canonicalRouteId;
 
   async function serve(request: Request, url: URL, routeId: string) {
     const [session, pages, chrome] = await Promise.all([
@@ -745,25 +537,7 @@ export function createPublicSiteRouter(
   router.map(publicSiteRoutes, {
     actions: {
       async authCallback({ url }) {
-        const token = url.searchParams.get("token") ?? "";
-        const next = url.searchParams.get("next") ?? "/";
-        const safeNext = next.startsWith("/") ? next : "/";
-        const session = await unsealAuthBounce(
-          token,
-          url.origin,
-          deps.getSessionSecret(),
-        );
-        if (!session) {
-          return new Response("Invalid or expired auth token", { status: 401 });
-        }
-        const sealed = await sealSession(session, deps.getSessionSecret());
-        return new Response(null, {
-          status: 303,
-          headers: {
-            Location: safeNext,
-            "Set-Cookie": buildSessionCookie(sealed, url.origin),
-          },
-        });
+        return handleAuthBounceCallback(url, deps.getSessionSecret());
       },
 
       async pluginPublicGet({ request, url, params }) {
@@ -798,8 +572,7 @@ export function createPublicSiteRouter(
 
       async page({ request, url, params }) {
         const routeId =
-          deps.canonicalRouteId(decodeURIComponent(params.path ?? "home")) ||
-          "home";
+          normalizeRoute(decodeURIComponent(params.path ?? "home")) || "home";
         return serve(request, url, routeId);
       },
     },

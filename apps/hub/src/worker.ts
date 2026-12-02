@@ -1,4 +1,14 @@
-import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
+import {
+  handleManagedSpaceCheckAccess,
+  handleSpaceConfirmRegistration,
+  handleSpaceUpdateNotification,
+  readSessionFromRequest,
+  resolveExpectedCheckAccessIssuers,
+  SITE_SPACE_TYPE,
+  verifyAtprotoServiceAuthJwt,
+  type PdsSession,
+} from "@harrhy/atproto";
+import { currentLog } from "@harrhy/logger";
 import {
   createPublicSiteRouter,
   createTeaCmsRouter,
@@ -11,30 +21,23 @@ import {
   type SitePluginDefinition,
 } from "@harrhy/teacms/plugins";
 import { createAuthRouter } from "./routers/auth.ts";
-import { createClankRouter } from "./routers/clank.ts";
 import { createGardenRouter } from "./routers/garden.ts";
+import { renderClaimPage, renderLoginPage } from "./views/auth.tsx";
+import { renderGardenNotFound, renderGardenPage } from "./views/garden.tsx";
 import { renderHtml } from "./views/html.ts";
 import { renderNowPlayingFragment } from "./views/now-playing.tsx";
+import {
+  renderSitePreviewHtml,
+  renderStandaloneSitePage,
+} from "./views/standalone-site.tsx";
+import { renderTeaCmsAssets } from "./views/teacms-assets.tsx";
+import type { TeaCmsPluginTabItem } from "./views/teacms-chrome.tsx";
+import { renderTeaCmsEditor } from "./views/teacms-editor.tsx";
+import { renderTeaCmsPluginPage } from "./views/teacms-plugins.tsx";
 import {
   fetchWorldFleetSnapshot,
   renderWorldFleetPage,
 } from "./views/world-fleet.tsx";
-import {
-  renderClaimPage,
-  renderClankHomePage,
-  renderLoginPage,
-  renderSpacePage,
-} from "./views/clank-and-auth.tsx";
-import {
-  renderGardenNotFound,
-  renderGardenPage,
-  renderSitePreviewHtml,
-  renderStandaloneSitePage,
-  renderTeaCmsAssets,
-  renderTeaCmsEditor,
-  renderTeaCmsPluginPage,
-  type TeaCmsPluginTabItem,
-} from "./views.tsx";
 import {
   buildNoteIndex,
   canonicalRouteId,
@@ -42,34 +45,42 @@ import {
 } from "./shared/garden.ts";
 import {
   getSiteKit,
-  getSitesForUser,
+  KNOWN_SITE_IDS,
+  parseHubSiteId,
+  type HubSiteId,
   type SiteChrome,
 } from "./shared/sites.ts";
-import { OrbitDirectoryCell } from "./cells/directory-cell.ts";
-import { PluginSpaceCell } from "./cells/plugin-space-cell.ts";
-import { SiteSpaceCell } from "./cells/site-space-cell.ts";
-import { SpaceCell } from "./cells/space-cell.ts";
+import { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
+import { PluginOrbObject } from "./orbs/plugin-orb.ts";
+import { SiteOrbObject } from "./orbs/site-orb.ts";
 import {
   ALL_SITE_PLUGINS,
-  createPluginSpaceClient,
+  createPluginOrbClient,
   type GuestbookEntryRow,
 } from "./plugins/registry.tsx";
 import {
   buildSubdomainOrigin,
+  createAuthStoreKv,
+  createHubOAuthClient,
   getCookieDomain,
   getLocalDomain,
   getOperatorDid,
   getSessionSecret,
+  getSiteMediaBucket,
+  isAllowedBounceOrigin,
   isDevLocalPds,
   resolveHostTarget,
+  siteMediaKey,
   type HubEnv,
 } from "./env.ts";
+import { runHubRequestLog, warnCurrentLog } from "./logging.ts";
 import {
   buildSiteAssetUrl,
-  callSiteSpaceRpc,
+  callSiteOrbRpc,
   canMemberAccessSite,
-  connectSiteSpaceWs,
-  getSiteChromeFromSpace,
+  checkSiteManagedSpaceAccess,
+  connectSiteOrbWs,
+  getSiteChromeFromOrb,
   getSiteStorageStats,
   getSiteViews,
   kindFromName,
@@ -78,7 +89,7 @@ import {
   sitePageRowToGardenNote,
 } from "./site-adapter.ts";
 
-export { OrbitDirectoryCell, PluginSpaceCell, SiteSpaceCell, SpaceCell };
+export { AuthStoreOrbObject, PluginOrbObject, SiteOrbObject };
 
 async function getEnabledSitePlugins(
   env: HubEnv,
@@ -95,11 +106,11 @@ async function loadPluginTabItems(
 ): Promise<TeaCmsPluginTabItem[]> {
   const items: TeaCmsPluginTabItem[] = [];
   for (const plugin of plugins) {
-    const space = plugin.space
-      ? createPluginSpaceClient(env, siteId, plugin.id)
+    const orb = plugin.orb
+      ? createPluginOrbClient(env, siteId, plugin.id)
       : undefined;
     for (const tab of plugin.cms?.tabs ?? []) {
-      const badge = tab.badge ? await tab.badge({ siteId, space }) : null;
+      const badge = tab.badge ? await tab.badge({ siteId, orb }) : null;
       items.push({
         pluginId: plugin.id,
         tabId: tab.id,
@@ -111,41 +122,59 @@ async function loadPluginTabItems(
   return items;
 }
 
+async function readAnnotatedSession(
+  env: HubEnv,
+  request: Request,
+): Promise<PdsSession | null> {
+  const session = await readSessionFromRequest(request, getSessionSecret(env));
+  if (session) {
+    currentLog()?.set({
+      "actor.did": session.did,
+      "auth.mode": session.authMode ?? "password",
+    });
+  }
+  return session;
+}
+
 function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
-  const operatorActor = {
-    did: getOperatorDid(env),
-    handle: `jack.${getLocalDomain(env)}`,
-  };
   return {
-    getSession: (req) => readSessionFromRequest(req, getSessionSecret(env)),
+    knownSiteIds: KNOWN_SITE_IDS,
+    defaultSiteId: "jack",
+    getSession: (req) => readAnnotatedSession(env, req),
     getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
-    getClankOrigin: (url) => buildSubdomainOrigin(url, env, "clank"),
     getSitePublicOrigin: (url, siteId) =>
       buildSubdomainOrigin(url, env, siteId),
     getLocalDomain: () => getLocalDomain(env),
     getSessionSecret: () => getSessionSecret(env),
     isDevLocalPds: () => isDevLocalPds(env),
-    isOperator: (session) => session.did === getOperatorDid(env),
-    canAccessSite: (session, siteId) =>
-      canMemberAccessSite(env, session, siteId),
-    getAccessibleSiteIds: (session) =>
-      getSitesForUser(session.handle).map((s) => s.id),
+    isOperator: (session) => {
+      const operatorDid = getOperatorDid(env);
+      return Boolean(operatorDid && session.did === operatorDid);
+    },
+    canAccessSite: (session, siteId) => {
+      currentLog()?.set({ "site.id": siteId });
+      return canMemberAccessSite(env, session, siteId);
+    },
+    async getAccessibleSiteIds(session) {
+      const operatorDid = getOperatorDid(env);
+      if (operatorDid && session.did === operatorDid) {
+        return [...KNOWN_SITE_IDS];
+      }
+      const checks = await Promise.all(
+        KNOWN_SITE_IDS.map(async (id) =>
+          (await canMemberAccessSite(env, session, id)) ? id : null,
+        ),
+      );
+      return checks.filter((id): id is HubSiteId => id !== null);
+    },
     canonicalRouteId,
     listSitePages: async (siteId) => (await getSiteViews(env, siteId)).pages,
-    getSiteChrome: (siteId) => getSiteChromeFromSpace(env, siteId),
+    getSiteChrome: (siteId) => getSiteChromeFromOrb(env, siteId),
     getSiteStats: (siteId, origin) => getSiteStorageStats(env, siteId, origin),
-    callSiteRpc: (siteId, session, method, arg) =>
-      callSiteSpaceRpc(
-        env,
-        siteId,
-        { did: session.did, handle: session.handle },
-        method,
-        arg,
-        session,
-      ),
     connectSiteWs: (siteId, session, request) =>
-      connectSiteSpaceWs(env, siteId, session, request),
+      connectSiteOrbWs(env, siteId, session, request),
     async uploadSiteAssetToR2(siteId, session, file, folder) {
+      currentLog()?.set({ "site.id": siteId });
       const stats = await getSiteStorageStats(env, siteId, "http://localhost");
       if (stats.totalBytes + file.size > stats.quotaBytes) {
         return {
@@ -156,12 +185,13 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       }
       const rawPath = folder ? `${folder}/${file.name}` : file.name;
       const safeName = sanitizeAssetPath(rawPath) || "asset";
-      const r2Key = `${siteId}/${safeName}`;
-      await env.MEDIA_BUCKET.put(r2Key, await file.arrayBuffer(), {
+      const r2Key = siteMediaKey(siteId, safeName);
+      const bucket = getSiteMediaBucket(env, siteId);
+      await bucket.put(r2Key, await file.arrayBuffer(), {
         httpMetadata: { contentType: file.type || "application/octet-stream" },
       });
       const uploadedAt = new Date().toISOString();
-      const rpc = await callSiteSpaceRpc(
+      const rpc = await callSiteOrbRpc(
         env,
         siteId,
         { did: session.did, handle: session.handle },
@@ -173,9 +203,14 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           r2Key,
           uploadedAt,
         },
-        session,
       );
       if (!rpc.ok) {
+        await bucket.delete(r2Key).catch((err) => {
+          warnCurrentLog("asset.rollback_delete_failed", err, {
+            "site.id": siteId,
+            "r2.key": r2Key,
+          });
+        });
         return {
           ok: false,
           status: rpc.status,
@@ -194,82 +229,25 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         },
       };
     },
-    async renameSiteAssetInR2(siteId, session, fromName, toName) {
-      const cleanTo = sanitizeAssetPath(toName);
-      if (!cleanTo) {
-        return { ok: false, status: 400, error: "Invalid asset path" };
-      }
-      const oldUrl = buildSiteAssetUrl(siteId, fromName);
-      const newUrl = buildSiteAssetUrl(siteId, cleanTo);
-      const toR2Key = `${siteId}/${cleanTo}`;
-      const rpc = await callSiteSpaceRpc(
-        env,
-        siteId,
-        { did: session.did, handle: session.handle },
-        "renameAsset",
-        { fromName, toName: cleanTo, toR2Key, oldUrl, newUrl },
-        session,
-      );
-      if (!rpc.ok) {
-        return {
-          ok: false,
-          status: rpc.status,
-          error: rpc.error ?? "Rename failed",
-        };
-      }
-      const result = (rpc.result ?? {}) as {
-        ok?: boolean;
-        oldR2Key?: string | null;
-        mimeType?: string;
-        updatedPages?: number;
-      };
-      if (!result.ok || !result.oldR2Key) {
-        return { ok: false, status: 404, error: "Asset not found" };
-      }
-      if (result.oldR2Key !== toR2Key) {
-        const obj = await env.MEDIA_BUCKET.get(result.oldR2Key);
-        if (obj) {
-          await env.MEDIA_BUCKET.put(toR2Key, obj.body, {
-            httpMetadata: {
-              contentType:
-                obj.httpMetadata?.contentType ??
-                result.mimeType ??
-                "application/octet-stream",
-            },
-          });
-          await env.MEDIA_BUCKET.delete(result.oldR2Key);
-        }
-      }
-      return {
-        ok: true,
-        name: cleanTo,
-        url: newUrl,
-        updatedPages: result.updatedPages ?? 0,
-      };
-    },
-    async deleteSiteAssetFromR2(siteId, session, name) {
-      const rpc = await callSiteSpaceRpc(
-        env,
-        siteId,
-        { did: session.did, handle: session.handle },
-        "deleteAsset",
-        { name },
-        session,
-      );
-      const r2Key = (rpc.result as { r2Key?: string | null } | undefined)
-        ?.r2Key;
-      if (r2Key) await env.MEDIA_BUCKET.delete(r2Key);
-      return { ok: rpc.ok, status: rpc.status };
-    },
     async devImportSite(siteId, body) {
+      currentLog()?.set({ "site.id": siteId });
+      const operatorDid = getOperatorDid(env);
+      if (!operatorDid) {
+        throw new Error("Operator DID not configured");
+      }
+      const operatorActor = {
+        did: operatorDid,
+        handle: `jack.${getLocalDomain(env)}`,
+      };
+      const bucket = getSiteMediaBucket(env, siteId);
       if (body.chrome) {
-        await callSiteSpaceRpc(env, siteId, operatorActor, "setSetting", {
+        await callSiteOrbRpc(env, siteId, operatorActor, "setSetting", {
           key: "chrome_json",
           value: JSON.stringify(body.chrome),
         });
       }
       if (body.replaceAssets) {
-        const cleared = await callSiteSpaceRpc(
+        const cleared = await callSiteOrbRpc(
           env,
           siteId,
           operatorActor,
@@ -279,7 +257,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         const oldKeys =
           (cleared.result as { r2Keys?: string[] } | undefined)?.r2Keys ?? [];
         for (const k of oldKeys) {
-          await env.MEDIA_BUCKET.delete(k);
+          await bucket.delete(k);
         }
       }
       for (const asset of body.assets ?? []) {
@@ -292,11 +270,11 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           bytes[i] = binary.charCodeAt(i);
         }
         const contentType = asset.contentType || "application/octet-stream";
-        const r2Key = `${siteId}/${safeName}`;
-        await env.MEDIA_BUCKET.put(r2Key, bytes, {
+        const r2Key = siteMediaKey(siteId, safeName);
+        await bucket.put(r2Key, bytes, {
           httpMetadata: { contentType },
         });
-        await callSiteSpaceRpc(env, siteId, operatorActor, "registerAsset", {
+        await callSiteOrbRpc(env, siteId, operatorActor, "registerAsset", {
           name: safeName,
           mimeType: contentType,
           sizeBytes: bytes.byteLength,
@@ -305,12 +283,12 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         });
       }
       if (body.replace) {
-        await callSiteSpaceRpc(env, siteId, operatorActor, "clearPages", {});
+        await callSiteOrbRpc(env, siteId, operatorActor, "clearPages", {});
       }
       let imported = 0;
       for (const entry of body.entries ?? []) {
         if (!entry.rkey || !entry.title) continue;
-        await callSiteSpaceRpc(env, siteId, operatorActor, "savePage", {
+        await callSiteOrbRpc(env, siteId, operatorActor, "savePage", {
           rkey: entry.rkey,
           path: entry.path ?? entry.rkey,
           title: entry.title,
@@ -321,7 +299,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           visibility: "public",
           theme: siteId,
           createdAt: entry.createdAt ?? new Date().toISOString(),
-          syncPds: false,
+          publishedUri: "",
         });
         imported += 1;
       }
@@ -357,7 +335,6 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           chrome: props.chrome as SiteChrome | undefined,
           origin: props.origin,
           sitePublicOrigin: props.sitePublicOrigin,
-          clankOrigin: props.clankOrigin,
           authOrigin: props.authOrigin,
           pluginTabs,
           pluginComponents,
@@ -371,13 +348,13 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       return renderHtml(
         renderTeaCmsAssets({
           user: props.user,
+          isOperator: props.isOperator,
           localDomain: props.localDomain,
           site: getSiteKit(props.siteId),
           sites: props.siteIds.map(getSiteKit),
           allNotes: props.pages.map(sitePageRowToGardenNote),
           stats: props.stats,
           sitePublicOrigin: props.sitePublicOrigin,
-          clankOrigin: props.clankOrigin,
           authOrigin: props.authOrigin,
           pluginTabs,
         }),
@@ -413,7 +390,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       const plugins = await getEnabledSitePlugins(env, props.siteId);
       let guestbookEntries: GuestbookEntryRow[] | undefined;
       if (plugins.some((p) => p.id === "guestbook")) {
-        const gbViews = await createPluginSpaceClient(
+        const gbViews = await createPluginOrbClient(
           env,
           props.siteId,
           "guestbook",
@@ -446,8 +423,8 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       if (!plugin || !tab) {
         return new Response("Plugin tab not found", { status: 404 });
       }
-      const space = plugin.space
-        ? createPluginSpaceClient(env, props.siteId, plugin.id)
+      const orb = plugin.orb
+        ? createPluginOrbClient(env, props.siteId, plugin.id)
         : undefined;
       const ctx = {
         request: props.request,
@@ -457,9 +434,8 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         session: props.session,
         localDomain: props.localDomain,
         sitePublicOrigin: props.sitePublicOrigin,
-        clankOrigin: props.clankOrigin,
         authOrigin: props.authOrigin,
-        space,
+        orb,
       };
       if (props.request.method === "POST") {
         if (!tab.handleAction) {
@@ -490,7 +466,6 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           allNotes,
           stats,
           sitePublicOrigin: props.sitePublicOrigin,
-          clankOrigin: props.clankOrigin,
           authOrigin: props.authOrigin,
           pluginTabs,
           pluginKey: `${plugin.id}:${tab.id}`,
@@ -513,252 +488,266 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           status: 404,
         });
       }
-      const space = plugin.space
-        ? createPluginSpaceClient(env, props.siteId, plugin.id)
+      const orb = plugin.orb
+        ? createPluginOrbClient(env, props.siteId, plugin.id)
         : undefined;
       return plugin.public.handleRequest({
         request: props.request,
         url: props.url,
         siteId: props.siteId,
         subpath: props.subpath,
-        space,
+        orb,
       });
     },
   };
 }
 
 export default {
-  async fetch(request: Request, env: HubEnv): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname === "/healthz") {
-      return Response.json({
-        ok: true,
-        mode: isDevLocalPds(env) ? "dev-pds" : "pds",
-      });
-    }
-
-    if (url.pathname.startsWith("/_plugins/8mb/runtime/")) {
-      const rel = url.pathname
-        .slice("/_plugins/8mb/runtime/".length)
-        .replace(/^\/+/, "");
-      if (
-        !rel ||
-        rel.includes("..") ||
-        !(rel.startsWith("ffmpeg/") || rel.startsWith("ffmpeg-mt/"))
-      ) {
-        return new Response("Not found", { status: 404 });
-      }
-      const obj = await env.MEDIA_BUCKET.get(`_runtime/8mb/${rel}`);
-      if (!obj) {
-        return new Response("FFmpeg runtime not uploaded to R2", {
-          status: 404,
-        });
-      }
-      const contentType = rel.endsWith(".wasm")
-        ? "application/wasm"
-        : "application/javascript; charset=utf-8";
-      return new Response(obj.body, {
-        headers: {
-          "Content-Type": contentType,
-          "Cache-Control": "public, max-age=31536000, immutable",
-          "Cross-Origin-Resource-Policy": "same-origin",
-        },
-      });
-    }
-
-    const assetResponse = await serveAssetRequest(env, request, url.pathname);
-    if (assetResponse) return assetResponse;
-
-    const target = resolveHostTarget(url);
-
-    if (target.app === "auth") {
-      const authRouter = createAuthRouter({
-        getSession: (req) => readSessionFromRequest(req, getSessionSecret(env)),
-        getLocalDomain: () => getLocalDomain(env),
-        getSessionSecret: () => getSessionSecret(env),
-        getCookieDomain: (u) => getCookieDomain(u, env),
-        getDefaultAfterLoginUrl: (u) => buildSubdomainOrigin(u, env, "cms"),
-        isDevLocalPds: () => isDevLocalPds(env),
-        getPdsUrl: () => env.ORBIT_PDS_URL,
-        async createDevSession(handle, password) {
-          const dir = env.ORBIT_DIRECTORY.get(
-            env.ORBIT_DIRECTORY.idFromName("default"),
-          );
-          const res = await dir.fetch("http://dir/dev-pds/session", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ handle, password }),
+  async fetch(
+    request: Request,
+    env: HubEnv,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
+    return runHubRequestLog(
+      request,
+      env,
+      (p) => ctx.waitUntil(p),
+      async (log) => {
+        const url = new URL(request.url);
+        if (url.pathname === "/healthz") {
+          log.set({ "hub.app": "healthz" });
+          return Response.json({
+            ok: true,
+            mode: isDevLocalPds(env) ? "dev-pds" : "pds",
           });
-          if (!res.ok) {
-            const err = (await res.json().catch(() => ({}))) as {
-              error?: string;
-            };
-            throw new Error(err.error ?? "Invalid credentials");
+        }
+
+        // ATProto Spaces managing-app & notification XRPC endpoints
+        if (url.pathname === "/xrpc/com.atproto.managedspace.checkAccess") {
+          log.set({
+            "hub.app": "xrpc",
+            operation: "xrpc.managedspace.checkAccess",
+          });
+          return handleManagedSpaceCheckAccess(request, {
+            verifyServiceAuth: isDevLocalPds(env)
+              ? undefined
+              : async (authHeader, space) => {
+                  const managingAppDid = env.ATPROTO_MANAGING_APP_DID;
+                  if (!managingAppDid) {
+                    warnCurrentLog("spaces.missing_managing_app_did");
+                    return false;
+                  }
+                  const expectedIssuers =
+                    await resolveExpectedCheckAccessIssuers(space.authority, {
+                      extraIssuers: [env.ATPROTO_SPACE_HOST_DID],
+                    });
+                  const ok = await verifyAtprotoServiceAuthJwt(authHeader, {
+                    expectedIss: expectedIssuers,
+                    expectedAud: managingAppDid,
+                    expectedLxm: "com.atproto.managedspace.checkAccess",
+                  });
+                  if (!ok) {
+                    warnCurrentLog("spaces.service_auth_rejected", undefined, {
+                      "space.uri": space.uri,
+                      "space.authority": space.authority,
+                    });
+                  }
+                  return ok;
+                },
+            async checkAccess({ space, repo }) {
+              if (space.spaceType !== SITE_SPACE_TYPE) {
+                log.set({
+                  "space.access": "denied_type",
+                  "space.type": space.spaceType,
+                });
+                return { read: false, write: false };
+              }
+              const siteId = parseHubSiteId(space.skey);
+              if (!siteId) {
+                log.set({
+                  "space.access": "denied_site",
+                  "space.skey": space.skey,
+                });
+                return { read: false, write: false };
+              }
+              const decision = await checkSiteManagedSpaceAccess(
+                env,
+                siteId,
+                repo,
+              );
+              log.set({
+                "site.id": siteId,
+                "actor.did": repo,
+                "space.read": decision.read,
+                "space.write": decision.write,
+              });
+              return decision;
+            },
+          });
+        }
+
+        if (url.pathname === "/xrpc/com.atproto.space.confirmRegistration") {
+          log.set({
+            "hub.app": "xrpc",
+            operation: "xrpc.space.confirmRegistration",
+          });
+          const kv = createAuthStoreKv(env);
+          return handleSpaceConfirmRegistration(request, (space) =>
+            kv.get(`space-notify-token:${space.uri}`),
+          );
+        }
+
+        if (url.pathname === "/xrpc/com.atproto.space.notifySpaceUpdate") {
+          log.set({
+            "hub.app": "xrpc",
+            operation: "xrpc.space.notifySpaceUpdate",
+          });
+          const kv = createAuthStoreKv(env);
+          return handleSpaceUpdateNotification(request, {
+            getExpectedToken: (space) =>
+              kv.get(`space-notify-token:${space.uri}`),
+            async onUpdate(event) {
+              log.set({
+                "space.uri": event.space.uri,
+                "space.repo": event.repo,
+                "space.rev": event.rev,
+              });
+              await kv.put(
+                `space-last-update:${event.space.uri}`,
+                JSON.stringify({
+                  repo: event.repo ?? null,
+                  repoRev: event.repoRev ?? null,
+                  rev: event.rev ?? null,
+                  at: Date.now(),
+                }),
+              );
+            },
+          });
+        }
+
+        if (url.pathname.startsWith("/_plugins/8mb/runtime/")) {
+          log.set({ "hub.app": "runtime_assets" });
+          const rel = url.pathname
+            .slice("/_plugins/8mb/runtime/".length)
+            .replace(/^\/+/, "");
+          if (
+            !rel ||
+            rel.includes("..") ||
+            !(rel.startsWith("ffmpeg/") || rel.startsWith("ffmpeg-mt/"))
+          ) {
+            return new Response("Not found", { status: 404 });
           }
-          return (await res.json()) as PdsSession;
-        },
-        renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
-        renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
-      });
-      return authRouter.fetch(request);
-    }
-
-    if (target.app === "cms") {
-      return createTeaCmsRouter(buildTeaCmsDeps(env)).fetch(request);
-    }
-
-    if (target.app === "site") {
-      return createPublicSiteRouter(target.siteId, buildTeaCmsDeps(env)).fetch(
-        request,
-      );
-    }
-
-    if (target.app === "clank") {
-      const clankRouter = createClankRouter({
-        getSession: (req) => readSessionFromRequest(req, getSessionSecret(env)),
-        getAuthOrigin: (u) => buildSubdomainOrigin(u, env, "auth"),
-        getCmsOrigin: (u) => buildSubdomainOrigin(u, env, "cms"),
-        getLocalDomain: () => getLocalDomain(env),
-        getSessionSecret: () => getSessionSecret(env),
-        async listUserSpaces(did) {
-          const dir = env.ORBIT_DIRECTORY.get(
-            env.ORBIT_DIRECTORY.idFromName("default"),
-          );
-          const res = await dir.fetch(
-            `http://dir/spaces/list?did=${encodeURIComponent(did)}`,
-          );
-          const { spaces } = (await res.json()) as {
-            spaces: Array<{
-              id: string;
-              title: string;
-              role: string;
-              ownerHandle: string;
-            }>;
-          };
-          return spaces;
-        },
-        async registerUserSpace(input) {
-          const dir = env.ORBIT_DIRECTORY.get(
-            env.ORBIT_DIRECTORY.idFromName("default"),
-          );
-          await dir.fetch("http://dir/spaces/register", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(input),
-          });
-        },
-        async initSpace(input) {
-          const cell = env.SPACE_CELLS.get(
-            env.SPACE_CELLS.idFromName(input.id),
-          );
-          await cell.fetch("http://space/init", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(input),
-          });
-        },
-        async getSpaceSnapshot(spaceId, did) {
-          const cell = env.SPACE_CELLS.get(env.SPACE_CELLS.idFromName(spaceId));
-          const res = await cell.fetch(
-            `http://space/snapshot?did=${encodeURIComponent(did)}`,
-          );
-          if (!res.ok) return { ok: false, status: res.status };
-          const data = (await res.json()) as {
-            meta: any;
-            members: any;
-            role: string;
-            views: any;
-          };
-          return { ok: true, ...data };
-        },
-        async createSpaceInvite(input) {
-          const cell = env.SPACE_CELLS.get(
-            env.SPACE_CELLS.idFromName(input.spaceId),
-          );
-          const res = await cell.fetch("http://space/invites", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              actorDid: input.actorDid,
-              actorHandle: input.actorHandle,
-              role: input.role,
-            }),
-          });
-          if (!res.ok) {
-            const err = (await res.json().catch(() => ({}))) as {
-              error?: string;
-            };
-            return {
-              ok: false,
-              status: res.status,
-              error: err.error ?? "Failed",
-            };
+          const obj = await env.MEDIA_BUCKET.get(`_runtime/8mb/${rel}`);
+          if (!obj) {
+            return new Response("FFmpeg runtime not uploaded to R2", {
+              status: 404,
+            });
           }
-          const { invite } = (await res.json()) as { invite: { code: string } };
-          return { ok: true, code: invite.code };
-        },
-        async claimSpaceInvite(input) {
-          const cell = env.SPACE_CELLS.get(
-            env.SPACE_CELLS.idFromName(input.spaceId),
-          );
-          const res = await cell.fetch("http://space/invites/claim", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              code: input.code,
-              did: input.did,
-              handle: input.handle,
-            }),
+          const contentType = rel.endsWith(".wasm")
+            ? "application/wasm"
+            : "application/javascript; charset=utf-8";
+          return new Response(obj.body, {
+            headers: {
+              "Content-Type": contentType,
+              "Cache-Control": "public, max-age=31536000, immutable",
+              "Cross-Origin-Resource-Policy": "same-origin",
+            },
           });
-          if (!res.ok) return { ok: false };
-          const data = (await res.json()) as { meta: any; member: any };
-          return { ok: true, ...data };
-        },
-        async proxySpaceWs(spaceId, req, session) {
-          const cell = env.SPACE_CELLS.get(env.SPACE_CELLS.idFromName(spaceId));
-          const headers = new Headers(req.headers);
-          headers.set("x-orbit-session", JSON.stringify(session));
-          return cell.fetch(
-            new Request("http://space/ws", { method: req.method, headers }),
-          );
-        },
-        renderClankHomeHtml: (p) => renderHtml(renderClankHomePage(p)),
-        renderSpacePageHtml: (p) => renderHtml(renderSpacePage(p)),
-      });
-      return clankRouter.fetch(request);
-    }
+        }
 
-    // Default host target: jackharrhy.com / jack.localhost -> Garden
-    const gardenRouter = createGardenRouter({
-      getSession: (req) => readSessionFromRequest(req, getSessionSecret(env)),
-      getSessionSecret: () => getSessionSecret(env),
-      getAuthOrigin: (u) => buildSubdomainOrigin(u, env, "auth"),
-      getLastFmApiKey: () => env.JACKHARRHY_LASTFM_API_KEY,
-      listGardenNotes: async () =>
-        (await getSiteViews(env, "jack")).pages.map(sitePageRowToGardenNote),
-      canViewPrivate: (session) => canMemberAccessSite(env, session, "jack"),
-      renderGardenPageHtml: (p) => renderHtml(renderGardenPage(p)),
-      renderGardenNotFoundHtml: (p) => renderHtml(renderGardenNotFound(p), 404),
-      renderRssXml: (notes, source, origin) =>
-        renderRssFeed(notes, source, origin),
-      renderNowPlayingFragment,
-      resolveNote: (notes, targetId) => {
-        const index = buildNoteIndex(notes);
-        return (
-          index.byRouteId.get(targetId) ??
-          notes.find((n) => n.rkey === targetId)
+        const assetResponse = await serveAssetRequest(
+          env,
+          request,
+          url.pathname,
         );
+        if (assetResponse) {
+          log.set({ "hub.app": "assets" });
+          return assetResponse;
+        }
+
+        const target = resolveHostTarget(url);
+        log.set({
+          "hub.app": target.app,
+          ...(target.app === "site" ? { "site.id": target.siteId } : {}),
+        });
+
+        if (target.app === "auth") {
+          const authRouter = createAuthRouter({
+            getSession: (req) => readAnnotatedSession(env, req),
+            getLocalDomain: () => getLocalDomain(env),
+            getSessionSecret: () => getSessionSecret(env),
+            getCookieDomain: (u) => getCookieDomain(u, env),
+            getDefaultAfterLoginUrl: (u) => buildSubdomainOrigin(u, env, "cms"),
+            isAllowedBounceOrigin: (origin, u) =>
+              isAllowedBounceOrigin(env, origin, u),
+            isDevLocalPds: () => isDevLocalPds(env),
+            getPdsUrl: () => env.ORBIT_PDS_URL,
+            createOAuthClient: (origin) => createHubOAuthClient(env, origin),
+            async createDevSession(handle, password) {
+              const store = env.AUTH_STORE.get(
+                env.AUTH_STORE.idFromName("default"),
+              );
+              const res = await store.devPdsSession(handle, password);
+              if (!res.ok) {
+                throw new Error(res.error);
+              }
+              return res.session;
+            },
+            renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
+            renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
+          });
+          return authRouter.fetch(request);
+        }
+
+        if (target.app === "cms") {
+          return createTeaCmsRouter(buildTeaCmsDeps(env)).fetch(request);
+        }
+
+        if (target.app === "site") {
+          return createPublicSiteRouter(
+            target.siteId,
+            buildTeaCmsDeps(env),
+          ).fetch(request);
+        }
+
+        // Default host target: jackharrhy.com / jack.localhost -> Garden
+        log.set({ "site.id": "jack" });
+        const gardenRouter = createGardenRouter({
+          getSession: (req) => readAnnotatedSession(env, req),
+          getSessionSecret: () => getSessionSecret(env),
+          getAuthOrigin: (u) => buildSubdomainOrigin(u, env, "auth"),
+          getLastFmApiKey: () => env.JACKHARRHY_LASTFM_API_KEY,
+          listGardenNotes: async () =>
+            (await getSiteViews(env, "jack")).pages.map(
+              sitePageRowToGardenNote,
+            ),
+          canViewPrivate: (session) =>
+            canMemberAccessSite(env, session, "jack"),
+          renderGardenPageHtml: (p) => renderHtml(renderGardenPage(p)),
+          renderGardenNotFoundHtml: (p) =>
+            renderHtml(renderGardenNotFound(p), 404),
+          renderRssXml: (notes, source, origin) =>
+            renderRssFeed(notes, source, origin),
+          renderNowPlayingFragment,
+          resolveNote: (notes, targetId) => {
+            const index = buildNoteIndex(notes);
+            return (
+              index.byRouteId.get(targetId) ??
+              notes.find((n) => n.rkey === targetId)
+            );
+          },
+          fetchWorldFleet: () => fetchWorldFleetSnapshot(env.WORLD_SERVER_URL),
+          renderWorldFleetHtml: ({ origin, snapshot }) =>
+            renderHtml(
+              renderWorldFleetPage({
+                origin,
+                snapshot,
+                worldClientUrl: env.WORLD_CLIENT_URL ?? "http://127.0.0.1:3190",
+              }),
+            ),
+        });
+        return gardenRouter.fetch(request);
       },
-      fetchWorldFleet: () => fetchWorldFleetSnapshot(env.WORLD_SERVER_URL),
-      renderWorldFleetHtml: ({ origin, snapshot }) =>
-        renderHtml(
-          renderWorldFleetPage({
-            origin,
-            snapshot,
-            worldClientUrl: env.WORLD_CLIENT_URL ?? "http://127.0.0.1:3190",
-          }),
-        ),
-    });
-    return gardenRouter.fetch(request);
+    );
   },
 } satisfies ExportedHandler<HubEnv>;

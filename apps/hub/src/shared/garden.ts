@@ -1,4 +1,7 @@
 import type { BlogEntryRecord } from "@harrhy/atproto";
+import { canonicalRouteId } from "@harrhy/teacms/site-orb";
+
+export { canonicalRouteId };
 
 export type GardenNote = BlogEntryRecord & {
   uri: string;
@@ -22,15 +25,6 @@ function slugifySegment(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .replace(/-+/g, "-");
-}
-
-export function canonicalRouteId(vaultRelativePath: string): string {
-  const normalized = vaultRelativePath
-    .replace(/\\/g, "/")
-    .replace(/^\/+|\/+$/g, "")
-    .replace(/^Garden\//i, "")
-    .replace(/\.(md|mdx)$/i, "");
-  return normalized.split("/").map(slugifySegment).filter(Boolean).join("/");
 }
 
 export function getNoteRouteId(note: GardenNote): string {

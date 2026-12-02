@@ -6,8 +6,9 @@ import {
   removeAwarenessStates,
 } from "y-protocols/awareness";
 import { mountProseEditor, type ProseEditorHandle } from "@harrhy/prose";
-import { connectSchemaSpaceSignals } from "@harrhy/orbit/client";
+import { connectOrbSignals } from "@harrhy/orbit/client";
 import { effect } from "@harrhy/orbit/signal";
+import type { SiteOrbMethods, SiteOrbViews } from "@harrhy/teacms/site-orb";
 import {
   HUB_PROSE_COMPONENT_RENDERERS,
   liveImageGesture,
@@ -34,18 +35,16 @@ type TeaCmsEphemeral = {
   } | null;
 };
 
-type SiteSpacePageView = {
-  rkey: string;
-  path: string;
-  title: string;
-  subtitle: string;
-  content: string;
-  visibility: string;
-};
-
-type SiteSpaceViews = {
-  pages: SiteSpacePageView[];
-};
+function createSiteOrbClient(
+  siteId: string,
+  peerId: string = crypto.randomUUID(),
+) {
+  const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const wsUrl = `${wsProto}//${window.location.host}/api/site/ws?site=${encodeURIComponent(siteId)}&peerId=${encodeURIComponent(peerId)}`;
+  return connectOrbSignals<SiteOrbViews, TeaCmsEphemeral, SiteOrbMethods>(
+    wsUrl,
+  );
+}
 
 const PEER_PALETTE = [
   "#2f6fed",
@@ -592,7 +591,13 @@ if (editorRoot) {
       };
     }
   })();
-  const rkey = editorRoot.dataset.rkey ?? "";
+  let currentRkey = editorRoot.dataset.rkey ?? "";
+  const publicOrigin = editorRoot.dataset.publicOrigin ?? "";
+  const livePageUrl = (routePath: string) => {
+    const clean = routePath.replace(/^\/+|\/+$/g, "") || "home";
+    const pathname = clean === "home" ? "/" : `/${clean}`;
+    return publicOrigin ? `${publicOrigin}${pathname}` : pathname;
+  };
   const pathInput = document.getElementById("page-path") as HTMLInputElement;
   const titleInput = document.getElementById("page-title") as HTMLInputElement;
   const subtitleInput = document.getElementById(
@@ -623,17 +628,13 @@ if (editorRoot) {
     return fallbackTextarea.value;
   }
 
-  // Multiplayer Orbit Space connection (presence + ~30Hz gesture sync + binary Yjs CRDT + durable Publish view push)
+  // Multiplayer Orbit Orb connection (Cap'n Web views + ~30Hz gesture sync + Yjs CRDT)
   const peerId = crypto.randomUUID();
   const peerColor = pickPeerColor(peerId);
   const userHandle = editorRoot.dataset.userHandle ?? "peer";
   const shortUserHandle = userHandle.split(".")[0] || userHandle;
   const yjsRouteId = pathInput.value.trim() || "home";
-  const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const wsUrl = `${wsProto}//${window.location.host}/api/site/ws?site=${encodeURIComponent(siteId)}&peerId=${encodeURIComponent(peerId)}`;
-  const orbit = connectSchemaSpaceSignals<SiteSpaceViews, TeaCmsEphemeral>(
-    wsUrl,
-  );
+  const orbit = createSiteOrbClient(siteId, peerId);
   const ydoc = new Y.Doc();
   const yFragment = ydoc.getXmlFragment("prosemirror");
   const yMeta = ydoc.getMap<string>("meta");
@@ -790,11 +791,11 @@ if (editorRoot) {
         ...entries.map(([, entry]) => {
           const pill = document.createElement("span");
           pill.className = "cms-peer-pill";
-          const shortHandle = entry.handle.split(".")[0] || entry.handle;
+          const shortHandle = entry.label.split(".")[0] || entry.label;
           const onSamePage = entry.payload.routeId === myRoute;
           pill.title = onSamePage
-            ? `${entry.handle} is editing this page`
-            : `${entry.handle} is on /${entry.payload.routeId}`;
+            ? `${entry.label} is editing this page`
+            : `${entry.label} is on /${entry.payload.routeId}`;
           const dot = document.createElement("span");
           dot.className = "cms-peer-dot";
           dot.style.background = entry.payload.color || "#2f6fed";
@@ -841,9 +842,12 @@ if (editorRoot) {
     }
     const myRoute = pathInput.value.trim();
     const match = pages.find(
-      (p) => (rkey && p.rkey === rkey) || p.path === myRoute,
+      (p) => (currentRkey && p.rkey === currentRkey) || p.path === myRoute,
     );
     if (!match) return;
+    if (!currentRkey && match.rkey) {
+      currentRkey = match.rkey;
+    }
     statusEl.textContent = "Published";
     dirty = false;
   });
@@ -919,33 +923,23 @@ if (editorRoot) {
     saveBtn.disabled = true;
     statusEl.textContent = "Publishing…";
     try {
-      const res = await fetch("/api/site/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          site: siteId,
-          rkey: rkey || undefined,
-          path: pathInput.value.trim(),
-          title: titleInput.value.trim(),
-          subtitle: subtitleInput.value.trim(),
-          content: getContent(),
-          visibility:
-            visibilitySelect?.value === "private" ? "private" : "public",
-        }),
+      const saved = await orbit.call("savePage", {
+        rkey: currentRkey || undefined,
+        path: pathInput.value.trim(),
+        title: titleInput.value.trim(),
+        subtitle: subtitleInput.value.trim(),
+        content: getContent(),
+        visibility:
+          visibilitySelect?.value === "private" ? "private" : "public",
       });
-      if (!res.ok) {
-        const text = await res.text();
-        throw new Error(text || `Save failed (${res.status})`);
-      }
-      const data = (await res.json()) as {
-        ok: boolean;
-        url: string;
-        rkey: string;
-      };
+      currentRkey = saved.rkey;
+      if (editorRoot) editorRoot.dataset.rkey = saved.rkey;
       dirty = false;
-      statusEl.textContent = "Published";
-      if (liveLink && data.url && siteId === "jack") {
-        liveLink.href = data.url;
+      statusEl.textContent = saved.atprotoWarning
+        ? `Published (${saved.atprotoWarning})`
+        : "Published";
+      if (liveLink && saved.path) {
+        liveLink.href = livePageUrl(saved.path);
       }
     } catch (err) {
       statusEl.textContent = err instanceof Error ? err.message : "Save failed";
@@ -1026,16 +1020,25 @@ if (editorRoot) {
     pickerDialog.showModal();
     pickerSearch?.focus();
     if (!cachedAssets) {
-      void fetch(`/api/site/assets?site=${encodeURIComponent(siteId)}`)
-        .then(
-          (r) =>
-            r.json() as Promise<{
-              assets?: Array<{ name: string; kind: string; url: string }>;
-            }>,
-        )
+      if (pickerGrid) {
+        pickerGrid.textContent = "Loading assets…";
+      }
+      void orbit
+        .call("listPickerAssets", {})
         .then((data) => {
           cachedAssets = data.assets ?? [];
           renderPickerAssets(pickerSearch?.value ?? "");
+        })
+        .catch((err: unknown) => {
+          if (pickerGrid) {
+            const msg = document.createElement("p");
+            msg.textContent =
+              err instanceof Error ? err.message : "Failed to load assets";
+            msg.style.gridColumn = "1 / -1";
+            msg.style.fontSize = "0.82rem";
+            msg.style.color = "#b91c1c";
+            pickerGrid.replaceChildren(msg);
+          }
         });
     } else {
       renderPickerAssets(pickerSearch?.value ?? "");
@@ -1199,21 +1202,20 @@ if (editorRoot) {
     "delete-confirm-submit",
   ) as HTMLButtonElement | null;
 
-  let pendingDeleteRkey = rkey;
+  let pendingDeleteRkey = currentRkey;
 
   function openDeleteConfirm(targetRkey: string, targetRouteId: string) {
     pendingDeleteRkey = targetRkey;
     if (deleteTitle) deleteTitle.textContent = `Delete ${targetRouteId}?`;
     if (deleteUrlEl) {
-      deleteUrlEl.textContent =
-        targetRouteId === "home" ? "/" : `/${targetRouteId}`;
+      deleteUrlEl.textContent = livePageUrl(targetRouteId);
     }
     deleteDialog?.showModal();
   }
 
   deleteBtn?.addEventListener("click", () => {
-    if (!rkey) return;
-    openDeleteConfirm(rkey, pathInput.value.trim());
+    if (!currentRkey) return;
+    openDeleteConfirm(currentRkey, pathInput.value.trim());
   });
   deleteCancel?.addEventListener("click", () => deleteDialog?.close());
   deleteDialog?.addEventListener("click", (e) => {
@@ -1223,22 +1225,19 @@ if (editorRoot) {
     if (!pendingDeleteRkey) return;
     deleteSubmit.disabled = true;
     deleteSubmit.textContent = "Deleting…";
-    void fetch("/api/site/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ site: siteId, rkey: pendingDeleteRkey }),
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Delete failed (${res.status})`);
-        if (pendingDeleteRkey === rkey) {
+    void orbit
+      .call("deletePage", { rkey: pendingDeleteRkey })
+      .then(() => {
+        if (pendingDeleteRkey === currentRkey) {
           dirty = false;
           location.href = `/${encodeURIComponent(siteId)}`;
         } else {
           location.reload();
         }
       })
-      .catch((err: Error) => {
-        statusEl.textContent = err.message;
+      .catch((err: unknown) => {
+        statusEl.textContent =
+          err instanceof Error ? err.message : "Delete failed";
         deleteSubmit.disabled = false;
         deleteSubmit.textContent = "Delete page";
         deleteDialog?.close();
@@ -1280,27 +1279,18 @@ if (editorRoot) {
     if (!pendingMoveRkey || !toPath || !moveSubmit) return;
     moveSubmit.disabled = true;
     moveSubmit.textContent = "Moving…";
-    void fetch("/api/site/move", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        site: siteId,
+    void orbit
+      .call("movePage", {
         fromRkey: pendingMoveRkey,
         toPath,
-      }),
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          throw new Error((await res.text()) || `Move failed (${res.status})`);
-        }
-        return (await res.json()) as { path: string };
       })
       .then((data) => {
         dirty = false;
         location.href = `/${encodeURIComponent(siteId)}/edit/${data.path}`;
       })
-      .catch((err: Error) => {
-        statusEl.textContent = err.message;
+      .catch((err: unknown) => {
+        statusEl.textContent =
+          err instanceof Error ? err.message : "Move failed";
         moveSubmit.disabled = false;
         moveSubmit.textContent = "Rename / Move";
         moveDialog?.close();
@@ -1349,7 +1339,7 @@ if (editorRoot) {
 
       const hasFile = Boolean(ctxFileRouteId && ctxFileRkey);
       if (btnOpen) btnOpen.hidden = !hasFile;
-      if (btnLive) btnLive.hidden = !hasFile || siteId !== "jack";
+      if (btnLive) btnLive.hidden = !hasFile;
       if (btnMove) btnMove.hidden = !hasFile;
       if (btnDel) btnDel.hidden = !hasFile;
       if (btnNewInFolder) btnNewInFolder.hidden = !ctxFolderPath;
@@ -1371,11 +1361,7 @@ if (editorRoot) {
     btnLive?.addEventListener("click", () => {
       closeMenu();
       if (ctxFileRouteId) {
-        window.open(
-          ctxFileRouteId === "home" ? "/" : `/${ctxFileRouteId}`,
-          "_blank",
-          "noopener",
-        );
+        window.open(livePageUrl(ctxFileRouteId), "_blank", "noopener");
       }
     });
     btnNewInFolder?.addEventListener("click", () => {
@@ -1415,6 +1401,10 @@ if (editorRoot) {
 const assetsRoot = document.getElementById("site-assets-root");
 if (assetsRoot) {
   const siteId = assetsRoot.dataset.site ?? "jack";
+  const assetsOrbit = createSiteOrbClient(siteId);
+  window.addEventListener("pagehide", () => {
+    assetsOrbit.close();
+  });
   const statusEl = document.getElementById("assets-status");
   const uploadInput = document.getElementById(
     "assets-upload-input",
@@ -1592,14 +1582,22 @@ if (assetsRoot) {
           return;
         }
         input.disabled = true;
-        const res = await fetch("/api/site/assets/rename", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ site: siteId, fromName, toName }),
-        });
-        if (res.ok) {
-          location.reload();
-        } else {
+        try {
+          const res = await assetsOrbit.call("renameAsset", {
+            fromName,
+            toName,
+          });
+          if (res.ok) {
+            location.reload();
+          } else {
+            input.disabled = false;
+            cancel();
+          }
+        } catch (err) {
+          if (statusEl) {
+            statusEl.textContent =
+              err instanceof Error ? err.message : "Rename failed";
+          }
           input.disabled = false;
           cancel();
         }
@@ -1638,13 +1636,17 @@ if (assetsRoot) {
     btn.addEventListener("click", () => {
       const name = btn.dataset.assetDelete;
       if (!name || !confirm(`Delete uploaded asset "${name}"?`)) return;
-      void fetch("/api/site/assets/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ site: siteId, name }),
-      }).then((res) => {
-        if (res.ok) location.reload();
-      });
+      void assetsOrbit
+        .call("deleteAsset", { name })
+        .then((res) => {
+          if (res.ok) location.reload();
+        })
+        .catch((err: unknown) => {
+          if (statusEl) {
+            statusEl.textContent =
+              err instanceof Error ? err.message : "Delete failed";
+          }
+        });
     });
   }
 
@@ -1652,12 +1654,19 @@ if (assetsRoot) {
     e.preventDefault();
     const mb = Number(quotaMbInput?.value);
     if (!Number.isFinite(mb) || mb < 1) return;
-    void fetch("/api/site/quota", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ site: siteId, quotaMb: mb }),
-    }).then((res) => {
-      if (res.ok) location.reload();
-    });
+    void assetsOrbit
+      .call("setSetting", {
+        key: "quota_bytes",
+        value: String(Math.round(mb * 1024 * 1024)),
+      })
+      .then(() => {
+        location.reload();
+      })
+      .catch((err: unknown) => {
+        if (statusEl) {
+          statusEl.textContent =
+            err instanceof Error ? err.message : "Quota update failed";
+        }
+      });
   });
 }

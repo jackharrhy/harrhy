@@ -1,6 +1,6 @@
 import { Badge, Inline, Notice, Panel, Stack, Text } from "@harrhy/ui/native";
 import { css } from "remix/component";
-import { GardenDocument } from "../views.tsx";
+import { GardenDocument } from "./garden.tsx";
 
 interface WorldHealthResponse {
   ok: boolean;

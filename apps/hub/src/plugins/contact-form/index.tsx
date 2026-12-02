@@ -1,3 +1,4 @@
+import { isSafeRelativeRedirectPath } from "@harrhy/atproto";
 import { Badge, Button, Inline, Panel, Stack, Text } from "@harrhy/ui/native";
 import {
   defineSitePlugin,
@@ -10,15 +11,15 @@ import {
   clientIpKey,
   msgBodyStyles,
 } from "../shared-styles.ts";
-import { ContactFormSpace, type ContactSubmissionRow } from "./space.ts";
+import { ContactFormOrb, type ContactSubmissionRow } from "./orb.ts";
 
 export const contactFormPlugin = defineSitePlugin({
   id: "contact-form",
   name: "Contact Form",
   description:
-    "Public contact form backed by a private child Orbit Space and TeaCMS Inbox tab.",
+    "Public contact form backed by a private child Orbit Orb and TeaCMS Inbox tab.",
   defaultSites: ["andrew", "luke"],
-  space: ContactFormSpace as unknown as SitePluginDefinition["space"],
+  orb: ContactFormOrb as unknown as SitePluginDefinition["orb"],
   components: [
     {
       name: "ContactForm",
@@ -31,8 +32,8 @@ export const contactFormPlugin = defineSitePlugin({
     },
   ],
   public: {
-    async handleRequest({ request, url, subpath, space }) {
-      if (subpath !== "submit" || request.method !== "POST" || !space) {
+    async handleRequest({ request, url, subpath, orb }) {
+      if (subpath !== "submit" || request.method !== "POST" || !orb) {
         return new Response("Not found", { status: 404 });
       }
       const isJson = (request.headers.get("Content-Type") ?? "").includes(
@@ -60,7 +61,7 @@ export const contactFormPlugin = defineSitePlugin({
         message = String(form.get("message") ?? "");
         honeypot = String(form.get("_hp") ?? "");
         const rt = String(form.get("returnTo") ?? "");
-        if (rt.startsWith("/")) returnTo = rt;
+        if (isSafeRelativeRedirectPath(rt)) returnTo = rt;
       }
 
       const guard = verifyPublicFormPost(request, url, honeypot);
@@ -70,7 +71,7 @@ export const contactFormPlugin = defineSitePlugin({
           : new Response(guard.error, { status: guard.status });
       }
 
-      const rpc = await space.callPublicRpc(
+      const rpc = await orb.callPublicRpc(
         "submit",
         { name, email, subject, message },
         `contact:${clientIpKey(request)}`,
@@ -98,15 +99,15 @@ export const contactFormPlugin = defineSitePlugin({
         id: "inbox",
         label: "Inbox",
         slot: "main",
-        async badge({ space }) {
-          if (!space) return null;
-          const views = await space.readViews();
+        async badge({ orb }) {
+          if (!orb) return null;
+          const views = await orb.readViews();
           const rows = (views.submissions as ContactSubmissionRow[]) ?? [];
           const unread = rows.filter((r) => r.status === "unread").length;
           return unread > 0 ? unread : null;
         },
         async render(ctx) {
-          const views = (await ctx.space?.readViews()) ?? {};
+          const views = (await ctx.orb?.readViews()) ?? {};
           const rows = (views.submissions as ContactSubmissionRow[]) ?? [];
           const unreadCount = rows.filter((r) => r.status === "unread").length;
           const actionBase = `/${ctx.siteId}/plugins/contact-form/inbox`;
@@ -120,7 +121,7 @@ export const contactFormPlugin = defineSitePlugin({
               </Inline>
               <Text tone="muted">
                 Messages submitted via the Contact Form component on your site.
-                Stored in an isolated Orbit Space SQLite database.
+                Stored in an isolated Orbit Orb SQLite database.
               </Text>
               {rows.length === 0 ? (
                 <Panel>
@@ -188,17 +189,17 @@ export const contactFormPlugin = defineSitePlugin({
           );
         },
         async handleAction(ctx) {
-          if (!ctx.space) return new Response("Missing space", { status: 500 });
+          if (!ctx.orb) return new Response("Missing orb", { status: 500 });
           const form = await ctx.request.formData();
           const id = String(form.get("id") ?? "");
           const intent = String(form.get("intent") ?? "");
           if (id && intent === "delete") {
-            await ctx.space.callRpc(ctx.session, "remove", { id });
+            await ctx.orb.callRpc(ctx.session, "remove", { id });
           } else if (
             id &&
             (intent === "read" || intent === "unread" || intent === "archived")
           ) {
-            await ctx.space.callRpc(ctx.session, "setStatus", {
+            await ctx.orb.callRpc(ctx.session, "setStatus", {
               id,
               status: intent,
             });

@@ -1,6 +1,6 @@
 import { column, eq, table } from "remix/data-table";
 import * as s from "remix/data-schema";
-import { defineSpace, spaceMethod } from "@harrhy/orbit";
+import { defineOrb, orbMethod } from "@harrhy/orbit";
 
 export interface ContactSubmissionRow {
   id: string;
@@ -26,7 +26,7 @@ const contactSubmissions = table({
   },
 });
 
-export const ContactFormSpace = defineSpace({
+export const ContactFormOrb = defineOrb({
   id: "harrhy.teacms.plugin.contact-form",
   migrations: [
     {
@@ -54,7 +54,7 @@ export const ContactFormSpace = defineSpace({
     },
   },
   methods: {
-    submit: spaceMethod(
+    submit: orbMethod(
       s.object({
         name: s.string(),
         email: s.string(),
@@ -88,13 +88,12 @@ export const ContactFormSpace = defineSpace({
       { public: true },
     ),
 
-    setStatus: spaceMethod(
+    setStatus: orbMethod(
       s.object({
         id: s.string(),
         status: s.enum_(["unread", "read", "archived"]),
       }),
       async (ctx, input) => {
-        ctx.require("editor");
         const existing = await ctx.db.findOne(contactSubmissions, {
           where: eq(contactSubmissions.id, input.id),
         });
@@ -107,8 +106,7 @@ export const ContactFormSpace = defineSpace({
       },
     ),
 
-    remove: spaceMethod(s.object({ id: s.string() }), async (ctx, input) => {
-      ctx.require("editor");
+    remove: orbMethod(s.object({ id: s.string() }), async (ctx, input) => {
       await ctx.db.delete(contactSubmissions, input.id);
       ctx.invalidate("submissions");
       return { deleted: input.id };

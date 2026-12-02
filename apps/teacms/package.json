@@ -5,12 +5,13 @@
   "type": "module",
   "exports": {
     ".": "./src/router.ts",
-    "./site-space": "./src/site-space.ts",
+    "./site-orb": "./src/site-orb.ts",
     "./plugins": "./src/plugins.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "check": "npm run typecheck"
+    "test": "node --test __tests__/*.test.ts",
+    "check": "npm run typecheck && npm test"
   },
   "dependencies": {
     "@harrhy/atproto": "workspace:*",
