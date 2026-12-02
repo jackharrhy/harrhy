@@ -1,4 +1,4 @@
-import type { JsonObject, PdsBridge, PdsRecordResult } from "@harrhy/orbit";
+import type { AtprotoJsonObject } from "./lexicons.ts";
 
 export interface PdsSession {
   did: string;
@@ -7,12 +7,35 @@ export interface PdsSession {
   refreshJwt: string;
   pdsUrl: string;
   isLocal: boolean;
+  authMode?: "dev" | "password" | "oauth";
+}
+
+export interface PdsRecordResult {
+  uri: string;
+  cid: string;
+  rkey: string;
 }
 
 export interface PdsClientOptions {
   pdsUrl: string;
   accessJwt?: string;
   fetchImpl?: typeof fetch;
+}
+
+export interface DidDocument {
+  id: string;
+  alsoKnownAs?: string[];
+  verificationMethod?: Array<{
+    id: string;
+    type: string;
+    controller?: string;
+    publicKeyMultibase?: string;
+  }>;
+  service?: Array<{
+    id: string;
+    type: string;
+    serviceEndpoint: string;
+  }>;
 }
 
 function normalizeUrl(url: string): string {
@@ -48,6 +71,78 @@ export function displayHandle(handle: string, localDomain: string): string {
     return `@${handle.slice(0, -suffix.length)}`;
   }
   return `@${handle}`;
+}
+
+/**
+ * Resolves a `did:plc:*` or `did:web:*` DID Document over HTTPS.
+ */
+export async function resolveDidDocument(
+  did: string,
+  options?: { plcDirectoryUrl?: string; fetchImpl?: typeof fetch },
+): Promise<DidDocument | null> {
+  const fetchImpl = options?.fetchImpl ?? fetch;
+  let docUrl: string;
+  if (did.startsWith("did:plc:")) {
+    const base = normalizeUrl(
+      options?.plcDirectoryUrl ?? "https://plc.directory",
+    );
+    docUrl = `${base}/${encodeURIComponent(did)}`;
+  } else if (did.startsWith("did:web:")) {
+    const rest = did.slice("did:web:".length);
+    const parts = rest.split(":").map(decodeURIComponent);
+    const host = parts[0];
+    if (!host) return null;
+    const path =
+      parts.length > 1
+        ? `/${parts.slice(1).join("/")}/did.json`
+        : "/.well-known/did.json";
+    docUrl = `https://${host}${path}`;
+  } else {
+    return null;
+  }
+
+  const res = await fetchImpl(docUrl, {
+    headers: { Accept: "application/did+ld+json, application/json" },
+  });
+  if (!res.ok) return null;
+  const doc = (await res.json()) as DidDocument;
+  return doc && doc.id === did ? doc : null;
+}
+
+export function extractPdsEndpoint(doc: DidDocument): string | null {
+  const svc = doc.service?.find(
+    (s) =>
+      s.id === "#atproto_pds" ||
+      s.id.endsWith("#atproto_pds") ||
+      s.type === "AtprotoPersonalDataServer",
+  );
+  return typeof svc?.serviceEndpoint === "string"
+    ? normalizeUrl(svc.serviceEndpoint)
+    : null;
+}
+
+export function extractHandleFromDidDoc(doc: DidDocument): string | null {
+  const aka = doc.alsoKnownAs?.find((entry) => entry.startsWith("at://"));
+  return aka ? aka.slice("at://".length) : null;
+}
+
+export function extractAtprotoSigningDidKey(doc: DidDocument): string | null {
+  const vm = doc.verificationMethod?.find(
+    (m) => m.id === "#atproto" || m.id.endsWith("#atproto"),
+  );
+  if (!vm?.publicKeyMultibase) return null;
+  return `did:key:${vm.publicKeyMultibase}`;
+}
+
+export async function resolvePdsEndpoint(
+  did: string,
+  options?: { plcDirectoryUrl?: string; fetchImpl?: typeof fetch },
+): Promise<{ pdsUrl: string; handle: string | null } | null> {
+  const doc = await resolveDidDocument(did, options);
+  if (!doc) return null;
+  const pdsUrl = extractPdsEndpoint(doc);
+  if (!pdsUrl) return null;
+  return { pdsUrl, handle: extractHandleFromDidDoc(doc) };
 }
 
 export class AtprotoPdsClient {
@@ -101,6 +196,7 @@ export class AtprotoPdsClient {
       refreshJwt: body.refreshJwt,
       pdsUrl: this.baseUrl,
       isLocal,
+      authMode: "password",
     };
   }
 
@@ -137,6 +233,7 @@ export class AtprotoPdsClient {
       refreshJwt: body.refreshJwt,
       pdsUrl: this.baseUrl,
       isLocal: true,
+      authMode: "password",
     };
   }
 
@@ -154,7 +251,7 @@ export class AtprotoPdsClient {
   async putRecord(
     repo: string,
     collection: string,
-    record: JsonObject,
+    record: AtprotoJsonObject,
     rkey?: string,
   ): Promise<PdsRecordResult> {
     const chosenRkey =
@@ -180,11 +277,30 @@ export class AtprotoPdsClient {
     return { uri: body.uri, cid: body.cid, rkey: chosenRkey };
   }
 
+  async deleteRecord(
+    repo: string,
+    collection: string,
+    rkey: string,
+  ): Promise<void> {
+    const res = await this.fetchImpl(
+      `${this.baseUrl}/xrpc/com.atproto.repo.deleteRecord`,
+      {
+        method: "POST",
+        headers: this.headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ repo, collection, rkey }),
+      },
+    );
+    if (!res.ok && res.status !== 404) {
+      const text = await res.text().catch(() => "");
+      throw new Error(`deleteRecord failed (${res.status}): ${text}`);
+    }
+  }
+
   async listRecords(
     repo: string,
     collection: string,
     limit = 50,
-  ): Promise<Array<{ uri: string; cid: string; value: JsonObject }>> {
+  ): Promise<Array<{ uri: string; cid: string; value: AtprotoJsonObject }>> {
     const url = new URL(`${this.baseUrl}/xrpc/com.atproto.repo.listRecords`);
     url.searchParams.set("repo", repo);
     url.searchParams.set("collection", collection);
@@ -192,7 +308,7 @@ export class AtprotoPdsClient {
     const res = await this.fetchImpl(url, { headers: this.headers() });
     if (!res.ok) return [];
     const body = (await res.json()) as {
-      records?: Array<{ uri: string; cid: string; value: JsonObject }>;
+      records?: Array<{ uri: string; cid: string; value: AtprotoJsonObject }>;
     };
     return Array.isArray(body.records) ? body.records : [];
   }
@@ -220,17 +336,6 @@ export class AtprotoPdsClient {
       cid: body.blob.ref.$link,
       mimeType: body.blob.mimeType,
       size: body.blob.size,
-    };
-  }
-
-  /** Creates a scoped `PdsBridge` bound to one caller DID for Orbit Units. */
-  asBridge(did: string): PdsBridge {
-    return {
-      putRecord: (collection, record, rkey) =>
-        this.putRecord(did, collection, record, rkey),
-      listRecords: (collection, repoDid) =>
-        this.listRecords(repoDid ?? did, collection),
-      uploadBlob: (bytes, mimeType) => this.uploadBlob(bytes, mimeType),
     };
   }
 }

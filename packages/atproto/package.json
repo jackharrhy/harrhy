@@ -7,7 +7,12 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@harrhy/orbit": "workspace:*"
+    "@atproto/crypto": "^0.5.9",
+    "@atproto/jwk-webcrypto": "^0.3.5",
+    "@atproto/lex-client": "^0.7.2",
+    "@atproto/lex-schema": "^0.4.0",
+    "@atproto/lex-space": "^0.1.0",
+    "@atproto/oauth-client": "^0.10.0"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",

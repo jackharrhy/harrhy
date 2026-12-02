@@ -1,14 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { P256Keypair } from "@atproto/crypto";
 import {
   BLOG_ENTRY_COLLECTION,
+  SITE_PAGE_COLLECTION,
+  SITE_SPACE_TYPE,
   buildBlogEntryRecord,
   buildOAuthClientMetadata,
+  buildSitePageSpaceRecord,
+  createJsonKvStateStore,
+  didWebFromEndpoint,
   displayHandle,
+  ensureSiteAtprotoSpace,
+  formatSiteSpaceUri,
+  generateWebCryptoEs256Key,
+  handleAuthBounceCallback,
+  handleManagedSpaceCheckAccess,
+  handleSpaceConfirmRegistration,
+  handleSpaceUpdateNotification,
   normalizeHandleInput,
   parseBlogEntry,
+  parseSpaceUri,
+  readSessionFromRequest,
+  sealAuthBounce,
   sealSession,
+  teacmsSiteSpace,
   unsealSession,
+  verifyAtprotoServiceAuthJwt,
 } from "../src/index.ts";
 
 test("normalizeHandleInput and displayHandle keep local *.harrhy.xyz accounts invisible", () => {
@@ -31,7 +49,7 @@ test("normalizeHandleInput and displayHandle keep local *.harrhy.xyz accounts in
   );
 });
 
-test("sealSession and unsealSession verify HMAC signatures and reject tampering", async () => {
+test("sealSession and unsealSession verify HMAC signatures, enforce exp, and ignore legacy orbit_session", async () => {
   const secret = "test-secret-key-123";
   const session = {
     did: "did:plc:jack123",
@@ -41,19 +59,59 @@ test("sealSession and unsealSession verify HMAC signatures and reject tampering"
     pdsUrl: "http://127.0.0.1:2583",
     isLocal: true,
   };
-  const sealed = await sealSession(session, secret);
+  const sealed = await sealSession(session, secret, 60);
   const unsealed = await unsealSession(sealed, secret);
   assert.deepEqual(unsealed, session);
 
-  // Tampered token or wrong secret is rejected
+  // Expired server-side claim rejected even if signature is valid
+  assert.equal(await unsealSession(sealed, secret, Date.now() + 120_000), null);
+
   assert.equal(await unsealSession(`${sealed}x`, secret), null);
   assert.equal(await unsealSession(sealed, "wrong-secret"), null);
+
+  // Legacy orbit_session cookie fallback is dropped
+  const legacyReq = new Request("https://cms.harrhy.xyz/", {
+    headers: { Cookie: `orbit_session=${encodeURIComponent(sealed)}` },
+  });
+  assert.equal(await readSessionFromRequest(legacyReq, secret), null);
+
+  const currentReq = new Request("https://cms.harrhy.xyz/", {
+    headers: { Cookie: `harrhy_session=${encodeURIComponent(sealed)}` },
+  });
+  assert.deepEqual(await readSessionFromRequest(currentReq, secret), session);
 });
 
-test("blog entry Lexicon helpers and OAuth client metadata format cleanly", () => {
+test("handleAuthBounceCallback sets harrhy_session and blocks protocol-relative redirects", async () => {
+  const secret = "test-bounce-secret";
+  const session = {
+    did: "did:plc:jack123",
+    handle: "jack.harrhy.xyz",
+    accessJwt: "",
+    refreshJwt: "",
+    pdsUrl: "https://pds.harrhy.xyz",
+    isLocal: true,
+    authMode: "oauth" as const,
+  };
+  const token = await sealAuthBounce(
+    session,
+    "https://teacms.harrhy.xyz",
+    secret,
+  );
+  const res = await handleAuthBounceCallback(
+    new URL(
+      `https://teacms.harrhy.xyz/_auth/callback?token=${encodeURIComponent(token)}&next=${encodeURIComponent("//evil.com/phish")}`,
+    ),
+    secret,
+  );
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get("Location"), "/");
+  assert.match(res.headers.get("Set-Cookie") ?? "", /^harrhy_session=/);
+});
+
+test("Lexicons and OAuth metadata declare ATProto Spaces scopes and schemas", () => {
   const raw = buildBlogEntryRecord({
     title: "Hello Orbit",
-    content: "Written in Clank, published to PDS.",
+    content: "Written in TeaCMS, published to PDS.",
   });
   const parsed = parseBlogEntry(
     `at://did:plc:jack/${BLOG_ENTRY_COLLECTION}/hello-orbit`,
@@ -65,10 +123,290 @@ test("blog entry Lexicon helpers and OAuth client metadata format cleanly", () =
   assert.equal(parsed.rkey, "hello-orbit");
   assert.equal(parsed.visibility, "public");
 
-  const meta = buildOAuthClientMetadata("https://harrhy.xyz");
+  const spacePage = buildSitePageSpaceRecord({
+    path: "drafts/secret",
+    title: "Private Draft",
+    content: "Only in my ATProto Space.",
+    visibility: "private",
+  });
+  assert.equal(spacePage.$type, SITE_PAGE_COLLECTION);
+  assert.equal(teacmsSiteSpace.$spaceType, SITE_SPACE_TYPE);
+  assert.equal(
+    teacmsSiteSpace.spaceRefFor("did:plc:jack", "jack").toString(),
+    formatSiteSpaceUri("did:plc:jack", "jack"),
+  );
+
+  const meta = buildOAuthClientMetadata("https://auth.harrhy.xyz");
   assert.equal(
     meta.client_id,
-    "https://harrhy.xyz/.well-known/oauth-client-metadata.json",
+    "https://auth.harrhy.xyz/.well-known/oauth-client-metadata.json",
   );
   assert.equal(meta.dpop_bound_access_tokens, true);
+  assert.ok(meta.scope?.includes(`space:${SITE_SPACE_TYPE}?manage=create`));
+  assert.ok(meta.scope?.includes(`space:${SITE_SPACE_TYPE}?authority=*`));
+});
+
+test("JSON KV OAuth StateStore persists and rehydrates WebCrypto DPoP keys", async () => {
+  const backing = new Map<string, string>();
+  const store = createJsonKvStateStore({
+    get: (k) => backing.get(k) ?? null,
+    put: (k, v) => {
+      backing.set(k, v);
+    },
+    del: (k) => {
+      backing.delete(k);
+    },
+  });
+
+  const key = await generateWebCryptoEs256Key("dpop-1");
+  await store.set("st-1", {
+    iss: "https://pds.harrhy.xyz",
+    dpopKey: key,
+    authMethod: { method: "none" },
+    verifier: "pkce-verifier-123",
+    appState: "/jack",
+  });
+
+  const loaded = await store.get("st-1");
+  assert.ok(loaded);
+  assert.equal(loaded.iss, "https://pds.harrhy.xyz");
+  assert.equal(loaded.dpopKey.kid, "dpop-1");
+  assert.equal(loaded.dpopKey.isPrivate, true);
+  const jwt = await loaded.dpopKey.createJwt(
+    { alg: "ES256" },
+    { sub: "did:plc:jack" },
+  );
+  assert.equal(jwt.split(".").length, 3);
+});
+
+test("ATProto managedspace checkAccess and Space notification handlers validate tokens and URIs", async () => {
+  const uri = formatSiteSpaceUri("did:plc:jack", "jack");
+  const parsed = parseSpaceUri(uri);
+  assert.deepEqual(parsed, {
+    uri,
+    authority: "did:plc:jack",
+    spaceType: SITE_SPACE_TYPE,
+    skey: "jack",
+  });
+
+  const checkRes = await handleManagedSpaceCheckAccess(
+    new Request(
+      `https://auth.harrhy.xyz/xrpc/com.atproto.managedspace.checkAccess?space=${encodeURIComponent(uri)}&repo=did:plc:editor1`,
+    ),
+    {
+      checkAccess: ({ space, repo }) => ({
+        read: space.skey === "jack" && repo === "did:plc:editor1",
+        write: repo === "did:plc:editor1",
+      }),
+    },
+  );
+  assert.equal(checkRes.status, 200);
+  assert.deepEqual(await checkRes.json(), { read: true, write: true });
+
+  const badCheck = await handleManagedSpaceCheckAccess(
+    new Request(
+      "https://auth.harrhy.xyz/xrpc/com.atproto.managedspace.checkAccess?space=not-a-space&repo=bad",
+    ),
+    { checkAccess: () => ({ read: false, write: false }) },
+  );
+  assert.equal(badCheck.status, 400);
+
+  const confirmOk = await handleSpaceConfirmRegistration(
+    new Request(
+      "https://auth.harrhy.xyz/xrpc/com.atproto.space.confirmRegistration",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          space: uri,
+          token: "secret-tok-1",
+          challenge: "chal-abc",
+        }),
+      },
+    ),
+    () => "secret-tok-1",
+  );
+  assert.equal(confirmOk.status, 200);
+  assert.deepEqual(await confirmOk.json(), { challenge: "chal-abc" });
+
+  const confirmBad = await handleSpaceConfirmRegistration(
+    new Request(
+      "https://auth.harrhy.xyz/xrpc/com.atproto.space.confirmRegistration",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          space: uri,
+          token: "wrong-token",
+          challenge: "chal-abc",
+        }),
+      },
+    ),
+    () => "secret-tok-1",
+  );
+  assert.equal(confirmBad.status, 401);
+
+  let notifiedRepo = "";
+  const notifyRes = await handleSpaceUpdateNotification(
+    new Request(
+      "https://auth.harrhy.xyz/xrpc/com.atproto.space.notifySpaceUpdate",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          space: uri,
+          token: "secret-tok-1",
+          repo: "did:plc:editor1",
+          repoRev: "3mabc",
+        }),
+      },
+    ),
+    {
+      getExpectedToken: () => "secret-tok-1",
+      onUpdate: (ev) => {
+        notifiedRepo = ev.repo ?? "";
+      },
+    },
+  );
+  assert.equal(notifyRes.status, 200);
+  assert.equal(notifiedRepo, "did:plc:editor1");
+});
+
+function toBase64Url(bytes: Uint8Array): string {
+  return Buffer.from(bytes)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+test("verifyAtprotoServiceAuthJwt cryptographically verifies ES256 service auth and rejects invalid claims", async () => {
+  const kp = await P256Keypair.create();
+  const didKey = kp.did();
+
+  const signJwt = async (payload: Record<string, unknown>) => {
+    const header = toBase64Url(
+      new TextEncoder().encode(JSON.stringify({ alg: "ES256", typ: "JWT" })),
+    );
+    const body = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+    const sig = await kp.sign(new TextEncoder().encode(`${header}.${body}`));
+    return `${header}.${body}.${toBase64Url(sig)}`;
+  };
+
+  const now = Math.floor(Date.now() / 1000);
+  const validJwt = await signJwt({
+    iss: "did:plc:authority1",
+    aud: "did:web:hub.harrhy.xyz#managedspace",
+    lxm: "com.atproto.managedspace.checkAccess",
+    iat: now,
+    exp: now + 60,
+  });
+
+  assert.equal(
+    await verifyAtprotoServiceAuthJwt(`Bearer ${validJwt}`, {
+      expectedIss: "did:plc:authority1",
+      expectedAud: "did:web:hub.harrhy.xyz#managedspace",
+      expectedLxm: "com.atproto.managedspace.checkAccess",
+      resolveDidKey: async () => didKey,
+    }),
+    true,
+  );
+
+  // Wrong aud rejected
+  assert.equal(
+    await verifyAtprotoServiceAuthJwt(`Bearer ${validJwt}`, {
+      expectedIss: "did:plc:authority1",
+      expectedAud: "did:web:other.example",
+      expectedLxm: "com.atproto.managedspace.checkAccess",
+      resolveDidKey: async () => didKey,
+    }),
+    false,
+  );
+
+  // Expired token rejected
+  const expiredJwt = await signJwt({
+    iss: "did:plc:authority1",
+    aud: "did:web:hub.harrhy.xyz#managedspace",
+    lxm: "com.atproto.managedspace.checkAccess",
+    exp: now - 120,
+  });
+  assert.equal(
+    await verifyAtprotoServiceAuthJwt(`Bearer ${expiredJwt}`, {
+      expectedIss: "did:plc:authority1",
+      expectedAud: "did:web:hub.harrhy.xyz#managedspace",
+      expectedLxm: "com.atproto.managedspace.checkAccess",
+      resolveDidKey: async () => didKey,
+    }),
+    false,
+  );
+
+  // Tampered signature rejected
+  assert.equal(
+    await verifyAtprotoServiceAuthJwt(`Bearer ${validJwt.slice(0, -4)}AAAA`, {
+      expectedIss: "did:plc:authority1",
+      expectedAud: "did:web:hub.harrhy.xyz#managedspace",
+      expectedLxm: "com.atproto.managedspace.checkAccess",
+      resolveDidKey: async () => didKey,
+    }),
+    false,
+  );
+
+  // Supports array of trusted issuers (e.g. space authority + PDS service did:web)
+  assert.equal(
+    didWebFromEndpoint("https://pds.harrhy.xyz"),
+    "did:web:pds.harrhy.xyz",
+  );
+  assert.equal(
+    await verifyAtprotoServiceAuthJwt(`Bearer ${validJwt}`, {
+      expectedIss: ["did:web:pds.harrhy.xyz", "did:plc:authority1"],
+      expectedAud: "did:web:hub.harrhy.xyz#managedspace",
+      expectedLxm: "com.atproto.managedspace.checkAccess",
+      resolveDidKey: async () => didKey,
+    }),
+    true,
+  );
+});
+
+test("ensureSiteAtprotoSpace matches exact space URI instead of skey suffix", async () => {
+  const seenCalls: Array<{ path: string; method: string }> = [];
+  const fakeAgent = {
+    did: "did:plc:jack123" as const,
+    async fetchHandler(path: string, init?: RequestInit) {
+      seenCalls.push({ path, method: init?.method ?? "GET" });
+      if (path.startsWith("/xrpc/com.atproto.space.listSpaces")) {
+        return Response.json({
+          spaces: [
+            {
+              space: formatSiteSpaceUri("did:plc:jack123", "other-jack"),
+              author: "did:plc:jack123",
+              spaceType: SITE_SPACE_TYPE,
+            },
+          ],
+        });
+      }
+      if (path.startsWith("/xrpc/com.atproto.space.createSpace")) {
+        return Response.json({
+          space: formatSiteSpaceUri("did:plc:jack123", "jack"),
+          uri: formatSiteSpaceUri("did:plc:jack123", "jack"),
+        });
+      }
+      if (path.startsWith("/xrpc/com.atproto.space.getSpace")) {
+        return Response.json({
+          space: formatSiteSpaceUri("did:plc:jack123", "jack"),
+        });
+      }
+      return Response.json({ error: "Unexpected call" }, { status: 404 });
+    },
+  };
+
+  await ensureSiteAtprotoSpace(fakeAgent, {
+    authority: "did:plc:jack123",
+    skey: "jack",
+  });
+  assert.ok(
+    seenCalls.some((c) =>
+      c.path.startsWith("/xrpc/com.atproto.space.createSpace"),
+    ),
+    "must create space when only suffix-colliding skey 'other-jack' exists",
+  );
 });
