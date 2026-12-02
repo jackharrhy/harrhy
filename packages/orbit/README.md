@@ -1,13 +1,14 @@
 # `@harrhy/orbit`
 
-Schema-first durable Spaces built on `remix/data-table`, `remix/data-table/sqlite`, `remix/data-table/migrations`, and `remix/data-schema`.
+Unified schema-first stateful realtime primitive built on `remix/data-table`, `remix/data-schema`, and Cap’n Web.
 
 ## What it provides
 
-- `defineSpace` and `spaceMethod` — typed Space definitions with SQLite tables, versioned migrations, read views, and validated RPC methods.
-- `SchemaSpaceRuntime` — runs a Space inside a Durable Object (or Node SQLite in tests) with role-based access (`owner` / `editor` / `viewer`) and `operatorDid` super-admin override.
-- `createDurableObjectSqliteClient` — adapts Durable Object `SqlStorage` to `remix/data-table/sqlite`.
-- `connectSchemaSpace` — browser WebSocket client for typed view subscriptions and method calls.
+- `defineOrb` and `orbMethod` — typed Orb definitions with SQLite tables, versioned migrations, read views, and validated RPC methods.
+- `OrbRuntime` — runs an Orb inside a Durable Object (`workerd` / Cloudflare Workers / Celld) or Node SQLite with pluggable `authorize`, Cap’n Web RPC, acknowledged view & ephemeral subscriptions, and native `Uint8Array` binary channels.
+- `@harrhy/orbit/client` — `connectOrb` and `connectOrbSignals` browser clients over Cap’n Web with auto-reconnect and reactive signals.
+- `@harrhy/orbit/signal` — zero-dependency reactive primitives (`signal`, `computed`, `effect`, `batch`).
+- `@harrhy/orbit/watch` and `@harrhy/orbit/channel` — low-level scoped watches and acknowledged latest-state Cap’n Web channels.
 
 ## Checks
 

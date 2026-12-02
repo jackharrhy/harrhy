@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { newWebSocketRpcSession, RpcTarget, type RpcStub } from "capnweb";
-import { channel } from "@harrhy/live-state/channel";
-import type { Frame, Sink } from "@harrhy/live-state/watch";
+import { channel } from "@harrhy/orbit/channel";
+import type { Frame, Sink } from "@harrhy/orbit/watch";
 import type { Cursor, Position } from "./api.ts";
 
 // One volatile room for one board canvas. Anonymous IDs identify sockets, not people.

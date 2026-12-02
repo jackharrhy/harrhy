@@ -1,6 +1,8 @@
 import type { RpcStub } from "capnweb";
 import type { Frame, Sink } from "./watch.ts";
+
 type Delivery<T> = { frame: Frame<T>; more?: boolean };
+
 export function channel<T>(
   cursor: number | null,
   borrowed: Pick<RpcStub<Sink<T>>, "dup">,

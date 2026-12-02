@@ -59,7 +59,7 @@ describe("@harrhy/orbit/signal", () => {
     dispose();
   });
 
-  it("supports direct subscriptions without tracking", () => {
+  it("supports direct subscriptions without tracking and coalesces in batch()", () => {
     const deg = signal(-0.9);
     const values: number[] = [];
     const unsub = deg.subscribe((v) => values.push(v));
@@ -67,9 +67,14 @@ describe("@harrhy/orbit/signal", () => {
     deg.set(4.5);
     deg.set(4.5);
     deg.set(0);
+    batch(() => {
+      deg.set(1);
+      deg.set(2);
+      deg.set(3);
+    });
     unsub();
     deg.set(12);
 
-    assert.deepEqual(values, [4.5, 0]);
+    assert.deepEqual(values, [4.5, 0, 3]);
   });
 });

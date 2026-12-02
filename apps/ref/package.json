@@ -25,7 +25,7 @@
   "dependencies": {
     "@harrhy/board": "workspace:*",
     "@harrhy/identity": "0.1.0",
-    "@harrhy/live-state": "0.1.0",
+    "@harrhy/orbit": "workspace:*",
     "@harrhy/logger": "0.1.0",
     "@harrhy/mcp": "0.1.0",
     "@harrhy/ui": "0.1.0",

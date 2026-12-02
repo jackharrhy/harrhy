@@ -1,10 +1,10 @@
 /**
  * @harrhy/orbit/signal — tiny, zero-dependency reactive signals for local UI
- * gestures and Orbit low-orbit ephemeral/durable state.
+ * gestures and Orb ephemeral/durable state.
  *
  * Designed to stay out of static public SSR pages (0 bytes shipped to prod
  * sites) while powering 60fps interactive surfaces across TeaCMS, Clank,
- * World, Slides, and Orbit Spaces.
+ * World, and Slides.
  */
 
 export interface ReadonlySignal<T> {
@@ -26,6 +26,7 @@ interface Subscriber {
 let activeSubscriber: Subscriber | null = null;
 let batchDepth = 0;
 const pendingSubscribers = new Set<Subscriber>();
+const pendingDirect = new Set<() => void>();
 
 function cleanupDeps(sub: Subscriber) {
   for (const depSet of sub.deps) {
@@ -41,14 +42,24 @@ function track(subscribers: Set<Subscriber>) {
 }
 
 function flushPending() {
-  if (batchDepth > 0 || pendingSubscribers.size === 0) return;
+  if (
+    batchDepth > 0 ||
+    (pendingSubscribers.size === 0 && pendingDirect.size === 0)
+  ) {
+    return;
+  }
   // Snapshot and clear before running so re-entrant writes queue cleanly.
   const queue = [...pendingSubscribers];
   pendingSubscribers.clear();
   for (const sub of queue) {
     sub.notify();
   }
-  if (pendingSubscribers.size > 0) {
+  const directQueue = [...pendingDirect];
+  pendingDirect.clear();
+  for (const notify of directQueue) {
+    notify();
+  }
+  if (pendingSubscribers.size > 0 || pendingDirect.size > 0) {
     flushPending();
   }
 }
@@ -70,6 +81,12 @@ export function signal<T>(initialValue: T): Signal<T> {
   const subscribers = new Set<Subscriber>();
   const directListeners = new Set<(value: T) => void>();
 
+  const fireDirect = () => {
+    for (const listener of Array.from(directListeners)) {
+      listener(value);
+    }
+  };
+
   const sig: Signal<T> = {
     get() {
       track(subscribers);
@@ -81,15 +98,15 @@ export function signal<T>(initialValue: T): Signal<T> {
     set(next: T) {
       if (Object.is(value, next)) return;
       value = next;
-      for (const listener of Array.from(directListeners)) {
-        listener(value);
+      if (directListeners.size > 0) {
+        pendingDirect.add(fireDirect);
       }
       if (subscribers.size > 0) {
         for (const sub of subscribers) {
           pendingSubscribers.add(sub);
         }
-        flushPending();
       }
+      flushPending();
     },
     update(fn: (prev: T) => T) {
       sig.set(fn(value));

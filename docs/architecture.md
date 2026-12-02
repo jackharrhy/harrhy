@@ -8,7 +8,7 @@ Use `remix/routes` for typed URLs, `remix/router` for controllers and middleware
 
 Use Cap’n Web by default for first-party browser reads, mutations, and subscriptions. After Remix loads the document, open an authenticated session scoped to resources the caller can use. The owning app defines operations and authorization; avoid a parallel JSON API. Keep native HTTP for documents, auth redirects, and file transfers.
 
-Use [`@harrhy/live-state`](../packages/live-state/README.md) for realtime state over Cap’n Web. Ref’s [browser watcher](../apps/ref/app/cursors/browser.ts), [server channel](../apps/ref/app/cursors/room.ts), and [RPC contract](../apps/ref/app/cursors/api.ts) show the pairing. The app owns authorization, revisions, snapshot limits, and subscription lifetime.
+Use [`@harrhy/orbit`](../packages/orbit/README.md) for schema-first Durable Object Orbs and realtime state over Cap’n Web (`defineOrb` / `OrbRuntime` / `connectOrb`, plus low-level `@harrhy/orbit/watch` and `@harrhy/orbit/channel`). Ref’s [browser watcher](../apps/ref/app/cursors/browser.ts), [server channel](../apps/ref/app/cursors/room.ts), and [RPC contract](../apps/ref/app/cursors/api.ts) show the low-level pairing; Hub’s [SiteOrb](../apps/hub/src/orbs/site-orb.ts) shows a full schema-first Orb. The app owns authorization, revisions, snapshot limits, and subscription lifetime.
 
 Prefer the [qualified Celld runtime](celld-runtime.md) for new self-hosted durable coordination and Durable Objects for deliberately Cloudflare-native apps. Key cells by the unit of consistency, such as a board or room. Verify the runtime guarantees you rely on; don’t assume cross-cell atomicity or Cloudflare parity.
 

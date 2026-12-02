@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RpcStub } from "capnweb";
-import { channel } from "../channel.ts";
-import { watch, type Sink } from "../watch.ts";
+import { channel } from "../src/channel.ts";
+import { watch, type Sink } from "../src/watch.ts";
 
 test("slow delivery coalesces wakes and a bad ack retires once", async () => {
   let version = 0;

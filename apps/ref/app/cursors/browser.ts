@@ -1,6 +1,6 @@
 import { newWebSocketRpcSession } from "capnweb";
 import type { Cursor, LiveBoardApi, Position } from "./api.ts";
-import { watch } from "@harrhy/live-state/watch";
+import { watch } from "@harrhy/orbit/watch";
 
 export function openLiveBoard(
   boardId: string,
