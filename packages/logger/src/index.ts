@@ -1,5 +1,23 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
+export {
+  createOtlpShipper,
+  createOtlpSink,
+  createTraceContext,
+  formatTraceparent,
+  generateSpanId,
+  generateTraceId,
+  parseTraceparent,
+  recordToOtlpExport,
+  type OtlpAttributeValue,
+  type OtlpExportLogsRequest,
+  type OtlpKeyValue,
+  type OtlpLogRecord,
+  type OtlpShipper,
+  type OtlpShipperOptions,
+  type TraceContext,
+} from "./otlp.ts";
+
 const MAX_NOTES = 200;
 
 export type LogKind = "request" | "cron" | "queue" | "job" | "alarm";
