@@ -9,7 +9,7 @@ A monorepo for personal apps and packages: Remix 3 web apps and native tools.
 <!-- prettier-ignore -->
 | Workspace | What it runs | Guide |
 | --- | --- | --- |
-| [`@harrhy/hub`](apps/hub/) | Unified Cloudflare Worker (TeaCMS, Orbit Spaces, Clank, and Site Plugins including 8mb) | [README](apps/hub/README.md) |
+| [`@harrhy/hub`](apps/hub/) | Unified Cloudflare Worker / `workerd` public hub (Garden, TeaCMS, Orbit Orbs, ATProto Auth/Spaces, and Site Plugins including 8mb) | [README](apps/hub/README.md) |
 | [`@harrhy/slides`](apps/slides/) | Synchronized talk deck with presenter sign-in | [README](apps/slides/README.md) |
 | [`@harrhy/pi`](apps/pi/) | Faithful P2 React/Chord v0 review import; no live cutover | [README](apps/pi/README.md) |
 | [`@harrhy/clank`](apps/clank/) | Live session catalog for a disposable Pi fixture | [README](apps/clank/README.md) |
@@ -19,8 +19,8 @@ A monorepo for personal apps and packages: Remix 3 web apps and native tools.
 | [`@harrhy/auth`](apps/auth/) | Jack Auth browser login, consent, directory, and access management | [README](apps/auth/README.md) |
 | [`@harrhy/artbin-app`](apps/artbin/) | Game asset archive, uploads, previews, and API | [README](apps/artbin/README.md) |
 | [`@harrhy/artbin`](apps/artbin-cli/) | Game asset command-line client | [README](apps/artbin-cli/README.md) |
-| [`@harrhy/hub`](apps/hub/) | Host-dispatching Worker for Garden, TeaCMS, Clank, Auth, and custom domains | [README](apps/hub/README.md) |
-| [`@harrhy/teacms`](apps/teacms/) | Composable Remix 3 multi-site CMS and SiteSpace data model | [README](apps/teacms/README.md) |
+| [`@harrhy/teacms`](apps/teacms/) | Composable Remix 3 multi-site CMS and `SiteOrb` data model | [README](apps/teacms/README.md) |
+| [`@harrhy/telemetry`](apps/telemetry/) | Standalone OTLP wide-event collector over `@harrhy/orbit` DO SQLite and R2 | [README](apps/telemetry/README.md) |
 | [`@harrhy/dirstat`](apps/dirstat/) | Read-only synthetic disk usage preview on Celld | [README](apps/dirstat/README.md) |
 | [`@harrhy/4orm`](apps/4orm/) | Isolated native 4orm community candidate on Celld | [README](apps/4orm/README.md) |
 | [`@harrhy/harry-sluggers`](apps/harry-sluggers/) | Read-only historical Sluggers league website over PostgreSQL | [README](apps/harry-sluggers/README.md) |
@@ -46,7 +46,6 @@ A monorepo for personal apps and packages: Remix 3 web apps and native tools.
 | [`@harrhy/diagrams`](packages/diagrams/) | Bounded server-rendered Mermaid diagrams and shared source disclosure | [README](packages/diagrams/README.md) |
 | [`@harrhy/identity`](packages/identity/) | Jack Auth OIDC and API identity verification | [README](packages/identity/README.md) |
 | [`@harrhy/json-schema`](packages/json-schema/) | Remix data schemas with JSON Schema descriptions | [README](packages/json-schema/README.md) |
-| [`@harrhy/live-state`](packages/live-state/) | Scoped watches and acknowledged latest-state delivery | [README](packages/live-state/README.md) |
 | [`@harrhy/logger`](packages/logger/) | Request and job logging primitives | [README](packages/logger/README.md) |
 | [`@harrhy/maps-editor`](packages/maps-editor/) | Map document and source-rendering primitives | [README](packages/maps-editor/README.md) |
 | [`@harrhy/maps-protocol`](packages/maps-protocol/) | Hosted and collaborative map schemas | [README](packages/maps-protocol/README.md) |
@@ -57,8 +56,8 @@ A monorepo for personal apps and packages: Remix 3 web apps and native tools.
 | [`@harrhy/pool`](packages/pool/) | Shared pool rules, Box3D physics, and recordings | [README](packages/pool/README.md) |
 | [`@harrhy/request-body`](packages/request-body/) | Bounded Web request-body reading | [README](packages/request-body/README.md) |
 | [`@harrhy/result`](packages/result/) | Success and failure values and helpers | [README](packages/result/README.md) |
-| [`@harrhy/atproto`](packages/atproto/) | ATProto PDS client, sealed session cookies, signed auth bounce, and blog Lexicons | [README](packages/atproto/README.md) |
-| [`@harrhy/orbit`](packages/orbit/) | Schema-first Durable Object Spaces on `remix/data-table` and `remix/data-schema` | [README](packages/orbit/README.md) |
+| [`@harrhy/atproto`](packages/atproto/) | Standalone ATProto OAuth, PDS client, ATProto Spaces (`@atproto/lex-space`), and Lexicons | [README](packages/atproto/README.md) |
+| [`@harrhy/orbit`](packages/orbit/) | Unified schema-first Durable Object Orbs on `remix/data-table`, `remix/data-schema`, and Cap’n Web | [README](packages/orbit/README.md) |
 | [`@harrhy/prose`](packages/prose/) | TipTap 3 Obsidian-flavored Markdown editor and zero-flash SSR renderer | [README](packages/prose/README.md) |
 | [`@harrhy/ui`](packages/ui/) | Native Remix components, semantic themes and compatible Ref/Auth control styles | [README](packages/ui/README.md) |
 
