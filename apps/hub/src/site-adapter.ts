@@ -18,7 +18,11 @@ import {
   type HubEnv,
 } from "./env.ts";
 import { currentLog } from "@harrhy/logger";
-import { scrubErrorContext, warnCurrentLog } from "./logging.ts";
+import {
+  scrubErrorContext,
+  spanCurrentLog,
+  warnCurrentLog,
+} from "./logging.ts";
 
 export { sanitizeAssetPath };
 
@@ -64,6 +68,12 @@ function getSiteOrbStub(env: HubEnv, siteId: SiteId) {
   return env.SITE_ORBS.get(env.SITE_ORBS.idFromName(`site:${siteId}`));
 }
 
+function siteBucketPeerService(siteId: SiteId): string {
+  if (siteId === "andrew") return "r2:harrhy-media-andrew";
+  if (siteId === "luke") return "r2:harrhy-media-luke";
+  return "r2:harrhy-media";
+}
+
 export async function getSiteViews(
   env: HubEnv,
   siteId: SiteId,
@@ -73,7 +83,15 @@ export async function getSiteViews(
   settings: Record<string, string>;
 }> {
   const orb = getSiteOrbStub(env, siteId);
-  const views = await orb.getViews(siteId);
+  const views = await spanCurrentLog(
+    "do.site.getViews",
+    {
+      "peer.service": "do:SiteOrbObject",
+      "span.kind": "client",
+      "site.id": siteId,
+    },
+    () => orb.getViews(siteId),
+  );
   return {
     pages: views.pages,
     assets: views.assets,
@@ -89,7 +107,15 @@ export async function canMemberAccessSite(
   const operatorDid = getOperatorDid(env);
   if (operatorDid && session.did === operatorDid) return true;
   const orb = getSiteOrbStub(env, siteId);
-  const member = await orb.getMember(siteId, session.did);
+  const member = await spanCurrentLog(
+    "do.site.getMember",
+    {
+      "peer.service": "do:SiteOrbObject",
+      "span.kind": "client",
+      "site.id": siteId,
+    },
+    () => orb.getMember(siteId, session.did),
+  );
   return Boolean(member);
 }
 
@@ -99,7 +125,15 @@ export async function checkSiteManagedSpaceAccess(
   repoDid: string,
 ): Promise<{ read: boolean; write: boolean }> {
   const orb = getSiteOrbStub(env, siteId);
-  return orb.checkAccess(siteId, repoDid);
+  return spanCurrentLog(
+    "do.site.checkAccess",
+    {
+      "peer.service": "do:SiteOrbObject",
+      "span.kind": "client",
+      "site.id": siteId,
+    },
+    () => orb.checkAccess(siteId, repoDid),
+  );
 }
 
 export async function connectSiteOrbWs(
@@ -161,29 +195,47 @@ export function createSiteOrbSyncAdapter(
           return { warning: "No ATProto sync client available for session" };
         }
         if (input.visibility === "public") {
-          const res = await sync.putPublicPage({
-            rkey: input.rkey,
-            collection: site.collection,
-            title: input.title,
-            subtitle: input.subtitle || undefined,
-            path: input.path,
-            content: input.content,
-            createdAt: input.createdAt,
-          });
+          const res = await spanCurrentLog(
+            "atproto.putPublicPage",
+            {
+              "peer.service": "atproto:pds",
+              "span.kind": "client",
+              "site.id": input.siteId,
+            },
+            () =>
+              sync.putPublicPage({
+                rkey: input.rkey,
+                collection: site.collection,
+                title: input.title,
+                subtitle: input.subtitle || undefined,
+                path: input.path,
+                content: input.content,
+                createdAt: input.createdAt,
+              }),
+          );
           log?.set({ "atproto.sync.status": "ok" });
           return { publishedUri: res.uri };
         }
         if (session.authMode === "oauth" || session.authMode === "dev") {
-          const res = await sync.putPrivateSpacePage({
-            siteId: input.siteId,
-            rkey: input.rkey,
-            path: input.path,
-            title: input.title,
-            subtitle: input.subtitle || undefined,
-            content: input.content,
-            theme: input.theme,
-            createdAt: input.createdAt,
-          });
+          const res = await spanCurrentLog(
+            "atproto.putPrivateSpacePage",
+            {
+              "peer.service": "atproto:pds",
+              "span.kind": "client",
+              "site.id": input.siteId,
+            },
+            () =>
+              sync.putPrivateSpacePage({
+                siteId: input.siteId,
+                rkey: input.rkey,
+                path: input.path,
+                title: input.title,
+                subtitle: input.subtitle || undefined,
+                content: input.content,
+                theme: input.theme,
+                createdAt: input.createdAt,
+              }),
+          );
           log?.set({ "atproto.sync.status": "ok" });
           return { spaceUri: res.uri };
         }
@@ -397,9 +449,17 @@ export async function serveAssetRequest(
       .map(decodeURIComponent)
       .join("/");
     const bucket = getSiteMediaBucket(env, siteId);
-    const obj =
-      (await bucket.get(siteMediaKey(siteId, name))) ??
-      (await bucket.get(siteMediaKey(siteId, sanitizeAssetPath(name))));
+    const obj = await spanCurrentLog(
+      "r2.get",
+      {
+        "peer.service": siteBucketPeerService(siteId),
+        "span.kind": "client",
+        "site.id": siteId,
+      },
+      async () =>
+        (await bucket.get(siteMediaKey(siteId, name))) ??
+        (await bucket.get(siteMediaKey(siteId, sanitizeAssetPath(name)))),
+    );
     if (!obj) return new Response("Not found", { status: 404 });
     return new Response(obj.body, {
       status: 200,
@@ -419,9 +479,17 @@ export async function serveAssetRequest(
       .map(decodeURIComponent)
       .join("/");
     const bucket = getSiteMediaBucket(env, "jack");
-    const obj =
-      (await bucket.get(siteMediaKey("jack", name))) ??
-      (await bucket.get(siteMediaKey("jack", sanitizeAssetPath(name))));
+    const obj = await spanCurrentLog(
+      "r2.get",
+      {
+        "peer.service": "r2:harrhy-media",
+        "span.kind": "client",
+        "site.id": "jack",
+      },
+      async () =>
+        (await bucket.get(siteMediaKey("jack", name))) ??
+        (await bucket.get(siteMediaKey("jack", sanitizeAssetPath(name)))),
+    );
     if (!obj) return new Response("Not found", { status: 404 });
     return new Response(obj.body, {
       status: 200,

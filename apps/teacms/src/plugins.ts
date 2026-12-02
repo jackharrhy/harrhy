@@ -43,6 +43,7 @@ export interface SitePluginAdminContext {
   sitePublicOrigin: string;
   authOrigin: string;
   orb?: SitePluginOrbClient;
+  fetchSiteAnalytics?(days?: number): Promise<unknown>;
 }
 
 export type SitePluginAdminSlot = "main" | "sidebar" | "full";

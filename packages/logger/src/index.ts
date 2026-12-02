@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { generateSpanId } from "./otlp.ts";
 
 export {
   createOtlpShipper,
@@ -7,18 +8,24 @@ export {
   formatTraceparent,
   generateSpanId,
   generateTraceId,
+  getCachedTelemetryPolicy,
   parseTraceparent,
   recordToOtlpExport,
+  setCachedTelemetryPolicy,
+  shouldShipUnderPolicy,
   type OtlpAttributeValue,
   type OtlpExportLogsRequest,
   type OtlpKeyValue,
   type OtlpLogRecord,
   type OtlpShipper,
   type OtlpShipperOptions,
+  type TelemetryGear,
+  type TelemetryPolicy,
   type TraceContext,
 } from "./otlp.ts";
 
 const MAX_NOTES = 200;
+const MAX_SPANS = 200;
 
 export type LogKind = "request" | "cron" | "queue" | "job" | "alarm";
 export type LogOutcome = "ok" | "degraded" | "error";
@@ -33,6 +40,20 @@ export interface LogNote {
   level: "info" | "warn" | "error";
   name: string;
   [key: string]: LogValue | undefined;
+}
+
+export type LogSpanKind = "client" | "server" | "internal";
+
+export interface LogSpan {
+  span_id: string;
+  parent_span_id?: string;
+  operation: string;
+  peer_service?: string;
+  span_kind?: LogSpanKind;
+  start_ms: number;
+  duration_ms: number;
+  outcome: LogOutcome;
+  fields?: Record<string, LogValue>;
 }
 
 export interface SampleOptions {
@@ -64,6 +85,12 @@ export interface Log {
   set(fields: LogFields): Log;
   inc(field: string, by?: number): Log;
   time<T>(name: string, fn: () => T | Promise<T>): Promise<T>;
+  span<T>(operation: string, fn: () => T | Promise<T>): Promise<T>;
+  span<T>(
+    operation: string,
+    fields: LogFields,
+    fn: () => T | Promise<T>,
+  ): Promise<T>;
   note(name: string, fields?: Record<string, LogValue | undefined>): Log;
   warn(name: string, fields?: Record<string, LogValue | undefined>): Log;
   fail(error: unknown, fields?: LogFields): Log;
@@ -82,6 +109,7 @@ export interface Logger {
 }
 
 const storage = new AsyncLocalStorage<Log>();
+const activeSpanStorage = new AsyncLocalStorage<string>();
 
 export function createLogger(options: LoggerOptions): Logger {
   const logger: Logger = {
@@ -163,15 +191,32 @@ export function createLog(options: LogOptions, fields?: LogFields): Log {
   return openLog(options, fields);
 }
 
+function flattenLogFields(values: LogFields): Record<string, LogValue> {
+  const out: Record<string, LogValue> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) continue;
+    if (typeof value === "object" && value !== null) {
+      for (const [nested, inner] of Object.entries(value)) {
+        if (inner !== undefined) out[`${key}.${nested}`] = inner;
+      }
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 function openLog(
   options: LogOptions,
   initialFields?: LogFields,
   parent?: Log,
   degradeParent?: () => void,
 ): Log {
+  const startedEpochMs = Date.now();
   const started = performance.now();
   const fields = new Map<string, LogValue>();
   const notes: LogNote[] = [];
+  const spans: LogSpan[] = [];
   let droppedNotes = 0;
   let outcome: LogOutcome = "ok";
   let emitted = false;
@@ -226,6 +271,60 @@ function openLog(
       } finally {
         log.inc(`${name}.count`);
         log.inc(`${name}.duration_ms`, round(performance.now() - start));
+      }
+    },
+    async span<T>(
+      operation: string,
+      fieldsOrFn: LogFields | (() => T | Promise<T>),
+      maybeFn?: () => T | Promise<T>,
+    ): Promise<T> {
+      const fn = typeof fieldsOrFn === "function" ? fieldsOrFn : maybeFn!;
+      const flat =
+        typeof fieldsOrFn === "function" ? {} : flattenLogFields(fieldsOrFn);
+      const spanId = generateSpanId();
+      const rootSpanId = fields.get("span_id");
+      const parentSpanId =
+        activeSpanStorage.getStore() ??
+        (typeof rootSpanId === "string" && rootSpanId.length > 0
+          ? rootSpanId
+          : undefined);
+      const peerService =
+        typeof flat["peer.service"] === "string"
+          ? flat["peer.service"]
+          : typeof flat.peer_service === "string"
+            ? flat.peer_service
+            : undefined;
+      const rawKind = flat["span.kind"] ?? flat.span_kind;
+      const spanKind: LogSpanKind =
+        rawKind === "client" || rawKind === "server" || rawKind === "internal"
+          ? rawKind
+          : peerService
+            ? "client"
+            : "internal";
+      const spanStartMs = Date.now();
+      const spanStartPerf = performance.now();
+      let spanOutcome: LogOutcome = "ok";
+      try {
+        return await activeSpanStorage.run(spanId, () => fn());
+      } catch (err) {
+        spanOutcome = "error";
+        flat["error.type"] = err instanceof Error ? err.name : "UnknownError";
+        throw err;
+      } finally {
+        const spanDuration = round(performance.now() - spanStartPerf);
+        if (spans.length < MAX_SPANS) {
+          spans.push({
+            span_id: spanId,
+            parent_span_id: parentSpanId,
+            operation,
+            peer_service: peerService,
+            span_kind: spanKind,
+            start_ms: spanStartMs,
+            duration_ms: spanDuration,
+            outcome: spanOutcome,
+            fields: Object.keys(flat).length > 0 ? flat : undefined,
+          });
+        }
       }
     },
     note(name, values) {
@@ -286,7 +385,8 @@ function openLog(
       }
 
       const record: Record<string, unknown> = Object.fromEntries(fields);
-      record.timestamp = new Date().toISOString();
+      record.timestamp = new Date(startedEpochMs).toISOString();
+      record.start_ms = startedEpochMs;
       record.kind = log.kind;
       record.outcome = outcome;
       record.duration_ms = duration;
@@ -296,6 +396,7 @@ function openLog(
       if (options.version !== undefined) record.version = options.version;
       if (notes.length > 0) record.notes = notes;
       if (droppedNotes > 0) record["notes.dropped"] = droppedNotes;
+      if (spans.length > 0) record.spans = spans;
       try {
         (options.sink ?? writeToConsole)(record, outcome);
       } catch {

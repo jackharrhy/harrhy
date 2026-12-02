@@ -44,6 +44,11 @@ import {
   renderRssFeed,
 } from "./shared/garden.ts";
 import {
+  computeDailyVisitorHash,
+  fetchSiteAnalyticsFromTelemetry,
+  TELEMETRY_BEACON_JS,
+} from "./telemetry-enrichment.ts";
+import {
   getSiteKit,
   KNOWN_SITE_IDS,
   parseHubSiteId,
@@ -436,6 +441,8 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         sitePublicOrigin: props.sitePublicOrigin,
         authOrigin: props.authOrigin,
         orb,
+        fetchSiteAnalytics: (days?: number) =>
+          fetchSiteAnalyticsFromTelemetry(env, props.siteId, days),
       };
       if (props.request.method === "POST") {
         if (!tab.handleAction) {
@@ -520,6 +527,90 @@ export default {
             ok: true,
             mode: isDevLocalPds(env) ? "dev-pds" : "pds",
           });
+        }
+
+        if (
+          url.pathname === "/_telemetry/beacon.js" &&
+          request.method === "GET"
+        ) {
+          log.set({ "hub.app": "assets", operation: "hub.telemetry.beacon" });
+          return new Response(TELEMETRY_BEACON_JS, {
+            status: 200,
+            headers: {
+              "Content-Type": "application/javascript; charset=utf-8",
+              "Cache-Control": "public, max-age=86400",
+            },
+          });
+        }
+
+        if (
+          url.pathname === "/_telemetry/vitals" &&
+          request.method === "POST"
+        ) {
+          const targetHost = resolveHostTarget(url);
+          const siteId =
+            targetHost.app === "site"
+              ? targetHost.siteId
+              : targetHost.app === "garden"
+                ? "jack"
+                : "";
+          log.set({
+            "hub.app": "vitals",
+            "event.kind": "vitals",
+            operation: "web.vitals",
+            ...(siteId ? { "site.id": siteId } : {}),
+          });
+          try {
+            const body = (await request.json()) as {
+              path?: unknown;
+              viewport?: unknown;
+              lcp?: unknown;
+              inp?: unknown;
+              cls?: unknown;
+            };
+            const cleanPath =
+              typeof body.path === "string" && body.path.startsWith("/")
+                ? body.path.slice(0, 200)
+                : "/";
+            const vp =
+              body.viewport === "mobile" ||
+              body.viewport === "tablet" ||
+              body.viewport === "desktop" ||
+              body.viewport === "wide"
+                ? body.viewport
+                : undefined;
+            const lcp =
+              typeof body.lcp === "number" &&
+              Number.isFinite(body.lcp) &&
+              body.lcp >= 0 &&
+              body.lcp < 60_000
+                ? body.lcp
+                : undefined;
+            const inp =
+              typeof body.inp === "number" &&
+              Number.isFinite(body.inp) &&
+              body.inp >= 0 &&
+              body.inp < 60_000
+                ? body.inp
+                : undefined;
+            const cls =
+              typeof body.cls === "number" &&
+              Number.isFinite(body.cls) &&
+              body.cls >= 0 &&
+              body.cls < 10
+                ? body.cls
+                : undefined;
+            log.set({
+              "http.route": cleanPath,
+              ...(vp ? { "viewport.bucket": vp } : {}),
+              ...(lcp !== undefined ? { "vitals.lcp_ms": lcp } : {}),
+              ...(inp !== undefined ? { "vitals.inp_ms": inp } : {}),
+              ...(cls !== undefined ? { "vitals.cls": cls } : {}),
+            });
+          } catch {
+            // Malformed beacon payload — accept quietly
+          }
+          return new Response(null, { status: 204 });
         }
 
         // ATProto Spaces managing-app & notification XRPC endpoints
@@ -704,10 +795,28 @@ export default {
         }
 
         if (target.app === "site") {
-          return createPublicSiteRouter(
+          const res = await createPublicSiteRouter(
             target.siteId,
             buildTeaCmsDeps(env),
           ).fetch(request);
+          if (
+            request.method === "GET" &&
+            res.status === 200 &&
+            (res.headers.get("Content-Type") ?? "").includes("text/html")
+          ) {
+            const visitorHash = await computeDailyVisitorHash(
+              request,
+              target.siteId,
+              getSessionSecret(env),
+            );
+            log.set({
+              "event.kind": "pageview",
+              "site.id": target.siteId,
+              "http.route": url.pathname || "/",
+              "visitor.hash": visitorHash,
+            });
+          }
+          return res;
         }
 
         // Default host target: jackharrhy.com / jack.localhost -> Garden
@@ -746,7 +855,26 @@ export default {
               }),
             ),
         });
-        return gardenRouter.fetch(request);
+        const gardenRes = await gardenRouter.fetch(request);
+        if (
+          request.method === "GET" &&
+          gardenRes.status === 200 &&
+          (gardenRes.headers.get("Content-Type") ?? "").includes("text/html") &&
+          !url.pathname.startsWith("/tools/")
+        ) {
+          const visitorHash = await computeDailyVisitorHash(
+            request,
+            "jack",
+            getSessionSecret(env),
+          );
+          log.set({
+            "event.kind": "pageview",
+            "site.id": "jack",
+            "http.route": url.pathname || "/",
+            "visitor.hash": visitorHash,
+          });
+        }
+        return gardenRes;
       },
     );
   },

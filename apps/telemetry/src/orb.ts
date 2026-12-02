@@ -1,14 +1,23 @@
 import { DurableObject } from "cloudflare:workers";
+import type { TelemetryGear, TelemetryPolicy } from "@harrhy/logger/otlp";
 import { OrbRuntime, type DurableSqlStorage } from "@harrhy/orbit";
 import type { TelemetryEnv } from "./env.ts";
 import type { TelemetryEventRow } from "./otlp.ts";
 import {
   createTelemetryStore,
   TelemetryOrb,
+  type SourcePolicyRow,
+  type TelemetryAnalyticsSnapshot,
   type TelemetryArchiveRow,
+  type TelemetryBubbleUpDimension,
+  type TelemetryBudgetSnapshot,
   type TelemetryFlushResult,
+  type TelemetryGeoPulse,
+  type TelemetryHistogramBucket,
   type TelemetryQueryFilters,
   type TelemetryStatsSnapshot,
+  type TelemetryTopologySnapshot,
+  type TelemetryTraceDetail,
 } from "./store.ts";
 
 export class TelemetryOrbObject extends DurableObject<TelemetryEnv> {
@@ -31,19 +40,28 @@ export class TelemetryOrbObject extends DurableObject<TelemetryEnv> {
     );
     this.store = createTelemetryStore(this.runtime, {
       bucket: env.TELEMETRY_BUCKET,
+      defaultGear: env.TELEMETRY_DEV_ALLOW_UNAUTH === "1" ? "sneeze" : "cruise",
+      getDatabaseSize: () => ctx.storage.sql.databaseSize,
       scheduleAlarm: async (whenMs) => {
         const current = await ctx.storage.getAlarm();
         if (current === null || current > whenMs) {
           await ctx.storage.setAlarm(whenMs);
         }
       },
+      onPulses: (pulses) => {
+        // Push live globe/topology pulses to connected inspector tabs over Cap'n Web binary channel
+        const encoded = new TextEncoder().encode(JSON.stringify(pulses));
+        this.runtime.broadcastBinary("telemetry:pulses", encoded);
+      },
     });
   }
 
-  async ingestEvents(
-    events: TelemetryEventRow[],
-  ): Promise<{ accepted: number }> {
-    return this.store.ingestEvents(events);
+  async ingestEvents(events: TelemetryEventRow[]): Promise<{
+    accepted: number;
+    policies: Record<string, TelemetryPolicy>;
+  }> {
+    const res = await this.store.ingestEvents(events);
+    return { accepted: res.accepted, policies: res.policies };
   }
 
   async queryEvents(
@@ -52,12 +70,64 @@ export class TelemetryOrbObject extends DurableObject<TelemetryEnv> {
     return this.store.queryEvents(filters);
   }
 
-  async getTrace(traceId: string): Promise<TelemetryEventRow[]> {
+  async getHistogram(
+    filters: TelemetryQueryFilters = {},
+    bucketCount = 36,
+  ): Promise<TelemetryHistogramBucket[]> {
+    return this.store.getHistogram(filters, bucketCount);
+  }
+
+  async getBubbleUp(
+    filters: TelemetryQueryFilters = {},
+  ): Promise<TelemetryBubbleUpDimension[]> {
+    return this.store.getBubbleUp(filters);
+  }
+
+  async getTrace(traceId: string): Promise<TelemetryTraceDetail> {
     return this.store.getTrace(traceId);
+  }
+
+  async getAnalytics(params?: {
+    siteId?: string;
+    days?: number;
+  }): Promise<TelemetryAnalyticsSnapshot> {
+    return this.store.getAnalytics(params);
+  }
+
+  async getTopology(params?: {
+    sinceMs?: number;
+  }): Promise<TelemetryTopologySnapshot> {
+    return this.store.getTopology(params);
+  }
+
+  async getRecentGeoPulses(limit = 60): Promise<TelemetryGeoPulse[]> {
+    return this.store.getRecentGeoPulses(limit);
   }
 
   async getStats(): Promise<TelemetryStatsSnapshot> {
     return this.store.getStats();
+  }
+
+  async getBudget(): Promise<TelemetryBudgetSnapshot> {
+    return this.store.getBudget();
+  }
+
+  async listPolicies(): Promise<SourcePolicyRow[]> {
+    return this.store.listPolicies();
+  }
+
+  async getPoliciesMap(): Promise<Record<string, TelemetryPolicy>> {
+    return this.store.getPoliciesMap();
+  }
+
+  async setSourcePolicy(input: {
+    service: string;
+    gear: TelemetryGear;
+    sampleAssetRate?: number;
+    slowMs?: number;
+    autoBrake?: boolean;
+  }): Promise<SourcePolicyRow> {
+    return this.store.setSourcePolicy(input);
   }
 
   async listArchives(limit = 50): Promise<TelemetryArchiveRow[]> {
@@ -86,7 +156,7 @@ export class TelemetryOrbObject extends DurableObject<TelemetryEnv> {
     await this.runtime.acceptWebSocket(server, {
       id: url.searchParams.get("peerId") || crypto.randomUUID(),
       label: "inspector",
-      principal: { role: "viewer" },
+      principal: { role: "owner" },
     });
     return new Response(null, { status: 101, webSocket: client });
   }

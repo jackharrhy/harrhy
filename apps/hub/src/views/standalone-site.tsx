@@ -300,6 +300,7 @@ export function renderStandaloneSitePage(props: {
             href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..600;1,400..600&display=swap"
           />
         )}
+        <script defer src="/_telemetry/beacon.js" />
       </head>
       <body
         mix={css({

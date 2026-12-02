@@ -13,7 +13,7 @@ import {
 import type { SiteStorageStats } from "../site-adapter.ts";
 import { compactGraphiteTheme, type PageUser } from "./html.ts";
 import { renderSitePreviewNode } from "./standalone-site.tsx";
-import { studioTopCrumbStyles, studioTopSlashStyles } from "./studio-shell.tsx";
+import { studioTopCrumbStyles, studioTopSlashStyles } from "@harrhy/ui/studio";
 import {
   cmsBodyStyles,
   cmsIconBtnStyles,

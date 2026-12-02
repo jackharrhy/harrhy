@@ -3,6 +3,7 @@ import type { TelemetryOrbObject } from "./orb.ts";
 export interface TelemetryEnv {
   TELEMETRY_ORBS: DurableObjectNamespace<TelemetryOrbObject>;
   TELEMETRY_BUCKET: R2Bucket;
+  ASSETS?: Fetcher;
   TELEMETRY_TOKEN?: string;
   TELEMETRY_DEV_ALLOW_UNAUTH?: string;
 }

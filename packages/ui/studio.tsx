@@ -1,5 +1,17 @@
 import { css, type RemixNode } from "remix/component";
-import { tokens } from "@harrhy/ui/theme";
+import { tokens } from "./theme.ts";
+
+export const studioBodyStyles = css({
+  margin: 0,
+  height: "100dvh",
+  overflow: "hidden",
+  display: "flex",
+  flexDirection: "column",
+  background: tokens.canvas,
+  color: tokens.ink,
+  fontFamily: tokens.font.ui,
+  fontSize: "0.875rem",
+});
 
 const studioTopBarStyles = css({
   height: "2.75rem",
@@ -147,7 +159,7 @@ export const studioFooterLinkStyles = css({
   },
 });
 
-export function renderStudioShell(props: {
+export interface StudioShellProps {
   topLeft: RemixNode;
   topRight?: RemixNode;
   sidebar?: RemixNode;
@@ -155,17 +167,25 @@ export function renderStudioShell(props: {
   workspaceId?: string;
   workspaceAttrs?: Record<string, string | undefined>;
   hideSidebar?: boolean;
-}) {
+  sidebarToggleId?: string;
+  sidebarBackdropId?: string;
+  sidebarToggleLabel?: string;
+}
+
+export function renderStudioShell(props: StudioShellProps) {
+  const toggleId = props.sidebarToggleId ?? "studio-sidebar-toggle";
+  const backdropId = props.sidebarBackdropId ?? "studio-sidebar-backdrop";
+  const toggleLabel = props.sidebarToggleLabel ?? "Toggle sidebar";
   return (
     <>
       <header mix={studioTopBarStyles}>
         <div mix={studioTopGroupStyles}>
           {!props.hideSidebar && (
             <button
-              id="cms-sidebar-toggle"
+              id={toggleId}
               type="button"
-              aria-label="Toggle sidebar"
-              title="Toggle sidebar"
+              aria-label={toggleLabel}
+              title={toggleLabel}
               mix={studioIconBtnStyles}
             >
               <svg
@@ -201,7 +221,7 @@ export function renderStudioShell(props: {
       >
         {!props.hideSidebar && (
           <div
-            id="cms-sidebar-backdrop"
+            id={backdropId}
             data-open="false"
             mix={studioSidebarBackdropStyles}
           />

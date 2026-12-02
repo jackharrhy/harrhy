@@ -14,6 +14,7 @@
     "./fonts": "./fonts.ts",
     "./theme": "./theme.ts",
     "./recipes": "./recipes.ts",
+    "./studio": "./studio.tsx",
     "./baseball": "./baseball.tsx",
     "./highlight": "./highlight.ts",
     "./rehype-highlight": "./rehype-highlight.ts"

@@ -1073,6 +1073,9 @@ importers:
       '@harrhy/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      cobe:
+        specifier: 2.0.1
+        version: 2.0.1
       remix:
         specifier: 3.2.0
         version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
@@ -1080,6 +1083,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: ^4.20260405.1
         version: 4.20260702.1
+      vite:
+        specifier: 8.3.8
+        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       wrangler:
         specifier: ^4.79.0
         version: 4.161.0(@cloudflare/workers-types@4.20260702.1)(@types/node@26.6.6)
@@ -5610,6 +5616,9 @@ packages:
   cluster-key-slot@1.1.2:
     resolution: {integrity: sha512-RMr0FhtfXemyinomL4hrWcYJxmX6deFdCxpJzhDttxgO1+bcCnkk+9drydLVDmAMG7NE6aN/fl4F7ucU/90gAA==}
     engines: {node: '>=0.10.0'}
+
+  cobe@2.0.1:
+    resolution: {integrity: sha512-aaa6vcIlaC8C1SF50LDH0Anybo/EAXnrxqe+bwvr4+YUtZydqjeBjTTD7ziCCkbRrRGSns3I3F6cZsf3W+L+ag==}
 
   codemirror@6.0.2:
     resolution: {integrity: sha512-VhydHotNW5w1UGK0Qj96BwSk/Zqbp9WbnyK2W/eVMv4QyF41INRGpjUhFJY7/uDNuudSc33a/PKr4iDqRduvHw==}
@@ -12481,6 +12490,8 @@ snapshots:
 
   cluster-key-slot@1.1.2:
     optional: true
+
+  cobe@2.0.1: {}
 
   codemirror@6.0.2:
     dependencies:

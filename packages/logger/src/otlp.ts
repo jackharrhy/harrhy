@@ -1,4 +1,107 @@
-import { jsonSink, type LogOutcome } from "./index.ts";
+import { jsonSink, type LogOutcome, type LogSpan } from "./index.ts";
+
+export type TelemetryGear = "sneeze" | "cruise" | "eco" | "shed";
+
+export interface TelemetryPolicy {
+  readonly version: number;
+  readonly gear: TelemetryGear;
+  readonly sampleAssetRate: number;
+  readonly slowMs: number;
+}
+
+const DEFAULT_POLICY: TelemetryPolicy = {
+  version: 0,
+  gear: "sneeze",
+  sampleAssetRate: 0.05,
+  slowMs: 250,
+};
+
+const cachedPolicies = new Map<string, TelemetryPolicy>();
+
+function policyCacheKey(url: string, service: string): string {
+  return `${url.trim()}|${service.trim() || "default"}`;
+}
+
+export function getCachedTelemetryPolicy(
+  url: string,
+  service = "default",
+): TelemetryPolicy {
+  return cachedPolicies.get(policyCacheKey(url, service)) ?? DEFAULT_POLICY;
+}
+
+export function setCachedTelemetryPolicy(
+  url: string,
+  service: string,
+  policy: TelemetryPolicy | null,
+): void {
+  const key = policyCacheKey(url, service);
+  if (!policy) {
+    cachedPolicies.delete(key);
+    return;
+  }
+  cachedPolicies.set(key, policy);
+}
+
+function isStaticOrAssetRecord(
+  record: Readonly<Record<string, unknown>>,
+): boolean {
+  const route =
+    typeof record["http.route"] === "string"
+      ? record["http.route"]
+      : typeof record.route === "string"
+        ? record.route
+        : "";
+  const op = typeof record.operation === "string" ? record.operation : "";
+  return (
+    route.startsWith("/asset/") ||
+    route.startsWith("/assets/") ||
+    route.startsWith("/_plugins/8mb/runtime/") ||
+    op.startsWith("hub.asset") ||
+    op === "hub.healthz"
+  );
+}
+
+/**
+ * Evaluates whether a wide event should be shipped under the active Gear Shift
+ * policy while always preserving errors, slow outliers, and analytics pageviews.
+ */
+export function shouldShipUnderPolicy(
+  record: Readonly<Record<string, unknown>>,
+  outcome: LogOutcome,
+  policy: TelemetryPolicy,
+  randomFn: () => number = Math.random,
+): boolean {
+  if (policy.gear === "sneeze") return true;
+  if (outcome === "error") return true;
+
+  const duration =
+    typeof record.duration_ms === "number" ? record.duration_ms : 0;
+  const kind =
+    typeof record["event.kind"] === "string"
+      ? record["event.kind"]
+      : typeof record.kind === "string"
+        ? record.kind
+        : "";
+  const isAnalytics = kind === "pageview" || kind === "vitals";
+  const isSlow = duration >= policy.slowMs;
+
+  if (policy.gear === "cruise") {
+    if (outcome === "degraded" || isSlow || isAnalytics) return true;
+    if (isStaticOrAssetRecord(record)) {
+      return randomFn() < policy.sampleAssetRate;
+    }
+    return true;
+  }
+
+  if (policy.gear === "eco") {
+    if (outcome === "degraded" || isSlow || isAnalytics) return true;
+    return false;
+  }
+
+  // "shed" — emergency brake: 100% errors, pageview/vitals analytics, 1% trace sample
+  if (isAnalytics) return true;
+  return randomFn() < 0.01;
+}
 
 const TRACE_ID_RE = /^[0-9a-f]{32}$/i;
 const SPAN_ID_RE = /^[0-9a-f]{16}$/i;
@@ -54,6 +157,8 @@ export interface OtlpShipperOptions {
   maxBatchSize?: number;
   flushIntervalMs?: number;
   alsoWriteJson?: boolean;
+  service?: string;
+  enablePolicySync?: boolean;
 }
 
 export interface OtlpShipper {
@@ -190,12 +295,13 @@ const RESOURCE_KEYS = new Set([
   "environment",
   "version",
   "timestamp",
+  "spans",
 ]);
 
-function encodeRecordEntry(
+function encodeRecordEntries(
   record: Readonly<Record<string, unknown>>,
   outcome: LogOutcome,
-): { resourceAttributes: OtlpKeyValue[]; logRecord: OtlpLogRecord } {
+): { resourceAttributes: OtlpKeyValue[]; logRecords: OtlpLogRecord[] } {
   const resourceAttributes: OtlpKeyValue[] = [];
   if (typeof record.service === "string") {
     resourceAttributes.push({
@@ -230,9 +336,13 @@ function encodeRecordEntry(
     if (encoded) attributes.push({ key, value: encoded });
   }
 
-  const parsedMs =
-    typeof record.timestamp === "string" ? Date.parse(record.timestamp) : NaN;
-  const epochMs = Number.isFinite(parsedMs) ? parsedMs : Date.now();
+  const startMsRaw =
+    typeof record.start_ms === "number" && Number.isFinite(record.start_ms)
+      ? record.start_ms
+      : typeof record.timestamp === "string"
+        ? Date.parse(record.timestamp)
+        : NaN;
+  const epochMs = Number.isFinite(startMsRaw) ? startMsRaw : Date.now();
   const timeUnixNano = `${Math.trunc(epochMs)}000000`;
 
   const rawTrace =
@@ -267,26 +377,110 @@ function encodeRecordEntry(
       ? `${record.operation} (${outcome})`
       : `${String(record.kind ?? "event")} (${outcome})`;
 
-  return {
-    resourceAttributes,
-    logRecord: {
-      timeUnixNano,
-      observedTimeUnixNano: timeUnixNano,
-      severityNumber,
-      severityText,
-      body: { stringValue: bodyText },
-      attributes,
-      ...(traceId ? { traceId } : {}),
-      ...(spanId ? { spanId } : {}),
-    },
+  const rootLog: OtlpLogRecord = {
+    timeUnixNano,
+    observedTimeUnixNano: timeUnixNano,
+    severityNumber,
+    severityText,
+    body: { stringValue: bodyText },
+    attributes,
+    ...(traceId ? { traceId } : {}),
+    ...(spanId ? { spanId } : {}),
   };
+
+  const logRecords: OtlpLogRecord[] = [rootLog];
+
+  const rawSpans = Array.isArray(record.spans)
+    ? (record.spans as LogSpan[])
+    : [];
+  const inheritedSiteId =
+    typeof record["site.id"] === "string" ? record["site.id"] : undefined;
+  const inheritedRequestId =
+    typeof record.request_id === "string" ? record.request_id : undefined;
+
+  for (const sp of rawSpans) {
+    if (!sp || typeof sp.operation !== "string") continue;
+    const spAttrs: OtlpKeyValue[] = [
+      { key: "kind", value: { stringValue: "span" } },
+      { key: "operation", value: { stringValue: sp.operation } },
+      { key: "outcome", value: { stringValue: sp.outcome } },
+      { key: "duration_ms", value: { doubleValue: sp.duration_ms } },
+      { key: "start_ms", value: { intValue: String(Math.trunc(sp.start_ms)) } },
+    ];
+    if (sp.parent_span_id) {
+      spAttrs.push({
+        key: "parent_span_id",
+        value: { stringValue: sp.parent_span_id },
+      });
+    } else if (spanId) {
+      spAttrs.push({
+        key: "parent_span_id",
+        value: { stringValue: spanId },
+      });
+    }
+    if (sp.peer_service) {
+      spAttrs.push({
+        key: "peer.service",
+        value: { stringValue: sp.peer_service },
+      });
+    }
+    if (sp.span_kind) {
+      spAttrs.push({
+        key: "span.kind",
+        value: { stringValue: sp.span_kind },
+      });
+    }
+    if (inheritedSiteId) {
+      spAttrs.push({
+        key: "site.id",
+        value: { stringValue: inheritedSiteId },
+      });
+    }
+    if (inheritedRequestId) {
+      spAttrs.push({
+        key: "request_id",
+        value: { stringValue: inheritedRequestId },
+      });
+    }
+    if (sp.fields) {
+      for (const [k, v] of Object.entries(sp.fields)) {
+        if (k === "peer.service" || k === "span.kind") continue;
+        const enc = toOtlpValue(v);
+        if (enc) spAttrs.push({ key: k, value: enc });
+      }
+    }
+    const spNano = `${Math.trunc(sp.start_ms)}000000`;
+    const spSeverityNum =
+      sp.outcome === "error" ? 17 : sp.outcome === "degraded" ? 13 : 9;
+    const spSeverityText =
+      sp.outcome === "error"
+        ? "ERROR"
+        : sp.outcome === "degraded"
+          ? "WARN"
+          : "INFO";
+    logRecords.push({
+      timeUnixNano: spNano,
+      observedTimeUnixNano: spNano,
+      severityNumber: spSeverityNum,
+      severityText: spSeverityText,
+      body: { stringValue: `${sp.operation} (${sp.outcome})` },
+      attributes: spAttrs,
+      ...(traceId ? { traceId } : {}),
+      ...(sp.span_id ? { spanId: sp.span_id.toLowerCase() } : {}),
+    });
+  }
+
+  return { resourceAttributes, logRecords };
 }
 
 export function recordToOtlpExport(
   record: Readonly<Record<string, unknown>>,
   outcome: LogOutcome,
 ): OtlpExportLogsRequest {
-  const { resourceAttributes, logRecord } = encodeRecordEntry(record, outcome);
+  const { resourceAttributes, logRecords } = encodeRecordEntries(
+    record,
+    outcome,
+  );
   return {
     resourceLogs: [
       {
@@ -294,7 +488,7 @@ export function recordToOtlpExport(
         scopeLogs: [
           {
             scope: { name: "@harrhy/logger", version: "0.1.0" },
-            logRecords: [logRecord],
+            logRecords,
           },
         ],
       },
@@ -308,6 +502,8 @@ export function createOtlpShipper(options: OtlpShipperOptions): OtlpShipper {
   const maxBatchSize = Math.max(1, options.maxBatchSize ?? 1);
   const flushIntervalMs = Math.max(0, options.flushIntervalMs ?? 0);
   const alsoWriteJson = options.alsoWriteJson ?? true;
+  const enablePolicySync = options.enablePolicySync ?? true;
+  const defaultService = options.service ?? "default";
 
   let queue: Array<{
     resourceKey: string;
@@ -346,8 +542,38 @@ export function createOtlpShipper(options: OtlpShipperOptions): OtlpShipper {
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      // Drain body cleanly in runtimes like workerd/undici so sockets don't leak.
-      await res.body?.cancel?.();
+      if (enablePolicySync && res.ok) {
+        try {
+          const text = await res.text();
+          if (text) {
+            const parsed = JSON.parse(text) as {
+              policies?: Record<string, TelemetryPolicy>;
+              policy?: TelemetryPolicy & { service?: string };
+            };
+            if (parsed.policies && typeof parsed.policies === "object") {
+              for (const [svc, pol] of Object.entries(parsed.policies)) {
+                if (pol && typeof pol.gear === "string") {
+                  setCachedTelemetryPolicy(options.url, svc, pol);
+                }
+              }
+            } else if (
+              parsed.policy &&
+              typeof parsed.policy.gear === "string"
+            ) {
+              setCachedTelemetryPolicy(
+                options.url,
+                parsed.policy.service ?? defaultService,
+                parsed.policy,
+              );
+            }
+          }
+        } catch {
+          // Non-JSON OTLP response; ignore cleanly
+        }
+      } else {
+        // Drain body cleanly in runtimes like workerd/undici so sockets don't leak.
+        await res.body?.cancel?.();
+      }
     } catch {
       // Telemetry delivery failure must never affect the application.
     }
@@ -420,16 +646,25 @@ export function createOtlpShipper(options: OtlpShipperOptions): OtlpShipper {
         }
       }
       try {
-        const { resourceAttributes, logRecord } = encodeRecordEntry(
+        const svcName =
+          typeof record.service === "string" ? record.service : defaultService;
+        if (enablePolicySync) {
+          const policy = getCachedTelemetryPolicy(options.url, svcName);
+          if (!shouldShipUnderPolicy(record, outcome, policy)) {
+            return;
+          }
+        }
+        const { resourceAttributes, logRecords } = encodeRecordEntries(
           record,
           outcome,
         );
         if (maxBatchSize <= 1 && flushIntervalMs <= 0) {
+          const first = logRecords[0];
           const tp =
-            logRecord.traceId && logRecord.spanId
+            first?.traceId && first?.spanId
               ? formatTraceparent({
-                  traceId: logRecord.traceId,
-                  spanId: logRecord.spanId,
+                  traceId: first.traceId,
+                  spanId: first.spanId,
                 })
               : undefined;
           const payload: OtlpExportLogsRequest = {
@@ -439,7 +674,7 @@ export function createOtlpShipper(options: OtlpShipperOptions): OtlpShipper {
                 scopeLogs: [
                   {
                     scope: { name: "@harrhy/logger", version: "0.1.0" },
-                    logRecords: [logRecord],
+                    logRecords,
                   },
                 ],
               },
@@ -450,7 +685,9 @@ export function createOtlpShipper(options: OtlpShipperOptions): OtlpShipper {
         }
 
         const resourceKey = JSON.stringify(resourceAttributes);
-        queue.push({ resourceKey, resourceAttributes, logRecord });
+        for (const logRecord of logRecords) {
+          queue.push({ resourceKey, resourceAttributes, logRecord });
+        }
         if (queue.length >= maxBatchSize) {
           void flush();
         } else {

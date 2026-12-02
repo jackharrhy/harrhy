@@ -535,6 +535,7 @@ export function GardenDocument(
             <link key={href} href={href} rel="me" />
           ))}
           <script type="module" src="/assets/garden-client.js" />
+          <script defer src="/_telemetry/beacon.js" />
         </head>
         <body mix={[themeStyles(gardenTheme), themeRoot, gardenShellStyles]}>
           <div data-garden-shell="true" mix={gardenColumnStyles}>

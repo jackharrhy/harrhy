@@ -13,6 +13,7 @@ Reusable Remix 3 native components, scoped semantic themes and part recipes. App
 - `@harrhy/ui/rehype-highlight`: optional safe fenced-code HAST transformation.
 - `@harrhy/ui/theme`: semantic token types, composition and theme mixins.
 - `@harrhy/ui/recipes`: host-element recipes for imperative or custom composition.
+- `@harrhy/ui/studio`: full-bleed workbench shell (`renderStudioShell`) and sidebar/topbar styles shared by TeaCMS, Telemetry, and Clank.
 - `@harrhy/ui/styles`: original `createUiTheme` and `ui*Styles` exports.
 
 Existing Auth/Ref imports retain their entry points and default geometry. Separate native/interactive subpaths keep browser DOM host types and headless interactions out of current Cloudflare Worker consumers; the package root does not eagerly import a component barrel. The new `--hui-*` contract is deliberately independent of legacy `--ui-*` variables. No global control reset, font download, icon set or app shell is installed.
