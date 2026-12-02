@@ -1064,6 +1064,9 @@ importers:
 
   apps/telemetry:
     dependencies:
+      '@harrhy/board':
+        specifier: workspace:*
+        version: link:../../packages/board
       '@harrhy/logger':
         specifier: workspace:*
         version: link:../../packages/logger

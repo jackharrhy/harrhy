@@ -12,9 +12,11 @@ import { css, type RemixNode } from "remix/component";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type { TelemetryTraceDetail } from "../store.ts";
 import {
+  expandablePaneStyles,
   formatDuration,
   formatIsoShort,
   renderOutcomeBadge,
+  renderPaneExpandButton,
 } from "./shell.tsx";
 
 const TARGET_COLORS = [
@@ -401,134 +403,170 @@ export function renderTelemetryTraceWaterfallView(props: {
             </Stack>
           </Panel>
 
-          <div mix={waterfallGridStyles}>
-            <div
+          <section
+            data-pane="trace-waterfall"
+            data-expanded="false"
+            mix={[
+              css({
+                background: tokens.surface,
+                border: `1px solid ${tokens.border}`,
+                borderRadius: "8px",
+                padding: "0.75rem",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.6rem",
+              }),
+              expandablePaneStyles,
+            ]}
+          >
+            <Inline
               mix={css({
-                background: tokens.canvas,
-                padding: "0.35rem 0.6rem",
-                borderBottom: `1px solid ${tokens.border}`,
-                borderRight: `1px solid ${tokens.border}`,
-                fontFamily: tokens.font.ui,
-                fontSize: "0.68rem",
-                textTransform: "uppercase",
-                letterSpacing: "0.05em",
-                color: tokens.muted,
-                fontWeight: 600,
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "0.5rem",
               })}
             >
-              Service / Span Tree
-            </div>
-            <div mix={rulerStyles}>
-              <span>0ms</span>
-              <span>{formatDuration(total * 0.25)}</span>
-              <span>{formatDuration(total * 0.5)}</span>
-              <span>{formatDuration(total * 0.75)}</span>
-              <span>{formatDuration(total)}</span>
-            </div>
+              <strong mix={css({ fontSize: "0.82rem" })}>Span Waterfall</strong>
+              {renderPaneExpandButton(
+                "trace-waterfall",
+                "Span Waterfall",
+                "light",
+              )}
+            </Inline>
+            <div
+              mix={[
+                waterfallGridStyles,
+                css({ overflow: "auto", flex: "1 1 auto", minHeight: 0 }),
+              ]}
+            >
+              <div
+                mix={css({
+                  background: tokens.canvas,
+                  padding: "0.35rem 0.6rem",
+                  borderBottom: `1px solid ${tokens.border}`,
+                  borderRight: `1px solid ${tokens.border}`,
+                  fontFamily: tokens.font.ui,
+                  fontSize: "0.68rem",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                  color: tokens.muted,
+                  fontWeight: 600,
+                })}
+              >
+                Service / Span Tree
+              </div>
+              <div mix={rulerStyles}>
+                <span>0ms</span>
+                <span>{formatDuration(total * 0.25)}</span>
+                <span>{formatDuration(total * 0.5)}</span>
+                <span>{formatDuration(total * 0.75)}</span>
+                <span>{formatDuration(total)}</span>
+              </div>
 
-            {ordered.map(({ span, depth }) => {
-              const target = span.peer_service || span.service || "app";
-              const barColor = colorForTarget(target, span.outcome);
-              const relStart = Math.max(
-                0,
-                (span.start_ms || span.ts) - detail.rootStartMs,
-              );
-              const dur = Math.max(0.1, span.duration_ms ?? 0.2);
-              const leftPct = Math.min(96, (relStart / total) * 100);
-              const widthPct = Math.max(
-                1.5,
-                Math.min(100 - leftPct, (dur / total) * 100),
-              );
+              {ordered.map(({ span, depth }) => {
+                const target = span.peer_service || span.service || "app";
+                const barColor = colorForTarget(target, span.outcome);
+                const relStart = Math.max(
+                  0,
+                  (span.start_ms || span.ts) - detail.rootStartMs,
+                );
+                const dur = Math.max(0.1, span.duration_ms ?? 0.2);
+                const leftPct = Math.min(96, (relStart / total) * 100);
+                const widthPct = Math.max(
+                  1.5,
+                  Math.min(100 - leftPct, (dur / total) * 100),
+                );
 
-              return (
-                <div key={span.id} mix={waterfallRowStyles}>
-                  <div
-                    data-event-row="true"
-                    data-event-title={`${target} · ${span.operation}`}
-                    data-event-trace={span.trace_id}
-                    data-event-json={span.raw_json}
-                    mix={css({
-                      borderRight: `1px solid ${tokens.border}`,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.35rem",
-                      minWidth: 0,
-                    })}
-                    style={{ paddingLeft: `${0.6 + depth * 1.05}rem` }}
-                  >
-                    {depth > 0 && (
-                      <span mix={css({ color: tokens.border })}>└─</span>
-                    )}
-                    <span
-                      mix={css({
-                        fontSize: "0.64rem",
-                        padding: "0.06rem 0.32rem",
-                        borderRadius: "3px",
-                        color: "#fff",
-                        flexShrink: 0,
-                      })}
-                      style={{ background: barColor }}
-                    >
-                      {target}
-                    </span>
-                    <span
-                      mix={css({
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      })}
-                    >
-                      {span.operation}
-                    </span>
-                  </div>
-
-                  <div
-                    data-event-row="true"
-                    data-event-title={`${target} · ${span.operation}`}
-                    data-event-trace={span.trace_id}
-                    data-event-json={span.raw_json}
-                    mix={trackStyles}
-                  >
+                return (
+                  <div key={span.id} mix={waterfallRowStyles}>
                     <div
-                      style={{
-                        position: "absolute",
-                        left: `${leftPct.toFixed(2)}%`,
-                        width: `${widthPct.toFixed(2)}%`,
-                        height: "14px",
-                        borderRadius: "3px",
-                        background: barColor,
-                        opacity: 0.9,
-                      }}
-                      title={`${span.operation} (${formatDuration(span.duration_ms)})`}
-                    />
-                    <span
-                      style={
-                        leftPct + widthPct > 84
-                          ? {
-                              position: "absolute",
-                              right: "6px",
-                              fontSize: "0.66rem",
-                              fontWeight: 600,
-                              color: "#ffffff",
-                              textShadow: "0 1px 2px rgba(0,0,0,0.45)",
-                              whiteSpace: "nowrap",
-                            }
-                          : {
-                              position: "absolute",
-                              left: `${(leftPct + widthPct + 1).toFixed(2)}%`,
-                              fontSize: "0.68rem",
-                              color: "var(--hui-muted, #6f6a62)",
-                              whiteSpace: "nowrap",
-                            }
-                      }
+                      data-event-row="true"
+                      data-event-title={`${target} · ${span.operation}`}
+                      data-event-trace={span.trace_id}
+                      data-event-json={span.raw_json}
+                      mix={css({
+                        borderRight: `1px solid ${tokens.border}`,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.35rem",
+                        minWidth: 0,
+                      })}
+                      style={{ paddingLeft: `${0.6 + depth * 1.05}rem` }}
                     >
-                      {formatDuration(span.duration_ms)}
-                    </span>
+                      {depth > 0 && (
+                        <span mix={css({ color: tokens.border })}>└─</span>
+                      )}
+                      <span
+                        mix={css({
+                          fontSize: "0.64rem",
+                          padding: "0.06rem 0.32rem",
+                          borderRadius: "3px",
+                          color: "#fff",
+                          flexShrink: 0,
+                        })}
+                        style={{ background: barColor }}
+                      >
+                        {target}
+                      </span>
+                      <span
+                        mix={css({
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        })}
+                      >
+                        {span.operation}
+                      </span>
+                    </div>
+
+                    <div
+                      data-event-row="true"
+                      data-event-title={`${target} · ${span.operation}`}
+                      data-event-trace={span.trace_id}
+                      data-event-json={span.raw_json}
+                      mix={trackStyles}
+                    >
+                      <div
+                        style={{
+                          position: "absolute",
+                          left: `${leftPct.toFixed(2)}%`,
+                          width: `${widthPct.toFixed(2)}%`,
+                          height: "14px",
+                          borderRadius: "3px",
+                          background: barColor,
+                          opacity: 0.9,
+                        }}
+                        title={`${span.operation} (${formatDuration(span.duration_ms)})`}
+                      />
+                      <span
+                        style={
+                          leftPct + widthPct > 84
+                            ? {
+                                position: "absolute",
+                                right: "6px",
+                                fontSize: "0.66rem",
+                                fontWeight: 600,
+                                color: "#ffffff",
+                                textShadow: "0 1px 2px rgba(0,0,0,0.45)",
+                                whiteSpace: "nowrap",
+                              }
+                            : {
+                                position: "absolute",
+                                left: `${(leftPct + widthPct + 1).toFixed(2)}%`,
+                                fontSize: "0.68rem",
+                                color: "var(--hui-muted, #6f6a62)",
+                                whiteSpace: "nowrap",
+                              }
+                        }
+                      >
+                        {formatDuration(span.duration_ms)}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </section>
         </>
       )}
     </Stack>
