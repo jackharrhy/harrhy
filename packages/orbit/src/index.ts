@@ -1,4 +1,27 @@
-export { decodeBinaryFrame, encodeBinaryFrame } from "./binary.ts";
+export { channel } from "./channel.ts";
+export { createDurableObjectSqliteClient } from "./do-sqlite.ts";
+export {
+  defineOrb,
+  orbMethod,
+  OrbRuntime,
+  type OrbAroundCallInfo,
+  type OrbAuthorizeAction,
+  type OrbAuthorizeFn,
+  type OrbBinaryHandler,
+  type OrbCallTransport,
+  type OrbContext,
+  type OrbDefinition,
+  type OrbDisconnectHandler,
+  type OrbMethodArg,
+  type OrbMethodDef,
+  type OrbMethodResult,
+  type OrbMethodsContract,
+  type OrbPeer,
+  type OrbRuntimeOptions,
+  type OrbViewResult,
+  type OrbViewsMap,
+  type OrbViewsOutput,
+} from "./orb.ts";
 export {
   DurableObjectKVStore,
   type DurableSqlStorage,
@@ -6,30 +29,14 @@ export {
 } from "./store.ts";
 export {
   hasRole,
-  OrbitAuthError,
+  OrbAuthError,
   type JsonArray,
   type JsonObject,
   type JsonPrimitive,
   type JsonValue,
-  type PdsBridge,
-  type PdsRecordResult,
-  type Principal,
-  type SpaceInvite,
-  type SpaceMember,
-  type SpaceMeta,
-  type SpaceRole,
+  type OrbBinarySink,
+  type OrbEphemeralEntry,
+  type OrbRole,
+  type OrbSessionApi,
 } from "./types.ts";
-export { createDurableObjectSqliteClient } from "./do-sqlite.ts";
-export {
-  defineSpace,
-  spaceMethod,
-  SchemaSpaceRuntime,
-  type SpaceActor,
-  type SchemaSpaceClientMessage,
-  type SchemaSpaceContext,
-  type SchemaSpacePeerSink,
-  type SchemaSpaceServerMessage,
-  type SpaceDefinition,
-  type SpaceMethodDef,
-  type SpaceViewsMap,
-} from "./schema-space.ts";
+export { watch, type Frame, type Port, type Sink } from "./watch.ts";

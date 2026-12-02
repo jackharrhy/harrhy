@@ -1,6 +1,6 @@
 # Worldview guide
 
-Worldview (`worldview.harrhy.xyz`) is a Remix 3 BSP viewer and map editor backed by `@harrhy/worldview-renderer` and `@harrhy/maps-editor`. `worker.ts` renders `/`, `/viewer`, `/new-map`, `/editor`, and `/projects/*` via `app/controller.tsx`, serves Cap'n Web (`POST /rpc`) and `@harrhy/live-state` (`GET /rpc/live`) alongside `/auth/*`, `/mcp`, `/api/*`, and `/sync/maps/:mapId/*` via its `MapsServiceCell` and `MapCell` SQLite Durable Objects and `BLOBS` R2 bucket, and serves built assets.
+Worldview (`worldview.harrhy.xyz`) is a Remix 3 BSP viewer and map editor backed by `@harrhy/worldview-renderer` and `@harrhy/maps-editor`. `worker.ts` renders `/`, `/viewer`, `/new-map`, `/editor`, and `/projects/*` via `app/controller.tsx`, serves Cap'n Web (`POST /rpc`) and live subscriptions (`GET /rpc/live`) alongside `/auth/*`, `/mcp`, `/api/*`, and `/sync/maps/:mapId/*` via its `MapsServiceCell` and `MapCell` SQLite Durable Objects and `BLOBS` R2 bucket, and serves built assets.
 
 ## Develop
 
@@ -16,7 +16,7 @@ Example, local file, and remote URL viewer modes work standalone without externa
 
 ## Checks and local fixtures
 
-- `pnpm --filter @harrhy/worldview run test:worker`: `@cloudflare/vitest-plugin` Worker, Durable Object (`MapCell` / `MapsServiceCell`), R2 `BLOBS`, Cap'n Web, `@harrhy/live-state`, and MCP checks.
+- `pnpm --filter @harrhy/worldview run test:worker`: `@cloudflare/vitest-plugin` Worker, Durable Object (`MapCell` / `MapsServiceCell`), R2 `BLOBS`, Cap'n Web, live state, and MCP checks.
 - `pnpm --filter @harrhy/worldview run test:hosted`: browser flow across the consolidated Worldview Wrangler Worker and disposable Auth/compiler HTTP fixtures.
 - `pnpm --filter @harrhy/worldview run test:gpu`: headless Chromium WebGPU check (brush editing, Quake/GoldSrc/BSP2/Quake II rendering, overview PNG, walkability sidecar).
 - `pnpm --filter @harrhy/worldview run test:embed`: standalone `@harrhy/worldview-renderer/standalone` element test.

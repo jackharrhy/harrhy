@@ -16,7 +16,7 @@
     "@harrhy/ui": "0.1.0",
     "capnweb": "0.13.0",
     "remix": "3.2.0",
-    "@harrhy/live-state": "workspace:*"
+    "@harrhy/orbit": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

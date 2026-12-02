@@ -1,0 +1,874 @@
+import {
+  newWebSocketRpcSession,
+  RpcTarget,
+  type RpcSessionOptions,
+  type RpcStub,
+} from "capnweb";
+import type { Database, MigrationDescriptor } from "remix/data-table";
+import {
+  createMigrationRegistry,
+  type MigrationRegistry,
+} from "remix/data-table/migrations";
+import { parse, type InferOutput, type Schema } from "remix/data-schema";
+import {
+  createSqliteDatabase,
+  type SqliteDatabaseClient,
+} from "remix/data-table/sqlite";
+import { channel } from "./channel.ts";
+import { createDurableObjectSqliteClient } from "./do-sqlite.ts";
+import type { DurableSqlStorage } from "./store.ts";
+import {
+  OrbAuthError,
+  type JsonValue,
+  type OrbBinarySink,
+  type OrbEphemeralEntry,
+  type OrbSessionApi,
+} from "./types.ts";
+import type { Frame, Sink } from "./watch.ts";
+
+export type OrbViewsMap = Record<string, (db: Database) => unknown>;
+
+export type OrbViewResult<
+  TViews extends OrbViewsMap,
+  K extends Extract<keyof TViews, string>,
+> = Awaited<ReturnType<TViews[K]>>;
+
+export type OrbViewsOutput<TOrb extends OrbDefinition<any, any, any>> = {
+  [K in Extract<keyof TOrb["views"], string>]: OrbViewResult<TOrb["views"], K>;
+};
+
+type UndefinedKeys<T> = {
+  [K in keyof T]-?: undefined extends T[K] ? K : never;
+}[keyof T];
+
+type Optionalize<T> =
+  T extends Record<string, unknown>
+    ? { [K in Exclude<keyof T, UndefinedKeys<T>>]: T[K] } & {
+        [K in UndefinedKeys<T>]?: T[K];
+      } extends infer O
+      ? { [K in keyof O]: O[K] }
+      : never
+    : T;
+
+export type OrbMethodArg<TMethod> =
+  TMethod extends OrbMethodDef<infer TInputSchema, any, any, any, any>
+    ? Optionalize<InferOutput<TInputSchema>>
+    : unknown;
+
+export type OrbMethodResult<TMethod> =
+  TMethod extends OrbMethodDef<any, infer TResult, any, any, any>
+    ? Awaited<TResult>
+    : unknown;
+
+export type OrbMethodsContract<TOrb extends OrbDefinition<any, any, any>> = {
+  [K in Extract<keyof TOrb["methods"], string>]: {
+    arg: OrbMethodArg<TOrb["methods"][K]>;
+    result: OrbMethodResult<TOrb["methods"][K]>;
+  };
+};
+
+export interface OrbContext<
+  TPrincipal = unknown,
+  TViewName extends string = string,
+  TEnv = unknown,
+> {
+  readonly db: Database;
+  readonly principal: TPrincipal;
+  readonly env: TEnv;
+  invalidate(...viewNames: TViewName[]): void;
+}
+
+export interface OrbMethodDef<
+  TInputSchema extends Schema<unknown, unknown> = Schema<unknown, unknown>,
+  TResult = unknown,
+  TPrincipal = unknown,
+  TViewName extends string = string,
+  TEnv = unknown,
+> {
+  /** Allow unauthenticated / non-member callers (e.g. public form submissions). */
+  public?: boolean;
+  input?: TInputSchema;
+  run(
+    ctx: OrbContext<TPrincipal, TViewName, TEnv>,
+    input: InferOutput<TInputSchema>,
+  ): Promise<TResult> | TResult;
+}
+
+export function orbMethod<
+  TInputSchema extends Schema<unknown, unknown>,
+  TResult = unknown,
+  TPrincipal = unknown,
+  TViewName extends string = string,
+  TEnv = unknown,
+>(
+  input: TInputSchema,
+  run: (
+    ctx: OrbContext<TPrincipal, TViewName, TEnv>,
+    input: InferOutput<TInputSchema>,
+  ) => Promise<TResult> | TResult,
+  options?: { public?: boolean },
+): OrbMethodDef<TInputSchema, TResult, TPrincipal, TViewName, TEnv> {
+  return { input, run, public: options?.public };
+}
+
+export interface OrbDefinition<
+  TViews extends OrbViewsMap = OrbViewsMap,
+  TMethods extends Record<
+    string,
+    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any>
+  > = Record<
+    string,
+    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any>
+  >,
+  TEphemeral extends JsonValue = JsonValue,
+> {
+  readonly id: string;
+  readonly migrations: MigrationDescriptor[];
+  readonly views: TViews;
+  readonly methods: TMethods;
+  readonly _ephemeralBrand?: TEphemeral;
+}
+
+/**
+ * Defines a schema-first `@harrhy/orbit` Orb backed by `remix/data-table`
+ * SQLite tables, versioned migrations, `remix/data-schema` validated RPC,
+ * and Cap'n Web acknowledged view & ephemeral subscriptions.
+ */
+export function defineOrb<
+  TViews extends OrbViewsMap,
+  TMethods extends Record<
+    string,
+    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any>
+  >,
+  TEphemeral extends JsonValue = JsonValue,
+>(
+  def: Omit<OrbDefinition<TViews, TMethods, TEphemeral>, "_ephemeralBrand">,
+): OrbDefinition<TViews, TMethods, TEphemeral> {
+  return def;
+}
+
+export type OrbAuthorizeAction =
+  | { kind: "connect" }
+  | { kind: "view"; name: string }
+  | { kind: "ephemeral" }
+  | { kind: "binary"; channel: string }
+  | { kind: "method"; name: string; isPublic: boolean };
+
+export type OrbAuthorizeFn<TPrincipal = unknown> = (
+  principal: TPrincipal,
+  action: OrbAuthorizeAction,
+) => boolean | Promise<boolean>;
+
+export interface OrbPeer<TPrincipal = unknown, TEnv = unknown> {
+  readonly id: string;
+  readonly label: string;
+  readonly principal: TPrincipal;
+  readonly env?: TEnv;
+}
+
+export type OrbCallTransport = "rpc" | "capnweb";
+
+export interface OrbAroundCallInfo<TPrincipal = unknown> {
+  readonly method: string;
+  readonly principal: TPrincipal;
+  readonly via: OrbCallTransport;
+  readonly isPublic: boolean;
+}
+
+export interface OrbRuntimeOptions<TPrincipal = unknown> {
+  authorize?: OrbAuthorizeFn<TPrincipal>;
+  aroundCall?: <T>(
+    info: OrbAroundCallInfo<TPrincipal>,
+    next: () => Promise<T>,
+  ) => Promise<T>;
+  waitUntil?: (promise: Promise<unknown>) => void;
+  maxMessageSize?: number;
+  maxDepth?: number;
+  pollIntervalMs?: number;
+}
+
+export type OrbBinaryHandler<TPrincipal = unknown, TEnv = unknown> = (
+  peer: OrbPeer<TPrincipal, TEnv>,
+  channel: string,
+  payload: Uint8Array,
+) => Promise<void> | void;
+
+export type OrbDisconnectHandler<TPrincipal = unknown, TEnv = unknown> = (
+  peer: OrbPeer<TPrincipal, TEnv>,
+) => void;
+
+interface ActivePeerState<TPrincipal, TEnv> {
+  peer: OrbPeer<TPrincipal, TEnv>;
+  viewChannels: Map<
+    string,
+    {
+      watchId: string;
+      viewName: string;
+      sub: ReturnType<typeof channel<unknown>>;
+      sampled: number;
+    }
+  >;
+  ephemeralChannel?: {
+    watchId: string;
+    sub: ReturnType<typeof channel<OrbEphemeralEntry>>;
+    sampled: number;
+  };
+  binarySink?: RpcStub<OrbBinarySink>;
+  close(): void;
+}
+
+const DEFAULT_MAX_MESSAGE_SIZE = 4 * 1024 * 1024;
+const DEFAULT_MAX_DEPTH = 32;
+const DEFAULT_POLL_INTERVAL_MS = 150;
+
+/**
+ * Runtime for a schema-first `@harrhy/orbit` Orb backed by `remix/data-table/sqlite`
+ * and Cap'n Web acknowledged channels (`watch` / `channel`).
+ */
+export class OrbRuntime<
+  TViews extends OrbViewsMap = OrbViewsMap,
+  TMethods extends Record<
+    string,
+    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any>
+  > = Record<
+    string,
+    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any>
+  >,
+  TPrincipal = unknown,
+  TEphemeral extends JsonValue = JsonValue,
+  TEnv = unknown,
+> {
+  readonly db: Database;
+  readonly client: SqliteDatabaseClient;
+  readonly orb: OrbDefinition<TViews, TMethods, TEphemeral>;
+  private readonly registry: MigrationRegistry;
+  private readonly authorizeFn?: OrbAuthorizeFn<TPrincipal>;
+  private readonly aroundCallFn?: OrbRuntimeOptions<TPrincipal>["aroundCall"];
+  private readonly waitUntilFn?: (promise: Promise<unknown>) => void;
+  private readonly maxMessageSize: number;
+  private readonly maxDepth: number;
+  private readonly pollIntervalMs: number;
+  private readonly viewRevisions = new Map<string, number>();
+  private readonly ephemeralState = new Map<
+    string,
+    OrbEphemeralEntry<TEphemeral>
+  >();
+  private ephemeralRevision = Date.now();
+  private readonly activePeers = new Map<
+    string,
+    ActivePeerState<TPrincipal, TEnv>
+  >();
+  private readonly binaryHandlers = new Set<
+    OrbBinaryHandler<TPrincipal, TEnv>
+  >();
+  private readonly disconnectHandlers = new Set<
+    OrbDisconnectHandler<TPrincipal, TEnv>
+  >();
+  private migrated = false;
+  private migratingPromise: Promise<void> | null = null;
+
+  constructor(
+    sqlite: SqliteDatabaseClient | DurableSqlStorage,
+    orb: OrbDefinition<TViews, TMethods, TEphemeral>,
+    options?: OrbRuntimeOptions<TPrincipal>,
+  ) {
+    this.client =
+      "prepare" in sqlite ? sqlite : createDurableObjectSqliteClient(sqlite);
+    this.orb = orb;
+    this.authorizeFn = options?.authorize;
+    this.aroundCallFn = options?.aroundCall;
+    this.waitUntilFn = options?.waitUntil;
+    this.maxMessageSize = options?.maxMessageSize ?? DEFAULT_MAX_MESSAGE_SIZE;
+    this.maxDepth = options?.maxDepth ?? DEFAULT_MAX_DEPTH;
+    this.pollIntervalMs = options?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+    this.registry = createMigrationRegistry([...orb.migrations]);
+    this.db = createSqliteDatabase(this.client);
+    for (const viewName of Object.keys(orb.views)) {
+      this.viewRevisions.set(viewName, 1);
+    }
+  }
+
+  async ensureMigrated(): Promise<void> {
+    if (this.migrated) return;
+    if (this.migratingPromise) return this.migratingPromise;
+    this.migratingPromise = (async () => {
+      this.pruneRetiredCoreMigration();
+      await this.db.migrate(this.registry);
+      this.loadPersistedViewRevisions();
+      this.migrated = true;
+    })().finally(() => {
+      this.migratingPromise = null;
+    });
+    return this.migratingPromise;
+  }
+
+  private loadPersistedViewRevisions(): void {
+    this.client.exec(
+      `CREATE TABLE IF NOT EXISTS _orbit_revisions (
+        name TEXT PRIMARY KEY,
+        rev INTEGER NOT NULL
+      )`,
+    );
+    const rows = this.client
+      .prepare("SELECT name, rev FROM _orbit_revisions")
+      .all() as Array<{ name?: unknown; rev?: unknown }>;
+    const persisted = new Map<string, number>();
+    for (const row of rows) {
+      if (typeof row.name === "string" && typeof row.rev === "number") {
+        persisted.set(row.name, row.rev);
+      }
+    }
+    const insertStmt = this.client.prepare(
+      `INSERT INTO _orbit_revisions (name, rev) VALUES (?, ?)
+       ON CONFLICT(name) DO UPDATE SET rev = excluded.rev`,
+    );
+    for (const viewName of Object.keys(this.orb.views)) {
+      const memRev = this.viewRevisions.get(viewName) ?? 1;
+      const dbRev = persisted.get(viewName);
+      const rev = dbRev !== undefined ? Math.max(memRev, dbRev) : memRev;
+      this.viewRevisions.set(viewName, rev);
+      if (dbRev === undefined || rev > dbRev) {
+        insertStmt.run(viewName, rev);
+      }
+    }
+  }
+
+  private persistViewRevision(viewName: string, rev: number): void {
+    if (!this.migrated) return;
+    this.client
+      .prepare(
+        `INSERT INTO _orbit_revisions (name, rev) VALUES (?, ?)
+         ON CONFLICT(name) DO UPDATE SET rev = excluded.rev`,
+      )
+      .run(viewName, rev);
+  }
+
+  /**
+   * Drop the retired pre-Orb `0000_orbit_core_tables` journal row when opening
+   * a Durable Object renamed from legacy `SiteSpaceCell`/`PluginSpaceCell`, so
+   * `remix/data-table` does not reject the removed migration id.
+   */
+  private pruneRetiredCoreMigration(): void {
+    if (this.orb.migrations.some((m) => m.id === "0000")) return;
+    const journalTable = this.client
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'data_table_migrations'",
+      )
+      .get();
+    if (!journalTable) return;
+    this.client
+      .prepare(
+        "DELETE FROM data_table_migrations WHERE id = '0000' AND name = 'orbit_core_tables'",
+      )
+      .run();
+  }
+
+  private schedule(promise: Promise<unknown>): void {
+    const guarded = promise.catch(() => {
+      // Errors are handled by channel fail callbacks
+    });
+    if (this.waitUntilFn) {
+      this.waitUntilFn(guarded);
+    }
+  }
+
+  async checkAuthorized(
+    principal: TPrincipal,
+    action: OrbAuthorizeAction,
+  ): Promise<void> {
+    if (!this.authorizeFn) return;
+    const allowed = await this.authorizeFn(principal, action);
+    if (!allowed) {
+      throw new OrbAuthError(
+        action.kind === "method"
+          ? `Unauthorized for method '${action.name}'`
+          : `Unauthorized for ${action.kind}`,
+      );
+    }
+  }
+
+  onBinary(handler: OrbBinaryHandler<TPrincipal, TEnv>): () => void {
+    this.binaryHandlers.add(handler);
+    return () => {
+      this.binaryHandlers.delete(handler);
+    };
+  }
+
+  onDisconnect(handler: OrbDisconnectHandler<TPrincipal, TEnv>): () => void {
+    this.disconnectHandlers.add(handler);
+    return () => {
+      this.disconnectHandlers.delete(handler);
+    };
+  }
+
+  sendBinaryToPeer(
+    peerId: string,
+    channelName: string,
+    payload: Uint8Array,
+  ): void {
+    const state = this.activePeers.get(peerId);
+    if (!state?.binarySink) return;
+    this.schedule(Promise.resolve(state.binarySink(channelName, payload)));
+  }
+
+  broadcastBinary(
+    channelName: string,
+    payload: Uint8Array,
+    excludePeerId?: string,
+  ): void {
+    for (const [peerId, state] of this.activePeers) {
+      if (peerId === excludePeerId || !state.binarySink) continue;
+      this.schedule(Promise.resolve(state.binarySink(channelName, payload)));
+    }
+  }
+
+  getViewRevision(name: string): number {
+    return this.viewRevisions.get(name) ?? 1;
+  }
+
+  invalidateViews(...viewNames: string[]): void {
+    for (const viewName of viewNames) {
+      if (!(viewName in this.orb.views)) continue;
+      const nextRev = (this.viewRevisions.get(viewName) ?? 1) + 1;
+      this.viewRevisions.set(viewName, nextRev);
+      this.persistViewRevision(viewName, nextRev);
+      for (const state of this.activePeers.values()) {
+        const entry = state.viewChannels.get(viewName);
+        if (entry) {
+          entry.sampled = nextRev;
+          this.schedule(entry.sub.wake());
+        }
+      }
+    }
+  }
+
+  private bumpEphemeral(): void {
+    this.ephemeralRevision += 1;
+    for (const state of this.activePeers.values()) {
+      if (state.ephemeralChannel) {
+        state.ephemeralChannel.sampled = this.ephemeralRevision;
+        this.schedule(state.ephemeralChannel.sub.wake());
+      }
+    }
+  }
+
+  async readView<K extends Extract<keyof TViews, string>>(
+    name: K,
+  ): Promise<OrbViewResult<TViews, K>> {
+    await this.ensureMigrated();
+    const fn = this.orb.views[name];
+    if (!fn) throw new Error(`Unknown view: ${name}`);
+    return (await fn(this.db)) as OrbViewResult<TViews, K>;
+  }
+
+  async readAllViews(): Promise<{
+    [K in Extract<keyof TViews, string>]: OrbViewResult<TViews, K>;
+  }> {
+    await this.ensureMigrated();
+    const out: Record<string, unknown> = {};
+    for (const [name, fn] of Object.entries(this.orb.views)) {
+      out[name] = await fn(this.db);
+    }
+    return out as {
+      [K in Extract<keyof TViews, string>]: OrbViewResult<TViews, K>;
+    };
+  }
+
+  async callMethod<K extends Extract<keyof TMethods, string>>(
+    principal: TPrincipal,
+    methodName: K,
+    rawArg: OrbMethodArg<TMethods[K]>,
+    env?: TEnv,
+  ): Promise<OrbMethodResult<TMethods[K]>>;
+  async callMethod(
+    principal: TPrincipal,
+    methodName: string,
+    rawArg: unknown,
+    env?: TEnv,
+  ): Promise<unknown>;
+  async callMethod(
+    principal: TPrincipal,
+    methodName: string,
+    rawArg: unknown,
+    env?: TEnv,
+  ): Promise<unknown> {
+    return this.invokeMethod(principal, methodName, rawArg, env, "rpc");
+  }
+
+  private async invokeMethod(
+    principal: TPrincipal,
+    methodName: string,
+    rawArg: unknown,
+    env: TEnv | undefined,
+    via: OrbCallTransport,
+  ): Promise<unknown> {
+    const def = this.orb.methods[methodName];
+    if (!def) throw new Error(`Unknown method: ${methodName}`);
+    const isPublic = Boolean(def.public);
+
+    const exec = async (): Promise<unknown> => {
+      await this.ensureMigrated();
+      await this.checkAuthorized(principal, {
+        kind: "method",
+        name: methodName,
+        isPublic,
+      });
+
+      const parsedArg = def.input ? parse(def.input, rawArg) : rawArg;
+      const invalidated = new Set<Extract<keyof TViews, string>>();
+      const ctx: OrbContext<TPrincipal, Extract<keyof TViews, string>, TEnv> = {
+        db: this.db,
+        principal,
+        env: env as TEnv,
+        invalidate: (...names) => {
+          for (const n of names) invalidated.add(n);
+        },
+      };
+
+      const result = await def.run(ctx, parsedArg);
+      if (invalidated.size > 0) {
+        this.invalidateViews(...invalidated);
+      }
+      return result;
+    };
+
+    if (this.aroundCallFn) {
+      return this.aroundCallFn(
+        { method: methodName, principal, via, isPublic },
+        exec,
+      );
+    }
+    return exec();
+  }
+
+  /**
+   * Creates a Cap'n Web `RpcTarget` bound to one authenticated peer session.
+   * Can be passed directly to `newWebSocketRpcSession` or an in-memory `RpcSession`.
+   */
+  createRpcTarget(
+    peer: OrbPeer<TPrincipal, TEnv>,
+    options?: { onClose?: () => void },
+  ): { target: RpcTarget & OrbSessionApi; dispose(): void } {
+    return buildOrbRpcSession({
+      orb: this.orb,
+      pollIntervalMs: this.pollIntervalMs,
+      activePeers: this.activePeers,
+      ephemeralState: this.ephemeralState,
+      binaryHandlers: this.binaryHandlers,
+      disconnectHandlers: this.disconnectHandlers,
+      ensureMigrated: () => this.ensureMigrated(),
+      getViewRevision: (name) => this.getViewRevision(name),
+      getEphemeralRevision: () => this.ephemeralRevision,
+      bumpEphemeral: () => this.bumpEphemeral(),
+      schedule: (p) => this.schedule(p),
+      checkAuthorized: (principal, action) =>
+        this.checkAuthorized(principal, action),
+      readView: (name) => this.readView(name as Extract<keyof TViews, string>),
+      callMethod: (principal, method, arg, env) =>
+        this.invokeMethod(principal, method, arg, env, "capnweb"),
+      peer,
+      onClose: options?.onClose,
+    });
+  }
+
+  /**
+   * Attaches a standard accepted WebSocket to this Orb via Cap'n Web.
+   */
+  async acceptWebSocket(
+    webSocket: WebSocket,
+    peer: OrbPeer<TPrincipal, TEnv>,
+    rpcOptions?: RpcSessionOptions,
+  ): Promise<{ dispose(): void }> {
+    await this.checkAuthorized(peer.principal, { kind: "connect" });
+    await this.ensureMigrated();
+    let root: Disposable | undefined;
+    const { target, dispose } = this.createRpcTarget(peer, {
+      onClose: () => {
+        try {
+          if (
+            webSocket.readyState === WebSocket.OPEN ||
+            webSocket.readyState === WebSocket.CONNECTING
+          ) {
+            webSocket.close(1000, "Orb session ended");
+          }
+        } catch {
+          // Ignore close errors
+        }
+        root?.[Symbol.dispose]();
+      },
+    });
+    root = newWebSocketRpcSession(webSocket, target, {
+      limits: {
+        maxMessageSize: this.maxMessageSize,
+        maxDepth: this.maxDepth,
+      },
+      ...rpcOptions,
+    });
+    webSocket.addEventListener("close", dispose, { once: true });
+    webSocket.addEventListener("error", dispose, { once: true });
+    return { dispose };
+  }
+}
+
+interface OrbSessionHost<TPrincipal, TEphemeral extends JsonValue, TEnv> {
+  orb: { readonly views: OrbViewsMap };
+  pollIntervalMs: number;
+  activePeers: Map<string, ActivePeerState<TPrincipal, TEnv>>;
+  ephemeralState: Map<string, OrbEphemeralEntry<TEphemeral>>;
+  binaryHandlers: Set<OrbBinaryHandler<TPrincipal, TEnv>>;
+  disconnectHandlers: Set<OrbDisconnectHandler<TPrincipal, TEnv>>;
+  ensureMigrated(): Promise<void>;
+  getViewRevision(name: string): number;
+  getEphemeralRevision(): number;
+  bumpEphemeral(): void;
+  schedule(p: Promise<unknown>): void;
+  checkAuthorized(
+    principal: TPrincipal,
+    action: OrbAuthorizeAction,
+  ): Promise<void>;
+  readView(name: string): Promise<unknown>;
+  callMethod(
+    principal: TPrincipal,
+    method: string,
+    arg: unknown,
+    env?: TEnv,
+  ): Promise<unknown>;
+  peer: OrbPeer<TPrincipal, TEnv>;
+  onClose?: () => void;
+}
+
+function buildOrbRpcSession<TPrincipal, TEphemeral extends JsonValue, TEnv>(
+  host: OrbSessionHost<TPrincipal, TEphemeral, TEnv>,
+): { target: RpcTarget & OrbSessionApi; dispose(): void } {
+  const { peer } = host;
+  let closed = false;
+  const state: ActivePeerState<TPrincipal, TEnv> = {
+    peer,
+    viewChannels: new Map(),
+    close: () => dispose(),
+  };
+  host.activePeers.set(peer.id, state);
+
+  const timer =
+    host.pollIntervalMs > 0
+      ? setInterval(() => {
+          if (closed) return;
+          const now = Date.now();
+          for (const entry of state.viewChannels.values()) {
+            if (entry.sub.due && now >= entry.sub.due) {
+              dispose();
+              return;
+            }
+            const rev = host.getViewRevision(entry.viewName);
+            if (entry.sampled !== rev) {
+              entry.sampled = rev;
+              host.schedule(entry.sub.wake());
+            }
+          }
+          if (state.ephemeralChannel) {
+            if (
+              state.ephemeralChannel.sub.due &&
+              now >= state.ephemeralChannel.sub.due
+            ) {
+              dispose();
+              return;
+            }
+            const eRev = host.getEphemeralRevision();
+            if (state.ephemeralChannel.sampled !== eRev) {
+              state.ephemeralChannel.sampled = eRev;
+              host.schedule(state.ephemeralChannel.sub.wake());
+            }
+          }
+        }, host.pollIntervalMs)
+      : undefined;
+  if (timer && typeof timer === "object" && "unref" in timer) {
+    (timer as { unref(): void }).unref();
+  }
+
+  function dispose(): void {
+    if (closed) return;
+    closed = true;
+    if (timer !== undefined) clearInterval(timer);
+    host.activePeers.delete(peer.id);
+    for (const entry of state.viewChannels.values()) {
+      entry.sub.stop();
+    }
+    state.viewChannels.clear();
+    if (state.ephemeralChannel) {
+      state.ephemeralChannel.sub.stop();
+      state.ephemeralChannel = undefined;
+    }
+    if (state.binarySink) {
+      state.binarySink[Symbol.dispose]();
+      state.binarySink = undefined;
+    }
+    if (host.ephemeralState.delete(peer.id)) {
+      host.bumpEphemeral();
+    }
+    for (const handler of host.disconnectHandlers) {
+      try {
+        handler(peer);
+      } catch {
+        // Ignore disconnect handler errors
+      }
+    }
+    host.onClose?.();
+  }
+
+  class OrbSessionTarget extends RpcTarget implements OrbSessionApi {
+    watchView(
+      viewName: string,
+      watchId: string,
+      after: number | null,
+      sink: RpcStub<Sink<unknown>>,
+    ): Promise<void> {
+      if (closed) throw new Error("Orb session closed");
+      if (!(viewName in host.orb.views)) {
+        throw new Error(`Unknown view: ${viewName}`);
+      }
+      if (
+        typeof watchId !== "string" ||
+        watchId.length === 0 ||
+        (after !== null && (!Number.isSafeInteger(after) || after < 0))
+      ) {
+        throw new Error("Invalid view watch");
+      }
+      const prev = state.viewChannels.get(viewName);
+      if (prev) prev.sub.stop();
+
+      const sub = channel<unknown>(
+        after,
+        sink,
+        async (cursor): Promise<{ frame: Frame<unknown> }> => {
+          if (closed) throw new Error("Orb session closed");
+          await host.ensureMigrated();
+          await host.checkAuthorized(peer.principal, {
+            kind: "view",
+            name: viewName,
+          });
+          const at = host.getViewRevision(viewName);
+          if (cursor !== null && cursor > at) {
+            return { frame: { kind: "reset" } };
+          }
+          if (cursor === at) {
+            return { frame: { kind: "same", at } };
+          }
+          const data = await host.readView(viewName);
+          return { frame: { kind: "snapshot", at, items: [data] } };
+        },
+        () => {},
+        dispose,
+        () => {},
+      );
+      state.viewChannels.set(viewName, {
+        watchId,
+        viewName,
+        sub,
+        sampled: host.getViewRevision(viewName),
+      });
+      return sub.wake();
+    }
+
+    unwatchView(viewName: string, watchId: string): void {
+      const entry = state.viewChannels.get(viewName);
+      if (entry && entry.watchId === watchId) {
+        state.viewChannels.delete(viewName);
+        entry.sub.stop();
+      }
+    }
+
+    watchEphemeral(
+      watchId: string,
+      after: number | null,
+      sink: RpcStub<Sink<OrbEphemeralEntry>>,
+    ): Promise<void> {
+      if (closed) throw new Error("Orb session closed");
+      if (
+        typeof watchId !== "string" ||
+        watchId.length === 0 ||
+        (after !== null && (!Number.isSafeInteger(after) || after < 0))
+      ) {
+        throw new Error("Invalid ephemeral watch");
+      }
+      if (state.ephemeralChannel) {
+        state.ephemeralChannel.sub.stop();
+      }
+      const sub = channel<OrbEphemeralEntry>(
+        after,
+        sink,
+        async (cursor): Promise<{ frame: Frame<OrbEphemeralEntry> }> => {
+          if (closed) throw new Error("Orb session closed");
+          await host.checkAuthorized(peer.principal, {
+            kind: "ephemeral",
+          });
+          const at = host.getEphemeralRevision();
+          if (cursor !== null && cursor > at) {
+            return { frame: { kind: "reset" } };
+          }
+          if (cursor === at) {
+            return { frame: { kind: "same", at } };
+          }
+          const items = Array.from(host.ephemeralState.values());
+          return { frame: { kind: "snapshot", at, items } };
+        },
+        () => {},
+        dispose,
+        () => {},
+      );
+      state.ephemeralChannel = {
+        watchId,
+        sub,
+        sampled: host.getEphemeralRevision(),
+      };
+      return sub.wake();
+    }
+
+    unwatchEphemeral(watchId: string): void {
+      if (state.ephemeralChannel?.watchId === watchId) {
+        const sub = state.ephemeralChannel.sub;
+        state.ephemeralChannel = undefined;
+        sub.stop();
+      }
+    }
+
+    async setEphemeral(payload: JsonValue): Promise<void> {
+      if (closed) return;
+      await host.checkAuthorized(peer.principal, { kind: "ephemeral" });
+      host.ephemeralState.set(peer.id, {
+        id: peer.id,
+        label: peer.label,
+        payload: payload as TEphemeral,
+        at: Date.now(),
+      });
+      host.bumpEphemeral();
+    }
+
+    async call(method: string, arg?: unknown): Promise<unknown> {
+      if (closed) throw new Error("Orb session closed");
+      return host.callMethod(peer.principal, method, arg, peer.env);
+    }
+
+    attachBinary(sink: RpcStub<OrbBinarySink>): void {
+      if (closed) return;
+      if (state.binarySink) {
+        state.binarySink[Symbol.dispose]();
+      }
+      state.binarySink = sink.dup();
+    }
+
+    async sendBinary(channelName: string, payload: Uint8Array): Promise<void> {
+      if (closed) return;
+      await host.checkAuthorized(peer.principal, {
+        kind: "binary",
+        channel: channelName,
+      });
+      const bytes =
+        payload instanceof Uint8Array ? payload : new Uint8Array(payload);
+      for (const handler of host.binaryHandlers) {
+        await handler(peer, channelName, bytes);
+      }
+    }
+  }
+
+  return { target: new OrbSessionTarget(), dispose };
+}

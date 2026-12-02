@@ -1,4 +1,4 @@
-import type { Sink } from "@harrhy/live-state/watch";
+import type { Sink } from "@harrhy/orbit/watch";
 
 export type Position = { x: number; y: number };
 export type Cursor = Position & { id: string };

@@ -16,7 +16,7 @@ Agents may create worktrees, push PRs and self-merge within owner-approved scope
 
 - Use TypeScript first for first-party source and tests; don’t default to JavaScript with JSDoc. Use Remix 3 and read the [Remix skill](.agents/skills/remix/SKILL.md) and installed guides before changing framework behavior.
 - Use authenticated, resource-scoped Cap’n Web for first-party browser reads, mutations and subscriptions after the Remix document load. Keep native HTTP for documents, auth redirects and file transfers.
-- Use [`@harrhy/live-state`](packages/live-state/README.md) for realtime state: `watch` in the browser, `channel` on the server. The app owns authorization and subscription behavior.
+- Use [`@harrhy/orbit`](packages/orbit/README.md) for stateful Durable Object Orbs and realtime state (`defineOrb`, `OrbRuntime`, `connectOrb`, plus low-level `watch`/`channel` over Cap’n Web). The app owns authorization and subscription behavior.
 - Prefer qualified Celld for self-hosted durable coordination and Durable Objects for Cloudflare-native apps. Use one qualified immutable Celld artifact across apps and native previews; follow the [runtime guide](docs/celld-runtime.md).
 - Keep browser tests scarce: reserve them for behavior that needs a real browser.
 

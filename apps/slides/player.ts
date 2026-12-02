@@ -1,4 +1,4 @@
-import { watch, type Port } from "@harrhy/live-state/watch";
+import { watch, type Port } from "@harrhy/orbit/watch";
 import type { Position } from "./deck.ts";
 import { newWebSocketRpcSession, newHttpBatchRpcSession } from "capnweb";
 import { clickerPreview } from "./clicker-preview.ts";

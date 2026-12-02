@@ -5,7 +5,7 @@ description: Canonical product vision, target topology, pruning rules, and anti-
 
 # Harrhy Vision & Pruning Guide
 
-Harrhy is consolidating into one cohesive personal platform that is **easy to self-host**, **looks good** (`@harrhy/ui`), and **runs good** (Remix 3, Cap’n Web / `@harrhy/live-state`, Celld, Cloudflare DO / D1 / R2).
+Harrhy is consolidating into one cohesive personal platform that is **easy to self-host**, **looks good** (`@harrhy/ui`), and **runs good** (Remix 3, `@harrhy/orbit` over Cap’n Web, `workerd`/Celld, Cloudflare DO / D1 / R2).
 
 ## Centers of gravity
 
@@ -39,7 +39,7 @@ Active migration stages and candidate GitHub issues live in [docs/consolidation-
 
 1. **No new standalone apps or domains.** New capabilities belong as a pane in `clank`, a place/feature in `world`, a site/component in TeaCMS, or a feature in an existing keeper unless explicitly approved.
 2. **Container count only goes down.** Separate Dockerfiles stay while rollout/consolidation is workshopped, but never add new Dockerfiles for absorbed or experimental apps; delete Dockerfiles and CI publish entries as apps merge or retire.
-3. **Standard stack only.** Remix 3, `@harrhy/ui`, Cap’n Web + `@harrhy/live-state`, and Celld (SQLite DOs / R2-compat) or Cloudflare (DO / D1 / R2). No new runtimes or parallel UI kits.
+3. **Standard stack only.** Remix 3, `@harrhy/ui`, `@harrhy/orbit` (Cap’n Web + SQLite Orbs), and `workerd`/Celld or Cloudflare (DO / D1 / R2). No new runtimes or parallel UI kits.
 4. **Single-owner by default.** Unless multiplayer or multi-tenant access is an explicit feature, build for one owner (Jack). Delete unused features instead of hiding them behind flags.
 5. **No leftover migration scaffolding.** Once a cutover lands, delete one-off migration shims, parity harnesses, dual-origin hacks, and rollout flags.
 

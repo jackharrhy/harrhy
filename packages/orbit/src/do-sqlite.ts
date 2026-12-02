@@ -15,9 +15,9 @@ const READER_SQL_RE = /^\s*(SELECT|PRAGMA|WITH|EXPLAIN)\b/i;
 const RETURNING_RE = /\bRETURNING\b/i;
 
 /**
- * Adapts Cloudflare Durable Object `ctx.storage.sql` to `remix/data-table-sqlite`'s
- * `SqliteDatabaseClient` interface so every Space runs real `remix/data-table`
- * tables, queries, and versioned migrations on Cloudflare Workers & Celld.
+ * Adapts Durable Object `ctx.storage.sql` to `remix/data-table-sqlite`'s
+ * `SqliteDatabaseClient` interface so every Orb runs real `remix/data-table`
+ * tables, queries, and versioned migrations on `workerd`, Cloudflare Workers, and Celld.
  *
  * Note: Durable Objects SQLite automatically coalesces writes atomically and
  * forbids raw `BEGIN`/`COMMIT`/`SAVEPOINT` SQL statements, so transaction

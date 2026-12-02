@@ -3,7 +3,9 @@ export type Frame<T> =
   | { kind: "same"; at: number }
   | { kind: "snapshot"; at: number; items: T[] }
   | { kind: "page"; from: number; at: number; items: T[] };
+
 export type Sink<T> = (frame: Frame<T>) => Promise<number | null>;
+
 export type Port<T> = {
   start(id: string, after: number | null, sink: Sink<T>): PromiseLike<void>;
   stop(id: string): PromiseLike<void>;
@@ -53,7 +55,7 @@ export function watch<T>(
           items = [];
           render(null);
           return null;
-        } // explicitly request fresh snapshot
+        }
         if (f.kind === "same") {
           if (at !== f.at) throw Error("unexpected cursor");
         } else if (f.kind === "snapshot") {
