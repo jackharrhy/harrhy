@@ -1,23 +1,19 @@
 import type { RemixNode } from "remix/component";
-import type {
-  SpaceDefinition,
-  SpaceMethodDef,
-  SpaceViewsMap,
-} from "@harrhy/orbit";
+import type { OrbDefinition, OrbMethodDef, OrbViewsMap } from "@harrhy/orbit";
 import type { SiteId } from "@harrhy/teacms";
 import type {
   SitePluginDefinition,
-  SitePluginSpaceClient,
+  SitePluginOrbClient,
 } from "@harrhy/teacms/plugins";
 import type { HubEnv } from "../env.ts";
 import { renderCoreMediaComponent } from "../views/core-components.tsx";
 import { eightMbPlugin } from "./8mb/index.tsx";
 import { renderEightMbPublic } from "./8mb/ssr.tsx";
 import { contactFormPlugin } from "./contact-form/index.tsx";
-import { ContactFormSpace } from "./contact-form/space.ts";
+import { ContactFormOrb } from "./contact-form/orb.ts";
 import { renderContactFormPublic } from "./contact-form/ssr.tsx";
 import { guestbookPlugin } from "./guestbook/index.tsx";
-import { GuestbookSpace, type GuestbookEntryRow } from "./guestbook/space.ts";
+import { GuestbookOrb, type GuestbookEntryRow } from "./guestbook/orb.ts";
 import { renderGuestbookPublic } from "./guestbook/ssr.tsx";
 import { andrewRisoPlugin } from "./riso/index.tsx";
 import { renderRisoImagePublic } from "./riso/ssr.tsx";
@@ -31,17 +27,17 @@ export const ALL_SITE_PLUGINS: SitePluginDefinition[] = [
   eightMbPlugin,
 ];
 
-export const PLUGIN_SPACE_BY_ID: Record<
+export const PLUGIN_ORB_BY_ID: Record<
   string,
-  SpaceDefinition<SpaceViewsMap, Record<string, SpaceMethodDef>>
+  OrbDefinition<OrbViewsMap, Record<string, OrbMethodDef>>
 > = {
-  "contact-form": ContactFormSpace as unknown as SpaceDefinition<
-    SpaceViewsMap,
-    Record<string, SpaceMethodDef>
+  "contact-form": ContactFormOrb as unknown as OrbDefinition<
+    OrbViewsMap,
+    Record<string, OrbMethodDef>
   >,
-  guestbook: GuestbookSpace as unknown as SpaceDefinition<
-    SpaceViewsMap,
-    Record<string, SpaceMethodDef>
+  guestbook: GuestbookOrb as unknown as OrbDefinition<
+    OrbViewsMap,
+    Record<string, OrbMethodDef>
   >,
 };
 
@@ -65,65 +61,28 @@ export function renderPublicPluginComponent(
   return null;
 }
 
-export function createPluginSpaceClient(
+export function createPluginOrbClient(
   env: HubEnv,
   siteId: SiteId,
   pluginId: string,
-): SitePluginSpaceClient {
-  const stub = env.PLUGIN_SPACES.get(
-    env.PLUGIN_SPACES.idFromName(`site:${siteId}:plugin:${pluginId}`),
+): SitePluginOrbClient {
+  const stub = env.PLUGIN_ORBS.get(
+    env.PLUGIN_ORBS.idFromName(`site:${siteId}:plugin:${pluginId}`),
   );
-  const qs = `siteId=${encodeURIComponent(siteId)}&pluginId=${encodeURIComponent(pluginId)}`;
 
   return {
-    async readViews() {
-      const res = await stub.fetch(`https://plugin.internal/views?${qs}`);
-      if (!res.ok) return {};
-      const data = (await res.json()) as { views?: Record<string, unknown> };
-      return data.views ?? {};
-    },
+    readViews: () => stub.readViews(pluginId),
 
-    async callRpc(session, method, arg = {}) {
-      const res = await stub.fetch(`https://plugin.internal/rpc?${qs}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          actor: { did: session.did, handle: session.handle },
-          session,
-          method,
-          arg,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        result?: unknown;
-        error?: string;
-      };
-      return {
-        ok: res.ok && Boolean(data.ok),
-        status: res.status,
-        result: data.result,
-        error: data.error,
-      };
-    },
+    callRpc: (session, method, arg = {}) =>
+      stub.callRpc(
+        siteId,
+        pluginId,
+        { did: session.did, handle: session.handle },
+        method,
+        arg,
+      ),
 
-    async callPublicRpc(method, arg = {}, rateLimitKey = "global") {
-      const res = await stub.fetch(`https://plugin.internal/public-rpc?${qs}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ method, arg, rateLimitKey }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        result?: unknown;
-        error?: string;
-      };
-      return {
-        ok: res.ok && Boolean(data.ok),
-        status: res.status,
-        result: data.result,
-        error: data.error,
-      };
-    },
+    callPublicRpc: (method, arg = {}, rateLimitKey = "global") =>
+      stub.callPublicRpc(siteId, pluginId, method, arg, rateLimitKey),
   };
 }

@@ -1,0 +1,91 @@
+import { themeRoot, themeStyles } from "@harrhy/ui/theme";
+import { unsafeHTML, type RemixNode } from "remix/component";
+import type { SitePluginAdminSlot } from "@harrhy/teacms/plugins";
+import type { GardenNote } from "../shared/garden.ts";
+import type { SiteKit } from "../shared/sites.ts";
+import type { SiteStorageStats } from "../site-adapter.ts";
+import { compactGraphiteTheme, type PageUser } from "./html.ts";
+import {
+  renderStudioShell,
+  studioTopCrumbStyles,
+  studioTopSlashStyles,
+} from "./studio-shell.tsx";
+import {
+  cmsAssetsMainStyles,
+  cmsBodyStyles,
+  cmsTopLinkStyles,
+  renderTeaCmsSidebar,
+  renderTeaCmsSiteTrigger,
+  type TeaCmsPluginTabItem,
+} from "./teacms-chrome.tsx";
+
+export function renderTeaCmsPluginPage(props: {
+  user: PageUser;
+  localDomain: string;
+  site: SiteKit;
+  sites: SiteKit[];
+  allNotes: GardenNote[];
+  stats: SiteStorageStats;
+  sitePublicOrigin: string;
+  authOrigin: string;
+  pluginTabs?: TeaCmsPluginTabItem[];
+  pluginKey: string;
+  pluginLabel: string;
+  slot: SitePluginAdminSlot;
+  fragmentHtml: string;
+}): RemixNode {
+  const { site, sites, allNotes, stats, slot, pluginLabel, pluginKey } = props;
+  const collapseSidebar = slot === "full";
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>{`${pluginLabel} — ${site.domain} — TeaCMS`}</title>
+        <script type="module" src="/assets/site-editor-client.js" />
+      </head>
+      <body mix={[themeStyles(compactGraphiteTheme), themeRoot, cmsBodyStyles]}>
+        {renderStudioShell({
+          workspaceId: "site-plugin-root",
+          workspaceAttrs: { "data-site": site.id },
+          hideSidebar: collapseSidebar,
+          topLeft: (
+            <>
+              {renderTeaCmsSiteTrigger(site, sites)}
+              <span mix={studioTopSlashStyles}>/</span>
+              <span id="cms-plugin-crumb" mix={studioTopCrumbStyles}>
+                {pluginLabel.toLowerCase()}
+              </span>
+            </>
+          ),
+          topRight: (
+            <a href={`/${site.id}`} mix={cmsTopLinkStyles}>
+              ← Pages
+            </a>
+          ),
+          sidebar: renderTeaCmsSidebar({
+            user: props.user,
+            localDomain: props.localDomain,
+            site,
+            sites,
+            activeTab: "plugin",
+            activePluginKey: pluginKey,
+            allNotes,
+            stats,
+            sitePublicOrigin: props.sitePublicOrigin,
+            authOrigin: props.authOrigin,
+            pluginTabs: props.pluginTabs,
+          }),
+          main: (
+            <main
+              id="cms-plugin-frame"
+              data-plugin-slot={slot}
+              mix={cmsAssetsMainStyles}
+              innerHTML={unsafeHTML(props.fragmentHtml)}
+            />
+          ),
+        })}
+      </body>
+    </html>
+  );
+}

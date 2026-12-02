@@ -13,24 +13,28 @@
       "binding": "MEDIA_BUCKET",
       "bucket_name": "harrhy-media",
     },
+    {
+      "binding": "ANDREW_MEDIA_BUCKET",
+      "bucket_name": "harrhy-media-andrew",
+    },
+    {
+      "binding": "LUKE_MEDIA_BUCKET",
+      "bucket_name": "harrhy-media-luke",
+    },
   ],
   "durable_objects": {
     "bindings": [
       {
-        "name": "SITE_SPACES",
-        "class_name": "SiteSpaceCell",
+        "name": "SITE_ORBS",
+        "class_name": "SiteOrbObject",
       },
       {
-        "name": "SPACE_CELLS",
-        "class_name": "SpaceCell",
+        "name": "PLUGIN_ORBS",
+        "class_name": "PluginOrbObject",
       },
       {
-        "name": "ORBIT_DIRECTORY",
-        "class_name": "OrbitDirectoryCell",
-      },
-      {
-        "name": "PLUGIN_SPACES",
-        "class_name": "PluginSpaceCell",
+        "name": "AUTH_STORE",
+        "class_name": "AuthStoreOrbObject",
       },
     ],
   },
@@ -46,6 +50,15 @@
     {
       "tag": "v2",
       "new_sqlite_classes": ["PluginSpaceCell"],
+    },
+    {
+      "tag": "v3",
+      "renamed_classes": [
+        { "from": "SiteSpaceCell", "to": "SiteOrbObject" },
+        { "from": "PluginSpaceCell", "to": "PluginOrbObject" },
+        { "from": "OrbitDirectoryCell", "to": "AuthStoreOrbObject" },
+      ],
+      "deleted_classes": ["SpaceCell"],
     },
   ],
 }

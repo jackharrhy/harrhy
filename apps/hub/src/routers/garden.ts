@@ -1,11 +1,7 @@
 import { createRouter } from "remix/router";
 import { get, route } from "remix/routes";
-import {
-  buildSessionCookie,
-  sealSession,
-  unsealAuthBounce,
-  type PdsSession,
-} from "@harrhy/atproto";
+import { handleAuthBounceCallback, type PdsSession } from "@harrhy/atproto";
+import { warnCurrentLog } from "../logging.ts";
 import type { WorldFleetSnapshot } from "../views/world-fleet.tsx";
 
 interface GardenPageRecord {
@@ -112,25 +108,7 @@ export function createGardenRouter(deps: GardenRouterDeps) {
   router.map(gardenRoutes, {
     actions: {
       async authCallback({ url }) {
-        const token = url.searchParams.get("token") ?? "";
-        const next = url.searchParams.get("next") ?? "/";
-        const safeNext = next.startsWith("/") ? next : "/";
-        const session = await unsealAuthBounce(
-          token,
-          url.origin,
-          deps.getSessionSecret(),
-        );
-        if (!session) {
-          return new Response("Invalid or expired auth token", { status: 401 });
-        }
-        const sealed = await sealSession(session, deps.getSessionSecret());
-        return new Response(null, {
-          status: 303,
-          headers: {
-            Location: safeNext,
-            "Set-Cookie": buildSessionCookie(sealed, url.origin),
-          },
-        });
+        return handleAuthBounceCallback(url, deps.getSessionSecret());
       },
 
       async lastFm() {
@@ -172,8 +150,8 @@ export function createGardenRouter(deps: GardenRouterDeps) {
                 });
               }
             }
-          } catch {
-            // Fall through to empty response
+          } catch (err) {
+            warnCurrentLog("garden.lastfm_failed", err);
           }
         }
         return new Response("", {

@@ -1,33 +1,57 @@
-import { AtprotoPdsClient, type PdsSession } from "@harrhy/atproto";
-import type { JsonObject, PdsBridge } from "@harrhy/orbit";
-import type { OrbitDirectoryCell } from "./cells/directory-cell.ts";
-import type { PluginSpaceCell } from "./cells/plugin-space-cell.ts";
-import type { SiteSpaceCell } from "./cells/site-space-cell.ts";
-import type { SpaceCell } from "./cells/space-cell.ts";
+import {
+  AtprotoPdsClient,
+  BLOG_ENTRY_COLLECTION,
+  SITE_PAGE_COLLECTION,
+  SITE_SPACE_TYPE,
+  buildBlogEntryRecord,
+  buildSitePageSpaceRecord,
+  createAtprotoOAuthClient,
+  createJsonKvSessionStore,
+  createJsonKvStateStore,
+  createOAuthSiteAtprotoSync,
+  type AsyncKvAdapter,
+  type AtprotoJsonObject,
+  type DidString,
+  type OAuthClient,
+  type PdsSession,
+  type SiteAtprotoSync,
+} from "@harrhy/atproto";
+import type { SiteId } from "@harrhy/teacms";
+import type { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
+import type { PluginOrbObject } from "./orbs/plugin-orb.ts";
+import type { SiteOrbObject } from "./orbs/site-orb.ts";
+import { getSiteKit, KNOWN_SITE_IDS } from "./shared/sites.ts";
 
 export interface HubEnv {
-  SITE_SPACES: DurableObjectNamespace<SiteSpaceCell>;
-  SPACE_CELLS: DurableObjectNamespace<SpaceCell>;
-  ORBIT_DIRECTORY: DurableObjectNamespace<OrbitDirectoryCell>;
-  PLUGIN_SPACES: DurableObjectNamespace<PluginSpaceCell>;
+  SITE_ORBS: DurableObjectNamespace<SiteOrbObject>;
+  PLUGIN_ORBS: DurableObjectNamespace<PluginOrbObject>;
+  AUTH_STORE: DurableObjectNamespace<AuthStoreOrbObject>;
   MEDIA_BUCKET: R2Bucket;
+  ANDREW_MEDIA_BUCKET: R2Bucket;
+  LUKE_MEDIA_BUCKET: R2Bucket;
   ASSETS: Fetcher;
   ORBIT_PDS_URL?: string;
   ORBIT_HANDLE_DOMAIN?: string;
   ORBIT_SESSION_SECRET?: string;
   ORBIT_DEV_LOCAL_PDS?: string;
   ORBIT_HUB_OWNER_DID?: string;
+  /** Optional JSON object or comma-separated `site=did` mapping of production site owner DIDs. */
+  HARRHY_SITE_OWNERS?: string;
+  ATPROTO_HANDLE_RESOLVER?: string;
+  ATPROTO_MANAGING_APP_DID?: string;
+  ATPROTO_SPACE_HOST_DID?: string;
   JACKHARRHY_LASTFM_API_KEY?: string;
   WORLD_SERVER_URL?: string;
   WORLD_CLIENT_URL?: string;
+  TELEMETRY_OTLP_URL?: string;
+  TELEMETRY_TOKEN?: string;
 }
 
 export type HostTarget =
   | { app: "auth" }
   | { app: "cms" }
-  | { app: "clank" }
   | { app: "garden" }
-  | { app: "site"; siteId: "andrew" | "luke" };
+  | { app: "site"; siteId: SiteId };
 
 export function getLocalDomain(env: HubEnv): string {
   return env.ORBIT_HANDLE_DOMAIN ?? "harrhy.xyz";
@@ -41,16 +65,84 @@ export function isDevLocalPds(env: HubEnv): boolean {
   return env.ORBIT_DEV_LOCAL_PDS === "1" || !env.ORBIT_PDS_URL;
 }
 
-export function devDidForShortName(name: string, localDomain: string): string {
+function devDidForShortName(name: string, localDomain: string): string {
   const handle = `${name}.${localDomain}`.toLowerCase();
   const slug = handle.replace(/[^a-z0-9]+/g, "").slice(0, 20);
   return `did:plc:orbitdev${slug}`;
 }
 
-export function getOperatorDid(env: HubEnv): string {
-  return (
-    env.ORBIT_HUB_OWNER_DID ?? devDidForShortName("jack", getLocalDomain(env))
-  );
+export function getOperatorDid(env: HubEnv): string | null {
+  if (env.ORBIT_HUB_OWNER_DID?.trim()) {
+    return env.ORBIT_HUB_OWNER_DID.trim();
+  }
+  if (isDevLocalPds(env)) {
+    return devDidForShortName("jack", getLocalDomain(env));
+  }
+  return null;
+}
+
+function parseSiteOwnersMap(raw?: string): Record<string, string> {
+  const trimmed = raw?.trim();
+  if (!trimmed) return {};
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const out: Record<string, string> = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof v === "string" && v.trim()) out[k.trim()] = v.trim();
+        }
+        return out;
+      }
+    } catch {
+      return {};
+    }
+  }
+  const out: Record<string, string> = {};
+  for (const pair of trimmed.split(",")) {
+    const eq = pair.indexOf("=");
+    if (eq <= 0) continue;
+    const site = pair.slice(0, eq).trim();
+    const did = pair.slice(eq + 1).trim();
+    if (site && did) out[site] = did;
+  }
+  return out;
+}
+
+export function getConfiguredSiteOwner(
+  env: HubEnv,
+  siteId: string,
+): { did: string; handle: string } | null {
+  const domain = getLocalDomain(env);
+  if (siteId === "jack") {
+    const did = getOperatorDid(env);
+    return did ? { did, handle: `jack.${domain}` } : null;
+  }
+  const owners = parseSiteOwnersMap(env.HARRHY_SITE_OWNERS);
+  const configuredDid = owners[siteId];
+  if (configuredDid) {
+    return { did: configuredDid, handle: `${siteId}.${domain}` };
+  }
+  if (isDevLocalPds(env)) {
+    return {
+      did: devDidForShortName(siteId, domain),
+      handle: `${siteId}.${domain}`,
+    };
+  }
+  return null;
+}
+
+export function getSiteMediaBucket(env: HubEnv, siteId: SiteId): R2Bucket {
+  if (siteId === "andrew") return env.ANDREW_MEDIA_BUCKET;
+  if (siteId === "luke") return env.LUKE_MEDIA_BUCKET;
+  return env.MEDIA_BUCKET;
+}
+
+export function siteMediaKey(siteId: SiteId, assetPath: string): string {
+  const clean = assetPath.replace(/^\/+/, "");
+  // MEDIA_BUCKET holds Jack's assets plus shared `_runtime/8mb/*`, so Jack's
+  // objects remain namespaced under `jack/` while dedicated buckets store clean keys.
+  return siteId === "jack" ? `jack/${clean}` : clean;
 }
 
 function getBaseDomainForRequest(url: URL, env: HubEnv): string {
@@ -62,14 +154,12 @@ function getBaseDomainForRequest(url: URL, env: HubEnv): string {
 }
 
 /**
- * Shared cookie domain for `*.localhost` (dev) or `*.harrhy.xyz` (prod).
- * Returns `undefined` for custom external domains (e.g. `jackharrhy.com`)
- * so their cookie is scoped strictly to that custom domain.
+ * Shared cookie domain for `*.harrhy.xyz` (prod).
+ * Returns `undefined` for `*.localhost` and custom domains (e.g. `jackharrhy.com`)
+ * so their cookie is scoped strictly to that host and handed off via `/bounce`.
  */
 export function getCookieDomain(url: URL, env: HubEnv): string | undefined {
   const host = url.hostname.toLowerCase();
-  // Single-label `localhost` is a Public Suffix in browsers (cannot hold Domain=localhost).
-  // Use host-only cookies + signed `/bounce` -> `/_auth/callback` on `*.localhost` and custom domains.
   if (host === "localhost" || host.endsWith(".localhost")) {
     return undefined;
   }
@@ -83,7 +173,7 @@ export function getCookieDomain(url: URL, env: HubEnv): string | undefined {
 export function buildSubdomainOrigin(
   url: URL,
   env: HubEnv,
-  sub: "auth" | "cms" | "clank" | "jack" | "andrew" | "luke",
+  sub: string,
 ): string {
   const base = getBaseDomainForRequest(url, env);
   const port = url.port ? `:${url.port}` : "";
@@ -96,7 +186,6 @@ export function resolveHostTarget(url: URL): HostTarget {
   if (host.startsWith("cms.") || host.startsWith("teacms.")) {
     return { app: "cms" };
   }
-  if (host.startsWith("clank.")) return { app: "clank" };
   if (
     host.startsWith("andrew.") ||
     host === "andrewgossecomposer.com" ||
@@ -110,49 +199,172 @@ export function resolveHostTarget(url: URL): HostTarget {
   return { app: "garden" };
 }
 
-export function makePdsBridge(env: HubEnv, session: PdsSession): PdsBridge {
-  if (!isDevLocalPds(env) && env.ORBIT_PDS_URL) {
-    return new AtprotoPdsClient({
-      pdsUrl: env.ORBIT_PDS_URL,
-      accessJwt: session.accessJwt,
-    }).asBridge(session.did);
+export function isAllowedBounceOrigin(
+  env: HubEnv,
+  candidateOrigin: string,
+  requestUrl: URL,
+): boolean {
+  let target: URL;
+  try {
+    target = new URL(candidateOrigin);
+  } catch {
+    return false;
   }
-  const dir = env.ORBIT_DIRECTORY.get(
-    env.ORBIT_DIRECTORY.idFromName("default"),
-  );
+  if (target.protocol !== "http:" && target.protocol !== "https:") {
+    return false;
+  }
+  if (target.origin === requestUrl.origin) return true;
+  const host = target.hostname.toLowerCase();
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "127.0.0.1"
+  ) {
+    return true;
+  }
+  const local = getLocalDomain(env).toLowerCase();
+  if (host === local || host.endsWith(`.${local}`)) {
+    return true;
+  }
+  for (const id of KNOWN_SITE_IDS) {
+    const domain = getSiteKit(id).domain.toLowerCase();
+    if (host === domain || host === `www.${domain}`) return true;
+  }
+  return false;
+}
+
+export function createAuthStoreKv(env: HubEnv): AsyncKvAdapter {
+  const store = env.AUTH_STORE.get(env.AUTH_STORE.idFromName("default"));
   return {
-    async putRecord(collection, record, rkey) {
-      const res = await dir.fetch("http://dir/dev-pds/put-record", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+    get: (key) => store.kvGet(key),
+    put: (key, value) => store.kvPut(key, value),
+    del: (key) => store.kvDel(key),
+  };
+}
+
+export function createHubOAuthClient(env: HubEnv, origin: string): OAuthClient {
+  const kv = createAuthStoreKv(env);
+  const handleResolver =
+    env.ATPROTO_HANDLE_RESOLVER ?? env.ORBIT_PDS_URL ?? "https://bsky.social";
+  const allowHttp =
+    origin.startsWith("http://127.0.0.1") ||
+    origin.startsWith("http://localhost") ||
+    new URL(origin).hostname.endsWith(".localhost");
+  return createAtprotoOAuthClient({
+    origin,
+    handleResolver,
+    stateStore: createJsonKvStateStore(kv),
+    sessionStore: createJsonKvSessionStore(kv),
+    allowHttp,
+  });
+}
+
+/**
+ * Builds the `SiteAtprotoSync` adapter for a signed-in session:
+ * - In dev mode (`ORBIT_DEV_LOCAL_PDS=1`), writes both public records and
+ *   private ATProto Space records via `AuthStoreOrbObject` native DO RPC.
+ * - For OAuth sessions, uses official `@atproto/lex-client` + `@atproto/lex-space`.
+ * - For legacy password sessions against a real PDS, syncs public records via `AtprotoPdsClient`.
+ */
+export async function resolveSiteAtprotoSync(
+  env: HubEnv,
+  session: PdsSession,
+  authOrigin: string,
+): Promise<SiteAtprotoSync | null> {
+  if (isDevLocalPds(env)) {
+    const store = env.AUTH_STORE.get(env.AUTH_STORE.idFromName("default"));
+    return {
+      async putPublicPage(input) {
+        const collection = input.collection ?? BLOG_ENTRY_COLLECTION;
+        const record = buildBlogEntryRecord({
+          title: input.title,
+          content: input.content,
+          subtitle: input.subtitle,
+          path: input.path,
+          ogImage: input.ogImage,
+          customLayout: input.customLayout,
+          createdAt: input.createdAt,
+        });
+        return store.devPdsPutRecord({
           did: session.did,
           handle: session.handle,
           collection,
           record,
+          rkey: input.rkey,
+        });
+      },
+
+      async putPrivateSpacePage(input) {
+        const record = buildSitePageSpaceRecord({
+          path: input.path,
+          title: input.title,
+          content: input.content,
+          subtitle: input.subtitle,
+          ogImage: input.ogImage,
+          customLayout: input.customLayout,
+          visibility: "private",
+          theme: input.theme,
+          createdAt: input.createdAt,
+        }) as unknown as AtprotoJsonObject;
+        return store.devPdsSpacePutRecord({
+          authority: session.did,
+          spaceType: SITE_SPACE_TYPE,
+          skey: input.siteId,
+          author: session.did,
+          collection: SITE_PAGE_COLLECTION,
+          rkey: input.rkey,
+          record,
+        });
+      },
+
+      async deletePrivateSpacePage(siteId, rkey) {
+        await store.devPdsSpaceDeleteRecord({
+          authority: session.did,
+          spaceType: SITE_SPACE_TYPE,
+          skey: siteId,
+          collection: SITE_PAGE_COLLECTION,
           rkey,
-        }),
-      });
-      if (!res.ok) throw new Error(`Dev PDS putRecord failed (${res.status})`);
-      return (await res.json()) as { uri: string; cid: string; rkey: string };
-    },
-    async listRecords(collection, did) {
-      const u = new URL("http://dir/dev-pds/list-records");
-      u.searchParams.set("collection", collection);
-      if (did) u.searchParams.set("did", did);
-      const res = await dir.fetch(u.href);
-      if (!res.ok) return [];
-      const data = (await res.json()) as {
-        records: Array<{ uri: string; cid: string; value: JsonObject }>;
-      };
-      return data.records;
-    },
-    async uploadBlob(bytes, mimeType) {
-      return {
-        cid: `bafydev${Date.now().toString(36)}`,
-        mimeType,
-        size: bytes.byteLength,
-      };
-    },
-  };
+        });
+      },
+    };
+  }
+
+  if (session.authMode === "oauth") {
+    const oauth = createHubOAuthClient(env, authOrigin);
+    const oauthSession = await oauth.restore(session.did);
+    return createOAuthSiteAtprotoSync({
+      agent: oauthSession,
+      authorityDid: session.did as DidString,
+      managingApp: env.ATPROTO_MANAGING_APP_DID,
+    });
+  }
+
+  if (env.ORBIT_PDS_URL && session.accessJwt) {
+    const client = new AtprotoPdsClient({
+      pdsUrl: session.pdsUrl || env.ORBIT_PDS_URL,
+      accessJwt: session.accessJwt,
+    });
+    return {
+      async putPublicPage(input) {
+        const collection = input.collection ?? BLOG_ENTRY_COLLECTION;
+        const record = buildBlogEntryRecord({
+          title: input.title,
+          content: input.content,
+          subtitle: input.subtitle,
+          path: input.path,
+          ogImage: input.ogImage,
+          customLayout: input.customLayout,
+          createdAt: input.createdAt,
+        });
+        return client.putRecord(session.did, collection, record, input.rkey);
+      },
+      async putPrivateSpacePage() {
+        throw new Error(
+          "Private ATProto Space sync requires OAuth sign-in (app passwords cannot access ATProto Spaces)",
+        );
+      },
+    };
+  }
+
+  return null;
 }

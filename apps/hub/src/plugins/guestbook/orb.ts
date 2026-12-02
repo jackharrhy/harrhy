@@ -1,6 +1,6 @@
 import { column, eq, table } from "remix/data-table";
 import * as s from "remix/data-schema";
-import { defineSpace, spaceMethod } from "@harrhy/orbit";
+import { defineOrb, orbMethod } from "@harrhy/orbit";
 
 export interface GuestbookEntryRow {
   id: string;
@@ -24,7 +24,7 @@ const guestbookEntries = table({
   },
 });
 
-export const GuestbookSpace = defineSpace({
+export const GuestbookOrb = defineOrb({
   id: "harrhy.teacms.plugin.guestbook",
   migrations: [
     {
@@ -49,7 +49,7 @@ export const GuestbookSpace = defineSpace({
     },
   },
   methods: {
-    sign: spaceMethod(
+    sign: orbMethod(
       s.object({
         author: s.string(),
         website: s.defaulted(s.optional(s.string()), ""),
@@ -83,13 +83,12 @@ export const GuestbookSpace = defineSpace({
       { public: true },
     ),
 
-    setStatus: spaceMethod(
+    setStatus: orbMethod(
       s.object({
         id: s.string(),
         status: s.enum_(["pending", "approved", "hidden"]),
       }),
       async (ctx, input) => {
-        ctx.require("editor");
         const existing = await ctx.db.findOne(guestbookEntries, {
           where: eq(guestbookEntries.id, input.id),
         });
@@ -102,8 +101,7 @@ export const GuestbookSpace = defineSpace({
       },
     ),
 
-    remove: spaceMethod(s.object({ id: s.string() }), async (ctx, input) => {
-      ctx.require("editor");
+    remove: orbMethod(s.object({ id: s.string() }), async (ctx, input) => {
       await ctx.db.delete(guestbookEntries, input.id);
       ctx.invalidate("entries");
       return { deleted: input.id };

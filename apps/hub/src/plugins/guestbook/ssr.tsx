@@ -1,6 +1,6 @@
 import { css, type RemixNode } from "remix/component";
 import { pluginFormStyles } from "../shared-styles.ts";
-import type { GuestbookEntryRow } from "./space.ts";
+import type { GuestbookEntryRow } from "./orb.ts";
 
 const guestbookListStyles = css({
   display: "flex",

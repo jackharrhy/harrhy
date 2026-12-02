@@ -1,21 +1,29 @@
 import type { PdsSession } from "@harrhy/atproto";
-import type { SiteId } from "@harrhy/teacms";
-import type { SiteAssetRow, SitePageRow } from "@harrhy/teacms/site-space";
+import { sanitizeAssetPath, type SiteId } from "@harrhy/teacms";
+import type {
+  SiteAssetRow,
+  SiteOrbAssetsAdapter,
+  SiteOrbSyncAdapter,
+  SitePageRow,
+  SitePickerAssetItem,
+} from "@harrhy/teacms/site-orb";
 import type { GardenNote } from "./shared/garden.ts";
-import { getSiteKit, type SiteChrome } from "./shared/sites.ts";
-import { getOperatorDid, type HubEnv } from "./env.ts";
+import { getSiteKit, parseHubSiteId, type SiteChrome } from "./shared/sites.ts";
+import {
+  buildSubdomainOrigin,
+  getOperatorDid,
+  getSiteMediaBucket,
+  resolveSiteAtprotoSync,
+  siteMediaKey,
+  type HubEnv,
+} from "./env.ts";
+import { currentLog } from "@harrhy/logger";
+import { scrubErrorContext, warnCurrentLog } from "./logging.ts";
 
-interface SiteAssetItem {
-  name: string;
-  kind: "image" | "video" | "audio" | "file";
-  size: number;
-  url: string;
-  source: "vault" | "uploaded";
-  uploadedAt?: string;
-}
+export { sanitizeAssetPath };
 
 export interface SiteStorageStats {
-  assets: SiteAssetItem[];
+  assets: SitePickerAssetItem[];
   assetBytes: number;
   pageBytes: number;
   totalBytes: number;
@@ -37,7 +45,7 @@ export function kindFromName(
 
 export function sitePageRowToGardenNote(row: SitePageRow): GardenNote {
   return {
-    uri: row.published_uri || `space://${row.rkey}`,
+    uri: row.published_uri || row.space_uri || `orb://${row.rkey}`,
     cid: String(row.updated_at),
     rkey: row.rkey,
     path: row.path,
@@ -52,8 +60,8 @@ export function sitePageRowToGardenNote(row: SitePageRow): GardenNote {
   };
 }
 
-function getSiteCell(env: HubEnv, siteId: SiteId) {
-  return env.SITE_SPACES.get(env.SITE_SPACES.idFromName(`site:${siteId}`));
+function getSiteOrbStub(env: HubEnv, siteId: SiteId) {
+  return env.SITE_ORBS.get(env.SITE_ORBS.idFromName(`site:${siteId}`));
 }
 
 export async function getSiteViews(
@@ -64,15 +72,12 @@ export async function getSiteViews(
   assets: SiteAssetRow[];
   settings: Record<string, string>;
 }> {
-  const cell = getSiteCell(env, siteId);
-  const res = await cell.fetch(
-    `http://site/views?siteId=${encodeURIComponent(siteId)}`,
-  );
-  if (!res.ok) return { pages: [], assets: [], settings: {} };
-  return (await res.json()) as {
-    pages: SitePageRow[];
-    assets: SiteAssetRow[];
-    settings: Record<string, string>;
+  const orb = getSiteOrbStub(env, siteId);
+  const views = await orb.getViews(siteId);
+  return {
+    pages: views.pages,
+    assets: views.assets,
+    settings: views.settings,
   };
 }
 
@@ -81,17 +86,23 @@ export async function canMemberAccessSite(
   session: PdsSession,
   siteId: SiteId,
 ): Promise<boolean> {
-  if (session.did === getOperatorDid(env)) return true;
-  const cell = getSiteCell(env, siteId);
-  const res = await cell.fetch(
-    `http://site/member?siteId=${encodeURIComponent(siteId)}&did=${encodeURIComponent(session.did)}`,
-  );
-  if (!res.ok) return false;
-  const { member } = (await res.json()) as { member: unknown };
+  const operatorDid = getOperatorDid(env);
+  if (operatorDid && session.did === operatorDid) return true;
+  const orb = getSiteOrbStub(env, siteId);
+  const member = await orb.getMember(siteId, session.did);
   return Boolean(member);
 }
 
-export async function connectSiteSpaceWs(
+export async function checkSiteManagedSpaceAccess(
+  env: HubEnv,
+  siteId: SiteId,
+  repoDid: string,
+): Promise<{ read: boolean; write: boolean }> {
+  const orb = getSiteOrbStub(env, siteId);
+  return orb.checkAccess(siteId, repoDid);
+}
+
+export async function connectSiteOrbWs(
   env: HubEnv,
   siteId: SiteId,
   session: PdsSession,
@@ -99,10 +110,12 @@ export async function connectSiteSpaceWs(
 ): Promise<Response> {
   const incomingUrl = new URL(request.url);
   const peerId = incomingUrl.searchParams.get("peerId") || crypto.randomUUID();
-  const cell = getSiteCell(env, siteId);
+  const authOrigin = buildSubdomainOrigin(incomingUrl, env, "auth");
+  const orb = getSiteOrbStub(env, siteId);
   const headers = new Headers(request.headers);
   headers.set("x-orbit-session", JSON.stringify(session));
-  return cell.fetch(
+  headers.set("x-orbit-auth-origin", authOrigin);
+  return orb.fetch(
     new Request(
       `http://site/ws?siteId=${encodeURIComponent(siteId)}&peerId=${encodeURIComponent(peerId)}`,
       {
@@ -113,48 +126,109 @@ export async function connectSiteSpaceWs(
   );
 }
 
-export async function callSiteSpaceRpc(
+export async function callSiteOrbRpc(
   env: HubEnv,
   siteId: SiteId,
   actor: { did: string; handle: string },
   method: string,
-  arg: Record<string, unknown>,
-  session?: PdsSession,
+  arg: Record<string, unknown> = {},
+  options?: { session?: PdsSession; authOrigin?: string },
 ): Promise<{ ok: boolean; status: number; result?: unknown; error?: string }> {
-  const cell = getSiteCell(env, siteId);
-  const res = await cell.fetch(
-    `http://site/rpc?siteId=${encodeURIComponent(siteId)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ actor, session, method, arg }),
-    },
-  );
-  const data = (await res.json().catch(() => ({}))) as {
-    ok?: boolean;
-    result?: unknown;
-    error?: string;
-  };
-  return {
-    ok: res.ok,
-    status: res.status,
-    result: data.result,
-    error: data.error,
-  };
+  const orb = getSiteOrbStub(env, siteId);
+  return orb.callRpc(siteId, actor, method, arg, options);
 }
 
-export function sanitizeAssetPath(raw: string): string {
-  const parts = raw
-    .replaceAll("\\", "/")
-    .split("/")
-    .map((seg) =>
-      seg
-        .trim()
-        .replace(/[^a-zA-Z0-9._ -]+/g, "-")
-        .replace(/\s+/g, "_"),
-    )
-    .filter((seg) => seg && seg !== "." && seg !== "..");
-  return parts.join("/").slice(0, 180);
+export function createSiteOrbSyncAdapter(
+  env: HubEnv,
+  session: PdsSession,
+  authOrigin: string,
+): SiteOrbSyncAdapter {
+  return {
+    async mirrorPageSave(input) {
+      const site = getSiteKit(input.siteId);
+      const log = currentLog();
+      log?.set({
+        "atproto.sync.visibility": input.visibility,
+        "atproto.sync.collection": site.collection,
+      });
+      try {
+        const sync = await resolveSiteAtprotoSync(env, session, authOrigin);
+        if (!sync) {
+          log?.set({ "atproto.sync.status": "skipped" });
+          warnCurrentLog("atproto.sync_skipped", undefined, {
+            reason: "no_sync_client",
+          });
+          return { warning: "No ATProto sync client available for session" };
+        }
+        if (input.visibility === "public") {
+          const res = await sync.putPublicPage({
+            rkey: input.rkey,
+            collection: site.collection,
+            title: input.title,
+            subtitle: input.subtitle || undefined,
+            path: input.path,
+            content: input.content,
+            createdAt: input.createdAt,
+          });
+          log?.set({ "atproto.sync.status": "ok" });
+          return { publishedUri: res.uri };
+        }
+        if (session.authMode === "oauth" || session.authMode === "dev") {
+          const res = await sync.putPrivateSpacePage({
+            siteId: input.siteId,
+            rkey: input.rkey,
+            path: input.path,
+            title: input.title,
+            subtitle: input.subtitle || undefined,
+            content: input.content,
+            theme: input.theme,
+            createdAt: input.createdAt,
+          });
+          log?.set({ "atproto.sync.status": "ok" });
+          return { spaceUri: res.uri };
+        }
+        log?.set({ "atproto.sync.status": "skipped" });
+        warnCurrentLog("atproto.sync_skipped", undefined, {
+          reason: "private_space_requires_oauth",
+        });
+        return {
+          warning: "Private ATProto Space sync requires OAuth or dev sign-in",
+        };
+      } catch (err) {
+        log?.set({ "atproto.sync.status": "warning" });
+        const scrubbed = scrubErrorContext(err);
+        warnCurrentLog("atproto.sync_save_failed", err, {
+          "site.id": input.siteId,
+          "page.rkey": input.rkey,
+          "page.visibility": input.visibility,
+        });
+        return {
+          warning: `ATProto sync failed (${scrubbed["error.message"]})`,
+        };
+      }
+    },
+
+    async mirrorPageDelete(input) {
+      const log = currentLog();
+      try {
+        const sync = await resolveSiteAtprotoSync(env, session, authOrigin);
+        if (sync?.deletePrivateSpacePage) {
+          await sync.deletePrivateSpacePage(input.siteId, input.rkey);
+          log?.set({ "atproto.sync.delete_status": "ok" });
+        }
+      } catch (err) {
+        log?.set({ "atproto.sync.delete_status": "warning" });
+        const scrubbed = scrubErrorContext(err);
+        warnCurrentLog("atproto.sync_delete_failed", err, {
+          "site.id": input.siteId,
+          "page.rkey": input.rkey,
+        });
+        return {
+          warning: `ATProto space delete failed (${scrubbed["error.message"]})`,
+        };
+      }
+    },
+  };
 }
 
 export function buildSiteAssetUrl(siteId: SiteId, assetName: string): string {
@@ -164,51 +238,39 @@ export function buildSiteAssetUrl(siteId: SiteId, assetName: string): string {
     : `/asset/site/${encodeURIComponent(siteId)}/${encoded}`;
 }
 
-export async function getSiteStorageStats(
+async function listMergedSiteAssets(
   env: HubEnv,
   siteId: SiteId,
+  uploadedRows: SiteAssetRow[],
   origin: string,
-) {
-  const site = getSiteKit(siteId);
-  const {
-    pages,
-    assets: uploadedRows,
-    settings,
-  } = await getSiteViews(env, siteId);
-
-  const byName = new Map<
-    string,
-    {
-      name: string;
-      kind: "image" | "video" | "audio" | "file";
-      size: number;
-      url: string;
-      source: "vault" | "uploaded";
-      uploadedAt?: string;
-    }
-  >();
+): Promise<SitePickerAssetItem[]> {
+  const byName = new Map<string, SitePickerAssetItem>();
 
   if (siteId === "jack" && uploadedRows.length === 0) {
-    const manifestRes = await env.ASSETS.fetch(
-      new Request(new URL("/asset-manifest.json", origin)),
-    );
-    if (manifestRes.ok) {
-      const m = (await manifestRes.json()) as {
-        assets?: Array<{
-          name: string;
-          kind: "image" | "video" | "audio" | "file";
-          size?: number;
-        }>;
-      };
-      for (const a of m.assets ?? []) {
-        byName.set(a.name, {
-          name: a.name,
-          kind: a.kind,
-          size: a.size ?? 0,
-          url: `/asset/${a.name.split("/").map(encodeURIComponent).join("/")}`,
-          source: "vault",
-        });
+    try {
+      const manifestRes = await env.ASSETS.fetch(
+        new Request(new URL("/asset-manifest.json", origin)),
+      );
+      if (manifestRes.ok) {
+        const m = (await manifestRes.json()) as {
+          assets?: Array<{
+            name: string;
+            kind: "image" | "video" | "audio" | "file";
+            size?: number;
+          }>;
+        };
+        for (const a of m.assets ?? []) {
+          byName.set(a.name, {
+            name: a.name,
+            kind: a.kind,
+            size: a.size ?? 0,
+            url: `/asset/${a.name.split("/").map(encodeURIComponent).join("/")}`,
+            source: "vault",
+          });
+        }
       }
+    } catch (err) {
+      warnCurrentLog("site.vault_manifest_failed", err, { "site.id": siteId });
     }
   }
 
@@ -223,9 +285,62 @@ export async function getSiteStorageStats(
     });
   }
 
-  const assets = [...byName.values()].toSorted((a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  return [...byName.values()].toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
+export function createSiteOrbAssetsAdapter(
+  env: HubEnv,
+  siteId: SiteId,
+): SiteOrbAssetsAdapter {
+  const bucket = getSiteMediaBucket(env, siteId);
+  return {
+    buildLocations(fromName, toName) {
+      return {
+        toR2Key: siteMediaKey(siteId, toName),
+        oldUrl: buildSiteAssetUrl(siteId, fromName),
+        newUrl: buildSiteAssetUrl(siteId, toName),
+      };
+    },
+    async copyObject(fromR2Key, toR2Key, mimeTypeHint) {
+      const obj = await bucket.get(fromR2Key);
+      if (!obj) return false;
+      await bucket.put(toR2Key, obj.body, {
+        httpMetadata: {
+          contentType:
+            obj.httpMetadata?.contentType ??
+            mimeTypeHint ??
+            "application/octet-stream",
+        },
+      });
+      return true;
+    },
+    async deleteObject(r2Key) {
+      await bucket.delete(r2Key);
+    },
+    listPickerAssets(uploadedRows) {
+      return listMergedSiteAssets(
+        env,
+        siteId,
+        uploadedRows,
+        "http://localhost",
+      );
+    },
+  };
+}
+
+export async function getSiteStorageStats(
+  env: HubEnv,
+  siteId: SiteId,
+  origin: string,
+): Promise<SiteStorageStats> {
+  const site = getSiteKit(siteId);
+  const {
+    pages,
+    assets: uploadedRows,
+    settings,
+  } = await getSiteViews(env, siteId);
+
+  const assets = await listMergedSiteAssets(env, siteId, uploadedRows, origin);
   const assetBytes = assets.reduce((sum, a) => sum + a.size, 0);
   const encoder = new TextEncoder();
   const pageBytes = pages.reduce(
@@ -249,7 +364,7 @@ export async function getSiteStorageStats(
   };
 }
 
-export async function getSiteChromeFromSpace(
+export async function getSiteChromeFromOrb(
   env: HubEnv,
   siteId: SiteId,
 ): Promise<SiteChrome | undefined> {
@@ -258,7 +373,8 @@ export async function getSiteChromeFromSpace(
   if (!settings.chrome_json) return undefined;
   try {
     return JSON.parse(settings.chrome_json) as SiteChrome;
-  } catch {
+  } catch (err) {
+    warnCurrentLog("site.chrome_json_invalid", err, { "site.id": siteId });
     return undefined;
   }
 }
@@ -273,12 +389,17 @@ export async function serveAssetRequest(
   }
   const siteAssetMatch = /^\/asset\/site\/([^/]+)\/(.+)$/.exec(pathname);
   if (siteAssetMatch && request.method === "GET") {
-    const siteId = decodeURIComponent(siteAssetMatch[1]!);
+    const rawSiteId = decodeURIComponent(siteAssetMatch[1]!);
+    const siteId = parseHubSiteId(rawSiteId);
+    if (!siteId) return new Response("Not found", { status: 404 });
     const name = siteAssetMatch[2]!
       .split("/")
       .map(decodeURIComponent)
       .join("/");
-    const obj = await env.MEDIA_BUCKET.get(`${siteId}/${name}`);
+    const bucket = getSiteMediaBucket(env, siteId);
+    const obj =
+      (await bucket.get(siteMediaKey(siteId, name))) ??
+      (await bucket.get(siteMediaKey(siteId, sanitizeAssetPath(name))));
     if (!obj) return new Response("Not found", { status: 404 });
     return new Response(obj.body, {
       status: 200,
@@ -297,9 +418,10 @@ export async function serveAssetRequest(
       .split("/")
       .map(decodeURIComponent)
       .join("/");
+    const bucket = getSiteMediaBucket(env, "jack");
     const obj =
-      (await env.MEDIA_BUCKET.get(`jack/${name}`)) ??
-      (await env.MEDIA_BUCKET.get(`jack/${sanitizeAssetPath(name)}`));
+      (await bucket.get(siteMediaKey("jack", name))) ??
+      (await bucket.get(siteMediaKey("jack", sanitizeAssetPath(name))));
     if (!obj) return new Response("Not found", { status: 404 });
     return new Response(obj.body, {
       status: 200,

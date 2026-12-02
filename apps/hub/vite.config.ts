@@ -7,7 +7,6 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
-        "space-client": "src/client/space-client.ts",
         "garden-client": "src/client/garden-client.ts",
         "site-editor-client": "src/client/site-editor-client.ts",
         "world-fleet-client": "src/client/world-fleet-client.ts",
