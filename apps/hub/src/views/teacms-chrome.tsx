@@ -14,7 +14,7 @@ import {
   studioSidebarFooterRowStyles,
   studioSidebarFooterStyles,
   studioSidebarStyles,
-} from "./studio-shell.tsx";
+} from "@harrhy/ui/studio";
 
 export interface TeaCmsPluginTabItem {
   pluginId: string;

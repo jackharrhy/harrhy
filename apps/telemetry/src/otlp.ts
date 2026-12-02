@@ -5,8 +5,10 @@ import type {
 } from "@harrhy/logger/otlp";
 
 export interface TelemetryEventRow {
+  seq?: number;
   id: string;
   ts: number;
+  start_ms: number;
   received_at: number;
   severity: "INFO" | "WARN" | "ERROR";
   service: string;
@@ -17,6 +19,8 @@ export interface TelemetryEventRow {
   trace_id: string;
   span_id: string;
   parent_span_id: string;
+  peer_service: string;
+  span_kind: string;
   request_id: string;
   duration_ms: number | null;
   site_id: string;
@@ -26,6 +30,21 @@ export interface TelemetryEventRow {
   http_status: number | null;
   error_type: string;
   error_message: string;
+  geo_country: string;
+  geo_city: string;
+  geo_colo: string;
+  geo_lat: number | null;
+  geo_lng: number | null;
+  referer_host: string;
+  ua_browser: string;
+  ua_os: string;
+  ua_device: string;
+  is_bot: number;
+  visitor_hash: string;
+  viewport_bucket: string;
+  lcp_ms: number | null;
+  inp_ms: number | null;
+  cls: number | null;
   archived: number;
   raw_json: string;
 }
@@ -109,6 +128,14 @@ function numField(
   return null;
 }
 
+function boolField(rec: Record<string, unknown>, ...keys: string[]): number {
+  for (const key of keys) {
+    const v = rec[key];
+    if (v === true || v === 1 || v === "true" || v === "1") return 1;
+  }
+  return 0;
+}
+
 function buildRow(
   merged: Record<string, unknown>,
   options: {
@@ -125,14 +152,19 @@ function buildRow(
   const service = strField(merged, "service.name", "service") || "unknown";
   const environment =
     strField(merged, "deployment.environment", "environment") || "unknown";
-  const eventKind = strField(merged, "kind", "event.kind") || "event";
+  const eventKind = strField(merged, "event.kind", "kind") || "event";
   const operation =
     strField(merged, "operation") || options.body || eventKind || "event";
   const traceId = options.traceId || strField(merged, "trace_id", "traceId");
   const spanId = options.spanId || strField(merged, "span_id", "spanId");
   const parentSpanId = strField(merged, "parent_span_id", "parentSpanId");
+  const peerService = strField(merged, "peer.service", "peer_service");
+  const spanKind =
+    strField(merged, "span.kind", "span_kind") ||
+    (peerService ? "client" : "server");
   const requestId = strField(merged, "request_id", "job_id", "requestId");
   const durationMs = numField(merged, "duration_ms", "durationMs");
+  const startMs = numField(merged, "start_ms", "startMs") ?? options.ts;
   const siteId = strField(merged, "site.id", "siteId");
   const actorDid = strField(merged, "actor.did", "actorDid");
   const httpMethod = strField(merged, "http.method", "method");
@@ -140,10 +172,26 @@ function buildRow(
   const httpStatus = numField(merged, "http.status", "status");
   const errorType = strField(merged, "error.type");
   const errorMessage = strField(merged, "error.message");
+  const geoCountry = strField(merged, "geo.country", "country");
+  const geoCity = strField(merged, "geo.city", "city");
+  const geoColo = strField(merged, "geo.colo", "colo");
+  const geoLat = numField(merged, "geo.lat", "lat");
+  const geoLng = numField(merged, "geo.lng", "lng");
+  const refererHost = strField(merged, "http.referer_host", "referer_host");
+  const uaBrowser = strField(merged, "ua.browser", "browser");
+  const uaOs = strField(merged, "ua.os", "os");
+  const uaDevice = strField(merged, "ua.device", "device");
+  const isBot = boolField(merged, "is_bot", "ua.is_bot");
+  const visitorHash = strField(merged, "visitor.hash", "visitor_hash");
+  const viewportBucket = strField(merged, "viewport.bucket", "viewport_bucket");
+  const lcpMs = numField(merged, "vitals.lcp_ms", "lcp_ms");
+  const inpMs = numField(merged, "vitals.inp_ms", "inp_ms");
+  const cls = numField(merged, "vitals.cls", "cls");
 
   return {
     id: `${options.receivedAt.toString(36)}-${crypto.randomUUID().slice(0, 12)}`,
     ts: Math.trunc(options.ts),
+    start_ms: Math.trunc(startMs),
     received_at: options.receivedAt,
     severity,
     service,
@@ -154,6 +202,8 @@ function buildRow(
     trace_id: traceId.toLowerCase(),
     span_id: spanId.toLowerCase(),
     parent_span_id: parentSpanId.toLowerCase(),
+    peer_service: peerService,
+    span_kind: spanKind,
     request_id: requestId,
     duration_ms: durationMs,
     site_id: siteId,
@@ -163,6 +213,21 @@ function buildRow(
     http_status: httpStatus !== null ? Math.trunc(httpStatus) : null,
     error_type: errorType,
     error_message: errorMessage,
+    geo_country: geoCountry,
+    geo_city: geoCity,
+    geo_colo: geoColo,
+    geo_lat: geoLat,
+    geo_lng: geoLng,
+    referer_host: refererHost,
+    ua_browser: uaBrowser,
+    ua_os: uaOs,
+    ua_device: uaDevice,
+    is_bot: isBot,
+    visitor_hash: visitorHash,
+    viewport_bucket: viewportBucket,
+    lcp_ms: lcpMs,
+    inp_ms: inpMs,
+    cls,
     archived: 0,
     raw_json: JSON.stringify(merged),
   };

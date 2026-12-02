@@ -9,7 +9,12 @@ import {
   type LogFields,
   type Logger,
 } from "@harrhy/logger";
-import type { HubEnv } from "./env.ts";
+import { isDevLocalPds, type HubEnv } from "./env.ts";
+import {
+  extractGeoFields,
+  extractRefererHost,
+  parseUserAgent,
+} from "./telemetry-enrichment.ts";
 
 const PRIVATE_KEYS = new Set([
   "token",
@@ -141,6 +146,7 @@ function createHubLogger(
   const sink = otlpUrl
     ? createOtlpSink({
         url: otlpUrl,
+        service: "hub",
         token: env.TELEMETRY_TOKEN,
         waitUntil,
         alsoWriteJson: true,
@@ -157,6 +163,16 @@ function createHubLogger(
 }
 
 const requestSecrets = new WeakMap<Log, readonly string[]>();
+
+export async function spanCurrentLog<T>(
+  operation: string,
+  fields: LogFields,
+  fn: () => T | Promise<T>,
+): Promise<T> {
+  const log = currentLog();
+  if (!log) return await fn();
+  return log.span(operation, fields, fn);
+}
 
 export function warnCurrentLog(
   name: string,
@@ -242,6 +258,9 @@ export async function runHubRequestLog(
   const requestId = crypto.randomUUID();
   const secrets = privateRequestValues(request);
   const route = classifyHubRoute(url.pathname);
+  const geo = extractGeoFields(request, isDevLocalPds(env));
+  const ua = parseUserAgent(request.headers.get("User-Agent"));
+  const refererHost = extractRefererHost(request, url.hostname);
 
   const initialFields: LogFields = {
     schema_version: 1,
@@ -254,6 +273,16 @@ export async function runHubRequestLog(
     "http.host": url.hostname.toLowerCase(),
     "http.route": route,
     "http.completion": "response",
+    ...(refererHost ? { "http.referer_host": refererHost } : {}),
+    ...(geo.country ? { "geo.country": geo.country } : {}),
+    ...(geo.city ? { "geo.city": geo.city } : {}),
+    ...(geo.colo ? { "geo.colo": geo.colo } : {}),
+    ...(geo.lat !== null ? { "geo.lat": geo.lat } : {}),
+    ...(geo.lng !== null ? { "geo.lng": geo.lng } : {}),
+    "ua.browser": ua.browser,
+    "ua.os": ua.os,
+    "ua.device": ua.device,
+    is_bot: ua.isBot,
   };
 
   let queryCount = 0;

@@ -6,9 +6,11 @@ import type {
   SitePluginOrbClient,
 } from "@harrhy/teacms/plugins";
 import type { HubEnv } from "../env.ts";
+import { spanCurrentLog } from "../logging.ts";
 import { renderCoreMediaComponent } from "../views/core-components.tsx";
 import { eightMbPlugin } from "./8mb/index.tsx";
 import { renderEightMbPublic } from "./8mb/ssr.tsx";
+import { analyticsPlugin } from "./analytics/index.tsx";
 import { contactFormPlugin } from "./contact-form/index.tsx";
 import { ContactFormOrb } from "./contact-form/orb.ts";
 import { renderContactFormPublic } from "./contact-form/ssr.tsx";
@@ -22,6 +24,7 @@ export type { GuestbookEntryRow };
 
 export const ALL_SITE_PLUGINS: SitePluginDefinition[] = [
   andrewRisoPlugin,
+  analyticsPlugin,
   contactFormPlugin,
   guestbookPlugin,
   eightMbPlugin,
@@ -71,18 +74,47 @@ export function createPluginOrbClient(
   );
 
   return {
-    readViews: () => stub.readViews(pluginId),
+    readViews: () =>
+      spanCurrentLog(
+        `do.plugin.readViews`,
+        {
+          "peer.service": "do:PluginOrbObject",
+          "span.kind": "client",
+          "plugin.id": pluginId,
+          "site.id": siteId,
+        },
+        () => stub.readViews(pluginId),
+      ),
 
     callRpc: (session, method, arg = {}) =>
-      stub.callRpc(
-        siteId,
-        pluginId,
-        { did: session.did, handle: session.handle },
-        method,
-        arg,
+      spanCurrentLog(
+        `do.plugin.${method}`,
+        {
+          "peer.service": "do:PluginOrbObject",
+          "span.kind": "client",
+          "plugin.id": pluginId,
+          "site.id": siteId,
+        },
+        () =>
+          stub.callRpc(
+            siteId,
+            pluginId,
+            { did: session.did, handle: session.handle },
+            method,
+            arg,
+          ),
       ),
 
     callPublicRpc: (method, arg = {}, rateLimitKey = "global") =>
-      stub.callPublicRpc(siteId, pluginId, method, arg, rateLimitKey),
+      spanCurrentLog(
+        `do.plugin.public.${method}`,
+        {
+          "peer.service": "do:PluginOrbObject",
+          "span.kind": "client",
+          "plugin.id": pluginId,
+          "site.id": siteId,
+        },
+        () => stub.callPublicRpc(siteId, pluginId, method, arg, rateLimitKey),
+      ),
   };
 }

@@ -5,7 +5,7 @@ import type { GardenNote } from "../shared/garden.ts";
 import { formatBytes, type SiteKit } from "../shared/sites.ts";
 import type { SiteStorageStats } from "../site-adapter.ts";
 import { compactGraphiteTheme, type PageUser } from "./html.ts";
-import { studioTopCrumbStyles, studioTopSlashStyles } from "./studio-shell.tsx";
+import { studioTopCrumbStyles, studioTopSlashStyles } from "@harrhy/ui/studio";
 import {
   cmsAssetsMainStyles,
   cmsBodyStyles,

@@ -56,16 +56,24 @@ test("TelemetryOrb store ingests OTLP wide events, queries traces, and flushes N
     pollIntervalMs: 0,
     authorize: () => true,
   });
-  const storedObjects = new Map<string, string>();
+  const storedObjects = new Map<string, Uint8Array | string>();
   let scheduledAt: number | null = null;
   const store = createTelemetryStore(runtime, {
     bucket: {
       async put(key, value) {
-        const text =
+        storedObjects.set(
+          key,
           typeof value === "string"
             ? value
-            : new TextDecoder().decode(value as ArrayBufferView);
-        storedObjects.set(key, text);
+            : new Uint8Array(
+                value instanceof ArrayBuffer
+                  ? value
+                  : value.buffer.slice(
+                      value.byteOffset,
+                      value.byteOffset + value.byteLength,
+                    ),
+              ),
+        );
       },
     },
     scheduleAlarm: async (whenMs) => {
@@ -117,9 +125,10 @@ test("TelemetryOrb store ingests OTLP wide events, queries traces, and flushes N
   assert.equal(statsBefore.unarchivedCount, 2);
   assert.equal(statsBefore.degradedCount, 2);
 
-  const traceSpans = await store.getTrace(traceId);
-  assert.equal(traceSpans.length, 2);
-  assert.ok(traceSpans.some((s) => s.operation === "orb.site.savePage"));
+  const traceDetail = await store.getTrace(traceId);
+  assert.equal(traceDetail.spans.length, 2);
+  assert.ok(traceDetail.spans.some((s) => s.operation === "orb.site.savePage"));
+  assert.ok(traceDetail.breakdown.length >= 1);
 
   const degraded = await store.queryEvents({
     outcome: "degraded",
@@ -134,9 +143,21 @@ test("TelemetryOrb store ingests OTLP wide events, queries traces, and flushes N
   assert.ok(flushed.key?.startsWith("logs/"));
   assert.equal(flushed.remainingUnarchived, 0);
 
-  const ndjson = storedObjects.get(flushed.key!);
-  assert.ok(ndjson);
-  const lines = ndjson.trim().split("\n");
+  const rawArchive = storedObjects.get(flushed.key!);
+  assert.ok(rawArchive);
+  let ndjsonText: string;
+  if (typeof rawArchive === "string") {
+    ndjsonText = rawArchive;
+  } else if (flushed.compressed) {
+    const ds = new DecompressionStream("gzip");
+    const writer = ds.writable.getWriter();
+    await writer.write(rawArchive as Uint8Array<ArrayBuffer>);
+    await writer.close();
+    ndjsonText = await new Response(ds.readable).text();
+  } else {
+    ndjsonText = new TextDecoder().decode(rawArchive);
+  }
+  const lines = ndjsonText.trim().split("\n");
   assert.equal(lines.length, 2);
 
   const statsAfter = await store.getStats();
@@ -144,6 +165,168 @@ test("TelemetryOrb store ingests OTLP wide events, queries traces, and flushes N
   assert.equal(statsAfter.archiveCount, 1);
   const archives = await store.listArchives();
   assert.equal(archives[0]?.event_count, 2);
+});
+
+test("TelemetryOrb tracks GoatCounter analytics rollups, Web Vitals, topology, BubbleUp, and Gear Shift policies", async () => {
+  const runtime = new OrbRuntime(new DatabaseSync(":memory:"), TelemetryOrb, {
+    pollIntervalMs: 0,
+    authorize: () => true,
+  });
+  const pulsesReceived: unknown[] = [];
+  const store = createTelemetryStore(runtime, {
+    defaultGear: "cruise",
+    getDatabaseSize: () => 128 * 1024,
+    onPulses: (p) => pulsesReceived.push(...p),
+  });
+
+  const traceId = "1234567890abcdef1234567890abcdef";
+  const now = Date.now();
+  const payload = parseOtlpLogsPayload([
+    {
+      ts: now,
+      service: "hub",
+      environment: "production",
+      "event.kind": "pageview",
+      operation: "hub.site.page",
+      outcome: "ok",
+      trace_id: traceId,
+      span_id: "aaaa1111bbbb2222",
+      duration_ms: 18.4,
+      "site.id": "andrew",
+      "http.method": "GET",
+      "http.route": "/film-music",
+      "http.status": 200,
+      "http.referer_host": "bsky.app",
+      "geo.country": "CA",
+      "geo.city": "St. John's",
+      "geo.colo": "YYT",
+      "geo.lat": 47.6,
+      "geo.lng": -52.7,
+      "ua.browser": "Firefox",
+      "ua.os": "macOS",
+      "ua.device": "desktop",
+      "visitor.hash": "v-hash-1",
+    },
+    {
+      ts: now + 5,
+      service: "hub",
+      environment: "production",
+      "event.kind": "span",
+      operation: "do.site.getViews",
+      outcome: "ok",
+      trace_id: traceId,
+      span_id: "cccc3333dddd4444",
+      parent_span_id: "aaaa1111bbbb2222",
+      "peer.service": "do:SiteOrbObject",
+      "span.kind": "client",
+      duration_ms: 6.2,
+      "site.id": "andrew",
+    },
+    {
+      ts: now + 20,
+      service: "hub",
+      environment: "production",
+      "event.kind": "pageview",
+      operation: "hub.site.page",
+      outcome: "ok",
+      trace_id: "fedcba9876543210fedcba9876543210",
+      span_id: "eeee5555ffff6666",
+      duration_ms: 21,
+      "site.id": "andrew",
+      "http.method": "GET",
+      "http.route": "/film-music",
+      "http.status": 200,
+      "geo.country": "CA",
+      "geo.colo": "YYT",
+      "ua.browser": "Firefox",
+      "ua.device": "desktop",
+      "visitor.hash": "v-hash-1", // same visitor today -> uniqueVisitors stays 1!
+    },
+    {
+      ts: now + 50,
+      service: "hub",
+      environment: "production",
+      "event.kind": "vitals",
+      operation: "web.vitals",
+      outcome: "ok",
+      "site.id": "andrew",
+      "http.route": "/film-music",
+      "viewport.bucket": "desktop",
+      "vitals.lcp_ms": 1120,
+      "vitals.inp_ms": 42,
+      "vitals.cls": 0.02,
+    },
+    {
+      ts: now + 60,
+      service: "hub",
+      environment: "production",
+      "event.kind": "pageview",
+      operation: "hub.site.page",
+      outcome: "error",
+      duration_ms: 420,
+      "site.id": "luke",
+      "http.route": "/broken",
+      "http.status": 500,
+      "error.type": "TypeError",
+      "geo.colo": "YYZ",
+      is_bot: true, // bot traffic excluded from human analytics rollups!
+    },
+  ]);
+
+  const ingested = await store.ingestEvents(payload);
+  assert.equal(ingested.accepted, 5);
+  assert.equal(ingested.policies.hub?.gear, "cruise");
+  assert.equal(pulsesReceived.length, 1);
+
+  const andrewAnalytics = await store.getAnalytics({
+    siteId: "andrew",
+    days: 7,
+  });
+  assert.equal(andrewAnalytics.totals.views, 2);
+  assert.equal(andrewAnalytics.totals.uniqueVisitors, 1);
+  assert.equal(andrewAnalytics.totals.lcpAvgMs, 1120);
+  assert.equal(andrewAnalytics.totals.inpAvgMs, 42);
+  assert.equal(andrewAnalytics.topPages[0]?.path, "/film-music");
+  assert.equal(andrewAnalytics.topReferrers[0]?.host, "bsky.app");
+  assert.equal(andrewAnalytics.topViewports[0]?.bucket, "desktop");
+
+  // Bot pageview on luke must not inflate Luke's human views
+  const lukeAnalytics = await store.getAnalytics({ siteId: "luke", days: 7 });
+  assert.equal(lukeAnalytics.totals.views, 0);
+
+  // Topology captures hub:andrew -> do:SiteOrbObject edge
+  const topo = await store.getTopology();
+  assert.ok(
+    topo.nodes.some((n) => n.id === "do:SiteOrbObject" && n.tier === "orb"),
+  );
+  assert.ok(
+    topo.edges.some(
+      (e) => e.from === "hub:andrew" && e.to === "do:SiteOrbObject",
+    ),
+  );
+
+  // Mini-BubbleUp flags /broken & TypeError as outliers
+  const bubble = await store.getBubbleUp();
+  assert.ok(
+    bubble.some(
+      (d) => d.field === "error_type" && d.items[0]?.value === "TypeError",
+    ),
+  );
+
+  // Gear Shift policy mutation via Orb RPC
+  const shifted = await store.setSourcePolicy({
+    service: "hub",
+    gear: "eco",
+    sampleAssetRate: 0.02,
+    slowMs: 300,
+    autoBrake: false,
+  });
+  assert.equal(shifted.gear, "eco");
+  assert.equal(shifted.version, 2);
+  const budget = await store.getBudget();
+  assert.equal(budget.databaseSizeBytes, 128 * 1024);
+  assert.equal(budget.hotRetentionDays, 14);
+  assert.equal(budget.policies[0]?.gear, "eco");
 });
 
 test("verifyTelemetryRequest fails closed when TELEMETRY_TOKEN is missing unless dev override is enabled", async () => {

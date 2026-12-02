@@ -4,19 +4,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --ip 127.0.0.1 --port 4210 --var TELEMETRY_DEV_ALLOW_UNAUTH:1",
+    "dev": "pnpm run build && wrangler dev --ip 127.0.0.1 --port 4220 --var TELEMETRY_DEV_ALLOW_UNAUTH:1",
+    "build": "vite build",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "node --import remix/node-tsx --test __tests__/*.test.ts",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@harrhy/logger": "workspace:*",
     "@harrhy/orbit": "workspace:*",
     "@harrhy/ui": "workspace:*",
+    "cobe": "2.0.1",
     "remix": "3.2.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260405.1",
+    "vite": "8.3.8",
     "wrangler": "^4.79.0"
   }
 }

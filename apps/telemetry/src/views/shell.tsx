@@ -1,0 +1,693 @@
+import {
+  Badge,
+  Button,
+  Input,
+  Notice,
+  Panel,
+  Stack,
+  Text,
+} from "@harrhy/ui/native";
+import {
+  renderStudioShell,
+  studioBodyStyles,
+  studioFooterLinkStyles,
+  studioSidebarFooterRowStyles,
+  studioSidebarFooterStyles,
+  studioSidebarStyles,
+  studioTopCrumbStyles,
+  studioTopSlashStyles,
+} from "@harrhy/ui/studio";
+import {
+  composeTheme,
+  densityOverrides,
+  graphiteTheme,
+  themeRoot,
+  themeStyles,
+  tokens,
+} from "@harrhy/ui/theme";
+import { css, type RemixNode } from "remix/component";
+import { renderToString } from "remix/component/server";
+import type {
+  SourcePolicyRow,
+  TelemetryBudgetSnapshot,
+  TelemetryStatsSnapshot,
+} from "../store.ts";
+
+type TelemetryViewId =
+  | "stream"
+  | "traces"
+  | "analytics"
+  | "map"
+  | "budget"
+  | "archives";
+
+export type TelemetryWindowId = "15m" | "1h" | "24h" | "7d" | "14d";
+
+export const WINDOW_MS: Record<TelemetryWindowId, number> = {
+  "15m": 15 * 60 * 1000,
+  "1h": 60 * 60 * 1000,
+  "24h": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+  "14d": 14 * 24 * 60 * 60 * 1000,
+};
+
+export function parseWindowId(raw: string | null): TelemetryWindowId {
+  if (
+    raw === "15m" ||
+    raw === "1h" ||
+    raw === "24h" ||
+    raw === "7d" ||
+    raw === "14d"
+  ) {
+    return raw;
+  }
+  return "24h";
+}
+
+const compactTheme = composeTheme(graphiteTheme, densityOverrides.compact);
+
+export function formatIsoShort(ms: number): string {
+  try {
+    return new Date(ms).toISOString().replace("T", " ").slice(0, 23);
+  } catch {
+    return String(ms);
+  }
+}
+
+export function formatDuration(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms)) return "—";
+  if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
+  return `${ms.toFixed(ms < 10 ? 2 : 1)}ms`;
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function gearShortLabel(gear: string): string {
+  if (gear === "sneeze") return "1·SNZ";
+  if (gear === "cruise") return "2·CRS";
+  if (gear === "eco") return "3·ECO";
+  if (gear === "shed") return "4·SHD";
+  return gear.toUpperCase();
+}
+
+export function renderOutcomeBadge(outcome: string) {
+  const toneStyle =
+    outcome === "error"
+      ? { background: "#fde8e8", color: "#9b1c1c" }
+      : outcome === "degraded"
+        ? { background: "#fef3c7", color: "#92400e" }
+        : { background: "#e6f4ea", color: "#137333" };
+  return <Badge mix={css(toneStyle)}>{outcome || "ok"}</Badge>;
+}
+
+const brandLinkStyles = css({
+  color: tokens.ink,
+  textDecoration: "none",
+  fontFamily: tokens.font.display,
+  fontWeight: 700,
+  fontSize: "0.95rem",
+  letterSpacing: "-0.02em",
+  whiteSpace: "nowrap",
+});
+
+const livePillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.35rem",
+  padding: "0.18rem 0.5rem",
+  borderRadius: "999px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.canvas,
+  fontFamily: tokens.font.mono,
+  fontSize: "0.7rem",
+  color: tokens.muted,
+  whiteSpace: "nowrap",
+  "&[data-live='true']": {
+    color: "#137333",
+    borderColor: "#b7dfc4",
+    background: "#eef8f1",
+  },
+});
+
+const liveDotStyles = css({
+  width: "6px",
+  height: "6px",
+  borderRadius: "999px",
+  background: tokens.muted,
+  "[data-live='true'] &": {
+    background: "#16a34a",
+  },
+});
+
+const windowGroupStyles = css({
+  display: "inline-flex",
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "5px",
+  overflow: "hidden",
+  background: tokens.canvas,
+});
+
+const windowBtnStyles = css({
+  padding: "0.2rem 0.45rem",
+  fontFamily: tokens.font.mono,
+  fontSize: "0.7rem",
+  textDecoration: "none",
+  color: tokens.muted,
+  borderRight: `1px solid ${tokens.border}`,
+  "&:last-child": { borderRight: "none" },
+  "&:hover": { color: tokens.ink, background: tokens.surface },
+  "&[data-active='true']": {
+    background: tokens.ink,
+    color: tokens.surface,
+  },
+});
+
+const budgetPillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.35rem",
+  padding: "0.18rem 0.5rem",
+  borderRadius: "5px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  fontFamily: tokens.font.mono,
+  fontSize: "0.7rem",
+  color: tokens.ink,
+  textDecoration: "none",
+  whiteSpace: "nowrap",
+  "&:hover": { background: tokens.canvas },
+});
+
+const railScrollStyles = css({
+  flex: 1,
+  minHeight: 0,
+  overflowY: "auto",
+  padding: "0.6rem 0.55rem",
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.95rem",
+});
+
+const railSectionTitleStyles = css({
+  fontSize: "0.65rem",
+  fontWeight: 600,
+  textTransform: "uppercase",
+  letterSpacing: "0.06em",
+  color: tokens.muted,
+  padding: "0 0.4rem 0.25rem",
+});
+
+const railLinkStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "0.4rem",
+  padding: "0.36rem 0.5rem",
+  borderRadius: "5px",
+  color: tokens.ink,
+  textDecoration: "none",
+  fontSize: "0.8rem",
+  lineHeight: 1.25,
+  "&:hover": { background: tokens.surface },
+  "&[data-active='true']": {
+    background: tokens.surface,
+    fontWeight: 600,
+    boxShadow: `inset 0 0 0 1px ${tokens.border}`,
+  },
+});
+
+const railBadgeStyles = css({
+  fontFamily: tokens.font.mono,
+  fontSize: "0.67rem",
+  color: tokens.muted,
+  padding: "0.05rem 0.35rem",
+  borderRadius: "4px",
+  background: tokens.canvas,
+  border: `1px solid ${tokens.border}`,
+});
+
+const mainWorkspaceStyles = css({
+  minWidth: 0,
+  minHeight: 0,
+  display: "flex",
+  flexDirection: "column",
+  overflow: "hidden",
+  position: "relative",
+  background: tokens.canvas,
+});
+
+const mainScrollStyles = css({
+  flex: 1,
+  minHeight: 0,
+  overflowY: "auto",
+  padding: "1rem 1.25rem 3rem",
+});
+
+const inspectorDrawerStyles = css({
+  position: "fixed",
+  top: "2.75rem",
+  right: 0,
+  bottom: 0,
+  width: "min(30rem, 92vw)",
+  background: tokens.surface,
+  borderLeft: `1px solid ${tokens.border}`,
+  boxShadow: "-8px 0 32px rgb(0 0 0 / 0.12)",
+  zIndex: 50,
+  display: "none",
+  flexDirection: "column",
+  "&[data-open='true']": { display: "flex" },
+});
+
+const inspectorHeadStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "0.5rem",
+  padding: "0.65rem 0.9rem",
+  borderBottom: `1px solid ${tokens.border}`,
+  background: tokens.canvas,
+});
+
+const inspectorBodyStyles = css({
+  flex: 1,
+  overflowY: "auto",
+  padding: "0.85rem 0.95rem",
+  fontFamily: tokens.font.mono,
+  fontSize: "0.75rem",
+  lineHeight: 1.5,
+  "& pre": {
+    margin: "0.5rem 0 0",
+    padding: "0.65rem",
+    background: tokens.canvas,
+    border: `1px solid ${tokens.border}`,
+    borderRadius: "6px",
+    whiteSpace: "pre-wrap",
+    wordBreak: "break-word",
+    fontSize: "0.71rem",
+  },
+});
+
+const flushBtnStyles = css({
+  appearance: "none",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.canvas,
+  color: tokens.ink,
+  borderRadius: "4px",
+  padding: "0.2rem 0.45rem",
+  fontFamily: tokens.font.mono,
+  fontSize: "0.7rem",
+  cursor: "pointer",
+  "&:hover": { background: tokens.surface },
+});
+
+export interface TelemetryShellProps {
+  title: string;
+  view: TelemetryViewId;
+  crumb?: string;
+  windowId: TelemetryWindowId;
+  stats: TelemetryStatsSnapshot;
+  budget: TelemetryBudgetSnapshot;
+  policies: SourcePolicyRow[];
+  devMode?: boolean;
+  flash?: string;
+  children: RemixNode;
+}
+
+const VIEW_ROUTES: Record<TelemetryViewId, string> = {
+  stream: "/",
+  traces: "/traces",
+  analytics: "/analytics",
+  map: "/map",
+  budget: "/budget",
+  archives: "/archives",
+};
+
+const VIEW_LABELS: Record<TelemetryViewId, string> = {
+  stream: "Stream",
+  traces: "Traces",
+  analytics: "Analytics",
+  map: "Map & Globe",
+  budget: "Budget & Gears",
+  archives: "Archives",
+};
+
+export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
+  const { view, windowId, stats, budget, policies } = props;
+  const primaryPolicy =
+    policies.find((p) => p.service === "hub") ?? policies[0];
+  const primaryGear = primaryPolicy
+    ? gearShortLabel(primaryPolicy.gear)
+    : "1·SNZ";
+  const baseRoute = VIEW_ROUTES[view];
+
+  const sidebar = (
+    <aside id="telemetry-sidebar" data-open="false" mix={studioSidebarStyles}>
+      <div mix={railScrollStyles}>
+        <div>
+          <div mix={railSectionTitleStyles}>Views</div>
+          {(
+            [
+              ["stream", "Stream", String(stats.totalBuffered)],
+              ["traces", "Traces", null],
+              ["analytics", "Analytics", null],
+              ["map", "Map & Globe", "Live"],
+              ["budget", "Budget & Gears", primaryGear],
+              ["archives", "Archives (R2)", String(stats.archiveCount)],
+            ] as const
+          ).map(([id, label, badge]) => (
+            <a
+              key={id}
+              href={`${VIEW_ROUTES[id]}?window=${windowId}`}
+              data-active={view === id ? "true" : "false"}
+              mix={railLinkStyles}
+            >
+              <span>{label}</span>
+              {badge !== null && <span mix={railBadgeStyles}>{badge}</span>}
+            </a>
+          ))}
+        </div>
+
+        <div>
+          <div mix={railSectionTitleStyles}>Sources</div>
+          {policies.length === 0 ? (
+            <div
+              mix={css({
+                padding: "0.2rem 0.5rem",
+                fontSize: "0.75rem",
+                color: tokens.muted,
+              })}
+            >
+              No sources ingested yet
+            </div>
+          ) : (
+            policies.map((p) => (
+              <a
+                key={p.service}
+                href={`/?service=${encodeURIComponent(p.service)}&window=${windowId}`}
+                mix={railLinkStyles}
+              >
+                <span mix={css({ fontFamily: tokens.font.mono })}>
+                  {p.service}
+                </span>
+                <span
+                  data-source-gear={p.service}
+                  mix={railBadgeStyles}
+                  title={`Gear: ${p.gear}`}
+                >
+                  {gearShortLabel(p.gear)}
+                </span>
+              </a>
+            ))
+          )}
+        </div>
+
+        <div>
+          <div mix={railSectionTitleStyles}>Sites</div>
+          {(stats.sites.length > 0
+            ? stats.sites
+            : ["jack", "andrew", "luke"]
+          ).map((site) => (
+            <a
+              key={site}
+              href={`/analytics?site=${encodeURIComponent(site)}&days=14`}
+              mix={railLinkStyles}
+            >
+              <span mix={css({ fontFamily: tokens.font.mono })}>{site}</span>
+              <span mix={railBadgeStyles}>site</span>
+            </a>
+          ))}
+        </div>
+
+        <div>
+          <div mix={railSectionTitleStyles}>Quick Lenses</div>
+          <a href={`/?outcome=error&window=${windowId}`} mix={railLinkStyles}>
+            <span>Errors (5xx)</span>
+            <span
+              mix={[
+                railBadgeStyles,
+                stats.errorCount > 0
+                  ? css({
+                      background: "#fde8e8",
+                      color: "#9b1c1c",
+                      borderColor: "#f5bcbc",
+                    })
+                  : css({}),
+              ]}
+            >
+              {stats.errorCount}
+            </span>
+          </a>
+          <a
+            href={`/?outcome=degraded&window=${windowId}`}
+            mix={railLinkStyles}
+          >
+            <span>Degraded (4xx)</span>
+            <span mix={railBadgeStyles}>{stats.degradedCount}</span>
+          </a>
+          <a href={`/?kind=pageview&window=${windowId}`} mix={railLinkStyles}>
+            <span>Page Views</span>
+          </a>
+          <a href={`/?kind=vitals&window=${windowId}`} mix={railLinkStyles}>
+            <span>Web Vitals</span>
+          </a>
+          <a href={`/?kind=span&window=${windowId}`} mix={railLinkStyles}>
+            <span>Child Spans</span>
+          </a>
+        </div>
+      </div>
+
+      <div mix={studioSidebarFooterStyles}>
+        <div mix={studioSidebarFooterRowStyles}>
+          <form method="post" action="/api/flush">
+            <button type="submit" mix={flushBtnStyles}>
+              Flush to R2 ({stats.unarchivedCount})
+            </button>
+          </form>
+          {props.devMode && (
+            <button
+              id="telemetry-simulate-btn"
+              type="button"
+              mix={flushBtnStyles}
+              title="Emit a synthetic multi-city + multi-span test burst"
+            >
+              Simulate
+            </button>
+          )}
+        </div>
+        <div mix={studioSidebarFooterRowStyles}>
+          <span
+            mix={css({
+              fontFamily: tokens.font.mono,
+              fontSize: "0.7rem",
+              color: tokens.muted,
+            })}
+          >
+            telemetry.harrhy.xyz
+          </span>
+          <form method="post" action="/logout" mix={css({ margin: 0 })}>
+            <button
+              type="submit"
+              mix={[
+                studioFooterLinkStyles,
+                css({
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  cursor: "pointer",
+                }),
+              ]}
+            >
+              Sign out
+            </button>
+          </form>
+        </div>
+      </div>
+    </aside>
+  );
+
+  const main = (
+    <main mix={mainWorkspaceStyles}>
+      <div mix={mainScrollStyles}>
+        {props.flash && (
+          <div mix={css({ marginBottom: "0.85rem" })}>
+            <Notice tone="neutral">{props.flash}</Notice>
+          </div>
+        )}
+        {props.children}
+      </div>
+
+      <aside
+        id="telemetry-inspector"
+        data-open="false"
+        aria-label="Event & span inspector"
+        mix={inspectorDrawerStyles}
+      >
+        <div mix={inspectorHeadStyles}>
+          <strong
+            id="telemetry-inspector-title"
+            mix={css({
+              fontFamily: tokens.font.mono,
+              fontSize: "0.8rem",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            })}
+          >
+            Inspector
+          </strong>
+          <button
+            id="telemetry-inspector-close"
+            type="button"
+            mix={flushBtnStyles}
+          >
+            Close (Esc)
+          </button>
+        </div>
+        <div id="telemetry-inspector-body" mix={inspectorBodyStyles} />
+      </aside>
+    </main>
+  );
+
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>{props.title}</title>
+        <script type="module" src="/assets/telemetry-client.js" />
+      </head>
+      <body
+        mix={[themeStyles(compactTheme), themeRoot, studioBodyStyles]}
+        data-telemetry-view={view}
+        data-telemetry-window={windowId}
+      >
+        {renderStudioShell({
+          workspaceId: "telemetry-workspace",
+          topLeft: (
+            <>
+              <a href="/" mix={brandLinkStyles}>
+                Telemetry
+              </a>
+              <span mix={studioTopSlashStyles}>/</span>
+              <span mix={studioTopCrumbStyles}>
+                {props.crumb ?? VIEW_LABELS[view].toLowerCase()}
+              </span>
+            </>
+          ),
+          topRight: (
+            <>
+              <span
+                id="telemetry-live-pill"
+                data-live="false"
+                mix={livePillStyles}
+              >
+                <span mix={liveDotStyles} />
+                <span id="telemetry-live-text">Connecting…</span>
+              </span>
+              <div mix={windowGroupStyles} aria-label="Time window">
+                {(["15m", "1h", "24h", "7d", "14d"] as const).map((w) => (
+                  <a
+                    key={w}
+                    href={`${baseRoute}?window=${w}`}
+                    data-active={windowId === w ? "true" : "false"}
+                    mix={windowBtnStyles}
+                  >
+                    {w}
+                  </a>
+                ))}
+              </div>
+              <a
+                href="/budget"
+                mix={budgetPillStyles}
+                title="Telemetry Budget & Gears"
+              >
+                <span>{primaryGear}</span>
+                <span mix={css({ color: tokens.muted })}>·</span>
+                <span>{formatBytes(budget.databaseSizeBytes)}</span>
+              </a>
+            </>
+          ),
+          sidebar,
+          main,
+        })}
+      </body>
+    </html>
+  );
+}
+
+export function renderTelemetryUnlockPage(props: {
+  error?: string;
+}): RemixNode {
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>Unlock — Telemetry</title>
+      </head>
+      <body
+        mix={[
+          themeStyles(compactTheme),
+          themeRoot,
+          css({
+            margin: 0,
+            minHeight: "100dvh",
+            display: "grid",
+            placeItems: "center",
+            padding: "1.5rem",
+            background: tokens.canvas,
+            color: tokens.ink,
+            fontFamily: tokens.font.ui,
+          }),
+        ]}
+      >
+        <div mix={css({ width: "min(26rem, 100%)" })}>
+          <Panel>
+            <form method="post" action="/auth">
+              <Stack>
+                <h1 mix={css({ margin: 0, fontSize: "1.25rem" })}>Telemetry</h1>
+                <Text tone="muted">
+                  Enter <code>TELEMETRY_TOKEN</code> to unlock traces,
+                  analytics, and live infrastructure telemetry.
+                </Text>
+                {props.error && <Notice tone="danger">{props.error}</Notice>}
+                <label htmlFor="telemetry-token">Bearer token</label>
+                <Input
+                  id="telemetry-token"
+                  name="token"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                />
+                <Button type="submit" variant="primary">
+                  Unlock
+                </Button>
+              </Stack>
+            </form>
+          </Panel>
+        </div>
+      </body>
+    </html>
+  );
+}
+
+export async function renderTelemetryHtml(
+  node: RemixNode,
+  status = 200,
+): Promise<Response> {
+  const html = await renderToString(node);
+  return new Response(`<!doctype html>${html}`, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}

@@ -9,7 +9,7 @@ import {
   renderStudioShell,
   studioTopCrumbStyles,
   studioTopSlashStyles,
-} from "./studio-shell.tsx";
+} from "@harrhy/ui/studio";
 import {
   cmsAssetsMainStyles,
   cmsBodyStyles,
@@ -49,6 +49,8 @@ export function renderTeaCmsPluginPage(props: {
           workspaceId: "site-plugin-root",
           workspaceAttrs: { "data-site": site.id },
           hideSidebar: collapseSidebar,
+          sidebarToggleId: "cms-sidebar-toggle",
+          sidebarBackdropId: "cms-sidebar-backdrop",
           topLeft: (
             <>
               {renderTeaCmsSiteTrigger(site, sites)}
