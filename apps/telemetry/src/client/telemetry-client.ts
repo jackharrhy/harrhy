@@ -1,10 +1,18 @@
-import createGlobe, { type Arc, type Marker } from "cobe";
+import {
+  connectorPath,
+  nodeStyle,
+  type Box,
+  type Point,
+} from "@harrhy/board/geometry";
+import { attachViewport } from "@harrhy/board/viewport";
 import { connectOrbSignals } from "@harrhy/orbit/client";
 import { effect } from "@harrhy/orbit/signal";
+import createGlobe, { type Arc, type Marker } from "cobe";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type {
   SourcePolicyRow,
   TelemetryGeoPulse,
+  TelemetryTopologyNode,
   TelemetryTopologySnapshot,
 } from "../store.ts";
 
@@ -12,6 +20,45 @@ interface TelemetryOrbViews extends Record<string, unknown> {
   recent: TelemetryEventRow[];
   policies: SourcePolicyRow[];
 }
+
+const NODE_WIDTH = 204;
+const NODE_HEIGHT = 60;
+const NODE_ROW_GAP = 86;
+
+const TIER_COLUMNS: ReadonlyArray<{
+  tier: TelemetryTopologyNode["tier"];
+  x: number;
+  label: string;
+}> = [
+  { tier: "edge", x: 24, label: "EDGE" },
+  { tier: "app", x: 284, label: "APPS / SITES" },
+  { tier: "orb", x: 548, label: "DURABLE ORBS" },
+  { tier: "storage", x: 812, label: "R2 / EXTERNAL" },
+];
+
+const TIER_X: Record<TelemetryTopologyNode["tier"], number> = {
+  edge: 24,
+  app: 284,
+  orb: 548,
+  storage: 812,
+  external: 812,
+};
+
+const TIER_COLOR: Record<TelemetryTopologyNode["tier"], string> = {
+  edge: "#475569",
+  app: "#1d4ed8",
+  orb: "#0284c7",
+  storage: "#059669",
+  external: "#7c3aed",
+};
+
+const TIER_TAG: Record<TelemetryTopologyNode["tier"], string> = {
+  edge: "EDGE",
+  app: "APP",
+  orb: "ORB",
+  storage: "R2",
+  external: "EXT",
+};
 
 function gearShort(gear: string): string {
   if (gear === "sneeze") return "1·SNZ";
@@ -53,6 +100,50 @@ function escHtml(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
+function edgeAnchors(a: Box, b: Box): { start: Point; end: Point } {
+  const aCenterX = a.x + a.width / 2;
+  const bCenterX = b.x + b.width / 2;
+  if (bCenterX >= aCenterX) {
+    return {
+      start: { x: a.x + a.width, y: a.y + a.height / 2 },
+      end: { x: b.x, y: b.y + b.height / 2 },
+    };
+  }
+  return {
+    start: { x: a.x, y: a.y + a.height / 2 },
+    end: { x: b.x + b.width, y: b.y + b.height / 2 },
+  };
+}
+
+function evalConnectorPoint(start: Point, end: Point, t: number): Point {
+  const midX = (start.x + end.x) / 2;
+  const u = 1 - t;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return {
+    x: u3 * start.x + 3 * u2 * t * midX + 3 * u * t2 * midX + t3 * end.x,
+    y: u3 * start.y + 3 * u2 * t * start.y + 3 * u * t2 * end.y + t3 * end.y,
+  };
+}
+
+function streamHrefForNode(
+  node: TelemetryTopologyNode,
+  windowId: string,
+): string {
+  if (node.id === "edge") return `/?window=${encodeURIComponent(windowId)}`;
+  if (node.tier === "app") {
+    const colon = node.id.indexOf(":");
+    if (colon > 0) {
+      const site = node.id.slice(colon + 1);
+      return `/?site=${encodeURIComponent(site)}&window=${encodeURIComponent(windowId)}`;
+    }
+    return `/?service=${encodeURIComponent(node.id)}&window=${encodeURIComponent(windowId)}`;
+  }
+  return `/?q=${encodeURIComponent(node.id)}&window=${encodeURIComponent(windowId)}`;
+}
+
 const isMobileViewport = () => window.matchMedia("(max-width: 52rem)").matches;
 
 // 1. Studio sidebar collapse + mobile drawer
@@ -83,11 +174,17 @@ function initSidebar(): void {
 // 2. Slide-over event / span inspector
 function initInspector(): {
   open: (title: string, traceId: string, rawJson: string) => void;
+  isOpen: () => boolean;
+  close: () => void;
 } {
   const drawer = document.getElementById("telemetry-inspector");
   const titleEl = document.getElementById("telemetry-inspector-title");
   const bodyEl = document.getElementById("telemetry-inspector-body");
   const closeBtn = document.getElementById("telemetry-inspector-close");
+
+  function isOpen(): boolean {
+    return drawer?.dataset.open === "true";
+  }
 
   function close() {
     if (drawer) drawer.dataset.open = "false";
@@ -104,9 +201,6 @@ function initInspector(): {
   }
 
   closeBtn?.addEventListener("click", close);
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") close();
-  });
 
   document.addEventListener("click", (e) => {
     const target = e.target as HTMLElement | null;
@@ -120,18 +214,89 @@ function initInspector(): {
     );
   });
 
-  return { open };
+  return { open, isOpen, close };
 }
 
-// 3. Live cobe v2 3D WebGL Globe
-function initGlobe(): { pushPulses: (pulses: TelemetryGeoPulse[]) => void } {
+function syncPaneExpandButton(paneId: string, expanded: boolean): void {
+  const btn = document.querySelector<HTMLButtonElement>(
+    `[data-pane-expand="${CSS.escape(paneId)}"]`,
+  );
+  if (!btn) return;
+  btn.setAttribute("aria-expanded", String(expanded));
+  const icon = btn.querySelector<HTMLElement>("[data-expand-icon]");
+  const label = btn.querySelector<HTMLElement>("[data-expand-label]");
+  if (icon) icon.textContent = expanded ? "⤡" : "⤢";
+  if (label) label.textContent = expanded ? "Collapse" : "Expand";
+}
+
+// 3. Full-view pane expand / collapse controller
+function initPaneExpand(
+  onPaneChange: (paneId: string, expanded: boolean) => void,
+): { collapseAll: () => boolean } {
+  const backdrop = document.getElementById("telemetry-pane-backdrop");
+  let activePaneId: string | null = null;
+
+  function setPaneExpanded(paneId: string, expanded: boolean) {
+    const pane = document.querySelector<HTMLElement>(
+      `[data-pane="${CSS.escape(paneId)}"]`,
+    );
+    if (!pane) return;
+
+    if (expanded && activePaneId && activePaneId !== paneId) {
+      setPaneExpanded(activePaneId, false);
+    }
+
+    pane.dataset.expanded = String(expanded);
+    syncPaneExpandButton(paneId, expanded);
+    activePaneId = expanded ? paneId : null;
+
+    if (backdrop) backdrop.dataset.open = String(Boolean(activePaneId));
+    document.body.style.overflow = activePaneId ? "hidden" : "";
+
+    requestAnimationFrame(() => {
+      onPaneChange(paneId, expanded);
+    });
+  }
+
+  function collapseAll(): boolean {
+    if (!activePaneId) return false;
+    setPaneExpanded(activePaneId, false);
+    return true;
+  }
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(
+    "[data-pane-expand]",
+  )) {
+    btn.addEventListener("click", () => {
+      const paneId = btn.dataset.paneExpand;
+      if (!paneId) return;
+      const pane = document.querySelector<HTMLElement>(
+        `[data-pane="${CSS.escape(paneId)}"]`,
+      );
+      const next = pane?.dataset.expanded !== "true";
+      setPaneExpanded(paneId, next);
+    });
+  }
+
+  backdrop?.addEventListener("click", () => {
+    collapseAll();
+  });
+
+  return { collapseAll };
+}
+
+// 4. Live cobe v2 3D WebGL Globe (with dynamic resize for full-view expand)
+function initGlobe(): {
+  pushPulses: (pulses: TelemetryGeoPulse[]) => void;
+  resize: () => void;
+} {
   const canvas = document.getElementById(
     "telemetry-globe",
   ) as HTMLCanvasElement | null;
   const calloutsEl = document.getElementById("telemetry-globe-callouts");
   const counterEl = document.getElementById("telemetry-globe-counter");
   const seedScript = document.getElementById("telemetry-initial-pulses");
-  if (!canvas) return { pushPulses: () => {} };
+  if (!canvas) return { pushPulses: () => {}, resize: () => {} };
 
   let pulses: TelemetryGeoPulse[] = [];
   if (seedScript?.textContent) {
@@ -142,12 +307,13 @@ function initGlobe(): { pushPulses: (pulses: TelemetryGeoPulse[]) => void } {
     }
   }
 
-  let phi = 1.85; // Face North Atlantic / North America + Europe initially
+  let phi = 1.85;
   let theta = 0.28;
   let dragging = false;
   let pointerX = 0;
   let pointerY = 0;
   let rafId = 0;
+  let currentSize = 0;
 
   function buildGlobeData(): { markers: Marker[]; arcs: Arc[] } {
     const recent = pulses.slice(0, 32);
@@ -189,7 +355,7 @@ function initGlobe(): { pushPulses: (pulses: TelemetryGeoPulse[]) => void } {
       counterEl.textContent = `${pulses.length} pulses`;
     }
     if (!calloutsEl) return;
-    const latest = pulses.slice(0, 6);
+    const latest = pulses.slice(0, 5);
     calloutsEl.innerHTML = latest
       .map((p) => {
         const dot = pulseHex(p);
@@ -200,42 +366,62 @@ function initGlobe(): { pushPulses: (pulses: TelemetryGeoPulse[]) => void } {
         ]
           .filter(Boolean)
           .join(" · ");
-        return `<span style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.18rem 0.48rem;border-radius:999px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.14);font-family:monospace;font-size:0.68rem;color:#e5e7eb"><span style="width:6px;height:6px;border-radius:99px;background:${dot}"></span>${escHtml(label)}</span>`;
+        return `<span title="${escHtml(label)}" style="display:inline-flex;align-items:center;gap:0.35rem;max-width:100%;padding:0.18rem 0.5rem;border-radius:999px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.14);font-family:monospace;font-size:0.68rem;color:#e5e7eb;overflow:hidden"><span style="flex-shrink:0;width:6px;height:6px;border-radius:99px;background:${dot}"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(label)}</span></span>`;
       })
       .join("");
   }
 
   let globe: ReturnType<typeof createGlobe> | null = null;
-  try {
-    const initial = buildGlobeData();
+
+  function mountGlobe(force = false) {
+    if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const size = Math.max(280, Math.round(rect.width || 440));
-    globe = createGlobe(canvas, {
-      devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
-      width: size * 2,
-      height: size * 2,
-      phi,
-      theta,
-      dark: 1,
-      diffuse: 1.5,
-      mapSamples: 16000,
-      mapBrightness: 9,
-      mapBaseBrightness: 0.14,
-      baseColor: [0.24, 0.3, 0.44],
-      markerColor: [0.06, 0.72, 0.51],
-      glowColor: [0.16, 0.24, 0.42],
-      arcColor: [0.28, 0.58, 0.98],
-      arcWidth: 0.9,
-      arcHeight: 0.34,
-      markerElevation: 0.03,
-      markers: initial.markers,
-      arcs: initial.arcs,
-    });
-  } catch {
-    // WebGL unavailable in headless/software environments — keep callouts functional
+    const size = Math.max(260, Math.round(rect.width || 420));
+    if (!force && globe && Math.abs(size - currentSize) < 6) return;
+    currentSize = size;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    globe?.destroy();
+    globe = null;
+    try {
+      const initial = buildGlobeData();
+      globe = createGlobe(canvas, {
+        devicePixelRatio: dpr,
+        width: Math.round(size * dpr),
+        height: Math.round(size * dpr),
+        phi,
+        theta,
+        dark: 1,
+        diffuse: 1.5,
+        mapSamples: 16000,
+        mapBrightness: 9,
+        mapBaseBrightness: 0.14,
+        baseColor: [0.24, 0.3, 0.44],
+        markerColor: [0.06, 0.72, 0.51],
+        glowColor: [0.16, 0.24, 0.42],
+        arcColor: [0.28, 0.58, 0.98],
+        arcWidth: 0.9,
+        arcHeight: 0.34,
+        markerElevation: 0.03,
+        markers: initial.markers,
+        arcs: initial.arcs,
+      });
+    } catch {
+      // WebGL unavailable in headless/software environments — keep callouts functional
+    }
   }
 
+  mountGlobe(true);
   renderCallouts();
+
+  const ro =
+    typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => mountGlobe(false))
+      : null;
+  if (ro && canvas.parentElement) {
+    ro.observe(canvas.parentElement);
+  }
 
   canvas.addEventListener("pointerdown", (e) => {
     dragging = true;
@@ -272,6 +458,7 @@ function initGlobe(): { pushPulses: (pulses: TelemetryGeoPulse[]) => void } {
 
   window.addEventListener("pagehide", () => {
     cancelAnimationFrame(rafId);
+    ro?.disconnect();
     globe?.destroy();
   });
 
@@ -281,17 +468,41 @@ function initGlobe(): { pushPulses: (pulses: TelemetryGeoPulse[]) => void } {
       pulses = [...incoming, ...pulses].slice(0, 64);
       renderCallouts();
     },
+    resize() {
+      mountGlobe(true);
+    },
   };
 }
 
-// 4. Live Layered Infrastructure Topology Map
+// 5. Live Infrastructure Topology Board powered by @harrhy/board (Ref/Clank engine)
 function initTopology(): {
   refresh: () => Promise<void>;
   flashPulse: (pulse: TelemetryGeoPulse) => void;
+  fit: () => void;
 } {
-  const svg = document.getElementById("telemetry-topology");
+  const viewport = document.getElementById("telemetry-topology-viewport");
+  const world = document.getElementById("telemetry-topology-world");
+  const tiersEl = document.getElementById("telemetry-topology-tiers");
+  const edgesSvg = document.getElementById("telemetry-topology-edges");
+  const nodesEl = document.getElementById("telemetry-topology-nodes");
   const seedScript = document.getElementById("telemetry-initial-topology");
-  if (!svg) return { refresh: async () => {}, flashPulse: () => {} };
+  const countsEl = document.getElementById("telemetry-topo-counts");
+  const zoomPctEl = document.getElementById("telemetry-topo-zoom-pct");
+  const fitBtn = document.getElementById("telemetry-topo-fit");
+  const zoomInBtn = document.getElementById("telemetry-topo-zoom-in");
+  const zoomOutBtn = document.getElementById("telemetry-topo-zoom-out");
+  const resetBtn = document.getElementById("telemetry-topo-reset");
+
+  if (!viewport || !world || !tiersEl || !edgesSvg || !nodesEl) {
+    return {
+      refresh: async () => {},
+      flashPulse: () => {},
+      fit: () => {},
+    };
+  }
+
+  const controller = new AbortController();
+  const { signal } = controller;
 
   let topo: TelemetryTopologySnapshot = {
     sinceMs: 0,
@@ -306,137 +517,447 @@ function initTopology(): {
     }
   }
 
-  const HALF_W = 86;
-  const TIER_X: Record<string, number> = {
-    edge: 98,
-    app: 318,
-    orb: 544,
-    storage: 778,
-    external: 778,
-  };
-  const TIER_COLOR: Record<string, string> = {
-    edge: "#475569",
-    app: "#1d4ed8",
-    orb: "#0284c7",
-    storage: "#059669",
-    external: "#7c3aed",
-  };
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const boxes = new Map<string, Box>();
+  const manualPositions = new Map<string, Point>();
+  let selectedNodeId: string | null = null;
+  let hasFittedOnce = false;
+  let isDraggingNode = false;
+  let pendingRefresh = false;
 
-  let nodePositions = new Map<string, { x: number; y: number }>();
+  const edgesGroup = document.createElementNS(SVG_NS, "g");
+  edgesGroup.id = "telemetry-topo-edges-layer";
+  const pulsesGroup = document.createElementNS(SVG_NS, "g");
+  pulsesGroup.id = "telemetry-topo-pulses";
+  edgesSvg.replaceChildren(edgesGroup, pulsesGroup);
 
-  function render() {
-    if (!svg) return;
-    const byCol = new Map<number, typeof topo.nodes>();
+  const camera = attachViewport(viewport, world, {
+    wheelMode: () => "zoom",
+    signal,
+    onView: () => {
+      const { scale, offsetX, offsetY } = camera.camera;
+      if (zoomPctEl) {
+        zoomPctEl.textContent = `${Math.round(scale * 100)}%`;
+      }
+      const gridStep = Math.max(10, Math.round(24 * scale));
+      viewport.style.backgroundSize = `${gridStep}px ${gridStep}px`;
+      viewport.style.backgroundPosition = `${offsetX}px ${offsetY}px`;
+    },
+  });
+
+  function computeLayout() {
+    const byCol = new Map<number, TelemetryTopologyNode[]>();
     for (const node of topo.nodes) {
-      const col = TIER_X[node.tier] ?? 318;
+      const col = TIER_X[node.tier] ?? 316;
       const arr = byCol.get(col) ?? [];
       arr.push(node);
       byCol.set(col, arr);
     }
 
-    nodePositions = new Map();
-    const height = Math.max(
-      390,
-      Math.max(...[...byCol.values()].map((arr) => arr.length), 1) * 80 + 56,
+    const maxRows = Math.max(
+      ...[...byCol.values()].map((arr) => arr.length),
+      1,
     );
-    svg.setAttribute("viewBox", `0 0 880 ${height}`);
-    svg.setAttribute("height", String(height));
+    const totalHeight = maxRows * NODE_ROW_GAP;
 
+    boxes.clear();
     for (const [x, nodes] of byCol) {
       const sorted = nodes.toSorted((a, b) => b.requests - a.requests);
-      const step = (height - 34) / (sorted.length + 1);
-      sorted.forEach((n, i) => {
-        nodePositions.set(n.id, { x, y: Math.round(24 + (i + 1) * step) });
+      const colHeight = (sorted.length - 1) * NODE_ROW_GAP + NODE_HEIGHT;
+      const startY = 48 + Math.round((totalHeight - colHeight) / 2);
+      sorted.forEach((n, idx) => {
+        const manual = manualPositions.get(n.id);
+        boxes.set(n.id, {
+          x: manual ? manual.x : x,
+          y: manual ? manual.y : startY + idx * NODE_ROW_GAP,
+          width: NODE_WIDTH,
+          height: NODE_HEIGHT,
+        });
       });
     }
-
-    const edgeSvg = topo.edges
-      .map((e) => {
-        const a = nodePositions.get(e.from);
-        const b = nodePositions.get(e.to);
-        if (!a || !b || a.x === b.x) return "";
-        const x1 = a.x + HALF_W;
-        const x2 = b.x - HALF_W;
-        const mx = Math.round((x1 + x2) / 2);
-        const stroke = e.errors > 0 ? "#dc2626" : "#94a3b8";
-        const width = Math.min(3.5, Math.max(1.2, Math.log2(e.requests + 1)));
-        const d = `M ${x1} ${a.y} C ${mx} ${a.y}, ${mx} ${b.y}, ${x2} ${b.y}`;
-        const label = `${e.requests} · ${e.p95Ms}ms`;
-        const labelW = Math.max(46, label.length * 5.6 + 10);
-        const labelX = mx;
-        const labelY = Math.round((a.y + b.y) / 2);
-        return `<g data-edge="${escHtml(`${e.from}=>${e.to}`)}">
-          <path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width.toFixed(1)}" stroke-opacity="0.6" />
-          <rect x="${(labelX - labelW / 2).toFixed(1)}" y="${labelY - 8}" width="${labelW.toFixed(1)}" height="15" rx="3" fill="#faf9f7" fill-opacity="0.92" stroke="#e4e2dc" stroke-width="0.7" />
-          <text x="${labelX}" y="${labelY + 2.5}" text-anchor="middle" font-family="monospace" font-size="9" fill="#475569">${label}</text>
-        </g>`;
-      })
-      .join("");
-
-    const nodeSvg = topo.nodes
-      .map((n) => {
-        const pos = nodePositions.get(n.id);
-        if (!pos) return "";
-        const accent =
-          n.errors > 0 ? "#dc2626" : (TIER_COLOR[n.tier] ?? "#1f2937");
-        const halo =
-          n.errors > 0
-            ? `<rect x="${pos.x - HALF_W - 3}" y="${pos.y - 26}" width="${HALF_W * 2 + 6}" height="52" rx="9" fill="none" stroke="#dc2626" stroke-width="2" stroke-opacity="0.35" />`
-            : "";
-        return `<g data-node="${escHtml(n.id)}">
-          ${halo}
-          <rect x="${pos.x - HALF_W}" y="${pos.y - 23}" width="${HALF_W * 2}" height="46" rx="7" fill="#ffffff" stroke="${accent}" stroke-width="1.6" />
-          <rect x="${pos.x - HALF_W}" y="${pos.y - 23}" width="5" height="46" rx="2" fill="${accent}" />
-          <text x="${pos.x - HALF_W + 12}" y="${pos.y - 4}" font-family="monospace" font-size="10.5" font-weight="700" fill="#18181b">${escHtml(n.label.slice(0, 24))}</text>
-          <text x="${pos.x - HALF_W + 12}" y="${pos.y + 12}" font-family="monospace" font-size="9.2" fill="#64748b">${n.requests} req · p95 ${n.p95Ms}ms${n.errors > 0 ? ` · ${n.errors} err` : ""}</text>
-        </g>`;
-      })
-      .join("");
-
-    const headersSvg = [
-      [98, "EDGE"],
-      [318, "APPS / SITES"],
-      [544, "DURABLE ORBS"],
-      [778, "R2 / EXTERNAL"],
-    ]
-      .map(
-        ([x, label]) =>
-          `<text x="${x}" y="18" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#94a3b8">${label}</text>`,
-      )
-      .join("");
-
-    svg.innerHTML = `${headersSvg}${edgeSvg}${nodeSvg}<g id="telemetry-topo-pulses"></g>`;
   }
 
-  render();
+  function renderTierHeaders() {
+    if (!tiersEl) return;
+    tiersEl.innerHTML = TIER_COLUMNS.map(
+      (col) =>
+        `<div style="position:absolute;left:${col.x}px;top:14px;width:${NODE_WIDTH}px;text-align:center;font-family:var(--hui-font-ui, sans-serif);font-size:10px;font-weight:700;letter-spacing:0.09em;color:#94a3b8;user-select:none">${col.label}</div>`,
+    ).join("");
+  }
+
+  function renderEdges() {
+    const frag = document.createDocumentFragment();
+    for (const e of topo.edges) {
+      const a = boxes.get(e.from);
+      const b = boxes.get(e.to);
+      if (!a || !b) continue;
+      const { start, end } = edgeAnchors(a, b);
+      const d = connectorPath(start, end);
+      const isHighlighted =
+        !selectedNodeId || e.from === selectedNodeId || e.to === selectedNodeId;
+      const stroke =
+        e.errors > 0
+          ? "#dc2626"
+          : selectedNodeId && isHighlighted
+            ? "#2563eb"
+            : "#94a3b8";
+      const width = Math.min(3.5, Math.max(1.4, Math.log2(e.requests + 1)));
+      const opacity = isHighlighted ? "0.85" : "0.2";
+      const label = `${e.requests} · ${e.p95Ms}ms`;
+      const labelW = Math.max(48, label.length * 5.6 + 12);
+      const mid = evalConnectorPoint(start, end, 0.5);
+
+      const g = document.createElementNS(SVG_NS, "g");
+      g.setAttribute("data-edge", `${e.from}=>${e.to}`);
+      g.setAttribute("opacity", opacity);
+
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", stroke);
+      path.setAttribute("stroke-width", width.toFixed(1));
+
+      const rect = document.createElementNS(SVG_NS, "rect");
+      rect.setAttribute("x", (mid.x - labelW / 2).toFixed(1));
+      rect.setAttribute("y", (mid.y - 8.5).toFixed(1));
+      rect.setAttribute("width", labelW.toFixed(1));
+      rect.setAttribute("height", "16");
+      rect.setAttribute("rx", "4");
+      rect.setAttribute("fill", "#faf9f7");
+      rect.setAttribute("fill-opacity", "0.94");
+      rect.setAttribute("stroke", isHighlighted ? "#d6d3cd" : "#e7e5e0");
+      rect.setAttribute("stroke-width", "0.9");
+
+      const text = document.createElementNS(SVG_NS, "text");
+      text.setAttribute("x", mid.x.toFixed(1));
+      text.setAttribute("y", (mid.y + 3).toFixed(1));
+      text.setAttribute("text-anchor", "middle");
+      text.setAttribute("font-family", "monospace");
+      text.setAttribute("font-size", "9.5");
+      text.setAttribute("fill", "#475569");
+      text.textContent = label;
+
+      g.appendChild(path);
+      g.appendChild(rect);
+      g.appendChild(text);
+      frag.appendChild(g);
+    }
+    edgesGroup.replaceChildren(frag);
+  }
+
+  function applySelectionStyles() {
+    if (!nodesEl) return;
+    const connected = new Set<string>();
+    if (selectedNodeId) {
+      connected.add(selectedNodeId);
+      for (const e of topo.edges) {
+        if (e.from === selectedNodeId) connected.add(e.to);
+        if (e.to === selectedNodeId) connected.add(e.from);
+      }
+    }
+    for (const card of nodesEl.querySelectorAll<HTMLElement>(
+      "[data-topo-node]",
+    )) {
+      const id = card.dataset.topoNode ?? "";
+      const isSelected = selectedNodeId === id;
+      const isDimmed = Boolean(selectedNodeId) && !connected.has(id);
+      card.style.opacity = isDimmed ? "0.35" : "1";
+      card.style.boxShadow = isSelected
+        ? "0 0 0 2px #2563eb, 0 8px 20px rgba(37, 99, 235, 0.16)"
+        : card.dataset.hasErrors === "true"
+          ? "0 0 0 2px rgba(220, 38, 38, 0.25), 0 2px 6px rgba(15, 23, 42, 0.06)"
+          : "0 2px 6px rgba(15, 23, 42, 0.06)";
+    }
+  }
+
+  function renderNodes() {
+    if (!nodesEl) return;
+    const windowId = document.body.dataset.telemetryWindow || "24h";
+    nodesEl.innerHTML = "";
+
+    for (const node of topo.nodes) {
+      const box = boxes.get(node.id);
+      if (!box) continue;
+      const accent =
+        node.errors > 0 ? "#dc2626" : (TIER_COLOR[node.tier] ?? "#1f2937");
+      const card = document.createElement("div");
+      card.dataset.topoNode = node.id;
+      card.dataset.hasErrors = String(node.errors > 0);
+      Object.assign(card.style, nodeStyle(box), {
+        position: "absolute",
+        pointerEvents: "auto",
+        boxSizing: "border-box",
+        background: "#ffffff",
+        border: `1.5px solid ${accent}`,
+        borderLeft: `5px solid ${accent}`,
+        borderRadius: "8px",
+        padding: "7px 10px 7px 10px",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        cursor: "grab",
+        userSelect: "none",
+        transition: "opacity 120ms ease, box-shadow 120ms ease",
+      });
+
+      const href = streamHrefForNode(node, windowId);
+      const errHtml =
+        node.errors > 0
+          ? `<span style="color:#dc2626;font-weight:700"> · ${node.errors} err</span>`
+          : "";
+      card.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0">
+          <span style="font-family:var(--hui-font-mono, monospace);font-size:11px;font-weight:700;color:#18181b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escHtml(node.label)}">${escHtml(node.label)}</span>
+          <span style="flex-shrink:0;font-family:var(--hui-font-mono, monospace);font-size:9px;font-weight:600;padding:1px 4px;border-radius:3px;background:#f4f2ed;color:#64748b">${TIER_TAG[node.tier]}</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-family:var(--hui-font-mono, monospace);font-size:9.5px;color:#64748b">
+          <span>${node.requests} req · p95 ${node.p95Ms}ms${errHtml}</span>
+          <a href="${escHtml(href)}" data-stop-drag="true" title="Open filtered Stream" style="color:#2563eb;text-decoration:none;font-weight:600;padding:0 2px">↗</a>
+        </div>`;
+
+      card.addEventListener("pointerdown", (e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        if ((e.target as Element | null)?.closest("[data-stop-drag='true']")) {
+          return;
+        }
+        e.stopPropagation();
+        e.preventDefault();
+        card.setPointerCapture(e.pointerId);
+        card.style.cursor = "grabbing";
+        card.style.zIndex = "10";
+        isDraggingNode = true;
+
+        const startScreenX = e.clientX;
+        const startScreenY = e.clientY;
+        const startWorld = camera.worldPoint(camera.screenPoint(e));
+        const currentBox = boxes.get(node.id) ?? box;
+        const originX = currentBox.x;
+        const originY = currentBox.y;
+        let moved = false;
+
+        const onMove = (moveEv: PointerEvent) => {
+          if (!card.hasPointerCapture(moveEv.pointerId)) return;
+          if (
+            !moved &&
+            Math.hypot(
+              moveEv.clientX - startScreenX,
+              moveEv.clientY - startScreenY,
+            ) > 4
+          ) {
+            moved = true;
+          }
+          if (!moved) return;
+          const pt = camera.worldPoint(camera.screenPoint(moveEv));
+          const nextBox: Box = {
+            x: Math.round(originX + (pt.x - startWorld.x)),
+            y: Math.round(originY + (pt.y - startWorld.y)),
+            width: NODE_WIDTH,
+            height: NODE_HEIGHT,
+          };
+          boxes.set(node.id, nextBox);
+          manualPositions.set(node.id, { x: nextBox.x, y: nextBox.y });
+          Object.assign(card.style, nodeStyle(nextBox));
+          renderEdges();
+        };
+
+        const onEnd = () => {
+          isDraggingNode = false;
+          card.style.cursor = "grab";
+          card.style.zIndex = "";
+          card.removeEventListener("pointermove", onMove);
+          card.removeEventListener("pointerup", onEnd);
+          card.removeEventListener("lostpointercapture", onEnd);
+          if (!moved) {
+            selectedNodeId = selectedNodeId === node.id ? null : node.id;
+            applySelectionStyles();
+            renderEdges();
+          } else if (pendingRefresh) {
+            pendingRefresh = false;
+            void refresh();
+          }
+        };
+
+        card.addEventListener("pointermove", onMove);
+        card.addEventListener("pointerup", onEnd);
+        card.addEventListener("lostpointercapture", onEnd);
+      });
+
+      nodesEl.appendChild(card);
+    }
+
+    applySelectionStyles();
+  }
+
+  function fitGraph() {
+    const allBoxes = [...boxes.values()];
+    if (allBoxes.length === 0) return;
+    // Include tier labels (y = 14) in bounding box for balanced vertical framing
+    const paddedBoxes: Box[] = [
+      ...allBoxes,
+      {
+        x: Math.min(...allBoxes.map((b) => b.x)),
+        y: 10,
+        width: 1,
+        height: 20,
+      },
+    ];
+    camera.fit(paddedBoxes, 36);
+    hasFittedOnce = true;
+  }
+
+  function renderAll(shouldFit = false) {
+    computeLayout();
+    renderTierHeaders();
+    renderNodes();
+    renderEdges();
+    if (countsEl) {
+      countsEl.textContent = `${topo.nodes.length} nodes · ${topo.edges.length} edges`;
+    }
+    if (shouldFit || !hasFittedOnce) {
+      requestAnimationFrame(() => fitGraph());
+    }
+  }
+
+  // Background drag-to-pan (exact @harrhy/board Ref/Clank pattern)
+  let pan: ReturnType<typeof camera.startPan> | undefined;
+  let panMoved = false;
+  let panStartX = 0;
+  let panStartY = 0;
+
+  viewport.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!e.isPrimary || (e.button !== 0 && e.button !== 1)) return;
+      const target = e.target as Element | null;
+      if (target?.closest("[data-topo-node], button, a")) return;
+      viewport.focus({ preventScroll: true });
+      viewport.setPointerCapture(e.pointerId);
+      viewport.dataset.panning = "true";
+      pan = camera.startPan(e);
+      panMoved = false;
+      panStartX = e.clientX;
+      panStartY = e.clientY;
+      e.preventDefault();
+    },
+    { signal },
+  );
+
+  viewport.addEventListener(
+    "pointermove",
+    (e) => {
+      if (!viewport.hasPointerCapture(e.pointerId)) return;
+      if (Math.hypot(e.clientX - panStartX, e.clientY - panStartY) > 4) {
+        panMoved = true;
+      }
+      pan?.(e);
+    },
+    { signal },
+  );
+
+  viewport.addEventListener(
+    "pointerup",
+    () => {
+      if (!panMoved && selectedNodeId) {
+        selectedNodeId = null;
+        applySelectionStyles();
+        renderEdges();
+      }
+    },
+    { signal },
+  );
+
+  viewport.addEventListener(
+    "lostpointercapture",
+    () => {
+      pan = undefined;
+      viewport.dataset.panning = "false";
+    },
+    { signal },
+  );
+
+  viewport.addEventListener(
+    "dblclick",
+    (e) => {
+      const target = e.target as Element | null;
+      if (target?.closest("[data-topo-node], button, a")) return;
+      fitGraph();
+    },
+    { signal },
+  );
+
+  viewport.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.target !== viewport) return;
+      const arrows: Record<string, [number, number]> = {
+        ArrowUp: [0, 48],
+        ArrowDown: [0, -48],
+        ArrowLeft: [48, 0],
+        ArrowRight: [-48, 0],
+      };
+      const delta = arrows[e.key];
+      if (delta) {
+        e.preventDefault();
+        const c = camera.camera;
+        camera.set({
+          ...c,
+          offsetX: c.offsetX + delta[0],
+          offsetY: c.offsetY + delta[1],
+        });
+        return;
+      }
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        camera.zoomAt(1.25);
+      } else if (e.key === "-") {
+        e.preventDefault();
+        camera.zoomAt(1 / 1.25);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        fitGraph();
+      }
+    },
+    { signal },
+  );
+
+  fitBtn?.addEventListener("click", () => fitGraph(), { signal });
+  zoomInBtn?.addEventListener("click", () => camera.zoomAt(1.25), { signal });
+  zoomOutBtn?.addEventListener("click", () => camera.zoomAt(1 / 1.25), {
+    signal,
+  });
+  resetBtn?.addEventListener(
+    "click",
+    () => {
+      manualPositions.clear();
+      selectedNodeId = null;
+      renderAll(true);
+    },
+    { signal },
+  );
+
+  renderAll(true);
 
   function flashPulse(pulse: TelemetryGeoPulse) {
-    const layer = document.getElementById("telemetry-topo-pulses");
-    if (!layer) return;
     const appNode = pulse.siteId
       ? `${pulse.service}:${pulse.siteId}`
       : pulse.service;
     const fromId = pulse.peerService ? appNode : "edge";
     const toId = pulse.peerService || appNode;
-    const a = nodePositions.get(fromId);
-    const b = nodePositions.get(toId);
+    const a = boxes.get(fromId);
+    const b = boxes.get(toId);
     if (!a || !b) return;
-    const circle = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "circle",
-    );
-    circle.setAttribute("r", "4.5");
+    const { start, end } = edgeAnchors(a, b);
+    const circle = document.createElementNS(SVG_NS, "circle");
+    circle.setAttribute("r", "5");
     circle.setAttribute("fill", pulseHex(pulse));
-    layer.appendChild(circle);
-    const start = performance.now();
-    const dur = 650;
+    pulsesGroup.appendChild(circle);
+    const t0 = performance.now();
+    const dur = 680;
     function step(now: number) {
-      const t = Math.min(1, (now - start) / dur);
-      const cx = a!.x + HALF_W + (b!.x - HALF_W - (a!.x + HALF_W)) * t;
-      const cy = a!.y + (b!.y - a!.y) * t;
-      circle.setAttribute("cx", String(Math.round(cx)));
-      circle.setAttribute("cy", String(Math.round(cy)));
-      circle.setAttribute("opacity", String(1 - t * 0.7));
+      const t = Math.min(1, (now - t0) / dur);
+      const pt = evalConnectorPoint(start, end, t);
+      circle.setAttribute("cx", pt.x.toFixed(1));
+      circle.setAttribute("cy", pt.y.toFixed(1));
+      circle.setAttribute("opacity", String(1 - t * 0.65));
       if (t < 1) requestAnimationFrame(step);
       else circle.remove();
     }
@@ -444,28 +965,55 @@ function initTopology(): {
   }
 
   async function refresh() {
+    if (isDraggingNode) {
+      pendingRefresh = true;
+      return;
+    }
     try {
       const win = document.body.dataset.telemetryWindow || "24h";
       const res = await fetch(
         `/api/topology?window=${encodeURIComponent(win)}`,
       );
       if (!res.ok) return;
+      const hadNodes = topo.nodes.length > 0;
       topo = (await res.json()) as TelemetryTopologySnapshot;
-      render();
+      if (isDraggingNode) {
+        pendingRefresh = true;
+        return;
+      }
+      renderAll(!hadNodes && topo.nodes.length > 0);
     } catch {
       // Ignore transient refresh error
     }
   }
 
-  return { refresh, flashPulse };
+  window.addEventListener("pagehide", () => controller.abort(), { once: true });
+
+  return { refresh, flashPulse, fit: fitGraph };
 }
 
-// 5. Boot everything + Cap'n Web live stream & Gear Shifter RPC
+// 6. Boot everything + Cap'n Web live stream & Gear Shifter RPC
 function boot(): void {
   initSidebar();
-  initInspector();
+  const inspector = initInspector();
   const globe = initGlobe();
   const topo = initTopology();
+  const panes = initPaneExpand((paneId) => {
+    if (paneId === "globe") {
+      globe.resize();
+    } else if (paneId === "topology") {
+      topo.fit();
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (inspector.isOpen()) {
+      inspector.close();
+      return;
+    }
+    panes.collapseAll();
+  });
 
   const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
   const peerId = crypto.randomUUID();
@@ -523,8 +1071,9 @@ function boot(): void {
   if (streamBody) {
     for (const tr of Array.from(streamBody.querySelectorAll("tr"))) {
       const trace = tr.getAttribute("data-event-title") ?? "";
-      if (trace)
+      if (trace) {
         knownIds.add(trace + (tr.firstElementChild?.textContent ?? ""));
+      }
     }
   }
 

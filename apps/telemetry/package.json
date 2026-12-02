@@ -11,6 +11,7 @@
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
+    "@harrhy/board": "workspace:*",
     "@harrhy/logger": "workspace:*",
     "@harrhy/orbit": "workspace:*",
     "@harrhy/ui": "workspace:*",
