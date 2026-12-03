@@ -100,12 +100,6 @@ jobs:
           {
             echo "HARRHY_PRIVATE_HOSTING_TEST_CADDY=$caddy_dir/caddy"
           } >> "$GITHUB_ENV"
-      - name: Install Pi isolated browser prerequisites
-        if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/pi')
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends bubblewrap
-          pnpm --filter @harrhy/ui-app exec playwright install --with-deps chromium
       - name: Install Img native build dependencies
         if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/img')
         run: |

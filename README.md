@@ -11,8 +11,6 @@ A monorepo for personal apps and packages: Remix 3 web apps and native tools.
 | --- | --- | --- |
 | [`@harrhy/hub`](apps/hub/) | Unified Cloudflare Worker / `workerd` public hub (Garden, TeaCMS, Orbit Orbs, ATProto Auth/Spaces, and Site Plugins including 8mb) | [README](apps/hub/README.md) |
 | [`@harrhy/slides`](apps/slides/) | Synchronized talk deck with presenter sign-in | [README](apps/slides/README.md) |
-| [`@harrhy/pi`](apps/pi/) | Faithful P2 React/Chord v0 review import; no live cutover | [README](apps/pi/README.md) |
-| [`@harrhy/clank`](apps/clank/) | Live session catalog for a disposable Pi fixture | [README](apps/clank/README.md) |
 | [`@harrhy/atlas`](apps/atlas/) | Private agent-owned Markdown spaces and trusted page widgets | [README](apps/atlas/README.md) |
 | [`@harrhy/private-hosting`](apps/private-hosting/) | Local supervisor for private Atlas and a temporary Go demo | [README](apps/private-hosting/README.md) |
 | [`@harrhy/ui-app`](apps/ui/) | Internal component showcase, theme comparisons and synthetic Auth/Ref patterns | [README](apps/ui/README.md) |
@@ -67,4 +65,3 @@ A monorepo for personal apps and packages: Remix 3 web apps and native tools.
 | Workspace | What it tests | Guide |
 | --- | --- | --- |
 | `experiments/shared-workspace` | Synthetic multiplayer authorization, wire faults, and a disposable guest lab | [Shared workspace](experiments/shared-workspace/README.md) |
-| `experiments/clank-lab` | Browser-local Linux rack and synthetic lease/revocation scenario | [Clank Lab](experiments/clank-lab/README.md) |

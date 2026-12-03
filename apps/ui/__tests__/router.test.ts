@@ -90,16 +90,15 @@ it("redirects old scene links and retains theme and density in shared navigation
   t.after(() => app.close());
   const result = await app.fetch(
     new Request(
-      "http://localhost/?view=scenes&scene=clank&theme=graphite&density=compact",
+      "http://localhost/?view=scenes&scene=themes&theme=graphite&density=compact",
     ),
   );
   assert.equal(result.status, 302);
   const target = result.headers.get("Location");
-  assert.equal(target, "/scenes/clank?theme=graphite&density=compact");
-  const clank = await app.fetch(new Request(`http://localhost${target}`));
-  assert.equal(clank.status, 200);
-  const html = await clank.text();
-  assert.match(html, /data-skin="graphite"/);
+  assert.equal(target, "/scenes/themes?theme=graphite&density=compact");
+  const themesPage = await app.fetch(new Request(`http://localhost${target}`));
+  assert.equal(themesPage.status, 200);
+  const html = await themesPage.text();
   assert.match(
     html,
     /--hui-field-gap: calc\(var\(--hui-space-unit, 0\.5rem\) \* 0\.75\)/,

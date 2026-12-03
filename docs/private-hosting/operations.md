@@ -1,6 +1,6 @@
 # Private Hosting: Infra run contract
 
-Private Hosting serves operator-registered `atlas` and `go-demo` apps and supports optional World, Harrhy UI and Slides registrations. It does not read or migrate Clank state, manage DNS, issue certificates, authenticate users, or accept arbitrary commands or artifacts from clients.
+Private Hosting serves operator-registered `atlas` and `go-demo` apps and supports optional World, Harrhy UI and Slides registrations. It does not manage DNS, issue certificates, authenticate users, or accept arbitrary commands or artifacts from clients.
 
 ## Provisioning
 

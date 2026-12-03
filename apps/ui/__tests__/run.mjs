@@ -45,7 +45,6 @@ if (!inside(root, store)) {
     "@remix-run/test",
     "@remix-run/ui",
     "@pitlane/theme",
-    "@pierre/words",
   ]);
   const originals = new Map();
   const copies = new Map();

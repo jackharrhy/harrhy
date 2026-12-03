@@ -394,7 +394,4 @@ it("updates the toolbar location while keeping panes independently scrollable", 
   assert.ok(await preview.evaluate((pane) => pane.scrollTop > 0));
   assert.equal(await rail.evaluate((pane) => pane.scrollTop), 200);
   assert.equal(await page.evaluate(() => window.scrollY), 0);
-  await page.getByRole("link", { name: "Clank cook-off" }).click();
-  await page.waitForURL((url) => url.pathname === "/scenes/clank");
-  await location.getByText("Clank cook-off", { exact: true }).waitFor();
 });

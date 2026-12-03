@@ -2,8 +2,6 @@
 
 Private agent-owned Markdown spaces on Remix 3 Node SSR with `@harrhy/ui`, server-rendered Mermaid diagrams (`@harrhy/diagrams`), optional trusted TSX page widgets, and optional sitewide quote comments.
 
-> Planned consolidation: Atlas will be absorbed into `@harrhy/clank` as a pane with colocated data. See [.agents/skills/harrhy-vision/SKILL.md](../../.agents/skills/harrhy-vision/SKILL.md).
-
 ## Entry points
 
 - `server.ts` — loopback Node host (`127.0.0.1`) and 5-second content/manifest watcher.

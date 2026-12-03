@@ -511,49 +511,6 @@ importers:
         specifier: ^0.25.0-ts7.1.0-beta
         version: 0.25.0-ts7.1.0-beta
 
-  apps/clank:
-    dependencies:
-      '@harrhy/board':
-        specifier: workspace:*
-        version: link:../../packages/board
-      '@harrhy/diagrams':
-        specifier: workspace:*
-        version: link:../../packages/diagrams
-      '@harrhy/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      '@pierre/highlights':
-        specifier: 0.5.1
-        version: 0.5.1
-      '@pierre/words':
-        specifier: 0.3.0
-        version: 0.3.0(@pierre/highlights@0.5.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      capnweb:
-        specifier: 0.13.0
-        version: 0.13.0
-      parse5:
-        specifier: 8.1.1
-        version: 8.1.1
-      remix:
-        specifier: 3.2.0
-        version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
-      ws:
-        specifier: 8.21.0
-        version: 8.21.0
-    devDependencies:
-      '@cloudflare/workers-types':
-        specifier: ^5.20261112.1
-        version: 5.20261112.1
-      '@types/ws':
-        specifier: ^8.18.2
-        version: 8.18.2
-      esbuild:
-        specifier: 0.28.2
-        version: 0.28.2
-      playwright:
-        specifier: 1.65.0
-        version: 1.65.0
-
   apps/dirstat:
     dependencies:
       '@harrhy/ui':
@@ -901,8 +858,6 @@ importers:
         specifier: ^8.18.2
         version: 8.18.2
 
-  apps/pi: {}
-
   apps/private-hosting: {}
 
   apps/ref:
@@ -1101,9 +1056,6 @@ importers:
       '@harrhy/ui':
         specifier: '*'
         version: link:../../packages/ui
-      '@pierre/words':
-        specifier: 0.3.0
-        version: 0.3.0(@pierre/highlights@0.5.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       remix:
         specifier: 3.2.0
         version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
@@ -3692,20 +3644,6 @@ packages:
       react-dom:
         optional: true
       shiki:
-        optional: true
-
-  '@pierre/words@0.3.0':
-    resolution: {integrity: sha512-k38qoYj0eUCr+vGQlXlSer78q5EeG7rSge9b2ADBFvLQ0L+OJH5zAdgdgm1jqkFq2Q6zXUuBkZWB5nQgPy2iUQ==}
-    peerDependencies:
-      '@pierre/highlights': '>=0.5.1'
-      react: ^18.3.1 || ^19.0.0
-      react-dom: ^18.3.1 || ^19.0.0
-    peerDependenciesMeta:
-      '@pierre/highlights':
-        optional: true
-      react:
-        optional: true
-      react-dom:
         optional: true
 
   '@pitlane/theme@0.5.1':
@@ -10689,12 +10627,6 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       shiki: 4.6.0
-
-  '@pierre/words@0.3.0(@pierre/highlights@0.5.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    optionalDependencies:
-      '@pierre/highlights': 0.5.1
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
 
   '@pitlane/theme@0.5.1(remix@3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0))':
     dependencies:

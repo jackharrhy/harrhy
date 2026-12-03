@@ -129,7 +129,6 @@ const scenes = [
   ["radio", "Radio", "/scenes/radio"],
   ["sluggers", "Sluggers", "/scenes/sluggers"],
   ["themes", "Themes", "/scenes/themes"],
-  ["clank", "Clank cook-off", "/scenes/clank"],
 ] as const;
 export function sceneLabel(id: string) {
   return scenes.find(([key]) => key === id)?.[1] ?? "Forms";

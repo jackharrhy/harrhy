@@ -4,17 +4,6 @@
   "ignoreBinaries": ["celld"],
   // The Artbin Dockerfile rebuilds the SQLite binding against the image Node.
   "ignoreDependencies": ["node-gyp"],
-  "ignore": [
-    "apps/pi/compat/**",
-    "apps/pi/src/**",
-    "apps/pi/plugins/**",
-    "apps/pi/integrations/**",
-    "apps/pi/scripts/**",
-    "apps/pi/public/**",
-    "apps/pi/__tests__/p2/**",
-    "apps/pi/__tests__/fixtures/**",
-    "experiments/clank-lab/**",
-  ],
   "workspaces": {
     ".": {
       // The workflow smoke dispatcher spawns these runners as separate processes.
@@ -29,29 +18,12 @@
       // Shell runners launch these optional checks as separate processes.
       "entry": ["__tests__/kvm/browser-ssh.mjs", "__tests__/room-ref-bench.ts"],
     },
-    "apps/clank": {
-      "entry": [
-        "app/start.ts",
-        "app/browser.ts",
-        "app/server/start.ts",
-        "standalone.tsx",
-        "bridge.ts",
-        "read-only/source.ts",
-        "__tests__/read-only.mjs",
-        "__tests__/browser-probe.mjs",
-      ],
-      "ignoreBinaries": ["ss", "openssl"],
-    },
     "apps/atlas": {
       // The example widget is loaded from a registration.
       "entry": ["examples/tweet-card.tsx"],
     },
     "apps/review": {
       "entry": ["worker.ts", "browser.ts"],
-    },
-    "apps/pi": {
-      "entry": ["harrhy/*.mjs", "__tests__/*.mjs"],
-      "ignoreBinaries": ["bwrap"],
     },
     "apps/dirstat": {
       "entry": [
