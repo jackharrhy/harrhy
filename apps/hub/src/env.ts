@@ -145,8 +145,29 @@ export function siteMediaKey(siteId: SiteId, assetPath: string): string {
   return siteId === "jack" ? `jack/${clean}` : clean;
 }
 
+export function resolvePublicRequestUrl(request: Request): URL {
+  const url = new URL(request.url);
+  const host = url.hostname.toLowerCase();
+  const forwardedProto = request.headers
+    .get("X-Forwarded-Proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (
+    forwardedProto === "https" &&
+    (host === "localhost" || host.endsWith(".localhost"))
+  ) {
+    url.protocol = "https:";
+    if (url.port === "80" || url.port === "443") url.port = "";
+  }
+  return url;
+}
+
 function getBaseDomainForRequest(url: URL, env: HubEnv): string {
   const host = url.hostname.toLowerCase();
+  if (host === "harrhy.localhost" || host.endsWith(".harrhy.localhost")) {
+    return "harrhy.localhost";
+  }
   if (host === "localhost" || host.endsWith(".localhost")) {
     return "localhost";
   }

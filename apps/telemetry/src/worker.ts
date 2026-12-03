@@ -830,9 +830,27 @@ function createTelemetryRouter(env: TelemetryEnv) {
 export default {
   async fetch(request: Request, env: TelemetryEnv): Promise<Response> {
     const url = new URL(request.url);
+    const host = url.hostname.toLowerCase();
+    const forwardedProto = request.headers
+      .get("X-Forwarded-Proto")
+      ?.split(",")[0]
+      ?.trim()
+      .toLowerCase();
+    if (
+      forwardedProto === "https" &&
+      (host === "localhost" || host.endsWith(".localhost"))
+    ) {
+      url.protocol = "https:";
+      if (url.port === "80" || url.port === "443") url.port = "";
+    }
     if (url.pathname.startsWith("/assets/") && env.ASSETS) {
       return env.ASSETS.fetch(request);
     }
-    return createTelemetryRouter(env).fetch(request);
+    const routedRequest =
+      url.href !== request.url &&
+      request.headers.get("Upgrade")?.toLowerCase() !== "websocket"
+        ? new Request(url.href, request)
+        : request;
+    return createTelemetryRouter(env).fetch(routedRequest);
   },
 } satisfies ExportedHandler<TelemetryEnv>;

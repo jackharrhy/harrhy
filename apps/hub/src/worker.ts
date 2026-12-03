@@ -75,6 +75,7 @@ import {
   isAllowedBounceOrigin,
   isDevLocalPds,
   resolveHostTarget,
+  resolvePublicRequestUrl,
   siteMediaKey,
   type HubEnv,
 } from "./env.ts";
@@ -520,7 +521,12 @@ export default {
       env,
       (p) => ctx.waitUntil(p),
       async (log) => {
-        const url = new URL(request.url);
+        const url = resolvePublicRequestUrl(request);
+        const routedRequest =
+          url.href !== request.url &&
+          request.headers.get("Upgrade")?.toLowerCase() !== "websocket"
+            ? new Request(url.href, request)
+            : request;
         if (url.pathname === "/healthz") {
           log.set({ "hub.app": "healthz" });
           return Response.json({
@@ -787,18 +793,18 @@ export default {
             renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
             renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
           });
-          return authRouter.fetch(request);
+          return authRouter.fetch(routedRequest);
         }
 
         if (target.app === "cms") {
-          return createTeaCmsRouter(buildTeaCmsDeps(env)).fetch(request);
+          return createTeaCmsRouter(buildTeaCmsDeps(env)).fetch(routedRequest);
         }
 
         if (target.app === "site") {
           const res = await createPublicSiteRouter(
             target.siteId,
             buildTeaCmsDeps(env),
-          ).fetch(request);
+          ).fetch(routedRequest);
           if (
             request.method === "GET" &&
             res.status === 200 &&
@@ -855,7 +861,7 @@ export default {
               }),
             ),
         });
-        const gardenRes = await gardenRouter.fetch(request);
+        const gardenRes = await gardenRouter.fetch(routedRequest);
         if (
           request.method === "GET" &&
           gardenRes.status === 200 &&
