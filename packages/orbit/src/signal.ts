@@ -3,7 +3,7 @@
  * gestures and Orb ephemeral/durable state.
  *
  * Designed to stay out of static public SSR pages (0 bytes shipped to prod
- * sites) while powering 60fps interactive surfaces across TeaCMS, Clank,
+ * sites) while powering 60fps interactive surfaces across TeaCMS, Telemetry,
  * World, and Slides.
  */
 

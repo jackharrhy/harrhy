@@ -1,6 +1,0 @@
-{
-	"name": "settings",
-	"private": true,
-	"type": "module",
-	"chord": { "external": ["sharp"] }
-}

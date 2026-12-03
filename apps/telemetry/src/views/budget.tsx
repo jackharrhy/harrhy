@@ -104,7 +104,7 @@ export function renderTelemetryBudgetView(props: {
   const knownServices = new Set(budget.policies.map((p) => p.service));
   const policies = [
     ...budget.policies,
-    ...["hub", "ref", "slides", "clank"]
+    ...["hub", "ref", "slides"]
       .filter((svc) => !knownServices.has(svc))
       .map((service) => ({
         service,

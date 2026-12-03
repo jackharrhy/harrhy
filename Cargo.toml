@@ -9,12 +9,7 @@ members = [
   "apps/world-native",
   "apps/world-server",
 ]
-exclude = [
-  "apps/img",
-  "apps/private-hosting",
-  "apps/dirstat/scanner",
-  "apps/pi/compat/packages/env/daemon",
-]
+exclude = ["apps/img", "apps/private-hosting", "apps/dirstat/scanner"]
 
 [workspace.package]
 version = "0.1.0"

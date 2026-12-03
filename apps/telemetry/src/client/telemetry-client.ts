@@ -474,7 +474,7 @@ function initGlobe(): {
   };
 }
 
-// 5. Live Infrastructure Topology Board powered by @harrhy/board (Ref/Clank engine)
+// 5. Live Infrastructure Topology Board powered by @harrhy/board
 function initTopology(): {
   refresh: () => Promise<void>;
   flashPulse: (pulse: TelemetryGeoPulse) => void;
@@ -817,7 +817,7 @@ function initTopology(): {
     }
   }
 
-  // Background drag-to-pan (exact @harrhy/board Ref/Clank pattern)
+  // Background drag-to-pan (standard @harrhy/board pattern)
   let pan: ReturnType<typeof camera.startPan> | undefined;
   let panMoved = false;
   let panStartX = 0;

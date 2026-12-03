@@ -6,7 +6,7 @@ Working tracker for staged pruning, consolidation, and data migrations. Promote 
 
 - [x] Author `harrhy-vision` skill and prune historical markdown slop (#352)
 - [ ] **Simplify `artbin` (`artbin.harrhy.xyz`)**: Strip unused multi-user upload flows and support-login scaffolding; keep single-owner upload, CLI, and previews. _(Data: preserve live SQLite + uploads)_
-- [ ] **Clean up `img` boundaries**: Make native Rust tool boundaries obvious; defer any `img` ↔ `ref` integration until `ref` lands in Clank.
+- [ ] **Clean up `img` boundaries**: Make native Rust tool boundaries obvious.
 
 ## Stage 2 — Worldview & World
 
@@ -17,13 +17,9 @@ Working tracker for staged pruning, consolidation, and data migrations. Promote 
 - [x] **Move `radio` into `world`**: In-world listening without a separate web UI. _(Data: migrate or rebind `TRACKS` R2 bucket)_
 - [x] **Connect `4orm` and `ref`/`slides` into `world`**: Keep `4orm` as its own app, referenced in `world` as places/posters; project `ref`/`slides` onto walls/projectors in `world`.
 
-## Stage 3 — Clank eats the workbench
+## Stage 3 — Workbench pruning
 
-- [ ] **Stand up `clank.harrhy.xyz` Tailnet-only + auth-backed**: Point `clank.harrhy.xyz` at the Tailnet IP with full auth enabled (not public internet) so we can safely use and pentest it before any public exposure.
-- [ ] **Merge `ref` + `slides` as a Clank pane**: Excalidraw-slides style board/canvas where frames are slides. _(Data: migrate Ref boards + R2 media; Slides fresh)_
-- [ ] **Absorb `atlas`, `marky`, `review`, and `dirstat` into Clank panes**: Colocated data; `dirstat` helps inspect/clean the running host. _(Data: migrate Atlas content/comments and Marky files; Review fresh)_
-- [ ] **Fold `experiments/shared-workspace` into Clank**: Bring rooms, citations, and live ACLs over Cap’n Web into Clank, then delete the experiment.
-- [ ] **Retire `pi`**: Drop upstream `apps/pi` once Clank owns sessions natively.
+- [x] **Retire `clank`, `pi`, and `experiments/clank-lab`**: Dropped custom coding workbench in favor of external tools; re-evaluate legacy workspace apps (`atlas`, `marky`, `review`, `dirstat`, `experiments/shared-workspace`) for archival or removal.
 
 ## Stage 4 — `harrhy.xyz` Hub, TeaCMS, Auth & Infra
 

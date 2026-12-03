@@ -5,7 +5,6 @@ import { routes } from "./routes.ts";
 import { createAssets } from "./assets.ts";
 import { createSluggersLabRoutes } from "./public/sluggers/lab.server.tsx";
 import { Scenes } from "./public/scenes.tsx";
-import { Cookoff } from "./public/clank/scene.tsx";
 import { themes, type ThemeName } from "./public/themes.ts";
 import { Explorer, stories } from "./public/explorer.tsx";
 
@@ -36,22 +35,16 @@ export function createApp(
     const [, view, slug] = url.pathname.split("/");
     const scenes = view === "scenes";
     const scene = slug ?? "forms";
-    const cookoff = scenes && scene === "clank";
     const story = stories.find(
       (item) => item.id === (slug === "navigation-menu" ? "tabs" : slug),
     );
     if (
-      (scenes &&
-        !["forms", "radio", "sluggers", "themes", "clank"].includes(scene)) ||
+      (scenes && !["forms", "radio", "sluggers", "themes"].includes(scene)) ||
       (!scenes && slug && !story)
     )
       return new Response("Not found", { status: 404 });
     const requestedDensity = url.searchParams.get("density");
-    const density =
-      requestedDensity === "compact" ||
-      (requestedDensity !== "standard" && cookoff)
-        ? "compact"
-        : "standard";
+    const density = requestedDensity === "compact" ? "compact" : "standard";
     const candidate = url.searchParams.get("theme");
     const theme: ThemeName =
       candidate && Object.hasOwn(themes, candidate)
@@ -64,7 +57,6 @@ export function createApp(
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <meta name="robots" content="noindex, nofollow" />
-          <link rel="stylesheet" href="/assets/ui/clank/fonts.css" />
           <title>@harrhy/ui workbench</title>
           <link rel="stylesheet" href="/assets/hui/fonts.css" />
           <link rel="stylesheet" href="/assets/hui/allo.css" />
@@ -90,9 +82,7 @@ export function createApp(
           <script type="module" src={entry.href} />
         </head>
         <body mix={css({ margin: 0 })}>
-          {cookoff ? (
-            <Cookoff initial={theme} density={density} />
-          ) : scenes ? (
+          {scenes ? (
             <Scenes theme={theme} scene={scene} density={density} />
           ) : (
             <Explorer
@@ -130,8 +120,7 @@ export function createApp(
     const scene = url.searchParams.get("scene");
     const component = url.searchParams.get("component");
     const knownScene =
-      scene &&
-      ["forms", "radio", "sluggers", "themes", "clank"].includes(scene);
+      scene && ["forms", "radio", "sluggers", "themes"].includes(scene);
     const story = stories.find(
       (item) =>
         item.id === (component === "navigation-menu" ? "tabs" : component),
