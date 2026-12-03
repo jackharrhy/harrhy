@@ -16,11 +16,13 @@ import {
   type SitePageRow,
 } from "@harrhy/teacms/site-orb";
 import {
+  buildSubdomainOrigin,
   getConfiguredSiteOwner,
   getOperatorDid,
   getSiteMediaBucket,
   isAllowedBounceOrigin,
   resolveHostTarget,
+  resolvePublicRequestUrl,
   siteMediaKey,
   type HubEnv,
 } from "../src/env.ts";
@@ -252,6 +254,30 @@ test("Hub isolates R2 media buckets per site and routes each subdomain safely", 
   assert.deepEqual(
     resolveHostTarget(new URL("https://andrewgossecomposer.com/")),
     { app: "site", siteId: "andrew" },
+  );
+
+  // Caddy HTTPS *.harrhy.localhost reverse-proxy routing preserves subdomain & protocol
+  const caddyCmsUrl = resolvePublicRequestUrl(
+    new Request("http://cms.harrhy.localhost/andrew", {
+      headers: { "X-Forwarded-Proto": "https" },
+    }),
+  );
+  assert.equal(caddyCmsUrl.href, "https://cms.harrhy.localhost/andrew");
+  assert.equal(
+    buildSubdomainOrigin(caddyCmsUrl, env, "auth"),
+    "https://auth.harrhy.localhost",
+  );
+  assert.equal(
+    buildSubdomainOrigin(caddyCmsUrl, env, "andrew"),
+    "https://andrew.harrhy.localhost",
+  );
+  assert.equal(
+    buildSubdomainOrigin(
+      new URL("http://cms.localhost:4210/andrew"),
+      env,
+      "auth",
+    ),
+    "http://auth.localhost:4210",
   );
   assert.deepEqual(resolveHostTarget(new URL("https://luke.jackharrhy.dev/")), {
     app: "site",

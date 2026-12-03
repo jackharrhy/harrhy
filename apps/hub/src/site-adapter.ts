@@ -13,6 +13,7 @@ import {
   buildSubdomainOrigin,
   getOperatorDid,
   getSiteMediaBucket,
+  resolvePublicRequestUrl,
   resolveSiteAtprotoSync,
   siteMediaKey,
   type HubEnv,
@@ -142,7 +143,7 @@ export async function connectSiteOrbWs(
   session: PdsSession,
   request: Request,
 ): Promise<Response> {
-  const incomingUrl = new URL(request.url);
+  const incomingUrl = resolvePublicRequestUrl(request);
   const peerId = incomingUrl.searchParams.get("peerId") || crypto.randomUUID();
   const authOrigin = buildSubdomainOrigin(incomingUrl, env, "auth");
   const orb = getSiteOrbStub(env, siteId);
