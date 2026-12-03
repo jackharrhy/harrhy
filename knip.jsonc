@@ -3,10 +3,7 @@
   "ignore": ["legacy/**"],
   "workspaces": {
     ".": {
-      // The workflow smoke dispatcher spawns these runners as separate processes.
       "entry": [
-        "scripts/ci/node-image-smoke.mjs",
-        "scripts/ci/selected-image-smoke.mjs",
         "scripts/migration/*.mjs",
         "scripts/migration/__tests__/*.test.mjs",
       ],
@@ -20,37 +17,11 @@
         "__tests__/*.test.browser.tsx",
       ],
     },
-    "apps/auth": {
-      // HTTPS synthetic fixtures generate local ephemeral certificates.
-      "ignoreBinaries": ["openssl"],
-      "entry": [
-        "integrations/*.js",
-        "__tests__/media-contracts.types.ts",
-        "__tests__/native-invitation-contract.mjs",
-        "__tests__/native-invitation-browser.mjs",
-        "__tests__/jellyfin-provisioning-native.mjs",
-        "__tests__/seerr-provisioning-native.mjs",
-        "__tests__/fixtures/management-preview.mjs",
-        "__tests__/fixtures/ui-preview.mjs",
-        "__tests__/fixtures/explorer.mjs",
-        "tools/doodle-gallery/server.mjs",
-        "tools/doodle-gallery/public/*.mjs",
-        "tools/doodle-gallery/public/*.css",
-      ],
-      "ignoreUnresolved": [
-        "^\\./doodle-spec\\.mjs$",
-        "^/doodle-(webgl|spec)\\.mjs$",
-        "^/assets/doodle-webgl\\.mjs$",
-      ],
-    },
     "apps/board": {
       "ignoreBinaries": ["swift"],
     },
     "apps/hub": {
       "ignoreUnresolved": ["^\\./model-data-parser$"],
-    },
-    "apps/lists": {
-      "entry": ["src/campaign-client.ts"],
     },
     "packages/mcp": {
       "entry": ["__tests__/binding.types.ts"],

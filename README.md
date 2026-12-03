@@ -1,6 +1,6 @@
 # Harrhy
 
-A monorepo for Jack Harrhy’s personal platform: Cloudflare Worker Hub, TeaCMS, Telemetry Studio, mailing lists, and shared Remix 3 packages.
+A monorepo for Jack Harrhy’s personal platform: `workerd` / Cloudflare Worker Hub, TeaCMS, Telemetry Studio, `@harrhy/ui`, local status board HUD, and shared Remix 3 packages.
 
 [Development guide](docs/development.md) · [Project docs](docs/) · [Contributor guidance](AGENTS.md) · [Legacy cold storage](legacy/README.md)
 
@@ -9,13 +9,11 @@ A monorepo for Jack Harrhy’s personal platform: Cloudflare Worker Hub, TeaCMS,
 <!-- prettier-ignore -->
 | Workspace | What it runs | Guide |
 | --- | --- | --- |
-| [`@harrhy/hub`](apps/hub/) | Unified Cloudflare Worker / `workerd` public hub (Garden, TeaCMS, Orbit Orbs, ATProto Auth/Spaces, and Site Plugins including 8mb) | [README](apps/hub/README.md) |
+| [`@harrhy/hub`](apps/hub/) | Unified `workerd` / Cloudflare Worker public hub (Garden, TeaCMS, Orbit Orbs, ATProto Auth/Spaces, and Site Plugins including 8mb) | [README](apps/hub/README.md) |
 | [`@harrhy/teacms`](apps/teacms/) | Composable Remix 3 multi-site CMS and `SiteOrb` data model | [README](apps/teacms/README.md) |
 | [`@harrhy/telemetry`](apps/telemetry/) | Standalone OTLP wide-event collector, trace waterfall, privacy analytics, edge globe, and `@harrhy/board` topology over DO SQLite and R2 | [README](apps/telemetry/README.md) |
-| [`@harrhy/lists`](apps/lists/) | Mailing lists, campaigns, delivery, and inbound mail | [README](apps/lists/README.md) |
 | [`@harrhy/ui-app`](apps/ui/) | Internal `@harrhy/ui` component showcase and theme workbench | [README](apps/ui/README.md) |
 | [`@harrhy/board-app`](apps/board/) | Native Rust CLI and macOS SwiftUI always-on-top agent status board | [README](apps/board/README.md) |
-| [`@harrhy/auth`](apps/auth/) | Jack Auth browser login, consent, directory, and access management (scheduled to retire as Hub absorbs lists and identity) | [README](apps/auth/README.md) |
 
 ### Packages
 
@@ -24,7 +22,6 @@ A monorepo for Jack Harrhy’s personal platform: Cloudflare Worker Hub, TeaCMS,
 | --- | --- | --- |
 | [`@harrhy/atproto`](packages/atproto/) | Standalone ATProto OAuth, PDS client, ATProto Spaces (`@atproto/lex-space`), and Lexicons | [README](packages/atproto/README.md) |
 | [`@harrhy/board`](packages/board/) | Local board camera, input, and geometry | [README](packages/board/README.md) |
-| [`@harrhy/identity`](packages/identity/) | Jack Auth OIDC and API identity verification | [README](packages/identity/README.md) |
 | [`@harrhy/json-schema`](packages/json-schema/) | Remix data schemas with JSON Schema descriptions | [README](packages/json-schema/README.md) |
 | [`@harrhy/logger`](packages/logger/) | Request and job wide-event logging and span primitives | [README](packages/logger/README.md) |
 | [`@harrhy/mcp`](packages/mcp/) | Official SDK HTTP MCP transport and typed tool bindings | [README](packages/mcp/README.md) |

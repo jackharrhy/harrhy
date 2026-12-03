@@ -16,7 +16,7 @@ node_modules/
 **/playwright-report/
 **/test-results/
 
-apps/auth/.local-real/
+legacy/apps/auth/.local-real/
 
 # Restored by mise run skills; first-party skills stay tracked.
 .agents/skills/cloudflare/
