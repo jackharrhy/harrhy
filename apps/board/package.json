@@ -1,0 +1,12 @@
+{
+  "name": "@harrhy/board-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cargo build --locked --release",
+    "test": "cargo test --locked",
+    "check": "cargo check --locked --all-targets && cargo test --locked && if [ \"$(uname)\" = \"Darwin\" ]; then (cd app && swift build); fi",
+    "install:local": "cargo install --path . && ./app/install.sh"
+  }
+}

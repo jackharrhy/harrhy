@@ -14,6 +14,7 @@ A monorepo for Jack Harrhy’s personal platform: Cloudflare Worker Hub, TeaCMS,
 | [`@harrhy/telemetry`](apps/telemetry/) | Standalone OTLP wide-event collector, trace waterfall, privacy analytics, edge globe, and `@harrhy/board` topology over DO SQLite and R2 | [README](apps/telemetry/README.md) |
 | [`@harrhy/lists`](apps/lists/) | Mailing lists, campaigns, delivery, and inbound mail | [README](apps/lists/README.md) |
 | [`@harrhy/ui-app`](apps/ui/) | Internal `@harrhy/ui` component showcase and theme workbench | [README](apps/ui/README.md) |
+| [`@harrhy/board-app`](apps/board/) | Native Rust CLI and macOS SwiftUI always-on-top agent status board | [README](apps/board/README.md) |
 | [`@harrhy/auth`](apps/auth/) | Jack Auth browser login, consent, directory, and access management (scheduled to retire as Hub absorbs lists and identity) | [README](apps/auth/README.md) |
 
 ### Packages

@@ -25,6 +25,8 @@ apps/auth/.local-real/
 .agents/skills/wrangler/
 
 /target/
+apps/board/target/
+apps/board/app/.build/
 legacy/**/target/
 legacy/**/worker-configuration.d.ts
 legacy/apps/artbin/data/

@@ -1,0 +1,7 @@
+[package]
+name = "board"
+version = "0.1.0"
+edition = "2021"
+description = "A tiny status board for agents, shown in one Antinote note"
+
+[dependencies]
