@@ -17,15 +17,6 @@ const readWorkflow = (name) =>
   );
 const ci = readWorkflow("ci");
 
-test("publication triggers on shared inputs copied by Garden", () => {
-  const pushPaths = readWorkflow("publish-images").split(
-    "  workflow_dispatch:",
-  )[0];
-  for (const input of [".npmrc", "tsconfig.base.json"]) {
-    assert.ok(pushPaths.split("\n").includes(`      - ${input}`), input);
-  }
-});
-
 test("CI builds images only on manual dispatch and does not pull images on PRs", () => {
   assert.match(
     ci,
@@ -33,13 +24,6 @@ test("CI builds images only on manual dispatch and does not pull images on PRs",
   );
   for (const output of ["apps", "runtime"]) {
     assert.ok(ci.includes(`steps.node_images.outputs.${output} || '[]'`));
-  }
-  for (const app of ["ref"]) {
-    assert.ok(
-      ci.includes(
-        `github.event_name != 'pull_request' && needs.select.outputs.${app} == 'true'\n        run: |\n          set -eu\n          ${app}_celld_image=`,
-      ),
-    );
   }
 });
 
@@ -84,7 +68,7 @@ test("every publishable image has a smoke check, run on the loaded image before 
   assert.doesNotMatch(workflow.slice(smoke), /always\(|continue-on-error:/);
 });
 
-test("Garden and Sluggers select an npmrc-only merge diff and falls back safely", (t) => {
+test("runtime apps select an npmrc-only merge diff and fall back safely", (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "ci-image-workflows-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const run = (cmd, args, options) =>
@@ -119,7 +103,7 @@ test("Garden and Sluggers select an npmrc-only merge diff and falls back safely"
       read: (args) => git(...args),
       warn: () => {},
     });
-  for (const app of ["harry-sluggers"]) {
+  for (const app of runtimeApps) {
     assert.ok(select(base, head).includes(app));
     assert.ok(!select(base, base).includes(app));
     assert.ok(select("missing", head).includes(app));
@@ -233,7 +217,7 @@ test("job plan emits only nonempty matrices and rejects invalid selector output"
   const selected = plan({
     CHECK: "true",
     NODE_APPS: '["auth"]',
-    RUNTIME_IMAGES: '["harry-sluggers","ref"]',
+    RUNTIME_IMAGES: '["lists"]',
   });
   assert.equal(selected.status, 0, selected.stderr);
   assert.deepEqual(readOutputs(), {
@@ -244,7 +228,7 @@ test("job plan emits only nonempty matrices and rejects invalid selector output"
     },
     node_matrix: { app: ["auth"] },
     runtime_matrix: {
-      app: ["harry-sluggers", "ref"],
+      app: ["lists"],
     },
   });
   for (const invalid of [

@@ -4,17 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { selectFromCommits } from "./publish-impact.mjs";
 
-const checkedApps = [
-  "artbin",
-  "auth",
-  "harry-sluggers",
-  "letters-to-steve",
-  "lists",
-  "marky",
-  "ref",
-  "rotund",
-  "world",
-];
+const checkedApps = ["auth", "lists"];
 const groups = checkedApps.map((app) => [app]);
 const sharedPaths = new Set([
   ".dockerignore",
@@ -27,7 +17,6 @@ const sharedPaths = new Set([
 ]);
 const revisionArgs = {
   auth: "HARRHY_AUTH_VERSION",
-  ref: "HARRHY_REF_VERSION",
 };
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const gitResults = new Map();

@@ -8,15 +8,8 @@ on: # jactionlint ignore=concurrency-limits
         required: true
         type: choice
         options:
-          - 8mb
-          - artbin
           - auth
-          - harry-sluggers
-          - letters-to-steve
           - lists
-          - marky
-          - ref
-          - rotund
 permissions: {}
 env:
   PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE: "false"
@@ -75,41 +68,10 @@ jobs:
         if: matrix.check
       - if: matrix.check
         run: pnpm install --frozen-lockfile --config.enable-global-virtual-store=false
-      - if: matrix.app == '8mb'
-        run: pnpm run 8mb:check
-      - name: Ensure ImageMagick for Artbin checks
-        if: matrix.app == 'artbin'
-        timeout-minutes: 3
-        run: |
-          if ! command -v convert > /dev/null || ! command -v identify > /dev/null; then
-            sudo apt-get update
-            sudo apt-get install --yes --no-install-recommends imagemagick
-          fi
-          convert -version
-          identify -version
-      - name: Install Chromium for Artbin browser checks
-        if: matrix.app == 'artbin'
-        run: pnpm --filter @harrhy/artbin-app exec playwright install --with-deps --only-shell chromium
-      - if: matrix.app == 'artbin'
-        run: pnpm run artbin:check
       - if: matrix.app == 'auth'
         run: pnpm --filter @harrhy/auth run check
-      - if: matrix.app == 'harry-sluggers'
-        run: pnpm --filter @harrhy/harry-sluggers run check
-      - if: matrix.app == 'letters-to-steve'
-        run: pnpm --filter @harrhy/letters-to-steve exec playwright install --only-shell chromium
-      - if: matrix.app == 'letters-to-steve'
-        run: pnpm run letters-to-steve:check
       - if: matrix.app == 'lists'
         run: pnpm --filter @harrhy/lists run check
-      - if: matrix.app == 'marky'
-        run: pnpm run marky:check
-      - if: matrix.app == 'ref'
-        run: pnpm --filter @harrhy/ref exec playwright install --with-deps --only-shell chromium
-      - if: matrix.app == 'ref'
-        run: pnpm run ref:check
-      - if: matrix.app == 'rotund'
-        run: pnpm run rotund:check
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cache-binary: false

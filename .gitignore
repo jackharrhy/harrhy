@@ -3,9 +3,6 @@ node_modules/
 **/node_modules/
 **/.wrangler/
 **/.cloudflare/
-apps/ref/worker-configuration.d.ts
-apps/slides/worker-configuration.d.ts
-apps/worldview/worker-configuration.d.ts
 **/.env
 **/.env.*
 !**/.env.example
@@ -13,34 +10,13 @@ apps/worldview/worker-configuration.d.ts
 !**/.dev.vars.example
 **/dist/
 **/.celld/
-apps/cms/data/
-apps/cms/tmp/
-apps/cms/uploads/
-apps/cms/content/
-apps/marky/content/
-apps/marky/tmp/
-apps/marky/.coverage/
-apps/worldview/local/*
-!apps/worldview/local/.gitkeep
 **/*.db
 **/*.db-*
 **/*.sqlite*
 **/playwright-report/
 **/test-results/
-apps/cms/sites/*/site.local.json
 
-apps/artbin/data/
 apps/auth/.local-real/
-apps/artbin/public/uploads/
-apps/artbin/tmp/
-apps/artbin/.coverage/
-apps/artbin-cli/dist-ui/
-
-apps/4orm/worker-configuration.d.ts
-apps/4orm/.review/
-apps/4orm/.review-*.jsonc
-
-apps/ref/app/build-info.ts
 
 # Restored by mise run skills; first-party skills stay tracked.
 .agents/skills/cloudflare/
@@ -48,6 +24,19 @@ apps/ref/app/build-info.ts
 .agents/skills/workers-best-practices/
 .agents/skills/wrangler/
 
-/apps/slides/.private-media/
-/.ref-discussion/
 /target/
+legacy/**/target/
+legacy/**/worker-configuration.d.ts
+legacy/apps/artbin/data/
+legacy/apps/artbin/public/uploads/
+legacy/apps/artbin/tmp/
+legacy/apps/artbin/.coverage/
+legacy/apps/artbin-cli/dist-ui/
+legacy/apps/marky/content/
+legacy/apps/marky/tmp/
+legacy/apps/marky/.coverage/
+legacy/apps/4orm/.review/
+legacy/apps/4orm/.review-*.jsonc
+legacy/apps/ref/app/build-info.ts
+legacy/apps/slides/.private-media/
+/.ref-discussion/

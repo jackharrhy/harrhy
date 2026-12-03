@@ -1,20 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { smokeSluggers } from "../../apps/harry-sluggers/__tests__/image-smoke.mjs";
 
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", timeout: 180_000 });
 
 const [app, image] = process.argv.slice(2);
 const configs = {
-  ref: {
-    port: 8080,
-    paths: [
-      ["/health", 200],
-      ["/ready", 200],
-      ["/mcp", 401],
-    ],
-  },
   lists: {
     port: 8080,
     paths: [["/health", 200]],
@@ -29,11 +20,7 @@ const configs = {
     },
   },
 };
-if (app === "harry-sluggers" && image) {
-  smokeSluggers(image);
-} else {
-  await smokeExistingRuntime();
-}
+await smokeExistingRuntime();
 
 async function smokeExistingRuntime() {
   const config = configs[app];

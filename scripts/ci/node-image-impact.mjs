@@ -9,15 +9,9 @@ import {
 } from "./publish-impact.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-export const nodeImageApps = [
-  "auth",
-  "artbin",
-  "letters-to-steve",
-  "marky",
-  "rotund",
-];
+export const nodeImageApps = ["auth"];
 
-export const runtimeApps = ["harry-sluggers", "ref", "world", "lists"];
+export const runtimeApps = ["lists"];
 
 // Image checks intentionally have stricter root gates than publication. Root
 // scripts/config can bootstrap builds without being manifest dependencies.
