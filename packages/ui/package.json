@@ -31,6 +31,6 @@
   "devDependencies": {
     "@types/hast": "^3.0.5",
     "esbuild": "0.28.2",
-    "miniflare": "5.20261110.2-beta"
+    "miniflare": "5.20261201.0-beta"
   }
 }

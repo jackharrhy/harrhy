@@ -10,10 +10,10 @@ Working tracker for staged pruning, consolidation, and Hub convergence. See [.ag
 - [x] Move non-core apps, packages, experiments, and Rust crates into cold storage under `legacy/` (#389)
 - [x] Import `board` CLI + SwiftUI HUD into `apps/board` (`@harrhy/board-app`) (#390)
 - [x] Retire `apps/lists`, `apps/auth`, and `packages/identity` to `legacy/` (moving email/newsletters to `nightmail.dev` and identity to Hub-owned invisible `*.harrhy.xyz` PDS accounts)
+- [x] Upgrade to `workerd@1.20261202.1` + `wrangler@4.171.0` and add direct `workerd serve --experimental wrangler.jsonc` support for Hub and Telemetry
 
-## Active Focus — `workerd`, Hub & Silicon Harbour × TechNL
+## Active Focus — Hub & Silicon Harbour × TechNL
 
-- [ ] **Upgrade to `workerd@1.20261202.1` + qualify standalone `workerd serve wrangler.jsonc`:** Enable self-hosted `workerd` (including bucket-backed DO clustering) alongside Cloudflare Workers.
 - [ ] **Decompose and absorb `siliconharbour.dev` × TechNL into Hub:** Extract reusable `@harrhy/harbour-importers` and `harbourTheme` in `@harrhy/ui`, trim operations while keeping MCP parity, ship TechNL `?technl=true` JSON API + `partner:technl` moderation + manual PDF intake + flood lever, connect `nightmail.dev` for newsletters, and wire scraper/view telemetry to `telemetry.harrhy.xyz`.
 - [ ] **Audit `apps/ui` and TeaCMS `@harrhy/ui` adoption:** Ensure TeaCMS is 100% `@harrhy/ui`, prune dead `radio` scene, and evaluate hosting the UI workbench under Hub.
 - [ ] **Absorb queued Hub apps from `legacy/`:** Fold `letters-to-steve` (TeaCMS plugin), `artbin`, `rotund`, and `harry-sluggers` into Hub when prioritized.

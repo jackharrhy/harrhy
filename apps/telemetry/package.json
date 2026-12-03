@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm run build && wrangler dev --ip 127.0.0.1 --port 4220 --var TELEMETRY_DEV_ALLOW_UNAUTH:1",
+    "serve": "pnpm run build && workerd serve --experimental wrangler.jsonc -s http=127.0.0.1:4220",
     "build": "vite build",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "node --import remix/node-tsx --test __tests__/*.test.ts",
@@ -19,8 +20,10 @@
     "remix": "3.2.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20260405.1",
+    "@cloudflare/workers-types": "^5.20261202.1",
+    "esbuild": "0.28.2",
     "vite": "8.3.8",
-    "wrangler": "^4.79.0"
+    "workerd": "1.20261202.1",
+    "wrangler": "^4.171.0"
   }
 }
