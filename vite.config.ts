@@ -8,7 +8,6 @@ export default defineConfig({
       ".agents/**",
       "legacy/**",
       "package-lock.json",
-      "apps/auth/public/style.css",
       "apps/hub/src/client/mug/pico-cad-viewer.js",
       "**/.cloudflare/**",
     ],

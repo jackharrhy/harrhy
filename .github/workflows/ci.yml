@@ -18,10 +18,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       selected: ${{ steps.affected.outputs.selected }}
+      any: ${{ steps.affected.outputs.any }}
       browser: ${{ steps.affected.outputs.browser }}
-      jobs: ${{ steps.plan.outputs.jobs }}
-      node_matrix: ${{ steps.plan.outputs.node_matrix }}
-      runtime_matrix: ${{ steps.plan.outputs.runtime_matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,22 +42,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || steps.baseline.outputs.sha }}
           HEAD_SHA: ${{ github.sha }}
         run: node scripts/ci/affected.mjs
-      - id: node_images
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.sha }}
-          EVENT: ${{ github.event_name }}
-        run: node scripts/ci/node-image-impact.mjs
-      - id: plan
-        env:
-          CHECK: ${{ steps.affected.outputs.any }}
-          NODE_APPS: ${{ steps.node_images.outputs.apps || '[]' }}
-          RUNTIME_IMAGES: ${{ steps.node_images.outputs.runtime || '[]' }}
-        run: node scripts/ci/plan-jobs.mjs
   check:
     needs: select
-    if: needs.select.outputs.jobs != '' && fromJSON(needs.select.outputs.jobs)['check']
+    if: needs.select.outputs.any == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -70,10 +55,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/lists')
-        with:
-          bun-version: 1.4.4
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           cache: true
@@ -100,56 +81,10 @@ jobs:
       - run: |
           shellcheck --version
           uvx --from jactionlint==2.3.0 jactionlint --format github --strict-exit
-  node-images:
-    needs: select
-    if: needs.select.outputs.jobs != '' && fromJSON(needs.select.outputs.jobs)['node-images']
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.select.outputs.node_matrix) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      - name: Build production image
-        env:
-          APP: ${{ matrix.app }}
-        run: docker build --tag tea-smoke --file "apps/$APP/Dockerfile" .
-      - name: Check runtime, native modules, migrations and requests
-        env:
-          APP: ${{ matrix.app }}
-        run: node scripts/ci/smoke-image.mjs "$APP" tea-smoke
-  selected-images:
-    needs: select
-    if: needs.select.outputs.jobs != '' && fromJSON(needs.select.outputs.jobs)['selected-images']
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.select.outputs.runtime_matrix) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      - name: Build production image
-        env:
-          APP: ${{ matrix.app }}
-        run: docker build --tag selected-smoke --file "apps/$APP/Dockerfile" .
-      - name: Check app-specific production runtime
-        env:
-          APP: ${{ matrix.app }}
-        run: node scripts/ci/smoke-image.mjs "$APP" selected-smoke
   gate:
     name: CI gate
     if: always()
-    needs: [select, check, workflows, node-images, selected-images]
+    needs: [select, check, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -160,9 +95,8 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
           jq -e '
-            (.select.outputs.jobs | fromjson) as $jobs
-            | ($jobs | all(.[]; type == "boolean"))
-              and (map_values(.result) == ($jobs
-                | map_values(if . then "success" else "skipped" end)
-                | . + {select: "success", workflows: "success"}))
+            (.select.outputs.any == "true" or .select.outputs.any == "false")
+            and .select.result == "success"
+            and .workflows.result == "success"
+            and .check.result == (if .select.outputs.any == "true" then "success" else "skipped" end)
           ' <<< "$RESULTS" > /dev/null

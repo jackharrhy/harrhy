@@ -88,9 +88,7 @@ test("edge and documentation changes do not start CMS checks", () => {
         ".dockerignore",
         "apps/cms/Dockerfile",
         "scripts/ci/__tests__/affected.test.mjs",
-        "scripts/ci/publish-impact.mjs",
-        "scripts/ci/__tests__/publish-impact.test.mjs",
-        ".github/workflows/publish-images.yml",
+        ".github/workflows/publish-npm.yml",
       ],
       workspaces,
     ),
@@ -144,14 +142,8 @@ test("workflow lint and dependency-update metadata do not run app checks", () =>
   );
 });
 
-test("image CI and CI unit tests do not broaden workspace checks", () => {
-  const ciOnly = [
-    "scripts/ci/node-image-impact.mjs",
-    "scripts/ci/node-image-smoke.mjs",
-    "scripts/ci/selected-image-smoke.mjs",
-    "scripts/ci/publish-images.mjs",
-    "scripts/ci/__tests__/image-workflows.test.mjs",
-  ];
+test("CI unit tests do not broaden workspace checks", () => {
+  const ciOnly = ["scripts/ci/__tests__/ci-workflows.test.mjs"];
   for (const path of ciOnly)
     assert.deepEqual(selectChecks([path], workspaces), [], path);
   assert.deepEqual(

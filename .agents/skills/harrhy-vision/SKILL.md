@@ -5,39 +5,37 @@ description: Canonical product vision, target topology, pruning rules, and anti-
 
 # Harrhy Vision & Pruning Guide
 
-Harrhy is consolidating into one cohesive personal platform that is **easy to self-host**, **looks good** (`@harrhy/ui`), and **runs good** (Remix 3, `@harrhy/orbit` over Cap’n Web, `workerd`/Celld, Cloudflare DO / D1 / R2).
+Harrhy is consolidating into one cohesive personal platform that is **easy to self-host**, **looks good** (`@harrhy/ui`), and **runs good** (Remix 3, `@harrhy/orbit` over Cap’n Web, `workerd` / Cloudflare Workers with SQLite Durable Objects and R2).
 
 ## Active core
 
-- **`harrhy.xyz` (`apps/hub` + `apps/teacms`):** The unified front door (`jackharrhy.com`, `jackharrhy.dev`, client/partner sites, and future absorbed apps like Silicon Harbour, `lists`, `letters-to-steve`, `artbin`, `rotund`, and `harry-sluggers`). Dogfoods TeaCMS for multiplayer editing and Hub-owned PDS identity.
+- **`harrhy.xyz` (`apps/hub` + `apps/teacms`):** The unified front door (`jackharrhy.com`, `jackharrhy.dev`, client/partner sites, and Silicon Harbour). Dogfoods TeaCMS for multiplayer editing, Hub-owned invisible `*.harrhy.xyz` PDS accounts, and Nightmail API for email/newsletters (no AWS SES/SQS/S3 stack or ZITADEL).
 - **`telemetry.harrhy.xyz` (`apps/telemetry`):** Standalone meta OTLP collector, trace waterfall explorer, privacy-first analytics, live edge globe + `@harrhy/board` topology map, and per-source ingestion budget control.
-- **`lists.harrhy.xyz` (`apps/lists`):** SES mailing lists & campaigns (scheduled to converge into Hub).
 - **`ui.harrhy.xyz` (`apps/ui` + `@harrhy/ui`):** One design system worn across the whole platform.
-- **`apps/auth`:** Temporary Jack Auth bridge while `apps/lists` migrates onto Hub-owned identity; retires to `legacy/` once unused.
+- **`apps/board` (`@harrhy/board-app`):** Zero-dependency local Rust CLI + macOS SwiftUI agent status HUD.
 
 ```mermaid
 flowchart LR
   Hub["harrhy.xyz (Hub + TeaCMS)"]
   Tel["telemetry.harrhy.xyz (Telemetry)"]
-  Lists["lists.harrhy.xyz (Lists -> Hub)"]
   UI["ui.harrhy.xyz (@harrhy/ui)"]
+  Mail["nightmail.dev (Email & Newsletters)"]
 
   Hub -- "OTLP spans & analytics" --> Tel
-  Lists -. "converges into" .-> Hub
+  Hub -- "REST API" --> Mail
   UI -. "shared UI" .-> Hub
   UI -. "shared UI" .-> Tel
-  UI -. "shared UI" .-> Lists
 ```
 
-Everything outside this active core (3D `world` + `worldview` Rust crates, `artbin`, `letters-to-steve`, `rotund`, `harry-sluggers`, `ref`, `slides`, `4orm`, `atlas`, `marky`, `review`, `dirstat`, `img`, `private-hosting`, `experiments/shared-workspace`, and their unreferenced packages) rests in cold storage under [`legacy/`](../../legacy/README.md), excluded from pnpm and CI until actively pulled back into the Hub or revived. Custom agent/coding workbenches (`clank` / `pi`) are retired in favor of external tools.
+Everything outside this active core (`auth`, `lists`, `identity`, 3D `world` + `worldview` Rust crates, `artbin`, `letters-to-steve`, `rotund`, `harry-sluggers`, `ref`, `slides`, `4orm`, `atlas`, `marky`, `review`, `dirstat`, `img`, `private-hosting`, `experiments/shared-workspace`, and their unreferenced packages) rests in cold storage under [`legacy/`](../../legacy/README.md), excluded from pnpm and CI. Custom agent/coding workbenches (`clank` / `pi`) are retired in favor of external tools.
 
 Active migration stages live in [docs/consolidation-roadmap.md](../../docs/consolidation-roadmap.md).
 
 ## Hard guardrails
 
 1. **No new standalone apps or domains.** New capabilities belong as a site/plugin in Hub/TeaCMS or a feature in an existing core app unless explicitly approved.
-2. **Container count only goes down.** Delete Dockerfiles and CI publish entries as apps merge into Cloudflare Workers / Hub or retire to `legacy/`.
-3. **Standard stack only.** Remix 3, `@harrhy/ui`, `@harrhy/orbit` (Cap’n Web + SQLite Orbs), and `workerd`/Celld or Cloudflare (DO / D1 / R2). No new runtimes or parallel UI kits.
+2. **Container count only goes down.** Prefer `workerd` (Cloudflare Workers or self-hosted `workerd serve wrangler.jsonc`); do not add new Node/Bun Dockerfiles.
+3. **Standard stack only.** Remix 3, `@harrhy/ui`, `@harrhy/orbit` (Cap’n Web + SQLite Orbs), and `workerd` (DO SQLite / R2). No new runtimes or parallel UI kits.
 4. **Single-owner by default.** Unless multiplayer or partner access is an explicit feature, build for one owner (Jack). Delete unused features instead of hiding them behind flags.
 5. **No leftover migration scaffolding.** Once a cutover lands, delete one-off migration shims, parity harnesses, dual-origin hacks, and rollout flags.
 

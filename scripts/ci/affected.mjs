@@ -55,13 +55,8 @@ export function selectChecks(paths, workspaces) {
       path.startsWith(".github/workflows/publish-") ||
       path === ".github/dependabot.yml" ||
       path === ".github/dependabot.yaml" ||
-      // The select job runs these tests; image jobs own the image scripts.
+      // The select job runs these tests.
       /^scripts\/ci\/__tests__\/[^/]+\.test\.mjs$/.test(path) ||
-      path === "scripts/ci/node-image-impact.mjs" ||
-      path === "scripts/ci/node-image-smoke.mjs" ||
-      path === "scripts/ci/selected-image-smoke.mjs" ||
-      path === "scripts/ci/publish-images.mjs" ||
-      path === "scripts/ci/publish-impact.mjs" ||
       path.endsWith("/Dockerfile") ||
       path.startsWith("docs/") ||
       path.startsWith("legacy/")

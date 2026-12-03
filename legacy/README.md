@@ -6,6 +6,7 @@ Everything under `legacy/` is intentionally excluded from `pnpm-workspace.yaml`,
 
 ## What lives here
 
+- **Retired Auth & Mail stacks (`legacy/apps/`, `legacy/packages/`):** `auth`, `lists`, `identity` (superseded by Hub-owned invisible `*.harrhy.xyz` PDS identity and Nightmail API)
 - **Future Hub / TeaCMS folds (`legacy/apps/`):** `artbin` (+ `artbin-cli`), `letters-to-steve` (TeaCMS plugin candidate), `rotund`, `harry-sluggers`
 - **Future 3D World & Worldview stack (`legacy/apps/`, `legacy/crates/`, `legacy/packages/`, `legacy/Cargo.toml`):** `world`, `world-native`, `world-server`, `maps-collaboration`, `4orm`, `crates/wv-*`, `maps-renderer`, `schmovement`
 - **Future Workspace / Dev tools (`legacy/apps/`, `legacy/experiments/`):** `ref`, `atlas`, `marky`, `review`, `dirstat`, `private-hosting`, `experiments/shared-workspace`
