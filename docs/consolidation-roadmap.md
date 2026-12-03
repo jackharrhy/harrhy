@@ -1,29 +1,19 @@
-# Consolidation Roadmap (Draft TODOs → GitHub Issues)
+# Consolidation Roadmap
 
-Working tracker for staged pruning, consolidation, and data migrations. Promote items into GitHub issues once scope and data paths are settled. See [.agents/skills/harrhy-vision/SKILL.md](../.agents/skills/harrhy-vision/SKILL.md) for the target architecture and guardrails.
+Working tracker for staged pruning, consolidation, and Hub convergence. See [.agents/skills/harrhy-vision/SKILL.md](../.agents/skills/harrhy-vision/SKILL.md) for the target architecture and guardrails.
 
-## Stage 1 — Deslop & simplify keepers
+## Completed
 
 - [x] Author `harrhy-vision` skill and prune historical markdown slop (#352)
-- [ ] **Simplify `artbin` (`artbin.harrhy.xyz`)**: Strip unused multi-user upload flows and support-login scaffolding; keep single-owner upload, CLI, and previews. _(Data: preserve live SQLite + uploads)_
-- [ ] **Clean up `img` boundaries**: Make native Rust tool boundaries obvious.
+- [x] Retire `clank`, `pi`, and `experiments/clank-lab` (#387)
+- [x] Ship Telemetry Studio (`apps/telemetry`) with `@harrhy/board` topology, OTLP traces, analytics, and TeaCMS plugin (#383, #385)
+- [x] Move all non-core apps, packages, experiments, and Rust crates into cold storage under `legacy/` (excluded from pnpm/CI)
 
-## Stage 2 — Worldview & World
+## Active Focus — Hub, Identity, Lists & Silicon Harbour
 
-- [ ] **Collapse `maps-*` into `worldview`**: Merge `maps-service`, `maps-collaboration`, and `maps-compiler` 100% into `worldview`; strip to bare bones and rebuild stronger (Hellforge-inspired). _(Data: migrate hosted projects)_
-- [x] **Carry `gurgur` into `world`, then retire `gurgur`**: Bring over doors, richer Box3D physics, and map the old Gurgur map into `world` (even as an easter egg), then remove standalone `gurgur` + dead packages/Dockerfile. _(Data: map asset preserved; live world state one-time/drop)_
-- [x] **Land `burger` in `world`, then retire `burger`**: Support walking out a building door into the street (burger view) and into another building, then remove standalone `burger`.
-- [x] **Upgrade `pool` and chess in `world`, then retire `pool`**: Bring in-world pool and chess up to par, then remove standalone `pool`.
-- [x] **Move `radio` into `world`**: In-world listening without a separate web UI. _(Data: migrate or rebind `TRACKS` R2 bucket)_
-- [x] **Connect `4orm` and `ref`/`slides` into `world`**: Keep `4orm` as its own app, referenced in `world` as places/posters; project `ref`/`slides` onto walls/projectors in `world`.
-
-## Stage 3 — Workbench pruning
-
-- [x] **Retire `clank`, `pi`, and `experiments/clank-lab`**: Dropped custom coding workbench in favor of external tools; re-evaluate legacy workspace apps (`atlas`, `marky`, `review`, `dirstat`, `experiments/shared-workspace`) for archival or removal.
-
-## Stage 4 — `harrhy.xyz` Hub, TeaCMS, Auth & Infra
-
-- [ ] **Unify TeaCMS and move `jackharrhy.com` / `jackharrhy.dev` → `harrhy.xyz`**: Dogfood TeaCMS for Jack’s site (retiring standalone `garden`), move `letters-to-steve` onto TeaCMS, and expose `8mb` as an embeddable TeaCMS component. _(Data: one-time Garden import + URL redirects; migrate Letters SQLite/attachments)_
-- [ ] **Keep `lists.harrhy.xyz` lean**: Trim unused bloat while keeping mailing-list delivery intact.
-- [ ] **Own `auth` (retire ZITADEL)**: Simplify identity once the app/client sprawl shrinks. _(Data: careful identity/grant migration)_
-- [ ] **Infra & StackCoin exploration**: Evaluate pulling clean `newport`/`mug` infra definitions from `~/infra` into `harrhy` (respecting external projects like `stickertrade`, `siliconharbour`), and consider bringing `stackcoin` in as a token system for `world`.
+- [ ] **Import `board` HUD into `apps/board`:** Bring the local Rust CLI + SwiftUI status board into the monorepo with OS-gated checks.
+- [ ] **Decompose and absorb `siliconharbour.dev` × TechNL into Hub:** Separate reusable scrapers and `@harrhy/ui` theme tokens, trim operations while keeping MCP parity, ship TechNL member-filtered JSON API + `partner:technl` scoped moderation, and wire scraper/view telemetry to `telemetry.harrhy.xyz`.
+- [ ] **Fold `apps/lists` into Hub and retire `apps/auth`:** Move SES campaigns & subscribers into Hub, introduce invisible Hub-owned PDS accounts (`<user>.harrhy.xyz`) with optional BYO ATProto handles, and move `apps/auth` to `legacy/`.
+- [ ] **Audit `apps/ui` and TeaCMS `@harrhy/ui` adoption:** Ensure TeaCMS is 100% `@harrhy/ui`, prune stale showcase fixtures, and evaluate hosting the UI workbench under Hub.
+- [ ] **Absorb queued Hub apps from `legacy/`:** Fold `letters-to-steve` (TeaCMS plugin), `artbin`, `rotund`, and `harry-sluggers` into Hub when prioritized.
+- [ ] **Revive `world` / `worldview` and workspace tools from `legacy/`:** Revisit 3D space, `worldview`, `ref`, `review`, `dirstat`, and `private-hosting` once the core web platform is shipping cleanly.

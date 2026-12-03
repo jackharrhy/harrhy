@@ -10,11 +10,12 @@ import {
   selectNodeImagesFromCommits,
 } from "../node-image-impact.mjs";
 
+const fixtureApps = ["auth", "marky", "rotund"];
 const broad = ["rotund"];
 function fixture() {
   const beforeManifests = new Map([
     ["", { name: "root" }],
-    ...nodeImageApps.map((app) => ["apps/" + app, { name: app }]),
+    ...fixtureApps.map((app) => ["apps/" + app, { name: app }]),
     ["apps/unrelated", { name: "unrelated" }],
     ["packages/shared", { name: "shared" }],
     [
@@ -27,17 +28,18 @@ function fixture() {
     bridge: "workspace:*",
   };
   return {
+    apps: fixtureApps,
     beforeManifests,
     afterManifests: structuredClone(beforeManifests),
     dockerfiles: Object.fromEntries(
-      nodeImageApps.map((app) => [
+      fixtureApps.map((app) => [
         app,
         broad.includes(app) ? "COPY . ." : `COPY apps/${app} ./apps/${app}`,
       ]),
     ),
   };
 }
-const ordered = (...apps) => nodeImageApps.filter((app) => apps.includes(app));
+const ordered = (...apps) => fixtureApps.filter((app) => apps.includes(app));
 
 test("app-only changes avoid unrelated narrow images but retain whole-context images", () => {
   const f = fixture();
@@ -89,7 +91,7 @@ test("root runtime, bootstrap, configuration and unknown inputs check every imag
   ])
     assert.deepEqual(
       selectNodeImages({ ...fixture(), paths: [path] }),
-      nodeImageApps,
+      fixtureApps,
       path,
     );
 });
@@ -136,7 +138,12 @@ test("comparison reads both Dockerfile revisions and falls back on errors", () =
       : f.dockerfiles[app];
   };
   assert.deepEqual(
-    selectNodeImagesFromCommits({ before: "base", head: "head", read }),
+    selectNodeImagesFromCommits({
+      apps: fixtureApps,
+      before: "base",
+      head: "head",
+      read,
+    }),
     ordered(...broad, "marky"),
   );
   assert.ok(
@@ -151,11 +158,12 @@ test("comparison reads both Dockerfile revisions and falls back on errors", () =
     const warnings = [];
     assert.deepEqual(
       selectNodeImagesFromCommits({
+        apps: fixtureApps,
         before: "base",
         read: failingRead,
         warn: (text) => warnings.push(text),
       }),
-      nodeImageApps,
+      fixtureApps,
     );
     assert.equal(warnings.length, 1);
   }
@@ -216,12 +224,12 @@ test("repository selected Dockerfiles check actual UI consumers without unrelate
   assert.deepEqual(
     selectNodeImages({
       apps: runtimeApps,
-      paths: ["packages/pool/src/index.ts"],
+      paths: ["packages/identity/src/index.ts"],
       beforeManifests: manifests,
       afterManifests: manifests,
       dockerfiles,
     }),
-    ["world"],
+    ["lists"],
   );
   assert.deepEqual(
     selectNodeImages({
@@ -230,6 +238,6 @@ test("repository selected Dockerfiles check actual UI consumers without unrelate
       afterManifests: manifests,
       dockerfiles,
     }),
-    ordered("auth", "artbin", "letters-to-steve", "marky", "rotund"),
+    ["auth"],
   );
 });

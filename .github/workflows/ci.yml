@@ -19,9 +19,6 @@ jobs:
     outputs:
       selected: ${{ steps.affected.outputs.selected }}
       browser: ${{ steps.affected.outputs.browser }}
-      cms: ${{ steps.affected.outputs.cms }}
-      ref: ${{ steps.affected.outputs.ref }}
-      maps_hosted: ${{ steps.affected.outputs.maps_hosted }}
       jobs: ${{ steps.plan.outputs.jobs }}
       node_matrix: ${{ steps.plan.outputs.node_matrix }}
       runtime_matrix: ${{ steps.plan.outputs.runtime_matrix }}
@@ -82,93 +79,11 @@ jobs:
           cache: true
       - run: pnpm install --frozen-lockfile --config.enable-global-virtual-store=false
       - run: pnpm run ci:preflight
-      - name: Prepare Private Hosting real-Caddy smoke
-        if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/private-hosting')
-        run: |
-          set -eu
-          rustup toolchain install 1.93.1 --profile minimal
-          caddy_dir="$(mktemp -d "$RUNNER_TEMP/private-hosting-caddy.XXXXXX")"
-          archive=caddy_2.10.2_linux_amd64.tar.gz
-          curl --fail --silent --show-error --location --max-time 60 \
-            "https://github.com/caddyserver/caddy/releases/download/v2.10.2/$archive" \
-            --output "$caddy_dir/$archive"
-          (
-            cd "$caddy_dir"
-            echo "747df7ee74de188485157a383633a1a963fd9233b71fbb4a69ddcbcc589ce4e2cc82dacf5dbbe136cb51d17e14c59daeb5d9bc92487610b0f3b93680b2646546  $archive" | sha512sum --check
-            tar -xzf "$archive" caddy
-          )
-          {
-            echo "HARRHY_PRIVATE_HOSTING_TEST_CADDY=$caddy_dir/caddy"
-          } >> "$GITHUB_ENV"
-      - name: Install Img native build dependencies
-        if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/img')
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends libx11-dev libxkbcommon-dev libwayland-dev libegl1-mesa-dev libvulkan1 mesa-vulkan-drivers
-      - name: Restore Img Cargo compilation cache
-        if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/img')
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/img/target
-          key: img-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/img/rust-toolchain.toml', 'apps/img/Cargo.lock', 'apps/img/Cargo.toml') }}-${{ hashFiles('apps/img/**/*.rs', 'apps/img/assets/**') }}
-          restore-keys: |
-            img-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/img/rust-toolchain.toml', 'apps/img/Cargo.lock', 'apps/img/Cargo.toml') }}-
-      - name: Ensure ImageMagick for Artbin checks
-        if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/artbin-app')
-        timeout-minutes: 3
-        run: |
-          if ! command -v convert > /dev/null || ! command -v identify > /dev/null; then
-            sudo apt-get update
-            sudo apt-get install --yes --no-install-recommends imagemagick
-          fi
-          convert -version
-          identify -version
-      - if: contains(fromJSON(needs.select.outputs.selected), '@harrhy/artbin-app') || contains(fromJSON(needs.select.outputs.selected), '@harrhy/letters-to-steve') || needs.select.outputs.browser == 'true'
+      - if: needs.select.outputs.browser == 'true'
         run: pnpm --filter @harrhy/ui-app exec playwright install --only-shell chromium
       - env:
           SELECTED_CHECKS: ${{ needs.select.outputs.selected }}
         run: node scripts/ci/run-checks.mjs
-      - if: needs.select.outputs.ref == 'true'
-        run: |
-          set -eu
-          ref_smoke_dir=$(mktemp -d "$RUNNER_TEMP/tea-ref-smoke.XXXXXX")
-          sed 's#127.0.0.1:8787#127.0.0.1:8788#g' apps/ref/.dev.vars.example > "$ref_smoke_dir/secrets.env"
-          HARRHY_DEV_AUTH_CALLBACK=http://127.0.0.1:8788/auth/callback node packages/dev-auth/server.mjs > "$ref_smoke_dir/auth.log" 2>&1 &
-          ref_auth_pid=$!
-          pnpm --filter @harrhy/ref exec wrangler dev --port 8788 --persist-to "$ref_smoke_dir/state" --env-file "$ref_smoke_dir/secrets.env" > "$ref_smoke_dir/wrangler.log" 2>&1 &
-          ref_server_pid=$!
-          trap 'kill "$ref_server_pid" "$ref_auth_pid" 2>/dev/null || true; wait "$ref_server_pid" "$ref_auth_pid" 2>/dev/null || true; rm -rf "$ref_smoke_dir"' EXIT
-          ref_ready=false
-          for ((attempt = 0; attempt < 60; attempt++)); do
-            if curl --fail --silent http://127.0.0.1:8788/health > /dev/null; then
-              ref_ready=true
-              break
-            fi
-            if ! kill -0 "$ref_server_pid" 2>/dev/null; then break; fi
-            sleep 1
-          done
-          if [ "$ref_ready" != true ]; then
-            cat "$ref_smoke_dir/wrangler.log"
-            exit 1
-          fi
-          REF_SMOKE_URL=http://127.0.0.1:8788 pnpm --filter @harrhy/ref run smoke || {
-            cat "$ref_smoke_dir/wrangler.log"
-            exit 1
-          }
-      - if: github.event_name != 'pull_request' && needs.select.outputs.ref == 'true'
-        run: |
-          set -eu
-          ref_celld_image=$(node scripts/celld-runtime.mjs image)
-          docker pull "$ref_celld_image"
-          ref_celld_container=$(docker create "$ref_celld_image" --version)
-          trap 'docker rm "$ref_celld_container" > /dev/null' EXIT
-          docker cp "$ref_celld_container:/usr/local/bin/celld" "$RUNNER_TEMP/ref-celld"
-          chmod +x "$RUNNER_TEMP/ref-celld"
-          node scripts/celld-runtime.mjs verify "$RUNNER_TEMP/ref-celld"
-          CELLD_BIN="$RUNNER_TEMP/ref-celld" pnpm --filter @harrhy/ref run test:celld --output "$RUNNER_TEMP/ref-celld-smoke.json"
   workflows:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

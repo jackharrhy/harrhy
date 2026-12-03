@@ -1,13 +1,11 @@
 packages:
   - apps/*
   - packages/*
-  - experiments/*
 linkWorkspacePackages: true
 preferWorkspacePackages: true
 packageImportMethod: hardlink
 enableGlobalVirtualStore: true
 allowBuilds:
-  better-sqlite3@13.1.1: true
   core-js: false
   esbuild@0.18.20 || 0.25.12 || 0.27.7 || 0.28.2: true
   workerd@1.20261110.1: true
@@ -15,10 +13,6 @@ overrides:
   "remark-parse@11.0.0>mdast-util-from-markdown": "2.0.3"
   "mdast-util-from-markdown@2.0.3>micromark": "4.0.2"
   "micromark@4.0.2>micromark-core-commonmark": "2.0.3"
-packageExtensions:
-  better-sqlite3@13.1.1:
-    dependencies:
-      node-gyp: 12.3.0
 minimumReleaseAgeExclude:
   - "@atproto-labs/did-resolver@0.4.0"
   - "@atproto-labs/handle-resolver@0.4.12"

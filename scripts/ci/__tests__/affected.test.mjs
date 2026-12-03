@@ -79,6 +79,10 @@ test("edge and documentation changes do not start CMS checks", () => {
   );
   assert.deepEqual(selectChecks(["docs/architecture.md"], workspaces), []);
   assert.deepEqual(
+    selectChecks(["legacy/apps/world/worker.ts"], workspaces),
+    [],
+  );
+  assert.deepEqual(
     selectChecks(
       [
         ".dockerignore",

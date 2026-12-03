@@ -1,9 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // Celld is a host/container tool.
-  "ignoreBinaries": ["celld"],
-  // The Artbin Dockerfile rebuilds the SQLite binding against the image Node.
-  "ignoreDependencies": ["node-gyp"],
+  "ignore": ["legacy/**"],
   "workspaces": {
     ".": {
       // The workflow smoke dispatcher spawns these runners as separate processes.
@@ -14,26 +11,6 @@
         "scripts/migration/__tests__/*.test.mjs",
       ],
     },
-    "experiments/shared-workspace": {
-      // Shell runners launch these optional checks as separate processes.
-      "entry": ["__tests__/kvm/browser-ssh.mjs", "__tests__/room-ref-bench.ts"],
-    },
-    "apps/atlas": {
-      // The example widget is loaded from a registration.
-      "entry": ["examples/tweet-card.tsx"],
-    },
-    "apps/review": {
-      "entry": ["worker.ts", "browser.ts"],
-    },
-    "apps/dirstat": {
-      "entry": [
-        "preview/worker.js",
-        "preview/record.mjs",
-        "preview/synthetic-host.mjs",
-        "__tests__/camera.mjs",
-        "__tests__/preview.mjs",
-      ],
-    },
     "apps/ui": {
       // The browser adapter resolves Remix's own runner, not a second copy.
       "ignoreDependencies": ["@remix-run/test"],
@@ -41,21 +18,6 @@
         "app/public/entry.ts",
         "__tests__/*.test.e2e.ts",
         "__tests__/*.test.browser.tsx",
-      ],
-    },
-    "apps/4orm": {
-      // HTTPS issuer fixtures generate local ephemeral certificates.
-      "ignoreBinaries": ["openssl"],
-      "entry": [
-        "app/client.ts",
-        "app/browser/app.ts",
-        "app/browser/codemirror.ts",
-        "review-gateway/worker.ts",
-        "review-peer/worker.ts",
-        "static/sw.js",
-        "__tests__/*.mjs",
-        "__tests__/*worker.ts",
-        "__tests__/cli-loopback-transport.ts",
       ],
     },
     "apps/auth": {
@@ -84,55 +46,8 @@
     "apps/hub": {
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },
-    "apps/artbin": {
-      // The CLI completion browser test generates a local ephemeral TLS certificate.
-      "ignoreBinaries": ["openssl"],
-      "entry": [
-        "app/actions/public/entry.ts",
-        "app/actions/public/bsp-overview-renderer.ts",
-        "__tests__/http-identity.ts",
-        "app/__tests__/**/*.test.ts",
-        "app/actions/**/__tests__/**/*.test.ts",
-        "scripts/add-file-counts.ts",
-        "scripts/fix-mime-types.ts",
-        "scripts/fix-model-kinds.ts",
-      ],
-    },
-    "apps/artbin-cli": {
-      "entry": ["scripts/publish.mjs"],
-    },
-    "apps/letters-to-steve": {
-      "entry": ["app/actions/public/entry.ts"],
-      // Browser font URLs are served by remix/assets.
-      "ignoreDependencies": [
-        "@fontsource-variable/literata",
-        "@fontsource-variable/shantell-sans",
-      ],
-    },
     "apps/lists": {
       "entry": ["src/campaign-client.ts"],
-    },
-    "apps/marky": {
-      "entry": ["remix-test.config.ts", "app/assets/entry.ts"],
-      // Browser modules resolve this package through remix/assets.
-      "ignoreDependencies": ["prosemirror-schema-basic"],
-    },
-    "apps/world": {
-      "entry": ["worker.ts"],
-      "ignore": ["public/assets/wv-wasm/**"],
-      "ignoreBinaries": ["wasm-bindgen"],
-    },
-    "apps/ref": {
-      "entry": [
-        "app/assets/board.ts",
-        "app/assets/inspector.ts",
-        "public/assets/thumb-worker.js",
-      ],
-      // The dev script starts this package as a separate OAuth process.
-      "ignoreDependencies": ["@harrhy/dev-auth"],
-    },
-    "packages/dev-auth": {
-      "entry": ["token.mjs"],
     },
     "packages/mcp": {
       "entry": ["__tests__/binding.types.ts"],

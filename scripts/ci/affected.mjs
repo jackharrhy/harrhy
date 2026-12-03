@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
 export function loadWorkspaces(directory = root) {
-  return ["apps", "packages", "experiments"].flatMap((group) =>
+  return ["apps", "packages"].flatMap((group) =>
     (
       readdirSync(join(directory, group), {
         withFileTypes: true,
@@ -47,12 +47,6 @@ export function selectChecks(paths, workspaces) {
   const affected = new Set();
 
   for (const path of paths) {
-    if (path === "celld.json" || path === "scripts/celld-runtime.mjs") {
-      for (const name of ["@harrhy/ref", "@harrhy/world", "@harrhy/4orm"]) {
-        affected.add(name);
-      }
-      continue;
-    }
     if (
       path === "README.md" ||
       path === "AGENTS.md" ||
@@ -69,7 +63,8 @@ export function selectChecks(paths, workspaces) {
       path === "scripts/ci/publish-images.mjs" ||
       path === "scripts/ci/publish-impact.mjs" ||
       path.endsWith("/Dockerfile") ||
-      path.startsWith("docs/")
+      path.startsWith("docs/") ||
+      path.startsWith("legacy/")
     )
       continue;
     const workspace = byPath.find(
@@ -195,12 +190,9 @@ if (
       `### pnpm affected shadow (advisory)\n${report}\n\n`,
     );
   }
-  const mapsHosted = ["@harrhy/worldview-renderer"].some((name) =>
-    checks.includes(name),
-  );
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `selected=${JSON.stringify(checks)}\nany=${checks.length > 0}\nbrowser=${mapsHosted || ["@harrhy/ui-app", "@harrhy/ref"].some((name) => checks.includes(name))}\nref=${checks.includes("@harrhy/ref")}\nmaps_hosted=${mapsHosted}\n`,
+      `selected=${JSON.stringify(checks)}\nany=${checks.length > 0}\nbrowser=${checks.includes("@harrhy/ui-app")}\n`,
     );
 }

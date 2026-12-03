@@ -5,11 +5,7 @@ on:
       package:
         description: Public workspace to publish
         required: true
-        type: choice
-        options:
-          - "@harrhy/schmovement"
-          - "@harrhy/worldview-renderer"
-          - "@harrhy/artbin"
+        type: string
 concurrency:
   group: publish-npm-${{ inputs.package }}
   cancel-in-progress: false

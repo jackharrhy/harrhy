@@ -39,16 +39,9 @@ function selectedWorkspaces(workspace) {
 }
 
 const bundledApps = new Set();
-const celldApps = new Set(["ref", "world"]);
-const rootToolsApps = new Set(["world", "artbin"]);
-const productionApps = new Set([
-  "artbin",
-  "letters-to-steve",
-  "lists",
-  "marky",
-  "rotund",
-  "ui",
-]);
+const celldApps = new Set();
+const rootToolsApps = new Set();
+const productionApps = new Set(["lists", "ui"]);
 
 for (const [name, workspace] of workspaces) {
   const { path: workspacePath } = workspace;
