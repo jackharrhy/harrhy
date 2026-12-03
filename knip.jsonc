@@ -43,6 +43,9 @@
         "^/assets/doodle-webgl\\.mjs$",
       ],
     },
+    "apps/board": {
+      "ignoreBinaries": ["swift"],
+    },
     "apps/hub": {
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },

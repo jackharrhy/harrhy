@@ -12,6 +12,8 @@
     "auth:check": "pnpm run tooling:check && pnpm --filter @harrhy/auth run check",
     "auth:dev": "pnpm --filter @harrhy/auth run dev",
     "atproto:check": "pnpm run tooling:check && pnpm --filter @harrhy/atproto run check",
+    "board:check": "pnpm --filter @harrhy/board-app run check",
+    "board:install": "pnpm --filter @harrhy/board-app run install:local",
     "hub:check": "pnpm run tooling:check && pnpm --filter @harrhy/hub run check",
     "hub:dev": "pnpm --filter @harrhy/hub run dev",
     "lists:check": "pnpm run tooling:check && pnpm --filter @harrhy/lists run check",
