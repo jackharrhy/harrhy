@@ -1,25 +1,8 @@
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
-import {
-  handleManagedSpaceCheckAccess,
-  handleSpaceConfirmRegistration,
-  handleSpaceUpdateNotification,
-  resolveExpectedCheckAccessIssuers,
-  SITE_SPACE_TYPE,
-  verifyAtprotoServiceAuthJwt,
-} from "@harrhy/atproto";
-import {
-  createAuthStoreKv,
-  isDevLocalPds,
-  resolveHostTarget,
-  type HubEnv,
-} from "../env.ts";
-import { warnCurrentLog } from "../logging.ts";
+import { isDevLocalPds, resolveHostTarget, type HubEnv } from "../env.ts";
 import { parseHubSiteId } from "../shared/sites.ts";
-import {
-  checkSiteManagedSpaceAccess,
-  serveR2SiteAsset,
-} from "../site-adapter.ts";
+import { serveR2SiteAsset } from "../site-adapter.ts";
 import { TELEMETRY_BEACON_JS } from "../telemetry-enrichment.ts";
 
 export interface EdgeLogHandle {
@@ -30,13 +13,8 @@ const edgeRoutes = route({
   healthz: get("/healthz"),
   telemetryBeacon: get("/_telemetry/beacon.js"),
   telemetryVitals: post("/_telemetry/vitals"),
-  xrpcCheckAccess: "/xrpc/com.atproto.managedspace.checkAccess",
-  xrpcConfirmRegistration: "/xrpc/com.atproto.space.confirmRegistration",
-  xrpcNotifySpaceUpdate: "/xrpc/com.atproto.space.notifySpaceUpdate",
-  eightMbRuntime: get("/_plugins/8mb/runtime/*path"),
   staticAssets: get("/assets/*path"),
   siteAsset: get("/asset/site/:siteId/*path"),
-  jackAsset: get("/asset/*path"),
 });
 
 export function createEdgeRouter(deps: {
@@ -140,138 +118,6 @@ export function createEdgeRouter(deps: {
         return new Response(null, { status: 204 });
       },
 
-      xrpcCheckAccess({ request }) {
-        log?.set({
-          "hub.app": "xrpc",
-          operation: "xrpc.managedspace.checkAccess",
-        });
-        return handleManagedSpaceCheckAccess(request, {
-          verifyServiceAuth: isDevLocalPds(env)
-            ? undefined
-            : async (authHeader, space) => {
-                const managingAppDid = env.ATPROTO_MANAGING_APP_DID;
-                if (!managingAppDid) {
-                  warnCurrentLog("spaces.missing_managing_app_did");
-                  return false;
-                }
-                const expectedIssuers = await resolveExpectedCheckAccessIssuers(
-                  space.authority,
-                  {
-                    extraIssuers: [env.ATPROTO_SPACE_HOST_DID],
-                  },
-                );
-                const ok = await verifyAtprotoServiceAuthJwt(authHeader, {
-                  expectedIss: expectedIssuers,
-                  expectedAud: managingAppDid,
-                  expectedLxm: "com.atproto.managedspace.checkAccess",
-                });
-                if (!ok) {
-                  warnCurrentLog("spaces.service_auth_rejected", undefined, {
-                    "space.uri": space.uri,
-                    "space.authority": space.authority,
-                  });
-                }
-                return ok;
-              },
-          async checkAccess({ space, repo }) {
-            if (space.spaceType !== SITE_SPACE_TYPE) {
-              log?.set({
-                "space.access": "denied_type",
-                "space.type": space.spaceType,
-              });
-              return { read: false, write: false };
-            }
-            const siteId = parseHubSiteId(space.skey);
-            if (!siteId) {
-              log?.set({
-                "space.access": "denied_site",
-                "space.skey": space.skey,
-              });
-              return { read: false, write: false };
-            }
-            const decision = await checkSiteManagedSpaceAccess(
-              env,
-              siteId,
-              repo,
-            );
-            log?.set({
-              "site.id": siteId,
-              "actor.did": repo,
-              "space.read": decision.read,
-              "space.write": decision.write,
-            });
-            return decision;
-          },
-        });
-      },
-
-      xrpcConfirmRegistration({ request }) {
-        log?.set({
-          "hub.app": "xrpc",
-          operation: "xrpc.space.confirmRegistration",
-        });
-        const kv = createAuthStoreKv(env);
-        return handleSpaceConfirmRegistration(request, (space) =>
-          kv.get(`space-notify-token:${space.uri}`),
-        );
-      },
-
-      xrpcNotifySpaceUpdate({ request }) {
-        log?.set({
-          "hub.app": "xrpc",
-          operation: "xrpc.space.notifySpaceUpdate",
-        });
-        const kv = createAuthStoreKv(env);
-        return handleSpaceUpdateNotification(request, {
-          getExpectedToken: (space) =>
-            kv.get(`space-notify-token:${space.uri}`),
-          async onUpdate(event) {
-            log?.set({
-              "space.uri": event.space.uri,
-              "space.repo": event.repo,
-              "space.rev": event.rev,
-            });
-            await kv.put(
-              `space-last-update:${event.space.uri}`,
-              JSON.stringify({
-                repo: event.repo ?? null,
-                repoRev: event.repoRev ?? null,
-                rev: event.rev ?? null,
-                at: Date.now(),
-              }),
-            );
-          },
-        });
-      },
-
-      async eightMbRuntime({ params }) {
-        log?.set({ "hub.app": "runtime_assets" });
-        const rel = (params.path ?? "").replace(/^\/+/, "");
-        if (
-          !rel ||
-          rel.includes("..") ||
-          !(rel.startsWith("ffmpeg/") || rel.startsWith("ffmpeg-mt/"))
-        ) {
-          return new Response("Not found", { status: 404 });
-        }
-        const obj = await env.MEDIA_BUCKET.get(`_runtime/8mb/${rel}`);
-        if (!obj) {
-          return new Response("FFmpeg runtime not uploaded to R2", {
-            status: 404,
-          });
-        }
-        const contentType = rel.endsWith(".wasm")
-          ? "application/wasm"
-          : "application/javascript; charset=utf-8";
-        return new Response(obj.body, {
-          headers: {
-            "Content-Type": contentType,
-            "Cache-Control": "public, max-age=31536000, immutable",
-            "Cross-Origin-Resource-Policy": "same-origin",
-          },
-        });
-      },
-
       staticAssets({ request }) {
         log?.set({ "hub.app": "assets" });
         return env.ASSETS.fetch(request);
@@ -286,17 +132,6 @@ export function createEdgeRouter(deps: {
           .map(decodeURIComponent)
           .join("/");
         return serveR2SiteAsset(env, siteId, name);
-      },
-
-      async jackAsset({ request, params }) {
-        log?.set({ "hub.app": "assets" });
-        const staticRes = await env.ASSETS.fetch(request);
-        if (staticRes.status !== 404) return staticRes;
-        const name = (params.path ?? "")
-          .split("/")
-          .map(decodeURIComponent)
-          .join("/");
-        return serveR2SiteAsset(env, "jack", name);
       },
     },
   });

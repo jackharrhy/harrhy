@@ -79,6 +79,9 @@ export interface SitePluginPublicContext {
   siteId: SiteId;
   subpath: string;
   orb?: SitePluginOrbClient;
+  getRuntimeAsset?(
+    key: string,
+  ): Promise<{ body: ReadableStream | null; contentType?: string } | null>;
 }
 
 export interface SitePluginDefinition {

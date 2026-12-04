@@ -32,4 +32,36 @@ export const eightMbPlugin = defineSitePlugin({
       },
     ],
   },
+  public: {
+    async handleRequest({ subpath, getRuntimeAsset }) {
+      const clean = subpath.replace(/^\/+/, "");
+      if (!clean.startsWith("runtime/")) {
+        return new Response("Not found", { status: 404 });
+      }
+      const rel = clean.slice("runtime/".length).replace(/^\/+/, "");
+      if (
+        !rel ||
+        rel.includes("..") ||
+        !(rel.startsWith("ffmpeg/") || rel.startsWith("ffmpeg-mt/"))
+      ) {
+        return new Response("Not found", { status: 404 });
+      }
+      const obj = await getRuntimeAsset?.(`8mb/${rel}`);
+      if (!obj) {
+        return new Response("FFmpeg runtime not uploaded to R2", {
+          status: 404,
+        });
+      }
+      const contentType = rel.endsWith(".wasm")
+        ? "application/wasm"
+        : "application/javascript; charset=utf-8";
+      return new Response(obj.body, {
+        headers: {
+          "Content-Type": contentType,
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "Cross-Origin-Resource-Policy": "same-origin",
+        },
+      });
+    },
+  },
 });

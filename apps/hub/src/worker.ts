@@ -39,6 +39,7 @@ import {
 import {
   getSiteKit,
   KNOWN_SITE_IDS,
+  parseHubSiteId,
   type HubSiteId,
   type SiteChrome,
 } from "./shared/sites.ts";
@@ -53,6 +54,7 @@ import {
 } from "./plugins/registry.tsx";
 import {
   buildSubdomainOrigin,
+  createAuthStoreKv,
   createHubOAuthClient,
   getCookieDomain,
   getLocalDomain,
@@ -71,12 +73,14 @@ import {
   buildSiteAssetUrl,
   callSiteOrbRpc,
   canMemberAccessSite,
+  checkSiteManagedSpaceAccess,
   connectSiteOrbWs,
   getSiteChromeFromOrb,
   getSiteStorageStats,
   getSiteViews,
   kindFromName,
   sanitizeAssetPath,
+  serveR2SiteAsset,
   sitePageRowToGardenNote,
 } from "./site-adapter.ts";
 
@@ -490,6 +494,14 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         siteId: props.siteId,
         subpath: props.subpath,
         orb,
+        async getRuntimeAsset(key) {
+          const obj = await env.MEDIA_BUCKET.get(`_runtime/${key}`);
+          if (!obj) return null;
+          return {
+            body: obj.body,
+            contentType: obj.httpMetadata?.contentType,
+          };
+        },
       });
     },
   };
@@ -556,6 +568,14 @@ async function dispatchHostApp(
       },
       renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
       renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
+      getAuthKv: () => createAuthStoreKv(env),
+      getManagingAppDid: () => env.ATPROTO_MANAGING_APP_DID,
+      getSpaceHostDid: () => env.ATPROTO_SPACE_HOST_DID,
+      async checkManagedSpaceAccess(skey, repo) {
+        const siteId = parseHubSiteId(skey);
+        if (!siteId) return null;
+        return checkSiteManagedSpaceAccess(env, siteId, repo);
+      },
     });
     return authRouter.fetch(routedRequest);
   }
@@ -614,6 +634,16 @@ async function dispatchHostApp(
         index.byRouteId.get(targetId) ?? notes.find((n) => n.rkey === targetId)
       );
     },
+    async serveGardenAsset(request, name) {
+      const staticRes = await env.ASSETS.fetch(request);
+      if (staticRes.status !== 404) return staticRes;
+      return serveR2SiteAsset(env, "jack", name);
+    },
+    handlePublicPluginRequest: (p) =>
+      buildTeaCmsDeps(env).handlePublicPluginRequest!({
+        ...p,
+        siteId: "jack",
+      }),
   });
   const gardenRes = await gardenRouter.fetch(routedRequest);
   if (
