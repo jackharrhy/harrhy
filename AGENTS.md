@@ -22,3 +22,10 @@ Use the primary checkout for uncontended work; isolate concurrent writers or tas
 Use the [PR description skill](.agents/skills/pr-description/SKILL.md) for PR titles and bodies. Before merging, review the diff, run `mise run formal` (when `formal/` changed), `pnpm run ci:preflight`, `pnpm run typecheck:tsrs`, and affected workspace `check` scripts. Never bypass failures or safeguards.
 
 Run `mise run skills` to restore locked guidance ([setup and scope](docs/agent-skills.md)).
+
+<!-- groma:start -->
+
+## Groma
+
+This project uses Groma. Before you scan, inspect, or curate architecture, or change files for a Backlog task, run `groma agent-instructions` and read the guide it names for that job. When it reports a first scan, ask the user whether they want you to curate the architecture. Do not edit Groma-owned architecture files directly.
+<!-- groma:end -->

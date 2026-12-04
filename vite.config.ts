@@ -6,6 +6,7 @@ export default defineConfig({
     sortPackageJson: false,
     ignorePatterns: [
       ".agents/**",
+      "groma/**",
       "legacy/**",
       "package-lock.json",
       "apps/hub/src/client/mug/pico-cad-viewer.js",
