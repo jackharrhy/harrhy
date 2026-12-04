@@ -1,5 +1,6 @@
 import type { PdsSession } from "@harrhy/atproto";
 import { sanitizeAssetPath, type SiteId } from "@harrhy/teacms";
+import { parseSiteThemeTokens, type SiteThemeTokens } from "@harrhy/ui/theme";
 import type {
   SiteAssetRow,
   SiteOrbAssetsAdapter,
@@ -430,6 +431,14 @@ export async function getSiteChromeFromOrb(
     warnCurrentLog("site.chrome_json_invalid", err, { "site.id": siteId });
     return undefined;
   }
+}
+
+export async function getSiteThemeTokensFromOrb(
+  env: HubEnv,
+  siteId: SiteId,
+): Promise<SiteThemeTokens> {
+  const { settings } = await getSiteViews(env, siteId);
+  return parseSiteThemeTokens(settings.theme_tokens);
 }
 
 export async function serveR2SiteAsset(

@@ -638,6 +638,327 @@ const displayTypography = {
 /** Short expressive headings/callouts, never a long-reading body default. */
 export const displayStyles = css(displayTypography);
 
+export type SiteThemePreset = "clean" | "paper" | "ink" | "harbour";
+export type SiteThemeFontPair =
+  | "editorial"
+  | "modern-sans"
+  | "studio-mono"
+  | "classic-serif";
+export type SiteThemeRadius = "0" | "4px" | "8px" | "12px";
+export type SiteThemeBorders = "subtle" | "crisp" | "none";
+export type SiteThemeDensity = "compact" | "standard" | "airy";
+
+export interface SiteThemeTokens {
+  preset?: SiteThemePreset;
+  accent?: string;
+  canvas?: string;
+  surface?: string;
+  ink?: string;
+  fontPair?: SiteThemeFontPair;
+  radius?: SiteThemeRadius;
+  borders?: SiteThemeBorders;
+  density?: SiteThemeDensity;
+}
+
+export const SITE_THEME_FONT_PAIRS: Readonly<
+  Record<
+    SiteThemeFontPair,
+    { label: string; display: string; ui: string; mono: string }
+  >
+> = {
+  editorial: {
+    label: "Editorial",
+    display: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+    ui: '"Inter", ui-sans-serif, system-ui, sans-serif',
+    mono: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  },
+  "modern-sans": {
+    label: "Modern Sans",
+    display: '"Inter", ui-sans-serif, system-ui, sans-serif',
+    ui: '"Inter", ui-sans-serif, system-ui, sans-serif',
+    mono: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  },
+  "studio-mono": {
+    label: "Studio Mono",
+    display: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+    ui: '"Inter", ui-sans-serif, system-ui, sans-serif',
+    mono: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  },
+  "classic-serif": {
+    label: "Classic Serif",
+    display: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+    ui: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+    mono: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  },
+};
+
+export const SITE_THEME_PRESETS: Readonly<
+  Record<
+    SiteThemePreset,
+    {
+      label: string;
+      canvas: string;
+      surface: string;
+      ink: string;
+      border: string;
+      accent: string;
+      colorScheme: "light" | "dark";
+    }
+  >
+> = {
+  clean: {
+    label: "Clean",
+    canvas: "#f7f7f8",
+    surface: "#ffffff",
+    ink: "#17171b",
+    border: "#d8d8de",
+    accent: "oklch(0.49 0.18 264)",
+    colorScheme: "light",
+  },
+  paper: {
+    label: "Paper",
+    canvas: "#fffcf0",
+    surface: "#f7f4e8",
+    ink: "#100f0f",
+    border: "#cecdc3",
+    accent: "#da702c",
+    colorScheme: "light",
+  },
+  ink: {
+    label: "Ink",
+    canvas: "#121316",
+    surface: "#1a1c21",
+    ink: "#eef0f4",
+    border: "#2e323b",
+    accent: "oklch(0.74 0.16 205)",
+    colorScheme: "dark",
+  },
+  harbour: {
+    label: "Harbour",
+    canvas: "oklch(1 0 0)",
+    surface: "oklch(0.96 0.02 263)",
+    ink: "oklch(0.44 0.19 266)",
+    border: "oklch(0.75 0.12 265)",
+    accent: "oklch(0.49 0.20 266)",
+    colorScheme: "light",
+  },
+};
+
+export const SITE_THEME_ACCENT_SWATCHES: readonly {
+  label: string;
+  value: string;
+}[] = [
+  { label: "Harbour Blue", value: "oklch(0.49 0.20 266)" },
+  { label: "Flexoki Orange", value: "#da702c" },
+  { label: "Riso Plum", value: "#494566" },
+  { label: "Forest", value: "oklch(0.48 0.13 155)" },
+  { label: "Crimson", value: "oklch(0.52 0.19 22)" },
+  { label: "Cyan", value: "oklch(0.68 0.15 205)" },
+];
+
+const SAFE_CSS_COLOR_RE =
+  /^(#[0-9a-fA-F]{3,8}|oklch\([0-9.% /+-]+\)|hsl\([0-9.% ,/+-]+\)|rgb\([0-9.% ,/+-]+\))$/;
+
+function cleanColor(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return SAFE_CSS_COLOR_RE.test(trimmed) ? trimmed : undefined;
+}
+
+export function parseSiteThemeTokens(raw: unknown): SiteThemeTokens {
+  let obj: unknown = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return {};
+    try {
+      obj = JSON.parse(trimmed);
+    } catch {
+      return {};
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+  const rec = obj as Record<string, unknown>;
+  const out: SiteThemeTokens = {};
+  if (
+    rec.preset === "clean" ||
+    rec.preset === "paper" ||
+    rec.preset === "ink" ||
+    rec.preset === "harbour"
+  ) {
+    out.preset = rec.preset;
+  }
+  const accent = cleanColor(rec.accent);
+  if (accent) out.accent = accent;
+  const canvas = cleanColor(rec.canvas);
+  if (canvas) out.canvas = canvas;
+  const surface = cleanColor(rec.surface);
+  if (surface) out.surface = surface;
+  const ink = cleanColor(rec.ink);
+  if (ink) out.ink = ink;
+  if (
+    rec.fontPair === "editorial" ||
+    rec.fontPair === "modern-sans" ||
+    rec.fontPair === "studio-mono" ||
+    rec.fontPair === "classic-serif"
+  ) {
+    out.fontPair = rec.fontPair;
+  }
+  if (
+    rec.radius === "0" ||
+    rec.radius === "4px" ||
+    rec.radius === "8px" ||
+    rec.radius === "12px"
+  ) {
+    out.radius = rec.radius;
+  }
+  if (
+    rec.borders === "subtle" ||
+    rec.borders === "crisp" ||
+    rec.borders === "none"
+  ) {
+    out.borders = rec.borders;
+  }
+  if (
+    rec.density === "compact" ||
+    rec.density === "standard" ||
+    rec.density === "airy"
+  ) {
+    out.density = rec.density;
+  }
+  return out;
+}
+
+export function resolveSiteTheme(
+  siteTokens: SiteThemeTokens,
+): Readonly<ThemeTokens> {
+  const basePreset = siteTokens.preset
+    ? SITE_THEME_PRESETS[siteTokens.preset]
+    : null;
+  const baseTheme =
+    siteTokens.preset === "paper"
+      ? gardenTheme
+      : siteTokens.preset === "harbour"
+        ? harbourTheme
+        : cleanTheme;
+  const fonts = siteTokens.fontPair
+    ? SITE_THEME_FONT_PAIRS[siteTokens.fontPair]
+    : null;
+  return extendTheme(baseTheme, {
+    ...(basePreset
+      ? {
+          colorScheme: basePreset.colorScheme,
+          canvas: basePreset.canvas,
+          surface: basePreset.surface,
+          ink: basePreset.ink,
+          border: basePreset.border,
+          accent: basePreset.accent,
+        }
+      : {}),
+    ...(siteTokens.canvas ? { canvas: siteTokens.canvas } : {}),
+    ...(siteTokens.surface ? { surface: siteTokens.surface } : {}),
+    ...(siteTokens.ink ? { ink: siteTokens.ink } : {}),
+    ...(siteTokens.accent
+      ? { accent: siteTokens.accent, focus: siteTokens.accent }
+      : {}),
+    ...(siteTokens.radius
+      ? {
+          control: { radius: siteTokens.radius },
+          panel: { radius: siteTokens.radius },
+          popup: { radius: siteTokens.radius },
+          option: { radius: siteTokens.radius },
+        }
+      : {}),
+    ...(siteTokens.borders === "none"
+      ? { borderWidth: "0px" }
+      : siteTokens.borders === "crisp"
+        ? { borderWidth: "1.5px" }
+        : siteTokens.borders === "subtle"
+          ? { borderWidth: "1px" }
+          : {}),
+    ...(fonts
+      ? {
+          font: {
+            display: fonts.display,
+            ui: fonts.ui,
+            detail: fonts.ui,
+            mono: fonts.mono,
+          },
+        }
+      : {}),
+  });
+}
+
+/**
+ * Emits CSS custom properties for a site's vibe tokens so both SSR and
+ * live client-side preview updates share one canonical token map.
+ */
+export function siteThemeCssVars(
+  siteTokens: SiteThemeTokens,
+): Record<string, string> {
+  if (Object.keys(siteTokens).length === 0) return {};
+  const preset = siteTokens.preset
+    ? SITE_THEME_PRESETS[siteTokens.preset]
+    : null;
+  const fonts = siteTokens.fontPair
+    ? SITE_THEME_FONT_PAIRS[siteTokens.fontPair]
+    : null;
+  const vars: Record<string, string> = {};
+  const canvas = siteTokens.canvas ?? preset?.canvas;
+  const surface = siteTokens.surface ?? preset?.surface;
+  const ink = siteTokens.ink ?? preset?.ink;
+  const accent = siteTokens.accent ?? preset?.accent;
+  if (canvas) {
+    vars["--site-canvas"] = canvas;
+    vars["--hui-canvas"] = canvas;
+  }
+  if (surface) {
+    vars["--site-surface"] = surface;
+    vars["--hui-surface"] = surface;
+  }
+  if (ink) {
+    vars["--site-ink"] = ink;
+    vars["--hui-ink"] = ink;
+  }
+  if (accent) {
+    vars["--site-accent"] = accent;
+    vars["--hui-accent"] = accent;
+  }
+  if (preset?.border) {
+    vars["--site-border"] = preset.border;
+    vars["--hui-border"] = preset.border;
+  }
+  if (fonts) {
+    vars["--site-font-display"] = fonts.display;
+    vars["--site-font-ui"] = fonts.ui;
+    vars["--site-font-mono"] = fonts.mono;
+    vars["--hui-font-display"] = fonts.display;
+    vars["--hui-font-ui"] = fonts.ui;
+    vars["--hui-font-mono"] = fonts.mono;
+  }
+  if (siteTokens.radius) {
+    vars["--site-radius"] = siteTokens.radius;
+    vars["--hui-control-radius"] = siteTokens.radius;
+    vars["--hui-panel-radius"] = siteTokens.radius;
+  }
+  if (siteTokens.borders) {
+    vars["--site-border-width"] =
+      siteTokens.borders === "none"
+        ? "0px"
+        : siteTokens.borders === "crisp"
+          ? "1.5px"
+          : "1px";
+  }
+  if (siteTokens.density) {
+    vars["--site-density"] =
+      siteTokens.density === "compact"
+        ? "0.85"
+        : siteTokens.density === "airy"
+          ? "1.2"
+          : "1";
+  }
+  return vars;
+}
+
 export const themeRoot = css({
   colorScheme: "var(--hui-color-scheme)",
   color: "var(--hui-ink)",
