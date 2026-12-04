@@ -22,6 +22,7 @@ A monorepo for Jack Harrhy’s personal platform: `workerd` / Cloudflare Worker 
 | --- | --- | --- |
 | [`@harrhy/atproto`](packages/atproto/) | Standalone ATProto OAuth, PDS client, ATProto Spaces (`@atproto/lex-space`), and Lexicons | [README](packages/atproto/README.md) |
 | [`@harrhy/board`](packages/board/) | Local board camera, input, and geometry | [README](packages/board/README.md) |
+| [`@harrhy/harbour-importers`](packages/harbour-importers/) | Pure ATS, custom career-page, event, news, and TechNL RSS importers for `workerd` and Node | [README](packages/harbour-importers/README.md) |
 | [`@harrhy/json-schema`](packages/json-schema/) | Remix data schemas with JSON Schema descriptions | [README](packages/json-schema/README.md) |
 | [`@harrhy/logger`](packages/logger/) | Request and job wide-event logging and span primitives | [README](packages/logger/README.md) |
 | [`@harrhy/mcp`](packages/mcp/) | Official SDK HTTP MCP transport and typed tool bindings | [README](packages/mcp/README.md) |

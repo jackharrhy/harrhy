@@ -588,6 +588,48 @@ export const gardenTheme: Readonly<ThemeTokens> = extendTheme(cleanTheme, {
   },
 });
 
+/** Silicon Harbour sharp-edged cobalt-and-white palette (0px radii, flat 1px borders, zero shadows). */
+export const harbourTheme: Readonly<ThemeTokens> = extendTheme(cleanTheme, {
+  colorScheme: "light",
+  canvas: "oklch(1 0 0)",
+  surface: "oklch(1 0 0)",
+  elevated: "oklch(0.953534 0.021948 263.192)",
+  ink: "oklch(0.444163 0.191072 265.855)",
+  muted: "oklch(0.554761 0.19316 267.205)",
+  border: "oklch(0.754361 0.125239 265.453)",
+  hoverSurface: "oklch(0.953534 0.021948 263.192)",
+  selectedSurface: "oklch(0.905198 0.04555 264.925)",
+  selectedInk: "oklch(0.384046 0.16601 266.154)",
+  disabledSurface: "oklch(0.953534 0.021948 263.192)",
+  accent: "oklch(0.491771 0.2018 266.128)",
+  onAccent: "oklch(1 0 0)",
+  focus: "oklch(0.617139 0.179734 268.242)",
+  control: {
+    border: "oklch(0.687251 0.155366 269.728)",
+    radius: "0",
+    shadow: "none",
+  },
+  panel: {
+    radius: "0",
+  },
+  popup: {
+    radius: "0",
+  },
+  option: {
+    radius: "0",
+  },
+  button: {
+    shadow: "none",
+  },
+  overlayShadow: "none",
+  borderWidth: "1px",
+  font: {
+    display: '"Inter", ui-sans-serif, system-ui, sans-serif',
+    ui: '"Inter", ui-sans-serif, system-ui, sans-serif',
+    detail: '"Inter", ui-sans-serif, system-ui, sans-serif',
+  },
+});
+
 const displayTypography = {
   fontFamily: "var(--hui-font-display)",
   fontVariationSettings: "var(--hui-font-display-variation)",
