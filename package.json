@@ -6,6 +6,7 @@
     "atproto:check": "pnpm run tooling:check && pnpm --filter @harrhy/atproto run check",
     "board:check": "pnpm --filter @harrhy/board-app run check",
     "board:install": "pnpm --filter @harrhy/board-app run install:local",
+    "harbour-importers:check": "pnpm run tooling:check && pnpm --filter @harrhy/harbour-importers run check",
     "hub:check": "pnpm run tooling:check && pnpm --filter @harrhy/hub run check",
     "hub:dev": "pnpm --filter @harrhy/hub run dev",
     "hub:serve": "pnpm --filter @harrhy/hub run serve",
