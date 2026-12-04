@@ -50,10 +50,19 @@ export interface GardenRouterDeps {
     notes: GardenPageRecord[],
     targetId: string,
   ): GardenPageRecord | undefined;
+  serveGardenAsset?(request: Request, name: string): Promise<Response>;
+  handlePublicPluginRequest?(props: {
+    request: Request;
+    url: URL;
+    pluginId: string;
+    subpath: string;
+  }): Promise<Response>;
 }
 
 const gardenRoutes = route({
   authCallback: get("/_auth/callback"),
+  pluginPublicGet: get("/_plugins/:pluginId/*subpath"),
+  asset: get("/asset/*path"),
   lastFm: get("/tools/lastfm/now-playing"),
   rss: get("/:source/rss.xml"),
   home: get("/"),
@@ -101,6 +110,29 @@ export function createGardenRouter(deps: GardenRouterDeps) {
     actions: {
       async authCallback({ url }) {
         return handleAuthBounceCallback(url, deps.getSessionSecret());
+      },
+
+      async pluginPublicGet({ request, url, params }) {
+        if (!deps.handlePublicPluginRequest) {
+          return new Response("Not found", { status: 404 });
+        }
+        return deps.handlePublicPluginRequest({
+          request,
+          url,
+          pluginId: params.pluginId,
+          subpath: params.subpath ?? "",
+        });
+      },
+
+      async asset({ request, params }) {
+        if (!deps.serveGardenAsset) {
+          return new Response("Not found", { status: 404 });
+        }
+        const name = (params.path ?? "")
+          .split("/")
+          .map(decodeURIComponent)
+          .join("/");
+        return deps.serveGardenAsset(request, name);
       },
 
       async lastFm() {

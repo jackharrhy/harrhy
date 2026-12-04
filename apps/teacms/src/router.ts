@@ -158,6 +158,7 @@ function resolveKnownSiteId(
 
 const cmsRoutes = route({
   authCallback: get("/_auth/callback"),
+  pluginPublicGet: get("/_plugins/:pluginId/*subpath"),
   root: get("/"),
   apiSiteWs: get("/api/site/ws"),
   apiAssetUpload: post("/api/site/assets/upload"),
@@ -186,6 +187,19 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
     actions: {
       async authCallback({ url }) {
         return handleAuthBounceCallback(url, deps.getSessionSecret());
+      },
+
+      async pluginPublicGet({ request, url, params }) {
+        if (!deps.handlePublicPluginRequest) {
+          return new Response("Not found", { status: 404 });
+        }
+        return deps.handlePublicPluginRequest({
+          request,
+          url,
+          siteId: deps.defaultSiteId ?? deps.knownSiteIds[0] ?? "jack",
+          pluginId: params.pluginId ?? "",
+          subpath: params.subpath ?? "",
+        });
       },
 
       async root({ request, url }) {

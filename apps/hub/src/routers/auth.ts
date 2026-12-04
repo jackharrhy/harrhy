@@ -6,11 +6,18 @@ import {
   buildClearSessionCookie,
   buildOAuthClientMetadata,
   buildSessionCookie,
+  handleManagedSpaceCheckAccess,
+  handleSpaceConfirmRegistration,
+  handleSpaceUpdateNotification,
   isSafeRelativeRedirectPath,
   normalizeHandleInput,
+  resolveExpectedCheckAccessIssuers,
   resolvePdsEndpoint,
   sealAuthBounce,
   sealSession,
+  SITE_SPACE_TYPE,
+  verifyAtprotoServiceAuthJwt,
+  type AsyncKvAdapter,
   type OAuthClient,
   type PdsSession,
 } from "@harrhy/atproto";
@@ -37,6 +44,13 @@ export interface AuthRouterDeps {
     localDomain: string;
     error?: string;
   }): Promise<Response>;
+  getAuthKv?(): AsyncKvAdapter;
+  getManagingAppDid?(): string | undefined;
+  getSpaceHostDid?(): string | undefined;
+  checkManagedSpaceAccess?(
+    skey: string,
+    repo: string,
+  ): Promise<{ read: boolean; write: boolean } | null>;
 }
 
 const authRoutes = route({
@@ -50,6 +64,9 @@ const authRoutes = route({
   logout: post("/logout"),
   bounce: get("/bounce"),
   oauthMeta: get("/.well-known/oauth-client-metadata.json"),
+  xrpcCheckAccess: "/xrpc/com.atproto.managedspace.checkAccess",
+  xrpcConfirmRegistration: "/xrpc/com.atproto.space.confirmRegistration",
+  xrpcNotifySpaceUpdate: "/xrpc/com.atproto.space.notifySpaceUpdate",
 });
 
 export function createAuthRouter(deps: AuthRouterDeps) {
@@ -390,6 +407,110 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         cb.searchParams.set("token", token);
         cb.searchParams.set("next", `${targetUrl.pathname}${targetUrl.search}`);
         return Response.redirect(cb.toString(), 303);
+      },
+
+      xrpcCheckAccess({ request }) {
+        currentLog()?.set({
+          "hub.app": "xrpc",
+          operation: "xrpc.managedspace.checkAccess",
+        });
+        return handleManagedSpaceCheckAccess(request, {
+          verifyServiceAuth: deps.isDevLocalPds()
+            ? undefined
+            : async (authHeader, space) => {
+                const managingAppDid = deps.getManagingAppDid?.();
+                if (!managingAppDid) {
+                  warnCurrentLog("spaces.missing_managing_app_did");
+                  return false;
+                }
+                const expectedIssuers = await resolveExpectedCheckAccessIssuers(
+                  space.authority,
+                  {
+                    extraIssuers: [deps.getSpaceHostDid?.()],
+                  },
+                );
+                const ok = await verifyAtprotoServiceAuthJwt(authHeader, {
+                  expectedIss: expectedIssuers,
+                  expectedAud: managingAppDid,
+                  expectedLxm: "com.atproto.managedspace.checkAccess",
+                });
+                if (!ok) {
+                  warnCurrentLog("spaces.service_auth_rejected", undefined, {
+                    "space.uri": space.uri,
+                    "space.authority": space.authority,
+                  });
+                }
+                return ok;
+              },
+          async checkAccess({ space, repo }) {
+            if (space.spaceType !== SITE_SPACE_TYPE) {
+              currentLog()?.set({
+                "space.access": "denied_type",
+                "space.type": space.spaceType,
+              });
+              return { read: false, write: false };
+            }
+            const decision = await deps.checkManagedSpaceAccess?.(
+              space.skey,
+              repo,
+            );
+            if (!decision) {
+              currentLog()?.set({
+                "space.access": "denied_site",
+                "space.skey": space.skey,
+              });
+              return { read: false, write: false };
+            }
+            currentLog()?.set({
+              "site.id": space.skey,
+              "actor.did": repo,
+              "space.read": decision.read,
+              "space.write": decision.write,
+            });
+            return decision;
+          },
+        });
+      },
+
+      xrpcConfirmRegistration({ request }) {
+        currentLog()?.set({
+          "hub.app": "xrpc",
+          operation: "xrpc.space.confirmRegistration",
+        });
+        const kv = deps.getAuthKv?.();
+        if (!kv) return new Response("Not configured", { status: 503 });
+        return handleSpaceConfirmRegistration(request, (space) =>
+          kv.get(`space-notify-token:${space.uri}`),
+        );
+      },
+
+      xrpcNotifySpaceUpdate({ request }) {
+        currentLog()?.set({
+          "hub.app": "xrpc",
+          operation: "xrpc.space.notifySpaceUpdate",
+        });
+        const kv = deps.getAuthKv?.();
+        if (!kv) return new Response("Not configured", { status: 503 });
+        return handleSpaceUpdateNotification(request, {
+          getExpectedToken: (space) =>
+            kv.get(`space-notify-token:${space.uri}`),
+          async onUpdate(event) {
+            currentLog()?.set({
+              "space.uri": event.space.uri,
+              "space.repo": event.repo ?? "",
+              "space.rev": event.rev ?? "",
+            });
+            await kv.put(
+              `space-last-update:${event.space.uri}`,
+              JSON.stringify({
+                repo: event.repo ?? null,
+                repoRev: event.repoRev ?? null,
+                rev: event.rev ?? null,
+                at: Date.now(),
+              }),
+            );
+          },
+        });
       },
     },
   });

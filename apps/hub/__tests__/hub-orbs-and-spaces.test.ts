@@ -31,7 +31,10 @@ import { ContactFormOrb } from "../src/plugins/contact-form/orb.ts";
 import { GuestbookOrb } from "../src/plugins/guestbook/orb.ts";
 import { createAuthRouter } from "../src/routers/auth.ts";
 import { createEdgeRouter } from "../src/routers/edge.ts";
-import { createSiteOrbSyncAdapter } from "../src/site-adapter.ts";
+import {
+  createSiteOrbSyncAdapter,
+  serveR2SiteAsset,
+} from "../src/site-adapter.ts";
 import { renderClaimPage, renderLoginPage } from "../src/views/auth.tsx";
 import { renderHtml } from "../src/views/html.ts";
 
@@ -206,9 +209,7 @@ test("Hub isolates R2 media buckets per site and routes each subdomain safely", 
   assert.equal(siteMediaKey("luke", "photo.jpg"), "photo.jpg");
 
   const edgeRouter = createEdgeRouter({ env });
-  const jackAsset = await edgeRouter.fetch(
-    new Request("https://jackharrhy.com/asset/logo.txt"),
-  );
+  const jackAsset = await serveR2SiteAsset(env, "jack", "logo.txt");
   assert.equal(await jackAsset.text(), "jack-bytes");
 
   const andrewAsset = await edgeRouter.fetch(
