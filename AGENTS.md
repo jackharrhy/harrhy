@@ -1,23 +1,24 @@
 # Harrhy contributor guidance
 
-Read the [Harrhy vision and pruning guide](.agents/skills/harrhy-vision/SKILL.md) before adding features, refactoring apps, pruning code or docs, or proposing new workspaces. Before editing a workspace, read its README and any local `AGENTS.md`. See the [workspace index](README.md) and [architecture and workspace conventions](docs/architecture.md).
+Read the [Harrhy vision and pruning guide](.agents/skills/harrhy-vision/SKILL.md) before adding features, refactoring apps, pruning code or docs, or proposing new workspaces. Before editing a workspace, read its README and any local `AGENTS.md`. See the [workspace index](README.md), [architecture](docs/architecture.md), and the Lean-generated [system topology](formal/TOPOLOGY.md).
+
+## One way or the highway
+
+There should be one obvious, canonical way to do every job in this repo. **Reach for proven architecture and standards from the world — do not invent bespoke frameworks, routers, auth schemes, or query engines.**
+
+- **HTTP routing & UI (Remix 3):** Always use `createRouter` (`remix/router`), `route`/`get`/`post`/`del` (`remix/routes`), `router.map(routes, { actions })`, and `remix/component` with `@harrhy/ui`. **Never hand-roll `if (url.pathname === ...)` HTTP routers.** Read the [Remix skill](.agents/skills/remix/SKILL.md) and installed Remix guides before changing framework behavior.
+- **Formal source of truth (`formal/`, Lean 4):** Pure Lean 4 Core (zero Mathlib, `mise run formal`) is the single canonical source of truth for **all** SQLite table schemas, Zanzibar ReBAC models, domain state machines, distributed topology (`formal/TOPOLOGY.md` + `topology-spec.gen.ts`), and Orb mutation catalogs (`*-ops.gen.ts`). Edit the Lean definitions (`formal/HarrhyFormal/Data/`) and run `mise run formal`; never hand-edit `*.gen.ts` or write parallel hand-rolled DDL, role checks, or state-machine switches.
+- **Persistence & Orbs (`@harrhy/orbit` + Drizzle):** Store durable state in Cloudflare SQLite Durable Objects (`workerd`) using `drizzle-orm/durable-sqlite` (`syncDrizzleSchema` + `createOrbDrizzle` against Lean-generated schemas). Zero raw SQL, zero `remix/data-table`, zero D1/Postgres/Celld. Use authenticated, resource-scoped Cap’n Web (`defineOrb`, `OrbRuntime`, `connectOrb`, `watch`/`channel`) for first-party browser reads, mutations, and realtime subscriptions after the Remix document load; keep native HTTP for documents, auth redirects, public feeds/APIs, and file transfers.
+- **Authorization (mini-Zanzibar ReBAC):** Model and prove permissions in Lean (`formal/HarrhyFormal/Data/Rebac.lean`) and enforce them via `@harrhy/orbit/rebac` (`createRebacStore`) with append-only `audit_log` rows. Model multi-org relationships uniformly with tables/affiliations — never special-case a single partner with boolean flags.
+- **TeaCMS & Hub (`apps/hub` + `apps/teacms`):** `apps/hub` is the unified `workerd` front door (`jackharrhy.com`, client sites, TeaCMS, and Silicon Harbour) composing Remix 3 sub-routers over Orbs and per-site R2 buckets.
+- **MCP (`@harrhy/mcp`):** Expose MCP endpoints via `createNativeHandler` + `Server` from `@harrhy/mcp` (`@modelcontextprotocol/server`). Never hand-roll JSON-RPC servers.
+- **Logging (`@harrhy/logger`):** Emit context-rich OTLP wide events per request/job; read the [logging skill](.agents/skills/logging/SKILL.md).
+- **TypeScript first & scarce browser tests:** Use TypeScript for first-party source and tests (never JS with JSDoc). Reserve browser tests for behavior that genuinely requires a real browser.
 
 ## Worktrees and pull requests
 
-Use the primary checkout for uncontended work; isolate concurrent writers or tasks with concrete isolation needs. Read the shared `worktrees` skill (`~/.agents/skills/worktrees/SKILL.md`) before creating, relocating or removing worktrees. Start new task branches from freshly fetched `origin/main`.
+Use the primary checkout for uncontended work; isolate concurrent writers or tasks with concrete isolation needs. Start new task branches from freshly fetched `origin/main`. Never edit another task’s checkout, and isolate runtime state and ports per worktree.
 
-Never edit another task’s checkout. Isolate dependencies, outputs, caches and runtime state per worktree, and use distinct server ports. Retry ordinary Git/GitHub races; update or rebase when conflicts, integration checks or GitHub require it, then rerun affected checks.
+Use the [PR description skill](.agents/skills/pr-description/SKILL.md) for PR titles and bodies. Before merging, review the diff, run `mise run formal` (when `formal/` changed), `pnpm run ci:preflight`, `pnpm run typecheck:tsrs`, and affected workspace `check` scripts. Never bypass failures or safeguards.
 
-Use the [PR description skill](.agents/skills/pr-description/SKILL.md) for PR titles and bodies. Before merging, mark the PR ready, review the diff, run applicable local checks and verify all expected PR workflows succeeded on the exact head. Draft and ready PRs use the same checks; required-only queries are insufficient because GitHub does not enforce required checks here. Never bypass failures or safeguards.
-
-Agents may create worktrees, push PRs and self-merge within owner-approved scope without coordinator permission. Notify Harrhy of the result. Ask through Familiar only for a specific unresolved product, security or destructive decision; include the PR link and reason. Remove finished worktrees only after preserving the work and checking private state and active users; never force removal to discard unknown data.
-
-## App defaults
-
-- Use TypeScript first for first-party source and tests; don’t default to JavaScript with JSDoc. Use Remix 3 and read the [Remix skill](.agents/skills/remix/SKILL.md) and installed guides before changing framework behavior.
-- Use authenticated, resource-scoped Cap’n Web for first-party browser reads, mutations and subscriptions after the Remix document load. Keep native HTTP for documents, auth redirects and file transfers.
-- Use [`@harrhy/orbit`](packages/orbit/README.md) for stateful Durable Object Orbs and realtime state (`defineOrb`, `OrbRuntime`, `connectOrb`, plus low-level `watch`/`channel` over Cap’n Web). The app owns authorization and subscription behavior.
-- Prefer qualified Celld for self-hosted durable coordination and Durable Objects for Cloudflare-native apps. Use one qualified immutable Celld artifact across apps and native previews; follow the [runtime guide](docs/celld-runtime.md).
-- Keep browser tests scarce: reserve them for behavior that needs a real browser.
-
-Run `mise run skills` to restore locked guidance ([setup and scope](docs/agent-skills.md)). Official Cloudflare skills supplement first-party logging and Remix guidance.
+Run `mise run skills` to restore locked guidance ([setup and scope](docs/agent-skills.md)).
