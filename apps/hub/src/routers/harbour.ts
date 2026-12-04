@@ -15,6 +15,14 @@ import type {
   HarbourPersonRow,
   HarbourProjectRow,
 } from "../orbs/harbour-store.ts";
+import {
+  renderHarbourDirectoryPage,
+  renderHarbourEventsPage,
+  renderHarbourHomePage,
+  renderHarbourJobsPage,
+  renderHarbourNewsPage,
+} from "../views/harbour.tsx";
+import { renderHtml } from "../views/html.ts";
 
 export interface HarbourReadClient {
   queryOrganizations(
@@ -371,6 +379,11 @@ function createHarbourMcpHandler(client: HarbourReadClient) {
 
 const harbourRoutes = route({
   home: get("/"),
+  jobs: get("/jobs"),
+  events: get("/events"),
+  directory: get("/directory"),
+  news: get("/news"),
+  apiIndex: get("/api"),
   mcp: "/mcp",
   apiJobs: get("/api/jobs"),
   apiOrganizations: get("/api/organizations"),
@@ -385,6 +398,15 @@ const harbourRoutes = route({
   rssNews: get("/rss/news.xml"),
 });
 
+function isCorsRoute(pathname: string): boolean {
+  return (
+    pathname === "/api" ||
+    pathname.startsWith("/api/") ||
+    pathname.startsWith("/rss/") ||
+    pathname === "/mcp"
+  );
+}
+
 export function createHarbourRouter(client: HarbourReadClient) {
   const mcpHandler = createHarbourMcpHandler(client);
   const router = createRouter({
@@ -394,7 +416,7 @@ export function createHarbourRouter(client: HarbourReadClient) {
           return new Response(null, { status: 204, headers: CORS_HEADERS });
         }
         const response = await next();
-        return withCors(response);
+        return isCorsRoute(ctx.url.pathname) ? withCors(response) : response;
       },
     ],
     defaultHandler: () => jsonResponse({ error: "Not found" }, 404),
@@ -414,7 +436,142 @@ export function createHarbourRouter(client: HarbourReadClient) {
 
   router.map(harbourRoutes, {
     actions: {
-      home() {
+      async home() {
+        const [allJobs, allOrgs, upcomingEvents, recentNews] =
+          await Promise.all([
+            client.queryJobs({ status: "published", limit: 500 }),
+            client.queryOrganizations({ limit: 500 }),
+            client.queryEvents({ upcomingOnly: true, limit: 100 }),
+            client.queryNews({ limit: 100 }),
+          ]);
+        const partners = allOrgs.filter((org) => org.org_kind === "partner");
+        return renderHtml(
+          renderHarbourHomePage({
+            counts: {
+              jobs: allJobs.length,
+              organizations: allOrgs.length,
+              upcomingEvents: upcomingEvents.length,
+              news: recentNews.length,
+            },
+            latestJobs: allJobs.slice(0, 8),
+            upcomingEvents: upcomingEvents.slice(0, 5),
+            recentNews: recentNews.slice(0, 5),
+            partners,
+          }),
+        );
+      },
+
+      async jobs({ url }) {
+        const sp = url.searchParams;
+        const q = sp.get("q")?.trim() || undefined;
+        const affiliation = resolveAffiliationParam(sp);
+        const org = sp.get("org")?.trim() || undefined;
+        const tag = sp.get("tag")?.trim() || undefined;
+
+        const [jobs, allOrgs] = await Promise.all([
+          client.queryJobs({
+            affiliation,
+            orgSlug: org,
+            tag,
+            status: "published",
+            q,
+            limit: 500,
+          }),
+          client.queryOrganizations({ limit: 500 }),
+        ]);
+        const partners = allOrgs.filter((item) => item.org_kind === "partner");
+        return renderHtml(
+          renderHarbourJobsPage({
+            jobs,
+            partners,
+            organizations: allOrgs,
+            filters: { q, affiliation, org, tag },
+          }),
+        );
+      },
+
+      async events({ url }) {
+        const sp = url.searchParams;
+        const upcoming = parseBoolParam(sp.get("upcoming"));
+        const affiliation = resolveAffiliationParam(sp);
+        const tag = sp.get("tag")?.trim() || undefined;
+
+        const [events, partners] = await Promise.all([
+          client.queryEvents({
+            affiliation,
+            tag,
+            upcomingOnly: upcoming,
+            limit: 500,
+          }),
+          client.queryOrganizations({ kind: "partner", limit: 100 }),
+        ]);
+        return renderHtml(
+          renderHarbourEventsPage({
+            events,
+            partners,
+            filters: { upcoming, affiliation, tag },
+          }),
+        );
+      },
+
+      async directory({ url }) {
+        const sp = url.searchParams;
+        const kind = sp.get("kind")?.trim() || undefined;
+        const affiliation = resolveAffiliationParam(sp);
+        const q = sp.get("q")?.trim() || undefined;
+
+        const [organizations, partners, people, projects] = await Promise.all([
+          client.queryOrganizations({
+            kind,
+            affiliation,
+            q,
+            limit: 500,
+          }),
+          client.queryOrganizations({ kind: "partner", limit: 100 }),
+          client.queryPeople({ q, limit: 500 }),
+          client.queryProjects({ q, limit: 500 }),
+        ]);
+        return renderHtml(
+          renderHarbourDirectoryPage({
+            organizations,
+            partners,
+            people,
+            projects,
+            filters: { kind, affiliation, q },
+          }),
+        );
+      },
+
+      async news({ url }) {
+        const sp = url.searchParams;
+        const kind = sp.get("kind")?.trim() || undefined;
+        const affiliation = resolveAffiliationParam(sp);
+        const tag = sp.get("tag")?.trim() || undefined;
+
+        const [items, allNews, partners] = await Promise.all([
+          client.queryNews({
+            affiliation,
+            kind,
+            tag,
+            limit: 500,
+          }),
+          client.queryNews({ limit: 500 }),
+          client.queryOrganizations({ kind: "partner", limit: 100 }),
+        ]);
+        const availableKinds = Array.from(
+          new Set(allNews.map((n) => n.news_kind).filter(Boolean)),
+        ).toSorted();
+        return renderHtml(
+          renderHarbourNewsPage({
+            items,
+            partners,
+            availableKinds,
+            filters: { kind, affiliation, tag },
+          }),
+        );
+      },
+
+      apiIndex() {
         return jsonResponse({
           service: "siliconharbour",
           endpoints: {
