@@ -455,4 +455,152 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   const callText = await callRes.text();
   assert.ok(callText.includes("Rust Platform Engineer"));
   assert.ok(!callText.includes("Quarantined Pending Role"));
+
+  // JSON endpoint index moved to /api
+  const apiIndexRes = await router.fetch(
+    new Request("https://siliconharbour.dev/api"),
+  );
+  assert.equal(apiIndexRes.status, 200);
+  assert.equal(apiIndexRes.headers.get("Access-Control-Allow-Origin"), "*");
+  const apiIndexBody = (await apiIndexRes.json()) as {
+    service: string;
+    endpoints: { jobs: string; mcp: string };
+  };
+  assert.equal(apiIndexBody.service, "siliconharbour");
+  assert.equal(apiIndexBody.endpoints.jobs, "/api/jobs");
+  assert.equal(apiIndexBody.endpoints.mcp, "/mcp");
+});
+
+test("Public Silicon Harbour SSR HTML routes render harbourTheme views without leaking pending jobs", async () => {
+  const store = setupStore();
+  seedEcosystem(store);
+
+  store.upsertTag(JACK, { tag_slug: "rust", tag_label: "Rust" });
+  store.upsertJob(JACK, {
+    job_id: "job-1",
+    org_id: "colab",
+    job_title: "Rust Platform Engineer",
+    job_url: "https://colabsoftware.com/careers/rust",
+    department: "Platform",
+    workplace_type: "hybrid",
+    job_status: "published",
+  });
+  store.upsertJob(JACK, {
+    job_id: "job-2",
+    org_id: "colab",
+    job_title: "Quarantined Pending Role",
+    job_status: "pending",
+  });
+  store.upsertJob(JACK, {
+    job_id: "job-3",
+    org_id: "verafin",
+    job_title: "ML Scientist",
+    job_status: "published",
+  });
+  store.setEntityTags(JACK, {
+    entityKind: "job",
+    entityId: "job-1",
+    tagSlugs: ["rust"],
+  });
+  store.upsertEvent(JACK, {
+    event_id: "ev-1",
+    event_slug: "nl-rust-meetup",
+    organizer_org_id: "colab",
+    event_title: "NL Rust Meetup",
+    event_location: "St. John's",
+    event_url: "https://siliconharbour.dev/events/nl-rust-meetup",
+    starts_at: Date.now() + 86_400_000,
+  });
+  store.upsertNewsItem(JACK, {
+    news_id: "news-1",
+    news_slug: "colab-series-c",
+    org_id: "colab",
+    news_title: "CoLab Announces Growth Milestone",
+    news_kind: "announcement",
+    news_url: "https://colabsoftware.com/news/growth",
+  });
+  store.upsertPerson(JACK, {
+    person_id: "p-1",
+    person_slug: "jack-harrhy",
+    person_name: "Jack Harrhy",
+    person_bio: "Software engineer in St. John's",
+  });
+  store.upsertProject(JACK, {
+    project_id: "proj-1",
+    project_slug: "silicon-harbour",
+    project_name: "Silicon Harbour",
+    project_description: "Open NL tech directory",
+    org_id: "colab",
+  });
+
+  const router = createHarbourRouter(store);
+
+  // Home page (/)
+  const homeRes = await router.fetch(
+    new Request("https://siliconharbour.dev/"),
+  );
+  assert.equal(homeRes.status, 200);
+  assert.equal(homeRes.headers.get("Content-Type"), "text/html; charset=utf-8");
+  const homeHtml = await homeRes.text();
+  assert.ok(homeHtml.startsWith("<!doctype html>"));
+  assert.ok(homeHtml.includes("Silicon Harbour"));
+  assert.ok(homeHtml.includes("Rust Platform Engineer"));
+  assert.ok(homeHtml.includes("NL Rust Meetup"));
+  assert.ok(homeHtml.includes("CoLab Announces Growth Milestone"));
+  assert.ok(homeHtml.includes("/rss/jobs.xml"));
+  assert.ok(homeHtml.includes("/mcp"));
+  assert.ok(!homeHtml.includes("Quarantined Pending Role"));
+
+  // Jobs page filtered by partner affiliation (/jobs?affiliation=technl)
+  const jobsRes = await router.fetch(
+    new Request("https://siliconharbour.dev/jobs?affiliation=technl"),
+  );
+  assert.equal(jobsRes.status, 200);
+  assert.equal(jobsRes.headers.get("Content-Type"), "text/html; charset=utf-8");
+  const jobsHtml = await jobsRes.text();
+  assert.ok(jobsHtml.includes("Rust Platform Engineer"));
+  assert.ok(jobsHtml.includes("CoLab Software"));
+  assert.ok(jobsHtml.includes("TechNL"));
+  assert.ok(jobsHtml.includes("Genesis"));
+  assert.ok(jobsHtml.includes("/rss/jobs.xml?affiliation=technl"));
+  assert.ok(!jobsHtml.includes("ML Scientist"));
+  assert.ok(!jobsHtml.includes("Quarantined Pending Role"));
+
+  // Events page (/events)
+  const eventsRes = await router.fetch(
+    new Request("https://siliconharbour.dev/events?upcoming=true"),
+  );
+  assert.equal(eventsRes.status, 200);
+  assert.equal(
+    eventsRes.headers.get("Content-Type"),
+    "text/html; charset=utf-8",
+  );
+  const eventsHtml = await eventsRes.text();
+  assert.ok(eventsHtml.includes("NL Rust Meetup"));
+  assert.ok(eventsHtml.includes("St. John"));
+  assert.ok(eventsHtml.includes("/rss/events.xml"));
+
+  // Directory page (/directory)
+  const dirRes = await router.fetch(
+    new Request("https://siliconharbour.dev/directory?kind=company"),
+  );
+  assert.equal(dirRes.status, 200);
+  assert.equal(dirRes.headers.get("Content-Type"), "text/html; charset=utf-8");
+  const dirHtml = await dirRes.text();
+  assert.ok(dirHtml.includes("CoLab Software"));
+  assert.ok(dirHtml.includes("Jack Harrhy"));
+  assert.ok(dirHtml.includes("Silicon Harbour"));
+  assert.ok(dirHtml.includes("TechNL"));
+  assert.ok(dirHtml.includes("Genesis"));
+
+  // News page (/news)
+  const newsRes = await router.fetch(
+    new Request("https://siliconharbour.dev/news"),
+  );
+  assert.equal(newsRes.status, 200);
+  assert.equal(newsRes.headers.get("Content-Type"), "text/html; charset=utf-8");
+  const newsHtml = await newsRes.text();
+  assert.ok(newsHtml.includes("CoLab Announces Growth Milestone"));
+  assert.ok(newsHtml.includes("announcement"));
+  assert.ok(newsHtml.includes("/rss/news.xml"));
 });
