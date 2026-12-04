@@ -1,6 +1,6 @@
 import { Badge, Inline, Notice, Panel, Stack, Text } from "@harrhy/ui/native";
 import { themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
-import { css } from "remix/component";
+import { css, unsafeHTML } from "remix/component";
 import { getNoteRouteId, type GardenNote } from "../shared/garden.ts";
 import { formatBytes, type SiteKit } from "../shared/sites.ts";
 import type { SiteStorageStats } from "../site-adapter.ts";
@@ -292,6 +292,11 @@ export function renderTeaCmsAssets(props: {
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>{`Assets — ${site.domain} — TeaCMS`}</title>
         <script type="module" src="/assets/site-editor-client.js" />
+        <style
+          innerHTML={unsafeHTML(
+            `::view-transition-group(teacms-asset-hero){animation-duration:240ms;animation-timing-function:cubic-bezier(0.22,1,0.36,1);}::view-transition-old(teacms-asset-hero),::view-transition-new(teacms-asset-hero){height:100%;object-fit:contain;}`,
+          )}
+        />
       </head>
       <body mix={[themeStyles(compactGraphiteTheme), themeRoot, cmsBodyStyles]}>
         <header mix={cmsTopBarStyles}>
