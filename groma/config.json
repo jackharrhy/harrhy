@@ -34,6 +34,7 @@
     "/docs/",
     "**/dist/**",
     "**/__tests__/**",
-    "**/node_modules/**"
+    "**/node_modules/**",
+    "**/vite.config.ts"
   ]
 }
