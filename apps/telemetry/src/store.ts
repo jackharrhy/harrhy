@@ -18,6 +18,12 @@ import {
 import * as s from "remix/data-schema";
 import type { TelemetryGear, TelemetryPolicy } from "@harrhy/logger/otlp";
 import { defineOrb, orbMethod, OrbRuntime } from "@harrhy/orbit";
+import {
+  CANONICAL_TOPOLOGY_EDGES,
+  CANONICAL_TOPOLOGY_NODES,
+  type CanonicalTopologyEdge,
+  type CanonicalTopologyNode,
+} from "./topology-spec.gen.ts";
 import { resolveColoCoords } from "./colos.ts";
 import type { TelemetryEventRow } from "./otlp.ts";
 import {
@@ -169,6 +175,8 @@ export interface TelemetryTopologySnapshot {
   sinceMs: number;
   nodes: TelemetryTopologyNode[];
   edges: TelemetryTopologyEdge[];
+  canonicalNodes?: readonly CanonicalTopologyNode[];
+  canonicalEdges?: readonly CanonicalTopologyEdge[];
 }
 
 export interface TelemetryGeoPulse {
@@ -391,7 +399,13 @@ function floorHourMs(ms: number): number {
   return Math.floor(ms / 3_600_000) * 3_600_000;
 }
 
+const CANONICAL_NODE_BY_ID = new Map(
+  CANONICAL_TOPOLOGY_NODES.map((n) => [n.id, n]),
+);
+
 function classifyNodeTier(nodeId: string): TelemetryTopologyNode["tier"] {
+  const canonical = CANONICAL_NODE_BY_ID.get(nodeId);
+  if (canonical) return canonical.tier;
   if (nodeId === "edge" || nodeId === "visitors") return "edge";
   if (nodeId.startsWith("do:")) return "orb";
   if (nodeId.startsWith("r2:")) return "storage";
@@ -1524,7 +1538,13 @@ export function createTelemetryStore<TPrincipal = unknown>(
       };
     });
 
-    return { sinceMs, nodes, edges };
+    return {
+      sinceMs,
+      nodes,
+      edges,
+      canonicalNodes: CANONICAL_TOPOLOGY_NODES,
+      canonicalEdges: CANONICAL_TOPOLOGY_EDGES,
+    };
   }
 
   async function getRecentGeoPulses(limit = 60): Promise<TelemetryGeoPulse[]> {
