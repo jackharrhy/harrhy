@@ -1,8 +1,14 @@
 import HarrhyFormal.Core.Topology
+import HarrhyFormal.Core.StateMachine
 import HarrhyFormal.Schemas.Orbit
 import HarrhyFormal.Schemas.TeaCMS
 import HarrhyFormal.Schemas.Telemetry
 import HarrhyFormal.Schemas.Harbour
+import HarrhyFormal.Machines.HarbourJob
+import HarrhyFormal.Machines.TeaCMSPage
+import HarrhyFormal.Machines.TelemetryGear
+import HarrhyFormal.Machines.OrbitWatch
+import HarrhyFormal.Machines.Plugins
 
 /-!
 # Harrhy System Topology, Cross-SQLite Logical Foreign Keys & Generators
@@ -20,6 +26,17 @@ open HarrhyFormal.Topology
 
 def allMonorepoTables : List (RelSchema String) :=
   Orbit.tables ++ TeaCMS.tables ++ Telemetry.tables ++ Harbour.tables
+
+def allMonorepoMachines : List StateMachine.MachineSpec :=
+  [ Machines.HarbourJob.machine
+  , Machines.TeaCMSPage.machine
+  , Machines.TelemetryGear.machine
+  , Machines.OrbitWatch.machine
+  , Machines.Plugins.contactFormMachine
+  , Machines.Plugins.guestbookMachine
+  ]
+
+theorem all_machines_valid : allMonorepoMachines.all StateMachine.isValid = true := by decide
 
 def harrhyNodes : List ServiceNode :=
   [ { id := "edge", label := "Cloudflare / Caddy Edge", tier := .edge }
@@ -94,6 +111,10 @@ def harrhyCrossDbRefs : List CrossDbRef :=
 /-- Machine-checked proof: all 13 topology edges connect valid, distinct nodes. -/
 theorem system_edges_valid : edgesValid harrhyNodes harrhyEdges = true := by decide
 
+/-- Machine-checked proof: every state machine's owning Orb is a declared system node. -/
+theorem all_machines_have_valid_owner_orb :
+    allMonorepoMachines.all (fun m => hasNode harrhyNodes m.ownerOrb) = true := by decide
+
 /-- Machine-checked proof: Telemetry never calls back into Hub or Edge. -/
 theorem system_no_telemetry_loop : noTelemetryFeedbackLoop harrhyEdges = true := by decide
 
@@ -158,6 +179,10 @@ private def renderDomainSection (domain : String) (specs : List TableSpec)
   let details := String.intercalate "\n\n" (specs.map renderTableDetail)
   s!"### {domain} ({specs.length} tables — BCNF & 3NF verified)\n\n```mermaid\nerDiagram\n{erBody}\n```\n\n{details}"
 
+private def renderMachineSection (m : StateMachine.MachineSpec) : String :=
+  let invLines := m.invariants.map fun inv => s!"- {inv}"
+  s!"### {m.name}\n\n- **Owning Orb:** `{m.ownerOrb}`\n- **Governs:** `{m.governsTable}`\n- **Initial State:** `{m.initialState}`\n\n{StateMachine.emitMermaid m}\n\n**Verified invariants:**\n{String.intercalate "\n" invLines}"
+
 /-- Emits `formal/TOPOLOGY.md` directly from the Lean-verified system model. -/
 def emitTopologyMarkdown : String :=
   let edgeLines := harrhyEdges.map fun e =>
@@ -187,9 +212,9 @@ def emitTopologyMarkdown : String :=
     , "    TAGS ||--o{ EVENT_TAGS : \"in\""
     , "    TAGS ||--o{ NEWS_TAGS : \"in\""
     ]
-  String.intercalate "\n\n"
+  let sections :=
     [ "# Harrhy System Topology & Canonical Schema Catalog"
-    , "> **AUTO-GENERATED** by `mise run formal` from `formal/HarrhyFormal/Schemas/System.lean`. All 31 SQLite tables (BCNF & 3NF), 19 Harbour FKs, 13 runtime edges, 16 cross-DB references, and zero-telemetry-loop invariants are machine-checked in Lean 4 + Mathlib."
+    , "> **AUTO-GENERATED** by `mise run formal` from `formal/HarrhyFormal/Schemas/System.lean`. All 31 SQLite tables (BCNF & 3NF), 19 Harbour FKs, 13 runtime edges, 16 cross-DB references, 6 business-logic state machines, and zero-telemetry-loop invariants are machine-checked in Lean 4 + Mathlib."
     , "## 1. Runtime Service & Durable Object Topology"
     , "```mermaid\nflowchart LR\n" ++
         String.intercalate "\n"
@@ -209,7 +234,10 @@ def emitTopologyMarkdown : String :=
     , renderDomainSection "TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`)" TeaCMS.allTableSpecs
     , renderDomainSection "Telemetry (`apps/telemetry`)" Telemetry.tableSpecs
     , renderDomainSection "Harbour (`apps/hub`)" Harbour.tableSpecs harbourErEdges
-    ] ++ "\n"
+    , "## 4. All 6 Verified Business-Logic State Machines"
+    , "Every state machine across `harrhy` is defined once in Lean 4 (`formal/HarrhyFormal/Machines/`), proved against its safety invariants, and emitted to TypeScript (`*.machine.gen.ts`)."
+    ] ++ (allMonorepoMachines.map renderMachineSection)
+  String.intercalate "\n\n" sections ++ "\n"
 
 /-- Emits `apps/telemetry/src/topology-spec.gen.ts` for Telemetry's live topology graph. -/
 def emitTelemetryTopologySpecTs : String :=
