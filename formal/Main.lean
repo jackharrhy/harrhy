@@ -17,6 +17,8 @@ def main (args : List String) : IO Unit := do
       , (s!"{repoRoot}/apps/hub/src/plugins/guestbook/schema.gen.ts", Schemas.TeaCMS.emitGuestbookDrizzle)
       , (s!"{repoRoot}/apps/telemetry/src/schema.gen.ts", Schemas.Telemetry.emitDrizzle)
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-schema.gen.ts", Schemas.Harbour.emitDrizzle)
+      , (s!"{repoRoot}/formal/TOPOLOGY.md", Schemas.System.emitTopologyMarkdown)
+      , (s!"{repoRoot}/apps/telemetry/src/topology-spec.gen.ts", Schemas.System.emitTelemetryTopologySpecTs)
       ]
     for (path, content) in outputs do
       IO.FS.writeFile path content
@@ -34,4 +36,5 @@ def main (args : List String) : IO Unit := do
       Schemas.Harbour.tables.length
     IO.println s!"Total verified tables across monorepo: {total} (100% BCNF & 3NF)"
     IO.println s!"Harbour foreign keys verified: {Schemas.Harbour.foreignKeys.length} (all target superkeys: {Schemas.Harbour.foreignKeys.all (fkValid Schemas.Harbour.tables)})"
+    IO.println s!"System topology verified: {Schemas.System.harrhyNodes.length} nodes, {Schemas.System.harrhyEdges.length} edges, {Schemas.System.harrhyCrossDbRefs.length} cross-SQLite refs (no telemetry loop: {Topology.noTelemetryFeedbackLoop Schemas.System.harrhyEdges})"
     IO.println s!"Zanzibar ReBAC proofs verified: Harbour (superadmin/admin/moderator delegation + tenant isolation) & TeaCMS (folder subtree + guestbook-only viewer + cycle safety)"
