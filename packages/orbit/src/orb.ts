@@ -4,19 +4,17 @@ import {
   type RpcSessionOptions,
   type RpcStub,
 } from "capnweb";
-import type { Database, MigrationDescriptor } from "remix/data-table";
-import {
-  createMigrationRegistry,
-  type MigrationRegistry,
-} from "remix/data-table/migrations";
+import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { parse, type InferOutput, type Schema } from "remix/data-schema";
-import {
-  createSqliteDatabase,
-  type SqliteDatabaseClient,
-} from "remix/data-table/sqlite";
 import { channel } from "./channel.ts";
-import { createDurableObjectSqliteClient } from "./do-sqlite.ts";
-import type { DurableSqlStorage } from "./store.ts";
+import {
+  createOrbDrizzle,
+  resolveOrbSqlStorage,
+  syncDrizzleSchema,
+  type DurableSqlStorage,
+  type OrbStorageInput,
+} from "./do-sqlite.ts";
 import {
   OrbAuthError,
   type JsonValue,
@@ -26,14 +24,40 @@ import {
 } from "./types.ts";
 import type { Frame, Sink } from "./watch.ts";
 
-export type OrbViewsMap = Record<string, (db: Database) => unknown>;
+export type OrbSchema = Record<string, unknown>;
+export type OrbDatabase<TSchema extends OrbSchema = OrbSchema> =
+  DrizzleSqliteDODatabase<TSchema>;
+
+export interface OrbMigration<TSchema extends OrbSchema = OrbSchema> {
+  readonly id: string;
+  readonly name?: string;
+  up(db: OrbDatabase<TSchema>): Promise<void> | void;
+}
+
+const orbitRevisions = sqliteTable("_orbit_revisions", {
+  name: text("name").primaryKey(),
+  rev: integer("rev").notNull(),
+});
+
+const orbitMigrations = sqliteTable("_orbit_migrations", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().default(""),
+  appliedAt: integer("applied_at").notNull(),
+});
+
+const internalSchema = { orbitRevisions, orbitMigrations };
+
+export type OrbViewsMap<TSchema extends OrbSchema = any> = Record<
+  string,
+  (db: OrbDatabase<TSchema>) => unknown
+>;
 
 export type OrbViewResult<
   TViews extends OrbViewsMap,
   K extends Extract<keyof TViews, string>,
 > = Awaited<ReturnType<TViews[K]>>;
 
-export type OrbViewsOutput<TOrb extends OrbDefinition<any, any, any>> = {
+export type OrbViewsOutput<TOrb extends OrbDefinition<any, any, any, any>> = {
   [K in Extract<keyof TOrb["views"], string>]: OrbViewResult<TOrb["views"], K>;
 };
 
@@ -60,19 +84,21 @@ export type OrbMethodResult<TMethod> =
     ? Awaited<TResult>
     : unknown;
 
-export type OrbMethodsContract<TOrb extends OrbDefinition<any, any, any>> = {
-  [K in Extract<keyof TOrb["methods"], string>]: {
-    arg: OrbMethodArg<TOrb["methods"][K]>;
-    result: OrbMethodResult<TOrb["methods"][K]>;
+export type OrbMethodsContract<TOrb extends OrbDefinition<any, any, any, any>> =
+  {
+    [K in Extract<keyof TOrb["methods"], string>]: {
+      arg: OrbMethodArg<TOrb["methods"][K]>;
+      result: OrbMethodResult<TOrb["methods"][K]>;
+    };
   };
-};
 
 export interface OrbContext<
   TPrincipal = unknown,
   TViewName extends string = string,
   TEnv = unknown,
+  TSchema extends OrbSchema = any,
 > {
-  readonly db: Database;
+  readonly db: OrbDatabase<TSchema>;
   readonly principal: TPrincipal;
   readonly env: TEnv;
   invalidate(...viewNames: TViewName[]): void;
@@ -84,12 +110,13 @@ export interface OrbMethodDef<
   TPrincipal = unknown,
   TViewName extends string = string,
   TEnv = unknown,
+  TSchema extends OrbSchema = any,
 > {
   /** Allow unauthenticated / non-member callers (e.g. public form submissions). */
   public?: boolean;
   input?: TInputSchema;
   run(
-    ctx: OrbContext<TPrincipal, TViewName, TEnv>,
+    ctx: OrbContext<TPrincipal, TViewName, TEnv, TSchema>,
     input: InferOutput<TInputSchema>,
   ): Promise<TResult> | TResult;
 }
@@ -100,50 +127,57 @@ export function orbMethod<
   TPrincipal = unknown,
   TViewName extends string = string,
   TEnv = unknown,
+  TSchema extends OrbSchema = any,
 >(
   input: TInputSchema,
   run: (
-    ctx: OrbContext<TPrincipal, TViewName, TEnv>,
+    ctx: OrbContext<TPrincipal, TViewName, TEnv, TSchema>,
     input: InferOutput<TInputSchema>,
   ) => Promise<TResult> | TResult,
   options?: { public?: boolean },
-): OrbMethodDef<TInputSchema, TResult, TPrincipal, TViewName, TEnv> {
+): OrbMethodDef<TInputSchema, TResult, TPrincipal, TViewName, TEnv, TSchema> {
   return { input, run, public: options?.public };
 }
 
 export interface OrbDefinition<
-  TViews extends OrbViewsMap = OrbViewsMap,
+  TSchema extends OrbSchema = OrbSchema,
+  TViews extends OrbViewsMap<TSchema> = OrbViewsMap<TSchema>,
   TMethods extends Record<
     string,
-    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any>
+    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any, TSchema>
   > = Record<
     string,
-    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any>
+    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any, TSchema>
   >,
   TEphemeral extends JsonValue = JsonValue,
 > {
   readonly id: string;
-  readonly migrations: MigrationDescriptor[];
+  readonly schema: TSchema;
+  readonly migrations?: readonly OrbMigration<TSchema>[];
   readonly views: TViews;
   readonly methods: TMethods;
   readonly _ephemeralBrand?: TEphemeral;
 }
 
 /**
- * Defines a schema-first `@harrhy/orbit` Orb backed by `remix/data-table`
- * SQLite tables, versioned migrations, `remix/data-schema` validated RPC,
- * and Cap'n Web acknowledged view & ephemeral subscriptions.
+ * Defines a schema-first `@harrhy/orbit` Orb backed by `drizzle-orm/durable-sqlite`
+ * tables, automatic schema sync, optional typed data migrations, `remix/data-schema`
+ * validated RPC, and Cap'n Web acknowledged view & ephemeral subscriptions.
  */
 export function defineOrb<
-  TViews extends OrbViewsMap,
+  TSchema extends OrbSchema,
+  TViews extends OrbViewsMap<TSchema>,
   TMethods extends Record<
     string,
-    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any>
+    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any, TSchema>
   >,
   TEphemeral extends JsonValue = JsonValue,
 >(
-  def: Omit<OrbDefinition<TViews, TMethods, TEphemeral>, "_ephemeralBrand">,
-): OrbDefinition<TViews, TMethods, TEphemeral> {
+  def: Omit<
+    OrbDefinition<TSchema, TViews, TMethods, TEphemeral>,
+    "_ephemeralBrand"
+  >,
+): OrbDefinition<TSchema, TViews, TMethods, TEphemeral> {
   return def;
 }
 
@@ -222,26 +256,27 @@ const DEFAULT_MAX_DEPTH = 32;
 const DEFAULT_POLL_INTERVAL_MS = 150;
 
 /**
- * Runtime for a schema-first `@harrhy/orbit` Orb backed by `remix/data-table/sqlite`
+ * Runtime for a schema-first `@harrhy/orbit` Orb backed by `drizzle-orm/durable-sqlite`
  * and Cap'n Web acknowledged channels (`watch` / `channel`).
  */
 export class OrbRuntime<
-  TViews extends OrbViewsMap = OrbViewsMap,
+  TSchema extends OrbSchema = OrbSchema,
+  TViews extends OrbViewsMap<TSchema> = OrbViewsMap<TSchema>,
   TMethods extends Record<
     string,
-    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any>
+    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any, TSchema>
   > = Record<
     string,
-    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any>
+    OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any, TSchema>
   >,
   TPrincipal = unknown,
   TEphemeral extends JsonValue = JsonValue,
   TEnv = unknown,
 > {
-  readonly db: Database;
-  readonly client: SqliteDatabaseClient;
-  readonly orb: OrbDefinition<TViews, TMethods, TEphemeral>;
-  private readonly registry: MigrationRegistry;
+  readonly db: OrbDatabase<TSchema>;
+  readonly sql: DurableSqlStorage;
+  readonly orb: OrbDefinition<TSchema, TViews, TMethods, TEphemeral>;
+  private readonly internalDb: OrbDatabase<typeof internalSchema>;
   private readonly authorizeFn?: OrbAuthorizeFn<TPrincipal>;
   private readonly aroundCallFn?: OrbRuntimeOptions<TPrincipal>["aroundCall"];
   private readonly waitUntilFn?: (promise: Promise<unknown>) => void;
@@ -268,12 +303,11 @@ export class OrbRuntime<
   private migratingPromise: Promise<void> | null = null;
 
   constructor(
-    sqlite: SqliteDatabaseClient | DurableSqlStorage,
-    orb: OrbDefinition<TViews, TMethods, TEphemeral>,
+    storage: OrbStorageInput,
+    orb: OrbDefinition<TSchema, TViews, TMethods, TEphemeral>,
     options?: OrbRuntimeOptions<TPrincipal>,
   ) {
-    this.client =
-      "prepare" in sqlite ? sqlite : createDurableObjectSqliteClient(sqlite);
+    this.sql = resolveOrbSqlStorage(storage);
     this.orb = orb;
     this.authorizeFn = options?.authorize;
     this.aroundCallFn = options?.aroundCall;
@@ -281,8 +315,8 @@ export class OrbRuntime<
     this.maxMessageSize = options?.maxMessageSize ?? DEFAULT_MAX_MESSAGE_SIZE;
     this.maxDepth = options?.maxDepth ?? DEFAULT_MAX_DEPTH;
     this.pollIntervalMs = options?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-    this.registry = createMigrationRegistry([...orb.migrations]);
-    this.db = createSqliteDatabase(this.client);
+    this.db = createOrbDrizzle(this.sql, orb.schema);
+    this.internalDb = createOrbDrizzle(this.sql, internalSchema);
     for (const viewName of Object.keys(orb.views)) {
       this.viewRevisions.set(viewName, 1);
     }
@@ -292,8 +326,9 @@ export class OrbRuntime<
     if (this.migrated) return;
     if (this.migratingPromise) return this.migratingPromise;
     this.migratingPromise = (async () => {
-      this.pruneRetiredCoreMigration();
-      await this.db.migrate(this.registry);
+      syncDrizzleSchema(this.sql, internalSchema);
+      syncDrizzleSchema(this.sql, this.orb.schema);
+      await this.runDataMigrations();
       this.loadPersistedViewRevisions();
       this.migrated = true;
     })().finally(() => {
@@ -302,64 +337,64 @@ export class OrbRuntime<
     return this.migratingPromise;
   }
 
-  private loadPersistedViewRevisions(): void {
-    this.client.exec(
-      `CREATE TABLE IF NOT EXISTS _orbit_revisions (
-        name TEXT PRIMARY KEY,
-        rev INTEGER NOT NULL
-      )`,
+  private async runDataMigrations(): Promise<void> {
+    const migrations = this.orb.migrations;
+    if (!migrations || migrations.length === 0) return;
+    const applied = new Set(
+      this.internalDb
+        .select({ id: orbitMigrations.id })
+        .from(orbitMigrations)
+        .all()
+        .map((r) => r.id),
     );
-    const rows = this.client
-      .prepare("SELECT name, rev FROM _orbit_revisions")
-      .all() as Array<{ name?: unknown; rev?: unknown }>;
+    for (const migration of migrations) {
+      if (applied.has(migration.id)) continue;
+      await migration.up(this.db);
+      this.internalDb
+        .insert(orbitMigrations)
+        .values({
+          id: migration.id,
+          name: migration.name ?? "",
+          appliedAt: Date.now(),
+        })
+        .onConflictDoNothing()
+        .run();
+    }
+  }
+
+  private loadPersistedViewRevisions(): void {
+    const rows = this.internalDb.select().from(orbitRevisions).all();
     const persisted = new Map<string, number>();
     for (const row of rows) {
-      if (typeof row.name === "string" && typeof row.rev === "number") {
-        persisted.set(row.name, row.rev);
-      }
+      persisted.set(row.name, row.rev);
     }
-    const insertStmt = this.client.prepare(
-      `INSERT INTO _orbit_revisions (name, rev) VALUES (?, ?)
-       ON CONFLICT(name) DO UPDATE SET rev = excluded.rev`,
-    );
     for (const viewName of Object.keys(this.orb.views)) {
       const memRev = this.viewRevisions.get(viewName) ?? 1;
       const dbRev = persisted.get(viewName);
       const rev = dbRev !== undefined ? Math.max(memRev, dbRev) : memRev;
       this.viewRevisions.set(viewName, rev);
       if (dbRev === undefined || rev > dbRev) {
-        insertStmt.run(viewName, rev);
+        this.internalDb
+          .insert(orbitRevisions)
+          .values({ name: viewName, rev })
+          .onConflictDoUpdate({
+            target: orbitRevisions.name,
+            set: { rev },
+          })
+          .run();
       }
     }
   }
 
   private persistViewRevision(viewName: string, rev: number): void {
     if (!this.migrated) return;
-    this.client
-      .prepare(
-        `INSERT INTO _orbit_revisions (name, rev) VALUES (?, ?)
-         ON CONFLICT(name) DO UPDATE SET rev = excluded.rev`,
-      )
-      .run(viewName, rev);
-  }
-
-  /**
-   * Drop the retired pre-Orb `0000_orbit_core_tables` journal row when opening
-   * a Durable Object renamed from legacy `SiteSpaceCell`/`PluginSpaceCell`, so
-   * `remix/data-table` does not reject the removed migration id.
-   */
-  private pruneRetiredCoreMigration(): void {
-    if (this.orb.migrations.some((m) => m.id === "0000")) return;
-    const journalTable = this.client
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'data_table_migrations'",
-      )
-      .get();
-    if (!journalTable) return;
-    this.client
-      .prepare(
-        "DELETE FROM data_table_migrations WHERE id = '0000' AND name = 'orbit_core_tables'",
-      )
+    this.internalDb
+      .insert(orbitRevisions)
+      .values({ name: viewName, rev })
+      .onConflictDoUpdate({
+        target: orbitRevisions.name,
+        set: { rev },
+      })
       .run();
   }
 

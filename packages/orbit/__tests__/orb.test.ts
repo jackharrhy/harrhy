@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { RpcSession, type RpcTransport } from "capnweb";
-import { table, column, eq } from "remix/data-table";
+import { eq } from "drizzle-orm";
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import * as s from "remix/data-schema";
 import {
   defineOrb,
@@ -21,26 +22,17 @@ interface TestPrincipal {
   role: OrbRole;
 }
 
-const tasks = table({
-  name: "tasks",
-  columns: {
-    id: column.text().primaryKey(),
-    title: column.text(),
-    done: column.boolean(),
-  },
+const tasks = sqliteTable("tasks", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  done: integer("done", { mode: "boolean" }).notNull().default(false),
 });
 
 const TasksOrb = defineOrb({
   id: "harrhy.test.tasks",
-  migrations: [
-    {
-      id: "0001",
-      name: "create_tasks",
-      up: `CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);`,
-    },
-  ],
+  schema: { tasks },
   views: {
-    tasks: (db) => db.findMany(tasks),
+    tasks: (db) => db.select().from(tasks).all(),
   },
   methods: {
     addTask: orbMethod(
@@ -50,11 +42,14 @@ const TasksOrb = defineOrb({
         if (!hasRole(principal.role, "editor")) {
           throw new OrbAuthError("Requires editor role");
         }
-        await ctx.db.create(tasks, {
-          id: input.id,
-          title: input.title,
-          done: false,
-        });
+        ctx.db
+          .insert(tasks)
+          .values({
+            id: input.id,
+            title: input.title,
+            done: false,
+          })
+          .run();
         ctx.invalidate("tasks");
         return { ok: true };
       },
@@ -66,7 +61,11 @@ const TasksOrb = defineOrb({
         if (!hasRole(principal.role, "editor")) {
           throw new OrbAuthError("Requires editor role");
         }
-        await ctx.db.update(tasks, input.id, { done: input.done });
+        ctx.db
+          .update(tasks)
+          .set({ done: input.done })
+          .where(eq(tasks.id, input.id))
+          .run();
         ctx.invalidate("tasks");
         return { ok: true };
       },
@@ -245,7 +244,7 @@ test("OrbRuntime runs migrations, validates RPC, enforces authorize, and deliver
   await runtime.callMethod(owner, "toggleTask", { id: "t1", done: true });
   const typedView = await runtime.readView("tasks");
   assert.equal(typedView[0]?.id, "t1");
-  const rows = await runtime.db.findMany(tasks, { where: eq(tasks.id, "t1") });
+  const rows = runtime.db.select().from(tasks).where(eq(tasks.id, "t1")).all();
   assert.ok(rows[0]?.done);
 
   await viewWatch.dispose();
@@ -325,39 +324,29 @@ test("OrbRuntime persists view revisions across restarts and invokes aroundCall"
 });
 
 test("OrbRuntime allows anonymous callers on public methods while protecting private methods", async () => {
-  const submissions = table({
-    name: "submissions",
-    primaryKey: "id",
-    columns: {
-      id: column.text().primaryKey(),
-      body: column.text(),
-    },
+  const submissions = sqliteTable("submissions", {
+    id: text("id").primaryKey(),
+    body: text("body").notNull(),
   });
 
   const FormOrb = defineOrb({
     id: "test.public-form",
-    migrations: [
-      {
-        id: "0001",
-        name: "create_submissions",
-        up: `CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, body TEXT NOT NULL);`,
-      },
-    ],
+    schema: { submissions },
     views: {
-      all: (db) => db.findMany(submissions),
+      all: (db) => db.select().from(submissions).all(),
     },
     methods: {
       submit: orbMethod(
         s.object({ id: s.string(), body: s.string() }),
         async (ctx, input) => {
-          await ctx.db.create(submissions, input);
+          ctx.db.insert(submissions).values(input).run();
           ctx.invalidate("all");
           return input.id;
         },
         { public: true },
       ),
       remove: orbMethod(s.object({ id: s.string() }), async (ctx, input) => {
-        await ctx.db.delete(submissions, input.id);
+        ctx.db.delete(submissions).where(eq(submissions.id, input.id)).run();
         ctx.invalidate("all");
       }),
     },
@@ -388,33 +377,16 @@ test("OrbRuntime allows anonymous callers on public methods while protecting pri
   assert.equal((remaining as unknown[]).length, 0);
 });
 
-test("OrbRuntime upgrades legacy SQLite DOs that recorded retired 0000_orbit_core_tables", async () => {
+test("OrbRuntime additively upgrades existing SQLite tables from Drizzle schema", async () => {
   const sqlite = new DatabaseSync(":memory:");
-  const notes = table({
-    name: "notes",
-    primaryKey: "id",
-    columns: {
-      id: column.text().primaryKey(),
-      body: column.text(),
-      tag: column.text(),
-    },
+  const notesV1 = sqliteTable("notes", {
+    id: text("id").primaryKey(),
+    body: text("body").notNull(),
   });
 
-  // First simulate an older DO that applied 0000_orbit_core_tables + 0001_create_notes
   const LegacyOrb = defineOrb({
     id: "test.legacy",
-    migrations: [
-      {
-        id: "0000",
-        name: "orbit_core_tables",
-        up: `CREATE TABLE IF NOT EXISTS _orbit_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
-      },
-      {
-        id: "0001",
-        name: "create_notes",
-        up: `CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, body TEXT NOT NULL);`,
-      },
-    ],
+    schema: { notes: notesV1 },
     views: {},
     methods: {},
   });
@@ -422,27 +394,19 @@ test("OrbRuntime upgrades legacy SQLite DOs that recorded retired 0000_orbit_cor
     pollIntervalMs: 0,
   });
   await legacyRuntime.ensureMigrated();
-  sqlite
-    .prepare("INSERT INTO notes (id, body) VALUES (?, ?)")
-    .run("n1", "hello");
+  legacyRuntime.db.insert(notesV1).values({ id: "n1", body: "hello" }).run();
 
-  // Now open the same SQLite DB with the new Orb definition (no 0000, adds 0002)
+  const notesV2 = sqliteTable("notes", {
+    id: text("id").primaryKey(),
+    body: text("body").notNull(),
+    tag: text("tag").notNull().default(""),
+  });
+
   const UpgradedOrb = defineOrb({
     id: "test.legacy",
-    migrations: [
-      {
-        id: "0001",
-        name: "create_notes",
-        up: `CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, body TEXT NOT NULL);`,
-      },
-      {
-        id: "0002",
-        name: "add_tag",
-        up: `ALTER TABLE notes ADD COLUMN tag TEXT NOT NULL DEFAULT '';`,
-      },
-    ],
+    schema: { notes: notesV2 },
     views: {
-      all: (db) => db.findMany(notes),
+      all: (db) => db.select().from(notesV2).all(),
     },
     methods: {},
   });

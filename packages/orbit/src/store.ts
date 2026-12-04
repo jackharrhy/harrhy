@@ -1,6 +1,15 @@
+import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  createOrbDrizzle,
+  resolveOrbSqlStorage,
+  syncDrizzleSchema,
+  type OrbStorageInput,
+} from "./do-sqlite.ts";
+
 /**
- * Portable SQLite key-value / table persistence interface shared by Cloudflare
- * Durable Object `ctx.storage.sql` and in-memory test stores.
+ * Portable SQLite key-value persistence interface shared by Cloudflare
+ * Durable Object `ctx.storage.sql` and Node `node:sqlite` test stores.
  */
 export interface OrbitKVStore {
   get(key: string): string | null;
@@ -9,60 +18,52 @@ export interface OrbitKVStore {
   list(prefix: string): Array<{ key: string; value: string }>;
 }
 
-export interface DurableSqlStorage {
-  exec(
-    query: string,
-    ...bindings: unknown[]
-  ): { toArray(): Array<Record<string, unknown>> };
-}
+const orbitKv = sqliteTable("orbit_kv", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+
+const kvSchema = { orbitKv };
 
 export class DurableObjectKVStore implements OrbitKVStore {
-  private readonly sql: DurableSqlStorage;
+  private readonly db;
 
-  constructor(sql: DurableSqlStorage) {
-    this.sql = sql;
-    this.sql.exec(
-      `CREATE TABLE IF NOT EXISTS orbit_kv (
-        key TEXT PRIMARY KEY,
-        value TEXT NOT NULL
-      )`,
-    );
+  constructor(storage: OrbStorageInput) {
+    const sql = resolveOrbSqlStorage(storage);
+    syncDrizzleSchema(sql, kvSchema);
+    this.db = createOrbDrizzle(sql, kvSchema);
   }
 
   get(key: string): string | null {
-    const rows = this.sql
-      .exec(`SELECT value FROM orbit_kv WHERE key = ?`, key)
-      .toArray();
-    const row = rows[0];
-    return row && typeof row.value === "string" ? row.value : null;
+    const row = this.db
+      .select({ value: orbitKv.value })
+      .from(orbitKv)
+      .where(eq(orbitKv.key, key))
+      .get();
+    return row ? row.value : null;
   }
 
   put(key: string, value: string): void {
-    this.sql.exec(
-      `INSERT INTO orbit_kv (key, value) VALUES (?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      key,
-      value,
-    );
+    this.db
+      .insert(orbitKv)
+      .values({ key, value })
+      .onConflictDoUpdate({
+        target: orbitKv.key,
+        set: { value },
+      })
+      .run();
   }
 
   del(key: string): void {
-    this.sql.exec(`DELETE FROM orbit_kv WHERE key = ?`, key);
+    this.db.delete(orbitKv).where(eq(orbitKv.key, key)).run();
   }
 
   list(prefix: string): Array<{ key: string; value: string }> {
-    const rows = this.sql
-      .exec(
-        `SELECT key, value FROM orbit_kv WHERE key >= ? AND key < ? ORDER BY key`,
-        prefix,
-        `${prefix}\uffff`,
-      )
-      .toArray();
-    return rows
-      .filter(
-        (r): r is { key: string; value: string } =>
-          typeof r.key === "string" && typeof r.value === "string",
-      )
-      .map((r) => ({ key: r.key, value: r.value }));
+    return this.db
+      .select({ key: orbitKv.key, value: orbitKv.value })
+      .from(orbitKv)
+      .where(and(gte(orbitKv.key, prefix), lt(orbitKv.key, `${prefix}\uffff`)))
+      .orderBy(asc(orbitKv.key))
+      .all();
   }
 }

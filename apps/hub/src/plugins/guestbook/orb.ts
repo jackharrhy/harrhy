@@ -1,52 +1,29 @@
-import { column, eq, table } from "remix/data-table";
+import { desc, eq } from "drizzle-orm";
+import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import * as s from "remix/data-schema";
 import { defineOrb, orbMethod } from "@harrhy/orbit";
 
-export interface GuestbookEntryRow {
-  id: string;
-  author: string;
-  website: string;
-  message: string;
-  status: string; // "pending" | "approved" | "hidden"
-  created_at: string;
-}
-
-const guestbookEntries = table({
-  name: "guestbook_entries",
-  primaryKey: "id",
-  columns: {
-    id: column.text().primaryKey(),
-    author: column.text(),
-    website: column.text(),
-    message: column.text(),
-    status: column.text(),
-    created_at: column.text(),
-  },
+const guestbookEntries = sqliteTable("guestbook_entries", {
+  id: text("id").primaryKey(),
+  author: text("author").notNull(),
+  website: text("website").notNull().default(""),
+  message: text("message").notNull(),
+  status: text("status").notNull().default("pending"),
+  created_at: text("created_at").notNull(),
 });
+
+export type GuestbookEntryRow = typeof guestbookEntries.$inferSelect;
 
 export const GuestbookOrb = defineOrb({
   id: "harrhy.teacms.plugin.guestbook",
-  migrations: [
-    {
-      id: "0001",
-      name: "create_guestbook_entries",
-      up: `
-        CREATE TABLE IF NOT EXISTS guestbook_entries (
-          id TEXT PRIMARY KEY,
-          author TEXT NOT NULL,
-          website TEXT NOT NULL DEFAULT '',
-          message TEXT NOT NULL,
-          status TEXT NOT NULL DEFAULT 'pending',
-          created_at TEXT NOT NULL
-        );
-      `,
-    },
-  ],
+  schema: { guestbookEntries },
   views: {
-    async entries(db): Promise<GuestbookEntryRow[]> {
-      const rows = (await db.findMany(guestbookEntries)) as GuestbookEntryRow[];
-      return rows.toSorted((a, b) => b.created_at.localeCompare(a.created_at));
-    },
+    entries: (db): GuestbookEntryRow[] =>
+      db
+        .select()
+        .from(guestbookEntries)
+        .orderBy(desc(guestbookEntries.created_at))
+        .all(),
   },
   methods: {
     sign: orbMethod(
@@ -55,7 +32,7 @@ export const GuestbookOrb = defineOrb({
         website: s.defaulted(s.optional(s.string()), ""),
         message: s.string(),
       }),
-      async (ctx, input) => {
+      (ctx, input) => {
         const author = input.author.trim().slice(0, 80);
         const rawWebsite = (input.website ?? "").trim().slice(0, 200);
         const website =
@@ -69,14 +46,17 @@ export const GuestbookOrb = defineOrb({
         if (!message) throw new Error("Please include a note.");
         const id = `gb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
         const created_at = new Date().toISOString();
-        await ctx.db.create(guestbookEntries, {
-          id,
-          author,
-          website,
-          message,
-          status: "pending",
-          created_at,
-        });
+        ctx.db
+          .insert(guestbookEntries)
+          .values({
+            id,
+            author,
+            website,
+            message,
+            status: "pending",
+            created_at,
+          })
+          .run();
         ctx.invalidate("entries");
         return { id, status: "pending", created_at };
       },
@@ -88,21 +68,28 @@ export const GuestbookOrb = defineOrb({
         id: s.string(),
         status: s.enum_(["pending", "approved", "hidden"]),
       }),
-      async (ctx, input) => {
-        const existing = await ctx.db.findOne(guestbookEntries, {
-          where: eq(guestbookEntries.id, input.id),
-        });
+      (ctx, input) => {
+        const existing = ctx.db
+          .select({ id: guestbookEntries.id })
+          .from(guestbookEntries)
+          .where(eq(guestbookEntries.id, input.id))
+          .get();
         if (!existing) throw new Error("Entry not found");
-        await ctx.db.update(guestbookEntries, input.id, {
-          status: input.status,
-        });
+        ctx.db
+          .update(guestbookEntries)
+          .set({ status: input.status })
+          .where(eq(guestbookEntries.id, input.id))
+          .run();
         ctx.invalidate("entries");
         return { id: input.id, status: input.status };
       },
     ),
 
-    remove: orbMethod(s.object({ id: s.string() }), async (ctx, input) => {
-      await ctx.db.delete(guestbookEntries, input.id);
+    remove: orbMethod(s.object({ id: s.string() }), (ctx, input) => {
+      ctx.db
+        .delete(guestbookEntries)
+        .where(eq(guestbookEntries.id, input.id))
+        .run();
       ctx.invalidate("entries");
       return { deleted: input.id };
     }),

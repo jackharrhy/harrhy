@@ -22,6 +22,7 @@ import {
 
 export class TelemetryOrbObject extends DurableObject<TelemetryEnv> {
   private readonly runtime: OrbRuntime<
+    typeof TelemetryOrb.schema,
     typeof TelemetryOrb.views,
     typeof TelemetryOrb.methods,
     { role: string }

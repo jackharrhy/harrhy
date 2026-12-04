@@ -1,5 +1,29 @@
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  isNotNull,
+  like,
+  lt,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 import * as s from "remix/data-schema";
-import { column, table } from "remix/data-table";
 import type { TelemetryGear, TelemetryPolicy } from "@harrhy/logger/otlp";
 import { defineOrb, orbMethod, OrbRuntime } from "@harrhy/orbit";
 import { resolveColoCoords } from "./colos.ts";
@@ -181,201 +205,175 @@ export interface TelemetryBudgetSnapshot {
   policies: SourcePolicyRow[];
 }
 
-const telemetryEvents = table({
-  name: "telemetry_events",
-  primaryKey: "id",
-  columns: {
-    id: column.text().primaryKey(),
-    ts: column.integer(),
-    received_at: column.integer(),
-    severity: column.text(),
-    service: column.text(),
-    environment: column.text(),
-    event_kind: column.text(),
-    operation: column.text(),
-    outcome: column.text(),
-    trace_id: column.text(),
-    span_id: column.text(),
-    parent_span_id: column.text(),
-    request_id: column.text(),
-    duration_ms: column.integer(),
-    site_id: column.text(),
-    actor_did: column.text(),
-    http_method: column.text(),
-    http_route: column.text(),
-    http_status: column.integer(),
-    error_type: column.text(),
-    error_message: column.text(),
-    archived: column.integer(),
-    raw_json: column.text(),
+const rowidCol = sql<number>`rowid`;
+
+const telemetryEvents = sqliteTable(
+  "telemetry_events",
+  {
+    id: text("id").primaryKey(),
+    ts: integer("ts").notNull(),
+    start_ms: integer("start_ms").notNull().default(0),
+    received_at: integer("received_at").notNull(),
+    severity: text("severity").notNull(),
+    service: text("service").notNull().default(""),
+    environment: text("environment").notNull().default(""),
+    event_kind: text("event_kind").notNull().default("event"),
+    operation: text("operation").notNull().default(""),
+    outcome: text("outcome").notNull().default("ok"),
+    trace_id: text("trace_id").notNull().default(""),
+    span_id: text("span_id").notNull().default(""),
+    parent_span_id: text("parent_span_id").notNull().default(""),
+    peer_service: text("peer_service").notNull().default(""),
+    span_kind: text("span_kind").notNull().default("server"),
+    request_id: text("request_id").notNull().default(""),
+    duration_ms: real("duration_ms"),
+    site_id: text("site_id").notNull().default(""),
+    actor_did: text("actor_did").notNull().default(""),
+    http_method: text("http_method").notNull().default(""),
+    http_route: text("http_route").notNull().default(""),
+    http_status: integer("http_status"),
+    error_type: text("error_type").notNull().default(""),
+    error_message: text("error_message").notNull().default(""),
+    geo_country: text("geo_country").notNull().default(""),
+    geo_city: text("geo_city").notNull().default(""),
+    geo_colo: text("geo_colo").notNull().default(""),
+    geo_lat: real("geo_lat"),
+    geo_lng: real("geo_lng"),
+    referer_host: text("referer_host").notNull().default(""),
+    ua_browser: text("ua_browser").notNull().default(""),
+    ua_os: text("ua_os").notNull().default(""),
+    ua_device: text("ua_device").notNull().default(""),
+    is_bot: integer("is_bot").notNull().default(0),
+    visitor_hash: text("visitor_hash").notNull().default(""),
+    viewport_bucket: text("viewport_bucket").notNull().default(""),
+    lcp_ms: real("lcp_ms"),
+    inp_ms: real("inp_ms"),
+    cls: real("cls"),
+    archived: integer("archived").notNull().default(0),
+    raw_json: text("raw_json").notNull(),
   },
+  (table) => [
+    index("idx_telemetry_ts").on(table.ts, table.received_at),
+    index("idx_telemetry_trace").on(table.trace_id, table.ts),
+    index("idx_telemetry_service_outcome").on(
+      table.service,
+      table.outcome,
+      table.ts,
+    ),
+  ],
+);
+
+const telemetryArchives = sqliteTable(
+  "telemetry_archives",
+  {
+    key: text("key").primaryKey(),
+    event_count: integer("event_count").notNull(),
+    byte_size: integer("byte_size").notNull(),
+    created_at: integer("created_at").notNull(),
+  },
+  (table) => [index("idx_telemetry_archives_created").on(table.created_at)],
+);
+
+const telemetryMeta = sqliteTable("telemetry_meta", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
 });
 
-const telemetryArchives = table({
-  name: "telemetry_archives",
-  primaryKey: "key",
-  columns: {
-    key: column.text().primaryKey(),
-    event_count: column.integer(),
-    byte_size: column.integer(),
-    created_at: column.integer(),
-  },
+const sourcePolicies = sqliteTable("source_policies", {
+  service: text("service").primaryKey(),
+  gear: text("gear").notNull().default("sneeze"),
+  sample_asset_rate: real("sample_asset_rate").notNull().default(0.05),
+  slow_ms: integer("slow_ms").notNull().default(250),
+  auto_brake: integer("auto_brake").notNull().default(1),
+  version: integer("version").notNull().default(1),
+  updated_at: integer("updated_at").notNull().default(0),
 });
 
-const sourcePolicies = table({
-  name: "source_policies",
-  primaryKey: "service",
-  columns: {
-    service: column.text().primaryKey(),
-    gear: column.text(),
-    sample_asset_rate: column.integer(),
-    slow_ms: column.integer(),
-    auto_brake: column.integer(),
-    version: column.integer(),
-    updated_at: column.integer(),
+const analyticsHourly = sqliteTable(
+  "analytics_hourly",
+  {
+    bucket_key: text("bucket_key").primaryKey(),
+    hour_ts: integer("hour_ts").notNull(),
+    site_id: text("site_id").notNull(),
+    path: text("path").notNull(),
+    country: text("country").notNull().default(""),
+    referer_host: text("referer_host").notNull().default(""),
+    browser: text("browser").notNull().default(""),
+    os: text("os").notNull().default(""),
+    device: text("device").notNull().default(""),
+    viewport_bucket: text("viewport_bucket").notNull().default(""),
+    views: integer("views").notNull().default(0),
+    errors: integer("errors").notNull().default(0),
+    duration_sum_ms: real("duration_sum_ms").notNull().default(0),
+    lcp_sum_ms: real("lcp_sum_ms").notNull().default(0),
+    lcp_count: integer("lcp_count").notNull().default(0),
+    inp_sum_ms: real("inp_sum_ms").notNull().default(0),
+    inp_count: integer("inp_count").notNull().default(0),
+    cls_sum: real("cls_sum").notNull().default(0),
+    cls_count: integer("cls_count").notNull().default(0),
   },
-});
+  (table) => [
+    index("idx_analytics_hourly_site_hour").on(table.site_id, table.hour_ts),
+  ],
+);
+
+const analyticsDailyVisitors = sqliteTable(
+  "analytics_daily_visitors",
+  {
+    day_utc: text("day_utc").notNull(),
+    site_id: text("site_id").notNull(),
+    visitor_hash: text("visitor_hash").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.day_utc, table.site_id, table.visitor_hash] }),
+  ],
+);
+
+const analyticsDailyTotals = sqliteTable(
+  "analytics_daily_totals",
+  {
+    day_utc: text("day_utc").notNull(),
+    site_id: text("site_id").notNull(),
+    views: integer("views").notNull().default(0),
+    unique_visitors: integer("unique_visitors").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.day_utc, table.site_id] })],
+);
+
+const telemetrySchema = {
+  telemetryEvents,
+  telemetryArchives,
+  telemetryMeta,
+  sourcePolicies,
+  analyticsHourly,
+  analyticsDailyVisitors,
+  analyticsDailyTotals,
+};
 
 export const TelemetryOrb = defineOrb({
   id: "harrhy.telemetry",
-  migrations: [
-    {
-      id: "0001",
-      name: "create_telemetry_tables",
-      up: `
-        CREATE TABLE IF NOT EXISTS telemetry_events (
-          id TEXT PRIMARY KEY,
-          ts INTEGER NOT NULL,
-          received_at INTEGER NOT NULL,
-          severity TEXT NOT NULL,
-          service TEXT NOT NULL DEFAULT '',
-          environment TEXT NOT NULL DEFAULT '',
-          event_kind TEXT NOT NULL DEFAULT 'event',
-          operation TEXT NOT NULL DEFAULT '',
-          outcome TEXT NOT NULL DEFAULT 'ok',
-          trace_id TEXT NOT NULL DEFAULT '',
-          span_id TEXT NOT NULL DEFAULT '',
-          parent_span_id TEXT NOT NULL DEFAULT '',
-          request_id TEXT NOT NULL DEFAULT '',
-          duration_ms REAL,
-          site_id TEXT NOT NULL DEFAULT '',
-          actor_did TEXT NOT NULL DEFAULT '',
-          http_method TEXT NOT NULL DEFAULT '',
-          http_route TEXT NOT NULL DEFAULT '',
-          http_status INTEGER,
-          error_type TEXT NOT NULL DEFAULT '',
-          error_message TEXT NOT NULL DEFAULT '',
-          archived INTEGER NOT NULL DEFAULT 0,
-          raw_json TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_telemetry_ts ON telemetry_events(ts DESC, received_at DESC);
-        CREATE INDEX IF NOT EXISTS idx_telemetry_trace ON telemetry_events(trace_id, ts ASC);
-        CREATE INDEX IF NOT EXISTS idx_telemetry_service_outcome ON telemetry_events(service, outcome, ts DESC);
-        CREATE INDEX IF NOT EXISTS idx_telemetry_archived ON telemetry_events(archived, ts ASC);
-        CREATE TABLE IF NOT EXISTS telemetry_archives (
-          key TEXT PRIMARY KEY,
-          event_count INTEGER NOT NULL,
-          byte_size INTEGER NOT NULL,
-          created_at INTEGER NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_telemetry_archives_created ON telemetry_archives(created_at DESC);
-      `,
-    },
-    {
-      id: "0002",
-      name: "upgrade_telemetry_v2",
-      up: `
-        DROP INDEX IF EXISTS idx_telemetry_archived;
-        ALTER TABLE telemetry_events ADD COLUMN start_ms INTEGER NOT NULL DEFAULT 0;
-        ALTER TABLE telemetry_events ADD COLUMN peer_service TEXT NOT NULL DEFAULT '';
-        ALTER TABLE telemetry_events ADD COLUMN span_kind TEXT NOT NULL DEFAULT 'server';
-        ALTER TABLE telemetry_events ADD COLUMN geo_country TEXT NOT NULL DEFAULT '';
-        ALTER TABLE telemetry_events ADD COLUMN geo_city TEXT NOT NULL DEFAULT '';
-        ALTER TABLE telemetry_events ADD COLUMN geo_colo TEXT NOT NULL DEFAULT '';
-        ALTER TABLE telemetry_events ADD COLUMN geo_lat REAL;
-        ALTER TABLE telemetry_events ADD COLUMN geo_lng REAL;
-        ALTER TABLE telemetry_events ADD COLUMN referer_host TEXT NOT NULL DEFAULT '';
-        ALTER TABLE telemetry_events ADD COLUMN ua_browser TEXT NOT NULL DEFAULT '';
-        ALTER TABLE telemetry_events ADD COLUMN ua_os TEXT NOT NULL DEFAULT '';
-        ALTER TABLE telemetry_events ADD COLUMN ua_device TEXT NOT NULL DEFAULT '';
-        ALTER TABLE telemetry_events ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0;
-        ALTER TABLE telemetry_events ADD COLUMN visitor_hash TEXT NOT NULL DEFAULT '';
-        ALTER TABLE telemetry_events ADD COLUMN viewport_bucket TEXT NOT NULL DEFAULT '';
-        ALTER TABLE telemetry_events ADD COLUMN lcp_ms REAL;
-        ALTER TABLE telemetry_events ADD COLUMN inp_ms REAL;
-        ALTER TABLE telemetry_events ADD COLUMN cls REAL;
-
-        CREATE TABLE IF NOT EXISTS telemetry_meta (
-          key TEXT PRIMARY KEY,
-          value TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS source_policies (
-          service TEXT PRIMARY KEY,
-          gear TEXT NOT NULL DEFAULT 'sneeze',
-          sample_asset_rate REAL NOT NULL DEFAULT 0.05,
-          slow_ms INTEGER NOT NULL DEFAULT 250,
-          auto_brake INTEGER NOT NULL DEFAULT 1,
-          version INTEGER NOT NULL DEFAULT 1,
-          updated_at INTEGER NOT NULL DEFAULT 0
-        );
-
-        CREATE TABLE IF NOT EXISTS analytics_hourly (
-          bucket_key TEXT PRIMARY KEY,
-          hour_ts INTEGER NOT NULL,
-          site_id TEXT NOT NULL,
-          path TEXT NOT NULL,
-          country TEXT NOT NULL DEFAULT '',
-          referer_host TEXT NOT NULL DEFAULT '',
-          browser TEXT NOT NULL DEFAULT '',
-          os TEXT NOT NULL DEFAULT '',
-          device TEXT NOT NULL DEFAULT '',
-          viewport_bucket TEXT NOT NULL DEFAULT '',
-          views INTEGER NOT NULL DEFAULT 0,
-          errors INTEGER NOT NULL DEFAULT 0,
-          duration_sum_ms REAL NOT NULL DEFAULT 0,
-          lcp_sum_ms REAL NOT NULL DEFAULT 0,
-          lcp_count INTEGER NOT NULL DEFAULT 0,
-          inp_sum_ms REAL NOT NULL DEFAULT 0,
-          inp_count INTEGER NOT NULL DEFAULT 0,
-          cls_sum REAL NOT NULL DEFAULT 0,
-          cls_count INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE INDEX IF NOT EXISTS idx_analytics_hourly_site_hour
-          ON analytics_hourly(site_id, hour_ts DESC);
-
-        CREATE TABLE IF NOT EXISTS analytics_daily_visitors (
-          day_utc TEXT NOT NULL,
-          site_id TEXT NOT NULL,
-          visitor_hash TEXT NOT NULL,
-          PRIMARY KEY (day_utc, site_id, visitor_hash)
-        );
-
-        CREATE TABLE IF NOT EXISTS analytics_daily_totals (
-          day_utc TEXT NOT NULL,
-          site_id TEXT NOT NULL,
-          views INTEGER NOT NULL DEFAULT 0,
-          unique_visitors INTEGER NOT NULL DEFAULT 0,
-          PRIMARY KEY (day_utc, site_id)
-        );
-      `,
-    },
-  ],
+  schema: telemetrySchema,
   views: {
     recent: async (db): Promise<TelemetryEventRow[]> =>
-      (await db.findMany(telemetryEvents, {
-        orderBy: ["ts", "desc"],
-        limit: 80,
-      })) as unknown as TelemetryEventRow[],
+      db
+        .select()
+        .from(telemetryEvents)
+        .orderBy(desc(telemetryEvents.ts))
+        .limit(80)
+        .all() as TelemetryEventRow[],
     archives: async (db): Promise<TelemetryArchiveRow[]> =>
-      (await db.findMany(telemetryArchives, {
-        orderBy: ["created_at", "desc"],
-        limit: 50,
-      })) as unknown as TelemetryArchiveRow[],
+      db
+        .select()
+        .from(telemetryArchives)
+        .orderBy(desc(telemetryArchives.created_at))
+        .limit(50)
+        .all(),
     policies: async (db): Promise<SourcePolicyRow[]> =>
-      (await db.findMany(sourcePolicies, {
-        orderBy: ["service", "asc"],
-      })) as unknown as SourcePolicyRow[],
+      db
+        .select()
+        .from(sourcePolicies)
+        .orderBy(asc(sourcePolicies.service))
+        .all() as SourcePolicyRow[],
   },
   methods: {
     setSourcePolicy: orbMethod(
@@ -389,9 +387,11 @@ export const TelemetryOrb = defineOrb({
       async (ctx, input) => {
         const service = input.service.trim();
         if (!service) throw new Error("Service name is required");
-        const existing = (await ctx.db.findOne(sourcePolicies, {
-          where: { service },
-        })) as unknown as SourcePolicyRow | undefined;
+        const existing = ctx.db
+          .select()
+          .from(sourcePolicies)
+          .where(eq(sourcePolicies.service, service))
+          .get() as SourcePolicyRow | undefined;
         const nextVersion = (existing?.version ?? 0) + 1;
         const sampleAssetRate = Math.max(
           0,
@@ -414,17 +414,9 @@ export const TelemetryOrb = defineOrb({
               : 0
             : (existing?.auto_brake ?? 1);
         const updatedAt = Date.now();
-        if (existing) {
-          await ctx.db.update(sourcePolicies, service, {
-            gear: input.gear,
-            sample_asset_rate: sampleAssetRate,
-            slow_ms: slowMs,
-            auto_brake: autoBrake,
-            version: nextVersion,
-            updated_at: updatedAt,
-          });
-        } else {
-          await ctx.db.create(sourcePolicies, {
+        ctx.db
+          .insert(sourcePolicies)
+          .values({
             service,
             gear: input.gear,
             sample_asset_rate: sampleAssetRate,
@@ -432,8 +424,19 @@ export const TelemetryOrb = defineOrb({
             auto_brake: autoBrake,
             version: nextVersion,
             updated_at: updatedAt,
-          });
-        }
+          })
+          .onConflictDoUpdate({
+            target: sourcePolicies.service,
+            set: {
+              gear: input.gear,
+              sample_asset_rate: sampleAssetRate,
+              slow_ms: slowMs,
+              auto_brake: autoBrake,
+              version: nextVersion,
+              updated_at: updatedAt,
+            },
+          })
+          .run();
         ctx.invalidate("policies");
         return {
           service,
@@ -483,14 +486,14 @@ function buildArchiveObjectKey(timestampMs: number, gzipped: boolean): string {
   return `logs/${yyyy}/${mm}/${dd}/${hh}/${timestampMs}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
 }
 
-async function maybeGzip(text: string): Promise<{
+async function maybeGzip(input: string): Promise<{
   body: Uint8Array | string;
   byteSize: number;
   compressed: boolean;
 }> {
-  const rawBytes = new TextEncoder().encode(text);
+  const rawBytes = new TextEncoder().encode(input);
   if (typeof CompressionStream === "undefined") {
-    return { body: text, byteSize: rawBytes.byteLength, compressed: false };
+    return { body: input, byteSize: rawBytes.byteLength, compressed: false };
   }
   try {
     const cs = new CompressionStream("gzip");
@@ -505,7 +508,7 @@ async function maybeGzip(text: string): Promise<{
       compressed: true,
     };
   } catch {
-    return { body: text, byteSize: rawBytes.byteLength, compressed: false };
+    return { body: input, byteSize: rawBytes.byteLength, compressed: false };
   }
 }
 
@@ -570,56 +573,50 @@ function rowToPulse(row: TelemetryEventRow): TelemetryGeoPulse | null {
   };
 }
 
-function buildWhereClause(filters: TelemetryQueryFilters): {
-  where: string;
-  params: unknown[];
-} {
-  const clauses: string[] = [];
-  const params: unknown[] = [];
+function buildEventWhere(filters: TelemetryQueryFilters): SQL | undefined {
+  const clauses: SQL[] = [];
 
   if (filters.service?.trim()) {
-    clauses.push("service = ?");
-    params.push(filters.service.trim());
+    clauses.push(eq(telemetryEvents.service, filters.service.trim()));
   }
   if (filters.outcome?.trim()) {
-    clauses.push("outcome = ?");
-    params.push(filters.outcome.trim());
+    clauses.push(eq(telemetryEvents.outcome, filters.outcome.trim()));
   }
   if (filters.traceId?.trim()) {
-    clauses.push("trace_id = ?");
-    params.push(filters.traceId.trim().toLowerCase());
+    clauses.push(
+      eq(telemetryEvents.trace_id, filters.traceId.trim().toLowerCase()),
+    );
   }
   if (filters.siteId?.trim()) {
-    clauses.push("site_id = ?");
-    params.push(filters.siteId.trim());
+    clauses.push(eq(telemetryEvents.site_id, filters.siteId.trim()));
   }
   if (filters.kind?.trim()) {
-    clauses.push("event_kind = ?");
-    params.push(filters.kind.trim());
+    clauses.push(eq(telemetryEvents.event_kind, filters.kind.trim()));
   }
   if (typeof filters.sinceMs === "number" && Number.isFinite(filters.sinceMs)) {
-    clauses.push("ts >= ?");
-    params.push(Math.trunc(filters.sinceMs));
+    clauses.push(gte(telemetryEvents.ts, Math.trunc(filters.sinceMs)));
   }
   if (typeof filters.untilMs === "number" && Number.isFinite(filters.untilMs)) {
-    clauses.push("ts <= ?");
-    params.push(Math.trunc(filters.untilMs));
+    clauses.push(lte(telemetryEvents.ts, Math.trunc(filters.untilMs)));
   }
   if (filters.q?.trim()) {
     const pattern = `%${filters.q.trim()}%`;
-    clauses.push(
-      "(operation LIKE ? OR error_message LIKE ? OR http_route LIKE ? OR actor_did LIKE ? OR peer_service LIKE ? OR raw_json LIKE ?)",
+    const searchCond = or(
+      like(telemetryEvents.operation, pattern),
+      like(telemetryEvents.error_message, pattern),
+      like(telemetryEvents.http_route, pattern),
+      like(telemetryEvents.actor_did, pattern),
+      like(telemetryEvents.peer_service, pattern),
+      like(telemetryEvents.raw_json, pattern),
     );
-    params.push(pattern, pattern, pattern, pattern, pattern, pattern);
+    if (searchCond) clauses.push(searchCond);
   }
-  return {
-    where: clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "",
-    params,
-  };
+  return clauses.length > 0 ? and(...clauses) : undefined;
 }
 
 export function createTelemetryStore<TPrincipal = unknown>(
   runtime: OrbRuntime<
+    typeof TelemetryOrb.schema,
     typeof TelemetryOrb.views,
     typeof TelemetryOrb.methods,
     TPrincipal
@@ -632,32 +629,39 @@ export function createTelemetryStore<TPrincipal = unknown>(
     onPulses?: (pulses: TelemetryGeoPulse[]) => void;
   },
 ) {
+  const db = runtime.db;
   let inFlightFlush: Promise<TelemetryFlushResult> | null = null;
   const defaultGear: TelemetryGear = options?.defaultGear ?? "sneeze";
 
   function getMetaInt(key: string, fallback = 0): number {
-    const row = runtime.client
-      .prepare("SELECT value FROM telemetry_meta WHERE key = ?")
-      .get(key) as { value?: string } | undefined;
+    const row = db
+      .select({ value: telemetryMeta.value })
+      .from(telemetryMeta)
+      .where(eq(telemetryMeta.key, key))
+      .get();
     if (!row?.value) return fallback;
     const n = Number(row.value);
     return Number.isFinite(n) ? n : fallback;
   }
 
   function getMetaStr(key: string, fallback = ""): string {
-    const row = runtime.client
-      .prepare("SELECT value FROM telemetry_meta WHERE key = ?")
-      .get(key) as { value?: string } | undefined;
+    const row = db
+      .select({ value: telemetryMeta.value })
+      .from(telemetryMeta)
+      .where(eq(telemetryMeta.key, key))
+      .get();
     return row?.value ?? fallback;
   }
 
   function setMeta(key: string, value: string | number): void {
-    runtime.client
-      .prepare(
-        `INSERT INTO telemetry_meta (key, value) VALUES (?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      )
-      .run(key, String(value));
+    const str = String(value);
+    db.insert(telemetryMeta)
+      .values({ key, value: str })
+      .onConflictDoUpdate({
+        target: telemetryMeta.key,
+        set: { value: str },
+      })
+      .run();
   }
 
   function getLastArchivedRowid(): number {
@@ -672,11 +676,12 @@ export function createTelemetryStore<TPrincipal = unknown>(
         // Fallback below
       }
     }
-    const row = runtime.client
-      .prepare(
-        "SELECT COALESCE(SUM(length(raw_json) + 256), 0) AS bytes FROM telemetry_events",
-      )
-      .get() as { bytes?: number } | undefined;
+    const row = db
+      .select({
+        bytes: sql<number>`COALESCE(SUM(length(${telemetryEvents.raw_json}) + 256), 0)`,
+      })
+      .from(telemetryEvents)
+      .get();
     return row?.bytes ?? 0;
   }
 
@@ -692,31 +697,43 @@ export function createTelemetryStore<TPrincipal = unknown>(
 
   function ensureSourcePolicy(service: string, now: number): void {
     if (!service || service === "unknown") return;
-    runtime.client
-      .prepare(
-        `INSERT OR IGNORE INTO source_policies
-         (service, gear, sample_asset_rate, slow_ms, auto_brake, version, updated_at)
-         VALUES (?, ?, 0.05, 250, 1, 1, ?)`,
-      )
-      .run(service, defaultGear, now);
+    db.insert(sourcePolicies)
+      .values({
+        service,
+        gear: defaultGear,
+        sample_asset_rate: 0.05,
+        slow_ms: 250,
+        auto_brake: 1,
+        version: 1,
+        updated_at: now,
+      })
+      .onConflictDoNothing()
+      .run();
   }
 
   function applyAutoBrakeIfNeeded(dailyWrites: number, now: number): boolean {
     if (dailyWrites < DAILY_WRITES_BUDGET) return false;
-    const res = runtime.client
-      .prepare(
-        `UPDATE source_policies
-         SET gear = 'shed', version = version + 1, updated_at = ?
-         WHERE auto_brake = 1 AND gear != 'shed'`,
+    const updated = db
+      .update(sourcePolicies)
+      .set({
+        gear: "shed",
+        version: sql`${sourcePolicies.version} + 1`,
+        updated_at: now,
+      })
+      .where(
+        and(eq(sourcePolicies.auto_brake, 1), ne(sourcePolicies.gear, "shed")),
       )
-      .run(now);
-    return Number(res.changes ?? 0) > 0;
+      .returning({ service: sourcePolicies.service })
+      .all();
+    return updated.length > 0;
   }
 
   function readPoliciesSync(): SourcePolicyRow[] {
-    return runtime.client
-      .prepare("SELECT * FROM source_policies ORDER BY service ASC")
-      .all() as unknown as SourcePolicyRow[];
+    return db
+      .select()
+      .from(sourcePolicies)
+      .orderBy(asc(sourcePolicies.service))
+      .all() as SourcePolicyRow[];
   }
 
   function buildPoliciesMapSync(): Record<string, TelemetryPolicy> {
@@ -769,68 +786,75 @@ export function createTelemetryStore<TPrincipal = unknown>(
     const clsDelta = ev.cls !== null ? ev.cls : 0;
     const clsCount = ev.cls !== null ? 1 : 0;
 
-    runtime.client
-      .prepare(
-        `INSERT INTO analytics_hourly (
-          bucket_key, hour_ts, site_id, path, country, referer_host,
-          browser, os, device, viewport_bucket,
-          views, errors, duration_sum_ms,
-          lcp_sum_ms, lcp_count, inp_sum_ms, inp_count, cls_sum, cls_count
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(bucket_key) DO UPDATE SET
-          views = views + excluded.views,
-          errors = errors + excluded.errors,
-          duration_sum_ms = duration_sum_ms + excluded.duration_sum_ms,
-          lcp_sum_ms = lcp_sum_ms + excluded.lcp_sum_ms,
-          lcp_count = lcp_count + excluded.lcp_count,
-          inp_sum_ms = inp_sum_ms + excluded.inp_sum_ms,
-          inp_count = inp_count + excluded.inp_count,
-          cls_sum = cls_sum + excluded.cls_sum,
-          cls_count = cls_count + excluded.cls_count`,
-      )
-      .run(
-        bucketKey,
-        hourTs,
-        siteId,
+    db.insert(analyticsHourly)
+      .values({
+        bucket_key: bucketKey,
+        hour_ts: hourTs,
+        site_id: siteId,
         path,
         country,
-        refererHost,
+        referer_host: refererHost,
         browser,
         os,
         device,
-        viewportBucket,
-        viewsDelta,
-        errorsDelta,
-        durationDelta,
-        lcpDelta,
-        lcpCount,
-        inpDelta,
-        inpCount,
-        clsDelta,
-        clsCount,
-      );
+        viewport_bucket: viewportBucket,
+        views: viewsDelta,
+        errors: errorsDelta,
+        duration_sum_ms: durationDelta,
+        lcp_sum_ms: lcpDelta,
+        lcp_count: lcpCount,
+        inp_sum_ms: inpDelta,
+        inp_count: inpCount,
+        cls_sum: clsDelta,
+        cls_count: clsCount,
+      })
+      .onConflictDoUpdate({
+        target: analyticsHourly.bucket_key,
+        set: {
+          views: sql`${analyticsHourly.views} + ${viewsDelta}`,
+          errors: sql`${analyticsHourly.errors} + ${errorsDelta}`,
+          duration_sum_ms: sql`${analyticsHourly.duration_sum_ms} + ${durationDelta}`,
+          lcp_sum_ms: sql`${analyticsHourly.lcp_sum_ms} + ${lcpDelta}`,
+          lcp_count: sql`${analyticsHourly.lcp_count} + ${lcpCount}`,
+          inp_sum_ms: sql`${analyticsHourly.inp_sum_ms} + ${inpDelta}`,
+          inp_count: sql`${analyticsHourly.inp_count} + ${inpCount}`,
+          cls_sum: sql`${analyticsHourly.cls_sum} + ${clsDelta}`,
+          cls_count: sql`${analyticsHourly.cls_count} + ${clsCount}`,
+        },
+      })
+      .run();
 
     if (isPageview) {
       const dayUtc = utcDayString(ev.ts);
       let isNewUnique = 0;
       if (ev.visitor_hash) {
-        const res = runtime.client
-          .prepare(
-            `INSERT OR IGNORE INTO analytics_daily_visitors (day_utc, site_id, visitor_hash)
-             VALUES (?, ?, ?)`,
-          )
-          .run(dayUtc, siteId, ev.visitor_hash);
-        isNewUnique = Number(res.changes ?? 0) > 0 ? 1 : 0;
+        const inserted = db
+          .insert(analyticsDailyVisitors)
+          .values({
+            day_utc: dayUtc,
+            site_id: siteId,
+            visitor_hash: ev.visitor_hash,
+          })
+          .onConflictDoNothing()
+          .returning({ visitor_hash: analyticsDailyVisitors.visitor_hash })
+          .all();
+        isNewUnique = inserted.length > 0 ? 1 : 0;
       }
-      runtime.client
-        .prepare(
-          `INSERT INTO analytics_daily_totals (day_utc, site_id, views, unique_visitors)
-           VALUES (?, ?, 1, ?)
-           ON CONFLICT(day_utc, site_id) DO UPDATE SET
-             views = views + 1,
-             unique_visitors = unique_visitors + excluded.unique_visitors`,
-        )
-        .run(dayUtc, siteId, isNewUnique);
+      db.insert(analyticsDailyTotals)
+        .values({
+          day_utc: dayUtc,
+          site_id: siteId,
+          views: 1,
+          unique_visitors: isNewUnique,
+        })
+        .onConflictDoUpdate({
+          target: [analyticsDailyTotals.day_utc, analyticsDailyTotals.site_id],
+          set: {
+            views: sql`${analyticsDailyTotals.views} + 1`,
+            unique_visitors: sql`${analyticsDailyTotals.unique_visitors} + ${isNewUnique}`,
+          },
+        })
+        .run();
     }
   }
 
@@ -846,24 +870,27 @@ export function createTelemetryStore<TPrincipal = unknown>(
     const lastArchivedRowid = getLastArchivedRowid();
     const cutoffTs = now - HOT_RETENTION_MS;
     if (lastArchivedRowid > 0) {
-      runtime.client
-        .prepare(
-          `DELETE FROM telemetry_events
-           WHERE ts < ? AND rowid <= ?`,
+      db.delete(telemetryEvents)
+        .where(
+          and(
+            lt(telemetryEvents.ts, cutoffTs),
+            lte(rowidCol, lastArchivedRowid),
+          ),
         )
-        .run(cutoffTs, lastArchivedRowid);
+        .run();
 
       if (overSoftCap) {
-        runtime.client
-          .prepare(
-            `DELETE FROM telemetry_events WHERE rowid IN (
-               SELECT rowid FROM telemetry_events
-               WHERE rowid <= ?
-               ORDER BY rowid ASC
-               LIMIT 5000
-             )`,
-          )
-          .run(lastArchivedRowid);
+        const oldest = db
+          .select({ seq: rowidCol })
+          .from(telemetryEvents)
+          .where(lte(rowidCol, lastArchivedRowid))
+          .orderBy(asc(rowidCol))
+          .limit(5000)
+          .all();
+        if (oldest.length > 0) {
+          const maxSeq = oldest[oldest.length - 1]!.seq;
+          db.delete(telemetryEvents).where(lte(rowidCol, maxSeq)).run();
+        }
       }
     }
 
@@ -871,9 +898,9 @@ export function createTelemetryStore<TPrincipal = unknown>(
     const visitorCutoffDay = utcDayString(
       now - VISITOR_SET_RETENTION_DAYS * 24 * 60 * 60 * 1000,
     );
-    runtime.client
-      .prepare("DELETE FROM analytics_daily_visitors WHERE day_utc < ?")
-      .run(visitorCutoffDay);
+    db.delete(analyticsDailyVisitors)
+      .where(lt(analyticsDailyVisitors.day_utc, visitorCutoffDay))
+      .run();
 
     setMeta("last_prune_at", now);
   }
@@ -893,78 +920,62 @@ export function createTelemetryStore<TPrincipal = unknown>(
     }
 
     const now = Date.now();
-    const stmt = runtime.client.prepare(
-      `INSERT OR IGNORE INTO telemetry_events (
-        id, ts, start_ms, received_at, severity, service, environment,
-        event_kind, operation, outcome, trace_id, span_id, parent_span_id,
-        peer_service, span_kind, request_id, duration_ms, site_id, actor_did,
-        http_method, http_route, http_status, error_type, error_message,
-        geo_country, geo_city, geo_colo, geo_lat, geo_lng,
-        referer_host, ua_browser, ua_os, ua_device, is_bot,
-        visitor_hash, viewport_bucket, lcp_ms, inp_ms, cls,
-        archived, raw_json
-      ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?,
-        0, ?
-      )`,
-    );
-
     let accepted = 0;
     const seenServices = new Set<string>();
     const pulses: TelemetryGeoPulse[] = [];
 
     for (const ev of events) {
-      const res = stmt.run(
-        ev.id,
-        ev.ts,
-        ev.start_ms ?? ev.ts,
-        ev.received_at,
-        ev.severity,
-        ev.service,
-        ev.environment,
-        ev.event_kind,
-        ev.operation,
-        ev.outcome,
-        ev.trace_id,
-        ev.span_id,
-        ev.parent_span_id,
-        ev.peer_service ?? "",
-        ev.span_kind ?? "server",
-        ev.request_id,
-        ev.duration_ms,
-        ev.site_id,
-        ev.actor_did,
-        ev.http_method,
-        ev.http_route,
-        ev.http_status,
-        ev.error_type,
-        ev.error_message,
-        ev.geo_country ?? "",
-        ev.geo_city ?? "",
-        ev.geo_colo ?? "",
-        ev.geo_lat ?? null,
-        ev.geo_lng ?? null,
-        ev.referer_host ?? "",
-        ev.ua_browser ?? "",
-        ev.ua_os ?? "",
-        ev.ua_device ?? "",
-        ev.is_bot ?? 0,
-        ev.visitor_hash ?? "",
-        ev.viewport_bucket ?? "",
-        ev.lcp_ms ?? null,
-        ev.inp_ms ?? null,
-        ev.cls ?? null,
-        ev.raw_json,
-      );
-      const inserted = Number(res.changes ?? 0);
-      if (inserted > 0) {
-        accepted += inserted;
+      const inserted = db
+        .insert(telemetryEvents)
+        .values({
+          id: ev.id,
+          ts: ev.ts,
+          start_ms: ev.start_ms ?? ev.ts,
+          received_at: ev.received_at,
+          severity: ev.severity,
+          service: ev.service,
+          environment: ev.environment,
+          event_kind: ev.event_kind,
+          operation: ev.operation,
+          outcome: ev.outcome,
+          trace_id: ev.trace_id,
+          span_id: ev.span_id,
+          parent_span_id: ev.parent_span_id,
+          peer_service: ev.peer_service ?? "",
+          span_kind: ev.span_kind ?? "server",
+          request_id: ev.request_id,
+          duration_ms: ev.duration_ms,
+          site_id: ev.site_id,
+          actor_did: ev.actor_did,
+          http_method: ev.http_method,
+          http_route: ev.http_route,
+          http_status: ev.http_status,
+          error_type: ev.error_type,
+          error_message: ev.error_message,
+          geo_country: ev.geo_country ?? "",
+          geo_city: ev.geo_city ?? "",
+          geo_colo: ev.geo_colo ?? "",
+          geo_lat: ev.geo_lat ?? null,
+          geo_lng: ev.geo_lng ?? null,
+          referer_host: ev.referer_host ?? "",
+          ua_browser: ev.ua_browser ?? "",
+          ua_os: ev.ua_os ?? "",
+          ua_device: ev.ua_device ?? "",
+          is_bot: ev.is_bot ?? 0,
+          visitor_hash: ev.visitor_hash ?? "",
+          viewport_bucket: ev.viewport_bucket ?? "",
+          lcp_ms: ev.lcp_ms ?? null,
+          inp_ms: ev.inp_ms ?? null,
+          cls: ev.cls ?? null,
+          archived: 0,
+          raw_json: ev.raw_json,
+        })
+        .onConflictDoNothing()
+        .returning({ id: telemetryEvents.id })
+        .all();
+
+      if (inserted.length > 0) {
+        accepted += inserted.length;
         if (ev.service) seenServices.add(ev.service);
         rollupAnalyticsEvent(ev);
         const pulse = rowToPulse(ev);
@@ -993,11 +1004,11 @@ export function createTelemetryStore<TPrincipal = unknown>(
 
     if (options?.scheduleAlarm && accepted > 0) {
       const lastArchived = getLastArchivedRowid();
-      const unarchivedRow = runtime.client
-        .prepare(
-          "SELECT COUNT(*) AS count FROM telemetry_events WHERE rowid > ?",
-        )
-        .get(lastArchived) as { count?: number } | undefined;
+      const unarchivedRow = db
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(telemetryEvents)
+        .where(gt(rowidCol, lastArchived))
+        .get();
       const unarchived = unarchivedRow?.count ?? 0;
       const delay =
         unarchived >= FLUSH_BATCH_SIZE
@@ -1018,15 +1029,16 @@ export function createTelemetryStore<TPrincipal = unknown>(
   ): Promise<TelemetryEventRow[]> {
     await runtime.ensureMigrated();
     const lastArchived = getLastArchivedRowid();
-    const { where, params } = buildWhereClause(filters);
+    const whereCond = buildEventWhere(filters);
     const limit = Math.max(1, Math.min(500, Math.trunc(filters.limit ?? 100)));
-    params.push(limit);
 
-    const rows = runtime.client
-      .prepare(
-        `SELECT rowid AS seq, * FROM telemetry_events ${where} ORDER BY ts DESC, rowid DESC LIMIT ?`,
-      )
-      .all(...params) as unknown as TelemetryEventRow[];
+    const rows = db
+      .select({ seq: rowidCol, ...getTableColumns(telemetryEvents) })
+      .from(telemetryEvents)
+      .where(whereCond)
+      .orderBy(desc(telemetryEvents.ts), desc(rowidCol))
+      .limit(limit)
+      .all() as TelemetryEventRow[];
 
     return rows.map((r) => ({
       ...r,
@@ -1052,33 +1064,30 @@ export function createTelemetryStore<TPrincipal = unknown>(
       buckets.push({ ts, endTs: ts + step, ok: 0, degraded: 0, error: 0 });
     }
 
-    const { where, params } = buildWhereClause({
+    const whereCond = buildEventWhere({
       ...filters,
       sinceMs,
       untilMs,
     });
-    const rows = runtime.client
-      .prepare(
-        `SELECT
-          CAST((ts - ?) / ? AS INTEGER) AS b,
-          outcome,
-          COUNT(*) AS c
-         FROM telemetry_events
-         ${where}
-         GROUP BY b, outcome`,
-      )
-      .all(sinceMs, step, ...params) as Array<{
-      b: number;
-      outcome: string;
-      c: number;
-    }>;
+    const bucketExpr = sql<number>`CAST((${telemetryEvents.ts} - ${sinceMs}) / ${step} AS INTEGER)`;
+    const rows = db
+      .select({
+        b: bucketExpr,
+        outcome: telemetryEvents.outcome,
+        c: sql<number>`COUNT(*)`,
+      })
+      .from(telemetryEvents)
+      .where(whereCond)
+      .groupBy(bucketExpr, telemetryEvents.outcome)
+      .all();
 
     for (const r of rows) {
       const idx = Math.max(0, Math.min(count - 1, r.b));
       const bucket = buckets[idx]!;
-      if (r.outcome === "error") bucket.error += r.c;
-      else if (r.outcome === "degraded") bucket.degraded += r.c;
-      else bucket.ok += r.c;
+      const c = r.c;
+      if (r.outcome === "error") bucket.error += c;
+      else if (r.outcome === "degraded") bucket.degraded += c;
+      else bucket.ok += c;
     }
     return buckets;
   }
@@ -1087,24 +1096,39 @@ export function createTelemetryStore<TPrincipal = unknown>(
     filters: TelemetryQueryFilters = {},
   ): Promise<TelemetryBubbleUpDimension[]> {
     await runtime.ensureMigrated();
-    const { where, params } = buildWhereClause(filters);
-    const dims: Array<{ col: string; label: string }> = [
-      { col: "http_route", label: "Route" },
-      { col: "site_id", label: "Site" },
-      { col: "geo_colo", label: "Edge Colo" },
-      { col: "error_type", label: "Error Type" },
-      { col: "peer_service", label: "Dependency" },
-      { col: "ua_browser", label: "Browser" },
-    ];
+    const whereCond = buildEventWhere(filters);
+    const dims = [
+      { field: "http_route", col: telemetryEvents.http_route, label: "Route" },
+      { field: "site_id", col: telemetryEvents.site_id, label: "Site" },
+      { field: "geo_colo", col: telemetryEvents.geo_colo, label: "Edge Colo" },
+      {
+        field: "error_type",
+        col: telemetryEvents.error_type,
+        label: "Error Type",
+      },
+      {
+        field: "peer_service",
+        col: telemetryEvents.peer_service,
+        label: "Dependency",
+      },
+      {
+        field: "ua_browser",
+        col: telemetryEvents.ua_browser,
+        label: "Browser",
+      },
+    ] as const;
 
-    const totalsRow = runtime.client
-      .prepare(
-        `SELECT
-          COUNT(*) AS total,
-          COALESCE(SUM(CASE WHEN outcome != 'ok' OR duration_ms >= 250 THEN 1 ELSE 0 END), 0) AS outliers
-         FROM telemetry_events ${where}`,
-      )
-      .get(...params) as { total?: number; outliers?: number } | undefined;
+    const outliersExpr = sql<number>`COALESCE(SUM(CASE WHEN ${telemetryEvents.outcome} != 'ok' OR ${telemetryEvents.duration_ms} >= 250 THEN 1 ELSE 0 END), 0)`;
+    const baselineExpr = sql<number>`COALESCE(SUM(CASE WHEN ${telemetryEvents.outcome} = 'ok' AND (${telemetryEvents.duration_ms} IS NULL OR ${telemetryEvents.duration_ms} < 250) THEN 1 ELSE 0 END), 0)`;
+
+    const totalsRow = db
+      .select({
+        total: sql<number>`COUNT(*)`,
+        outliers: outliersExpr,
+      })
+      .from(telemetryEvents)
+      .where(whereCond)
+      .get();
 
     const total = totalsRow?.total ?? 0;
     const totalOutliers = totalsRow?.outliers ?? 0;
@@ -1113,28 +1137,29 @@ export function createTelemetryStore<TPrincipal = unknown>(
 
     const result: TelemetryBubbleUpDimension[] = [];
     for (const dim of dims) {
-      const rows = runtime.client
-        .prepare(
-          `SELECT
-            ${dim.col} AS val,
-            COALESCE(SUM(CASE WHEN outcome != 'ok' OR duration_ms >= 250 THEN 1 ELSE 0 END), 0) AS outliers,
-            COALESCE(SUM(CASE WHEN outcome = 'ok' AND (duration_ms IS NULL OR duration_ms < 250) THEN 1 ELSE 0 END), 0) AS baseline
-           FROM telemetry_events ${where}
-           GROUP BY ${dim.col}
-           HAVING val != '' AND outliers > 0
-           ORDER BY outliers DESC
-           LIMIT 5`,
-        )
-        .all(...params) as Array<{
-        val: string;
-        outliers: number;
-        baseline: number;
-      }>;
+      const dimWhere = whereCond
+        ? and(whereCond, ne(dim.col, ""))
+        : ne(dim.col, "");
+      const rows = db
+        .select({
+          val: dim.col,
+          outliers: outliersExpr,
+          baseline: baselineExpr,
+        })
+        .from(telemetryEvents)
+        .where(dimWhere)
+        .groupBy(dim.col)
+        .having(sql`${outliersExpr} > 0`)
+        .orderBy(desc(outliersExpr))
+        .limit(5)
+        .all();
       if (rows.length === 0) continue;
       const items = rows
         .map((r) => {
-          const outlierPct = Math.round((r.outliers / totalOutliers) * 100);
-          const baselinePct = Math.round((r.baseline / totalBaseline) * 100);
+          const outliers = r.outliers;
+          const baseline = r.baseline;
+          const outlierPct = Math.round((outliers / totalOutliers) * 100);
+          const baselinePct = Math.round((baseline / totalBaseline) * 100);
           const lift =
             baselinePct > 0
               ? Math.round((outlierPct / baselinePct) * 10) / 10
@@ -1143,14 +1168,14 @@ export function createTelemetryStore<TPrincipal = unknown>(
                 : 1;
           return {
             value: r.val,
-            outlierCount: r.outliers,
+            outlierCount: outliers,
             outlierPct,
             baselinePct,
             lift,
           };
         })
         .toSorted((a, b) => b.lift - a.lift || b.outlierCount - a.outlierCount);
-      result.push({ field: dim.col, label: dim.label, items });
+      result.push({ field: dim.field, label: dim.label, items });
     }
     return result;
   }
@@ -1168,13 +1193,17 @@ export function createTelemetryStore<TPrincipal = unknown>(
       };
     }
     const lastArchived = getLastArchivedRowid();
-    const rawSpans = runtime.client
-      .prepare(
-        `SELECT rowid AS seq, * FROM telemetry_events
-         WHERE trace_id = ?
-         ORDER BY CASE WHEN start_ms > 0 THEN start_ms ELSE ts END ASC, rowid ASC`,
+    const rawSpans = db
+      .select({ seq: rowidCol, ...getTableColumns(telemetryEvents) })
+      .from(telemetryEvents)
+      .where(eq(telemetryEvents.trace_id, clean))
+      .orderBy(
+        asc(
+          sql`CASE WHEN ${telemetryEvents.start_ms} > 0 THEN ${telemetryEvents.start_ms} ELSE ${telemetryEvents.ts} END`,
+        ),
+        asc(rowidCol),
       )
-      .all(clean) as unknown as TelemetryEventRow[];
+      .all() as TelemetryEventRow[];
 
     const spans = rawSpans.map((sp) => ({
       ...sp,
@@ -1251,66 +1280,79 @@ export function createTelemetryStore<TPrincipal = unknown>(
     const sinceHour = floorHourMs(now - days * 24 * 60 * 60 * 1000);
     const sinceDay = utcDayString(now - days * 24 * 60 * 60 * 1000);
 
-    const siteClause = siteId === "all" ? "" : "AND site_id = ?";
-    const siteParams = siteId === "all" ? [] : [siteId];
+    const hourlyWhere =
+      siteId === "all"
+        ? gte(analyticsHourly.hour_ts, sinceHour)
+        : and(
+            gte(analyticsHourly.hour_ts, sinceHour),
+            eq(analyticsHourly.site_id, siteId),
+          );
+    const dailyWhere =
+      siteId === "all"
+        ? gte(analyticsDailyTotals.day_utc, sinceDay)
+        : and(
+            gte(analyticsDailyTotals.day_utc, sinceDay),
+            eq(analyticsDailyTotals.site_id, siteId),
+          );
 
-    const siteRows = runtime.client
-      .prepare(
-        `SELECT DISTINCT site_id FROM analytics_hourly WHERE site_id != '' ORDER BY site_id ASC`,
-      )
-      .all() as Array<{ site_id: string }>;
+    const siteRows = db
+      .selectDistinct({ site_id: analyticsHourly.site_id })
+      .from(analyticsHourly)
+      .where(ne(analyticsHourly.site_id, ""))
+      .orderBy(asc(analyticsHourly.site_id))
+      .all();
 
-    const totalsRow = runtime.client
-      .prepare(
-        `SELECT
-          COALESCE(SUM(views), 0) AS views,
-          COALESCE(SUM(errors), 0) AS errors,
-          COALESCE(SUM(duration_sum_ms), 0) AS dur_sum,
-          COALESCE(SUM(lcp_sum_ms), 0) AS lcp_sum,
-          COALESCE(SUM(lcp_count), 0) AS lcp_count,
-          COALESCE(SUM(inp_sum_ms), 0) AS inp_sum,
-          COALESCE(SUM(inp_count), 0) AS inp_count,
-          COALESCE(SUM(cls_sum), 0) AS cls_sum,
-          COALESCE(SUM(cls_count), 0) AS cls_count
-         FROM analytics_hourly
-         WHERE hour_ts >= ? ${siteClause}`,
-      )
-      .get(sinceHour, ...siteParams) as {
-      views: number;
-      errors: number;
-      dur_sum: number;
-      lcp_sum: number;
-      lcp_count: number;
-      inp_sum: number;
-      inp_count: number;
-      cls_sum: number;
-      cls_count: number;
+    const totalsRow = db
+      .select({
+        views: sql<number>`COALESCE(SUM(${analyticsHourly.views}), 0)`,
+        errors: sql<number>`COALESCE(SUM(${analyticsHourly.errors}), 0)`,
+        dur_sum: sql<number>`COALESCE(SUM(${analyticsHourly.duration_sum_ms}), 0)`,
+        lcp_sum: sql<number>`COALESCE(SUM(${analyticsHourly.lcp_sum_ms}), 0)`,
+        lcp_count: sql<number>`COALESCE(SUM(${analyticsHourly.lcp_count}), 0)`,
+        inp_sum: sql<number>`COALESCE(SUM(${analyticsHourly.inp_sum_ms}), 0)`,
+        inp_count: sql<number>`COALESCE(SUM(${analyticsHourly.inp_count}), 0)`,
+        cls_sum: sql<number>`COALESCE(SUM(${analyticsHourly.cls_sum}), 0)`,
+        cls_count: sql<number>`COALESCE(SUM(${analyticsHourly.cls_count}), 0)`,
+      })
+      .from(analyticsHourly)
+      .where(hourlyWhere)
+      .get() ?? {
+      views: 0,
+      errors: 0,
+      dur_sum: 0,
+      lcp_sum: 0,
+      lcp_count: 0,
+      inp_sum: 0,
+      inp_count: 0,
+      cls_sum: 0,
+      cls_count: 0,
     };
 
-    const uniqueRow = runtime.client
-      .prepare(
-        `SELECT COALESCE(SUM(unique_visitors), 0) AS uniques
-         FROM analytics_daily_totals
-         WHERE day_utc >= ? ${siteClause}`,
-      )
-      .get(sinceDay, ...siteParams) as { uniques: number };
+    const uniqueRow = db
+      .select({
+        uniques: sql<number>`COALESCE(SUM(${analyticsDailyTotals.unique_visitors}), 0)`,
+      })
+      .from(analyticsDailyTotals)
+      .where(dailyWhere)
+      .get() ?? { uniques: 0 };
+
+    const viewsSumExpr = sql<number>`SUM(${analyticsHourly.views})`;
+    const errorsSumExpr = sql<number>`SUM(${analyticsHourly.errors})`;
 
     // Time series: hourly for 1 day, daily for >1 day
     let series: TelemetryAnalyticsSnapshot["series"];
     if (days <= 1) {
-      const hourRows = runtime.client
-        .prepare(
-          `SELECT hour_ts, SUM(views) AS views, SUM(errors) AS errors
-           FROM analytics_hourly
-           WHERE hour_ts >= ? ${siteClause}
-           GROUP BY hour_ts
-           ORDER BY hour_ts ASC`,
-        )
-        .all(sinceHour, ...siteParams) as Array<{
-        hour_ts: number;
-        views: number;
-        errors: number;
-      }>;
+      const hourRows = db
+        .select({
+          hour_ts: analyticsHourly.hour_ts,
+          views: viewsSumExpr,
+          errors: errorsSumExpr,
+        })
+        .from(analyticsHourly)
+        .where(hourlyWhere)
+        .groupBy(analyticsHourly.hour_ts)
+        .orderBy(asc(analyticsHourly.hour_ts))
+        .all();
       const byHour = new Map(hourRows.map((r) => [r.hour_ts, r]));
       series = [];
       for (let i = 23; i >= 0; i--) {
@@ -1325,19 +1367,17 @@ export function createTelemetryStore<TPrincipal = unknown>(
         });
       }
     } else {
-      const dailyRows = runtime.client
-        .prepare(
-          `SELECT day_utc, SUM(views) AS views, SUM(unique_visitors) AS uniques
-           FROM analytics_daily_totals
-           WHERE day_utc >= ? ${siteClause}
-           GROUP BY day_utc
-           ORDER BY day_utc ASC`,
-        )
-        .all(sinceDay, ...siteParams) as Array<{
-        day_utc: string;
-        views: number;
-        uniques: number;
-      }>;
+      const dailyRows = db
+        .select({
+          day_utc: analyticsDailyTotals.day_utc,
+          views: sql<number>`SUM(${analyticsDailyTotals.views})`,
+          uniques: sql<number>`SUM(${analyticsDailyTotals.unique_visitors})`,
+        })
+        .from(analyticsDailyTotals)
+        .where(dailyWhere)
+        .groupBy(analyticsDailyTotals.day_utc)
+        .orderBy(asc(analyticsDailyTotals.day_utc))
+        .all();
       const byDay = new Map(dailyRows.map((r) => [r.day_utc, r]));
       const spanDays = Math.min(days, 90);
       series = [];
@@ -1355,96 +1395,110 @@ export function createTelemetryStore<TPrincipal = unknown>(
       }
     }
 
-    const topPages = (
-      runtime.client
-        .prepare(
-          `SELECT path, SUM(views) AS views, SUM(errors) AS errors,
-            CASE WHEN SUM(views) > 0 THEN SUM(duration_sum_ms) / SUM(views) ELSE 0 END AS avg_ms
-           FROM analytics_hourly
-           WHERE hour_ts >= ? ${siteClause} AND views > 0
-           GROUP BY path
-           ORDER BY views DESC
-           LIMIT 15`,
-        )
-        .all(sinceHour, ...siteParams) as Array<{
-        path: string;
-        views: number;
-        errors: number;
-        avg_ms: number;
-      }>
-    ).map((r) => ({
-      path: r.path,
-      views: r.views,
-      errors: r.errors,
-      avgMs: Math.round(r.avg_ms * 10) / 10,
-    }));
+    const topPages = db
+      .select({
+        path: analyticsHourly.path,
+        views: viewsSumExpr,
+        errors: errorsSumExpr,
+        avg_ms: sql<number>`CASE WHEN SUM(${analyticsHourly.views}) > 0 THEN SUM(${analyticsHourly.duration_sum_ms}) / SUM(${analyticsHourly.views}) ELSE 0 END`,
+      })
+      .from(analyticsHourly)
+      .where(and(hourlyWhere, gt(analyticsHourly.views, 0)))
+      .groupBy(analyticsHourly.path)
+      .orderBy(desc(viewsSumExpr))
+      .limit(15)
+      .all()
+      .map((r) => ({
+        path: r.path,
+        views: r.views,
+        errors: r.errors,
+        avgMs: Math.round(r.avg_ms * 10) / 10,
+      }));
 
-    const topReferrers = runtime.client
-      .prepare(
-        `SELECT referer_host AS host, SUM(views) AS views
-         FROM analytics_hourly
-         WHERE hour_ts >= ? ${siteClause} AND referer_host != '' AND views > 0
-         GROUP BY referer_host
-         ORDER BY views DESC
-         LIMIT 12`,
+    const topReferrers = db
+      .select({
+        host: analyticsHourly.referer_host,
+        views: viewsSumExpr,
+      })
+      .from(analyticsHourly)
+      .where(
+        and(
+          hourlyWhere,
+          ne(analyticsHourly.referer_host, ""),
+          gt(analyticsHourly.views, 0),
+        ),
       )
-      .all(sinceHour, ...siteParams) as Array<{ host: string; views: number }>;
+      .groupBy(analyticsHourly.referer_host)
+      .orderBy(desc(viewsSumExpr))
+      .limit(12)
+      .all();
 
-    const topCountries = runtime.client
-      .prepare(
-        `SELECT country, SUM(views) AS views
-         FROM analytics_hourly
-         WHERE hour_ts >= ? ${siteClause} AND country != '' AND views > 0
-         GROUP BY country
-         ORDER BY views DESC
-         LIMIT 12`,
+    const topCountries = db
+      .select({
+        country: analyticsHourly.country,
+        views: viewsSumExpr,
+      })
+      .from(analyticsHourly)
+      .where(
+        and(
+          hourlyWhere,
+          ne(analyticsHourly.country, ""),
+          gt(analyticsHourly.views, 0),
+        ),
       )
-      .all(sinceHour, ...siteParams) as Array<{
-      country: string;
-      views: number;
-    }>;
+      .groupBy(analyticsHourly.country)
+      .orderBy(desc(viewsSumExpr))
+      .limit(12)
+      .all();
 
-    const topBrowsers = runtime.client
-      .prepare(
-        `SELECT browser, SUM(views) AS views
-         FROM analytics_hourly
-         WHERE hour_ts >= ? ${siteClause} AND browser != '' AND views > 0
-         GROUP BY browser
-         ORDER BY views DESC
-         LIMIT 10`,
+    const topBrowsers = db
+      .select({
+        browser: analyticsHourly.browser,
+        views: viewsSumExpr,
+      })
+      .from(analyticsHourly)
+      .where(
+        and(
+          hourlyWhere,
+          ne(analyticsHourly.browser, ""),
+          gt(analyticsHourly.views, 0),
+        ),
       )
-      .all(sinceHour, ...siteParams) as Array<{
-      browser: string;
-      views: number;
-    }>;
+      .groupBy(analyticsHourly.browser)
+      .orderBy(desc(viewsSumExpr))
+      .limit(10)
+      .all();
 
-    const topDevices = runtime.client
-      .prepare(
-        `SELECT device, SUM(views) AS views
-         FROM analytics_hourly
-         WHERE hour_ts >= ? ${siteClause} AND device != '' AND views > 0
-         GROUP BY device
-         ORDER BY views DESC
-         LIMIT 6`,
+    const topDevices = db
+      .select({
+        device: analyticsHourly.device,
+        views: viewsSumExpr,
+      })
+      .from(analyticsHourly)
+      .where(
+        and(
+          hourlyWhere,
+          ne(analyticsHourly.device, ""),
+          gt(analyticsHourly.views, 0),
+        ),
       )
-      .all(sinceHour, ...siteParams) as Array<{
-      device: string;
-      views: number;
-    }>;
+      .groupBy(analyticsHourly.device)
+      .orderBy(desc(viewsSumExpr))
+      .limit(6)
+      .all();
 
-    const topViewports = runtime.client
-      .prepare(
-        `SELECT viewport_bucket AS bucket, SUM(views + lcp_count + inp_count) AS views
-         FROM analytics_hourly
-         WHERE hour_ts >= ? ${siteClause} AND viewport_bucket != ''
-         GROUP BY viewport_bucket
-         ORDER BY views DESC
-         LIMIT 6`,
-      )
-      .all(sinceHour, ...siteParams) as Array<{
-      bucket: string;
-      views: number;
-    }>;
+    const viewportViewsExpr = sql<number>`SUM(${analyticsHourly.views} + ${analyticsHourly.lcp_count} + ${analyticsHourly.inp_count})`;
+    const topViewports = db
+      .select({
+        bucket: analyticsHourly.viewport_bucket,
+        views: viewportViewsExpr,
+      })
+      .from(analyticsHourly)
+      .where(and(hourlyWhere, ne(analyticsHourly.viewport_bucket, "")))
+      .groupBy(analyticsHourly.viewport_bucket)
+      .orderBy(desc(viewportViewsExpr))
+      .limit(6)
+      .all();
 
     return {
       siteId,
@@ -1487,22 +1541,20 @@ export function createTelemetryStore<TPrincipal = unknown>(
   }): Promise<TelemetryTopologySnapshot> {
     await runtime.ensureMigrated();
     const sinceMs = params?.sinceMs ?? Date.now() - 24 * 60 * 60 * 1000;
-    const rows = runtime.client
-      .prepare(
-        `SELECT service, peer_service, site_id, outcome, duration_ms, event_kind
-         FROM telemetry_events
-         WHERE ts >= ?
-         ORDER BY ts DESC
-         LIMIT 5000`,
-      )
-      .all(sinceMs) as Array<{
-      service: string;
-      peer_service: string;
-      site_id: string;
-      outcome: string;
-      duration_ms: number | null;
-      event_kind: string;
-    }>;
+    const rows = db
+      .select({
+        service: telemetryEvents.service,
+        peer_service: telemetryEvents.peer_service,
+        site_id: telemetryEvents.site_id,
+        outcome: telemetryEvents.outcome,
+        duration_ms: telemetryEvents.duration_ms,
+        event_kind: telemetryEvents.event_kind,
+      })
+      .from(telemetryEvents)
+      .where(gte(telemetryEvents.ts, sinceMs))
+      .orderBy(desc(telemetryEvents.ts))
+      .limit(5000)
+      .all();
 
     const nodeMap = new Map<
       string,
@@ -1619,14 +1671,18 @@ export function createTelemetryStore<TPrincipal = unknown>(
   async function getRecentGeoPulses(limit = 60): Promise<TelemetryGeoPulse[]> {
     await runtime.ensureMigrated();
     const clamped = Math.max(1, Math.min(200, Math.trunc(limit)));
-    const rows = runtime.client
-      .prepare(
-        `SELECT rowid AS seq, * FROM telemetry_events
-         WHERE geo_lat IS NOT NULL AND geo_lng IS NOT NULL
-         ORDER BY ts DESC, rowid DESC
-         LIMIT ?`,
+    const rows = db
+      .select({ seq: rowidCol, ...getTableColumns(telemetryEvents) })
+      .from(telemetryEvents)
+      .where(
+        and(
+          isNotNull(telemetryEvents.geo_lat),
+          isNotNull(telemetryEvents.geo_lng),
+        ),
       )
-      .all(clamped) as unknown as TelemetryEventRow[];
+      .orderBy(desc(telemetryEvents.ts), desc(rowidCol))
+      .limit(clamped)
+      .all() as TelemetryEventRow[];
     const out: TelemetryGeoPulse[] = [];
     for (const r of rows) {
       const pulse = rowToPulse(r);
@@ -1638,36 +1694,31 @@ export function createTelemetryStore<TPrincipal = unknown>(
   async function getStats(): Promise<TelemetryStatsSnapshot> {
     await runtime.ensureMigrated();
     const lastArchived = getLastArchivedRowid();
-    const counts = runtime.client
-      .prepare(
-        `SELECT
-          COUNT(*) AS total,
-          COALESCE(SUM(CASE WHEN rowid > ? THEN 1 ELSE 0 END), 0) AS unarchived,
-          COALESCE(SUM(CASE WHEN outcome = 'error' THEN 1 ELSE 0 END), 0) AS errors,
-          COALESCE(SUM(CASE WHEN outcome = 'degraded' THEN 1 ELSE 0 END), 0) AS degraded
-         FROM telemetry_events`,
-      )
-      .get(lastArchived) as
-      | {
-          total?: number;
-          unarchived?: number;
-          errors?: number;
-          degraded?: number;
-        }
-      | undefined;
-    const archiveRow = runtime.client
-      .prepare("SELECT COUNT(*) AS count FROM telemetry_archives")
-      .get() as { count?: number } | undefined;
-    const serviceRows = runtime.client
-      .prepare(
-        "SELECT DISTINCT service FROM telemetry_events WHERE service != '' ORDER BY service ASC",
-      )
-      .all() as Array<{ service: string }>;
-    const siteRows = runtime.client
-      .prepare(
-        "SELECT DISTINCT site_id FROM telemetry_events WHERE site_id != '' ORDER BY site_id ASC",
-      )
-      .all() as Array<{ site_id: string }>;
+    const counts = db
+      .select({
+        total: sql<number>`COUNT(*)`,
+        unarchived: sql<number>`COALESCE(SUM(CASE WHEN ${rowidCol} > ${lastArchived} THEN 1 ELSE 0 END), 0)`,
+        errors: sql<number>`COALESCE(SUM(CASE WHEN ${telemetryEvents.outcome} = 'error' THEN 1 ELSE 0 END), 0)`,
+        degraded: sql<number>`COALESCE(SUM(CASE WHEN ${telemetryEvents.outcome} = 'degraded' THEN 1 ELSE 0 END), 0)`,
+      })
+      .from(telemetryEvents)
+      .get();
+    const archiveRow = db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(telemetryArchives)
+      .get();
+    const serviceRows = db
+      .selectDistinct({ service: telemetryEvents.service })
+      .from(telemetryEvents)
+      .where(ne(telemetryEvents.service, ""))
+      .orderBy(asc(telemetryEvents.service))
+      .all();
+    const siteRows = db
+      .selectDistinct({ site_id: telemetryEvents.site_id })
+      .from(telemetryEvents)
+      .where(ne(telemetryEvents.site_id, ""))
+      .orderBy(asc(telemetryEvents.site_id))
+      .all();
 
     return {
       totalBuffered: counts?.total ?? 0,
@@ -1683,11 +1734,12 @@ export function createTelemetryStore<TPrincipal = unknown>(
   async function getBudget(): Promise<TelemetryBudgetSnapshot> {
     await runtime.ensureMigrated();
     const stats = await getStats();
-    const archiveBytesRow = runtime.client
-      .prepare(
-        "SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM telemetry_archives",
-      )
-      .get() as { bytes?: number } | undefined;
+    const archiveBytesRow = db
+      .select({
+        bytes: sql<number>`COALESCE(SUM(${telemetryArchives.byte_size}), 0)`,
+      })
+      .from(telemetryArchives)
+      .get();
     const today = utcDayString(Date.now());
     const savedDay = getMetaStr("daily_writes_day", "");
     const dailyWritesEst =
@@ -1739,11 +1791,17 @@ export function createTelemetryStore<TPrincipal = unknown>(
   async function listArchives(limit = 50): Promise<TelemetryArchiveRow[]> {
     await runtime.ensureMigrated();
     const clamped = Math.max(1, Math.min(200, Math.trunc(limit)));
-    return runtime.client
-      .prepare(
-        "SELECT key, event_count, byte_size, created_at FROM telemetry_archives ORDER BY created_at DESC LIMIT ?",
-      )
-      .all(clamped) as TelemetryArchiveRow[];
+    return db
+      .select({
+        key: telemetryArchives.key,
+        event_count: telemetryArchives.event_count,
+        byte_size: telemetryArchives.byte_size,
+        created_at: telemetryArchives.created_at,
+      })
+      .from(telemetryArchives)
+      .orderBy(desc(telemetryArchives.created_at))
+      .limit(clamped)
+      .all();
   }
 
   async function runFlush(): Promise<TelemetryFlushResult> {
@@ -1752,14 +1810,13 @@ export function createTelemetryStore<TPrincipal = unknown>(
       throw new Error("TELEMETRY_BUCKET is not configured");
     }
     const lastArchived = getLastArchivedRowid();
-    const rows = runtime.client
-      .prepare(
-        `SELECT rowid AS seq, * FROM telemetry_events
-         WHERE rowid > ?
-         ORDER BY rowid ASC
-         LIMIT ?`,
-      )
-      .all(lastArchived, FLUSH_BATCH_SIZE) as unknown as TelemetryEventRow[];
+    const rows = db
+      .select({ seq: rowidCol, ...getTableColumns(telemetryEvents) })
+      .from(telemetryEvents)
+      .where(gt(rowidCol, lastArchived))
+      .orderBy(asc(rowidCol))
+      .limit(FLUSH_BATCH_SIZE)
+      .all() as TelemetryEventRow[];
 
     if (rows.length === 0) {
       return {
@@ -1819,16 +1876,29 @@ export function createTelemetryStore<TPrincipal = unknown>(
     const maxRowid = rows[rows.length - 1]!.seq ?? lastArchived;
     setMeta("last_archived_rowid", maxRowid);
 
-    runtime.client
-      .prepare(
-        "INSERT OR REPLACE INTO telemetry_archives (key, event_count, byte_size, created_at) VALUES (?, ?, ?, ?)",
-      )
-      .run(key, rows.length, byteSize, now);
+    db.insert(telemetryArchives)
+      .values({
+        key,
+        event_count: rows.length,
+        byte_size: byteSize,
+        created_at: now,
+      })
+      .onConflictDoUpdate({
+        target: telemetryArchives.key,
+        set: {
+          event_count: rows.length,
+          byte_size: byteSize,
+          created_at: now,
+        },
+      })
+      .run();
 
     pruneExpiredHotEvents(true);
-    const remRow = runtime.client
-      .prepare("SELECT COUNT(*) AS count FROM telemetry_events WHERE rowid > ?")
-      .get(maxRowid) as { count?: number } | undefined;
+    const remRow = db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(telemetryEvents)
+      .where(gt(rowidCol, maxRowid))
+      .get();
     const remainingUnarchived = remRow?.count ?? 0;
 
     runtime.invalidateViews("recent", "archives");

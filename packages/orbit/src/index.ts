@@ -1,5 +1,15 @@
 export { channel } from "./channel.ts";
-export { createDurableObjectSqliteClient } from "./do-sqlite.ts";
+export {
+  createNodeSqlStorage,
+  createOrbDrizzle,
+  resolveOrbSqlStorage,
+  syncDrizzleSchema,
+  type DurableSqlCursor,
+  type DurableSqlStorage,
+  type NodeSqliteDatabase,
+  type NodeSqliteStatement,
+  type OrbStorageInput,
+} from "./do-sqlite.ts";
 export {
   defineOrb,
   orbMethod,
@@ -10,23 +20,22 @@ export {
   type OrbBinaryHandler,
   type OrbCallTransport,
   type OrbContext,
+  type OrbDatabase,
   type OrbDefinition,
   type OrbDisconnectHandler,
   type OrbMethodArg,
   type OrbMethodDef,
   type OrbMethodResult,
   type OrbMethodsContract,
+  type OrbMigration,
   type OrbPeer,
   type OrbRuntimeOptions,
+  type OrbSchema,
   type OrbViewResult,
   type OrbViewsMap,
   type OrbViewsOutput,
 } from "./orb.ts";
-export {
-  DurableObjectKVStore,
-  type DurableSqlStorage,
-  type OrbitKVStore,
-} from "./store.ts";
+export { DurableObjectKVStore, type OrbitKVStore } from "./store.ts";
 export {
   hasRole,
   OrbAuthError,

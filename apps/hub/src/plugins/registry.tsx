@@ -32,13 +32,15 @@ export const ALL_SITE_PLUGINS: SitePluginDefinition[] = [
 
 export const PLUGIN_ORB_BY_ID: Record<
   string,
-  OrbDefinition<OrbViewsMap, Record<string, OrbMethodDef>>
+  OrbDefinition<any, OrbViewsMap, Record<string, OrbMethodDef>>
 > = {
   "contact-form": ContactFormOrb as unknown as OrbDefinition<
+    any,
     OrbViewsMap,
     Record<string, OrbMethodDef>
   >,
   guestbook: GuestbookOrb as unknown as OrbDefinition<
+    any,
     OrbViewsMap,
     Record<string, OrbMethodDef>
   >,

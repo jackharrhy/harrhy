@@ -16,6 +16,7 @@
   "dependencies": {
     "@harrhy/atproto": "workspace:*",
     "@harrhy/orbit": "workspace:*",
+    "drizzle-orm": "0.45.4",
     "remix": "3.2.0"
   }
 }

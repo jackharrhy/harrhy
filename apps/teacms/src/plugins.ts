@@ -88,7 +88,7 @@ export interface SitePluginDefinition {
   /** Sites that enable this plugin by default (overridable via site_settings["plugins"]). */
   defaultSites: SiteId[];
   /** Optional child Orbit Orb (hosted in PluginOrbObject at site:<siteId>:plugin:<id>). */
-  orb?: OrbDefinition<OrbViewsMap, Record<string, OrbMethodDef>>;
+  orb?: OrbDefinition<any, OrbViewsMap, Record<string, OrbMethodDef>>;
   /** Components exposed to @harrhy/prose and public site rendering. */
   components?: SitePluginComponentSpec[];
   /** Optional TeaCMS admin UI hooks (sidebar tabs + editor page inspector). */
