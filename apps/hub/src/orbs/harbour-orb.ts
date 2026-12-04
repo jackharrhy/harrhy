@@ -12,11 +12,16 @@ import {
   type EnrichedHarbourJob,
   type EnrichedHarbourNews,
   type EnrichedHarbourOrg,
+  type HarbourActorCapabilities,
+  type HarbourAffiliationRow,
   type HarbourAuditRow,
   type HarbourEventQuery,
+  type HarbourImportSourceRow,
   type HarbourJobQuery,
+  type HarbourManageSnapshot,
   type HarbourNewsQuery,
   type HarbourOrgQuery,
+  type HarbourPartnerPolicyRow,
   type HarbourPersonRow,
   type HarbourProjectRow,
 } from "./harbour-store.ts";
@@ -70,70 +75,31 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     return this.store.queryAuditLog(params);
   }
 
+  getActorCapabilities(actorDid: string): HarbourActorCapabilities {
+    return this.store.getActorCapabilities(actorDid);
+  }
+
+  queryPartnerPolicies(): HarbourPartnerPolicyRow[] {
+    return this.store.queryPartnerPolicies();
+  }
+
+  queryImportSources(): HarbourImportSourceRow[] {
+    return this.store.queryImportSources();
+  }
+
+  queryAffiliations(): HarbourAffiliationRow[] {
+    return this.store.queryAffiliations();
+  }
+
+  queryManageSnapshot(actorDid: string): HarbourManageSnapshot {
+    return this.store.queryManageSnapshot(actorDid);
+  }
+
   mutate(
     opName: string,
     actorDid: string,
     payload: Record<string, unknown>,
   ): unknown {
-    switch (opName) {
-      case "upsertOrganization":
-        return this.store.upsertOrganization(actorDid, payload as never);
-      case "deleteOrganization":
-        return this.store.deleteOrganization(
-          actorDid,
-          String(payload.org_id ?? ""),
-        );
-      case "setAffiliation":
-        return this.store.setAffiliation(actorDid, payload as never);
-      case "removeAffiliation":
-        return this.store.removeAffiliation(actorDid, payload as never);
-      case "upsertPerson":
-        return this.store.upsertPerson(actorDid, payload as never);
-      case "deletePerson":
-        return this.store.deletePerson(
-          actorDid,
-          String(payload.person_id ?? ""),
-        );
-      case "upsertProject":
-        return this.store.upsertProject(actorDid, payload as never);
-      case "deleteProject":
-        return this.store.deleteProject(
-          actorDid,
-          String(payload.project_id ?? ""),
-        );
-      case "upsertJob":
-        return this.store.upsertJob(actorDid, payload as never);
-      case "moderateJob":
-        return this.store.moderateJob(actorDid, payload as never);
-      case "deleteJob":
-        return this.store.deleteJob(actorDid, String(payload.job_id ?? ""));
-      case "upsertEvent":
-        return this.store.upsertEvent(actorDid, payload as never);
-      case "deleteEvent":
-        return this.store.deleteEvent(actorDid, String(payload.event_id ?? ""));
-      case "upsertNewsItem":
-        return this.store.upsertNewsItem(actorDid, payload as never);
-      case "deleteNewsItem":
-        return this.store.deleteNewsItem(
-          actorDid,
-          String(payload.news_id ?? ""),
-        );
-      case "upsertTag":
-        return this.store.upsertTag(actorDid, payload as never);
-      case "setEntityTags":
-        return this.store.setEntityTags(actorDid, payload as never);
-      case "upsertImportSource":
-        return this.store.upsertImportSource(actorDid, payload as never);
-      case "recordImportRun":
-        return this.store.recordImportRun(actorDid, payload as never);
-      case "setPartnerPolicy":
-        return this.store.setPartnerPolicy(actorDid, payload as never);
-      case "grantRole":
-        return this.store.grantRole(actorDid, payload as never);
-      case "revokeRole":
-        return this.store.revokeRole(actorDid, payload as never);
-      default:
-        throw new Error(`Unknown HarbourOrb operation: ${opName}`);
-    }
+    return this.store.mutate(opName, actorDid, payload);
   }
 }

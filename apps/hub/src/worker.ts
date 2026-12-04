@@ -585,7 +585,9 @@ async function dispatchHostApp(
   }
 
   if (target.app === "harbour") {
-    return handleHarbourRequest(routedRequest, env);
+    return handleHarbourRequest(routedRequest, env, (req) =>
+      readAnnotatedSession(env, req),
+    );
   }
 
   if (target.app === "site") {
