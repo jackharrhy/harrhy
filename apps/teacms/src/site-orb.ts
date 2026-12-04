@@ -1,5 +1,4 @@
 import { asc, eq } from "drizzle-orm";
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import * as s from "remix/data-schema";
 import {
   defineOrb,
@@ -10,6 +9,13 @@ import {
   type OrbRole,
   type OrbViewsOutput,
 } from "@harrhy/orbit";
+import {
+  siteAssets,
+  siteMembers,
+  sitePages,
+  siteSchema,
+  siteSettings,
+} from "./site-schema.gen.ts";
 
 export interface SiteOrbPrincipal {
   readonly did: string;
@@ -116,48 +122,7 @@ function requireRole(principal: unknown, minRole: OrbRole): SiteOrbPrincipal {
   return p;
 }
 
-export const sitePages = sqliteTable(
-  "site_pages",
-  {
-    rkey: text("rkey").primaryKey(),
-    path: text("path").notNull(),
-    title: text("title").notNull(),
-    subtitle: text("subtitle").notNull().default(""),
-    og_image: text("og_image").notNull().default(""),
-    custom_layout: text("custom_layout").notNull().default(""),
-    content: text("content").notNull().default(""),
-    visibility: text("visibility")
-      .$type<"public" | "private">()
-      .notNull()
-      .default("public"),
-    theme: text("theme").notNull().default(""),
-    created_at: text("created_at").notNull(),
-    updated_at: integer("updated_at").notNull(),
-    published_uri: text("published_uri").notNull().default(""),
-    space_uri: text("space_uri").notNull().default(""),
-  },
-  (t) => [index("idx_site_pages_path").on(t.path)],
-);
-
-export const siteAssets = sqliteTable("site_assets", {
-  name: text("name").primaryKey(),
-  mime_type: text("mime_type").notNull(),
-  size_bytes: integer("size_bytes").notNull(),
-  r2_key: text("r2_key").notNull(),
-  uploaded_at: text("uploaded_at").notNull(),
-});
-
-export const siteSettings = sqliteTable("site_settings", {
-  key: text("key").primaryKey(),
-  value: text("value").notNull(),
-});
-
-export const siteMembers = sqliteTable("site_members", {
-  did: text("did").primaryKey(),
-  handle: text("handle").notNull(),
-  role: text("role").$type<OrbRole>().notNull(),
-  joined_at: integer("joined_at").notNull(),
-});
+export { siteAssets, siteMembers, sitePages, siteSettings };
 
 export type SitePageRow = typeof sitePages.$inferSelect;
 export type SiteAssetRow = typeof siteAssets.$inferSelect;
@@ -166,7 +131,7 @@ export type SiteMemberRow = typeof siteMembers.$inferSelect;
 
 export const SiteOrb = defineOrb({
   id: "harrhy.teacms.site",
-  schema: { sitePages, siteAssets, siteSettings, siteMembers },
+  schema: siteSchema,
   views: {
     pages: (db): SitePageRow[] =>
       db.select().from(sitePages).orderBy(asc(sitePages.path)).all(),

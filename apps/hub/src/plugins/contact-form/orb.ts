@@ -1,23 +1,13 @@
 import { desc, eq } from "drizzle-orm";
-import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import * as s from "remix/data-schema";
 import { defineOrb, orbMethod } from "@harrhy/orbit";
-
-const contactSubmissions = sqliteTable("contact_submissions", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").notNull(),
-  subject: text("subject").notNull().default(""),
-  message: text("message").notNull(),
-  status: text("status").notNull().default("unread"),
-  created_at: text("created_at").notNull(),
-});
+import { contactFormSchema, contactSubmissions } from "./schema.gen.ts";
 
 export type ContactSubmissionRow = typeof contactSubmissions.$inferSelect;
 
 export const ContactFormOrb = defineOrb({
   id: "harrhy.teacms.plugin.contact-form",
-  schema: { contactSubmissions },
+  schema: contactFormSchema,
   views: {
     submissions: (db): ContactSubmissionRow[] =>
       db

@@ -1,0 +1,170 @@
+import HarrhyFormal.Core.DrizzleCodegen
+
+/-!
+# `TelemetryOrb` Canonical Schema (7 Tables, BCNF & 3NF Verified)
+-/
+
+namespace HarrhyFormal.Schemas.Telemetry
+
+open HarrhyFormal
+
+def telemetryEventsSpec : TableSpec :=
+  { name := "telemetry_events"
+    tsIdent := "telemetryEvents"
+    columns :=
+      [ { name := "id", sqlType := .text }
+      , { name := "ts", sqlType := .integer }
+      , { name := "start_ms", sqlType := .integer, defaultVal := some "0" }
+      , { name := "received_at", sqlType := .integer }
+      , { name := "severity", sqlType := .text }
+      , { name := "service", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "environment", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "event_kind", sqlType := .text, defaultVal := some "\"event\"" }
+      , { name := "operation", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "outcome", sqlType := .text, defaultVal := some "\"ok\"" }
+      , { name := "trace_id", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "span_id", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "parent_span_id", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "peer_service", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "span_kind", sqlType := .text, defaultVal := some "\"server\"" }
+      , { name := "request_id", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "duration_ms", sqlType := .real, notNull := false }
+      , { name := "site_id", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "actor_did", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "http_method", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "http_route", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "http_status", sqlType := .integer, notNull := false }
+      , { name := "error_type", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "error_message", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "geo_country", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "geo_city", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "geo_colo", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "geo_lat", sqlType := .real, notNull := false }
+      , { name := "geo_lng", sqlType := .real, notNull := false }
+      , { name := "referer_host", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "ua_browser", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "ua_os", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "ua_device", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "is_bot", sqlType := .integer, defaultVal := some "0" }
+      , { name := "visitor_hash", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "viewport_bucket", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "lcp_ms", sqlType := .real, notNull := false }
+      , { name := "inp_ms", sqlType := .real, notNull := false }
+      , { name := "cls", sqlType := .real, notNull := false }
+      , { name := "archived", sqlType := .integer, defaultVal := some "0" }
+      , { name := "raw_json", sqlType := .text }
+      ]
+    pk := ["id"]
+    indexes :=
+      [ { name := "idx_telemetry_ts", columns := ["ts", "received_at"] }
+      , { name := "idx_telemetry_trace", columns := ["trace_id", "ts"] }
+      , { name := "idx_telemetry_service_outcome", columns := ["service", "outcome", "ts"] }
+      ] }
+
+def telemetryArchivesSpec : TableSpec :=
+  { name := "telemetry_archives"
+    tsIdent := "telemetryArchives"
+    columns :=
+      [ { name := "key", sqlType := .text }
+      , { name := "event_count", sqlType := .integer }
+      , { name := "byte_size", sqlType := .integer }
+      , { name := "created_at", sqlType := .integer }
+      ]
+    pk := ["key"]
+    indexes := [{ name := "idx_telemetry_archives_created", columns := ["created_at"] }] }
+
+def telemetryMetaSpec : TableSpec :=
+  { name := "telemetry_meta"
+    tsIdent := "telemetryMeta"
+    columns :=
+      [ { name := "key", sqlType := .text }
+      , { name := "value", sqlType := .text }
+      ]
+    pk := ["key"] }
+
+def sourcePoliciesSpec : TableSpec :=
+  { name := "source_policies"
+    tsIdent := "sourcePolicies"
+    columns :=
+      [ { name := "service", sqlType := .text }
+      , { name := "gear", sqlType := .text, defaultVal := some "\"sneeze\"" }
+      , { name := "sample_asset_rate", sqlType := .real, defaultVal := some "0.05" }
+      , { name := "slow_ms", sqlType := .integer, defaultVal := some "250" }
+      , { name := "auto_brake", sqlType := .integer, defaultVal := some "1" }
+      , { name := "version", sqlType := .integer, defaultVal := some "1" }
+      , { name := "updated_at", sqlType := .integer, defaultVal := some "0" }
+      ]
+    pk := ["service"] }
+
+def analyticsHourlySpec : TableSpec :=
+  { name := "analytics_hourly"
+    tsIdent := "analyticsHourly"
+    columns :=
+      [ { name := "bucket_key", sqlType := .text }
+      , { name := "hour_ts", sqlType := .integer }
+      , { name := "site_id", sqlType := .text }
+      , { name := "path", sqlType := .text }
+      , { name := "country", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "referer_host", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "browser", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "os", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "device", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "viewport_bucket", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "views", sqlType := .integer, defaultVal := some "0" }
+      , { name := "errors", sqlType := .integer, defaultVal := some "0" }
+      , { name := "duration_sum_ms", sqlType := .real, defaultVal := some "0" }
+      , { name := "lcp_sum_ms", sqlType := .real, defaultVal := some "0" }
+      , { name := "lcp_count", sqlType := .integer, defaultVal := some "0" }
+      , { name := "inp_sum_ms", sqlType := .real, defaultVal := some "0" }
+      , { name := "inp_count", sqlType := .integer, defaultVal := some "0" }
+      , { name := "cls_sum", sqlType := .real, defaultVal := some "0" }
+      , { name := "cls_count", sqlType := .integer, defaultVal := some "0" }
+      ]
+    pk := ["bucket_key"]
+    indexes := [{ name := "idx_analytics_hourly_site_hour", columns := ["site_id", "hour_ts"] }] }
+
+def analyticsDailyVisitorsSpec : TableSpec :=
+  { name := "analytics_daily_visitors"
+    tsIdent := "analyticsDailyVisitors"
+    columns :=
+      [ { name := "day_utc", sqlType := .text }
+      , { name := "site_id", sqlType := .text }
+      , { name := "visitor_hash", sqlType := .text }
+      ]
+    pk := ["day_utc", "site_id", "visitor_hash"] }
+
+def analyticsDailyTotalsSpec : TableSpec :=
+  { name := "analytics_daily_totals"
+    tsIdent := "analyticsDailyTotals"
+    columns :=
+      [ { name := "day_utc", sqlType := .text }
+      , { name := "site_id", sqlType := .text }
+      , { name := "views", sqlType := .integer, defaultVal := some "0" }
+      , { name := "unique_visitors", sqlType := .integer, defaultVal := some "0" }
+      ]
+    pk := ["day_utc", "site_id"] }
+
+def tableSpecs : List TableSpec :=
+  [ telemetryEventsSpec
+  , telemetryArchivesSpec
+  , telemetryMetaSpec
+  , sourcePoliciesSpec
+  , analyticsHourlySpec
+  , analyticsDailyVisitorsSpec
+  , analyticsDailyTotalsSpec
+  ]
+
+def tables : List (RelSchema String) := tableSpecs.map TableSpec.toRelSchema
+
+set_option maxRecDepth 4096 in
+theorem telemetry_all_bcnf : tables.all isBCNF = true := by decide
+
+theorem telemetry_all_3nf : tables.all is3NF = true := by
+  rw [List.all_eq_true]
+  intro S hS
+  exact bcnf_implies_3nf S ((List.all_eq_true.mp telemetry_all_bcnf) S hS)
+
+def emitDrizzle : String :=
+  emitDrizzleModule "Telemetry" "telemetrySchema" tableSpecs (exportIndividual := true)
+
+end HarrhyFormal.Schemas.Telemetry

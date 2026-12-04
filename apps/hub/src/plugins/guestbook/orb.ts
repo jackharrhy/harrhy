@@ -1,22 +1,13 @@
 import { desc, eq } from "drizzle-orm";
-import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import * as s from "remix/data-schema";
 import { defineOrb, orbMethod } from "@harrhy/orbit";
-
-const guestbookEntries = sqliteTable("guestbook_entries", {
-  id: text("id").primaryKey(),
-  author: text("author").notNull(),
-  website: text("website").notNull().default(""),
-  message: text("message").notNull(),
-  status: text("status").notNull().default("pending"),
-  created_at: text("created_at").notNull(),
-});
+import { guestbookEntries, guestbookSchema } from "./schema.gen.ts";
 
 export type GuestbookEntryRow = typeof guestbookEntries.$inferSelect;
 
 export const GuestbookOrb = defineOrb({
   id: "harrhy.teacms.plugin.guestbook",
-  schema: { guestbookEntries },
+  schema: guestbookSchema,
   views: {
     entries: (db): GuestbookEntryRow[] =>
       db

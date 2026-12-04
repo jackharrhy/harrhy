@@ -4,12 +4,12 @@ import Mathlib.Data.Finset.Powerset
 /-!
 # Relational Database Normal Forms in Lean 4 + Mathlib
 
-Formalizes functional dependencies, Armstrong's axioms, executable attribute closure
-with soundness proof, superkeys, candidate keys, 3NF, BCNF, Heath's lossless-join
-criterion, and foreign-key integrity over `Finset`.
+Generic formalization of functional dependencies, Armstrong's axioms, executable
+attribute closure with soundness proofs, superkeys, candidate keys, 3NF, BCNF,
+`bcnf_implies_3nf`, Heath's lossless-join check, and foreign-key integrity over `Finset`.
 -/
 
-namespace HarbourFormal
+namespace HarrhyFormal
 
 structure FD (α : Type) where
   lhs : Finset α
@@ -34,11 +34,9 @@ inductive FDImplies [DecidableEq α] (F : List (FD α)) : Finset α → Finset �
   | trans {X Y Z : Finset α} (h1 : FDImplies F X Y) (h2 : FDImplies F Y Z) : FDImplies F X Z
   | mem {fd : FD α} (h : fd ∈ F) : FDImplies F fd.lhs fd.rhs
 
-/-- Single closure expansion pass: union the RHS of every FD whose LHS is already covered. -/
 def closureStep [DecidableEq α] (F : List (FD α)) (X : Finset α) : Finset α :=
   F.foldl (fun acc fd => if fd.lhs ⊆ acc then acc ∪ fd.rhs else acc) X
 
-/-- Fixed-point attribute closure `X⁺` bounded by `|F| + 1` iterations. -/
 def closureAux [DecidableEq α] (F : List (FD α)) : Nat → Finset α → Finset α
   | 0, X => X
   | n + 1, X =>
@@ -72,7 +70,6 @@ theorem subset_closureAux [DecidableEq α] (F : List (FD α)) (n : Nat) (X : Fin
     · exact Finset.Subset.refl X
     · exact Finset.Subset.trans (subset_closureStep F X) (ih (closureStep F X))
 
-/-- Every attribute set is a subset of its closure (`X ⊆ X⁺`). -/
 theorem subset_closure [DecidableEq α] (F : List (FD α)) (X : Finset α) :
     X ⊆ closure F X :=
   subset_closureAux F (F.length + 1) X
@@ -114,44 +111,35 @@ theorem closureAux_sound [DecidableEq α] (F : List (FD α)) (n : Nat) (X : Fins
     · exact FDImplies.refl (Finset.Subset.refl X)
     · exact FDImplies.trans (closureStep_sound F X) (ih (closureStep F X))
 
-/-- Soundness of attribute closure: `F ⊢ X → X⁺`. -/
 theorem closure_sound [DecidableEq α] (F : List (FD α)) (X : Finset α) :
     FDImplies F X (closure F X) :=
   closureAux_sound F (F.length + 1) X
 
-/-- Any subset of `X⁺` is implied by `X` under Armstrong's axioms. -/
 theorem fdImplies_of_subset_closure [DecidableEq α] {F : List (FD α)} {X Y : Finset α}
     (h : Y ⊆ closure F X) : FDImplies F X Y :=
   FDImplies.trans (closure_sound F X) (FDImplies.refl h)
 
-/-- An FD `X → Y` is trivial when `Y ⊆ X`. -/
 def isTrivialFD [DecidableEq α] (fd : FD α) : Bool :=
   decide (fd.rhs ⊆ fd.lhs)
 
-/-- `K` is a superkey of `S` when `K ⊆ S.attrs` and `S.attrs ⊆ K⁺`. -/
 def isSuperkey [DecidableEq α] (S : RelSchema α) (K : Finset α) : Bool :=
   decide (K ⊆ S.attrs ∧ S.attrs ⊆ closure S.fds K)
 
-/-- `K` is a candidate key when it is a minimal superkey. -/
 def isCandidateKey [DecidableEq α] (S : RelSchema α) (K : Finset α) : Bool :=
   isSuperkey S K &&
   decide (∀ K' ∈ K.powerset, K' ≠ K → isSuperkey S K' = false)
 
-/-- An attribute `a` is prime if it belongs to some candidate key of `S`. -/
 def isPrimeAttr [DecidableEq α] (S : RelSchema α) (a : α) : Bool :=
   decide (∃ K ∈ S.attrs.powerset, isCandidateKey S K = true ∧ a ∈ K)
 
-/-- Boyce-Codd Normal Form: every non-trivial FD has a superkey LHS. -/
 def isBCNF [DecidableEq α] (S : RelSchema α) : Bool :=
   S.fds.all fun fd => isTrivialFD fd || isSuperkey S fd.lhs
 
-/-- Third Normal Form: every non-trivial FD has a superkey LHS or all non-trivial RHS attrs prime. -/
 def is3NF [DecidableEq α] (S : RelSchema α) : Bool :=
   S.fds.all fun fd =>
     isTrivialFD fd || isSuperkey S fd.lhs ||
     decide (∀ a ∈ fd.rhs, a ∈ fd.lhs ∨ isPrimeAttr S a = true)
 
-/-- Fundamental theorem: every BCNF relation schema is automatically in 3NF. -/
 theorem bcnf_implies_3nf [DecidableEq α] (S : RelSchema α) (h : isBCNF S = true) :
     is3NF S = true := by
   simp only [isBCNF, is3NF, List.all_eq_true] at h ⊢
@@ -160,17 +148,13 @@ theorem bcnf_implies_3nf [DecidableEq α] (S : RelSchema α) (h : isBCNF S = tru
   simp only [Bool.or_eq_true] at hfd ⊢
   exact Or.inl hfd
 
-/-- Returns all functional dependencies in `S` that violate BCNF. -/
 def bcnfViolations [DecidableEq α] (S : RelSchema α) : List (FD α) :=
   S.fds.filter fun fd => !(isTrivialFD fd || isSuperkey S fd.lhs)
 
-/-- Heath's Theorem check: decomposition `(R1, R2)` of `S` is lossless if `R1 ∪ R2 = S`
-    and `R1 ∩ R2` is a superkey of `R1` or `R2`. -/
 def isLosslessDecomposition [DecidableEq α] (S R1 R2 : RelSchema α) : Bool :=
   decide (R1.attrs ∪ R2.attrs = S.attrs) &&
   (isSuperkey R1 (R1.attrs ∩ R2.attrs) || isSuperkey R2 (R1.attrs ∩ R2.attrs))
 
-/-- Every foreign key must reference existing columns in `fromTable` and a superkey in `toTable`. -/
 def fkValid [DecidableEq α] (tables : List (RelSchema α)) (fk : ForeignKey α) : Bool :=
   match tables.find? (·.name == fk.fromTable), tables.find? (·.name == fk.toTable) with
   | some src, some dst =>
@@ -178,4 +162,4 @@ def fkValid [DecidableEq α] (tables : List (RelSchema α)) (fk : ForeignKey α)
     isSuperkey dst fk.toCols
   | _, _ => false
 
-end HarbourFormal
+end HarrhyFormal
