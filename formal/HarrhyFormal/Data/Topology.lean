@@ -1,0 +1,90 @@
+import HarrhyFormal.Data.Types
+import HarrhyFormal.Data.Orbit
+import HarrhyFormal.Data.TeaCMS
+import HarrhyFormal.Data.Telemetry
+import HarrhyFormal.Data.Harbour
+
+/-!
+# Harrhy Distributed Topology, Explicit Orb → Table Ownership & Cross-SQLite References
+-/
+
+namespace HarrhyFormal.Data.Topology
+
+def harrhyNodes : List ServiceNode :=
+  [ { id := "edge", label := "Cloudflare / Caddy Edge", tier := .edge }
+  , { id := "hub", label := "Hub Worker (TeaCMS + Harbour + Auth)", tier := .app }
+  , { id := "telemetry", label := "Telemetry Worker (OTLP + Studio)", tier := .app }
+  , { id := "do:SiteOrbObject", label := "SiteOrb (TeaCMS)", tier := .orb, sqliteScope := some "per-site DO SQLite" }
+  , { id := "do:ContactFormOrbObject", label := "ContactFormOrb", tier := .orb, sqliteScope := some "per-site plugin DO SQLite" }
+  , { id := "do:GuestbookOrbObject", label := "GuestbookOrb", tier := .orb, sqliteScope := some "per-site plugin DO SQLite" }
+  , { id := "do:HarbourOrbObject", label := "HarbourOrb (Silicon Harbour)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
+  , { id := "do:AuthStoreOrbObject", label := "AuthStoreOrb (OAuth + Magic Links)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
+  , { id := "do:TelemetryOrbObject", label := "TelemetryOrb", tier := .orb, sqliteScope := some "singleton DO SQLite" }
+  , { id := "r2:site_media", label := "R2 Media Buckets (per-site + Harbour PDFs)", tier := .storage }
+  , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
+  , { id := "atproto:pds", label := "ATProto PDS & Spaces (DIDs + Public/Private Records)", tier := .external }
+  , { id := "ext:nightmail", label := "nightmail.dev (Magic Links & Newsletters)", tier := .external }
+  ]
+
+/-- Explicit mapping of which Durable Object Orb owns which SQLite tables.
+    Used by `Semantics/Topology.lean` so `crossDbRefsValid` actually verifies ownership! -/
+def orbTableOwnership : List (String × List TableSpec) :=
+  [ ("do:SiteOrbObject", TeaCMS.siteTableSpecs)
+  , ("do:ContactFormOrbObject", [TeaCMS.contactSubmissionsSpec])
+  , ("do:GuestbookOrbObject", [TeaCMS.guestbookEntriesSpec])
+  , ("do:HarbourOrbObject", Harbour.tableSpecs ++ Orbit.tableSpecs)
+  , ("do:TelemetryOrbObject", Telemetry.tableSpecs)
+  ]
+
+def harrhyEdges : List ServiceEdge :=
+  [ { fromId := "edge", toId := "hub", protocol := "http", label := "SSR, API, RSS, MCP, Cap'n Web WS" }
+  , { fromId := "edge", toId := "telemetry", protocol := "http", label := "Studio UI, OTLP /v1/logs, Cap'n Web WS" }
+  , { fromId := "hub", toId := "do:SiteOrbObject", protocol := "do_rpc", label := "TeaCMS pages, assets, members" }
+  , { fromId := "hub", toId := "do:ContactFormOrbObject", protocol := "do_rpc", label := "Contact submissions" }
+  , { fromId := "hub", toId := "do:GuestbookOrbObject", protocol := "do_rpc", label := "Guestbook entries" }
+  , { fromId := "hub", toId := "do:HarbourOrbObject", protocol := "do_rpc", label := "Jobs, orgs, events, news, ReBAC, audit" }
+  , { fromId := "hub", toId := "do:AuthStoreOrbObject", protocol := "do_rpc", label := "Sessions, invite magic links, DID map" }
+  , { fromId := "hub", toId := "r2:site_media", protocol := "r2", label := "Site uploads, logos, job PDFs, covers" }
+  , { fromId := "hub", toId := "atproto:pds", protocol := "atproto", label := "OAuth, public blog sync, Spaces mirror" }
+  , { fromId := "hub", toId := "ext:nightmail", protocol := "nightmail", label := "Transactional magic-link emails" }
+  , { fromId := "hub", toId := "telemetry", protocol := "otlp", label := "Wide-event OTLP logs & spans" }
+  , { fromId := "telemetry", toId := "do:TelemetryOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
+  , { fromId := "do:TelemetryOrbObject", toId := "r2:telemetry_archives", protocol := "r2", label := "Hourly gzipped NDJSON archival" }
+  ]
+
+def harrhyCrossDbRefs : List CrossDbRef :=
+  [ { fromOrb := "do:TelemetryOrbObject", fromTable := "telemetry_events", fromCol := "site_id"
+      toNodeId := "do:SiteOrbObject", toDetail := "DO instance key (siteId)", note := "Links wide events to a TeaCMS site" }
+  , { fromOrb := "do:TelemetryOrbObject", fromTable := "analytics_hourly", fromCol := "site_id"
+      toNodeId := "do:SiteOrbObject", toDetail := "DO instance key (siteId)", note := "Hourly pageview/vital rollup per site" }
+  , { fromOrb := "do:TelemetryOrbObject", fromTable := "analytics_daily_totals", fromCol := "site_id"
+      toNodeId := "do:SiteOrbObject", toDetail := "DO instance key (siteId)", note := "Daily unique visitor totals per site" }
+  , { fromOrb := "do:SiteOrbObject", fromTable := "site_members", fromCol := "did"
+      toNodeId := "atproto:pds", toDetail := "ATProto DID (did:plc:...)", note := "Site RBAC member identity" }
+  , { fromOrb := "do:SiteOrbObject", fromTable := "site_pages", fromCol := "published_uri"
+      toNodeId := "atproto:pds", toDetail := "at:// public record URI", note := "Mirrored public blog entry" }
+  , { fromOrb := "do:SiteOrbObject", fromTable := "site_pages", fromCol := "space_uri"
+      toNodeId := "atproto:pds", toDetail := "ATProto Space private record URI", note := "Mirrored private draft" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "orbit_tuples", fromCol := "subject_id"
+      toNodeId := "atproto:pds", toDetail := "ATProto DID (when subject_type='did')", note := "Mini-Zanzibar principal identity" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "audit_log", fromCol := "actor_did"
+      toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Moderation & mutation actor trail" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "organization_affiliations", fromCol := "verified_by"
+      toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Who verified an org affiliation" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "partner_policies", fromCol := "updated_by"
+      toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Who toggled a partner flood lever" }
+  , { fromOrb := "do:TelemetryOrbObject", fromTable := "telemetry_events", fromCol := "actor_did"
+      toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Request actor correlation in traces" }
+  , { fromOrb := "do:SiteOrbObject", fromTable := "site_assets", fromCol := "r2_key"
+      toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Uploaded TeaCMS site asset" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "organizations", fromCol := "org_logo_r2_key"
+      toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Organization logo image" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "jobs", fromCol := "pdf_r2_key"
+      toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Manually uploaded job description PDF" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "events", fromCol := "cover_r2_key"
+      toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Event cover image" }
+  , { fromOrb := "do:TelemetryOrbObject", fromTable := "telemetry_archives", fromCol := "key"
+      toNodeId := "r2:telemetry_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived wide-event batch" }
+  ]
+
+end HarrhyFormal.Data.Topology

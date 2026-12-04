@@ -1,25 +1,20 @@
-# `formal/` — Harrhy Monorepo Lean 4 + Mathlib Formal Verification & Drizzle Codegen
+# `formal/` — Harrhy Monorepo Lean 4 Formal Verification & Codegen (Zero Dependencies)
 
-Single canonical source of truth for **every Drizzle SQLite schema** and **mini-Zanzibar ReBAC model** across the `harrhy` monorepo.
+Pure **Lean 4.36.0 Core** (zero Mathlib, ~2s cold builds) single source of truth for every Drizzle SQLite schema, mini-Zanzibar ReBAC model, runtime topology, and high-value domain state machine in `harrhy`.
 
-## Layout
+## 4-Layer Architecture
 
-- **`HarrhyFormal/Core/`**
-  - `NormalForm.lean` — Functional dependencies, Armstrong's axioms, closure soundness, superkeys, candidate keys, 3NF, BCNF, `bcnf_implies_3nf`, Heath's lossless-join check, and FK superkey integrity over Mathlib `Finset`.
-  - `Zanzibar.lean` — Generic cycle-safe, total mini-Zanzibar ReBAC evaluator (`direct`, `computed`, `tupleToUserset`, `union`).
-  - `DrizzleCodegen.lean` — Generic Lean → `drizzle-orm/sqlite-core` TypeScript code generator.
-- **`HarrhyFormal/Schemas/`**
-  - `Orbit.lean` → `packages/orbit/src/rebac-schema.gen.ts` (2 tables)
-  - `TeaCMS.lean` → `apps/teacms/src/site-schema.gen.ts`, `apps/hub/src/plugins/{contact-form,guestbook}/schema.gen.ts` (6 tables + TeaCMS Zanzibar proofs)
-  - `Telemetry.lean` → `apps/telemetry/src/schema.gen.ts` (7 tables)
-  - `Harbour.lean` → `apps/hub/src/orbs/harbour-schema.gen.ts` (16 tables, 19 FKs + Harbour Zanzibar proofs + legacy BCNF counterexample)
+- **`HarrhyFormal/Data/`** — Pure declarative specs ONLY (zero proofs, zero emitters): `Types`, `Orbit`, `TeaCMS`, `Telemetry`, `Harbour`, `Machines`, `Topology`.
+- **`HarrhyFormal/Semantics/`** — Pure formal semantics & executable checkers: `NormalForm` (List-based Armstrong's axioms + `SqlType`-checked FKs), `Zanzibar` (inductive `Derives`), `StateMachine` (deduplicated BFS reachability), `Topology` (transitive loop check + Orb→Table ownership).
+- **`HarrhyFormal/Proofs/`** — Universal `∀` meta-theorems & verified domain invariants (zero `sorry`s): `NormalForm`, `Zanzibar` (`∀ tuples` monotonicity, non-escalation, delegation boundary, plugin-viewer isolation), `StateMachines` (universal `prune_never_deletes_unarchived`), `System`.
+- **`HarrhyFormal/Codegen/`** — Pure emitters consuming verified `Data/`:
+  - `Drizzle.lean` → all 6 Drizzle `*.gen.ts` modules (31 tables)
+  - `Zanzibar.lean` → `packages/orbit/src/rebac-models.gen.ts`
+  - `StateMachine.lean` → `harbour-job`, `page-visibility`, `gear` `*.machine.gen.ts`
+  - `Topology.lean` → `formal/TOPOLOGY.md` (100% derived ER diagrams) + `apps/telemetry/src/topology-spec.gen.ts`
 
 ## Usage
 
 ```bash
-# On a fresh checkout, fetch prebuilt Mathlib .olean cache once:
-cd formal && mise exec -- lake exe cache get
-
-# Prove all theorems & regenerate every Drizzle *.gen.ts across the monorepo:
 mise run formal
 ```

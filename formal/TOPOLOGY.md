@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from `formal/HarrhyFormal/Schemas/System.lean`. All 31 SQLite tables (BCNF & 3NF), 19 Harbour FKs, 13 runtime edges, 16 cross-DB references, 6 business-logic state machines, and zero-telemetry-loop invariants are machine-checked in Lean 4 + Mathlib.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 31 SQLite tables (BCNF), 25 typed intra-Orb relationships (`SqlType`-matched), 13 runtime edges, 16 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 3 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -46,7 +46,7 @@ flowchart LR
 
 ## 2. Cross-SQLite & Cross-Boundary Logical Foreign Keys
 
-Each Durable Object Orb owns its own isolated SQLite database. These are every verified reference that crosses a SQLite boundary (into another Orb, R2, or ATProto PDS):
+Each Durable Object Orb owns its own isolated SQLite database. Every reference below is verified against explicit Orb → Table ownership:
 
 ```mermaid
 flowchart LR
@@ -87,9 +87,9 @@ flowchart LR
 | `do:HarbourOrbObject`   | `events.cover_r2_key`                   | `r2:site_media`         | R2 object key                         | Event cover image                     |
 | `do:TelemetryOrbObject` | `telemetry_archives.key`                | `r2:telemetry_archives` | R2 NDJSON.gz object key               | Archived wide-event batch             |
 
-## 3. All 31 BCNF-Verified SQLite Tables (Full Schemas & ER Diagrams)
+## 3. All 31 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
-### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF & 3NF verified)
+### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -116,7 +116,7 @@ erDiagram
         TEXT after_json
         INTEGER created_at
     }
-    ORBIT_TUPLES ||--o{ ORBIT_AUDIT_LOG : "scopes_audit_visibility"
+    ORBIT_TUPLES }o--o{ ORBIT_AUDIT_LOG : "scoped_by_rebac_tuples"
 ```
 
 #### `orbit_tuples` (PK: `object_type`, `object_id`, `relation`, `subject_type`, `subject_id`, `subject_relation`)
@@ -152,7 +152,7 @@ Indexes: `idx_orbit_audit_scope` (scope_type, scope_id, created_at); `idx_orbit_
 | `after_json`  | `TEXT`    | nullable    | —       |
 | `created_at`  | `INTEGER` | NOT NULL    | —       |
 
-### TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`) (6 tables — BCNF & 3NF verified)
+### TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`) (6 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -205,8 +205,7 @@ erDiagram
         TEXT status
         TEXT created_at
     }
-    SITE_MEMBERS ||--o{ SITE_PAGES : "authors_and_edits"
-    SITE_PAGES }o--o{ SITE_ASSETS : "embeds_r2_assets"
+    SITE_ASSETS }o--o{ SITE_PAGES : "embeds_media_asset"
 ```
 
 #### `site_pages` (PK: `rkey`)
@@ -278,7 +277,7 @@ Indexes: `idx_site_pages_path` (path)
 | `status`     | `TEXT` | NOT NULL    | `"pending"` |
 | `created_at` | `TEXT` | NOT NULL    | —           |
 
-### Telemetry (`apps/telemetry`) (7 tables — BCNF & 3NF verified)
+### Telemetry (`apps/telemetry`) (7 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -376,12 +375,10 @@ erDiagram
         INTEGER views
         INTEGER unique_visitors
     }
-    SOURCE_POLICIES ||--o{ TELEMETRY_EVENTS : "governs_service_gear"
-    TELEMETRY_META ||--o{ TELEMETRY_EVENTS : "tracks_last_archived_rowid"
-    TELEMETRY_EVENTS }o--o{ TELEMETRY_ARCHIVES : "flushed_to_r2_ndjson_gz"
-    TELEMETRY_EVENTS }o--o{ ANALYTICS_HOURLY : "rolls_up_pageviews_and_vitals"
-    TELEMETRY_EVENTS }o--o{ ANALYTICS_DAILY_VISITORS : "dedupes_daily_visitor_hash"
-    ANALYTICS_DAILY_VISITORS }o--|| ANALYTICS_DAILY_TOTALS : "increments_uniques_per_day_site"
+    SOURCE_POLICIES ||--o{ TELEMETRY_EVENTS : "governed_by_policy"
+    ANALYTICS_HOURLY }o--o{ TELEMETRY_EVENTS : "rolls_up_hourly"
+    ANALYTICS_DAILY_VISITORS }o--o{ TELEMETRY_EVENTS : "dedupes_daily_visitor"
+    ANALYTICS_DAILY_TOTALS }o--o{ ANALYTICS_DAILY_VISITORS : "increments_daily_uniques"
 ```
 
 #### `telemetry_events` (PK: `id`)
@@ -505,7 +502,7 @@ Indexes: `idx_analytics_hourly_site_hour` (site_id, hour_ts)
 | `views`           | `INTEGER` | NOT NULL    | `0`     |
 | `unique_visitors` | `INTEGER` | NOT NULL    | `0`     |
 
-### Harbour (`apps/hub`) (16 tables — BCNF & 3NF verified)
+### Harbour (`apps/hub`) (16 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -637,22 +634,22 @@ erDiagram
     ORGANIZATIONS ||--o{ ORGANIZATION_AFFILIATIONS : "member"
     ORGANIZATIONS ||--o{ ORGANIZATION_AFFILIATIONS : "parent"
     ORGANIZATIONS ||--o| PARTNER_POLICIES : "governs"
+    ORGANIZATIONS ||--o{ PROJECTS : "owns"
+    PEOPLE ||--o{ PROJECTS : "creates"
     ORGANIZATIONS ||--o{ JOBS : "posts"
     ORGANIZATIONS ||--o{ EVENTS : "organizes"
     ORGANIZATIONS ||--o{ NEWS_ITEMS : "publishes"
-    ORGANIZATIONS ||--o{ PROJECTS : "owns"
-    PEOPLE ||--o{ PROJECTS : "creates"
+    ORGANIZATIONS ||--o{ ORG_TAGS : "tagged"
+    TAGS ||--o{ ORG_TAGS : "in"
+    JOBS ||--o{ JOB_TAGS : "tagged"
+    TAGS ||--o{ JOB_TAGS : "in"
+    EVENTS ||--o{ EVENT_TAGS : "tagged"
+    TAGS ||--o{ EVENT_TAGS : "in"
+    NEWS_ITEMS ||--o{ NEWS_TAGS : "tagged"
+    TAGS ||--o{ NEWS_TAGS : "in"
     ORGANIZATIONS ||--o{ IMPORT_SOURCES : "scraped_by"
     IMPORT_SOURCES ||--o{ IMPORTED_RECORDS : "tracks"
     ORGANIZATIONS ||--o{ AUDIT_LOG : "scoped_to"
-    ORGANIZATIONS ||--o{ ORG_TAGS : "tagged"
-    JOBS ||--o{ JOB_TAGS : "tagged"
-    EVENTS ||--o{ EVENT_TAGS : "tagged"
-    NEWS_ITEMS ||--o{ NEWS_TAGS : "tagged"
-    TAGS ||--o{ ORG_TAGS : "in"
-    TAGS ||--o{ JOB_TAGS : "in"
-    TAGS ||--o{ EVENT_TAGS : "in"
-    TAGS ||--o{ NEWS_TAGS : "in"
 ```
 
 #### `organizations` (PK: `org_id`)
@@ -828,9 +825,9 @@ erDiagram
 | `after_json`   | `TEXT`    | nullable    | —       |
 | `created_at`   | `INTEGER` | NOT NULL    | —       |
 
-## 4. All 6 Verified Business-Logic State Machines
+## 4. Verified Domain State Machines
 
-Every state machine across `harrhy` is defined once in Lean 4 (`formal/HarrhyFormal/Machines/`), proved against its safety invariants, and emitted to TypeScript (`*.machine.gen.ts`).
+Every high-value lifecycle state machine is declared in `Data/Machines.lean`, proved in `Proofs/StateMachines.lean`, and emitted to TypeScript (`*.machine.gen.ts`).
 
 ### Harbour Job Moderation & Ingestion
 
@@ -863,12 +860,6 @@ stateDiagram-v2
     archived --> published: scraper_seen
 ```
 
-**Verified invariants:**
-
-- `blocked` is absorbing: no event can ever resurrect a blocked job
-- `scraper_seen` never transitions `rejected` or `hidden` into `published`
-- `flood_mode = paused` forces new ingested jobs into `pending`
-
 ### TeaCMS Page Visibility & ATProto Mirror
 
 - **Owning Orb:** `do:SiteOrbObject`
@@ -886,107 +877,33 @@ stateDiagram-v2
     published_public --> deleted: delete
 ```
 
-**Verified invariants:**
-
-- `draft_private` can never retain a live `published_uri` on the public PDS
-- `deleted` is absorbing: a deleted page cannot be silently re-published
-
 ### Telemetry Gear Shift & Auto-Brake
 
 - **Owning Orb:** `do:TelemetryOrbObject`
 - **Governs:** `source_policies`
-- **Initial State:** `cruise`
+- **Initial State:** `sneeze`
 
 ```mermaid
 stateDiagram-v2
-    [*] --> cruise
+    [*] --> sneeze
+    sneeze --> sneeze: set_sneeze
     sneeze --> cruise: set_cruise
     sneeze --> eco: set_eco
     sneeze --> shed: set_shed
     sneeze --> shed: auto_brake
     cruise --> sneeze: set_sneeze
+    cruise --> cruise: set_cruise
     cruise --> eco: set_eco
     cruise --> shed: set_shed
     cruise --> shed: auto_brake
     eco --> sneeze: set_sneeze
     eco --> cruise: set_cruise
+    eco --> eco: set_eco
     eco --> shed: set_shed
     eco --> shed: auto_brake
     shed --> sneeze: set_sneeze
     shed --> cruise: set_cruise
     shed --> eco: set_eco
+    shed --> shed: set_shed
     shed --> shed: auto_brake
 ```
-
-**Verified invariants:**
-
-- `auto_brake` from any gear always transitions to `shed`
-- Hot SQLite pruning never deletes any event with `rowid > last_archived_rowid`
-
-### Orbit Watch Delivery & Coalescing Protocol
-
-- **Owning Orb:** `do:SiteOrbObject`
-- **Governs:** `packages/orbit/src/watch.ts (in-memory Cap'n Web stream)`
-- **Initial State:** `idle`
-
-```mermaid
-stateDiagram-v2
-    [*] --> idle
-    idle --> delivering: wake
-    idle --> closed: close
-    delivering --> dirty_delivering: wake
-    delivering --> idle: ack_ok
-    delivering --> retired: ack_err
-    delivering --> closed: close
-    dirty_delivering --> dirty_delivering: wake
-    dirty_delivering --> delivering: ack_ok
-    dirty_delivering --> retired: ack_err
-    dirty_delivering --> closed: close
-```
-
-**Verified invariants:**
-
-- `closed` is absorbing: a closed watch can never deliver another frame
-- `retired` is absorbing: a bad ack retires the callback permanently
-- Multiple wakes while `delivering` coalesce into a single `dirty_delivering` state
-
-### Contact Form Submission Triage
-
-- **Owning Orb:** `do:ContactFormOrbObject`
-- **Governs:** `contact_submissions`
-- **Initial State:** `unread`
-
-```mermaid
-stateDiagram-v2
-    [*] --> unread
-    unread --> read: mark_read
-    unread --> archived: archive
-    read --> unread: mark_unread
-    read --> archived: archive
-    archived --> unread: reopen
-```
-
-**Verified invariants:**
-
-- New submissions always start in `unread`
-- Every triage transition stays within `{unread, read, archived}`
-
-### Guestbook Entry Moderation
-
-- **Owning Orb:** `do:GuestbookOrbObject`
-- **Governs:** `guestbook_entries`
-- **Initial State:** `pending`
-
-```mermaid
-stateDiagram-v2
-    [*] --> pending
-    pending --> approved: approve
-    pending --> rejected: reject
-    approved --> rejected: reject
-    rejected --> approved: approve
-```
-
-**Verified invariants:**
-
-- Public signups always enter `pending` (fail-closed moderation)
-- An entry can never revert to `pending` once moderated

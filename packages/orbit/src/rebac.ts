@@ -1,12 +1,19 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
+import { HARBOUR_REBAC_MODEL, TEACMS_REBAC_MODEL } from "./rebac-models.gen.ts";
 import {
   orbitAuditLog,
   orbitRebacSchema,
   orbitTuples,
 } from "./rebac-schema.gen.ts";
 
-export { orbitAuditLog, orbitRebacSchema, orbitTuples };
+export {
+  HARBOUR_REBAC_MODEL,
+  orbitAuditLog,
+  orbitRebacSchema,
+  orbitTuples,
+  TEACMS_REBAC_MODEL,
+};
 
 export interface RelationTuple {
   objectType: string;
@@ -46,123 +53,7 @@ export type RewriteRule =
 export type RebacModel = Record<string, Record<string, RewriteRule>>;
 
 /**
- * Harbour ReBAC model — mirrors `harbourModel` in `HarbourFormal/Zanzibar.lean`.
- */
-export const HARBOUR_REBAC_MODEL: RebacModel = {
-  system: {
-    superadmin: { kind: "direct" },
-  },
-  org: {
-    admin: {
-      kind: "union",
-      rules: [
-        { kind: "direct" },
-        {
-          kind: "tupleToUserset",
-          tuplesetRelation: "system",
-          computedRelation: "superadmin",
-        },
-      ],
-    },
-    can_grant_moderator: { kind: "computed", relation: "admin" },
-    moderator: {
-      kind: "union",
-      rules: [
-        { kind: "direct" },
-        { kind: "computed", relation: "admin" },
-        {
-          kind: "tupleToUserset",
-          tuplesetRelation: "parent",
-          computedRelation: "moderator",
-        },
-      ],
-    },
-  },
-  job: {
-    moderate: {
-      kind: "tupleToUserset",
-      tuplesetRelation: "org",
-      computedRelation: "moderator",
-    },
-  },
-  audit: {
-    read: {
-      kind: "union",
-      rules: [
-        {
-          kind: "tupleToUserset",
-          tuplesetRelation: "scope_org",
-          computedRelation: "moderator",
-        },
-        {
-          kind: "tupleToUserset",
-          tuplesetRelation: "system",
-          computedRelation: "superadmin",
-        },
-      ],
-    },
-  },
-};
-
-/**
- * TeaCMS ReBAC model — mirrors `teacmsModel` in `HarbourFormal/Zanzibar.lean`.
- */
-export const TEACMS_REBAC_MODEL: RebacModel = {
-  system: {
-    superadmin: { kind: "direct" },
-  },
-  site: {
-    owner: {
-      kind: "union",
-      rules: [
-        { kind: "direct" },
-        {
-          kind: "tupleToUserset",
-          tuplesetRelation: "system",
-          computedRelation: "superadmin",
-        },
-      ],
-    },
-    editor: {
-      kind: "union",
-      rules: [{ kind: "direct" }, { kind: "computed", relation: "owner" }],
-    },
-  },
-  folder: {
-    editor: {
-      kind: "union",
-      rules: [
-        { kind: "direct" },
-        {
-          kind: "tupleToUserset",
-          tuplesetRelation: "parent",
-          computedRelation: "editor",
-        },
-        {
-          kind: "tupleToUserset",
-          tuplesetRelation: "site",
-          computedRelation: "editor",
-        },
-      ],
-    },
-  },
-  plugin: {
-    viewer: {
-      kind: "union",
-      rules: [
-        { kind: "direct" },
-        {
-          kind: "tupleToUserset",
-          tuplesetRelation: "site",
-          computedRelation: "owner",
-        },
-      ],
-    },
-  },
-};
-
-/**
- * Pure, cycle-safe mini-Zanzibar evaluator (1:1 with `HarbourFormal/Zanzibar.lean`).
+ * Pure, cycle-safe mini-Zanzibar evaluator matching `HarrhyFormal/Semantics/Zanzibar.lean`.
  */
 export function evaluateRebacCheck(
   model: RebacModel,

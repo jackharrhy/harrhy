@@ -1,12 +1,10 @@
-import HarrhyFormal.Core.DrizzleCodegen
+import HarrhyFormal.Data.Types
 
 /-!
-# `TelemetryOrb` Canonical Schema (7 Tables, BCNF & 3NF Verified)
+# `TelemetryOrb` Data Definitions (7 Tables + Typed Intra-Orb Relationships)
 -/
 
-namespace HarrhyFormal.Schemas.Telemetry
-
-open HarrhyFormal
+namespace HarrhyFormal.Data.Telemetry
 
 def telemetryEventsSpec : TableSpec :=
   { name := "telemetry_events"
@@ -154,17 +152,21 @@ def tableSpecs : List TableSpec :=
   , analyticsDailyTotalsSpec
   ]
 
-def tables : List (RelSchema String) := tableSpecs.map TableSpec.toRelSchema
+/-- Typed intra-Orb relationships (type-checked & column-checked in `Proofs/NormalForm.lean`
+    and rendered directly into `TOPOLOGY.md`). -/
+def relations : List TableRelSpec :=
+  [ { fromTable := "telemetry_events", fromCol := "service"
+      toTable := "source_policies", toCol := "service"
+      label := "governed_by_policy", cardinality := .oneToMany, enforcedFk := false }
+  , { fromTable := "telemetry_events", fromCol := "site_id"
+      toTable := "analytics_hourly", toCol := "site_id"
+      label := "rolls_up_hourly", cardinality := .manyToMany, enforcedFk := false }
+  , { fromTable := "telemetry_events", fromCol := "visitor_hash"
+      toTable := "analytics_daily_visitors", toCol := "visitor_hash"
+      label := "dedupes_daily_visitor", cardinality := .manyToMany, enforcedFk := false }
+  , { fromTable := "analytics_daily_visitors", fromCol := "site_id"
+      toTable := "analytics_daily_totals", toCol := "site_id"
+      label := "increments_daily_uniques", cardinality := .manyToMany, enforcedFk := false }
+  ]
 
-set_option maxRecDepth 4096 in
-theorem telemetry_all_bcnf : tables.all isBCNF = true := by decide
-
-theorem telemetry_all_3nf : tables.all is3NF = true := by
-  rw [List.all_eq_true]
-  intro S hS
-  exact bcnf_implies_3nf S ((List.all_eq_true.mp telemetry_all_bcnf) S hS)
-
-def emitDrizzle : String :=
-  emitDrizzleModule "Telemetry" "telemetrySchema" tableSpecs (exportIndividual := true)
-
-end HarrhyFormal.Schemas.Telemetry
+end HarrhyFormal.Data.Telemetry

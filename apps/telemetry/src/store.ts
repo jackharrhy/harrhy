@@ -24,6 +24,10 @@ import {
   type CanonicalTopologyEdge,
   type CanonicalTopologyNode,
 } from "./topology-spec.gen.ts";
+import {
+  TELEMETRYGEAR_INITIAL_STATE,
+  transitionTelemetryGear,
+} from "./gear.machine.gen.ts";
 import { resolveColoCoords } from "./colos.ts";
 import type { TelemetryEventRow } from "./otlp.ts";
 import {
@@ -504,7 +508,8 @@ export function createTelemetryStore<TPrincipal = unknown>(
 ) {
   const db = runtime.db;
   let inFlightFlush: Promise<TelemetryFlushResult> | null = null;
-  const defaultGear: TelemetryGear = options?.defaultGear ?? "sneeze";
+  const defaultGear: TelemetryGear =
+    options?.defaultGear ?? TELEMETRYGEAR_INITIAL_STATE;
 
   function getMetaInt(key: string, fallback = 0): number {
     const row = db
@@ -586,15 +591,20 @@ export function createTelemetryStore<TPrincipal = unknown>(
 
   function applyAutoBrakeIfNeeded(dailyWrites: number, now: number): boolean {
     if (dailyWrites < DAILY_WRITES_BUDGET) return false;
+    const brakeGear =
+      transitionTelemetryGear(defaultGear, "auto_brake") ?? "shed";
     const updated = db
       .update(sourcePolicies)
       .set({
-        gear: "shed",
+        gear: brakeGear,
         version: sql`${sourcePolicies.version} + 1`,
         updated_at: now,
       })
       .where(
-        and(eq(sourcePolicies.auto_brake, 1), ne(sourcePolicies.gear, "shed")),
+        and(
+          eq(sourcePolicies.auto_brake, 1),
+          ne(sourcePolicies.gear, brakeGear),
+        ),
       )
       .returning({ service: sourcePolicies.service })
       .all();
