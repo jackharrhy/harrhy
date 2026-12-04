@@ -498,7 +498,7 @@ function renderGardenComponent(
   }
 }
 
-export function GardenDocument(
+function GardenDocument(
   handle: Handle<{
     title?: string;
     description?: string;
@@ -550,7 +550,6 @@ export function GardenDocument(
                 <a href="/about">About</a>
                 <a href="/projects">Projects</a>
                 <a href="/now">Now</a>
-                <a href="/world">World</a>
               </nav>
             </header>
             <main mix={gardenMainStyles}>{props.children}</main>

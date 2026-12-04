@@ -82,7 +82,6 @@ function shouldInterceptUrl(url: URL): boolean {
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/asset/") ||
     url.pathname.startsWith("/assets/") ||
-    url.pathname === "/world" ||
     url.pathname.endsWith(".xml")
   ) {
     return false;

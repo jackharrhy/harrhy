@@ -263,6 +263,16 @@ export const TelemetryOrb = defineOrb({
           .from(sourcePolicies)
           .where(eq(sourcePolicies.service, service))
           .get() as SourcePolicyRow | undefined;
+        const currentGear = existing?.gear ?? TELEMETRYGEAR_INITIAL_STATE;
+        const nextGear = transitionTelemetryGear(
+          currentGear,
+          `set_${input.gear}`,
+        );
+        if (!nextGear) {
+          throw new Error(
+            `Invalid TelemetryGear transition: ${currentGear} --(set_${input.gear})--> forbidden`,
+          );
+        }
         const nextVersion = (existing?.version ?? 0) + 1;
         const sampleAssetRate = Math.max(
           0,
@@ -289,7 +299,7 @@ export const TelemetryOrb = defineOrb({
           .insert(sourcePolicies)
           .values({
             service,
-            gear: input.gear,
+            gear: nextGear,
             sample_asset_rate: sampleAssetRate,
             slow_ms: slowMs,
             auto_brake: autoBrake,
@@ -299,7 +309,7 @@ export const TelemetryOrb = defineOrb({
           .onConflictDoUpdate({
             target: sourcePolicies.service,
             set: {
-              gear: input.gear,
+              gear: nextGear,
               sample_asset_rate: sampleAssetRate,
               slow_ms: slowMs,
               auto_brake: autoBrake,
@@ -311,7 +321,7 @@ export const TelemetryOrb = defineOrb({
         ctx.invalidate("policies");
         return {
           service,
-          gear: input.gear,
+          gear: nextGear,
           sample_asset_rate: sampleAssetRate,
           slow_ms: slowMs,
           auto_brake: autoBrake,
@@ -591,24 +601,26 @@ export function createTelemetryStore<TPrincipal = unknown>(
 
   function applyAutoBrakeIfNeeded(dailyWrites: number, now: number): boolean {
     if (dailyWrites < DAILY_WRITES_BUDGET) return false;
-    const brakeGear =
-      transitionTelemetryGear(defaultGear, "auto_brake") ?? "shed";
-    const updated = db
-      .update(sourcePolicies)
-      .set({
-        gear: brakeGear,
-        version: sql`${sourcePolicies.version} + 1`,
-        updated_at: now,
-      })
-      .where(
-        and(
-          eq(sourcePolicies.auto_brake, 1),
-          ne(sourcePolicies.gear, brakeGear),
-        ),
-      )
-      .returning({ service: sourcePolicies.service })
-      .all();
-    return updated.length > 0;
+    const rows = db
+      .select()
+      .from(sourcePolicies)
+      .where(eq(sourcePolicies.auto_brake, 1))
+      .all() as SourcePolicyRow[];
+    let changed = false;
+    for (const row of rows) {
+      const brakeGear = transitionTelemetryGear(row.gear, "auto_brake");
+      if (!brakeGear || brakeGear === row.gear) continue;
+      db.update(sourcePolicies)
+        .set({
+          gear: brakeGear,
+          version: row.version + 1,
+          updated_at: now,
+        })
+        .where(eq(sourcePolicies.service, row.service))
+        .run();
+      changed = true;
+    }
+    return changed;
   }
 
   function readPoliciesSync(): SourcePolicyRow[] {

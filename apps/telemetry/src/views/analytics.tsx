@@ -226,9 +226,7 @@ export function renderTelemetryAnalyticsView(props: {
   analytics: TelemetryAnalyticsSnapshot;
 }): RemixNode {
   const { analytics } = props;
-  const allSites = Array.from(
-    new Set(["all", "jack", "andrew", "luke", ...analytics.sites]),
-  );
+  const allSites = Array.from(new Set(["all", ...analytics.sites]));
 
   return (
     <Stack mix={css({ gap: "0.9rem" })}>

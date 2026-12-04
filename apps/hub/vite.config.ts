@@ -9,7 +9,6 @@ export default defineConfig({
       input: {
         "garden-client": "src/client/garden-client.ts",
         "site-editor-client": "src/client/site-editor-client.ts",
-        "world-fleet-client": "src/client/world-fleet-client.ts",
         "eightmb-client": "src/plugins/8mb/client/main.ts",
       },
       output: {

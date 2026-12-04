@@ -8,7 +8,7 @@ import type {
   SitePickerAssetItem,
 } from "@harrhy/teacms/site-orb";
 import type { GardenNote } from "./shared/garden.ts";
-import { getSiteKit, parseHubSiteId, type SiteChrome } from "./shared/sites.ts";
+import { getSiteKit, type SiteChrome } from "./shared/sites.ts";
 import {
   buildSubdomainOrigin,
   getOperatorDid,
@@ -432,74 +432,30 @@ export async function getSiteChromeFromOrb(
   }
 }
 
-export async function serveAssetRequest(
+export async function serveR2SiteAsset(
   env: HubEnv,
-  request: Request,
-  pathname: string,
-): Promise<Response | null> {
-  if (pathname.startsWith("/assets/")) {
-    return env.ASSETS.fetch(request);
-  }
-  const siteAssetMatch = /^\/asset\/site\/([^/]+)\/(.+)$/.exec(pathname);
-  if (siteAssetMatch && request.method === "GET") {
-    const rawSiteId = decodeURIComponent(siteAssetMatch[1]!);
-    const siteId = parseHubSiteId(rawSiteId);
-    if (!siteId) return new Response("Not found", { status: 404 });
-    const name = siteAssetMatch[2]!
-      .split("/")
-      .map(decodeURIComponent)
-      .join("/");
-    const bucket = getSiteMediaBucket(env, siteId);
-    const obj = await spanCurrentLog(
-      "r2.get",
-      {
-        "peer.service": siteBucketPeerService(siteId),
-        "span.kind": "client",
-        "site.id": siteId,
-      },
-      async () =>
-        (await bucket.get(siteMediaKey(siteId, name))) ??
-        (await bucket.get(siteMediaKey(siteId, sanitizeAssetPath(name)))),
-    );
-    if (!obj) return new Response("Not found", { status: 404 });
-    return new Response(obj.body, {
-      status: 200,
-      headers: {
-        "Content-Type":
-          obj.httpMetadata?.contentType ?? "application/octet-stream",
-        "Cache-Control": "public, max-age=3600",
-      },
-    });
-  }
-  if (pathname.startsWith("/asset/") && request.method === "GET") {
-    const staticRes = await env.ASSETS.fetch(request);
-    if (staticRes.status !== 404) return staticRes;
-    const name = pathname
-      .slice("/asset/".length)
-      .split("/")
-      .map(decodeURIComponent)
-      .join("/");
-    const bucket = getSiteMediaBucket(env, "jack");
-    const obj = await spanCurrentLog(
-      "r2.get",
-      {
-        "peer.service": "r2:harrhy-media",
-        "span.kind": "client",
-        "site.id": "jack",
-      },
-      async () =>
-        (await bucket.get(siteMediaKey("jack", name))) ??
-        (await bucket.get(siteMediaKey("jack", sanitizeAssetPath(name)))),
-    );
-    if (!obj) return new Response("Not found", { status: 404 });
-    return new Response(obj.body, {
-      status: 200,
-      headers: {
-        "Content-Type":
-          obj.httpMetadata?.contentType ?? "application/octet-stream",
-        "Cache-Control": "public, max-age=3600",
-      },
-    });
-  }
-  return null;
+  siteId: SiteId,
+  name: string,
+): Promise<Response> {
+  const bucket = getSiteMediaBucket(env, siteId);
+  const obj = await spanCurrentLog(
+    "r2.get",
+    {
+      "peer.service": siteBucketPeerService(siteId),
+      "span.kind": "client",
+      "site.id": siteId,
+    },
+    async () =>
+      (await bucket.get(siteMediaKey(siteId, name))) ??
+      (await bucket.get(siteMediaKey(siteId, sanitizeAssetPath(name)))),
+  );
+  if (!obj) return new Response("Not found", { status: 404 });
+  return new Response(obj.body, {
+    status: 200,
+    headers: {
+      "Content-Type":
+        obj.httpMetadata?.contentType ?? "application/octet-stream",
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
 }

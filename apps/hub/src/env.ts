@@ -43,8 +43,6 @@ export interface HubEnv {
   ATPROTO_MANAGING_APP_DID?: string;
   ATPROTO_SPACE_HOST_DID?: string;
   JACKHARRHY_LASTFM_API_KEY?: string;
-  WORLD_SERVER_URL?: string;
-  WORLD_CLIENT_URL?: string;
   TELEMETRY_OTLP_URL?: string;
   TELEMETRY_TOKEN?: string;
 }

@@ -499,19 +499,28 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
 
         <div>
           <div mix={railSectionTitleStyles}>Sites</div>
-          {(stats.sites.length > 0
-            ? stats.sites
-            : ["jack", "andrew", "luke"]
-          ).map((site) => (
-            <a
-              key={site}
-              href={`/analytics?site=${encodeURIComponent(site)}&days=14`}
-              mix={railLinkStyles}
+          {stats.sites.length === 0 ? (
+            <div
+              mix={css({
+                padding: "0.2rem 0.5rem",
+                fontSize: "0.75rem",
+                color: tokens.muted,
+              })}
             >
-              <span mix={css({ fontFamily: tokens.font.mono })}>{site}</span>
-              <span mix={railBadgeStyles}>site</span>
-            </a>
-          ))}
+              No sites ingested yet
+            </div>
+          ) : (
+            stats.sites.map((site) => (
+              <a
+                key={site}
+                href={`/analytics?site=${encodeURIComponent(site)}&days=14`}
+                mix={railLinkStyles}
+              >
+                <span mix={css({ fontFamily: tokens.font.mono })}>{site}</span>
+                <span mix={railBadgeStyles}>site</span>
+              </a>
+            ))
+          )}
         </div>
 
         <div>

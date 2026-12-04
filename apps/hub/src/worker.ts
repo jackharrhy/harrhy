@@ -1,13 +1,4 @@
-import {
-  handleManagedSpaceCheckAccess,
-  handleSpaceConfirmRegistration,
-  handleSpaceUpdateNotification,
-  readSessionFromRequest,
-  resolveExpectedCheckAccessIssuers,
-  SITE_SPACE_TYPE,
-  verifyAtprotoServiceAuthJwt,
-  type PdsSession,
-} from "@harrhy/atproto";
+import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import { currentLog } from "@harrhy/logger";
 import {
   createPublicSiteRouter,
@@ -21,6 +12,7 @@ import {
   type SitePluginDefinition,
 } from "@harrhy/teacms/plugins";
 import { createAuthRouter } from "./routers/auth.ts";
+import { createEdgeRouter } from "./routers/edge.ts";
 import { createGardenRouter } from "./routers/garden.ts";
 import { handleHarbourRequest } from "./routers/harbour.ts";
 import { renderClaimPage, renderLoginPage } from "./views/auth.tsx";
@@ -36,10 +28,6 @@ import type { TeaCmsPluginTabItem } from "./views/teacms-chrome.tsx";
 import { renderTeaCmsEditor } from "./views/teacms-editor.tsx";
 import { renderTeaCmsPluginPage } from "./views/teacms-plugins.tsx";
 import {
-  fetchWorldFleetSnapshot,
-  renderWorldFleetPage,
-} from "./views/world-fleet.tsx";
-import {
   buildNoteIndex,
   canonicalRouteId,
   renderRssFeed,
@@ -47,12 +35,10 @@ import {
 import {
   computeDailyVisitorHash,
   fetchSiteAnalyticsFromTelemetry,
-  TELEMETRY_BEACON_JS,
 } from "./telemetry-enrichment.ts";
 import {
   getSiteKit,
   KNOWN_SITE_IDS,
-  parseHubSiteId,
   type HubSiteId,
   type SiteChrome,
 } from "./shared/sites.ts";
@@ -67,7 +53,6 @@ import {
 } from "./plugins/registry.tsx";
 import {
   buildSubdomainOrigin,
-  createAuthStoreKv,
   createHubOAuthClient,
   getCookieDomain,
   getLocalDomain,
@@ -86,14 +71,12 @@ import {
   buildSiteAssetUrl,
   callSiteOrbRpc,
   canMemberAccessSite,
-  checkSiteManagedSpaceAccess,
   connectSiteOrbWs,
   getSiteChromeFromOrb,
   getSiteStorageStats,
   getSiteViews,
   kindFromName,
   sanitizeAssetPath,
-  serveAssetRequest,
   sitePageRowToGardenNote,
 } from "./site-adapter.ts";
 
@@ -529,365 +512,127 @@ export default {
           request.headers.get("Upgrade")?.toLowerCase() !== "websocket"
             ? new Request(url.href, request)
             : request;
-        if (url.pathname === "/healthz") {
-          log.set({ "hub.app": "healthz" });
-          return Response.json({
-            ok: true,
-            mode: isDevLocalPds(env) ? "dev-pds" : "pds",
-          });
-        }
-
-        if (
-          url.pathname === "/_telemetry/beacon.js" &&
-          request.method === "GET"
-        ) {
-          log.set({ "hub.app": "assets", operation: "hub.telemetry.beacon" });
-          return new Response(TELEMETRY_BEACON_JS, {
-            status: 200,
-            headers: {
-              "Content-Type": "application/javascript; charset=utf-8",
-              "Cache-Control": "public, max-age=86400",
-            },
-          });
-        }
-
-        if (
-          url.pathname === "/_telemetry/vitals" &&
-          request.method === "POST"
-        ) {
-          const targetHost = resolveHostTarget(url);
-          const siteId =
-            targetHost.app === "site"
-              ? targetHost.siteId
-              : targetHost.app === "garden"
-                ? "jack"
-                : "";
-          log.set({
-            "hub.app": "vitals",
-            "event.kind": "vitals",
-            operation: "web.vitals",
-            ...(siteId ? { "site.id": siteId } : {}),
-          });
-          try {
-            const body = (await request.json()) as {
-              path?: unknown;
-              viewport?: unknown;
-              lcp?: unknown;
-              inp?: unknown;
-              cls?: unknown;
-            };
-            const cleanPath =
-              typeof body.path === "string" && body.path.startsWith("/")
-                ? body.path.slice(0, 200)
-                : "/";
-            const vp =
-              body.viewport === "mobile" ||
-              body.viewport === "tablet" ||
-              body.viewport === "desktop" ||
-              body.viewport === "wide"
-                ? body.viewport
-                : undefined;
-            const lcp =
-              typeof body.lcp === "number" &&
-              Number.isFinite(body.lcp) &&
-              body.lcp >= 0 &&
-              body.lcp < 60_000
-                ? body.lcp
-                : undefined;
-            const inp =
-              typeof body.inp === "number" &&
-              Number.isFinite(body.inp) &&
-              body.inp >= 0 &&
-              body.inp < 60_000
-                ? body.inp
-                : undefined;
-            const cls =
-              typeof body.cls === "number" &&
-              Number.isFinite(body.cls) &&
-              body.cls >= 0 &&
-              body.cls < 10
-                ? body.cls
-                : undefined;
-            log.set({
-              "http.route": cleanPath,
-              ...(vp ? { "viewport.bucket": vp } : {}),
-              ...(lcp !== undefined ? { "vitals.lcp_ms": lcp } : {}),
-              ...(inp !== undefined ? { "vitals.inp_ms": inp } : {}),
-              ...(cls !== undefined ? { "vitals.cls": cls } : {}),
-            });
-          } catch {
-            // Malformed beacon payload — accept quietly
-          }
-          return new Response(null, { status: 204 });
-        }
-
-        // ATProto Spaces managing-app & notification XRPC endpoints
-        if (url.pathname === "/xrpc/com.atproto.managedspace.checkAccess") {
-          log.set({
-            "hub.app": "xrpc",
-            operation: "xrpc.managedspace.checkAccess",
-          });
-          return handleManagedSpaceCheckAccess(request, {
-            verifyServiceAuth: isDevLocalPds(env)
-              ? undefined
-              : async (authHeader, space) => {
-                  const managingAppDid = env.ATPROTO_MANAGING_APP_DID;
-                  if (!managingAppDid) {
-                    warnCurrentLog("spaces.missing_managing_app_did");
-                    return false;
-                  }
-                  const expectedIssuers =
-                    await resolveExpectedCheckAccessIssuers(space.authority, {
-                      extraIssuers: [env.ATPROTO_SPACE_HOST_DID],
-                    });
-                  const ok = await verifyAtprotoServiceAuthJwt(authHeader, {
-                    expectedIss: expectedIssuers,
-                    expectedAud: managingAppDid,
-                    expectedLxm: "com.atproto.managedspace.checkAccess",
-                  });
-                  if (!ok) {
-                    warnCurrentLog("spaces.service_auth_rejected", undefined, {
-                      "space.uri": space.uri,
-                      "space.authority": space.authority,
-                    });
-                  }
-                  return ok;
-                },
-            async checkAccess({ space, repo }) {
-              if (space.spaceType !== SITE_SPACE_TYPE) {
-                log.set({
-                  "space.access": "denied_type",
-                  "space.type": space.spaceType,
-                });
-                return { read: false, write: false };
-              }
-              const siteId = parseHubSiteId(space.skey);
-              if (!siteId) {
-                log.set({
-                  "space.access": "denied_site",
-                  "space.skey": space.skey,
-                });
-                return { read: false, write: false };
-              }
-              const decision = await checkSiteManagedSpaceAccess(
-                env,
-                siteId,
-                repo,
-              );
-              log.set({
-                "site.id": siteId,
-                "actor.did": repo,
-                "space.read": decision.read,
-                "space.write": decision.write,
-              });
-              return decision;
-            },
-          });
-        }
-
-        if (url.pathname === "/xrpc/com.atproto.space.confirmRegistration") {
-          log.set({
-            "hub.app": "xrpc",
-            operation: "xrpc.space.confirmRegistration",
-          });
-          const kv = createAuthStoreKv(env);
-          return handleSpaceConfirmRegistration(request, (space) =>
-            kv.get(`space-notify-token:${space.uri}`),
-          );
-        }
-
-        if (url.pathname === "/xrpc/com.atproto.space.notifySpaceUpdate") {
-          log.set({
-            "hub.app": "xrpc",
-            operation: "xrpc.space.notifySpaceUpdate",
-          });
-          const kv = createAuthStoreKv(env);
-          return handleSpaceUpdateNotification(request, {
-            getExpectedToken: (space) =>
-              kv.get(`space-notify-token:${space.uri}`),
-            async onUpdate(event) {
-              log.set({
-                "space.uri": event.space.uri,
-                "space.repo": event.repo,
-                "space.rev": event.rev,
-              });
-              await kv.put(
-                `space-last-update:${event.space.uri}`,
-                JSON.stringify({
-                  repo: event.repo ?? null,
-                  repoRev: event.repoRev ?? null,
-                  rev: event.rev ?? null,
-                  at: Date.now(),
-                }),
-              );
-            },
-          });
-        }
-
-        if (url.pathname.startsWith("/_plugins/8mb/runtime/")) {
-          log.set({ "hub.app": "runtime_assets" });
-          const rel = url.pathname
-            .slice("/_plugins/8mb/runtime/".length)
-            .replace(/^\/+/, "");
-          if (
-            !rel ||
-            rel.includes("..") ||
-            !(rel.startsWith("ffmpeg/") || rel.startsWith("ffmpeg-mt/"))
-          ) {
-            return new Response("Not found", { status: 404 });
-          }
-          const obj = await env.MEDIA_BUCKET.get(`_runtime/8mb/${rel}`);
-          if (!obj) {
-            return new Response("FFmpeg runtime not uploaded to R2", {
-              status: 404,
-            });
-          }
-          const contentType = rel.endsWith(".wasm")
-            ? "application/wasm"
-            : "application/javascript; charset=utf-8";
-          return new Response(obj.body, {
-            headers: {
-              "Content-Type": contentType,
-              "Cache-Control": "public, max-age=31536000, immutable",
-              "Cross-Origin-Resource-Policy": "same-origin",
-            },
-          });
-        }
-
-        const assetResponse = await serveAssetRequest(
+        return createEdgeRouter({
           env,
-          request,
-          url.pathname,
-        );
-        if (assetResponse) {
-          log.set({ "hub.app": "assets" });
-          return assetResponse;
-        }
-
-        const target = resolveHostTarget(url);
-        log.set({
-          "hub.app": target.app,
-          ...(target.app === "site" ? { "site.id": target.siteId } : {}),
-        });
-
-        if (target.app === "auth") {
-          const authRouter = createAuthRouter({
-            getSession: (req) => readAnnotatedSession(env, req),
-            getLocalDomain: () => getLocalDomain(env),
-            getSessionSecret: () => getSessionSecret(env),
-            getCookieDomain: (u) => getCookieDomain(u, env),
-            getDefaultAfterLoginUrl: (u) => buildSubdomainOrigin(u, env, "cms"),
-            isAllowedBounceOrigin: (origin, u) =>
-              isAllowedBounceOrigin(env, origin, u),
-            isDevLocalPds: () => isDevLocalPds(env),
-            getPdsUrl: () => env.ORBIT_PDS_URL,
-            createOAuthClient: (origin) => createHubOAuthClient(env, origin),
-            async createDevSession(handle, password) {
-              const store = env.AUTH_STORE.get(
-                env.AUTH_STORE.idFromName("default"),
-              );
-              const res = await store.devPdsSession(handle, password);
-              if (!res.ok) {
-                throw new Error(res.error);
-              }
-              return res.session;
-            },
-            renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
-            renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
-          });
-          return authRouter.fetch(routedRequest);
-        }
-
-        if (target.app === "cms") {
-          return createTeaCmsRouter(buildTeaCmsDeps(env)).fetch(routedRequest);
-        }
-
-        if (target.app === "harbour") {
-          return handleHarbourRequest(routedRequest, env);
-        }
-
-        if (target.app === "site") {
-          const res = await createPublicSiteRouter(
-            target.siteId,
-            buildTeaCmsDeps(env),
-          ).fetch(routedRequest);
-          if (
-            request.method === "GET" &&
-            res.status === 200 &&
-            (res.headers.get("Content-Type") ?? "").includes("text/html")
-          ) {
-            const visitorHash = await computeDailyVisitorHash(
-              request,
-              target.siteId,
-              getSessionSecret(env),
-            );
-            log.set({
-              "event.kind": "pageview",
-              "site.id": target.siteId,
-              "http.route": url.pathname || "/",
-              "visitor.hash": visitorHash,
-            });
-          }
-          return res;
-        }
-
-        // Default host target: jackharrhy.com / jack.localhost -> Garden
-        log.set({ "site.id": "jack" });
-        const gardenRouter = createGardenRouter({
-          getSession: (req) => readAnnotatedSession(env, req),
-          getSessionSecret: () => getSessionSecret(env),
-          getAuthOrigin: (u) => buildSubdomainOrigin(u, env, "auth"),
-          getLastFmApiKey: () => env.JACKHARRHY_LASTFM_API_KEY,
-          listGardenNotes: async () =>
-            (await getSiteViews(env, "jack")).pages.map(
-              sitePageRowToGardenNote,
-            ),
-          canViewPrivate: (session) =>
-            canMemberAccessSite(env, session, "jack"),
-          renderGardenPageHtml: (p) => renderHtml(renderGardenPage(p)),
-          renderGardenNotFoundHtml: (p) =>
-            renderHtml(renderGardenNotFound(p), 404),
-          renderRssXml: (notes, source, origin) =>
-            renderRssFeed(notes, source, origin),
-          renderNowPlayingFragment,
-          resolveNote: (notes, targetId) => {
-            const index = buildNoteIndex(notes);
-            return (
-              index.byRouteId.get(targetId) ??
-              notes.find((n) => n.rkey === targetId)
-            );
-          },
-          fetchWorldFleet: () => fetchWorldFleetSnapshot(env.WORLD_SERVER_URL),
-          renderWorldFleetHtml: ({ origin, snapshot }) =>
-            renderHtml(
-              renderWorldFleetPage({
-                origin,
-                snapshot,
-                worldClientUrl: env.WORLD_CLIENT_URL ?? "http://127.0.0.1:3190",
-              }),
-            ),
-        });
-        const gardenRes = await gardenRouter.fetch(routedRequest);
-        if (
-          request.method === "GET" &&
-          gardenRes.status === 200 &&
-          (gardenRes.headers.get("Content-Type") ?? "").includes("text/html") &&
-          !url.pathname.startsWith("/tools/")
-        ) {
-          const visitorHash = await computeDailyVisitorHash(
-            request,
-            "jack",
-            getSessionSecret(env),
-          );
-          log.set({
-            "event.kind": "pageview",
-            "site.id": "jack",
-            "http.route": url.pathname || "/",
-            "visitor.hash": visitorHash,
-          });
-        }
-        return gardenRes;
+          log,
+          onFallback: () => dispatchHostApp(routedRequest, url, env, log),
+        }).fetch(routedRequest);
       },
     );
   },
 } satisfies ExportedHandler<HubEnv>;
+
+async function dispatchHostApp(
+  routedRequest: Request,
+  url: URL,
+  env: HubEnv,
+  log: { set(fields: Record<string, string | number | boolean>): void },
+): Promise<Response> {
+  const target = resolveHostTarget(url);
+  log.set({
+    "hub.app": target.app,
+    ...(target.app === "site" ? { "site.id": target.siteId } : {}),
+  });
+
+  if (target.app === "auth") {
+    const authRouter = createAuthRouter({
+      getSession: (req) => readAnnotatedSession(env, req),
+      getLocalDomain: () => getLocalDomain(env),
+      getSessionSecret: () => getSessionSecret(env),
+      getCookieDomain: (u) => getCookieDomain(u, env),
+      getDefaultAfterLoginUrl: (u) => buildSubdomainOrigin(u, env, "cms"),
+      isAllowedBounceOrigin: (origin, u) =>
+        isAllowedBounceOrigin(env, origin, u),
+      isDevLocalPds: () => isDevLocalPds(env),
+      getPdsUrl: () => env.ORBIT_PDS_URL,
+      createOAuthClient: (origin) => createHubOAuthClient(env, origin),
+      async createDevSession(handle, password) {
+        const store = env.AUTH_STORE.get(env.AUTH_STORE.idFromName("default"));
+        const res = await store.devPdsSession(handle, password);
+        if (!res.ok) {
+          throw new Error(res.error);
+        }
+        return res.session;
+      },
+      renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
+      renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
+    });
+    return authRouter.fetch(routedRequest);
+  }
+
+  if (target.app === "cms") {
+    return createTeaCmsRouter(buildTeaCmsDeps(env)).fetch(routedRequest);
+  }
+
+  if (target.app === "harbour") {
+    return handleHarbourRequest(routedRequest, env);
+  }
+
+  if (target.app === "site") {
+    const res = await createPublicSiteRouter(
+      target.siteId,
+      buildTeaCmsDeps(env),
+    ).fetch(routedRequest);
+    if (
+      routedRequest.method === "GET" &&
+      res.status === 200 &&
+      (res.headers.get("Content-Type") ?? "").includes("text/html")
+    ) {
+      const visitorHash = await computeDailyVisitorHash(
+        routedRequest,
+        target.siteId,
+        getSessionSecret(env),
+      );
+      log.set({
+        "event.kind": "pageview",
+        "site.id": target.siteId,
+        "http.route": url.pathname || "/",
+        "visitor.hash": visitorHash,
+      });
+    }
+    return res;
+  }
+
+  // Default host target: jackharrhy.com / jack.localhost -> Garden
+  log.set({ "site.id": "jack" });
+  const gardenRouter = createGardenRouter({
+    getSession: (req) => readAnnotatedSession(env, req),
+    getSessionSecret: () => getSessionSecret(env),
+    getAuthOrigin: (u) => buildSubdomainOrigin(u, env, "auth"),
+    getLastFmApiKey: () => env.JACKHARRHY_LASTFM_API_KEY,
+    listGardenNotes: async () =>
+      (await getSiteViews(env, "jack")).pages.map(sitePageRowToGardenNote),
+    canViewPrivate: (session) => canMemberAccessSite(env, session, "jack"),
+    renderGardenPageHtml: (p) => renderHtml(renderGardenPage(p)),
+    renderGardenNotFoundHtml: (p) => renderHtml(renderGardenNotFound(p), 404),
+    renderRssXml: (notes, source, origin) =>
+      renderRssFeed(notes, source, origin),
+    renderNowPlayingFragment,
+    resolveNote: (notes, targetId) => {
+      const index = buildNoteIndex(notes);
+      return (
+        index.byRouteId.get(targetId) ?? notes.find((n) => n.rkey === targetId)
+      );
+    },
+  });
+  const gardenRes = await gardenRouter.fetch(routedRequest);
+  if (
+    routedRequest.method === "GET" &&
+    gardenRes.status === 200 &&
+    (gardenRes.headers.get("Content-Type") ?? "").includes("text/html") &&
+    !url.pathname.startsWith("/tools/")
+  ) {
+    const visitorHash = await computeDailyVisitorHash(
+      routedRequest,
+      "jack",
+      getSessionSecret(env),
+    );
+    log.set({
+      "event.kind": "pageview",
+      "site.id": "jack",
+      "http.route": url.pathname || "/",
+      "visitor.hash": visitorHash,
+    });
+  }
+  return gardenRes;
+}

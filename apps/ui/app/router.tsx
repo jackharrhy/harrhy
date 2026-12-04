@@ -30,10 +30,7 @@ export function createApp(
       new Response("Not found", { status: 404 }),
   );
   router.get("/healthz", () => new Response("ok"));
-  const workbench = async ({ request }: { request: Request }) => {
-    const url = new URL(request.url);
-    const [, view, slug] = url.pathname.split("/");
-    const scenes = view === "scenes";
+  const renderWorkbench = async (url: URL, scenes: boolean, slug?: string) => {
     const scene = slug ?? "forms";
     const story = stories.find(
       (item) => item.id === (slug === "navigation-menu" ? "tabs" : slug),
@@ -140,10 +137,14 @@ export function createApp(
       headers: { Location: path + url.search, "Cache-Control": "no-store" },
     });
   });
-  router.get(routes.explorer, workbench);
-  router.get(routes.component, workbench);
-  router.get(routes.scenes, workbench);
-  router.get(routes.scene, workbench);
+  router.get(routes.explorer, ({ url }) => renderWorkbench(url, false));
+  router.get(routes.component, ({ url, params }) =>
+    renderWorkbench(url, false, params.component),
+  );
+  router.get(routes.scenes, ({ url }) => renderWorkbench(url, true));
+  router.get(routes.scene, ({ url, params }) =>
+    renderWorkbench(url, true, params.scene),
+  );
   return {
     async fetch(request: Request) {
       if (!hosts.includes(new URL(request.url).hostname.toLowerCase()))
