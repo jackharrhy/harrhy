@@ -1,5 +1,6 @@
 import { css, type RemixNode } from "remix/component";
 import { renderToString } from "remix/component/server";
+import { siteThemeCssVars, type SiteThemeTokens } from "@harrhy/ui/theme";
 import { getNoteRouteId, type GardenNote } from "../shared/garden.ts";
 import { renderMarkdown } from "../shared/markdown.tsx";
 import {
@@ -27,6 +28,7 @@ export function renderSitePreviewNode(props: {
   content: string;
   allNotes: GardenNote[];
   chrome?: SiteChrome;
+  themeTokens?: SiteThemeTokens;
   linkBase?: string;
   origin: string;
   searchParams?: URLSearchParams;
@@ -261,6 +263,7 @@ export async function renderSitePreviewHtml(props: {
   content: string;
   allNotes: GardenNote[];
   chrome?: SiteChrome;
+  themeTokens?: SiteThemeTokens;
   origin: string;
 }): Promise<string> {
   return await renderToString(renderSitePreviewNode(props));
@@ -273,6 +276,7 @@ export function renderStandaloneSitePage(props: {
   content: string;
   allNotes: GardenNote[];
   chrome?: SiteChrome;
+  themeTokens?: SiteThemeTokens;
   linkBase: string;
   searchParams?: URLSearchParams;
   guestbookEntries?: GuestbookEntryRow[];
@@ -284,10 +288,13 @@ export function renderStandaloneSitePage(props: {
     content,
     allNotes,
     chrome,
+    themeTokens,
     linkBase,
     searchParams,
     guestbookEntries,
   } = props;
+  const themeVars = themeTokens ? siteThemeCssVars(themeTokens) : {};
+  const bodyStyle = Object.keys(themeVars).length > 0 ? themeVars : undefined;
   return (
     <html lang="en">
       <head>
@@ -303,11 +310,12 @@ export function renderStandaloneSitePage(props: {
         <script defer src="/_telemetry/beacon.js" />
       </head>
       <body
+        style={bodyStyle}
         mix={css({
           margin: 0,
           minHeight: "100dvh",
-          background: site.background,
-          color: site.ink,
+          background: `var(--site-canvas, ${site.background})`,
+          color: `var(--site-ink, ${site.ink})`,
         })}
       >
         {renderSitePreviewNode({
@@ -317,6 +325,7 @@ export function renderStandaloneSitePage(props: {
           content,
           allNotes,
           chrome,
+          themeTokens,
           linkBase,
           origin: "",
           searchParams,

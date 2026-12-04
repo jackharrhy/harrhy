@@ -77,6 +77,7 @@ import {
   connectSiteOrbWs,
   getSiteChromeFromOrb,
   getSiteStorageStats,
+  getSiteThemeTokensFromOrb,
   getSiteViews,
   kindFromName,
   sanitizeAssetPath,
@@ -304,7 +305,10 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       const allNotes = props.pages.map(sitePageRowToGardenNote);
       const index = buildNoteIndex(allNotes);
       const note = index.byRouteId.get(props.routeId);
-      const plugins = await getEnabledSitePlugins(env, props.siteId);
+      const [plugins, themeTokens] = await Promise.all([
+        getEnabledSitePlugins(env, props.siteId),
+        getSiteThemeTokensFromOrb(env, props.siteId),
+      ]);
       const pluginTabs = await loadPluginTabItems(env, props.siteId, plugins);
       const pluginComponents = plugins.flatMap((p) => p.components ?? []);
       const pageInspectors = plugins
@@ -328,6 +332,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           allNotes,
           stats: props.stats,
           chrome: props.chrome as SiteChrome | undefined,
+          themeTokens,
           origin: props.origin,
           sitePublicOrigin: props.sitePublicOrigin,
           authOrigin: props.authOrigin,
@@ -382,7 +387,10 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       const visibleNotes = props.canViewPrivate
         ? allNotes
         : allNotes.filter((n) => n.visibility !== "private");
-      const plugins = await getEnabledSitePlugins(env, props.siteId);
+      const [plugins, themeTokens] = await Promise.all([
+        getEnabledSitePlugins(env, props.siteId),
+        getSiteThemeTokensFromOrb(env, props.siteId),
+      ]);
       let guestbookEntries: GuestbookEntryRow[] | undefined;
       if (plugins.some((p) => p.id === "guestbook")) {
         const gbViews = await createPluginOrbClient(
@@ -400,6 +408,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           content: matched.content,
           allNotes: visibleNotes,
           chrome: props.chrome as SiteChrome | undefined,
+          themeTokens,
           linkBase: "",
           searchParams: props.url.searchParams,
           guestbookEntries,

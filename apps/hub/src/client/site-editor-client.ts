@@ -7,6 +7,7 @@ import {
 } from "y-protocols/awareness";
 import { mountProseEditor, type ProseEditorHandle } from "@harrhy/prose";
 import { connectOrbSignals } from "@harrhy/orbit/client";
+import { mountSiteVibeInspector } from "./site-vibe-inspector.ts";
 import { effect } from "@harrhy/orbit/signal";
 import type { SiteOrbMethods, SiteOrbViews } from "@harrhy/teacms/site-orb";
 import {
@@ -728,6 +729,15 @@ if (editorRoot) {
     if (seedFromLocal && orbit.connected.peek()) {
       orbit.sendBinary(`yjs:update:${yjsRouteId}`, Y.encodeStateAsUpdate(ydoc));
     }
+  }
+
+  if (previewEl) {
+    const vibeInspector = mountSiteVibeInspector(previewEl, orbit);
+    orbit.view("settings").subscribe((nextSettings) => {
+      if (nextSettings) {
+        vibeInspector.applyRemoteSettings(nextSettings);
+      }
+    });
   }
 
   orbit.onBinary((channel, payload) => {
