@@ -111,10 +111,52 @@ private def renderTierSubgraph (tier : NodeTier) (title : String) : String :=
   let lines := ns.map fun n => s!"    {mermaidId n.id}[\"{n.label}\"]"
   s!"  subgraph {title}\n{String.intercalate "\n" lines}\n  end"
 
-private def renderTableSection (domain : String) (ts : List (RelSchema String)) : String :=
-  let rows := ts.map fun t =>
-    s!"| `{t.name}` | {t.attrs.card} | {t.fds.length} | BCNF & 3NF |"
-  s!"### {domain} ({ts.length} tables)\n\n| Table | Columns | FDs | Verified |\n|---|---:|---:|---|\n{String.intercalate "\n" rows}"
+private def sqlTypeLabel : SqlType → String
+  | .text => "TEXT"
+  | .integer => "INTEGER"
+  | .real => "REAL"
+
+private def renderColumnRow (spec : TableSpec) (col : ColumnSpec) : String :=
+  let isPk := spec.pk.contains col.name
+  let isUk := spec.uniqueCols.contains col.name
+  let flags : List String :=
+    (if isPk then ["PK"] else []) ++
+    (if isUk then ["UNIQUE"] else []) ++
+    (if !isPk && col.notNull then ["NOT NULL"] else [])
+  let flagStr := if flags.isEmpty then "nullable" else String.intercalate ", " flags
+  let defStr := match col.defaultVal with
+    | some v => s!"`{v}`"
+    | none => "—"
+  let tsStr := match col.tsType with
+    | some t => s!" (`{t}`)"
+    | none => ""
+  s!"| `{col.name}` | `{sqlTypeLabel col.sqlType}`{tsStr} | {flagStr} | {defStr} |"
+
+private def renderTableDetail (spec : TableSpec) : String :=
+  let rows := spec.columns.map (renderColumnRow spec)
+  let pkLine := String.intercalate ", " (spec.pk.map fun c => s!"`{c}`")
+  let idxLine :=
+    if spec.indexes.isEmpty then ""
+    else
+      let idxs := spec.indexes.map fun idx =>
+        s!"`{idx.name}` ({String.intercalate ", " idx.columns})"
+      s!"  \nIndexes: {String.intercalate "; " idxs}"
+  s!"#### `{spec.name}` (PK: {pkLine}){idxLine}\n\n| Column | Type | Constraints | Default |\n|---|---|---|---|\n{String.intercalate "\n" rows}"
+
+private def renderErEntity (spec : TableSpec) : String :=
+  let colLines := spec.columns.map fun c =>
+    let keyTag :=
+      if spec.pk.contains c.name then " PK"
+      else if spec.uniqueCols.contains c.name then " UK"
+      else ""
+    s!"        {sqlTypeLabel c.sqlType} {c.name}{keyTag}"
+  s!"    {spec.name.toUpper} \{\n{String.intercalate "\n" colLines}\n    }"
+
+private def renderDomainSection (domain : String) (specs : List TableSpec)
+    (extraErEdges : List String := []) : String :=
+  let erBody := String.intercalate "\n" (specs.map renderErEntity ++ extraErEdges)
+  let details := String.intercalate "\n\n" (specs.map renderTableDetail)
+  s!"### {domain} ({specs.length} tables — BCNF & 3NF verified)\n\n```mermaid\nerDiagram\n{erBody}\n```\n\n{details}"
 
 /-- Emits `formal/TOPOLOGY.md` directly from the Lean-verified system model. -/
 def emitTopologyMarkdown : String :=
@@ -124,8 +166,29 @@ def emitTopologyMarkdown : String :=
     s!"  {mermaidId r.fromOrb} -.->|\"{r.fromTable}.{r.fromCol}\"| {mermaidId r.toNodeId}"
   let crossRows := harrhyCrossDbRefs.map fun r =>
     s!"| `{r.fromOrb}` | `{r.fromTable}.{r.fromCol}` | `{r.toNodeId}` | {r.toDetail} | {r.note} |"
+  let harbourErEdges : List String :=
+    [ "    ORGANIZATIONS ||--o{ ORGANIZATION_AFFILIATIONS : \"member\""
+    , "    ORGANIZATIONS ||--o{ ORGANIZATION_AFFILIATIONS : \"parent\""
+    , "    ORGANIZATIONS ||--o| PARTNER_POLICIES : \"governs\""
+    , "    ORGANIZATIONS ||--o{ JOBS : \"posts\""
+    , "    ORGANIZATIONS ||--o{ EVENTS : \"organizes\""
+    , "    ORGANIZATIONS ||--o{ NEWS_ITEMS : \"publishes\""
+    , "    ORGANIZATIONS ||--o{ PROJECTS : \"owns\""
+    , "    PEOPLE ||--o{ PROJECTS : \"creates\""
+    , "    ORGANIZATIONS ||--o{ IMPORT_SOURCES : \"scraped_by\""
+    , "    IMPORT_SOURCES ||--o{ IMPORTED_RECORDS : \"tracks\""
+    , "    ORGANIZATIONS ||--o{ AUDIT_LOG : \"scoped_to\""
+    , "    ORGANIZATIONS ||--o{ ORG_TAGS : \"tagged\""
+    , "    JOBS ||--o{ JOB_TAGS : \"tagged\""
+    , "    EVENTS ||--o{ EVENT_TAGS : \"tagged\""
+    , "    NEWS_ITEMS ||--o{ NEWS_TAGS : \"tagged\""
+    , "    TAGS ||--o{ ORG_TAGS : \"in\""
+    , "    TAGS ||--o{ JOB_TAGS : \"in\""
+    , "    TAGS ||--o{ EVENT_TAGS : \"in\""
+    , "    TAGS ||--o{ NEWS_TAGS : \"in\""
+    ]
   String.intercalate "\n\n"
-    [ "# Harrhy System Topology & Cross-SQLite Reference Map"
+    [ "# Harrhy System Topology & Canonical Schema Catalog"
     , "> **AUTO-GENERATED** by `mise run formal` from `formal/HarrhyFormal/Schemas/System.lean`. All 31 SQLite tables (BCNF & 3NF), 19 Harbour FKs, 13 runtime edges, 16 cross-DB references, and zero-telemetry-loop invariants are machine-checked in Lean 4 + Mathlib."
     , "## 1. Runtime Service & Durable Object Topology"
     , "```mermaid\nflowchart LR\n" ++
@@ -141,11 +204,11 @@ def emitTopologyMarkdown : String :=
     , "```mermaid\nflowchart LR\n" ++ String.intercalate "\n" crossGraphLines ++ "\n```"
     , "| Source Orb | Table.Column | Target Node | Target Reference | Purpose |\n|---|---|---|---|---|\n" ++
         String.intercalate "\n" crossRows
-    , "## 3. All 31 BCNF-Verified SQLite Tables"
-    , renderTableSection "Orbit ReBAC (`packages/orbit`)" Orbit.tables
-    , renderTableSection "TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`)" TeaCMS.tables
-    , renderTableSection "Telemetry (`apps/telemetry`)" Telemetry.tables
-    , renderTableSection "Harbour (`apps/hub`)" Harbour.tables
+    , "## 3. All 31 BCNF-Verified SQLite Tables (Full Schemas & ER Diagrams)"
+    , renderDomainSection "Orbit ReBAC (`packages/orbit`)" Orbit.tableSpecs
+    , renderDomainSection "TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`)" TeaCMS.allTableSpecs
+    , renderDomainSection "Telemetry (`apps/telemetry`)" Telemetry.tableSpecs
+    , renderDomainSection "Harbour (`apps/hub`)" Harbour.tableSpecs harbourErEdges
     ] ++ "\n"
 
 /-- Emits `apps/telemetry/src/topology-spec.gen.ts` for Telemetry's live topology graph. -/
