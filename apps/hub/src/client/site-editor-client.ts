@@ -1624,7 +1624,6 @@ if (assetsRoot) {
         }
       }
     }
-    galleryStage.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
 
   const stepGallery = (delta: number) => {
@@ -1656,6 +1655,12 @@ if (assetsRoot) {
   galleryCloseBtn?.addEventListener("click", () => {
     if (galleryStage) galleryStage.hidden = true;
     activeGalleryName = "";
+  });
+  galleryStage?.addEventListener("click", (e) => {
+    if (e.target === galleryStage) {
+      galleryStage.hidden = true;
+      activeGalleryName = "";
+    }
   });
   galleryCopyBtn?.addEventListener("click", () => {
     const val = galleryCopyBtn.dataset.copyValue;

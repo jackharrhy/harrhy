@@ -173,22 +173,40 @@ const cmsAssetFilterBtnStyles = css({
   },
 });
 
-const cmsAssetGalleryStageStyles = css({
-  position: "sticky",
-  top: 0,
-  zIndex: 20,
-  flexShrink: 0,
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "6px",
-  boxShadow: "0 10px 28px rgba(0, 0, 0, 0.16)",
+const cmsAssetPaneShellStyles = css({
+  position: "relative",
+  minWidth: 0,
+  minHeight: 0,
   display: "flex",
   flexDirection: "column",
-  maxHeight: "calc(100dvh - 5.5rem)",
   overflow: "hidden",
+});
+
+const cmsAssetGalleryBackdropStyles = css({
+  position: "absolute",
+  inset: 0,
+  zIndex: 25,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "1.25rem",
+  background: "rgba(12, 13, 16, 0.52)",
+  backdropFilter: "blur(3px)",
   "&[hidden]": {
     display: "none",
   },
+});
+
+const cmsAssetGalleryDialogStyles = css({
+  width: "min(62rem, 100%)",
+  maxHeight: "100%",
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "8px",
+  boxShadow: "0 18px 48px rgba(0, 0, 0, 0.32)",
+  display: "flex",
+  flexDirection: "column",
+  overflow: "hidden",
 });
 
 const cmsAssetGalleryHeaderStyles = css({
@@ -342,408 +360,421 @@ export function renderTeaCmsAssets(props: {
             pluginTabs: props.pluginTabs,
           })}
 
-          <main mix={cmsAssetsMainStyles}>
-            {pct >= 90 && (
-              <Panel>
-                <Stack>
-                  <div mix={cmsSidebarFooterRowStyles}>
-                    <div>
-                      <strong>Site Storage</strong>{" "}
-                      <Text tone="muted">
-                        ({formatBytes(stats.assetBytes)} assets +{" "}
-                        {formatBytes(stats.pageBytes)} pages ={" "}
-                        <strong>{formatBytes(stats.totalBytes)}</strong> /{" "}
-                        {formatBytes(stats.quotaBytes)})
-                      </Text>
+          <div mix={cmsAssetPaneShellStyles}>
+            <main mix={[cmsAssetsMainStyles, css({ flex: 1, minHeight: 0 })]}>
+              {pct >= 90 && (
+                <Panel>
+                  <Stack>
+                    <div mix={cmsSidebarFooterRowStyles}>
+                      <div>
+                        <strong>Site Storage</strong>{" "}
+                        <Text tone="muted">
+                          ({formatBytes(stats.assetBytes)} assets +{" "}
+                          {formatBytes(stats.pageBytes)} pages ={" "}
+                          <strong>{formatBytes(stats.totalBytes)}</strong> /{" "}
+                          {formatBytes(stats.quotaBytes)})
+                        </Text>
+                      </div>
+                      <Badge>{pct}% used</Badge>
                     </div>
-                    <Badge>{pct}% used</Badge>
-                  </div>
-                  <div mix={cmsQuotaTrackStyles}>
-                    <div
-                      mix={[
-                        cmsQuotaFillStyles,
-                        css({
-                          width: `${pct}%`,
-                          background: tokens.danger,
-                        }),
-                      ]}
-                    />
-                  </div>
-                  {isOperator && (
-                    <form id="assets-quota-form">
-                      <Inline>
-                        <label htmlFor="assets-quota-mb">Site limit (MB)</label>
-                        <input
-                          id="assets-quota-mb"
-                          type="number"
-                          min="1"
-                          max="10240"
-                          value={String(quotaMb)}
-                          mix={[
-                            cmsSearchInputStyles,
-                            css({ maxWidth: "6.5rem" }),
-                          ]}
-                        />
-                        <button type="submit" mix={cmsSaveBtnStyles}>
-                          Update limit
-                        </button>
-                      </Inline>
-                    </form>
-                  )}
-                </Stack>
-              </Panel>
-            )}
+                    <div mix={cmsQuotaTrackStyles}>
+                      <div
+                        mix={[
+                          cmsQuotaFillStyles,
+                          css({
+                            width: `${pct}%`,
+                            background: tokens.danger,
+                          }),
+                        ]}
+                      />
+                    </div>
+                    {isOperator && (
+                      <form id="assets-quota-form">
+                        <Inline>
+                          <label htmlFor="assets-quota-mb">
+                            Site limit (MB)
+                          </label>
+                          <input
+                            id="assets-quota-mb"
+                            type="number"
+                            min="1"
+                            max="10240"
+                            value={String(quotaMb)}
+                            mix={[
+                              cmsSearchInputStyles,
+                              css({ maxWidth: "6.5rem" }),
+                            ]}
+                          />
+                          <button type="submit" mix={cmsSaveBtnStyles}>
+                            Update limit
+                          </button>
+                        </Inline>
+                      </form>
+                    )}
+                  </Stack>
+                </Panel>
+              )}
 
-            <label
-              id="assets-dropzone"
-              data-default-target={site.domain}
-              mix={cmsUploadDropzoneStyles}
-            >
-              <span>Drop or click to upload into</span>
-              <code id="assets-upload-target">{site.domain}</code>
-              <input id="assets-upload-input" type="file" multiple hidden />
-            </label>
-
-            {stats.assets.length > 0 && (
-              <div
-                mix={css({
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: "0.5rem",
-                })}
+              <label
+                id="assets-dropzone"
+                data-default-target={site.domain}
+                mix={cmsUploadDropzoneStyles}
               >
-                <div mix={css({ display: "flex", gap: "0.35rem" })}>
-                  <button
-                    type="button"
-                    data-assets-usage-filter="all"
-                    aria-pressed={true}
-                    mix={cmsAssetFilterBtnStyles}
-                  >
-                    All ({stats.assets.length})
-                  </button>
-                  <button
-                    type="button"
-                    data-assets-usage-filter="used"
-                    aria-pressed={false}
-                    mix={cmsAssetFilterBtnStyles}
-                  >
-                    Used ({usedCount})
-                  </button>
-                  <button
-                    type="button"
-                    data-assets-usage-filter="orphan"
-                    aria-pressed={false}
-                    mix={cmsAssetFilterBtnStyles}
-                  >
-                    Orphans ({orphanCount})
-                  </button>
-                </div>
-                <span mix={css({ fontSize: "0.74rem", color: tokens.muted })}>
-                  Click any asset to expand in-pane &amp; inspect page usage
-                </span>
-              </div>
-            )}
+                <span>Drop or click to upload into</span>
+                <code id="assets-upload-target">{site.domain}</code>
+                <input id="assets-upload-input" type="file" multiple hidden />
+              </label>
 
-            <section
-              id="assets-gallery-stage"
-              aria-label="Expanded asset preview"
-              hidden
-              mix={cmsAssetGalleryStageStyles}
-            >
-              <div mix={cmsAssetGalleryHeaderStyles}>
+              {stats.assets.length > 0 && (
                 <div
                   mix={css({
                     display: "flex",
                     alignItems: "center",
-                    gap: "0.6rem",
-                    minWidth: 0,
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: "0.5rem",
                   })}
                 >
-                  <strong
-                    id="assets-gallery-name"
-                    mix={css({
-                      fontFamily: tokens.font.mono,
-                      fontSize: "0.8rem",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    })}
-                  />
-                  <span
-                    id="assets-gallery-counter"
-                    mix={css({
-                      fontFamily: tokens.font.mono,
-                      fontSize: "0.72rem",
-                      color: tokens.muted,
-                    })}
-                  />
-                </div>
-                <div mix={css({ display: "flex", gap: "0.35rem" })}>
-                  <button
-                    type="button"
-                    id="assets-gallery-prev"
-                    mix={cmsAssetFilterBtnStyles}
-                  >
-                    ← Prev
-                  </button>
-                  <button
-                    type="button"
-                    id="assets-gallery-next"
-                    mix={cmsAssetFilterBtnStyles}
-                  >
-                    Next →
-                  </button>
-                  <button
-                    type="button"
-                    id="assets-gallery-close"
-                    mix={cmsAssetFilterBtnStyles}
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-              <div mix={cmsAssetGalleryBodyStyles}>
-                <div
-                  id="assets-gallery-media"
-                  mix={cmsAssetGalleryMediaStyles}
-                />
-                <aside mix={cmsAssetGallerySidebarStyles}>
-                  <div mix={css({ display: "grid", gap: "0.25rem" })}>
-                    <span
-                      mix={css({
-                        fontSize: "0.7rem",
-                        textTransform: "uppercase",
-                        letterSpacing: "0.05em",
-                        color: tokens.muted,
-                      })}
+                  <div mix={css({ display: "flex", gap: "0.35rem" })}>
+                    <button
+                      type="button"
+                      data-assets-usage-filter="all"
+                      aria-pressed={true}
+                      mix={cmsAssetFilterBtnStyles}
                     >
-                      Details
-                    </span>
-                    <div
-                      id="assets-gallery-details"
-                      mix={css({
-                        fontSize: "0.78rem",
-                        color: tokens.ink,
-                        fontFamily: tokens.font.mono,
-                      })}
-                    />
+                      All ({stats.assets.length})
+                    </button>
+                    <button
+                      type="button"
+                      data-assets-usage-filter="used"
+                      aria-pressed={false}
+                      mix={cmsAssetFilterBtnStyles}
+                    >
+                      Used ({usedCount})
+                    </button>
+                    <button
+                      type="button"
+                      data-assets-usage-filter="orphan"
+                      aria-pressed={false}
+                      mix={cmsAssetFilterBtnStyles}
+                    >
+                      Orphans ({orphanCount})
+                    </button>
                   </div>
+                  <span mix={css({ fontSize: "0.74rem", color: tokens.muted })}>
+                    Click any asset to inspect in-pane &amp; view page usage
+                  </span>
+                </div>
+              )}
+
+              {stats.assets.length === 0 ? (
+                <Notice>
+                  <Text tone="muted">
+                    No uploaded assets in {site.domain} yet. Drop files above to
+                    upload your first image or audio clip.
+                  </Text>
+                </Notice>
+              ) : (
+                <div id="assets-page-grid" mix={cmsAssetsCardsGridStyles}>
+                  {stats.assets.map((asset) => {
+                    const usedBy = usageByName.get(asset.name) ?? [];
+                    const copyText = site.features.obsidianSync
+                      ? `![[${asset.name}]]`
+                      : asset.url;
+                    const metaJson = JSON.stringify({
+                      name: asset.name,
+                      url: asset.url,
+                      kind: asset.kind,
+                      sizeLabel: formatBytes(asset.size),
+                      source: asset.source,
+                      copyText,
+                      usedBy,
+                    });
+                    return (
+                      <div
+                        key={asset.name}
+                        data-asset-card={asset.name.toLowerCase()}
+                        data-asset-orphan={
+                          usedBy.length === 0 ? "true" : "false"
+                        }
+                        data-asset-meta={metaJson}
+                        mix={cmsAssetCardStyles}
+                      >
+                        <button
+                          type="button"
+                          data-asset-open={asset.name}
+                          aria-label={`Inspect ${asset.name}`}
+                          mix={cmsAssetThumbBtnStyles}
+                        >
+                          {asset.kind === "video" ? (
+                            <video src={asset.url} muted preload="metadata" />
+                          ) : asset.kind === "image" ? (
+                            <img
+                              src={asset.url}
+                              alt={asset.name}
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div
+                              mix={css({
+                                height: "7.5rem",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                color: tokens.muted,
+                                fontFamily: tokens.font.mono,
+                                fontSize: "0.78rem",
+                              })}
+                            >
+                              {asset.kind.toUpperCase()}
+                            </div>
+                          )}
+                        </button>
+                        <div mix={cmsAssetCardBodyStyles}>
+                          <span
+                            title={asset.name}
+                            mix={css({
+                              fontFamily: tokens.font.mono,
+                              fontSize: "0.72rem",
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            })}
+                          >
+                            {asset.name}
+                          </span>
+                          <div mix={cmsSidebarFooterRowStyles}>
+                            <span
+                              mix={css({
+                                fontSize: "0.7rem",
+                                color: tokens.muted,
+                              })}
+                            >
+                              {formatBytes(asset.size)}
+                            </span>
+                            <Badge>
+                              {usedBy.length === 0
+                                ? "orphan"
+                                : `${usedBy.length} ${usedBy.length === 1 ? "page" : "pages"}`}
+                            </Badge>
+                          </div>
+                          <Inline>
+                            <button
+                              type="button"
+                              data-asset-copy={copyText}
+                              mix={[
+                                cmsTopLinkStyles,
+                                css({
+                                  border: `1px solid ${tokens.border}`,
+                                  background: tokens.surface,
+                                  cursor: "pointer",
+                                  fontSize: "0.72rem",
+                                }),
+                              ]}
+                            >
+                              Copy
+                            </button>
+                            {asset.source === "uploaded" && (
+                              <>
+                                <button
+                                  type="button"
+                                  data-asset-rename={asset.name}
+                                  mix={[
+                                    cmsTopLinkStyles,
+                                    css({
+                                      border: `1px solid ${tokens.border}`,
+                                      background: tokens.surface,
+                                      cursor: "pointer",
+                                      fontSize: "0.72rem",
+                                    }),
+                                  ]}
+                                >
+                                  Rename
+                                </button>
+                                <button
+                                  type="button"
+                                  data-asset-delete={asset.name}
+                                  mix={[
+                                    cmsTopLinkStyles,
+                                    css({
+                                      border: `1px solid ${tokens.border}`,
+                                      background: tokens.surface,
+                                      color: tokens.danger,
+                                      cursor: "pointer",
+                                      fontSize: "0.72rem",
+                                    }),
+                                  ]}
+                                >
+                                  Delete
+                                </button>
+                              </>
+                            )}
+                          </Inline>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </main>
+
+            <div
+              id="assets-gallery-stage"
+              role="dialog"
+              aria-modal="false"
+              aria-label="Expanded asset preview"
+              hidden
+              mix={cmsAssetGalleryBackdropStyles}
+            >
+              <section
+                data-gallery-card="true"
+                mix={cmsAssetGalleryDialogStyles}
+              >
+                <div mix={cmsAssetGalleryHeaderStyles}>
                   <div
                     mix={css({
                       display: "flex",
-                      flexWrap: "wrap",
-                      gap: "0.35rem",
+                      alignItems: "center",
+                      gap: "0.6rem",
+                      minWidth: 0,
                     })}
                   >
-                    <button
-                      type="button"
-                      id="assets-gallery-copy"
-                      mix={cmsAssetFilterBtnStyles}
-                    >
-                      Copy link
-                    </button>
-                    <a
-                      id="assets-gallery-raw"
-                      href="#"
-                      target="_blank"
-                      rel="noreferrer"
-                      mix={[
-                        cmsAssetFilterBtnStyles,
-                        css({ textDecoration: "none" }),
-                      ]}
-                    >
-                      Open raw
-                    </a>
-                    <button
-                      type="button"
-                      id="assets-gallery-delete"
-                      hidden
-                      mix={[
-                        cmsAssetFilterBtnStyles,
-                        css({
-                          color: tokens.danger,
-                          borderColor: tokens.danger,
-                        }),
-                      ]}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                  <div mix={css({ display: "grid", gap: "0.4rem" })}>
-                    <span
+                    <strong
+                      id="assets-gallery-name"
                       mix={css({
-                        fontSize: "0.7rem",
-                        textTransform: "uppercase",
-                        letterSpacing: "0.05em",
-                        color: tokens.muted,
-                      })}
-                    >
-                      Used on
-                    </span>
-                    <div
-                      id="assets-gallery-usage"
-                      mix={css({
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.35rem",
+                        fontFamily: tokens.font.mono,
                         fontSize: "0.8rem",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      })}
+                    />
+                    <span
+                      id="assets-gallery-counter"
+                      mix={css({
+                        fontFamily: tokens.font.mono,
+                        fontSize: "0.72rem",
+                        color: tokens.muted,
                       })}
                     />
                   </div>
-                </aside>
-              </div>
-            </section>
-
-            {stats.assets.length === 0 ? (
-              <Notice>
-                <Text tone="muted">
-                  No uploaded assets in {site.domain} yet. Drop files above to
-                  upload your first image or audio clip.
-                </Text>
-              </Notice>
-            ) : (
-              <div id="assets-page-grid" mix={cmsAssetsCardsGridStyles}>
-                {stats.assets.map((asset) => {
-                  const usedBy = usageByName.get(asset.name) ?? [];
-                  const copyText = site.features.obsidianSync
-                    ? `![[${asset.name}]]`
-                    : asset.url;
-                  const metaJson = JSON.stringify({
-                    name: asset.name,
-                    url: asset.url,
-                    kind: asset.kind,
-                    sizeLabel: formatBytes(asset.size),
-                    source: asset.source,
-                    copyText,
-                    usedBy,
-                  });
-                  return (
+                  <div mix={css({ display: "flex", gap: "0.35rem" })}>
+                    <button
+                      type="button"
+                      id="assets-gallery-prev"
+                      mix={cmsAssetFilterBtnStyles}
+                    >
+                      ← Prev
+                    </button>
+                    <button
+                      type="button"
+                      id="assets-gallery-next"
+                      mix={cmsAssetFilterBtnStyles}
+                    >
+                      Next →
+                    </button>
+                    <button
+                      type="button"
+                      id="assets-gallery-close"
+                      mix={cmsAssetFilterBtnStyles}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+                <div mix={cmsAssetGalleryBodyStyles}>
+                  <div
+                    id="assets-gallery-media"
+                    mix={cmsAssetGalleryMediaStyles}
+                  />
+                  <aside mix={cmsAssetGallerySidebarStyles}>
+                    <div mix={css({ display: "grid", gap: "0.25rem" })}>
+                      <span
+                        mix={css({
+                          fontSize: "0.7rem",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.05em",
+                          color: tokens.muted,
+                        })}
+                      >
+                        Details
+                      </span>
+                      <div
+                        id="assets-gallery-details"
+                        mix={css({
+                          fontSize: "0.78rem",
+                          color: tokens.ink,
+                          fontFamily: tokens.font.mono,
+                        })}
+                      />
+                    </div>
                     <div
-                      key={asset.name}
-                      data-asset-card={asset.name.toLowerCase()}
-                      data-asset-orphan={usedBy.length === 0 ? "true" : "false"}
-                      data-asset-meta={metaJson}
-                      mix={cmsAssetCardStyles}
+                      mix={css({
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.35rem",
+                      })}
                     >
                       <button
                         type="button"
-                        data-asset-open={asset.name}
-                        aria-label={`Inspect ${asset.name}`}
-                        mix={cmsAssetThumbBtnStyles}
+                        id="assets-gallery-copy"
+                        mix={cmsAssetFilterBtnStyles}
                       >
-                        {asset.kind === "video" ? (
-                          <video src={asset.url} muted preload="metadata" />
-                        ) : asset.kind === "image" ? (
-                          <img
-                            src={asset.url}
-                            alt={asset.name}
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div
-                            mix={css({
-                              height: "7.5rem",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              color: tokens.muted,
-                              fontFamily: tokens.font.mono,
-                              fontSize: "0.78rem",
-                            })}
-                          >
-                            {asset.kind.toUpperCase()}
-                          </div>
-                        )}
+                        Copy link
                       </button>
-                      <div mix={cmsAssetCardBodyStyles}>
-                        <span
-                          title={asset.name}
-                          mix={css({
-                            fontFamily: tokens.font.mono,
-                            fontSize: "0.72rem",
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          })}
-                        >
-                          {asset.name}
-                        </span>
-                        <div mix={cmsSidebarFooterRowStyles}>
-                          <span
-                            mix={css({
-                              fontSize: "0.7rem",
-                              color: tokens.muted,
-                            })}
-                          >
-                            {formatBytes(asset.size)}
-                          </span>
-                          <Badge>
-                            {usedBy.length === 0
-                              ? "orphan"
-                              : `${usedBy.length} ${usedBy.length === 1 ? "page" : "pages"}`}
-                          </Badge>
-                        </div>
-                        <Inline>
-                          <button
-                            type="button"
-                            data-asset-copy={copyText}
-                            mix={[
-                              cmsTopLinkStyles,
-                              css({
-                                border: `1px solid ${tokens.border}`,
-                                background: tokens.surface,
-                                cursor: "pointer",
-                                fontSize: "0.72rem",
-                              }),
-                            ]}
-                          >
-                            Copy
-                          </button>
-                          {asset.source === "uploaded" && (
-                            <>
-                              <button
-                                type="button"
-                                data-asset-rename={asset.name}
-                                mix={[
-                                  cmsTopLinkStyles,
-                                  css({
-                                    border: `1px solid ${tokens.border}`,
-                                    background: tokens.surface,
-                                    cursor: "pointer",
-                                    fontSize: "0.72rem",
-                                  }),
-                                ]}
-                              >
-                                Rename
-                              </button>
-                              <button
-                                type="button"
-                                data-asset-delete={asset.name}
-                                mix={[
-                                  cmsTopLinkStyles,
-                                  css({
-                                    border: `1px solid ${tokens.border}`,
-                                    background: tokens.surface,
-                                    color: tokens.danger,
-                                    cursor: "pointer",
-                                    fontSize: "0.72rem",
-                                  }),
-                                ]}
-                              >
-                                Delete
-                              </button>
-                            </>
-                          )}
-                        </Inline>
-                      </div>
+                      <a
+                        id="assets-gallery-raw"
+                        href="#"
+                        target="_blank"
+                        rel="noreferrer"
+                        mix={[
+                          cmsAssetFilterBtnStyles,
+                          css({ textDecoration: "none" }),
+                        ]}
+                      >
+                        Open raw
+                      </a>
+                      <button
+                        type="button"
+                        id="assets-gallery-delete"
+                        hidden
+                        mix={[
+                          cmsAssetFilterBtnStyles,
+                          css({
+                            color: tokens.danger,
+                            borderColor: tokens.danger,
+                          }),
+                        ]}
+                      >
+                        Delete
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </main>
+                    <div mix={css({ display: "grid", gap: "0.4rem" })}>
+                      <span
+                        mix={css({
+                          fontSize: "0.7rem",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.05em",
+                          color: tokens.muted,
+                        })}
+                      >
+                        Used on
+                      </span>
+                      <div
+                        id="assets-gallery-usage"
+                        mix={css({
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.35rem",
+                          fontSize: "0.8rem",
+                        })}
+                      />
+                    </div>
+                  </aside>
+                </div>
+              </section>
+            </div>
+          </div>
         </div>
       </body>
     </html>
