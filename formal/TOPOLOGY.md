@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from `formal/HarrhyFormal/Schemas/System.lean`. All 31 SQLite tables (BCNF & 3NF), 19 Harbour FKs, 13 runtime edges, 16 cross-DB references, and zero-telemetry-loop invariants are machine-checked in Lean 4 + Mathlib.
+> **AUTO-GENERATED** by `mise run formal` from `formal/HarrhyFormal/Schemas/System.lean`. All 31 SQLite tables (BCNF & 3NF), 19 Harbour FKs, 13 runtime edges, 16 cross-DB references, 6 business-logic state machines, and zero-telemetry-loop invariants are machine-checked in Lean 4 + Mathlib.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -818,3 +818,166 @@ erDiagram
 | `before_json`  | `TEXT`    | nullable    | —       |
 | `after_json`   | `TEXT`    | nullable    | —       |
 | `created_at`   | `INTEGER` | NOT NULL    | —       |
+
+## 4. All 6 Verified Business-Logic State Machines
+
+Every state machine across `harrhy` is defined once in Lean 4 (`formal/HarrhyFormal/Machines/`), proved against its safety invariants, and emitted to TypeScript (`*.machine.gen.ts`).
+
+### Harbour Job Moderation & Ingestion
+
+- **Owning Orb:** `do:HarbourOrbObject`
+- **Governs:** `jobs / imported_records / partner_policies`
+- **Initial State:** `pending`
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> published: approve
+    pending --> hidden: hide
+    pending --> rejected: reject
+    pending --> blocked: block
+    pending --> pending: scraper_seen
+    published --> hidden: hide
+    published --> rejected: reject
+    published --> blocked: block
+    published --> archived: archive
+    published --> published: scraper_seen
+    published --> archived: scraper_missing
+    hidden --> published: approve
+    hidden --> rejected: reject
+    hidden --> blocked: block
+    hidden --> hidden: scraper_seen
+    rejected --> pending: reopen
+    rejected --> blocked: block
+    rejected --> rejected: scraper_seen
+    archived --> pending: reopen
+    archived --> published: scraper_seen
+```
+
+**Verified invariants:**
+
+- `blocked` is absorbing: no event can ever resurrect a blocked job
+- `scraper_seen` never transitions `rejected` or `hidden` into `published`
+- `flood_mode = paused` forces new ingested jobs into `pending`
+
+### TeaCMS Page Visibility & ATProto Mirror
+
+- **Owning Orb:** `do:SiteOrbObject`
+- **Governs:** `site_pages`
+- **Initial State:** `draft_private`
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft_private
+    draft_private --> draft_private: save_private
+    draft_private --> published_public: publish_public
+    draft_private --> deleted: delete
+    published_public --> published_public: save_public
+    published_public --> draft_private: unpublish_to_private
+    published_public --> deleted: delete
+```
+
+**Verified invariants:**
+
+- `draft_private` can never retain a live `published_uri` on the public PDS
+- `deleted` is absorbing: a deleted page cannot be silently re-published
+
+### Telemetry Gear Shift & Auto-Brake
+
+- **Owning Orb:** `do:TelemetryOrbObject`
+- **Governs:** `source_policies`
+- **Initial State:** `cruise`
+
+```mermaid
+stateDiagram-v2
+    [*] --> cruise
+    sneeze --> cruise: set_cruise
+    sneeze --> eco: set_eco
+    sneeze --> shed: set_shed
+    sneeze --> shed: auto_brake
+    cruise --> sneeze: set_sneeze
+    cruise --> eco: set_eco
+    cruise --> shed: set_shed
+    cruise --> shed: auto_brake
+    eco --> sneeze: set_sneeze
+    eco --> cruise: set_cruise
+    eco --> shed: set_shed
+    eco --> shed: auto_brake
+    shed --> sneeze: set_sneeze
+    shed --> cruise: set_cruise
+    shed --> eco: set_eco
+    shed --> shed: auto_brake
+```
+
+**Verified invariants:**
+
+- `auto_brake` from any gear always transitions to `shed`
+- Hot SQLite pruning never deletes any event with `rowid > last_archived_rowid`
+
+### Orbit Watch Delivery & Coalescing Protocol
+
+- **Owning Orb:** `do:SiteOrbObject`
+- **Governs:** `packages/orbit/src/watch.ts (in-memory Cap'n Web stream)`
+- **Initial State:** `idle`
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle
+    idle --> delivering: wake
+    idle --> closed: close
+    delivering --> dirty_delivering: wake
+    delivering --> idle: ack_ok
+    delivering --> retired: ack_err
+    delivering --> closed: close
+    dirty_delivering --> dirty_delivering: wake
+    dirty_delivering --> delivering: ack_ok
+    dirty_delivering --> retired: ack_err
+    dirty_delivering --> closed: close
+```
+
+**Verified invariants:**
+
+- `closed` is absorbing: a closed watch can never deliver another frame
+- `retired` is absorbing: a bad ack retires the callback permanently
+- Multiple wakes while `delivering` coalesce into a single `dirty_delivering` state
+
+### Contact Form Submission Triage
+
+- **Owning Orb:** `do:ContactFormOrbObject`
+- **Governs:** `contact_submissions`
+- **Initial State:** `unread`
+
+```mermaid
+stateDiagram-v2
+    [*] --> unread
+    unread --> read: mark_read
+    unread --> archived: archive
+    read --> unread: mark_unread
+    read --> archived: archive
+    archived --> unread: reopen
+```
+
+**Verified invariants:**
+
+- New submissions always start in `unread`
+- Every triage transition stays within `{unread, read, archived}`
+
+### Guestbook Entry Moderation
+
+- **Owning Orb:** `do:GuestbookOrbObject`
+- **Governs:** `guestbook_entries`
+- **Initial State:** `pending`
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> approved: approve
+    pending --> rejected: reject
+    approved --> rejected: reject
+    rejected --> approved: approve
+```
+
+**Verified invariants:**
+
+- Public signups always enter `pending` (fail-closed moderation)
+- An entry can never revert to `pending` once moderated

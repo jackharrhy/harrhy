@@ -19,6 +19,12 @@ def main (args : List String) : IO Unit := do
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-schema.gen.ts", Schemas.Harbour.emitDrizzle)
       , (s!"{repoRoot}/formal/TOPOLOGY.md", Schemas.System.emitTopologyMarkdown)
       , (s!"{repoRoot}/apps/telemetry/src/topology-spec.gen.ts", Schemas.System.emitTelemetryTopologySpecTs)
+      , (s!"{repoRoot}/apps/hub/src/orbs/harbour-job.machine.gen.ts", Machines.HarbourJob.emitTS)
+      , (s!"{repoRoot}/apps/teacms/src/page-visibility.machine.gen.ts", Machines.TeaCMSPage.emitTS)
+      , (s!"{repoRoot}/apps/telemetry/src/gear.machine.gen.ts", Machines.TelemetryGear.emitTS)
+      , (s!"{repoRoot}/packages/orbit/src/watch.machine.gen.ts", Machines.OrbitWatch.emitTS)
+      , (s!"{repoRoot}/apps/hub/src/plugins/contact-form/status.machine.gen.ts", Machines.Plugins.emitContactFormTS)
+      , (s!"{repoRoot}/apps/hub/src/plugins/guestbook/status.machine.gen.ts", Machines.Plugins.emitGuestbookTS)
       ]
     for (path, content) in outputs do
       IO.FS.writeFile path content
@@ -37,4 +43,5 @@ def main (args : List String) : IO Unit := do
     IO.println s!"Total verified tables across monorepo: {total} (100% BCNF & 3NF)"
     IO.println s!"Harbour foreign keys verified: {Schemas.Harbour.foreignKeys.length} (all target superkeys: {Schemas.Harbour.foreignKeys.all (fkValid Schemas.Harbour.tables)})"
     IO.println s!"System topology verified: {Schemas.System.harrhyNodes.length} nodes, {Schemas.System.harrhyEdges.length} edges, {Schemas.System.harrhyCrossDbRefs.length} cross-SQLite refs (no telemetry loop: {Topology.noTelemetryFeedbackLoop Schemas.System.harrhyEdges})"
+    IO.println s!"State machines verified: {Schemas.System.allMonorepoMachines.length} (all valid: {Schemas.System.allMonorepoMachines.all StateMachine.isValid})"
     IO.println s!"Zanzibar ReBAC proofs verified: Harbour (superadmin/admin/moderator delegation + tenant isolation) & TeaCMS (folder subtree + guestbook-only viewer + cycle safety)"
