@@ -213,6 +213,9 @@ importers:
       '@harrhy/logger':
         specifier: workspace:*
         version: link:../../packages/logger
+      '@harrhy/mcp':
+        specifier: workspace:*
+        version: link:../../packages/mcp
       '@harrhy/orbit':
         specifier: workspace:*
         version: link:../../packages/orbit

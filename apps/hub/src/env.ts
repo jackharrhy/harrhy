@@ -18,6 +18,7 @@ import {
 } from "@harrhy/atproto";
 import type { SiteId } from "@harrhy/teacms";
 import type { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
+import type { HarbourOrbObject } from "./orbs/harbour-orb.ts";
 import type { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import type { SiteOrbObject } from "./orbs/site-orb.ts";
 import { getSiteKit, KNOWN_SITE_IDS } from "./shared/sites.ts";
@@ -26,6 +27,7 @@ export interface HubEnv {
   SITE_ORBS: DurableObjectNamespace<SiteOrbObject>;
   PLUGIN_ORBS: DurableObjectNamespace<PluginOrbObject>;
   AUTH_STORE: DurableObjectNamespace<AuthStoreOrbObject>;
+  HARBOUR_ORBS: DurableObjectNamespace<HarbourOrbObject>;
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;
   LUKE_MEDIA_BUCKET: R2Bucket;
@@ -51,6 +53,7 @@ export type HostTarget =
   | { app: "auth" }
   | { app: "cms" }
   | { app: "garden" }
+  | { app: "harbour" }
   | { app: "site"; siteId: SiteId };
 
 export function getLocalDomain(env: HubEnv): string {
@@ -208,6 +211,14 @@ export function resolveHostTarget(url: URL): HostTarget {
     return { app: "cms" };
   }
   if (
+    host === "siliconharbour.dev" ||
+    host === "www.siliconharbour.dev" ||
+    host === "siliconharbour.localhost" ||
+    host.startsWith("harbour.")
+  ) {
+    return { app: "harbour" };
+  }
+  if (
     host.startsWith("andrew.") ||
     host === "andrewgossecomposer.com" ||
     host === "www.andrewgossecomposer.com"
@@ -251,7 +262,16 @@ export function isAllowedBounceOrigin(
     const domain = getSiteKit(id).domain.toLowerCase();
     if (host === domain || host === `www.${domain}`) return true;
   }
+  if (host === "siliconharbour.dev" || host === "www.siliconharbour.dev") {
+    return true;
+  }
   return false;
+}
+
+export function getHarbourOrbStub(
+  env: HubEnv,
+): DurableObjectStub<HarbourOrbObject> {
+  return env.HARBOUR_ORBS.get(env.HARBOUR_ORBS.idFromName("singleton"));
 }
 
 export function createAuthStoreKv(env: HubEnv): AsyncKvAdapter {

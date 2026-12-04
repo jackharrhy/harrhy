@@ -1,0 +1,41 @@
+import HarrhyFormal.Semantics.Operations
+import HarrhyFormal.Data.Harbour
+import HarrhyFormal.Data.Orbit
+import HarrhyFormal.Data.Operations
+
+/-!
+# Machine-Checked Proofs for the `HarbourOrb` Mutation Catalog
+-/
+
+namespace HarrhyFormal.Proofs.Operations
+
+open HarrhyFormal.Data
+open HarrhyFormal.Data.Operations
+open HarrhyFormal.Semantics.Operations
+
+private def harbourOwnedTables : List TableSpec :=
+  Data.Harbour.tableSpecs ++ Data.Orbit.tableSpecs
+
+private def appendOnlyTables : List String :=
+  ["audit_log", "orbit_audit_log"]
+
+theorem harbour_ops_unique_names :
+    uniqueOpNames harbourMutations = true := by decide
+
+theorem harbour_ops_all_guards_valid :
+    allGuardsValid Data.Harbour.harbourModel harbourMutations = true := by decide
+
+theorem harbour_ops_all_writes_owned :
+    allWritesOwned harbourOwnedTables harbourMutations = true := by decide
+
+theorem harbour_ops_cover_all_mutable_tables :
+    allMutableTablesCovered harbourOwnedTables appendOnlyTables harbourMutations = true := by decide
+
+theorem harbour_audit_log_append_only :
+    tableIsAppendOnly "audit_log" harbourMutations = true ∧
+    tableIsAppendOnly "orbit_audit_log" harbourMutations = true := by decide
+
+theorem harbour_ops_all_audited :
+    allMutationsAudited harbourMutations = true := by decide
+
+end HarrhyFormal.Proofs.Operations
