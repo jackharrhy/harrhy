@@ -8,6 +8,43 @@ import {
 import { mountProseEditor, type ProseEditorHandle } from "@harrhy/prose";
 import { connectOrbSignals } from "@harrhy/orbit/client";
 import { mountSiteVibeInspector } from "./site-vibe-inspector.ts";
+
+const ASSET_HERO_VT_NAME = "teacms-asset-hero";
+
+function supportsAssetViewTransition(): boolean {
+  return (
+    typeof document.startViewTransition === "function" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function findAssetCardMediaEl(assetName: string): HTMLElement | null {
+  const card = Array.from(
+    document.querySelectorAll<HTMLElement>("[data-asset-card]"),
+  ).find((c) => c.dataset.assetCard === assetName.toLowerCase());
+  return (
+    card?.querySelector<HTMLElement>(
+      "[data-asset-open] img, [data-asset-open] video",
+    ) ??
+    card?.querySelector<HTMLElement>("[data-asset-open]") ??
+    null
+  );
+}
+
+function clearAllAssetHeroVtNames(): void {
+  for (const el of document.querySelectorAll<HTMLElement>(
+    "[data-vt-hero='true']",
+  )) {
+    el.style.viewTransitionName = "";
+    delete el.dataset.vtHero;
+  }
+}
+
+function markAssetHeroVt(el: HTMLElement | null): void {
+  if (!el) return;
+  el.style.viewTransitionName = ASSET_HERO_VT_NAME;
+  el.dataset.vtHero = "true";
+}
 import { effect } from "@harrhy/orbit/signal";
 import type { SiteOrbMethods, SiteOrbViews } from "@harrhy/teacms/site-orb";
 import {
@@ -1549,21 +1586,21 @@ if (assetsRoot) {
 
   let activeGalleryName = "";
 
-  const openAssetInGallery = (assetName: string) => {
-    if (!galleryStage) return;
+  const renderGalleryContent = (assetName: string): boolean => {
+    if (!galleryStage) return false;
     const cards = Array.from(
       document.querySelectorAll<HTMLElement>("[data-asset-card]:not([hidden])"),
     );
     const targetLower = assetName.toLowerCase();
     const idx = cards.findIndex((c) => c.dataset.assetCard === targetLower);
     const card = idx >= 0 ? cards[idx] : null;
-    if (!card?.dataset.assetMeta) return;
+    if (!card?.dataset.assetMeta) return false;
 
     let meta: AssetGalleryMeta;
     try {
       meta = JSON.parse(card.dataset.assetMeta) as AssetGalleryMeta;
     } catch {
-      return;
+      return false;
     }
     activeGalleryName = meta.name;
     galleryStage.hidden = false;
@@ -1589,11 +1626,13 @@ if (assetsRoot) {
         const img = document.createElement("img");
         img.src = meta.url;
         img.alt = meta.name;
+        markAssetHeroVt(img);
         galleryMediaEl.appendChild(img);
       } else if (meta.kind === "video") {
         const video = document.createElement("video");
         video.src = meta.url;
         video.controls = true;
+        markAssetHeroVt(video);
         galleryMediaEl.appendChild(video);
       } else if (meta.kind === "audio") {
         const audio = document.createElement("audio");
@@ -1624,6 +1663,50 @@ if (assetsRoot) {
         }
       }
     }
+    return true;
+  };
+
+  const openAssetInGallery = (assetName: string, morphFromCard = true) => {
+    if (!galleryStage) return;
+    if (!supportsAssetViewTransition()) {
+      renderGalleryContent(assetName);
+      clearAllAssetHeroVtNames();
+      return;
+    }
+    clearAllAssetHeroVtNames();
+    if (morphFromCard && galleryStage.hidden) {
+      markAssetHeroVt(findAssetCardMediaEl(assetName));
+    }
+    const transition = document.startViewTransition(() => {
+      clearAllAssetHeroVtNames();
+      renderGalleryContent(assetName);
+    });
+    void transition.finished.finally(() => {
+      clearAllAssetHeroVtNames();
+    });
+  };
+
+  const closeAssetGallery = () => {
+    if (!galleryStage || galleryStage.hidden) return;
+    const closingName = activeGalleryName;
+    if (!supportsAssetViewTransition() || !closingName) {
+      galleryStage.hidden = true;
+      activeGalleryName = "";
+      clearAllAssetHeroVtNames();
+      return;
+    }
+    clearAllAssetHeroVtNames();
+    const stageMedia = galleryMediaEl?.querySelector<HTMLElement>("img, video");
+    markAssetHeroVt(stageMedia ?? null);
+    const transition = document.startViewTransition(() => {
+      clearAllAssetHeroVtNames();
+      galleryStage.hidden = true;
+      activeGalleryName = "";
+      markAssetHeroVt(findAssetCardMediaEl(closingName));
+    });
+    void transition.finished.finally(() => {
+      clearAllAssetHeroVtNames();
+    });
   };
 
   const stepGallery = (delta: number) => {
@@ -1639,7 +1722,7 @@ if (assetsRoot) {
     const nextCard = cards[nextIdx];
     const openBtn = nextCard?.querySelector<HTMLElement>("[data-asset-open]");
     if (openBtn?.dataset.assetOpen) {
-      openAssetInGallery(openBtn.dataset.assetOpen);
+      openAssetInGallery(openBtn.dataset.assetOpen, false);
     }
   };
 
@@ -1647,19 +1730,16 @@ if (assetsRoot) {
     "[data-asset-open]",
   )) {
     btn.addEventListener("click", () => {
-      if (btn.dataset.assetOpen) openAssetInGallery(btn.dataset.assetOpen);
+      if (btn.dataset.assetOpen)
+        openAssetInGallery(btn.dataset.assetOpen, true);
     });
   }
   galleryPrevBtn?.addEventListener("click", () => stepGallery(-1));
   galleryNextBtn?.addEventListener("click", () => stepGallery(1));
-  galleryCloseBtn?.addEventListener("click", () => {
-    if (galleryStage) galleryStage.hidden = true;
-    activeGalleryName = "";
-  });
+  galleryCloseBtn?.addEventListener("click", closeAssetGallery);
   galleryStage?.addEventListener("click", (e) => {
     if (e.target === galleryStage) {
-      galleryStage.hidden = true;
-      activeGalleryName = "";
+      closeAssetGallery();
     }
   });
   galleryCopyBtn?.addEventListener("click", () => {
@@ -1685,8 +1765,7 @@ if (assetsRoot) {
   document.addEventListener("keydown", (e) => {
     if (!galleryStage || galleryStage.hidden) return;
     if (e.key === "Escape") {
-      galleryStage.hidden = true;
-      activeGalleryName = "";
+      closeAssetGallery();
     } else if (e.key === "ArrowLeft") {
       stepGallery(-1);
     } else if (e.key === "ArrowRight") {
