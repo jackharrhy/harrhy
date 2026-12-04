@@ -287,9 +287,7 @@ export function createSiteOrbSyncAdapter(
 
 export function buildSiteAssetUrl(siteId: SiteId, assetName: string): string {
   const encoded = assetName.split("/").map(encodeURIComponent).join("/");
-  return siteId === "jack"
-    ? `/asset/${encoded}`
-    : `/asset/site/${encodeURIComponent(siteId)}/${encoded}`;
+  return `/asset/site/${encodeURIComponent(siteId)}/${encoded}`;
 }
 
 async function listMergedSiteAssets(
@@ -318,7 +316,7 @@ async function listMergedSiteAssets(
             name: a.name,
             kind: a.kind,
             size: a.size ?? 0,
-            url: `/asset/${a.name.split("/").map(encodeURIComponent).join("/")}`,
+            url: buildSiteAssetUrl(siteId, a.name),
             source: "vault",
           });
         }
