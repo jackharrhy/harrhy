@@ -1,3 +1,5 @@
+import { createRouter } from "remix/router";
+import { get, route } from "remix/routes";
 import { createNativeHandler, Server, type Tool } from "@harrhy/mcp";
 import { getHarbourOrbStub, type HubEnv } from "../env.ts";
 import { HARBOUR_OPERATIONS } from "../orbs/harbour-ops.gen.ts";
@@ -63,7 +65,6 @@ function jsonResponse(data: unknown, status = 200): Response {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "public, max-age=60",
-      ...CORS_HEADERS,
     },
   });
 }
@@ -163,7 +164,6 @@ function rssResponse(xml: string): Response {
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
       "Cache-Control": "public, max-age=120",
-      ...CORS_HEADERS,
     },
   });
 }
@@ -369,29 +369,78 @@ function createHarbourMcpHandler(client: HarbourReadClient) {
   );
 }
 
-export function createHarbourHttpHandler(client: HarbourReadClient) {
+const harbourRoutes = route({
+  home: get("/"),
+  mcp: "/mcp",
+  apiJobs: get("/api/jobs"),
+  apiOrganizations: get("/api/organizations"),
+  apiCompanies: get("/api/companies"),
+  apiEvents: get("/api/events"),
+  apiNews: get("/api/news"),
+  apiPeople: get("/api/people"),
+  apiProjects: get("/api/projects"),
+  apiOperations: get("/api/operations"),
+  rssJobs: get("/rss/jobs.xml"),
+  rssEvents: get("/rss/events.xml"),
+  rssNews: get("/rss/news.xml"),
+});
+
+export function createHarbourRouter(client: HarbourReadClient) {
   const mcpHandler = createHarbourMcpHandler(client);
+  const router = createRouter({
+    middleware: [
+      async (ctx, next) => {
+        if (ctx.request.method === "OPTIONS") {
+          return new Response(null, { status: 204, headers: CORS_HEADERS });
+        }
+        const response = await next();
+        return withCors(response);
+      },
+    ],
+    defaultHandler: () => jsonResponse({ error: "Not found" }, 404),
+  });
 
-  return {
-    async fetch(request: Request): Promise<Response> {
-      const url = new URL(request.url);
-      const path = url.pathname;
-      const sp = url.searchParams;
+  async function listOrganizations(url: URL): Promise<Response> {
+    const sp = url.searchParams;
+    const items = await client.queryOrganizations({
+      kind: sp.get("kind")?.trim() || undefined,
+      affiliation: resolveAffiliationParam(sp),
+      tag: sp.get("tag")?.trim() || undefined,
+      q: sp.get("q")?.trim() || undefined,
+      limit: parseLimit(sp.get("limit")),
+    });
+    return jsonResponse({ items, count: items.length });
+  }
 
-      if (request.method === "OPTIONS") {
-        return new Response(null, { status: 204, headers: CORS_HEADERS });
-      }
+  router.map(harbourRoutes, {
+    actions: {
+      home() {
+        return jsonResponse({
+          service: "siliconharbour",
+          endpoints: {
+            jobs: harbourRoutes.apiJobs.href(),
+            organizations: harbourRoutes.apiOrganizations.href(),
+            events: harbourRoutes.apiEvents.href(),
+            news: harbourRoutes.apiNews.href(),
+            people: harbourRoutes.apiPeople.href(),
+            projects: harbourRoutes.apiProjects.href(),
+            operations: harbourRoutes.apiOperations.href(),
+            rss: [
+              harbourRoutes.rssJobs.href(),
+              harbourRoutes.rssEvents.href(),
+              harbourRoutes.rssNews.href(),
+            ],
+            mcp: harbourRoutes.mcp.href(),
+          },
+        });
+      },
 
-      if (path === "/mcp") {
-        const res = await mcpHandler.fetch(request);
-        return withCors(res);
-      }
+      mcp({ request }) {
+        return mcpHandler.fetch(request);
+      },
 
-      if (request.method !== "GET" && request.method !== "HEAD") {
-        return jsonResponse({ error: "Method not allowed" }, 405);
-      }
-
-      if (path === "/api/jobs") {
+      async apiJobs({ url }) {
+        const sp = url.searchParams;
         const items = await client.queryJobs({
           affiliation: resolveAffiliationParam(sp),
           orgSlug: sp.get("org")?.trim() || undefined,
@@ -402,20 +451,18 @@ export function createHarbourHttpHandler(client: HarbourReadClient) {
           limit: parseLimit(sp.get("limit")),
         });
         return jsonResponse({ items, count: items.length });
-      }
+      },
 
-      if (path === "/api/organizations" || path === "/api/companies") {
-        const items = await client.queryOrganizations({
-          kind: sp.get("kind")?.trim() || undefined,
-          affiliation: resolveAffiliationParam(sp),
-          tag: sp.get("tag")?.trim() || undefined,
-          q: sp.get("q")?.trim() || undefined,
-          limit: parseLimit(sp.get("limit")),
-        });
-        return jsonResponse({ items, count: items.length });
-      }
+      apiOrganizations({ url }) {
+        return listOrganizations(url);
+      },
 
-      if (path === "/api/events") {
+      apiCompanies({ url }) {
+        return listOrganizations(url);
+      },
+
+      async apiEvents({ url }) {
+        const sp = url.searchParams;
         const items = await client.queryEvents({
           affiliation: resolveAffiliationParam(sp),
           orgSlug: sp.get("org")?.trim() || undefined,
@@ -424,9 +471,10 @@ export function createHarbourHttpHandler(client: HarbourReadClient) {
           limit: parseLimit(sp.get("limit")),
         });
         return jsonResponse({ items, count: items.length });
-      }
+      },
 
-      if (path === "/api/news") {
+      async apiNews({ url }) {
+        const sp = url.searchParams;
         const items = await client.queryNews({
           affiliation: resolveAffiliationParam(sp),
           orgSlug: sp.get("org")?.trim() || undefined,
@@ -435,34 +483,37 @@ export function createHarbourHttpHandler(client: HarbourReadClient) {
           limit: parseLimit(sp.get("limit")),
         });
         return jsonResponse({ items, count: items.length });
-      }
+      },
 
-      if (path === "/api/people") {
+      async apiPeople({ url }) {
+        const sp = url.searchParams;
         const items = await client.queryPeople({
           q: sp.get("q")?.trim() || undefined,
           limit: parseLimit(sp.get("limit")),
         });
         return jsonResponse({ items, count: items.length });
-      }
+      },
 
-      if (path === "/api/projects") {
+      async apiProjects({ url }) {
+        const sp = url.searchParams;
         const items = await client.queryProjects({
           orgSlug: sp.get("org")?.trim() || undefined,
           q: sp.get("q")?.trim() || undefined,
           limit: parseLimit(sp.get("limit")),
         });
         return jsonResponse({ items, count: items.length });
-      }
+      },
 
-      if (path === "/api/operations") {
+      apiOperations() {
         const operations = Object.values(HARBOUR_OPERATIONS);
         return jsonResponse({
           operations,
           count: operations.length,
         });
-      }
+      },
 
-      if (path === "/rss/jobs.xml") {
+      async rssJobs({ url }) {
+        const sp = url.searchParams;
         const affiliation = resolveAffiliationParam(sp);
         const items = await client.queryJobs({
           affiliation,
@@ -490,9 +541,10 @@ export function createHarbourHttpHandler(client: HarbourReadClient) {
             })),
           }),
         );
-      }
+      },
 
-      if (path === "/rss/events.xml") {
+      async rssEvents({ url }) {
+        const sp = url.searchParams;
         const affiliation = resolveAffiliationParam(sp);
         const items = await client.queryEvents({
           affiliation,
@@ -519,9 +571,10 @@ export function createHarbourHttpHandler(client: HarbourReadClient) {
             })),
           }),
         );
-      }
+      },
 
-      if (path === "/rss/news.xml") {
+      async rssNews({ url }) {
+        const sp = url.searchParams;
         const affiliation = resolveAffiliationParam(sp);
         const items = await client.queryNews({
           affiliation,
@@ -548,34 +601,16 @@ export function createHarbourHttpHandler(client: HarbourReadClient) {
             })),
           }),
         );
-      }
-
-      if (path === "/" || path === "") {
-        return jsonResponse({
-          service: "siliconharbour",
-          endpoints: {
-            jobs: "/api/jobs",
-            organizations: "/api/organizations",
-            events: "/api/events",
-            news: "/api/news",
-            people: "/api/people",
-            projects: "/api/projects",
-            operations: "/api/operations",
-            rss: ["/rss/jobs.xml", "/rss/events.xml", "/rss/news.xml"],
-            mcp: "/mcp",
-          },
-        });
-      }
-
-      return jsonResponse({ error: "Not found" }, 404);
+      },
     },
-  };
+  });
+
+  return router;
 }
 
 export function handleHarbourRequest(
   request: Request,
   env: HubEnv,
 ): Promise<Response> {
-  const stub = getHarbourOrbStub(env);
-  return createHarbourHttpHandler(stub).fetch(request);
+  return createHarbourRouter(getHarbourOrbStub(env)).fetch(request);
 }

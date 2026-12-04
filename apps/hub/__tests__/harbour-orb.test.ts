@@ -13,7 +13,7 @@ import {
   createHarbourStore,
   harbourOrbSchema,
 } from "../src/orbs/harbour-store.ts";
-import { createHarbourHttpHandler } from "../src/routers/harbour.ts";
+import { createHarbourRouter } from "../src/routers/harbour.ts";
 
 const JACK = "did:plc:jack";
 const ALICE = "did:plc:alice-technl-admin";
@@ -337,7 +337,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
     org_id: "colab",
   });
 
-  const handler = createHarbourHttpHandler(store);
+  const router = createHarbourRouter(store);
 
   // Host target routing
   assert.deepEqual(
@@ -350,7 +350,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   );
 
   // JSON API: ?affiliation=technl and ?technl=true return identical active CoLab job (pending never leaks)
-  const resAff = await handler.fetch(
+  const resAff = await router.fetch(
     new Request("https://siliconharbour.dev/api/jobs?affiliation=technl"),
   );
   assert.equal(resAff.status, 200);
@@ -363,7 +363,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.equal(affBody.items[0]?.job_id, "job-1");
   assert.deepEqual(affBody.items[0]?.tags, ["rust"]);
 
-  const resAlias = await handler.fetch(
+  const resAlias = await router.fetch(
     new Request("https://siliconharbour.dev/api/jobs?technl=true"),
   );
   const aliasBody = (await resAlias.json()) as {
@@ -374,7 +374,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.equal(aliasBody.items[0]?.job_id, "job-1");
 
   // Genesis affiliation works identically with zero special-casing
-  const resGenesis = await handler.fetch(
+  const resGenesis = await router.fetch(
     new Request("https://siliconharbour.dev/api/jobs?affiliation=genesis"),
   );
   const genesisBody = (await resGenesis.json()) as {
@@ -385,7 +385,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.equal(genesisBody.items[0]?.job_id, "job-3");
 
   // Operations metadata matches Lean-generated count (22)
-  const resOps = await handler.fetch(
+  const resOps = await router.fetch(
     new Request("https://siliconharbour.dev/api/operations"),
   );
   const opsBody = (await resOps.json()) as { count: number };
@@ -393,7 +393,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.equal(opsBody.count, 22);
 
   // RSS 2.0 feeds
-  const rssJobs = await handler.fetch(
+  const rssJobs = await router.fetch(
     new Request("https://siliconharbour.dev/rss/jobs.xml?affiliation=technl"),
   );
   assert.equal(rssJobs.status, 200);
@@ -406,12 +406,12 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   );
   assert.ok(!rssXml.includes("Quarantined Pending Role"));
 
-  const rssEvents = await handler.fetch(
+  const rssEvents = await router.fetch(
     new Request("https://siliconharbour.dev/rss/events.xml?upcoming=true"),
   );
   assert.ok((await rssEvents.text()).includes("<title>NL Rust Meetup</title>"));
 
-  const rssNews = await handler.fetch(
+  const rssNews = await router.fetch(
     new Request("https://siliconharbour.dev/rss/news.xml"),
   );
   assert.ok(
@@ -426,7 +426,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
     Accept: "application/json, text/event-stream",
     "MCP-Protocol-Version": "2025-11-25",
   };
-  const listRes = await handler.fetch(
+  const listRes = await router.fetch(
     new Request("https://siliconharbour.dev/mcp", {
       method: "POST",
       headers: mcpHeaders,
@@ -439,7 +439,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.ok(listText.includes("list_jobs"));
   assert.ok(listText.includes("list_organizations"));
 
-  const callRes = await handler.fetch(
+  const callRes = await router.fetch(
     new Request("https://siliconharbour.dev/mcp", {
       method: "POST",
       headers: mcpHeaders,
