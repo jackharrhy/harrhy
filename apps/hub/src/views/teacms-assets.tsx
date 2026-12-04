@@ -199,6 +199,7 @@ const cmsAssetGalleryBackdropStyles = css({
 
 const cmsAssetGalleryDialogStyles = css({
   width: "min(62rem, 100%)",
+  height: "min(44rem, 100%)",
   maxHeight: "100%",
   background: tokens.surface,
   border: `1px solid ${tokens.border}`,
@@ -210,6 +211,7 @@ const cmsAssetGalleryDialogStyles = css({
 });
 
 const cmsAssetGalleryHeaderStyles = css({
+  flexShrink: 0,
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
@@ -221,25 +223,34 @@ const cmsAssetGalleryHeaderStyles = css({
 });
 
 const cmsAssetGalleryBodyStyles = css({
+  flex: 1,
+  minHeight: 0,
   display: "grid",
   gridTemplateColumns: "minmax(0, 1fr) 17.5rem",
-  minHeight: "22rem",
-  overflow: "auto",
+  gridTemplateRows: "minmax(0, 1fr)",
+  overflow: "hidden",
   "@media (max-width: 58rem)": {
     gridTemplateColumns: "minmax(0, 1fr)",
+    gridTemplateRows: "minmax(14rem, 1fr) auto",
+    overflowY: "auto",
   },
 });
 
 const cmsAssetGalleryMediaStyles = css({
+  minWidth: 0,
+  minHeight: 0,
+  height: "100%",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
   padding: "1rem",
   background: tokens.canvas,
-  minHeight: "18rem",
+  overflow: "hidden",
   "& img, & video": {
     maxWidth: "100%",
-    maxHeight: "calc(100dvh - 13rem)",
+    maxHeight: "100%",
+    width: "auto",
+    height: "auto",
     objectFit: "contain",
     display: "block",
   },
@@ -249,6 +260,8 @@ const cmsAssetGalleryMediaStyles = css({
 });
 
 const cmsAssetGallerySidebarStyles = css({
+  minHeight: 0,
+  overflowY: "auto",
   borderLeft: `1px solid ${tokens.border}`,
   padding: "0.85rem",
   display: "flex",
@@ -294,7 +307,7 @@ export function renderTeaCmsAssets(props: {
         <script type="module" src="/assets/site-editor-client.js" />
         <style
           innerHTML={unsafeHTML(
-            `::view-transition-group(teacms-asset-hero){animation-duration:240ms;animation-timing-function:cubic-bezier(0.22,1,0.36,1);}::view-transition-old(teacms-asset-hero),::view-transition-new(teacms-asset-hero){height:100%;object-fit:contain;}`,
+            `::view-transition-group(teacms-asset-hero){animation-duration:240ms;animation-timing-function:cubic-bezier(0.22,1,0.36,1);z-index:40;}::view-transition-old(teacms-asset-hero),::view-transition-new(teacms-asset-hero){width:100%;height:100%;object-fit:contain;}`,
           )}
         />
       </head>
