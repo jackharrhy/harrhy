@@ -907,3 +907,32 @@ stateDiagram-v2
     shed --> shed: set_shed
     shed --> shed: auto_brake
 ```
+
+## 5. Verified `HarbourOrb` Mutation Catalog (22 Operations)
+
+Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `harbourModel`, every mutation is audited, and `audit_log` is strictly append-only.
+
+| Operation            | Group              | Zanzibar Guard            | Tables Written                                                                       | Audited |
+| -------------------- | ------------------ | ------------------------- | ------------------------------------------------------------------------------------ | ------- |
+| `upsertOrganization` | Organizations      | `org#admin`               | `organizations`                                                                      | true    |
+| `deleteOrganization` | Organizations      | `system#superadmin`       | `organizations`                                                                      | true    |
+| `setAffiliation`     | Organizations      | `org#admin`               | `organization_affiliations`, `orbit_tuples`                                          | true    |
+| `removeAffiliation`  | Organizations      | `org#admin`               | `organization_affiliations`, `orbit_tuples`                                          | true    |
+| `upsertPerson`       | Directory          | `system#superadmin`       | `people`                                                                             | true    |
+| `deletePerson`       | Directory          | `system#superadmin`       | `people`                                                                             | true    |
+| `upsertProject`      | Directory          | `org#moderator`           | `projects`                                                                           | true    |
+| `deleteProject`      | Directory          | `system#superadmin`       | `projects`                                                                           | true    |
+| `upsertJob`          | Jobs               | `org#moderator`           | `jobs`, `orbit_tuples`                                                               | true    |
+| `moderateJob`        | Jobs               | `job#moderate`            | `jobs`                                                                               | true    |
+| `deleteJob`          | Jobs               | `system#superadmin`       | `jobs`, `orbit_tuples`                                                               | true    |
+| `upsertEvent`        | Events & News      | `org#moderator`           | `events`                                                                             | true    |
+| `deleteEvent`        | Events & News      | `system#superadmin`       | `events`                                                                             | true    |
+| `upsertNewsItem`     | Events & News      | `org#moderator`           | `news_items`                                                                         | true    |
+| `deleteNewsItem`     | Events & News      | `system#superadmin`       | `news_items`                                                                         | true    |
+| `upsertTag`          | Taxonomy           | `system#superadmin`       | `tags`                                                                               | true    |
+| `setEntityTags`      | Taxonomy           | `org#moderator`           | `org_tags`, `job_tags`, `event_tags`, `news_tags`                                    | true    |
+| `upsertImportSource` | Ingestion          | `system#superadmin`       | `import_sources`                                                                     | true    |
+| `recordImportRun`    | Ingestion          | `system#superadmin`       | `import_sources`, `imported_records`, `jobs`, `events`, `news_items`, `orbit_tuples` | true    |
+| `setPartnerPolicy`   | Governance & ReBAC | `org#admin`               | `partner_policies`                                                                   | true    |
+| `grantRole`          | Governance & ReBAC | `org#can_grant_moderator` | `orbit_tuples`                                                                       | true    |
+| `revokeRole`         | Governance & ReBAC | `org#can_grant_moderator` | `orbit_tuples`                                                                       | true    |

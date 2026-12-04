@@ -32,6 +32,8 @@ def main (args : List String) : IO Unit := do
           Codegen.StateMachine.emitTypeScript Data.Machines.teacmsPageMachine)
       , (s!"{repoRoot}/apps/telemetry/src/gear.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.telemetryGearMachine)
+      , (s!"{repoRoot}/apps/hub/src/orbs/harbour-ops.gen.ts",
+          Codegen.Operations.emitHarbourOpsTs)
       ]
     for (path, content) in outputs do
       IO.FS.writeFile path content
@@ -53,3 +55,4 @@ def main (args : List String) : IO Unit := do
     IO.println s!"System topology verified: {Data.Topology.harrhyNodes.length} nodes, {Data.Topology.harrhyEdges.length} edges, {Data.Topology.harrhyCrossDbRefs.length} ownership-checked cross-DB refs (transitive zero-telemetry-loop)"
     IO.println s!"Universal Zanzibar ReBAC proofs (∀ tuples): derives_monotone, harbour_no_superadmin_escalation, harbour_can_grant_moderator_iff_admin, teacms_plugin_viewer_cannot_edit_site"
     IO.println s!"Domain state machines verified: {Data.Machines.allMachines.length} (plus universal prune_never_deletes_unarchived)"
+    IO.println s!"HarbourOrb mutations verified: {Data.Operations.harbourMutations.length} (100% table write coverage, valid Zanzibar guards, append-only audit_log)"

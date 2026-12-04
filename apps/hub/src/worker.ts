@@ -22,6 +22,7 @@ import {
 } from "@harrhy/teacms/plugins";
 import { createAuthRouter } from "./routers/auth.ts";
 import { createGardenRouter } from "./routers/garden.ts";
+import { handleHarbourRequest } from "./routers/harbour.ts";
 import { renderClaimPage, renderLoginPage } from "./views/auth.tsx";
 import { renderGardenNotFound, renderGardenPage } from "./views/garden.tsx";
 import { renderHtml } from "./views/html.ts";
@@ -56,6 +57,7 @@ import {
   type SiteChrome,
 } from "./shared/sites.ts";
 import { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
+import { HarbourOrbObject } from "./orbs/harbour-orb.ts";
 import { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import { SiteOrbObject } from "./orbs/site-orb.ts";
 import {
@@ -95,7 +97,7 @@ import {
   sitePageRowToGardenNote,
 } from "./site-adapter.ts";
 
-export { AuthStoreOrbObject, PluginOrbObject, SiteOrbObject };
+export { AuthStoreOrbObject, HarbourOrbObject, PluginOrbObject, SiteOrbObject };
 
 async function getEnabledSitePlugins(
   env: HubEnv,
@@ -798,6 +800,10 @@ export default {
 
         if (target.app === "cms") {
           return createTeaCmsRouter(buildTeaCmsDeps(env)).fetch(routedRequest);
+        }
+
+        if (target.app === "harbour") {
+          return handleHarbourRequest(routedRequest, env);
         }
 
         if (target.app === "site") {

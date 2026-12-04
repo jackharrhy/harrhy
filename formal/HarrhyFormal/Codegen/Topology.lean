@@ -1,5 +1,6 @@
 import HarrhyFormal.Data.Topology
 import HarrhyFormal.Data.Machines
+import HarrhyFormal.Data.Operations
 import HarrhyFormal.Codegen.StateMachine
 
 /-!
@@ -110,7 +111,14 @@ def emitTopologyMarkdown : String :=
     , renderDomainSection "Harbour (`apps/hub`)" Data.Harbour.tableSpecs Data.Harbour.relations
     , "## 4. Verified Domain State Machines"
     , "Every high-value lifecycle state machine is declared in `Data/Machines.lean`, proved in `Proofs/StateMachines.lean`, and emitted to TypeScript (`*.machine.gen.ts`)."
-    ] ++ (Data.Machines.allMachines.map renderMachineSection)
+    ] ++ (Data.Machines.allMachines.map renderMachineSection) ++
+    [ "## 5. Verified `HarbourOrb` Mutation Catalog (" ++ toString Data.Operations.harbourMutations.length ++ " Operations)"
+    , "Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `harbourModel`, every mutation is audited, and `audit_log` is strictly append-only."
+    , "| Operation | Group | Zanzibar Guard | Tables Written | Audited |\n|---|---|---|---|---|\n" ++
+        String.intercalate "\n" (Data.Operations.harbourMutations.map fun op =>
+          let tables := String.intercalate ", " (op.writes.map fun w => s!"`{w.tableName}`")
+          s!"| `{op.name}` | {op.group} | `{op.guardObjType}#{op.guardRel}` | {tables} | {op.audits} |")
+    ]
   String.intercalate "\n\n" sections ++ "\n"
 
 def emitTelemetryTopologySpecTs : String :=
