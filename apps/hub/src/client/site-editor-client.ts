@@ -1474,19 +1474,220 @@ if (assetsRoot) {
   const defaultUploadTarget =
     dropzone?.dataset.defaultTarget ?? uploadTargetEl?.textContent ?? "";
 
+  let activeUsageFilter: "all" | "used" | "orphan" = "all";
   const applyAssetFilters = () => {
     const q = (assetTreeFilter?.value ?? "").trim().toLowerCase();
-    const folderPrefix = activeAssetFolder ? `${activeAssetFolder}/` : "";
+    const folderPrefix = activeAssetFolder
+      ? `${activeAssetFolder.toLowerCase()}/`
+      : "";
     for (const card of document.querySelectorAll<HTMLElement>(
       "[data-asset-card]",
     )) {
       const name = card.dataset.assetCard ?? "";
+      const isOrphan = card.dataset.assetOrphan === "true";
       const matchesExact = !activeAssetExact || name === activeAssetExact;
       const matchesFolder = !folderPrefix || name.startsWith(folderPrefix);
       const matchesQuery = !q || name.includes(q);
-      card.hidden = !(matchesExact && matchesFolder && matchesQuery);
+      const matchesUsage =
+        activeUsageFilter === "all" ||
+        (activeUsageFilter === "orphan" && isOrphan) ||
+        (activeUsageFilter === "used" && !isOrphan);
+      card.hidden = !(
+        matchesExact &&
+        matchesFolder &&
+        matchesQuery &&
+        matchesUsage
+      );
     }
   };
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(
+    "[data-assets-usage-filter]",
+  )) {
+    btn.addEventListener("click", () => {
+      const next = btn.dataset.assetsUsageFilter;
+      if (next !== "all" && next !== "used" && next !== "orphan") return;
+      activeUsageFilter = next;
+      for (const b of document.querySelectorAll<HTMLButtonElement>(
+        "[data-assets-usage-filter]",
+      )) {
+        b.setAttribute("aria-pressed", String(b === btn));
+      }
+      applyAssetFilters();
+    });
+  }
+
+  // In-pane gallery viewer + contextual usage inspector
+  const galleryStage = document.getElementById("assets-gallery-stage");
+  const galleryNameEl = document.getElementById("assets-gallery-name");
+  const galleryCounterEl = document.getElementById("assets-gallery-counter");
+  const galleryMediaEl = document.getElementById("assets-gallery-media");
+  const galleryDetailsEl = document.getElementById("assets-gallery-details");
+  const galleryUsageEl = document.getElementById("assets-gallery-usage");
+  const galleryCopyBtn = document.getElementById(
+    "assets-gallery-copy",
+  ) as HTMLButtonElement | null;
+  const galleryRawLink = document.getElementById(
+    "assets-gallery-raw",
+  ) as HTMLAnchorElement | null;
+  const galleryDeleteBtn = document.getElementById(
+    "assets-gallery-delete",
+  ) as HTMLButtonElement | null;
+  const galleryPrevBtn = document.getElementById("assets-gallery-prev");
+  const galleryNextBtn = document.getElementById("assets-gallery-next");
+  const galleryCloseBtn = document.getElementById("assets-gallery-close");
+
+  interface AssetGalleryMeta {
+    name: string;
+    url: string;
+    kind: string;
+    sizeLabel: string;
+    source: string;
+    copyText: string;
+    usedBy: Array<{ routeId: string; title: string; href: string }>;
+  }
+
+  let activeGalleryName = "";
+
+  const openAssetInGallery = (assetName: string) => {
+    if (!galleryStage) return;
+    const cards = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-asset-card]:not([hidden])"),
+    );
+    const targetLower = assetName.toLowerCase();
+    const idx = cards.findIndex((c) => c.dataset.assetCard === targetLower);
+    const card = idx >= 0 ? cards[idx] : null;
+    if (!card?.dataset.assetMeta) return;
+
+    let meta: AssetGalleryMeta;
+    try {
+      meta = JSON.parse(card.dataset.assetMeta) as AssetGalleryMeta;
+    } catch {
+      return;
+    }
+    activeGalleryName = meta.name;
+    galleryStage.hidden = false;
+    if (galleryNameEl) galleryNameEl.textContent = meta.name;
+    if (galleryCounterEl) {
+      galleryCounterEl.textContent = `${idx + 1} / ${cards.length}`;
+    }
+    if (galleryDetailsEl) {
+      galleryDetailsEl.textContent = `${meta.kind.toUpperCase()} · ${meta.sizeLabel} · ${meta.source}`;
+    }
+    if (galleryRawLink) galleryRawLink.href = meta.url;
+    if (galleryCopyBtn) {
+      galleryCopyBtn.dataset.copyValue = meta.copyText;
+      galleryCopyBtn.textContent = "Copy link";
+    }
+    if (galleryDeleteBtn) {
+      galleryDeleteBtn.hidden = meta.source !== "uploaded";
+      galleryDeleteBtn.dataset.deleteName = meta.name;
+    }
+    if (galleryMediaEl) {
+      galleryMediaEl.replaceChildren();
+      if (meta.kind === "image") {
+        const img = document.createElement("img");
+        img.src = meta.url;
+        img.alt = meta.name;
+        galleryMediaEl.appendChild(img);
+      } else if (meta.kind === "video") {
+        const video = document.createElement("video");
+        video.src = meta.url;
+        video.controls = true;
+        galleryMediaEl.appendChild(video);
+      } else if (meta.kind === "audio") {
+        const audio = document.createElement("audio");
+        audio.src = meta.url;
+        audio.controls = true;
+        galleryMediaEl.appendChild(audio);
+      } else {
+        const div = document.createElement("div");
+        div.textContent = meta.name;
+        galleryMediaEl.appendChild(div);
+      }
+    }
+    if (galleryUsageEl) {
+      galleryUsageEl.replaceChildren();
+      if (meta.usedBy.length === 0) {
+        const empty = document.createElement("span");
+        empty.textContent = "Orphaned — not referenced by any page.";
+        empty.style.opacity = "0.75";
+        galleryUsageEl.appendChild(empty);
+      } else {
+        for (const ref of meta.usedBy) {
+          const link = document.createElement("a");
+          link.href = ref.href;
+          link.textContent = `${ref.title} (${ref.routeId})`;
+          link.style.color = "inherit";
+          link.style.textDecoration = "underline";
+          galleryUsageEl.appendChild(link);
+        }
+      }
+    }
+    galleryStage.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  const stepGallery = (delta: number) => {
+    if (!galleryStage || galleryStage.hidden || !activeGalleryName) return;
+    const cards = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-asset-card]:not([hidden])"),
+    );
+    if (cards.length === 0) return;
+    const idx = cards.findIndex(
+      (c) => c.dataset.assetCard === activeGalleryName.toLowerCase(),
+    );
+    const nextIdx = (idx + delta + cards.length) % cards.length;
+    const nextCard = cards[nextIdx];
+    const openBtn = nextCard?.querySelector<HTMLElement>("[data-asset-open]");
+    if (openBtn?.dataset.assetOpen) {
+      openAssetInGallery(openBtn.dataset.assetOpen);
+    }
+  };
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(
+    "[data-asset-open]",
+  )) {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.assetOpen) openAssetInGallery(btn.dataset.assetOpen);
+    });
+  }
+  galleryPrevBtn?.addEventListener("click", () => stepGallery(-1));
+  galleryNextBtn?.addEventListener("click", () => stepGallery(1));
+  galleryCloseBtn?.addEventListener("click", () => {
+    if (galleryStage) galleryStage.hidden = true;
+    activeGalleryName = "";
+  });
+  galleryCopyBtn?.addEventListener("click", () => {
+    const val = galleryCopyBtn.dataset.copyValue;
+    if (!val) return;
+    void navigator.clipboard.writeText(val).then(() => {
+      galleryCopyBtn.textContent = "Copied";
+    });
+  });
+  galleryDeleteBtn?.addEventListener("click", () => {
+    const name = galleryDeleteBtn.dataset.deleteName;
+    if (!name || !window.confirm(`Delete "${name}" from ${siteId}?`)) return;
+    void assetsOrbit
+      .call("deleteAsset", { name })
+      .then(() => location.reload())
+      .catch((err: unknown) => {
+        if (statusEl) {
+          statusEl.textContent =
+            err instanceof Error ? err.message : "Delete failed";
+        }
+      });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!galleryStage || galleryStage.hidden) return;
+    if (e.key === "Escape") {
+      galleryStage.hidden = true;
+      activeGalleryName = "";
+    } else if (e.key === "ArrowLeft") {
+      stepGallery(-1);
+    } else if (e.key === "ArrowRight") {
+      stepGallery(1);
+    }
+  });
 
   const assetTreeFilter = document.getElementById(
     "asset-tree-filter",
