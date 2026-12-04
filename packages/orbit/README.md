@@ -1,17 +1,16 @@
 # `@harrhy/orbit`
 
-Unified schema-first stateful realtime primitive built on `remix/data-table`, `remix/data-schema`, and Cap’n Web.
+Unified schema-first stateful realtime primitive built on `drizzle-orm/durable-sqlite`, `remix/data-schema`, and Cap’n Web.
 
-## What it provides
+## Entry points
 
-- `defineOrb` and `orbMethod` — typed Orb definitions with SQLite tables, versioned migrations, read views, and validated RPC methods.
-- `OrbRuntime` — runs an Orb inside a Durable Object (`workerd` / Cloudflare Workers / Celld) or Node SQLite with pluggable `authorize`, Cap’n Web RPC, acknowledged view & ephemeral subscriptions, and native `Uint8Array` binary channels.
-- `@harrhy/orbit/client` — `connectOrb` and `connectOrbSignals` browser clients over Cap’n Web with auto-reconnect and reactive signals.
-- `@harrhy/orbit/signal` — zero-dependency reactive primitives (`signal`, `computed`, `effect`, `batch`).
-- `@harrhy/orbit/watch` and `@harrhy/orbit/channel` — low-level scoped watches and acknowledged latest-state Cap’n Web channels.
+- `defineOrb` and `orbMethod` — typed Orb definitions with Drizzle `sqliteTable` schemas, automatic schema sync, optional data migrations, read views, and validated RPC methods.
+- `OrbRuntime` — runs an Orb inside a Durable Object (`workerd` / Cloudflare Workers) or Node `node:sqlite` (`DatabaseSync`) with pluggable `authorize`, Cap’n Web RPC, acknowledged view & ephemeral subscriptions, and native `Uint8Array` binary channels.
+- `@harrhy/orbit/client` (`connectOrb`) — typed browser client with automatic reconnect, exponential backoff, view snapshots, presence, and binary channel listeners.
+- `@harrhy/orbit/watch` & `@harrhy/orbit/channel` — low-level Cap’n Web acknowledged subscription primitives.
 
-## Checks
+## Check
 
 ```sh
-pnpm --filter @harrhy/orbit run check
+pnpm run orbit:check
 ```

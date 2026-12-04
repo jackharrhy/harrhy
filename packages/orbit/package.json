@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "capnweb": "0.13.0",
+    "drizzle-orm": "0.45.4",
     "remix": "3.2.0"
   }
 }

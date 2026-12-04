@@ -1,65 +1,256 @@
-import type {
-  SqliteDatabaseClient,
-  SqliteRunResult,
-  SqliteStatement,
-} from "remix/data-table/sqlite";
-import type { DurableSqlStorage } from "./store.ts";
+import { is, SQL } from "drizzle-orm";
+import {
+  drizzle,
+  type DrizzleSqliteDODatabase,
+} from "drizzle-orm/durable-sqlite";
+import {
+  getTableConfig,
+  SQLiteTable,
+  type SQLiteColumn,
+} from "drizzle-orm/sqlite-core";
 
-interface DurableSqlCursor {
+export interface DurableSqlCursor {
+  readonly columnNames: string[];
+  readonly rowsRead: number;
+  readonly rowsWritten: number;
+  raw(): IterableIterator<unknown[]>;
   toArray(): Array<Record<string, unknown>>;
-  rowsWritten?: number;
+  [Symbol.iterator](): IterableIterator<Record<string, unknown>>;
 }
 
-const TX_CONTROL_RE = /^\s*(BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b/i;
+export interface DurableSqlStorage {
+  exec(query: string, ...bindings: unknown[]): DurableSqlCursor;
+}
+
+export interface NodeSqliteStatement {
+  all(...params: unknown[]): Array<Record<string, unknown>>;
+  run(...params: unknown[]): {
+    changes: number | bigint;
+    lastInsertRowid: number | bigint;
+  };
+  columns?(): Array<{ name: string }>;
+}
+
+export interface NodeSqliteDatabase {
+  prepare(sql: string): NodeSqliteStatement;
+  exec(sql: string): unknown;
+}
+
+export type OrbStorageInput =
+  | DurableSqlStorage
+  | { readonly sql: DurableSqlStorage }
+  | NodeSqliteDatabase;
+
 const READER_SQL_RE = /^\s*(SELECT|PRAGMA|WITH|EXPLAIN)\b/i;
 const RETURNING_RE = /\bRETURNING\b/i;
 
-/**
- * Adapts Durable Object `ctx.storage.sql` to `remix/data-table-sqlite`'s
- * `SqliteDatabaseClient` interface so every Orb runs real `remix/data-table`
- * tables, queries, and versioned migrations on `workerd`, Cloudflare Workers, and Celld.
- *
- * Note: Durable Objects SQLite automatically coalesces writes atomically and
- * forbids raw `BEGIN`/`COMMIT`/`SAVEPOINT` SQL statements, so transaction
- * control statements are treated as no-ops here.
- */
-export function createDurableObjectSqliteClient(
-  sql: DurableSqlStorage,
-): SqliteDatabaseClient {
-  const execRaw = (query: string, ...bindings: unknown[]): DurableSqlCursor =>
-    sql.exec(query, ...bindings) as DurableSqlCursor;
+function isDurableSqlStorage(value: unknown): value is DurableSqlStorage {
+  return (
+    Boolean(value) &&
+    typeof value === "object" &&
+    typeof (value as DurableSqlStorage).exec === "function" &&
+    typeof (value as NodeSqliteDatabase).prepare !== "function"
+  );
+}
 
+function isStorageWrapper(
+  value: unknown,
+): value is { readonly sql: DurableSqlStorage } {
+  return (
+    Boolean(value) &&
+    typeof value === "object" &&
+    "sql" in (value as object) &&
+    isDurableSqlStorage((value as { sql?: unknown }).sql)
+  );
+}
+
+/**
+ * Wraps Node 26's built-in `node:sqlite` `DatabaseSync` in the Cloudflare
+ * Durable Object `SqlStorage` interface so `drizzle-orm/durable-sqlite` runs
+ * identically in both `workerd` Durable Objects and Node unit tests.
+ */
+export function createNodeSqlStorage(
+  db: NodeSqliteDatabase,
+): DurableSqlStorage {
   return {
-    prepare(query: string): SqliteStatement {
-      if (TX_CONTROL_RE.test(query)) {
-        return {
-          all: () => [],
-          get: () => undefined,
-          run: () => ({ changes: 0, lastInsertRowid: 0 }),
-        };
+    exec(query: string, ...bindings: unknown[]): DurableSqlCursor {
+      const trimmed = query.trim();
+      if (bindings.length === 0 && trimmed.includes(";")) {
+        const statements = trimmed
+          .split(";")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (statements.length > 1) {
+          db.exec(query);
+          return makeCursor([], [], 0, 0);
+        }
       }
-      return {
-        reader: READER_SQL_RE.test(query) || RETURNING_RE.test(query),
-        all(...values: unknown[]): unknown[] {
-          return execRaw(query, ...values).toArray();
-        },
-        get(...values: unknown[]): unknown {
-          return execRaw(query, ...values).toArray()[0];
-        },
-        run(...values: unknown[]): SqliteRunResult {
-          const cursor = execRaw(query, ...values);
-          const rows = cursor.toArray();
-          const lastRow = rows[rows.length - 1];
-          return {
-            changes: cursor.rowsWritten ?? rows.length,
-            lastInsertRowid: lastRow?.id ?? lastRow?.rowid ?? 0,
-          };
-        },
-      };
-    },
-    exec(script: string): unknown {
-      if (TX_CONTROL_RE.test(script)) return undefined;
-      return execRaw(script);
+      const stmt = db.prepare(query);
+      const isReader =
+        READER_SQL_RE.test(trimmed) || RETURNING_RE.test(trimmed);
+      if (isReader) {
+        const rows = stmt.all(...bindings).map((row) => ({ ...row }));
+        const columnNames =
+          stmt.columns?.().map((c) => c.name) ??
+          (rows[0] ? Object.keys(rows[0]) : []);
+        return makeCursor(columnNames, rows, rows.length, 0);
+      }
+      const res = stmt.run(...bindings);
+      return makeCursor([], [], 0, Number(res.changes ?? 0));
     },
   };
+}
+
+function makeCursor(
+  columnNames: string[],
+  rows: Array<Record<string, unknown>>,
+  rowsRead: number,
+  rowsWritten: number,
+): DurableSqlCursor {
+  return {
+    columnNames,
+    rowsRead,
+    rowsWritten,
+    *raw(): IterableIterator<unknown[]> {
+      for (const row of rows) {
+        yield columnNames.map((name) => row[name]);
+      }
+    },
+    toArray(): Array<Record<string, unknown>> {
+      return rows;
+    },
+    *[Symbol.iterator](): IterableIterator<Record<string, unknown>> {
+      for (const row of rows) {
+        yield row;
+      }
+    },
+  };
+}
+
+export function resolveOrbSqlStorage(
+  input: OrbStorageInput,
+): DurableSqlStorage {
+  if (isStorageWrapper(input)) return input.sql;
+  if (isDurableSqlStorage(input)) return input;
+  return createNodeSqlStorage(input);
+}
+
+function quoteIdent(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+function formatDefaultLiteral(value: unknown): string | null {
+  if (value === null) return "NULL";
+  if (typeof value === "string") return `'${value.replace(/'/g, "''")}'`;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "boolean") return value ? "1" : "0";
+  if (is(value, SQL)) {
+    const chunks = value.queryChunks
+      .map((chunk) =>
+        typeof chunk === "object" && chunk !== null && "value" in chunk
+          ? Array.isArray((chunk as { value: unknown }).value)
+            ? (chunk as { value: string[] }).value.join("")
+            : String((chunk as { value: unknown }).value)
+          : "",
+      )
+      .join("");
+    return chunks ? `(${chunks})` : null;
+  }
+  return null;
+}
+
+function columnDefinitionSql(
+  col: SQLiteColumn,
+  hasCompositePk: boolean,
+): string {
+  const parts: string[] = [quoteIdent(col.name), col.getSQLType()];
+  if (col.primary && !hasCompositePk) {
+    parts.push("PRIMARY KEY");
+    if ((col as unknown as { autoIncrement?: boolean }).autoIncrement) {
+      parts.push("AUTOINCREMENT");
+    }
+  }
+  if (col.notNull) parts.push("NOT NULL");
+  if (col.isUnique) parts.push("UNIQUE");
+  if (col.hasDefault && col.default !== undefined) {
+    const literal = formatDefaultLiteral(col.default);
+    if (literal !== null) parts.push(`DEFAULT ${literal}`);
+  }
+  return parts.join(" ");
+}
+
+/**
+ * Synchronizes Drizzle `sqliteTable` definitions to SQLite idempotently:
+ * creates missing tables, appends any newly declared columns to existing tables,
+ * and ensures all declared indexes exist.
+ */
+export function syncDrizzleSchema(
+  sql: DurableSqlStorage,
+  schema: Record<string, unknown>,
+): void {
+  for (const entry of Object.values(schema)) {
+    if (!is(entry, SQLiteTable)) continue;
+    const cfg = getTableConfig(entry);
+    const tableSql = quoteIdent(cfg.name);
+    const hasCompositePk = cfg.primaryKeys.length > 0;
+
+    const colDefs = cfg.columns.map((col) =>
+      columnDefinitionSql(col, hasCompositePk),
+    );
+    for (const pk of cfg.primaryKeys) {
+      const pkCols = pk.columns.map((c) => quoteIdent(c.name)).join(", ");
+      colDefs.push(`PRIMARY KEY (${pkCols})`);
+    }
+    for (const fk of cfg.foreignKeys) {
+      const ref = fk.reference();
+      const localCols = ref.columns.map((c) => quoteIdent(c.name)).join(", ");
+      const foreignCols = ref.foreignColumns
+        .map((c) => quoteIdent(c.name))
+        .join(", ");
+      const foreignTable = quoteIdent(getTableConfig(ref.foreignTable).name);
+      let fkSql = `FOREIGN KEY (${localCols}) REFERENCES ${foreignTable}(${foreignCols})`;
+      if (fk.onDelete) fkSql += ` ON DELETE ${fk.onDelete.toUpperCase()}`;
+      if (fk.onUpdate) fkSql += ` ON UPDATE ${fk.onUpdate.toUpperCase()}`;
+      colDefs.push(fkSql);
+    }
+
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${tableSql} (${colDefs.join(", ")})`);
+
+    // Additively reconcile any new columns on pre-existing tables.
+    const existingRows = sql.exec(`PRAGMA table_info(${tableSql})`).toArray();
+    const existingNames = new Set(
+      existingRows
+        .map((r) => (typeof r.name === "string" ? r.name : ""))
+        .filter(Boolean),
+    );
+    for (const col of cfg.columns) {
+      if (existingNames.has(col.name)) continue;
+      sql.exec(
+        `ALTER TABLE ${tableSql} ADD COLUMN ${columnDefinitionSql(col, true)}`,
+      );
+    }
+
+    // Ensure all declared Drizzle indexes exist.
+    for (const idx of cfg.indexes) {
+      const idxCfg = idx.config;
+      const idxCols = idxCfg.columns
+        .map((c) => ("name" in c ? quoteIdent(c.name) : ""))
+        .filter(Boolean)
+        .join(", ");
+      if (!idxCols) continue;
+      const uniqueSql = idxCfg.unique ? "UNIQUE " : "";
+      sql.exec(
+        `CREATE ${uniqueSql}INDEX IF NOT EXISTS ${quoteIdent(idxCfg.name)} ON ${tableSql} (${idxCols})`,
+      );
+    }
+  }
+}
+
+export function createOrbDrizzle<TSchema extends Record<string, unknown>>(
+  sql: DurableSqlStorage,
+  schema: TSchema,
+): DrizzleSqliteDODatabase<TSchema> {
+  return drizzle({ sql } as unknown as Parameters<typeof drizzle>[0], {
+    schema,
+  });
 }

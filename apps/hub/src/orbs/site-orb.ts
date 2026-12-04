@@ -39,6 +39,7 @@ interface YjsPageRoom {
  */
 export class SiteOrbObject extends DurableObject<HubEnv> {
   private readonly runtime: OrbRuntime<
+    typeof SiteOrb.schema,
     typeof SiteOrb.views,
     typeof SiteOrb.methods,
     SiteOrbPrincipal,
@@ -87,20 +88,6 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
     await this.runtime.ensureMigrated();
     const members = await this.runtime.readView("members");
     if (members.length > 0) return;
-    const legacyTable = this.runtime.client
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_orbit_members'",
-      )
-      .get();
-    if (legacyTable) {
-      this.runtime.client
-        .prepare(
-          "INSERT OR IGNORE INTO site_members (did, handle, role, joined_at) SELECT did, handle, role, joined_at FROM _orbit_members",
-        )
-        .run();
-      const backfilled = await this.runtime.readView("members");
-      if (backfilled.length > 0) return;
-    }
     const configuredOwner = getConfiguredSiteOwner(this.env, siteId);
     if (!configuredOwner) return;
     await this.runtime.callMethod(

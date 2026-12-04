@@ -17,6 +17,7 @@
     "@harrhy/orbit": "workspace:*",
     "@harrhy/ui": "workspace:*",
     "cobe": "2.0.1",
+    "drizzle-orm": "0.45.4",
     "remix": "3.2.0"
   },
   "devDependencies": {

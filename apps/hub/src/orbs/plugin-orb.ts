@@ -29,6 +29,7 @@ export interface PluginOrbPrincipal {
  */
 export class PluginOrbObject extends DurableObject<HubEnv> {
   private runtime: OrbRuntime<
+    any,
     OrbViewsMap,
     Record<string, OrbMethodDef>,
     PluginOrbPrincipal
@@ -40,6 +41,7 @@ export class PluginOrbObject extends DurableObject<HubEnv> {
   private getRuntime(
     pluginId: string,
   ): OrbRuntime<
+    any,
     OrbViewsMap,
     Record<string, OrbMethodDef>,
     PluginOrbPrincipal

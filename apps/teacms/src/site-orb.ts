@@ -1,4 +1,5 @@
-import { table, column } from "remix/data-table";
+import { asc, eq } from "drizzle-orm";
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import * as s from "remix/data-schema";
 import {
   defineOrb,
@@ -115,162 +116,68 @@ function requireRole(principal: unknown, minRole: OrbRole): SiteOrbPrincipal {
   return p;
 }
 
-export const sitePages = table({
-  name: "site_pages",
-  primaryKey: "rkey",
-  columns: {
-    rkey: column.text().primaryKey(),
-    path: column.text(),
-    title: column.text(),
-    subtitle: column.text(),
-    og_image: column.text(),
-    custom_layout: column.text(),
-    content: column.text(),
-    visibility: column.text(),
-    theme: column.text(),
-    created_at: column.text(),
-    updated_at: column.integer(),
-    published_uri: column.text(),
-    space_uri: column.text(),
+export const sitePages = sqliteTable(
+  "site_pages",
+  {
+    rkey: text("rkey").primaryKey(),
+    path: text("path").notNull(),
+    title: text("title").notNull(),
+    subtitle: text("subtitle").notNull().default(""),
+    og_image: text("og_image").notNull().default(""),
+    custom_layout: text("custom_layout").notNull().default(""),
+    content: text("content").notNull().default(""),
+    visibility: text("visibility")
+      .$type<"public" | "private">()
+      .notNull()
+      .default("public"),
+    theme: text("theme").notNull().default(""),
+    created_at: text("created_at").notNull(),
+    updated_at: integer("updated_at").notNull(),
+    published_uri: text("published_uri").notNull().default(""),
+    space_uri: text("space_uri").notNull().default(""),
   },
+  (t) => [index("idx_site_pages_path").on(t.path)],
+);
+
+export const siteAssets = sqliteTable("site_assets", {
+  name: text("name").primaryKey(),
+  mime_type: text("mime_type").notNull(),
+  size_bytes: integer("size_bytes").notNull(),
+  r2_key: text("r2_key").notNull(),
+  uploaded_at: text("uploaded_at").notNull(),
 });
 
-export const siteAssets = table({
-  name: "site_assets",
-  primaryKey: "name",
-  columns: {
-    name: column.text().primaryKey(),
-    mime_type: column.text(),
-    size_bytes: column.integer(),
-    r2_key: column.text(),
-    uploaded_at: column.text(),
-  },
+export const siteSettings = sqliteTable("site_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
 });
 
-export const siteSettings = table({
-  name: "site_settings",
-  primaryKey: "key",
-  columns: {
-    key: column.text().primaryKey(),
-    value: column.text(),
-  },
+export const siteMembers = sqliteTable("site_members", {
+  did: text("did").primaryKey(),
+  handle: text("handle").notNull(),
+  role: text("role").$type<OrbRole>().notNull(),
+  joined_at: integer("joined_at").notNull(),
 });
 
-export const siteMembers = table({
-  name: "site_members",
-  primaryKey: "did",
-  columns: {
-    did: column.text().primaryKey(),
-    handle: column.text(),
-    role: column.text(),
-    joined_at: column.integer(),
-  },
-});
-
-export interface SitePageRow {
-  rkey: string;
-  path: string;
-  title: string;
-  subtitle: string;
-  og_image: string;
-  custom_layout: string;
-  content: string;
-  visibility: "public" | "private";
-  theme: string;
-  created_at: string;
-  updated_at: number;
-  published_uri: string;
-  space_uri: string;
-}
-
-export interface SiteAssetRow {
-  name: string;
-  mime_type: string;
-  size_bytes: number;
-  r2_key: string;
-  uploaded_at: string;
-}
-
-export interface SiteSettingRow {
-  key: string;
-  value: string;
-}
-
-export interface SiteMemberRow {
-  did: string;
-  handle: string;
-  role: OrbRole;
-  joined_at: number;
-}
+export type SitePageRow = typeof sitePages.$inferSelect;
+export type SiteAssetRow = typeof siteAssets.$inferSelect;
+export type SiteSettingRow = typeof siteSettings.$inferSelect;
+export type SiteMemberRow = typeof siteMembers.$inferSelect;
 
 export const SiteOrb = defineOrb({
   id: "harrhy.teacms.site",
-  migrations: [
-    {
-      id: "0001",
-      name: "create_site_tables",
-      up: `
-        CREATE TABLE IF NOT EXISTS site_pages (
-          rkey TEXT PRIMARY KEY,
-          path TEXT NOT NULL,
-          title TEXT NOT NULL,
-          subtitle TEXT NOT NULL DEFAULT '',
-          og_image TEXT NOT NULL DEFAULT '',
-          custom_layout TEXT NOT NULL DEFAULT '',
-          content TEXT NOT NULL DEFAULT '',
-          visibility TEXT NOT NULL DEFAULT 'public',
-          theme TEXT NOT NULL DEFAULT '',
-          created_at TEXT NOT NULL,
-          updated_at INTEGER NOT NULL,
-          published_uri TEXT NOT NULL DEFAULT ''
-        );
-        CREATE INDEX IF NOT EXISTS idx_site_pages_path ON site_pages(path);
-        CREATE TABLE IF NOT EXISTS site_assets (
-          name TEXT PRIMARY KEY,
-          mime_type TEXT NOT NULL,
-          size_bytes INTEGER NOT NULL,
-          r2_key TEXT NOT NULL,
-          uploaded_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS site_settings (
-          key TEXT PRIMARY KEY,
-          value TEXT NOT NULL
-        );
-      `,
-    },
-    {
-      id: "0002",
-      name: "add_site_members_and_space_uri",
-      up: `
-        ALTER TABLE site_pages ADD COLUMN space_uri TEXT NOT NULL DEFAULT '';
-        CREATE TABLE IF NOT EXISTS site_members (
-          did TEXT PRIMARY KEY,
-          handle TEXT NOT NULL,
-          role TEXT NOT NULL,
-          joined_at INTEGER NOT NULL
-        );
-      `,
-    },
-  ],
+  schema: { sitePages, siteAssets, siteSettings, siteMembers },
   views: {
-    pages: async (db): Promise<SitePageRow[]> =>
-      (await db.findMany(sitePages, {
-        orderBy: ["path", "asc"],
-      })) as unknown as SitePageRow[],
-    assets: async (db): Promise<SiteAssetRow[]> =>
-      (await db.findMany(siteAssets, {
-        orderBy: ["name", "asc"],
-      })) as unknown as SiteAssetRow[],
-    settings: async (db): Promise<Record<string, string>> => {
-      const rows = (await db.findMany(
-        siteSettings,
-      )) as unknown as SiteSettingRow[];
+    pages: (db): SitePageRow[] =>
+      db.select().from(sitePages).orderBy(asc(sitePages.path)).all(),
+    assets: (db): SiteAssetRow[] =>
+      db.select().from(siteAssets).orderBy(asc(siteAssets.name)).all(),
+    settings: (db): Record<string, string> => {
+      const rows = db.select().from(siteSettings).all();
       return Object.fromEntries(rows.map((r) => [r.key, r.value]));
     },
-    members: async (db): Promise<SiteMemberRow[]> =>
-      (await db.findMany(siteMembers, {
-        orderBy: ["joined_at", "asc"],
-      })) as unknown as SiteMemberRow[],
+    members: (db): SiteMemberRow[] =>
+      db.select().from(siteMembers).orderBy(asc(siteMembers.joined_at)).all(),
   },
   methods: {
     savePage: orbMethod(
@@ -297,12 +204,13 @@ export const SiteOrb = defineOrb({
           0,
           64,
         );
-        const visibility =
+        const visibility: "public" | "private" =
           input.visibility === "private" ? "private" : "public";
-        const existing = (await ctx.db.find(
-          sitePages,
-          rkey,
-        )) as unknown as SitePageRow | null;
+        const existing = ctx.db
+          .select()
+          .from(sitePages)
+          .where(eq(sitePages.rkey, rkey))
+          .get();
 
         const title = input.title.trim() || routeId;
         const subtitle =
@@ -348,7 +256,7 @@ export const SiteOrb = defineOrb({
           atprotoWarning = mirrored.warning;
         }
 
-        const row = {
+        const row: SitePageRow = {
           rkey,
           path: routeId,
           title,
@@ -363,11 +271,14 @@ export const SiteOrb = defineOrb({
           published_uri: publishedUri,
           space_uri: spaceUri,
         };
-        if (existing) {
-          await ctx.db.update(sitePages, rkey, row);
-        } else {
-          await ctx.db.create(sitePages, row);
-        }
+        ctx.db
+          .insert(sitePages)
+          .values(row)
+          .onConflictDoUpdate({
+            target: sitePages.rkey,
+            set: row,
+          })
+          .run();
         ctx.invalidate("pages");
         return {
           rkey,
@@ -386,12 +297,13 @@ export const SiteOrb = defineOrb({
         toPath: s.string(),
         toRkey: s.optional(s.string()),
       }),
-      async (ctx, input) => {
+      (ctx, input) => {
         requireRole(ctx.principal, "editor");
-        const existing = (await ctx.db.find(
-          sitePages,
-          input.fromRkey,
-        )) as unknown as SitePageRow | null;
+        const existing = ctx.db
+          .select()
+          .from(sitePages)
+          .where(eq(sitePages.rkey, input.fromRkey))
+          .get();
         if (!existing) throw new Error("Source page not found");
         const toPath = canonicalRouteId(input.toPath);
         if (!toPath) throw new Error("Destination path is required");
@@ -404,14 +316,19 @@ export const SiteOrb = defineOrb({
           path: toPath,
           updated_at: Date.now(),
         };
-        const targetExists = await ctx.db.find(sitePages, toRkey);
-        if (targetExists) {
-          await ctx.db.update(sitePages, toRkey, nextRow);
-        } else {
-          await ctx.db.create(sitePages, nextRow);
-        }
+        ctx.db
+          .insert(sitePages)
+          .values(nextRow)
+          .onConflictDoUpdate({
+            target: sitePages.rkey,
+            set: nextRow,
+          })
+          .run();
         if (toRkey !== input.fromRkey) {
-          await ctx.db.delete(sitePages, input.fromRkey);
+          ctx.db
+            .delete(sitePages)
+            .where(eq(sitePages.rkey, input.fromRkey))
+            .run();
         }
         ctx.invalidate("pages");
         return { rkey: toRkey, path: toPath };
@@ -423,11 +340,12 @@ export const SiteOrb = defineOrb({
       async (ctx, input) => {
         requireRole(ctx.principal, "editor");
         const env = ctx.env as SiteOrbEnv | undefined;
-        const existing = (await ctx.db.find(
-          sitePages,
-          input.rkey,
-        )) as unknown as SitePageRow | null;
-        await ctx.db.delete(sitePages, input.rkey);
+        const existing = ctx.db
+          .select()
+          .from(sitePages)
+          .where(eq(sitePages.rkey, input.rkey))
+          .get();
+        ctx.db.delete(sitePages).where(eq(sitePages.rkey, input.rkey)).run();
         ctx.invalidate("pages");
         let atprotoWarning: string | undefined;
         if (
@@ -447,14 +365,10 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    clearPages: orbMethod(s.object({}), async (ctx) => {
+    clearPages: orbMethod(s.object({}), (ctx) => {
       requireRole(ctx.principal, "owner");
-      const all = (await ctx.db.findMany(
-        sitePages,
-      )) as unknown as SitePageRow[];
-      for (const p of all) {
-        await ctx.db.delete(sitePages, p.rkey);
-      }
+      const all = ctx.db.select({ rkey: sitePages.rkey }).from(sitePages).all();
+      ctx.db.delete(sitePages).run();
       ctx.invalidate("pages");
       return { deleted: all.length };
     }),
@@ -462,9 +376,11 @@ export const SiteOrb = defineOrb({
     listPickerAssets: orbMethod(s.object({}), async (ctx) => {
       requireRole(ctx.principal, "viewer");
       const env = ctx.env as SiteOrbEnv | undefined;
-      const rows = (await ctx.db.findMany(siteAssets, {
-        orderBy: ["name", "asc"],
-      })) as unknown as SiteAssetRow[];
+      const rows = ctx.db
+        .select()
+        .from(siteAssets)
+        .orderBy(asc(siteAssets.name))
+        .all();
       if (env?.assets) {
         return { assets: await env.assets.listPickerAssets(rows) };
       }
@@ -488,21 +404,23 @@ export const SiteOrb = defineOrb({
         r2Key: s.string(),
         uploadedAt: s.string(),
       }),
-      async (ctx, input) => {
+      (ctx, input) => {
         requireRole(ctx.principal, "editor");
-        const existing = await ctx.db.find(siteAssets, input.name);
-        const row = {
+        const row: SiteAssetRow = {
           name: input.name,
           mime_type: input.mimeType,
           size_bytes: input.sizeBytes,
           r2_key: input.r2Key,
           uploaded_at: input.uploadedAt,
         };
-        if (existing) {
-          await ctx.db.update(siteAssets, input.name, row);
-        } else {
-          await ctx.db.create(siteAssets, row);
-        }
+        ctx.db
+          .insert(siteAssets)
+          .values(row)
+          .onConflictDoUpdate({
+            target: siteAssets.name,
+            set: row,
+          })
+          .run();
         ctx.invalidate("assets");
         return { ok: true };
       },
@@ -513,12 +431,16 @@ export const SiteOrb = defineOrb({
       async (ctx, input) => {
         requireRole(ctx.principal, "editor");
         const env = ctx.env as SiteOrbEnv | undefined;
-        const existing = (await ctx.db.find(
-          siteAssets,
-          input.name,
-        )) as unknown as SiteAssetRow | null;
+        const existing = ctx.db
+          .select()
+          .from(siteAssets)
+          .where(eq(siteAssets.name, input.name))
+          .get();
         if (existing) {
-          await ctx.db.delete(siteAssets, input.name);
+          ctx.db
+            .delete(siteAssets)
+            .where(eq(siteAssets.name, input.name))
+            .run();
         }
         ctx.invalidate("assets");
         if (existing?.r2_key && env?.assets) {
@@ -543,10 +465,11 @@ export const SiteOrb = defineOrb({
         if (!cleanTo) {
           throw new Error("Invalid asset path");
         }
-        const existing = (await ctx.db.find(
-          siteAssets,
-          input.fromName,
-        )) as unknown as SiteAssetRow | null;
+        const existing = ctx.db
+          .select()
+          .from(siteAssets)
+          .where(eq(siteAssets.name, input.fromName))
+          .get();
         if (!existing) {
           return {
             ok: false,
@@ -577,52 +500,64 @@ export const SiteOrb = defineOrb({
           }
         }
 
-        const conflict = await ctx.db.find(siteAssets, cleanTo);
-        if (conflict && cleanTo !== input.fromName) {
-          await ctx.db.delete(siteAssets, cleanTo);
+        if (cleanTo !== input.fromName) {
+          ctx.db.delete(siteAssets).where(eq(siteAssets.name, cleanTo)).run();
         }
-        await ctx.db.delete(siteAssets, input.fromName);
-        await ctx.db.create(siteAssets, {
-          name: cleanTo,
-          mime_type: existing.mime_type,
-          size_bytes: existing.size_bytes,
-          r2_key: locations.toR2Key,
-          uploaded_at: existing.uploaded_at,
-        });
+        ctx.db
+          .delete(siteAssets)
+          .where(eq(siteAssets.name, input.fromName))
+          .run();
+        ctx.db
+          .insert(siteAssets)
+          .values({
+            name: cleanTo,
+            mime_type: existing.mime_type,
+            size_bytes: existing.size_bytes,
+            r2_key: locations.toR2Key,
+            uploaded_at: existing.uploaded_at,
+          })
+          .run();
 
         let updatedPages = 0;
-        const allPages = (await ctx.db.findMany(
-          sitePages,
-        )) as unknown as SitePageRow[];
+        const allPages = ctx.db.select().from(sitePages).all();
         for (const p of allPages) {
           const nextContent = p.content.replaceAll(
             locations.oldUrl,
             locations.newUrl,
           );
-          const nextOg = (p.og_image ?? "").replaceAll(
+          const nextOg = p.og_image.replaceAll(
             locations.oldUrl,
             locations.newUrl,
           );
-          if (nextContent !== p.content || nextOg !== (p.og_image ?? "")) {
-            await ctx.db.update(sitePages, p.rkey, {
-              content: nextContent,
-              og_image: nextOg,
-              updated_at: Date.now(),
-            });
+          if (nextContent !== p.content || nextOg !== p.og_image) {
+            ctx.db
+              .update(sitePages)
+              .set({
+                content: nextContent,
+                og_image: nextOg,
+                updated_at: Date.now(),
+              })
+              .where(eq(sitePages.rkey, p.rkey))
+              .run();
             updatedPages++;
           }
         }
-        const chromeRow = (await ctx.db.find(
-          siteSettings,
-          "chrome_json",
-        )) as unknown as { key: string; value: string } | null;
+        const chromeRow = ctx.db
+          .select()
+          .from(siteSettings)
+          .where(eq(siteSettings.key, "chrome_json"))
+          .get();
         if (chromeRow && chromeRow.value.includes(locations.oldUrl)) {
-          await ctx.db.update(siteSettings, "chrome_json", {
-            value: chromeRow.value.replaceAll(
-              locations.oldUrl,
-              locations.newUrl,
-            ),
-          });
+          ctx.db
+            .update(siteSettings)
+            .set({
+              value: chromeRow.value.replaceAll(
+                locations.oldUrl,
+                locations.newUrl,
+              ),
+            })
+            .where(eq(siteSettings.key, "chrome_json"))
+            .run();
           ctx.invalidate("settings");
         }
         ctx.invalidate("assets");
@@ -643,23 +578,17 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    clearAssets: orbMethod(s.object({}), async (ctx) => {
+    clearAssets: orbMethod(s.object({}), (ctx) => {
       requireRole(ctx.principal, "owner");
-      const all = (await ctx.db.findMany(
-        siteAssets,
-      )) as unknown as SiteAssetRow[];
-      const r2Keys: string[] = [];
-      for (const a of all) {
-        r2Keys.push(a.r2_key);
-        await ctx.db.delete(siteAssets, a.name);
-      }
+      const all = ctx.db.select().from(siteAssets).all();
+      ctx.db.delete(siteAssets).run();
       ctx.invalidate("assets");
-      return { r2Keys };
+      return { r2Keys: all.map((a) => a.r2_key) };
     }),
 
     setSetting: orbMethod(
       s.object({ key: s.string(), value: s.string() }),
-      async (ctx, input) => {
+      (ctx, input) => {
         const principal = requireRole(ctx.principal, "owner");
         if (input.key === "quota_bytes") {
           if (!principal.isOperator) {
@@ -674,15 +603,14 @@ export const SiteOrb = defineOrb({
             throw new Error("Quota must be between 1 and 10240 MB");
           }
         }
-        const existing = await ctx.db.find(siteSettings, input.key);
-        if (existing) {
-          await ctx.db.update(siteSettings, input.key, { value: input.value });
-        } else {
-          await ctx.db.create(siteSettings, {
-            key: input.key,
-            value: input.value,
-          });
-        }
+        ctx.db
+          .insert(siteSettings)
+          .values({ key: input.key, value: input.value })
+          .onConflictDoUpdate({
+            target: siteSettings.key,
+            set: { value: input.value },
+          })
+          .run();
         ctx.invalidate("settings");
         return { ok: true };
       },
@@ -694,36 +622,32 @@ export const SiteOrb = defineOrb({
         handle: s.string(),
         role: s.enum_(["viewer", "editor", "owner"]),
       }),
-      async (ctx, input) => {
+      (ctx, input) => {
         requireRole(ctx.principal, "owner");
-        const existing = await ctx.db.find(siteMembers, input.did);
-        if (existing) {
-          await ctx.db.update(siteMembers, input.did, {
-            handle: input.handle,
-            role: input.role,
-          });
-        } else {
-          await ctx.db.create(siteMembers, {
+        ctx.db
+          .insert(siteMembers)
+          .values({
             did: input.did,
             handle: input.handle,
             role: input.role,
             joined_at: Date.now(),
-          });
-        }
+          })
+          .onConflictDoUpdate({
+            target: siteMembers.did,
+            set: { handle: input.handle, role: input.role },
+          })
+          .run();
         ctx.invalidate("members");
         return { ok: true };
       },
     ),
 
-    removeMember: orbMethod(
-      s.object({ did: s.string() }),
-      async (ctx, input) => {
-        requireRole(ctx.principal, "owner");
-        await ctx.db.delete(siteMembers, input.did);
-        ctx.invalidate("members");
-        return { ok: true };
-      },
-    ),
+    removeMember: orbMethod(s.object({ did: s.string() }), (ctx, input) => {
+      requireRole(ctx.principal, "owner");
+      ctx.db.delete(siteMembers).where(eq(siteMembers.did, input.did)).run();
+      ctx.invalidate("members");
+      return { ok: true };
+    }),
   },
 });
 
