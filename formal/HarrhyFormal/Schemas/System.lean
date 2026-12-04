@@ -191,6 +191,21 @@ def emitTopologyMarkdown : String :=
     s!"  {mermaidId r.fromOrb} -.->|\"{r.fromTable}.{r.fromCol}\"| {mermaidId r.toNodeId}"
   let crossRows := harrhyCrossDbRefs.map fun r =>
     s!"| `{r.fromOrb}` | `{r.fromTable}.{r.fromCol}` | `{r.toNodeId}` | {r.toDetail} | {r.note} |"
+  let orbitErEdges : List String :=
+    [ "    ORBIT_TUPLES ||--o{ ORBIT_AUDIT_LOG : \"scopes_audit_visibility\""
+    ]
+  let teacmsErEdges : List String :=
+    [ "    SITE_MEMBERS ||--o{ SITE_PAGES : \"authors_and_edits\""
+    , "    SITE_PAGES }o--o{ SITE_ASSETS : \"embeds_r2_assets\""
+    ]
+  let telemetryErEdges : List String :=
+    [ "    SOURCE_POLICIES ||--o{ TELEMETRY_EVENTS : \"governs_service_gear\""
+    , "    TELEMETRY_META ||--o{ TELEMETRY_EVENTS : \"tracks_last_archived_rowid\""
+    , "    TELEMETRY_EVENTS }o--o{ TELEMETRY_ARCHIVES : \"flushed_to_r2_ndjson_gz\""
+    , "    TELEMETRY_EVENTS }o--o{ ANALYTICS_HOURLY : \"rolls_up_pageviews_and_vitals\""
+    , "    TELEMETRY_EVENTS }o--o{ ANALYTICS_DAILY_VISITORS : \"dedupes_daily_visitor_hash\""
+    , "    ANALYTICS_DAILY_VISITORS }o--|| ANALYTICS_DAILY_TOTALS : \"increments_uniques_per_day_site\""
+    ]
   let harbourErEdges : List String :=
     [ "    ORGANIZATIONS ||--o{ ORGANIZATION_AFFILIATIONS : \"member\""
     , "    ORGANIZATIONS ||--o{ ORGANIZATION_AFFILIATIONS : \"parent\""
@@ -230,9 +245,9 @@ def emitTopologyMarkdown : String :=
     , "| Source Orb | Table.Column | Target Node | Target Reference | Purpose |\n|---|---|---|---|---|\n" ++
         String.intercalate "\n" crossRows
     , "## 3. All 31 BCNF-Verified SQLite Tables (Full Schemas & ER Diagrams)"
-    , renderDomainSection "Orbit ReBAC (`packages/orbit`)" Orbit.tableSpecs
-    , renderDomainSection "TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`)" TeaCMS.allTableSpecs
-    , renderDomainSection "Telemetry (`apps/telemetry`)" Telemetry.tableSpecs
+    , renderDomainSection "Orbit ReBAC (`packages/orbit`)" Orbit.tableSpecs orbitErEdges
+    , renderDomainSection "TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`)" TeaCMS.allTableSpecs teacmsErEdges
+    , renderDomainSection "Telemetry (`apps/telemetry`)" Telemetry.tableSpecs telemetryErEdges
     , renderDomainSection "Harbour (`apps/hub`)" Harbour.tableSpecs harbourErEdges
     , "## 4. All 6 Verified Business-Logic State Machines"
     , "Every state machine across `harrhy` is defined once in Lean 4 (`formal/HarrhyFormal/Machines/`), proved against its safety invariants, and emitted to TypeScript (`*.machine.gen.ts`)."
