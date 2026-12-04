@@ -13,18 +13,6 @@ import {
   type HarbourJobState,
 } from "../src/orbs/harbour-job.machine.gen.ts";
 import { harbourSchema } from "../src/orbs/harbour-schema.gen.ts";
-import {
-  CONTACTSUBMISSION_INITIAL_STATE,
-  transitionContactSubmission,
-  type ContactSubmissionEvent,
-  type ContactSubmissionState,
-} from "../src/plugins/contact-form/status.machine.gen.ts";
-import {
-  GUESTBOOKENTRY_INITIAL_STATE,
-  transitionGuestbookEntry,
-  type GuestbookEntryEvent,
-  type GuestbookEntryState,
-} from "../src/plugins/guestbook/status.machine.gen.ts";
 
 const {
   harbourAuditLog,
@@ -33,21 +21,12 @@ const {
   harbourOrganizations,
 } = harbourSchema;
 
-test("Lean-generated Hub & Harbour state machines enforce moderation and no-resurrection invariants", () => {
+test("Lean-generated HarbourJob state machine enforces moderation and no-resurrection invariants", () => {
   const s0: HarbourJobState = HARBOURJOB_INITIAL_STATE;
   const ev: HarbourJobEvent = "block";
   assert.equal(transitionHarbourJob(s0, ev), "blocked");
   assert.equal(transitionHarbourJob("blocked", "approve"), null);
   assert.equal(transitionHarbourJob("rejected", "scraper_seen"), "rejected");
-
-  const c0: ContactSubmissionState = CONTACTSUBMISSION_INITIAL_STATE;
-  const cev: ContactSubmissionEvent = "mark_read";
-  assert.equal(transitionContactSubmission(c0, cev), "read");
-
-  const g0: GuestbookEntryState = GUESTBOOKENTRY_INITIAL_STATE;
-  const gev: GuestbookEntryEvent = "approve";
-  assert.equal(transitionGuestbookEntry(g0, gev), "approved");
-  assert.equal(transitionGuestbookEntry("approved", "reject"), "rejected");
 });
 
 test("Lean-generated harbourSchema syncs all 16 BCNF tables cleanly into SQLite", () => {

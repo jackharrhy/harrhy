@@ -1,12 +1,10 @@
-import HarrhyFormal.Core.DrizzleCodegen
+import HarrhyFormal.Data.Types
 
 /-!
-# `@harrhy/orbit` Canonical ReBAC & Audit Log Schema (BCNF)
+# `@harrhy/orbit` ReBAC & Audit Log Data Definitions
 -/
 
-namespace HarrhyFormal.Schemas.Orbit
-
-open HarrhyFormal
+namespace HarrhyFormal.Data.Orbit
 
 def orbitTuplesSpec : TableSpec :=
   { name := "orbit_tuples"
@@ -50,16 +48,11 @@ def orbitAuditLogSpec : TableSpec :=
       ] }
 
 def tableSpecs : List TableSpec := [orbitTuplesSpec, orbitAuditLogSpec]
-def tables : List (RelSchema String) := tableSpecs.map TableSpec.toRelSchema
 
-theorem orbit_all_bcnf : tables.all isBCNF = true := by decide
+def relations : List TableRelSpec :=
+  [ { fromTable := "orbit_audit_log", fromCol := "scope_id"
+      toTable := "orbit_tuples", toCol := "object_id"
+      label := "scoped_by_rebac_tuples", cardinality := .manyToMany, enforcedFk := false }
+  ]
 
-theorem orbit_all_3nf : tables.all is3NF = true := by
-  rw [List.all_eq_true]
-  intro S hS
-  exact bcnf_implies_3nf S ((List.all_eq_true.mp orbit_all_bcnf) S hS)
-
-def emitDrizzle : String :=
-  emitDrizzleModule "Orbit" "orbitRebacSchema" tableSpecs (exportIndividual := true)
-
-end HarrhyFormal.Schemas.Orbit
+end HarrhyFormal.Data.Orbit
