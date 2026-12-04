@@ -1,17 +1,22 @@
 import HarbourFormal.NormalForm
 
 /-!
-# Silicon Harbour Normalized Database Schema (BCNF / 4NF)
+# Silicon Harbour Normalized Database Schema (BCNF / 4NF) — Canonical Definition
 
-Defines every relation, functional dependency, and foreign key of `HarbourOrb`
-and machine-verifies:
-1. Every table is in **BCNF** (and hence **3NF** via `bcnf_implies_3nf`).
-2. Every foreign key targets a **superkey** of its referenced table.
-3. The legacy denormalized `jobs` table (`org_name`, `org_is_technl`) **violates BCNF**,
-   while decomposing it into `(jobs, organizations)` is a **lossless join**.
+Single canonical source of truth for `HarbourOrb` (16 tables, 19 foreign keys):
+1. Every table is machine-verified in **BCNF** (and **3NF** via `bcnf_implies_3nf`).
+2. Every foreign key is machine-verified to target a **superkey**.
+3. Carries SQLite column types & nullability so `HarbourFormal/Codegen.lean`
+   emits `apps/hub/src/orbs/harbour-schema.gen.ts` directly from these definitions.
 -/
 
 namespace HarbourFormal
+
+inductive SqlType where
+  | text
+  | integer
+  | real
+  deriving DecidableEq, Repr, BEq
 
 inductive Attr where
   -- organizations
@@ -34,8 +39,10 @@ inductive Attr where
   | source_id | adapter | config_json | enabled | last_run_at | last_status | last_error
   -- imported_records (4NF provenance & blocklist)
   | external_id | entity_kind | entity_id | import_state | content_hash | last_seen_at
-  -- partner_policies (3-state career-fair flood lever, uniform across partners)
+  -- partner_policies (3-state career-fair flood lever, uniform across orgs)
   | partner_org_id | flood_mode | updated_at | updated_by
+  -- audit_log (Zanzibar-scopable append-only review & mutation trail)
+  | audit_id | actor_did | action | scope_org_id | reason | before_json | after_json | created_at
   -- legacy-only denormalized column (used only in counterexample proof!)
   | legacy_org_is_technl
   deriving DecidableEq, Repr, BEq
@@ -109,147 +116,130 @@ def Attr.name : Attr → String
   | .flood_mode => "flood_mode"
   | .updated_at => "updated_at"
   | .updated_by => "updated_by"
+  | .audit_id => "audit_id"
+  | .actor_did => "actor_did"
+  | .action => "action"
+  | .scope_org_id => "scope_org_id"
+  | .reason => "reason"
+  | .before_json => "before_json"
+  | .after_json => "after_json"
+  | .created_at => "created_at"
   | .legacy_org_is_technl => "legacy_org_is_technl"
 
-private def mkSet (xs : List Attr) : Finset Attr := xs.toFinset
+def Attr.sqlType : Attr → SqlType
+  | .org_created_at | .verified_at | .posted_at | .expires_at | .archived_at
+  | .starts_at | .ends_at | .published_at | .enabled | .last_run_at
+  | .last_seen_at | .updated_at | .created_at => .integer
+  | _ => .text
 
-def organizationsTable : RelSchema Attr :=
-  let cols := mkSet [.org_id, .org_slug, .org_name, .org_kind, .org_website, .org_description, .org_logo_r2_key, .org_created_at]
-  { name := "organizations"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.org_id], rhs := cols },
-      { lhs := mkSet [.org_slug], rhs := cols }
-    ] }
+def Attr.notNull : Attr → Bool
+  | .org_website | .org_description | .org_logo_r2_key | .verified_at | .verified_by
+  | .person_bio | .person_website | .project_url | .project_description
+  | .job_url | .workplace_type | .department | .pdf_r2_key | .expires_at | .archived_at
+  | .event_location | .event_url | .cover_r2_key | .ends_at
+  | .news_url | .last_run_at | .last_status | .last_error | .content_hash
+  | .scope_org_id | .reason | .before_json | .after_json => false
+  | _ => true
 
-def organizationAffiliationsTable : RelSchema Attr :=
-  let cols := mkSet [.org_id, .parent_org_id, .affiliation_kind, .verified_at, .verified_by]
-  { name := "organization_affiliations"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.org_id, .parent_org_id, .affiliation_kind], rhs := cols }
-    ] }
+/-- Canonical table specification combining ordered columns (for Drizzle codegen)
+    and the formal `RelSchema` (for BCNF/3NF/FK proofs). -/
+structure TableSpec where
+  name : String
+  tsIdent : String
+  columns : List Attr
+  pk : List Attr
+  uniqueCols : List Attr := []
+  nullableOverrides : List Attr := []
 
-def peopleTable : RelSchema Attr :=
-  let cols := mkSet [.person_id, .person_slug, .person_name, .person_bio, .person_website]
-  { name := "people"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.person_id], rhs := cols },
-      { lhs := mkSet [.person_slug], rhs := cols }
-    ] }
+def mkSet (xs : List Attr) : Finset Attr := xs.toFinset
 
-def projectsTable : RelSchema Attr :=
-  let cols := mkSet [.project_id, .project_slug, .project_name, .project_url, .project_description, .org_id, .person_id]
-  { name := "projects"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.project_id], rhs := cols },
-      { lhs := mkSet [.project_slug], rhs := cols }
-    ] }
+def TableSpec.toRelSchema (spec : TableSpec) : RelSchema Attr :=
+  let cols := mkSet spec.columns
+  let pkFd : FD Attr := { lhs := mkSet spec.pk, rhs := cols }
+  let uniqFds : List (FD Attr) := spec.uniqueCols.map fun u => { lhs := mkSet [u], rhs := cols }
+  { name := spec.name, attrs := cols, fds := pkFd :: uniqFds }
 
-def jobsTable : RelSchema Attr :=
-  let cols := mkSet [.job_id, .org_id, .job_title, .job_url, .workplace_type, .department, .pdf_r2_key, .job_status, .posted_at, .expires_at, .archived_at]
-  { name := "jobs"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.job_id], rhs := cols }
-    ] }
-
-def eventsTable : RelSchema Attr :=
-  let cols := mkSet [.event_id, .event_slug, .organizer_org_id, .event_title, .event_location, .event_url, .cover_r2_key, .starts_at, .ends_at, .event_status]
-  { name := "events"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.event_id], rhs := cols },
-      { lhs := mkSet [.event_slug], rhs := cols }
-    ] }
-
-def newsItemsTable : RelSchema Attr :=
-  let cols := mkSet [.news_id, .news_slug, .org_id, .news_title, .news_url, .news_kind, .published_at, .news_status]
-  { name := "news_items"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.news_id], rhs := cols },
-      { lhs := mkSet [.news_slug], rhs := cols }
-    ] }
-
-def tagsTable : RelSchema Attr :=
-  let cols := mkSet [.tag_slug, .tag_label]
-  { name := "tags"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.tag_slug], rhs := cols }
-    ] }
-
-def orgTagsTable : RelSchema Attr :=
-  let cols := mkSet [.org_id, .tag_slug]
-  { name := "org_tags"
-    attrs := cols
-    fds := [{ lhs := cols, rhs := cols }] }
-
-def jobTagsTable : RelSchema Attr :=
-  let cols := mkSet [.job_id, .tag_slug]
-  { name := "job_tags"
-    attrs := cols
-    fds := [{ lhs := cols, rhs := cols }] }
-
-def eventTagsTable : RelSchema Attr :=
-  let cols := mkSet [.event_id, .tag_slug]
-  { name := "event_tags"
-    attrs := cols
-    fds := [{ lhs := cols, rhs := cols }] }
-
-def newsTagsTable : RelSchema Attr :=
-  let cols := mkSet [.news_id, .tag_slug]
-  { name := "news_tags"
-    attrs := cols
-    fds := [{ lhs := cols, rhs := cols }] }
-
-def importSourcesTable : RelSchema Attr :=
-  let cols := mkSet [.source_id, .adapter, .org_id, .config_json, .enabled, .last_run_at, .last_status, .last_error]
-  { name := "import_sources"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.source_id], rhs := cols }
-    ] }
-
-def importedRecordsTable : RelSchema Attr :=
-  let cols := mkSet [.source_id, .external_id, .entity_kind, .entity_id, .import_state, .content_hash, .last_seen_at]
-  { name := "imported_records"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.source_id, .external_id], rhs := cols }
-    ] }
-
-def partnerPoliciesTable : RelSchema Attr :=
-  let cols := mkSet [.partner_org_id, .flood_mode, .updated_at, .updated_by]
-  { name := "partner_policies"
-    attrs := cols
-    fds := [
-      { lhs := mkSet [.partner_org_id], rhs := cols }
-    ] }
-
-/-- All 15 normalized tables of `HarbourOrb`. -/
-def harbourTables : List (RelSchema Attr) :=
-  [ organizationsTable
-  , organizationAffiliationsTable
-  , peopleTable
-  , projectsTable
-  , jobsTable
-  , eventsTable
-  , newsItemsTable
-  , tagsTable
-  , orgTagsTable
-  , jobTagsTable
-  , eventTagsTable
-  , newsTagsTable
-  , importSourcesTable
-  , importedRecordsTable
-  , partnerPoliciesTable
+def harbourTableSpecs : List TableSpec :=
+  [ { name := "organizations"
+      tsIdent := "harbourOrganizations"
+      columns := [.org_id, .org_slug, .org_name, .org_kind, .org_website, .org_description, .org_logo_r2_key, .org_created_at]
+      pk := [.org_id]
+      uniqueCols := [.org_slug] }
+  , { name := "organization_affiliations"
+      tsIdent := "harbourOrganizationAffiliations"
+      columns := [.org_id, .parent_org_id, .affiliation_kind, .verified_at, .verified_by]
+      pk := [.org_id, .parent_org_id, .affiliation_kind] }
+  , { name := "people"
+      tsIdent := "harbourPeople"
+      columns := [.person_id, .person_slug, .person_name, .person_bio, .person_website]
+      pk := [.person_id]
+      uniqueCols := [.person_slug] }
+  , { name := "projects"
+      tsIdent := "harbourProjects"
+      columns := [.project_id, .project_slug, .project_name, .project_url, .project_description, .org_id, .person_id]
+      pk := [.project_id]
+      uniqueCols := [.project_slug]
+      nullableOverrides := [.org_id, .person_id] }
+  , { name := "jobs"
+      tsIdent := "harbourJobs"
+      columns := [.job_id, .org_id, .job_title, .job_url, .workplace_type, .department, .pdf_r2_key, .job_status, .posted_at, .expires_at, .archived_at]
+      pk := [.job_id] }
+  , { name := "events"
+      tsIdent := "harbourEvents"
+      columns := [.event_id, .event_slug, .organizer_org_id, .event_title, .event_location, .event_url, .cover_r2_key, .starts_at, .ends_at, .event_status]
+      pk := [.event_id]
+      uniqueCols := [.event_slug]
+      nullableOverrides := [.organizer_org_id] }
+  , { name := "news_items"
+      tsIdent := "harbourNewsItems"
+      columns := [.news_id, .news_slug, .org_id, .news_title, .news_url, .news_kind, .published_at, .news_status]
+      pk := [.news_id]
+      uniqueCols := [.news_slug]
+      nullableOverrides := [.org_id] }
+  , { name := "tags"
+      tsIdent := "harbourTags"
+      columns := [.tag_slug, .tag_label]
+      pk := [.tag_slug] }
+  , { name := "org_tags"
+      tsIdent := "harbourOrgTags"
+      columns := [.org_id, .tag_slug]
+      pk := [.org_id, .tag_slug] }
+  , { name := "job_tags"
+      tsIdent := "harbourJobTags"
+      columns := [.job_id, .tag_slug]
+      pk := [.job_id, .tag_slug] }
+  , { name := "event_tags"
+      tsIdent := "harbourEventTags"
+      columns := [.event_id, .tag_slug]
+      pk := [.event_id, .tag_slug] }
+  , { name := "news_tags"
+      tsIdent := "harbourNewsTags"
+      columns := [.news_id, .tag_slug]
+      pk := [.news_id, .tag_slug] }
+  , { name := "import_sources"
+      tsIdent := "harbourImportSources"
+      columns := [.source_id, .adapter, .org_id, .config_json, .enabled, .last_run_at, .last_status, .last_error]
+      pk := [.source_id]
+      nullableOverrides := [.org_id] }
+  , { name := "imported_records"
+      tsIdent := "harbourImportedRecords"
+      columns := [.source_id, .external_id, .entity_kind, .entity_id, .import_state, .content_hash, .last_seen_at]
+      pk := [.source_id, .external_id] }
+  , { name := "partner_policies"
+      tsIdent := "harbourPartnerPolicies"
+      columns := [.partner_org_id, .flood_mode, .updated_at, .updated_by]
+      pk := [.partner_org_id] }
+  , { name := "audit_log"
+      tsIdent := "harbourAuditLog"
+      columns := [.audit_id, .actor_did, .action, .entity_kind, .entity_id, .scope_org_id, .reason, .before_json, .after_json, .created_at]
+      pk := [.audit_id] }
   ]
 
-/-- Every foreign-key constraint across `HarbourOrb`. -/
+/-- All 16 normalized tables of `HarbourOrb`. -/
+def harbourTables : List (RelSchema Attr) :=
+  harbourTableSpecs.map TableSpec.toRelSchema
+
+/-- Every foreign-key constraint across `HarbourOrb` (19 FKs). -/
 def harbourForeignKeys : List (ForeignKey Attr) :=
   [ { fromTable := "organization_affiliations", fromCols := mkSet [.org_id], toTable := "organizations", toCols := mkSet [.org_id] }
   , { fromTable := "organization_affiliations", fromCols := mkSet [.parent_org_id], toTable := "organizations", toCols := mkSet [.org_id] }
@@ -269,9 +259,10 @@ def harbourForeignKeys : List (ForeignKey Attr) :=
   , { fromTable := "import_sources", fromCols := mkSet [.org_id], toTable := "organizations", toCols := mkSet [.org_id] }
   , { fromTable := "imported_records", fromCols := mkSet [.source_id], toTable := "import_sources", toCols := mkSet [.source_id] }
   , { fromTable := "partner_policies", fromCols := mkSet [.partner_org_id], toTable := "organizations", toCols := mkSet [.org_id] }
+  , { fromTable := "audit_log", fromCols := mkSet [.scope_org_id], toTable := "organizations", toCols := mkSet [.org_id] }
   ]
 
-/-- Machine-checked proof: all 15 Harbour tables satisfy Boyce-Codd Normal Form. -/
+/-- Machine-checked proof: all 16 Harbour tables satisfy Boyce-Codd Normal Form. -/
 theorem harbour_all_bcnf : harbourTables.all isBCNF = true := by
   decide
 
@@ -288,10 +279,6 @@ theorem harbour_all_fks_valid : harbourForeignKeys.all (fkValid harbourTables) =
 
 /-!
 ## Counterexample: Why Denormalized `jobs` (`org_name`, `legacy_org_is_technl`) Fails BCNF
-
-If `jobs` embeds `org_name` or `legacy_org_is_technl`, then `org_id → {org_name, legacy_org_is_technl}`
-is a non-trivial FD whose LHS (`org_id`) is NOT a superkey of `jobs` (an org has many jobs).
-Lean rejects it directly, and verifies that decomposing into `(jobs, orgSlice)` is lossless.
 -/
 
 def legacyDenormalizedJobs : RelSchema Attr :=

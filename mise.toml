@@ -12,8 +12,8 @@ DISABLE_TELEMETRY=1 skills install --frozen-lockfile --agent pi
 """
 
 [tasks.formal]
-description = "Build and verify Lean 4 formal database proofs (formal/harbour)"
+description = "Build and verify Lean 4 formal proofs and regenerate Drizzle schema"
 run = """
 cd "{{config_root}}/formal/harbour"
-lake build && lake exe harbour-formal
+lake build && lake exe harbour-formal && lake exe harbour-formal --emit-drizzle "{{config_root}}/apps/hub/src/orbs/harbour-schema.gen.ts"
 """
