@@ -513,6 +513,11 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         },
       });
     },
+    async serveDefaultSiteAsset(request, name) {
+      const staticRes = await env.ASSETS.fetch(request);
+      if (staticRes.status !== 404) return staticRes;
+      return serveR2SiteAsset(env, "jack", name);
+    },
   };
 }
 

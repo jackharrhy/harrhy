@@ -138,6 +138,7 @@ export interface TeaCmsRouterDeps {
     pluginId: string;
     subpath: string;
   }): Promise<Response>;
+  serveDefaultSiteAsset?(request: Request, name: string): Promise<Response>;
 }
 
 function resolveKnownSiteId(
@@ -159,6 +160,7 @@ function resolveKnownSiteId(
 const cmsRoutes = route({
   authCallback: get("/_auth/callback"),
   pluginPublicGet: get("/_plugins/:pluginId/*subpath"),
+  legacyAsset: get("/asset/*path"),
   root: get("/"),
   apiSiteWs: get("/api/site/ws"),
   apiAssetUpload: post("/api/site/assets/upload"),
@@ -200,6 +202,17 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
           pluginId: params.pluginId ?? "",
           subpath: params.subpath ?? "",
         });
+      },
+
+      async legacyAsset({ request, params }) {
+        if (!deps.serveDefaultSiteAsset) {
+          return new Response("Not found", { status: 404 });
+        }
+        const name = (params.path ?? "")
+          .split("/")
+          .map(decodeURIComponent)
+          .join("/");
+        return deps.serveDefaultSiteAsset(request, name);
       },
 
       async root({ request, url }) {
