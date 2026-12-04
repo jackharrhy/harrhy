@@ -15,19 +15,21 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import {
-  index,
-  integer,
-  primaryKey,
-  real,
-  sqliteTable,
-  text,
-} from "drizzle-orm/sqlite-core";
 import * as s from "remix/data-schema";
 import type { TelemetryGear, TelemetryPolicy } from "@harrhy/logger/otlp";
 import { defineOrb, orbMethod, OrbRuntime } from "@harrhy/orbit";
 import { resolveColoCoords } from "./colos.ts";
 import type { TelemetryEventRow } from "./otlp.ts";
+import {
+  analyticsDailyTotals,
+  analyticsDailyVisitors,
+  analyticsHourly,
+  sourcePolicies,
+  telemetryArchives,
+  telemetryEvents,
+  telemetryMeta,
+  telemetrySchema,
+} from "./schema.gen.ts";
 
 export interface TelemetryArchiveRow {
   key: string;
@@ -206,149 +208,6 @@ export interface TelemetryBudgetSnapshot {
 }
 
 const rowidCol = sql<number>`rowid`;
-
-const telemetryEvents = sqliteTable(
-  "telemetry_events",
-  {
-    id: text("id").primaryKey(),
-    ts: integer("ts").notNull(),
-    start_ms: integer("start_ms").notNull().default(0),
-    received_at: integer("received_at").notNull(),
-    severity: text("severity").notNull(),
-    service: text("service").notNull().default(""),
-    environment: text("environment").notNull().default(""),
-    event_kind: text("event_kind").notNull().default("event"),
-    operation: text("operation").notNull().default(""),
-    outcome: text("outcome").notNull().default("ok"),
-    trace_id: text("trace_id").notNull().default(""),
-    span_id: text("span_id").notNull().default(""),
-    parent_span_id: text("parent_span_id").notNull().default(""),
-    peer_service: text("peer_service").notNull().default(""),
-    span_kind: text("span_kind").notNull().default("server"),
-    request_id: text("request_id").notNull().default(""),
-    duration_ms: real("duration_ms"),
-    site_id: text("site_id").notNull().default(""),
-    actor_did: text("actor_did").notNull().default(""),
-    http_method: text("http_method").notNull().default(""),
-    http_route: text("http_route").notNull().default(""),
-    http_status: integer("http_status"),
-    error_type: text("error_type").notNull().default(""),
-    error_message: text("error_message").notNull().default(""),
-    geo_country: text("geo_country").notNull().default(""),
-    geo_city: text("geo_city").notNull().default(""),
-    geo_colo: text("geo_colo").notNull().default(""),
-    geo_lat: real("geo_lat"),
-    geo_lng: real("geo_lng"),
-    referer_host: text("referer_host").notNull().default(""),
-    ua_browser: text("ua_browser").notNull().default(""),
-    ua_os: text("ua_os").notNull().default(""),
-    ua_device: text("ua_device").notNull().default(""),
-    is_bot: integer("is_bot").notNull().default(0),
-    visitor_hash: text("visitor_hash").notNull().default(""),
-    viewport_bucket: text("viewport_bucket").notNull().default(""),
-    lcp_ms: real("lcp_ms"),
-    inp_ms: real("inp_ms"),
-    cls: real("cls"),
-    archived: integer("archived").notNull().default(0),
-    raw_json: text("raw_json").notNull(),
-  },
-  (table) => [
-    index("idx_telemetry_ts").on(table.ts, table.received_at),
-    index("idx_telemetry_trace").on(table.trace_id, table.ts),
-    index("idx_telemetry_service_outcome").on(
-      table.service,
-      table.outcome,
-      table.ts,
-    ),
-  ],
-);
-
-const telemetryArchives = sqliteTable(
-  "telemetry_archives",
-  {
-    key: text("key").primaryKey(),
-    event_count: integer("event_count").notNull(),
-    byte_size: integer("byte_size").notNull(),
-    created_at: integer("created_at").notNull(),
-  },
-  (table) => [index("idx_telemetry_archives_created").on(table.created_at)],
-);
-
-const telemetryMeta = sqliteTable("telemetry_meta", {
-  key: text("key").primaryKey(),
-  value: text("value").notNull(),
-});
-
-const sourcePolicies = sqliteTable("source_policies", {
-  service: text("service").primaryKey(),
-  gear: text("gear").notNull().default("sneeze"),
-  sample_asset_rate: real("sample_asset_rate").notNull().default(0.05),
-  slow_ms: integer("slow_ms").notNull().default(250),
-  auto_brake: integer("auto_brake").notNull().default(1),
-  version: integer("version").notNull().default(1),
-  updated_at: integer("updated_at").notNull().default(0),
-});
-
-const analyticsHourly = sqliteTable(
-  "analytics_hourly",
-  {
-    bucket_key: text("bucket_key").primaryKey(),
-    hour_ts: integer("hour_ts").notNull(),
-    site_id: text("site_id").notNull(),
-    path: text("path").notNull(),
-    country: text("country").notNull().default(""),
-    referer_host: text("referer_host").notNull().default(""),
-    browser: text("browser").notNull().default(""),
-    os: text("os").notNull().default(""),
-    device: text("device").notNull().default(""),
-    viewport_bucket: text("viewport_bucket").notNull().default(""),
-    views: integer("views").notNull().default(0),
-    errors: integer("errors").notNull().default(0),
-    duration_sum_ms: real("duration_sum_ms").notNull().default(0),
-    lcp_sum_ms: real("lcp_sum_ms").notNull().default(0),
-    lcp_count: integer("lcp_count").notNull().default(0),
-    inp_sum_ms: real("inp_sum_ms").notNull().default(0),
-    inp_count: integer("inp_count").notNull().default(0),
-    cls_sum: real("cls_sum").notNull().default(0),
-    cls_count: integer("cls_count").notNull().default(0),
-  },
-  (table) => [
-    index("idx_analytics_hourly_site_hour").on(table.site_id, table.hour_ts),
-  ],
-);
-
-const analyticsDailyVisitors = sqliteTable(
-  "analytics_daily_visitors",
-  {
-    day_utc: text("day_utc").notNull(),
-    site_id: text("site_id").notNull(),
-    visitor_hash: text("visitor_hash").notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.day_utc, table.site_id, table.visitor_hash] }),
-  ],
-);
-
-const analyticsDailyTotals = sqliteTable(
-  "analytics_daily_totals",
-  {
-    day_utc: text("day_utc").notNull(),
-    site_id: text("site_id").notNull(),
-    views: integer("views").notNull().default(0),
-    unique_visitors: integer("unique_visitors").notNull().default(0),
-  },
-  (table) => [primaryKey({ columns: [table.day_utc, table.site_id] })],
-);
-
-const telemetrySchema = {
-  telemetryEvents,
-  telemetryArchives,
-  telemetryMeta,
-  sourcePolicies,
-  analyticsHourly,
-  analyticsDailyVisitors,
-  analyticsDailyTotals,
-};
 
 export const TelemetryOrb = defineOrb({
   id: "harrhy.telemetry",
