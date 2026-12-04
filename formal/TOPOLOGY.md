@@ -116,6 +116,7 @@ erDiagram
         TEXT after_json
         INTEGER created_at
     }
+    ORBIT_TUPLES ||--o{ ORBIT_AUDIT_LOG : "scopes_audit_visibility"
 ```
 
 #### `orbit_tuples` (PK: `object_type`, `object_id`, `relation`, `subject_type`, `subject_id`, `subject_relation`)
@@ -204,6 +205,8 @@ erDiagram
         TEXT status
         TEXT created_at
     }
+    SITE_MEMBERS ||--o{ SITE_PAGES : "authors_and_edits"
+    SITE_PAGES }o--o{ SITE_ASSETS : "embeds_r2_assets"
 ```
 
 #### `site_pages` (PK: `rkey`)
@@ -373,6 +376,12 @@ erDiagram
         INTEGER views
         INTEGER unique_visitors
     }
+    SOURCE_POLICIES ||--o{ TELEMETRY_EVENTS : "governs_service_gear"
+    TELEMETRY_META ||--o{ TELEMETRY_EVENTS : "tracks_last_archived_rowid"
+    TELEMETRY_EVENTS }o--o{ TELEMETRY_ARCHIVES : "flushed_to_r2_ndjson_gz"
+    TELEMETRY_EVENTS }o--o{ ANALYTICS_HOURLY : "rolls_up_pageviews_and_vitals"
+    TELEMETRY_EVENTS }o--o{ ANALYTICS_DAILY_VISITORS : "dedupes_daily_visitor_hash"
+    ANALYTICS_DAILY_VISITORS }o--|| ANALYTICS_DAILY_TOTALS : "increments_uniques_per_day_site"
 ```
 
 #### `telemetry_events` (PK: `id`)
