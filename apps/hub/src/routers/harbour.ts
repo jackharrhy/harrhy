@@ -1,20 +1,43 @@
 import { createRouter } from "remix/router";
-import { get, route } from "remix/routes";
+import { get, post, route } from "remix/routes";
+import {
+  handleAuthBounceCallback,
+  readSessionFromRequest,
+  type PdsSession,
+} from "@harrhy/atproto";
 import { createNativeHandler, Server, type Tool } from "@harrhy/mcp";
-import { getHarbourOrbStub, type HubEnv } from "../env.ts";
+import { OrbAuthError } from "@harrhy/orbit";
+import {
+  buildSubdomainOrigin,
+  getHarbourOrbStub,
+  getSessionSecret,
+  type HubEnv,
+} from "../env.ts";
+import type { HarbourJobState } from "../orbs/harbour-job.machine.gen.ts";
 import { HARBOUR_OPERATIONS } from "../orbs/harbour-ops.gen.ts";
 import type {
   EnrichedHarbourEvent,
   EnrichedHarbourJob,
   EnrichedHarbourNews,
   EnrichedHarbourOrg,
+  HarbourActorCapabilities,
+  HarbourAffiliationRow,
+  HarbourAuditRow,
   HarbourEventQuery,
+  HarbourImportSourceRow,
   HarbourJobQuery,
+  HarbourManageSnapshot,
   HarbourNewsQuery,
   HarbourOrgQuery,
+  HarbourPartnerPolicyRow,
   HarbourPersonRow,
   HarbourProjectRow,
 } from "../orbs/harbour-store.ts";
+import {
+  renderHarbourManageForbidden,
+  renderHarbourManagePage,
+  resolveActiveManageTab,
+} from "../views/harbour-manage.tsx";
 import {
   renderHarbourDirectoryPage,
   renderHarbourEventsPage,
@@ -46,6 +69,374 @@ export interface HarbourReadClient {
     q?: string;
     limit?: number;
   }): Promise<HarbourProjectRow[]> | HarbourProjectRow[];
+}
+
+export interface HarbourManageClient extends HarbourReadClient {
+  getActorCapabilities(
+    actorDid: string,
+  ): Promise<HarbourActorCapabilities> | HarbourActorCapabilities;
+  queryPartnerPolicies():
+    | Promise<HarbourPartnerPolicyRow[]>
+    | HarbourPartnerPolicyRow[];
+  queryImportSources():
+    | Promise<HarbourImportSourceRow[]>
+    | HarbourImportSourceRow[];
+  queryAffiliations?():
+    | Promise<HarbourAffiliationRow[]>
+    | HarbourAffiliationRow[];
+  queryManageSnapshot?(
+    actorDid: string,
+  ): Promise<HarbourManageSnapshot> | HarbourManageSnapshot;
+  queryAuditLog(params: {
+    actorDid: string;
+    limit?: number;
+  }): Promise<HarbourAuditRow[]> | HarbourAuditRow[];
+  mutate(
+    opName: string,
+    actorDid: string,
+    payload: Record<string, unknown>,
+  ): unknown;
+}
+
+export interface HarbourAuthDeps {
+  getSession(request: Request): Promise<PdsSession | null>;
+  getSessionSecret(): string;
+  getAuthOrigin(url: URL): string;
+}
+
+function isManageClient(
+  client: HarbourReadClient | HarbourManageClient,
+): client is HarbourManageClient {
+  return (
+    "mutate" in client &&
+    typeof client.mutate === "function" &&
+    "getActorCapabilities" in client &&
+    typeof client.getActorCapabilities === "function"
+  );
+}
+
+class InvalidManageInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidManageInputError";
+  }
+}
+
+function isAuthError(err: unknown): err is Error {
+  if (err instanceof OrbAuthError) return true;
+  if (err instanceof Error) {
+    return (
+      err.name === "OrbAuthError" ||
+      err.message.startsWith("Forbidden:") ||
+      err.message.includes("OrbAuthError")
+    );
+  }
+  return false;
+}
+
+function isBadRequestError(err: unknown): err is Error {
+  if (err instanceof InvalidManageInputError) return true;
+  if (err instanceof Error) {
+    return (
+      err.message.includes("Invalid HarbourJob transition") ||
+      err.message.includes("Unknown HarbourOrb operation") ||
+      err.message.startsWith("Job not found:")
+    );
+  }
+  return false;
+}
+
+function formStr(form: FormData, key: string): string {
+  const val = form.get(key);
+  return typeof val === "string" ? val.trim() : "";
+}
+
+function formOptStr(form: FormData, key: string): string | null {
+  const val = formStr(form, key);
+  return val ? val : null;
+}
+
+function parseTimestampInput(raw: string, fieldName: string): number {
+  if (!raw) {
+    throw new InvalidManageInputError(`Missing required field: ${fieldName}`);
+  }
+  if (/^\d+$/.test(raw)) {
+    const n = Number.parseInt(raw, 10);
+    if (Number.isFinite(n)) return n;
+  }
+  const parsed = Date.parse(raw);
+  if (!Number.isFinite(parsed)) {
+    throw new InvalidManageInputError(`Invalid timestamp for ${fieldName}`);
+  }
+  return parsed;
+}
+
+const VALID_JOB_STATUSES = new Set<string>([
+  "all",
+  "pending",
+  "published",
+  "hidden",
+  "rejected",
+  "blocked",
+  "archived",
+]);
+
+function parseJobStatusFilter(raw: string | null): HarbourJobState | "all" {
+  const val = raw?.trim().toLowerCase() ?? "all";
+  return VALID_JOB_STATUSES.has(val) ? (val as HarbourJobState | "all") : "all";
+}
+
+function buildManagePayload(
+  op: string,
+  form: FormData,
+): Record<string, unknown> {
+  switch (op) {
+    case "moderateJob": {
+      const job_id = formStr(form, "job_id");
+      const event = formStr(form, "event");
+      if (!job_id || !event) {
+        throw new InvalidManageInputError(
+          "moderateJob requires job_id and event",
+        );
+      }
+      return {
+        job_id,
+        event,
+        reason: formOptStr(form, "reason"),
+      };
+    }
+    case "upsertJob": {
+      const org_id = formStr(form, "org_id");
+      const job_title = formStr(form, "job_title");
+      if (!org_id || !job_title) {
+        throw new InvalidManageInputError(
+          "upsertJob requires org_id and job_title",
+        );
+      }
+      const status = formStr(form, "job_status");
+      return {
+        job_id: formOptStr(form, "job_id") ?? undefined,
+        org_id,
+        job_title,
+        job_url: formOptStr(form, "job_url"),
+        workplace_type: formOptStr(form, "workplace_type"),
+        department: formOptStr(form, "department"),
+        job_status: status || undefined,
+      };
+    }
+    case "deleteJob": {
+      const job_id = formStr(form, "job_id");
+      if (!job_id)
+        throw new InvalidManageInputError("deleteJob requires job_id");
+      return { job_id };
+    }
+    case "upsertOrganization": {
+      const org_slug = formStr(form, "org_slug");
+      const org_name = formStr(form, "org_name");
+      const org_kind = formStr(form, "org_kind") || "company";
+      if (!org_slug || !org_name) {
+        throw new InvalidManageInputError(
+          "upsertOrganization requires org_slug and org_name",
+        );
+      }
+      return {
+        org_id: formOptStr(form, "org_id") ?? undefined,
+        org_slug,
+        org_name,
+        org_kind,
+        org_website: formOptStr(form, "org_website"),
+        org_description: formOptStr(form, "org_description"),
+      };
+    }
+    case "deleteOrganization": {
+      const org_id = formStr(form, "org_id");
+      if (!org_id) {
+        throw new InvalidManageInputError("deleteOrganization requires org_id");
+      }
+      return { org_id };
+    }
+    case "setAffiliation":
+    case "removeAffiliation": {
+      const org_id = formStr(form, "org_id");
+      const parent_org_id = formStr(form, "parent_org_id");
+      const affiliation_kind = formStr(form, "affiliation_kind") || "member";
+      if (!org_id || !parent_org_id) {
+        throw new InvalidManageInputError(
+          `${op} requires org_id and parent_org_id`,
+        );
+      }
+      return { org_id, parent_org_id, affiliation_kind };
+    }
+    case "upsertEvent": {
+      const event_slug = formStr(form, "event_slug");
+      const event_title = formStr(form, "event_title");
+      const starts_at = parseTimestampInput(
+        formStr(form, "starts_at"),
+        "starts_at",
+      );
+      if (!event_slug || !event_title) {
+        throw new InvalidManageInputError(
+          "upsertEvent requires event_slug and event_title",
+        );
+      }
+      return {
+        event_id: formOptStr(form, "event_id") ?? undefined,
+        event_slug,
+        organizer_org_id: formOptStr(form, "organizer_org_id"),
+        event_title,
+        event_location: formOptStr(form, "event_location"),
+        event_url: formOptStr(form, "event_url"),
+        starts_at,
+      };
+    }
+    case "deleteEvent": {
+      const event_id = formStr(form, "event_id");
+      if (!event_id) {
+        throw new InvalidManageInputError("deleteEvent requires event_id");
+      }
+      return { event_id };
+    }
+    case "upsertNewsItem": {
+      const news_slug = formStr(form, "news_slug");
+      const news_title = formStr(form, "news_title");
+      if (!news_slug || !news_title) {
+        throw new InvalidManageInputError(
+          "upsertNewsItem requires news_slug and news_title",
+        );
+      }
+      return {
+        news_id: formOptStr(form, "news_id") ?? undefined,
+        news_slug,
+        org_id: formOptStr(form, "org_id"),
+        news_title,
+        news_url: formOptStr(form, "news_url"),
+        news_kind: formStr(form, "news_kind") || "announcement",
+      };
+    }
+    case "deleteNewsItem": {
+      const news_id = formStr(form, "news_id");
+      if (!news_id) {
+        throw new InvalidManageInputError("deleteNewsItem requires news_id");
+      }
+      return { news_id };
+    }
+    case "upsertImportSource": {
+      const source_id = formStr(form, "source_id");
+      const adapter = formStr(form, "adapter");
+      const config_json = formStr(form, "config_json") || "{}";
+      if (!source_id || !adapter) {
+        throw new InvalidManageInputError(
+          "upsertImportSource requires source_id and adapter",
+        );
+      }
+      const enabledRaw = formStr(form, "enabled");
+      return {
+        source_id,
+        adapter,
+        org_id: formOptStr(form, "org_id"),
+        config_json,
+        enabled: enabledRaw === "0" ? 0 : 1,
+      };
+    }
+    case "setPartnerPolicy": {
+      const partner_org_id = formStr(form, "partner_org_id");
+      const flood_mode = formStr(form, "flood_mode");
+      if (
+        !partner_org_id ||
+        (flood_mode !== "normal" &&
+          flood_mode !== "throttle" &&
+          flood_mode !== "paused")
+      ) {
+        throw new InvalidManageInputError(
+          "setPartnerPolicy requires partner_org_id and flood_mode (normal|throttle|paused)",
+        );
+      }
+      return { partner_org_id, flood_mode };
+    }
+    case "grantRole":
+    case "revokeRole": {
+      const org_id = formStr(form, "org_id");
+      const relation = formStr(form, "relation");
+      const subject_did = formStr(form, "subject_did");
+      if (
+        !org_id ||
+        !subject_did ||
+        (relation !== "admin" && relation !== "moderator")
+      ) {
+        throw new InvalidManageInputError(
+          `${op} requires org_id, relation (admin|moderator), and subject_did`,
+        );
+      }
+      return { org_id, relation, subject_did };
+    }
+    default:
+      throw new InvalidManageInputError(`Unknown HarbourOrb operation: ${op}`);
+  }
+}
+
+async function loadManageSnapshot(
+  client: HarbourManageClient,
+  actorDid: string,
+): Promise<HarbourManageSnapshot> {
+  if (client.queryManageSnapshot) {
+    return client.queryManageSnapshot(actorDid);
+  }
+  const capabilities = await client.getActorCapabilities(actorDid);
+  if (!capabilities.isSuperadmin && capabilities.managedOrgIds.length === 0) {
+    return {
+      capabilities,
+      organizations: [],
+      affiliations: [],
+      jobs: [],
+      events: [],
+      news: [],
+      importSources: [],
+      partnerPolicies: [],
+      auditLog: [],
+    };
+  }
+  const managedSet = new Set(capabilities.managedOrgIds);
+  const adminSet = new Set(capabilities.adminOrgIds);
+  const [
+    allOrgs,
+    allJobs,
+    events,
+    news,
+    allPolicies,
+    importSources,
+    allAffs,
+    auditLog,
+  ] = await Promise.all([
+    client.queryOrganizations({ limit: 500 }),
+    client.queryJobs({ status: "all", limit: 500 }),
+    capabilities.isSuperadmin ? client.queryEvents({ limit: 500 }) : [],
+    capabilities.isSuperadmin ? client.queryNews({ limit: 500 }) : [],
+    client.queryPartnerPolicies(),
+    capabilities.isSuperadmin ? client.queryImportSources() : [],
+    client.queryAffiliations ? client.queryAffiliations() : [],
+    client.queryAuditLog({ actorDid, limit: 100 }),
+  ]);
+  return {
+    capabilities,
+    organizations: capabilities.isSuperadmin
+      ? allOrgs
+      : allOrgs.filter((o) => managedSet.has(o.org_id)),
+    affiliations: capabilities.isSuperadmin
+      ? allAffs
+      : allAffs.filter(
+          (a) => managedSet.has(a.org_id) || adminSet.has(a.parent_org_id),
+        ),
+    jobs: capabilities.isSuperadmin
+      ? allJobs
+      : allJobs.filter((j) => managedSet.has(j.org_id)),
+    events,
+    news,
+    importSources,
+    partnerPolicies: capabilities.isSuperadmin
+      ? allPolicies
+      : allPolicies.filter((p) => adminSet.has(p.partner_org_id)),
+    auditLog,
+  };
 }
 
 const CORS_HEADERS: Record<string, string> = {
@@ -378,6 +769,9 @@ function createHarbourMcpHandler(client: HarbourReadClient) {
 }
 
 const harbourRoutes = route({
+  authCallback: get("/_auth/callback"),
+  manage: get("/manage"),
+  manageAction: post("/manage/action"),
   home: get("/"),
   jobs: get("/jobs"),
   events: get("/events"),
@@ -407,7 +801,10 @@ function isCorsRoute(pathname: string): boolean {
   );
 }
 
-export function createHarbourRouter(client: HarbourReadClient) {
+export function createHarbourRouter(
+  client: HarbourReadClient | HarbourManageClient,
+  auth?: HarbourAuthDeps,
+) {
   const mcpHandler = createHarbourMcpHandler(client);
   const router = createRouter({
     middleware: [
@@ -436,6 +833,101 @@ export function createHarbourRouter(client: HarbourReadClient) {
 
   router.map(harbourRoutes, {
     actions: {
+      async authCallback({ url }) {
+        if (!auth) {
+          return new Response("Auth not configured", { status: 404 });
+        }
+        return handleAuthBounceCallback(url, auth.getSessionSecret());
+      },
+
+      async manage({ request, url }) {
+        if (!auth || !isManageClient(client)) {
+          return new Response("Manage workbench not configured", {
+            status: 404,
+          });
+        }
+        const session = await auth.getSession(request);
+        if (!session) {
+          const bounce = new URL("/bounce", auth.getAuthOrigin(url));
+          bounce.searchParams.set("next", url.toString());
+          return Response.redirect(bounce.toString(), 303);
+        }
+        const snapshot = await loadManageSnapshot(client, session.did);
+        if (
+          !snapshot.capabilities.isSuperadmin &&
+          snapshot.capabilities.managedOrgIds.length === 0
+        ) {
+          return renderHtml(
+            renderHarbourManageForbidden({
+              actorDid: session.did,
+              actorHandle: session.handle,
+            }),
+            403,
+          );
+        }
+        const activeTab = resolveActiveManageTab(
+          url.searchParams.get("tab"),
+          snapshot.capabilities,
+        );
+        const jobStatusFilter = parseJobStatusFilter(
+          url.searchParams.get("status"),
+        );
+        return renderHtml(
+          renderHarbourManagePage({
+            actorDid: session.did,
+            actorHandle: session.handle,
+            activeTab,
+            jobStatusFilter,
+            notice: url.searchParams.get("notice"),
+            error: url.searchParams.get("error"),
+            snapshot,
+          }),
+        );
+      },
+
+      async manageAction({ request, url }) {
+        if (!auth || !isManageClient(client)) {
+          return new Response("Manage workbench not configured", {
+            status: 404,
+          });
+        }
+        const session = await auth.getSession(request);
+        if (!session) {
+          const bounce = new URL("/bounce", auth.getAuthOrigin(url));
+          bounce.searchParams.set("next", new URL("/manage", url.origin).href);
+          return Response.redirect(bounce.toString(), 303);
+        }
+        const form = await request.formData();
+        const op = formStr(form, "op");
+        const tab = formStr(form, "tab") || "jobs";
+        const status = formStr(form, "status");
+        try {
+          const payload = buildManagePayload(op, form);
+          await client.mutate(op, session.did, payload);
+        } catch (err) {
+          if (isAuthError(err)) {
+            return new Response(err.message, {
+              status: 403,
+              headers: { "Content-Type": "text/plain; charset=utf-8" },
+            });
+          }
+          if (isBadRequestError(err)) {
+            return new Response(err.message, {
+              status: 400,
+              headers: { "Content-Type": "text/plain; charset=utf-8" },
+            });
+          }
+          throw err;
+        }
+        const redirectUrl = new URL("/manage", url.origin);
+        redirectUrl.searchParams.set("tab", tab);
+        if (tab === "jobs" && status) {
+          redirectUrl.searchParams.set("status", status);
+        }
+        redirectUrl.searchParams.set("notice", `Completed ${op}`);
+        return Response.redirect(redirectUrl.toString(), 303);
+      },
+
       async home() {
         const [allJobs, allOrgs, upcomingEvents, recentNews] =
           await Promise.all([
@@ -768,6 +1260,13 @@ export function createHarbourRouter(client: HarbourReadClient) {
 export function handleHarbourRequest(
   request: Request,
   env: HubEnv,
+  getSession?: (req: Request) => Promise<PdsSession | null>,
 ): Promise<Response> {
-  return createHarbourRouter(getHarbourOrbStub(env)).fetch(request);
+  return createHarbourRouter(getHarbourOrbStub(env), {
+    getSession:
+      getSession ??
+      ((req) => readSessionFromRequest(req, getSessionSecret(env))),
+    getSessionSecret: () => getSessionSecret(env),
+    getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
+  }).fetch(request);
 }

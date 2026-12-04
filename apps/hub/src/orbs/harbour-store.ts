@@ -50,6 +50,30 @@ export type HarbourJobRow = typeof harbourJobs.$inferSelect;
 export type HarbourEventRow = typeof harbourEvents.$inferSelect;
 export type HarbourNewsRow = typeof harbourNewsItems.$inferSelect;
 export type HarbourAuditRow = typeof harbourAuditLog.$inferSelect;
+export type HarbourPartnerPolicyRow =
+  typeof harbourPartnerPolicies.$inferSelect;
+export type HarbourImportSourceRow = typeof harbourImportSources.$inferSelect;
+export type HarbourAffiliationRow =
+  typeof harbourOrganizationAffiliations.$inferSelect;
+
+export interface HarbourActorCapabilities {
+  isSuperadmin: boolean;
+  adminOrgIds: string[];
+  moderatorOrgIds: string[];
+  managedOrgIds: string[];
+}
+
+export interface HarbourManageSnapshot {
+  capabilities: HarbourActorCapabilities;
+  organizations: EnrichedHarbourOrg[];
+  affiliations: HarbourAffiliationRow[];
+  jobs: EnrichedHarbourJob[];
+  events: EnrichedHarbourEvent[];
+  news: EnrichedHarbourNews[];
+  importSources: HarbourImportSourceRow[];
+  partnerPolicies: HarbourPartnerPolicyRow[];
+  auditLog: HarbourAuditRow[];
+}
 
 export type HarbourFloodMode = "normal" | "throttle" | "paused";
 export type HarbourOrgKind = "company" | "group" | "education" | "partner";
@@ -84,7 +108,7 @@ export interface HarbourJobQuery {
   affiliation?: string;
   orgSlug?: string;
   tag?: string;
-  status?: HarbourJobState;
+  status?: HarbourJobState | "all";
   q?: string;
   limit?: number;
 }
@@ -1560,6 +1584,189 @@ export function createHarbourStore(
       .slice(0, limit);
   }
 
+  function getActorCapabilities(actorDid: string): HarbourActorCapabilities {
+    const isSuperadmin = rebac.check(
+      "did",
+      actorDid,
+      "superadmin",
+      "system",
+      SYSTEM_ID,
+    );
+    const orgs = db
+      .select({ org_id: harbourOrganizations.org_id })
+      .from(harbourOrganizations)
+      .orderBy(asc(harbourOrganizations.org_name))
+      .all();
+
+    const adminOrgIds: string[] = [];
+    const moderatorOrgIds: string[] = [];
+    const managedSet = new Set<string>();
+
+    for (const { org_id } of orgs) {
+      const isAdmin =
+        isSuperadmin || rebac.check("did", actorDid, "admin", "org", org_id);
+      const isMod =
+        isAdmin || rebac.check("did", actorDid, "moderator", "org", org_id);
+      if (isAdmin) {
+        adminOrgIds.push(org_id);
+        managedSet.add(org_id);
+      }
+      if (isMod) {
+        moderatorOrgIds.push(org_id);
+        managedSet.add(org_id);
+      }
+    }
+
+    return {
+      isSuperadmin,
+      adminOrgIds,
+      moderatorOrgIds,
+      managedOrgIds: Array.from(managedSet),
+    };
+  }
+
+  function queryPartnerPolicies(): HarbourPartnerPolicyRow[] {
+    return db
+      .select()
+      .from(harbourPartnerPolicies)
+      .orderBy(asc(harbourPartnerPolicies.partner_org_id))
+      .all();
+  }
+
+  function queryImportSources(): HarbourImportSourceRow[] {
+    return db
+      .select()
+      .from(harbourImportSources)
+      .orderBy(asc(harbourImportSources.source_id))
+      .all();
+  }
+
+  function queryAffiliations(): HarbourAffiliationRow[] {
+    return db
+      .select()
+      .from(harbourOrganizationAffiliations)
+      .orderBy(
+        asc(harbourOrganizationAffiliations.parent_org_id),
+        asc(harbourOrganizationAffiliations.org_id),
+      )
+      .all();
+  }
+
+  function queryManageSnapshot(actorDid: string): HarbourManageSnapshot {
+    const capabilities = getActorCapabilities(actorDid);
+    if (!capabilities.isSuperadmin && capabilities.managedOrgIds.length === 0) {
+      return {
+        capabilities,
+        organizations: [],
+        affiliations: [],
+        jobs: [],
+        events: [],
+        news: [],
+        importSources: [],
+        partnerPolicies: [],
+        auditLog: [],
+      };
+    }
+
+    const managedSet = new Set(capabilities.managedOrgIds);
+    const adminSet = new Set(capabilities.adminOrgIds);
+
+    const allOrgs = queryOrganizations({ limit: 500 });
+    const organizations = capabilities.isSuperadmin
+      ? allOrgs
+      : allOrgs.filter((org) => managedSet.has(org.org_id));
+
+    const allAffiliations = queryAffiliations();
+    const affiliations = capabilities.isSuperadmin
+      ? allAffiliations
+      : allAffiliations.filter(
+          (a) => managedSet.has(a.org_id) || adminSet.has(a.parent_org_id),
+        );
+
+    const allJobs = queryJobs({ status: "all", limit: 500 });
+    const jobs = capabilities.isSuperadmin
+      ? allJobs
+      : allJobs.filter((job) => managedSet.has(job.org_id));
+
+    const events = capabilities.isSuperadmin ? queryEvents({ limit: 500 }) : [];
+    const news = capabilities.isSuperadmin ? queryNews({ limit: 500 }) : [];
+    const importSources = capabilities.isSuperadmin ? queryImportSources() : [];
+
+    const allPolicies = queryPartnerPolicies();
+    const partnerPolicies = capabilities.isSuperadmin
+      ? allPolicies
+      : allPolicies.filter((p) => adminSet.has(p.partner_org_id));
+
+    const auditLog = queryAuditLog({ actorDid, limit: 100 });
+
+    return {
+      capabilities,
+      organizations,
+      affiliations,
+      jobs,
+      events,
+      news,
+      importSources,
+      partnerPolicies,
+      auditLog,
+    };
+  }
+
+  function mutate(
+    opName: string,
+    actorDid: string,
+    payload: Record<string, unknown>,
+  ): unknown {
+    switch (opName) {
+      case "upsertOrganization":
+        return upsertOrganization(actorDid, payload as never);
+      case "deleteOrganization":
+        return deleteOrganization(actorDid, String(payload.org_id ?? ""));
+      case "setAffiliation":
+        return setAffiliation(actorDid, payload as never);
+      case "removeAffiliation":
+        return removeAffiliation(actorDid, payload as never);
+      case "upsertPerson":
+        return upsertPerson(actorDid, payload as never);
+      case "deletePerson":
+        return deletePerson(actorDid, String(payload.person_id ?? ""));
+      case "upsertProject":
+        return upsertProject(actorDid, payload as never);
+      case "deleteProject":
+        return deleteProject(actorDid, String(payload.project_id ?? ""));
+      case "upsertJob":
+        return upsertJob(actorDid, payload as never);
+      case "moderateJob":
+        return moderateJob(actorDid, payload as never);
+      case "deleteJob":
+        return deleteJob(actorDid, String(payload.job_id ?? ""));
+      case "upsertEvent":
+        return upsertEvent(actorDid, payload as never);
+      case "deleteEvent":
+        return deleteEvent(actorDid, String(payload.event_id ?? ""));
+      case "upsertNewsItem":
+        return upsertNewsItem(actorDid, payload as never);
+      case "deleteNewsItem":
+        return deleteNewsItem(actorDid, String(payload.news_id ?? ""));
+      case "upsertTag":
+        return upsertTag(actorDid, payload as never);
+      case "setEntityTags":
+        return setEntityTags(actorDid, payload as never);
+      case "upsertImportSource":
+        return upsertImportSource(actorDid, payload as never);
+      case "recordImportRun":
+        return recordImportRun(actorDid, payload as never);
+      case "setPartnerPolicy":
+        return setPartnerPolicy(actorDid, payload as never);
+      case "grantRole":
+        return grantRole(actorDid, payload as never);
+      case "revokeRole":
+        return revokeRole(actorDid, payload as never);
+      default:
+        throw new Error(`Unknown HarbourOrb operation: ${opName}`);
+    }
+  }
+
   return {
     rebac,
     // 22 Lean-verified mutations
@@ -1585,6 +1792,7 @@ export function createHarbourStore(
     setPartnerPolicy,
     grantRole,
     revokeRole,
+    mutate,
     // Uniform queries
     queryOrganizations,
     queryJobs,
@@ -1593,5 +1801,11 @@ export function createHarbourStore(
     queryPeople,
     queryProjects,
     queryAuditLog,
+    // Manage capabilities & workbench queries
+    getActorCapabilities,
+    queryPartnerPolicies,
+    queryImportSources,
+    queryAffiliations,
+    queryManageSnapshot,
   };
 }

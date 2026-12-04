@@ -604,3 +604,270 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
   assert.ok(newsHtml.includes("announcement"));
   assert.ok(newsHtml.includes("/rss/news.xml"));
 });
+
+function postForm(
+  router: ReturnType<typeof createHarbourRouter>,
+  fields: Record<string, string>,
+) {
+  const body = new URLSearchParams(fields);
+  return router.fetch(
+    new Request("https://siliconharbour.dev/manage/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    }),
+  );
+}
+
+test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tightening, and scoped POST actions", async () => {
+  const store = setupStore();
+  seedEcosystem(store);
+
+  store.upsertJob(JACK, {
+    job_id: "job-colab-pending",
+    org_id: "colab",
+    job_title: "CoLab Pending Systems Role",
+    job_status: "pending",
+  });
+  store.upsertJob(JACK, {
+    job_id: "job-verafin-pending",
+    org_id: "verafin",
+    job_title: "Verafin Detection Role",
+    job_status: "pending",
+  });
+
+  // Verify getActorCapabilities directly
+  const jackCaps = store.getActorCapabilities(JACK);
+  assert.equal(jackCaps.isSuperadmin, true);
+  assert.equal(jackCaps.managedOrgIds.length, 5);
+
+  const aliceCaps = store.getActorCapabilities(ALICE);
+  assert.equal(aliceCaps.isSuperadmin, false);
+  assert.deepEqual(aliceCaps.adminOrgIds, ["technl"]);
+  assert.ok(aliceCaps.managedOrgIds.includes("technl"));
+  assert.ok(aliceCaps.managedOrgIds.includes("colab"));
+  assert.ok(!aliceCaps.managedOrgIds.includes("verafin"));
+  assert.ok(!aliceCaps.managedOrgIds.includes("genesis"));
+
+  const bobCaps = store.getActorCapabilities(BOB);
+  assert.equal(bobCaps.isSuperadmin, false);
+  assert.deepEqual(bobCaps.adminOrgIds, []);
+  assert.ok(bobCaps.managedOrgIds.includes("technl"));
+  assert.ok(bobCaps.managedOrgIds.includes("colab"));
+  assert.ok(!bobCaps.managedOrgIds.includes("verafin"));
+
+  const randomCaps = store.getActorCapabilities(RANDOM);
+  assert.equal(randomCaps.isSuperadmin, false);
+  assert.deepEqual(randomCaps.managedOrgIds, []);
+
+  function makeRouter(actorDid: string | null, handle?: string) {
+    return createHarbourRouter(store, {
+      getSession: async () =>
+        actorDid
+          ? {
+              did: actorDid,
+              handle: handle ?? actorDid,
+              pdsUrl: "https://pds.harrhy.xyz",
+              accessJwt: "test-access-jwt",
+              refreshJwt: "test-refresh-jwt",
+              isLocal: true,
+            }
+          : null,
+      getSessionSecret: () => "test-secret",
+      getAuthOrigin: () => "https://auth.harrhy.xyz",
+    });
+  }
+
+  // 1. Unauthenticated GET /manage redirects 303 to auth.harrhy.xyz/bounce
+  const unauthRouter = makeRouter(null);
+  const unauthRes = await unauthRouter.fetch(
+    new Request("https://siliconharbour.dev/manage?tab=jobs"),
+  );
+  assert.equal(unauthRes.status, 303);
+  const bounceLoc = unauthRes.headers.get("Location") ?? "";
+  assert.ok(bounceLoc.startsWith("https://auth.harrhy.xyz/bounce?next="));
+  assert.ok(
+    bounceLoc.includes(
+      encodeURIComponent("https://siliconharbour.dev/manage?tab=jobs"),
+    ),
+  );
+
+  // 2. Unauthorized random DID gets 403 HTML on GET /manage
+  const randomRouter = makeRouter(RANDOM, "random.bsky.social");
+  const randomRes = await randomRouter.fetch(
+    new Request("https://siliconharbour.dev/manage"),
+  );
+  assert.equal(randomRes.status, 403);
+  const randomHtml = await randomRes.text();
+  assert.ok(randomHtml.includes("Forbidden"));
+
+  // 3. Superadmin (Jack) sees all 7 tabs and can perform mutations via POST /manage/action
+  const jackRouter = makeRouter(JACK, "jack.harrhy.xyz");
+  const jackRes = await jackRouter.fetch(
+    new Request("https://siliconharbour.dev/manage"),
+  );
+  assert.equal(jackRes.status, 200);
+  const jackHtml = await jackRes.text();
+  assert.ok(jackHtml.includes("Superadmin"));
+  for (const tab of [
+    "jobs",
+    "orgs",
+    "events",
+    "news",
+    "imports",
+    "partners",
+    "audit",
+  ]) {
+    assert.ok(
+      jackHtml.includes(`/manage?tab=${tab}`),
+      `Expected superadmin to see tab ${tab}`,
+    );
+  }
+  assert.ok(jackHtml.includes("CoLab Pending Systems Role"));
+  assert.ok(jackHtml.includes("Verafin Detection Role"));
+
+  // Superadmin creates a new org via POST /manage/action
+  const createOrgRes = await postForm(jackRouter, {
+    op: "upsertOrganization",
+    tab: "orgs",
+    org_id: "mysa",
+    org_slug: "mysa",
+    org_name: "Mysa Smart Thermostats",
+    org_kind: "company",
+  });
+  assert.equal(createOrgRes.status, 303);
+  assert.ok((createOrgRes.headers.get("Location") ?? "").includes("tab=orgs"));
+
+  // Superadmin links Mysa -> TechNL affiliation via POST /manage/action
+  const affRes = await postForm(jackRouter, {
+    op: "setAffiliation",
+    tab: "orgs",
+    org_id: "mysa",
+    parent_org_id: "technl",
+    affiliation_kind: "member",
+  });
+  assert.equal(affRes.status, 303);
+
+  // Superadmin flips Genesis flood_mode to throttle via POST /manage/action
+  const jackFloodRes = await postForm(jackRouter, {
+    op: "setPartnerPolicy",
+    tab: "partners",
+    partner_org_id: "genesis",
+    flood_mode: "throttle",
+  });
+  assert.equal(jackFloodRes.status, 303);
+
+  // Superadmin grants a partner role via POST /manage/action
+  const jackGrantRes = await postForm(jackRouter, {
+    op: "grantRole",
+    tab: "partners",
+    org_id: "genesis",
+    relation: "moderator",
+    subject_did: "did:plc:dave-genesis-mod",
+  });
+  assert.equal(jackGrantRes.status, 303);
+
+  // Superadmin invalid state-machine transition (pending -> reopen) returns 400
+  const invalidTransitionRes = await postForm(jackRouter, {
+    op: "moderateJob",
+    tab: "jobs",
+    job_id: "job-verafin-pending",
+    event: "reopen",
+  });
+  assert.equal(invalidTransitionRes.status, 400);
+
+  // 4. TechNL moderator (Bob) sees tightened UI (only CoLab jobs, only jobs + audit tabs)
+  const bobRouter = makeRouter(BOB, "bob.technl.ca");
+  const bobRes = await bobRouter.fetch(
+    new Request("https://siliconharbour.dev/manage"),
+  );
+  assert.equal(bobRes.status, 200);
+  const bobHtml = await bobRes.text();
+  assert.ok(bobHtml.includes("Partner Moderator"));
+  assert.ok(bobHtml.includes("/manage?tab=jobs"));
+  assert.ok(bobHtml.includes("/manage?tab=audit"));
+  assert.ok(!bobHtml.includes("/manage?tab=events"));
+  assert.ok(!bobHtml.includes("/manage?tab=news"));
+  assert.ok(!bobHtml.includes("/manage?tab=imports"));
+  assert.ok(!bobHtml.includes("/manage?tab=partners"));
+  assert.ok(bobHtml.includes("CoLab Pending Systems Role"));
+  assert.ok(!bobHtml.includes("Verafin Detection Role"));
+
+  // Bob approves CoLab job via POST /manage/action
+  const bobApproveRes = await postForm(bobRouter, {
+    op: "moderateJob",
+    tab: "jobs",
+    job_id: "job-colab-pending",
+    event: "approve",
+  });
+  assert.equal(bobApproveRes.status, 303);
+  const publishedColab = store
+    .queryJobs({ orgSlug: "colab", status: "published" })
+    .find((j) => j.job_id === "job-colab-pending");
+  assert.ok(publishedColab);
+
+  // Bob gets 403 attempting to moderate Verafin (Genesis) or create an org
+  const bobVerafinRes = await postForm(bobRouter, {
+    op: "moderateJob",
+    tab: "jobs",
+    job_id: "job-verafin-pending",
+    event: "approve",
+  });
+  assert.equal(bobVerafinRes.status, 403);
+
+  const bobCreateOrgRes = await postForm(bobRouter, {
+    op: "upsertOrganization",
+    tab: "orgs",
+    org_slug: "sneaky-org",
+    org_name: "Sneaky Org",
+    org_kind: "company",
+  });
+  assert.equal(bobCreateOrgRes.status, 403);
+
+  // 5. TechNL admin (Alice) flips TechNL flood_mode to paused and grants a moderator,
+  //    and gets 403 trying to flip Genesis flood_mode
+  const aliceRouter = makeRouter(ALICE, "alice.technl.ca");
+  const alicePartnersRes = await aliceRouter.fetch(
+    new Request("https://siliconharbour.dev/manage?tab=partners"),
+  );
+  assert.equal(alicePartnersRes.status, 200);
+  const alicePartnersHtml = await alicePartnersRes.text();
+  assert.ok(alicePartnersHtml.includes("TechNL"));
+  assert.ok(!alicePartnersHtml.includes("/manage?tab=imports"));
+  assert.ok(!alicePartnersHtml.includes("/manage?tab=events"));
+
+  const alicePauseRes = await postForm(aliceRouter, {
+    op: "setPartnerPolicy",
+    tab: "partners",
+    partner_org_id: "technl",
+    flood_mode: "paused",
+  });
+  assert.equal(alicePauseRes.status, 303);
+  const policies = store.queryPartnerPolicies();
+  assert.equal(
+    policies.find((p) => p.partner_org_id === "technl")?.flood_mode,
+    "paused",
+  );
+
+  const aliceDelegateRes = await postForm(aliceRouter, {
+    op: "grantRole",
+    tab: "partners",
+    org_id: "technl",
+    relation: "moderator",
+    subject_did: "did:plc:eve-technl-mod",
+  });
+  assert.equal(aliceDelegateRes.status, 303);
+  assert.ok(
+    store
+      .getActorCapabilities("did:plc:eve-technl-mod")
+      .managedOrgIds.includes("colab"),
+  );
+
+  const aliceGenesisRes = await postForm(aliceRouter, {
+    op: "setPartnerPolicy",
+    tab: "partners",
+    partner_org_id: "genesis",
+    flood_mode: "paused",
+  });
+  assert.equal(aliceGenesisRes.status, 403);
+});
