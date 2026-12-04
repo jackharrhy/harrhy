@@ -3,6 +3,7 @@ import { tokens } from "@harrhy/ui/theme";
 import { css, type RemixNode } from "remix/component";
 import type { TelemetryGear } from "@harrhy/logger/otlp";
 import type { TelemetryBudgetSnapshot } from "../store.ts";
+import { CANONICAL_TOPOLOGY_NODES } from "../topology-spec.gen.ts";
 import { formatBytes } from "./shell.tsx";
 
 const meterGridStyles = css({
@@ -102,9 +103,12 @@ export function renderTelemetryBudgetView(props: {
     ) / 10,
   );
   const knownServices = new Set(budget.policies.map((p) => p.service));
+  const canonicalAppServices = CANONICAL_TOPOLOGY_NODES.filter(
+    (node) => node.tier === "app" && node.id !== "telemetry",
+  ).map((node) => node.id);
   const policies = [
     ...budget.policies,
-    ...["hub", "ref", "slides"]
+    ...canonicalAppServices
       .filter((svc) => !knownServices.has(svc))
       .map((service) => ({
         service,

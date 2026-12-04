@@ -30,10 +30,8 @@ import { runHubRequestLog } from "../src/logging.ts";
 import { ContactFormOrb } from "../src/plugins/contact-form/orb.ts";
 import { GuestbookOrb } from "../src/plugins/guestbook/orb.ts";
 import { createAuthRouter } from "../src/routers/auth.ts";
-import {
-  createSiteOrbSyncAdapter,
-  serveAssetRequest,
-} from "../src/site-adapter.ts";
+import { createEdgeRouter } from "../src/routers/edge.ts";
+import { createSiteOrbSyncAdapter } from "../src/site-adapter.ts";
 import { renderClaimPage, renderLoginPage } from "../src/views/auth.tsx";
 import { renderHtml } from "../src/views/html.ts";
 
@@ -207,26 +205,21 @@ test("Hub isolates R2 media buckets per site and routes each subdomain safely", 
   assert.equal(siteMediaKey("andrew", "photo.jpg"), "photo.jpg");
   assert.equal(siteMediaKey("luke", "photo.jpg"), "photo.jpg");
 
-  const jackAsset = await serveAssetRequest(
-    env,
+  const edgeRouter = createEdgeRouter({ env });
+  const jackAsset = await edgeRouter.fetch(
     new Request("https://jackharrhy.com/asset/logo.txt"),
-    "/asset/logo.txt",
   );
-  assert.equal(await jackAsset?.text(), "jack-bytes");
+  assert.equal(await jackAsset.text(), "jack-bytes");
 
-  const andrewAsset = await serveAssetRequest(
-    env,
+  const andrewAsset = await edgeRouter.fetch(
     new Request("https://andrewgossecomposer.com/asset/site/andrew/score.txt"),
-    "/asset/site/andrew/score.txt",
   );
-  assert.equal(await andrewAsset?.text(), "andrew-bytes");
+  assert.equal(await andrewAsset.text(), "andrew-bytes");
 
-  const lukeAsset = await serveAssetRequest(
-    env,
+  const lukeAsset = await edgeRouter.fetch(
     new Request("https://luke.jackharrhy.dev/asset/site/luke/track.txt"),
-    "/asset/site/luke/track.txt",
   );
-  assert.equal(await lukeAsset?.text(), "luke-bytes");
+  assert.equal(await lukeAsset.text(), "luke-bytes");
 
   assert.equal(getOperatorDid(env), "did:plc:realjack");
   assert.deepEqual(getConfiguredSiteOwner(env, "andrew"), {
