@@ -13,7 +13,7 @@ import {
   defineTool,
   Server,
   type CallToolResult,
-} from "../src/index.ts";
+} from "../src/mcp.ts";
 
 test("accepts existing Zod contracts without a second validator or schema declaration", async () => {
   const definition = defineTool({

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import type { McpTelemetryEvent } from "@harrhy/mcp";
+import type { McpTelemetryEvent } from "@harrhy/orbit/mcp";
 import { createNodeSqlStorage } from "@harrhy/orbit";
 import { createHarbourStore } from "../src/orbs/harbour-store.ts";
 import { createHarbourRouter } from "../src/routers/harbour.ts";

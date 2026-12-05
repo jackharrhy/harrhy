@@ -6,14 +6,18 @@ import {
   type PdsSession,
 } from "@harrhy/atproto";
 import { currentLog } from "@harrhy/logger";
+import { OrbAuthError, z } from "@harrhy/orbit";
 import {
+  buildMcpLogFields,
+  compactMcpRecord,
   createNativeHandler,
+  defineTool,
+  MCP_READ_ONLY_ANNOTATIONS,
+  mcpIntentField,
+  mcpJsonResult,
   Server,
   type McpTelemetryEvent,
-  type Tool,
-  type ToolAnnotations,
-} from "@harrhy/mcp";
-import { OrbAuthError } from "@harrhy/orbit";
+} from "@harrhy/orbit/mcp";
 import {
   buildSubdomainOrigin,
   getHarbourOrbStub,
@@ -580,200 +584,148 @@ function rssResponse(xml: string): Response {
 
 const HARBOUR_PUBLIC_ORIGIN = "https://siliconharbour.dev";
 
-const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
-  readOnlyHint: true,
-  idempotentHint: true,
-  openWorldHint: false,
-};
-
-const INTENT_PROP = {
-  type: "string",
-  description:
-    "Optional brief note on what the user is trying to accomplish (improves tool quality telemetry).",
-} as const;
-
-const HARBOUR_MCP_TOOLS: Tool[] = [
-  {
+const HARBOUR_MCP_TOOL_DEFS = [
+  defineTool({
     name: "search_harbour",
     description:
       "Search across all Silicon Harbour entities (jobs, organizations, events, news, people) in a single turn. Use this first when answering open-ended questions about the Newfoundland & Labrador tech scene.",
-    annotations: READ_ONLY_ANNOTATIONS,
-    inputSchema: {
-      type: "object",
-      required: ["q"],
-      properties: {
-        q: {
-          type: "string",
-          description:
-            "Search keyword or name (e.g. 'Spellbook', 'AI', 'MUN', 'DevFest', 'React')",
-        },
-        limit: {
-          type: "integer",
-          minimum: 1,
-          maximum: 50,
-          description: "Max results per entity category (default 10)",
-        },
-        intent: INTENT_PROP,
-      },
-    },
-  },
-  {
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      q: z
+        .string()
+        .describe(
+          "Search keyword or name (e.g. 'Spellbook', 'AI', 'MUN', 'DevFest', 'React')",
+        ),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(50)
+        .optional()
+        .describe("Max results per entity category (default 10)"),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
     name: "get_organization",
     description:
       "Get a complete profile for one Silicon Harbour organization (company, group, education, or partner) including its affiliations, active jobs, upcoming events, and projects in one call.",
-    annotations: READ_ONLY_ANNOTATIONS,
-    inputSchema: {
-      type: "object",
-      required: ["slug"],
-      properties: {
-        slug: {
-          type: "string",
-          description:
-            "Organization slug (e.g. 'spellbook', 'verafin', 'cts-nl', 'technl')",
-        },
-        intent: INTENT_PROP,
-      },
-    },
-  },
-  {
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      slug: z
+        .string()
+        .describe(
+          "Organization slug (e.g. 'spellbook', 'verafin', 'cts-nl', 'technl')",
+        ),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
     name: "get_event",
     description:
       "Get full details for a single Silicon Harbour tech event by slug, including description, schedule/recurrence, organizer slug, location, and link.",
-    annotations: READ_ONLY_ANNOTATIONS,
-    inputSchema: {
-      type: "object",
-      required: ["slug"],
-      properties: {
-        slug: {
-          type: "string",
-          description: "Event slug (from list_events or search_harbour)",
-        },
-        intent: INTENT_PROP,
-      },
-    },
-  },
-  {
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      slug: z
+        .string()
+        .describe("Event slug (from list_events or search_harbour)"),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
     name: "list_jobs",
     description:
       "List active tech jobs in Newfoundland & Labrador from Silicon Harbour. Filter by partner affiliation slug (e.g. 'technl', 'genesis'), organization slug, tag, or search query.",
-    annotations: READ_ONLY_ANNOTATIONS,
-    inputSchema: {
-      type: "object",
-      properties: {
-        affiliation: {
-          type: "string",
-          description: "Parent organization slug (e.g. 'technl', 'genesis')",
-        },
-        org: { type: "string", description: "Hiring organization slug" },
-        tag: { type: "string", description: "Tag slug" },
-        q: { type: "string", description: "Substring search query" },
-        limit: { type: "integer", minimum: 1, maximum: 500 },
-        intent: INTENT_PROP,
-      },
-    },
-  },
-  {
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      affiliation: z
+        .string()
+        .optional()
+        .describe("Parent organization slug (e.g. 'technl', 'genesis')"),
+      org: z.string().optional().describe("Hiring organization slug"),
+      tag: z.string().optional().describe("Tag slug"),
+      q: z.string().optional().describe("Substring search query"),
+      limit: z.number().int().min(1).max(500).optional(),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
     name: "list_organizations",
     description:
       "List organizations (companies, groups, education, partners) in the Silicon Harbour directory.",
-    annotations: READ_ONLY_ANNOTATIONS,
-    inputSchema: {
-      type: "object",
-      properties: {
-        kind: {
-          type: "string",
-          enum: ["company", "group", "education", "partner"],
-        },
-        affiliation: {
-          type: "string",
-          description: "Parent organization slug (e.g. 'technl', 'genesis')",
-        },
-        tag: { type: "string" },
-        q: { type: "string" },
-        limit: { type: "integer", minimum: 1, maximum: 500 },
-        intent: INTENT_PROP,
-      },
-    },
-  },
-  {
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      kind: z.enum(["company", "group", "education", "partner"]).optional(),
+      affiliation: z
+        .string()
+        .optional()
+        .describe("Parent organization slug (e.g. 'technl', 'genesis')"),
+      tag: z.string().optional(),
+      q: z.string().optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
     name: "list_events",
     description:
       "List tech events and recurring meetups in Newfoundland & Labrador.",
-    annotations: READ_ONLY_ANNOTATIONS,
-    inputSchema: {
-      type: "object",
-      properties: {
-        q: {
-          type: "string",
-          description: "Substring filter on title, organizer, or location",
-        },
-        affiliation: { type: "string" },
-        org: { type: "string" },
-        tag: { type: "string" },
-        upcoming: {
-          type: "boolean",
-          description:
-            "When true, returns upcoming one-off and active recurring events",
-        },
-        limit: { type: "integer", minimum: 1, maximum: 500 },
-        intent: INTENT_PROP,
-      },
-    },
-  },
-  {
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      q: z
+        .string()
+        .optional()
+        .describe("Substring filter on title, organizer, or location"),
+      affiliation: z.string().optional(),
+      org: z.string().optional(),
+      tag: z.string().optional(),
+      upcoming: z
+        .boolean()
+        .optional()
+        .describe(
+          "When true, returns upcoming one-off and active recurring events",
+        ),
+      limit: z.number().int().min(1).max(500).optional(),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
     name: "list_news",
     description: "List community news and announcements from Silicon Harbour.",
-    annotations: READ_ONLY_ANNOTATIONS,
-    inputSchema: {
-      type: "object",
-      properties: {
-        affiliation: { type: "string" },
-        org: { type: "string" },
-        kind: { type: "string" },
-        tag: { type: "string" },
-        limit: { type: "integer", minimum: 1, maximum: 500 },
-        intent: INTENT_PROP,
-      },
-    },
-  },
-  {
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      affiliation: z.string().optional(),
+      org: z.string().optional(),
+      kind: z.string().optional(),
+      tag: z.string().optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
     name: "list_people",
     description: "List community members in the Silicon Harbour directory.",
-    annotations: READ_ONLY_ANNOTATIONS,
-    inputSchema: {
-      type: "object",
-      properties: {
-        q: { type: "string" },
-        limit: { type: "integer", minimum: 1, maximum: 500 },
-        intent: INTENT_PROP,
-      },
-    },
-  },
-  {
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      q: z.string().optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
     name: "list_projects",
     description: "List community and company projects in Silicon Harbour.",
-    annotations: READ_ONLY_ANNOTATIONS,
-    inputSchema: {
-      type: "object",
-      properties: {
-        org: { type: "string" },
-        q: { type: "string" },
-        limit: { type: "integer", minimum: 1, maximum: 500 },
-        intent: INTENT_PROP,
-      },
-    },
-  },
-];
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      org: z.string().optional(),
+      q: z.string().optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+      intent: mcpIntentField,
+    }),
+  }),
+] as const;
 
-function compactRecord(obj: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (v === null || v === undefined || v === "") continue;
-    if (Array.isArray(v) && v.length === 0) continue;
-    out[k] = v;
-  }
-  return out;
-}
+const HARBOUR_MCP_TOOLS = HARBOUR_MCP_TOOL_DEFS.map((d) => d.descriptor);
 
 function isoDate(ms: number | null | undefined): string | undefined {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) {
@@ -783,7 +735,7 @@ function isoDate(ms: number | null | undefined): string | undefined {
 }
 
 function serializeJobForMcp(job: EnrichedHarbourJob): Record<string, unknown> {
-  return compactRecord({
+  return compactMcpRecord({
     job_id: job.job_id,
     title: job.job_title,
     org_name: job.org_name,
@@ -800,7 +752,7 @@ function serializeJobForMcp(job: EnrichedHarbourJob): Record<string, unknown> {
 }
 
 function serializeOrgForMcp(org: EnrichedHarbourOrg): Record<string, unknown> {
-  return compactRecord({
+  return compactMcpRecord({
     slug: org.org_slug,
     name: org.org_name,
     kind: org.org_kind,
@@ -815,7 +767,7 @@ function serializeEventForMcp(
   ev: EnrichedHarbourEvent,
   options?: { includeDescription?: boolean },
 ): Record<string, unknown> {
-  return compactRecord({
+  return compactMcpRecord({
     slug: ev.event_slug,
     title: ev.event_title,
     starts_at: isoDate(ev.starts_at),
@@ -833,7 +785,7 @@ function serializeEventForMcp(
 function serializeNewsForMcp(
   item: EnrichedHarbourNews,
 ): Record<string, unknown> {
-  return compactRecord({
+  return compactMcpRecord({
     id: item.news_id,
     title: item.news_title,
     kind: item.news_kind,
@@ -848,7 +800,7 @@ function serializeNewsForMcp(
 function serializePersonForMcp(
   person: HarbourPersonRow,
 ): Record<string, unknown> {
-  return compactRecord({
+  return compactMcpRecord({
     slug: person.person_slug,
     name: person.person_name,
     bio: person.person_bio,
@@ -859,7 +811,7 @@ function serializePersonForMcp(
 function serializeProjectForMcp(
   project: HarbourProjectRow,
 ): Record<string, unknown> {
-  return compactRecord({
+  return compactMcpRecord({
     slug: project.project_slug,
     name: project.project_name,
     description: project.project_description,
@@ -868,49 +820,13 @@ function serializeProjectForMcp(
   });
 }
 
-function mcpJsonResult(payload: Record<string, unknown>, isError = false) {
-  return {
-    ...(isError ? { isError: true } : {}),
-    content: [{ type: "text" as const, text: JSON.stringify(payload) }],
-    structuredContent: payload,
-  };
-}
-
 function recordMcpTelemetryToLog(event: McpTelemetryEvent): void {
-  const eventKind =
-    event.method === "tools/call"
-      ? "mcp.tool_call"
-      : event.method === "tools/list"
-        ? "mcp.tools_list"
-        : event.method === "initialize"
-          ? "mcp.initialize"
-          : "mcp.request";
-  currentLog()?.set({
-    "event.kind": eventKind,
-    "site.id": "siliconharbour",
-    operation: "harbour.mcp",
-    "mcp.method": event.method,
-    ...(event.tool ? { "mcp.tool": event.tool } : {}),
-    ...(event.intent ? { "mcp.intent": event.intent } : {}),
-    ...(event.argsKeys && event.argsKeys.length > 0
-      ? { "mcp.args_keys": event.argsKeys.join(",") }
-      : {}),
-    ...(event.sessionId ? { "mcp.session_id": event.sessionId } : {}),
-    ...(event.clientName ? { "mcp.client": event.clientName } : {}),
-    ...(event.clientVersion
-      ? { "mcp.client_version": event.clientVersion }
-      : {}),
-    ...(event.protocolVersion
-      ? { "mcp.protocol_version": event.protocolVersion }
-      : {}),
-    "mcp.duration_ms": event.durationMs,
-    "mcp.response_bytes": event.responseBytes,
-    ...(event.resultCount !== undefined
-      ? { "mcp.result_count": event.resultCount }
-      : {}),
-    "mcp.is_error": event.isError,
-    ...(event.errorKind ? { "mcp.error_kind": event.errorKind } : {}),
-  });
+  currentLog()?.set(
+    buildMcpLogFields(event, {
+      siteId: "siliconharbour",
+      operation: "harbour.mcp",
+    }),
+  );
 }
 
 function optString(

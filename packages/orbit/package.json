@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
+    "./mcp": "./src/mcp.ts",
     "./rebac": "./src/rebac.ts",
     "./signal": "./src/signal.ts",
     "./watch": "./src/watch.ts",
@@ -17,9 +18,15 @@
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
     "@standard-schema/spec": "1.1.0",
     "capnweb": "0.13.0",
     "drizzle-orm": "0.45.4",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/sdk": "1.32.1",
+    "@types/node": "26.6.6"
   }
 }
