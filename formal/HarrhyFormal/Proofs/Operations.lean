@@ -1,5 +1,6 @@
 import HarrhyFormal.Semantics.Operations
 import HarrhyFormal.Data.Harbour
+import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Orbit
 import HarrhyFormal.Data.Operations
 
@@ -51,5 +52,36 @@ theorem harbour_no_direct_protected_table_crud :
 
 theorem harbour_all_non_system_guards_scoped :
     allNonSystemGuardsScoped harbourMutations = true := by decide
+
+-- ---------------------------------------------------------------------------
+-- TeaCMS (`SiteOrb`) Mutation Catalog Proofs
+-- ---------------------------------------------------------------------------
+
+private def teacmsOwnedTables : List TableSpec :=
+  Data.TeaCMS.siteTableSpecs ++ Data.Orbit.tableSpecs
+
+theorem teacms_ops_unique_names :
+    uniqueOpNames teacmsMutations = true := by decide
+
+theorem teacms_ops_all_guards_valid :
+    allGuardsValid Data.TeaCMS.teacmsModel teacmsMutations = true := by decide
+
+theorem teacms_ops_all_writes_owned :
+    allWritesOwned teacmsOwnedTables teacmsMutations = true := by decide
+
+theorem teacms_ops_cover_all_mutable_tables :
+    allMutableTablesCovered teacmsOwnedTables appendOnlyTables teacmsMutations = true := by decide
+
+theorem teacms_audit_log_append_only :
+    tableIsAppendOnly "orbit_audit_log" teacmsMutations = true := by decide
+
+theorem teacms_ops_all_audited :
+    allMutationsAudited teacmsMutations = true := by decide
+
+theorem teacms_no_direct_protected_table_crud :
+    noDirectProtectedTableCrud ["orbit_tuples", "orbit_audit_log"] teacmsMutations = true := by decide
+
+theorem teacms_all_non_system_guards_scoped :
+    allNonSystemGuardsScoped teacmsMutations = true := by decide
 
 end HarrhyFormal.Proofs.Operations

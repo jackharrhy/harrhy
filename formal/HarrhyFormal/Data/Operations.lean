@@ -221,4 +221,96 @@ def harbourMutations : List MutationSpec :=
       writes := [del "orbit_tuples"] }
   ]
 
+/-- Canonical `SiteOrb` (TeaCMS) Mutation Catalog (11 Operations).
+    Covers 100% of `siteTableSpecs` + `orbit_tuples` while keeping `orbit_audit_log` append-only. -/
+def teacmsMutations : List MutationSpec :=
+  [ -- Pages (4)
+    { name := "savePage", group := "Pages"
+      description := "Create or update a site page with TeaCMSPage visibility transition and ATProto sync"
+      guardObjType := "site", guardRel := "editor"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["pages"]
+      writes := [upsert "site_pages"] }
+  , { name := "movePage", group := "Pages"
+      description := "Move or rename a site page route key and path"
+      guardObjType := "site", guardRel := "editor"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["pages"]
+      writes := [upsert "site_pages", del "site_pages"] }
+  , { name := "deletePage", group := "Pages"
+      description := "Delete a site page and mirror deletion for private ATProto Spaces"
+      guardObjType := "site", guardRel := "editor"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["pages"]
+      writes := [del "site_pages"] }
+  , { name := "clearPages", group := "Pages"
+      description := "Delete all pages in the site"
+      guardObjType := "site", guardRel := "owner"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["pages"]
+      writes := [del "site_pages"] }
+
+    -- Assets (4)
+  , { name := "registerAsset", group := "Assets"
+      description := "Register or update an uploaded R2 site asset"
+      guardObjType := "site", guardRel := "editor"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["assets"]
+      writes := [upsert "site_assets"] }
+  , { name := "deleteAsset", group := "Assets"
+      description := "Delete a site asset row and its R2 object"
+      guardObjType := "site", guardRel := "editor"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["assets"]
+      writes := [del "site_assets"] }
+  , { name := "renameAsset", group := "Assets"
+      description := "Rename a site asset in R2 and rewrite page/chrome references"
+      guardObjType := "site", guardRel := "editor"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["assets", "pages", "settings"]
+      writes :=
+        [ upsert "site_assets"
+        , del "site_assets"
+        , { tableName := "site_pages", effects := [.update] }
+        , { tableName := "site_settings", effects := [.update] }
+        ] }
+  , { name := "clearAssets", group := "Assets"
+      description := "Clear all registered assets in the site"
+      guardObjType := "site", guardRel := "owner"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["assets"]
+      writes := [del "site_assets"] }
+
+    -- Settings & Membership (3)
+  , { name := "setSetting", group := "Settings"
+      description := "Set a site configuration or theme setting (quota_bytes restricted to operator)"
+      guardObjType := "site", guardRel := "owner"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["settings"]
+      writes := [upsert "site_settings"] }
+  , { name := "upsertMember", group := "Members"
+      description := "Add or update a site member and sync Zanzibar ReBAC tuples"
+      guardObjType := "site", guardRel := "owner"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["members"]
+      writes := [upsert "site_members", ins "orbit_tuples", del "orbit_tuples"] }
+  , { name := "removeMember", group := "Members"
+      description := "Remove a site member and revoke their Zanzibar ReBAC tuples"
+      guardObjType := "site", guardRel := "owner"
+      kind := .custom
+      scopeCol := some "site_id"
+      invalidates := ["members"]
+      writes := [del "site_members", del "orbit_tuples"] }
+  ]
+
 end HarrhyFormal.Data.Operations
