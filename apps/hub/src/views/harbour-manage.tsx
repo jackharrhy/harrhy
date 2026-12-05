@@ -22,6 +22,7 @@ import type {
 } from "../orbs/harbour-store.ts";
 
 export type HarbourManageTab =
+  | "overview"
   | "jobs"
   | "orgs"
   | "events"
@@ -40,14 +41,19 @@ export interface HarbourManagePageProps {
   snapshot: HarbourManageSnapshot;
 }
 
-const ALL_TABS: ReadonlyArray<{ id: HarbourManageTab; label: string }> = [
-  { id: "jobs", label: "Jobs" },
-  { id: "orgs", label: "Orgs" },
-  { id: "events", label: "Events" },
-  { id: "news", label: "News" },
-  { id: "imports", label: "Imports" },
-  { id: "partners", label: "Partners" },
-  { id: "audit", label: "Audit" },
+const ALL_TABS: ReadonlyArray<{
+  id: HarbourManageTab;
+  label: string;
+  group: "Home" | "Moderation" | "Directory" | "Operations";
+}> = [
+  { id: "overview", label: "Dashboard", group: "Home" },
+  { id: "jobs", label: "Jobs", group: "Moderation" },
+  { id: "orgs", label: "Organizations", group: "Directory" },
+  { id: "events", label: "Events", group: "Directory" },
+  { id: "news", label: "News", group: "Directory" },
+  { id: "imports", label: "Imports", group: "Operations" },
+  { id: "partners", label: "Partners & Roles", group: "Operations" },
+  { id: "audit", label: "Audit Log", group: "Operations" },
 ];
 
 const JOB_STATUSES: ReadonlyArray<HarbourJobState> = [
@@ -104,7 +110,7 @@ function getAllowedManageTabs(
   const isAnyAdmin =
     capabilities.isSuperadmin || capabilities.adminOrgIds.length > 0;
 
-  const allowed: HarbourManageTab[] = ["jobs"];
+  const allowed: HarbourManageTab[] = ["overview", "jobs"];
   if (isAnyAdmin) allowed.push("orgs");
   if (capabilities.isSuperadmin) {
     allowed.push("events", "news", "imports");
@@ -122,7 +128,7 @@ export function resolveActiveManageTab(
   if (requested && allowed.includes(requested as HarbourManageTab)) {
     return requested as HarbourManageTab;
   }
-  return allowed[0] ?? "jobs";
+  return allowed[0] ?? "overview";
 }
 
 function roleBadgeLabel(capabilities: HarbourActorCapabilities): string {
@@ -229,45 +235,6 @@ const backLinkStyles = css({
   "&:hover": {
     background: tokens.hoverSurface,
     borderColor: tokens.ink,
-  },
-});
-
-const tabBarStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: space(0.5),
-  padding: `${space(1.25)} 0`,
-  borderBottom: `1px solid ${tokens.border}`,
-});
-
-const tabLinkStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  gap: space(0.5),
-  padding: `${space(0.5)} ${space(1.25)}`,
-  fontSize: "0.8125rem",
-  fontWeight: 700,
-  textTransform: "uppercase",
-  letterSpacing: "0.06em",
-  color: tokens.ink,
-  textDecoration: "none",
-  border: `1px solid ${tokens.border}`,
-  background: tokens.surface,
-  "&:hover": {
-    background: tokens.hoverSurface,
-    borderColor: tokens.ink,
-  },
-});
-
-const tabLinkActiveStyles = css({
-  background: tokens.ink,
-  color: tokens.onAccent,
-  borderColor: tokens.ink,
-  "&:hover": {
-    background: tokens.accent,
-    color: tokens.onAccent,
-    borderColor: tokens.accent,
   },
 });
 
@@ -461,6 +428,277 @@ const emptyStateStyles = css({
   textAlign: "center",
 });
 
+const manageShellGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "14.5rem minmax(0, 1fr)",
+  gap: space(3),
+  alignItems: "start",
+  marginTop: space(2.5),
+  "@media (max-width: 860px)": {
+    gridTemplateColumns: "minmax(0, 1fr)",
+  },
+});
+
+const manageSidebarStyles = css({
+  position: "sticky",
+  top: space(2),
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  padding: space(1.5),
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1.5),
+  "@media (max-width: 860px)": {
+    position: "static",
+  },
+});
+
+const sidebarGroupLabelStyles = css({
+  fontSize: "0.6875rem",
+  fontWeight: 700,
+  textTransform: "uppercase",
+  letterSpacing: "0.08em",
+  color: tokens.muted,
+  padding: `${space(0.5)} ${space(1)} ${space(0.25)}`,
+});
+
+const sidebarLinkStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1),
+  padding: `${space(0.75)} ${space(1)}`,
+  textDecoration: "none",
+  fontSize: "0.875rem",
+  fontWeight: 500,
+  color: tokens.ink,
+  borderLeft: "2px solid transparent",
+  "&:hover": {
+    background: tokens.hoverSurface,
+  },
+});
+
+const sidebarLinkActiveStyles = css({
+  background: tokens.selectedSurface,
+  borderLeftColor: tokens.accent,
+  fontWeight: 600,
+});
+
+const overviewGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fill, minmax(11rem, 1fr))",
+  gap: space(1.5),
+});
+
+const overviewCardStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: space(0.5),
+  padding: space(2),
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  textDecoration: "none",
+  color: tokens.ink,
+  "&:hover": {
+    background: tokens.hoverSurface,
+  },
+});
+
+const miniLogoBoxStyles = css({
+  width: "1.75rem",
+  height: "1.75rem",
+  flexShrink: 0,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  overflow: "hidden",
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+});
+
+const miniLogoImgStyles = css({
+  width: "100%",
+  height: "100%",
+  objectFit: "contain",
+  display: "block",
+});
+
+function ManageOrgLogo(
+  handle: Handle<{ name: string; logo: string | null | undefined }>,
+) {
+  return () => {
+    const { name, logo } = handle.props;
+    const src =
+      logo &&
+      (logo.startsWith("http://") ||
+        logo.startsWith("https://") ||
+        logo.startsWith("/"))
+        ? logo
+        : null;
+    return (
+      <span mix={miniLogoBoxStyles}>
+        {src ? (
+          <img src={src} alt="" loading="lazy" mix={miniLogoImgStyles} />
+        ) : (
+          <span style="font-size:0.75rem;font-weight:600;color:var(--hui-muted)">
+            {(name || "?").charAt(0).toUpperCase()}
+          </span>
+        )}
+      </span>
+    );
+  };
+}
+
+function OverviewTab(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    visibleTabs: ReadonlyArray<{
+      id: HarbourManageTab;
+      label: string;
+      group: string;
+    }>;
+    tabCounts: Record<HarbourManageTab, number>;
+  }>,
+) {
+  return () => {
+    const { snapshot, visibleTabs, tabCounts } = handle.props;
+    const pendingJobs = snapshot.jobs.filter((j) => j.job_status === "pending");
+    const failingSources = snapshot.importSources.filter(
+      (s) => s.last_status && s.last_status !== "ok",
+    );
+    const sectionTabs = visibleTabs.filter((t) => t.id !== "overview");
+
+    return (
+      <div style="display:flex;flex-direction:column;gap:1.5rem">
+        {failingSources.length > 0 && (
+          <Notice tone="danger">
+            {failingSources.length} import source
+            {failingSources.length === 1 ? " is" : "s are"} failing. Check the{" "}
+            <a href="/manage?tab=imports">Imports</a> workspace.
+          </Notice>
+        )}
+
+        <section mix={sectionBoxStyles}>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem">
+            <div>
+              <h2 mix={sectionTitleStyles} style="margin:0">
+                Review Queue ({pendingJobs.length} pending)
+              </h2>
+              <Text tone="muted">
+                {pendingJobs.length === 0
+                  ? "Everything in your scope has been reviewed."
+                  : "Approve or block pending job postings directly from here."}
+              </Text>
+            </div>
+            <a href="/manage?tab=jobs&status=pending" mix={backLinkStyles}>
+              Open Jobs Queue →
+            </a>
+          </div>
+
+          {pendingJobs.length > 0 && (
+            <div mix={tableWrapStyles}>
+              <table mix={tableStyles}>
+                <thead>
+                  <tr>
+                    <th mix={thStyles}>Job</th>
+                    <th mix={thStyles}>Organization</th>
+                    <th mix={thStyles}>Quick Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pendingJobs.slice(0, 8).map((job) => (
+                    <tr key={job.job_id}>
+                      <td mix={tdStyles}>
+                        <strong>{job.job_title}</strong>
+                      </td>
+                      <td mix={tdStyles}>
+                        <div style="display:flex;align-items:center;gap:0.5rem">
+                          <ManageOrgLogo
+                            name={job.org_name || job.org_id}
+                            logo={job.org_logo_r2_key}
+                          />
+                          <span>{job.org_name || job.org_id}</span>
+                        </div>
+                      </td>
+                      <td mix={tdStyles}>
+                        <div mix={actionsRowStyles}>
+                          <form
+                            method="post"
+                            action="/manage/action"
+                            mix={inlineFormStyles}
+                          >
+                            <input
+                              type="hidden"
+                              name="op"
+                              value="moderateJob"
+                            />
+                            <input type="hidden" name="tab" value="overview" />
+                            <input
+                              type="hidden"
+                              name="job_id"
+                              value={job.job_id}
+                            />
+                            <input type="hidden" name="event" value="approve" />
+                            <Button type="submit" variant="primary">
+                              Approve
+                            </Button>
+                          </form>
+                          <form
+                            method="post"
+                            action="/manage/action"
+                            mix={inlineFormStyles}
+                          >
+                            <input
+                              type="hidden"
+                              name="op"
+                              value="moderateJob"
+                            />
+                            <input type="hidden" name="tab" value="overview" />
+                            <input
+                              type="hidden"
+                              name="job_id"
+                              value={job.job_id}
+                            />
+                            <input type="hidden" name="event" value="block" />
+                            <Button type="submit" variant="danger">
+                              Block
+                            </Button>
+                          </form>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section style="display:flex;flex-direction:column;gap:0.75rem">
+          <h2 mix={sectionTitleStyles}>Workspaces</h2>
+          <div mix={overviewGridStyles}>
+            {sectionTabs.map((tab) => (
+              <a
+                key={tab.id}
+                href={`/manage?tab=${tab.id}`}
+                mix={overviewCardStyles}
+              >
+                <span style="font-size:0.75rem;color:var(--hui-muted);text-transform:uppercase;letter-spacing:0.06em">
+                  {tab.group}
+                </span>
+                <span style="font-size:1rem;font-weight:600">{tab.label}</span>
+                <span style="font-size:1.5rem;font-weight:700">
+                  {tabCounts[tab.id]}
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      </div>
+    );
+  };
+}
+
 function ManageDocument(
   handle: Handle<{
     title: string;
@@ -627,7 +865,13 @@ function JobsTab(
                           )}
                         </td>
                         <td mix={tdStyles}>
-                          <div>{job.org_name || job.org_id}</div>
+                          <div style="display:flex;align-items:center;gap:0.5rem">
+                            <ManageOrgLogo
+                              name={job.org_name || job.org_id}
+                              logo={job.org_logo_r2_key}
+                            />
+                            <div>{job.org_name || job.org_id}</div>
+                          </div>
                           {job.affiliations.length > 0 && (
                             <div mix={actionsRowStyles}>
                               {job.affiliations.map((aff) => (
@@ -783,7 +1027,13 @@ function OrgsTab(
                     return (
                       <tr key={org.org_id}>
                         <td mix={tdStyles}>
-                          <strong>{org.org_name}</strong>
+                          <div style="display:flex;align-items:center;gap:0.5rem">
+                            <ManageOrgLogo
+                              name={org.org_name}
+                              logo={org.org_logo_r2_key}
+                            />
+                            <strong>{org.org_name}</strong>
+                          </div>
                         </td>
                         <td mix={[tdStyles, monoCellStyles]}>
                           {org.org_id} ({org.org_slug})
@@ -1531,6 +1781,7 @@ export function renderHarbourManagePage(
   const visibleTabs = ALL_TABS.filter((t) => allowedTabs.includes(t.id));
 
   const tabCounts: Record<HarbourManageTab, number> = {
+    overview: snapshot.jobs.filter((j) => j.job_status === "pending").length,
     jobs: snapshot.jobs.length,
     orgs: snapshot.organizations.length,
     events: snapshot.events.length,
@@ -1542,86 +1793,123 @@ export function renderHarbourManagePage(
     audit: snapshot.auditLog.length,
   };
 
+  const sidebarGroups: ReadonlyArray<
+    "Home" | "Moderation" | "Directory" | "Operations"
+  > = ["Home", "Moderation", "Directory", "Operations"];
+
   return (
     <ManageDocument title="Manage — Silicon Harbour">
       <header mix={topBarStyles}>
         <div mix={brandGroupStyles}>
-          <a href="/manage" mix={brandTitleStyles}>
-            Silicon Harbour
+          <a
+            href="/manage"
+            style="display:inline-flex;align-items:center;gap:0.6rem;text-decoration:none;color:var(--hui-ink);font-weight:600;font-size:1rem"
+          >
+            <img
+              src="/siliconharbour.svg"
+              alt="Silicon Harbour"
+              style="height:1.75rem;width:auto;display:block"
+            />
+            <span>siliconharbour.dev</span>
           </a>
-          <span mix={brandSubStyles}>Manage Workbench</span>
+          <span mix={brandSubStyles}>Manage</span>
         </div>
         <div mix={actorMetaStyles}>
           <Badge>{roleBadgeLabel(snapshot.capabilities)}</Badge>
           <span mix={actorDidStyles}>{actorHandle || actorDid}</span>
           <a href="/" mix={backLinkStyles}>
-            Public Directory
+            View site ↗
           </a>
         </div>
       </header>
 
-      <nav aria-label="Workbench sections" mix={tabBarStyles}>
-        {visibleTabs.map((tab) => (
-          <a
-            key={tab.id}
-            href={`/manage?tab=${tab.id}`}
-            aria-current={activeTab === tab.id ? "page" : undefined}
-            mix={[
-              tabLinkStyles,
-              activeTab === tab.id ? tabLinkActiveStyles : null,
-            ]}
-          >
-            <span>{tab.label}</span>
-            <span mix={tabCountStyles}>{tabCounts[tab.id]}</span>
-          </a>
-        ))}
-      </nav>
+      <div mix={manageShellGridStyles}>
+        <aside aria-label="Workbench navigation" mix={manageSidebarStyles}>
+          {sidebarGroups.map((group) => {
+            const groupTabs = visibleTabs.filter((t) => t.group === group);
+            if (groupTabs.length === 0) return null;
+            return (
+              <div
+                key={group}
+                style="display:flex;flex-direction:column;gap:0.15rem"
+              >
+                {group !== "Home" && (
+                  <div mix={sidebarGroupLabelStyles}>{group}</div>
+                )}
+                {groupTabs.map((tab) => (
+                  <a
+                    key={tab.id}
+                    href={`/manage?tab=${tab.id}`}
+                    aria-current={activeTab === tab.id ? "page" : undefined}
+                    mix={[
+                      sidebarLinkStyles,
+                      activeTab === tab.id ? sidebarLinkActiveStyles : null,
+                    ]}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.id !== "overview" && (
+                      <span mix={tabCountStyles}>{tabCounts[tab.id]}</span>
+                    )}
+                  </a>
+                ))}
+              </div>
+            );
+          })}
+        </aside>
 
-      <main mix={mainStyles}>
-        {notice && <Notice tone="success">{notice}</Notice>}
-        {error && <Notice tone="danger">{error}</Notice>}
+        <main mix={mainStyles}>
+          {notice && <Notice tone="success">{notice}</Notice>}
+          {error && <Notice tone="danger">{error}</Notice>}
 
-        {activeTab === "jobs" && (
-          <JobsTab
-            jobs={snapshot.jobs}
-            organizations={snapshot.organizations}
-            statusFilter={jobStatusFilter}
-          />
-        )}
-        {activeTab === "orgs" && (
-          <OrgsTab
-            organizations={snapshot.organizations}
-            affiliations={snapshot.affiliations}
-            capabilities={snapshot.capabilities}
-          />
-        )}
-        {activeTab === "events" && (
-          <EventsTab
-            events={snapshot.events}
-            organizations={snapshot.organizations}
-          />
-        )}
-        {activeTab === "news" && (
-          <NewsTab
-            news={snapshot.news}
-            organizations={snapshot.organizations}
-          />
-        )}
-        {activeTab === "imports" && (
-          <ImportsTab
-            importSources={snapshot.importSources}
-            organizations={snapshot.organizations}
-          />
-        )}
-        {activeTab === "partners" && (
-          <PartnersTab
-            organizations={snapshot.organizations}
-            partnerPolicies={snapshot.partnerPolicies}
-            capabilities={snapshot.capabilities}
-          />
-        )}
-        {activeTab === "audit" && <AuditTab auditLog={snapshot.auditLog} />}
-      </main>
+          {activeTab === "overview" && (
+            <OverviewTab
+              snapshot={snapshot}
+              visibleTabs={visibleTabs}
+              tabCounts={tabCounts}
+            />
+          )}
+          {activeTab === "jobs" && (
+            <JobsTab
+              jobs={snapshot.jobs}
+              organizations={snapshot.organizations}
+              statusFilter={jobStatusFilter}
+            />
+          )}
+          {activeTab === "orgs" && (
+            <OrgsTab
+              organizations={snapshot.organizations}
+              affiliations={snapshot.affiliations}
+              capabilities={snapshot.capabilities}
+            />
+          )}
+          {activeTab === "events" && (
+            <EventsTab
+              events={snapshot.events}
+              organizations={snapshot.organizations}
+            />
+          )}
+          {activeTab === "news" && (
+            <NewsTab
+              news={snapshot.news}
+              organizations={snapshot.organizations}
+            />
+          )}
+          {activeTab === "imports" && (
+            <ImportsTab
+              importSources={snapshot.importSources}
+              organizations={snapshot.organizations}
+            />
+          )}
+          {activeTab === "partners" && (
+            <PartnersTab
+              organizations={snapshot.organizations}
+              partnerPolicies={snapshot.partnerPolicies}
+              capabilities={snapshot.capabilities}
+            />
+          )}
+          {activeTab === "audit" && <AuditTab auditLog={snapshot.auditLog} />}
+        </main>
+      </div>
     </ManageDocument>
   );
 }

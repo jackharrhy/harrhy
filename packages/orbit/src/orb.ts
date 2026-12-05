@@ -152,6 +152,32 @@ export function orbMethod<
   return { input, run, public: options?.public };
 }
 
+/**
+ * Creates a pre-typed `orbMethod` helper bound to an Orb's `TPrincipal`, `TViewName`,
+ * `TEnv`, and `TSchema` so method handlers never need `ctx.principal as ...` or
+ * `ctx.env as ...` casts.
+ */
+export function createOrbMethod<
+  TPrincipal = unknown,
+  TViewName extends string = string,
+  TEnv = unknown,
+  TSchema extends OrbSchema = any,
+>() {
+  return function typedOrbMethod<
+    TInputSchema extends Schema<unknown, unknown>,
+    TResult = unknown,
+  >(
+    input: TInputSchema,
+    run: (
+      ctx: OrbContext<TPrincipal, TViewName, TEnv, TSchema>,
+      input: InferOutput<TInputSchema>,
+    ) => Promise<TResult> | TResult,
+    options?: { public?: boolean },
+  ): OrbMethodDef<TInputSchema, TResult, TPrincipal, TViewName, TEnv, TSchema> {
+    return { input, run, public: options?.public };
+  };
+}
+
 export interface OrbDefinition<
   TSchema extends OrbSchema = OrbSchema,
   TViews extends OrbViewsMap<TSchema> = OrbViewsMap<TSchema>,

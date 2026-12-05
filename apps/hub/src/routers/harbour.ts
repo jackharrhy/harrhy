@@ -945,12 +945,13 @@ export function createHarbourRouter(
         return Response.redirect(redirectUrl.toString(), 303);
       },
 
-      async home() {
-        const [allJobs, allOrgs, upcomingEvents, recentNews] =
+      async home({ url }) {
+        const [allJobs, allOrgs, upcomingEvents, allEvents, recentNews] =
           await Promise.all([
             client.queryJobs({ status: "published", limit: 500 }),
             client.queryOrganizations({ limit: 500 }),
             client.queryEvents({ upcomingOnly: true, limit: 100 }),
+            client.queryEvents({ limit: 500 }),
             client.queryNews({ limit: 100 }),
           ]);
         const partners = allOrgs.filter((org) => org.org_kind === "partner");
@@ -972,9 +973,11 @@ export function createHarbourRouter(
             },
             latestJobs: allJobs.slice(0, 8),
             upcomingEvents: upcomingEvents.slice(0, 6),
+            calendarEvents: allEvents,
             recentNews: recentNews.slice(0, 5),
             featuredCompanies,
             partners,
+            monthParam: url.searchParams.get("month") ?? undefined,
           }),
         );
       },
