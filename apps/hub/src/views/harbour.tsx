@@ -558,14 +558,12 @@ const calendarBoxStyles = css({
 });
 
 const ctaBoxStyles = css({
-  border: "1px solid #1d4ed8",
-  background: "linear-gradient(145deg, #1e3a8a 0%, #1d4ed8 52%, #0284c7 100%)",
-  color: "#ffffff",
-  padding: space(2.25),
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+  padding: space(2),
   display: "flex",
   flexDirection: "column",
   gap: space(1.25),
-  boxShadow: "0 8px 24px -14px rgba(30, 58, 138, 0.55)",
 });
 
 const ctaRowLinkStyles = css({
@@ -577,17 +575,45 @@ const ctaRowLinkStyles = css({
   fontSize: "0.8125rem",
   fontWeight: 500,
   textDecoration: "none",
-  color: "#ffffff",
-  background: "rgba(255, 255, 255, 0.13)",
-  border: "1px solid rgba(255, 255, 255, 0.24)",
+  color: tokens.ink,
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
   transition: "background 120ms ease, border-color 120ms ease",
   "&:hover": {
-    background: "rgba(255, 255, 255, 0.24)",
-    borderColor: "rgba(255, 255, 255, 0.45)",
+    background: tokens.hoverSurface,
+  },
+});
+
+const ctaMcpShineLinkStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1),
+  padding: `${space(0.85)} ${space(1.25)}`,
+  fontSize: "0.8125rem",
+  fontWeight: 600,
+  textDecoration: "none",
+  color: "#ffffff",
+  background: "linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0284c7 100%)",
+  border: "1px solid #1d4ed8",
+  boxShadow:
+    "inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px -6px rgba(37, 99, 235, 0.6)",
+  transition: "filter 120ms ease, box-shadow 120ms ease",
+  "&:hover": {
+    filter: "brightness(1.07)",
+    boxShadow:
+      "inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 16px -6px rgba(37, 99, 235, 0.75)",
   },
 });
 
 const ctaBadgeStyles = css({
+  fontSize: "0.75rem",
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  color: tokens.muted,
+});
+
+const ctaMcpBadgeStyles = css({
   fontSize: "0.75rem",
   fontFamily:
     "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
@@ -1604,10 +1630,10 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
             basePath="/"
           />
           <div mix={[ctaBoxStyles]}>
-            <div style="font-weight:700;font-size:1rem;letter-spacing:-0.01em">
+            <div style="font-weight:600;font-size:0.9375rem">
               Stay in the loop
             </div>
-            <p style="margin:0;font-size:0.8125rem;color:#dbeafe;line-height:1.45">
+            <p style="margin:0;font-size:0.8125rem;color:var(--hui-muted);line-height:1.45">
               Follow St. John&apos;s &amp; NL tech events, jobs, and news via
               your calendar, RSS reader, or AI assistant.
             </p>
@@ -1620,14 +1646,15 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                 <span>RSS Feeds</span>
                 <span mix={[ctaBadgeStyles]}>RSS</span>
               </a>
-              <a href="/stay-connected#mcp" mix={[ctaRowLinkStyles]}>
+              <a href="/stay-connected#mcp" mix={[ctaMcpShineLinkStyles]}>
                 <span>AI Assistant (MCP)</span>
-                <span mix={[ctaBadgeStyles]}>/mcp</span>
+                <span mix={[ctaMcpBadgeStyles]}>/mcp</span>
               </a>
             </div>
             <a
               href="/stay-connected#newsletter"
-              style="font-size:0.75rem;color:#bfdbfe;text-decoration:none;display:inline-flex;align-items:center;justify-content:space-between;margin-top:0.15rem"
+              mix={[footerLinkStyles]}
+              style="font-size:0.75rem;text-decoration:none;display:inline-flex;align-items:center;justify-content:space-between;margin-top:0.15rem"
             >
               <span>Newsletter &amp; social coming soon</span>
               <span>→</span>
