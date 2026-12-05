@@ -14,15 +14,20 @@ const HARBOUR_DIAGRAM_THEME = {
   muted: "#3b5998",
   surface: "#eff6ff",
   border: "#93c5fd",
-  font: "Inter, ui-sans-serif, system-ui, -apple-system, sans-serif",
+  font: "Inter",
   padding: 24,
   transparent: true,
 } as const;
 
-const erSvg = renderMermaidSVG(HARBOUR_ER_MERMAID, HARBOUR_DIAGRAM_THEME);
-const jobMachineSvg = renderMermaidSVG(
-  HARBOUR_JOB_MACHINE_MERMAID,
-  HARBOUR_DIAGRAM_THEME,
+function stripExternalFontImports(svg: string): string {
+  return svg.replace(/@import\s+url\([^)]+\);?\s*/g, "");
+}
+
+const erSvg = stripExternalFontImports(
+  renderMermaidSVG(HARBOUR_ER_MERMAID, HARBOUR_DIAGRAM_THEME),
+);
+const jobMachineSvg = stripExternalFontImports(
+  renderMermaidSVG(HARBOUR_JOB_MACHINE_MERMAID, HARBOUR_DIAGRAM_THEME),
 );
 
 const outPath = resolve(

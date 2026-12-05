@@ -632,9 +632,6 @@ const detailsCardStyles = css({
   "&[open]": {
     borderColor: tokens.border,
   },
-  "&[open] > summary::after": {
-    content: '"−"',
-  },
 });
 
 const detailsSummaryStyles = css({
@@ -659,6 +656,9 @@ const detailsSummaryStyles = css({
     color: tokens.muted,
     lineHeight: 1,
     flexShrink: 0,
+  },
+  "details[open] > &::after": {
+    content: '"−"',
   },
   "&:hover": {
     background: tokens.hoverSurface,
