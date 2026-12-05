@@ -60,6 +60,11 @@ import {
   type HarbourCapability,
   type HarbourManageSnapshot,
 } from "../orbs/harbour-store.ts";
+import type { HarbourMediaAsset } from "../routers/harbour.ts";
+import {
+  HARBOUR_CROPPER_SCRIPT,
+  HarbourImageField,
+} from "./harbour-media-cropper.tsx";
 
 export type HarbourManageTab =
   | "overview"
@@ -67,6 +72,7 @@ export type HarbourManageTab =
   | "entities"
   | "events"
   | "news"
+  | "media"
   | "imports"
   | "access"
   | "analytics"
@@ -82,6 +88,7 @@ export interface HarbourManagePageProps {
   portalEntity?: EnrichedHarbourEntity;
   jobStatusFilter?: HarbourJobState;
   memberFilter?: "members" | "non-members" | "all";
+  mediaFilter?: string;
   entityKindFilter?: string;
   searchQuery?: string;
   editId?: string;
@@ -91,6 +98,7 @@ export interface HarbourManagePageProps {
   error?: string | null;
   snapshot: HarbourManageSnapshot;
   analytics?: AnalyticsSummaryData | null;
+  mediaAssets?: HarbourMediaAsset[];
   /** Optional overrides so the UI Showcase prototype renders the exact same component on fixture data. */
   basePath?: string;
   adminBasePath?: string;
@@ -278,6 +286,9 @@ function getAllowedManageTabs(
   if (capabilities.canManageNews || capabilities.managedEntityIds.length > 0) {
     allowed.push("news");
   }
+  if (capabilities.canManageEntities) {
+    allowed.push("media");
+  }
   if (capabilities.canManageImports) {
     allowed.push("imports");
   }
@@ -415,6 +426,27 @@ const reviewRowStyles = css({
   borderRadius: "5px",
   border: `1px solid ${tokens.border}`,
   background: tokens.canvas,
+});
+
+const mediaGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fill, minmax(11.5rem, 1fr))",
+  gap: "0.75rem",
+});
+
+const mediaCardLinkStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "6px",
+  background: tokens.surface,
+  overflow: "hidden",
+  textDecoration: "none",
+  color: tokens.ink,
+  transition: "border-color 120ms ease",
+  "&:hover": {
+    borderColor: tokens.ink,
+  },
 });
 
 const capGridStyles = css({
@@ -591,7 +623,7 @@ function ManageDocument(
       </head>
       <body mix={studioBodyStyles}>
         {handle.props.children}
-        <script>{`${STUDIO_SIDEBAR_TOGGLE_SCRIPT}\n${STUDIO_DIALOG_SCRIPT}`}</script>
+        <script>{`${STUDIO_SIDEBAR_TOGGLE_SCRIPT}\n${STUDIO_DIALOG_SCRIPT}\n${HARBOUR_CROPPER_SCRIPT}`}</script>
       </body>
     </html>
   );
@@ -1040,6 +1072,19 @@ function renderEntityPortalPage(
                   value={editingMember.entity_description ?? ""}
                 />
               </Field>
+              <HarbourImageField
+                inputName="entity_logo_r2_key"
+                currentUrl={editingMember.entity_logo_r2_key}
+                folder="entities"
+                slug={editingMember.entity_slug}
+                aspect="square"
+                previewMode="company"
+                previewTitle={editingMember.entity_name}
+                previewMeta={
+                  editingMember.entity_website?.replace(/^https?:\/\//, "") ??
+                  `siliconharbour.dev/directory/${editingMember.entity_slug}`
+                }
+              />
               <Inline>
                 <Button type="submit" variant="primary">
                   Save Changes
@@ -1264,6 +1309,21 @@ function renderEntityPortalPage(
                   value={portalEntity.entity_description ?? ""}
                 />
               </Field>
+              <HarbourImageField
+                inputName="entity_logo_r2_key"
+                currentUrl={portalEntity.entity_logo_r2_key}
+                folder="entities"
+                slug={portalEntity.entity_slug}
+                aspect="square"
+                previewMode={
+                  portalEntity.entity_kind === "person" ? "person" : "company"
+                }
+                previewTitle={portalEntity.entity_name}
+                previewMeta={
+                  portalEntity.entity_website?.replace(/^https?:\/\//, "") ??
+                  `siliconharbour.dev/directory/${portalEntity.entity_slug}`
+                }
+              />
               <Inline>
                 <Button type="submit" variant="primary">
                   Save Profile
@@ -1456,6 +1516,7 @@ export function renderHarbourManagePage(
     actorHandle,
     activeTab,
     jobStatusFilter = "pending",
+    mediaFilter = "all",
     entityKindFilter,
     searchQuery,
     editId,
@@ -1465,6 +1526,7 @@ export function renderHarbourManagePage(
     error,
     snapshot,
     analytics,
+    mediaAssets = [],
     basePath = "/manage",
     actionPath = "/manage/action",
     portalHrefForEntity = (slug: string) => `/manage/${slug}`,
@@ -1489,7 +1551,15 @@ export function renderHarbourManagePage(
     }
     const tab = overrides.tab ?? activeTab;
     if (tab && tab !== "overview") sp.set("tab", tab);
-    for (const key of ["status", "kind", "q", "edit", "new", "entity"]) {
+    for (const key of [
+      "status",
+      "filter",
+      "kind",
+      "q",
+      "edit",
+      "new",
+      "entity",
+    ]) {
       const val = overrides[key];
       if (val) sp.set(key, val);
     }
@@ -1574,6 +1644,17 @@ export function renderHarbourManagePage(
                 href: buildHref({ tab: "news" }),
                 active: activeTab === "news",
                 badge: snapshot.news.length,
+              },
+            ]
+          : []),
+        ...(allowedSet.has("media")
+          ? [
+              {
+                id: "media",
+                label: "Media",
+                href: buildHref({ tab: "media" }),
+                active: activeTab === "media",
+                badge: mediaAssets.length > 0 ? mediaAssets.length : null,
               },
             ]
           : []),
@@ -2194,6 +2275,23 @@ export function renderHarbourManagePage(
                   value={editingEntity?.entity_description ?? ""}
                 />
               </Field>
+              <HarbourImageField
+                inputName="entity_logo_r2_key"
+                currentUrl={editingEntity?.entity_logo_r2_key ?? null}
+                folder="entities"
+                slug={editingEntity?.entity_slug ?? "listing"}
+                aspect="square"
+                previewMode={
+                  (editingEntity?.entity_kind ?? activeKind) === "person"
+                    ? "person"
+                    : "company"
+                }
+                previewTitle={editingEntity?.entity_name ?? "Directory Listing"}
+                previewMeta={
+                  editingEntity?.entity_website?.replace(/^https?:\/\//, "") ??
+                  `siliconharbour.dev/directory/${editingEntity?.entity_slug ?? "listing"}`
+                }
+              />
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
                 <Inline>
                   <Button type="submit" variant="primary">
@@ -2481,6 +2579,25 @@ export function renderHarbourManagePage(
                   />
                 </Field>
               </div>
+              <HarbourImageField
+                inputName="cover_r2_key"
+                currentUrl={editingEvent?.cover_r2_key ?? null}
+                folder="events"
+                slug={editingEvent?.event_slug ?? "event"}
+                aspect="wide"
+                previewMode="event"
+                previewTitle={editingEvent?.event_title ?? "Community Event"}
+                previewMeta={
+                  editingEvent
+                    ? [
+                        editingEvent.event_location,
+                        formatShortDate(editingEvent.starts_at),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "St. John's, NL"
+                }
+              />
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
                 <Button type="submit" variant="primary">
                   Save Event
@@ -2674,6 +2791,16 @@ export function renderHarbourManagePage(
                   />
                 </Field>
               </div>
+              <HarbourImageField
+                inputName="cover_r2_key"
+                currentUrl={editingNews?.cover_r2_key ?? null}
+                folder="news"
+                slug={editingNews?.news_slug ?? "story"}
+                aspect="wide"
+                previewMode="news"
+                previewTitle={editingNews?.news_title ?? "Community Story"}
+                previewMeta={editingNews?.entity_name ?? "Silicon Harbour News"}
+              />
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
                 <Button type="submit" variant="primary">
                   Save Story
@@ -2767,6 +2894,301 @@ export function renderHarbourManagePage(
                 </TableBody>
               </Table>
             </TableContainer>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  // ===========================================================================
+  // TAB: MEDIA (R2 Asset Library · Usage Tracking · In-Place Crop · Safe Prune)
+  // ===========================================================================
+  else if (activeTab === "media") {
+    const usageByUrl = new Map<
+      string,
+      Array<{ kind: string; label: string; href: string }>
+    >();
+    const recordUsage = (
+      url: string | null | undefined,
+      entry: { kind: string; label: string; href: string },
+    ) => {
+      if (!url) return;
+      const list = usageByUrl.get(url) ?? [];
+      list.push(entry);
+      usageByUrl.set(url, list);
+    };
+
+    for (const e of snapshot.entities) {
+      recordUsage(e.entity_logo_r2_key, {
+        kind: formatEntityKind(e.entity_kind),
+        label: e.entity_name,
+        href: buildHref({
+          tab: "entities",
+          kind: e.entity_kind,
+          edit: e.entity_id,
+        }),
+      });
+    }
+    for (const ev of snapshot.events) {
+      recordUsage(ev.cover_r2_key, {
+        kind: "Event Cover",
+        label: ev.event_title,
+        href: buildHref({ tab: "events", edit: ev.event_id }),
+      });
+      recordUsage(ev.icon_r2_key, {
+        kind: "Event Icon",
+        label: ev.event_title,
+        href: buildHref({ tab: "events", edit: ev.event_id }),
+      });
+    }
+    for (const n of snapshot.news) {
+      recordUsage(n.cover_r2_key, {
+        kind: "News Cover",
+        label: n.news_title,
+        href: buildHref({ tab: "news", edit: n.news_id }),
+      });
+    }
+
+    const needle = searchQuery?.trim().toLowerCase() ?? "";
+    const searchMatched = mediaAssets.filter((a) => {
+      if (!needle) return true;
+      const used = usageByUrl.get(a.url) ?? [];
+      return (
+        a.key.toLowerCase().includes(needle) ||
+        used.some((u) => u.label.toLowerCase().includes(needle))
+      );
+    });
+
+    const inUseCount = searchMatched.filter(
+      (a) => (usageByUrl.get(a.url)?.length ?? 0) > 0,
+    ).length;
+    const unusedCount = searchMatched.length - inUseCount;
+    const activeMediaFilter =
+      mediaFilter === "used" || mediaFilter === "unused" ? mediaFilter : "all";
+
+    const filteredAssets = searchMatched.filter((a) => {
+      const used = (usageByUrl.get(a.url)?.length ?? 0) > 0;
+      if (activeMediaFilter === "used") return used;
+      if (activeMediaFilter === "unused") return !used;
+      return true;
+    });
+
+    const editingAsset = editId
+      ? mediaAssets.find((a) => a.key === editId || a.url === editId)
+      : undefined;
+
+    if (editingAsset) {
+      const usedBy = usageByUrl.get(editingAsset.url) ?? [];
+      const isWideAsset =
+        editingAsset.key.includes("/events/") ||
+        editingAsset.key.includes("/news/");
+      const fileName = editingAsset.key.split("/").pop() ?? editingAsset.key;
+      const sizeKb = Math.max(1, Math.round(editingAsset.size / 1024));
+
+      editorDialog = (
+        <StudioEditorDialog
+          title={fileName}
+          subtitle={`${sizeKb} KB · ${formatShortDate(editingAsset.uploadedAt)}`}
+          heroSlot={
+            <RecordThumb
+              hero
+              cover={isWideAsset}
+              src={editingAsset.url}
+              name={fileName}
+            />
+          }
+          closeHref={buildHref({
+            tab: "media",
+            filter: activeMediaFilter,
+            q: searchQuery,
+          })}
+        >
+          <HarbourImageField
+            currentUrl={editingAsset.url}
+            folder={
+              editingAsset.key.includes("/events/")
+                ? "events"
+                : editingAsset.key.includes("/news/")
+                  ? "news"
+                  : "entities"
+            }
+            slug={fileName.replace(/\.[^.]+$/, "")}
+            aspect={isWideAsset ? "wide" : "square"}
+            previewMode={isWideAsset ? "event" : "company"}
+            previewTitle={usedBy[0]?.label ?? fileName}
+            previewMeta={usedBy[0]?.kind ?? editingAsset.url}
+            replaceKey={editingAsset.key}
+            defaultOpen
+            label="Replace or Re-Crop In Place"
+          />
+
+          <div mix={sectionCardStyles}>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem">
+              <Heading level={3} style="font-size:0.86rem">
+                Where It&apos;s Used
+              </Heading>
+              <Badge>
+                {usedBy.length === 0
+                  ? "Unused"
+                  : `${usedBy.length} ${usedBy.length === 1 ? "place" : "places"}`}
+              </Badge>
+            </div>
+            {usedBy.length === 0 ? (
+              <Text tone="muted">
+                This image is not referenced by any listing, event, or story.
+              </Text>
+            ) : (
+              usedBy.map((u) => (
+                <div key={`${u.kind}:${u.href}`} mix={reviewRowStyles}>
+                  <div>
+                    <strong style="font-size:0.84rem">{u.label}</strong>
+                    <div style="font-size:0.74rem;color:var(--hui-muted)">
+                      {u.kind}
+                    </div>
+                  </div>
+                  <ButtonLink href={u.href} variant="secondary">
+                    Open →
+                  </ButtonLink>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
+            <a
+              href={editingAsset.url}
+              target="_blank"
+              rel="noreferrer"
+              style="font-size:0.78rem;color:var(--hui-muted);text-decoration:none"
+            >
+              Open raw file ↗
+            </a>
+            {usedBy.length === 0 ? (
+              <form method="post" action={actionPath} mix={inlineFormStyles}>
+                <input type="hidden" name="op" value="deleteMediaAsset" />
+                <input type="hidden" name="tab" value="media" />
+                <input type="hidden" name="filter" value={activeMediaFilter} />
+                <input type="hidden" name="key" value={editingAsset.key} />
+                <Button type="submit" variant="danger">
+                  Delete Unused Image
+                </Button>
+              </form>
+            ) : (
+              <Text tone="muted">
+                Clear this image from the items above before deleting it.
+              </Text>
+            )}
+          </div>
+        </StudioEditorDialog>
+      );
+    }
+
+    mainBody = (
+      <>
+        <CollectionToolbar
+          title="Media Library"
+          count={filteredAssets.length}
+          description="Uploaded images stored for Silicon Harbour. Click any image to inspect where it's used, re-crop in place, or prune unused files."
+          searchAction={basePath}
+          searchQuery={searchQuery}
+          searchPlaceholder="Search filenames or listings..."
+          hiddenFields={{
+            ...extraQueryParams,
+            tab: "media",
+            filter: activeMediaFilter,
+          }}
+          pills={[
+            {
+              label: "All",
+              href: buildHref({ tab: "media", filter: "all", q: searchQuery }),
+              active: activeMediaFilter === "all",
+              count: searchMatched.length,
+            },
+            {
+              label: "In Use",
+              href: buildHref({ tab: "media", filter: "used", q: searchQuery }),
+              active: activeMediaFilter === "used",
+              count: inUseCount,
+            },
+            {
+              label: "Unused",
+              href: buildHref({
+                tab: "media",
+                filter: "unused",
+                q: searchQuery,
+              }),
+              active: activeMediaFilter === "unused",
+              count: unusedCount,
+            },
+          ]}
+          rightSlot={
+            unusedCount > 0 ? (
+              <form method="post" action={actionPath} mix={inlineFormStyles}>
+                <input type="hidden" name="op" value="pruneUnusedMedia" />
+                <input type="hidden" name="tab" value="media" />
+                <input type="hidden" name="filter" value={activeMediaFilter} />
+                <Button type="submit" variant="danger">
+                  Prune {unusedCount} Unused
+                </Button>
+              </form>
+            ) : undefined
+          }
+        />
+
+        <div mix={sectionCardStyles}>
+          {filteredAssets.length === 0 ? (
+            <Text tone="muted">
+              {mediaAssets.length === 0
+                ? "No uploaded images yet. Upload a logo or cover from any listing, event, or story edit dialog."
+                : "No images match this filter."}
+            </Text>
+          ) : (
+            <div mix={mediaGridStyles}>
+              {filteredAssets.slice(0, 120).map((asset) => {
+                const usedBy = usageByUrl.get(asset.url) ?? [];
+                const fileName = asset.key.split("/").pop() ?? asset.key;
+                const sizeKb = Math.max(1, Math.round(asset.size / 1024));
+                return (
+                  <a
+                    key={asset.key}
+                    href={buildHref({
+                      tab: "media",
+                      filter: activeMediaFilter,
+                      q: searchQuery,
+                      edit: asset.key,
+                    })}
+                    data-vt-row="1"
+                    data-vt-hero="1"
+                    mix={mediaCardLinkStyles}
+                  >
+                    <div
+                      data-vt-thumb="1"
+                      style="aspect-ratio:4/3;background:var(--hui-canvas);display:flex;align-items:center;justify-content:center;overflow:hidden;border-bottom:1px solid var(--hui-border)"
+                    >
+                      <img
+                        src={asset.url}
+                        alt={fileName}
+                        loading="lazy"
+                        style="width:100%;height:100%;object-fit:contain;padding:0.4rem;display:block"
+                      />
+                    </div>
+                    <div style="padding:0.5rem 0.6rem;display:flex;flex-direction:column;gap:0.25rem">
+                      <strong style="font-size:0.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                        {usedBy[0]?.label ?? fileName}
+                      </strong>
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;font-size:0.7rem;color:var(--hui-muted)">
+                        <span>{sizeKb} KB</span>
+                        <Badge>
+                          {usedBy.length === 0
+                            ? "Unused"
+                            : `Used (${usedBy.length})`}
+                        </Badge>
+                      </div>
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
           )}
         </div>
       </>

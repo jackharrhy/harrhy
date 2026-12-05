@@ -1006,3 +1006,142 @@ test("Superadmin can grant site-wide capabilities to partner userset without sup
   });
   assert.equal(store.getActorCapabilities(ALICE).canManageEntities, false);
 });
+
+test("Harbour /manage/upload, /media/*, Media Library usage tracking, and safe unused pruning", async () => {
+  const store = await setupStore();
+  await seedEcosystem(store);
+
+  const memBucket = new Map<
+    string,
+    { bytes: Uint8Array; contentType: string; uploadedAt: number }
+  >();
+  const media = {
+    async get(key: string) {
+      const item = memBucket.get(key);
+      if (!item) return null;
+      return { body: item.bytes, contentType: item.contentType };
+    },
+    async put(
+      key: string,
+      body: ArrayBuffer | Uint8Array,
+      contentType: string,
+    ) {
+      const bytes = body instanceof Uint8Array ? body : new Uint8Array(body);
+      memBucket.set(key, { bytes, contentType, uploadedAt: Date.now() });
+    },
+    async list() {
+      return Array.from(memBucket.entries()).map(([key, v]) => ({
+        key,
+        url: `/media/${key.replace(/^harbour\//, "")}`,
+        size: v.bytes.byteLength,
+        uploadedAt: v.uploadedAt,
+        contentType: v.contentType,
+      }));
+    },
+    async delete(key: string) {
+      memBucket.delete(key);
+    },
+  };
+
+  const router = createHarbourRouter(
+    store,
+    {
+      getSession: async () => ({
+        did: JACK,
+        handle: "jack.harrhy.xyz",
+        accessJwt: "test-jwt",
+        refreshJwt: "test-refresh",
+        pdsUrl: "https://pds.harrhy.xyz",
+        isLocal: true,
+      }),
+      getSessionSecret: () => "test-secret",
+      getAuthOrigin: () => "https://auth.harrhy.xyz",
+    },
+    { media },
+  );
+
+  // 1. Upload two WebP images
+  const uploadImage = async (slug: string) => {
+    const fd = new FormData();
+    fd.append(
+      "file",
+      new File([new Uint8Array([82, 73, 70, 70])], `${slug}.webp`, {
+        type: "image/webp",
+      }),
+    );
+    fd.append("folder", "entities");
+    fd.append("slug", slug);
+    const res = await router.fetch(
+      new Request("https://siliconharbour.dev/manage/upload", {
+        method: "POST",
+        body: fd,
+      }),
+    );
+    assert.equal(res.status, 200);
+    return (await res.json()) as { key: string; url: string };
+  };
+
+  const usedImg = await uploadImage("colab-logo");
+  const unusedImg = await uploadImage("orphan-logo");
+  assert.ok(usedImg.url.startsWith("/media/entities/colab-logo-"));
+
+  // 2. GET /media/* serves the uploaded WebP image
+  const serveRes = await router.fetch(
+    new Request(`https://siliconharbour.dev${usedImg.url}`),
+  );
+  assert.equal(serveRes.status, 200);
+  assert.equal(serveRes.headers.get("Content-Type"), "image/webp");
+
+  // 3. Attach usedImg to CoLab via POST /manage/action
+  const attachForm = new FormData();
+  attachForm.set("op", "upsertEntity");
+  attachForm.set("tab", "entities");
+  attachForm.set("entity_id", "colab");
+  attachForm.set("entity_slug", "colab");
+  attachForm.set("entity_name", "CoLab Software");
+  attachForm.set("entity_kind", "company");
+  attachForm.set("entity_logo_r2_key", usedImg.url);
+  const attachRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/action", {
+      method: "POST",
+      body: attachForm,
+    }),
+  );
+  assert.equal(attachRes.status, 303);
+
+  // 4. Media Library shows both usage & unused counts and links to CoLab
+  const mediaRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage?tab=media"),
+  );
+  assert.equal(mediaRes.status, 200);
+  const mediaHtml = await mediaRes.text();
+  assert.ok(mediaHtml.includes("Media Library"));
+  assert.ok(mediaHtml.includes("CoLab Software"));
+  assert.ok(mediaHtml.includes("Prune 1 Unused"));
+
+  // 5. Deleting a used image is refused safely
+  const delUsedForm = new FormData();
+  delUsedForm.set("op", "deleteMediaAsset");
+  delUsedForm.set("key", usedImg.key);
+  const delUsedRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/action", {
+      method: "POST",
+      body: delUsedForm,
+    }),
+  );
+  assert.equal(delUsedRes.status, 303);
+  assert.ok(memBucket.has(usedImg.key));
+
+  // 6. Pruning unused removes ONLY the orphan image and preserves the used one
+  const pruneForm = new FormData();
+  pruneForm.set("op", "pruneUnusedMedia");
+  const pruneRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/action", {
+      method: "POST",
+      body: pruneForm,
+    }),
+  );
+  assert.equal(pruneRes.status, 303);
+  assert.ok(memBucket.has(usedImg.key));
+  assert.equal(memBucket.has(unusedImg.key), false);
+});
