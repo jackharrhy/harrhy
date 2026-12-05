@@ -25,10 +25,12 @@ import {
 import {
   CollectionJumpGrid,
   CollectionToolbar,
-  RecordEditorPanel,
   renderStudioShell,
+  STUDIO_DIALOG_SCRIPT,
   STUDIO_SIDEBAR_TOGGLE_SCRIPT,
+  STUDIO_VIEW_TRANSITION_CSS,
   studioBodyStyles,
+  StudioEditorDialog,
   studioFooterLinkStyles,
   studioSidebarFooterRowStyles,
   StudioMainPane,
@@ -79,6 +81,7 @@ export interface HarbourManagePageProps {
   /** When set, renders the focused `/manage/:slug` portal for this entity. */
   portalEntity?: EnrichedHarbourEntity;
   jobStatusFilter?: HarbourJobState;
+  memberFilter?: "members" | "non-members" | "all";
   entityKindFilter?: string;
   searchQuery?: string;
   editId?: string;
@@ -414,22 +417,6 @@ const reviewRowStyles = css({
   background: tokens.canvas,
 });
 
-const monogramStyles = css({
-  width: "1.9rem",
-  height: "1.9rem",
-  borderRadius: "5px",
-  border: `1px solid ${tokens.border}`,
-  background: tokens.surface,
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  fontFamily: tokens.font.mono,
-  fontSize: "0.72rem",
-  fontWeight: 700,
-  color: tokens.ink,
-  flexShrink: 0,
-});
-
 const capGridStyles = css({
   display: "grid",
   gridTemplateColumns: "repeat(auto-fit, minmax(13.5rem, 1fr))",
@@ -487,6 +474,110 @@ const inlineFormStyles = css({
   margin: 0,
 });
 
+function resolveImageSrc(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  if (
+    raw.startsWith("http://") ||
+    raw.startsWith("https://") ||
+    raw.startsWith("/")
+  ) {
+    return raw;
+  }
+  return null;
+}
+
+const thumbBoxStyles = css({
+  width: "2.25rem",
+  height: "2.25rem",
+  borderRadius: "6px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  overflow: "hidden",
+  flexShrink: 0,
+});
+
+const thumbHeroBoxStyles = css({
+  width: "2.75rem",
+  height: "2.75rem",
+  borderRadius: "7px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  overflow: "hidden",
+  flexShrink: 0,
+});
+
+const fadedRowStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "0.75rem",
+  padding: "0.65rem 0.8rem",
+  borderRadius: "5px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.canvas,
+  opacity: 0.58,
+  transition: "opacity 140ms ease",
+  "&:hover": {
+    opacity: 1,
+  },
+});
+
+function RecordThumb(
+  handle: Handle<{
+    src?: string | null;
+    name: string;
+    cover?: boolean;
+    hero?: boolean;
+  }>,
+) {
+  return () => {
+    const { src, name, cover, hero } = handle.props;
+    const resolved = resolveImageSrc(src);
+    const boxMix = hero ? thumbHeroBoxStyles : thumbBoxStyles;
+    const vtStyle = hero
+      ? "view-transition-name:studio-record-hero"
+      : undefined;
+    if (resolved) {
+      return (
+        <span
+          mix={boxMix}
+          data-vt-thumb={hero ? undefined : "1"}
+          style={
+            vtStyle
+              ? `${vtStyle};background:${cover ? "var(--hui-canvas)" : "#fff"}`
+              : `background:${cover ? "var(--hui-canvas)" : "#fff"}`
+          }
+        >
+          <img
+            src={resolved}
+            alt={name}
+            loading="lazy"
+            style={
+              cover
+                ? "width:100%;height:100%;object-fit:cover;display:block"
+                : "width:100%;height:100%;object-fit:contain;padding:3px;display:block"
+            }
+          />
+        </span>
+      );
+    }
+    return (
+      <span mix={boxMix} data-vt-thumb={hero ? undefined : "1"} style={vtStyle}>
+        <span style="font-family:var(--hui-font-mono);font-size:0.72rem;font-weight:700;color:var(--hui-ink)">
+          {(name || "SH").slice(0, 2).toUpperCase()}
+        </span>
+      </span>
+    );
+  };
+}
+
 function ManageDocument(
   handle: Handle<{ title: string; children: RemixNode }>,
 ) {
@@ -496,11 +587,11 @@ function ManageDocument(
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{handle.props.title}</title>
-        <style>{STUDIO_RESET_CSS}</style>
+        <style>{`${STUDIO_RESET_CSS}${STUDIO_VIEW_TRANSITION_CSS}`}</style>
       </head>
       <body mix={studioBodyStyles}>
         {handle.props.children}
-        <script>{STUDIO_SIDEBAR_TOGGLE_SCRIPT}</script>
+        <script>{`${STUDIO_SIDEBAR_TOGGLE_SCRIPT}\n${STUDIO_DIALOG_SCRIPT}`}</script>
       </body>
     </html>
   );
@@ -518,6 +609,7 @@ function renderEntityPortalPage(
     actorDid,
     actorHandle,
     jobStatusFilter = "pending",
+    memberFilter = "members",
     searchQuery,
     editId,
     isNew,
@@ -573,7 +665,7 @@ function renderEntityPortalPage(
     }
     const tab = overrides.tab ?? activeTab;
     if (tab && tab !== "jobs") sp.set("tab", tab);
-    for (const key of ["status", "q", "edit", "new"]) {
+    for (const key of ["status", "filter", "q", "edit", "new"]) {
       const val = overrides[key];
       if (val) sp.set(key, val);
     }
@@ -627,6 +719,7 @@ function renderEntityPortalPage(
   ];
 
   let mainBody: RemixNode;
+  let editorDialog: RemixNode = null;
 
   if (activeTab === "jobs") {
     const countsByStatus = new Map<string, number>();
@@ -649,6 +742,95 @@ function renderEntityPortalPage(
     const editingJob = editId
       ? portalJobs.find((j) => j.job_id === editId)
       : undefined;
+
+    if ((editingJob || isNew) && scopedEntities.length > 0) {
+      editorDialog = (
+        <StudioEditorDialog
+          title={editingJob ? `Edit ${editingJob.job_title}` : "Post a Job"}
+          subtitle={
+            editingJob ? editingJob.entity_name : portalEntity.entity_name
+          }
+          heroSlot={
+            <RecordThumb
+              hero
+              src={
+                editingJob?.entity_logo_r2_key ??
+                portalEntity.entity_logo_r2_key
+              }
+              name={editingJob?.entity_name ?? portalEntity.entity_name}
+            />
+          }
+          closeHref={buildHref({
+            tab: "jobs",
+            status: jobStatusFilter,
+            q: searchQuery,
+          })}
+        >
+          <form method="post" action={actionPath}>
+            <input type="hidden" name="op" value="upsertJob" />
+            <input type="hidden" name="return_to" value={basePath} />
+            <input type="hidden" name="tab" value="jobs" />
+            <input type="hidden" name="status" value={jobStatusFilter} />
+            {editingJob && (
+              <input type="hidden" name="job_id" value={editingJob.job_id} />
+            )}
+            <Stack>
+              <div mix={formGridStyles}>
+                <Field id="pjob-entity" label="Company">
+                  <select
+                    id="pjob-entity"
+                    name="entity_id"
+                    required
+                    style={SELECT_STYLE}
+                  >
+                    {scopedEntities.map((e) => (
+                      <option
+                        key={e.entity_id}
+                        value={e.entity_id}
+                        selected={editingJob?.entity_id === e.entity_id}
+                      >
+                        {e.entity_name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field id="pjob-title" label="Job Title">
+                  <Input
+                    id="pjob-title"
+                    name="job_title"
+                    required
+                    value={editingJob?.job_title ?? ""}
+                    placeholder="Senior Software Engineer"
+                  />
+                </Field>
+                <Field id="pjob-url" label="Application Link">
+                  <Input
+                    id="pjob-url"
+                    name="job_url"
+                    type="url"
+                    value={editingJob?.job_url ?? ""}
+                    placeholder="https://..."
+                  />
+                </Field>
+                <Field id="pjob-workplace" label="Workplace">
+                  <Input
+                    id="pjob-workplace"
+                    name="workplace_type"
+                    value={editingJob?.workplace_type ?? ""}
+                    placeholder="Hybrid, Remote, On-site"
+                  />
+                </Field>
+              </div>
+              <Inline>
+                <Button type="submit" variant="primary">
+                  Save Job
+                </Button>
+              </Inline>
+            </Stack>
+          </form>
+        </StudioEditorDialog>
+      );
+    }
 
     mainBody = (
       <>
@@ -678,83 +860,6 @@ function renderEntityPortalPage(
           createLabel="+ Post Job"
         />
 
-        {(editingJob || isNew) && scopedEntities.length > 0 && (
-          <RecordEditorPanel
-            title={editingJob ? `Edit ${editingJob.job_title}` : "Post a Job"}
-            subtitle={
-              editingJob ? editingJob.entity_name : portalEntity.entity_name
-            }
-            closeHref={buildHref({
-              tab: "jobs",
-              status: jobStatusFilter,
-              q: searchQuery,
-            })}
-          >
-            <form method="post" action={actionPath}>
-              <input type="hidden" name="op" value="upsertJob" />
-              <input type="hidden" name="return_to" value={basePath} />
-              <input type="hidden" name="tab" value="jobs" />
-              <input type="hidden" name="status" value={jobStatusFilter} />
-              {editingJob && (
-                <input type="hidden" name="job_id" value={editingJob.job_id} />
-              )}
-              <Stack>
-                <div mix={formGridStyles}>
-                  <Field id="pjob-entity" label="Company">
-                    <select
-                      id="pjob-entity"
-                      name="entity_id"
-                      required
-                      style={SELECT_STYLE}
-                    >
-                      {scopedEntities.map((e) => (
-                        <option
-                          key={e.entity_id}
-                          value={e.entity_id}
-                          selected={editingJob?.entity_id === e.entity_id}
-                        >
-                          {e.entity_name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field id="pjob-title" label="Job Title">
-                    <Input
-                      id="pjob-title"
-                      name="job_title"
-                      required
-                      value={editingJob?.job_title ?? ""}
-                      placeholder="Senior Software Engineer"
-                    />
-                  </Field>
-                  <Field id="pjob-url" label="Application Link">
-                    <Input
-                      id="pjob-url"
-                      name="job_url"
-                      type="url"
-                      value={editingJob?.job_url ?? ""}
-                      placeholder="https://..."
-                    />
-                  </Field>
-                  <Field id="pjob-workplace" label="Workplace">
-                    <Input
-                      id="pjob-workplace"
-                      name="workplace_type"
-                      value={editingJob?.workplace_type ?? ""}
-                      placeholder="Hybrid, Remote, On-site"
-                    />
-                  </Field>
-                </div>
-                <Inline>
-                  <Button type="submit" variant="primary">
-                    Save Job
-                  </Button>
-                </Inline>
-              </Stack>
-            </form>
-          </RecordEditorPanel>
-        )}
-
         <div mix={sectionCardStyles}>
           {filteredJobs.length === 0 ? (
             <Text tone="muted">
@@ -764,11 +869,12 @@ function renderEntityPortalPage(
             </Text>
           ) : (
             filteredJobs.slice(0, 100).map((job) => (
-              <div key={job.job_id} mix={reviewRowStyles}>
-                <div style="display:flex;align-items:center;gap:0.65rem;min-width:0">
-                  <span mix={monogramStyles}>
-                    {(job.entity_name || "SH").slice(0, 2).toUpperCase()}
-                  </span>
+              <div key={job.job_id} data-vt-row="1" mix={reviewRowStyles}>
+                <div style="display:flex;align-items:center;gap:0.7rem;min-width:0">
+                  <RecordThumb
+                    src={job.entity_logo_r2_key}
+                    name={job.entity_name || "SH"}
+                  />
                   <div style="display:flex;flex-direction:column;gap:0.1rem;min-width:0">
                     <strong style="font-size:0.86rem">{job.job_title}</strong>
                     <span style="font-size:0.76rem;color:var(--hui-muted)">
@@ -817,6 +923,7 @@ function renderEntityPortalPage(
                       q: searchQuery,
                       edit: job.job_id,
                     })}
+                    data-vt-hero="1"
                     variant="quiet"
                   >
                     Edit
@@ -834,13 +941,24 @@ function renderEntityPortalPage(
       snapshot.publicCompanies.length > 0
         ? snapshot.publicCompanies
         : snapshot.entities.filter((e) => e.entity_kind === "company");
-    const filteredCompanies = allCompanies
-      .filter(
-        (c) =>
-          !needle ||
-          c.entity_name.toLowerCase().includes(needle) ||
-          (c.entity_description ?? "").toLowerCase().includes(needle),
-      )
+    const searchMatched = allCompanies.filter(
+      (c) =>
+        !needle ||
+        c.entity_name.toLowerCase().includes(needle) ||
+        (c.entity_description ?? "").toLowerCase().includes(needle),
+    );
+    const memberCount = searchMatched.filter((c) =>
+      memberIds.has(c.entity_id),
+    ).length;
+    const nonMemberCount = searchMatched.length - memberCount;
+
+    const filteredCompanies = searchMatched
+      .filter((c) => {
+        const isMem = memberIds.has(c.entity_id);
+        if (memberFilter === "members") return isMem;
+        if (memberFilter === "non-members") return !isMem;
+        return true;
+      })
       .toSorted((a, b) => {
         const aMem = memberIds.has(a.entity_id) ? 0 : 1;
         const bMem = memberIds.has(b.entity_id) ? 0 : 1;
@@ -853,11 +971,91 @@ function renderEntityPortalPage(
         ? allCompanies.find((c) => c.entity_id === editId)
         : undefined;
 
+    if (editingMember) {
+      editorDialog = (
+        <StudioEditorDialog
+          title={`Edit ${editingMember.entity_name}`}
+          subtitle={`siliconharbour.dev/directory/${editingMember.entity_slug}`}
+          heroSlot={
+            <RecordThumb
+              hero
+              src={editingMember.entity_logo_r2_key}
+              name={editingMember.entity_name}
+            />
+          }
+          closeHref={buildHref({
+            tab: "members",
+            filter: memberFilter,
+            q: searchQuery,
+          })}
+        >
+          <form method="post" action={actionPath}>
+            <input type="hidden" name="op" value="upsertEntity" />
+            <input type="hidden" name="return_to" value={basePath} />
+            <input type="hidden" name="tab" value="members" />
+            <input type="hidden" name="filter" value={memberFilter} />
+            {searchQuery && (
+              <input type="hidden" name="q" value={searchQuery} />
+            )}
+            <input
+              type="hidden"
+              name="entity_id"
+              value={editingMember.entity_id}
+            />
+            <input
+              type="hidden"
+              name="entity_slug"
+              value={editingMember.entity_slug}
+            />
+            <input
+              type="hidden"
+              name="entity_kind"
+              value={editingMember.entity_kind}
+            />
+            <Stack>
+              <div mix={formGridStyles}>
+                <Field id="mem-name" label="Name">
+                  <Input
+                    id="mem-name"
+                    name="entity_name"
+                    required
+                    value={editingMember.entity_name}
+                  />
+                </Field>
+                <Field id="mem-website" label="Website">
+                  <Input
+                    id="mem-website"
+                    name="entity_website"
+                    type="url"
+                    value={editingMember.entity_website ?? ""}
+                    placeholder="https://..."
+                  />
+                </Field>
+              </div>
+              <Field id="mem-desc" label="Description">
+                <Textarea
+                  id="mem-desc"
+                  name="entity_description"
+                  rows={3}
+                  value={editingMember.entity_description ?? ""}
+                />
+              </Field>
+              <Inline>
+                <Button type="submit" variant="primary">
+                  Save Changes
+                </Button>
+              </Inline>
+            </Stack>
+          </form>
+        </StudioEditorDialog>
+      );
+    }
+
     mainBody = (
       <>
         <CollectionToolbar
           title={`${portalEntity.entity_name} Member Companies`}
-          count={memberIds.size}
+          count={filteredCompanies.length}
           description={`Mark which companies belong to ${portalEntity.entity_name} so their jobs appear in your review queue and feed.`}
           searchAction={basePath}
           searchQuery={searchQuery}
@@ -865,99 +1063,97 @@ function renderEntityPortalPage(
           hiddenFields={{
             ...extraQueryParams,
             tab: "members",
+            filter: memberFilter,
           }}
+          pills={[
+            {
+              label: "Members",
+              href: buildHref({
+                tab: "members",
+                filter: "members",
+                q: searchQuery,
+              }),
+              active: memberFilter === "members",
+              count: memberCount,
+            },
+            {
+              label: "Non-Members",
+              href: buildHref({
+                tab: "members",
+                filter: "non-members",
+                q: searchQuery,
+              }),
+              active: memberFilter === "non-members",
+              count: nonMemberCount,
+            },
+            {
+              label: "All",
+              href: buildHref({
+                tab: "members",
+                filter: "all",
+                q: searchQuery,
+              }),
+              active: memberFilter === "all",
+              count: searchMatched.length,
+            },
+          ]}
         />
-
-        {editingMember && (
-          <RecordEditorPanel
-            title={`Edit ${editingMember.entity_name}`}
-            subtitle={`siliconharbour.dev/directory/${editingMember.entity_slug}`}
-            closeHref={buildHref({ tab: "members", q: searchQuery })}
-          >
-            <form method="post" action={actionPath}>
-              <input type="hidden" name="op" value="upsertEntity" />
-              <input type="hidden" name="return_to" value={basePath} />
-              <input type="hidden" name="tab" value="members" />
-              {searchQuery && (
-                <input type="hidden" name="q" value={searchQuery} />
-              )}
-              <input
-                type="hidden"
-                name="entity_id"
-                value={editingMember.entity_id}
-              />
-              <input
-                type="hidden"
-                name="entity_slug"
-                value={editingMember.entity_slug}
-              />
-              <input
-                type="hidden"
-                name="entity_kind"
-                value={editingMember.entity_kind}
-              />
-              <Stack>
-                <div mix={formGridStyles}>
-                  <Field id="mem-name" label="Name">
-                    <Input
-                      id="mem-name"
-                      name="entity_name"
-                      required
-                      value={editingMember.entity_name}
-                    />
-                  </Field>
-                  <Field id="mem-website" label="Website">
-                    <Input
-                      id="mem-website"
-                      name="entity_website"
-                      type="url"
-                      value={editingMember.entity_website ?? ""}
-                      placeholder="https://..."
-                    />
-                  </Field>
-                </div>
-                <Field id="mem-desc" label="Description">
-                  <Textarea
-                    id="mem-desc"
-                    name="entity_description"
-                    rows={2}
-                    value={editingMember.entity_description ?? ""}
-                  />
-                </Field>
-                <Inline>
-                  <Button type="submit" variant="primary">
-                    Save Changes
-                  </Button>
-                </Inline>
-              </Stack>
-            </form>
-          </RecordEditorPanel>
-        )}
 
         <div mix={sectionCardStyles}>
           {filteredCompanies.length === 0 ? (
-            <Text tone="muted">No companies matched your search.</Text>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
+              <Text tone="muted">
+                {memberFilter === "members"
+                  ? `No companies are marked as ${portalEntity.entity_name} members yet.`
+                  : "No companies matched your filter."}
+              </Text>
+              {memberFilter === "members" && (
+                <ButtonLink
+                  href={buildHref({
+                    tab: "members",
+                    filter: "non-members",
+                    q: searchQuery,
+                  })}
+                  variant="secondary"
+                >
+                  Browse Non-Members →
+                </ButtonLink>
+              )}
+            </div>
           ) : (
-            filteredCompanies.slice(0, 80).map((company) => {
+            filteredCompanies.slice(0, 120).map((company) => {
               const isMember = memberIds.has(company.entity_id);
+              const isFaded = !isMember && memberFilter === "all";
               return (
-                <div key={company.entity_id} mix={reviewRowStyles}>
-                  <div style="min-width:0;flex:1">
-                    <strong>{company.entity_name}</strong>
-                    {company.entity_description && (
-                      <div style="font-size:0.76rem;color:var(--hui-muted)">
-                        {truncateText(company.entity_description)}
-                      </div>
-                    )}
+                <div
+                  key={company.entity_id}
+                  data-vt-row="1"
+                  mix={isFaded ? fadedRowStyles : reviewRowStyles}
+                >
+                  <div style="display:flex;align-items:center;gap:0.7rem;min-width:0;flex:1">
+                    <RecordThumb
+                      src={company.entity_logo_r2_key}
+                      name={company.entity_name}
+                    />
+                    <div style="min-width:0;flex:1">
+                      <strong>{company.entity_name}</strong>
+                      {company.entity_description && (
+                        <div style="font-size:0.76rem;color:var(--hui-muted)">
+                          {truncateText(company.entity_description)}
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <Inline>
                     {isMember && (
                       <ButtonLink
                         href={buildHref({
                           tab: "members",
+                          filter: memberFilter,
                           q: searchQuery,
                           edit: company.entity_id,
                         })}
+                        data-vt-hero="1"
                         variant="quiet"
                       >
                         Edit
@@ -979,6 +1175,7 @@ function renderEntityPortalPage(
                       />
                       <input type="hidden" name="return_to" value={basePath} />
                       <input type="hidden" name="tab" value="members" />
+                      <input type="hidden" name="filter" value={memberFilter} />
                       {searchQuery && (
                         <input type="hidden" name="q" value={searchQuery} />
                       )}
@@ -999,9 +1196,9 @@ function renderEntityPortalPage(
                       />
                       <Button
                         type="submit"
-                        variant={isMember ? "primary" : "secondary"}
+                        variant={isMember ? "secondary" : "primary"}
                       >
-                        {isMember ? "✓ Member" : "+ Add as Member"}
+                        {isMember ? "Remove Member" : "Make Member"}
                       </Button>
                     </form>
                   </Inline>
@@ -1232,7 +1429,7 @@ function renderEntityPortalPage(
           />
         ),
         main: (
-          <StudioMainPane>
+          <StudioMainPane dialog={editorDialog}>
             {notice && <Notice tone="success">{notice}</Notice>}
             {error && <Notice tone="danger">{error}</Notice>}
             {mainBody}
@@ -1446,6 +1643,7 @@ export function renderHarbourManagePage(
   ];
 
   let mainBody: RemixNode;
+  let editorDialog: RemixNode = null;
 
   // ===========================================================================
   // TAB: OVERVIEW (Review Front-and-Center + Jump Cards)
@@ -1498,10 +1696,11 @@ export function renderHarbourManagePage(
           ) : (
             pendingJobs.slice(0, 8).map((job) => (
               <div key={job.job_id} mix={reviewRowStyles}>
-                <div style="display:flex;align-items:center;gap:0.65rem;min-width:0">
-                  <span mix={monogramStyles}>
-                    {(job.entity_name || "SH").slice(0, 2).toUpperCase()}
-                  </span>
+                <div style="display:flex;align-items:center;gap:0.7rem;min-width:0">
+                  <RecordThumb
+                    src={job.entity_logo_r2_key}
+                    name={job.entity_name || "SH"}
+                  />
                   <div style="display:flex;flex-direction:column;gap:0.1rem;min-width:0">
                     <strong style="font-size:0.86rem">{job.job_title}</strong>
                     <span style="font-size:0.76rem;color:var(--hui-muted)">
@@ -1660,6 +1859,103 @@ export function renderHarbourManagePage(
       ? snapshot.jobs.find((j) => j.job_id === editId)
       : undefined;
 
+    if ((editingJob || isNew) && snapshot.entities.length > 0) {
+      editorDialog = (
+        <StudioEditorDialog
+          title={editingJob ? `Edit ${editingJob.job_title}` : "Post a Job"}
+          subtitle={
+            editingJob
+              ? editingJob.entity_name
+              : "Add a job posting directly to Silicon Harbour"
+          }
+          heroSlot={
+            editingJob ? (
+              <RecordThumb
+                hero
+                src={editingJob.entity_logo_r2_key}
+                name={editingJob.entity_name}
+              />
+            ) : undefined
+          }
+          closeHref={buildHref({
+            tab: "jobs",
+            status: jobStatusFilter,
+            q: searchQuery,
+          })}
+        >
+          <form method="post" action={actionPath}>
+            <input type="hidden" name="op" value="upsertJob" />
+            <input type="hidden" name="tab" value="jobs" />
+            <input type="hidden" name="status" value={jobStatusFilter} />
+            {editingJob && (
+              <input type="hidden" name="job_id" value={editingJob.job_id} />
+            )}
+            <Stack>
+              <div mix={formGridStyles}>
+                <Field id="job-entity" label="Company / Organization">
+                  <select
+                    id="job-entity"
+                    name="entity_id"
+                    required
+                    style={SELECT_STYLE}
+                  >
+                    {snapshot.entities.map((e) => (
+                      <option
+                        key={e.entity_id}
+                        value={e.entity_id}
+                        selected={editingJob?.entity_id === e.entity_id}
+                      >
+                        {e.entity_name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field id="job-title" label="Job Title">
+                  <Input
+                    id="job-title"
+                    name="job_title"
+                    required
+                    value={editingJob?.job_title ?? ""}
+                    placeholder="Senior Software Engineer"
+                  />
+                </Field>
+                <Field id="job-url" label="Application Link">
+                  <Input
+                    id="job-url"
+                    name="job_url"
+                    type="url"
+                    value={editingJob?.job_url ?? ""}
+                    placeholder="https://..."
+                  />
+                </Field>
+                <Field id="job-workplace" label="Workplace">
+                  <Input
+                    id="job-workplace"
+                    name="workplace_type"
+                    value={editingJob?.workplace_type ?? ""}
+                    placeholder="Hybrid, Remote, On-site"
+                  />
+                </Field>
+                <Field id="job-dept" label="Department">
+                  <Input
+                    id="job-dept"
+                    name="department"
+                    value={editingJob?.department ?? ""}
+                    placeholder="Engineering"
+                  />
+                </Field>
+              </div>
+              <Inline>
+                <Button type="submit" variant="primary">
+                  Save Job
+                </Button>
+              </Inline>
+            </Stack>
+          </form>
+        </StudioEditorDialog>
+      );
+    }
+
     mainBody = (
       <>
         <CollectionToolbar
@@ -1688,102 +1984,17 @@ export function renderHarbourManagePage(
           createLabel="+ Post Job"
         />
 
-        {(editingJob || isNew) && snapshot.entities.length > 0 && (
-          <RecordEditorPanel
-            title={editingJob ? `Edit ${editingJob.job_title}` : "Post a Job"}
-            subtitle={
-              editingJob
-                ? editingJob.entity_name
-                : "Add a job posting directly to Silicon Harbour"
-            }
-            closeHref={buildHref({
-              tab: "jobs",
-              status: jobStatusFilter,
-              q: searchQuery,
-            })}
-          >
-            <form method="post" action={actionPath}>
-              <input type="hidden" name="op" value="upsertJob" />
-              <input type="hidden" name="tab" value="jobs" />
-              <input type="hidden" name="status" value={jobStatusFilter} />
-              {editingJob && (
-                <input type="hidden" name="job_id" value={editingJob.job_id} />
-              )}
-              <Stack>
-                <div mix={formGridStyles}>
-                  <Field id="job-entity" label="Company / Organization">
-                    <select
-                      id="job-entity"
-                      name="entity_id"
-                      required
-                      style={SELECT_STYLE}
-                    >
-                      {snapshot.entities.map((e) => (
-                        <option
-                          key={e.entity_id}
-                          value={e.entity_id}
-                          selected={editingJob?.entity_id === e.entity_id}
-                        >
-                          {e.entity_name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field id="job-title" label="Job Title">
-                    <Input
-                      id="job-title"
-                      name="job_title"
-                      required
-                      value={editingJob?.job_title ?? ""}
-                      placeholder="Senior Software Engineer"
-                    />
-                  </Field>
-                  <Field id="job-url" label="Application Link">
-                    <Input
-                      id="job-url"
-                      name="job_url"
-                      type="url"
-                      value={editingJob?.job_url ?? ""}
-                      placeholder="https://..."
-                    />
-                  </Field>
-                  <Field id="job-workplace" label="Workplace">
-                    <Input
-                      id="job-workplace"
-                      name="workplace_type"
-                      value={editingJob?.workplace_type ?? ""}
-                      placeholder="Hybrid, Remote, On-site"
-                    />
-                  </Field>
-                  <Field id="job-dept" label="Department">
-                    <Input
-                      id="job-dept"
-                      name="department"
-                      value={editingJob?.department ?? ""}
-                      placeholder="Engineering"
-                    />
-                  </Field>
-                </div>
-                <Inline>
-                  <Button type="submit" variant="primary">
-                    Save Job
-                  </Button>
-                </Inline>
-              </Stack>
-            </form>
-          </RecordEditorPanel>
-        )}
-
         <div mix={sectionCardStyles}>
           {filteredJobs.length === 0 ? (
             <Text tone="muted">No job postings match these filters.</Text>
           ) : (
             filteredJobs.slice(0, 100).map((job) => (
-              <div key={job.job_id} mix={reviewRowStyles}>
-                <div style="display:flex;align-items:center;gap:0.65rem;min-width:0">
-                  <span mix={monogramStyles}>
-                    {(job.entity_name || "SH").slice(0, 2).toUpperCase()}
-                  </span>
+              <div key={job.job_id} data-vt-row="1" mix={reviewRowStyles}>
+                <div style="display:flex;align-items:center;gap:0.7rem;min-width:0">
+                  <RecordThumb
+                    src={job.entity_logo_r2_key}
+                    name={job.entity_name || "SH"}
+                  />
                   <div style="display:flex;flex-direction:column;gap:0.1rem;min-width:0">
                     <strong style="font-size:0.86rem">{job.job_title}</strong>
                     <span style="font-size:0.76rem;color:var(--hui-muted)">
@@ -1839,6 +2050,7 @@ export function renderHarbourManagePage(
                       q: searchQuery,
                       edit: job.job_id,
                     })}
+                    data-vt-hero="1"
                     variant="quiet"
                   >
                     Edit
@@ -1881,6 +2093,157 @@ export function renderHarbourManagePage(
         : undefined;
     const showNew = capabilities.canManageEntities && Boolean(isNew);
 
+    if (editingEntity || showNew) {
+      editorDialog = (
+        <StudioEditorDialog
+          title={
+            editingEntity
+              ? `Edit ${editingEntity.entity_name}`
+              : "New Directory Listing"
+          }
+          subtitle={
+            editingEntity
+              ? `siliconharbour.dev/directory/${editingEntity.entity_slug}`
+              : "Add a company, group, school, person, project, or partner"
+          }
+          heroSlot={
+            editingEntity ? (
+              <RecordThumb
+                hero
+                src={editingEntity.entity_logo_r2_key}
+                name={editingEntity.entity_name}
+                cover={editingEntity.entity_kind === "person"}
+              />
+            ) : undefined
+          }
+          closeHref={buildHref({
+            tab: "entities",
+            kind: activeKind,
+            q: searchQuery,
+          })}
+        >
+          <form method="post" action={actionPath}>
+            <input type="hidden" name="op" value="upsertEntity" />
+            <input type="hidden" name="tab" value="entities" />
+            <input type="hidden" name="kind" value={activeKind} />
+            {searchQuery && (
+              <input type="hidden" name="q" value={searchQuery} />
+            )}
+            {editingEntity && (
+              <input
+                type="hidden"
+                name="entity_id"
+                value={editingEntity.entity_id}
+              />
+            )}
+            <Stack>
+              <div mix={formGridStyles}>
+                <Field id="e-name" label="Name">
+                  <Input
+                    id="e-name"
+                    name="entity_name"
+                    required
+                    value={editingEntity?.entity_name ?? ""}
+                    placeholder="CoLab Software"
+                  />
+                </Field>
+                <Field id="e-slug" label="URL Path">
+                  <Input
+                    id="e-slug"
+                    name="entity_slug"
+                    required
+                    value={editingEntity?.entity_slug ?? ""}
+                    placeholder="colab"
+                  />
+                </Field>
+                <Field id="e-kind" label="Type">
+                  <select
+                    id="e-kind"
+                    name="entity_kind"
+                    required
+                    style={SELECT_STYLE}
+                  >
+                    {ENTITY_KIND_TABS.map(([k]) => (
+                      <option
+                        key={k}
+                        value={k}
+                        selected={
+                          (editingEntity?.entity_kind ?? activeKind) === k
+                        }
+                      >
+                        {formatEntityKind(k)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field id="e-website" label="Website">
+                  <Input
+                    id="e-website"
+                    name="entity_website"
+                    type="url"
+                    value={editingEntity?.entity_website ?? ""}
+                    placeholder="https://..."
+                  />
+                </Field>
+              </div>
+              <Field id="e-desc" label="Description">
+                <Textarea
+                  id="e-desc"
+                  name="entity_description"
+                  rows={3}
+                  value={editingEntity?.entity_description ?? ""}
+                />
+              </Field>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
+                <Inline>
+                  <Button type="submit" variant="primary">
+                    Save Changes
+                  </Button>
+                  {editingEntity && capabilities.isSuperadmin && (
+                    <ButtonLink
+                      href={buildHref({
+                        tab: "access",
+                        entity: editingEntity.entity_id,
+                      })}
+                      variant="secondary"
+                    >
+                      Manage Access →
+                    </ButtonLink>
+                  )}
+                </Inline>
+                {editingEntity && capabilities.canManageEntities && (
+                  <Button
+                    type="submit"
+                    form="delete-entity-form"
+                    variant="danger"
+                  >
+                    Delete Listing
+                  </Button>
+                )}
+              </div>
+            </Stack>
+          </form>
+          {editingEntity && capabilities.canManageEntities && (
+            <form
+              id="delete-entity-form"
+              method="post"
+              action={actionPath}
+              style="display:none"
+            >
+              <input type="hidden" name="op" value="deleteEntity" />
+              <input type="hidden" name="tab" value="entities" />
+              <input type="hidden" name="kind" value={activeKind} />
+              <input
+                type="hidden"
+                name="entity_id"
+                value={editingEntity.entity_id}
+              />
+            </form>
+          )}
+        </StudioEditorDialog>
+      );
+    }
+
     mainBody = (
       <>
         <CollectionToolbar
@@ -1922,145 +2285,6 @@ export function renderHarbourManagePage(
           createLabel="+ New Listing"
         />
 
-        {(editingEntity || showNew) && (
-          <RecordEditorPanel
-            title={
-              editingEntity
-                ? `Edit ${editingEntity.entity_name}`
-                : "New Directory Listing"
-            }
-            subtitle={
-              editingEntity
-                ? `siliconharbour.dev/directory/${editingEntity.entity_slug}`
-                : "Add a company, group, school, person, project, or partner"
-            }
-            closeHref={buildHref({
-              tab: "entities",
-              kind: activeKind,
-              q: searchQuery,
-            })}
-          >
-            <form method="post" action={actionPath}>
-              <input type="hidden" name="op" value="upsertEntity" />
-              <input type="hidden" name="tab" value="entities" />
-              <input type="hidden" name="kind" value={activeKind} />
-              {searchQuery && (
-                <input type="hidden" name="q" value={searchQuery} />
-              )}
-              {editingEntity && (
-                <input
-                  type="hidden"
-                  name="entity_id"
-                  value={editingEntity.entity_id}
-                />
-              )}
-              <Stack>
-                <div mix={formGridStyles}>
-                  <Field id="e-name" label="Name">
-                    <Input
-                      id="e-name"
-                      name="entity_name"
-                      required
-                      value={editingEntity?.entity_name ?? ""}
-                      placeholder="CoLab Software"
-                    />
-                  </Field>
-                  <Field id="e-slug" label="URL Path">
-                    <Input
-                      id="e-slug"
-                      name="entity_slug"
-                      required
-                      value={editingEntity?.entity_slug ?? ""}
-                      placeholder="colab"
-                    />
-                  </Field>
-                  <Field id="e-kind" label="Type">
-                    <select
-                      id="e-kind"
-                      name="entity_kind"
-                      required
-                      style={SELECT_STYLE}
-                    >
-                      {ENTITY_KIND_TABS.map(([k]) => (
-                        <option
-                          key={k}
-                          value={k}
-                          selected={
-                            (editingEntity?.entity_kind ?? activeKind) === k
-                          }
-                        >
-                          {formatEntityKind(k)}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field id="e-website" label="Website">
-                    <Input
-                      id="e-website"
-                      name="entity_website"
-                      type="url"
-                      value={editingEntity?.entity_website ?? ""}
-                      placeholder="https://..."
-                    />
-                  </Field>
-                </div>
-                <Field id="e-desc" label="Description">
-                  <Textarea
-                    id="e-desc"
-                    name="entity_description"
-                    rows={2}
-                    value={editingEntity?.entity_description ?? ""}
-                  />
-                </Field>
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
-                  <Inline>
-                    <Button type="submit" variant="primary">
-                      Save Changes
-                    </Button>
-                    {editingEntity && capabilities.isSuperadmin && (
-                      <ButtonLink
-                        href={buildHref({
-                          tab: "access",
-                          entity: editingEntity.entity_id,
-                        })}
-                        variant="secondary"
-                      >
-                        Manage Access →
-                      </ButtonLink>
-                    )}
-                  </Inline>
-                  {editingEntity && capabilities.canManageEntities && (
-                    <Button
-                      type="submit"
-                      form="delete-entity-form"
-                      variant="danger"
-                    >
-                      Delete Listing
-                    </Button>
-                  )}
-                </div>
-              </Stack>
-            </form>
-            {editingEntity && capabilities.canManageEntities && (
-              <form
-                id="delete-entity-form"
-                method="post"
-                action={actionPath}
-                style="display:none"
-              >
-                <input type="hidden" name="op" value="deleteEntity" />
-                <input type="hidden" name="tab" value="entities" />
-                <input type="hidden" name="kind" value={activeKind} />
-                <input
-                  type="hidden"
-                  name="entity_id"
-                  value={editingEntity.entity_id}
-                />
-              </form>
-            )}
-          </RecordEditorPanel>
-        )}
-
         <div mix={sectionCardStyles}>
           {filteredEntities.length === 0 ? (
             <Text tone="muted">No listings matched your search.</Text>
@@ -2077,16 +2301,28 @@ export function renderHarbourManagePage(
                 </TableHeader>
                 <TableBody>
                   {filteredEntities.slice(0, 150).map((entity) => (
-                    <TableRow key={entity.entity_id}>
+                    <TableRow key={entity.entity_id} data-vt-row="1">
                       <TableCell>
-                        <div>
-                          <strong>{entity.entity_name}</strong>
-                        </div>
-                        {entity.entity_website && (
-                          <div style="font-size:0.76rem;color:var(--hui-muted)">
-                            {entity.entity_website.replace(/^https?:\/\//, "")}
+                        <div style="display:flex;align-items:center;gap:0.7rem;min-width:0">
+                          <RecordThumb
+                            src={entity.entity_logo_r2_key}
+                            name={entity.entity_name}
+                            cover={entity.entity_kind === "person"}
+                          />
+                          <div style="min-width:0">
+                            <div>
+                              <strong>{entity.entity_name}</strong>
+                            </div>
+                            {entity.entity_website && (
+                              <div style="font-size:0.76rem;color:var(--hui-muted)">
+                                {entity.entity_website.replace(
+                                  /^https?:\/\//,
+                                  "",
+                                )}
+                              </div>
+                            )}
                           </div>
-                        )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <Badge>{formatEntityKind(entity.entity_kind)}</Badge>
@@ -2111,6 +2347,7 @@ export function renderHarbourManagePage(
                               q: searchQuery,
                               edit: entity.entity_id,
                             })}
+                            data-vt-hero="1"
                             variant="secondary"
                           >
                             Edit
@@ -2144,6 +2381,142 @@ export function renderHarbourManagePage(
       ? snapshot.events.find((ev) => ev.event_id === editId)
       : undefined;
 
+    if (editingEvent || isNew) {
+      editorDialog = (
+        <StudioEditorDialog
+          title={
+            editingEvent ? `Edit ${editingEvent.event_title}` : "New Event"
+          }
+          subtitle={
+            editingEvent
+              ? `siliconharbour.dev/events/${editingEvent.event_slug}`
+              : undefined
+          }
+          heroSlot={
+            editingEvent ? (
+              <RecordThumb
+                hero
+                cover
+                src={editingEvent.cover_r2_key ?? editingEvent.icon_r2_key}
+                name={editingEvent.event_title}
+              />
+            ) : undefined
+          }
+          closeHref={buildHref({ tab: "events", q: searchQuery })}
+        >
+          <form method="post" action={actionPath}>
+            <input type="hidden" name="op" value="upsertEvent" />
+            <input type="hidden" name="tab" value="events" />
+            {editingEvent && (
+              <input
+                type="hidden"
+                name="event_id"
+                value={editingEvent.event_id}
+              />
+            )}
+            <Stack>
+              <div mix={formGridStyles}>
+                <Field id="ev-title" label="Title">
+                  <Input
+                    id="ev-title"
+                    name="event_title"
+                    required
+                    value={editingEvent?.event_title ?? ""}
+                    placeholder="NL Rust Meetup"
+                  />
+                </Field>
+                <Field id="ev-slug" label="URL Path">
+                  <Input
+                    id="ev-slug"
+                    name="event_slug"
+                    required
+                    value={editingEvent?.event_slug ?? ""}
+                    placeholder="nl-rust-meetup"
+                  />
+                </Field>
+                <Field id="ev-org" label="Organizer">
+                  <select
+                    id="ev-org"
+                    name="organizer_entity_id"
+                    style={SELECT_STYLE}
+                  >
+                    <option value="">Independent</option>
+                    {snapshot.entities.map((e) => (
+                      <option
+                        key={e.entity_id}
+                        value={e.entity_id}
+                        selected={
+                          editingEvent?.organizer_entity_id === e.entity_id
+                        }
+                      >
+                        {e.entity_name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field id="ev-starts" label="Starts At">
+                  <Input
+                    id="ev-starts"
+                    name="starts_at"
+                    type="datetime-local"
+                    required
+                    value={toDatetimeLocalValue(editingEvent?.starts_at)}
+                  />
+                </Field>
+                <Field id="ev-loc" label="Location">
+                  <Input
+                    id="ev-loc"
+                    name="event_location"
+                    value={editingEvent?.event_location ?? ""}
+                    placeholder="St. John's, NL"
+                  />
+                </Field>
+                <Field id="ev-url" label="Event Link">
+                  <Input
+                    id="ev-url"
+                    name="event_url"
+                    type="url"
+                    value={editingEvent?.event_url ?? ""}
+                    placeholder="https://..."
+                  />
+                </Field>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
+                <Button type="submit" variant="primary">
+                  Save Event
+                </Button>
+                {editingEvent && capabilities.canManageEvents && (
+                  <Button
+                    type="submit"
+                    form="delete-event-form"
+                    variant="danger"
+                  >
+                    Delete Event
+                  </Button>
+                )}
+              </div>
+            </Stack>
+          </form>
+          {editingEvent && capabilities.canManageEvents && (
+            <form
+              id="delete-event-form"
+              method="post"
+              action={actionPath}
+              style="display:none"
+            >
+              <input type="hidden" name="op" value="deleteEvent" />
+              <input type="hidden" name="tab" value="events" />
+              <input
+                type="hidden"
+                name="event_id"
+                value={editingEvent.event_id}
+              />
+            </form>
+          )}
+        </StudioEditorDialog>
+      );
+    }
+
     mainBody = (
       <>
         <CollectionToolbar
@@ -2157,114 +2530,6 @@ export function renderHarbourManagePage(
           createHref={buildHref({ tab: "events", new: "1" })}
           createLabel="+ New Event"
         />
-
-        {(editingEvent || isNew) && (
-          <RecordEditorPanel
-            title={
-              editingEvent ? `Edit ${editingEvent.event_title}` : "New Event"
-            }
-            closeHref={buildHref({ tab: "events", q: searchQuery })}
-          >
-            <form method="post" action={actionPath}>
-              <input type="hidden" name="op" value="upsertEvent" />
-              <input type="hidden" name="tab" value="events" />
-              {editingEvent && (
-                <input
-                  type="hidden"
-                  name="event_id"
-                  value={editingEvent.event_id}
-                />
-              )}
-              <Stack>
-                <div mix={formGridStyles}>
-                  <Field id="ev-title" label="Title">
-                    <Input
-                      id="ev-title"
-                      name="event_title"
-                      required
-                      value={editingEvent?.event_title ?? ""}
-                      placeholder="NL Rust Meetup"
-                    />
-                  </Field>
-                  <Field id="ev-slug" label="URL Path">
-                    <Input
-                      id="ev-slug"
-                      name="event_slug"
-                      required
-                      value={editingEvent?.event_slug ?? ""}
-                      placeholder="nl-rust-meetup"
-                    />
-                  </Field>
-                  <Field id="ev-org" label="Organizer">
-                    <select
-                      id="ev-org"
-                      name="organizer_entity_id"
-                      style={SELECT_STYLE}
-                    >
-                      <option value="">Independent</option>
-                      {snapshot.entities.map((e) => (
-                        <option
-                          key={e.entity_id}
-                          value={e.entity_id}
-                          selected={
-                            editingEvent?.organizer_entity_id === e.entity_id
-                          }
-                        >
-                          {e.entity_name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field id="ev-starts" label="Starts At">
-                    <Input
-                      id="ev-starts"
-                      name="starts_at"
-                      type="datetime-local"
-                      required
-                      value={toDatetimeLocalValue(editingEvent?.starts_at)}
-                    />
-                  </Field>
-                  <Field id="ev-loc" label="Location">
-                    <Input
-                      id="ev-loc"
-                      name="event_location"
-                      value={editingEvent?.event_location ?? ""}
-                      placeholder="St. John's, NL"
-                    />
-                  </Field>
-                  <Field id="ev-url" label="Event Link">
-                    <Input
-                      id="ev-url"
-                      name="event_url"
-                      type="url"
-                      value={editingEvent?.event_url ?? ""}
-                      placeholder="https://..."
-                    />
-                  </Field>
-                </div>
-                <Inline>
-                  <Button type="submit" variant="primary">
-                    Save Event
-                  </Button>
-                </Inline>
-              </Stack>
-            </form>
-            {editingEvent && capabilities.canManageEvents && (
-              <form method="post" action={actionPath} mix={inlineFormStyles}>
-                <input type="hidden" name="op" value="deleteEvent" />
-                <input type="hidden" name="tab" value="events" />
-                <input
-                  type="hidden"
-                  name="event_id"
-                  value={editingEvent.event_id}
-                />
-                <Button type="submit" variant="danger">
-                  Delete Event
-                </Button>
-              </form>
-            )}
-          </RecordEditorPanel>
-        )}
 
         <div mix={sectionCardStyles}>
           {filteredEvents.length === 0 ? (
@@ -2282,14 +2547,23 @@ export function renderHarbourManagePage(
                 </TableHeader>
                 <TableBody>
                   {filteredEvents.slice(0, 100).map((ev) => (
-                    <TableRow key={ev.event_id}>
+                    <TableRow key={ev.event_id} data-vt-row="1">
                       <TableCell>
-                        <strong>{ev.event_title}</strong>
-                        {ev.event_location && (
-                          <div style="font-size:0.76rem;color:var(--hui-muted)">
-                            {ev.event_location}
+                        <div style="display:flex;align-items:center;gap:0.7rem;min-width:0">
+                          <RecordThumb
+                            cover
+                            src={ev.cover_r2_key ?? ev.icon_r2_key}
+                            name={ev.event_title}
+                          />
+                          <div style="min-width:0">
+                            <strong>{ev.event_title}</strong>
+                            {ev.event_location && (
+                              <div style="font-size:0.76rem;color:var(--hui-muted)">
+                                {ev.event_location}
+                              </div>
+                            )}
                           </div>
-                        )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         {ev.organizer_name ?? "Independent"}
@@ -2302,6 +2576,7 @@ export function renderHarbourManagePage(
                             q: searchQuery,
                             edit: ev.event_id,
                           })}
+                          data-vt-hero="1"
                           variant="secondary"
                         >
                           Edit
@@ -2333,6 +2608,104 @@ export function renderHarbourManagePage(
       ? snapshot.news.find((n) => n.news_id === editId)
       : undefined;
 
+    if (editingNews || isNew) {
+      editorDialog = (
+        <StudioEditorDialog
+          title={editingNews ? `Edit ${editingNews.news_title}` : "New Story"}
+          heroSlot={
+            editingNews ? (
+              <RecordThumb
+                hero
+                cover
+                src={editingNews.cover_r2_key}
+                name={editingNews.news_title}
+              />
+            ) : undefined
+          }
+          closeHref={buildHref({ tab: "news", q: searchQuery })}
+        >
+          <form method="post" action={actionPath}>
+            <input type="hidden" name="op" value="upsertNewsItem" />
+            <input type="hidden" name="tab" value="news" />
+            {editingNews && (
+              <input type="hidden" name="news_id" value={editingNews.news_id} />
+            )}
+            <Stack>
+              <div mix={formGridStyles}>
+                <Field id="n-title" label="Headline">
+                  <Input
+                    id="n-title"
+                    name="news_title"
+                    required
+                    value={editingNews?.news_title ?? ""}
+                    placeholder="CoLab Announces Milestone"
+                  />
+                </Field>
+                <Field id="n-slug" label="URL Path">
+                  <Input
+                    id="n-slug"
+                    name="news_slug"
+                    required
+                    value={editingNews?.news_slug ?? ""}
+                    placeholder="colab-milestone"
+                  />
+                </Field>
+                <Field id="n-entity" label="Organization">
+                  <select id="n-entity" name="entity_id" style={SELECT_STYLE}>
+                    <option value="">Community-wide</option>
+                    {snapshot.entities.map((e) => (
+                      <option
+                        key={e.entity_id}
+                        value={e.entity_id}
+                        selected={editingNews?.entity_id === e.entity_id}
+                      >
+                        {e.entity_name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field id="n-url" label="Article Link">
+                  <Input
+                    id="n-url"
+                    name="news_url"
+                    type="url"
+                    value={editingNews?.news_url ?? ""}
+                    placeholder="https://..."
+                  />
+                </Field>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
+                <Button type="submit" variant="primary">
+                  Save Story
+                </Button>
+                {editingNews && capabilities.canManageNews && (
+                  <Button
+                    type="submit"
+                    form="delete-news-form"
+                    variant="danger"
+                  >
+                    Delete Story
+                  </Button>
+                )}
+              </div>
+            </Stack>
+          </form>
+          {editingNews && capabilities.canManageNews && (
+            <form
+              id="delete-news-form"
+              method="post"
+              action={actionPath}
+              style="display:none"
+            >
+              <input type="hidden" name="op" value="deleteNewsItem" />
+              <input type="hidden" name="tab" value="news" />
+              <input type="hidden" name="news_id" value={editingNews.news_id} />
+            </form>
+          )}
+        </StudioEditorDialog>
+      );
+    }
+
     mainBody = (
       <>
         <CollectionToolbar
@@ -2346,89 +2719,6 @@ export function renderHarbourManagePage(
           createHref={buildHref({ tab: "news", new: "1" })}
           createLabel="+ New Story"
         />
-
-        {(editingNews || isNew) && (
-          <RecordEditorPanel
-            title={editingNews ? `Edit ${editingNews.news_title}` : "New Story"}
-            closeHref={buildHref({ tab: "news", q: searchQuery })}
-          >
-            <form method="post" action={actionPath}>
-              <input type="hidden" name="op" value="upsertNewsItem" />
-              <input type="hidden" name="tab" value="news" />
-              {editingNews && (
-                <input
-                  type="hidden"
-                  name="news_id"
-                  value={editingNews.news_id}
-                />
-              )}
-              <Stack>
-                <div mix={formGridStyles}>
-                  <Field id="n-title" label="Headline">
-                    <Input
-                      id="n-title"
-                      name="news_title"
-                      required
-                      value={editingNews?.news_title ?? ""}
-                      placeholder="CoLab Announces Milestone"
-                    />
-                  </Field>
-                  <Field id="n-slug" label="URL Path">
-                    <Input
-                      id="n-slug"
-                      name="news_slug"
-                      required
-                      value={editingNews?.news_slug ?? ""}
-                      placeholder="colab-milestone"
-                    />
-                  </Field>
-                  <Field id="n-entity" label="Organization">
-                    <select id="n-entity" name="entity_id" style={SELECT_STYLE}>
-                      <option value="">Community-wide</option>
-                      {snapshot.entities.map((e) => (
-                        <option
-                          key={e.entity_id}
-                          value={e.entity_id}
-                          selected={editingNews?.entity_id === e.entity_id}
-                        >
-                          {e.entity_name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field id="n-url" label="Article Link">
-                    <Input
-                      id="n-url"
-                      name="news_url"
-                      type="url"
-                      value={editingNews?.news_url ?? ""}
-                      placeholder="https://..."
-                    />
-                  </Field>
-                </div>
-                <Inline>
-                  <Button type="submit" variant="primary">
-                    Save Story
-                  </Button>
-                </Inline>
-              </Stack>
-            </form>
-            {editingNews && capabilities.canManageNews && (
-              <form method="post" action={actionPath} mix={inlineFormStyles}>
-                <input type="hidden" name="op" value="deleteNewsItem" />
-                <input type="hidden" name="tab" value="news" />
-                <input
-                  type="hidden"
-                  name="news_id"
-                  value={editingNews.news_id}
-                />
-                <Button type="submit" variant="danger">
-                  Delete Story
-                </Button>
-              </form>
-            )}
-          </RecordEditorPanel>
-        )}
 
         <div mix={sectionCardStyles}>
           {filteredNews.length === 0 ? (
@@ -2446,9 +2736,16 @@ export function renderHarbourManagePage(
                 </TableHeader>
                 <TableBody>
                   {filteredNews.slice(0, 100).map((n) => (
-                    <TableRow key={n.news_id}>
+                    <TableRow key={n.news_id} data-vt-row="1">
                       <TableCell>
-                        <strong>{n.news_title}</strong>
+                        <div style="display:flex;align-items:center;gap:0.7rem;min-width:0">
+                          <RecordThumb
+                            cover
+                            src={n.cover_r2_key}
+                            name={n.news_title}
+                          />
+                          <strong>{n.news_title}</strong>
+                        </div>
                       </TableCell>
                       <TableCell>{n.entity_name ?? "Community"}</TableCell>
                       <TableCell>{formatShortDate(n.published_at)}</TableCell>
@@ -2459,6 +2756,7 @@ export function renderHarbourManagePage(
                             q: searchQuery,
                             edit: n.news_id,
                           })}
+                          data-vt-hero="1"
                           variant="secondary"
                         >
                           Edit
@@ -2483,6 +2781,73 @@ export function renderHarbourManagePage(
       ? snapshot.importSources.find((s) => s.source_id === editId)
       : undefined;
 
+    if (editingSource || isNew) {
+      editorDialog = (
+        <StudioEditorDialog
+          title={
+            editingSource
+              ? `Edit ${editingSource.source_id}`
+              : "New Import Source"
+          }
+          closeHref={buildHref({ tab: "imports" })}
+        >
+          <form method="post" action={actionPath}>
+            <input type="hidden" name="op" value="upsertImportSource" />
+            <input type="hidden" name="tab" value="imports" />
+            <Stack>
+              <div mix={formGridStyles}>
+                <Field id="imp-id" label="Source Name">
+                  <Input
+                    id="imp-id"
+                    name="source_id"
+                    required
+                    value={editingSource?.source_id ?? ""}
+                    placeholder="colab-ashby"
+                  />
+                </Field>
+                <Field id="imp-adapter" label="Feed Type">
+                  <Input
+                    id="imp-adapter"
+                    name="adapter"
+                    required
+                    value={editingSource?.adapter ?? ""}
+                    placeholder="ashby, greenhouse, lever"
+                  />
+                </Field>
+                <Field id="imp-entity" label="Organization">
+                  <select id="imp-entity" name="entity_id" style={SELECT_STYLE}>
+                    <option value="">Multiple organizations</option>
+                    {snapshot.entities.map((e) => (
+                      <option
+                        key={e.entity_id}
+                        value={e.entity_id}
+                        selected={editingSource?.entity_id === e.entity_id}
+                      >
+                        {e.entity_name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <Field id="imp-cfg" label="Configuration">
+                <Textarea
+                  id="imp-cfg"
+                  name="config_json"
+                  rows={2}
+                  value={editingSource?.config_json ?? "{}"}
+                />
+              </Field>
+              <Inline>
+                <Button type="submit" variant="primary">
+                  Save Source
+                </Button>
+              </Inline>
+            </Stack>
+          </form>
+        </StudioEditorDialog>
+      );
+    }
+
     mainBody = (
       <>
         <CollectionToolbar
@@ -2492,75 +2857,6 @@ export function renderHarbourManagePage(
           createHref={buildHref({ tab: "imports", new: "1" })}
           createLabel="+ New Source"
         />
-
-        {(editingSource || isNew) && (
-          <RecordEditorPanel
-            title={
-              editingSource
-                ? `Edit ${editingSource.source_id}`
-                : "New Import Source"
-            }
-            closeHref={buildHref({ tab: "imports" })}
-          >
-            <form method="post" action={actionPath}>
-              <input type="hidden" name="op" value="upsertImportSource" />
-              <input type="hidden" name="tab" value="imports" />
-              <Stack>
-                <div mix={formGridStyles}>
-                  <Field id="imp-id" label="Source Name">
-                    <Input
-                      id="imp-id"
-                      name="source_id"
-                      required
-                      value={editingSource?.source_id ?? ""}
-                      placeholder="colab-ashby"
-                    />
-                  </Field>
-                  <Field id="imp-adapter" label="Feed Type">
-                    <Input
-                      id="imp-adapter"
-                      name="adapter"
-                      required
-                      value={editingSource?.adapter ?? ""}
-                      placeholder="ashby, greenhouse, lever"
-                    />
-                  </Field>
-                  <Field id="imp-entity" label="Organization">
-                    <select
-                      id="imp-entity"
-                      name="entity_id"
-                      style={SELECT_STYLE}
-                    >
-                      <option value="">Multiple organizations</option>
-                      {snapshot.entities.map((e) => (
-                        <option
-                          key={e.entity_id}
-                          value={e.entity_id}
-                          selected={editingSource?.entity_id === e.entity_id}
-                        >
-                          {e.entity_name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                </div>
-                <Field id="imp-cfg" label="Configuration">
-                  <Textarea
-                    id="imp-cfg"
-                    name="config_json"
-                    rows={2}
-                    value={editingSource?.config_json ?? "{}"}
-                  />
-                </Field>
-                <Inline>
-                  <Button type="submit" variant="primary">
-                    Save Source
-                  </Button>
-                </Inline>
-              </Stack>
-            </form>
-          </RecordEditorPanel>
-        )}
 
         <div mix={sectionCardStyles}>
           {snapshot.importSources.length === 0 ? (
@@ -2651,6 +2947,61 @@ export function renderHarbourManagePage(
         ).length
       : 0;
 
+    if (isNew && capabilities.isSuperadmin) {
+      editorDialog = (
+        <StudioEditorDialog
+          title="Grant Portal Access to an Entity"
+          subtitle="Pick any listing (e.g. techNL, CoLab Software, Memorial University, or a person) and assign their first Admin or Moderator."
+          closeHref={buildHref({
+            tab: "access",
+            entity: activeEntity?.entity_id,
+          })}
+        >
+          <form method="post" action={actionPath}>
+            <input type="hidden" name="op" value="grantRole" />
+            <input type="hidden" name="tab" value="access" />
+            <Stack>
+              <div mix={formGridStyles}>
+                <Field id="grant-entity" label="Entity">
+                  <select
+                    id="grant-entity"
+                    name="entity_id"
+                    required
+                    style={SELECT_STYLE}
+                  >
+                    {snapshot.entities.map((e) => (
+                      <option key={e.entity_id} value={e.entity_id}>
+                        {e.entity_name} ({formatEntityKind(e.entity_kind)})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field id="grant-account" label="Account">
+                  <Input
+                    id="grant-account"
+                    name="subject_did"
+                    required
+                    placeholder="Account handle or identifier"
+                  />
+                </Field>
+                <Field id="grant-role" label="Role">
+                  <select id="grant-role" name="relation" style={SELECT_STYLE}>
+                    <option value="admin">Admin</option>
+                    <option value="moderator">Moderator</option>
+                  </select>
+                </Field>
+              </div>
+              <Inline>
+                <Button type="submit" variant="primary">
+                  Grant Access
+                </Button>
+              </Inline>
+            </Stack>
+          </form>
+        </StudioEditorDialog>
+      );
+    }
+
     mainBody = (
       <>
         <CollectionToolbar
@@ -2681,55 +3032,22 @@ export function renderHarbourManagePage(
           createLabel="+ Grant Access"
         />
 
-        {(isNew || !activeEntity) && capabilities.isSuperadmin && (
-          <RecordEditorPanel
-            title="Grant Portal Access to an Entity"
-            subtitle="Pick any listing (e.g. techNL, CoLab Software, Memorial University, or a person) and assign their first Admin or Moderator."
-            closeHref={buildHref({
-              tab: "access",
-              entity: activeEntity?.entity_id,
-            })}
-          >
-            <form method="post" action={actionPath}>
-              <input type="hidden" name="op" value="grantRole" />
-              <input type="hidden" name="tab" value="access" />
-              <div mix={formGridStyles} style="align-items:end">
-                <Field id="grant-entity" label="Entity">
-                  <select
-                    id="grant-entity"
-                    name="entity_id"
-                    required
-                    style={SELECT_STYLE}
-                  >
-                    {snapshot.entities.map((e) => (
-                      <option key={e.entity_id} value={e.entity_id}>
-                        {e.entity_name} ({formatEntityKind(e.entity_kind)})
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field id="grant-account" label="Account">
-                  <Input
-                    id="grant-account"
-                    name="subject_did"
-                    required
-                    placeholder="Account handle or identifier"
-                  />
-                </Field>
-                <Field id="grant-role" label="Role">
-                  <select id="grant-role" name="relation" style={SELECT_STYLE}>
-                    <option value="admin">Admin</option>
-                    <option value="moderator">Moderator</option>
-                  </select>
-                </Field>
-                <div>
-                  <Button type="submit" variant="primary">
-                    Grant Access
-                  </Button>
-                </div>
-              </div>
-            </form>
-          </RecordEditorPanel>
+        {!activeEntity && (
+          <div mix={sectionCardStyles}>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
+              <Text tone="muted">
+                No organizations or people have been granted portal access yet.
+              </Text>
+              {capabilities.isSuperadmin && (
+                <ButtonLink
+                  href={buildHref({ tab: "access", new: "1" })}
+                  variant="primary"
+                >
+                  + Grant Access
+                </ButtonLink>
+              )}
+            </div>
+          </div>
         )}
 
         {activeEntity && (
@@ -3061,7 +3379,7 @@ export function renderHarbourManagePage(
           />
         ),
         main: (
-          <StudioMainPane>
+          <StudioMainPane dialog={editorDialog}>
             {notice && <Notice tone="success">{notice}</Notice>}
             {error && <Notice tone="danger">{error}</Notice>}
             {mainBody}
