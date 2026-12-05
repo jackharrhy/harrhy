@@ -1,9 +1,9 @@
 import { asc, eq } from "drizzle-orm";
 import * as s from "remix/data-schema";
 import {
+  createOrbMethod,
   defineOrb,
   hasRole,
-  orbMethod,
   OrbAuthError,
   type OrbContext,
   type OrbMethodsContract,
@@ -125,9 +125,21 @@ export function sanitizeAssetPath(raw: string): string {
 
 const SITE_OBJECT_ID = "default";
 const TEACMS_SYSTEM_ID = "teacms";
+type SiteOrbViewName = "pages" | "assets" | "settings" | "members";
+const siteMethod = createOrbMethod<
+  SiteOrbPrincipal,
+  SiteOrbViewName,
+  SiteOrbEnv | undefined,
+  typeof siteSchema
+>();
 
 function syncMemberRebacTuple(
-  ctx: OrbContext<any, any, any, typeof siteSchema>,
+  ctx: OrbContext<
+    SiteOrbPrincipal,
+    SiteOrbViewName,
+    SiteOrbEnv | undefined,
+    typeof siteSchema
+  >,
   did: string,
   role: OrbRole | null,
   actorDid: string,
@@ -174,11 +186,16 @@ function syncMemberRebacTuple(
 }
 
 function prepareSiteOperation(
-  ctx: OrbContext<any, any, any, typeof siteSchema>,
+  ctx: OrbContext<
+    SiteOrbPrincipal,
+    SiteOrbViewName,
+    SiteOrbEnv | undefined,
+    typeof siteSchema
+  >,
   input: Record<string, unknown>,
 ): Record<string, unknown> {
   const rebac = ctx.rebac;
-  const principal = ctx.principal as SiteOrbPrincipal | undefined;
+  const principal = ctx.principal;
   if (rebac && principal?.did) {
     rebac.grant(
       {
@@ -227,11 +244,16 @@ function prepareSiteOperation(
 
 function buildSiteAuditHook(
   action: string,
-): OrbOperationHook<any, any, any, typeof siteSchema> {
+): OrbOperationHook<
+  SiteOrbPrincipal,
+  SiteOrbViewName,
+  SiteOrbEnv | undefined,
+  typeof siteSchema
+> {
   return {
     prepare: prepareSiteOperation,
     after(ctx, input, result) {
-      const principal = ctx.principal as SiteOrbPrincipal | undefined;
+      const principal = ctx.principal;
       if (!ctx.rebac || !principal?.did) return;
       const entityId = String(
         input.rkey ??
@@ -257,7 +279,12 @@ function buildSiteAuditHook(
 
 const SITE_OPERATION_HOOKS: Record<
   string,
-  OrbOperationHook<any, any, any, typeof siteSchema>
+  OrbOperationHook<
+    SiteOrbPrincipal,
+    SiteOrbViewName,
+    SiteOrbEnv | undefined,
+    typeof siteSchema
+  >
 > = Object.fromEntries(
   Object.keys(TEACMS_OPERATIONS).map((name) => [
     name,
@@ -265,12 +292,14 @@ const SITE_OPERATION_HOOKS: Record<
   ]),
 );
 
-function requireRole(principal: unknown, minRole: OrbRole): SiteOrbPrincipal {
-  const p = principal as SiteOrbPrincipal | undefined;
-  if (!p?.role || !hasRole(p.role, minRole)) {
+function requireRole(
+  principal: SiteOrbPrincipal | undefined,
+  minRole: OrbRole,
+): SiteOrbPrincipal {
+  if (!principal?.role || !hasRole(principal.role, minRole)) {
     throw new OrbAuthError(`Requires ${minRole} role in this site`);
   }
-  return p;
+  return principal;
 }
 
 export { siteAssets, siteMembers, sitePages, siteSettings };
@@ -300,7 +329,7 @@ export const SiteOrb = defineOrb({
       db.select().from(siteMembers).orderBy(asc(siteMembers.joined_at)).all(),
   },
   methods: {
-    savePage: orbMethod(
+    savePage: siteMethod(
       s.object({
         rkey: s.optional(s.string()),
         path: s.string(),
@@ -316,7 +345,7 @@ export const SiteOrb = defineOrb({
         spaceUri: s.optional(s.string()),
       }),
       async (ctx, input) => {
-        const env = ctx.env as SiteOrbEnv | undefined;
+        const env = ctx.env;
         const now = Date.now();
         const routeId = canonicalRouteId(input.path) || "home";
         const rkey = (input.rkey?.trim() || routeId.replace(/\//g, "-")).slice(
@@ -433,7 +462,7 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    movePage: orbMethod(
+    movePage: siteMethod(
       s.object({
         fromRkey: s.string(),
         toPath: s.string(),
@@ -476,10 +505,10 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    deletePage: orbMethod(
+    deletePage: siteMethod(
       s.object({ rkey: s.string() }),
       async (ctx, input) => {
-        const env = ctx.env as SiteOrbEnv | undefined;
+        const env = ctx.env;
         const existing = ctx.db
           .select()
           .from(sitePages)
@@ -505,16 +534,16 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    clearPages: orbMethod(s.object({}), (ctx) => {
+    clearPages: siteMethod(s.object({}), (ctx) => {
       const all = ctx.db.select({ rkey: sitePages.rkey }).from(sitePages).all();
       ctx.db.delete(sitePages).run();
       ctx.invalidate("pages");
       return { deleted: all.length };
     }),
 
-    listPickerAssets: orbMethod(s.object({}), async (ctx) => {
+    listPickerAssets: siteMethod(s.object({}), async (ctx) => {
       requireRole(ctx.principal, "viewer");
-      const env = ctx.env as SiteOrbEnv | undefined;
+      const env = ctx.env;
       const rows = ctx.db
         .select()
         .from(siteAssets)
@@ -535,7 +564,7 @@ export const SiteOrb = defineOrb({
       };
     }),
 
-    registerAsset: orbMethod(
+    registerAsset: siteMethod(
       s.object({
         name: s.string(),
         mimeType: s.string(),
@@ -564,10 +593,10 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    deleteAsset: orbMethod(
+    deleteAsset: siteMethod(
       s.object({ name: s.string() }),
       async (ctx, input) => {
-        const env = ctx.env as SiteOrbEnv | undefined;
+        const env = ctx.env;
         const existing = ctx.db
           .select()
           .from(siteAssets)
@@ -587,7 +616,7 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    renameAsset: orbMethod(
+    renameAsset: siteMethod(
       s.object({
         fromName: s.string(),
         toName: s.string(),
@@ -596,7 +625,7 @@ export const SiteOrb = defineOrb({
         newUrl: s.optional(s.string()),
       }),
       async (ctx, input) => {
-        const env = ctx.env as SiteOrbEnv | undefined;
+        const env = ctx.env;
         const cleanTo = sanitizeAssetPath(input.toName);
         if (!cleanTo) {
           throw new Error("Invalid asset path");
@@ -714,17 +743,17 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    clearAssets: orbMethod(s.object({}), (ctx) => {
+    clearAssets: siteMethod(s.object({}), (ctx) => {
       const all = ctx.db.select().from(siteAssets).all();
       ctx.db.delete(siteAssets).run();
       ctx.invalidate("assets");
       return { r2Keys: all.map((a) => a.r2_key) };
     }),
 
-    setSetting: orbMethod(
+    setSetting: siteMethod(
       s.object({ key: s.string(), value: s.string() }),
       (ctx, input) => {
-        const principal = ctx.principal as SiteOrbPrincipal;
+        const principal = ctx.principal;
         if (input.key === "quota_bytes") {
           if (!principal.isOperator) {
             throw new OrbAuthError("Only operator can adjust site quotas");
@@ -751,14 +780,14 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    upsertMember: orbMethod(
+    upsertMember: siteMethod(
       s.object({
         did: s.string(),
         handle: s.string(),
         role: s.enum_(["viewer", "editor", "owner"]),
       }),
       (ctx, input) => {
-        const principal = ctx.principal as SiteOrbPrincipal;
+        const principal = ctx.principal;
         ctx.db
           .insert(siteMembers)
           .values({
@@ -778,8 +807,8 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    removeMember: orbMethod(s.object({ did: s.string() }), (ctx, input) => {
-      const principal = ctx.principal as SiteOrbPrincipal;
+    removeMember: siteMethod(s.object({ did: s.string() }), (ctx, input) => {
+      const principal = ctx.principal;
       ctx.db.delete(siteMembers).where(eq(siteMembers.did, input.did)).run();
       syncMemberRebacTuple(ctx, input.did, null, principal.did);
       ctx.invalidate("members");

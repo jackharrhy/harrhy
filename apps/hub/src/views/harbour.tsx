@@ -280,6 +280,43 @@ const logoFallbackStyles = css({
   fontSize: "1rem",
 });
 
+const featuredEventCardStyles = css({
+  display: "block",
+  position: "relative",
+  textDecoration: "none",
+  color: tokens.ink,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
+  background: tokens.surface,
+  overflow: "hidden",
+  maxWidth: "75%",
+  transition: "border-color 120ms ease",
+  "&:hover": {
+    borderColor: tokens.border,
+  },
+  "@media (max-width: 720px)": {
+    maxWidth: "100%",
+  },
+});
+
+const featuredCoverWrapStyles = css({
+  position: "relative",
+  width: "100%",
+  aspectRatio: "3 / 1",
+  overflow: "hidden",
+  background: tokens.elevated,
+});
+
+const featuredInsetBodyStyles = css({
+  position: "relative",
+  margin: "-1.5rem 0.75rem 0.75rem",
+  padding: space(2),
+  background: tokens.surface,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  display: "flex",
+  flexDirection: "column",
+  gap: space(0.75),
+});
+
 const eventCardLinkStyles = css({
   display: "flex",
   flexDirection: "column",
@@ -689,27 +726,69 @@ function WorkplaceBadge(handle: Handle<{ workplaceType: string | null }>) {
   };
 }
 
+function formatLongDate(ms: number): string {
+  return new Date(ms).toLocaleDateString("en-CA", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "America/St_Johns",
+  });
+}
+
+function formatMonthParam(year: number, monthIndex: number): string {
+  return `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
+}
+
+function parseMonthParam(raw: string | undefined): {
+  year: number;
+  month: number;
+} {
+  if (raw && /^\d{4}-\d{2}$/.test(raw)) {
+    const [y, m] = raw.split("-").map(Number);
+    if (y && m && m >= 1 && m <= 12) {
+      return { year: y, month: m - 1 };
+    }
+  }
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() };
+}
+
 function MiniCalendar(
-  handle: Handle<{ events: readonly EnrichedHarbourEvent[] }>,
+  handle: Handle<{
+    events: readonly EnrichedHarbourEvent[];
+    monthParam?: string;
+    basePath?: string;
+  }>,
 ) {
   return () => {
     const props = handle.props;
     const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    const todayDay = now.getDate();
-    const monthLabel = now.toLocaleDateString("en-CA", {
+    const { year, month } = parseMonthParam(props.monthParam);
+    const isCurrentMonth =
+      year === now.getFullYear() && month === now.getMonth();
+    const todayDay = isCurrentMonth ? now.getDate() : -1;
+    const displayDate = new Date(year, month, 1);
+    const monthLabel = displayDate.toLocaleDateString("en-CA", {
       month: "long",
       year: "numeric",
     });
+
+    const prevDate = new Date(year, month - 1, 1);
+    const nextDate = new Date(year, month + 1, 1);
+    const basePath = props.basePath ?? "/";
+    const prevHref = `${basePath}?month=${formatMonthParam(prevDate.getFullYear(), prevDate.getMonth())}`;
+    const nextHref = `${basePath}?month=${formatMonthParam(nextDate.getFullYear(), nextDate.getMonth())}`;
+
     const firstDow = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
 
-    const eventDays = new Set<number>();
+    const eventsByDay = new Map<number, EnrichedHarbourEvent[]>();
     for (const ev of props.events) {
       const d = new Date(ev.starts_at);
       if (d.getFullYear() === year && d.getMonth() === month) {
-        eventDays.add(d.getDate());
+        const list = eventsByDay.get(d.getDate()) ?? [];
+        list.push(ev);
+        eventsByDay.set(d.getDate(), list);
       }
     }
 
@@ -720,13 +799,23 @@ function MiniCalendar(
     return (
       <div mix={[calendarBoxStyles]}>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem">
-          <span style="font-weight:600;font-size:0.9375rem">{monthLabel}</span>
-          <a
-            href="/calendar.ics"
-            style="font-size:0.75rem;color:var(--hui-muted)"
-          >
-            ICS
-          </a>
+          <span style="font-weight:600;font-size:1rem">{monthLabel}</span>
+          <div style="display:flex;align-items:center;gap:0.25rem">
+            <a
+              href={prevHref}
+              aria-label="Previous month"
+              style="padding:0.2rem 0.5rem;color:var(--hui-muted);text-decoration:none"
+            >
+              ‹
+            </a>
+            <a
+              href={nextHref}
+              aria-label="Next month"
+              style="padding:0.2rem 0.5rem;color:var(--hui-muted);text-decoration:none"
+            >
+              ›
+            </a>
+          </div>
         </div>
         <div
           mix={[calendarGridStyles]}
@@ -741,17 +830,27 @@ function MiniCalendar(
         <div mix={[calendarGridStyles]}>
           {cells.map((day, idx) => {
             if (day === null) {
-              return <div key={`empty-${idx}`} style="padding:0.35rem 0" />;
+              return <div key={`empty-${idx}`} style="padding:0.4rem 0" />;
             }
-            const hasEv = eventDays.has(day);
+            const dayEvents = eventsByDay.get(day) ?? [];
+            const hasEv = dayEvents.length > 0;
             const isToday = day === todayDay;
+            const href =
+              dayEvents.length === 1
+                ? `/events/${dayEvents[0]!.event_slug}`
+                : "/events?upcoming=true";
             const cellStyle = isToday
-              ? "padding:0.35rem 0;background:var(--hui-accent);color:#fff;font-weight:700;text-decoration:none;display:block"
+              ? "padding:0.4rem 0;background:var(--hui-accent);color:#fff;font-weight:700;text-decoration:none;display:block"
               : hasEv
-                ? "padding:0.35rem 0;background:var(--hui-selected-surface);color:var(--hui-ink);font-weight:600;text-decoration:none;display:block"
-                : "padding:0.35rem 0;color:var(--hui-muted);display:block";
+                ? "padding:0.4rem 0;background:var(--hui-selected-surface);color:var(--hui-ink);font-weight:600;text-decoration:none;display:block"
+                : "padding:0.4rem 0;color:var(--hui-muted);display:block";
             return hasEv ? (
-              <a key={day} href="/events?upcoming=true" style={cellStyle}>
+              <a
+                key={day}
+                href={href}
+                title={dayEvents.map((e) => e.event_title).join(", ")}
+                style={cellStyle}
+              >
                 {day}
               </a>
             ) : (
@@ -762,6 +861,47 @@ function MiniCalendar(
           })}
         </div>
       </div>
+    );
+  };
+}
+
+function FeaturedEventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
+  return () => {
+    const ev = handle.props.event;
+    const cover = resolveImageSrc(ev.cover_r2_key);
+    const daysAway = Math.floor((ev.starts_at - Date.now()) / 86_400_000);
+    const statusLabel = daysAway <= 0 ? "Today" : "This week";
+    return (
+      <a href={`/events/${ev.event_slug}`} mix={[featuredEventCardStyles]}>
+        {cover ? (
+          <div mix={[featuredCoverWrapStyles]}>
+            <img
+              src={cover}
+              alt={ev.event_title}
+              loading="lazy"
+              mix={[eventCoverImgStyles]}
+            />
+            <div mix={[eventCoverTintStyles]} />
+          </div>
+        ) : null}
+        <div mix={[cover ? featuredInsetBodyStyles : eventCardBodyStyles]}>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem">
+            <span style="font-weight:600;font-size:1.0625rem;line-height:1.25">
+              {ev.event_title}
+            </span>
+            <span mix={[tagPillStyles]}>{statusLabel}</span>
+          </div>
+          {ev.organizer_name ? (
+            <div style="font-size:0.8125rem;color:var(--hui-muted)">
+              {ev.organizer_name}
+            </div>
+          ) : null}
+          <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.8125rem;color:var(--hui-muted)">
+            <span>{formatEventDateTime(ev.starts_at)}</span>
+            {ev.event_location ? <span>{ev.event_location}</span> : null}
+          </div>
+        </div>
+      </a>
     );
   };
 }
@@ -819,12 +959,25 @@ export interface HarbourHomeProps {
   };
   latestJobs: readonly EnrichedHarbourJob[];
   upcomingEvents: readonly EnrichedHarbourEvent[];
+  calendarEvents?: readonly EnrichedHarbourEvent[];
   recentNews: readonly EnrichedHarbourNews[];
   featuredCompanies: readonly EnrichedHarbourOrg[];
   partners: readonly EnrichedHarbourOrg[];
+  monthParam?: string;
 }
 
 export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
+  const nowMs = Date.now();
+  const weekAheadMs = nowMs + 7 * 86_400_000;
+  const thisWeekEvents = props.upcomingEvents.filter(
+    (ev) => ev.starts_at <= weekAheadMs,
+  );
+  const thisWeekIds = new Set(thisWeekEvents.map((e) => e.event_id));
+  const futureEvents = props.upcomingEvents.filter(
+    (ev) => !thisWeekIds.has(ev.event_id),
+  );
+  const calendarEvents = props.calendarEvents ?? props.upcomingEvents;
+
   return (
     <HarbourShell
       title="Silicon Harbour — St. John's Tech Jobs, Events and Companies"
@@ -832,31 +985,44 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
     >
       <div mix={[twoColGridStyles]}>
         <div mix={[mainColStyles]}>
+          {/* This Week — featured overlapping cover card (1:1 home.tsx) */}
+          {thisWeekEvents.length > 0 ? (
+            <section style="display:flex;flex-direction:column;gap:1rem">
+              <h2 mix={[sectionHeadingStyles]}>This Week</h2>
+              <div style="display:flex;flex-direction:column;gap:1rem">
+                {thisWeekEvents.slice(0, 3).map((ev) => (
+                  <FeaturedEventTile key={ev.event_id} event={ev} />
+                ))}
+              </div>
+            </section>
+          ) : null}
+
           {/* Upcoming Events */}
-          <section style="display:flex;flex-direction:column;gap:1rem">
-            <div mix={[sectionHeaderStyles]}>
-              <h2 mix={[sectionHeadingStyles]}>Upcoming Events</h2>
-              <a href="/events" mix={[viewAllLinkStyles]}>
-                View all
-              </a>
-            </div>
-            {props.upcomingEvents.length > 0 ? (
+          {futureEvents.length > 0 ? (
+            <section style="display:flex;flex-direction:column;gap:1rem">
+              <div mix={[sectionHeaderStyles]}>
+                <h2 mix={[sectionHeadingStyles]}>Upcoming Events</h2>
+                <a href="/events" mix={[viewAllLinkStyles]}>
+                  View all
+                </a>
+              </div>
               <div mix={[twoUpCardsStyles]}>
-                {props.upcomingEvents.slice(0, 4).map((ev) => (
+                {futureEvents.slice(0, 4).map((ev) => (
                   <EventTile key={ev.event_id} event={ev} />
                 ))}
               </div>
-            ) : (
-              <div
-                mix={[cardOutlineStyles]}
-                style="padding:2rem;text-align:center"
-              >
-                <Text tone="muted">
-                  No upcoming events right now — check back soon.
-                </Text>
-              </div>
-            )}
-          </section>
+            </section>
+          ) : thisWeekEvents.length === 0 ? (
+            <div
+              mix={[cardOutlineStyles]}
+              style="padding:2.5rem;text-align:center"
+            >
+              <h2 mix={[sectionHeadingStyles]}>No upcoming events</h2>
+              <p style="margin:0.5rem 0 0;color:var(--hui-muted);font-size:0.875rem">
+                Check back soon for new events!
+              </p>
+            </div>
+          ) : null}
 
           {/* Latest News */}
           {props.recentNews.length > 0 ? (
@@ -868,7 +1034,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                 </a>
               </div>
               <div style="display:flex;flex-direction:column;gap:0.75rem">
-                {props.recentNews.slice(0, 4).map((item) => (
+                {props.recentNews.slice(0, 3).map((item) => (
                   <a
                     key={item.news_id}
                     href={item.news_url || "/news"}
@@ -881,7 +1047,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                       {item.news_title}
                     </div>
                     <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.75rem;color:var(--hui-muted)">
-                      <span>{formatShortDate(item.published_at)}</span>
+                      <span>{formatLongDate(item.published_at)}</span>
                       <span>{item.news_kind}</span>
                       {item.org_name ? <span>{item.org_name}</span> : null}
                     </div>
@@ -897,11 +1063,11 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
               <div mix={[sectionHeaderStyles]}>
                 <h2 mix={[sectionHeadingStyles]}>Companies</h2>
                 <a href="/directory?kind=company" mix={[viewAllLinkStyles]}>
-                  View all ({props.counts.organizations})
+                  View all
                 </a>
               </div>
               <div mix={[fourUpLogosStyles]}>
-                {props.featuredCompanies.slice(0, 8).map((company) => (
+                {props.featuredCompanies.slice(0, 4).map((company) => (
                   <a
                     key={company.org_id}
                     href={`/directory/${company.org_slug}`}
@@ -926,11 +1092,11 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
               <div mix={[sectionHeaderStyles]}>
                 <h2 mix={[sectionHeadingStyles]}>Jobs</h2>
                 <a href="/jobs" mix={[viewAllLinkStyles]}>
-                  View all ({props.counts.jobs})
+                  View all
                 </a>
               </div>
               <div style="display:flex;flex-direction:column;gap:0.75rem">
-                {props.latestJobs.slice(0, 6).map((job) => (
+                {props.latestJobs.slice(0, 4).map((job) => (
                   <a
                     key={job.job_id}
                     href={
@@ -967,88 +1133,13 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
           ) : null}
         </div>
 
-        {/* Right Sidebar */}
+        {/* Right Sidebar — clean sticky Calendar only (matching old home.tsx) */}
         <aside mix={[sidebarStyles]}>
-          <MiniCalendar events={props.upcomingEvents} />
-
-          <div
-            mix={[calendarBoxStyles]}
-            style="display:flex;flex-direction:column;gap:0.75rem"
-          >
-            <div style="font-weight:600;font-size:0.9375rem">
-              St. John&apos;s &amp; NL Tech
-            </div>
-            <p style="margin:0;font-size:0.8125rem;color:var(--hui-muted)">
-              Community directory of local tech companies, jobs, meetups, and
-              news in Newfoundland and Labrador.
-            </p>
-            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.5rem;font-size:0.8125rem">
-              <a
-                href="/jobs"
-                style="padding:0.5rem;background:var(--hui-elevated);text-decoration:none;color:var(--hui-ink)"
-              >
-                <strong>{props.counts.jobs}</strong> open{" "}
-                {props.counts.jobs === 1 ? "job" : "jobs"}
-              </a>
-              <a
-                href="/directory"
-                style="padding:0.5rem;background:var(--hui-elevated);text-decoration:none;color:var(--hui-ink)"
-              >
-                <strong>{props.counts.organizations}</strong>{" "}
-                {props.counts.organizations === 1 ? "org" : "orgs"}
-              </a>
-              <a
-                href="/events"
-                style="padding:0.5rem;background:var(--hui-elevated);text-decoration:none;color:var(--hui-ink)"
-              >
-                <strong>{props.counts.upcomingEvents}</strong>{" "}
-                {props.counts.upcomingEvents === 1 ? "event" : "events"}
-              </a>
-              <a
-                href="/news"
-                style="padding:0.5rem;background:var(--hui-elevated);text-decoration:none;color:var(--hui-ink)"
-              >
-                <strong>{props.counts.news}</strong> news
-              </a>
-            </div>
-            {props.partners.length > 0 ? (
-              <div style="display:flex;flex-wrap:wrap;gap:0.4rem;padding-top:0.25rem;border-top:1px solid var(--hui-selected-surface)">
-                {props.partners.map((p) => (
-                  <a
-                    key={p.org_id}
-                    href={`/jobs?affiliation=${encodeURIComponent(p.org_slug)}`}
-                    mix={[tagPillStyles]}
-                  >
-                    {p.org_name}
-                  </a>
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          <div
-            mix={[calendarBoxStyles]}
-            style="display:flex;flex-direction:column;gap:0.5rem;font-size:0.8125rem"
-          >
-            <div style="font-weight:600">Feeds &amp; Data</div>
-            <div style="display:flex;flex-wrap:wrap;gap:0.75rem">
-              <a href="/rss/jobs.xml" mix={[footerLinkStyles]}>
-                Jobs RSS
-              </a>
-              <a href="/rss/events.xml" mix={[footerLinkStyles]}>
-                Events RSS
-              </a>
-              <a href="/rss/news.xml" mix={[footerLinkStyles]}>
-                News RSS
-              </a>
-              <a href="/api" mix={[footerLinkStyles]}>
-                JSON API
-              </a>
-              <a href="/mcp" mix={[footerLinkStyles]}>
-                MCP
-              </a>
-            </div>
-          </div>
+          <MiniCalendar
+            events={calendarEvents}
+            monthParam={props.monthParam}
+            basePath="/"
+          />
         </aside>
       </div>
     </HarbourShell>

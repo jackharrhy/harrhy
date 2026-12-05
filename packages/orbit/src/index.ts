@@ -11,6 +11,7 @@ export {
   type OrbStorageInput,
 } from "./do-sqlite.ts";
 export {
+  createOrbMethod,
   defineOrb,
   orbMethod,
   OrbRuntime,
