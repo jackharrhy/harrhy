@@ -1172,6 +1172,7 @@ const harbourRoutes = route({
   manage: get("/manage"),
   manageAction: post("/manage/action"),
   manageUpload: post("/manage/upload"),
+  manageImageProxy: get("/manage/image-proxy"),
   managePortal: get("/manage/:slug"),
   home: get("/"),
   jobs: get("/jobs"),
@@ -1349,6 +1350,43 @@ export function createHarbourRouter(
         return jsonResponse({
           key: targetKey,
           url: harbourMediaUrlForKey(targetKey),
+        });
+      },
+
+      async manageImageProxy({ request, url }) {
+        if (!auth || !isManageClient(client)) {
+          return new Response("Not found", { status: 404 });
+        }
+        const session = await auth.getSession(request);
+        if (!session) {
+          return new Response("Unauthorized", { status: 401 });
+        }
+        const rawUrl = url.searchParams.get("url")?.trim() ?? "";
+        let parsed: URL;
+        try {
+          parsed = new URL(rawUrl);
+        } catch {
+          return new Response("Invalid URL", { status: 400 });
+        }
+        if (
+          parsed.protocol !== "https:" ||
+          parsed.hostname !== "siliconharbour.dev"
+        ) {
+          return new Response("Forbidden origin", { status: 403 });
+        }
+        const upstream = await fetch(parsed.toString());
+        if (!upstream.ok) {
+          return new Response("Upstream image unavailable", {
+            status: upstream.status,
+          });
+        }
+        return new Response(upstream.body, {
+          status: 200,
+          headers: {
+            "Content-Type":
+              upstream.headers.get("Content-Type") ?? "image/webp",
+            "Cache-Control": "private, max-age=300",
+          },
         });
       },
 

@@ -2257,15 +2257,17 @@ export function renderHarbourManagePage(
                     ))}
                   </select>
                 </Field>
-                <Field id="e-website" label="Website">
-                  <Input
-                    id="e-website"
-                    name="entity_website"
-                    type="url"
-                    value={editingEntity?.entity_website ?? ""}
-                    placeholder="https://..."
-                  />
-                </Field>
+                <div style="grid-column:1/-1">
+                  <Field id="e-website" label="Website">
+                    <Input
+                      id="e-website"
+                      name="entity_website"
+                      type="url"
+                      value={editingEntity?.entity_website ?? ""}
+                      placeholder="https://..."
+                    />
+                  </Field>
+                </div>
               </div>
               <Field id="e-desc" label="Description">
                 <Textarea
