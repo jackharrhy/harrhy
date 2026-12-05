@@ -117,8 +117,8 @@ export function HarbourImageField(
     const isWide = p.aspect === "wide";
     const outW = isWide ? 1200 : 512;
     const outH = isWide ? 675 : 512;
-    const stageW = isWide ? 352 : 240;
-    const stageH = isWide ? 198 : 240;
+    const stageW = isWide ? 310 : 184;
+    const stageH = isWide ? 174 : 184;
     const label = p.label ?? (isWide ? "Cover Image" : "Logo / Photo");
 
     return (
@@ -512,7 +512,12 @@ export const HARBOUR_CROPPER_SCRIPT = `(() => {
     function loadSrc(src, fromUserFile) {
       if (!src) return;
       const next = new Image();
-      if (!fromUserFile) next.crossOrigin = "anonymous";
+      let resolved = src;
+      if (!fromUserFile && src.startsWith("https://siliconharbour.dev/")) {
+        resolved = "/manage/image-proxy?url=" + encodeURIComponent(src);
+      } else if (!fromUserFile) {
+        next.crossOrigin = "anonymous";
+      }
       next.onload = () => {
         img = next;
         dirty = Boolean(fromUserFile);
@@ -521,7 +526,7 @@ export const HARBOUR_CROPPER_SCRIPT = `(() => {
       next.onerror = () => {
         if (uploadMsg) uploadMsg.textContent = "Choose a local image file to crop & upload.";
       };
-      next.src = src;
+      next.src = resolved;
     }
 
     function openWorkspace() {
