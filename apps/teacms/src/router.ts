@@ -1,6 +1,7 @@
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
 import { handleAuthBounceCallback, type PdsSession } from "@harrhy/atproto";
+import { redirectToAuthBounce } from "@harrhy/orbit/http";
 import { canonicalRouteId, type SitePageRow } from "./site-orb.ts";
 
 export type SiteId = string;
@@ -180,9 +181,7 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
   const normalizeRoute = deps.canonicalRouteId ?? canonicalRouteId;
 
   function redirectToLogin(url: URL): Response {
-    const bounce = new URL("/bounce", deps.getAuthOrigin(url));
-    bounce.searchParams.set("next", url.toString());
-    return Response.redirect(bounce.toString(), 303);
+    return redirectToAuthBounce(deps.getAuthOrigin(url), url.toString());
   }
 
   router.map(cmsRoutes, {

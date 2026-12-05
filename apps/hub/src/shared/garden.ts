@@ -1,5 +1,5 @@
 import type { BlogEntryRecord } from "@harrhy/atproto";
-import { canonicalRouteId } from "@harrhy/teacms/site-orb";
+import { canonicalRouteId, slugifySegment } from "@harrhy/teacms/site-orb";
 
 export { canonicalRouteId };
 
@@ -13,18 +13,6 @@ export type GardenNote = BlogEntryRecord & {
 export interface Breadcrumb {
   name: string;
   path?: string;
-}
-
-function slugifySegment(value: string): string {
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/['’]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .replace(/-+/g, "-");
 }
 
 export function getNoteRouteId(note: GardenNote): string {
