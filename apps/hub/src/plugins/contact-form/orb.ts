@@ -1,6 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import * as s from "remix/data-schema";
-import { defineOrb, orbMethod } from "@harrhy/orbit";
+import { defineOrb, orbMethod, z } from "@harrhy/orbit";
 import { contactFormSchema, contactSubmissions } from "./schema.gen.ts";
 
 export type ContactSubmissionRow = typeof contactSubmissions.$inferSelect;
@@ -18,11 +17,11 @@ export const ContactFormOrb = defineOrb({
   },
   methods: {
     submit: orbMethod(
-      s.object({
-        name: s.string(),
-        email: s.string(),
-        subject: s.defaulted(s.optional(s.string()), ""),
-        message: s.string(),
+      z.object({
+        name: z.string(),
+        email: z.string(),
+        subject: z.string().optional().default(""),
+        message: z.string(),
       }),
       (ctx, input) => {
         const name = input.name.trim().slice(0, 120);
@@ -55,9 +54,9 @@ export const ContactFormOrb = defineOrb({
     ),
 
     setStatus: orbMethod(
-      s.object({
-        id: s.string(),
-        status: s.enum_(["unread", "read", "archived"]),
+      z.object({
+        id: z.string(),
+        status: z.enum(["unread", "read", "archived"]),
       }),
       (ctx, input) => {
         const existing = ctx.db
@@ -76,7 +75,7 @@ export const ContactFormOrb = defineOrb({
       },
     ),
 
-    remove: orbMethod(s.object({ id: s.string() }), (ctx, input) => {
+    remove: orbMethod(z.object({ id: z.string() }), (ctx, input) => {
       ctx.db
         .delete(contactSubmissions)
         .where(eq(contactSubmissions.id, input.id))

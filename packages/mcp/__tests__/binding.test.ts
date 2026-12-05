@@ -6,7 +6,6 @@ import {
 } from "@modelcontextprotocol/client";
 import { Client as LegacyClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport as LegacyTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import * as s from "@harrhy/json-schema";
 import { z } from "zod";
 import {
   bindTool,
@@ -40,11 +39,10 @@ test("accepts existing Zod contracts without a second validator or schema declar
 const definition = defineTool({
   name: "measure",
   description: "Measure a string using authorized app state.",
-  input: s.object(
-    { text: s.string().transform((value) => value.length, s.number()) },
-    { unknownKeys: "error" },
-  ),
-  output: s.object({ length: s.number() }, { unknownKeys: "error" }),
+  input: z
+    .object({ text: z.string().transform((value) => value.length) })
+    .strict(),
+  output: z.object({ length: z.number() }).strict(),
   annotations: { readOnlyHint: true },
 });
 const failure = (text: string): CallToolResult & { isError: true } => ({
@@ -175,17 +173,19 @@ for (const generation of ["legacy", "modern"] as const) {
 }
 
 test("awaits Standard Schema validation and projects its transformed structured output", async () => {
-  const output = s.object({
-    length: s.number().transform((value) => String(value + 1), s.string()),
+  const output = z.object({
+    length: z.codec(z.number(), z.string(), {
+      decode: (value) => String(value + 1),
+      encode: (value) => Number(value) - 1,
+    }),
   });
-  const declared = defineTool({ name: "async", input: s.object({}), output });
+  const declared = defineTool({ name: "async", input: z.object({}), output });
   assert.deepEqual(declared.descriptor.outputSchema?.properties, {
     length: { type: "string" },
   });
   const asynchronous = {
     ...declared,
     input: {
-      ...declared.input,
       "~standard": {
         ...declared.input["~standard"],
         validate: async (value: unknown) =>

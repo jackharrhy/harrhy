@@ -1,8 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   hasRole,
-  OrbAuthError,
   OrbRuntime,
+  runOrbRpcEnvelope,
   type DurableSqlStorage,
   type OrbMethodDef,
   type OrbRole,
@@ -136,23 +136,13 @@ export class PluginOrbObject extends DurableObject<HubEnv> {
       };
     }
     const role = await this.resolveActorRole(siteId, actor.did);
-    try {
-      const result = await runtime.callMethod(
+    return runOrbRpcEnvelope(() =>
+      runtime.callMethod(
         { did: actor.did, handle: actor.handle, role },
         method,
         arg,
-      );
-      return { ok: true, status: 200, result };
-    } catch (err) {
-      if (err instanceof OrbAuthError) {
-        return { ok: false, status: 403, error: err.message };
-      }
-      return {
-        ok: false,
-        status: 400,
-        error: err instanceof Error ? err.message : "Plugin RPC failed",
-      };
-    }
+      ),
+    );
   }
 
   async callPublicRpc(
@@ -183,22 +173,12 @@ export class PluginOrbObject extends DurableObject<HubEnv> {
         error: "Too many submissions — please wait a moment.",
       };
     }
-    try {
-      const result = await runtime.callMethod(
+    return runOrbRpcEnvelope(() =>
+      runtime.callMethod(
         { did: "did:anon:public", handle: "public", role: "anon" },
         method,
         arg,
-      );
-      return { ok: true, status: 200, result };
-    } catch (err) {
-      if (err instanceof OrbAuthError) {
-        return { ok: false, status: 403, error: err.message };
-      }
-      return {
-        ok: false,
-        status: 400,
-        error: err instanceof Error ? err.message : "Submission failed",
-      };
-    }
+      ),
+    );
   }
 }

@@ -5,6 +5,7 @@ import {
   OrbAuthError,
   OrbRuntime,
   type OrbOperationAuditEvent,
+  type OrbRuntimeOptions,
   type OrbStorageInput,
 } from "@harrhy/orbit";
 import { HARBOUR_REBAC_MODEL, orbitRebacSchema } from "@harrhy/orbit/rebac";
@@ -140,6 +141,7 @@ export interface HarbourNewsQuery {
 
 export interface HarbourStoreOptions {
   bootstrapSuperadminDids?: readonly string[];
+  aroundCall?: OrbRuntimeOptions<string>["aroundCall"];
 }
 
 const SYSTEM_ID = "harbour";
@@ -995,7 +997,9 @@ export async function createHarbourStore(
   storage: OrbStorageInput,
   options?: HarbourStoreOptions,
 ) {
-  const runtime = new OrbRuntime(storage, harbourOrb);
+  const runtime = new OrbRuntime(storage, harbourOrb, {
+    aroundCall: options?.aroundCall,
+  });
   await runtime.ensureMigrated();
   const db = runtime.db;
   const rebac = runtime.rebac!;

@@ -3,8 +3,8 @@ import * as Y from "yjs";
 import type { PdsSession } from "@harrhy/atproto";
 import {
   hasRole,
-  OrbAuthError,
   OrbRuntime,
+  runOrbRpcEnvelope,
   type DurableSqlStorage,
   type JsonValue,
   type OrbPeer,
@@ -184,8 +184,8 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
       return { ok: false, status: 403, error: "Forbidden" };
     }
     const operatorDid = getOperatorDid(this.env);
-    try {
-      const result = await this.runtime.callMethod(
+    return runOrbRpcEnvelope(() =>
+      this.runtime.callMethod(
         {
           did: actor.did,
           handle: actor.handle,
@@ -195,18 +195,8 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
         method,
         arg,
         this.buildSiteEnv(siteId, options?.session, options?.authOrigin),
-      );
-      return { ok: true, status: 200, result };
-    } catch (err) {
-      if (err instanceof OrbAuthError) {
-        return { ok: false, status: 403, error: err.message };
-      }
-      return {
-        ok: false,
-        status: 400,
-        error: err instanceof Error ? err.message : "Site RPC failed",
-      };
-    }
+      ),
+    );
   }
 
   async fetch(request: Request): Promise<Response> {
