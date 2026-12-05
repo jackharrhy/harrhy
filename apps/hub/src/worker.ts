@@ -35,6 +35,7 @@ import {
 import {
   computeDailyVisitorHash,
   fetchSiteAnalyticsFromTelemetry,
+  injectTelemetryBeacon,
 } from "./telemetry-enrichment.ts";
 import {
   getSiteKit,
@@ -548,6 +549,37 @@ export default {
   },
 } satisfies ExportedHandler<HubEnv>;
 
+async function finalizePublicHtmlResponse(
+  request: Request,
+  url: URL,
+  response: Response,
+  siteId: string,
+  env: HubEnv,
+  log: { set(fields: Record<string, string | number | boolean>): void },
+  options?: { optOut?: boolean },
+): Promise<Response> {
+  const optOut = options?.optOut === true;
+  if (
+    !optOut &&
+    request.method === "GET" &&
+    response.status === 200 &&
+    (response.headers.get("Content-Type") ?? "").includes("text/html")
+  ) {
+    const visitorHash = await computeDailyVisitorHash(
+      request,
+      siteId,
+      getSessionSecret(env),
+    );
+    log.set({
+      "event.kind": "pageview",
+      "site.id": siteId,
+      "http.route": url.pathname || "/",
+      "visitor.hash": visitorHash,
+    });
+  }
+  return injectTelemetryBeacon(response, { optOut });
+}
+
 async function dispatchHostApp(
   routedRequest: Request,
   url: URL,
@@ -599,14 +631,26 @@ async function dispatchHostApp(
   }
 
   if (target.app === "harbour") {
+    log.set({ "site.id": "siliconharbour" });
     if (
       routedRequest.method === "GET" &&
       url.pathname === "/siliconharbour.svg"
     ) {
       return env.ASSETS.fetch(routedRequest);
     }
-    return handleHarbourRequest(routedRequest, env, (req) =>
+    const harbourRes = await handleHarbourRequest(routedRequest, env, (req) =>
       readAnnotatedSession(env, req),
+    );
+    const optOut =
+      url.pathname === "/manage" || url.pathname.startsWith("/manage/");
+    return finalizePublicHtmlResponse(
+      routedRequest,
+      url,
+      harbourRes,
+      "siliconharbour",
+      env,
+      log,
+      { optOut },
     );
   }
 
@@ -615,24 +659,14 @@ async function dispatchHostApp(
       target.siteId,
       buildTeaCmsDeps(env),
     ).fetch(routedRequest);
-    if (
-      routedRequest.method === "GET" &&
-      res.status === 200 &&
-      (res.headers.get("Content-Type") ?? "").includes("text/html")
-    ) {
-      const visitorHash = await computeDailyVisitorHash(
-        routedRequest,
-        target.siteId,
-        getSessionSecret(env),
-      );
-      log.set({
-        "event.kind": "pageview",
-        "site.id": target.siteId,
-        "http.route": url.pathname || "/",
-        "visitor.hash": visitorHash,
-      });
-    }
-    return res;
+    return finalizePublicHtmlResponse(
+      routedRequest,
+      url,
+      res,
+      target.siteId,
+      env,
+      log,
+    );
   }
 
   // Default host target: jackharrhy.com / jack.localhost -> Garden
@@ -668,23 +702,13 @@ async function dispatchHostApp(
       }),
   });
   const gardenRes = await gardenRouter.fetch(routedRequest);
-  if (
-    routedRequest.method === "GET" &&
-    gardenRes.status === 200 &&
-    (gardenRes.headers.get("Content-Type") ?? "").includes("text/html") &&
-    !url.pathname.startsWith("/tools/")
-  ) {
-    const visitorHash = await computeDailyVisitorHash(
-      routedRequest,
-      "jack",
-      getSessionSecret(env),
-    );
-    log.set({
-      "event.kind": "pageview",
-      "site.id": "jack",
-      "http.route": url.pathname || "/",
-      "visitor.hash": visitorHash,
-    });
-  }
-  return gardenRes;
+  return finalizePublicHtmlResponse(
+    routedRequest,
+    url,
+    gardenRes,
+    "jack",
+    env,
+    log,
+    { optOut: url.pathname.startsWith("/tools/") },
+  );
 }

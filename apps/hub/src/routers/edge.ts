@@ -58,7 +58,9 @@ export function createEdgeRouter(deps: {
             ? targetHost.siteId
             : targetHost.app === "garden"
               ? "jack"
-              : "";
+              : targetHost.app === "harbour"
+                ? "siliconharbour"
+                : "";
         log?.set({
           "hub.app": "vitals",
           "event.kind": "vitals",

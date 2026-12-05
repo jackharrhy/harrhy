@@ -5,7 +5,14 @@ import {
   readSessionFromRequest,
   type PdsSession,
 } from "@harrhy/atproto";
-import { createNativeHandler, Server, type Tool } from "@harrhy/mcp";
+import { currentLog } from "@harrhy/logger";
+import {
+  createNativeHandler,
+  Server,
+  type McpTelemetryEvent,
+  type Tool,
+  type ToolAnnotations,
+} from "@harrhy/mcp";
 import { OrbAuthError } from "@harrhy/orbit";
 import {
   buildSubdomainOrigin,
@@ -571,11 +578,85 @@ function rssResponse(xml: string): Response {
   });
 }
 
+const HARBOUR_PUBLIC_ORIGIN = "https://siliconharbour.dev";
+
+const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
+  readOnlyHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+const INTENT_PROP = {
+  type: "string",
+  description:
+    "Optional brief note on what the user is trying to accomplish (improves tool quality telemetry).",
+} as const;
+
 const HARBOUR_MCP_TOOLS: Tool[] = [
+  {
+    name: "search_harbour",
+    description:
+      "Search across all Silicon Harbour entities (jobs, organizations, events, news, people) in a single turn. Use this first when answering open-ended questions about the Newfoundland & Labrador tech scene.",
+    annotations: READ_ONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      required: ["q"],
+      properties: {
+        q: {
+          type: "string",
+          description:
+            "Search keyword or name (e.g. 'Spellbook', 'AI', 'MUN', 'DevFest', 'React')",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 50,
+          description: "Max results per entity category (default 10)",
+        },
+        intent: INTENT_PROP,
+      },
+    },
+  },
+  {
+    name: "get_organization",
+    description:
+      "Get a complete profile for one Silicon Harbour organization (company, group, education, or partner) including its affiliations, active jobs, upcoming events, and projects in one call.",
+    annotations: READ_ONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      required: ["slug"],
+      properties: {
+        slug: {
+          type: "string",
+          description:
+            "Organization slug (e.g. 'spellbook', 'verafin', 'cts-nl', 'technl')",
+        },
+        intent: INTENT_PROP,
+      },
+    },
+  },
+  {
+    name: "get_event",
+    description:
+      "Get full details for a single Silicon Harbour tech event by slug, including description, schedule/recurrence, organizer slug, location, and link.",
+    annotations: READ_ONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      required: ["slug"],
+      properties: {
+        slug: {
+          type: "string",
+          description: "Event slug (from list_events or search_harbour)",
+        },
+        intent: INTENT_PROP,
+      },
+    },
+  },
   {
     name: "list_jobs",
     description:
       "List active tech jobs in Newfoundland & Labrador from Silicon Harbour. Filter by partner affiliation slug (e.g. 'technl', 'genesis'), organization slug, tag, or search query.",
+    annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: {
       type: "object",
       properties: {
@@ -587,6 +668,7 @@ const HARBOUR_MCP_TOOLS: Tool[] = [
         tag: { type: "string", description: "Tag slug" },
         q: { type: "string", description: "Substring search query" },
         limit: { type: "integer", minimum: 1, maximum: 500 },
+        intent: INTENT_PROP,
       },
     },
   },
@@ -594,6 +676,7 @@ const HARBOUR_MCP_TOOLS: Tool[] = [
     name: "list_organizations",
     description:
       "List organizations (companies, groups, education, partners) in the Silicon Harbour directory.",
+    annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: {
       type: "object",
       properties: {
@@ -608,26 +691,39 @@ const HARBOUR_MCP_TOOLS: Tool[] = [
         tag: { type: "string" },
         q: { type: "string" },
         limit: { type: "integer", minimum: 1, maximum: 500 },
+        intent: INTENT_PROP,
       },
     },
   },
   {
     name: "list_events",
-    description: "List tech events in Newfoundland & Labrador.",
+    description:
+      "List tech events and recurring meetups in Newfoundland & Labrador.",
+    annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: {
       type: "object",
       properties: {
+        q: {
+          type: "string",
+          description: "Substring filter on title, organizer, or location",
+        },
         affiliation: { type: "string" },
         org: { type: "string" },
         tag: { type: "string" },
-        upcoming: { type: "boolean" },
+        upcoming: {
+          type: "boolean",
+          description:
+            "When true, returns upcoming one-off and active recurring events",
+        },
         limit: { type: "integer", minimum: 1, maximum: 500 },
+        intent: INTENT_PROP,
       },
     },
   },
   {
     name: "list_news",
     description: "List community news and announcements from Silicon Harbour.",
+    annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: {
       type: "object",
       properties: {
@@ -636,33 +732,186 @@ const HARBOUR_MCP_TOOLS: Tool[] = [
         kind: { type: "string" },
         tag: { type: "string" },
         limit: { type: "integer", minimum: 1, maximum: 500 },
+        intent: INTENT_PROP,
       },
     },
   },
   {
     name: "list_people",
     description: "List community members in the Silicon Harbour directory.",
+    annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: {
       type: "object",
       properties: {
         q: { type: "string" },
         limit: { type: "integer", minimum: 1, maximum: 500 },
+        intent: INTENT_PROP,
       },
     },
   },
   {
     name: "list_projects",
     description: "List community and company projects in Silicon Harbour.",
+    annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: {
       type: "object",
       properties: {
         org: { type: "string" },
         q: { type: "string" },
         limit: { type: "integer", minimum: 1, maximum: 500 },
+        intent: INTENT_PROP,
       },
     },
   },
 ];
+
+function compactRecord(obj: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === null || v === undefined || v === "") continue;
+    if (Array.isArray(v) && v.length === 0) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+function isoDate(ms: number | null | undefined): string | undefined {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) {
+    return undefined;
+  }
+  return new Date(ms).toISOString();
+}
+
+function serializeJobForMcp(job: EnrichedHarbourJob): Record<string, unknown> {
+  return compactRecord({
+    job_id: job.job_id,
+    title: job.job_title,
+    org_name: job.org_name,
+    org_slug: job.org_slug,
+    org_url: job.org_slug
+      ? `${HARBOUR_PUBLIC_ORIGIN}/directory/${job.org_slug}`
+      : undefined,
+    workplace_type: job.workplace_type,
+    department: job.department,
+    url: job.job_url,
+    posted_at: isoDate(job.posted_at),
+    affiliations: job.affiliations,
+  });
+}
+
+function serializeOrgForMcp(org: EnrichedHarbourOrg): Record<string, unknown> {
+  return compactRecord({
+    slug: org.org_slug,
+    name: org.org_name,
+    kind: org.org_kind,
+    website: org.org_website,
+    description: org.org_description,
+    harbour_url: `${HARBOUR_PUBLIC_ORIGIN}/directory/${org.org_slug}`,
+    affiliations: org.affiliations,
+  });
+}
+
+function serializeEventForMcp(
+  ev: EnrichedHarbourEvent,
+  options?: { includeDescription?: boolean },
+): Record<string, unknown> {
+  return compactRecord({
+    slug: ev.event_slug,
+    title: ev.event_title,
+    starts_at: isoDate(ev.starts_at),
+    ends_at: isoDate(ev.ends_at),
+    recurrence_rule: ev.recurrence_rule,
+    location: ev.event_location,
+    organizer_name: ev.organizer_name,
+    organizer_slug: ev.organizer_slug,
+    url: ev.event_url,
+    harbour_url: `${HARBOUR_PUBLIC_ORIGIN}/events/${ev.event_slug}`,
+    description: options?.includeDescription ? ev.event_description : undefined,
+  });
+}
+
+function serializeNewsForMcp(
+  item: EnrichedHarbourNews,
+): Record<string, unknown> {
+  return compactRecord({
+    id: item.news_id,
+    title: item.news_title,
+    kind: item.news_kind,
+    published_at: isoDate(item.published_at),
+    excerpt: item.news_excerpt,
+    url: item.news_url,
+    org_name: item.org_name,
+    org_slug: item.org_slug,
+  });
+}
+
+function serializePersonForMcp(
+  person: HarbourPersonRow,
+): Record<string, unknown> {
+  return compactRecord({
+    slug: person.person_slug,
+    name: person.person_name,
+    bio: person.person_bio,
+    website: person.person_website,
+  });
+}
+
+function serializeProjectForMcp(
+  project: HarbourProjectRow,
+): Record<string, unknown> {
+  return compactRecord({
+    slug: project.project_slug,
+    name: project.project_name,
+    description: project.project_description,
+    url: project.project_url,
+    org_id: project.org_id,
+  });
+}
+
+function mcpJsonResult(payload: Record<string, unknown>, isError = false) {
+  return {
+    ...(isError ? { isError: true } : {}),
+    content: [{ type: "text" as const, text: JSON.stringify(payload) }],
+    structuredContent: payload,
+  };
+}
+
+function recordMcpTelemetryToLog(event: McpTelemetryEvent): void {
+  const eventKind =
+    event.method === "tools/call"
+      ? "mcp.tool_call"
+      : event.method === "tools/list"
+        ? "mcp.tools_list"
+        : event.method === "initialize"
+          ? "mcp.initialize"
+          : "mcp.request";
+  currentLog()?.set({
+    "event.kind": eventKind,
+    "site.id": "siliconharbour",
+    operation: "harbour.mcp",
+    "mcp.method": event.method,
+    ...(event.tool ? { "mcp.tool": event.tool } : {}),
+    ...(event.intent ? { "mcp.intent": event.intent } : {}),
+    ...(event.argsKeys && event.argsKeys.length > 0
+      ? { "mcp.args_keys": event.argsKeys.join(",") }
+      : {}),
+    ...(event.sessionId ? { "mcp.session_id": event.sessionId } : {}),
+    ...(event.clientName ? { "mcp.client": event.clientName } : {}),
+    ...(event.clientVersion
+      ? { "mcp.client_version": event.clientVersion }
+      : {}),
+    ...(event.protocolVersion
+      ? { "mcp.protocol_version": event.protocolVersion }
+      : {}),
+    "mcp.duration_ms": event.durationMs,
+    "mcp.response_bytes": event.responseBytes,
+    ...(event.resultCount !== undefined
+      ? { "mcp.result_count": event.resultCount }
+      : {}),
+    "mcp.is_error": event.isError,
+    ...(event.errorKind ? { "mcp.error_kind": event.errorKind } : {}),
+  });
+}
 
 function optString(
   args: Record<string, unknown> | undefined,
@@ -688,11 +937,14 @@ function optBoolean(
   return typeof val === "boolean" ? val : undefined;
 }
 
-function createHarbourMcpHandler(client: HarbourReadClient) {
+function createHarbourMcpHandler(
+  client: HarbourReadClient,
+  onTelemetry?: (event: McpTelemetryEvent) => void,
+) {
   return createNativeHandler(
     () => {
       const server = new Server(
-        { name: "siliconharbour", version: "1.0.0" },
+        { name: "siliconharbour", version: "1.1.0" },
         { capabilities: { tools: {} } },
       );
       server.setRequestHandler("tools/list", () => ({
@@ -703,72 +955,345 @@ function createHarbourMcpHandler(client: HarbourReadClient) {
         const args = message.params.arguments as
           | Record<string, unknown>
           | undefined;
-        let items: unknown[];
+
+        if (name === "search_harbour") {
+          const q = optString(args, "q");
+          if (!q) {
+            return mcpJsonResult(
+              {
+                error: "Missing required parameter 'q'",
+                hint: "Provide a keyword like 'Spellbook', 'AI', 'MUN', or 'DevFest'.",
+              },
+              true,
+            );
+          }
+          const perLimit = Math.min(optNumber(args, "limit") ?? 10, 50);
+          const needle = q.toLowerCase();
+          const [jobs, orgs, allEvents, allNews, people] = await Promise.all([
+            client.queryJobs({ status: "published", q, limit: perLimit }),
+            client.queryOrganizations({ q, limit: perLimit }),
+            client.queryEvents({ limit: 200 }),
+            client.queryNews({ limit: 200 }),
+            client.queryPeople({ q, limit: perLimit }),
+          ]);
+          const matchedEvents = allEvents
+            .filter(
+              (ev) =>
+                ev.event_title.toLowerCase().includes(needle) ||
+                (ev.organizer_name ?? "").toLowerCase().includes(needle) ||
+                (ev.event_location ?? "").toLowerCase().includes(needle) ||
+                (ev.event_description ?? "").toLowerCase().includes(needle),
+            )
+            .slice(0, perLimit);
+          const matchedNews = allNews
+            .filter(
+              (n) =>
+                n.news_title.toLowerCase().includes(needle) ||
+                (n.news_excerpt ?? "").toLowerCase().includes(needle) ||
+                (n.org_name ?? "").toLowerCase().includes(needle),
+            )
+            .slice(0, perLimit);
+          const total =
+            jobs.length +
+            orgs.length +
+            matchedEvents.length +
+            matchedNews.length +
+            people.length;
+          return mcpJsonResult({
+            query: q,
+            count: total,
+            organizations: orgs.map(serializeOrgForMcp),
+            jobs: jobs.map(serializeJobForMcp),
+            events: matchedEvents.map((e) => serializeEventForMcp(e)),
+            news: matchedNews.map(serializeNewsForMcp),
+            people: people.map(serializePersonForMcp),
+            ...(total === 0
+              ? {
+                  hint: `No Silicon Harbour records matched "${q}". Try a shorter keyword or list all companies/events directly.`,
+                  next_steps: [
+                    "list_organizations({ kind: 'company', limit: 50 })",
+                    "list_events({ upcoming: true })",
+                    "list_jobs({ limit: 25 })",
+                  ],
+                }
+              : {
+                  next_steps: [
+                    ...(orgs[0]
+                      ? [`get_organization({ slug: "${orgs[0].org_slug}" })`]
+                      : []),
+                    ...(matchedEvents[0]
+                      ? [
+                          `get_event({ slug: "${matchedEvents[0].event_slug}" })`,
+                        ]
+                      : []),
+                  ],
+                }),
+          });
+        }
+
+        if (name === "get_organization") {
+          const slug = optString(args, "slug")?.toLowerCase();
+          if (!slug) {
+            return mcpJsonResult(
+              {
+                error: "Missing required parameter 'slug'",
+                hint: "Call list_organizations or search_harbour first to find an organization slug.",
+              },
+              true,
+            );
+          }
+          const allOrgs = await client.queryOrganizations({ limit: 500 });
+          const org = allOrgs.find(
+            (o) =>
+              o.org_slug.toLowerCase() === slug ||
+              o.org_name.toLowerCase() === slug,
+          );
+          if (!org) {
+            const suggestions = allOrgs
+              .filter(
+                (o) =>
+                  o.org_slug.toLowerCase().includes(slug) ||
+                  o.org_name.toLowerCase().includes(slug),
+              )
+              .slice(0, 5)
+              .map((o) => ({ slug: o.org_slug, name: o.org_name }));
+            return mcpJsonResult({
+              count: 0,
+              found: false,
+              slug,
+              suggestions,
+              hint:
+                suggestions.length > 0
+                  ? `No exact organization slug "${slug}". Retry get_organization with one of the suggested slugs.`
+                  : `No organization found for "${slug}". Try search_harbour({ q: "${slug}" }) or list_organizations().`,
+            });
+          }
+          const [jobs, events, projects] = await Promise.all([
+            client.queryJobs({
+              orgSlug: org.org_slug,
+              status: "published",
+              limit: 50,
+            }),
+            client.queryEvents({
+              orgSlug: org.org_slug,
+              upcomingOnly: true,
+              limit: 20,
+            }),
+            client.queryProjects({ orgSlug: org.org_slug, limit: 20 }),
+          ]);
+          return mcpJsonResult({
+            count: 1,
+            found: true,
+            organization: serializeOrgForMcp(org),
+            active_jobs: jobs.map(serializeJobForMcp),
+            upcoming_events: events.map((e) => serializeEventForMcp(e)),
+            projects: projects.map(serializeProjectForMcp),
+          });
+        }
+
+        if (name === "get_event") {
+          const slug = optString(args, "slug")?.toLowerCase();
+          if (!slug) {
+            return mcpJsonResult(
+              {
+                error: "Missing required parameter 'slug'",
+                hint: "Call list_events({ upcoming: true }) or search_harbour first to find an event slug.",
+              },
+              true,
+            );
+          }
+          const allEvents = await client.queryEvents({ limit: 500 });
+          const ev = allEvents.find(
+            (e) =>
+              e.event_slug.toLowerCase() === slug ||
+              e.event_title.toLowerCase() === slug,
+          );
+          if (!ev) {
+            const suggestions = allEvents
+              .filter(
+                (e) =>
+                  e.event_slug.toLowerCase().includes(slug) ||
+                  e.event_title.toLowerCase().includes(slug),
+              )
+              .slice(0, 5)
+              .map((e) => ({ slug: e.event_slug, title: e.event_title }));
+            return mcpJsonResult({
+              count: 0,
+              found: false,
+              slug,
+              suggestions,
+              hint:
+                suggestions.length > 0
+                  ? `No exact event slug "${slug}". Retry get_event with one of the suggested slugs.`
+                  : `No event found for "${slug}". Try list_events({ upcoming: true }) or search_harbour({ q: "${slug}" }).`,
+            });
+          }
+          return mcpJsonResult({
+            count: 1,
+            found: true,
+            event: serializeEventForMcp(ev, { includeDescription: true }),
+          });
+        }
+
+        let items: Record<string, unknown>[];
+        let emptyHint: string | undefined;
+        let nextSteps: string[] | undefined;
+
         switch (name) {
-          case "list_jobs":
-            items = await client.queryJobs({
+          case "list_jobs": {
+            const orgArg = optString(args, "org");
+            const qArg = optString(args, "q");
+            const rows = await client.queryJobs({
               affiliation: optString(args, "affiliation"),
-              orgSlug: optString(args, "org"),
+              orgSlug: orgArg,
               tag: optString(args, "tag"),
               status: "published",
-              q: optString(args, "q"),
+              q: qArg,
               limit: optNumber(args, "limit"),
             });
+            items = rows.map(serializeJobForMcp);
+            if (items.length === 0) {
+              emptyHint = orgArg
+                ? `No active published jobs found for org "${orgArg}". Verify the slug with get_organization or broaden the query.`
+                : `No active jobs matched these filters.`;
+              nextSteps = [
+                ...(orgArg ? [`get_organization({ slug: "${orgArg}" })`] : []),
+                ...(qArg ? [`search_harbour({ q: "${qArg}" })`] : []),
+                "list_jobs({ limit: 25 })",
+              ];
+            }
             break;
-          case "list_organizations":
-            items = await client.queryOrganizations({
+          }
+          case "list_organizations": {
+            const qArg = optString(args, "q");
+            const rows = await client.queryOrganizations({
               kind: optString(args, "kind"),
               affiliation: optString(args, "affiliation"),
               tag: optString(args, "tag"),
-              q: optString(args, "q"),
+              q: qArg,
               limit: optNumber(args, "limit"),
             });
+            items = rows.map(serializeOrgForMcp);
+            if (items.length === 0) {
+              emptyHint =
+                "No organizations matched these filters. Try removing 'kind'/'affiliation' or searching broadly.";
+              nextSteps = [
+                ...(qArg ? [`search_harbour({ q: "${qArg}" })`] : []),
+                "list_organizations({ limit: 50 })",
+              ];
+            }
             break;
-          case "list_events":
-            items = await client.queryEvents({
+          }
+          case "list_events": {
+            const qArg = optString(args, "q");
+            const upcomingArg = optBoolean(args, "upcoming");
+            const rows = await client.queryEvents({
               affiliation: optString(args, "affiliation"),
               orgSlug: optString(args, "org"),
               tag: optString(args, "tag"),
-              upcomingOnly: optBoolean(args, "upcoming"),
-              limit: optNumber(args, "limit"),
+              upcomingOnly: upcomingArg,
+              limit: optNumber(args, "limit") ?? (qArg ? 200 : undefined),
             });
+            const needle = qArg?.toLowerCase();
+            const filtered = needle
+              ? rows.filter(
+                  (ev) =>
+                    ev.event_title.toLowerCase().includes(needle) ||
+                    (ev.organizer_name ?? "").toLowerCase().includes(needle) ||
+                    (ev.event_location ?? "").toLowerCase().includes(needle),
+                )
+              : rows;
+            items = filtered.map((e) => serializeEventForMcp(e));
+            if (items.length === 0) {
+              emptyHint = upcomingArg
+                ? "No upcoming events matched these filters. Try upcoming: false to include past events."
+                : "No events matched these filters.";
+              nextSteps = [
+                ...(upcomingArg ? ["list_events({ upcoming: false })"] : []),
+                ...(qArg ? [`search_harbour({ q: "${qArg}" })`] : []),
+              ];
+            }
             break;
-          case "list_news":
-            items = await client.queryNews({
+          }
+          case "list_news": {
+            const rows = await client.queryNews({
               affiliation: optString(args, "affiliation"),
               orgSlug: optString(args, "org"),
               kind: optString(args, "kind"),
               tag: optString(args, "tag"),
               limit: optNumber(args, "limit"),
             });
+            items = rows.map(serializeNewsForMcp);
+            if (items.length === 0) {
+              emptyHint =
+                "No news items matched these filters. Try list_news({ limit: 20 }) without filters.";
+              nextSteps = ["list_news({ limit: 20 })"];
+            }
             break;
-          case "list_people":
-            items = await client.queryPeople({
+          }
+          case "list_people": {
+            const qArg = optString(args, "q");
+            const rows = await client.queryPeople({
+              q: qArg,
+              limit: optNumber(args, "limit"),
+            });
+            items = rows.map(serializePersonForMcp);
+            if (items.length === 0) {
+              emptyHint =
+                "No community members matched. Try a shorter query or search_harbour.";
+              nextSteps = [
+                ...(qArg ? [`search_harbour({ q: "${qArg}" })`] : []),
+                "list_people({ limit: 25 })",
+              ];
+            }
+            break;
+          }
+          case "list_projects": {
+            const orgArg = optString(args, "org");
+            const rows = await client.queryProjects({
+              orgSlug: orgArg,
               q: optString(args, "q"),
               limit: optNumber(args, "limit"),
             });
+            items = rows.map(serializeProjectForMcp);
+            if (items.length === 0) {
+              emptyHint =
+                "No projects matched these filters. Try search_harbour or list_organizations.";
+              nextSteps = [
+                ...(orgArg ? [`get_organization({ slug: "${orgArg}" })`] : []),
+                "list_organizations({ kind: 'company', limit: 25 })",
+              ];
+            }
             break;
-          case "list_projects":
-            items = await client.queryProjects({
-              orgSlug: optString(args, "org"),
-              q: optString(args, "q"),
-              limit: optNumber(args, "limit"),
-            });
-            break;
+          }
           default:
-            return {
-              isError: true,
-              content: [{ type: "text", text: `Unknown tool: ${name}` }],
-            };
+            return mcpJsonResult(
+              {
+                error: `Unknown tool: ${name}`,
+                available_tools: HARBOUR_MCP_TOOLS.map((t) => t.name),
+              },
+              true,
+            );
         }
-        return {
-          content: [{ type: "text", text: JSON.stringify(items, null, 2) }],
-          structuredContent: { items, count: items.length },
-        };
+
+        return mcpJsonResult({
+          items,
+          count: items.length,
+          ...(emptyHint ? { hint: emptyHint } : {}),
+          ...(nextSteps && nextSteps.length > 0
+            ? { next_steps: nextSteps }
+            : {}),
+        });
       });
       return server;
     },
-    { maxRequestBytes: 256 * 1024 },
+    {
+      maxRequestBytes: 256 * 1024,
+      onTelemetry(event) {
+        recordMcpTelemetryToLog(event);
+        onTelemetry?.(event);
+      },
+    },
   );
 }
 
@@ -821,8 +1346,9 @@ function isCorsRoute(pathname: string): boolean {
 export function createHarbourRouter(
   client: HarbourReadClient | HarbourManageClient,
   auth?: HarbourAuthDeps,
+  options?: { onMcpTelemetry?: (event: McpTelemetryEvent) => void },
 ) {
-  const mcpHandler = createHarbourMcpHandler(client);
+  const mcpHandler = createHarbourMcpHandler(client, options?.onMcpTelemetry);
   const router = createRouter({
     middleware: [
       async (ctx, next) => {
