@@ -356,12 +356,23 @@ export function StudioSidebarNav(
   };
 }
 
+const studioMainFrameStyles = css({
+  position: "relative",
+  flex: 1,
+  minWidth: 0,
+  minHeight: 0,
+  display: "flex",
+  flexDirection: "column",
+  overflow: "hidden",
+  background: tokens.canvas,
+});
+
 const studioMainScrollStyles = css({
+  flex: 1,
   minWidth: 0,
   minHeight: 0,
   overflowY: "auto",
   padding: "1.15rem 1.5rem 3rem",
-  background: tokens.canvas,
   "@media (max-width: 52rem)": {
     padding: "0.9rem 1rem 2.5rem",
   },
@@ -376,20 +387,27 @@ const studioMainInnerStyles = css({
 });
 
 export function StudioMainPane(
-  handle: Handle<{ children: RemixNode; maxWidth?: string }>,
+  handle: Handle<{
+    children: RemixNode;
+    dialog?: RemixNode;
+    maxWidth?: string;
+  }>,
 ) {
   return () => (
-    <main mix={studioMainScrollStyles}>
-      <div
-        mix={studioMainInnerStyles}
-        style={
-          handle.props.maxWidth
-            ? `max-width:${handle.props.maxWidth}`
-            : undefined
-        }
-      >
-        {handle.props.children}
+    <main mix={studioMainFrameStyles}>
+      <div mix={studioMainScrollStyles}>
+        <div
+          mix={studioMainInnerStyles}
+          style={
+            handle.props.maxWidth
+              ? `max-width:${handle.props.maxWidth}`
+              : undefined
+          }
+        >
+          {handle.props.children}
+        </div>
       </div>
+      {handle.props.dialog}
     </main>
   );
 }
@@ -587,6 +605,144 @@ const editorPanelHeaderStyles = css({
   paddingBottom: "0.65rem",
   borderBottom: `1px solid ${tokens.border}`,
 });
+
+const studioDialogBackdropStyles = css({
+  boxSizing: "border-box",
+  position: "absolute",
+  inset: 0,
+  zIndex: 25,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "1.25rem",
+  background: "rgba(18, 17, 16, 0.46)",
+  backdropFilter: "blur(3px)",
+});
+
+const studioDialogCardStyles = css({
+  boxSizing: "border-box",
+  width: "min(44rem, 100%)",
+  maxHeight: "min(44rem, 100%)",
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "8px",
+  boxShadow: "0 18px 48px rgba(0, 0, 0, 0.24)",
+  display: "flex",
+  flexDirection: "column",
+  overflow: "hidden",
+});
+
+const studioDialogHeaderStyles = css({
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "0.75rem",
+  padding: "0.75rem 1.05rem",
+  borderBottom: `1px solid ${tokens.border}`,
+  background: tokens.canvas,
+});
+
+const studioDialogBodyStyles = css({
+  flex: 1,
+  minHeight: 0,
+  overflowY: "auto",
+  padding: "1rem 1.15rem 1.15rem",
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.85rem",
+});
+
+export function StudioEditorDialog(
+  handle: Handle<{
+    title: string;
+    subtitle?: string;
+    heroSlot?: RemixNode;
+    closeHref: string;
+    children: RemixNode;
+  }>,
+) {
+  return () => {
+    const { title, subtitle, heroSlot, closeHref, children } = handle.props;
+    return (
+      <div
+        data-studio-dialog-backdrop={closeHref}
+        mix={studioDialogBackdropStyles}
+      >
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          mix={studioDialogCardStyles}
+          style="view-transition-name:studio-editor-dialog"
+        >
+          <div mix={studioDialogHeaderStyles}>
+            <div style="display:flex;align-items:center;gap:0.7rem;min-width:0">
+              {heroSlot}
+              <div style="min-width:0">
+                <h2 style="margin:0;font-size:0.98rem;font-weight:650;line-height:1.25">
+                  {title}
+                </h2>
+                {subtitle && (
+                  <p style="margin:0.15rem 0 0;font-size:0.76rem;color:var(--hui-muted);font-family:var(--hui-font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                    {subtitle}
+                  </p>
+                )}
+              </div>
+            </div>
+            <ButtonLink href={closeHref} variant="quiet">
+              Close
+            </ButtonLink>
+          </div>
+          <div mix={studioDialogBodyStyles}>{children}</div>
+        </section>
+      </div>
+    );
+  };
+}
+
+export const STUDIO_VIEW_TRANSITION_CSS = `
+@view-transition { navigation: auto; }
+::view-transition-group(studio-editor-dialog) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 30;
+}
+::view-transition-group(studio-record-hero) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 40;
+}
+::view-transition-old(studio-record-hero),
+::view-transition-new(studio-record-hero) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+}
+`;
+
+export const STUDIO_DIALOG_SCRIPT = `(() => {
+  const backdrop = document.querySelector("[data-studio-dialog-backdrop]");
+  if (backdrop) {
+    const closeHref = backdrop.getAttribute("data-studio-dialog-backdrop");
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop && closeHref) window.location.assign(closeHref);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && closeHref) window.location.assign(closeHref);
+    });
+  }
+  document.addEventListener("click", (e) => {
+    const link = e.target instanceof Element ? e.target.closest("a[data-vt-hero]") : null;
+    if (!link) return;
+    const row = link.closest("[data-vt-row]");
+    const thumb = row ? row.querySelector("[data-vt-thumb]") : null;
+    if (thumb instanceof HTMLElement) {
+      thumb.style.viewTransitionName = "studio-record-hero";
+    }
+  });
+})();`;
 
 export function RecordEditorPanel(
   handle: Handle<{

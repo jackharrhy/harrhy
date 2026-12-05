@@ -199,6 +199,14 @@ function parseJobStatusFilter(raw: string | null): HarbourJobState {
   return VALID_JOB_STATUSES.has(val) ? (val as HarbourJobState) : "pending";
 }
 
+function parseMemberFilter(
+  raw: string | null,
+): "members" | "non-members" | "all" {
+  const val = raw?.trim().toLowerCase();
+  if (val === "non-members" || val === "all") return val;
+  return "members";
+}
+
 function buildManagePayload(
   op: string,
   form: FormData,
@@ -1305,6 +1313,7 @@ export function createHarbourRouter(
             activeTab,
             portalEntity,
             jobStatusFilter,
+            memberFilter: parseMemberFilter(sp.get("filter")),
             searchQuery: sp.get("q")?.trim() || undefined,
             editId: sp.get("edit")?.trim() || undefined,
             isNew: sp.get("new") === "1",
@@ -1332,6 +1341,7 @@ export function createHarbourRouter(
         const op = formStr(form, "op");
         const tab = formStr(form, "tab") || "jobs";
         const status = formStr(form, "status");
+        const filter = formStr(form, "filter");
         const kind = formStr(form, "kind");
         const q = formStr(form, "q");
         const entity = formStr(form, "entity") || formStr(form, "partner");
@@ -1363,6 +1373,7 @@ export function createHarbourRouter(
         if (tab === "jobs" && status) {
           redirectUrl.searchParams.set("status", status);
         }
+        if (filter) redirectUrl.searchParams.set("filter", filter);
         if (kind) redirectUrl.searchParams.set("kind", kind);
         if (q) redirectUrl.searchParams.set("q", q);
         if (entity) redirectUrl.searchParams.set("entity", entity);

@@ -1004,6 +1004,7 @@ export function renderHarbourManagePrototype(props: {
   role: HarbourProtoRole;
   tab?: string;
   jobStatusFilter?: HarbourJobState;
+  memberFilter?: "members" | "non-members" | "all";
   q?: string;
   kind?: string;
   editId?: string;
@@ -1061,6 +1062,7 @@ export function renderHarbourManagePrototype(props: {
     activeTab,
     portalEntity,
     jobStatusFilter: props.jobStatusFilter ?? "pending",
+    memberFilter: props.memberFilter ?? "members",
     entityKindFilter: props.kind,
     searchQuery: props.q,
     editId: props.editId,

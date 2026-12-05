@@ -90,11 +90,17 @@ export function createUiShowcaseRouter() {
         const jobStatusFilter = (
           VALID_JOB_STATUSES.has(rawStatus) ? rawStatus : "pending"
         ) as HarbourJobState;
+        const rawFilter = sp.get("filter")?.trim().toLowerCase();
+        const memberFilter: "members" | "non-members" | "all" =
+          rawFilter === "non-members" || rawFilter === "all"
+            ? rawFilter
+            : "members";
         return renderHtml(
           renderHarbourManagePrototype({
             role,
             tab: sp.get("tab") ?? undefined,
             jobStatusFilter,
+            memberFilter,
             q: sp.get("q")?.trim() || undefined,
             kind: sp.get("kind")?.trim() || undefined,
             editId: sp.get("edit")?.trim() || undefined,
