@@ -1,0 +1,122 @@
+import { createRouter } from "remix/router";
+import { get, route } from "remix/routes";
+import { renderHtml } from "../views/html.ts";
+import {
+  renderHarbourManagePrototype,
+  renderTeaCmsPrototype,
+  renderTelemetryPrototype,
+  renderUiPrimitivesPage,
+  SHOWCASE_THEMES,
+  type HarbourProtoRole,
+  type HarbourProtoTab,
+  type PrimitiveStoryId,
+  type ShowcaseThemeId,
+} from "../views/ui-showcase.tsx";
+
+const VALID_STORIES = new Set<PrimitiveStoryId>([
+  "buttons",
+  "forms",
+  "feedback",
+  "tables",
+  "analytics",
+  "code",
+]);
+
+const VALID_HARBOUR_ROLES = new Set<HarbourProtoRole>([
+  "superadmin",
+  "technl-admin",
+  "technl-coadmin",
+  "technl-mod",
+]);
+
+const VALID_HARBOUR_TABS = new Set<HarbourProtoTab>([
+  "overview",
+  "jobs",
+  "entities",
+  "partners",
+  "analytics",
+]);
+
+function parseThemeId(raw: string | null): ShowcaseThemeId {
+  if (raw && Object.hasOwn(SHOWCASE_THEMES, raw)) {
+    return raw as ShowcaseThemeId;
+  }
+  return "clean";
+}
+
+const uiShowcaseRoutes = route({
+  home: get("/"),
+  primitive: get("/primitives/:story"),
+  harbourManage: get("/prototypes/harbour-manage"),
+  teacms: get("/prototypes/teacms"),
+  telemetry: get("/prototypes/telemetry"),
+});
+
+export function createUiShowcaseRouter() {
+  const router = createRouter({
+    defaultHandler: () => new Response("Not found", { status: 404 }),
+  });
+
+  router.map(uiShowcaseRoutes, {
+    actions: {
+      home({ url }) {
+        return Response.redirect(
+          new URL("/prototypes/harbour-manage", url.origin).toString(),
+          302,
+        );
+      },
+
+      primitive({ params, url }) {
+        const raw = (params.story ?? "buttons").toLowerCase();
+        const story: PrimitiveStoryId = VALID_STORIES.has(
+          raw as PrimitiveStoryId,
+        )
+          ? (raw as PrimitiveStoryId)
+          : "buttons";
+        const themeId = parseThemeId(url.searchParams.get("theme"));
+        return renderHtml(renderUiPrimitivesPage({ story, themeId }));
+      },
+
+      harbourManage({ url }) {
+        const sp = url.searchParams;
+        const rawRole = sp.get("role") ?? "superadmin";
+        const role: HarbourProtoRole = VALID_HARBOUR_ROLES.has(
+          rawRole as HarbourProtoRole,
+        )
+          ? (rawRole as HarbourProtoRole)
+          : "superadmin";
+        const rawTab = sp.get("tab") ?? "overview";
+        const tab: HarbourProtoTab = VALID_HARBOUR_TABS.has(
+          rawTab as HarbourProtoTab,
+        )
+          ? (rawTab as HarbourProtoTab)
+          : "overview";
+        return renderHtml(
+          renderHarbourManagePrototype({
+            role,
+            tab,
+            q: sp.get("q")?.trim() || undefined,
+            kind: sp.get("kind")?.trim() || undefined,
+            editId: sp.get("edit")?.trim() || undefined,
+            isNew: sp.get("new") === "1",
+            partnerId: sp.get("partner")?.trim() || undefined,
+          }),
+        );
+      },
+
+      teacms() {
+        return renderHtml(renderTeaCmsPrototype());
+      },
+
+      telemetry() {
+        return renderHtml(renderTelemetryPrototype());
+      },
+    },
+  });
+
+  return router;
+}
+
+export function handleUiShowcaseRequest(request: Request): Promise<Response> {
+  return createUiShowcaseRouter().fetch(request);
+}

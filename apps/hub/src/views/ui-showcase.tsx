@@ -1,0 +1,1418 @@
+import {
+  renderAnalyticsBody,
+  type AnalyticsSummaryData,
+} from "@harrhy/ui/analytics";
+import { CodeBlock } from "@harrhy/ui/code";
+import {
+  Badge,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  Breadcrumbs,
+  BreadcrumbSeparator,
+  Button,
+  ButtonLink,
+  Checkbox,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Field,
+  Heading,
+  Inline,
+  Input,
+  Notice,
+  Panel,
+  Progress,
+  Range,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Text,
+  Textarea,
+} from "@harrhy/ui/native";
+import { space } from "@harrhy/ui/spacing";
+import {
+  CollectionJumpGrid,
+  CollectionToolbar,
+  RecordEditorPanel,
+  renderStudioShell,
+  STUDIO_SIDEBAR_TOGGLE_SCRIPT,
+  studioBodyStyles,
+  studioFooterLinkStyles,
+  studioSidebarFooterRowStyles,
+  studioTopCrumbStyles,
+  studioTopSlashStyles,
+  StudioMainPane,
+  StudioSidebarNav,
+  type StudioNavSection,
+} from "@harrhy/ui/studio";
+import {
+  brutalistTheme,
+  cleanTheme,
+  dialTheme,
+  gardenTheme,
+  graphiteTheme,
+  harbourTheme,
+  jelloTheme,
+  themeRoot,
+  themeStyles,
+  tokens,
+  type ThemeTokens,
+} from "@harrhy/ui/theme";
+import { css, type Handle, type RemixNode } from "remix/component";
+
+export const SHOWCASE_THEMES = {
+  clean: { label: "Clean", tokens: cleanTheme },
+  harbour: { label: "Harbour", tokens: harbourTheme },
+  garden: { label: "Garden", tokens: gardenTheme },
+  graphite: { label: "Graphite", tokens: graphiteTheme },
+  brutalist: { label: "Brutalist", tokens: brutalistTheme },
+  dial: { label: "Dial", tokens: dialTheme },
+  jello: { label: "Jello", tokens: jelloTheme },
+} as const satisfies Record<
+  string,
+  { label: string; tokens: Readonly<ThemeTokens> }
+>;
+
+export type ShowcaseThemeId = keyof typeof SHOWCASE_THEMES;
+
+export type PrimitiveStoryId =
+  | "buttons"
+  | "forms"
+  | "feedback"
+  | "tables"
+  | "analytics"
+  | "code";
+
+export type HarbourProtoRole =
+  | "superadmin"
+  | "technl-admin"
+  | "technl-coadmin"
+  | "technl-mod";
+
+export type HarbourProtoTab =
+  | "overview"
+  | "jobs"
+  | "entities"
+  | "partners"
+  | "analytics";
+
+const SAMPLE_ANALYTICS: AnalyticsSummaryData = {
+  days: 14,
+  totals: {
+    views: 4820,
+    uniqueVisitors: 1940,
+    avgDurationMs: 18,
+    lcpAvgMs: 410,
+    inpAvgMs: 24,
+    clsAvg: 0.01,
+  },
+  series: [
+    { ts: 1, label: "Nov 22", views: 240, uniqueVisitors: 112 },
+    { ts: 2, label: "Nov 23", views: 295, uniqueVisitors: 138 },
+    { ts: 3, label: "Nov 24", views: 360, uniqueVisitors: 164 },
+    { ts: 4, label: "Nov 25", views: 412, uniqueVisitors: 182 },
+    { ts: 5, label: "Nov 26", views: 380, uniqueVisitors: 171 },
+    { ts: 6, label: "Nov 27", views: 490, uniqueVisitors: 210 },
+    { ts: 7, label: "Nov 28", views: 545, uniqueVisitors: 235 },
+  ],
+  topPages: [
+    { path: "/", views: 1620, avgMs: 14 },
+    { path: "/jobs", views: 1180, avgMs: 21 },
+    { path: "/events", views: 840, avgMs: 16 },
+    { path: "/directory", views: 615, avgMs: 19 },
+    { path: "/directory/colab", views: 310, avgMs: 12 },
+  ],
+  topReferrers: [
+    { host: "technl.ca", views: 610 },
+    { host: "bsky.app", views: 440 },
+    { host: "github.com", views: 215 },
+  ],
+  topCountries: [
+    { country: "CA", views: 4210 },
+    { country: "US", views: 420 },
+    { country: "GB", views: 110 },
+  ],
+  topBrowsers: [
+    { browser: "Chrome", views: 2410 },
+    { browser: "Safari", views: 1480 },
+    { browser: "Firefox", views: 930 },
+  ],
+  topDevices: [
+    { device: "desktop", views: 3120 },
+    { device: "mobile", views: 1580 },
+    { device: "tablet", views: 120 },
+  ],
+  topViewports: [
+    { bucket: "desktop", views: 2210 },
+    { bucket: "wide", views: 910 },
+    { bucket: "mobile", views: 1580 },
+  ],
+};
+
+const FIXTURE_ENTITIES = [
+  {
+    id: "technl",
+    slug: "technl",
+    name: "techNL",
+    kind: "partner",
+    website: "https://technl.ca",
+    description: "Industry association for NL's technology sector.",
+    affiliations: [] as string[],
+    isTechNlMember: false,
+  },
+  {
+    id: "genesis",
+    slug: "genesis",
+    name: "Genesis",
+    kind: "partner",
+    website: "https://genesiscentre.ca",
+    description: "NL innovation hub for technology startups.",
+    affiliations: [] as string[],
+    isTechNlMember: false,
+  },
+  {
+    id: "company-colab",
+    slug: "colab",
+    name: "CoLab Software",
+    kind: "company",
+    website: "https://colabsoftware.com",
+    description: "Design review platform for mechanical engineering teams.",
+    affiliations: ["technl", "genesis"],
+    isTechNlMember: true,
+  },
+  {
+    id: "company-spellbook",
+    slug: "spellbook",
+    name: "Spellbook",
+    kind: "company",
+    website: "https://spellbook.legal",
+    description: "AI contract drafting built in St. John's.",
+    affiliations: ["technl"],
+    isTechNlMember: true,
+  },
+  {
+    id: "company-mysa",
+    slug: "mysa",
+    name: "Mysa Smart Thermostats",
+    kind: "company",
+    website: "https://getmysa.com",
+    description: "Smart energy products for electric heating & cooling.",
+    affiliations: ["genesis"],
+    isTechNlMember: false,
+  },
+  {
+    id: "group-cts-nl",
+    slug: "cts-nl",
+    name: "Computer Technology Society NL",
+    kind: "group",
+    website: "https://ctsnl.ca",
+    description: "Weekly Thursday tech meetups in St. John's.",
+    affiliations: [],
+    isTechNlMember: false,
+  },
+  {
+    id: "person-jack-harrhy",
+    slug: "jack-harrhy",
+    name: "Jack Harrhy",
+    kind: "person",
+    website: "https://jackharrhy.com",
+    description: "Software engineer & Silicon Harbour creator.",
+    affiliations: [],
+    isTechNlMember: false,
+  },
+  {
+    id: "project-silicon-harbour",
+    slug: "silicon-harbour",
+    name: "Silicon Harbour",
+    kind: "project",
+    website: "https://siliconharbour.dev",
+    description: "Open community directory for NL tech.",
+    affiliations: ["jack-harrhy"],
+    isTechNlMember: false,
+  },
+];
+
+const FIXTURE_PENDING_JOBS = [
+  {
+    id: "job-1",
+    title: "Staff Rust & Distributed Systems Engineer",
+    entity: "CoLab Software",
+    affiliation: "technl",
+    workplace: "Hybrid · St. John's",
+    posted: "2h ago",
+  },
+  {
+    id: "job-2",
+    title: "Senior Product Designer (AI Workflows)",
+    entity: "Spellbook",
+    affiliation: "technl",
+    workplace: "Remote / Hybrid",
+    posted: "5h ago",
+  },
+  {
+    id: "job-3",
+    title: "Embedded Firmware Engineer",
+    entity: "Mysa Smart Thermostats",
+    affiliation: "genesis",
+    workplace: "On-site · St. John's",
+    posted: "1d ago",
+  },
+];
+
+const themePillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  padding: "0.2rem 0.55rem",
+  borderRadius: "4px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.canvas,
+  color: tokens.muted,
+  fontFamily: tokens.font.mono,
+  fontSize: "0.72rem",
+  textDecoration: "none",
+  "&:hover": {
+    color: tokens.ink,
+    borderColor: tokens.accent,
+  },
+  "&[data-active='true']": {
+    background: tokens.accent,
+    color: tokens.onAccent,
+    borderColor: tokens.accent,
+  },
+});
+
+const sectionCardStyles = css({
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "8px",
+  padding: space(2.5),
+  display: "flex",
+  flexDirection: "column",
+  gap: space(2),
+});
+
+const formGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(14rem, 1fr))",
+  gap: space(2),
+});
+
+const reviewRowStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1.5),
+  padding: `${space(1.5)} ${space(2)}`,
+  borderRadius: "6px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.canvas,
+});
+
+const capGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(13rem, 1fr))",
+  gap: space(1.25),
+});
+
+const capTileStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1),
+  padding: `${space(1.25)} ${space(1.5)}`,
+  borderRadius: "6px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.canvas,
+  fontSize: "0.8rem",
+  fontFamily: tokens.font.mono,
+  "&[data-enabled='true']": {
+    borderColor: tokens.accent,
+    background: tokens.surface,
+    fontWeight: 600,
+  },
+});
+
+function ShowcaseDocument(
+  handle: Handle<{
+    title: string;
+    theme: Readonly<ThemeTokens>;
+    children: RemixNode;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <html lang="en" {...themeRoot} mix={themeStyles(props.theme)}>
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>{props.title}</title>
+        </head>
+        <body mix={studioBodyStyles}>
+          {props.children}
+          <script>{STUDIO_SIDEBAR_TOGGLE_SCRIPT}</script>
+        </body>
+      </html>
+    );
+  };
+}
+
+function buildShowcaseNav(
+  activeId: string,
+  themeId: ShowcaseThemeId,
+): StudioNavSection[] {
+  const tq = `?theme=${themeId}`;
+  return [
+    {
+      title: "In-Context Prototypes",
+      items: [
+        {
+          id: "proto-harbour",
+          label: "Silicon Harbour /manage",
+          href: "/prototypes/harbour-manage",
+          active: activeId === "proto-harbour",
+          badge: "PR 2",
+          badgeTone: "accent",
+        },
+        {
+          id: "proto-teacms",
+          label: "TeaCMS Studio",
+          href: "/prototypes/teacms",
+          active: activeId === "proto-teacms",
+        },
+        {
+          id: "proto-telemetry",
+          label: "Telemetry Studio",
+          href: "/prototypes/telemetry",
+          active: activeId === "proto-telemetry",
+        },
+      ],
+    },
+    {
+      title: "@harrhy/ui Primitives",
+      items: [
+        {
+          id: "buttons",
+          label: "Buttons & Links",
+          href: `/primitives/buttons${tq}`,
+          active: activeId === "buttons",
+        },
+        {
+          id: "forms",
+          label: "Forms & Fields",
+          href: `/primitives/forms${tq}`,
+          active: activeId === "forms",
+        },
+        {
+          id: "feedback",
+          label: "Badges, Notices & Panels",
+          href: `/primitives/feedback${tq}`,
+          active: activeId === "feedback",
+        },
+        {
+          id: "tables",
+          label: "Tables & Disclosures",
+          href: `/primitives/tables${tq}`,
+          active: activeId === "tables",
+        },
+        {
+          id: "analytics",
+          label: "Analytics Dashboard",
+          href: `/primitives/analytics${tq}`,
+          active: activeId === "analytics",
+        },
+        {
+          id: "code",
+          label: "Code Blocks",
+          href: `/primitives/code${tq}`,
+          active: activeId === "code",
+        },
+      ],
+    },
+  ];
+}
+
+export function renderUiPrimitivesPage(props: {
+  story: PrimitiveStoryId;
+  themeId: ShowcaseThemeId;
+}): RemixNode {
+  const themeEntry = SHOWCASE_THEMES[props.themeId];
+  const basePath = `/primitives/${props.story}`;
+
+  const topRight = (
+    <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap">
+      {(Object.keys(SHOWCASE_THEMES) as ShowcaseThemeId[]).map((tid) => (
+        <a
+          key={tid}
+          href={`${basePath}?theme=${tid}`}
+          data-active={tid === props.themeId ? "true" : undefined}
+          mix={themePillStyles}
+        >
+          {tid}
+        </a>
+      ))}
+    </div>
+  );
+
+  let storyBody: RemixNode;
+  switch (props.story) {
+    case "buttons":
+      storyBody = (
+        <div mix={sectionCardStyles}>
+          <Heading level={2}>Button Variants &amp; ButtonLink</Heading>
+          <Text tone="muted">
+            Rendered directly from <code>@harrhy/ui/native</code> under{" "}
+            <code>{props.themeId}Theme</code>.
+          </Text>
+          <Inline>
+            <Button variant="primary">Primary Action</Button>
+            <Button variant="secondary">Secondary</Button>
+            <Button variant="quiet">Quiet</Button>
+            <Button variant="danger">Danger</Button>
+            <Button disabled>Disabled</Button>
+            <ButtonLink href="/prototypes/harbour-manage" variant="primary">
+              Open Harbour Prototype →
+            </ButtonLink>
+          </Inline>
+        </div>
+      );
+      break;
+    case "forms":
+      storyBody = (
+        <div mix={sectionCardStyles}>
+          <Heading level={2}>Fields, Inputs &amp; Controls</Heading>
+          <div mix={formGridStyles}>
+            <Field
+              id="demo-name"
+              label="Entity Name"
+              description="Canonical public display name"
+            >
+              <Input id="demo-name" value="CoLab Software" />
+            </Field>
+            <Field
+              id="demo-slug"
+              label="Slug"
+              error="Slug must be lowercase kebab-case"
+            >
+              <Input
+                id="demo-slug"
+                value="CoLab_Software"
+                aria-invalid="true"
+              />
+            </Field>
+          </div>
+          <Field id="demo-bio" label="Description">
+            <Textarea
+              id="demo-bio"
+              rows={3}
+              value="Design review platform for mechanical engineering teams."
+            />
+          </Field>
+          <Inline>
+            <Checkbox id="demo-member" checked>
+              Verified techNL member
+            </Checkbox>
+            <div style="min-width:12rem">
+              <Range id="demo-range" min={0} max={100} value={65}>
+                Rate limit threshold
+              </Range>
+            </div>
+          </Inline>
+        </div>
+      );
+      break;
+    case "feedback":
+      storyBody = (
+        <Stack>
+          <div mix={sectionCardStyles}>
+            <Heading level={2}>Badges &amp; Progress</Heading>
+            <Inline>
+              <Badge>company</Badge>
+              <Badge>partner</Badge>
+              <Badge>person</Badge>
+              <Badge>project</Badge>
+              <Badge>technl</Badge>
+            </Inline>
+            <Progress value={72} max={100} />
+          </div>
+          <Notice tone="neutral">
+            Neutral: Zanzibar ReBAC tuples are synced automatically on mutation.
+          </Notice>
+          <Notice tone="success">
+            Success: Published job posting and emitted OTLP completion event.
+          </Notice>
+          <Notice tone="danger">
+            Danger: Career-fair flood lever is paused — new jobs queue as
+            pending.
+          </Notice>
+          <Panel>
+            <Heading level={3}>Native Panel</Heading>
+            <Text tone="muted">
+              Clean surface container respecting active theme radius, border,
+              and elevation tokens.
+            </Text>
+          </Panel>
+        </Stack>
+      );
+      break;
+    case "tables":
+      storyBody = (
+        <Stack>
+          <div mix={sectionCardStyles}>
+            <Heading level={2}>Breadcrumbs &amp; Collapsible</Heading>
+            <Breadcrumbs>
+              <BreadcrumbList>
+                <BreadcrumbItem>
+                  <BreadcrumbLink href="/">@harrhy/ui</BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator>/</BreadcrumbSeparator>
+                <BreadcrumbItem>
+                  <BreadcrumbPage>Tables &amp; Disclosures</BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumbs>
+            <Collapsible open>
+              <CollapsibleTrigger>
+                Inspect Zanzibar ReBAC Tuple Payload
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <Text tone="muted">
+                  <code>
+                    (system:harbour, manage_events, entity:technl#admin)
+                  </code>
+                </Text>
+              </CollapsibleContent>
+            </Collapsible>
+          </div>
+          <div mix={sectionCardStyles}>
+            <Heading level={2}>Semantic Table</Heading>
+            <TableContainer>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Entity</TableHead>
+                    <TableHead>Kind</TableHead>
+                    <TableHead>Affiliations</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {FIXTURE_ENTITIES.slice(0, 5).map((e) => (
+                    <TableRow key={e.id}>
+                      <TableCell>
+                        <strong>{e.name}</strong>
+                      </TableCell>
+                      <TableCell>
+                        <Badge>{e.kind}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        {e.affiliations.length
+                          ? e.affiliations.join(", ")
+                          : "—"}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </div>
+        </Stack>
+      );
+      break;
+    case "analytics":
+      storyBody = (
+        <Stack>
+          <CollectionToolbar
+            title="Analytics Dashboard (@harrhy/ui/analytics)"
+            description="Shared KPI strip, traffic series, and 6-panel breakdown used by Telemetry Studio, TeaCMS, and Silicon Harbour."
+          />
+          {renderAnalyticsBody(SAMPLE_ANALYTICS)}
+        </Stack>
+      );
+      break;
+    case "code":
+      storyBody = (
+        <div mix={sectionCardStyles}>
+          <Heading level={2}>CodeBlock (@harrhy/ui/code)</Heading>
+          <CodeBlock
+            label="Zanzibar.lean"
+            language="lean"
+            source={`theorem harbour_no_superadmin_escalation (tuples : List Tuple) (sysId did : String)
+    (hNoDirect : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.objId = sysId ∧ t.rel = "superadmin")) :
+    ¬ Derives Data.Harbour.harbourModel tuples "system" sysId "superadmin" "did" did := by
+  intro h; cases h with | step hlk hrw => ...`}
+          />
+        </div>
+      );
+      break;
+  }
+
+  return (
+    <ShowcaseDocument
+      title={`@harrhy/ui — ${props.story} (${themeEntry.label})`}
+      theme={themeEntry.tokens}
+    >
+      {renderStudioShell({
+        topLeft: (
+          <>
+            <strong style="font-size:0.86rem">@harrhy/ui</strong>
+            <span mix={studioTopSlashStyles}>/</span>
+            <span mix={studioTopCrumbStyles}>{props.story}</span>
+          </>
+        ),
+        topRight,
+        sidebar: (
+          <StudioSidebarNav
+            sections={buildShowcaseNav(props.story, props.themeId)}
+            footer={
+              <div mix={studioSidebarFooterRowStyles}>
+                <span style="font-family:var(--hui-font-mono);font-size:0.72rem;color:var(--hui-muted)">
+                  theme: {props.themeId}
+                </span>
+                <a
+                  href="/prototypes/harbour-manage"
+                  mix={studioFooterLinkStyles}
+                >
+                  Harbour →
+                </a>
+              </div>
+            }
+          />
+        ),
+        main: <StudioMainPane>{storyBody}</StudioMainPane>,
+      })}
+    </ShowcaseDocument>
+  );
+}
+
+export function renderHarbourManagePrototype(props: {
+  role: HarbourProtoRole;
+  tab: HarbourProtoTab;
+  q?: string;
+  kind?: string;
+  editId?: string;
+  isNew?: boolean;
+  partnerId?: string;
+}): RemixNode {
+  const isSuperadmin = props.role === "superadmin";
+  const isCoAdmin = props.role === "technl-coadmin";
+  const isPartnerAdmin =
+    isSuperadmin || isCoAdmin || props.role === "technl-admin";
+  const canManageEntities = isSuperadmin || isCoAdmin;
+  const canReadAnalytics = isSuperadmin || isCoAdmin;
+
+  const baseQs = (overrides: Record<string, string | undefined>) => {
+    const sp = new URLSearchParams();
+    sp.set("role", overrides.role ?? props.role);
+    const tab = overrides.tab ?? props.tab;
+    if (tab) sp.set("tab", tab);
+    if (overrides.kind) sp.set("kind", overrides.kind);
+    if (overrides.q) sp.set("q", overrides.q);
+    if (overrides.edit) sp.set("edit", overrides.edit);
+    if (overrides.new) sp.set("new", overrides.new);
+    if (overrides.partner) sp.set("partner", overrides.partner);
+    return `/prototypes/harbour-manage?${sp.toString()}`;
+  };
+
+  const pendingJobs = isSuperadmin
+    ? FIXTURE_PENDING_JOBS
+    : FIXTURE_PENDING_JOBS.filter((j) => j.affiliation === "technl");
+
+  const visibleEntities = FIXTURE_ENTITIES.filter((e) => {
+    if (
+      !canManageEntities &&
+      e.id !== "technl" &&
+      !e.affiliations.includes("technl")
+    ) {
+      return false;
+    }
+    if (props.kind && e.kind !== props.kind) return false;
+    if (props.q) {
+      const needle = props.q.toLowerCase();
+      return (
+        e.name.toLowerCase().includes(needle) ||
+        e.slug.toLowerCase().includes(needle) ||
+        e.description.toLowerCase().includes(needle)
+      );
+    }
+    return true;
+  });
+
+  const sections: StudioNavSection[] = [
+    {
+      title: "Home",
+      items: [
+        {
+          id: "overview",
+          label: "Dashboard",
+          href: baseQs({ tab: "overview" }),
+          active: props.tab === "overview",
+          badge: pendingJobs.length > 0 ? `${pendingJobs.length} review` : null,
+          badgeTone: "accent",
+        },
+        {
+          id: "jobs",
+          label: "Job Review Queue",
+          href: baseQs({ tab: "jobs" }),
+          active: props.tab === "jobs",
+          badge: pendingJobs.length,
+        },
+      ],
+    },
+    {
+      title: "Collections (Orb CRUD)",
+      items: [
+        {
+          id: "entities",
+          label: "Entities",
+          href: baseQs({ tab: "entities" }),
+          active: props.tab === "entities",
+          badge: visibleEntities.length,
+        },
+      ],
+    },
+    ...(isPartnerAdmin || canReadAnalytics
+      ? [
+          {
+            title: "Governance & Plugins",
+            items: [
+              ...(isPartnerAdmin
+                ? [
+                    {
+                      id: "partners",
+                      label: "Partners & techNL",
+                      href: baseQs({ tab: "partners", partner: "technl" }),
+                      active: props.tab === "partners",
+                      badge: "2",
+                    },
+                  ]
+                : []),
+              ...(canReadAnalytics
+                ? [
+                    {
+                      id: "analytics",
+                      label: "Analytics",
+                      href: baseQs({ tab: "analytics" }),
+                      active: props.tab === "analytics",
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
+    {
+      title: "UI Showcase",
+      items: [
+        {
+          id: "back-primitives",
+          label: "← All @harrhy/ui Stories",
+          href: "/primitives/buttons?theme=harbour",
+        },
+        {
+          id: "proto-teacms",
+          label: "TeaCMS Prototype",
+          href: "/prototypes/teacms",
+        },
+        {
+          id: "proto-telemetry",
+          label: "Telemetry Prototype",
+          href: "/prototypes/telemetry",
+        },
+      ],
+    },
+  ];
+
+  const roleSwitcher = (
+    <div style="display:flex;align-items:center;gap:0.3rem;flex-wrap:wrap">
+      <span style="font-size:0.72rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
+        Preview Role:
+      </span>
+      {(
+        [
+          ["superadmin", "Superadmin"],
+          ["technl-coadmin", "techNL Co-Admin"],
+          ["technl-admin", "techNL Admin"],
+          ["technl-mod", "techNL Mod"],
+        ] as const
+      ).map(([id, label]) => (
+        <a
+          key={id}
+          href={baseQs({ role: id })}
+          data-active={props.role === id ? "true" : undefined}
+          mix={themePillStyles}
+        >
+          {label}
+        </a>
+      ))}
+    </div>
+  );
+
+  let mainBody: RemixNode;
+  if (props.tab === "overview") {
+    mainBody = (
+      <>
+        <div mix={sectionCardStyles}>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:0.5rem">
+              <Heading level={2}>Pending Review Queue</Heading>
+              <Badge>{pendingJobs.length} pending</Badge>
+            </div>
+            <ButtonLink href={baseQs({ tab: "jobs" })} variant="quiet">
+              Full Queue →
+            </ButtonLink>
+          </div>
+          {pendingJobs.map((job) => (
+            <div key={job.id} mix={reviewRowStyles}>
+              <div style="display:flex;flex-direction:column;gap:0.15rem">
+                <strong>{job.title}</strong>
+                <span style="font-size:0.8rem;color:var(--hui-muted)">
+                  {job.entity} · {job.workplace} · {job.posted}
+                </span>
+              </div>
+              <Inline>
+                <Badge>{job.affiliation}</Badge>
+                <Button variant="primary">Approve</Button>
+                <Button variant="secondary">Hide</Button>
+                <Button variant="danger">Block</Button>
+              </Inline>
+            </div>
+          ))}
+        </div>
+
+        <Stack>
+          <Heading level={3}>Manage Collections</Heading>
+          <CollectionJumpGrid
+            cards={[
+              {
+                id: "entities",
+                title: "Entities",
+                count: visibleEntities.length,
+                description:
+                  "Companies, partners, groups, education, people, and projects in one unified graph.",
+                href: baseQs({ tab: "entities" }),
+                createHref: canManageEntities
+                  ? baseQs({ tab: "entities", new: "1" })
+                  : undefined,
+              },
+              {
+                id: "jobs",
+                title: "Jobs",
+                count: pendingJobs.length,
+                description:
+                  "Triage incoming scraper & manual job postings through the Lean-verified state machine.",
+                href: baseQs({ tab: "jobs" }),
+              },
+              ...(isPartnerAdmin
+                ? [
+                    {
+                      id: "partners",
+                      title: "Partners & techNL",
+                      count: "2 partners",
+                      description:
+                        "Flood-mode levers, site-wide Zanzibar capability toggles, team DIDs, and member checklist.",
+                      href: baseQs({ tab: "partners", partner: "technl" }),
+                    },
+                  ]
+                : []),
+              ...(canReadAnalytics
+                ? [
+                    {
+                      id: "analytics",
+                      title: "Analytics",
+                      count: "4.8k views",
+                      description:
+                        "Pageviews, unique visitors, Web Vitals, and top pages via @harrhy/ui/analytics.",
+                      href: baseQs({ tab: "analytics" }),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </Stack>
+      </>
+    );
+  } else if (props.tab === "entities") {
+    const editing = props.editId
+      ? FIXTURE_ENTITIES.find((e) => e.id === props.editId)
+      : undefined;
+    const kinds = [
+      ["", "All"],
+      ["company", "Companies"],
+      ["partner", "Partners"],
+      ["group", "Groups"],
+      ["person", "People"],
+      ["project", "Projects"],
+    ] as const;
+
+    mainBody = (
+      <>
+        <CollectionToolbar
+          title="Entities"
+          count={visibleEntities.length}
+          description="Baseline reusable Orb CRUD view — search, filter by kind, edit any row inline, or create a new entity."
+          searchAction="/prototypes/harbour-manage"
+          searchQuery={props.q}
+          searchPlaceholder="Search entities..."
+          hiddenFields={{
+            role: props.role,
+            tab: "entities",
+            kind: props.kind,
+          }}
+          pills={kinds.map(([k, label]) => ({
+            label,
+            href: baseQs({ tab: "entities", kind: k || undefined, q: props.q }),
+            active: (props.kind ?? "") === k,
+          }))}
+          createHref={
+            canManageEntities
+              ? baseQs({ tab: "entities", new: "1", kind: props.kind })
+              : undefined
+          }
+          createLabel="+ New Entity"
+        />
+
+        {(editing || props.isNew) && (
+          <RecordEditorPanel
+            title={editing ? `Edit Entity: ${editing.name}` : "New Entity"}
+            subtitle={
+              editing ? editing.id : "POST /manage/action → upsertEntity"
+            }
+            closeHref={baseQs({
+              tab: "entities",
+              kind: props.kind,
+              q: props.q,
+            })}
+          >
+            <div mix={formGridStyles}>
+              <Field id="e-name" label="Name">
+                <Input
+                  id="e-name"
+                  value={editing?.name ?? ""}
+                  placeholder="CoLab Software"
+                />
+              </Field>
+              <Field id="e-slug" label="Slug">
+                <Input
+                  id="e-slug"
+                  value={editing?.slug ?? ""}
+                  placeholder="colab"
+                />
+              </Field>
+              <Field id="e-website" label="Website">
+                <Input
+                  id="e-website"
+                  value={editing?.website ?? ""}
+                  placeholder="https://..."
+                />
+              </Field>
+            </div>
+            <Field id="e-desc" label="Description">
+              <Textarea
+                id="e-desc"
+                rows={2}
+                value={editing?.description ?? ""}
+              />
+            </Field>
+            <Inline>
+              <Button variant="primary">Save Entity</Button>
+              {editing && isSuperadmin && (
+                <Button variant="danger">Delete</Button>
+              )}
+            </Inline>
+          </RecordEditorPanel>
+        )}
+
+        <div mix={sectionCardStyles}>
+          <TableContainer>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Kind</TableHead>
+                  <TableHead>Affiliations</TableHead>
+                  <TableHead>Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleEntities.map((entity) => (
+                  <TableRow key={entity.id}>
+                    <TableCell>
+                      <div>
+                        <strong>{entity.name}</strong>
+                      </div>
+                      <div style="font-size:0.76rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
+                        {entity.slug}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge>{entity.kind}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      {entity.affiliations.length > 0 ? (
+                        <Inline>
+                          {entity.affiliations.map((a) => (
+                            <Badge key={a}>{a}</Badge>
+                          ))}
+                        </Inline>
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <ButtonLink
+                        href={baseQs({
+                          tab: "entities",
+                          edit: entity.id,
+                          kind: props.kind,
+                          q: props.q,
+                        })}
+                        variant="secondary"
+                      >
+                        Edit
+                      </ButtonLink>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </div>
+      </>
+    );
+  } else if (props.tab === "partners") {
+    const companies = FIXTURE_ENTITIES.filter((e) => e.kind === "company");
+    const caps = [
+      ["manage_entities", true],
+      ["manage_jobs", true],
+      ["manage_events", true],
+      ["manage_news", false],
+      ["manage_imports", false],
+      ["read_analytics", true],
+    ] as const;
+
+    mainBody = (
+      <>
+        <CollectionToolbar
+          title="Partner Governance — techNL"
+          description="Configure flood levers, site-wide Zanzibar capability grants for entity:technl#admin, team DIDs, and member checklist."
+        />
+
+        <div mix={sectionCardStyles}>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem">
+            <div>
+              <Heading level={3}>Career-Fair Flood Lever</Heading>
+              <Text tone="muted">
+                Controls whether new scraped or submitted jobs publish
+                immediately or queue as pending.
+              </Text>
+            </div>
+            <Inline>
+              <Button variant="primary">Normal</Button>
+              <Button variant="secondary">Throttle</Button>
+              <Button variant="danger">Paused</Button>
+            </Inline>
+          </div>
+        </div>
+
+        <div mix={sectionCardStyles}>
+          <Heading level={3}>
+            Site-Wide Capability Matrix (entity:technl#admin)
+          </Heading>
+          <Text tone="muted">
+            {isSuperadmin
+              ? "Toggle site-wide capabilities granted to techNL admins via Zanzibar userset tuples — without granting superadmin."
+              : "Active site-wide capabilities granted to techNL by Superadmin."}
+          </Text>
+          <div mix={capGridStyles}>
+            {caps.map(([cap, enabled]) => (
+              <div
+                key={cap}
+                data-enabled={enabled ? "true" : undefined}
+                mix={capTileStyles}
+              >
+                <span>{cap}</span>
+                <Badge>{enabled ? "Granted" : "Scoped"}</Badge>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div mix={sectionCardStyles}>
+          <Heading level={3}>
+            techNL Member Checklist (&ldquo;Is Member / Not Member&rdquo;)
+          </Heading>
+          <Text tone="muted">
+            One-click toggle writes <code>entity_relations</code> and Zanzibar{" "}
+            <code>parent</code> tuples in lockstep.
+          </Text>
+          {companies.map((c) => (
+            <div key={c.id} mix={reviewRowStyles}>
+              <div>
+                <strong>{c.name}</strong>
+                <div style="font-size:0.78rem;color:var(--hui-muted)">
+                  {c.description}
+                </div>
+              </div>
+              <Button variant={c.isTechNlMember ? "primary" : "secondary"}>
+                {c.isTechNlMember ? "✓ techNL Member" : "+ Add Member"}
+              </Button>
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  } else if (props.tab === "analytics") {
+    mainBody = (
+      <>
+        <CollectionToolbar
+          title="Silicon Harbour Analytics"
+          description="Powered by @harrhy/ui/analytics — gated by system:harbour#read_analytics."
+        />
+        {renderAnalyticsBody(SAMPLE_ANALYTICS)}
+      </>
+    );
+  } else {
+    mainBody = (
+      <>
+        <CollectionToolbar
+          title="Job Review Queue"
+          count={pendingJobs.length}
+          description="Only Lean-verified valid transitions from HarbourJob state machine are offered."
+        />
+        <div mix={sectionCardStyles}>
+          {pendingJobs.map((job) => (
+            <div key={job.id} mix={reviewRowStyles}>
+              <div>
+                <strong>{job.title}</strong>
+                <div style="font-size:0.8rem;color:var(--hui-muted)">
+                  {job.entity} · {job.workplace} · {job.posted}
+                </div>
+              </div>
+              <Inline>
+                <Badge>{job.affiliation}</Badge>
+                <Button variant="primary">Approve</Button>
+                <Button variant="secondary">Hide</Button>
+                <Button variant="secondary">Reject</Button>
+                <Button variant="danger">Block</Button>
+              </Inline>
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <ShowcaseDocument
+      title="Silicon Harbour /manage Prototype — @harrhy/ui"
+      theme={harbourTheme}
+    >
+      {renderStudioShell({
+        topLeft: (
+          <>
+            <strong style="font-size:0.86rem">Silicon Harbour</strong>
+            <span mix={studioTopSlashStyles}>/</span>
+            <span mix={studioTopCrumbStyles}>manage (prototype)</span>
+          </>
+        ),
+        topRight: roleSwitcher,
+        sidebar: (
+          <StudioSidebarNav
+            sections={sections}
+            footer={
+              <div mix={studioSidebarFooterRowStyles}>
+                <span style="font-family:var(--hui-font-mono);font-size:0.72rem;color:var(--hui-muted)">
+                  fixture mode
+                </span>
+                <a
+                  href="http://siliconharbour.localhost:4200/"
+                  mix={studioFooterLinkStyles}
+                >
+                  Live site ↗
+                </a>
+              </div>
+            }
+          />
+        ),
+        main: <StudioMainPane>{mainBody}</StudioMainPane>,
+      })}
+    </ShowcaseDocument>
+  );
+}
+
+export function renderTeaCmsPrototype(): RemixNode {
+  const sections: StudioNavSection[] = [
+    {
+      title: "Pages (jackharrhy.com)",
+      items: [
+        {
+          id: "home",
+          label: "/ (Home)",
+          href: "/prototypes/teacms",
+          active: true,
+        },
+        { id: "now", label: "/now", href: "/prototypes/teacms" },
+        {
+          id: "blog",
+          label: "/blog/orbs",
+          href: "/prototypes/teacms",
+          badge: "public",
+        },
+        {
+          id: "draft",
+          label: "/drafts/artbin",
+          href: "/prototypes/teacms",
+          badge: "space",
+        },
+      ],
+    },
+    {
+      title: "Site Plugins",
+      items: [
+        {
+          id: "guestbook",
+          label: "Guestbook",
+          href: "/prototypes/teacms",
+          badge: "12",
+        },
+        {
+          id: "contact",
+          label: "Contact Form",
+          href: "/prototypes/teacms",
+          badge: "2",
+        },
+        { id: "analytics", label: "Analytics", href: "/prototypes/teacms" },
+      ],
+    },
+    {
+      title: "UI Showcase",
+      items: [
+        {
+          id: "back",
+          label: "← All @harrhy/ui Stories",
+          href: "/primitives/buttons",
+        },
+        {
+          id: "harbour",
+          label: "Harbour /manage Prototype",
+          href: "/prototypes/harbour-manage",
+        },
+      ],
+    },
+  ];
+
+  return (
+    <ShowcaseDocument title="TeaCMS Prototype — @harrhy/ui" theme={cleanTheme}>
+      {renderStudioShell({
+        topLeft: (
+          <>
+            <strong style="font-size:0.86rem">TeaCMS</strong>
+            <span mix={studioTopSlashStyles}>/</span>
+            <span mix={studioTopCrumbStyles}>jackharrhy.com (prototype)</span>
+          </>
+        ),
+        topRight: <Badge>cleanTheme</Badge>,
+        sidebar: <StudioSidebarNav sections={sections} />,
+        main: (
+          <StudioMainPane>
+            <CollectionToolbar
+              title="TeaCMS Studio (cleanTheme)"
+              description="Same @harrhy/ui/studio shell, clean paper palette, page tree + plugin tabs."
+              rightSlot={<Button variant="primary">Publish to ATProto</Button>}
+            />
+            <div mix={sectionCardStyles}>
+              <Field id="cms-title" label="Page Title">
+                <Input id="cms-title" value="World of Orbs" />
+              </Field>
+              <Field id="cms-body" label="Markdown Body">
+                <Textarea
+                  id="cms-body"
+                  rows={6}
+                  value={`# World of Orbs\n\nOne canonical stack: Remix 3 + Pure Lean 4 Core + @harrhy/orbit + @harrhy/ui.`}
+                />
+              </Field>
+            </div>
+          </StudioMainPane>
+        ),
+      })}
+    </ShowcaseDocument>
+  );
+}
+
+export function renderTelemetryPrototype(): RemixNode {
+  const sections: StudioNavSection[] = [
+    {
+      title: "Telemetry Studio",
+      items: [
+        {
+          id: "analytics",
+          label: "Analytics",
+          href: "/prototypes/telemetry",
+          active: true,
+        },
+        {
+          id: "logs",
+          label: "Live OTLP Logs",
+          href: "/prototypes/telemetry",
+          badge: "18ms",
+        },
+        {
+          id: "topology",
+          label: "Lean Topology",
+          href: "/prototypes/telemetry",
+        },
+      ],
+    },
+    {
+      title: "UI Showcase",
+      items: [
+        {
+          id: "back",
+          label: "← All @harrhy/ui Stories",
+          href: "/primitives/buttons?theme=graphite",
+        },
+        {
+          id: "harbour",
+          label: "Harbour /manage Prototype",
+          href: "/prototypes/harbour-manage",
+        },
+      ],
+    },
+  ];
+
+  return (
+    <ShowcaseDocument
+      title="Telemetry Studio Prototype — @harrhy/ui"
+      theme={graphiteTheme}
+    >
+      {renderStudioShell({
+        topLeft: (
+          <>
+            <strong style="font-size:0.86rem">Telemetry Studio</strong>
+            <span mix={studioTopSlashStyles}>/</span>
+            <span mix={studioTopCrumbStyles}>graphiteTheme (prototype)</span>
+          </>
+        ),
+        topRight: <Badge>OTLP Live</Badge>,
+        sidebar: <StudioSidebarNav sections={sections} />,
+        main: (
+          <StudioMainPane>
+            <CollectionToolbar
+              title="Telemetry Studio (graphiteTheme)"
+              description="Dark engineering theme over the exact same @harrhy/ui/studio + @harrhy/ui/analytics components."
+            />
+            {renderAnalyticsBody(SAMPLE_ANALYTICS)}
+          </StudioMainPane>
+        ),
+      })}
+    </ShowcaseDocument>
+  );
+}
