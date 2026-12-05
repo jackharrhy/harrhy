@@ -1008,13 +1008,6 @@ function renderEntityPortalPage(
         <StudioEditorDialog
           title={`Edit ${editingMember.entity_name}`}
           subtitle={`siliconharbour.dev/directory/${editingMember.entity_slug}`}
-          heroSlot={
-            <RecordThumb
-              hero
-              src={editingMember.entity_logo_r2_key}
-              name={editingMember.entity_name}
-            />
-          }
           closeHref={buildHref({
             tab: "members",
             filter: memberFilter,
@@ -1045,6 +1038,15 @@ function renderEntityPortalPage(
               value={editingMember.entity_kind}
             />
             <Stack>
+              <HarbourImageField
+                inputName="entity_logo_r2_key"
+                currentUrl={editingMember.entity_logo_r2_key}
+                folder="entities"
+                slug={editingMember.entity_slug}
+                aspect="square"
+                previewMode="company"
+                previewTitle={editingMember.entity_name}
+              />
               <div mix={formGridStyles}>
                 <Field id="mem-name" label="Name">
                   <Input
@@ -1072,19 +1074,6 @@ function renderEntityPortalPage(
                   value={editingMember.entity_description ?? ""}
                 />
               </Field>
-              <HarbourImageField
-                inputName="entity_logo_r2_key"
-                currentUrl={editingMember.entity_logo_r2_key}
-                folder="entities"
-                slug={editingMember.entity_slug}
-                aspect="square"
-                previewMode="company"
-                previewTitle={editingMember.entity_name}
-                previewMeta={
-                  editingMember.entity_website?.replace(/^https?:\/\//, "") ??
-                  `siliconharbour.dev/directory/${editingMember.entity_slug}`
-                }
-              />
               <Inline>
                 <Button type="submit" variant="primary">
                   Save Changes
@@ -1282,6 +1271,17 @@ function renderEntityPortalPage(
               value={portalEntity.entity_kind}
             />
             <Stack>
+              <HarbourImageField
+                inputName="entity_logo_r2_key"
+                currentUrl={portalEntity.entity_logo_r2_key}
+                folder="entities"
+                slug={portalEntity.entity_slug}
+                aspect="square"
+                previewMode={
+                  portalEntity.entity_kind === "person" ? "person" : "company"
+                }
+                previewTitle={portalEntity.entity_name}
+              />
               <div mix={formGridStyles}>
                 <Field id="prof-name" label="Name">
                   <Input
@@ -1309,21 +1309,6 @@ function renderEntityPortalPage(
                   value={portalEntity.entity_description ?? ""}
                 />
               </Field>
-              <HarbourImageField
-                inputName="entity_logo_r2_key"
-                currentUrl={portalEntity.entity_logo_r2_key}
-                folder="entities"
-                slug={portalEntity.entity_slug}
-                aspect="square"
-                previewMode={
-                  portalEntity.entity_kind === "person" ? "person" : "company"
-                }
-                previewTitle={portalEntity.entity_name}
-                previewMeta={
-                  portalEntity.entity_website?.replace(/^https?:\/\//, "") ??
-                  `siliconharbour.dev/directory/${portalEntity.entity_slug}`
-                }
-              />
               <Inline>
                 <Button type="submit" variant="primary">
                   Save Profile
@@ -2187,16 +2172,6 @@ export function renderHarbourManagePage(
               ? `siliconharbour.dev/directory/${editingEntity.entity_slug}`
               : "Add a company, group, school, person, project, or partner"
           }
-          heroSlot={
-            editingEntity ? (
-              <RecordThumb
-                hero
-                src={editingEntity.entity_logo_r2_key}
-                name={editingEntity.entity_name}
-                cover={editingEntity.entity_kind === "person"}
-              />
-            ) : undefined
-          }
           closeHref={buildHref({
             tab: "entities",
             kind: activeKind,
@@ -2218,6 +2193,19 @@ export function renderHarbourManagePage(
               />
             )}
             <Stack>
+              <HarbourImageField
+                inputName="entity_logo_r2_key"
+                currentUrl={editingEntity?.entity_logo_r2_key ?? null}
+                folder="entities"
+                slug={editingEntity?.entity_slug ?? "listing"}
+                aspect="square"
+                previewMode={
+                  (editingEntity?.entity_kind ?? activeKind) === "person"
+                    ? "person"
+                    : "company"
+                }
+                previewTitle={editingEntity?.entity_name ?? "Directory Listing"}
+              />
               <div mix={formGridStyles}>
                 <Field id="e-name" label="Name">
                   <Input
@@ -2277,23 +2265,6 @@ export function renderHarbourManagePage(
                   value={editingEntity?.entity_description ?? ""}
                 />
               </Field>
-              <HarbourImageField
-                inputName="entity_logo_r2_key"
-                currentUrl={editingEntity?.entity_logo_r2_key ?? null}
-                folder="entities"
-                slug={editingEntity?.entity_slug ?? "listing"}
-                aspect="square"
-                previewMode={
-                  (editingEntity?.entity_kind ?? activeKind) === "person"
-                    ? "person"
-                    : "company"
-                }
-                previewTitle={editingEntity?.entity_name ?? "Directory Listing"}
-                previewMeta={
-                  editingEntity?.entity_website?.replace(/^https?:\/\//, "") ??
-                  `siliconharbour.dev/directory/${editingEntity?.entity_slug ?? "listing"}`
-                }
-              />
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
                 <Inline>
                   <Button type="submit" variant="primary">
@@ -2492,16 +2463,6 @@ export function renderHarbourManagePage(
               ? `siliconharbour.dev/events/${editingEvent.event_slug}`
               : undefined
           }
-          heroSlot={
-            editingEvent ? (
-              <RecordThumb
-                hero
-                cover
-                src={editingEvent.cover_r2_key ?? editingEvent.icon_r2_key}
-                name={editingEvent.event_title}
-              />
-            ) : undefined
-          }
           closeHref={buildHref({ tab: "events", q: searchQuery })}
         >
           <form method="post" action={actionPath}>
@@ -2515,6 +2476,15 @@ export function renderHarbourManagePage(
               />
             )}
             <Stack>
+              <HarbourImageField
+                inputName="cover_r2_key"
+                currentUrl={editingEvent?.cover_r2_key ?? null}
+                folder="events"
+                slug={editingEvent?.event_slug ?? "event"}
+                aspect="wide"
+                previewMode="event"
+                previewTitle={editingEvent?.event_title ?? "Community Event"}
+              />
               <div mix={formGridStyles}>
                 <Field id="ev-title" label="Title">
                   <Input
@@ -2581,25 +2551,6 @@ export function renderHarbourManagePage(
                   />
                 </Field>
               </div>
-              <HarbourImageField
-                inputName="cover_r2_key"
-                currentUrl={editingEvent?.cover_r2_key ?? null}
-                folder="events"
-                slug={editingEvent?.event_slug ?? "event"}
-                aspect="wide"
-                previewMode="event"
-                previewTitle={editingEvent?.event_title ?? "Community Event"}
-                previewMeta={
-                  editingEvent
-                    ? [
-                        editingEvent.event_location,
-                        formatShortDate(editingEvent.starts_at),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : "St. John's, NL"
-                }
-              />
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
                 <Button type="submit" variant="primary">
                   Save Event
@@ -2731,16 +2682,6 @@ export function renderHarbourManagePage(
       editorDialog = (
         <StudioEditorDialog
           title={editingNews ? `Edit ${editingNews.news_title}` : "New Story"}
-          heroSlot={
-            editingNews ? (
-              <RecordThumb
-                hero
-                cover
-                src={editingNews.cover_r2_key}
-                name={editingNews.news_title}
-              />
-            ) : undefined
-          }
           closeHref={buildHref({ tab: "news", q: searchQuery })}
         >
           <form method="post" action={actionPath}>
@@ -2750,6 +2691,15 @@ export function renderHarbourManagePage(
               <input type="hidden" name="news_id" value={editingNews.news_id} />
             )}
             <Stack>
+              <HarbourImageField
+                inputName="cover_r2_key"
+                currentUrl={editingNews?.cover_r2_key ?? null}
+                folder="news"
+                slug={editingNews?.news_slug ?? "story"}
+                aspect="wide"
+                previewMode="news"
+                previewTitle={editingNews?.news_title ?? "Community Story"}
+              />
               <div mix={formGridStyles}>
                 <Field id="n-title" label="Headline">
                   <Input
@@ -2793,16 +2743,6 @@ export function renderHarbourManagePage(
                   />
                 </Field>
               </div>
-              <HarbourImageField
-                inputName="cover_r2_key"
-                currentUrl={editingNews?.cover_r2_key ?? null}
-                folder="news"
-                slug={editingNews?.news_slug ?? "story"}
-                aspect="wide"
-                previewMode="news"
-                previewTitle={editingNews?.news_title ?? "Community Story"}
-                previewMeta={editingNews?.entity_name ?? "Silicon Harbour News"}
-              />
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
                 <Button type="submit" variant="primary">
                   Save Story
@@ -2991,14 +2931,6 @@ export function renderHarbourManagePage(
         <StudioEditorDialog
           title={fileName}
           subtitle={`${sizeKb} KB · ${formatShortDate(editingAsset.uploadedAt)}`}
-          heroSlot={
-            <RecordThumb
-              hero
-              cover={isWideAsset}
-              src={editingAsset.url}
-              name={fileName}
-            />
-          }
           closeHref={buildHref({
             tab: "media",
             filter: activeMediaFilter,
