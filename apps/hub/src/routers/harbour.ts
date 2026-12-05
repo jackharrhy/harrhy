@@ -39,11 +39,15 @@ import {
   resolveActiveManageTab,
 } from "../views/harbour-manage.tsx";
 import {
+  renderHarbourAboutPage,
   renderHarbourDirectoryPage,
+  renderHarbourEventDetailPage,
   renderHarbourEventsPage,
   renderHarbourHomePage,
   renderHarbourJobsPage,
   renderHarbourNewsPage,
+  renderHarbourOrgDetailPage,
+  renderHarbourStayConnectedPage,
 } from "../views/harbour.tsx";
 import { renderHtml } from "../views/html.ts";
 
@@ -775,8 +779,14 @@ const harbourRoutes = route({
   home: get("/"),
   jobs: get("/jobs"),
   events: get("/events"),
+  eventDetail: get("/events/:slug"),
   directory: get("/directory"),
+  orgDetail: get("/directory/:slug"),
   news: get("/news"),
+  about: get("/about"),
+  stayConnected: get("/stay-connected"),
+  calendarIcs: get("/calendar.ics"),
+  llmsTxt: get("/llms.txt"),
   apiIndex: get("/api"),
   mcp: "/mcp",
   apiJobs: get("/api/jobs"),
@@ -791,6 +801,13 @@ const harbourRoutes = route({
   rssEvents: get("/rss/events.xml"),
   rssNews: get("/rss/news.xml"),
 });
+
+function formatIcsDate(ms: number): string {
+  return new Date(ms)
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}Z$/, "Z");
+}
 
 function isCorsRoute(pathname: string): boolean {
   return (
@@ -937,6 +954,14 @@ export function createHarbourRouter(
             client.queryNews({ limit: 100 }),
           ]);
         const partners = allOrgs.filter((org) => org.org_kind === "partner");
+        const featuredCompanies = allOrgs
+          .filter((org) => org.org_kind === "company" && org.org_logo_r2_key)
+          .concat(
+            allOrgs.filter(
+              (org) => org.org_kind === "company" && !org.org_logo_r2_key,
+            ),
+          )
+          .slice(0, 8);
         return renderHtml(
           renderHarbourHomePage({
             counts: {
@@ -946,8 +971,9 @@ export function createHarbourRouter(
               news: recentNews.length,
             },
             latestJobs: allJobs.slice(0, 8),
-            upcomingEvents: upcomingEvents.slice(0, 5),
+            upcomingEvents: upcomingEvents.slice(0, 6),
             recentNews: recentNews.slice(0, 5),
+            featuredCompanies,
             partners,
           }),
         );
@@ -1003,6 +1029,84 @@ export function createHarbourRouter(
             partners,
             filters: { upcoming, affiliation, tag },
           }),
+        );
+      },
+
+      async eventDetail({ params }) {
+        const slug = (params.slug ?? "").toLowerCase();
+        const events = await client.queryEvents({ limit: 500 });
+        const event = events.find((e) => e.event_slug === slug);
+        if (!event) {
+          return new Response("Event not found", { status: 404 });
+        }
+        return renderHtml(renderHarbourEventDetailPage({ event }));
+      },
+
+      async orgDetail({ params }) {
+        const slug = (params.slug ?? "").toLowerCase();
+        const [orgs, jobs, events] = await Promise.all([
+          client.queryOrganizations({ limit: 500 }),
+          client.queryJobs({ orgSlug: slug, status: "published", limit: 200 }),
+          client.queryEvents({ orgSlug: slug, limit: 100 }),
+        ]);
+        const org = orgs.find((o) => o.org_slug === slug);
+        if (!org) {
+          return new Response("Organization not found", { status: 404 });
+        }
+        return renderHtml(renderHarbourOrgDetailPage({ org, jobs, events }));
+      },
+
+      about() {
+        return renderHtml(renderHarbourAboutPage());
+      },
+
+      stayConnected() {
+        return renderHtml(renderHarbourStayConnectedPage());
+      },
+
+      async calendarIcs() {
+        const events = await client.queryEvents({ limit: 200 });
+        const lines = [
+          "BEGIN:VCALENDAR",
+          "VERSION:2.0",
+          "PRODID:-//Silicon Harbour//siliconharbour.dev//EN",
+          "X-WR-CALNAME:Silicon Harbour Events",
+          ...events.flatMap((ev) => [
+            "BEGIN:VEVENT",
+            `UID:${ev.event_id}@siliconharbour.dev`,
+            `DTSTART:${formatIcsDate(ev.starts_at)}`,
+            `DTEND:${formatIcsDate(ev.ends_at ?? ev.starts_at + 3_600_000)}`,
+            `SUMMARY:${ev.event_title.replace(/[\r\n]+/g, " ")}`,
+            ...(ev.event_location
+              ? [`LOCATION:${ev.event_location.replace(/[\r\n]+/g, " ")}`]
+              : []),
+            ...(ev.event_url ? [`URL:${ev.event_url}`] : []),
+            "END:VEVENT",
+          ]),
+          "END:VCALENDAR",
+        ];
+        return new Response(lines.join("\r\n"), {
+          headers: {
+            "Content-Type": "text/calendar; charset=utf-8",
+            "Content-Disposition": 'inline; filename="siliconharbour.ics"',
+          },
+        });
+      },
+
+      llmsTxt() {
+        return new Response(
+          [
+            "# Silicon Harbour (siliconharbour.dev)",
+            "",
+            "St. John's & Newfoundland and Labrador tech community directory.",
+            "",
+            "## Endpoints",
+            "- JSON API: /api, /api/jobs, /api/organizations, /api/events, /api/news, /api/people, /api/projects",
+            "- RSS 2.0: /rss/jobs.xml, /rss/events.xml, /rss/news.xml",
+            "- Calendar: /calendar.ics",
+            "- MCP Server: /mcp",
+          ].join("\n"),
+          { headers: { "Content-Type": "text/plain; charset=utf-8" } },
         );
       },
 

@@ -599,6 +599,12 @@ async function dispatchHostApp(
   }
 
   if (target.app === "harbour") {
+    if (
+      routedRequest.method === "GET" &&
+      url.pathname === "/siliconharbour.svg"
+    ) {
+      return env.ASSETS.fetch(routedRequest);
+    }
     return handleHarbourRequest(routedRequest, env, (req) =>
       readAnnotatedSession(env, req),
     );
