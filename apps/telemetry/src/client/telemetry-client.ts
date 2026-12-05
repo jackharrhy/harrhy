@@ -194,7 +194,7 @@ function initInspector(): {
     if (!drawer || !titleEl || !bodyEl) return;
     titleEl.textContent = title || "Event Inspector";
     const traceLink = traceId
-      ? `<div style="margin-bottom:0.65rem"><a href="/traces/${encodeURIComponent(traceId)}" style="font-weight:600">Open Trace Waterfall (${escHtml(traceId.slice(0, 16))}…) →</a></div>`
+      ? `<div style="margin-bottom:0.65rem"><a href="/traces/${encodeURIComponent(traceId)}" style="font-weight:600">Open trace waterfall (${escHtml(traceId.slice(0, 16))}…)</a></div>`
       : "";
     bodyEl.innerHTML = `${traceLink}<pre>${escHtml(prettyJson(rawJson))}</pre>`;
     drawer.dataset.open = "true";
@@ -408,7 +408,7 @@ function initGlobe(): {
         arcs: initial.arcs,
       });
     } catch {
-      // WebGL unavailable in headless/software environments — keep callouts functional
+      // WebGL unavailable in headless/software environments - keep callouts functional
     }
   }
 
@@ -1097,7 +1097,7 @@ function boot(): void {
       const iso = new Date(ev.ts).toISOString().replace("T", " ").slice(0, 23);
       const dur =
         ev.duration_ms === null
-          ? "—"
+          ? "-"
           : `${ev.duration_ms.toFixed(ev.duration_ms < 10 ? 2 : 1)}ms`;
       const outcomeStyle =
         ev.outcome === "error"
@@ -1107,10 +1107,10 @@ function boot(): void {
             : "background:#e6f4ea;color:#137333";
       const siteGeo =
         [ev.site_id, ev.geo_colo, ev.geo_country].filter(Boolean).join(" · ") ||
-        "—";
+        "-";
       const traceHtml = ev.trace_id
         ? `<a href="/traces/${encodeURIComponent(ev.trace_id)}" data-stop-inspect="true">${escHtml(ev.trace_id.slice(0, 8))}…</a>`
-        : "—";
+        : "-";
       tr.innerHTML = `<td style="white-space:nowrap" title="${escHtml(iso)}">${escHtml(iso.slice(11))}</td>
         <td><span style="padding:0.1rem 0.4rem;border-radius:99px;font-size:0.7rem;${outcomeStyle}">${escHtml(ev.outcome)}</span></td>
         <td>${escHtml(ev.event_kind)}</td>

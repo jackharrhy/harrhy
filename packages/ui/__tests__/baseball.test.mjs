@@ -57,7 +57,7 @@ test("scoreboard keeps unknown innings distinct from zero and trusts explicit to
   });
   assert.match(output, /role="region"/);
   assert.match(output, /tabindex="0"/);
-  assert.match(output, /<td>0<\/td><td>—<\/td>/);
+  assert.match(output, /<td>0<\/td><td>-<\/td>/);
   assert.match(output, /data-total[^>]*>7<\/td>/);
   assert.match(output, /<th scope="row"/);
 });

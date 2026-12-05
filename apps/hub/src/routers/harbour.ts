@@ -2012,7 +2012,7 @@ export function createHarbourRouter(
               selfUrl: url.href,
             },
             items.map((job) => ({
-              title: `${job.job_title} — ${job.entity_name}`,
+              title: `${job.job_title} - ${job.entity_name}`,
               link: job.job_url ?? `${url.origin}/jobs/${job.job_id}`,
               guid: `harbour:job:${job.job_id}`,
               description: [job.entity_name, job.department, job.workplace_type]

@@ -203,9 +203,9 @@ export function renderTelemetryMapGlobeView(props: {
       >
         <Inline mix={css({ alignItems: "center", gap: "0.5rem" })}>
           <strong mix={css({ fontSize: "0.95rem" })}>
-            Live Traffic Globe & Infrastructure Topology
+            Traffic Globe & Topology
           </strong>
-          <Badge>cobe v2 WebGL · @harrhy/board · Cap&apos;n Web</Badge>
+          <Badge>Live WebGL · Cap&apos;n Web</Badge>
         </Inline>
         <Inline
           mix={css({
@@ -254,7 +254,7 @@ export function renderTelemetryMapGlobeView(props: {
                   color: "#9aa2b1",
                 })}
               >
-                Visitor city → Cloudflare colo arcs · drag to spin
+                Visitor city to Cloudflare colo · drag to spin
               </div>
             </div>
             <Inline mix={css({ alignItems: "center", gap: "0.45rem" })}>
@@ -316,8 +316,7 @@ export function renderTelemetryMapGlobeView(props: {
                   color: tokens.muted,
                 })}
               >
-                Live OTLP span graph · drag nodes, drag canvas to pan, scroll to
-                zoom
+                OTLP span graph · drag nodes to move, scroll to zoom
               </div>
             </div>
             <div mix={topoToolbarStyles}>
@@ -403,9 +402,8 @@ export function renderTelemetryMapGlobeView(props: {
 
           {props.topology.nodes.length === 0 && (
             <Text tone="muted">
-              Waiting for traced requests. Browse TeaCMS or click{" "}
-              <strong>Simulate</strong> in the sidebar to populate live span
-              edges.
+              No traced requests yet. Browse a site or click{" "}
+              <strong>Simulate</strong> in the sidebar.
             </Text>
           )}
 

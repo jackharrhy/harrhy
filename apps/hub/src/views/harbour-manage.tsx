@@ -869,7 +869,7 @@ function renderEntityPortalPage(
         <CollectionToolbar
           title="Review Queue"
           count={filteredJobs.length}
-          description={`Review and manage job postings for ${portalEntity.entity_name}${hasMembers ? " and member companies" : ""}.`}
+          description={`Job postings for ${portalEntity.entity_name}${hasMembers ? " and member companies" : ""}.`}
           searchAction={basePath}
           searchQuery={searchQuery}
           searchPlaceholder="Search jobs or companies..."
@@ -896,7 +896,7 @@ function renderEntityPortalPage(
           {filteredJobs.length === 0 ? (
             <Text tone="muted">
               {jobStatusFilter === "pending"
-                ? "All caught up — no job postings are waiting for review."
+                ? "All caught up. No job postings are waiting for review."
                 : "No job postings in this tab."}
             </Text>
           ) : (
@@ -1150,7 +1150,7 @@ function renderEntityPortalPage(
                   })}
                   variant="secondary"
                 >
-                  Browse Non-Members →
+                  Browse Non-Members
                 </ButtonLink>
               )}
             </div>
@@ -1435,7 +1435,7 @@ function renderEntityPortalPage(
   }
 
   return (
-    <ManageDocument title={`${portalEntity.entity_name} — Silicon Harbour`}>
+    <ManageDocument title={`${portalEntity.entity_name} | Silicon Harbour`}>
       {renderStudioShell({
         topLeft: (
           <>
@@ -1450,7 +1450,7 @@ function renderEntityPortalPage(
           <Inline>
             {capabilities.isSuperadmin && (
               <ButtonLink href={adminBasePath} variant="quiet">
-                ← Admin
+                Back to Admin
               </ButtonLink>
             )}
             <Badge>{isPortalAdmin ? "Admin" : "Moderator"}</Badge>
@@ -1467,7 +1467,7 @@ function renderEntityPortalPage(
                     formatAccountLabel(actorDid, memberDirectory).primary}
                 </span>
                 <a href={liveSiteHref} mix={studioFooterLinkStyles}>
-                  View listing ↗
+                  View listing
                 </a>
               </div>
             }
@@ -1734,7 +1734,7 @@ export function renderHarbourManagePage(
             <div mix={kpiTileStyles}>
               <span mix={kpiLabelStyles}>14-Day Views</span>
               <strong mix={kpiValueStyles}>
-                {analytics ? analytics.totals.views.toLocaleString() : "—"}
+                {analytics ? analytics.totals.views.toLocaleString() : "-"}
               </strong>
             </div>
           )}
@@ -1752,12 +1752,12 @@ export function renderHarbourManagePage(
               href={buildHref({ tab: "jobs", status: "pending" })}
               variant="quiet"
             >
-              View all →
+              View all
             </ButtonLink>
           </div>
           {pendingJobs.length === 0 ? (
             <Text tone="muted">
-              All caught up — no job postings are waiting for review.
+              All caught up. No job postings are waiting for review.
             </Text>
           ) : (
             pendingJobs.slice(0, 8).map((job) => (
@@ -1842,8 +1842,7 @@ export function renderHarbourManagePage(
                       id: "events",
                       title: "Events",
                       count: snapshot.events.length,
-                      description:
-                        "Community meetups, talks, and recurring events.",
+                      description: "Local meetups and recurring events.",
                       href: buildHref({ tab: "events" }),
                       createHref: buildHref({ tab: "events", new: "1" }),
                     },
@@ -1871,7 +1870,7 @@ export function renderHarbourManagePage(
                           ? `${activeAccessEntities.length} active`
                           : undefined,
                       description:
-                        "Manage team access and portals for organizations, companies, or people.",
+                        "Team access and portals for organizations and people.",
                       href: buildHref({
                         tab: "access",
                         entity: activeAccessEntities[0]?.entity_id,
@@ -1887,8 +1886,7 @@ export function renderHarbourManagePage(
                       count: analytics
                         ? `${analytics.totals.views.toLocaleString()} views`
                         : undefined,
-                      description:
-                        "Traffic trends, popular pages, and visitor insights.",
+                      description: "Pageviews and top pages.",
                       href: buildHref({ tab: "analytics" }),
                     },
                   ]
@@ -1932,7 +1930,7 @@ export function renderHarbourManagePage(
           subtitle={
             editingJob
               ? editingJob.entity_name
-              : "Add a job posting directly to Silicon Harbour"
+              : "Add a job posting to Silicon Harbour"
           }
           heroSlot={
             editingJob ? (
@@ -2278,7 +2276,7 @@ export function renderHarbourManagePage(
                       })}
                       variant="secondary"
                     >
-                      Manage Access →
+                      Manage Access
                     </ButtonLink>
                   )}
                 </Inline>
@@ -2322,8 +2320,8 @@ export function renderHarbourManagePage(
           count={filteredEntities.length}
           description={
             capabilities.canManageEntities
-              ? "Browse by category, search, update existing profiles, or add a new listing."
-              : "Browse directory listings in your organization."
+              ? "Companies, groups, schools, people, and projects."
+              : "Listings in your organization."
           }
           searchAction={basePath}
           searchQuery={searchQuery}
@@ -2406,7 +2404,7 @@ export function renderHarbourManagePage(
                             ))}
                           </Inline>
                         ) : (
-                          "—"
+                          "-"
                         )}
                       </TableCell>
                       {canEditAny && (
@@ -2592,7 +2590,7 @@ export function renderHarbourManagePage(
         <CollectionToolbar
           title="Events"
           count={filteredEvents.length}
-          description="Community meetups, talks, and recurring events."
+          description="Local meetups and recurring events."
           searchAction={basePath}
           searchQuery={searchQuery}
           searchPlaceholder="Search events..."
@@ -2780,7 +2778,7 @@ export function renderHarbourManagePage(
         <CollectionToolbar
           title="News"
           count={filteredNews.length}
-          description="Community announcements, launches, and local tech stories."
+          description="Announcements and local tech stories."
           searchAction={basePath}
           searchQuery={searchQuery}
           searchPlaceholder="Search news..."
@@ -2981,7 +2979,7 @@ export function renderHarbourManagePage(
                     </div>
                   </div>
                   <ButtonLink href={u.href} variant="secondary">
-                    Open →
+                    Open
                   </ButtonLink>
                 </div>
               ))
@@ -2995,7 +2993,7 @@ export function renderHarbourManagePage(
               rel="noreferrer"
               style="font-size:0.78rem;color:var(--hui-muted);text-decoration:none"
             >
-              Open raw file ↗
+              Open raw file
             </a>
             {usedBy.length === 0 ? (
               <form method="post" action={actionPath} mix={inlineFormStyles}>
@@ -3022,7 +3020,7 @@ export function renderHarbourManagePage(
         <CollectionToolbar
           title="Media Library"
           count={filteredAssets.length}
-          description="Uploaded images stored for Silicon Harbour. Click any image to inspect where it's used, re-crop in place, or prune unused files."
+          description="Uploaded logos and cover images. Click an image to see where it's used, re-crop it, or remove unused files."
           searchAction={basePath}
           searchQuery={searchQuery}
           searchPlaceholder="Search filenames or listings..."
@@ -3363,7 +3361,7 @@ export function renderHarbourManagePage(
         <CollectionToolbar
           title={
             activeEntity
-              ? `Access — ${activeEntity.entity_name}`
+              ? `Access: ${activeEntity.entity_name}`
               : "Access & Portals"
           }
           count={activeAccessEntities.length}
@@ -3427,7 +3425,7 @@ export function renderHarbourManagePage(
                   href={portalHrefForEntity(activeEntity.entity_slug)}
                   variant="primary"
                 >
-                  Open /manage/{activeEntity.entity_slug} ↗
+                  Open /manage/{activeEntity.entity_slug}
                 </ButtonLink>
               </div>
             </div>
@@ -3633,7 +3631,7 @@ export function renderHarbourManagePage(
       <>
         <CollectionToolbar
           title="Site Analytics"
-          description="Pageviews, visitors, and popular content across Silicon Harbour."
+          description="Pageviews and top pages across Silicon Harbour."
         />
         {analytics ? (
           renderAnalyticsBody(analytics)
@@ -3705,7 +3703,7 @@ export function renderHarbourManagePage(
     formatAccountLabel(actorDid, memberDirectory).primary;
 
   return (
-    <ManageDocument title="Silicon Harbour — Manage">
+    <ManageDocument title="Manage | Silicon Harbour">
       {renderStudioShell({
         topLeft: (
           <>
@@ -3728,7 +3726,7 @@ export function renderHarbourManagePage(
                   {displayUser}
                 </span>
                 <a href={liveSiteHref} mix={studioFooterLinkStyles}>
-                  Live site ↗
+                  Live site
                 </a>
               </div>
             }
@@ -3751,7 +3749,7 @@ export function renderHarbourManageForbidden(props: {
   actorHandle?: string;
 }): RemixNode {
   return (
-    <ManageDocument title="Access Denied — Silicon Harbour">
+    <ManageDocument title="Access Denied | Silicon Harbour">
       {renderStudioShell({
         hideSidebar: true,
         topLeft: (
@@ -3773,7 +3771,7 @@ export function renderHarbourManageForbidden(props: {
             </Notice>
             <div>
               <ButtonLink href="/" variant="secondary">
-                ← Back to Silicon Harbour
+                Back to Silicon Harbour
               </ButtonLink>
             </div>
           </StudioMainPane>

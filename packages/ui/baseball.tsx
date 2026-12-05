@@ -379,11 +379,11 @@ export function BaseballScoreboard(
                   <span>{team.name}</span>
                 </th>
                 {team.innings.map((n) => (
-                  <td>{n ?? "—"}</td>
+                  <td>{n ?? "-"}</td>
                 ))}
-                <td data-total>{team.runs ?? "—"}</td>
-                <td>{team.hits ?? "—"}</td>
-                <td>{team.errors ?? "—"}</td>
+                <td data-total>{team.runs ?? "-"}</td>
+                <td>{team.hits ?? "-"}</td>
+                <td>{team.errors ?? "-"}</td>
               </tr>
             ))}
           </tbody>

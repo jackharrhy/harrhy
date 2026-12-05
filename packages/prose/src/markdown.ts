@@ -180,7 +180,7 @@ function renderComponentInnerHtml(
     ]
       .filter(Boolean)
       .join(" · ");
-    return `${thumb}<div class="prose-project-meta"><div class="prose-project-head"><span class="prose-pill">Riso Image</span><strong>${escapeHtml(labelText)}</strong></div><div class="prose-project-foot">${escapeHtml(badges || "Visual image block")}</div></div>`;
+    return `${thumb}<div class="prose-project-meta"><div class="prose-project-head"><span class="prose-pill">Riso Image</span><strong>${escapeHtml(labelText)}</strong></div><div class="prose-project-foot">${escapeHtml(badges || "Image block")}</div></div>`;
   }
   if (name === "ContactForm") {
     return `<span class="prose-pill">Contact Form</span><span class="prose-component-summary">${escapeHtml(props.heading || "Send a message")} · saves to TeaCMS Inbox</span>`;

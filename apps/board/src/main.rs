@@ -107,12 +107,12 @@ fn render(state: &State) -> String {
     for name in names(state) {
         match state.agents.iter().find(|a| a.name == name) {
             Some(a) => {
-                let (icon, word) = match a.kind.as_str() {
-                    "ask" => ("🚨", "needs you"),
-                    "done" => ("✅", "done"),
-                    _ => ("🔨", "working"),
+                let (tag, word) = match a.kind.as_str() {
+                    "ask" => ("[!]", "needs you"),
+                    "done" => ("[x]", "done"),
+                    _ => ("[*]", "working"),
                 };
-                out.push(format!("{icon} {name}: {word} - {} ({})", a.text, age(a.at)));
+                out.push(format!("{tag} {name}: {word} - {} ({})", a.text, age(a.at)));
             }
             None => out.push(format!("   {name}")),
         }

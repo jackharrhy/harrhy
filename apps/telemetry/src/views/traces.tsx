@@ -193,15 +193,12 @@ export function renderTelemetryTracesIndexView(props: {
         <strong mix={css({ fontSize: "0.95rem" })}>
           Distributed Traces ({list.length})
         </strong>
-        <Text tone="muted">
-          Click any trace to open the nested span waterfall & execution
-          breakdown.
-        </Text>
+        <Text tone="muted">Click a trace to view its span waterfall.</Text>
       </Inline>
 
       <Panel>
         {list.length === 0 ? (
-          <Text tone="muted">No traces recorded in this window yet.</Text>
+          <Text tone="muted">No traces in this window.</Text>
         ) : (
           <div mix={css({ overflowX: "auto" })}>
             <table
@@ -273,7 +270,7 @@ export function renderTelemetryTracesIndexView(props: {
                       >
                         {[g.root.site_id, g.root.http_route]
                           .filter(Boolean)
-                          .join(" · ") || "—"}
+                          .join(" · ") || "-"}
                       </td>
                       <td mix={css({ whiteSpace: "nowrap" })}>
                         <Badge>{`${g.spanCount}`}</Badge>
@@ -335,7 +332,7 @@ export function renderTelemetryTraceWaterfallView(props: {
       >
         <Inline mix={css({ alignItems: "center", gap: "0.5rem" })}>
           <ButtonLink href="/traces" variant="quiet">
-            ← Traces
+            Back to traces
           </ButtonLink>
           <code mix={css({ fontSize: "0.85rem", fontWeight: 600 })}>
             {detail.traceId}
@@ -343,7 +340,7 @@ export function renderTelemetryTraceWaterfallView(props: {
           <Badge>{`${detail.spans.length} span${detail.spans.length === 1 ? "" : "s"}`}</Badge>
           <Badge>{formatDuration(detail.totalDurationMs)}</Badge>
         </Inline>
-        <Text tone="muted">Click any span bar to inspect full attributes.</Text>
+        <Text tone="muted">Click a span to inspect its attributes.</Text>
       </Inline>
 
       {detail.spans.length === 0 ? (
