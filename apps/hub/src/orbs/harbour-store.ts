@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, or } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import {
   defineOrb,
@@ -387,10 +387,14 @@ const harbourOrb = defineOrb({
           event_id: trimStr(input.event_id) || `event-${slug}`,
           event_slug: slug,
           organizer_org_id: strOrNull(input.organizer_org_id),
+          organizer_name: strOrNull(input.organizer_name),
           event_title: trimStr(input.event_title),
+          event_description: strOrNull(input.event_description),
           event_location: strOrNull(input.event_location),
           event_url: strOrNull(input.event_url),
           cover_r2_key: strOrNull(input.cover_r2_key),
+          icon_r2_key: strOrNull(input.icon_r2_key),
+          recurrence_rule: strOrNull(input.recurrence_rule),
           starts_at: input.starts_at,
           ends_at: typeof input.ends_at === "number" ? input.ends_at : null,
           event_status: trimStr(input.event_status) || "published",
@@ -405,7 +409,9 @@ const harbourOrb = defineOrb({
           news_slug: slug,
           org_id: strOrNull(input.org_id),
           news_title: trimStr(input.news_title),
+          news_excerpt: strOrNull(input.news_excerpt),
           news_url: strOrNull(input.news_url),
+          cover_r2_key: strOrNull(input.cover_r2_key),
           news_kind: trimStr(input.news_kind) || "announcement",
           published_at:
             typeof input.published_at === "number"
@@ -1142,7 +1148,10 @@ export async function createHarbourStore(
           .where(
             and(
               eq(harbourEvents.event_status, "published"),
-              gte(harbourEvents.starts_at, now),
+              or(
+                gte(harbourEvents.starts_at, now),
+                isNotNull(harbourEvents.recurrence_rule),
+              ),
             ),
           )
           .orderBy(asc(harbourEvents.starts_at))
@@ -1162,7 +1171,8 @@ export async function createHarbourStore(
         return {
           ...e,
           organizer_slug: org?.org_slug ?? null,
-          organizer_name: org?.org_name ?? null,
+          organizer_name: e.organizer_name ?? org?.org_name ?? null,
+          icon_r2_key: e.icon_r2_key ?? org?.org_logo_r2_key ?? null,
           tags: tagsByEvent.get(e.event_id) ?? [],
         };
       })

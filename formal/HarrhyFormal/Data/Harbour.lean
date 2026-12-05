@@ -77,10 +77,14 @@ def tableSpecs : List TableSpec :=
         [ { name := "event_id", sqlType := .text }
         , { name := "event_slug", sqlType := .text }
         , { name := "organizer_org_id", sqlType := .text, notNull := false }
+        , { name := "organizer_name", sqlType := .text, notNull := false }
         , { name := "event_title", sqlType := .text }
+        , { name := "event_description", sqlType := .text, notNull := false }
         , { name := "event_location", sqlType := .text, notNull := false }
         , { name := "event_url", sqlType := .text, notNull := false }
         , { name := "cover_r2_key", sqlType := .text, notNull := false }
+        , { name := "icon_r2_key", sqlType := .text, notNull := false }
+        , { name := "recurrence_rule", sqlType := .text, notNull := false }
         , { name := "starts_at", sqlType := .integer }
         , { name := "ends_at", sqlType := .integer, notNull := false }
         , { name := "event_status", sqlType := .text }
@@ -94,7 +98,9 @@ def tableSpecs : List TableSpec :=
         , { name := "news_slug", sqlType := .text }
         , { name := "org_id", sqlType := .text, notNull := false }
         , { name := "news_title", sqlType := .text }
+        , { name := "news_excerpt", sqlType := .text, notNull := false }
         , { name := "news_url", sqlType := .text, notNull := false }
+        , { name := "cover_r2_key", sqlType := .text, notNull := false }
         , { name := "news_kind", sqlType := .text }
         , { name := "published_at", sqlType := .integer }
         , { name := "news_status", sqlType := .text }
