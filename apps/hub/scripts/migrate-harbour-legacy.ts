@@ -391,86 +391,89 @@ async function main() {
     bootstrapSuperadminDids: [args.actorDid],
   });
 
-  // 1. Canonical partner organizations (uniformly modeled as org_kind='partner')
+  // 1. Canonical partner entities (uniformly modeled as entity_kind='partner')
   const partners = [
     {
-      org_id: "technl",
-      org_slug: "technl",
-      org_name: "techNL",
-      org_website: "https://technl.ca",
-      org_description:
+      entity_id: "technl",
+      entity_slug: "technl",
+      entity_name: "techNL",
+      entity_website: "https://technl.ca",
+      entity_description:
         "Industry association for Newfoundland and Labrador's technology sector.",
     },
     {
-      org_id: "genesis",
-      org_slug: "genesis",
-      org_name: "Genesis",
-      org_website: "https://www.genesiscentre.ca",
-      org_description:
+      entity_id: "genesis",
+      entity_slug: "genesis",
+      entity_name: "Genesis",
+      entity_website: "https://www.genesiscentre.ca",
+      entity_description:
         "Newfoundland and Labrador's innovation hub for technology startups.",
     },
     {
-      org_id: "bounce",
-      org_slug: "bounce",
-      org_name: "Bounce Health Innovation",
-      org_website: "https://www.bounceinnovation.ca",
-      org_description:
+      entity_id: "bounce",
+      entity_slug: "bounce",
+      entity_name: "Bounce Health Innovation",
+      entity_website: "https://www.bounceinnovation.ca",
+      entity_description:
         "Health innovation hub accelerating medical technology in Newfoundland and Labrador.",
     },
   ];
-  const orgIdBySlug = new Map<string, string>();
-  const orgIdByNameLower = new Map<string, string>();
-  const orgLogoByNameLower = new Map<string, string>();
+  const entityIdBySlug = new Map<string, string>();
+  const entityIdByNameLower = new Map<string, string>();
+  const entityLogoByNameLower = new Map<string, string>();
   const partnerSlugs = new Set<string>();
 
   for (const partner of partners) {
-    await store.mutate("upsertOrganization", args.actorDid, {
+    await store.mutate("upsertEntity", args.actorDid, {
       ...partner,
-      org_kind: "partner",
+      entity_kind: "partner",
     });
-    orgIdBySlug.set(partner.org_slug, partner.org_id);
-    orgIdByNameLower.set(partner.org_name.toLowerCase(), partner.org_id);
-    partnerSlugs.add(partner.org_slug);
+    entityIdBySlug.set(partner.entity_slug, partner.entity_id);
+    entityIdByNameLower.set(
+      partner.entity_name.toLowerCase(),
+      partner.entity_id,
+    );
+    partnerSlugs.add(partner.entity_slug);
   }
 
-  // 2. Companies + partner affiliations
+  // 2. Companies + partner relations
   for (const c of data.companies) {
     const slug = c.slug.trim().toLowerCase();
-    const orgId = orgIdBySlug.get(slug) ?? `org-${slug}`;
-    await store.mutate("upsertOrganization", args.actorDid, {
-      org_id: orgId,
-      org_slug: slug,
-      org_name: c.name,
-      org_kind: partnerSlugs.has(slug) ? "partner" : "company",
-      org_website: c.website ?? null,
-      org_description: c.description ?? null,
-      org_logo_r2_key: normalizeImageUrl(c.logo, imageBase),
+    const entityId = entityIdBySlug.get(slug) ?? `company-${slug}`;
+    await store.mutate("upsertEntity", args.actorDid, {
+      entity_id: entityId,
+      entity_slug: slug,
+      entity_name: c.name,
+      entity_kind: partnerSlugs.has(slug) ? "partner" : "company",
+      entity_website: c.website ?? null,
+      entity_description: c.description ?? null,
+      entity_logo_r2_key: normalizeImageUrl(c.logo, imageBase),
     });
     const logoUrl = normalizeImageUrl(c.logo, imageBase);
-    orgIdBySlug.set(slug, orgId);
+    entityIdBySlug.set(slug, entityId);
     const companyKey = normalizeOrgKey(c.name);
-    orgIdByNameLower.set(companyKey, orgId);
-    if (logoUrl) orgLogoByNameLower.set(companyKey, logoUrl);
+    entityIdByNameLower.set(companyKey, entityId);
+    if (logoUrl) entityLogoByNameLower.set(companyKey, logoUrl);
 
     if (c.technl) {
-      await store.mutate("setAffiliation", args.actorDid, {
-        org_id: orgId,
-        parent_org_id: "technl",
-        affiliation_kind: "member",
+      await store.mutate("setEntityRelation", args.actorDid, {
+        entity_id: entityId,
+        related_entity_id: "technl",
+        relation_kind: "member",
       });
     }
     if (c.genesis) {
-      await store.mutate("setAffiliation", args.actorDid, {
-        org_id: orgId,
-        parent_org_id: "genesis",
-        affiliation_kind: "member",
+      await store.mutate("setEntityRelation", args.actorDid, {
+        entity_id: entityId,
+        related_entity_id: "genesis",
+        relation_kind: "member",
       });
     }
     if (c.bounce) {
-      await store.mutate("setAffiliation", args.actorDid, {
-        org_id: orgId,
-        parent_org_id: "bounce",
-        affiliation_kind: "member",
+      await store.mutate("setEntityRelation", args.actorDid, {
+        entity_id: entityId,
+        related_entity_id: "bounce",
+        relation_kind: "member",
       });
     }
   }
@@ -478,89 +481,107 @@ async function main() {
   // 3. Groups
   for (const g of data.groups) {
     const slug = g.slug.trim().toLowerCase();
-    const orgId = orgIdBySlug.has(slug) ? `group-${slug}` : `org-${slug}`;
-    await store.mutate("upsertOrganization", args.actorDid, {
-      org_id: orgId,
-      org_slug: orgIdBySlug.has(slug) ? `${slug}-group` : slug,
-      org_name: g.name,
-      org_kind: "group",
-      org_website: g.website ?? null,
-      org_description: g.description ?? null,
-      org_logo_r2_key: normalizeImageUrl(g.logo, imageBase),
+    const finalSlug = entityIdBySlug.has(slug) ? `${slug}-group` : slug;
+    const entityId = `group-${slug}`;
+    await store.mutate("upsertEntity", args.actorDid, {
+      entity_id: entityId,
+      entity_slug: finalSlug,
+      entity_name: g.name,
+      entity_kind: "group",
+      entity_website: g.website ?? null,
+      entity_description: g.description ?? null,
+      entity_logo_r2_key: normalizeImageUrl(g.logo, imageBase),
     });
     const groupLogo = normalizeImageUrl(g.logo, imageBase);
     const groupKey = normalizeOrgKey(g.name);
-    orgIdByNameLower.set(groupKey, orgId);
-    if (groupLogo) orgLogoByNameLower.set(groupKey, groupLogo);
+    entityIdBySlug.set(finalSlug, entityId);
+    entityIdByNameLower.set(groupKey, entityId);
+    if (groupLogo) entityLogoByNameLower.set(groupKey, groupLogo);
   }
 
   // 4. Education
   for (const e of data.education) {
     const slug = e.slug.trim().toLowerCase();
-    const orgId = orgIdBySlug.has(slug) ? `edu-${slug}` : `org-${slug}`;
-    await store.mutate("upsertOrganization", args.actorDid, {
-      org_id: orgId,
-      org_slug: orgIdBySlug.has(slug) ? `${slug}-edu` : slug,
-      org_name: e.name,
-      org_kind: "education",
-      org_website: e.website ?? null,
-      org_description: e.description ?? null,
-      org_logo_r2_key: normalizeImageUrl(e.logo, imageBase),
+    const finalSlug = entityIdBySlug.has(slug) ? `${slug}-edu` : slug;
+    const entityId = `education-${slug}`;
+    await store.mutate("upsertEntity", args.actorDid, {
+      entity_id: entityId,
+      entity_slug: finalSlug,
+      entity_name: e.name,
+      entity_kind: "education",
+      entity_website: e.website ?? null,
+      entity_description: e.description ?? null,
+      entity_logo_r2_key: normalizeImageUrl(e.logo, imageBase),
     });
     const eduLogo = normalizeImageUrl(e.logo, imageBase);
     const eduKey = normalizeOrgKey(e.name);
-    orgIdByNameLower.set(eduKey, orgId);
-    if (eduLogo) orgLogoByNameLower.set(eduKey, eduLogo);
+    entityIdBySlug.set(finalSlug, entityId);
+    entityIdByNameLower.set(eduKey, entityId);
+    if (eduLogo) entityLogoByNameLower.set(eduKey, eduLogo);
   }
 
-  // 5. People
+  // 5. People (unified as entity_kind='person')
   for (const p of data.people) {
     const slug = p.slug.trim().toLowerCase();
-    await store.mutate("upsertPerson", args.actorDid, {
-      person_id: `person-${slug}`,
-      person_slug: slug,
-      person_name: p.name,
-      person_bio: p.bio ?? null,
-      person_website: p.website ?? null,
+    const finalSlug = entityIdBySlug.has(slug) ? `${slug}-person` : slug;
+    const entityId = `person-${slug}`;
+    await store.mutate("upsertEntity", args.actorDid, {
+      entity_id: entityId,
+      entity_slug: finalSlug,
+      entity_name: p.name,
+      entity_kind: "person",
+      entity_description: p.bio ?? null,
+      entity_website: p.website ?? null,
     });
+    entityIdBySlug.set(finalSlug, entityId);
   }
 
-  // 6. Projects
+  // 6. Projects (unified as entity_kind='project' + built_by relation)
   for (const p of data.projects) {
     const slug = p.slug.trim().toLowerCase();
-    const orgId = p.companySlug
-      ? (orgIdBySlug.get(p.companySlug.toLowerCase()) ?? null)
+    const finalSlug = entityIdBySlug.has(slug) ? `${slug}-project` : slug;
+    const entityId = `project-${slug}`;
+    const ownerEntityId = p.companySlug
+      ? (entityIdBySlug.get(p.companySlug.toLowerCase()) ?? null)
       : null;
-    await store.mutate("upsertProject", args.actorDid, {
-      project_id: `project-${slug}`,
-      project_slug: slug,
-      project_name: p.name,
-      project_url: p.url ?? p.website ?? null,
-      project_description: p.description ?? null,
-      org_id: orgId,
+    await store.mutate("upsertEntity", args.actorDid, {
+      entity_id: entityId,
+      entity_slug: finalSlug,
+      entity_name: p.name,
+      entity_kind: "project",
+      entity_website: p.url ?? p.website ?? null,
+      entity_description: p.description ?? null,
     });
+    entityIdBySlug.set(finalSlug, entityId);
+    if (ownerEntityId) {
+      await store.mutate("setEntityRelation", args.actorDid, {
+        entity_id: entityId,
+        related_entity_id: ownerEntityId,
+        relation_kind: "built_by",
+      });
+    }
   }
 
   // 7. Jobs
   let jobsMigrated = 0;
   for (const j of data.jobs) {
     const companyName = j.companyName?.trim() || "Unknown Employer";
-    let orgId =
+    let entityId =
       (j.companySlug
-        ? orgIdBySlug.get(j.companySlug.toLowerCase())
-        : undefined) ?? orgIdByNameLower.get(companyName.toLowerCase());
-    if (!orgId) {
+        ? entityIdBySlug.get(j.companySlug.toLowerCase())
+        : undefined) ?? entityIdByNameLower.get(companyName.toLowerCase());
+    if (!entityId) {
       const slug = slugify(companyName) || `employer-${jobsMigrated}`;
-      orgId = `org-${slug}`;
-      if (!orgIdBySlug.has(slug)) {
-        await store.mutate("upsertOrganization", args.actorDid, {
-          org_id: orgId,
-          org_slug: slug,
-          org_name: companyName,
-          org_kind: "company",
+      entityId = `company-${slug}`;
+      if (!entityIdBySlug.has(slug)) {
+        await store.mutate("upsertEntity", args.actorDid, {
+          entity_id: entityId,
+          entity_slug: slug,
+          entity_name: companyName,
+          entity_kind: "company",
         });
-        orgIdBySlug.set(slug, orgId);
-        orgIdByNameLower.set(companyName.toLowerCase(), orgId);
+        entityIdBySlug.set(slug, entityId);
+        entityIdByNameLower.set(companyName.toLowerCase(), entityId);
       }
     }
     const jobId = j.slug
@@ -568,7 +589,7 @@ async function main() {
       : `job-${j.id ?? jobsMigrated}`;
     await store.mutate("upsertJob", args.actorDid, {
       job_id: jobId,
-      org_id: orgId,
+      entity_id: entityId,
       job_title: j.title,
       job_url: j.url ?? null,
       workplace_type: j.workplaceType ?? null,
@@ -583,14 +604,14 @@ async function main() {
   for (const ev of data.events) {
     const slug = ev.slug.trim().toLowerCase();
     const orgKey = ev.organizer ? normalizeOrgKey(ev.organizer) : "";
-    const organizerOrgId = orgKey
-      ? (orgIdByNameLower.get(orgKey) ?? null)
+    const organizerEntityId = orgKey
+      ? (entityIdByNameLower.get(orgKey) ?? null)
       : null;
     const recurrenceRule = ev.recurrenceRule ?? ev.recurrence?.rule ?? null;
     const iconUrl =
       normalizeImageUrl(ev.iconImage, imageBase) ??
-      (orgKey ? (orgLogoByNameLower.get(orgKey) ?? null) : null) ??
-      orgLogoByNameLower.get(normalizeOrgKey(ev.title)) ??
+      (orgKey ? (entityLogoByNameLower.get(orgKey) ?? null) : null) ??
+      entityLogoByNameLower.get(normalizeOrgKey(ev.title)) ??
       null;
     const firstDate = ev.dates?.[0];
     const startsAt = toTimestampMs(firstDate?.startDate ?? ev.createdAt);
@@ -598,7 +619,7 @@ async function main() {
     await store.mutate("upsertEvent", args.actorDid, {
       event_id: `event-${slug}`,
       event_slug: slug,
-      organizer_org_id: organizerOrgId,
+      organizer_entity_id: organizerEntityId,
       organizer_name: ev.organizer ?? null,
       event_title: ev.title,
       event_description: ev.description ?? null,

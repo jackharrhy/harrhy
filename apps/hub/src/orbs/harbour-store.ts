@@ -28,15 +28,13 @@ const harbourOrbSchema = {
 type HarbourOrbDb = DrizzleSqliteDODatabase<typeof harbourOrbSchema>;
 
 const {
-  harbourOrganizations,
-  harbourOrganizationAffiliations,
-  harbourPeople,
-  harbourProjects,
+  harbourEntities,
+  harbourEntityRelations,
   harbourJobs,
   harbourEvents,
   harbourNewsItems,
   harbourTags,
-  harbourOrgTags,
+  harbourEntityTags,
   harbourJobTags,
   harbourEventTags,
   harbourNewsTags,
@@ -46,9 +44,29 @@ const {
   harbourAuditLog,
 } = harbourSchema;
 
-type HarbourOrganizationRow = typeof harbourOrganizations.$inferSelect;
-export type HarbourPersonRow = typeof harbourPeople.$inferSelect;
-export type HarbourProjectRow = typeof harbourProjects.$inferSelect;
+export const HARBOUR_ENTITY_KINDS = [
+  "company",
+  "group",
+  "education",
+  "partner",
+  "person",
+  "project",
+] as const;
+
+export const HARBOUR_CAPABILITIES = [
+  "manage_entities",
+  "manage_jobs",
+  "manage_events",
+  "manage_news",
+  "manage_imports",
+  "read_analytics",
+] as const;
+
+export type HarbourCapability = (typeof HARBOUR_CAPABILITIES)[number];
+
+type HarbourEntityRow = typeof harbourEntities.$inferSelect;
+export type HarbourEntityRelationRow =
+  typeof harbourEntityRelations.$inferSelect;
 export type HarbourJobRow = typeof harbourJobs.$inferSelect;
 type HarbourEventRow = typeof harbourEvents.$inferSelect;
 type HarbourNewsRow = typeof harbourNewsItems.$inferSelect;
@@ -56,20 +74,25 @@ export type HarbourAuditRow = typeof harbourAuditLog.$inferSelect;
 export type HarbourPartnerPolicyRow =
   typeof harbourPartnerPolicies.$inferSelect;
 export type HarbourImportSourceRow = typeof harbourImportSources.$inferSelect;
-export type HarbourAffiliationRow =
-  typeof harbourOrganizationAffiliations.$inferSelect;
 
 export interface HarbourActorCapabilities {
   isSuperadmin: boolean;
-  adminOrgIds: string[];
-  moderatorOrgIds: string[];
-  managedOrgIds: string[];
+  systemCapabilities: HarbourCapability[];
+  canManageEntities: boolean;
+  canManageJobs: boolean;
+  canManageEvents: boolean;
+  canManageNews: boolean;
+  canManageImports: boolean;
+  canReadAnalytics: boolean;
+  adminEntityIds: string[];
+  moderatorEntityIds: string[];
+  managedEntityIds: string[];
 }
 
 export interface HarbourManageSnapshot {
   capabilities: HarbourActorCapabilities;
-  organizations: EnrichedHarbourOrg[];
-  affiliations: HarbourAffiliationRow[];
+  entities: EnrichedHarbourEntity[];
+  relations: HarbourEntityRelationRow[];
   jobs: EnrichedHarbourJob[];
   events: EnrichedHarbourEvent[];
   news: EnrichedHarbourNews[];
@@ -79,17 +102,17 @@ export interface HarbourManageSnapshot {
 }
 
 export type HarbourFloodMode = "normal" | "throttle" | "paused";
-type HarbourEntityTagKind = "org" | "job" | "event" | "news";
+type HarbourTagTargetKind = "entity" | "job" | "event" | "news";
 
-export interface EnrichedHarbourJob extends HarbourJobRow {
-  org_slug: string;
-  org_name: string;
-  org_logo_r2_key: string | null;
+export interface EnrichedHarbourEntity extends HarbourEntityRow {
   affiliations: string[];
   tags: string[];
 }
 
-export interface EnrichedHarbourOrg extends HarbourOrganizationRow {
+export interface EnrichedHarbourJob extends HarbourJobRow {
+  entity_slug: string;
+  entity_name: string;
+  entity_logo_r2_key: string | null;
   affiliations: string[];
   tags: string[];
 }
@@ -101,30 +124,32 @@ export interface EnrichedHarbourEvent extends HarbourEventRow {
 }
 
 export interface EnrichedHarbourNews extends HarbourNewsRow {
-  org_slug: string | null;
-  org_name: string | null;
+  entity_slug: string | null;
+  entity_name: string | null;
   tags: string[];
+}
+
+export interface HarbourEntityQuery {
+  kind?: string;
+  kinds?: readonly string[];
+  affiliation?: string;
+  relatedSlug?: string;
+  tag?: string;
+  q?: string;
+  limit?: number;
 }
 
 export interface HarbourJobQuery {
   affiliation?: string;
-  orgSlug?: string;
+  entitySlug?: string;
   tag?: string;
   status?: HarbourJobState | "all";
   q?: string;
   limit?: number;
 }
 
-export interface HarbourOrgQuery {
-  kind?: string;
-  affiliation?: string;
-  tag?: string;
-  q?: string;
-  limit?: number;
-}
-
 export interface HarbourEventQuery {
-  orgSlug?: string;
+  entitySlug?: string;
   affiliation?: string;
   tag?: string;
   upcomingOnly?: boolean;
@@ -132,7 +157,7 @@ export interface HarbourEventQuery {
 }
 
 export interface HarbourNewsQuery {
-  orgSlug?: string;
+  entitySlug?: string;
   affiliation?: string;
   kind?: string;
   tag?: string;
@@ -159,17 +184,20 @@ function matchesSearch(
   return fields.some((f) => (f ?? "").toLowerCase().includes(needle));
 }
 
-function getOrgFloodMode(db: HarbourOrbDb, orgId: string): HarbourFloodMode {
-  const affs = db
-    .select({ parent_org_id: harbourOrganizationAffiliations.parent_org_id })
-    .from(harbourOrganizationAffiliations)
-    .where(eq(harbourOrganizationAffiliations.org_id, orgId))
+function getEntityFloodMode(
+  db: HarbourOrbDb,
+  entityId: string,
+): HarbourFloodMode {
+  const rels = db
+    .select({ related_entity_id: harbourEntityRelations.related_entity_id })
+    .from(harbourEntityRelations)
+    .where(eq(harbourEntityRelations.entity_id, entityId))
     .all();
-  const candidateOrgIds = [orgId, ...affs.map((a) => a.parent_org_id)];
+  const candidateIds = [entityId, ...rels.map((r) => r.related_entity_id)];
   const policies = db
     .select()
     .from(harbourPartnerPolicies)
-    .where(inArray(harbourPartnerPolicies.partner_org_id, candidateOrgIds))
+    .where(inArray(harbourPartnerPolicies.partner_entity_id, candidateIds))
     .all();
   if (policies.some((p) => p.flood_mode === "paused")) return "paused";
   if (policies.some((p) => p.flood_mode === "throttle")) return "throttle";
@@ -183,7 +211,7 @@ function writeHarbourAudit(
     action: HarbourOperationName;
     entityKind: string;
     entityId: string;
-    scopeOrgId?: string | null;
+    scopeEntityId?: string | null;
     reason?: string | null;
     before?: unknown;
     after?: unknown;
@@ -195,7 +223,7 @@ function writeHarbourAudit(
     action: params.action,
     entity_kind: params.entityKind,
     entity_id: params.entityId,
-    scope_org_id: params.scopeOrgId ?? null,
+    scope_entity_id: params.scopeEntityId ?? null,
     reason: params.reason ?? null,
     before_json:
       params.before !== undefined ? JSON.stringify(params.before) : null,
@@ -207,14 +235,16 @@ function writeHarbourAudit(
   return row;
 }
 
-function resolveAuditScopeOrgId(event: OrbOperationAuditEvent): string | null {
-  if (event.scopeType === "org" && event.scopeId) {
+function resolveAuditScopeEntityId(
+  event: OrbOperationAuditEvent,
+): string | null {
+  if (event.scopeType === "entity" && event.scopeId) {
     return event.scopeId;
   }
   const source = event.after ?? event.before;
   if (!source) return null;
   const candidate =
-    source.org_id ?? source.organizer_org_id ?? source.partner_org_id;
+    source.entity_id ?? source.organizer_entity_id ?? source.partner_entity_id;
   return typeof candidate === "string" && candidate.length > 0
     ? candidate
     : null;
@@ -228,15 +258,20 @@ function trimStr(val: unknown): string {
   return typeof val === "string" ? val.trim() : "";
 }
 
+function isCapability(value: string): value is HarbourCapability {
+  return (HARBOUR_CAPABILITIES as readonly string[]).includes(value);
+}
+
 /**
  * Canonical `HarbourOrb` defined via `@harrhy/orbit`'s `defineOrb(...)`.
  *
- * - All 15 CRUD operations in `HARBOUR_OPERATIONS` are auto-synthesized with Lean-verified
+ * - All CRUD operations in `HARBOUR_OPERATIONS` are auto-synthesized with Lean-verified
  *   Zanzibar ReBAC guards, `lockedCols` enforcement (`jobs.job_status`), append-only audit
  *   logging, and view invalidation.
- * - The 7 multi-table / state-machine / delegation operations (`setAffiliation`,
- *   `removeAffiliation`, `moderateJob`, `setEntityTags`, `recordImportRun`, `grantRole`,
- *   `revokeRole`) are wrapped with the same Lean-verified Zanzibar guards automatically.
+ * - Multi-table / state-machine / delegation operations (`setEntityRelation`,
+ *   `removeEntityRelation`, `moderateJob`, `setEntityTags`, `recordImportRun`,
+ *   `grantRole`, `revokeRole`, `grantCapability`, `revokeCapability`) are wrapped with
+ *   the same Lean-verified Zanzibar guards automatically.
  */
 const harbourOrb = defineOrb({
   id: "harbour",
@@ -250,41 +285,43 @@ const harbourOrb = defineOrb({
       action: event.action as HarbourOperationName,
       entityKind: event.entityKind,
       entityId: event.entityId,
-      scopeOrgId: resolveAuditScopeOrgId(event),
+      scopeEntityId: resolveAuditScopeEntityId(event),
       before: event.before,
       after: event.after,
     });
   },
   hooks: {
-    upsertOrganization: {
+    upsertEntity: {
       prepare(_ctx, input) {
-        const slug = trimStr(input.org_slug).toLowerCase();
-        const orgId = trimStr(input.org_id) || `org-${slug}`;
+        const slug = trimStr(input.entity_slug).toLowerCase();
+        const kind = trimStr(input.entity_kind).toLowerCase() || "company";
+        const entityId = trimStr(input.entity_id) || `${kind}-${slug}`;
         return {
           ...input,
-          org_id: orgId,
-          org_slug: slug,
-          org_name: trimStr(input.org_name),
+          entity_id: entityId,
+          entity_slug: slug,
+          entity_name: trimStr(input.entity_name),
+          entity_kind: kind,
         };
       },
       before(_ctx, input, existing) {
         return {
-          org_id: input.org_id,
-          org_slug: input.org_slug,
-          org_name: input.org_name,
-          org_kind: input.org_kind,
-          org_website: strOrNull(input.org_website),
-          org_description: strOrNull(input.org_description),
-          org_logo_r2_key: strOrNull(input.org_logo_r2_key),
-          org_created_at:
-            (existing?.org_created_at as number | undefined) ?? Date.now(),
+          entity_id: input.entity_id,
+          entity_slug: input.entity_slug,
+          entity_name: input.entity_name,
+          entity_kind: input.entity_kind,
+          entity_website: strOrNull(input.entity_website),
+          entity_description: strOrNull(input.entity_description),
+          entity_logo_r2_key: strOrNull(input.entity_logo_r2_key),
+          entity_created_at:
+            (existing?.entity_created_at as number | undefined) ?? Date.now(),
         };
       },
       after(ctx, input) {
         ctx.rebac?.grant(
           {
-            objectType: "org",
-            objectId: String(input.org_id),
+            objectType: "entity",
+            objectId: String(input.entity_id),
             relation: "system",
             subjectType: "system",
             subjectId: SYSTEM_ID,
@@ -293,30 +330,17 @@ const harbourOrb = defineOrb({
         );
       },
     },
-    upsertPerson: {
-      prepare(_ctx, input) {
-        const slug = trimStr(input.person_slug).toLowerCase();
-        return {
-          person_id: trimStr(input.person_id) || `person-${slug}`,
-          person_slug: slug,
-          person_name: trimStr(input.person_name),
-          person_bio: strOrNull(input.person_bio),
-          person_website: strOrNull(input.person_website),
-        };
-      },
-    },
-    upsertProject: {
-      prepare(_ctx, input) {
-        const slug = trimStr(input.project_slug).toLowerCase();
-        return {
-          project_id: trimStr(input.project_id) || `project-${slug}`,
-          project_slug: slug,
-          project_name: trimStr(input.project_name),
-          project_url: strOrNull(input.project_url),
-          project_description: strOrNull(input.project_description),
-          org_id: strOrNull(input.org_id),
-          person_id: strOrNull(input.person_id),
-        };
+    deleteEntity: {
+      after(ctx, _input, _result, existing) {
+        if (existing) {
+          ctx.rebac?.revoke({
+            objectType: "entity",
+            objectId: String(existing.entity_id),
+            relation: "system",
+            subjectType: "system",
+            subjectId: SYSTEM_ID,
+          });
+        }
       },
     },
     upsertJob: {
@@ -328,13 +352,13 @@ const harbourOrb = defineOrb({
         };
       },
       before(ctx, input, existing) {
-        const orgId = String(input.org_id);
-        const flood = getOrgFloodMode(ctx.db, orgId);
+        const entityId = String(input.entity_id);
+        const flood = getEntityFloodMode(ctx.db, entityId);
         const defaultStatus: HarbourJobState =
           flood === "normal" ? "published" : "pending";
         const base: Record<string, unknown> = {
           job_id: input.job_id,
-          org_id: orgId,
+          entity_id: entityId,
           job_title: input.job_title,
           job_url: strOrNull(input.job_url),
           workplace_type: strOrNull(input.workplace_type),
@@ -357,15 +381,26 @@ const harbourOrb = defineOrb({
         return base;
       },
       after(ctx, input) {
+        const actorDid = String(ctx.principal);
         ctx.rebac?.grant(
           {
             objectType: "job",
             objectId: String(input.job_id),
-            relation: "org",
-            subjectType: "org",
-            subjectId: String(input.org_id),
+            relation: "entity",
+            subjectType: "entity",
+            subjectId: String(input.entity_id),
           },
-          String(ctx.principal),
+          actorDid,
+        );
+        ctx.rebac?.grant(
+          {
+            objectType: "job",
+            objectId: String(input.job_id),
+            relation: "system",
+            subjectType: "system",
+            subjectId: SYSTEM_ID,
+          },
+          actorDid,
         );
       },
     },
@@ -375,9 +410,16 @@ const harbourOrb = defineOrb({
           ctx.rebac?.revoke({
             objectType: "job",
             objectId: String(existing.job_id),
-            relation: "org",
-            subjectType: "org",
-            subjectId: String(existing.org_id),
+            relation: "entity",
+            subjectType: "entity",
+            subjectId: String(existing.entity_id),
+          });
+          ctx.rebac?.revoke({
+            objectType: "job",
+            objectId: String(existing.job_id),
+            relation: "system",
+            subjectType: "system",
+            subjectId: SYSTEM_ID,
           });
         }
       },
@@ -388,7 +430,7 @@ const harbourOrb = defineOrb({
         return {
           event_id: trimStr(input.event_id) || `event-${slug}`,
           event_slug: slug,
-          organizer_org_id: strOrNull(input.organizer_org_id),
+          organizer_entity_id: strOrNull(input.organizer_entity_id),
           organizer_name: strOrNull(input.organizer_name),
           event_title: trimStr(input.event_title),
           event_description: strOrNull(input.event_description),
@@ -409,7 +451,7 @@ const harbourOrb = defineOrb({
         return {
           news_id: trimStr(input.news_id) || `news-${slug}`,
           news_slug: slug,
-          org_id: strOrNull(input.org_id),
+          entity_id: strOrNull(input.entity_id),
           news_title: trimStr(input.news_title),
           news_excerpt: strOrNull(input.news_excerpt),
           news_url: strOrNull(input.news_url),
@@ -435,7 +477,7 @@ const harbourOrb = defineOrb({
       prepare(_ctx, input) {
         return {
           ...input,
-          org_id: input.scopeOrgId ?? input.org_id ?? null,
+          entity_id: input.scopeEntityId ?? input.entity_id ?? null,
         };
       },
     },
@@ -444,7 +486,7 @@ const harbourOrb = defineOrb({
         return {
           source_id: input.source_id,
           adapter: input.adapter,
-          org_id: strOrNull(input.org_id),
+          entity_id: strOrNull(input.entity_id),
           config_json: input.config_json,
           enabled: typeof input.enabled === "number" ? input.enabled : 1,
           last_run_at: null,
@@ -457,7 +499,7 @@ const harbourOrb = defineOrb({
         return {
           source_id: input.source_id,
           adapter: input.adapter,
-          org_id: input.org_id,
+          entity_id: input.entity_id,
           config_json: input.config_json,
           enabled: input.enabled,
         };
@@ -466,7 +508,7 @@ const harbourOrb = defineOrb({
     setPartnerPolicy: {
       before(ctx, input) {
         return {
-          partner_org_id: input.partner_org_id,
+          partner_entity_id: input.partner_entity_id,
           flood_mode: input.flood_mode,
           updated_at: Date.now(),
           updated_by: String(ctx.principal),
@@ -475,10 +517,8 @@ const harbourOrb = defineOrb({
     },
   },
   views: {
-    organizations: (db) => db.select().from(harbourOrganizations).all(),
-    directory: (db) => db.select().from(harbourOrganizations).all(),
-    people: (db) => db.select().from(harbourPeople).all(),
-    projects: (db) => db.select().from(harbourProjects).all(),
+    entities: (db) => db.select().from(harbourEntities).all(),
+    directory: (db) => db.select().from(harbourEntities).all(),
     jobs: (db) => db.select().from(harbourJobs).all(),
     events: (db) => db.select().from(harbourEvents).all(),
     news: (db) => db.select().from(harbourNewsItems).all(),
@@ -488,111 +528,108 @@ const harbourOrb = defineOrb({
     roles: () => [],
   },
   methods: {
-    setAffiliation: {
+    setEntityRelation: {
       run(
         ctx,
         input: {
-          org_id: string;
-          parent_org_id: string;
-          affiliation_kind: string;
+          entity_id: string;
+          related_entity_id: string;
+          relation_kind: string;
         },
       ): void {
         const actorDid = String(ctx.principal);
         const now = Date.now();
         const row = {
-          org_id: input.org_id,
-          parent_org_id: input.parent_org_id,
-          affiliation_kind: input.affiliation_kind,
+          entity_id: input.entity_id,
+          related_entity_id: input.related_entity_id,
+          relation_kind: input.relation_kind,
           verified_at: now,
           verified_by: actorDid,
         };
         ctx.db
-          .insert(harbourOrganizationAffiliations)
+          .insert(harbourEntityRelations)
           .values(row)
           .onConflictDoUpdate({
             target: [
-              harbourOrganizationAffiliations.org_id,
-              harbourOrganizationAffiliations.parent_org_id,
-              harbourOrganizationAffiliations.affiliation_kind,
+              harbourEntityRelations.entity_id,
+              harbourEntityRelations.related_entity_id,
+              harbourEntityRelations.relation_kind,
             ],
             set: { verified_at: now, verified_by: actorDid },
           })
           .run();
         ctx.rebac?.grant(
           {
-            objectType: "org",
-            objectId: input.org_id,
+            objectType: "entity",
+            objectId: input.entity_id,
             relation: "parent",
-            subjectType: "org",
-            subjectId: input.parent_org_id,
+            subjectType: "entity",
+            subjectId: input.related_entity_id,
           },
           actorDid,
         );
         writeHarbourAudit(ctx.db, {
           actorDid,
-          action: "setAffiliation",
-          entityKind: "affiliation",
-          entityId: `${input.org_id}:${input.parent_org_id}:${input.affiliation_kind}`,
-          scopeOrgId: input.org_id,
+          action: "setEntityRelation",
+          entityKind: "relation",
+          entityId: `${input.entity_id}:${input.related_entity_id}:${input.relation_kind}`,
+          scopeEntityId: input.entity_id,
           after: row,
         });
       },
     },
 
-    removeAffiliation: {
+    removeEntityRelation: {
       run(
         ctx,
         input: {
-          org_id: string;
-          parent_org_id: string;
-          affiliation_kind: string;
+          entity_id: string;
+          related_entity_id: string;
+          relation_kind: string;
         },
       ): void {
         const actorDid = String(ctx.principal);
         ctx.db
-          .delete(harbourOrganizationAffiliations)
+          .delete(harbourEntityRelations)
           .where(
             and(
-              eq(harbourOrganizationAffiliations.org_id, input.org_id),
+              eq(harbourEntityRelations.entity_id, input.entity_id),
               eq(
-                harbourOrganizationAffiliations.parent_org_id,
-                input.parent_org_id,
+                harbourEntityRelations.related_entity_id,
+                input.related_entity_id,
               ),
-              eq(
-                harbourOrganizationAffiliations.affiliation_kind,
-                input.affiliation_kind,
-              ),
+              eq(harbourEntityRelations.relation_kind, input.relation_kind),
             ),
           )
           .run();
         const remaining = ctx.db
           .select()
-          .from(harbourOrganizationAffiliations)
+          .from(harbourEntityRelations)
           .where(
             and(
-              eq(harbourOrganizationAffiliations.org_id, input.org_id),
+              eq(harbourEntityRelations.entity_id, input.entity_id),
               eq(
-                harbourOrganizationAffiliations.parent_org_id,
-                input.parent_org_id,
+                harbourEntityRelations.related_entity_id,
+                input.related_entity_id,
               ),
             ),
           )
           .all();
         if (remaining.length === 0) {
           ctx.rebac?.revoke({
-            objectType: "org",
-            objectId: input.org_id,
+            objectType: "entity",
+            objectId: input.entity_id,
             relation: "parent",
-            subjectType: "org",
-            subjectId: input.parent_org_id,
+            subjectType: "entity",
+            subjectId: input.related_entity_id,
           });
         }
         writeHarbourAudit(ctx.db, {
           actorDid,
-          action: "removeAffiliation",
-          entityKind: "affiliation",
-          entityId: `${input.org_id}:${input.parent_org_id}:${input.affiliation_kind}`,
-          scopeOrgId: input.org_id,
+          action: "removeEntityRelation",
+          entityKind: "relation",
+          entityId: `${input.entity_id}:${input.related_entity_id}:${input.relation_kind}`,
+          scopeEntityId: input.entity_id,
         });
       },
     },
@@ -655,7 +692,7 @@ const harbourOrb = defineOrb({
           action: "moderateJob",
           entityKind: "job",
           entityId: input.job_id,
-          scopeOrgId: existing.org_id,
+          scopeEntityId: existing.entity_id,
           reason: input.reason ?? null,
           before: { job_status: existing.job_status },
           after: { job_status: nextStatus, event: input.event },
@@ -668,9 +705,9 @@ const harbourOrb = defineOrb({
       run(
         ctx,
         input: {
-          entityKind: HarbourEntityTagKind;
+          entityKind: HarbourTagTargetKind;
           entityId: string;
-          scopeOrgId?: string | null;
+          scopeEntityId?: string | null;
           tagSlugs: string[];
         },
       ): void {
@@ -688,15 +725,15 @@ const harbourOrb = defineOrb({
             .run();
         }
         switch (input.entityKind) {
-          case "org":
+          case "entity":
             ctx.db
-              .delete(harbourOrgTags)
-              .where(eq(harbourOrgTags.org_id, input.entityId))
+              .delete(harbourEntityTags)
+              .where(eq(harbourEntityTags.entity_id, input.entityId))
               .run();
             for (const slug of cleanSlugs) {
               ctx.db
-                .insert(harbourOrgTags)
-                .values({ org_id: input.entityId, tag_slug: slug })
+                .insert(harbourEntityTags)
+                .values({ entity_id: input.entityId, tag_slug: slug })
                 .onConflictDoNothing()
                 .run();
             }
@@ -746,7 +783,7 @@ const harbourOrb = defineOrb({
           action: "setEntityTags",
           entityKind: input.entityKind,
           entityId: input.entityId,
-          scopeOrgId: input.scopeOrgId ?? null,
+          scopeEntityId: input.scopeEntityId ?? null,
           after: { tagSlugs: cleanSlugs },
         });
       },
@@ -761,7 +798,7 @@ const harbourOrb = defineOrb({
           error?: string | null;
           jobs?: Array<{
             external_id: string;
-            org_id: string;
+            entity_id: string;
             job_title: string;
             job_url?: string | null;
             workplace_type?: string | null;
@@ -858,7 +895,7 @@ const harbourOrb = defineOrb({
               )
               .run();
           } else {
-            const flood = getOrgFloodMode(ctx.db, item.org_id);
+            const flood = getEntityFloodMode(ctx.db, item.entity_id);
             const initialStatus: HarbourJobState =
               flood === "normal" ? "published" : "pending";
             const jobId = crypto.randomUUID();
@@ -866,7 +903,7 @@ const harbourOrb = defineOrb({
               .insert(harbourJobs)
               .values({
                 job_id: jobId,
-                org_id: item.org_id,
+                entity_id: item.entity_id,
                 job_title: item.job_title.trim(),
                 job_url: item.job_url ?? null,
                 workplace_type: item.workplace_type ?? null,
@@ -882,9 +919,19 @@ const harbourOrb = defineOrb({
               {
                 objectType: "job",
                 objectId: jobId,
-                relation: "org",
-                subjectType: "org",
-                subjectId: item.org_id,
+                relation: "entity",
+                subjectType: "entity",
+                subjectId: item.entity_id,
+              },
+              actorDid,
+            );
+            ctx.rebac?.grant(
+              {
+                objectType: "job",
+                objectId: jobId,
+                relation: "system",
+                subjectType: "system",
+                subjectId: SYSTEM_ID,
               },
               actorDid,
             );
@@ -920,7 +967,7 @@ const harbourOrb = defineOrb({
       run(
         ctx,
         input: {
-          org_id: string;
+          entity_id: string;
           relation: "admin" | "moderator";
           subject_did: string;
         },
@@ -931,13 +978,13 @@ const harbourOrb = defineOrb({
           !ctx.rebac?.check("did", actorDid, "superadmin", "system", SYSTEM_ID)
         ) {
           throw new OrbAuthError(
-            `Forbidden: only superadmin may grant org#admin on ${input.org_id}`,
+            `Forbidden: only superadmin may grant entity#admin on ${input.entity_id}`,
           );
         }
         ctx.rebac?.grant(
           {
-            objectType: "org",
-            objectId: input.org_id,
+            objectType: "entity",
+            objectId: input.entity_id,
             relation: input.relation,
             subjectType: "did",
             subjectId: input.subject_did,
@@ -948,8 +995,8 @@ const harbourOrb = defineOrb({
           actorDid,
           action: "grantRole",
           entityKind: "role",
-          entityId: `org:${input.org_id}#${input.relation}@${input.subject_did}`,
-          scopeOrgId: input.org_id,
+          entityId: `entity:${input.entity_id}#${input.relation}@${input.subject_did}`,
+          scopeEntityId: input.entity_id,
           after: input,
         });
       },
@@ -959,7 +1006,7 @@ const harbourOrb = defineOrb({
       run(
         ctx,
         input: {
-          org_id: string;
+          entity_id: string;
           relation: "admin" | "moderator";
           subject_did: string;
         },
@@ -970,12 +1017,12 @@ const harbourOrb = defineOrb({
           !ctx.rebac?.check("did", actorDid, "superadmin", "system", SYSTEM_ID)
         ) {
           throw new OrbAuthError(
-            `Forbidden: only superadmin may revoke org#admin on ${input.org_id}`,
+            `Forbidden: only superadmin may revoke entity#admin on ${input.entity_id}`,
           );
         }
         ctx.rebac?.revoke({
-          objectType: "org",
-          objectId: input.org_id,
+          objectType: "entity",
+          objectId: input.entity_id,
           relation: input.relation,
           subjectType: "did",
           subjectId: input.subject_did,
@@ -984,8 +1031,83 @@ const harbourOrb = defineOrb({
           actorDid,
           action: "revokeRole",
           entityKind: "role",
-          entityId: `org:${input.org_id}#${input.relation}@${input.subject_did}`,
-          scopeOrgId: input.org_id,
+          entityId: `entity:${input.entity_id}#${input.relation}@${input.subject_did}`,
+          scopeEntityId: input.entity_id,
+          after: input,
+        });
+      },
+    },
+
+    grantCapability: {
+      run(
+        ctx,
+        input: {
+          capability: HarbourCapability;
+          subject_type: "did" | "entity";
+          subject_id: string;
+          subject_relation?: string;
+        },
+      ): void {
+        if (!isCapability(input.capability)) {
+          throw new Error(
+            `Unknown Harbour capability: ${String(input.capability)}`,
+          );
+        }
+        const actorDid = String(ctx.principal);
+        ctx.rebac?.grant(
+          {
+            objectType: "system",
+            objectId: SYSTEM_ID,
+            relation: input.capability,
+            subjectType: input.subject_type,
+            subjectId: input.subject_id,
+            subjectRelation: input.subject_relation,
+          },
+          actorDid,
+        );
+        writeHarbourAudit(ctx.db, {
+          actorDid,
+          action: "grantCapability",
+          entityKind: "capability",
+          entityId: `system:${SYSTEM_ID}#${input.capability}@${input.subject_type}:${input.subject_id}${input.subject_relation ? `#${input.subject_relation}` : ""}`,
+          scopeEntityId:
+            input.subject_type === "entity" ? input.subject_id : null,
+          after: input,
+        });
+      },
+    },
+
+    revokeCapability: {
+      run(
+        ctx,
+        input: {
+          capability: HarbourCapability;
+          subject_type: "did" | "entity";
+          subject_id: string;
+          subject_relation?: string;
+        },
+      ): void {
+        if (!isCapability(input.capability)) {
+          throw new Error(
+            `Unknown Harbour capability: ${String(input.capability)}`,
+          );
+        }
+        const actorDid = String(ctx.principal);
+        ctx.rebac?.revoke({
+          objectType: "system",
+          objectId: SYSTEM_ID,
+          relation: input.capability,
+          subjectType: input.subject_type,
+          subjectId: input.subject_id,
+          subjectRelation: input.subject_relation,
+        });
+        writeHarbourAudit(ctx.db, {
+          actorDid,
+          action: "revokeCapability",
+          entityKind: "capability",
+          entityId: `system:${SYSTEM_ID}#${input.capability}@${input.subject_type}:${input.subject_id}${input.subject_relation ? `#${input.subject_relation}` : ""}`,
+          scopeEntityId:
+            input.subject_type === "entity" ? input.subject_id : null,
           after: input,
         });
       },
@@ -1018,63 +1140,69 @@ export async function createHarbourStore(
     );
   }
 
-  function loadOrgMaps() {
-    const orgs = db
+  function loadEntityMaps() {
+    const entities = db
       .select()
-      .from(harbourOrganizations)
-      .orderBy(asc(harbourOrganizations.org_name))
+      .from(harbourEntities)
+      .orderBy(asc(harbourEntities.entity_name))
       .all();
-    const orgById = new Map(orgs.map((o) => [o.org_id, o]));
-    const orgBySlug = new Map(orgs.map((o) => [o.org_slug, o]));
-    const affs = db.select().from(harbourOrganizationAffiliations).all();
-    const affSlugsByOrgId = new Map<string, string[]>();
-    for (const a of affs) {
-      const parent = orgById.get(a.parent_org_id);
-      if (!parent) continue;
-      const list = affSlugsByOrgId.get(a.org_id) ?? [];
-      if (!list.includes(parent.org_slug)) list.push(parent.org_slug);
-      affSlugsByOrgId.set(a.org_id, list);
+    const entityById = new Map(entities.map((e) => [e.entity_id, e]));
+    const entityBySlug = new Map(entities.map((e) => [e.entity_slug, e]));
+    const relations = db.select().from(harbourEntityRelations).all();
+    const affSlugsByEntityId = new Map<string, string[]>();
+    for (const r of relations) {
+      const target = entityById.get(r.related_entity_id);
+      if (!target) continue;
+      const list = affSlugsByEntityId.get(r.entity_id) ?? [];
+      if (!list.includes(target.entity_slug)) list.push(target.entity_slug);
+      affSlugsByEntityId.set(r.entity_id, list);
     }
-    return { orgs, orgById, orgBySlug, affSlugsByOrgId };
+    return { entities, entityById, entityBySlug, affSlugsByEntityId };
   }
 
-  function queryOrganizations(
-    filters: HarbourOrgQuery = {},
-  ): EnrichedHarbourOrg[] {
-    const { orgs, affSlugsByOrgId } = loadOrgMaps();
-    const tagRows = db.select().from(harbourOrgTags).all();
-    const tagsByOrg = new Map<string, string[]>();
+  function queryEntities(
+    filters: HarbourEntityQuery = {},
+  ): EnrichedHarbourEntity[] {
+    const { entities, affSlugsByEntityId } = loadEntityMaps();
+    const tagRows = db.select().from(harbourEntityTags).all();
+    const tagsByEntity = new Map<string, string[]>();
     for (const r of tagRows) {
-      const list = tagsByOrg.get(r.org_id) ?? [];
+      const list = tagsByEntity.get(r.entity_id) ?? [];
       list.push(r.tag_slug);
-      tagsByOrg.set(r.org_id, list);
+      tagsByEntity.set(r.entity_id, list);
     }
     const wantKind = filters.kind?.trim().toLowerCase();
-    const wantAff = filters.affiliation?.trim().toLowerCase();
+    const wantKinds = filters.kinds
+      ? new Set(filters.kinds.map((k) => k.trim().toLowerCase()))
+      : null;
+    const wantAff = (filters.affiliation ?? filters.relatedSlug)
+      ?.trim()
+      .toLowerCase();
     const wantTag = filters.tag?.trim().toLowerCase();
     const limit = clampLimit(filters.limit);
 
-    return orgs
-      .map((o) => ({
-        ...o,
-        affiliations: affSlugsByOrgId.get(o.org_id) ?? [],
-        tags: tagsByOrg.get(o.org_id) ?? [],
+    return entities
+      .map((e) => ({
+        ...e,
+        affiliations: affSlugsByEntityId.get(e.entity_id) ?? [],
+        tags: tagsByEntity.get(e.entity_id) ?? [],
       }))
-      .filter((o) => {
-        if (wantKind && o.org_kind !== wantKind) return false;
-        if (wantAff && !o.affiliations.includes(wantAff)) return false;
-        if (wantTag && !o.tags.includes(wantTag)) return false;
+      .filter((e) => {
+        if (wantKind && e.entity_kind !== wantKind) return false;
+        if (wantKinds && !wantKinds.has(e.entity_kind)) return false;
+        if (wantAff && !e.affiliations.includes(wantAff)) return false;
+        if (wantTag && !e.tags.includes(wantTag)) return false;
         return matchesSearch(filters.q, [
-          o.org_name,
-          o.org_slug,
-          o.org_description,
+          e.entity_name,
+          e.entity_slug,
+          e.entity_description,
         ]);
       })
       .slice(0, limit);
   }
 
   function queryJobs(filters: HarbourJobQuery = {}): EnrichedHarbourJob[] {
-    const { orgById, affSlugsByOrgId } = loadOrgMaps();
+    const { entityById, affSlugsByEntityId } = loadEntityMaps();
     const tagRows = db.select().from(harbourJobTags).all();
     const tagsByJob = new Map<string, string[]>();
     for (const r of tagRows) {
@@ -1084,7 +1212,7 @@ export async function createHarbourStore(
     }
     const wantStatus = filters.status?.trim() || "published";
     const wantAff = filters.affiliation?.trim().toLowerCase();
-    const wantOrgSlug = filters.orgSlug?.trim().toLowerCase();
+    const wantEntitySlug = filters.entitySlug?.trim().toLowerCase();
     const wantTag = filters.tag?.trim().toLowerCase();
     const limit = clampLimit(filters.limit);
 
@@ -1104,23 +1232,23 @@ export async function createHarbourStore(
 
     return rows
       .map((j) => {
-        const org = orgById.get(j.org_id);
+        const entity = entityById.get(j.entity_id);
         return {
           ...j,
-          org_slug: org?.org_slug ?? "",
-          org_name: org?.org_name ?? "",
-          org_logo_r2_key: org?.org_logo_r2_key ?? null,
-          affiliations: affSlugsByOrgId.get(j.org_id) ?? [],
+          entity_slug: entity?.entity_slug ?? "",
+          entity_name: entity?.entity_name ?? "",
+          entity_logo_r2_key: entity?.entity_logo_r2_key ?? null,
+          affiliations: affSlugsByEntityId.get(j.entity_id) ?? [],
           tags: tagsByJob.get(j.job_id) ?? [],
         };
       })
       .filter((j) => {
         if (wantAff && !j.affiliations.includes(wantAff)) return false;
-        if (wantOrgSlug && j.org_slug !== wantOrgSlug) return false;
+        if (wantEntitySlug && j.entity_slug !== wantEntitySlug) return false;
         if (wantTag && !j.tags.includes(wantTag)) return false;
         return matchesSearch(filters.q, [
           j.job_title,
-          j.org_name,
+          j.entity_name,
           j.department,
           j.workplace_type,
         ]);
@@ -1131,7 +1259,7 @@ export async function createHarbourStore(
   function queryEvents(
     filters: HarbourEventQuery = {},
   ): EnrichedHarbourEvent[] {
-    const { orgById, affSlugsByOrgId } = loadOrgMaps();
+    const { entityById, affSlugsByEntityId } = loadEntityMaps();
     const tagRows = db.select().from(harbourEventTags).all();
     const tagsByEvent = new Map<string, string[]>();
     for (const r of tagRows) {
@@ -1140,7 +1268,7 @@ export async function createHarbourStore(
       tagsByEvent.set(r.event_id, list);
     }
     const wantAff = filters.affiliation?.trim().toLowerCase();
-    const wantOrgSlug = filters.orgSlug?.trim().toLowerCase();
+    const wantEntitySlug = filters.entitySlug?.trim().toLowerCase();
     const wantTag = filters.tag?.trim().toLowerCase();
     const limit = clampLimit(filters.limit);
     const now = Date.now();
@@ -1169,23 +1297,25 @@ export async function createHarbourStore(
 
     return rows
       .map((e) => {
-        const org = e.organizer_org_id
-          ? orgById.get(e.organizer_org_id)
+        const entity = e.organizer_entity_id
+          ? entityById.get(e.organizer_entity_id)
           : undefined;
         return {
           ...e,
-          organizer_slug: org?.org_slug ?? null,
-          organizer_name: e.organizer_name ?? org?.org_name ?? null,
-          icon_r2_key: e.icon_r2_key ?? org?.org_logo_r2_key ?? null,
+          organizer_slug: entity?.entity_slug ?? null,
+          organizer_name: e.organizer_name ?? entity?.entity_name ?? null,
+          icon_r2_key: e.icon_r2_key ?? entity?.entity_logo_r2_key ?? null,
           tags: tagsByEvent.get(e.event_id) ?? [],
         };
       })
       .filter((e) => {
-        if (wantOrgSlug && e.organizer_slug !== wantOrgSlug) return false;
+        if (wantEntitySlug && e.organizer_slug !== wantEntitySlug) return false;
         if (
           wantAff &&
-          (!e.organizer_org_id ||
-            !(affSlugsByOrgId.get(e.organizer_org_id) ?? []).includes(wantAff))
+          (!e.organizer_entity_id ||
+            !(affSlugsByEntityId.get(e.organizer_entity_id) ?? []).includes(
+              wantAff,
+            ))
         ) {
           return false;
         }
@@ -1196,7 +1326,7 @@ export async function createHarbourStore(
   }
 
   function queryNews(filters: HarbourNewsQuery = {}): EnrichedHarbourNews[] {
-    const { orgById, affSlugsByOrgId } = loadOrgMaps();
+    const { entityById, affSlugsByEntityId } = loadEntityMaps();
     const tagRows = db.select().from(harbourNewsTags).all();
     const tagsByNews = new Map<string, string[]>();
     for (const r of tagRows) {
@@ -1205,7 +1335,7 @@ export async function createHarbourStore(
       tagsByNews.set(r.news_id, list);
     }
     const wantAff = filters.affiliation?.trim().toLowerCase();
-    const wantOrgSlug = filters.orgSlug?.trim().toLowerCase();
+    const wantEntitySlug = filters.entitySlug?.trim().toLowerCase();
     const wantKind = filters.kind?.trim().toLowerCase();
     const wantTag = filters.tag?.trim().toLowerCase();
     const limit = clampLimit(filters.limit);
@@ -1217,21 +1347,21 @@ export async function createHarbourStore(
       .orderBy(desc(harbourNewsItems.published_at))
       .all()
       .map((n) => {
-        const org = n.org_id ? orgById.get(n.org_id) : undefined;
+        const entity = n.entity_id ? entityById.get(n.entity_id) : undefined;
         return {
           ...n,
-          org_slug: org?.org_slug ?? null,
-          org_name: org?.org_name ?? null,
+          entity_slug: entity?.entity_slug ?? null,
+          entity_name: entity?.entity_name ?? null,
           tags: tagsByNews.get(n.news_id) ?? [],
         };
       })
       .filter((n) => {
-        if (wantOrgSlug && n.org_slug !== wantOrgSlug) return false;
+        if (wantEntitySlug && n.entity_slug !== wantEntitySlug) return false;
         if (wantKind && n.news_kind !== wantKind) return false;
         if (
           wantAff &&
-          (!n.org_id ||
-            !(affSlugsByOrgId.get(n.org_id) ?? []).includes(wantAff))
+          (!n.entity_id ||
+            !(affSlugsByEntityId.get(n.entity_id) ?? []).includes(wantAff))
         ) {
           return false;
         }
@@ -1239,44 +1369,6 @@ export async function createHarbourStore(
         return true;
       })
       .slice(0, limit);
-  }
-
-  function queryPeople(
-    filters: { q?: string; limit?: number } = {},
-  ): HarbourPersonRow[] {
-    return db
-      .select()
-      .from(harbourPeople)
-      .orderBy(asc(harbourPeople.person_name))
-      .all()
-      .filter((p) =>
-        matchesSearch(filters.q, [p.person_name, p.person_slug, p.person_bio]),
-      )
-      .slice(0, clampLimit(filters.limit));
-  }
-
-  function queryProjects(
-    filters: { orgSlug?: string; q?: string; limit?: number } = {},
-  ): HarbourProjectRow[] {
-    const { orgBySlug } = loadOrgMaps();
-    const wantOrgId = filters.orgSlug
-      ? orgBySlug.get(filters.orgSlug.trim().toLowerCase())?.org_id
-      : undefined;
-    if (filters.orgSlug && !wantOrgId) return [];
-    return db
-      .select()
-      .from(harbourProjects)
-      .orderBy(asc(harbourProjects.project_name))
-      .all()
-      .filter((p) => {
-        if (wantOrgId && p.org_id !== wantOrgId) return false;
-        return matchesSearch(filters.q, [
-          p.project_name,
-          p.project_slug,
-          p.project_description,
-        ]);
-      })
-      .slice(0, clampLimit(filters.limit));
   }
 
   function queryAuditLog(params: {
@@ -1301,13 +1393,13 @@ export async function createHarbourStore(
     return rows
       .filter(
         (r) =>
-          r.scope_org_id !== null &&
+          r.scope_entity_id !== null &&
           rebac.check(
             "did",
             params.actorDid,
             "moderator",
-            "org",
-            r.scope_org_id,
+            "entity",
+            r.scope_entity_id,
           ),
       )
       .slice(0, limit);
@@ -1321,36 +1413,51 @@ export async function createHarbourStore(
       "system",
       SYSTEM_ID,
     );
-    const orgs = db
-      .select({ org_id: harbourOrganizations.org_id })
-      .from(harbourOrganizations)
-      .orderBy(asc(harbourOrganizations.org_name))
+    const systemCapabilities = HARBOUR_CAPABILITIES.filter(
+      (cap) =>
+        isSuperadmin || rebac.check("did", actorDid, cap, "system", SYSTEM_ID),
+    );
+    const capSet = new Set<HarbourCapability>(systemCapabilities);
+
+    const entities = db
+      .select({ entity_id: harbourEntities.entity_id })
+      .from(harbourEntities)
+      .orderBy(asc(harbourEntities.entity_name))
       .all();
 
-    const adminOrgIds: string[] = [];
-    const moderatorOrgIds: string[] = [];
+    const adminEntityIds: string[] = [];
+    const moderatorEntityIds: string[] = [];
     const managedSet = new Set<string>();
 
-    for (const { org_id } of orgs) {
+    for (const { entity_id } of entities) {
       const isAdmin =
-        isSuperadmin || rebac.check("did", actorDid, "admin", "org", org_id);
+        isSuperadmin ||
+        rebac.check("did", actorDid, "admin", "entity", entity_id);
       const isMod =
-        isAdmin || rebac.check("did", actorDid, "moderator", "org", org_id);
+        isAdmin ||
+        rebac.check("did", actorDid, "moderator", "entity", entity_id);
       if (isAdmin) {
-        adminOrgIds.push(org_id);
-        managedSet.add(org_id);
+        adminEntityIds.push(entity_id);
+        managedSet.add(entity_id);
       }
       if (isMod) {
-        moderatorOrgIds.push(org_id);
-        managedSet.add(org_id);
+        moderatorEntityIds.push(entity_id);
+        managedSet.add(entity_id);
       }
     }
 
     return {
       isSuperadmin,
-      adminOrgIds,
-      moderatorOrgIds,
-      managedOrgIds: Array.from(managedSet),
+      systemCapabilities,
+      canManageEntities: capSet.has("manage_entities"),
+      canManageJobs: capSet.has("manage_jobs"),
+      canManageEvents: capSet.has("manage_events"),
+      canManageNews: capSet.has("manage_news"),
+      canManageImports: capSet.has("manage_imports"),
+      canReadAnalytics: capSet.has("read_analytics"),
+      adminEntityIds,
+      moderatorEntityIds,
+      managedEntityIds: Array.from(managedSet),
     };
   }
 
@@ -1358,7 +1465,7 @@ export async function createHarbourStore(
     return db
       .select()
       .from(harbourPartnerPolicies)
-      .orderBy(asc(harbourPartnerPolicies.partner_org_id))
+      .orderBy(asc(harbourPartnerPolicies.partner_entity_id))
       .all();
   }
 
@@ -1370,24 +1477,28 @@ export async function createHarbourStore(
       .all();
   }
 
-  function queryAffiliations(): HarbourAffiliationRow[] {
+  function queryEntityRelations(): HarbourEntityRelationRow[] {
     return db
       .select()
-      .from(harbourOrganizationAffiliations)
+      .from(harbourEntityRelations)
       .orderBy(
-        asc(harbourOrganizationAffiliations.parent_org_id),
-        asc(harbourOrganizationAffiliations.org_id),
+        asc(harbourEntityRelations.related_entity_id),
+        asc(harbourEntityRelations.entity_id),
       )
       .all();
   }
 
   function queryManageSnapshot(actorDid: string): HarbourManageSnapshot {
     const capabilities = getActorCapabilities(actorDid);
-    if (!capabilities.isSuperadmin && capabilities.managedOrgIds.length === 0) {
+    const hasAnyAccess =
+      capabilities.isSuperadmin ||
+      capabilities.systemCapabilities.length > 0 ||
+      capabilities.managedEntityIds.length > 0;
+    if (!hasAnyAccess) {
       return {
         capabilities,
-        organizations: [],
-        affiliations: [],
+        entities: [],
+        relations: [],
         jobs: [],
         events: [],
         news: [],
@@ -1397,41 +1508,58 @@ export async function createHarbourStore(
       };
     }
 
-    const managedSet = new Set(capabilities.managedOrgIds);
-    const adminSet = new Set(capabilities.adminOrgIds);
+    const managedSet = new Set(capabilities.managedEntityIds);
+    const adminSet = new Set(capabilities.adminEntityIds);
 
-    const allOrgs = queryOrganizations({ limit: 500 });
-    const organizations = capabilities.isSuperadmin
-      ? allOrgs
-      : allOrgs.filter((org) => managedSet.has(org.org_id));
+    const allEntities = queryEntities({ limit: 500 });
+    const entities = capabilities.canManageEntities
+      ? allEntities
+      : allEntities.filter((e) => managedSet.has(e.entity_id));
 
-    const allAffiliations = queryAffiliations();
-    const affiliations = capabilities.isSuperadmin
-      ? allAffiliations
-      : allAffiliations.filter(
-          (a) => managedSet.has(a.org_id) || adminSet.has(a.parent_org_id),
+    const allRelations = queryEntityRelations();
+    const relations = capabilities.canManageEntities
+      ? allRelations
+      : allRelations.filter(
+          (r) =>
+            managedSet.has(r.entity_id) || adminSet.has(r.related_entity_id),
         );
 
     const allJobs = queryJobs({ status: "all", limit: 500 });
-    const jobs = capabilities.isSuperadmin
+    const jobs = capabilities.canManageJobs
       ? allJobs
-      : allJobs.filter((job) => managedSet.has(job.org_id));
+      : allJobs.filter((job) => managedSet.has(job.entity_id));
 
-    const events = capabilities.isSuperadmin ? queryEvents({ limit: 500 }) : [];
-    const news = capabilities.isSuperadmin ? queryNews({ limit: 500 }) : [];
-    const importSources = capabilities.isSuperadmin ? queryImportSources() : [];
+    const allEvents = queryEvents({ limit: 500 });
+    const events = capabilities.canManageEvents
+      ? allEvents
+      : allEvents.filter(
+          (ev) =>
+            ev.organizer_entity_id !== null &&
+            managedSet.has(ev.organizer_entity_id),
+        );
+
+    const allNews = queryNews({ limit: 500 });
+    const news = capabilities.canManageNews
+      ? allNews
+      : allNews.filter(
+          (n) => n.entity_id !== null && managedSet.has(n.entity_id),
+        );
+
+    const importSources = capabilities.canManageImports
+      ? queryImportSources()
+      : [];
 
     const allPolicies = queryPartnerPolicies();
     const partnerPolicies = capabilities.isSuperadmin
       ? allPolicies
-      : allPolicies.filter((p) => adminSet.has(p.partner_org_id));
+      : allPolicies.filter((p) => adminSet.has(p.partner_entity_id));
 
     const auditLog = queryAuditLog({ actorDid, limit: 100 });
 
     return {
       capabilities,
-      organizations,
-      affiliations,
+      entities,
+      relations,
       jobs,
       events,
       news,
@@ -1458,19 +1586,15 @@ export async function createHarbourStore(
     runtime,
     rebac,
     mutate,
-    // Uniform queries
-    queryOrganizations,
+    queryEntities,
+    queryEntityRelations,
     queryJobs,
     queryEvents,
     queryNews,
-    queryPeople,
-    queryProjects,
     queryAuditLog,
-    // Manage capabilities & workbench queries
     getActorCapabilities,
     queryPartnerPolicies,
     queryImportSources,
-    queryAffiliations,
     queryManageSnapshot,
   };
 }

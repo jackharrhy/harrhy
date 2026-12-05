@@ -20,7 +20,7 @@ function setupRebacDb() {
   return createOrbDrizzle(sql, orbitRebacSchema);
 }
 
-test("Harbour ReBAC enforces superadmin -> org#admin -> org#moderator delegation and scoped audit logs", () => {
+test("Harbour ReBAC enforces superadmin -> entity#admin -> entity#moderator delegation and scoped audit logs", () => {
   const db = setupRebacDb();
   const rebac = createRebacStore(db, HARBOUR_REBAC_MODEL);
 
@@ -32,10 +32,10 @@ test("Harbour ReBAC enforces superadmin -> org#admin -> org#moderator delegation
     subjectType: "did",
     subjectId: "did:plc:jack",
   });
-  for (const orgId of ["technl", "colab", "unaffiliated"]) {
+  for (const entityId of ["technl", "colab", "unaffiliated"]) {
     rebac.grant({
-      objectType: "org",
-      objectId: orgId,
+      objectType: "entity",
+      objectId: entityId,
       relation: "system",
       subjectType: "system",
       subjectId: "harbour",
@@ -43,34 +43,34 @@ test("Harbour ReBAC enforces superadmin -> org#admin -> org#moderator delegation
   }
   // CoLab is affiliated with TechNL
   rebac.grant({
-    objectType: "org",
+    objectType: "entity",
     objectId: "colab",
     relation: "parent",
-    subjectType: "org",
+    subjectType: "entity",
     subjectId: "technl",
   });
   // Jobs
   rebac.grant({
     objectType: "job",
     objectId: "job-colab-1",
-    relation: "org",
-    subjectType: "org",
+    relation: "entity",
+    subjectType: "entity",
     subjectId: "colab",
   });
   rebac.grant({
     objectType: "job",
     objectId: "job-other-1",
-    relation: "org",
-    subjectType: "org",
+    relation: "entity",
+    subjectType: "entity",
     subjectId: "unaffiliated",
   });
 
-  // Jack grants Alice org#admin on technl
+  // Jack grants Alice entity#admin on technl
   rebac.grantDelegated({
     actorDid: "did:plc:jack",
     requiredRelation: "admin",
     tuple: {
-      objectType: "org",
+      objectType: "entity",
       objectId: "technl",
       relation: "admin",
       subjectType: "did",
@@ -78,12 +78,12 @@ test("Harbour ReBAC enforces superadmin -> org#admin -> org#moderator delegation
     },
   });
 
-  // Alice (org#admin) CAN delegate org#moderator to Bob on technl
+  // Alice (entity#admin) CAN delegate entity#moderator to Bob on technl
   rebac.grantDelegated({
     actorDid: "did:plc:alice",
     requiredRelation: "can_grant_moderator",
     tuple: {
-      objectType: "org",
+      objectType: "entity",
       objectId: "technl",
       relation: "moderator",
       subjectType: "did",
@@ -91,14 +91,14 @@ test("Harbour ReBAC enforces superadmin -> org#admin -> org#moderator delegation
     },
   });
 
-  // Bob (org#moderator) CANNOT delegate org#moderator to Eve
+  // Bob (entity#moderator) CANNOT delegate entity#moderator to Eve
   assert.throws(
     () =>
       rebac.grantDelegated({
         actorDid: "did:plc:bob",
         requiredRelation: "can_grant_moderator",
         tuple: {
-          objectType: "org",
+          objectType: "entity",
           objectId: "technl",
           relation: "moderator",
           subjectType: "did",
@@ -135,7 +135,7 @@ test("Harbour ReBAC enforces superadmin -> org#admin -> org#moderator delegation
     action: "job.approve",
     entityKind: "job",
     entityId: "job-colab-1",
-    scopeType: "org",
+    scopeType: "entity",
     scopeId: "colab",
   });
   rebac.appendAudit({
@@ -143,7 +143,7 @@ test("Harbour ReBAC enforces superadmin -> org#admin -> org#moderator delegation
     action: "job.hide",
     entityKind: "job",
     entityId: "job-other-1",
-    scopeType: "org",
+    scopeType: "entity",
     scopeId: "unaffiliated",
   });
 

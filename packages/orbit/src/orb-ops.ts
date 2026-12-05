@@ -169,7 +169,10 @@ function enforceOperationGuard(
   const scopeId = resolveScopeId(op, input, systemId);
   if (rebac) {
     if (!scopeId) {
-      if (rebac.check("did", actorDid, "superadmin", "system", systemId)) {
+      if (
+        rebac.check("did", actorDid, op.guard.relation, "system", systemId) ||
+        rebac.check("did", actorDid, "superadmin", "system", systemId)
+      ) {
         return { actorDid, scopeType: "system", scopeId: systemId };
       }
       throw new OrbAuthError(
@@ -185,7 +188,8 @@ function enforceOperationGuard(
         scopeId,
       ) ||
       (Boolean(options?.allowSuperadminFallback) &&
-        rebac.check("did", actorDid, "superadmin", "system", systemId));
+        (rebac.check("did", actorDid, op.guard.relation, "system", systemId) ||
+          rebac.check("did", actorDid, "superadmin", "system", systemId)));
     if (!allowed) {
       throw new OrbAuthError(
         `Forbidden: ${actorDid} lacks ${op.guard.relation} on ${op.guard.objectType}:${scopeId} for '${op.name}'`,

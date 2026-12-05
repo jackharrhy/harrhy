@@ -34,7 +34,7 @@ flowchart LR
   hub -->|"do_rpc: TeaCMS pages, assets, members"| do_SiteOrbObject
   hub -->|"do_rpc: Contact submissions"| do_ContactFormOrbObject
   hub -->|"do_rpc: Guestbook entries"| do_GuestbookOrbObject
-  hub -->|"do_rpc: Jobs, orgs, events, news, ReBAC, audit"| do_HarbourOrbObject
+  hub -->|"do_rpc: Jobs, entities, events, news, ReBAC, audit"| do_HarbourOrbObject
   hub -->|"do_rpc: Sessions, invite magic links, DID map"| do_AuthStoreOrbObject
   hub -->|"r2: Site uploads, logos, job PDFs, covers"| r2_site_media
   hub -->|"atproto: OAuth, public blog sync, Spaces mirror"| atproto_pds
@@ -58,34 +58,34 @@ flowchart LR
   do_SiteOrbObject -.->|"site_pages.space_uri"| atproto_pds
   do_HarbourOrbObject -.->|"orbit_tuples.subject_id"| atproto_pds
   do_HarbourOrbObject -.->|"audit_log.actor_did"| atproto_pds
-  do_HarbourOrbObject -.->|"organization_affiliations.verified_by"| atproto_pds
+  do_HarbourOrbObject -.->|"entity_relations.verified_by"| atproto_pds
   do_HarbourOrbObject -.->|"partner_policies.updated_by"| atproto_pds
   do_TelemetryOrbObject -.->|"telemetry_events.actor_did"| atproto_pds
   do_SiteOrbObject -.->|"site_assets.r2_key"| r2_site_media
-  do_HarbourOrbObject -.->|"organizations.org_logo_r2_key"| r2_site_media
+  do_HarbourOrbObject -.->|"entities.entity_logo_r2_key"| r2_site_media
   do_HarbourOrbObject -.->|"jobs.pdf_r2_key"| r2_site_media
   do_HarbourOrbObject -.->|"events.cover_r2_key"| r2_site_media
   do_TelemetryOrbObject -.->|"telemetry_archives.key"| r2_telemetry_archives
 ```
 
-| Source Orb              | Table.Column                            | Target Node             | Target Reference                      | Purpose                               |
-| ----------------------- | --------------------------------------- | ----------------------- | ------------------------------------- | ------------------------------------- |
-| `do:TelemetryOrbObject` | `telemetry_events.site_id`              | `do:SiteOrbObject`      | DO instance key (siteId)              | Links wide events to a TeaCMS site    |
-| `do:TelemetryOrbObject` | `analytics_hourly.site_id`              | `do:SiteOrbObject`      | DO instance key (siteId)              | Hourly pageview/vital rollup per site |
-| `do:TelemetryOrbObject` | `analytics_daily_totals.site_id`        | `do:SiteOrbObject`      | DO instance key (siteId)              | Daily unique visitor totals per site  |
-| `do:SiteOrbObject`      | `site_members.did`                      | `atproto:pds`           | ATProto DID (did:plc:...)             | Site RBAC member identity             |
-| `do:SiteOrbObject`      | `site_pages.published_uri`              | `atproto:pds`           | at:// public record URI               | Mirrored public blog entry            |
-| `do:SiteOrbObject`      | `site_pages.space_uri`                  | `atproto:pds`           | ATProto Space private record URI      | Mirrored private draft                |
-| `do:HarbourOrbObject`   | `orbit_tuples.subject_id`               | `atproto:pds`           | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity      |
-| `do:HarbourOrbObject`   | `audit_log.actor_did`                   | `atproto:pds`           | ATProto DID                           | Moderation & mutation actor trail     |
-| `do:HarbourOrbObject`   | `organization_affiliations.verified_by` | `atproto:pds`           | ATProto DID                           | Who verified an org affiliation       |
-| `do:HarbourOrbObject`   | `partner_policies.updated_by`           | `atproto:pds`           | ATProto DID                           | Who toggled a partner flood lever     |
-| `do:TelemetryOrbObject` | `telemetry_events.actor_did`            | `atproto:pds`           | ATProto DID                           | Request actor correlation in traces   |
-| `do:SiteOrbObject`      | `site_assets.r2_key`                    | `r2:site_media`         | R2 object key                         | Uploaded TeaCMS site asset            |
-| `do:HarbourOrbObject`   | `organizations.org_logo_r2_key`         | `r2:site_media`         | R2 object key                         | Organization logo image               |
-| `do:HarbourOrbObject`   | `jobs.pdf_r2_key`                       | `r2:site_media`         | R2 object key                         | Manually uploaded job description PDF |
-| `do:HarbourOrbObject`   | `events.cover_r2_key`                   | `r2:site_media`         | R2 object key                         | Event cover image                     |
-| `do:TelemetryOrbObject` | `telemetry_archives.key`                | `r2:telemetry_archives` | R2 NDJSON.gz object key               | Archived wide-event batch             |
+| Source Orb              | Table.Column                     | Target Node             | Target Reference                      | Purpose                               |
+| ----------------------- | -------------------------------- | ----------------------- | ------------------------------------- | ------------------------------------- |
+| `do:TelemetryOrbObject` | `telemetry_events.site_id`       | `do:SiteOrbObject`      | DO instance key (siteId)              | Links wide events to a TeaCMS site    |
+| `do:TelemetryOrbObject` | `analytics_hourly.site_id`       | `do:SiteOrbObject`      | DO instance key (siteId)              | Hourly pageview/vital rollup per site |
+| `do:TelemetryOrbObject` | `analytics_daily_totals.site_id` | `do:SiteOrbObject`      | DO instance key (siteId)              | Daily unique visitor totals per site  |
+| `do:SiteOrbObject`      | `site_members.did`               | `atproto:pds`           | ATProto DID (did:plc:...)             | Site RBAC member identity             |
+| `do:SiteOrbObject`      | `site_pages.published_uri`       | `atproto:pds`           | at:// public record URI               | Mirrored public blog entry            |
+| `do:SiteOrbObject`      | `site_pages.space_uri`           | `atproto:pds`           | ATProto Space private record URI      | Mirrored private draft                |
+| `do:HarbourOrbObject`   | `orbit_tuples.subject_id`        | `atproto:pds`           | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity      |
+| `do:HarbourOrbObject`   | `audit_log.actor_did`            | `atproto:pds`           | ATProto DID                           | Moderation & mutation actor trail     |
+| `do:HarbourOrbObject`   | `entity_relations.verified_by`   | `atproto:pds`           | ATProto DID                           | Who verified an entity relation       |
+| `do:HarbourOrbObject`   | `partner_policies.updated_by`    | `atproto:pds`           | ATProto DID                           | Who toggled a partner flood lever     |
+| `do:TelemetryOrbObject` | `telemetry_events.actor_did`     | `atproto:pds`           | ATProto DID                           | Request actor correlation in traces   |
+| `do:SiteOrbObject`      | `site_assets.r2_key`             | `r2:site_media`         | R2 object key                         | Uploaded TeaCMS site asset            |
+| `do:HarbourOrbObject`   | `entities.entity_logo_r2_key`    | `r2:site_media`         | R2 object key                         | Entity logo or avatar image           |
+| `do:HarbourOrbObject`   | `jobs.pdf_r2_key`                | `r2:site_media`         | R2 object key                         | Manually uploaded job description PDF |
+| `do:HarbourOrbObject`   | `events.cover_r2_key`            | `r2:site_media`         | R2 object key                         | Event cover image                     |
+| `do:TelemetryOrbObject` | `telemetry_archives.key`         | `r2:telemetry_archives` | R2 NDJSON.gz object key               | Archived wide-event batch             |
 
 ## 3. All 31 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
@@ -502,46 +502,30 @@ Indexes: `idx_analytics_hourly_site_hour` (site_id, hour_ts)
 | `views`           | `INTEGER` | NOT NULL    | `0`     |
 | `unique_visitors` | `INTEGER` | NOT NULL    | `0`     |
 
-### Harbour (`apps/hub`) (16 tables — BCNF verified)
+### Harbour (`apps/hub`) (14 tables — BCNF verified)
 
 ```mermaid
 erDiagram
-    ORGANIZATIONS {
-        TEXT org_id PK
-        TEXT org_slug UK
-        TEXT org_name
-        TEXT org_kind
-        TEXT org_website
-        TEXT org_description
-        TEXT org_logo_r2_key
-        INTEGER org_created_at
+    ENTITIES {
+        TEXT entity_id PK
+        TEXT entity_slug UK
+        TEXT entity_name
+        TEXT entity_kind
+        TEXT entity_website
+        TEXT entity_description
+        TEXT entity_logo_r2_key
+        INTEGER entity_created_at
     }
-    ORGANIZATION_AFFILIATIONS {
-        TEXT org_id PK
-        TEXT parent_org_id PK
-        TEXT affiliation_kind PK
+    ENTITY_RELATIONS {
+        TEXT entity_id PK
+        TEXT related_entity_id PK
+        TEXT relation_kind PK
         INTEGER verified_at
         TEXT verified_by
     }
-    PEOPLE {
-        TEXT person_id PK
-        TEXT person_slug UK
-        TEXT person_name
-        TEXT person_bio
-        TEXT person_website
-    }
-    PROJECTS {
-        TEXT project_id PK
-        TEXT project_slug UK
-        TEXT project_name
-        TEXT project_url
-        TEXT project_description
-        TEXT org_id
-        TEXT person_id
-    }
     JOBS {
         TEXT job_id PK
-        TEXT org_id
+        TEXT entity_id
         TEXT job_title
         TEXT job_url
         TEXT workplace_type
@@ -555,7 +539,7 @@ erDiagram
     EVENTS {
         TEXT event_id PK
         TEXT event_slug UK
-        TEXT organizer_org_id
+        TEXT organizer_entity_id
         TEXT organizer_name
         TEXT event_title
         TEXT event_description
@@ -571,7 +555,7 @@ erDiagram
     NEWS_ITEMS {
         TEXT news_id PK
         TEXT news_slug UK
-        TEXT org_id
+        TEXT entity_id
         TEXT news_title
         TEXT news_excerpt
         TEXT news_url
@@ -584,8 +568,8 @@ erDiagram
         TEXT tag_slug PK
         TEXT tag_label
     }
-    ORG_TAGS {
-        TEXT org_id PK
+    ENTITY_TAGS {
+        TEXT entity_id PK
         TEXT tag_slug PK
     }
     JOB_TAGS {
@@ -603,7 +587,7 @@ erDiagram
     IMPORT_SOURCES {
         TEXT source_id PK
         TEXT adapter
-        TEXT org_id
+        TEXT entity_id
         TEXT config_json
         INTEGER enabled
         INTEGER last_run_at
@@ -620,7 +604,7 @@ erDiagram
         INTEGER last_seen_at
     }
     PARTNER_POLICIES {
-        TEXT partner_org_id PK
+        TEXT partner_entity_id PK
         TEXT flood_mode
         INTEGER updated_at
         TEXT updated_by
@@ -631,84 +615,60 @@ erDiagram
         TEXT action
         TEXT entity_kind
         TEXT entity_id
-        TEXT scope_org_id
+        TEXT scope_entity_id
         TEXT reason
         TEXT before_json
         TEXT after_json
         INTEGER created_at
     }
-    ORGANIZATIONS ||--o{ ORGANIZATION_AFFILIATIONS : "member"
-    ORGANIZATIONS ||--o{ ORGANIZATION_AFFILIATIONS : "parent"
-    ORGANIZATIONS ||--o| PARTNER_POLICIES : "governs"
-    ORGANIZATIONS ||--o{ PROJECTS : "owns"
-    PEOPLE ||--o{ PROJECTS : "creates"
-    ORGANIZATIONS ||--o{ JOBS : "posts"
-    ORGANIZATIONS ||--o{ EVENTS : "organizes"
-    ORGANIZATIONS ||--o{ NEWS_ITEMS : "publishes"
-    ORGANIZATIONS ||--o{ ORG_TAGS : "tagged"
-    TAGS ||--o{ ORG_TAGS : "in"
+    ENTITIES ||--o{ ENTITY_RELATIONS : "subject"
+    ENTITIES ||--o{ ENTITY_RELATIONS : "related"
+    ENTITIES ||--o| PARTNER_POLICIES : "governs"
+    ENTITIES ||--o{ JOBS : "posts"
+    ENTITIES ||--o{ EVENTS : "organizes"
+    ENTITIES ||--o{ NEWS_ITEMS : "publishes"
+    ENTITIES ||--o{ ENTITY_TAGS : "tagged"
+    TAGS ||--o{ ENTITY_TAGS : "in"
     JOBS ||--o{ JOB_TAGS : "tagged"
     TAGS ||--o{ JOB_TAGS : "in"
     EVENTS ||--o{ EVENT_TAGS : "tagged"
     TAGS ||--o{ EVENT_TAGS : "in"
     NEWS_ITEMS ||--o{ NEWS_TAGS : "tagged"
     TAGS ||--o{ NEWS_TAGS : "in"
-    ORGANIZATIONS ||--o{ IMPORT_SOURCES : "scraped_by"
+    ENTITIES ||--o{ IMPORT_SOURCES : "scraped_by"
     IMPORT_SOURCES ||--o{ IMPORTED_RECORDS : "tracks"
-    ORGANIZATIONS ||--o{ AUDIT_LOG : "scoped_to"
+    ENTITIES ||--o{ AUDIT_LOG : "scoped_to"
 ```
 
-#### `organizations` (PK: `org_id`)
+#### `entities` (PK: `entity_id`)
 
-| Column            | Type      | Constraints      | Default |
-| ----------------- | --------- | ---------------- | ------- |
-| `org_id`          | `TEXT`    | PK               | —       |
-| `org_slug`        | `TEXT`    | UNIQUE, NOT NULL | —       |
-| `org_name`        | `TEXT`    | NOT NULL         | —       |
-| `org_kind`        | `TEXT`    | NOT NULL         | —       |
-| `org_website`     | `TEXT`    | nullable         | —       |
-| `org_description` | `TEXT`    | nullable         | —       |
-| `org_logo_r2_key` | `TEXT`    | nullable         | —       |
-| `org_created_at`  | `INTEGER` | NOT NULL         | —       |
+| Column               | Type      | Constraints      | Default |
+| -------------------- | --------- | ---------------- | ------- |
+| `entity_id`          | `TEXT`    | PK               | —       |
+| `entity_slug`        | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `entity_name`        | `TEXT`    | NOT NULL         | —       |
+| `entity_kind`        | `TEXT`    | NOT NULL         | —       |
+| `entity_website`     | `TEXT`    | nullable         | —       |
+| `entity_description` | `TEXT`    | nullable         | —       |
+| `entity_logo_r2_key` | `TEXT`    | nullable         | —       |
+| `entity_created_at`  | `INTEGER` | NOT NULL         | —       |
 
-#### `organization_affiliations` (PK: `org_id`, `parent_org_id`, `affiliation_kind`)
+#### `entity_relations` (PK: `entity_id`, `related_entity_id`, `relation_kind`)
 
-| Column             | Type      | Constraints | Default |
-| ------------------ | --------- | ----------- | ------- |
-| `org_id`           | `TEXT`    | PK          | —       |
-| `parent_org_id`    | `TEXT`    | PK          | —       |
-| `affiliation_kind` | `TEXT`    | PK          | —       |
-| `verified_at`      | `INTEGER` | nullable    | —       |
-| `verified_by`      | `TEXT`    | nullable    | —       |
-
-#### `people` (PK: `person_id`)
-
-| Column           | Type   | Constraints      | Default |
-| ---------------- | ------ | ---------------- | ------- |
-| `person_id`      | `TEXT` | PK               | —       |
-| `person_slug`    | `TEXT` | UNIQUE, NOT NULL | —       |
-| `person_name`    | `TEXT` | NOT NULL         | —       |
-| `person_bio`     | `TEXT` | nullable         | —       |
-| `person_website` | `TEXT` | nullable         | —       |
-
-#### `projects` (PK: `project_id`)
-
-| Column                | Type   | Constraints      | Default |
-| --------------------- | ------ | ---------------- | ------- |
-| `project_id`          | `TEXT` | PK               | —       |
-| `project_slug`        | `TEXT` | UNIQUE, NOT NULL | —       |
-| `project_name`        | `TEXT` | NOT NULL         | —       |
-| `project_url`         | `TEXT` | nullable         | —       |
-| `project_description` | `TEXT` | nullable         | —       |
-| `org_id`              | `TEXT` | nullable         | —       |
-| `person_id`           | `TEXT` | nullable         | —       |
+| Column              | Type      | Constraints | Default |
+| ------------------- | --------- | ----------- | ------- |
+| `entity_id`         | `TEXT`    | PK          | —       |
+| `related_entity_id` | `TEXT`    | PK          | —       |
+| `relation_kind`     | `TEXT`    | PK          | —       |
+| `verified_at`       | `INTEGER` | nullable    | —       |
+| `verified_by`       | `TEXT`    | nullable    | —       |
 
 #### `jobs` (PK: `job_id`)
 
 | Column           | Type      | Constraints | Default |
 | ---------------- | --------- | ----------- | ------- |
 | `job_id`         | `TEXT`    | PK          | —       |
-| `org_id`         | `TEXT`    | NOT NULL    | —       |
+| `entity_id`      | `TEXT`    | NOT NULL    | —       |
 | `job_title`      | `TEXT`    | NOT NULL    | —       |
 | `job_url`        | `TEXT`    | nullable    | —       |
 | `workplace_type` | `TEXT`    | nullable    | —       |
@@ -721,22 +681,22 @@ erDiagram
 
 #### `events` (PK: `event_id`)
 
-| Column              | Type      | Constraints      | Default |
-| ------------------- | --------- | ---------------- | ------- |
-| `event_id`          | `TEXT`    | PK               | —       |
-| `event_slug`        | `TEXT`    | UNIQUE, NOT NULL | —       |
-| `organizer_org_id`  | `TEXT`    | nullable         | —       |
-| `organizer_name`    | `TEXT`    | nullable         | —       |
-| `event_title`       | `TEXT`    | NOT NULL         | —       |
-| `event_description` | `TEXT`    | nullable         | —       |
-| `event_location`    | `TEXT`    | nullable         | —       |
-| `event_url`         | `TEXT`    | nullable         | —       |
-| `cover_r2_key`      | `TEXT`    | nullable         | —       |
-| `icon_r2_key`       | `TEXT`    | nullable         | —       |
-| `recurrence_rule`   | `TEXT`    | nullable         | —       |
-| `starts_at`         | `INTEGER` | NOT NULL         | —       |
-| `ends_at`           | `INTEGER` | nullable         | —       |
-| `event_status`      | `TEXT`    | NOT NULL         | —       |
+| Column                | Type      | Constraints      | Default |
+| --------------------- | --------- | ---------------- | ------- |
+| `event_id`            | `TEXT`    | PK               | —       |
+| `event_slug`          | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `organizer_entity_id` | `TEXT`    | nullable         | —       |
+| `organizer_name`      | `TEXT`    | nullable         | —       |
+| `event_title`         | `TEXT`    | NOT NULL         | —       |
+| `event_description`   | `TEXT`    | nullable         | —       |
+| `event_location`      | `TEXT`    | nullable         | —       |
+| `event_url`           | `TEXT`    | nullable         | —       |
+| `cover_r2_key`        | `TEXT`    | nullable         | —       |
+| `icon_r2_key`         | `TEXT`    | nullable         | —       |
+| `recurrence_rule`     | `TEXT`    | nullable         | —       |
+| `starts_at`           | `INTEGER` | NOT NULL         | —       |
+| `ends_at`             | `INTEGER` | nullable         | —       |
+| `event_status`        | `TEXT`    | NOT NULL         | —       |
 
 #### `news_items` (PK: `news_id`)
 
@@ -744,7 +704,7 @@ erDiagram
 | -------------- | --------- | ---------------- | ------- |
 | `news_id`      | `TEXT`    | PK               | —       |
 | `news_slug`    | `TEXT`    | UNIQUE, NOT NULL | —       |
-| `org_id`       | `TEXT`    | nullable         | —       |
+| `entity_id`    | `TEXT`    | nullable         | —       |
 | `news_title`   | `TEXT`    | NOT NULL         | —       |
 | `news_excerpt` | `TEXT`    | nullable         | —       |
 | `news_url`     | `TEXT`    | nullable         | —       |
@@ -760,12 +720,12 @@ erDiagram
 | `tag_slug`  | `TEXT` | PK          | —       |
 | `tag_label` | `TEXT` | NOT NULL    | —       |
 
-#### `org_tags` (PK: `org_id`, `tag_slug`)
+#### `entity_tags` (PK: `entity_id`, `tag_slug`)
 
-| Column     | Type   | Constraints | Default |
-| ---------- | ------ | ----------- | ------- |
-| `org_id`   | `TEXT` | PK          | —       |
-| `tag_slug` | `TEXT` | PK          | —       |
+| Column      | Type   | Constraints | Default |
+| ----------- | ------ | ----------- | ------- |
+| `entity_id` | `TEXT` | PK          | —       |
+| `tag_slug`  | `TEXT` | PK          | —       |
 
 #### `job_tags` (PK: `job_id`, `tag_slug`)
 
@@ -794,7 +754,7 @@ erDiagram
 | ------------- | --------- | ----------- | ------- |
 | `source_id`   | `TEXT`    | PK          | —       |
 | `adapter`     | `TEXT`    | NOT NULL    | —       |
-| `org_id`      | `TEXT`    | nullable    | —       |
+| `entity_id`   | `TEXT`    | nullable    | —       |
 | `config_json` | `TEXT`    | NOT NULL    | —       |
 | `enabled`     | `INTEGER` | NOT NULL    | —       |
 | `last_run_at` | `INTEGER` | nullable    | —       |
@@ -813,29 +773,29 @@ erDiagram
 | `content_hash` | `TEXT`    | nullable    | —       |
 | `last_seen_at` | `INTEGER` | NOT NULL    | —       |
 
-#### `partner_policies` (PK: `partner_org_id`)
+#### `partner_policies` (PK: `partner_entity_id`)
 
-| Column           | Type      | Constraints | Default |
-| ---------------- | --------- | ----------- | ------- |
-| `partner_org_id` | `TEXT`    | PK          | —       |
-| `flood_mode`     | `TEXT`    | NOT NULL    | —       |
-| `updated_at`     | `INTEGER` | NOT NULL    | —       |
-| `updated_by`     | `TEXT`    | NOT NULL    | —       |
+| Column              | Type      | Constraints | Default |
+| ------------------- | --------- | ----------- | ------- |
+| `partner_entity_id` | `TEXT`    | PK          | —       |
+| `flood_mode`        | `TEXT`    | NOT NULL    | —       |
+| `updated_at`        | `INTEGER` | NOT NULL    | —       |
+| `updated_by`        | `TEXT`    | NOT NULL    | —       |
 
 #### `audit_log` (PK: `audit_id`)
 
-| Column         | Type      | Constraints | Default |
-| -------------- | --------- | ----------- | ------- |
-| `audit_id`     | `TEXT`    | PK          | —       |
-| `actor_did`    | `TEXT`    | NOT NULL    | —       |
-| `action`       | `TEXT`    | NOT NULL    | —       |
-| `entity_kind`  | `TEXT`    | NOT NULL    | —       |
-| `entity_id`    | `TEXT`    | NOT NULL    | —       |
-| `scope_org_id` | `TEXT`    | nullable    | —       |
-| `reason`       | `TEXT`    | nullable    | —       |
-| `before_json`  | `TEXT`    | nullable    | —       |
-| `after_json`   | `TEXT`    | nullable    | —       |
-| `created_at`   | `INTEGER` | NOT NULL    | —       |
+| Column            | Type      | Constraints | Default |
+| ----------------- | --------- | ----------- | ------- |
+| `audit_id`        | `TEXT`    | PK          | —       |
+| `actor_did`       | `TEXT`    | NOT NULL    | —       |
+| `action`          | `TEXT`    | NOT NULL    | —       |
+| `entity_kind`     | `TEXT`    | NOT NULL    | —       |
+| `entity_id`       | `TEXT`    | NOT NULL    | —       |
+| `scope_entity_id` | `TEXT`    | nullable    | —       |
+| `reason`          | `TEXT`    | nullable    | —       |
+| `before_json`     | `TEXT`    | nullable    | —       |
+| `after_json`      | `TEXT`    | nullable    | —       |
+| `created_at`      | `INTEGER` | NOT NULL    | —       |
 
 ## 4. Verified Domain State Machines
 
@@ -920,31 +880,29 @@ stateDiagram-v2
     shed --> shed: auto_brake
 ```
 
-## 5. Verified `HarbourOrb` Mutation Catalog (22 Operations)
+## 5. Verified `HarbourOrb` Mutation Catalog (20 Operations)
 
 Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `harbourModel`, every mutation is audited, and `audit_log` is strictly append-only.
 
-| Operation            | Group              | Zanzibar Guard            | Tables Written                                                                       | Audited |
-| -------------------- | ------------------ | ------------------------- | ------------------------------------------------------------------------------------ | ------- |
-| `upsertOrganization` | Organizations      | `org#admin`               | `organizations`                                                                      | true    |
-| `deleteOrganization` | Organizations      | `system#superadmin`       | `organizations`                                                                      | true    |
-| `setAffiliation`     | Organizations      | `org#admin`               | `organization_affiliations`, `orbit_tuples`                                          | true    |
-| `removeAffiliation`  | Organizations      | `org#admin`               | `organization_affiliations`, `orbit_tuples`                                          | true    |
-| `upsertPerson`       | Directory          | `system#superadmin`       | `people`                                                                             | true    |
-| `deletePerson`       | Directory          | `system#superadmin`       | `people`                                                                             | true    |
-| `upsertProject`      | Directory          | `org#moderator`           | `projects`                                                                           | true    |
-| `deleteProject`      | Directory          | `system#superadmin`       | `projects`                                                                           | true    |
-| `upsertJob`          | Jobs               | `org#moderator`           | `jobs`, `orbit_tuples`                                                               | true    |
-| `moderateJob`        | Jobs               | `job#moderate`            | `jobs`                                                                               | true    |
-| `deleteJob`          | Jobs               | `system#superadmin`       | `jobs`, `orbit_tuples`                                                               | true    |
-| `upsertEvent`        | Events & News      | `org#moderator`           | `events`                                                                             | true    |
-| `deleteEvent`        | Events & News      | `system#superadmin`       | `events`                                                                             | true    |
-| `upsertNewsItem`     | Events & News      | `org#moderator`           | `news_items`                                                                         | true    |
-| `deleteNewsItem`     | Events & News      | `system#superadmin`       | `news_items`                                                                         | true    |
-| `upsertTag`          | Taxonomy           | `system#superadmin`       | `tags`                                                                               | true    |
-| `setEntityTags`      | Taxonomy           | `org#moderator`           | `org_tags`, `job_tags`, `event_tags`, `news_tags`                                    | true    |
-| `upsertImportSource` | Ingestion          | `system#superadmin`       | `import_sources`                                                                     | true    |
-| `recordImportRun`    | Ingestion          | `system#superadmin`       | `import_sources`, `imported_records`, `jobs`, `events`, `news_items`, `orbit_tuples` | true    |
-| `setPartnerPolicy`   | Governance & ReBAC | `org#admin`               | `partner_policies`                                                                   | true    |
-| `grantRole`          | Governance & ReBAC | `org#can_grant_moderator` | `orbit_tuples`                                                                       | true    |
-| `revokeRole`         | Governance & ReBAC | `org#can_grant_moderator` | `orbit_tuples`                                                                       | true    |
+| Operation              | Group              | Zanzibar Guard               | Tables Written                                                                       | Audited |
+| ---------------------- | ------------------ | ---------------------------- | ------------------------------------------------------------------------------------ | ------- |
+| `upsertEntity`         | Entities           | `entity#manage_entities`     | `entities`, `orbit_tuples`                                                           | true    |
+| `deleteEntity`         | Entities           | `system#manage_entities`     | `entities`, `orbit_tuples`                                                           | true    |
+| `setEntityRelation`    | Entities           | `entity#manage_entities`     | `entity_relations`, `orbit_tuples`                                                   | true    |
+| `removeEntityRelation` | Entities           | `entity#manage_entities`     | `entity_relations`, `orbit_tuples`                                                   | true    |
+| `upsertJob`            | Jobs               | `entity#moderator`           | `jobs`, `orbit_tuples`                                                               | true    |
+| `moderateJob`          | Jobs               | `job#moderate`               | `jobs`                                                                               | true    |
+| `deleteJob`            | Jobs               | `system#manage_jobs`         | `jobs`, `orbit_tuples`                                                               | true    |
+| `upsertEvent`          | Events & News      | `entity#manage_events`       | `events`                                                                             | true    |
+| `deleteEvent`          | Events & News      | `system#manage_events`       | `events`                                                                             | true    |
+| `upsertNewsItem`       | Events & News      | `entity#manage_news`         | `news_items`                                                                         | true    |
+| `deleteNewsItem`       | Events & News      | `system#manage_news`         | `news_items`                                                                         | true    |
+| `upsertTag`            | Taxonomy           | `system#manage_entities`     | `tags`                                                                               | true    |
+| `setEntityTags`        | Taxonomy           | `entity#moderator`           | `entity_tags`, `job_tags`, `event_tags`, `news_tags`                                 | true    |
+| `upsertImportSource`   | Ingestion          | `system#manage_imports`      | `import_sources`                                                                     | true    |
+| `recordImportRun`      | Ingestion          | `system#manage_imports`      | `import_sources`, `imported_records`, `jobs`, `events`, `news_items`, `orbit_tuples` | true    |
+| `setPartnerPolicy`     | Governance & ReBAC | `entity#admin`               | `partner_policies`                                                                   | true    |
+| `grantRole`            | Governance & ReBAC | `entity#can_grant_moderator` | `orbit_tuples`                                                                       | true    |
+| `revokeRole`           | Governance & ReBAC | `entity#can_grant_moderator` | `orbit_tuples`                                                                       | true    |
+| `grantCapability`      | Governance & ReBAC | `system#superadmin`          | `orbit_tuples`                                                                       | true    |
+| `revokeCapability`     | Governance & ReBAC | `system#superadmin`          | `orbit_tuples`                                                                       | true    |

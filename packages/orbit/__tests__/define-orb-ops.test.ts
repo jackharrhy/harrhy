@@ -45,7 +45,7 @@ const TEST_OPERATIONS: Record<string, OrbOperationSpec> = {
     table: "organizations",
     pk: "org_id",
     scopeCol: "org_id",
-    guard: { objectType: "org", relation: "admin" },
+    guard: { objectType: "entity", relation: "admin" },
     writes: ["organizations"],
     invalidates: ["organizations"],
     audits: true,
@@ -67,7 +67,7 @@ const TEST_OPERATIONS: Record<string, OrbOperationSpec> = {
     pk: "job_id",
     lockedCols: ["job_status"],
     scopeCol: "org_id",
-    guard: { objectType: "org", relation: "moderator" },
+    guard: { objectType: "entity", relation: "moderator" },
     writes: ["jobs", "orbit_tuples"],
     invalidates: ["jobs"],
     audits: true,
@@ -95,7 +95,7 @@ const TEST_OPERATIONS: Record<string, OrbOperationSpec> = {
     name: "grantRole",
     kind: "custom",
     scopeCol: "object_id",
-    guard: { objectType: "org", relation: "can_grant_moderator" },
+    guard: { objectType: "entity", relation: "can_grant_moderator" },
     writes: ["orbit_tuples"],
     invalidates: ["roles"],
     audits: true,
@@ -144,8 +144,8 @@ function createTestHarbourOrb() {
             {
               objectType: "job",
               objectId: String(input.job_id),
-              relation: "org",
-              subjectType: "org",
+              relation: "entity",
+              subjectType: "entity",
               subjectId: String(input.org_id),
             },
             typeof ctx.principal === "string" ? ctx.principal : "system",
@@ -214,7 +214,7 @@ function createTestHarbourOrb() {
           }
           ctx.rebac?.grant(
             {
-              objectType: "org",
+              objectType: "entity",
               objectId: rawInput.object_id,
               relation: "moderator",
               subjectType: "did",
@@ -257,7 +257,7 @@ async function setupSeededRuntime() {
   });
   for (const orgId of ["technl", "acme", "genesis", "beta"]) {
     rebac.grant({
-      objectType: "org",
+      objectType: "entity",
       objectId: orgId,
       relation: "system",
       subjectType: "system",
@@ -265,35 +265,35 @@ async function setupSeededRuntime() {
     });
   }
   rebac.grant({
-    objectType: "org",
+    objectType: "entity",
     objectId: "acme",
     relation: "parent",
-    subjectType: "org",
+    subjectType: "entity",
     subjectId: "technl",
   });
   rebac.grant({
-    objectType: "org",
+    objectType: "entity",
     objectId: "beta",
     relation: "parent",
-    subjectType: "org",
+    subjectType: "entity",
     subjectId: "genesis",
   });
   rebac.grant({
-    objectType: "org",
+    objectType: "entity",
     objectId: "technl",
     relation: "admin",
     subjectType: "did",
     subjectId: "did:plc:alice",
   });
   rebac.grant({
-    objectType: "org",
+    objectType: "entity",
     objectId: "technl",
     relation: "moderator",
     subjectType: "did",
     subjectId: "did:plc:bob",
   });
   rebac.grant({
-    objectType: "org",
+    objectType: "entity",
     objectId: "genesis",
     relation: "admin",
     subjectType: "did",

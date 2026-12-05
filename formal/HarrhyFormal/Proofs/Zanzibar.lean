@@ -48,8 +48,8 @@ theorem derives_monotone {model : ModelSpec} {t1 t2 : List Tuple}
       h)
 
 /-- Universal non-escalation (Harbour): for ANY tuple graph, no combination of
-    `org#admin`, `org#moderator`, or `parent` tuples can ever grant `system#superadmin`
-    unless a tuple explicitly exists on `system:<sysId>#superadmin`. -/
+    `entity#admin`, `entity#moderator`, `parent`, or `system#manage_*` tuples can ever grant
+    `system#superadmin` unless a tuple explicitly exists on `system:<sysId>#superadmin`. -/
 theorem harbour_no_superadmin_escalation (tuples : List Tuple) (sysId did : String)
     (hNoDirect : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.objId = sysId ∧ t.rel = "superadmin")) :
     ¬ Derives Data.Harbour.harbourModel tuples "system" sysId "superadmin" "did" did := by
@@ -62,12 +62,12 @@ theorem harbour_no_superadmin_escalation (tuples : List Tuple) (sysId did : Stri
     | directExact hmem => exact hNoDirect _ hmem ⟨rfl, rfl, rfl⟩
     | directUserset hmem _ => exact hNoDirect _ hmem ⟨rfl, rfl, rfl⟩
 
-/-- Universal delegation boundary (Harbour): for ANY tuple graph and ANY org,
-    `org#can_grant_moderator` holds if and only if `org#admin` holds.
-    (A plain `org#moderator` tuple can NEVER satisfy `can_grant_moderator`.) -/
-theorem harbour_can_grant_moderator_iff_admin (tuples : List Tuple) (orgId did : String) :
-    Derives Data.Harbour.harbourModel tuples "org" orgId "can_grant_moderator" "did" did ↔
-    Derives Data.Harbour.harbourModel tuples "org" orgId "admin" "did" did := by
+/-- Universal delegation boundary (Harbour): for ANY tuple graph and ANY entity,
+    `entity#can_grant_moderator` holds if and only if `entity#admin` holds.
+    (A plain `entity#moderator` tuple can NEVER satisfy `can_grant_moderator`.) -/
+theorem harbour_can_grant_moderator_iff_admin (tuples : List Tuple) (entityId did : String) :
+    Derives Data.Harbour.harbourModel tuples "entity" entityId "can_grant_moderator" "did" did ↔
+    Derives Data.Harbour.harbourModel tuples "entity" entityId "admin" "did" did := by
   constructor
   · intro h
     cases h with
@@ -78,6 +78,100 @@ theorem harbour_can_grant_moderator_iff_admin (tuples : List Tuple) (orgId did :
       | computed hadmin => exact hadmin
   · intro hadmin
     exact Derives.step (by simp [lookupRewrite, Data.Harbour.harbourModel]) (DerivesRw.computed hadmin)
+
+private theorem lookup_harbour_superadmin {pType : String} {rw : Rewrite}
+    (h : lookupRewrite Data.Harbour.harbourModel pType "superadmin" = some rw) :
+    pType = "system" ∧ rw = .direct := by
+  unfold lookupRewrite Data.Harbour.harbourModel at h
+  by_cases hSys : pType = "system"
+  · subst hSys; simp at h; exact ⟨rfl, h.symm⟩
+  · have hne : ("system" == pType) = false := by
+      rw [beq_eq_false_iff_ne]; exact fun heq => hSys heq.symm
+    simp [hne] at h
+
+private theorem lookup_harbour_manage_entities {pType : String} {rw : Rewrite}
+    (h : lookupRewrite Data.Harbour.harbourModel pType "manage_entities" = some rw) :
+    (pType = "system" ∧ rw = .union [.direct, .computed "superadmin"]) ∨
+    (pType = "entity" ∧ rw = .union [.computed "admin", .tupleToUserset "parent" "admin", .tupleToUserset "system" "manage_entities"]) := by
+  unfold lookupRewrite Data.Harbour.harbourModel at h
+  by_cases hSys : pType = "system"
+  · subst hSys; simp at h; exact Or.inl ⟨rfl, h.symm⟩
+  · have hneSys : ("system" == pType) = false := by
+      rw [beq_eq_false_iff_ne]; exact fun heq => hSys heq.symm
+    by_cases hEnt : pType = "entity"
+    · subst hEnt; simp [hneSys] at h; exact Or.inr ⟨rfl, h.symm⟩
+    · have hneEnt : ("entity" == pType) = false := by
+        rw [beq_eq_false_iff_ne]; exact fun heq => hEnt heq.symm
+      simp [hneSys, hneEnt] at h
+
+/-- Universal scope isolation (Harbour): for ANY tuple graph where no tuple grants
+    `entity:<entityId>#admin`, no `parent` edge leaves `entity:<entityId>`, no `system`
+    edge points to a non-system object, and no `system#manage_entities` or `system#superadmin`
+    tuple exists, `did` can NEVER derive `entity:<entityId>#manage_entities`. -/
+theorem harbour_entity_edit_scope_isolation (tuples : List Tuple) (entityId did : String)
+    (hNoDirectAdmin : ∀ t ∈ tuples, ¬(t.objType = "entity" ∧ t.objId = entityId ∧ t.rel = "admin"))
+    (hNoParent : ∀ t ∈ tuples, ¬(t.objType = "entity" ∧ t.objId = entityId ∧ t.rel = "parent"))
+    (hSystemEdgeTyped : ∀ t ∈ tuples, t.objType = "entity" ∧ t.objId = entityId ∧ t.rel = "system" → t.subjType = "system")
+    (hNoManageEntities : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "manage_entities"))
+    (hNoSuperadmin : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "superadmin")) :
+    ¬ Derives Data.Harbour.harbourModel tuples "entity" entityId "manage_entities" "did" did := by
+  intro h
+  cases h with
+  | step hlk hrw =>
+    simp [lookupRewrite, Data.Harbour.harbourModel] at hlk
+    subst hlk
+    cases hrw with
+    | union hmem hinner =>
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+      rcases hmem with rfl | rfl | rfl
+      · cases hinner with
+        | computed hadmin =>
+          cases hadmin with
+          | step hlk2 hrw2 =>
+            simp [lookupRewrite, Data.Harbour.harbourModel] at hlk2
+            subst hlk2
+            cases hrw2 with
+            | union hmem2 hinner2 =>
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem2
+              rcases hmem2 with rfl | rfl
+              · cases hinner2 with
+                | directExact hm => exact hNoDirectAdmin _ hm ⟨rfl, rfl, rfl⟩
+                | directUserset hm _ => exact hNoDirectAdmin _ hm ⟨rfl, rfl, rfl⟩
+              · cases hinner2 with
+                | tupleToUserset _ hsup =>
+                  cases hsup with
+                  | step hlk3 hrw3 =>
+                    rcases lookup_harbour_superadmin hlk3 with ⟨hp, hr3⟩
+                    subst hp; subst hr3
+                    cases hrw3 with
+                    | directExact hm => exact hNoSuperadmin _ hm ⟨rfl, rfl⟩
+                    | directUserset hm _ => exact hNoSuperadmin _ hm ⟨rfl, rfl⟩
+      · cases hinner with
+        | tupleToUserset hm _ => exact hNoParent _ hm ⟨rfl, rfl, rfl⟩
+      · cases hinner with
+        | tupleToUserset hm hme =>
+          have hSubjSys := hSystemEdgeTyped _ hm ⟨rfl, rfl, rfl⟩
+          cases hme with
+          | step hlk3 hrw3 =>
+            rcases lookup_harbour_manage_entities hlk3 with ⟨hp, hr3⟩ | ⟨hp, _⟩
+            · subst hp; subst hr3
+              cases hrw3 with
+              | union hmem3 hinner3 =>
+                simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem3
+                rcases hmem3 with rfl | rfl
+                · cases hinner3 with
+                  | directExact hm3 => exact hNoManageEntities _ hm3 ⟨rfl, rfl⟩
+                  | directUserset hm3 _ => exact hNoManageEntities _ hm3 ⟨rfl, rfl⟩
+                · cases hinner3 with
+                  | computed hsup =>
+                    cases hsup with
+                    | step hlk4 hrw4 =>
+                      rcases lookup_harbour_superadmin hlk4 with ⟨_, hr4⟩
+                      subst hr4
+                      cases hrw4 with
+                      | directExact hm4 => exact hNoSuperadmin _ hm4 ⟨rfl, rfl⟩
+                      | directUserset hm4 _ => exact hNoSuperadmin _ hm4 ⟨rfl, rfl⟩
+            · simp at hSubjSys; rw [hSubjSys] at hp; exact absurd hp (by decide)
 
 private theorem lookup_teacms_superadmin {pType : String} {rw : Rewrite}
     (h : lookupRewrite Data.TeaCMS.teacmsModel pType "superadmin" = some rw) :

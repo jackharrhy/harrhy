@@ -2,50 +2,34 @@
 // Do not hand-edit — edit Lean specs in `formal/HarrhyFormal/Data/` and run `mise run formal`.
 
 export const HARBOUR_FORMAL_STATS = {
-  tableCount: 16,
-  relationCount: 19,
-  mutationCount: 22,
+  tableCount: 14,
+  relationCount: 17,
+  mutationCount: 20,
   jobStateCount: 6,
   jobTransitionCount: 20,
 } as const;
 
 export const HARBOUR_ER_MERMAID = `erDiagram
-    ORGANIZATIONS {
-        TEXT org_id PK
-        TEXT org_slug UK
-        TEXT org_name
-        TEXT org_kind
-        TEXT org_website
-        TEXT org_description
-        TEXT org_logo_r2_key
-        INTEGER org_created_at
+    ENTITIES {
+        TEXT entity_id PK
+        TEXT entity_slug UK
+        TEXT entity_name
+        TEXT entity_kind
+        TEXT entity_website
+        TEXT entity_description
+        TEXT entity_logo_r2_key
+        INTEGER entity_created_at
     }
-    ORGANIZATION_AFFILIATIONS {
-        TEXT org_id PK
-        TEXT parent_org_id PK
-        TEXT affiliation_kind PK
+    ENTITY_RELATIONS {
+        TEXT entity_id PK
+        TEXT related_entity_id PK
+        TEXT relation_kind PK
         INTEGER verified_at
         TEXT verified_by
     }
-    PEOPLE {
-        TEXT person_id PK
-        TEXT person_slug UK
-        TEXT person_name
-        TEXT person_bio
-        TEXT person_website
-    }
-    PROJECTS {
-        TEXT project_id PK
-        TEXT project_slug UK
-        TEXT project_name
-        TEXT project_url
-        TEXT project_description
-        TEXT org_id
-        TEXT person_id
-    }
     JOBS {
         TEXT job_id PK
-        TEXT org_id
+        TEXT entity_id
         TEXT job_title
         TEXT job_url
         TEXT workplace_type
@@ -59,7 +43,7 @@ export const HARBOUR_ER_MERMAID = `erDiagram
     EVENTS {
         TEXT event_id PK
         TEXT event_slug UK
-        TEXT organizer_org_id
+        TEXT organizer_entity_id
         TEXT organizer_name
         TEXT event_title
         TEXT event_description
@@ -75,7 +59,7 @@ export const HARBOUR_ER_MERMAID = `erDiagram
     NEWS_ITEMS {
         TEXT news_id PK
         TEXT news_slug UK
-        TEXT org_id
+        TEXT entity_id
         TEXT news_title
         TEXT news_excerpt
         TEXT news_url
@@ -88,8 +72,8 @@ export const HARBOUR_ER_MERMAID = `erDiagram
         TEXT tag_slug PK
         TEXT tag_label
     }
-    ORG_TAGS {
-        TEXT org_id PK
+    ENTITY_TAGS {
+        TEXT entity_id PK
         TEXT tag_slug PK
     }
     JOB_TAGS {
@@ -107,7 +91,7 @@ export const HARBOUR_ER_MERMAID = `erDiagram
     IMPORT_SOURCES {
         TEXT source_id PK
         TEXT adapter
-        TEXT org_id
+        TEXT entity_id
         TEXT config_json
         INTEGER enabled
         INTEGER last_run_at
@@ -124,7 +108,7 @@ export const HARBOUR_ER_MERMAID = `erDiagram
         INTEGER last_seen_at
     }
     PARTNER_POLICIES {
-        TEXT partner_org_id PK
+        TEXT partner_entity_id PK
         TEXT flood_mode
         INTEGER updated_at
         TEXT updated_by
@@ -135,31 +119,29 @@ export const HARBOUR_ER_MERMAID = `erDiagram
         TEXT action
         TEXT entity_kind
         TEXT entity_id
-        TEXT scope_org_id
+        TEXT scope_entity_id
         TEXT reason
         TEXT before_json
         TEXT after_json
         INTEGER created_at
     }
-    ORGANIZATIONS ||--o{ ORGANIZATION_AFFILIATIONS : "member"
-    ORGANIZATIONS ||--o{ ORGANIZATION_AFFILIATIONS : "parent"
-    ORGANIZATIONS ||--o| PARTNER_POLICIES : "governs"
-    ORGANIZATIONS ||--o{ PROJECTS : "owns"
-    PEOPLE ||--o{ PROJECTS : "creates"
-    ORGANIZATIONS ||--o{ JOBS : "posts"
-    ORGANIZATIONS ||--o{ EVENTS : "organizes"
-    ORGANIZATIONS ||--o{ NEWS_ITEMS : "publishes"
-    ORGANIZATIONS ||--o{ ORG_TAGS : "tagged"
-    TAGS ||--o{ ORG_TAGS : "in"
+    ENTITIES ||--o{ ENTITY_RELATIONS : "subject"
+    ENTITIES ||--o{ ENTITY_RELATIONS : "related"
+    ENTITIES ||--o| PARTNER_POLICIES : "governs"
+    ENTITIES ||--o{ JOBS : "posts"
+    ENTITIES ||--o{ EVENTS : "organizes"
+    ENTITIES ||--o{ NEWS_ITEMS : "publishes"
+    ENTITIES ||--o{ ENTITY_TAGS : "tagged"
+    TAGS ||--o{ ENTITY_TAGS : "in"
     JOBS ||--o{ JOB_TAGS : "tagged"
     TAGS ||--o{ JOB_TAGS : "in"
     EVENTS ||--o{ EVENT_TAGS : "tagged"
     TAGS ||--o{ EVENT_TAGS : "in"
     NEWS_ITEMS ||--o{ NEWS_TAGS : "tagged"
     TAGS ||--o{ NEWS_TAGS : "in"
-    ORGANIZATIONS ||--o{ IMPORT_SOURCES : "scraped_by"
+    ENTITIES ||--o{ IMPORT_SOURCES : "scraped_by"
     IMPORT_SOURCES ||--o{ IMPORTED_RECORDS : "tracks"
-    ORGANIZATIONS ||--o{ AUDIT_LOG : "scoped_to"`;
+    ENTITIES ||--o{ AUDIT_LOG : "scoped_to"`;
 
 export const HARBOUR_JOB_MACHINE_MERMAID = `stateDiagram-v2
     [*] --> pending

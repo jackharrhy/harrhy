@@ -17,29 +17,29 @@ async function seedFixture() {
   const store = await createHarbourStore(createNodeSqlStorage(db), {
     bootstrapSuperadminDids: [OWNER],
   });
-  await store.mutate("upsertOrganization", OWNER, {
-    org_id: "technl",
-    org_slug: "technl",
-    org_name: "TechNL",
-    org_kind: "partner",
+  await store.mutate("upsertEntity", OWNER, {
+    entity_id: "technl",
+    entity_slug: "technl",
+    entity_name: "TechNL",
+    entity_kind: "partner",
   });
-  await store.mutate("upsertOrganization", OWNER, {
-    org_id: "org-spellbook",
-    org_slug: "spellbook",
-    org_name: "Spellbook",
-    org_kind: "company",
-    org_website: "https://spellbook.legal",
-    org_description: "AI contract drafting in St. John's",
-    org_logo_r2_key: "https://siliconharbour.dev/images/spellbook.webp",
+  await store.mutate("upsertEntity", OWNER, {
+    entity_id: "company-spellbook",
+    entity_slug: "spellbook",
+    entity_name: "Spellbook",
+    entity_kind: "company",
+    entity_website: "https://spellbook.legal",
+    entity_description: "AI contract drafting in St. John's",
+    entity_logo_r2_key: "https://siliconharbour.dev/images/spellbook.webp",
   });
-  await store.mutate("setAffiliation", OWNER, {
-    org_id: "org-spellbook",
-    parent_org_id: "technl",
-    affiliation_kind: "member",
+  await store.mutate("setEntityRelation", OWNER, {
+    entity_id: "company-spellbook",
+    related_entity_id: "technl",
+    relation_kind: "member",
   });
   await store.mutate("upsertJob", OWNER, {
     job_id: "job-sb-1",
-    org_id: "org-spellbook",
+    entity_id: "company-spellbook",
     job_title: "Staff TypeScript Engineer",
     job_url: "https://spellbook.legal/careers/staff-ts",
     workplace_type: "hybrid",
@@ -51,7 +51,7 @@ async function seedFixture() {
     event_id: "ev-devfest",
     event_slug: "devfest-st-johns-2026",
     event_title: "DevFest St. John's 2026",
-    organizer_org_id: "org-spellbook",
+    organizer_entity_id: "company-spellbook",
     organizer_name: "Spellbook",
     event_description: "Annual community developer conference in St. John's.",
     starts_at: Date.now() + 86_400_000 * 10,
@@ -61,12 +61,13 @@ async function seedFixture() {
   });
   await store.mutate("upsertNewsItem", OWNER, {
     news_id: "news-1",
+    news_slug: "spellbook-expands",
     news_title: "Spellbook expands St. John's team",
     news_url: "https://betakit.com/spellbook",
     news_kind: "article",
     news_excerpt:
       "St. John's legal AI company announces new engineering roles.",
-    org_id: "org-spellbook",
+    entity_id: "company-spellbook",
     published_at: Date.UTC(2026, 11, 2),
   });
   return { db, store };
@@ -117,14 +118,14 @@ test("Harbour MCP satisfies Firegoat AX patterns and emits PostHog-style telemet
       onMcpTelemetry: (ev) => telemetryEvents.push(ev),
     });
 
-    // 1. tools/list exposes all 9 read-only annotated tools
+    // 1. tools/list exposes all 7 read-only annotated tools
     const listRes = await callMcp(
       router,
       { method: "tools/list", params: {} },
       { "User-Agent": "Claude-Desktop/1.2" },
     );
     const tools = listRes.result?.tools ?? [];
-    assert.equal(tools.length, 9);
+    assert.equal(tools.length, 7);
     for (const t of tools) {
       assert.equal(t.annotations?.readOnlyHint, true);
       assert.equal(t.annotations?.idempotentHint, true);
@@ -146,29 +147,29 @@ test("Harbour MCP satisfies Firegoat AX patterns and emits PostHog-style telemet
       { "Mcp-Session-Id": "sess-ax-1" },
     );
     const searchData = searchRes.result?.structuredContent ?? {};
-    assert.equal(searchData.count, 4); // 1 org + 1 job + 1 event + 1 news
-    assert.equal((searchData.organizations as unknown[]).length, 1);
+    assert.equal(searchData.count, 4); // 1 entity + 1 job + 1 event + 1 news
+    assert.equal((searchData.entities as unknown[]).length, 1);
     assert.equal((searchData.jobs as unknown[]).length, 1);
     assert.equal((searchData.events as unknown[]).length, 1);
     assert.equal((searchData.news as unknown[]).length, 1);
 
-    // 3. Single-turn get_organization returns org + jobs + events without R2/null bloat
-    const orgRes = await callMcp(router, {
+    // 3. Single-turn get_entity returns entity + jobs + events without R2/null bloat
+    const entityRes = await callMcp(router, {
       method: "tools/call",
       params: {
-        name: "get_organization",
+        name: "get_entity",
         arguments: { slug: "spellbook" },
       },
     });
-    const orgData = orgRes.result?.structuredContent ?? {};
-    assert.equal(orgData.found, true);
-    assert.equal((orgData.active_jobs as unknown[]).length, 1);
-    assert.equal((orgData.upcoming_events as unknown[]).length, 1);
-    const rawOrgText = orgRes.result?.content?.[0]?.text ?? "";
-    assert.equal(rawOrgText.includes("org_logo_r2_key"), false);
-    assert.equal(rawOrgText.includes("cover_r2_key"), false);
+    const entityData = entityRes.result?.structuredContent ?? {};
+    assert.equal(entityData.found, true);
+    assert.equal((entityData.active_jobs as unknown[]).length, 1);
+    assert.equal((entityData.upcoming_events as unknown[]).length, 1);
+    const rawEntityText = entityRes.result?.content?.[0]?.text ?? "";
+    assert.equal(rawEntityText.includes("entity_logo_r2_key"), false);
+    assert.equal(rawEntityText.includes("cover_r2_key"), false);
     assert.equal(
-      rawOrgText.includes("https://siliconharbour.dev/directory/spellbook"),
+      rawEntityText.includes("https://siliconharbour.dev/directory/spellbook"),
       true,
     );
 
@@ -194,7 +195,7 @@ test("Harbour MCP satisfies Firegoat AX patterns and emits PostHog-style telemet
     const missRes = await callMcp(router, {
       method: "tools/call",
       params: {
-        name: "get_organization",
+        name: "get_entity",
         arguments: { slug: "spell" },
       },
     });

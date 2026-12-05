@@ -42,7 +42,7 @@ def harrhyEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "do:SiteOrbObject", protocol := "do_rpc", label := "TeaCMS pages, assets, members" }
   , { fromId := "hub", toId := "do:ContactFormOrbObject", protocol := "do_rpc", label := "Contact submissions" }
   , { fromId := "hub", toId := "do:GuestbookOrbObject", protocol := "do_rpc", label := "Guestbook entries" }
-  , { fromId := "hub", toId := "do:HarbourOrbObject", protocol := "do_rpc", label := "Jobs, orgs, events, news, ReBAC, audit" }
+  , { fromId := "hub", toId := "do:HarbourOrbObject", protocol := "do_rpc", label := "Jobs, entities, events, news, ReBAC, audit" }
   , { fromId := "hub", toId := "do:AuthStoreOrbObject", protocol := "do_rpc", label := "Sessions, invite magic links, DID map" }
   , { fromId := "hub", toId := "r2:site_media", protocol := "r2", label := "Site uploads, logos, job PDFs, covers" }
   , { fromId := "hub", toId := "atproto:pds", protocol := "atproto", label := "OAuth, public blog sync, Spaces mirror" }
@@ -69,16 +69,16 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "atproto:pds", toDetail := "ATProto DID (when subject_type='did')", note := "Mini-Zanzibar principal identity" }
   , { fromOrb := "do:HarbourOrbObject", fromTable := "audit_log", fromCol := "actor_did"
       toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Moderation & mutation actor trail" }
-  , { fromOrb := "do:HarbourOrbObject", fromTable := "organization_affiliations", fromCol := "verified_by"
-      toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Who verified an org affiliation" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "entity_relations", fromCol := "verified_by"
+      toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Who verified an entity relation" }
   , { fromOrb := "do:HarbourOrbObject", fromTable := "partner_policies", fromCol := "updated_by"
       toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Who toggled a partner flood lever" }
   , { fromOrb := "do:TelemetryOrbObject", fromTable := "telemetry_events", fromCol := "actor_did"
       toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Request actor correlation in traces" }
   , { fromOrb := "do:SiteOrbObject", fromTable := "site_assets", fromCol := "r2_key"
       toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Uploaded TeaCMS site asset" }
-  , { fromOrb := "do:HarbourOrbObject", fromTable := "organizations", fromCol := "org_logo_r2_key"
-      toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Organization logo image" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "entities", fromCol := "entity_logo_r2_key"
+      toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Entity logo or avatar image" }
   , { fromOrb := "do:HarbourOrbObject", fromTable := "jobs", fromCol := "pdf_r2_key"
       toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Manually uploaded job description PDF" }
   , { fromOrb := "do:HarbourOrbObject", fromTable := "events", fromCol := "cover_r2_key"

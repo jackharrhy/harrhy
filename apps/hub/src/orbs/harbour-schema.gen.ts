@@ -6,54 +6,36 @@ import {
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
-const harbourOrganizations = sqliteTable("organizations", {
-  org_id: text("org_id").primaryKey(),
-  org_slug: text("org_slug").notNull().unique(),
-  org_name: text("org_name").notNull(),
-  org_kind: text("org_kind").notNull(),
-  org_website: text("org_website"),
-  org_description: text("org_description"),
-  org_logo_r2_key: text("org_logo_r2_key"),
-  org_created_at: integer("org_created_at").notNull(),
+const harbourEntities = sqliteTable("entities", {
+  entity_id: text("entity_id").primaryKey(),
+  entity_slug: text("entity_slug").notNull().unique(),
+  entity_name: text("entity_name").notNull(),
+  entity_kind: text("entity_kind").notNull(),
+  entity_website: text("entity_website"),
+  entity_description: text("entity_description"),
+  entity_logo_r2_key: text("entity_logo_r2_key"),
+  entity_created_at: integer("entity_created_at").notNull(),
 });
 
-const harbourOrganizationAffiliations = sqliteTable(
-  "organization_affiliations",
+const harbourEntityRelations = sqliteTable(
+  "entity_relations",
   {
-    org_id: text("org_id").notNull(),
-    parent_org_id: text("parent_org_id").notNull(),
-    affiliation_kind: text("affiliation_kind").notNull(),
+    entity_id: text("entity_id").notNull(),
+    related_entity_id: text("related_entity_id").notNull(),
+    relation_kind: text("relation_kind").notNull(),
     verified_at: integer("verified_at"),
     verified_by: text("verified_by"),
   },
   (table) => [
     primaryKey({
-      columns: [table.org_id, table.parent_org_id, table.affiliation_kind],
+      columns: [table.entity_id, table.related_entity_id, table.relation_kind],
     }),
   ],
 );
 
-const harbourPeople = sqliteTable("people", {
-  person_id: text("person_id").primaryKey(),
-  person_slug: text("person_slug").notNull().unique(),
-  person_name: text("person_name").notNull(),
-  person_bio: text("person_bio"),
-  person_website: text("person_website"),
-});
-
-const harbourProjects = sqliteTable("projects", {
-  project_id: text("project_id").primaryKey(),
-  project_slug: text("project_slug").notNull().unique(),
-  project_name: text("project_name").notNull(),
-  project_url: text("project_url"),
-  project_description: text("project_description"),
-  org_id: text("org_id"),
-  person_id: text("person_id"),
-});
-
 const harbourJobs = sqliteTable("jobs", {
   job_id: text("job_id").primaryKey(),
-  org_id: text("org_id").notNull(),
+  entity_id: text("entity_id").notNull(),
   job_title: text("job_title").notNull(),
   job_url: text("job_url"),
   workplace_type: text("workplace_type"),
@@ -68,7 +50,7 @@ const harbourJobs = sqliteTable("jobs", {
 const harbourEvents = sqliteTable("events", {
   event_id: text("event_id").primaryKey(),
   event_slug: text("event_slug").notNull().unique(),
-  organizer_org_id: text("organizer_org_id"),
+  organizer_entity_id: text("organizer_entity_id"),
   organizer_name: text("organizer_name"),
   event_title: text("event_title").notNull(),
   event_description: text("event_description"),
@@ -85,7 +67,7 @@ const harbourEvents = sqliteTable("events", {
 const harbourNewsItems = sqliteTable("news_items", {
   news_id: text("news_id").primaryKey(),
   news_slug: text("news_slug").notNull().unique(),
-  org_id: text("org_id"),
+  entity_id: text("entity_id"),
   news_title: text("news_title").notNull(),
   news_excerpt: text("news_excerpt"),
   news_url: text("news_url"),
@@ -100,13 +82,13 @@ const harbourTags = sqliteTable("tags", {
   tag_label: text("tag_label").notNull(),
 });
 
-const harbourOrgTags = sqliteTable(
-  "org_tags",
+const harbourEntityTags = sqliteTable(
+  "entity_tags",
   {
-    org_id: text("org_id").notNull(),
+    entity_id: text("entity_id").notNull(),
     tag_slug: text("tag_slug").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.org_id, table.tag_slug] })],
+  (table) => [primaryKey({ columns: [table.entity_id, table.tag_slug] })],
 );
 
 const harbourJobTags = sqliteTable(
@@ -139,7 +121,7 @@ const harbourNewsTags = sqliteTable(
 const harbourImportSources = sqliteTable("import_sources", {
   source_id: text("source_id").primaryKey(),
   adapter: text("adapter").notNull(),
-  org_id: text("org_id"),
+  entity_id: text("entity_id"),
   config_json: text("config_json").notNull(),
   enabled: integer("enabled").notNull(),
   last_run_at: integer("last_run_at"),
@@ -162,7 +144,7 @@ const harbourImportedRecords = sqliteTable(
 );
 
 const harbourPartnerPolicies = sqliteTable("partner_policies", {
-  partner_org_id: text("partner_org_id").primaryKey(),
+  partner_entity_id: text("partner_entity_id").primaryKey(),
   flood_mode: text("flood_mode").notNull(),
   updated_at: integer("updated_at").notNull(),
   updated_by: text("updated_by").notNull(),
@@ -174,7 +156,7 @@ const harbourAuditLog = sqliteTable("audit_log", {
   action: text("action").notNull(),
   entity_kind: text("entity_kind").notNull(),
   entity_id: text("entity_id").notNull(),
-  scope_org_id: text("scope_org_id"),
+  scope_entity_id: text("scope_entity_id"),
   reason: text("reason"),
   before_json: text("before_json"),
   after_json: text("after_json"),
@@ -182,15 +164,13 @@ const harbourAuditLog = sqliteTable("audit_log", {
 });
 
 export const harbourSchema = {
-  harbourOrganizations,
-  harbourOrganizationAffiliations,
-  harbourPeople,
-  harbourProjects,
+  harbourEntities,
+  harbourEntityRelations,
   harbourJobs,
   harbourEvents,
   harbourNewsItems,
   harbourTags,
-  harbourOrgTags,
+  harbourEntityTags,
   harbourJobTags,
   harbourEventTags,
   harbourNewsTags,

@@ -4,22 +4,20 @@ import { getOperatorDid, type HubEnv } from "../env.ts";
 import { runHubOrbOperationLog } from "../logging.ts";
 import {
   createHarbourStore,
+  type EnrichedHarbourEntity,
   type EnrichedHarbourEvent,
   type EnrichedHarbourJob,
   type EnrichedHarbourNews,
-  type EnrichedHarbourOrg,
   type HarbourActorCapabilities,
-  type HarbourAffiliationRow,
   type HarbourAuditRow,
+  type HarbourEntityQuery,
+  type HarbourEntityRelationRow,
   type HarbourEventQuery,
   type HarbourImportSourceRow,
   type HarbourJobQuery,
   type HarbourManageSnapshot,
   type HarbourNewsQuery,
-  type HarbourOrgQuery,
   type HarbourPartnerPolicyRow,
-  type HarbourPersonRow,
-  type HarbourProjectRow,
   type HarbourStore,
 } from "./harbour-store.ts";
 
@@ -48,10 +46,14 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     });
   }
 
-  async queryOrganizations(
-    filters: HarbourOrgQuery = {},
-  ): Promise<EnrichedHarbourOrg[]> {
-    return (await this.storePromise).queryOrganizations(filters);
+  async queryEntities(
+    filters: HarbourEntityQuery = {},
+  ): Promise<EnrichedHarbourEntity[]> {
+    return (await this.storePromise).queryEntities(filters);
+  }
+
+  async queryEntityRelations(): Promise<HarbourEntityRelationRow[]> {
+    return (await this.storePromise).queryEntityRelations();
   }
 
   async queryJobs(
@@ -70,18 +72,6 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     filters: HarbourNewsQuery = {},
   ): Promise<EnrichedHarbourNews[]> {
     return (await this.storePromise).queryNews(filters);
-  }
-
-  async queryPeople(
-    filters: { q?: string; limit?: number } = {},
-  ): Promise<HarbourPersonRow[]> {
-    return (await this.storePromise).queryPeople(filters);
-  }
-
-  async queryProjects(
-    filters: { orgSlug?: string; q?: string; limit?: number } = {},
-  ): Promise<HarbourProjectRow[]> {
-    return (await this.storePromise).queryProjects(filters);
   }
 
   async queryAuditLog(params: {
@@ -103,10 +93,6 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
 
   async queryImportSources(): Promise<HarbourImportSourceRow[]> {
     return (await this.storePromise).queryImportSources();
-  }
-
-  async queryAffiliations(): Promise<HarbourAffiliationRow[]> {
-    return (await this.storePromise).queryAffiliations();
   }
 
   async queryManageSnapshot(actorDid: string): Promise<HarbourManageSnapshot> {
