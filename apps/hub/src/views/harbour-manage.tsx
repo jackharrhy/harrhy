@@ -26,8 +26,6 @@ import {
   CollectionJumpGrid,
   CollectionToolbar,
   renderStudioShell,
-  STUDIO_DIALOG_SCRIPT,
-  STUDIO_SIDEBAR_TOGGLE_SCRIPT,
   STUDIO_VIEW_TRANSITION_CSS,
   studioBodyStyles,
   StudioEditorDialog,
@@ -61,10 +59,7 @@ import {
   type HarbourManageSnapshot,
 } from "../orbs/harbour-store.ts";
 import type { HarbourMediaAsset } from "../routers/harbour.ts";
-import {
-  HARBOUR_CROPPER_SCRIPT,
-  HarbourImageField,
-} from "./harbour-media-cropper.tsx";
+import { HarbourImageField } from "./harbour-media-cropper.tsx";
 
 export type HarbourManageTab =
   | "overview"
@@ -623,7 +618,7 @@ function ManageDocument(
       </head>
       <body mix={studioBodyStyles}>
         {handle.props.children}
-        <script>{`${STUDIO_SIDEBAR_TOGGLE_SCRIPT}\n${STUDIO_DIALOG_SCRIPT}\n${HARBOUR_CROPPER_SCRIPT}`}</script>
+        <script type="module" src="/assets/harbour-manage-client.js" />
       </body>
     </html>
   );
@@ -1466,7 +1461,11 @@ function renderEntityPortalPage(
                     actorHandle ??
                     formatAccountLabel(actorDid, memberDirectory).primary}
                 </span>
-                <a href={liveSiteHref} mix={studioFooterLinkStyles}>
+                <a
+                  href={liveSiteHref}
+                  data-rmx-document
+                  mix={studioFooterLinkStyles}
+                >
                   View listing
                 </a>
               </div>
@@ -3725,7 +3724,11 @@ export function renderHarbourManagePage(
                 <span style="font-size:0.74rem;color:var(--hui-muted)">
                   {displayUser}
                 </span>
-                <a href={liveSiteHref} mix={studioFooterLinkStyles}>
+                <a
+                  href={liveSiteHref}
+                  data-rmx-document
+                  mix={studioFooterLinkStyles}
+                >
                   Live site
                 </a>
               </div>

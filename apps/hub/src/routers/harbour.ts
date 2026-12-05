@@ -1,5 +1,7 @@
+import { createCookie } from "remix/cookie";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
+import { createCookieSessionStorage } from "remix/session-storage/cookie";
 import {
   handleAuthBounceCallback,
   readSessionFromRequest,
@@ -1217,6 +1219,15 @@ function isCorsRoute(pathname: string): boolean {
   );
 }
 
+function withFlashHeaders(res: Response, setCookie: string | null): Response {
+  const headers = new Headers(res.headers);
+  headers.set("Cache-Control", "no-store");
+  if (setCookie) {
+    headers.append("Set-Cookie", setCookie);
+  }
+  return new Response(res.body, { status: res.status, headers });
+}
+
 export function createHarbourRouter(
   client: HarbourReadClient | HarbourManageClient,
   auth?: HarbourAuthDeps,
@@ -1227,6 +1238,57 @@ export function createHarbourRouter(
   },
 ) {
   const mcpHandler = createHarbourMcpHandler(client, options?.onMcpTelemetry);
+  const flashStorage = createCookieSessionStorage();
+
+  function getFlashCookie() {
+    return createCookie("__harbour_flash", {
+      secrets: [auth?.getSessionSecret() ?? "harbour-flash"],
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/manage",
+    });
+  }
+
+  async function readAndConsumeFlash(request: Request): Promise<{
+    notice: string | null;
+    error: string | null;
+    setCookie: string | null;
+  }> {
+    const cookieHeader = request.headers.get("Cookie");
+    if (!cookieHeader || !cookieHeader.includes("__harbour_flash=")) {
+      return { notice: null, error: null, setCookie: null };
+    }
+    const flashCookie = getFlashCookie();
+    const raw = await flashCookie.parse(cookieHeader);
+    if (!raw) {
+      return { notice: null, error: null, setCookie: null };
+    }
+    const session = await flashStorage.read(raw);
+    const noticeVal = session.get("notice");
+    const errorVal = session.get("error");
+    const notice =
+      typeof noticeVal === "string" && noticeVal ? noticeVal : null;
+    const error = typeof errorVal === "string" && errorVal ? errorVal : null;
+    const setCookie = await flashCookie.serialize("", { maxAge: 0 });
+    return { notice, error, setCookie };
+  }
+
+  async function redirectWithFlash(
+    location: string,
+    flash: { notice?: string; error?: string },
+  ): Promise<Response> {
+    const flashCookie = getFlashCookie();
+    const session = await flashStorage.read(null);
+    if (flash.notice) session.flash("notice", flash.notice);
+    if (flash.error) session.flash("error", flash.error);
+    const saved = await flashStorage.save(session);
+    const headers = new Headers({ Location: location });
+    if (saved) {
+      headers.append("Set-Cookie", await flashCookie.serialize(saved));
+    }
+    return new Response(null, { status: 303, headers });
+  }
+
   const router = createRouter({
     middleware: [
       async (ctx, next) => {
@@ -1441,13 +1503,14 @@ export function createHarbourRouter(
               `/manage/${primaryEntity.entity_slug}`,
               url.origin,
             );
-            for (const key of ["tab", "status", "q", "edit", "notice"]) {
+            for (const key of ["tab", "status", "q", "edit"]) {
               const val = sp.get(key);
               if (val) portalUrl.searchParams.set(key, val);
             }
             return Response.redirect(portalUrl.toString(), 302);
           }
         }
+        const flash = await readAndConsumeFlash(request);
         const activeTab = resolveActiveManageTab(
           sp.get("tab"),
           snapshot.capabilities,
@@ -1477,7 +1540,7 @@ export function createHarbourRouter(
             mediaAssets = [];
           }
         }
-        return renderHtml(
+        const htmlRes = await renderHtml(
           renderHarbourManagePage({
             actorDid: session.did,
             actorHandle: session.handle,
@@ -1492,13 +1555,14 @@ export function createHarbourRouter(
               sp.get("entity")?.trim() ||
               sp.get("partner")?.trim() ||
               undefined,
-            notice: sp.get("notice"),
-            error: sp.get("error"),
+            notice: flash.notice,
+            error: flash.error,
             snapshot,
             analytics,
             mediaAssets,
           }),
         );
+        return withFlashHeaders(htmlRes, flash.setCookie);
       },
 
       async managePortal({ request, url, params }) {
@@ -1531,6 +1595,7 @@ export function createHarbourRouter(
             403,
           );
         }
+        const flash = await readAndConsumeFlash(request);
         const sp = url.searchParams;
         const activeTab = resolveActivePortalTab(
           sp.get("tab"),
@@ -1538,7 +1603,7 @@ export function createHarbourRouter(
           snapshot,
         );
         const jobStatusFilter = parseJobStatusFilter(sp.get("status"));
-        return renderHtml(
+        const htmlRes = await renderHtml(
           renderHarbourManagePage({
             actorDid: session.did,
             actorHandle: session.handle,
@@ -1549,11 +1614,12 @@ export function createHarbourRouter(
             searchQuery: sp.get("q")?.trim() || undefined,
             editId: sp.get("edit")?.trim() || undefined,
             isNew: sp.get("new") === "1",
-            notice: sp.get("notice"),
-            error: sp.get("error"),
+            notice: flash.notice,
+            error: flash.error,
             snapshot,
           }),
         );
+        return withFlashHeaders(htmlRes, flash.setCookie);
       },
 
       async manageAction({ request, url }) {
@@ -1605,15 +1671,15 @@ export function createHarbourRouter(
             }
             const assetUrl = harbourMediaUrlForKey(key);
             if (usedUrls.has(assetUrl)) {
-              redirectUrl.searchParams.set(
-                "error",
-                "Cannot delete an image while it is still used by a listing, event, or story.",
-              );
-              return Response.redirect(redirectUrl.toString(), 303);
+              return redirectWithFlash(redirectUrl.toString(), {
+                error:
+                  "Cannot delete an image while it is still used by a listing, event, or story.",
+              });
             }
             await options.media.delete(key);
-            redirectUrl.searchParams.set("notice", "Deleted unused image.");
-            return Response.redirect(redirectUrl.toString(), 303);
+            return redirectWithFlash(redirectUrl.toString(), {
+              notice: "Deleted unused image.",
+            });
           }
 
           const allAssets = await options.media.list();
@@ -1621,13 +1687,12 @@ export function createHarbourRouter(
           for (const asset of unused) {
             await options.media.delete(asset.key);
           }
-          redirectUrl.searchParams.set(
-            "notice",
-            unused.length === 0
-              ? "No unused images to prune."
-              : `Pruned ${unused.length} unused ${unused.length === 1 ? "image" : "images"}.`,
-          );
-          return Response.redirect(redirectUrl.toString(), 303);
+          return redirectWithFlash(redirectUrl.toString(), {
+            notice:
+              unused.length === 0
+                ? "No unused images to prune."
+                : `Pruned ${unused.length} unused ${unused.length === 1 ? "image" : "images"}.`,
+          });
         }
         try {
           const payload = buildManagePayload(op, form);
@@ -1656,11 +1721,9 @@ export function createHarbourRouter(
         if (kind) redirectUrl.searchParams.set("kind", kind);
         if (q) redirectUrl.searchParams.set("q", q);
         if (entity) redirectUrl.searchParams.set("entity", entity);
-        redirectUrl.searchParams.set(
-          "notice",
-          FRIENDLY_OP_NOTICES[op] ?? "Changes saved.",
-        );
-        return Response.redirect(redirectUrl.toString(), 303);
+        return redirectWithFlash(redirectUrl.toString(), {
+          notice: FRIENDLY_OP_NOTICES[op] ?? "Changes saved.",
+        });
       },
 
       async home({ url }) {
