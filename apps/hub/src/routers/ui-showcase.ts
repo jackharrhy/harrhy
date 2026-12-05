@@ -1,5 +1,6 @@
 import { createRouter } from "remix/router";
 import { get, route } from "remix/routes";
+import type { HarbourJobState } from "../orbs/harbour-job.machine.gen.ts";
 import { renderHtml } from "../views/html.ts";
 import {
   renderHarbourManagePrototype,
@@ -8,7 +9,6 @@ import {
   renderUiPrimitivesPage,
   SHOWCASE_THEMES,
   type HarbourProtoRole,
-  type HarbourProtoTab,
   type PrimitiveStoryId,
   type ShowcaseThemeId,
 } from "../views/ui-showcase.tsx";
@@ -29,12 +29,14 @@ const VALID_HARBOUR_ROLES = new Set<HarbourProtoRole>([
   "technl-mod",
 ]);
 
-const VALID_HARBOUR_TABS = new Set<HarbourProtoTab>([
-  "overview",
-  "jobs",
-  "entities",
-  "partners",
-  "analytics",
+const VALID_JOB_STATUSES = new Set<string>([
+  "all",
+  "pending",
+  "published",
+  "hidden",
+  "rejected",
+  "blocked",
+  "archived",
 ]);
 
 function parseThemeId(raw: string | null): ShowcaseThemeId {
@@ -85,16 +87,15 @@ export function createUiShowcaseRouter() {
         )
           ? (rawRole as HarbourProtoRole)
           : "superadmin";
-        const rawTab = sp.get("tab") ?? "overview";
-        const tab: HarbourProtoTab = VALID_HARBOUR_TABS.has(
-          rawTab as HarbourProtoTab,
-        )
-          ? (rawTab as HarbourProtoTab)
-          : "overview";
+        const rawStatus = sp.get("status")?.trim().toLowerCase() ?? "all";
+        const jobStatusFilter = (
+          VALID_JOB_STATUSES.has(rawStatus) ? rawStatus : "all"
+        ) as HarbourJobState | "all";
         return renderHtml(
           renderHarbourManagePrototype({
             role,
-            tab,
+            tab: sp.get("tab") ?? "overview",
+            jobStatusFilter,
             q: sp.get("q")?.trim() || undefined,
             kind: sp.get("kind")?.trim() || undefined,
             editId: sp.get("edit")?.trim() || undefined,

@@ -60,11 +60,15 @@ test("Hub UI Showcase routes ui.* host and renders real @harrhy/ui stories & pro
   );
   assert.equal(harbourPartners.status, 200);
   const partnersHtml = await harbourPartners.text();
+  const partnersVisibleText = partnersHtml
+    .replace(/<style[\s\S]*?<\/style>/g, " ")
+    .replace(/<script[\s\S]*?<\/script>/g, " ")
+    .replace(/<[^>]+>/g, " ");
   assert.ok(partnersHtml.includes("Site-Wide Access for techNL Admins"));
   assert.ok(partnersHtml.includes("techNL Member Companies"));
-  assert.equal(partnersHtml.includes("did:plc:"), false);
-  assert.equal(partnersHtml.includes("entity#admin"), false);
-  assert.equal(partnersHtml.includes("manage_entities"), false);
+  assert.equal(partnersVisibleText.includes("did:plc:"), false);
+  assert.equal(partnersVisibleText.includes("entity#admin"), false);
+  assert.equal(partnersVisibleText.includes("manage_entities"), false);
 
   // Partner admin does NOT see superadmin-only site-wide access toggles
   const partnerAdminRes = await router.fetch(

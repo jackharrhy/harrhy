@@ -27,12 +27,14 @@ import {
   Server,
   type McpTelemetryEvent,
 } from "@harrhy/orbit/mcp";
+import type { AnalyticsSummaryData } from "@harrhy/ui/analytics";
 import {
   buildSubdomainOrigin,
   getHarbourOrbStub,
   getSessionSecret,
   type HubEnv,
 } from "../env.ts";
+import { fetchSiteAnalyticsFromTelemetry } from "../telemetry-enrichment.ts";
 import type { HarbourJobState } from "../orbs/harbour-job.machine.gen.ts";
 import { HARBOUR_OPERATIONS } from "../orbs/harbour-ops.gen.ts";
 import {
@@ -429,6 +431,8 @@ async function loadManageSnapshot(
       news: [],
       importSources: [],
       partnerPolicies: [],
+      roleTuples: [],
+      capabilityTuples: [],
       auditLog: [],
     };
   }
@@ -483,9 +487,31 @@ async function loadManageSnapshot(
     partnerPolicies: capabilities.isSuperadmin
       ? allPolicies
       : allPolicies.filter((p) => adminSet.has(p.partner_entity_id)),
+    roleTuples: [],
+    capabilityTuples: [],
     auditLog,
   };
 }
+
+const FRIENDLY_OP_NOTICES: Record<string, string> = {
+  moderateJob: "Updated job review status.",
+  upsertJob: "Saved job posting.",
+  deleteJob: "Deleted job posting.",
+  upsertEntity: "Saved directory listing.",
+  deleteEntity: "Deleted directory listing.",
+  setEntityRelation: "Added member company.",
+  removeEntityRelation: "Removed member company.",
+  upsertEvent: "Saved event.",
+  deleteEvent: "Deleted event.",
+  upsertNewsItem: "Saved news item.",
+  deleteNewsItem: "Deleted news item.",
+  upsertImportSource: "Saved import source.",
+  setPartnerPolicy: "Updated job intake setting.",
+  grantRole: "Added team member.",
+  revokeRole: "Removed team member.",
+  grantCapability: "Enabled site-wide access.",
+  revokeCapability: "Disabled site-wide access.",
+};
 
 function parseLimit(raw: string | null): number | undefined {
   if (!raw) return undefined;
@@ -1118,7 +1144,10 @@ function isCorsRoute(pathname: string): boolean {
 export function createHarbourRouter(
   client: HarbourReadClient | HarbourManageClient,
   auth?: HarbourAuthDeps,
-  options?: { onMcpTelemetry?: (event: McpTelemetryEvent) => void },
+  options?: {
+    onMcpTelemetry?: (event: McpTelemetryEvent) => void;
+    fetchAnalytics?: (days?: number) => Promise<AnalyticsSummaryData | null>;
+  },
 ) {
   const mcpHandler = createHarbourMcpHandler(client, options?.onMcpTelemetry);
   const router = createRouter({
@@ -1182,22 +1211,39 @@ export function createHarbourRouter(
             403,
           );
         }
+        const sp = url.searchParams;
         const activeTab = resolveActiveManageTab(
-          url.searchParams.get("tab"),
+          sp.get("tab"),
           snapshot.capabilities,
         );
-        const jobStatusFilter = parseJobStatusFilter(
-          url.searchParams.get("status"),
-        );
+        const jobStatusFilter = parseJobStatusFilter(sp.get("status"));
+        let analytics: AnalyticsSummaryData | null = null;
+        if (
+          (activeTab === "overview" || activeTab === "analytics") &&
+          snapshot.capabilities.canReadAnalytics &&
+          options?.fetchAnalytics
+        ) {
+          try {
+            analytics = await options.fetchAnalytics(14);
+          } catch {
+            analytics = null;
+          }
+        }
         return renderHtml(
           renderHarbourManagePage({
             actorDid: session.did,
             actorHandle: session.handle,
             activeTab,
             jobStatusFilter,
-            notice: url.searchParams.get("notice"),
-            error: url.searchParams.get("error"),
+            entityKindFilter: sp.get("kind")?.trim() || undefined,
+            searchQuery: sp.get("q")?.trim() || undefined,
+            editId: sp.get("edit")?.trim() || undefined,
+            isNew: sp.get("new") === "1",
+            selectedPartnerId: sp.get("partner")?.trim() || undefined,
+            notice: sp.get("notice"),
+            error: sp.get("error"),
             snapshot,
+            analytics,
           }),
         );
       },
@@ -1219,6 +1265,9 @@ export function createHarbourRouter(
         const op = formStr(form, "op");
         const tab = formStr(form, "tab") || "jobs";
         const status = formStr(form, "status");
+        const kind = formStr(form, "kind");
+        const q = formStr(form, "q");
+        const partner = formStr(form, "partner");
         try {
           const payload = buildManagePayload(op, form);
           await client.mutate(op, session.did, payload);
@@ -1242,7 +1291,13 @@ export function createHarbourRouter(
         if (tab === "jobs" && status) {
           redirectUrl.searchParams.set("status", status);
         }
-        redirectUrl.searchParams.set("notice", `Completed ${op}`);
+        if (kind) redirectUrl.searchParams.set("kind", kind);
+        if (q) redirectUrl.searchParams.set("q", q);
+        if (partner) redirectUrl.searchParams.set("partner", partner);
+        redirectUrl.searchParams.set(
+          "notice",
+          FRIENDLY_OP_NOTICES[op] ?? "Changes saved.",
+        );
         return Response.redirect(redirectUrl.toString(), 303);
       },
 
@@ -1684,11 +1739,18 @@ export function handleHarbourRequest(
   env: HubEnv,
   getSession?: (req: Request) => Promise<PdsSession | null>,
 ): Promise<Response> {
-  return createHarbourRouter(getHarbourOrbStub(env), {
-    getSession:
-      getSession ??
-      ((req) => readSessionFromRequest(req, getSessionSecret(env))),
-    getSessionSecret: () => getSessionSecret(env),
-    getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
-  }).fetch(request);
+  return createHarbourRouter(
+    getHarbourOrbStub(env),
+    {
+      getSession:
+        getSession ??
+        ((req) => readSessionFromRequest(req, getSessionSecret(env))),
+      getSessionSecret: () => getSessionSecret(env),
+      getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
+    },
+    {
+      fetchAnalytics: (days = 14) =>
+        fetchSiteAnalyticsFromTelemetry(env, "siliconharbour", days),
+    },
+  ).fetch(request);
 }
