@@ -38,6 +38,8 @@ def main (args : List String) : IO Unit := do
           Codegen.Operations.emitTeaCmsOpsTs)
       , (s!"{repoRoot}/packages/orbit/src/drt-vectors.gen.ts",
           Codegen.Drt.emitDrtVectorsTs)
+      , (s!"{repoRoot}/apps/hub/src/orbs/harbour-diagrams.gen.ts",
+          Codegen.Topology.emitHarbourDiagramsTs)
       ]
     for (path, content) in outputs do
       IO.FS.writeFile path content

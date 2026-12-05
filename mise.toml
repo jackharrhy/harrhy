@@ -16,4 +16,6 @@ description = "Build and verify Lean 4 formal proofs and regenerate all Drizzle 
 run = """
 cd "{{config_root}}/formal"
 lake build && lake exe harrhy-formal && lake exe harrhy-formal --emit-all "{{config_root}}"
+cd "{{config_root}}"
+pnpm --filter @harrhy/hub run render:harbour-diagrams
 """
