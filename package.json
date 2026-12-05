@@ -19,7 +19,6 @@
     "prose:check": "pnpm run tooling:check && pnpm --filter @harrhy/prose run check",
     "format": "vp fmt",
     "format:check": "vp fmt --check",
-    "json-schema:check": "pnpm run tooling:check && pnpm --filter @harrhy/json-schema run check",
     "knip": "knip",
     "knip:check": "knip",
     "ci:preflight": "pnpm run tooling:check && pnpm run knip:check",

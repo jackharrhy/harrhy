@@ -1,12 +1,17 @@
-import * as s from "@harrhy/json-schema";
+import { z } from "zod";
 import { bindTool, defineTool } from "../src/index.ts";
 
 const tool = defineTool({
   name: "typed",
-  input: s.object({
-    value: s.string().transform((value) => value.length, s.number()),
+  input: z.object({
+    value: z.string().transform((value) => value.length),
   }),
-  output: s.object({ length: s.number().transform(String, s.string()) }),
+  output: z.object({
+    length: z.codec(z.number(), z.string(), {
+      decode: String,
+      encode: Number,
+    }),
+  }),
 });
 const validation = {
   invalidInput: () => ({ content: [], isError: true }),
@@ -30,7 +35,7 @@ bindTool(
   validation,
 );
 // @ts-expect-error A tool definition requires its protocol name.
-defineTool({ input: s.object({}) });
+defineTool({ input: z.object({}) });
 bindTool(
   tool,
   // @ts-expect-error No invented ambient Remix context: capture the authorized context in a closure.

@@ -1,6 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import * as s from "remix/data-schema";
-import { defineOrb, orbMethod } from "@harrhy/orbit";
+import { defineOrb, orbMethod, z } from "@harrhy/orbit";
 import { guestbookEntries, guestbookSchema } from "./schema.gen.ts";
 
 export type GuestbookEntryRow = typeof guestbookEntries.$inferSelect;
@@ -18,10 +17,10 @@ export const GuestbookOrb = defineOrb({
   },
   methods: {
     sign: orbMethod(
-      s.object({
-        author: s.string(),
-        website: s.defaulted(s.optional(s.string()), ""),
-        message: s.string(),
+      z.object({
+        author: z.string(),
+        website: z.string().optional().default(""),
+        message: z.string(),
       }),
       (ctx, input) => {
         const author = input.author.trim().slice(0, 80);
@@ -55,9 +54,9 @@ export const GuestbookOrb = defineOrb({
     ),
 
     setStatus: orbMethod(
-      s.object({
-        id: s.string(),
-        status: s.enum_(["pending", "approved", "hidden"]),
+      z.object({
+        id: z.string(),
+        status: z.enum(["pending", "approved", "hidden"]),
       }),
       (ctx, input) => {
         const existing = ctx.db
@@ -76,7 +75,7 @@ export const GuestbookOrb = defineOrb({
       },
     ),
 
-    remove: orbMethod(s.object({ id: s.string() }), (ctx, input) => {
+    remove: orbMethod(z.object({ id: z.string() }), (ctx, input) => {
       ctx.db
         .delete(guestbookEntries)
         .where(eq(guestbookEntries.id, input.id))

@@ -4,14 +4,17 @@ import { DatabaseSync } from "node:sqlite";
 import { RpcSession, type RpcTransport } from "capnweb";
 import { eq } from "drizzle-orm";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import * as s from "remix/data-schema";
 import {
   defineOrb,
   hasRole,
   orbMethod,
+  orbQuery,
   OrbAuthError,
   OrbRuntime,
+  OrbValidationError,
+  runOrbRpcEnvelope,
   watch,
+  z,
   type OrbEphemeralEntry,
   type OrbRole,
   type OrbSessionApi,
@@ -34,9 +37,17 @@ const TasksOrb = defineOrb({
   views: {
     tasks: (db) => db.select().from(tasks).all(),
   },
+  queries: {
+    findTask: orbQuery(
+      z.object({ id: z.string() }),
+      (ctx, input) =>
+        ctx.db.select().from(tasks).where(eq(tasks.id, input.id)).get() ?? null,
+      { public: true, description: "Find one task by id" },
+    ),
+  },
   methods: {
     addTask: orbMethod(
-      s.object({ id: s.string(), title: s.string() }),
+      z.object({ id: z.string(), title: z.string() }),
       async (ctx, input) => {
         const principal = ctx.principal as TestPrincipal;
         if (!hasRole(principal.role, "editor")) {
@@ -55,7 +66,7 @@ const TasksOrb = defineOrb({
       },
     ),
     toggleTask: orbMethod(
-      s.object({ id: s.string(), done: s.boolean() }),
+      z.object({ id: z.string(), done: z.boolean() }),
       async (ctx, input) => {
         const principal = ctx.principal as TestPrincipal;
         if (!hasRole(principal.role, "editor")) {
@@ -337,7 +348,7 @@ test("OrbRuntime allows anonymous callers on public methods while protecting pri
     },
     methods: {
       submit: orbMethod(
-        s.object({ id: s.string(), body: s.string() }),
+        z.object({ id: z.string(), body: z.string() }),
         async (ctx, input) => {
           ctx.db.insert(submissions).values(input).run();
           ctx.invalidate("all");
@@ -345,7 +356,7 @@ test("OrbRuntime allows anonymous callers on public methods while protecting pri
         },
         { public: true },
       ),
-      remove: orbMethod(s.object({ id: s.string() }), async (ctx, input) => {
+      remove: orbMethod(z.object({ id: z.string() }), async (ctx, input) => {
         ctx.db.delete(submissions).where(eq(submissions.id, input.id)).run();
         ctx.invalidate("all");
       }),
@@ -420,4 +431,56 @@ test("OrbRuntime additively upgrades existing SQLite tables from Drizzle schema"
     tag: string;
   }>;
   assert.deepEqual(rows, [{ id: "n1", body: "hello", tag: "" }]);
+});
+
+test("OrbRuntime callQuery validates Zod v4 input and runOrbRpcEnvelope maps Orb errors", async () => {
+  const db = new DatabaseSync(":memory:");
+  const runtime = new OrbRuntime(db, TasksOrb, {
+    pollIntervalMs: 0,
+    authorize: (principal: TestPrincipal, action) => {
+      if (action.kind === "query" && action.isPublic) return true;
+      return hasRole(principal.role, "editor");
+    },
+  });
+
+  await runtime.callMethod({ id: "alice", role: "editor" }, "addTask", {
+    id: "t1",
+    title: "Ship PR A",
+  });
+
+  const found = await runtime.callQuery(
+    { id: "anon", role: "viewer" },
+    "findTask",
+    {
+      id: "t1",
+    },
+  );
+  assert.equal(found?.title, "Ship PR A");
+
+  const invalid = await runOrbRpcEnvelope(() =>
+    runtime.callQuery({ id: "anon", role: "viewer" }, "findTask", {
+      id: 123,
+    } as unknown as { id: string }),
+  );
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.code, "invalid_input");
+
+  await assert.rejects(
+    () =>
+      runtime.callQuery({ id: "anon", role: "viewer" }, "findTask", {
+        id: 123,
+      } as unknown as { id: string }),
+    OrbValidationError,
+  );
+
+  const forbidden = await runOrbRpcEnvelope(() =>
+    runtime.callMethod({ id: "bob", role: "viewer" }, "addTask", {
+      id: "t2",
+      title: "Nope",
+    }),
+  );
+  assert.equal(forbidden.ok, false);
+  assert.equal(forbidden.status, 403);
+  assert.equal(forbidden.code, "forbidden");
 });

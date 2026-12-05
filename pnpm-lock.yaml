@@ -380,22 +380,6 @@ importers:
         specifier: 3.2.0
         version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
 
-  packages/json-schema:
-    dependencies:
-      '@harrhy/result':
-        specifier: 0.1.0
-        version: link:../result
-      '@standard-schema/spec':
-        specifier: 1.1.0
-        version: 1.1.0
-      remix:
-        specifier: 3.2.0
-        version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
-    devDependencies:
-      '@types/node':
-        specifier: 26.6.6
-        version: 26.6.6
-
   packages/logger:
     devDependencies:
       '@types/node':
@@ -417,9 +401,6 @@ importers:
         specifier: 1.1.0
         version: 1.1.0
     devDependencies:
-      '@harrhy/json-schema':
-        specifier: 0.1.0
-        version: link:../json-schema
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -438,15 +419,18 @@ importers:
 
   packages/orbit:
     dependencies:
+      '@standard-schema/spec':
+        specifier: 1.1.0
+        version: 1.1.0
       capnweb:
         specifier: 0.13.0
         version: 0.13.0
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261202.1)(pg@8.16.3)
-      remix:
-        specifier: 3.2.0
-        version: 3.2.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/prose:
     dependencies:

@@ -1,3 +1,4 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
 import {
   newWebSocketRpcSession,
   RpcTarget,
@@ -6,7 +7,6 @@ import {
 } from "capnweb";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { parse, type InferOutput, type Schema } from "remix/data-schema";
 import { channel } from "./channel.ts";
 import {
   createOrbDrizzle,
@@ -17,6 +17,7 @@ import {
 } from "./do-sqlite.ts";
 import {
   compileOrbOperations,
+  OrbLockedColumnError,
   type OrbOperationAuditEvent,
   type OrbOperationHook,
   type OrbOperationSpec,
@@ -69,7 +70,94 @@ export type OrbViewResult<
   K extends Extract<keyof TViews, string>,
 > = Awaited<ReturnType<TViews[K]>>;
 
-export type OrbViewsOutput<TOrb extends OrbDefinition<any, any, any, any>> = {
+export type OrbInputSchema<
+  TInput = unknown,
+  TOutput = TInput,
+> = StandardSchemaV1<TInput, TOutput>;
+
+type InferSchemaOutput<TSchema extends OrbInputSchema<any, any>> =
+  StandardSchemaV1.InferOutput<TSchema>;
+
+export class OrbValidationError extends Error {
+  readonly issues: readonly StandardSchemaV1.Issue[];
+
+  constructor(issues: readonly StandardSchemaV1.Issue[]) {
+    const summary = issues
+      .map((issue) => {
+        const path = issue.path
+          ?.map((seg) =>
+            typeof seg === "object" && seg !== null ? seg.key : seg,
+          )
+          .join(".");
+        return path ? `${path}: ${issue.message}` : issue.message;
+      })
+      .join("; ");
+    super(summary || "Invalid input");
+    this.name = "OrbValidationError";
+    this.issues = issues;
+  }
+}
+
+export async function validateOrbInput<TOutput>(
+  schema: OrbInputSchema<any, TOutput>,
+  raw: unknown,
+): Promise<TOutput> {
+  const result = await schema["~standard"].validate(raw);
+  if (result.issues) {
+    throw new OrbValidationError(result.issues);
+  }
+  return result.value;
+}
+
+export type OrbRpcEnvelope<T = unknown> =
+  | { readonly ok: true; readonly status: 200; readonly result: T }
+  | {
+      readonly ok: false;
+      readonly status: number;
+      readonly error: string;
+      readonly code?: string;
+    };
+
+export async function runOrbRpcEnvelope<T>(
+  fn: () => Promise<T>,
+): Promise<OrbRpcEnvelope<T>> {
+  try {
+    const result = await fn();
+    return { ok: true, status: 200, result };
+  } catch (err) {
+    if (err instanceof OrbAuthError) {
+      return {
+        ok: false,
+        status: 403,
+        error: err.message,
+        code: "forbidden",
+      };
+    }
+    if (err instanceof OrbValidationError) {
+      return {
+        ok: false,
+        status: 400,
+        error: err.message,
+        code: "invalid_input",
+      };
+    }
+    if (err instanceof OrbLockedColumnError) {
+      return {
+        ok: false,
+        status: 400,
+        error: err.message,
+        code: "locked_column",
+      };
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    const status = message.startsWith("Unknown ") ? 404 : 400;
+    return { ok: false, status, error: message };
+  }
+}
+
+export type OrbViewsOutput<
+  TOrb extends OrbDefinition<any, any, any, any, any>,
+> = {
   [K in Extract<keyof TOrb["views"], string>]: OrbViewResult<TOrb["views"], K>;
 };
 
@@ -88,7 +176,7 @@ type Optionalize<T> =
 
 export type OrbMethodArg<TMethod> =
   TMethod extends OrbMethodDef<infer TInputSchema, any, any, any, any>
-    ? Optionalize<InferOutput<TInputSchema>>
+    ? Optionalize<InferSchemaOutput<TInputSchema>>
     : unknown;
 
 export type OrbMethodResult<TMethod> =
@@ -96,13 +184,105 @@ export type OrbMethodResult<TMethod> =
     ? Awaited<TResult>
     : unknown;
 
-export type OrbMethodsContract<TOrb extends OrbDefinition<any, any, any, any>> =
-  {
-    [K in Extract<keyof TOrb["methods"], string>]: {
-      arg: OrbMethodArg<TOrb["methods"][K]>;
-      result: OrbMethodResult<TOrb["methods"][K]>;
+export type OrbMethodsContract<
+  TOrb extends OrbDefinition<any, any, any, any, any>,
+> = {
+  [K in Extract<keyof TOrb["methods"], string>]: {
+    arg: OrbMethodArg<TOrb["methods"][K]>;
+    result: OrbMethodResult<TOrb["methods"][K]>;
+  };
+};
+
+export interface OrbQueryContext<
+  TPrincipal = unknown,
+  TEnv = unknown,
+  TSchema extends OrbSchema = any,
+> {
+  readonly db: OrbDatabase<TSchema>;
+  readonly principal: TPrincipal;
+  readonly env: TEnv;
+  readonly rebac?: RebacStore;
+}
+
+export interface OrbQueryDef<
+  TInputSchema extends OrbInputSchema<any, any> = OrbInputSchema<any, any>,
+  TResult = unknown,
+  TPrincipal = unknown,
+  TEnv = unknown,
+  TSchema extends OrbSchema = any,
+> {
+  /** Allow unauthenticated / anonymous callers (e.g. public directory & MCP reads). */
+  public?: boolean;
+  /** Human/agent-readable description used by MCP & API discovery. */
+  description?: string;
+  input: TInputSchema;
+  run(
+    ctx: OrbQueryContext<TPrincipal, TEnv, TSchema>,
+    input: InferSchemaOutput<TInputSchema>,
+  ): Promise<TResult> | TResult;
+}
+
+export type OrbQueriesMap<TSchema extends OrbSchema = any> = Record<
+  string,
+  OrbQueryDef<any, any, any, any, TSchema>
+>;
+
+export type OrbQueryArg<TQuery> =
+  TQuery extends OrbQueryDef<infer TInputSchema, any, any, any>
+    ? Optionalize<InferSchemaOutput<TInputSchema>>
+    : unknown;
+
+export type OrbQueryResult<TQuery> =
+  TQuery extends OrbQueryDef<any, infer TResult, any, any>
+    ? Awaited<TResult>
+    : unknown;
+
+export function orbQuery<
+  TInputSchema extends OrbInputSchema<any, any>,
+  TResult = unknown,
+  TPrincipal = unknown,
+  TEnv = unknown,
+  TSchema extends OrbSchema = any,
+>(
+  input: TInputSchema,
+  run: (
+    ctx: OrbQueryContext<TPrincipal, TEnv, TSchema>,
+    input: InferSchemaOutput<TInputSchema>,
+  ) => Promise<TResult> | TResult,
+  options?: { public?: boolean; description?: string },
+): OrbQueryDef<TInputSchema, TResult, TPrincipal, TEnv, TSchema> {
+  return {
+    input,
+    run,
+    public: options?.public,
+    description: options?.description,
+  };
+}
+
+export function createOrbQuery<
+  TPrincipal = unknown,
+  TEnv = unknown,
+  TSchema extends OrbSchema = any,
+>() {
+  return function typedOrbQuery<
+    TInputSchema extends OrbInputSchema<any, any>,
+    TResult = unknown,
+  >(
+    input: TInputSchema,
+    run: (
+      ctx: OrbQueryContext<TPrincipal, TEnv, TSchema>,
+      input: InferSchemaOutput<TInputSchema>,
+    ) => Promise<TResult> | TResult,
+    options?: { public?: boolean; description?: string },
+  ): OrbQueryDef<TInputSchema, TResult, TPrincipal, TEnv, TSchema> {
+    return {
+      input,
+      run,
+      public: options?.public,
+      description: options?.description,
     };
   };
+}
 
 export interface OrbContext<
   TPrincipal = unknown,
@@ -118,7 +298,7 @@ export interface OrbContext<
 }
 
 export interface OrbMethodDef<
-  TInputSchema extends Schema<unknown, unknown> = Schema<unknown, unknown>,
+  TInputSchema extends OrbInputSchema<any, any> = OrbInputSchema<any, any>,
   TResult = unknown,
   TPrincipal = unknown,
   TViewName extends string = string,
@@ -127,15 +307,17 @@ export interface OrbMethodDef<
 > {
   /** Allow unauthenticated / non-member callers (e.g. public form submissions). */
   public?: boolean;
+  /** Human/agent-readable description used by MCP & API discovery. */
+  description?: string;
   input?: TInputSchema;
   run(
     ctx: OrbContext<TPrincipal, TViewName, TEnv, TSchema>,
-    input: InferOutput<TInputSchema>,
+    input: InferSchemaOutput<TInputSchema>,
   ): Promise<TResult> | TResult;
 }
 
 export function orbMethod<
-  TInputSchema extends Schema<unknown, unknown>,
+  TInputSchema extends OrbInputSchema<any, any>,
   TResult = unknown,
   TPrincipal = unknown,
   TViewName extends string = string,
@@ -145,11 +327,16 @@ export function orbMethod<
   input: TInputSchema,
   run: (
     ctx: OrbContext<TPrincipal, TViewName, TEnv, TSchema>,
-    input: InferOutput<TInputSchema>,
+    input: InferSchemaOutput<TInputSchema>,
   ) => Promise<TResult> | TResult,
-  options?: { public?: boolean },
+  options?: { public?: boolean; description?: string },
 ): OrbMethodDef<TInputSchema, TResult, TPrincipal, TViewName, TEnv, TSchema> {
-  return { input, run, public: options?.public };
+  return {
+    input,
+    run,
+    public: options?.public,
+    description: options?.description,
+  };
 }
 
 /**
@@ -164,17 +351,22 @@ export function createOrbMethod<
   TSchema extends OrbSchema = any,
 >() {
   return function typedOrbMethod<
-    TInputSchema extends Schema<unknown, unknown>,
+    TInputSchema extends OrbInputSchema<any, any>,
     TResult = unknown,
   >(
     input: TInputSchema,
     run: (
       ctx: OrbContext<TPrincipal, TViewName, TEnv, TSchema>,
-      input: InferOutput<TInputSchema>,
+      input: InferSchemaOutput<TInputSchema>,
     ) => Promise<TResult> | TResult,
-    options?: { public?: boolean },
+    options?: { public?: boolean; description?: string },
   ): OrbMethodDef<TInputSchema, TResult, TPrincipal, TViewName, TEnv, TSchema> {
-    return { input, run, public: options?.public };
+    return {
+      input,
+      run,
+      public: options?.public,
+      description: options?.description,
+    };
   };
 }
 
@@ -189,11 +381,13 @@ export interface OrbDefinition<
     OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any, TSchema>
   >,
   TEphemeral extends JsonValue = JsonValue,
+  TQueries extends OrbQueriesMap<TSchema> = OrbQueriesMap<TSchema>,
 > {
   readonly id: string;
   readonly schema: TSchema;
   readonly migrations?: readonly OrbMigration<TSchema>[];
   readonly views: TViews;
+  readonly queries?: TQueries;
   readonly methods: TMethods;
   readonly rebac?: RebacModel;
   readonly systemId?: string;
@@ -213,8 +407,8 @@ export interface OrbDefinition<
 /**
  * Defines a schema-first `@harrhy/orbit` Orb backed by `drizzle-orm/durable-sqlite`
  * tables, automatic schema sync, optional typed data migrations, optional Lean-verified
- * Zanzibar ReBAC + declarative operations/hooks, `remix/data-schema` validated RPC,
- * and Cap'n Web acknowledged view & ephemeral subscriptions.
+ * Zanzibar ReBAC + declarative operations/hooks, Standard Schema (Zod v4) validated
+ * queries & RPC methods, and Cap'n Web acknowledged view & ephemeral subscriptions.
  */
 export function defineOrb<
   TSchema extends OrbSchema,
@@ -224,12 +418,13 @@ export function defineOrb<
     OrbMethodDef<any, any, any, Extract<keyof TViews, string>, any, TSchema>
   >,
   TEphemeral extends JsonValue = JsonValue,
+  TQueries extends OrbQueriesMap<TSchema> = OrbQueriesMap<TSchema>,
 >(
   def: Omit<
-    OrbDefinition<TSchema, TViews, TMethods, TEphemeral>,
+    OrbDefinition<TSchema, TViews, TMethods, TEphemeral, TQueries>,
     "_ephemeralBrand"
   >,
-): OrbDefinition<TSchema, TViews, TMethods, TEphemeral> {
+): OrbDefinition<TSchema, TViews, TMethods, TEphemeral, TQueries> {
   if (!def.operations) {
     return def;
   }
@@ -250,6 +445,7 @@ export function defineOrb<
 export type OrbAuthorizeAction =
   | { kind: "connect" }
   | { kind: "view"; name: string }
+  | { kind: "query"; name: string; isPublic: boolean }
   | { kind: "ephemeral" }
   | { kind: "binary"; channel: string }
   | { kind: "method"; name: string; isPublic: boolean };
@@ -338,10 +534,11 @@ export class OrbRuntime<
   TPrincipal = unknown,
   TEphemeral extends JsonValue = JsonValue,
   TEnv = unknown,
+  TQueries extends OrbQueriesMap<TSchema> = OrbQueriesMap<TSchema>,
 > {
   readonly db: OrbDatabase<TSchema>;
   readonly sql: DurableSqlStorage;
-  readonly orb: OrbDefinition<TSchema, TViews, TMethods, TEphemeral>;
+  readonly orb: OrbDefinition<TSchema, TViews, TMethods, TEphemeral, TQueries>;
   readonly rebac?: RebacStore;
   private readonly internalDb: OrbDatabase<typeof internalSchema>;
   private readonly authorizeFn?: OrbAuthorizeFn<TPrincipal>;
@@ -371,7 +568,7 @@ export class OrbRuntime<
 
   constructor(
     storage: OrbStorageInput,
-    orb: OrbDefinition<TSchema, TViews, TMethods, TEphemeral>,
+    orb: OrbDefinition<TSchema, TViews, TMethods, TEphemeral, TQueries>,
     options?: OrbRuntimeOptions<TPrincipal>,
   ) {
     this.sql = resolveOrbSqlStorage(storage);
@@ -585,6 +782,54 @@ export class OrbRuntime<
     };
   }
 
+  async callQuery<K extends Extract<keyof TQueries, string>>(
+    principal: TPrincipal,
+    queryName: K,
+    rawArg: OrbQueryArg<TQueries[K]>,
+    env?: TEnv,
+  ): Promise<OrbQueryResult<TQueries[K]>>;
+  async callQuery(
+    principal: TPrincipal,
+    queryName: string,
+    rawArg: unknown,
+    env?: TEnv,
+  ): Promise<unknown>;
+  async callQuery(
+    principal: TPrincipal,
+    queryName: string,
+    rawArg: unknown,
+    env?: TEnv,
+  ): Promise<unknown> {
+    const def = this.orb.queries?.[queryName];
+    if (!def) throw new Error(`Unknown query: ${queryName}`);
+    const isPublic = Boolean(def.public);
+
+    const exec = async (): Promise<unknown> => {
+      await this.ensureMigrated();
+      await this.checkAuthorized(principal, {
+        kind: "query",
+        name: queryName,
+        isPublic,
+      });
+      const parsedArg = await validateOrbInput(def.input, rawArg);
+      const ctx: OrbQueryContext<TPrincipal, TEnv, TSchema> = {
+        db: this.db,
+        principal,
+        env: env as TEnv,
+        rebac: this.rebac,
+      };
+      return def.run(ctx, parsedArg);
+    };
+
+    if (this.aroundCallFn) {
+      return this.aroundCallFn(
+        { method: `query:${queryName}`, principal, via: "rpc", isPublic },
+        exec,
+      );
+    }
+    return exec();
+  }
+
   async callMethod<K extends Extract<keyof TMethods, string>>(
     principal: TPrincipal,
     methodName: K,
@@ -625,7 +870,9 @@ export class OrbRuntime<
         isPublic,
       });
 
-      const parsedArg = def.input ? parse(def.input, rawArg) : rawArg;
+      const parsedArg = def.input
+        ? await validateOrbInput(def.input, rawArg)
+        : rawArg;
       const invalidated = new Set<Extract<keyof TViews, string>>();
       const ctx: OrbContext<TPrincipal, Extract<keyof TViews, string>, TEnv> = {
         db: this.db,

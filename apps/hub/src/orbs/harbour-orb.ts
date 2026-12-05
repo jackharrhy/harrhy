@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import { getOperatorDid, type HubEnv } from "../env.ts";
+import { runHubOrbOperationLog } from "../logging.ts";
 import {
   createHarbourStore,
   type EnrichedHarbourEvent,
@@ -31,6 +32,19 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     const operatorDid = getOperatorDid(env);
     this.storePromise = createHarbourStore(sql, {
       bootstrapSuperadminDids: operatorDid ? [operatorDid] : [],
+      aroundCall: (info, next) =>
+        runHubOrbOperationLog(
+          this.env,
+          (p) => this.ctx.waitUntil(p),
+          {
+            operation: `orb.harbour.${info.method}`,
+            "orb.id": "harbour",
+            "orb.transport": info.via,
+            "site.id": "siliconharbour",
+            "actor.did": info.principal,
+          },
+          next,
+        ),
     });
   }
 

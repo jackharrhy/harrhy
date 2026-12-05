@@ -15,9 +15,8 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import * as s from "remix/data-schema";
 import type { TelemetryGear, TelemetryPolicy } from "@harrhy/logger/otlp";
-import { defineOrb, orbMethod, OrbRuntime } from "@harrhy/orbit";
+import { defineOrb, orbMethod, OrbRuntime, z } from "@harrhy/orbit";
 import {
   CANONICAL_TOPOLOGY_EDGES,
   CANONICAL_TOPOLOGY_NODES,
@@ -248,12 +247,12 @@ export const TelemetryOrb = defineOrb({
   },
   methods: {
     setSourcePolicy: orbMethod(
-      s.object({
-        service: s.string(),
-        gear: s.enum_(["sneeze", "cruise", "eco", "shed"]),
-        sampleAssetRate: s.optional(s.number()),
-        slowMs: s.optional(s.number()),
-        autoBrake: s.optional(s.boolean()),
+      z.object({
+        service: z.string(),
+        gear: z.enum(["sneeze", "cruise", "eco", "shed"]),
+        sampleAssetRate: z.number().optional(),
+        slowMs: z.number().optional(),
+        autoBrake: z.boolean().optional(),
       }),
       async (ctx, input) => {
         const service = input.service.trim();

@@ -1,3 +1,4 @@
+export { z } from "zod";
 export { channel } from "./channel.ts";
 export {
   createNodeSqlStorage,
@@ -12,9 +13,14 @@ export {
 } from "./do-sqlite.ts";
 export {
   createOrbMethod,
+  createOrbQuery,
   defineOrb,
   orbMethod,
+  orbQuery,
   OrbRuntime,
+  OrbValidationError,
+  runOrbRpcEnvelope,
+  validateOrbInput,
   type OrbAroundCallInfo,
   type OrbAuthorizeAction,
   type OrbAuthorizeFn,
@@ -24,12 +30,19 @@ export {
   type OrbDatabase,
   type OrbDefinition,
   type OrbDisconnectHandler,
+  type OrbInputSchema,
   type OrbMethodArg,
   type OrbMethodDef,
   type OrbMethodResult,
   type OrbMethodsContract,
   type OrbMigration,
   type OrbPeer,
+  type OrbQueriesMap,
+  type OrbQueryArg,
+  type OrbQueryContext,
+  type OrbQueryDef,
+  type OrbQueryResult,
+  type OrbRpcEnvelope,
   type OrbRuntimeOptions,
   type OrbSchema,
   type OrbViewResult,

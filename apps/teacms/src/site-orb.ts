@@ -1,10 +1,10 @@
 import { asc, eq } from "drizzle-orm";
-import * as s from "remix/data-schema";
 import {
   createOrbMethod,
   defineOrb,
   hasRole,
   OrbAuthError,
+  z,
   type OrbContext,
   type OrbMethodsContract,
   type OrbOperationHook,
@@ -330,19 +330,19 @@ export const SiteOrb = defineOrb({
   },
   methods: {
     savePage: siteMethod(
-      s.object({
-        rkey: s.optional(s.string()),
-        path: s.string(),
-        title: s.string(),
-        subtitle: s.optional(s.string()),
-        ogImage: s.optional(s.string()),
-        customLayout: s.optional(s.string()),
-        content: s.string(),
-        visibility: s.optional(s.string()),
-        theme: s.optional(s.string()),
-        createdAt: s.optional(s.string()),
-        publishedUri: s.optional(s.string()),
-        spaceUri: s.optional(s.string()),
+      z.object({
+        rkey: z.string().optional(),
+        path: z.string(),
+        title: z.string(),
+        subtitle: z.string().optional(),
+        ogImage: z.string().optional(),
+        customLayout: z.string().optional(),
+        content: z.string(),
+        visibility: z.string().optional(),
+        theme: z.string().optional(),
+        createdAt: z.string().optional(),
+        publishedUri: z.string().optional(),
+        spaceUri: z.string().optional(),
       }),
       async (ctx, input) => {
         const env = ctx.env;
@@ -463,10 +463,10 @@ export const SiteOrb = defineOrb({
     ),
 
     movePage: siteMethod(
-      s.object({
-        fromRkey: s.string(),
-        toPath: s.string(),
-        toRkey: s.optional(s.string()),
+      z.object({
+        fromRkey: z.string(),
+        toPath: z.string(),
+        toRkey: z.string().optional(),
       }),
       (ctx, input) => {
         const existing = ctx.db
@@ -506,7 +506,7 @@ export const SiteOrb = defineOrb({
     ),
 
     deletePage: siteMethod(
-      s.object({ rkey: s.string() }),
+      z.object({ rkey: z.string() }),
       async (ctx, input) => {
         const env = ctx.env;
         const existing = ctx.db
@@ -534,14 +534,14 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    clearPages: siteMethod(s.object({}), (ctx) => {
+    clearPages: siteMethod(z.object({}), (ctx) => {
       const all = ctx.db.select({ rkey: sitePages.rkey }).from(sitePages).all();
       ctx.db.delete(sitePages).run();
       ctx.invalidate("pages");
       return { deleted: all.length };
     }),
 
-    listPickerAssets: siteMethod(s.object({}), async (ctx) => {
+    listPickerAssets: siteMethod(z.object({}), async (ctx) => {
       requireRole(ctx.principal, "viewer");
       const env = ctx.env;
       const rows = ctx.db
@@ -565,12 +565,12 @@ export const SiteOrb = defineOrb({
     }),
 
     registerAsset: siteMethod(
-      s.object({
-        name: s.string(),
-        mimeType: s.string(),
-        sizeBytes: s.number(),
-        r2Key: s.string(),
-        uploadedAt: s.string(),
+      z.object({
+        name: z.string(),
+        mimeType: z.string(),
+        sizeBytes: z.number(),
+        r2Key: z.string(),
+        uploadedAt: z.string(),
       }),
       (ctx, input) => {
         const row: SiteAssetRow = {
@@ -594,7 +594,7 @@ export const SiteOrb = defineOrb({
     ),
 
     deleteAsset: siteMethod(
-      s.object({ name: s.string() }),
+      z.object({ name: z.string() }),
       async (ctx, input) => {
         const env = ctx.env;
         const existing = ctx.db
@@ -617,12 +617,12 @@ export const SiteOrb = defineOrb({
     ),
 
     renameAsset: siteMethod(
-      s.object({
-        fromName: s.string(),
-        toName: s.string(),
-        toR2Key: s.optional(s.string()),
-        oldUrl: s.optional(s.string()),
-        newUrl: s.optional(s.string()),
+      z.object({
+        fromName: z.string(),
+        toName: z.string(),
+        toR2Key: z.string().optional(),
+        oldUrl: z.string().optional(),
+        newUrl: z.string().optional(),
       }),
       async (ctx, input) => {
         const env = ctx.env;
@@ -743,7 +743,7 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    clearAssets: siteMethod(s.object({}), (ctx) => {
+    clearAssets: siteMethod(z.object({}), (ctx) => {
       const all = ctx.db.select().from(siteAssets).all();
       ctx.db.delete(siteAssets).run();
       ctx.invalidate("assets");
@@ -751,7 +751,7 @@ export const SiteOrb = defineOrb({
     }),
 
     setSetting: siteMethod(
-      s.object({ key: s.string(), value: s.string() }),
+      z.object({ key: z.string(), value: z.string() }),
       (ctx, input) => {
         const principal = ctx.principal;
         if (input.key === "quota_bytes") {
@@ -781,10 +781,10 @@ export const SiteOrb = defineOrb({
     ),
 
     upsertMember: siteMethod(
-      s.object({
-        did: s.string(),
-        handle: s.string(),
-        role: s.enum_(["viewer", "editor", "owner"]),
+      z.object({
+        did: z.string(),
+        handle: z.string(),
+        role: z.enum(["viewer", "editor", "owner"]),
       }),
       (ctx, input) => {
         const principal = ctx.principal;
@@ -807,7 +807,7 @@ export const SiteOrb = defineOrb({
       },
     ),
 
-    removeMember: siteMethod(s.object({ did: s.string() }), (ctx, input) => {
+    removeMember: siteMethod(z.object({ did: z.string() }), (ctx, input) => {
       const principal = ctx.principal;
       ctx.db.delete(siteMembers).where(eq(siteMembers.did, input.did)).run();
       syncMemberRebacTuple(ctx, input.did, null, principal.did);
