@@ -30,7 +30,6 @@ const VALID_HARBOUR_ROLES = new Set<HarbourProtoRole>([
 ]);
 
 const VALID_JOB_STATUSES = new Set<string>([
-  "all",
   "pending",
   "published",
   "hidden",
@@ -87,20 +86,23 @@ export function createUiShowcaseRouter() {
         )
           ? (rawRole as HarbourProtoRole)
           : "superadmin";
-        const rawStatus = sp.get("status")?.trim().toLowerCase() ?? "all";
+        const rawStatus = sp.get("status")?.trim().toLowerCase() ?? "pending";
         const jobStatusFilter = (
-          VALID_JOB_STATUSES.has(rawStatus) ? rawStatus : "all"
-        ) as HarbourJobState | "all";
+          VALID_JOB_STATUSES.has(rawStatus) ? rawStatus : "pending"
+        ) as HarbourJobState;
         return renderHtml(
           renderHarbourManagePrototype({
             role,
-            tab: sp.get("tab") ?? "overview",
+            tab: sp.get("tab") ?? undefined,
             jobStatusFilter,
             q: sp.get("q")?.trim() || undefined,
             kind: sp.get("kind")?.trim() || undefined,
             editId: sp.get("edit")?.trim() || undefined,
             isNew: sp.get("new") === "1",
-            partnerId: sp.get("partner")?.trim() || undefined,
+            entityId:
+              sp.get("entity")?.trim() ||
+              sp.get("partner")?.trim() ||
+              undefined,
           }),
         );
       },

@@ -195,7 +195,7 @@ test("HarbourOrb enforces Lean-proven Zanzibar delegation, scoping, and audit is
   assert.ok(jackAudit.some((r) => r.entity_id === "job-indie-1"));
 });
 
-test("HarbourJob state machine enforces terminal blocked state, lockedCols, and flood_mode containment", async () => {
+test("HarbourJob state machine enforces terminal blocked state, lockedCols, and scraper no-resurrection", async () => {
   const store = await setupStore();
   await seedEcosystem(store);
 
@@ -260,13 +260,7 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
     OrbLockedColumnError,
   );
 
-  // Alice flips TechNL partner flood_mode to paused
-  await store.mutate("setPartnerPolicy", ALICE, {
-    partner_entity_id: "technl",
-    flood_mode: "paused",
-  });
-
-  // Subsequent scraper run: blocked ext-2 is skipped (no resurrection), and new ext-3 is quarantined as pending
+  // Subsequent scraper run: blocked ext-2 is skipped (no resurrection), and new ext-3 is published
   const run2 = (await store.mutate("recordImportRun", JACK, {
     source_id: "src-colab-ashby",
     status: "ok",
@@ -275,7 +269,7 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
       {
         external_id: "ext-3",
         entity_id: "colab",
-        job_title: "Flooded Role",
+        job_title: "New Scraped Role",
       },
     ],
   })) as {
@@ -290,15 +284,10 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
     affiliation: "technl",
     status: "published",
   });
-  assert.equal(publishedJobs.length, 1);
-  assert.equal(publishedJobs[0]?.job_title, "Backend Engineer");
-
-  const pendingJobs = store.queryJobs({
-    affiliation: "technl",
-    status: "pending",
-  });
-  assert.equal(pendingJobs.length, 1);
-  assert.equal(pendingJobs[0]?.job_title, "Flooded Role");
+  assert.equal(publishedJobs.length, 2);
+  assert.ok(publishedJobs.some((j) => j.job_title === "Backend Engineer"));
+  assert.ok(publishedJobs.some((j) => j.job_title === "New Scraped Role"));
+  assert.ok(!publishedJobs.some((j) => j.job_title === "Spam Listing"));
 });
 
 test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query layer", async () => {
@@ -415,13 +404,13 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.equal(genesisBody.count, 1);
   assert.equal(genesisBody.items[0]?.job_id, "job-3");
 
-  // Operations metadata matches Lean-generated count (20)
+  // Operations metadata matches Lean-generated count (19)
   const resOps = await router.fetch(
     new Request("https://siliconharbour.dev/api/operations"),
   );
   const opsBody = (await resOps.json()) as { count: number };
   assert.equal(opsBody.count, Object.keys(HARBOUR_OPERATIONS).length);
-  assert.equal(opsBody.count, 20);
+  assert.equal(opsBody.count, 19);
 
   // RSS 2.0 feeds
   const rssJobs = await router.fetch(
@@ -752,7 +741,7 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
     "events",
     "news",
     "imports",
-    "partners",
+    "access",
     "analytics",
     "audit",
   ]) {
@@ -771,17 +760,18 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   assert.equal(jackEditRes.status, 200);
   const jackEditHtml = await jackEditRes.text();
   assert.ok(jackEditHtml.includes("Edit CoLab Software"));
+  assert.ok(jackEditHtml.includes("Manage Access"));
 
-  // Superadmin views partner setup with site-wide capability toggles
-  const jackPartnersRes = await jackRouter.fetch(
-    new Request(
-      "https://siliconharbour.dev/manage?tab=partners&partner=technl",
-    ),
+  // Superadmin views Access tab for TechNL (with site-wide capability toggles & portal jump)
+  const jackAccessRes = await jackRouter.fetch(
+    new Request("https://siliconharbour.dev/manage?tab=access&entity=technl"),
   );
-  assert.equal(jackPartnersRes.status, 200);
-  const jackPartnersHtml = await jackPartnersRes.text();
-  assert.ok(jackPartnersHtml.includes("Site-Wide Access for TechNL Admins"));
-  assert.ok(jackPartnersHtml.includes("TechNL Member Companies"));
+  assert.equal(jackAccessRes.status, 200);
+  const jackAccessHtml = await jackAccessRes.text();
+  assert.ok(
+    jackAccessHtml.includes("Extra Site-Wide Access for TechNL Admins"),
+  );
+  assert.ok(jackAccessHtml.includes("Open /manage/technl"));
 
   // Superadmin creates a new entity via POST /manage/action
   const createEntityRes = await postForm(jackRouter, {
@@ -807,19 +797,10 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   });
   assert.equal(relRes.status, 303);
 
-  // Superadmin flips Genesis flood_mode to throttle via POST /manage/action
-  const jackFloodRes = await postForm(jackRouter, {
-    op: "setPartnerPolicy",
-    tab: "partners",
-    partner_entity_id: "genesis",
-    flood_mode: "throttle",
-  });
-  assert.equal(jackFloodRes.status, 303);
-
-  // Superadmin grants a partner role via POST /manage/action
+  // Superadmin grants a role on Genesis via POST /manage/action
   const jackGrantRes = await postForm(jackRouter, {
     op: "grantRole",
-    tab: "partners",
+    tab: "access",
     entity_id: "genesis",
     relation: "moderator",
     subject_did: "did:plc:dave-genesis-mod",
@@ -835,30 +816,42 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   });
   assert.equal(invalidTransitionRes.status, 400);
 
-  // 4. TechNL moderator (Bob) sees tightened UI (only CoLab jobs, no imports/partners)
+  // 4. TechNL moderator (Bob) visiting /manage redirects to /manage/technl portal
   const bobRouter = makeRouter(BOB, "bob.technl.ca");
-  const bobRes = await bobRouter.fetch(
+  const bobRedirect = await bobRouter.fetch(
     new Request("https://siliconharbour.dev/manage"),
   );
-  assert.equal(bobRes.status, 200);
-  const bobHtml = await bobRes.text();
+  assert.equal(bobRedirect.status, 302);
+  assert.equal(
+    bobRedirect.headers.get("Location"),
+    "https://siliconharbour.dev/manage/technl",
+  );
+
+  // Bob's /manage/technl portal shows ONLY Review Queue (CoLab job, no Verafin, no Team/Members)
+  const bobPortalRes = await bobRouter.fetch(
+    new Request("https://siliconharbour.dev/manage/technl"),
+  );
+  assert.equal(bobPortalRes.status, 200);
+  const bobHtml = await bobPortalRes.text();
   assert.ok(bobHtml.includes("Moderator"));
-  assert.ok(bobHtml.includes("/manage?tab=jobs"));
-  assert.ok(bobHtml.includes("/manage?tab=audit"));
-  assert.ok(!bobHtml.includes("/manage?tab=imports"));
-  assert.ok(!bobHtml.includes("/manage?tab=partners"));
-  assert.ok(!bobHtml.includes("/manage?tab=analytics"));
+  assert.ok(bobHtml.includes("Review Queue"));
+  assert.ok(!bobHtml.includes("Member Companies"));
+  assert.ok(!bobHtml.includes("Team"));
   assert.ok(bobHtml.includes("CoLab Pending Systems Role"));
   assert.ok(!bobHtml.includes("Verafin Detection Role"));
 
-  // Bob approves CoLab job via POST /manage/action
+  // Bob approves CoLab job via POST /manage/action returning to /manage/technl
   const bobApproveRes = await postForm(bobRouter, {
     op: "moderateJob",
+    return_to: "/manage/technl",
     tab: "jobs",
     job_id: "job-colab-pending",
     event: "approve",
   });
   assert.equal(bobApproveRes.status, 303);
+  assert.ok(
+    (bobApproveRes.headers.get("Location") ?? "").includes("/manage/technl"),
+  );
   const publishedColab = store
     .queryJobs({ entitySlug: "colab", status: "published" })
     .find((j) => j.job_id === "job-colab-pending");
@@ -882,33 +875,29 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   });
   assert.equal(bobCreateEntityRes.status, 403);
 
-  // 5. TechNL admin (Alice) flips TechNL flood_mode to paused and grants a moderator,
-  //    and gets 403 trying to flip Genesis flood_mode
+  // 5. TechNL admin (Alice) gets /manage/technl with Member Companies, Profile, Team
+  //    and gets 403 trying to access /manage/genesis or grant a role on Genesis
   const aliceRouter = makeRouter(ALICE, "alice.technl.ca");
-  const alicePartnersRes = await aliceRouter.fetch(
-    new Request("https://siliconharbour.dev/manage?tab=partners"),
+  const aliceMembersRes = await aliceRouter.fetch(
+    new Request("https://siliconharbour.dev/manage/technl?tab=members"),
   );
-  assert.equal(alicePartnersRes.status, 200);
-  const alicePartnersHtml = await alicePartnersRes.text();
-  assert.ok(alicePartnersHtml.includes("TechNL"));
-  assert.ok(!alicePartnersHtml.includes("/manage?tab=imports"));
+  assert.equal(aliceMembersRes.status, 200);
+  const aliceMembersHtml = await aliceMembersRes.text();
+  assert.ok(aliceMembersHtml.includes("TechNL Member Companies"));
+  assert.ok(aliceMembersHtml.includes("Profile"));
+  assert.ok(aliceMembersHtml.includes("Team"));
+  assert.ok(!aliceMembersHtml.includes("Events"));
+  assert.ok(!aliceMembersHtml.includes("Analytics"));
 
-  const alicePauseRes = await postForm(aliceRouter, {
-    op: "setPartnerPolicy",
-    tab: "partners",
-    partner_entity_id: "technl",
-    flood_mode: "paused",
-  });
-  assert.equal(alicePauseRes.status, 303);
-  const policies = store.queryPartnerPolicies();
-  assert.equal(
-    policies.find((p) => p.partner_entity_id === "technl")?.flood_mode,
-    "paused",
+  const aliceGenesisPortalRes = await aliceRouter.fetch(
+    new Request("https://siliconharbour.dev/manage/genesis"),
   );
+  assert.equal(aliceGenesisPortalRes.status, 403);
 
   const aliceDelegateRes = await postForm(aliceRouter, {
     op: "grantRole",
-    tab: "partners",
+    return_to: "/manage/technl",
+    tab: "team",
     entity_id: "technl",
     relation: "moderator",
     subject_did: "did:plc:eve-technl-mod",
@@ -920,13 +909,14 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
       .managedEntityIds.includes("colab"),
   );
 
-  const aliceGenesisRes = await postForm(aliceRouter, {
-    op: "setPartnerPolicy",
-    tab: "partners",
-    partner_entity_id: "genesis",
-    flood_mode: "paused",
+  const aliceGenesisGrantRes = await postForm(aliceRouter, {
+    op: "grantRole",
+    tab: "team",
+    entity_id: "genesis",
+    relation: "moderator",
+    subject_did: "did:plc:eve-technl-mod",
   });
-  assert.equal(aliceGenesisRes.status, 403);
+  assert.equal(aliceGenesisGrantRes.status, 403);
 });
 
 test("Superadmin can grant site-wide capabilities to partner userset without superadmin escalation", async () => {

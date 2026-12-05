@@ -143,13 +143,6 @@ const harbourImportedRecords = sqliteTable(
   (table) => [primaryKey({ columns: [table.source_id, table.external_id] })],
 );
 
-const harbourPartnerPolicies = sqliteTable("partner_policies", {
-  partner_entity_id: text("partner_entity_id").primaryKey(),
-  flood_mode: text("flood_mode").notNull(),
-  updated_at: integer("updated_at").notNull(),
-  updated_by: text("updated_by").notNull(),
-});
-
 const harbourAuditLog = sqliteTable("audit_log", {
   audit_id: text("audit_id").primaryKey(),
   actor_did: text("actor_did").notNull(),
@@ -176,6 +169,5 @@ export const harbourSchema = {
   harbourNewsTags,
   harbourImportSources,
   harbourImportedRecords,
-  harbourPartnerPolicies,
   harbourAuditLog,
 };

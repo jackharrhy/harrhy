@@ -53,46 +53,49 @@ test("Hub UI Showcase routes ui.* host and renders real @harrhy/ui stories & pro
   const editHtml = await harbourEdit.text();
   assert.ok(editHtml.includes("Edit CoLab Software"));
 
-  const harbourPartners = await router.fetch(
+  const harbourAccess = await router.fetch(
     new Request(
-      "http://ui.localhost:4200/prototypes/harbour-manage?role=superadmin&tab=partners",
+      "http://ui.localhost:4200/prototypes/harbour-manage?role=superadmin&tab=access",
     ),
   );
-  assert.equal(harbourPartners.status, 200);
-  const partnersHtml = await harbourPartners.text();
-  const partnersVisibleText = partnersHtml
+  assert.equal(harbourAccess.status, 200);
+  const accessHtml = await harbourAccess.text();
+  const accessVisibleText = accessHtml
     .replace(/<style[\s\S]*?<\/style>/g, " ")
     .replace(/<script[\s\S]*?<\/script>/g, " ")
     .replace(/<[^>]+>/g, " ");
-  assert.ok(partnersHtml.includes("Site-Wide Access for techNL Admins"));
-  assert.ok(partnersHtml.includes("techNL Member Companies"));
-  assert.equal(partnersVisibleText.includes("did:plc:"), false);
-  assert.equal(partnersVisibleText.includes("entity#admin"), false);
-  assert.equal(partnersVisibleText.includes("manage_entities"), false);
+  assert.ok(accessHtml.includes("Extra Site-Wide Access for techNL Admins"));
+  assert.ok(accessHtml.includes("Open /manage/technl"));
+  assert.equal(accessVisibleText.includes("did:plc:"), false);
+  assert.equal(accessVisibleText.includes("entity#admin"), false);
+  assert.equal(accessVisibleText.includes("manage_entities"), false);
 
-  // Partner admin does NOT see superadmin-only site-wide access toggles
-  const partnerAdminRes = await router.fetch(
+  // techNL Admin sees the focused /manage/technl portal (Review Queue, Member Companies, Profile, Team)
+  const techNlAdminRes = await router.fetch(
     new Request(
-      "http://ui.localhost:4200/prototypes/harbour-manage?role=technl-admin&tab=partners",
+      "http://ui.localhost:4200/prototypes/harbour-manage?role=technl-admin&tab=members",
     ),
   );
-  assert.equal(partnerAdminRes.status, 200);
-  const partnerAdminHtml = await partnerAdminRes.text();
+  assert.equal(techNlAdminRes.status, 200);
+  const techNlAdminHtml = await techNlAdminRes.text();
+  assert.ok(techNlAdminHtml.includes("techNL Member Companies"));
   assert.equal(
-    partnerAdminHtml.includes("Site-Wide Access for techNL Admins"),
+    techNlAdminHtml.includes("Extra Site-Wide Access for techNL Admins"),
     false,
   );
+  assert.equal(techNlAdminHtml.includes("Analytics"), false);
 
-  // Moderator never sees partners tab or edit controls
+  // Moderator sees Review Queue only (no Member Companies, Profile, Team, or + New Listing)
   const modRes = await router.fetch(
     new Request(
-      "http://ui.localhost:4200/prototypes/harbour-manage?role=technl-mod&tab=entities",
+      "http://ui.localhost:4200/prototypes/harbour-manage?role=technl-mod",
     ),
   );
   assert.equal(modRes.status, 200);
   const modHtml = await modRes.text();
-  assert.equal(modHtml.includes("+ New Listing"), false);
-  assert.equal(modHtml.includes("techNL Settings"), false);
+  assert.ok(modHtml.includes("Review Queue"));
+  assert.equal(modHtml.includes("Member Companies"), false);
+  assert.equal(modHtml.includes("Team"), false);
 
   // TeaCMS & Telemetry prototypes render cleanly
   const teacmsRes = await router.fetch(

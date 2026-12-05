@@ -201,7 +201,7 @@ export const HARBOUR_OPERATIONS = {
     name: "recordImportRun",
     group: "Ingestion",
     description:
-      "Apply an importer batch respecting HarbourJob no-resurrection and flood_mode",
+      "Apply an importer batch respecting HarbourJob no-resurrection",
     kind: "custom",
     guard: { objectType: "system", relation: "manage_imports" },
     writes: [
@@ -213,21 +213,6 @@ export const HARBOUR_OPERATIONS = {
       "orbit_tuples",
     ],
     invalidates: ["imports", "jobs", "events", "news"],
-    audits: true,
-  },
-  setPartnerPolicy: {
-    name: "setPartnerPolicy",
-    group: "Governance & ReBAC",
-    description:
-      "Set a partner entity's 3-state career-fair flood lever (normal/throttle/paused)",
-    kind: "upsert",
-    table: "partner_policies",
-    pk: "partner_entity_id",
-    lockedCols: [],
-    scopeCol: "partner_entity_id",
-    guard: { objectType: "entity", relation: "admin" },
-    writes: ["partner_policies"],
-    invalidates: ["policies"],
     audits: true,
   },
   grantRole: {

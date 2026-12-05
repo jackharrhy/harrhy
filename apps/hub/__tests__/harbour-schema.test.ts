@@ -29,7 +29,7 @@ test("Lean-generated HarbourJob state machine enforces moderation and no-resurre
   assert.equal(transitionHarbourJob("rejected", "scraper_seen"), "rejected");
 });
 
-test("Lean-generated harbourSchema syncs all 14 BCNF tables cleanly into SQLite", () => {
+test("Lean-generated harbourSchema syncs all 13 BCNF tables cleanly into SQLite", () => {
   const raw = new DatabaseSync(":memory:");
   const sql = createNodeSqlStorage(raw);
   syncDrizzleSchema(sql, harbourSchema);
@@ -87,7 +87,7 @@ test("Lean-generated harbourSchema syncs all 14 BCNF tables cleanly into SQLite"
     })
     .run();
 
-  assert.equal(Object.keys(harbourSchema).length, 14);
+  assert.equal(Object.keys(harbourSchema).length, 13);
   assert.equal(db.select().from(harbourEntities).all().length, 2);
   assert.equal(db.select().from(harbourEntityRelations).all().length, 1);
   assert.equal(db.select().from(harbourJobs).all().length, 1);

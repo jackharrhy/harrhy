@@ -59,7 +59,6 @@ flowchart LR
   do_HarbourOrbObject -.->|"orbit_tuples.subject_id"| atproto_pds
   do_HarbourOrbObject -.->|"audit_log.actor_did"| atproto_pds
   do_HarbourOrbObject -.->|"entity_relations.verified_by"| atproto_pds
-  do_HarbourOrbObject -.->|"partner_policies.updated_by"| atproto_pds
   do_TelemetryOrbObject -.->|"telemetry_events.actor_did"| atproto_pds
   do_SiteOrbObject -.->|"site_assets.r2_key"| r2_site_media
   do_HarbourOrbObject -.->|"entities.entity_logo_r2_key"| r2_site_media
@@ -79,7 +78,6 @@ flowchart LR
 | `do:HarbourOrbObject`   | `orbit_tuples.subject_id`        | `atproto:pds`           | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity      |
 | `do:HarbourOrbObject`   | `audit_log.actor_did`            | `atproto:pds`           | ATProto DID                           | Moderation & mutation actor trail     |
 | `do:HarbourOrbObject`   | `entity_relations.verified_by`   | `atproto:pds`           | ATProto DID                           | Who verified an entity relation       |
-| `do:HarbourOrbObject`   | `partner_policies.updated_by`    | `atproto:pds`           | ATProto DID                           | Who toggled a partner flood lever     |
 | `do:TelemetryOrbObject` | `telemetry_events.actor_did`     | `atproto:pds`           | ATProto DID                           | Request actor correlation in traces   |
 | `do:SiteOrbObject`      | `site_assets.r2_key`             | `r2:site_media`         | R2 object key                         | Uploaded TeaCMS site asset            |
 | `do:HarbourOrbObject`   | `entities.entity_logo_r2_key`    | `r2:site_media`         | R2 object key                         | Entity logo or avatar image           |
@@ -502,7 +500,7 @@ Indexes: `idx_analytics_hourly_site_hour` (site_id, hour_ts)
 | `views`           | `INTEGER` | NOT NULL    | `0`     |
 | `unique_visitors` | `INTEGER` | NOT NULL    | `0`     |
 
-### Harbour (`apps/hub`) (14 tables — BCNF verified)
+### Harbour (`apps/hub`) (13 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -603,12 +601,6 @@ erDiagram
         TEXT content_hash
         INTEGER last_seen_at
     }
-    PARTNER_POLICIES {
-        TEXT partner_entity_id PK
-        TEXT flood_mode
-        INTEGER updated_at
-        TEXT updated_by
-    }
     AUDIT_LOG {
         TEXT audit_id PK
         TEXT actor_did
@@ -623,7 +615,6 @@ erDiagram
     }
     ENTITIES ||--o{ ENTITY_RELATIONS : "subject"
     ENTITIES ||--o{ ENTITY_RELATIONS : "related"
-    ENTITIES ||--o| PARTNER_POLICIES : "governs"
     ENTITIES ||--o{ JOBS : "posts"
     ENTITIES ||--o{ EVENTS : "organizes"
     ENTITIES ||--o{ NEWS_ITEMS : "publishes"
@@ -773,15 +764,6 @@ erDiagram
 | `content_hash` | `TEXT`    | nullable    | —       |
 | `last_seen_at` | `INTEGER` | NOT NULL    | —       |
 
-#### `partner_policies` (PK: `partner_entity_id`)
-
-| Column              | Type      | Constraints | Default |
-| ------------------- | --------- | ----------- | ------- |
-| `partner_entity_id` | `TEXT`    | PK          | —       |
-| `flood_mode`        | `TEXT`    | NOT NULL    | —       |
-| `updated_at`        | `INTEGER` | NOT NULL    | —       |
-| `updated_by`        | `TEXT`    | NOT NULL    | —       |
-
 #### `audit_log` (PK: `audit_id`)
 
 | Column            | Type      | Constraints | Default |
@@ -804,7 +786,7 @@ Every high-value lifecycle state machine is declared in `Data/Machines.lean`, pr
 ### Harbour Job Moderation & Ingestion
 
 - **Owning Orb:** `do:HarbourOrbObject`
-- **Governs:** `jobs / imported_records / partner_policies`
+- **Governs:** `jobs / imported_records`
 - **Initial State:** `pending`
 
 ```mermaid
@@ -880,7 +862,7 @@ stateDiagram-v2
     shed --> shed: auto_brake
 ```
 
-## 5. Verified `HarbourOrb` Mutation Catalog (20 Operations)
+## 5. Verified `HarbourOrb` Mutation Catalog (19 Operations)
 
 Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `harbourModel`, every mutation is audited, and `audit_log` is strictly append-only.
 
@@ -901,7 +883,6 @@ Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `
 | `setEntityTags`        | Taxonomy           | `entity#moderator`           | `entity_tags`, `job_tags`, `event_tags`, `news_tags`                                 | true    |
 | `upsertImportSource`   | Ingestion          | `system#manage_imports`      | `import_sources`                                                                     | true    |
 | `recordImportRun`      | Ingestion          | `system#manage_imports`      | `import_sources`, `imported_records`, `jobs`, `events`, `news_items`, `orbit_tuples` | true    |
-| `setPartnerPolicy`     | Governance & ReBAC | `entity#admin`               | `partner_policies`                                                                   | true    |
 | `grantRole`            | Governance & ReBAC | `entity#can_grant_moderator` | `orbit_tuples`                                                                       | true    |
 | `revokeRole`           | Governance & ReBAC | `entity#can_grant_moderator` | `orbit_tuples`                                                                       | true    |
 | `grantCapability`      | Governance & ReBAC | `system#superadmin`          | `orbit_tuples`                                                                       | true    |

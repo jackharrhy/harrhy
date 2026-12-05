@@ -79,6 +79,7 @@ import type {
 import {
   renderHarbourManagePage,
   resolveActiveManageTab,
+  resolveActivePortalTab,
 } from "./harbour-manage.tsx";
 
 export const SHOWCASE_THEMES = {
@@ -892,21 +893,6 @@ function buildHarbourPrototypeSnapshot(
   const managedSet = new Set(capabilities.managedEntityIds);
   const adminSet = new Set(capabilities.adminEntityIds);
 
-  const allPolicies = [
-    {
-      partner_entity_id: "technl",
-      flood_mode: "normal",
-      updated_by: "member-jack",
-      updated_at: FIXTURE_NOW - 3_600_000,
-    },
-    {
-      partner_entity_id: "genesis",
-      flood_mode: "throttle",
-      updated_by: "member-jack",
-      updated_at: FIXTURE_NOW - 86_400_000,
-    },
-  ];
-
   const allRoleTuples: HarbourManageSnapshot["roleTuples"] = [
     {
       entity_id: "technl",
@@ -920,38 +906,32 @@ function buildHarbourPrototypeSnapshot(
     },
   ];
 
-  const allCapabilityTuples: HarbourManageSnapshot["capabilityTuples"] = [
-    {
-      capability: "manage_entities",
-      subject_type: "entity",
-      subject_id: "technl",
-      subject_relation: "admin",
-    },
-    {
-      capability: "manage_jobs",
-      subject_type: "entity",
-      subject_id: "technl",
-      subject_relation: "admin",
-    },
-    {
-      capability: "manage_events",
-      subject_type: "entity",
-      subject_id: "technl",
-      subject_relation: "admin",
-    },
-    {
-      capability: "read_analytics",
-      subject_type: "entity",
-      subject_id: "technl",
-      subject_relation: "admin",
-    },
-  ];
+  const allCapabilityTuples: HarbourManageSnapshot["capabilityTuples"] =
+    isCoAdmin
+      ? [
+          {
+            capability: "manage_entities",
+            subject_type: "entity",
+            subject_id: "technl",
+            subject_relation: "admin",
+          },
+          {
+            capability: "manage_jobs",
+            subject_type: "entity",
+            subject_id: "technl",
+            subject_relation: "admin",
+          },
+        ]
+      : [];
 
   return {
     capabilities,
     entities: capabilities.canManageEntities
       ? FIXTURE_HARBOUR_ENTITIES
       : FIXTURE_HARBOUR_ENTITIES.filter((e) => managedSet.has(e.entity_id)),
+    publicCompanies: FIXTURE_HARBOUR_ENTITIES.filter(
+      (e) => e.entity_kind === "company",
+    ),
     relations: capabilities.canManageEntities
       ? FIXTURE_HARBOUR_RELATIONS
       : FIXTURE_HARBOUR_RELATIONS.filter(
@@ -987,9 +967,6 @@ function buildHarbourPrototypeSnapshot(
           },
         ]
       : [],
-    partnerPolicies: isSuperadmin
-      ? allPolicies
-      : allPolicies.filter((p) => adminSet.has(p.partner_entity_id)),
     roleTuples: isSuperadmin
       ? allRoleTuples
       : allRoleTuples.filter((t) => adminSet.has(t.entity_id)),
@@ -1010,8 +987,8 @@ function buildHarbourPrototypeSnapshot(
       {
         audit_id: "audit-2",
         actor_did: "member-jack",
-        action: "setPartnerPolicy",
-        entity_kind: "partner_policy",
+        action: "grantRole",
+        entity_kind: "entity",
         entity_id: "technl",
         scope_entity_id: "technl",
         before_json: null,
@@ -1025,22 +1002,27 @@ function buildHarbourPrototypeSnapshot(
 
 export function renderHarbourManagePrototype(props: {
   role: HarbourProtoRole;
-  tab: string;
-  jobStatusFilter?: HarbourJobState | "all";
+  tab?: string;
+  jobStatusFilter?: HarbourJobState;
   q?: string;
   kind?: string;
   editId?: string;
   isNew?: boolean;
-  partnerId?: string;
+  entityId?: string;
 }): RemixNode {
   const snapshot = buildHarbourPrototypeSnapshot(props.role);
-  const activeTab = resolveActiveManageTab(props.tab, snapshot.capabilities);
+  const isPortalRole =
+    props.role === "technl-admin" || props.role === "technl-mod";
+  const portalEntity = isPortalRole
+    ? snapshot.entities.find((e) => e.entity_id === "technl")
+    : undefined;
+  const activeTab = portalEntity
+    ? resolveActivePortalTab(props.tab, portalEntity, snapshot)
+    : resolveActiveManageTab(props.tab, snapshot.capabilities);
 
   const roleHref = (nextRole: HarbourProtoRole) => {
     const sp = new URLSearchParams();
     sp.set("role", nextRole);
-    sp.set("tab", activeTab);
-    if (props.partnerId) sp.set("partner", props.partnerId);
     return `/prototypes/harbour-manage?${sp.toString()}`;
   };
 
@@ -1053,9 +1035,9 @@ export function renderHarbourManagePrototype(props: {
         options={(
           [
             ["superadmin", "Admin"],
-            ["technl-coadmin", "techNL Co-Admin"],
-            ["technl-admin", "techNL Admin"],
-            ["technl-mod", "techNL Moderator"],
+            ["technl-admin", "techNL Portal"],
+            ["technl-mod", "techNL Mod"],
+            ["technl-coadmin", "Co-Admin"],
           ] as const
         ).map(([id, label]) => ({
           label,
@@ -1077,16 +1059,19 @@ export function renderHarbourManagePrototype(props: {
     actorDid,
     actorHandle: FIXTURE_MEMBER_DIRECTORY[actorDid]?.name,
     activeTab,
-    jobStatusFilter: props.jobStatusFilter ?? "all",
+    portalEntity,
+    jobStatusFilter: props.jobStatusFilter ?? "pending",
     entityKindFilter: props.kind,
     searchQuery: props.q,
     editId: props.editId,
     isNew: props.isNew,
-    selectedPartnerId: props.partnerId,
+    selectedEntityId: props.entityId,
     snapshot,
     analytics: snapshot.capabilities.canReadAnalytics ? SAMPLE_ANALYTICS : null,
     basePath: "/prototypes/harbour-manage",
+    adminBasePath: "/prototypes/harbour-manage?role=superadmin",
     actionPath: "/prototypes/harbour-manage",
+    portalHrefForEntity: () => "/prototypes/harbour-manage?role=technl-admin",
     extraQueryParams: { role: props.role },
     topRightSlot: roleSwitcher,
     extraNavSections: [

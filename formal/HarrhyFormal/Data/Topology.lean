@@ -71,8 +71,6 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Moderation & mutation actor trail" }
   , { fromOrb := "do:HarbourOrbObject", fromTable := "entity_relations", fromCol := "verified_by"
       toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Who verified an entity relation" }
-  , { fromOrb := "do:HarbourOrbObject", fromTable := "partner_policies", fromCol := "updated_by"
-      toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Who toggled a partner flood lever" }
   , { fromOrb := "do:TelemetryOrbObject", fromTable := "telemetry_events", fromCol := "actor_did"
       toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Request actor correlation in traces" }
   , { fromOrb := "do:SiteOrbObject", fromTable := "site_assets", fromCol := "r2_key"
