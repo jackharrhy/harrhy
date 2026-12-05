@@ -35,6 +35,7 @@ import {
   type HubEnv,
 } from "../env.ts";
 import { fetchSiteAnalyticsFromTelemetry } from "../telemetry-enrichment.ts";
+import { sanitizeAssetPath } from "../site-adapter.ts";
 import type { HarbourJobState } from "../orbs/harbour-job.machine.gen.ts";
 import { HARBOUR_OPERATIONS } from "../orbs/harbour-ops.gen.ts";
 import {
@@ -116,6 +117,90 @@ export interface HarbourAuthDeps {
   getSession(request: Request): Promise<PdsSession | null>;
   getSessionSecret(): string;
   getAuthOrigin(url: URL): string;
+}
+
+export interface HarbourMediaAsset {
+  key: string;
+  url: string;
+  size: number;
+  uploadedAt: number;
+  contentType: string;
+}
+
+export interface HarbourMediaDeps {
+  get(key: string): Promise<{
+    body: ReadableStream | ArrayBuffer | Uint8Array;
+    contentType: string;
+  } | null>;
+  put(
+    key: string,
+    body: ArrayBuffer | Uint8Array,
+    contentType: string,
+  ): Promise<void>;
+  list(): Promise<HarbourMediaAsset[]>;
+  delete(key: string): Promise<void>;
+}
+
+const HARBOUR_MEDIA_PREFIX = "harbour/";
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/webp",
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/svg+xml",
+]);
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+function extForMime(mime: string): string {
+  switch (mime) {
+    case "image/webp":
+      return "webp";
+    case "image/png":
+      return "png";
+    case "image/jpeg":
+      return "jpg";
+    case "image/gif":
+      return "gif";
+    case "image/svg+xml":
+      return "svg";
+    default:
+      return "webp";
+  }
+}
+
+function normalizeHarbourMediaKey(raw: string): string | null {
+  const trimmed = raw.trim().replace(/^\/+/, "");
+  const stripped = trimmed.startsWith("media/")
+    ? trimmed.slice("media/".length)
+    : trimmed;
+  const withoutPrefix = stripped.startsWith(HARBOUR_MEDIA_PREFIX)
+    ? stripped.slice(HARBOUR_MEDIA_PREFIX.length)
+    : stripped;
+  const safe = sanitizeAssetPath(withoutPrefix);
+  if (!safe || safe.includes("..")) return null;
+  return `${HARBOUR_MEDIA_PREFIX}${safe}`;
+}
+
+function harbourMediaUrlForKey(key: string): string {
+  const rel = key.startsWith(HARBOUR_MEDIA_PREFIX)
+    ? key.slice(HARBOUR_MEDIA_PREFIX.length)
+    : key;
+  return `/media/${rel}`;
+}
+
+function collectUsedMediaUrls(snapshot: HarbourManageSnapshot): Set<string> {
+  const used = new Set<string>();
+  for (const e of snapshot.entities) {
+    if (e.entity_logo_r2_key) used.add(e.entity_logo_r2_key);
+  }
+  for (const ev of snapshot.events) {
+    if (ev.cover_r2_key) used.add(ev.cover_r2_key);
+    if (ev.icon_r2_key) used.add(ev.icon_r2_key);
+  }
+  for (const n of snapshot.news) {
+    if (n.cover_r2_key) used.add(n.cover_r2_key);
+  }
+  return used;
 }
 
 function isManageClient(
@@ -267,6 +352,7 @@ function buildManagePayload(
         entity_kind,
         entity_website: formOptStr(form, "entity_website"),
         entity_description: formOptStr(form, "entity_description"),
+        entity_logo_r2_key: formOptStr(form, "entity_logo_r2_key"),
       };
     }
     case "deleteEntity": {
@@ -307,6 +393,7 @@ function buildManagePayload(
         event_title,
         event_location: formOptStr(form, "event_location"),
         event_url: formOptStr(form, "event_url"),
+        cover_r2_key: formOptStr(form, "cover_r2_key"),
         starts_at,
       };
     }
@@ -331,6 +418,7 @@ function buildManagePayload(
         entity_id: formOptStr(form, "entity_id"),
         news_title,
         news_url: formOptStr(form, "news_url"),
+        cover_r2_key: formOptStr(form, "cover_r2_key"),
         news_kind: formStr(form, "news_kind") || "announcement",
       };
     }
@@ -1080,8 +1168,10 @@ function createHarbourMcpHandler(
 
 const harbourRoutes = route({
   authCallback: get("/_auth/callback"),
+  mediaAsset: get("/media/*"),
   manage: get("/manage"),
   manageAction: post("/manage/action"),
+  manageUpload: post("/manage/upload"),
   managePortal: get("/manage/:slug"),
   home: get("/"),
   jobs: get("/jobs"),
@@ -1132,6 +1222,7 @@ export function createHarbourRouter(
   options?: {
     onMcpTelemetry?: (event: McpTelemetryEvent) => void;
     fetchAnalytics?: (days?: number) => Promise<AnalyticsSummaryData | null>;
+    media?: HarbourMediaDeps;
   },
 ) {
   const mcpHandler = createHarbourMcpHandler(client, options?.onMcpTelemetry);
@@ -1170,6 +1261,95 @@ export function createHarbourRouter(
           return new Response("Auth not configured", { status: 404 });
         }
         return handleAuthBounceCallback(url, auth.getSessionSecret());
+      },
+
+      async mediaAsset({ url }) {
+        if (!options?.media) {
+          return new Response("Not found", { status: 404 });
+        }
+        const rawPath = decodeURIComponent(
+          url.pathname.replace(/^\/media\//, ""),
+        );
+        const key = normalizeHarbourMediaKey(rawPath);
+        if (!key) {
+          return new Response("Not found", { status: 404 });
+        }
+        const obj = await options.media.get(key);
+        if (!obj) {
+          return new Response("Not found", { status: 404 });
+        }
+        return new Response(obj.body as BodyInit, {
+          status: 200,
+          headers: {
+            "Content-Type": obj.contentType,
+            "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+          },
+        });
+      },
+
+      async manageUpload({ request }) {
+        if (!auth || !isManageClient(client) || !options?.media) {
+          return jsonResponse({ error: "Media upload not configured" }, 404);
+        }
+        const session = await auth.getSession(request);
+        if (!session) {
+          return jsonResponse({ error: "Unauthorized" }, 401);
+        }
+        const capabilities = await client.getActorCapabilities(session.did);
+        const hasAnyAccess =
+          capabilities.isSuperadmin ||
+          capabilities.systemCapabilities.length > 0 ||
+          capabilities.managedEntityIds.length > 0;
+        if (!hasAnyAccess) {
+          return jsonResponse({ error: "Forbidden" }, 403);
+        }
+        const form = await request.formData();
+        const file = form.get("file");
+        if (!(file instanceof File)) {
+          return jsonResponse({ error: "Missing file" }, 400);
+        }
+        const mime = (file.type || "image/webp").toLowerCase();
+        if (!ALLOWED_IMAGE_TYPES.has(mime)) {
+          return jsonResponse(
+            { error: "Unsupported image format. Use WebP, PNG, JPEG, or SVG." },
+            400,
+          );
+        }
+        if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
+          return jsonResponse(
+            { error: "Image must be between 1 byte and 5 MB." },
+            400,
+          );
+        }
+
+        const replaceKeyRaw = formStr(form, "replace_key");
+        let targetKey: string | null = null;
+        if (replaceKeyRaw) {
+          if (!capabilities.canManageEntities && !capabilities.isSuperadmin) {
+            return jsonResponse({ error: "Forbidden" }, 403);
+          }
+          targetKey = normalizeHarbourMediaKey(replaceKeyRaw);
+        }
+        if (!targetKey) {
+          const folderRaw = formStr(form, "folder") || "uploads";
+          const folder =
+            folderRaw.replace(/[^a-z0-9_-]/gi, "").toLowerCase() || "uploads";
+          const slugRaw = formStr(form, "slug") || "image";
+          const slug =
+            slugRaw
+              .toLowerCase()
+              .replace(/[^a-z0-9-]+/g, "-")
+              .replace(/^-+|-+$/g, "")
+              .slice(0, 48) || "image";
+          const suffix = crypto.randomUUID().slice(0, 8);
+          targetKey = `${HARBOUR_MEDIA_PREFIX}${folder}/${slug}-${suffix}.${extForMime(mime)}`;
+        }
+        const bytes = await file.arrayBuffer();
+        await options.media.put(targetKey, bytes, mime);
+        return jsonResponse({
+          key: targetKey,
+          url: harbourMediaUrlForKey(targetKey),
+        });
       },
 
       async manage({ request, url }) {
@@ -1247,6 +1427,18 @@ export function createHarbourRouter(
             analytics = null;
           }
         }
+        let mediaAssets: HarbourMediaAsset[] = [];
+        if (
+          activeTab === "media" &&
+          snapshot.capabilities.canManageEntities &&
+          options?.media
+        ) {
+          try {
+            mediaAssets = await options.media.list();
+          } catch {
+            mediaAssets = [];
+          }
+        }
         return renderHtml(
           renderHarbourManagePage({
             actorDid: session.did,
@@ -1254,6 +1446,7 @@ export function createHarbourRouter(
             activeTab,
             jobStatusFilter,
             entityKindFilter: sp.get("kind")?.trim() || undefined,
+            mediaFilter: sp.get("filter")?.trim() || undefined,
             searchQuery: sp.get("q")?.trim() || undefined,
             editId: sp.get("edit")?.trim() || undefined,
             isNew: sp.get("new") === "1",
@@ -1265,6 +1458,7 @@ export function createHarbourRouter(
             error: sp.get("error"),
             snapshot,
             analytics,
+            mediaAssets,
           }),
         );
       },
@@ -1350,6 +1544,53 @@ export function createHarbourRouter(
           rawReturnTo.startsWith("/manage") && !rawReturnTo.includes("://")
             ? rawReturnTo
             : "/manage";
+        if (op === "deleteMediaAsset" || op === "pruneUnusedMedia") {
+          const capabilities = await client.getActorCapabilities(session.did);
+          if (!capabilities.canManageEntities && !capabilities.isSuperadmin) {
+            return new Response("Forbidden", { status: 403 });
+          }
+          if (!options?.media) {
+            return new Response("Media storage not configured", {
+              status: 404,
+            });
+          }
+          const snapshot = await loadManageSnapshot(client, session.did);
+          const usedUrls = collectUsedMediaUrls(snapshot);
+          const redirectUrl = new URL(returnPath, url.origin);
+          redirectUrl.searchParams.set("tab", "media");
+          if (filter) redirectUrl.searchParams.set("filter", filter);
+
+          if (op === "deleteMediaAsset") {
+            const key = normalizeHarbourMediaKey(formStr(form, "key"));
+            if (!key) {
+              return new Response("Invalid media key", { status: 400 });
+            }
+            const assetUrl = harbourMediaUrlForKey(key);
+            if (usedUrls.has(assetUrl)) {
+              redirectUrl.searchParams.set(
+                "error",
+                "Cannot delete an image while it is still used by a listing, event, or story.",
+              );
+              return Response.redirect(redirectUrl.toString(), 303);
+            }
+            await options.media.delete(key);
+            redirectUrl.searchParams.set("notice", "Deleted unused image.");
+            return Response.redirect(redirectUrl.toString(), 303);
+          }
+
+          const allAssets = await options.media.list();
+          const unused = allAssets.filter((a) => !usedUrls.has(a.url));
+          for (const asset of unused) {
+            await options.media.delete(asset.key);
+          }
+          redirectUrl.searchParams.set(
+            "notice",
+            unused.length === 0
+              ? "No unused images to prune."
+              : `Pruned ${unused.length} unused ${unused.length === 1 ? "image" : "images"}.`,
+          );
+          return Response.redirect(redirectUrl.toString(), 303);
+        }
         try {
           const payload = buildManagePayload(op, form);
           await client.mutate(op, session.did, payload);
@@ -1822,6 +2063,53 @@ export function handleHarbourRequest(
   env: HubEnv,
   getSession?: (req: Request) => Promise<PdsSession | null>,
 ): Promise<Response> {
+  const bucket = env.MEDIA_BUCKET;
+  const media: HarbourMediaDeps | undefined = bucket
+    ? {
+        async get(key) {
+          const obj = await bucket.get(key);
+          if (!obj) return null;
+          return {
+            body: obj.body,
+            contentType:
+              obj.httpMetadata?.contentType ?? "application/octet-stream",
+          };
+        },
+        async put(key, body, contentType) {
+          await bucket.put(key, body, {
+            httpMetadata: { contentType },
+          });
+        },
+        async list() {
+          const assets: HarbourMediaAsset[] = [];
+          let cursor: string | undefined;
+          for (let page = 0; page < 10; page += 1) {
+            const listed = await bucket.list({
+              prefix: HARBOUR_MEDIA_PREFIX,
+              cursor,
+              limit: 500,
+            });
+            for (const obj of listed.objects) {
+              assets.push({
+                key: obj.key,
+                url: harbourMediaUrlForKey(obj.key),
+                size: obj.size,
+                uploadedAt: obj.uploaded.getTime(),
+                contentType:
+                  obj.httpMetadata?.contentType ?? "application/octet-stream",
+              });
+            }
+            if (!listed.truncated || !listed.cursor) break;
+            cursor = listed.cursor;
+          }
+          return assets.toSorted((a, b) => b.uploadedAt - a.uploadedAt);
+        },
+        async delete(key) {
+          await bucket.delete(key);
+        },
+      }
+    : undefined;
+
   return createHarbourRouter(
     getHarbourOrbStub(env),
     {
@@ -1834,6 +2122,7 @@ export function handleHarbourRequest(
     {
       fetchAnalytics: (days = 14) =>
         fetchSiteAnalyticsFromTelemetry(env, "siliconharbour", days),
+      media,
     },
   ).fetch(request);
 }
