@@ -36,7 +36,6 @@ import {
   Text,
   Textarea,
 } from "@harrhy/ui/native";
-import { space } from "@harrhy/ui/spacing";
 import {
   CollectionJumpGrid,
   CollectionToolbar,
@@ -46,6 +45,7 @@ import {
   studioBodyStyles,
   studioFooterLinkStyles,
   studioSidebarFooterRowStyles,
+  StudioSegmentedControl,
   studioTopCrumbStyles,
   studioTopSlashStyles,
   StudioMainPane,
@@ -55,6 +55,8 @@ import {
 import {
   brutalistTheme,
   cleanTheme,
+  composeTheme,
+  densityOverrides,
   dialTheme,
   gardenTheme,
   graphiteTheme,
@@ -266,42 +268,67 @@ const FIXTURE_PENDING_JOBS = [
   },
 ];
 
-const themePillStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  padding: "0.2rem 0.55rem",
-  borderRadius: "4px",
-  border: `1px solid ${tokens.border}`,
-  background: tokens.canvas,
-  color: tokens.muted,
-  fontFamily: tokens.font.mono,
-  fontSize: "0.72rem",
+const compactGraphiteTheme = composeTheme(
+  graphiteTheme,
+  densityOverrides.compact,
+);
+
+const brandLinkStyles = css({
+  color: tokens.ink,
   textDecoration: "none",
-  "&:hover": {
-    color: tokens.ink,
-    borderColor: tokens.accent,
-  },
-  "&[data-active='true']": {
-    background: tokens.accent,
-    color: tokens.onAccent,
-    borderColor: tokens.accent,
-  },
+  fontFamily: tokens.font.display,
+  fontWeight: 700,
+  fontSize: "0.92rem",
+  letterSpacing: "-0.02em",
+  whiteSpace: "nowrap",
 });
 
 const sectionCardStyles = css({
   background: tokens.surface,
   border: `1px solid ${tokens.border}`,
-  borderRadius: "8px",
-  padding: space(2.5),
+  borderRadius: "6px",
+  padding: "0.95rem 1.1rem",
   display: "flex",
   flexDirection: "column",
-  gap: space(2),
+  gap: "0.75rem",
+});
+
+const kpiStripStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(9.5rem, 1fr))",
+  gap: "0.65rem",
+});
+
+const kpiTileStyles = css({
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "6px",
+  padding: "0.65rem 0.85rem",
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.18rem",
+});
+
+const kpiLabelStyles = css({
+  fontSize: "0.68rem",
+  fontFamily: tokens.font.mono,
+  textTransform: "uppercase",
+  letterSpacing: "0.05em",
+  color: tokens.muted,
+});
+
+const kpiValueStyles = css({
+  fontSize: "1.25rem",
+  fontWeight: 700,
+  fontFamily: tokens.font.display,
+  letterSpacing: "-0.02em",
+  lineHeight: 1.15,
 });
 
 const formGridStyles = css({
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(14rem, 1fr))",
-  gap: space(2),
+  gridTemplateColumns: "repeat(auto-fit, minmax(13rem, 1fr))",
+  gap: "0.75rem",
 });
 
 const reviewRowStyles = css({
@@ -309,36 +336,77 @@ const reviewRowStyles = css({
   flexWrap: "wrap",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: space(1.5),
-  padding: `${space(1.5)} ${space(2)}`,
-  borderRadius: "6px",
+  gap: "0.75rem",
+  padding: "0.65rem 0.8rem",
+  borderRadius: "5px",
   border: `1px solid ${tokens.border}`,
   background: tokens.canvas,
 });
 
+const monogramStyles = css({
+  width: "1.9rem",
+  height: "1.9rem",
+  borderRadius: "5px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  fontFamily: tokens.font.mono,
+  fontSize: "0.72rem",
+  fontWeight: 700,
+  color: tokens.ink,
+  flexShrink: 0,
+});
+
 const capGridStyles = css({
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(13rem, 1fr))",
-  gap: space(1.25),
+  gridTemplateColumns: "repeat(auto-fit, minmax(12.5rem, 1fr))",
+  gap: "0.55rem",
 });
 
 const capTileStyles = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: space(1),
-  padding: `${space(1.25)} ${space(1.5)}`,
-  borderRadius: "6px",
+  gap: "0.5rem",
+  padding: "0.5rem 0.65rem",
+  borderRadius: "5px",
   border: `1px solid ${tokens.border}`,
   background: tokens.canvas,
-  fontSize: "0.8rem",
+  fontSize: "0.75rem",
   fontFamily: tokens.font.mono,
   "&[data-enabled='true']": {
-    borderColor: tokens.accent,
+    borderColor: tokens.ink,
     background: tokens.surface,
     fontWeight: 600,
   },
 });
+
+const grantedPillStyles = css({
+  fontSize: "0.66rem",
+  fontFamily: tokens.font.mono,
+  padding: "0.08rem 0.4rem",
+  borderRadius: "4px",
+  background: "#e6f4ea",
+  color: "#137333",
+  border: "1px solid #b7dfc4",
+});
+
+const scopedPillStyles = css({
+  fontSize: "0.66rem",
+  fontFamily: tokens.font.mono,
+  padding: "0.08rem 0.4rem",
+  borderRadius: "4px",
+  background: tokens.canvas,
+  color: tokens.muted,
+  border: `1px solid ${tokens.border}`,
+});
+
+const SHOWCASE_RESET_CSS = `
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+`;
 
 function ShowcaseDocument(
   handle: Handle<{
@@ -355,6 +423,7 @@ function ShowcaseDocument(
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title>{props.title}</title>
+          <style>{SHOWCASE_RESET_CSS}</style>
         </head>
         <body mix={studioBodyStyles}>
           {props.children}
@@ -448,18 +517,15 @@ export function renderUiPrimitivesPage(props: {
   const basePath = `/primitives/${props.story}`;
 
   const topRight = (
-    <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap">
-      {(Object.keys(SHOWCASE_THEMES) as ShowcaseThemeId[]).map((tid) => (
-        <a
-          key={tid}
-          href={`${basePath}?theme=${tid}`}
-          data-active={tid === props.themeId ? "true" : undefined}
-          mix={themePillStyles}
-        >
-          {tid}
-        </a>
-      ))}
-    </div>
+    <StudioSegmentedControl
+      options={(Object.keys(SHOWCASE_THEMES) as ShowcaseThemeId[]).map(
+        (tid) => ({
+          label: tid,
+          href: `${basePath}?theme=${tid}`,
+          active: tid === props.themeId,
+        }),
+      )}
+    />
   );
 
   let storyBody: RemixNode;
@@ -657,12 +723,14 @@ export function renderUiPrimitivesPage(props: {
   return (
     <ShowcaseDocument
       title={`@harrhy/ui — ${props.story} (${themeEntry.label})`}
-      theme={themeEntry.tokens}
+      theme={composeTheme(themeEntry.tokens, densityOverrides.compact)}
     >
       {renderStudioShell({
         topLeft: (
           <>
-            <strong style="font-size:0.86rem">@harrhy/ui</strong>
+            <a href="/" mix={brandLinkStyles}>
+              @harrhy/ui
+            </a>
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>{props.story}</span>
           </>
@@ -831,27 +899,24 @@ export function renderHarbourManagePrototype(props: {
   ];
 
   const roleSwitcher = (
-    <div style="display:flex;align-items:center;gap:0.3rem;flex-wrap:wrap">
-      <span style="font-size:0.72rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
-        Preview Role:
+    <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
+      <span style="font-size:0.7rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
+        Role
       </span>
-      {(
-        [
-          ["superadmin", "Superadmin"],
-          ["technl-coadmin", "techNL Co-Admin"],
-          ["technl-admin", "techNL Admin"],
-          ["technl-mod", "techNL Mod"],
-        ] as const
-      ).map(([id, label]) => (
-        <a
-          key={id}
-          href={baseQs({ role: id })}
-          data-active={props.role === id ? "true" : undefined}
-          mix={themePillStyles}
-        >
-          {label}
-        </a>
-      ))}
+      <StudioSegmentedControl
+        options={(
+          [
+            ["superadmin", "Superadmin"],
+            ["technl-coadmin", "techNL Co-Admin"],
+            ["technl-admin", "techNL Admin"],
+            ["technl-mod", "techNL Mod"],
+          ] as const
+        ).map(([id, label]) => ({
+          label,
+          href: baseQs({ role: id }),
+          active: props.role === id,
+        }))}
+      />
     </div>
   );
 
@@ -859,10 +924,31 @@ export function renderHarbourManagePrototype(props: {
   if (props.tab === "overview") {
     mainBody = (
       <>
+        <div mix={kpiStripStyles}>
+          <div mix={kpiTileStyles}>
+            <span mix={kpiLabelStyles}>Pending Review</span>
+            <strong mix={kpiValueStyles}>{pendingJobs.length}</strong>
+          </div>
+          <div mix={kpiTileStyles}>
+            <span mix={kpiLabelStyles}>Published Jobs</span>
+            <strong mix={kpiValueStyles}>105</strong>
+          </div>
+          <div mix={kpiTileStyles}>
+            <span mix={kpiLabelStyles}>Directory Entities</span>
+            <strong mix={kpiValueStyles}>{visibleEntities.length}</strong>
+          </div>
+          <div mix={kpiTileStyles}>
+            <span mix={kpiLabelStyles}>14d Pageviews</span>
+            <strong mix={kpiValueStyles}>4,820</strong>
+          </div>
+        </div>
+
         <div mix={sectionCardStyles}>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:0.5rem">
-              <Heading level={2}>Pending Review Queue</Heading>
+              <Heading level={2} style="font-size:0.96rem">
+                Pending Review Queue
+              </Heading>
               <Badge>{pendingJobs.length} pending</Badge>
             </div>
             <ButtonLink href={baseQs({ tab: "jobs" })} variant="quiet">
@@ -871,11 +957,16 @@ export function renderHarbourManagePrototype(props: {
           </div>
           {pendingJobs.map((job) => (
             <div key={job.id} mix={reviewRowStyles}>
-              <div style="display:flex;flex-direction:column;gap:0.15rem">
-                <strong>{job.title}</strong>
-                <span style="font-size:0.8rem;color:var(--hui-muted)">
-                  {job.entity} · {job.workplace} · {job.posted}
+              <div style="display:flex;align-items:center;gap:0.65rem;min-width:0">
+                <span mix={monogramStyles}>
+                  {job.entity.slice(0, 2).toUpperCase()}
                 </span>
+                <div style="display:flex;flex-direction:column;gap:0.1rem;min-width:0">
+                  <strong style="font-size:0.86rem">{job.title}</strong>
+                  <span style="font-size:0.76rem;color:var(--hui-muted)">
+                    {job.entity} · {job.workplace} · {job.posted}
+                  </span>
+                </div>
               </div>
               <Inline>
                 <Badge>{job.affiliation}</Badge>
@@ -1139,10 +1230,44 @@ export function renderHarbourManagePrototype(props: {
                 mix={capTileStyles}
               >
                 <span>{cap}</span>
-                <Badge>{enabled ? "Granted" : "Scoped"}</Badge>
+                <span mix={enabled ? grantedPillStyles : scopedPillStyles}>
+                  {enabled ? "Granted" : "Scoped"}
+                </span>
               </div>
             ))}
           </div>
+        </div>
+
+        <div mix={sectionCardStyles}>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap">
+            <Heading level={3}>Partner Team Roster (orbit_tuples)</Heading>
+            <Badge>2 DIDs</Badge>
+          </div>
+          {[
+            {
+              did: "did:plc:alice-technl-admin",
+              handle: "alice.technl.ca",
+              role: "entity#admin",
+            },
+            {
+              did: "did:plc:bob-technl-mod",
+              handle: "bob.technl.ca",
+              role: "entity#moderator",
+            },
+          ].map((member) => (
+            <div key={member.did} mix={reviewRowStyles}>
+              <div style="display:flex;flex-direction:column;gap:0.1rem">
+                <strong style="font-size:0.84rem">{member.handle}</strong>
+                <span style="font-size:0.74rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
+                  {member.did}
+                </span>
+              </div>
+              <Inline>
+                <Badge>{member.role}</Badge>
+                <Button variant="quiet">Revoke</Button>
+              </Inline>
+            </div>
+          ))}
         </div>
 
         <div mix={sectionCardStyles}>
@@ -1213,14 +1338,16 @@ export function renderHarbourManagePrototype(props: {
   return (
     <ShowcaseDocument
       title="Silicon Harbour /manage Prototype — @harrhy/ui"
-      theme={harbourTheme}
+      theme={compactGraphiteTheme}
     >
       {renderStudioShell({
         topLeft: (
           <>
-            <strong style="font-size:0.86rem">Silicon Harbour</strong>
+            <a href={baseQs({ tab: "overview" })} mix={brandLinkStyles}>
+              Silicon Harbour
+            </a>
             <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>manage (prototype)</span>
+            <span mix={studioTopCrumbStyles}>manage (graphite)</span>
           </>
         ),
         topRight: roleSwitcher,
@@ -1310,16 +1437,21 @@ export function renderTeaCmsPrototype(): RemixNode {
   ];
 
   return (
-    <ShowcaseDocument title="TeaCMS Prototype — @harrhy/ui" theme={cleanTheme}>
+    <ShowcaseDocument
+      title="TeaCMS Prototype — @harrhy/ui"
+      theme={compactGraphiteTheme}
+    >
       {renderStudioShell({
         topLeft: (
           <>
-            <strong style="font-size:0.86rem">TeaCMS</strong>
+            <a href="/prototypes/teacms" mix={brandLinkStyles}>
+              TeaCMS
+            </a>
             <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>jackharrhy.com (prototype)</span>
+            <span mix={studioTopCrumbStyles}>jackharrhy.com (graphite)</span>
           </>
         ),
-        topRight: <Badge>cleanTheme</Badge>,
+        topRight: <Badge>graphiteTheme · compact</Badge>,
         sidebar: <StudioSidebarNav sections={sections} />,
         main: (
           <StudioMainPane>
@@ -1391,14 +1523,16 @@ export function renderTelemetryPrototype(): RemixNode {
   return (
     <ShowcaseDocument
       title="Telemetry Studio Prototype — @harrhy/ui"
-      theme={graphiteTheme}
+      theme={compactGraphiteTheme}
     >
       {renderStudioShell({
         topLeft: (
           <>
-            <strong style="font-size:0.86rem">Telemetry Studio</strong>
+            <a href="/prototypes/telemetry" mix={brandLinkStyles}>
+              Telemetry Studio
+            </a>
             <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>graphiteTheme (prototype)</span>
+            <span mix={studioTopCrumbStyles}>graphiteTheme · compact</span>
           </>
         ),
         topRight: <Badge>OTLP Live</Badge>,
