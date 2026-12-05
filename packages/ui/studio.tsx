@@ -477,7 +477,7 @@ const searchFormStyles = css({
   display: "flex",
   alignItems: "center",
   gap: "0.45rem",
-  flexWrap: "wrap",
+  flexWrap: "nowrap",
 });
 
 export function CollectionToolbar(
@@ -554,7 +554,7 @@ export function CollectionToolbar(
                   name="q"
                   value={p.searchQuery ?? ""}
                   placeholder={p.searchPlaceholder ?? "Search..."}
-                  style="min-width:13rem"
+                  style="width:14rem;min-width:10rem"
                 />
                 <Button type="submit" variant="secondary">
                   Filter
