@@ -34,6 +34,8 @@ def main (args : List String) : IO Unit := do
           Codegen.StateMachine.emitTypeScript Data.Machines.telemetryGearMachine)
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-ops.gen.ts",
           Codegen.Operations.emitHarbourOpsTs)
+      , (s!"{repoRoot}/apps/teacms/src/site-ops.gen.ts",
+          Codegen.Operations.emitTeaCmsOpsTs)
       , (s!"{repoRoot}/packages/orbit/src/drt-vectors.gen.ts",
           Codegen.Drt.emitDrtVectorsTs)
       ]

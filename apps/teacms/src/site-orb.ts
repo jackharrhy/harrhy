@@ -5,10 +5,19 @@ import {
   hasRole,
   orbMethod,
   OrbAuthError,
+  type OrbContext,
   type OrbMethodsContract,
+  type OrbOperationHook,
   type OrbRole,
   type OrbViewsOutput,
 } from "@harrhy/orbit";
+import { TEACMS_REBAC_MODEL } from "@harrhy/orbit/rebac";
+import {
+  transitionTeaCMSPage,
+  type TeaCMSPageEvent,
+  type TeaCMSPageState,
+} from "./page-visibility.machine.gen.ts";
+import { TEACMS_OPERATIONS } from "./site-ops.gen.ts";
 import {
   siteAssets,
   siteMembers,
@@ -114,6 +123,148 @@ export function sanitizeAssetPath(raw: string): string {
   return parts.join("/").slice(0, 180);
 }
 
+const SITE_OBJECT_ID = "default";
+const TEACMS_SYSTEM_ID = "teacms";
+
+function syncMemberRebacTuple(
+  ctx: OrbContext<any, any, any, typeof siteSchema>,
+  did: string,
+  role: OrbRole | null,
+  actorDid: string,
+): void {
+  const rebac = ctx.rebac;
+  if (!rebac) return;
+  rebac.revoke({
+    objectType: "site",
+    objectId: SITE_OBJECT_ID,
+    relation: "owner",
+    subjectType: "did",
+    subjectId: did,
+  });
+  rebac.revoke({
+    objectType: "site",
+    objectId: SITE_OBJECT_ID,
+    relation: "editor",
+    subjectType: "did",
+    subjectId: did,
+  });
+  if (role === "owner") {
+    rebac.grant(
+      {
+        objectType: "site",
+        objectId: SITE_OBJECT_ID,
+        relation: "owner",
+        subjectType: "did",
+        subjectId: did,
+      },
+      actorDid,
+    );
+  } else if (role === "editor") {
+    rebac.grant(
+      {
+        objectType: "site",
+        objectId: SITE_OBJECT_ID,
+        relation: "editor",
+        subjectType: "did",
+        subjectId: did,
+      },
+      actorDid,
+    );
+  }
+}
+
+function prepareSiteOperation(
+  ctx: OrbContext<any, any, any, typeof siteSchema>,
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  const rebac = ctx.rebac;
+  const principal = ctx.principal as SiteOrbPrincipal | undefined;
+  if (rebac && principal?.did) {
+    rebac.grant(
+      {
+        objectType: "site",
+        objectId: SITE_OBJECT_ID,
+        relation: "system",
+        subjectType: "system",
+        subjectId: TEACMS_SYSTEM_ID,
+      },
+      "system",
+    );
+    if (principal.isOperator) {
+      rebac.grant(
+        {
+          objectType: "system",
+          objectId: TEACMS_SYSTEM_ID,
+          relation: "superadmin",
+          subjectType: "did",
+          subjectId: principal.did,
+        },
+        "system",
+      );
+    }
+    const members = ctx.db.select().from(siteMembers).all();
+    if (members.length === 0 && principal.role === "owner") {
+      syncMemberRebacTuple(ctx, principal.did, "owner", "bootstrap");
+    } else {
+      for (const m of members) {
+        if (m.role === "owner" || m.role === "editor") {
+          const alreadyHas = rebac.check(
+            "did",
+            m.did,
+            m.role,
+            "site",
+            SITE_OBJECT_ID,
+          );
+          if (!alreadyHas) {
+            syncMemberRebacTuple(ctx, m.did, m.role, "migration");
+          }
+        }
+      }
+    }
+  }
+  return { ...input, site_id: SITE_OBJECT_ID };
+}
+
+function buildSiteAuditHook(
+  action: string,
+): OrbOperationHook<any, any, any, typeof siteSchema> {
+  return {
+    prepare: prepareSiteOperation,
+    after(ctx, input, result) {
+      const principal = ctx.principal as SiteOrbPrincipal | undefined;
+      if (!ctx.rebac || !principal?.did) return;
+      const entityId = String(
+        input.rkey ??
+          input.fromRkey ??
+          input.name ??
+          input.fromName ??
+          input.key ??
+          input.did ??
+          SITE_OBJECT_ID,
+      );
+      ctx.rebac.appendAudit({
+        actorDid: principal.did,
+        action,
+        entityKind: "site",
+        entityId,
+        scopeType: "site",
+        scopeId: SITE_OBJECT_ID,
+        afterJson: JSON.stringify(result ?? null),
+      });
+    },
+  };
+}
+
+const SITE_OPERATION_HOOKS: Record<
+  string,
+  OrbOperationHook<any, any, any, typeof siteSchema>
+> = Object.fromEntries(
+  Object.keys(TEACMS_OPERATIONS).map((name) => [
+    name,
+    buildSiteAuditHook(name),
+  ]),
+);
+
 function requireRole(principal: unknown, minRole: OrbRole): SiteOrbPrincipal {
   const p = principal as SiteOrbPrincipal | undefined;
   if (!p?.role || !hasRole(p.role, minRole)) {
@@ -132,6 +283,10 @@ export type SiteMemberRow = typeof siteMembers.$inferSelect;
 export const SiteOrb = defineOrb({
   id: "harrhy.teacms.site",
   schema: siteSchema,
+  rebac: TEACMS_REBAC_MODEL,
+  systemId: TEACMS_SYSTEM_ID,
+  operations: TEACMS_OPERATIONS,
+  hooks: SITE_OPERATION_HOOKS,
   views: {
     pages: (db): SitePageRow[] =>
       db.select().from(sitePages).orderBy(asc(sitePages.path)).all(),
@@ -161,7 +316,6 @@ export const SiteOrb = defineOrb({
         spaceUri: s.optional(s.string()),
       }),
       async (ctx, input) => {
-        requireRole(ctx.principal, "editor");
         const env = ctx.env as SiteOrbEnv | undefined;
         const now = Date.now();
         const routeId = canonicalRouteId(input.path) || "home";
@@ -177,6 +331,25 @@ export const SiteOrb = defineOrb({
           .where(eq(sitePages.rkey, rkey))
           .get();
 
+        const currentState: TeaCMSPageState =
+          existing?.visibility === "public"
+            ? "published_public"
+            : "draft_private";
+        const pageEvent: TeaCMSPageEvent =
+          currentState === "draft_private"
+            ? visibility === "public"
+              ? "publish_public"
+              : "save_private"
+            : visibility === "private"
+              ? "unpublish_to_private"
+              : "save_public";
+        const nextState = transitionTeaCMSPage(currentState, pageEvent);
+        if (!nextState) {
+          throw new Error(
+            `Invalid TeaCMSPage transition: ${currentState} --(${pageEvent})--> forbidden`,
+          );
+        }
+
         const title = input.title.trim() || routeId;
         const subtitle =
           input.subtitle !== undefined
@@ -189,11 +362,15 @@ export const SiteOrb = defineOrb({
         let publishedUri =
           input.publishedUri !== undefined
             ? input.publishedUri
-            : (existing?.published_uri ?? "");
+            : nextState === "draft_private"
+              ? ""
+              : (existing?.published_uri ?? "");
         let spaceUri =
           input.spaceUri !== undefined
             ? input.spaceUri
-            : (existing?.space_uri ?? "");
+            : nextState === "published_public"
+              ? ""
+              : (existing?.space_uri ?? "");
         let atprotoWarning: string | undefined;
 
         if (
@@ -263,7 +440,6 @@ export const SiteOrb = defineOrb({
         toRkey: s.optional(s.string()),
       }),
       (ctx, input) => {
-        requireRole(ctx.principal, "editor");
         const existing = ctx.db
           .select()
           .from(sitePages)
@@ -303,7 +479,6 @@ export const SiteOrb = defineOrb({
     deletePage: orbMethod(
       s.object({ rkey: s.string() }),
       async (ctx, input) => {
-        requireRole(ctx.principal, "editor");
         const env = ctx.env as SiteOrbEnv | undefined;
         const existing = ctx.db
           .select()
@@ -331,7 +506,6 @@ export const SiteOrb = defineOrb({
     ),
 
     clearPages: orbMethod(s.object({}), (ctx) => {
-      requireRole(ctx.principal, "owner");
       const all = ctx.db.select({ rkey: sitePages.rkey }).from(sitePages).all();
       ctx.db.delete(sitePages).run();
       ctx.invalidate("pages");
@@ -370,7 +544,6 @@ export const SiteOrb = defineOrb({
         uploadedAt: s.string(),
       }),
       (ctx, input) => {
-        requireRole(ctx.principal, "editor");
         const row: SiteAssetRow = {
           name: input.name,
           mime_type: input.mimeType,
@@ -394,7 +567,6 @@ export const SiteOrb = defineOrb({
     deleteAsset: orbMethod(
       s.object({ name: s.string() }),
       async (ctx, input) => {
-        requireRole(ctx.principal, "editor");
         const env = ctx.env as SiteOrbEnv | undefined;
         const existing = ctx.db
           .select()
@@ -424,7 +596,6 @@ export const SiteOrb = defineOrb({
         newUrl: s.optional(s.string()),
       }),
       async (ctx, input) => {
-        requireRole(ctx.principal, "editor");
         const env = ctx.env as SiteOrbEnv | undefined;
         const cleanTo = sanitizeAssetPath(input.toName);
         if (!cleanTo) {
@@ -544,7 +715,6 @@ export const SiteOrb = defineOrb({
     ),
 
     clearAssets: orbMethod(s.object({}), (ctx) => {
-      requireRole(ctx.principal, "owner");
       const all = ctx.db.select().from(siteAssets).all();
       ctx.db.delete(siteAssets).run();
       ctx.invalidate("assets");
@@ -554,7 +724,7 @@ export const SiteOrb = defineOrb({
     setSetting: orbMethod(
       s.object({ key: s.string(), value: s.string() }),
       (ctx, input) => {
-        const principal = requireRole(ctx.principal, "owner");
+        const principal = ctx.principal as SiteOrbPrincipal;
         if (input.key === "quota_bytes") {
           if (!principal.isOperator) {
             throw new OrbAuthError("Only operator can adjust site quotas");
@@ -588,7 +758,7 @@ export const SiteOrb = defineOrb({
         role: s.enum_(["viewer", "editor", "owner"]),
       }),
       (ctx, input) => {
-        requireRole(ctx.principal, "owner");
+        const principal = ctx.principal as SiteOrbPrincipal;
         ctx.db
           .insert(siteMembers)
           .values({
@@ -602,14 +772,16 @@ export const SiteOrb = defineOrb({
             set: { handle: input.handle, role: input.role },
           })
           .run();
+        syncMemberRebacTuple(ctx, input.did, input.role, principal.did);
         ctx.invalidate("members");
         return { ok: true };
       },
     ),
 
     removeMember: orbMethod(s.object({ did: s.string() }), (ctx, input) => {
-      requireRole(ctx.principal, "owner");
+      const principal = ctx.principal as SiteOrbPrincipal;
       ctx.db.delete(siteMembers).where(eq(siteMembers.did, input.did)).run();
+      syncMemberRebacTuple(ctx, input.did, null, principal.did);
       ctx.invalidate("members");
       return { ok: true };
     }),

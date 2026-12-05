@@ -160,3 +160,94 @@ test("SiteOrb canonicalizes routes, enforces operator-only quota changes, and sa
     value: String(500 * 1024 * 1024),
   });
 });
+
+test("SiteOrb enforces Lean TEACMS_REBAC_MODEL tuples, demotion revocation, TeaCMSPage isolation, and audit log", async () => {
+  const runtime = new OrbRuntime(new DatabaseSync(":memory:"), SiteOrb, {
+    pollIntervalMs: 0,
+    authorize: (p: SiteOrbPrincipal) => hasRole(p.role, "viewer"),
+  });
+
+  const owner: SiteOrbPrincipal = {
+    did: "did:plc:andrew",
+    handle: "andrew.harrhy.xyz",
+    role: "owner",
+  };
+  const editor: SiteOrbPrincipal = {
+    did: "did:plc:editor",
+    handle: "editor.harrhy.xyz",
+    role: "editor",
+  };
+
+  // Bootstrap owner & add editor
+  await runtime.callMethod(owner, "upsertMember", {
+    did: owner.did,
+    handle: owner.handle,
+    role: "owner",
+  });
+  await runtime.callMethod(owner, "upsertMember", {
+    did: editor.did,
+    handle: editor.handle,
+    role: "editor",
+  });
+
+  // Editor can savePage, CANNOT invoke owner-only ops (setSetting / clearPages / upsertMember)
+  await runtime.callMethod(editor, "savePage", {
+    rkey: "essay-1",
+    path: "essay-1",
+    title: "Essay One",
+    content: "Public content",
+    visibility: "public",
+    publishedUri: "at://did:plc:andrew/com.whtwnd.blog.entry/essay-1",
+  });
+  await assert.rejects(
+    () =>
+      runtime.callMethod(editor, "setSetting", {
+        key: "site_title",
+        value: "Hijacked",
+      }),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () => runtime.callMethod(editor, "clearPages", {}),
+    OrbAuthError,
+  );
+
+  // TeaCMSPage visibility transition: unpublishing public -> private clears stale published_uri
+  const unpublished = (await runtime.callMethod(editor, "savePage", {
+    rkey: "essay-1",
+    path: "essay-1",
+    title: "Essay One",
+    content: "Now private",
+    visibility: "private",
+    spaceUri: "at:space/did:plc:andrew/teacms/essay-1",
+  })) as { publishedUri: string; spaceUri: string };
+  assert.equal(unpublished.publishedUri, "");
+  assert.equal(unpublished.spaceUri, "at:space/did:plc:andrew/teacms/essay-1");
+
+  // Demote editor -> viewer; even with a spoofed stale principal.role="editor", Zanzibar blocks savePage!
+  await runtime.callMethod(owner, "upsertMember", {
+    did: editor.did,
+    handle: editor.handle,
+    role: "viewer",
+  });
+  await assert.rejects(
+    () =>
+      runtime.callMethod(editor, "savePage", {
+        rkey: "essay-1",
+        path: "essay-1",
+        title: "Stale Token Attack",
+        content: "Should fail",
+      }),
+    OrbAuthError,
+  );
+
+  // Append-only audit log recorded all successful mutations
+  const audits = runtime.rebac?.listAuditForDid({
+    actorDid: owner.did,
+    scopeRelation: "owner",
+    limit: 50,
+  });
+  assert.ok(audits && audits.length >= 5);
+  assert.ok(audits.some((a) => a.action === "savePage"));
+  assert.ok(audits.some((a) => a.action === "upsertMember"));
+});
