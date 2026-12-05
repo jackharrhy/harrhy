@@ -783,8 +783,30 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
     entity_kind: "company",
   });
   assert.equal(createEntityRes.status, 303);
+  const createLoc = createEntityRes.headers.get("Location") ?? "";
+  assert.ok(createLoc.includes("tab=entities"));
+  assert.equal(createLoc.includes("notice="), false);
+  const flashSetCookie = createEntityRes.headers.get("Set-Cookie") ?? "";
+  assert.ok(flashSetCookie.includes("__harbour_flash="));
+  const flashCookiePair = flashSetCookie.split(";")[0]!;
+
+  // First GET consumes the flash notice and clears the cookie
+  const afterSaveRes = await jackRouter.fetch(
+    new Request(createLoc, { headers: { Cookie: flashCookiePair } }),
+  );
+  assert.equal(afterSaveRes.status, 200);
+  const afterSaveHtml = await afterSaveRes.text();
+  assert.ok(afterSaveHtml.includes("Saved directory listing."));
   assert.ok(
-    (createEntityRes.headers.get("Location") ?? "").includes("tab=entities"),
+    (afterSaveRes.headers.get("Set-Cookie") ?? "").includes("Max-Age=0"),
+  );
+
+  // Subsequent refresh has no flash notice
+  const refreshRes = await jackRouter.fetch(new Request(createLoc));
+  assert.equal(refreshRes.status, 200);
+  assert.equal(
+    (await refreshRes.text()).includes("Saved directory listing."),
+    false,
   );
 
   // Superadmin links Mysa -> TechNL relation via POST /manage/action

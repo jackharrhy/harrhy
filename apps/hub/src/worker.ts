@@ -632,6 +632,9 @@ async function dispatchHostApp(
   }
 
   if (target.app === "ui") {
+    if (routedRequest.method === "GET" && url.pathname.startsWith("/assets/")) {
+      return env.ASSETS.fetch(routedRequest);
+    }
     return handleUiShowcaseRequest(routedRequest);
   }
 
@@ -639,7 +642,8 @@ async function dispatchHostApp(
     log.set({ "site.id": "siliconharbour" });
     if (
       routedRequest.method === "GET" &&
-      url.pathname === "/siliconharbour.svg"
+      (url.pathname === "/siliconharbour.svg" ||
+        url.pathname.startsWith("/assets/"))
     ) {
       return env.ASSETS.fetch(routedRequest);
     }
