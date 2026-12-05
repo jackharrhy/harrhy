@@ -23,8 +23,8 @@
     "apps/hub": {
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },
-    "packages/mcp": {
-      "entry": ["__tests__/binding.types.ts"],
+    "packages/orbit": {
+      "entry": ["__tests__/mcp-binding.types.ts"],
     },
   },
 }

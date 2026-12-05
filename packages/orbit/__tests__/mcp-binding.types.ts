@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { bindTool, defineTool } from "../src/index.ts";
+import { bindTool, defineTool } from "../src/mcp.ts";
 
 const tool = defineTool({
   name: "typed",

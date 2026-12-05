@@ -7,8 +7,9 @@ export async function readRequestBody(
   options: { maxBytes: number; timeoutMs?: number },
 ): Promise<BodyReadResult> {
   const { maxBytes, timeoutMs } = options;
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0)
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new RangeError("maxBytes must be a non-negative safe integer");
+  }
 
   const contentLength = request.headers.get("content-length");
   if (

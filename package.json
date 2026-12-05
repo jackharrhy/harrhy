@@ -26,9 +26,6 @@
     "lint": "node scripts/tooling/tsrslint.mjs lint",
     "migration:test": "node --test scripts/migration/__tests__/*.test.mjs",
     "logger:check": "pnpm run tooling:check && pnpm --filter @harrhy/logger run check",
-    "mcp:check": "pnpm run tooling:check && pnpm --filter @harrhy/mcp run check",
-    "request-body:check": "pnpm run tooling:check && pnpm --filter @harrhy/request-body run check",
-    "result:check": "pnpm run tooling:check && pnpm --filter @harrhy/result run check",
     "tooling:check": "node scripts/tooling/ensure-worker-types.mjs && node scripts/tooling/tsrslint.mjs check"
   },
   "devDependencies": {

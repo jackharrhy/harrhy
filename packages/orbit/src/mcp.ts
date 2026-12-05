@@ -1,14 +1,18 @@
 import {
   createMcpHandler,
+  Server,
   specTypeSchemas,
   type CallToolResult,
   type Tool,
+  type ToolAnnotations,
 } from "@modelcontextprotocol/server";
-import { readRequestBody } from "@harrhy/request-body";
 import type {
   StandardJSONSchemaV1,
   StandardSchemaV1,
 } from "@standard-schema/spec";
+import { z } from "zod";
+import type { OrbRuntime } from "./orb.ts";
+import { readRequestBody } from "./request-body.ts";
 
 export { Server, specTypeSchemas } from "@modelcontextprotocol/server";
 export type {
@@ -16,6 +20,20 @@ export type {
   Tool,
   ToolAnnotations,
 } from "@modelcontextprotocol/server";
+
+export const MCP_READ_ONLY_ANNOTATIONS: ToolAnnotations = {
+  readOnlyHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+/** Optional PostHog-style `$mcp_intent` field for agent quality telemetry. */
+export const mcpIntentField = z
+  .string()
+  .optional()
+  .describe(
+    "Optional brief note on what the user is trying to accomplish (improves tool quality telemetry).",
+  );
 
 export interface McpTelemetryEvent {
   readonly method: string;
@@ -32,6 +50,75 @@ export interface McpTelemetryEvent {
   readonly resultCount?: number;
   readonly isError: boolean;
   readonly errorKind?: string;
+}
+
+/**
+ * Formats a `McpTelemetryEvent` into flat OTLP wide-event fields ready for
+ * `currentLog()?.set(...)`.
+ */
+export function buildMcpLogFields(
+  event: McpTelemetryEvent,
+  options: { siteId?: string; operation?: string } = {},
+): Record<string, string | number | boolean> {
+  const eventKind =
+    event.method === "tools/call"
+      ? "mcp.tool_call"
+      : event.method === "tools/list"
+        ? "mcp.tools_list"
+        : event.method === "initialize"
+          ? "mcp.initialize"
+          : "mcp.request";
+  return {
+    "event.kind": eventKind,
+    ...(options.siteId ? { "site.id": options.siteId } : {}),
+    operation: options.operation ?? "orb.mcp",
+    "mcp.method": event.method,
+    ...(event.tool ? { "mcp.tool": event.tool } : {}),
+    ...(event.intent ? { "mcp.intent": event.intent } : {}),
+    ...(event.argsKeys && event.argsKeys.length > 0
+      ? { "mcp.args_keys": event.argsKeys.join(",") }
+      : {}),
+    ...(event.sessionId ? { "mcp.session_id": event.sessionId } : {}),
+    ...(event.clientName ? { "mcp.client": event.clientName } : {}),
+    ...(event.clientVersion
+      ? { "mcp.client_version": event.clientVersion }
+      : {}),
+    ...(event.protocolVersion
+      ? { "mcp.protocol_version": event.protocolVersion }
+      : {}),
+    "mcp.duration_ms": event.durationMs,
+    "mcp.response_bytes": event.responseBytes,
+    ...(event.resultCount !== undefined
+      ? { "mcp.result_count": event.resultCount }
+      : {}),
+    "mcp.is_error": event.isError,
+    ...(event.errorKind ? { "mcp.error_kind": event.errorKind } : {}),
+  };
+}
+
+/** Strips `null`, `undefined`, empty strings, and empty arrays for lean MCP payloads. */
+export function compactMcpRecord(
+  obj: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === null || v === undefined || v === "") continue;
+    if (Array.isArray(v) && v.length === 0) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+/** Standard compact JSON + `structuredContent` MCP tool response. */
+export function mcpJsonResult(
+  payload: Record<string, unknown>,
+  isError = false,
+): CallToolResult {
+  return {
+    ...(isError ? { isError: true } : {}),
+    content: [{ type: "text", text: JSON.stringify(payload) }],
+    structuredContent: payload,
+  };
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -117,7 +204,7 @@ function inspectMcpJsonResponse(rawJson: string): {
   }
 }
 
-/** SDK-owned modern and stateless legacy transport, with bounded HTTP input. */
+/** SDK-owned modern and stateless legacy transport, with bounded HTTP input and PostHog-style telemetry. */
 export function createNativeHandler(
   factory: Parameters<typeof createMcpHandler>[0],
   options: {
@@ -360,5 +447,179 @@ export function bindTool<
     );
     if (output.issues) return options.invalidOutput(output.issues);
     return { ...result, structuredContent: output.value };
+  };
+}
+
+function isJsonSchemaCapable(
+  schema: unknown,
+): schema is ToolSchema<unknown, unknown> {
+  const std = (schema as { "~standard"?: Record<string, unknown> } | null)?.[
+    "~standard"
+  ];
+  return Boolean(
+    std &&
+    typeof std.validate === "function" &&
+    std.jsonSchema &&
+    typeof (std.jsonSchema as Record<string, unknown>).input === "function",
+  );
+}
+
+/**
+ * Projects an `OrbRuntime`'s `queries` (and optionally selected `methods`) directly
+ * onto a standard `@modelcontextprotocol/server` HTTP handler with Firegoat AX defaults
+ * (`readOnlyHint`, optional `intent`, compact JSON) and PostHog-style `onTelemetry`.
+ */
+export function createOrbMcpHandler<TPrincipal, TEnv = unknown>(
+  runtime: OrbRuntime<any, any, any, TPrincipal, any, TEnv, any>,
+  options: {
+    name?: string;
+    version?: string;
+    principal:
+      | TPrincipal
+      | ((request: Request) => TPrincipal | Promise<TPrincipal>);
+    env?: TEnv;
+    includeMethods?: readonly string[];
+    maxRequestBytes?: number;
+    onTelemetry?: (event: McpTelemetryEvent) => void;
+  },
+) {
+  const queryEntries = Object.entries(runtime.orb.queries ?? {}) as Array<
+    [string, { input?: unknown; description?: string }]
+  >;
+  const methodAllow = new Set(options.includeMethods ?? []);
+  const methodEntries = (
+    Object.entries(runtime.orb.methods ?? {}) as Array<
+      [string, { input?: unknown; description?: string }]
+    >
+  ).filter(([name]) => methodAllow.has(name));
+
+  const tools: Tool[] = [];
+  for (const [name, def] of queryEntries) {
+    if (!isJsonSchemaCapable(def.input)) continue;
+    const { $schema: _s, ...rawInputSchema } = def.input[
+      "~standard"
+    ].jsonSchema.input({ target: "draft-2020-12" });
+    const props = {
+      ...(rawInputSchema.properties as Record<string, unknown> | undefined),
+      intent: {
+        type: "string",
+        description:
+          "Optional brief note on what the user is trying to accomplish (improves tool quality telemetry).",
+      },
+    };
+    const validated = specTypeSchemas.Tool["~standard"].validate({
+      name,
+      description: def.description ?? `Query ${name} on ${runtime.orb.id}`,
+      annotations: MCP_READ_ONLY_ANNOTATIONS,
+      inputSchema: { ...rawInputSchema, properties: props },
+    });
+    if (!validated.issues) tools.push(validated.value);
+  }
+  for (const [name, def] of methodEntries) {
+    if (!def.input || !isJsonSchemaCapable(def.input)) continue;
+    const { $schema: _s, ...rawInputSchema } = def.input[
+      "~standard"
+    ].jsonSchema.input({ target: "draft-2020-12" });
+    const props = {
+      ...(rawInputSchema.properties as Record<string, unknown> | undefined),
+      intent: {
+        type: "string",
+        description:
+          "Optional brief note on what the user is trying to accomplish (improves tool quality telemetry).",
+      },
+    };
+    const validated = specTypeSchemas.Tool["~standard"].validate({
+      name,
+      description: def.description ?? `Invoke ${name} on ${runtime.orb.id}`,
+      inputSchema: { ...rawInputSchema, properties: props },
+    });
+    if (!validated.issues) tools.push(validated.value);
+  }
+
+  return {
+    async fetch(request: Request): Promise<Response> {
+      const resolvedPrincipal =
+        typeof options.principal === "function"
+          ? await (
+              options.principal as (
+                req: Request,
+              ) => TPrincipal | Promise<TPrincipal>
+            )(request)
+          : options.principal;
+
+      const native = createNativeHandler(
+        () => {
+          const server = new Server(
+            {
+              name: options.name ?? runtime.orb.id,
+              version: options.version ?? "1.0.0",
+            },
+            { capabilities: { tools: {} } },
+          );
+          server.setRequestHandler("tools/list", () => ({ tools }));
+          server.setRequestHandler("tools/call", async (message) => {
+            const toolName = message.params.name;
+            const rawArgs = (message.params.arguments ?? {}) as Record<
+              string,
+              unknown
+            >;
+            const { intent: _intent, ...args } = rawArgs;
+            try {
+              if (runtime.orb.queries && toolName in runtime.orb.queries) {
+                const res = await runtime.callQuery(
+                  resolvedPrincipal,
+                  toolName,
+                  args,
+                  options.env,
+                );
+                const payload =
+                  res && typeof res === "object" && !Array.isArray(res)
+                    ? (res as Record<string, unknown>)
+                    : Array.isArray(res)
+                      ? { items: res, count: res.length }
+                      : { result: res };
+                return mcpJsonResult(payload);
+              }
+              if (
+                methodAllow.has(toolName) &&
+                toolName in runtime.orb.methods
+              ) {
+                const res = await runtime.callMethod(
+                  resolvedPrincipal,
+                  toolName,
+                  args,
+                  options.env,
+                );
+                const payload =
+                  res && typeof res === "object" && !Array.isArray(res)
+                    ? (res as Record<string, unknown>)
+                    : { result: res };
+                return mcpJsonResult(payload);
+              }
+              return mcpJsonResult(
+                {
+                  error: `Unknown tool: ${toolName}`,
+                  available_tools: tools.map((t) => t.name),
+                },
+                true,
+              );
+            } catch (err) {
+              return mcpJsonResult(
+                {
+                  error: err instanceof Error ? err.message : String(err),
+                },
+                true,
+              );
+            }
+          });
+          return server;
+        },
+        {
+          maxRequestBytes: options.maxRequestBytes ?? 256 * 1024,
+          onTelemetry: options.onTelemetry,
+        },
+      );
+      return native.fetch(request);
+    },
   };
 }
