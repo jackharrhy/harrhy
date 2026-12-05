@@ -1,1 +1,0 @@
-ALTER TABLE `campaigns` ADD `from_name` text;
