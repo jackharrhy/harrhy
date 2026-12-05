@@ -183,7 +183,7 @@ export interface HarbourStoreOptions {
 const SYSTEM_ID = "harbour";
 
 function clampLimit(limit: number | undefined, fallback = 100): number {
-  return Math.max(1, Math.min(500, Math.trunc(limit ?? fallback)));
+  return Math.max(1, Math.min(2000, Math.trunc(limit ?? fallback)));
 }
 
 function matchesSearch(
@@ -1481,7 +1481,7 @@ export async function createHarbourStore(
     const managedSet = new Set(capabilities.managedEntityIds);
     const adminSet = new Set(capabilities.adminEntityIds);
 
-    const allEntities = queryEntities({ limit: 500 });
+    const allEntities = queryEntities({ limit: 2000 });
     const entities = capabilities.canManageEntities
       ? allEntities
       : allEntities.filter((e) => managedSet.has(e.entity_id));
@@ -1497,7 +1497,7 @@ export async function createHarbourStore(
             managedSet.has(r.entity_id) || adminSet.has(r.related_entity_id),
         );
 
-    const allJobs = queryJobs({ status: "all", limit: 500 });
+    const allJobs = queryJobs({ status: "all", limit: 2000 });
     const jobs = capabilities.canManageJobs
       ? allJobs
       : allJobs.filter((job) => managedSet.has(job.entity_id));
