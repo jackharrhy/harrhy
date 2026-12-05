@@ -1,7 +1,12 @@
 import { Button, Input, Text } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/spacing";
 import { harbourTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
-import { css, type Handle, type RemixNode } from "remix/component";
+import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
+import { HARBOUR_FORMAL_STATS } from "../orbs/harbour-diagrams.gen.ts";
+import {
+  HARBOUR_ER_SVG,
+  HARBOUR_JOB_MACHINE_SVG,
+} from "../orbs/harbour-diagrams-svg.gen.ts";
 import type {
   EnrichedHarbourEvent,
   EnrichedHarbourJob,
@@ -553,12 +558,155 @@ const calendarBoxStyles = css({
 });
 
 const ctaBoxStyles = css({
-  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
-  background: tokens.surface,
-  padding: space(2),
+  border: "1px solid #1d4ed8",
+  background: "linear-gradient(145deg, #1e3a8a 0%, #1d4ed8 52%, #0284c7 100%)",
+  color: "#ffffff",
+  padding: space(2.25),
   display: "flex",
   flexDirection: "column",
   gap: space(1.25),
+  boxShadow: "0 8px 24px -14px rgba(30, 58, 138, 0.55)",
+});
+
+const ctaRowLinkStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1),
+  padding: `${space(0.85)} ${space(1.25)}`,
+  fontSize: "0.8125rem",
+  fontWeight: 500,
+  textDecoration: "none",
+  color: "#ffffff",
+  background: "rgba(255, 255, 255, 0.13)",
+  border: "1px solid rgba(255, 255, 255, 0.24)",
+  transition: "background 120ms ease, border-color 120ms ease",
+  "&:hover": {
+    background: "rgba(255, 255, 255, 0.24)",
+    borderColor: "rgba(255, 255, 255, 0.45)",
+  },
+});
+
+const ctaBadgeStyles = css({
+  fontSize: "0.75rem",
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  color: "#dbeafe",
+});
+
+const urlCardStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: space(1.25),
+  padding: `${space(1.25)} ${space(1.5)}`,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
+  background: tokens.surface,
+});
+
+const urlCodeStyles = css({
+  flex: "1 1 14rem",
+  minWidth: 0,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  fontSize: "0.8125rem",
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  color: tokens.ink,
+});
+
+const comingSoonBoxStyles = css({
+  border: `1px dashed color-mix(in oklab, ${tokens.border} 80%, transparent)`,
+  background: tokens.elevated,
+  padding: `${space(2.25)} ${space(2)}`,
+  textAlign: "center",
+  display: "flex",
+  flexDirection: "column",
+  gap: space(0.5),
+});
+
+const detailsCardStyles = css({
+  border: `1px solid color-mix(in oklab, ${tokens.border} 60%, transparent)`,
+  background: tokens.surface,
+  "&[open]": {
+    borderColor: tokens.border,
+  },
+  "&[open] > summary::after": {
+    content: '"−"',
+  },
+});
+
+const detailsSummaryStyles = css({
+  listStyle: "none",
+  cursor: "pointer",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1.5),
+  padding: `${space(1.5)} ${space(2)}`,
+  fontWeight: 600,
+  fontSize: "0.95rem",
+  color: tokens.ink,
+  userSelect: "none",
+  "&::-webkit-details-marker": {
+    display: "none",
+  },
+  "&::after": {
+    content: '"+"',
+    fontSize: "1.125rem",
+    fontWeight: 400,
+    color: tokens.muted,
+    lineHeight: 1,
+    flexShrink: 0,
+  },
+  "&:hover": {
+    background: tokens.hoverSurface,
+  },
+});
+
+const detailsBodyStyles = css({
+  padding: `0 ${space(2)} ${space(2)}`,
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1.25),
+  color: tokens.muted,
+  fontSize: "0.9375rem",
+  lineHeight: 1.6,
+});
+
+const diagramFrameStyles = css({
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: "#f8fbff",
+  padding: space(1.5),
+  overflowX: "auto",
+  "& svg": {
+    display: "block",
+    height: "auto",
+    margin: "0 auto",
+  },
+});
+
+const diagramFitSvgStyles = css({
+  "& svg": {
+    maxWidth: "100%",
+  },
+});
+
+const proseHeadingStyles = css({
+  margin: `${space(1.5)} 0 0`,
+  fontSize: "1.25rem",
+  fontWeight: 600,
+  color: tokens.ink,
+  letterSpacing: "-0.01em",
+  scrollMarginTop: "2rem",
+});
+
+const proseSubheadingStyles = css({
+  margin: `${space(0.75)} 0 0`,
+  fontSize: "0.95rem",
+  fontWeight: 600,
+  color: tokens.ink,
 });
 
 const calendarGridStyles = css({
@@ -1456,31 +1604,34 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
             basePath="/"
           />
           <div mix={[ctaBoxStyles]}>
-            <div style="font-weight:600;font-size:0.9375rem">
+            <div style="font-weight:700;font-size:1rem;letter-spacing:-0.01em">
               Stay in the loop
             </div>
-            <p style="margin:0;font-size:0.8125rem;color:var(--hui-muted);line-height:1.45">
+            <p style="margin:0;font-size:0.8125rem;color:#dbeafe;line-height:1.45">
               Follow St. John&apos;s &amp; NL tech events, jobs, and news via
-              your calendar, RSS reader, or MCP client.
+              your calendar, RSS reader, or AI assistant.
             </p>
-            <div style="display:flex;flex-direction:column;gap:0.4rem">
-              <a
-                href="/calendar.ics"
-                mix={[chipLinkStyles]}
-                style="justify-content:space-between;font-size:0.8125rem"
-              >
-                <span>Add Events Calendar</span>
-                <span style="color:var(--hui-muted)">.ics</span>
+            <div style="display:flex;flex-direction:column;gap:0.45rem">
+              <a href="/stay-connected#calendar" mix={[ctaRowLinkStyles]}>
+                <span>Events Calendar</span>
+                <span mix={[ctaBadgeStyles]}>.ics</span>
               </a>
-              <a
-                href="/stay-connected"
-                mix={[chipLinkStyles]}
-                style="justify-content:space-between;font-size:0.8125rem"
-              >
-                <span>Subscribe via RSS &amp; Feeds</span>
-                <span style="color:var(--hui-muted)">→</span>
+              <a href="/stay-connected#rss" mix={[ctaRowLinkStyles]}>
+                <span>RSS Feeds</span>
+                <span mix={[ctaBadgeStyles]}>RSS</span>
+              </a>
+              <a href="/stay-connected#mcp" mix={[ctaRowLinkStyles]}>
+                <span>AI Assistant (MCP)</span>
+                <span mix={[ctaBadgeStyles]}>/mcp</span>
               </a>
             </div>
+            <a
+              href="/stay-connected#newsletter"
+              style="font-size:0.75rem;color:#bfdbfe;text-decoration:none;display:inline-flex;align-items:center;justify-content:space-between;margin-top:0.15rem"
+            >
+              <span>Newsletter &amp; social coming soon</span>
+              <span>→</span>
+            </a>
           </div>
         </aside>
       </div>
@@ -2297,70 +2448,459 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
 export function renderHarbourAboutPage(): RemixNode {
   return (
     <HarbourShell title="About — Silicon Harbour" active="about">
-      <div style="max-width:44rem;display:flex;flex-direction:column;gap:1rem">
-        <h1 mix={[pageTitleStyles]}>About Silicon Harbour</h1>
-        <p style="margin:0;color:var(--hui-muted)">
-          Silicon Harbour is an open community directory for the technology
-          sector in St. John&apos;s and across Newfoundland and Labrador —
-          tracking local companies, open jobs, events, groups, and community
-          news.
-        </p>
-        <p style="margin:0;color:var(--hui-muted)">
-          Everything here is backed by a single formal-verified Orbit SQLite
-          Durable Object feeding the public website, JSON API, RSS 2.0 feeds,
-          iCalendar export, and MCP server uniformly.
-        </p>
+      <div style="max-width:48rem;margin:0 auto;display:flex;flex-direction:column;gap:1.5rem">
+        <div style="display:flex;flex-direction:column;gap:0.75rem">
+          <h1 mix={[pageTitleStyles]}>About siliconharbour.dev</h1>
+          <p style="margin:0;font-size:1.05rem;color:var(--hui-muted);line-height:1.6">
+            A community directory for the tech scene in St. John&apos;s,
+            Newfoundland &amp; Labrador — tracking local events, companies,
+            groups, open jobs, and news in one place.
+          </p>
+          <p style="margin:0;font-size:0.9375rem;color:var(--hui-muted);line-height:1.6">
+            Created by{" "}
+            <a
+              href="https://jackharrhy.dev/"
+              target="_blank"
+              rel="noopener noreferrer"
+              mix={[footerLinkStyles]}
+            >
+              Jack Harrhy
+            </a>
+            . Want to add an event, suggest a correction, or remove a listing?
+            Reach out via{" "}
+            <a
+              href="https://jackharrhy.dev/"
+              target="_blank"
+              rel="noopener noreferrer"
+              mix={[footerLinkStyles]}
+            >
+              jackharrhy.dev
+            </a>{" "}
+            or{" "}
+            <a href="mailto:hello@siliconharbour.dev" mix={[footerLinkStyles]}>
+              hello@siliconharbour.dev
+            </a>
+            .
+          </p>
+        </div>
+
+        {/* AI Usage & Formal Verification — expandable with inline Lean-generated Mermaid SVGs */}
+        <section style="display:flex;flex-direction:column;gap:0.75rem">
+          <details open mix={[detailsCardStyles]}>
+            <summary mix={[detailsSummaryStyles]}>
+              AI Usage &amp; Lean 4 Formalization
+            </summary>
+            <div mix={[detailsBodyStyles]}>
+              <p style="margin:0">
+                <strong style="color:var(--hui-ink)">The old site:</strong>{" "}
+                Originally authored with OpenCode and Claude Opus 4.5 — CRUD is
+                solved, so AI handled the boilerplate while all community copy
+                and curation stayed human-written.
+              </p>
+              <p style="margin:0">
+                <strong style="color:var(--hui-ink)">The new site:</strong>{" "}
+                Still built with AI assistance, but anchored by machine-checked
+                proofs. Everything now lives inside a single Cloudflare SQLite
+                Durable Object (<code style="font-size:0.85em">HarbourOrb</code>
+                ) whose entire{" "}
+                <strong style="color:var(--hui-ink)">
+                  {HARBOUR_FORMAL_STATS.tableCount}-table BCNF schema
+                </strong>{" "}
+                ({HARBOUR_FORMAL_STATS.relationCount} typed relations),{" "}
+                <strong style="color:var(--hui-ink)">
+                  mini-Zanzibar ReBAC
+                </strong>{" "}
+                permissions,{" "}
+                <strong style="color:var(--hui-ink)">
+                  {HARBOUR_FORMAL_STATS.mutationCount} audited mutations
+                </strong>
+                , and{" "}
+                <strong style="color:var(--hui-ink)">
+                  {HARBOUR_FORMAL_STATS.jobStateCount}-state job moderation
+                  machine
+                </strong>{" "}
+                are formalized and verified in pure{" "}
+                <strong style="color:var(--hui-ink)">Lean 4</strong> (zero{" "}
+                <code style="font-size:0.85em">sorry</code>s). Drizzle schemas,
+                runtime guards, and the diagrams below are emitted straight from
+                Lean.
+              </p>
+
+              <details open mix={[detailsCardStyles]}>
+                <summary mix={[detailsSummaryStyles]}>
+                  Job Moderation State Machine (
+                  {HARBOUR_FORMAL_STATS.jobStateCount} states ·{" "}
+                  {HARBOUR_FORMAL_STATS.jobTransitionCount} transitions)
+                </summary>
+                <div mix={[detailsBodyStyles]}>
+                  <div
+                    mix={[diagramFrameStyles, diagramFitSvgStyles]}
+                    innerHTML={unsafeHTML(HARBOUR_JOB_MACHINE_SVG)}
+                  />
+                </div>
+              </details>
+
+              <details mix={[detailsCardStyles]}>
+                <summary mix={[detailsSummaryStyles]}>
+                  Database ER Diagram ({HARBOUR_FORMAL_STATS.tableCount} BCNF
+                  tables · {HARBOUR_FORMAL_STATS.relationCount} relations)
+                </summary>
+                <div mix={[detailsBodyStyles]}>
+                  <p style="margin:0;font-size:0.8125rem">
+                    Extracted directly from{" "}
+                    <code style="font-size:0.9em">
+                      formal/HarrhyFormal/Data/Harbour.lean
+                    </code>{" "}
+                    — scroll horizontally to inspect all{" "}
+                    {HARBOUR_FORMAL_STATS.tableCount} tables.
+                  </p>
+                  <div
+                    mix={[diagramFrameStyles]}
+                    innerHTML={unsafeHTML(HARBOUR_ER_SVG)}
+                  />
+                </div>
+              </details>
+            </div>
+          </details>
+        </section>
+
+        {/* Frequently Asked Questions — compact expandable sections */}
+        <section style="display:flex;flex-direction:column;gap:0.75rem">
+          <h2 mix={[sectionHeadingStyles]}>Frequently Asked Questions</h2>
+
+          <details mix={[detailsCardStyles]}>
+            <summary mix={[detailsSummaryStyles]}>Who is this for?</summary>
+            <div mix={[detailsBodyStyles]}>
+              <p style="margin:0">
+                Primarily{" "}
+                <strong style="color:var(--hui-ink)">
+                  developers and builders
+                </strong>{" "}
+                — software engineers, web devs, data scientists, DevOps folks,
+                and designers who code. Everyone in the local ecosystem is
+                welcome, but the focus leans toward building software over
+                pitching decks.
+              </p>
+            </div>
+          </details>
+
+          <details mix={[detailsCardStyles]}>
+            <summary mix={[detailsSummaryStyles]}>Why does this exist?</summary>
+            <div mix={[detailsBodyStyles]}>
+              <p style="margin:0">
+                Local events and jobs are scattered across Meetup, LinkedIn,
+                Discord, and company career pages. Silicon Harbour pulls them
+                into one hub — plus{" "}
+                <a href="/stay-connected" mix={[footerLinkStyles]}>
+                  calendar, RSS, JSON API, and MCP feeds
+                </a>{" "}
+                — so you don&apos;t have to be chronically online to know
+                what&apos;s on the go.
+              </p>
+            </div>
+          </details>
+
+          <details mix={[detailsCardStyles]}>
+            <summary mix={[detailsSummaryStyles]}>
+              Who built this &amp; how is it maintained?
+            </summary>
+            <div mix={[detailsBodyStyles]}>
+              <p style="margin:0">
+                Launched by{" "}
+                <a
+                  href="https://jackharrhy.dev/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  mix={[footerLinkStyles]}
+                >
+                  Jack Harrhy
+                </a>{" "}
+                with the long-term goal of low-maintenance community moderation
+                (delegated per-org editors and trusted moderators backed by
+                Zanzibar ReBAC) rather than a single forever-BDFL.
+              </p>
+            </div>
+          </details>
+
+          <details mix={[detailsCardStyles]}>
+            <summary mix={[detailsSummaryStyles]}>
+              How can I add or remove a listing?
+            </summary>
+            <div mix={[detailsBodyStyles]}>
+              <p style="margin:0">
+                Email{" "}
+                <a
+                  href="mailto:hello@siliconharbour.dev"
+                  mix={[footerLinkStyles]}
+                >
+                  hello@siliconharbour.dev
+                </a>{" "}
+                with your company, event, or group details (name, description,
+                website, logo, links). We curate for quality and reserve the
+                right to say no — and if you ever want a listing removed, just
+                email and we&apos;ll take it down promptly, no questions asked.
+              </p>
+            </div>
+          </details>
+
+          <details mix={[detailsCardStyles]}>
+            <summary mix={[detailsSummaryStyles]}>
+              Is this affiliated with TechNL, Genesis, or another organization?
+            </summary>
+            <div mix={[detailsBodyStyles]}>
+              <p style="margin:0">
+                No — this is an independent community project. We track
+                affiliations with local organizations like TechNL, Genesis, and
+                Bounce with attribution, but we&apos;re not officially
+                affiliated with any of them.
+              </p>
+            </div>
+          </details>
+
+          <details mix={[detailsCardStyles]}>
+            <summary mix={[detailsSummaryStyles]}>
+              Is it open source &amp; how is it funded?
+            </summary>
+            <div mix={[detailsBodyStyles]}>
+              <p style="margin:0">
+                Open source on{" "}
+                <a
+                  href="https://github.com/jackharrhy/harrhy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  mix={[footerLinkStyles]}
+                >
+                  GitHub
+                </a>
+                . Currently self-funded as a personal project with no ads or
+                paid listings, with room for light, curated community
+                sponsorships down the road.
+              </p>
+            </div>
+          </details>
+        </section>
       </div>
     </HarbourShell>
   );
 }
 
+function FeedUrlCard(
+  handle: Handle<{
+    label?: string;
+    url: string;
+    href: string;
+    action?: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <div mix={[urlCardStyles]}>
+        {props.label ? (
+          <span style="font-size:0.8125rem;font-weight:600;color:var(--hui-ink);flex-shrink:0">
+            {props.label}
+          </span>
+        ) : null}
+        <code mix={[urlCodeStyles]}>{props.url}</code>
+        <a
+          href={props.href}
+          mix={[chipLinkStyles, chipActiveStyles]}
+          style="font-size:0.8125rem;padding:0.35rem 0.75rem"
+        >
+          {props.action ?? "Open"}
+        </a>
+      </div>
+    );
+  };
+}
+
 export function renderHarbourStayConnectedPage(): RemixNode {
+  const siteUrl = "https://siliconharbour.dev";
   return (
     <HarbourShell
       title="Stay Connected — Silicon Harbour"
       active="stay-connected"
     >
-      <div style="max-width:44rem;display:flex;flex-direction:column;gap:1.25rem">
-        <h1 mix={[pageTitleStyles]}>Stay Connected</h1>
-        <p style="margin:0;color:var(--hui-muted)">
-          Subscribe to Silicon Harbour updates via RSS, add the community
-          calendar to your calendar app, or connect programmatically via JSON
-          API and MCP.
-        </p>
-        <div
-          mix={[cardStrongStyles]}
-          style="padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem"
-        >
-          <div style="font-weight:600">RSS &amp; Calendar</div>
-          <a href="/rss/jobs.xml" mix={[footerLinkStyles]}>
-            /rss/jobs.xml — Open tech jobs
-          </a>
-          <a href="/rss/events.xml" mix={[footerLinkStyles]}>
-            /rss/events.xml — Community events
-          </a>
-          <a href="/rss/news.xml" mix={[footerLinkStyles]}>
-            /rss/news.xml — Tech news
-          </a>
-          <a href="/calendar.ics" mix={[footerLinkStyles]}>
-            /calendar.ics — iCalendar feed
-          </a>
+      <div style="max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1.25rem">
+        <div style="display:flex;flex-direction:column;gap:0.5rem">
+          <h1 mix={[pageTitleStyles]}>Stay Connected</h1>
+          <p style="margin:0;font-size:1.05rem;color:var(--hui-muted);line-height:1.6">
+            There are a few ways to keep up with what&apos;s happening without
+            having to check this site constantly.
+          </p>
         </div>
-        <div
-          mix={[cardStrongStyles]}
-          style="padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem"
+
+        {/* Calendar */}
+        <section
+          id="calendar"
+          style="display:flex;flex-direction:column;gap:0.75rem"
         >
-          <div style="font-weight:600">Developers &amp; Agents</div>
-          <a href="/api" mix={[footerLinkStyles]}>
-            /api — JSON API index
-          </a>
-          <a href="/mcp" mix={[footerLinkStyles]}>
-            /mcp — Model Context Protocol endpoint
-          </a>
-          <a href="/llms.txt" mix={[footerLinkStyles]}>
-            /llms.txt — Plain-text LLM directory guide
-          </a>
-        </div>
+          <h2 mix={[proseHeadingStyles]}>Calendar</h2>
+          <p style="margin:0;color:var(--hui-muted);line-height:1.6">
+            Subscribe to the calendar and local tech events will automatically
+            show up in your calendar app. It updates automatically, so you
+            don&apos;t have to do anything once it&apos;s set up.
+          </p>
+          <FeedUrlCard
+            url={`${siteUrl}/calendar.ics`}
+            href="/calendar.ics"
+            action="Open .ics"
+          />
+          <p style="margin:0;font-size:0.875rem;color:var(--hui-muted);line-height:1.55">
+            Need help? See instructions for{" "}
+            <a
+              href="https://support.google.com/calendar/answer/37118"
+              target="_blank"
+              rel="noopener noreferrer"
+              mix={[footerLinkStyles]}
+            >
+              Google Calendar
+            </a>
+            ,{" "}
+            <a
+              href="https://support.apple.com/en-ca/guide/calendar/icl1023/mac"
+              target="_blank"
+              rel="noopener noreferrer"
+              mix={[footerLinkStyles]}
+            >
+              Apple Calendar
+            </a>
+            , or{" "}
+            <a
+              href="https://support.microsoft.com/en-us/office/import-calendars-into-outlook-8e8364e1-400e-4c0f-a573-fe76b5a2d379"
+              target="_blank"
+              rel="noopener noreferrer"
+              mix={[footerLinkStyles]}
+            >
+              Outlook
+            </a>
+            .
+          </p>
+        </section>
+
+        {/* RSS Feeds */}
+        <section
+          id="rss"
+          style="display:flex;flex-direction:column;gap:0.75rem"
+        >
+          <h2 mix={[proseHeadingStyles]}>RSS Feeds</h2>
+          <p style="margin:0;color:var(--hui-muted);line-height:1.6">
+            If you&apos;re the type of person who uses RSS (and you should be!),
+            we&apos;ve got feeds for everything. Not sure what RSS is?{" "}
+            <a
+              href="https://aboutfeeds.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              mix={[footerLinkStyles]}
+            >
+              About Feeds
+            </a>{" "}
+            is a good explainer.
+          </p>
+
+          <div style="display:flex;flex-direction:column;gap:0.4rem">
+            <h3 mix={[proseSubheadingStyles]}>Events</h3>
+            <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+              Just meetups, talks, and other tech events.
+            </p>
+            <FeedUrlCard
+              url={`${siteUrl}/rss/events.xml`}
+              href="/rss/events.xml"
+            />
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:0.4rem">
+            <h3 mix={[proseSubheadingStyles]}>News</h3>
+            <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+              News and updates from the local community.
+            </p>
+            <FeedUrlCard url={`${siteUrl}/rss/news.xml`} href="/rss/news.xml" />
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:0.4rem">
+            <h3 mix={[proseSubheadingStyles]}>Jobs</h3>
+            <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+              Job postings from tech companies in NL.
+            </p>
+            <FeedUrlCard url={`${siteUrl}/rss/jobs.xml`} href="/rss/jobs.xml" />
+          </div>
+        </section>
+
+        {/* AI Assistant (MCP) */}
+        <section
+          id="mcp"
+          style="display:flex;flex-direction:column;gap:0.75rem"
+        >
+          <h2 mix={[proseHeadingStyles]}>AI Assistant (MCP)</h2>
+          <p style="margin:0;color:var(--hui-muted);line-height:1.6">
+            If you use an AI assistant that supports{" "}
+            <a
+              href="https://modelcontextprotocol.io"
+              target="_blank"
+              rel="noopener noreferrer"
+              mix={[footerLinkStyles]}
+            >
+              MCP
+            </a>
+            , you can connect it directly to siliconharbour.dev.
+          </p>
+          <p style="margin:0;font-size:0.9375rem;color:var(--hui-muted)">
+            Add this to your MCP client config (Claude Desktop, OpenCode,
+            Cursor, etc.):
+          </p>
+          <FeedUrlCard
+            label="MCP endpoint"
+            url={`${siteUrl}/mcp`}
+            href="/mcp"
+            action="Inspect"
+          />
+          <p style="margin:0;font-size:0.875rem;color:var(--hui-muted);line-height:1.6">
+            Public search and read tools work without signing in. OAuth is
+            optional and unlocks administrative tools for authorized accounts.
+            You can also browse the{" "}
+            <a href="/api" mix={[footerLinkStyles]}>
+              JSON API
+            </a>{" "}
+            or{" "}
+            <a href="/llms.txt" mix={[footerLinkStyles]}>
+              /llms.txt
+            </a>{" "}
+            directory guide.
+          </p>
+        </section>
+
+        {/* Newsletter — Sneak Preview */}
+        <section
+          id="newsletter"
+          style="display:flex;flex-direction:column;gap:0.75rem"
+        >
+          <h2 mix={[proseHeadingStyles]}>Newsletter</h2>
+          <div mix={[comingSoonBoxStyles]}>
+            <div style="font-weight:600;font-size:0.9375rem;color:var(--hui-ink)">
+              Coming soon
+            </div>
+            <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+              A hand-written digest of local tech news, upcoming events, and
+              open jobs in St. John&apos;s and across NL.
+            </p>
+          </div>
+        </section>
+
+        {/* Social Media — Sneak Preview */}
+        <section
+          id="social"
+          style="display:flex;flex-direction:column;gap:0.75rem"
+        >
+          <h2 mix={[proseHeadingStyles]}>Social Media</h2>
+          <div mix={[comingSoonBoxStyles]}>
+            <div style="font-weight:600;font-size:0.9375rem;color:var(--hui-ink)">
+              Coming soon
+            </div>
+            <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+              Bluesky / ATProto &amp; community social feeds are on the way.
+            </p>
+          </div>
+        </section>
       </div>
     </HarbourShell>
   );
