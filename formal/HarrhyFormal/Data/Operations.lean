@@ -209,14 +209,14 @@ def harbourMutations : List MutationSpec :=
       description := "Delegate a Zanzibar role tuple (org#admin can grant org#moderator)"
       guardObjType := "org", guardRel := "can_grant_moderator"
       kind := .custom
-      scopeCol := some "object_id"
+      scopeCol := some "org_id"
       invalidates := ["roles"]
       writes := [ins "orbit_tuples"] }
   , { name := "revokeRole", group := "Governance & ReBAC"
       description := "Revoke a Zanzibar role tuple"
       guardObjType := "org", guardRel := "can_grant_moderator"
       kind := .custom
-      scopeCol := some "object_id"
+      scopeCol := some "org_id"
       invalidates := ["roles"]
       writes := [del "orbit_tuples"] }
   ]

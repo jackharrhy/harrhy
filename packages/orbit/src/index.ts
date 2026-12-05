@@ -37,6 +37,7 @@ export {
 } from "./orb.ts";
 export {
   OrbLockedColumnError,
+  type OrbOperationAuditEvent,
   type OrbOperationHook,
   type OrbOperationKind,
   type OrbOperationSpec,

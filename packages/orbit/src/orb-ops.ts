@@ -27,6 +27,11 @@ export interface OrbOperationHook<
   TEnv = unknown,
   TSchema extends OrbSchema = any,
 > {
+  /** Runs before PK lookup & guard check so default IDs or normalized fields can be derived. */
+  prepare?: (
+    ctx: OrbContext<TPrincipal, TViewName, TEnv, TSchema>,
+    input: Record<string, unknown>,
+  ) => Record<string, unknown>;
   before?: (
     ctx: OrbContext<TPrincipal, TViewName, TEnv, TSchema>,
     input: Record<string, unknown>,
@@ -38,6 +43,17 @@ export interface OrbOperationHook<
     result: unknown,
     existing: Record<string, unknown> | null,
   ) => Promise<void> | void;
+}
+
+export interface OrbOperationAuditEvent {
+  readonly actorDid: string;
+  readonly action: string;
+  readonly entityKind: string;
+  readonly entityId: string;
+  readonly scopeType: string;
+  readonly scopeId: string;
+  readonly before: Record<string, unknown> | null;
+  readonly after: Record<string, unknown> | null;
 }
 
 export interface OrbOperationsConfig<
@@ -54,6 +70,10 @@ export interface OrbOperationsConfig<
     string,
     OrbOperationHook<TPrincipal, TViewName, TEnv, TSchema>
   >;
+  readonly onAudit?: (
+    ctx: OrbContext<TPrincipal, TViewName, TEnv, TSchema>,
+    event: OrbOperationAuditEvent,
+  ) => void;
 }
 
 /**
@@ -139,7 +159,8 @@ function enforceOperationGuard(
   op: OrbOperationSpec,
   input: Record<string, unknown>,
   systemId: string,
-): { actorDid: string; scopeId: string } {
+  options?: { allowSuperadminFallback?: boolean },
+): { actorDid: string; scopeType: string; scopeId: string } {
   if (!actorDid) {
     throw new OrbAuthError(
       `Authentication required for operation '${op.name}'`,
@@ -148,24 +169,30 @@ function enforceOperationGuard(
   const scopeId = resolveScopeId(op, input, systemId);
   if (rebac) {
     if (!scopeId) {
+      if (rebac.check("did", actorDid, "superadmin", "system", systemId)) {
+        return { actorDid, scopeType: "system", scopeId: systemId };
+      }
       throw new OrbAuthError(
         `Missing scope '${op.scopeCol ?? op.guard.objectType}' for operation '${op.name}'`,
       );
     }
-    const allowed = rebac.check(
-      "did",
-      actorDid,
-      op.guard.relation,
-      op.guard.objectType,
-      scopeId,
-    );
+    const allowed =
+      rebac.check(
+        "did",
+        actorDid,
+        op.guard.relation,
+        op.guard.objectType,
+        scopeId,
+      ) ||
+      (Boolean(options?.allowSuperadminFallback) &&
+        rebac.check("did", actorDid, "superadmin", "system", systemId));
     if (!allowed) {
       throw new OrbAuthError(
         `Forbidden: ${actorDid} lacks ${op.guard.relation} on ${op.guard.objectType}:${scopeId} for '${op.name}'`,
       );
     }
   }
-  return { actorDid, scopeId };
+  return { actorDid, scopeType: op.guard.objectType, scopeId };
 }
 
 function assertNoLockedColumnMutation(
@@ -197,6 +224,12 @@ function buildUpsertMethod<
   systemId: string,
   resolveActorDid: (principal: TPrincipal) => string | null,
   hook?: OrbOperationHook<TPrincipal, TViewName, TEnv, TSchema>,
+  onAudit?: OrbOperationsConfig<
+    TPrincipal,
+    TViewName,
+    TEnv,
+    TSchema
+  >["onAudit"],
 ): OrbMethodDef<
   any,
   Record<string, unknown>,
@@ -227,18 +260,13 @@ function buildUpsertMethod<
 
   return {
     async run(ctx, rawInput) {
-      const input =
+      let input =
         rawInput && typeof rawInput === "object"
           ? { ...(rawInput as Record<string, unknown>) }
           : {};
-      const actorDid = resolveActorDid(ctx.principal);
-      const { actorDid: verifiedActor, scopeId } = enforceOperationGuard(
-        ctx.rebac,
-        actorDid,
-        op,
-        input,
-        systemId,
-      );
+      if (hook?.prepare) {
+        input = hook.prepare(ctx, input);
+      }
 
       const pkValue = input[pkEntry.propKey] ?? input[pkName];
       if (pkValue === undefined || pkValue === null || pkValue === "") {
@@ -254,6 +282,15 @@ function buildUpsertMethod<
         .limit(1)
         .all() as Record<string, unknown>[];
       const existing = existingRows[0] ?? null;
+
+      const actorDid = resolveActorDid(ctx.principal);
+      const {
+        actorDid: verifiedActor,
+        scopeType,
+        scopeId,
+      } = enforceOperationGuard(ctx.rebac, actorDid, op, input, systemId, {
+        allowSuperadminFallback: existing === null,
+      });
 
       if (existing) {
         assertNoLockedColumnMutation(tableName, op.lockedCols, existing, input);
@@ -312,16 +349,28 @@ function buildUpsertMethod<
         await hook.after(ctx, payload, after, existing);
       }
 
-      if (op.audits && ctx.rebac) {
-        ctx.rebac.appendAudit({
+      if (op.audits) {
+        if (ctx.rebac) {
+          ctx.rebac.appendAudit({
+            actorDid: verifiedActor,
+            action: op.name,
+            entityKind: tableName,
+            entityId: String(pkValue),
+            scopeType,
+            scopeId,
+            beforeJson: existing ? JSON.stringify(existing) : null,
+            afterJson: JSON.stringify(after),
+          });
+        }
+        onAudit?.(ctx, {
           actorDid: verifiedActor,
           action: op.name,
           entityKind: tableName,
           entityId: String(pkValue),
-          scopeType: op.guard.objectType,
+          scopeType,
           scopeId,
-          beforeJson: existing ? JSON.stringify(existing) : null,
-          afterJson: JSON.stringify(after),
+          before: existing,
+          after,
         });
       }
 
@@ -345,6 +394,12 @@ function buildDeleteMethod<
   systemId: string,
   resolveActorDid: (principal: TPrincipal) => string | null,
   hook?: OrbOperationHook<TPrincipal, TViewName, TEnv, TSchema>,
+  onAudit?: OrbOperationsConfig<
+    TPrincipal,
+    TViewName,
+    TEnv,
+    TSchema
+  >["onAudit"],
 ): OrbMethodDef<
   any,
   { deleted: boolean; id: string },
@@ -375,18 +430,19 @@ function buildDeleteMethod<
 
   return {
     async run(ctx, rawInput) {
-      const input =
+      let input =
         rawInput && typeof rawInput === "object"
           ? { ...(rawInput as Record<string, unknown>) }
           : { [pkName]: rawInput };
+      if (hook?.prepare) {
+        input = hook.prepare(ctx, input);
+      }
       const actorDid = resolveActorDid(ctx.principal);
-      const { actorDid: verifiedActor, scopeId } = enforceOperationGuard(
-        ctx.rebac,
-        actorDid,
-        op,
-        input,
-        systemId,
-      );
+      const {
+        actorDid: verifiedActor,
+        scopeType,
+        scopeId,
+      } = enforceOperationGuard(ctx.rebac, actorDid, op, input, systemId);
 
       const pkValue = input[pkEntry.propKey] ?? input[pkName];
       if (pkValue === undefined || pkValue === null || pkValue === "") {
@@ -417,16 +473,28 @@ function buildDeleteMethod<
         await hook.after(ctx, input, result, existing);
       }
 
-      if (op.audits && ctx.rebac && existing) {
-        ctx.rebac.appendAudit({
+      if (op.audits && existing) {
+        if (ctx.rebac) {
+          ctx.rebac.appendAudit({
+            actorDid: verifiedActor,
+            action: op.name,
+            entityKind: tableName,
+            entityId: String(pkValue),
+            scopeType,
+            scopeId,
+            beforeJson: JSON.stringify(existing),
+            afterJson: null,
+          });
+        }
+        onAudit?.(ctx, {
           actorDid: verifiedActor,
           action: op.name,
           entityKind: tableName,
           entityId: String(pkValue),
-          scopeType: op.guard.objectType,
+          scopeType,
           scopeId,
-          beforeJson: JSON.stringify(existing),
-          afterJson: null,
+          before: existing,
+          after: null,
         });
       }
 
@@ -454,10 +522,13 @@ function wrapCustomMethod<
   return {
     ...method,
     async run(ctx, rawInput) {
-      const inputRecord =
+      let inputRecord =
         rawInput && typeof rawInput === "object"
-          ? (rawInput as Record<string, unknown>)
+          ? { ...(rawInput as Record<string, unknown>) }
           : {};
+      if (hook?.prepare) {
+        inputRecord = hook.prepare(ctx, inputRecord);
+      }
       if (!method.public) {
         const actorDid = resolveActorDid(ctx.principal);
         enforceOperationGuard(ctx.rebac, actorDid, op, inputRecord, systemId);
@@ -527,6 +598,7 @@ export function compileOrbOperations<
         systemId,
         resolveActorDid,
         hook,
+        config.onAudit,
       );
     } else if (op.kind === "delete") {
       compiled[opKey] = buildDeleteMethod(
@@ -535,6 +607,7 @@ export function compileOrbOperations<
         systemId,
         resolveActorDid,
         hook,
+        config.onAudit,
       );
     }
   }

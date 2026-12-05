@@ -3,15 +3,15 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import {
   createNodeSqlStorage,
-  createOrbDrizzle,
   OrbAuthError,
-  syncDrizzleSchema,
+  OrbLockedColumnError,
 } from "@harrhy/orbit";
 import { resolveHostTarget } from "../src/env.ts";
 import { HARBOUR_OPERATIONS } from "../src/orbs/harbour-ops.gen.ts";
 import {
   createHarbourStore,
-  harbourOrbSchema,
+  type HarbourJobRow,
+  type HarbourStore,
 } from "../src/orbs/harbour-store.ts";
 import { createHarbourRouter } from "../src/routers/harbour.ts";
 
@@ -21,43 +21,41 @@ const BOB = "did:plc:bob-technl-mod";
 const CAROL = "did:plc:carol-genesis-admin";
 const RANDOM = "did:plc:random-user";
 
-function setupStore() {
+async function setupStore(): Promise<HarbourStore> {
   const raw = new DatabaseSync(":memory:");
   const sql = createNodeSqlStorage(raw);
-  syncDrizzleSchema(sql, harbourOrbSchema);
-  const db = createOrbDrizzle(sql, harbourOrbSchema);
-  return createHarbourStore(db, { bootstrapSuperadminDids: [JACK] });
+  return createHarbourStore(sql, { bootstrapSuperadminDids: [JACK] });
 }
 
-function seedEcosystem(store: ReturnType<typeof createHarbourStore>) {
-  store.upsertOrganization(JACK, {
+async function seedEcosystem(store: HarbourStore) {
+  await store.mutate("upsertOrganization", JACK, {
     org_id: "technl",
     org_slug: "technl",
     org_name: "TechNL",
     org_kind: "partner",
     org_website: "https://technl.ca",
   });
-  store.upsertOrganization(JACK, {
+  await store.mutate("upsertOrganization", JACK, {
     org_id: "genesis",
     org_slug: "genesis",
     org_name: "Genesis",
     org_kind: "partner",
     org_website: "https://genesiscentre.ca",
   });
-  store.upsertOrganization(JACK, {
+  await store.mutate("upsertOrganization", JACK, {
     org_id: "colab",
     org_slug: "colab",
     org_name: "CoLab Software",
     org_kind: "company",
     org_website: "https://colabsoftware.com",
   });
-  store.upsertOrganization(JACK, {
+  await store.mutate("upsertOrganization", JACK, {
     org_id: "verafin",
     org_slug: "verafin",
     org_name: "Verafin",
     org_kind: "company",
   });
-  store.upsertOrganization(JACK, {
+  await store.mutate("upsertOrganization", JACK, {
     org_id: "indie",
     org_slug: "indie",
     org_name: "Indie Studio NL",
@@ -65,45 +63,45 @@ function seedEcosystem(store: ReturnType<typeof createHarbourStore>) {
   });
 
   // CoLab is affiliated with TechNL; Verafin with Genesis; Indie has no partner.
-  store.setAffiliation(JACK, {
+  await store.mutate("setAffiliation", JACK, {
     org_id: "colab",
     parent_org_id: "technl",
     affiliation_kind: "member",
   });
-  store.setAffiliation(JACK, {
+  await store.mutate("setAffiliation", JACK, {
     org_id: "verafin",
     parent_org_id: "genesis",
     affiliation_kind: "alumni",
   });
 
   // Jack grants Alice TechNL org#admin and Carol Genesis org#admin
-  store.grantRole(JACK, {
+  await store.mutate("grantRole", JACK, {
     org_id: "technl",
     relation: "admin",
     subject_did: ALICE,
   });
-  store.grantRole(JACK, {
+  await store.mutate("grantRole", JACK, {
     org_id: "genesis",
     relation: "admin",
     subject_did: CAROL,
   });
 
   // Alice delegates Bob as TechNL org#moderator
-  store.grantRole(ALICE, {
+  await store.mutate("grantRole", ALICE, {
     org_id: "technl",
     relation: "moderator",
     subject_did: BOB,
   });
 }
 
-test("HarbourOrb enforces Lean-proven Zanzibar delegation, scoping, and audit isolation", () => {
-  const store = setupStore();
-  seedEcosystem(store);
+test("HarbourOrb enforces Lean-proven Zanzibar delegation, scoping, and audit isolation", async () => {
+  const store = await setupStore();
+  await seedEcosystem(store);
 
   // Moderator cannot escalate or delegate
-  assert.throws(
+  await assert.rejects(
     () =>
-      store.grantRole(BOB, {
+      store.mutate("grantRole", BOB, {
         org_id: "technl",
         relation: "moderator",
         subject_did: RANDOM,
@@ -111,9 +109,9 @@ test("HarbourOrb enforces Lean-proven Zanzibar delegation, scoping, and audit is
     OrbAuthError,
   );
   // Org admin cannot grant org#admin (only superadmin can)
-  assert.throws(
+  await assert.rejects(
     () =>
-      store.grantRole(ALICE, {
+      store.mutate("grantRole", ALICE, {
         org_id: "technl",
         relation: "admin",
         subject_did: BOB,
@@ -122,19 +120,19 @@ test("HarbourOrb enforces Lean-proven Zanzibar delegation, scoping, and audit is
   );
 
   // Jobs across CoLab (TechNL), Verafin (Genesis), and Indie (unaffiliated)
-  store.upsertJob(JACK, {
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-colab-1",
     org_id: "colab",
     job_title: "Staff Rust Engineer",
     job_status: "pending",
   });
-  store.upsertJob(JACK, {
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-verafin-1",
     org_id: "verafin",
     job_title: "Detection Engineer",
     job_status: "pending",
   });
-  store.upsertJob(JACK, {
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-indie-1",
     org_id: "indie",
     job_title: "Gameplay Engineer",
@@ -142,24 +140,24 @@ test("HarbourOrb enforces Lean-proven Zanzibar delegation, scoping, and audit is
   });
 
   // Bob (TechNL moderator) CAN approve CoLab's job
-  const approved = store.moderateJob(BOB, {
+  const approved = (await store.mutate("moderateJob", BOB, {
     job_id: "job-colab-1",
     event: "approve",
-  });
+  })) as HarbourJobRow;
   assert.equal(approved.job_status, "published");
 
   // Bob CANNOT moderate Verafin (Genesis) or Indie (unaffiliated)
-  assert.throws(
+  await assert.rejects(
     () =>
-      store.moderateJob(BOB, {
+      store.mutate("moderateJob", BOB, {
         job_id: "job-verafin-1",
         event: "approve",
       }),
     OrbAuthError,
   );
-  assert.throws(
+  await assert.rejects(
     () =>
-      store.moderateJob(BOB, {
+      store.mutate("moderateJob", BOB, {
         job_id: "job-indie-1",
         event: "approve",
       }),
@@ -167,14 +165,14 @@ test("HarbourOrb enforces Lean-proven Zanzibar delegation, scoping, and audit is
   );
 
   // Carol (Genesis admin) CAN approve Verafin's job, CANNOT moderate CoLab's
-  const verafinApproved = store.moderateJob(CAROL, {
+  const verafinApproved = (await store.mutate("moderateJob", CAROL, {
     job_id: "job-verafin-1",
     event: "approve",
-  });
+  })) as HarbourJobRow;
   assert.equal(verafinApproved.job_status, "published");
-  assert.throws(
+  await assert.rejects(
     () =>
-      store.moderateJob(CAROL, {
+      store.mutate("moderateJob", CAROL, {
         job_id: "job-colab-1",
         event: "archive",
       }),
@@ -197,11 +195,11 @@ test("HarbourOrb enforces Lean-proven Zanzibar delegation, scoping, and audit is
   assert.ok(jackAudit.some((r) => r.entity_id === "job-indie-1"));
 });
 
-test("HarbourJob state machine enforces terminal blocked state and flood_mode containment", () => {
-  const store = setupStore();
-  seedEcosystem(store);
+test("HarbourJob state machine enforces terminal blocked state, lockedCols, and flood_mode containment", async () => {
+  const store = await setupStore();
+  await seedEcosystem(store);
 
-  store.upsertImportSource(JACK, {
+  await store.mutate("upsertImportSource", JACK, {
     source_id: "src-colab-ashby",
     adapter: "ashby",
     org_id: "colab",
@@ -210,14 +208,18 @@ test("HarbourJob state machine enforces terminal blocked state and flood_mode co
   });
 
   // First import under normal mode -> jobs are published
-  const run1 = store.recordImportRun(JACK, {
+  const run1 = (await store.mutate("recordImportRun", JACK, {
     source_id: "src-colab-ashby",
     status: "ok",
     jobs: [
       { external_id: "ext-1", org_id: "colab", job_title: "Backend Engineer" },
       { external_id: "ext-2", org_id: "colab", job_title: "Spam Listing" },
     ],
-  });
+  })) as {
+    inserted: number;
+    updated: number;
+    skippedBlockedOrRejected: number;
+  };
   assert.equal(run1.inserted, 2);
   assert.equal(run1.skippedBlockedOrRejected, 0);
 
@@ -226,30 +228,42 @@ test("HarbourJob state machine enforces terminal blocked state and flood_mode co
     .queryJobs({ orgSlug: "colab", status: "published" })
     .find((j) => j.job_title === "Spam Listing");
   assert.ok(spamJob);
-  const blocked = store.moderateJob(BOB, {
+  const blocked = (await store.mutate("moderateJob", BOB, {
     job_id: spamJob.job_id,
     event: "block",
-  });
+  })) as HarbourJobRow;
   assert.equal(blocked.job_status, "blocked");
 
   // Terminal invariant: blocked cannot be resurrected by moderateJob
-  assert.throws(
+  await assert.rejects(
     () =>
-      store.moderateJob(JACK, {
+      store.mutate("moderateJob", JACK, {
         job_id: spamJob.job_id,
         event: "approve",
       }),
     /Invalid HarbourJob transition/,
   );
 
+  // Adversarial lockedCols invariant: even superadmin CANNOT resurrect blocked job via upsertJob
+  await assert.rejects(
+    () =>
+      store.mutate("upsertJob", JACK, {
+        job_id: spamJob.job_id,
+        org_id: "colab",
+        job_title: "Spam Listing",
+        job_status: "published",
+      }),
+    OrbLockedColumnError,
+  );
+
   // Alice flips TechNL partner flood_mode to paused
-  store.setPartnerPolicy(ALICE, {
+  await store.mutate("setPartnerPolicy", ALICE, {
     partner_org_id: "technl",
     flood_mode: "paused",
   });
 
   // Subsequent scraper run: blocked ext-2 is skipped (no resurrection), and new ext-3 is quarantined as pending
-  const run2 = store.recordImportRun(JACK, {
+  const run2 = (await store.mutate("recordImportRun", JACK, {
     source_id: "src-colab-ashby",
     status: "ok",
     jobs: [
@@ -260,7 +274,11 @@ test("HarbourJob state machine enforces terminal blocked state and flood_mode co
         job_title: "Flooded Role",
       },
     ],
-  });
+  })) as {
+    inserted: number;
+    updated: number;
+    skippedBlockedOrRejected: number;
+  };
   assert.equal(run2.skippedBlockedOrRejected, 1);
   assert.equal(run2.inserted, 1);
 
@@ -280,11 +298,14 @@ test("HarbourJob state machine enforces terminal blocked state and flood_mode co
 });
 
 test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query layer", async () => {
-  const store = setupStore();
-  seedEcosystem(store);
+  const store = await setupStore();
+  await seedEcosystem(store);
 
-  store.upsertTag(JACK, { tag_slug: "rust", tag_label: "Rust" });
-  store.upsertJob(JACK, {
+  await store.mutate("upsertTag", JACK, {
+    tag_slug: "rust",
+    tag_label: "Rust",
+  });
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-1",
     org_id: "colab",
     job_title: "Rust Platform Engineer",
@@ -293,24 +314,24 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
     workplace_type: "hybrid",
     job_status: "published",
   });
-  store.upsertJob(JACK, {
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-2",
     org_id: "colab",
     job_title: "Quarantined Pending Role",
     job_status: "pending",
   });
-  store.upsertJob(JACK, {
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-3",
     org_id: "verafin",
     job_title: "ML Scientist",
     job_status: "published",
   });
-  store.setEntityTags(JACK, {
+  await store.mutate("setEntityTags", JACK, {
     entityKind: "job",
     entityId: "job-1",
     tagSlugs: ["rust"],
   });
-  store.upsertEvent(JACK, {
+  await store.mutate("upsertEvent", JACK, {
     event_id: "ev-1",
     event_slug: "nl-rust-meetup",
     organizer_org_id: "colab",
@@ -318,19 +339,19 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
     event_location: "St. John's",
     starts_at: Date.now() + 86_400_000,
   });
-  store.upsertNewsItem(JACK, {
+  await store.mutate("upsertNewsItem", JACK, {
     news_id: "news-1",
     news_slug: "colab-series-c",
     org_id: "colab",
     news_title: "CoLab Announces Growth Milestone",
     news_kind: "announcement",
   });
-  store.upsertPerson(JACK, {
+  await store.mutate("upsertPerson", JACK, {
     person_id: "p-1",
     person_slug: "jack-harrhy",
     person_name: "Jack Harrhy",
   });
-  store.upsertProject(JACK, {
+  await store.mutate("upsertProject", JACK, {
     project_id: "proj-1",
     project_slug: "silicon-harbour",
     project_name: "Silicon Harbour",
@@ -472,11 +493,14 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
 });
 
 test("Public Silicon Harbour SSR HTML routes render harbourTheme views without leaking pending jobs", async () => {
-  const store = setupStore();
-  seedEcosystem(store);
+  const store = await setupStore();
+  await seedEcosystem(store);
 
-  store.upsertTag(JACK, { tag_slug: "rust", tag_label: "Rust" });
-  store.upsertJob(JACK, {
+  await store.mutate("upsertTag", JACK, {
+    tag_slug: "rust",
+    tag_label: "Rust",
+  });
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-1",
     org_id: "colab",
     job_title: "Rust Platform Engineer",
@@ -485,24 +509,24 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
     workplace_type: "hybrid",
     job_status: "published",
   });
-  store.upsertJob(JACK, {
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-2",
     org_id: "colab",
     job_title: "Quarantined Pending Role",
     job_status: "pending",
   });
-  store.upsertJob(JACK, {
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-3",
     org_id: "verafin",
     job_title: "ML Scientist",
     job_status: "published",
   });
-  store.setEntityTags(JACK, {
+  await store.mutate("setEntityTags", JACK, {
     entityKind: "job",
     entityId: "job-1",
     tagSlugs: ["rust"],
   });
-  store.upsertEvent(JACK, {
+  await store.mutate("upsertEvent", JACK, {
     event_id: "ev-1",
     event_slug: "nl-rust-meetup",
     organizer_org_id: "colab",
@@ -511,7 +535,7 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
     event_url: "https://siliconharbour.dev/events/nl-rust-meetup",
     starts_at: Date.now() + 86_400_000,
   });
-  store.upsertNewsItem(JACK, {
+  await store.mutate("upsertNewsItem", JACK, {
     news_id: "news-1",
     news_slug: "colab-series-c",
     org_id: "colab",
@@ -519,13 +543,13 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
     news_kind: "announcement",
     news_url: "https://colabsoftware.com/news/growth",
   });
-  store.upsertPerson(JACK, {
+  await store.mutate("upsertPerson", JACK, {
     person_id: "p-1",
     person_slug: "jack-harrhy",
     person_name: "Jack Harrhy",
     person_bio: "Software engineer in St. John's",
   });
-  store.upsertProject(JACK, {
+  await store.mutate("upsertProject", JACK, {
     project_id: "proj-1",
     project_slug: "silicon-harbour",
     project_name: "Silicon Harbour",
@@ -620,16 +644,16 @@ function postForm(
 }
 
 test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tightening, and scoped POST actions", async () => {
-  const store = setupStore();
-  seedEcosystem(store);
+  const store = await setupStore();
+  await seedEcosystem(store);
 
-  store.upsertJob(JACK, {
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-colab-pending",
     org_id: "colab",
     job_title: "CoLab Pending Systems Role",
     job_status: "pending",
   });
-  store.upsertJob(JACK, {
+  await store.mutate("upsertJob", JACK, {
     job_id: "job-verafin-pending",
     org_id: "verafin",
     job_title: "Verafin Detection Role",

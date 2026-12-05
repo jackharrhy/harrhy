@@ -1,13 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
-import {
-  createOrbDrizzle,
-  syncDrizzleSchema,
-  type DurableSqlStorage,
-} from "@harrhy/orbit";
+import type { DurableSqlStorage } from "@harrhy/orbit";
 import { getOperatorDid, type HubEnv } from "../env.ts";
 import {
   createHarbourStore,
-  harbourOrbSchema,
   type EnrichedHarbourEvent,
   type EnrichedHarbourJob,
   type EnrichedHarbourNews,
@@ -24,82 +19,91 @@ import {
   type HarbourPartnerPolicyRow,
   type HarbourPersonRow,
   type HarbourProjectRow,
+  type HarbourStore,
 } from "./harbour-store.ts";
 
 export class HarbourOrbObject extends DurableObject<HubEnv> {
-  private readonly store: ReturnType<typeof createHarbourStore>;
+  private readonly storePromise: Promise<HarbourStore>;
 
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
     const sql = ctx.storage.sql as unknown as DurableSqlStorage;
-    syncDrizzleSchema(sql, harbourOrbSchema);
-    const db = createOrbDrizzle(sql, harbourOrbSchema);
     const operatorDid = getOperatorDid(env);
-    this.store = createHarbourStore(db, {
+    this.storePromise = createHarbourStore(sql, {
       bootstrapSuperadminDids: operatorDid ? [operatorDid] : [],
     });
   }
 
-  queryOrganizations(filters: HarbourOrgQuery = {}): EnrichedHarbourOrg[] {
-    return this.store.queryOrganizations(filters);
+  async queryOrganizations(
+    filters: HarbourOrgQuery = {},
+  ): Promise<EnrichedHarbourOrg[]> {
+    return (await this.storePromise).queryOrganizations(filters);
   }
 
-  queryJobs(filters: HarbourJobQuery = {}): EnrichedHarbourJob[] {
-    return this.store.queryJobs(filters);
+  async queryJobs(
+    filters: HarbourJobQuery = {},
+  ): Promise<EnrichedHarbourJob[]> {
+    return (await this.storePromise).queryJobs(filters);
   }
 
-  queryEvents(filters: HarbourEventQuery = {}): EnrichedHarbourEvent[] {
-    return this.store.queryEvents(filters);
+  async queryEvents(
+    filters: HarbourEventQuery = {},
+  ): Promise<EnrichedHarbourEvent[]> {
+    return (await this.storePromise).queryEvents(filters);
   }
 
-  queryNews(filters: HarbourNewsQuery = {}): EnrichedHarbourNews[] {
-    return this.store.queryNews(filters);
+  async queryNews(
+    filters: HarbourNewsQuery = {},
+  ): Promise<EnrichedHarbourNews[]> {
+    return (await this.storePromise).queryNews(filters);
   }
 
-  queryPeople(
+  async queryPeople(
     filters: { q?: string; limit?: number } = {},
-  ): HarbourPersonRow[] {
-    return this.store.queryPeople(filters);
+  ): Promise<HarbourPersonRow[]> {
+    return (await this.storePromise).queryPeople(filters);
   }
 
-  queryProjects(
+  async queryProjects(
     filters: { orgSlug?: string; q?: string; limit?: number } = {},
-  ): HarbourProjectRow[] {
-    return this.store.queryProjects(filters);
+  ): Promise<HarbourProjectRow[]> {
+    return (await this.storePromise).queryProjects(filters);
   }
 
-  queryAuditLog(params: {
+  async queryAuditLog(params: {
     actorDid: string;
     limit?: number;
-  }): HarbourAuditRow[] {
-    return this.store.queryAuditLog(params);
+  }): Promise<HarbourAuditRow[]> {
+    return (await this.storePromise).queryAuditLog(params);
   }
 
-  getActorCapabilities(actorDid: string): HarbourActorCapabilities {
-    return this.store.getActorCapabilities(actorDid);
+  async getActorCapabilities(
+    actorDid: string,
+  ): Promise<HarbourActorCapabilities> {
+    return (await this.storePromise).getActorCapabilities(actorDid);
   }
 
-  queryPartnerPolicies(): HarbourPartnerPolicyRow[] {
-    return this.store.queryPartnerPolicies();
+  async queryPartnerPolicies(): Promise<HarbourPartnerPolicyRow[]> {
+    return (await this.storePromise).queryPartnerPolicies();
   }
 
-  queryImportSources(): HarbourImportSourceRow[] {
-    return this.store.queryImportSources();
+  async queryImportSources(): Promise<HarbourImportSourceRow[]> {
+    return (await this.storePromise).queryImportSources();
   }
 
-  queryAffiliations(): HarbourAffiliationRow[] {
-    return this.store.queryAffiliations();
+  async queryAffiliations(): Promise<HarbourAffiliationRow[]> {
+    return (await this.storePromise).queryAffiliations();
   }
 
-  queryManageSnapshot(actorDid: string): HarbourManageSnapshot {
-    return this.store.queryManageSnapshot(actorDid);
+  async queryManageSnapshot(actorDid: string): Promise<HarbourManageSnapshot> {
+    return (await this.storePromise).queryManageSnapshot(actorDid);
   }
 
-  mutate(
+  async mutate(
     opName: string,
     actorDid: string,
     payload: Record<string, unknown>,
-  ): unknown {
-    return this.store.mutate(opName, actorDid, payload);
+  ): Promise<unknown> {
+    return (await this.storePromise).mutate(opName, actorDid, payload);
   }
 }

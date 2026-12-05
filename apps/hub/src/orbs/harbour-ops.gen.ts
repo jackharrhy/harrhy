@@ -287,7 +287,7 @@ export const HARBOUR_OPERATIONS = {
     description:
       "Delegate a Zanzibar role tuple (org#admin can grant org#moderator)",
     kind: "custom",
-    scopeCol: "object_id",
+    scopeCol: "org_id",
     guard: { objectType: "org", relation: "can_grant_moderator" },
     writes: ["orbit_tuples"],
     invalidates: ["roles"],
@@ -298,7 +298,7 @@ export const HARBOUR_OPERATIONS = {
     group: "Governance & ReBAC",
     description: "Revoke a Zanzibar role tuple",
     kind: "custom",
-    scopeCol: "object_id",
+    scopeCol: "org_id",
     guard: { objectType: "org", relation: "can_grant_moderator" },
     writes: ["orbit_tuples"],
     invalidates: ["roles"],
