@@ -38,4 +38,18 @@ theorem harbour_audit_log_append_only :
 theorem harbour_ops_all_audited :
     allMutationsAudited harbourMutations = true := by decide
 
+theorem harbour_ops_kinds_valid :
+    allOpKindsValid harbourOwnedTables harbourMutations = true := by decide
+
+/-- Adversarial proof: `upsertJob` (and any future `upsert` on `jobs`) CANNOT modify
+    `jobs.job_status` on existing rows, closing the state-machine bypass attack vector. -/
+theorem harbour_state_machine_cols_locked :
+    stateMachineColsLocked [("jobs", "job_status")] harbourMutations = true := by decide
+
+theorem harbour_no_direct_protected_table_crud :
+    noDirectProtectedTableCrud ["orbit_tuples", "audit_log", "orbit_audit_log"] harbourMutations = true := by decide
+
+theorem harbour_all_non_system_guards_scoped :
+    allNonSystemGuardsScoped harbourMutations = true := by decide
+
 end HarrhyFormal.Proofs.Operations
