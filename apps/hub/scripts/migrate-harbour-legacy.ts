@@ -176,6 +176,16 @@ function toTimestampMs(val: string | number | null | undefined): number {
   return Date.now();
 }
 
+function normalizeOrgKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u2032`]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\s+/g, " ");
+}
+
 function slugify(value: string): string {
   return value
     .toLowerCase()
@@ -438,8 +448,9 @@ async function main() {
     });
     const logoUrl = normalizeImageUrl(c.logo, imageBase);
     orgIdBySlug.set(slug, orgId);
-    orgIdByNameLower.set(c.name.trim().toLowerCase(), orgId);
-    if (logoUrl) orgLogoByNameLower.set(c.name.trim().toLowerCase(), logoUrl);
+    const companyKey = normalizeOrgKey(c.name);
+    orgIdByNameLower.set(companyKey, orgId);
+    if (logoUrl) orgLogoByNameLower.set(companyKey, logoUrl);
 
     if (c.technl) {
       await store.mutate("setAffiliation", args.actorDid, {
@@ -478,9 +489,9 @@ async function main() {
       org_logo_r2_key: normalizeImageUrl(g.logo, imageBase),
     });
     const groupLogo = normalizeImageUrl(g.logo, imageBase);
-    orgIdByNameLower.set(g.name.trim().toLowerCase(), orgId);
-    if (groupLogo)
-      orgLogoByNameLower.set(g.name.trim().toLowerCase(), groupLogo);
+    const groupKey = normalizeOrgKey(g.name);
+    orgIdByNameLower.set(groupKey, orgId);
+    if (groupLogo) orgLogoByNameLower.set(groupKey, groupLogo);
   }
 
   // 4. Education
@@ -496,7 +507,10 @@ async function main() {
       org_description: e.description ?? null,
       org_logo_r2_key: normalizeImageUrl(e.logo, imageBase),
     });
-    orgIdByNameLower.set(e.name.trim().toLowerCase(), orgId);
+    const eduLogo = normalizeImageUrl(e.logo, imageBase);
+    const eduKey = normalizeOrgKey(e.name);
+    orgIdByNameLower.set(eduKey, orgId);
+    if (eduLogo) orgLogoByNameLower.set(eduKey, eduLogo);
   }
 
   // 5. People
@@ -568,7 +582,7 @@ async function main() {
   // 8. Events
   for (const ev of data.events) {
     const slug = ev.slug.trim().toLowerCase();
-    const orgKey = ev.organizer?.trim().toLowerCase() ?? "";
+    const orgKey = ev.organizer ? normalizeOrgKey(ev.organizer) : "";
     const organizerOrgId = orgKey
       ? (orgIdByNameLower.get(orgKey) ?? null)
       : null;
@@ -576,7 +590,7 @@ async function main() {
     const iconUrl =
       normalizeImageUrl(ev.iconImage, imageBase) ??
       (orgKey ? (orgLogoByNameLower.get(orgKey) ?? null) : null) ??
-      orgLogoByNameLower.get(ev.title.trim().toLowerCase()) ??
+      orgLogoByNameLower.get(normalizeOrgKey(ev.title)) ??
       null;
     const firstDate = ev.dates?.[0];
     const startsAt = toTimestampMs(firstDate?.startDate ?? ev.createdAt);
