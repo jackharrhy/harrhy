@@ -183,3 +183,42 @@ export function makeHeader(
   head.appendChild(removeBtn);
   return head;
 }
+
+export interface PluginCardFieldSpec {
+  readonly label: string;
+  readonly prop: string;
+  readonly fallback: string;
+  readonly normalize?: (val: string) => string;
+}
+
+export function createPluginCardNodeRenderer(spec: {
+  readonly title: string;
+  readonly subtitle: string;
+  readonly fields: readonly PluginCardFieldSpec[];
+}): (
+  dom: HTMLElement,
+  ctx: {
+    props: Record<string, string>;
+    updateProps: (next: Record<string, string>) => void;
+    deleteNode: () => void;
+  },
+) => void {
+  return (dom, ctx) => {
+    const props = { ...ctx.props };
+    dom.appendChild(makeHeader(spec.title, spec.subtitle, ctx.deleteNode));
+    const controls = document.createElement("div");
+    controls.className = "prose-plugin-controls";
+    const row = document.createElement("div");
+    row.className = "prose-plugin-row";
+    for (const field of spec.fields) {
+      row.appendChild(
+        makeInput(field.label, props[field.prop] ?? field.fallback, (val) => {
+          const nextVal = field.normalize ? field.normalize(val) : val;
+          ctx.updateProps({ ...props, [field.prop]: nextVal });
+        }),
+      );
+    }
+    controls.appendChild(row);
+    dom.appendChild(controls);
+  };
+}
