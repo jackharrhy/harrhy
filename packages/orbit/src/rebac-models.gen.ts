@@ -5,8 +5,32 @@ import type { RebacModel } from "./rebac.ts";
 export const HARBOUR_REBAC_MODEL: RebacModel = {
   system: {
     superadmin: { kind: "direct" },
+    manage_entities: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
+    manage_jobs: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
+    manage_events: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
+    manage_news: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
+    manage_imports: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
+    read_analytics: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
   },
-  org: {
+  entity: {
     admin: {
       kind: "union",
       rules: [
@@ -31,12 +55,71 @@ export const HARBOUR_REBAC_MODEL: RebacModel = {
         },
       ],
     },
+    manage_entities: {
+      kind: "union",
+      rules: [
+        { kind: "computed", relation: "admin" },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "parent",
+          computedRelation: "admin",
+        },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "manage_entities",
+        },
+      ],
+    },
+    manage_events: {
+      kind: "union",
+      rules: [
+        { kind: "computed", relation: "moderator" },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "manage_events",
+        },
+      ],
+    },
+    manage_news: {
+      kind: "union",
+      rules: [
+        { kind: "computed", relation: "moderator" },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "manage_news",
+        },
+      ],
+    },
+    manage_imports: {
+      kind: "union",
+      rules: [
+        { kind: "computed", relation: "admin" },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "manage_imports",
+        },
+      ],
+    },
   },
   job: {
     moderate: {
-      kind: "tupleToUserset",
-      tuplesetRelation: "org",
-      computedRelation: "moderator",
+      kind: "union",
+      rules: [
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "entity",
+          computedRelation: "moderator",
+        },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "manage_jobs",
+        },
+      ],
     },
   },
   audit: {
@@ -45,7 +128,7 @@ export const HARBOUR_REBAC_MODEL: RebacModel = {
       rules: [
         {
           kind: "tupleToUserset",
-          tuplesetRelation: "scope_org",
+          tuplesetRelation: "scope_entity",
           computedRelation: "moderator",
         },
         {

@@ -8,12 +8,10 @@ import {
   HARBOUR_JOB_MACHINE_SVG,
 } from "../orbs/harbour-diagrams-svg.gen.ts";
 import type {
+  EnrichedHarbourEntity,
   EnrichedHarbourEvent,
   EnrichedHarbourJob,
   EnrichedHarbourNews,
-  EnrichedHarbourOrg,
-  HarbourPersonRow,
-  HarbourProjectRow,
 } from "../orbs/harbour-store.ts";
 
 type HarbourNavSection =
@@ -36,12 +34,14 @@ const NAV_ITEMS: ReadonlyArray<{
   { id: "jobs", label: "Jobs", href: "/jobs" },
 ];
 
-const ORG_KINDS: ReadonlyArray<{ value: string; label: string }> = [
+const ENTITY_KINDS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "", label: "All" },
   { value: "company", label: "Companies" },
   { value: "group", label: "Groups" },
   { value: "education", label: "Education" },
   { value: "partner", label: "Partners" },
+  { value: "person", label: "People" },
+  { value: "project", label: "Projects" },
 ];
 
 // =============================================================================
@@ -1394,7 +1394,7 @@ function RecurringEventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
 export interface HarbourHomeProps {
   counts: {
     jobs: number;
-    organizations: number;
+    entities: number;
     upcomingEvents: number;
     news: number;
   };
@@ -1402,8 +1402,8 @@ export interface HarbourHomeProps {
   upcomingEvents: readonly EnrichedHarbourEvent[];
   calendarEvents?: readonly EnrichedHarbourEvent[];
   recentNews: readonly EnrichedHarbourNews[];
-  featuredCompanies: readonly EnrichedHarbourOrg[];
-  partners: readonly EnrichedHarbourOrg[];
+  featuredCompanies: readonly EnrichedHarbourEntity[];
+  partners: readonly EnrichedHarbourEntity[];
   monthParam?: string;
 }
 
@@ -1558,16 +1558,16 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
               <div mix={[fourUpLogosStyles]}>
                 {props.featuredCompanies.slice(0, 4).map((company) => (
                   <a
-                    key={company.org_id}
-                    href={`/directory/${company.org_slug}`}
+                    key={company.entity_id}
+                    href={`/directory/${company.entity_slug}`}
                     mix={[logoTileLinkStyles]}
                   >
                     <OrgLogo
-                      name={company.org_name}
-                      logo={company.org_logo_r2_key}
+                      name={company.entity_name}
+                      logo={company.entity_logo_r2_key}
                     />
                     <span style="font-size:0.8125rem;font-weight:500;text-align:center;line-height:1.3">
-                      {company.org_name}
+                      {company.entity_name}
                     </span>
                   </a>
                 ))}
@@ -1590,7 +1590,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                     key={job.job_id}
                     href={
                       job.job_url ||
-                      `/jobs?org=${encodeURIComponent(job.org_slug)}`
+                      `/jobs?entity=${encodeURIComponent(job.entity_slug)}`
                     }
                     target={job.job_url ? "_blank" : undefined}
                     rel={job.job_url ? "noopener noreferrer" : undefined}
@@ -1598,8 +1598,8 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                   >
                     <div style="display:flex;align-items:center;gap:1rem;min-width:0">
                       <OrgLogo
-                        name={job.org_name || job.job_title}
-                        logo={job.org_logo_r2_key}
+                        name={job.entity_name || job.job_title}
+                        logo={job.entity_logo_r2_key}
                         size="sm"
                       />
                       <div style="display:flex;flex-direction:column;gap:0.15rem;min-width:0">
@@ -1607,7 +1607,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                           {job.job_title}
                         </span>
                         <span style="font-size:0.8125rem;color:var(--hui-muted)">
-                          {job.org_name}
+                          {job.entity_name}
                           {job.department ? ` · ${job.department}` : ""}
                         </span>
                       </div>
@@ -1668,39 +1668,40 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
 
 export interface HarbourJobsPageProps {
   jobs: readonly EnrichedHarbourJob[];
-  partners: readonly EnrichedHarbourOrg[];
-  organizations: readonly EnrichedHarbourOrg[];
+  partners: readonly EnrichedHarbourEntity[];
+  entities: readonly EnrichedHarbourEntity[];
   filters: {
     q?: string;
     affiliation?: string;
-    org?: string;
+    entity?: string;
     tag?: string;
   };
 }
 
 export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
-  const orgById = new Map(props.organizations.map((o) => [o.org_id, o]));
+  const entityById = new Map(props.entities.map((e) => [e.entity_id, e]));
   const grouped = new Map<
     string,
     {
-      orgSlug: string;
-      orgName: string;
-      orgLogo: string | null;
-      orgWebsite: string | null;
+      entitySlug: string;
+      entityName: string;
+      entityLogo: string | null;
+      entityWebsite: string | null;
       jobs: EnrichedHarbourJob[];
     }
   >();
 
   for (const job of props.jobs) {
-    const org = orgById.get(job.org_id);
-    const key = job.org_id;
+    const entity = entityById.get(job.entity_id);
+    const key = job.entity_id;
     let bucket = grouped.get(key);
     if (!bucket) {
       bucket = {
-        orgSlug: job.org_slug || org?.org_slug || "",
-        orgName: job.org_name || org?.org_name || "Employer",
-        orgLogo: job.org_logo_r2_key ?? org?.org_logo_r2_key ?? null,
-        orgWebsite: org?.org_website ?? null,
+        entitySlug: job.entity_slug || entity?.entity_slug || "",
+        entityName: job.entity_name || entity?.entity_name || "Employer",
+        entityLogo:
+          job.entity_logo_r2_key ?? entity?.entity_logo_r2_key ?? null,
+        entityWebsite: entity?.entity_website ?? null,
         jobs: [],
       };
       grouped.set(key, bucket);
@@ -1709,12 +1710,12 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
   }
 
   const companyGroups = Array.from(grouped.values()).toSorted((a, b) =>
-    a.orgName.localeCompare(b.orgName),
+    a.entityName.localeCompare(b.entityName),
   );
 
   const rssHref = buildQueryUrl("/rss/jobs.xml", {
     affiliation: props.filters.affiliation,
-    org: props.filters.org,
+    entity: props.filters.entity,
     tag: props.filters.tag,
   });
 
@@ -1750,19 +1751,19 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
             </a>
             {props.partners.map((partner) => (
               <a
-                key={partner.org_id}
+                key={partner.entity_id}
                 href={buildQueryUrl("/jobs", {
-                  affiliation: partner.org_slug,
+                  affiliation: partner.entity_slug,
                   q: props.filters.q,
                 })}
                 mix={[
                   chipLinkStyles,
-                  props.filters.affiliation === partner.org_slug
+                  props.filters.affiliation === partner.entity_slug
                     ? chipActiveStyles
                     : undefined,
                 ]}
               >
-                {partner.org_name}
+                {partner.entity_name}
               </a>
             ))}
           </div>
@@ -1786,7 +1787,7 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
             </Button>
             {props.filters.q ||
             props.filters.affiliation ||
-            props.filters.org ? (
+            props.filters.entity ? (
               <a href="/jobs" mix={[chipLinkStyles]}>
                 Clear
               </a>
@@ -1799,39 +1800,39 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
           <div style="display:flex;flex-direction:column;gap:1.5rem">
             {companyGroups.map((group) => (
               <div
-                key={group.orgSlug || group.orgName}
+                key={group.entitySlug || group.entityName}
                 mix={[cardStrongStyles]}
               >
                 <div mix={[companyHeaderStyles]}>
                   <a
                     href={
-                      group.orgSlug
-                        ? `/directory/${group.orgSlug}`
+                      group.entitySlug
+                        ? `/directory/${group.entitySlug}`
                         : "/directory"
                     }
                     style="text-decoration:none"
                   >
-                    <OrgLogo name={group.orgName} logo={group.orgLogo} />
+                    <OrgLogo name={group.entityName} logo={group.entityLogo} />
                   </a>
                   <div style="flex:1;min-width:0">
                     <a
                       href={
-                        group.orgSlug
-                          ? `/directory/${group.orgSlug}`
+                        group.entitySlug
+                          ? `/directory/${group.entitySlug}`
                           : "/directory"
                       }
                       style="font-weight:600;font-size:1rem;color:var(--hui-ink);text-decoration:none"
                     >
-                      {group.orgName}
+                      {group.entityName}
                     </a>
                     <div style="font-size:0.8125rem;color:var(--hui-muted)">
                       {group.jobs.length} open position
                       {group.jobs.length === 1 ? "" : "s"}
                     </div>
                   </div>
-                  {group.orgWebsite ? (
+                  {group.entityWebsite ? (
                     <a
-                      href={group.orgWebsite}
+                      href={group.entityWebsite}
                       target="_blank"
                       rel="noopener noreferrer"
                       mix={[footerLinkStyles]}
@@ -1894,7 +1895,7 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
 
 export interface HarbourEventsPageProps {
   events: readonly EnrichedHarbourEvent[];
-  partners: readonly EnrichedHarbourOrg[];
+  partners: readonly EnrichedHarbourEntity[];
   filters: {
     upcoming?: boolean;
     affiliation?: string;
@@ -1954,19 +1955,19 @@ export function renderHarbourEventsPage(
               </a>
               {props.partners.map((partner) => (
                 <a
-                  key={partner.org_id}
+                  key={partner.entity_id}
                   href={buildQueryUrl("/events", {
                     upcoming: props.filters.upcoming,
-                    affiliation: partner.org_slug,
+                    affiliation: partner.entity_slug,
                   })}
                   mix={[
                     chipLinkStyles,
-                    props.filters.affiliation === partner.org_slug
+                    props.filters.affiliation === partner.entity_slug
                       ? chipActiveStyles
                       : undefined,
                   ]}
                 >
-                  {partner.org_name}
+                  {partner.entity_name}
                 </a>
               ))}
             </div>
@@ -1997,10 +1998,8 @@ export function renderHarbourEventsPage(
 }
 
 export interface HarbourDirectoryPageProps {
-  organizations: readonly EnrichedHarbourOrg[];
-  partners: readonly EnrichedHarbourOrg[];
-  people: readonly HarbourPersonRow[];
-  projects: readonly HarbourProjectRow[];
+  entities: readonly EnrichedHarbourEntity[];
+  partners: readonly EnrichedHarbourEntity[];
   filters: {
     kind?: string;
     affiliation?: string;
@@ -2017,17 +2016,15 @@ export function renderHarbourDirectoryPage(
         <div>
           <h1 mix={[pageTitleStyles]}>Directory</h1>
           <p style="margin:0.25rem 0 0;color:var(--hui-muted);font-size:0.9375rem">
-            {props.organizations.length} organizations · {props.people.length}{" "}
-            people
-            {props.projects.length > 0
-              ? ` · ${props.projects.length} projects`
-              : ""}
+            {props.entities.length} entit
+            {props.entities.length === 1 ? "y" : "ies"} in the Newfoundland
+            &amp; Labrador tech community
           </p>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:0.75rem">
           <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
-            {ORG_KINDS.map((k) => (
+            {ENTITY_KINDS.map((k) => (
               <a
                 key={k.value || "all"}
                 href={buildQueryUrl("/directory", {
@@ -2063,20 +2060,20 @@ export function renderHarbourDirectoryPage(
               </a>
               {props.partners.map((partner) => (
                 <a
-                  key={partner.org_id}
+                  key={partner.entity_id}
                   href={buildQueryUrl("/directory", {
                     kind: props.filters.kind,
-                    affiliation: partner.org_slug,
+                    affiliation: partner.entity_slug,
                     q: props.filters.q,
                   })}
                   mix={[
                     chipLinkStyles,
-                    props.filters.affiliation === partner.org_slug
+                    props.filters.affiliation === partner.entity_slug
                       ? chipActiveStyles
                       : undefined,
                   ]}
                 >
-                  {partner.org_name}
+                  {partner.entity_name}
                 </a>
               ))}
             </div>
@@ -2096,7 +2093,7 @@ export function renderHarbourDirectoryPage(
             <Input
               name="q"
               value={props.filters.q ?? ""}
-              placeholder="Search organizations, people, projects..."
+              placeholder="Search companies, groups, people, projects..."
               style="flex:1 1 16rem;max-width:28rem"
             />
             <Button type="submit" variant="primary">
@@ -2105,33 +2102,35 @@ export function renderHarbourDirectoryPage(
           </form>
         </div>
 
-        {/* Organizations Grid */}
         <section style="display:flex;flex-direction:column;gap:1rem">
           <h2 mix={[sectionHeadingStyles]}>
-            Organizations ({props.organizations.length})
+            Entities ({props.entities.length})
           </h2>
-          {props.organizations.length > 0 ? (
+          {props.entities.length > 0 ? (
             <div mix={[directoryGridStyles]}>
-              {props.organizations.map((org) => (
+              {props.entities.map((entity) => (
                 <a
-                  key={org.org_id}
-                  href={`/directory/${org.org_slug}`}
+                  key={entity.entity_id}
+                  href={`/directory/${entity.entity_slug}`}
                   mix={[cardOutlineStyles]}
                   style="display:flex;gap:1rem;padding:1rem;text-decoration:none;color:var(--hui-ink);align-items:flex-start"
                 >
-                  <OrgLogo name={org.org_name} logo={org.org_logo_r2_key} />
+                  <OrgLogo
+                    name={entity.entity_name}
+                    logo={entity.entity_logo_r2_key}
+                  />
                   <div style="display:flex;flex-direction:column;gap:0.25rem;min-width:0;flex:1">
                     <span style="font-weight:600;font-size:0.9375rem">
-                      {org.org_name}
+                      {entity.entity_name}
                     </span>
-                    {org.org_description ? (
+                    {entity.entity_description ? (
                       <span style="font-size:0.8125rem;color:var(--hui-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">
-                        {cleanWikiText(org.org_description)}
+                        {cleanWikiText(entity.entity_description)}
                       </span>
                     ) : null}
                     <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:0.25rem">
-                      <span mix={[tagPillStyles]}>{org.org_kind}</span>
-                      {org.affiliations.map((aff) => (
+                      <span mix={[tagPillStyles]}>{entity.entity_kind}</span>
+                      {entity.affiliations.map((aff) => (
                         <span key={aff} mix={[tagPillStyles]}>
                           {aff}
                         </span>
@@ -2146,100 +2145,23 @@ export function renderHarbourDirectoryPage(
               mix={[cardOutlineStyles]}
               style="padding:2rem;text-align:center"
             >
-              <Text tone="muted">No organizations found.</Text>
+              <Text tone="muted">No entities found.</Text>
             </div>
           )}
         </section>
-
-        {/* People */}
-        {props.people.length > 0 ? (
-          <section style="display:flex;flex-direction:column;gap:1rem">
-            <h2 mix={[sectionHeadingStyles]}>People ({props.people.length})</h2>
-            <div mix={[directoryGridStyles]}>
-              {props.people.slice(0, 36).map((person) => {
-                const personHref = normalizeExternalHref(person.person_website);
-                return (
-                  <div
-                    key={person.person_id}
-                    mix={[cardOutlineStyles]}
-                    style="padding:1rem;display:flex;flex-direction:column;gap:0.25rem"
-                  >
-                    <div style="font-weight:600;font-size:0.9375rem">
-                      {person.person_name}
-                    </div>
-                    {person.person_bio ? (
-                      <div style="font-size:0.8125rem;color:var(--hui-muted)">
-                        {cleanWikiText(person.person_bio)}
-                      </div>
-                    ) : null}
-                    {personHref ? (
-                      <a
-                        href={personHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        mix={[footerLinkStyles]}
-                        style="font-size:0.75rem"
-                      >
-                        {person.person_website}
-                      </a>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        ) : null}
-
-        {/* Projects */}
-        {props.projects.length > 0 ? (
-          <section style="display:flex;flex-direction:column;gap:1rem">
-            <h2 mix={[sectionHeadingStyles]}>
-              Projects ({props.projects.length})
-            </h2>
-            <div mix={[directoryGridStyles]}>
-              {props.projects.map((proj) => (
-                <div
-                  key={proj.project_id}
-                  mix={[cardOutlineStyles]}
-                  style="padding:1rem;display:flex;flex-direction:column;gap:0.25rem"
-                >
-                  <div style="font-weight:600;font-size:0.9375rem">
-                    {proj.project_name}
-                  </div>
-                  {proj.project_description ? (
-                    <div style="font-size:0.8125rem;color:var(--hui-muted)">
-                      {proj.project_description}
-                    </div>
-                  ) : null}
-                  {proj.project_url ? (
-                    <a
-                      href={proj.project_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      mix={[footerLinkStyles]}
-                      style="font-size:0.75rem"
-                    >
-                      {proj.project_url}
-                    </a>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </section>
-        ) : null}
       </div>
     </HarbourShell>
   );
 }
 
-export function renderHarbourOrgDetailPage(props: {
-  org: EnrichedHarbourOrg;
+export function renderHarbourEntityDetailPage(props: {
+  entity: EnrichedHarbourEntity;
   jobs: readonly EnrichedHarbourJob[];
   events: readonly EnrichedHarbourEvent[];
 }): RemixNode {
   return (
     <HarbourShell
-      title={`${props.org.org_name} — Silicon Harbour`}
+      title={`${props.entity.entity_name} — Silicon Harbour`}
       active="directory"
     >
       <div style="display:flex;flex-direction:column;gap:1.5rem">
@@ -2257,12 +2179,15 @@ export function renderHarbourOrgDetailPage(props: {
           mix={[cardStrongStyles]}
           style="padding:1.5rem;display:flex;flex-wrap:wrap;gap:1.5rem;align-items:flex-start"
         >
-          <OrgLogo name={props.org.org_name} logo={props.org.org_logo_r2_key} />
+          <OrgLogo
+            name={props.entity.entity_name}
+            logo={props.entity.entity_logo_r2_key}
+          />
           <div style="flex:1;min-width:16rem;display:flex;flex-direction:column;gap:0.5rem">
-            <h1 mix={[pageTitleStyles]}>{props.org.org_name}</h1>
+            <h1 mix={[pageTitleStyles]}>{props.entity.entity_name}</h1>
             <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
-              <span mix={[tagPillStyles]}>{props.org.org_kind}</span>
-              {props.org.affiliations.map((aff) => (
+              <span mix={[tagPillStyles]}>{props.entity.entity_kind}</span>
+              {props.entity.affiliations.map((aff) => (
                 <a
                   key={aff}
                   href={`/directory?affiliation=${encodeURIComponent(aff)}`}
@@ -2272,15 +2197,15 @@ export function renderHarbourOrgDetailPage(props: {
                 </a>
               ))}
             </div>
-            {props.org.org_description ? (
+            {props.entity.entity_description ? (
               <p style="margin:0.5rem 0 0;color:var(--hui-muted);max-width:48rem;white-space:pre-line">
-                {cleanWikiText(props.org.org_description)}
+                {cleanWikiText(props.entity.entity_description)}
               </p>
             ) : null}
-            {normalizeExternalHref(props.org.org_website) ? (
+            {normalizeExternalHref(props.entity.entity_website) ? (
               <div style="margin-top:0.5rem">
                 <a
-                  href={normalizeExternalHref(props.org.org_website)!}
+                  href={normalizeExternalHref(props.entity.entity_website)!}
                   target="_blank"
                   rel="noopener noreferrer"
                   mix={[chipLinkStyles]}
@@ -2407,7 +2332,7 @@ export function renderHarbourEventDetailPage(props: {
 
 export interface HarbourNewsPageProps {
   items: readonly EnrichedHarbourNews[];
-  partners: readonly EnrichedHarbourOrg[];
+  partners: readonly EnrichedHarbourEntity[];
   availableKinds?: readonly string[];
   filters: {
     affiliation?: string;
@@ -2454,7 +2379,7 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
                 <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.8125rem;color:var(--hui-muted)">
                   <span>{formatShortDate(item.published_at)}</span>
                   <span mix={[tagPillStyles]}>{item.news_kind}</span>
-                  {item.org_name ? <span>{item.org_name}</span> : null}
+                  {item.entity_name ? <span>{item.entity_name}</span> : null}
                 </div>
               </a>
             ))}

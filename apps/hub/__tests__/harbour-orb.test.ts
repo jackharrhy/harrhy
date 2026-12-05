@@ -28,67 +28,67 @@ async function setupStore(): Promise<HarbourStore> {
 }
 
 async function seedEcosystem(store: HarbourStore) {
-  await store.mutate("upsertOrganization", JACK, {
-    org_id: "technl",
-    org_slug: "technl",
-    org_name: "TechNL",
-    org_kind: "partner",
-    org_website: "https://technl.ca",
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "technl",
+    entity_slug: "technl",
+    entity_name: "TechNL",
+    entity_kind: "partner",
+    entity_website: "https://technl.ca",
   });
-  await store.mutate("upsertOrganization", JACK, {
-    org_id: "genesis",
-    org_slug: "genesis",
-    org_name: "Genesis",
-    org_kind: "partner",
-    org_website: "https://genesiscentre.ca",
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "genesis",
+    entity_slug: "genesis",
+    entity_name: "Genesis",
+    entity_kind: "partner",
+    entity_website: "https://genesiscentre.ca",
   });
-  await store.mutate("upsertOrganization", JACK, {
-    org_id: "colab",
-    org_slug: "colab",
-    org_name: "CoLab Software",
-    org_kind: "company",
-    org_website: "https://colabsoftware.com",
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "colab",
+    entity_slug: "colab",
+    entity_name: "CoLab Software",
+    entity_kind: "company",
+    entity_website: "https://colabsoftware.com",
   });
-  await store.mutate("upsertOrganization", JACK, {
-    org_id: "verafin",
-    org_slug: "verafin",
-    org_name: "Verafin",
-    org_kind: "company",
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "verafin",
+    entity_slug: "verafin",
+    entity_name: "Verafin",
+    entity_kind: "company",
   });
-  await store.mutate("upsertOrganization", JACK, {
-    org_id: "indie",
-    org_slug: "indie",
-    org_name: "Indie Studio NL",
-    org_kind: "company",
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "indie",
+    entity_slug: "indie",
+    entity_name: "Indie Studio NL",
+    entity_kind: "company",
   });
 
   // CoLab is affiliated with TechNL; Verafin with Genesis; Indie has no partner.
-  await store.mutate("setAffiliation", JACK, {
-    org_id: "colab",
-    parent_org_id: "technl",
-    affiliation_kind: "member",
+  await store.mutate("setEntityRelation", JACK, {
+    entity_id: "colab",
+    related_entity_id: "technl",
+    relation_kind: "member",
   });
-  await store.mutate("setAffiliation", JACK, {
-    org_id: "verafin",
-    parent_org_id: "genesis",
-    affiliation_kind: "alumni",
+  await store.mutate("setEntityRelation", JACK, {
+    entity_id: "verafin",
+    related_entity_id: "genesis",
+    relation_kind: "alumni",
   });
 
-  // Jack grants Alice TechNL org#admin and Carol Genesis org#admin
+  // Jack grants Alice TechNL entity#admin and Carol Genesis entity#admin
   await store.mutate("grantRole", JACK, {
-    org_id: "technl",
+    entity_id: "technl",
     relation: "admin",
     subject_did: ALICE,
   });
   await store.mutate("grantRole", JACK, {
-    org_id: "genesis",
+    entity_id: "genesis",
     relation: "admin",
     subject_did: CAROL,
   });
 
-  // Alice delegates Bob as TechNL org#moderator
+  // Alice delegates Bob as TechNL entity#moderator
   await store.mutate("grantRole", ALICE, {
-    org_id: "technl",
+    entity_id: "technl",
     relation: "moderator",
     subject_did: BOB,
   });
@@ -102,17 +102,17 @@ test("HarbourOrb enforces Lean-proven Zanzibar delegation, scoping, and audit is
   await assert.rejects(
     () =>
       store.mutate("grantRole", BOB, {
-        org_id: "technl",
+        entity_id: "technl",
         relation: "moderator",
         subject_did: RANDOM,
       }),
     OrbAuthError,
   );
-  // Org admin cannot grant org#admin (only superadmin can)
+  // Entity admin cannot grant entity#admin (only superadmin can)
   await assert.rejects(
     () =>
       store.mutate("grantRole", ALICE, {
-        org_id: "technl",
+        entity_id: "technl",
         relation: "admin",
         subject_did: BOB,
       }),
@@ -122,19 +122,19 @@ test("HarbourOrb enforces Lean-proven Zanzibar delegation, scoping, and audit is
   // Jobs across CoLab (TechNL), Verafin (Genesis), and Indie (unaffiliated)
   await store.mutate("upsertJob", JACK, {
     job_id: "job-colab-1",
-    org_id: "colab",
+    entity_id: "colab",
     job_title: "Staff Rust Engineer",
     job_status: "pending",
   });
   await store.mutate("upsertJob", JACK, {
     job_id: "job-verafin-1",
-    org_id: "verafin",
+    entity_id: "verafin",
     job_title: "Detection Engineer",
     job_status: "pending",
   });
   await store.mutate("upsertJob", JACK, {
     job_id: "job-indie-1",
-    org_id: "indie",
+    entity_id: "indie",
     job_title: "Gameplay Engineer",
     job_status: "pending",
   });
@@ -202,7 +202,7 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
   await store.mutate("upsertImportSource", JACK, {
     source_id: "src-colab-ashby",
     adapter: "ashby",
-    org_id: "colab",
+    entity_id: "colab",
     config_json: JSON.stringify({ board: "colab" }),
     enabled: 1,
   });
@@ -212,8 +212,12 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
     source_id: "src-colab-ashby",
     status: "ok",
     jobs: [
-      { external_id: "ext-1", org_id: "colab", job_title: "Backend Engineer" },
-      { external_id: "ext-2", org_id: "colab", job_title: "Spam Listing" },
+      {
+        external_id: "ext-1",
+        entity_id: "colab",
+        job_title: "Backend Engineer",
+      },
+      { external_id: "ext-2", entity_id: "colab", job_title: "Spam Listing" },
     ],
   })) as {
     inserted: number;
@@ -225,7 +229,7 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
 
   // Bob blocks the spam listing
   const spamJob = store
-    .queryJobs({ orgSlug: "colab", status: "published" })
+    .queryJobs({ entitySlug: "colab", status: "published" })
     .find((j) => j.job_title === "Spam Listing");
   assert.ok(spamJob);
   const blocked = (await store.mutate("moderateJob", BOB, {
@@ -249,7 +253,7 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
     () =>
       store.mutate("upsertJob", JACK, {
         job_id: spamJob.job_id,
-        org_id: "colab",
+        entity_id: "colab",
         job_title: "Spam Listing",
         job_status: "published",
       }),
@@ -258,7 +262,7 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
 
   // Alice flips TechNL partner flood_mode to paused
   await store.mutate("setPartnerPolicy", ALICE, {
-    partner_org_id: "technl",
+    partner_entity_id: "technl",
     flood_mode: "paused",
   });
 
@@ -267,10 +271,10 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
     source_id: "src-colab-ashby",
     status: "ok",
     jobs: [
-      { external_id: "ext-2", org_id: "colab", job_title: "Spam Listing" },
+      { external_id: "ext-2", entity_id: "colab", job_title: "Spam Listing" },
       {
         external_id: "ext-3",
-        org_id: "colab",
+        entity_id: "colab",
         job_title: "Flooded Role",
       },
     ],
@@ -307,7 +311,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   });
   await store.mutate("upsertJob", JACK, {
     job_id: "job-1",
-    org_id: "colab",
+    entity_id: "colab",
     job_title: "Rust Platform Engineer",
     job_url: "https://colabsoftware.com/careers/rust",
     department: "Platform",
@@ -316,13 +320,13 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   });
   await store.mutate("upsertJob", JACK, {
     job_id: "job-2",
-    org_id: "colab",
+    entity_id: "colab",
     job_title: "Quarantined Pending Role",
     job_status: "pending",
   });
   await store.mutate("upsertJob", JACK, {
     job_id: "job-3",
-    org_id: "verafin",
+    entity_id: "verafin",
     job_title: "ML Scientist",
     job_status: "published",
   });
@@ -334,7 +338,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   await store.mutate("upsertEvent", JACK, {
     event_id: "ev-1",
     event_slug: "nl-rust-meetup",
-    organizer_org_id: "colab",
+    organizer_entity_id: "colab",
     event_title: "NL Rust Meetup",
     event_location: "St. John's",
     starts_at: Date.now() + 86_400_000,
@@ -342,20 +346,26 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   await store.mutate("upsertNewsItem", JACK, {
     news_id: "news-1",
     news_slug: "colab-series-c",
-    org_id: "colab",
+    entity_id: "colab",
     news_title: "CoLab Announces Growth Milestone",
     news_kind: "announcement",
   });
-  await store.mutate("upsertPerson", JACK, {
-    person_id: "p-1",
-    person_slug: "jack-harrhy",
-    person_name: "Jack Harrhy",
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "p-1",
+    entity_slug: "jack-harrhy",
+    entity_name: "Jack Harrhy",
+    entity_kind: "person",
   });
-  await store.mutate("upsertProject", JACK, {
-    project_id: "proj-1",
-    project_slug: "silicon-harbour",
-    project_name: "Silicon Harbour",
-    org_id: "colab",
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "proj-1",
+    entity_slug: "silicon-harbour",
+    entity_name: "Silicon Harbour",
+    entity_kind: "project",
+  });
+  await store.mutate("setEntityRelation", JACK, {
+    entity_id: "proj-1",
+    related_entity_id: "colab",
+    relation_kind: "built_by",
   });
 
   const router = createHarbourRouter(store);
@@ -405,13 +415,13 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.equal(genesisBody.count, 1);
   assert.equal(genesisBody.items[0]?.job_id, "job-3");
 
-  // Operations metadata matches Lean-generated count (22)
+  // Operations metadata matches Lean-generated count (20)
   const resOps = await router.fetch(
     new Request("https://siliconharbour.dev/api/operations"),
   );
   const opsBody = (await resOps.json()) as { count: number };
   assert.equal(opsBody.count, Object.keys(HARBOUR_OPERATIONS).length);
-  assert.equal(opsBody.count, 22);
+  assert.equal(opsBody.count, 20);
 
   // RSS 2.0 feeds
   const rssJobs = await router.fetch(
@@ -458,7 +468,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.equal(listRes.headers.get("Access-Control-Allow-Origin"), "*");
   const listText = await listRes.text();
   assert.ok(listText.includes("list_jobs"));
-  assert.ok(listText.includes("list_organizations"));
+  assert.ok(listText.includes("list_entities"));
 
   const callRes = await router.fetch(
     new Request("https://siliconharbour.dev/mcp", {
@@ -502,7 +512,7 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
   });
   await store.mutate("upsertJob", JACK, {
     job_id: "job-1",
-    org_id: "colab",
+    entity_id: "colab",
     job_title: "Rust Platform Engineer",
     job_url: "https://colabsoftware.com/careers/rust",
     department: "Platform",
@@ -511,13 +521,13 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
   });
   await store.mutate("upsertJob", JACK, {
     job_id: "job-2",
-    org_id: "colab",
+    entity_id: "colab",
     job_title: "Quarantined Pending Role",
     job_status: "pending",
   });
   await store.mutate("upsertJob", JACK, {
     job_id: "job-3",
-    org_id: "verafin",
+    entity_id: "verafin",
     job_title: "ML Scientist",
     job_status: "published",
   });
@@ -529,7 +539,7 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
   await store.mutate("upsertEvent", JACK, {
     event_id: "ev-1",
     event_slug: "nl-rust-meetup",
-    organizer_org_id: "colab",
+    organizer_entity_id: "colab",
     event_title: "NL Rust Meetup",
     event_location: "St. John's",
     event_url: "https://siliconharbour.dev/events/nl-rust-meetup",
@@ -538,23 +548,24 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
   await store.mutate("upsertNewsItem", JACK, {
     news_id: "news-1",
     news_slug: "colab-series-c",
-    org_id: "colab",
+    entity_id: "colab",
     news_title: "CoLab Announces Growth Milestone",
     news_kind: "announcement",
     news_url: "https://colabsoftware.com/news/growth",
   });
-  await store.mutate("upsertPerson", JACK, {
-    person_id: "p-1",
-    person_slug: "jack-harrhy",
-    person_name: "Jack Harrhy",
-    person_bio: "Software engineer in St. John's",
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "p-1",
+    entity_slug: "jack-harrhy",
+    entity_name: "Jack Harrhy",
+    entity_kind: "person",
+    entity_description: "Software engineer in St. John's",
   });
-  await store.mutate("upsertProject", JACK, {
-    project_id: "proj-1",
-    project_slug: "silicon-harbour",
-    project_name: "Silicon Harbour",
-    project_description: "Open NL tech directory",
-    org_id: "colab",
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "proj-1",
+    entity_slug: "silicon-harbour",
+    entity_name: "Silicon Harbour",
+    entity_kind: "project",
+    entity_description: "Open NL tech directory",
   });
 
   const router = createHarbourRouter(store);
@@ -604,9 +615,9 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
   assert.ok(eventsHtml.includes("St. John"));
   assert.ok(eventsHtml.includes("/rss/events.xml"));
 
-  // Directory page (/directory)
+  // Directory page (/directory) renders all entity kinds uniformly
   const dirRes = await router.fetch(
-    new Request("https://siliconharbour.dev/directory?kind=company"),
+    new Request("https://siliconharbour.dev/directory"),
   );
   assert.equal(dirRes.status, 200);
   assert.equal(dirRes.headers.get("Content-Type"), "text/html; charset=utf-8");
@@ -649,13 +660,13 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
 
   await store.mutate("upsertJob", JACK, {
     job_id: "job-colab-pending",
-    org_id: "colab",
+    entity_id: "colab",
     job_title: "CoLab Pending Systems Role",
     job_status: "pending",
   });
   await store.mutate("upsertJob", JACK, {
     job_id: "job-verafin-pending",
-    org_id: "verafin",
+    entity_id: "verafin",
     job_title: "Verafin Detection Role",
     job_status: "pending",
   });
@@ -663,26 +674,26 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   // Verify getActorCapabilities directly
   const jackCaps = store.getActorCapabilities(JACK);
   assert.equal(jackCaps.isSuperadmin, true);
-  assert.equal(jackCaps.managedOrgIds.length, 5);
+  assert.equal(jackCaps.managedEntityIds.length, 5);
 
   const aliceCaps = store.getActorCapabilities(ALICE);
   assert.equal(aliceCaps.isSuperadmin, false);
-  assert.deepEqual(aliceCaps.adminOrgIds, ["technl"]);
-  assert.ok(aliceCaps.managedOrgIds.includes("technl"));
-  assert.ok(aliceCaps.managedOrgIds.includes("colab"));
-  assert.ok(!aliceCaps.managedOrgIds.includes("verafin"));
-  assert.ok(!aliceCaps.managedOrgIds.includes("genesis"));
+  assert.deepEqual(aliceCaps.adminEntityIds, ["technl"]);
+  assert.ok(aliceCaps.managedEntityIds.includes("technl"));
+  assert.ok(aliceCaps.managedEntityIds.includes("colab"));
+  assert.ok(!aliceCaps.managedEntityIds.includes("verafin"));
+  assert.ok(!aliceCaps.managedEntityIds.includes("genesis"));
 
   const bobCaps = store.getActorCapabilities(BOB);
   assert.equal(bobCaps.isSuperadmin, false);
-  assert.deepEqual(bobCaps.adminOrgIds, []);
-  assert.ok(bobCaps.managedOrgIds.includes("technl"));
-  assert.ok(bobCaps.managedOrgIds.includes("colab"));
-  assert.ok(!bobCaps.managedOrgIds.includes("verafin"));
+  assert.deepEqual(bobCaps.adminEntityIds, []);
+  assert.ok(bobCaps.managedEntityIds.includes("technl"));
+  assert.ok(bobCaps.managedEntityIds.includes("colab"));
+  assert.ok(!bobCaps.managedEntityIds.includes("verafin"));
 
   const randomCaps = store.getActorCapabilities(RANDOM);
   assert.equal(randomCaps.isSuperadmin, false);
-  assert.deepEqual(randomCaps.managedOrgIds, []);
+  assert.deepEqual(randomCaps.managedEntityIds, []);
 
   function makeRouter(actorDid: string | null, handle?: string) {
     return createHarbourRouter(store, {
@@ -735,7 +746,7 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   assert.ok(jackHtml.includes("Superadmin"));
   for (const tab of [
     "jobs",
-    "orgs",
+    "entities",
     "events",
     "news",
     "imports",
@@ -750,33 +761,35 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   assert.ok(jackHtml.includes("CoLab Pending Systems Role"));
   assert.ok(jackHtml.includes("Verafin Detection Role"));
 
-  // Superadmin creates a new org via POST /manage/action
-  const createOrgRes = await postForm(jackRouter, {
-    op: "upsertOrganization",
-    tab: "orgs",
-    org_id: "mysa",
-    org_slug: "mysa",
-    org_name: "Mysa Smart Thermostats",
-    org_kind: "company",
+  // Superadmin creates a new entity via POST /manage/action
+  const createEntityRes = await postForm(jackRouter, {
+    op: "upsertEntity",
+    tab: "entities",
+    entity_id: "mysa",
+    entity_slug: "mysa",
+    entity_name: "Mysa Smart Thermostats",
+    entity_kind: "company",
   });
-  assert.equal(createOrgRes.status, 303);
-  assert.ok((createOrgRes.headers.get("Location") ?? "").includes("tab=orgs"));
+  assert.equal(createEntityRes.status, 303);
+  assert.ok(
+    (createEntityRes.headers.get("Location") ?? "").includes("tab=entities"),
+  );
 
-  // Superadmin links Mysa -> TechNL affiliation via POST /manage/action
-  const affRes = await postForm(jackRouter, {
-    op: "setAffiliation",
-    tab: "orgs",
-    org_id: "mysa",
-    parent_org_id: "technl",
-    affiliation_kind: "member",
+  // Superadmin links Mysa -> TechNL relation via POST /manage/action
+  const relRes = await postForm(jackRouter, {
+    op: "setEntityRelation",
+    tab: "entities",
+    entity_id: "mysa",
+    related_entity_id: "technl",
+    relation_kind: "member",
   });
-  assert.equal(affRes.status, 303);
+  assert.equal(relRes.status, 303);
 
   // Superadmin flips Genesis flood_mode to throttle via POST /manage/action
   const jackFloodRes = await postForm(jackRouter, {
     op: "setPartnerPolicy",
     tab: "partners",
-    partner_org_id: "genesis",
+    partner_entity_id: "genesis",
     flood_mode: "throttle",
   });
   assert.equal(jackFloodRes.status, 303);
@@ -785,7 +798,7 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   const jackGrantRes = await postForm(jackRouter, {
     op: "grantRole",
     tab: "partners",
-    org_id: "genesis",
+    entity_id: "genesis",
     relation: "moderator",
     subject_did: "did:plc:dave-genesis-mod",
   });
@@ -800,7 +813,7 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   });
   assert.equal(invalidTransitionRes.status, 400);
 
-  // 4. TechNL moderator (Bob) sees tightened UI (only CoLab jobs, only jobs + audit tabs)
+  // 4. TechNL moderator (Bob) sees tightened UI (only CoLab jobs, no imports/partners)
   const bobRouter = makeRouter(BOB, "bob.technl.ca");
   const bobRes = await bobRouter.fetch(
     new Request("https://siliconharbour.dev/manage"),
@@ -810,8 +823,6 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   assert.ok(bobHtml.includes("Partner Moderator"));
   assert.ok(bobHtml.includes("/manage?tab=jobs"));
   assert.ok(bobHtml.includes("/manage?tab=audit"));
-  assert.ok(!bobHtml.includes("/manage?tab=events"));
-  assert.ok(!bobHtml.includes("/manage?tab=news"));
   assert.ok(!bobHtml.includes("/manage?tab=imports"));
   assert.ok(!bobHtml.includes("/manage?tab=partners"));
   assert.ok(bobHtml.includes("CoLab Pending Systems Role"));
@@ -826,11 +837,11 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   });
   assert.equal(bobApproveRes.status, 303);
   const publishedColab = store
-    .queryJobs({ orgSlug: "colab", status: "published" })
+    .queryJobs({ entitySlug: "colab", status: "published" })
     .find((j) => j.job_id === "job-colab-pending");
   assert.ok(publishedColab);
 
-  // Bob gets 403 attempting to moderate Verafin (Genesis) or create an org
+  // Bob gets 403 attempting to moderate Verafin (Genesis) or create an entity
   const bobVerafinRes = await postForm(bobRouter, {
     op: "moderateJob",
     tab: "jobs",
@@ -839,14 +850,14 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   });
   assert.equal(bobVerafinRes.status, 403);
 
-  const bobCreateOrgRes = await postForm(bobRouter, {
-    op: "upsertOrganization",
-    tab: "orgs",
-    org_slug: "sneaky-org",
-    org_name: "Sneaky Org",
-    org_kind: "company",
+  const bobCreateEntityRes = await postForm(bobRouter, {
+    op: "upsertEntity",
+    tab: "entities",
+    entity_slug: "sneaky-org",
+    entity_name: "Sneaky Org",
+    entity_kind: "company",
   });
-  assert.equal(bobCreateOrgRes.status, 403);
+  assert.equal(bobCreateEntityRes.status, 403);
 
   // 5. TechNL admin (Alice) flips TechNL flood_mode to paused and grants a moderator,
   //    and gets 403 trying to flip Genesis flood_mode
@@ -858,25 +869,24 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   const alicePartnersHtml = await alicePartnersRes.text();
   assert.ok(alicePartnersHtml.includes("TechNL"));
   assert.ok(!alicePartnersHtml.includes("/manage?tab=imports"));
-  assert.ok(!alicePartnersHtml.includes("/manage?tab=events"));
 
   const alicePauseRes = await postForm(aliceRouter, {
     op: "setPartnerPolicy",
     tab: "partners",
-    partner_org_id: "technl",
+    partner_entity_id: "technl",
     flood_mode: "paused",
   });
   assert.equal(alicePauseRes.status, 303);
   const policies = store.queryPartnerPolicies();
   assert.equal(
-    policies.find((p) => p.partner_org_id === "technl")?.flood_mode,
+    policies.find((p) => p.partner_entity_id === "technl")?.flood_mode,
     "paused",
   );
 
   const aliceDelegateRes = await postForm(aliceRouter, {
     op: "grantRole",
     tab: "partners",
-    org_id: "technl",
+    entity_id: "technl",
     relation: "moderator",
     subject_did: "did:plc:eve-technl-mod",
   });
@@ -884,14 +894,102 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   assert.ok(
     store
       .getActorCapabilities("did:plc:eve-technl-mod")
-      .managedOrgIds.includes("colab"),
+      .managedEntityIds.includes("colab"),
   );
 
   const aliceGenesisRes = await postForm(aliceRouter, {
     op: "setPartnerPolicy",
     tab: "partners",
-    partner_org_id: "genesis",
+    partner_entity_id: "genesis",
     flood_mode: "paused",
   });
   assert.equal(aliceGenesisRes.status, 403);
+});
+
+test("Superadmin can grant site-wide capabilities to partner userset without superadmin escalation", async () => {
+  const store = await setupStore();
+  await seedEcosystem(store);
+
+  // Before grant: Alice cannot create a brand-new unaffiliated entity or edit Verafin
+  await assert.rejects(
+    () =>
+      store.mutate("upsertEntity", ALICE, {
+        entity_id: "person-jane",
+        entity_slug: "jane-doe",
+        entity_name: "Jane Doe",
+        entity_kind: "person",
+      }),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () =>
+      store.mutate("upsertEvent", ALICE, {
+        event_id: "ev-community",
+        event_slug: "st-johns-ai-night",
+        event_title: "St. John's AI Night",
+        starts_at: Date.now() + 86_400_000,
+      }),
+    OrbAuthError,
+  );
+
+  // Jack grants manage_entities + manage_events to entity:technl#admin
+  await store.mutate("grantCapability", JACK, {
+    capability: "manage_entities",
+    subject_type: "entity",
+    subject_id: "technl",
+    subject_relation: "admin",
+  });
+  await store.mutate("grantCapability", JACK, {
+    capability: "manage_events",
+    subject_type: "entity",
+    subject_id: "technl",
+    subject_relation: "admin",
+  });
+
+  // Alice (entity:technl#admin) inherits both capabilities, while still NOT superadmin
+  const aliceCaps = store.getActorCapabilities(ALICE);
+  assert.equal(aliceCaps.isSuperadmin, false);
+  assert.equal(aliceCaps.canManageEntities, true);
+  assert.equal(aliceCaps.canManageEvents, true);
+  assert.equal(aliceCaps.canManageImports, false);
+
+  // Bob (entity:technl#moderator) does NOT inherit entity:technl#admin capabilities
+  const bobCaps = store.getActorCapabilities(BOB);
+  assert.equal(bobCaps.canManageEntities, false);
+  assert.equal(bobCaps.canManageEvents, false);
+
+  // Alice can now create a person entity and an independent community event
+  await store.mutate("upsertEntity", ALICE, {
+    entity_id: "person-jane",
+    entity_slug: "jane-doe",
+    entity_name: "Jane Doe",
+    entity_kind: "person",
+  });
+  await store.mutate("upsertEvent", ALICE, {
+    event_id: "ev-community",
+    event_slug: "st-johns-ai-night",
+    event_title: "St. John's AI Night",
+    starts_at: Date.now() + 86_400_000,
+  });
+
+  // Alice STILL cannot escalate to grantCapability or touch Genesis partner policy
+  await assert.rejects(
+    () =>
+      store.mutate("grantCapability", ALICE, {
+        capability: "manage_imports",
+        subject_type: "entity",
+        subject_id: "technl",
+        subject_relation: "admin",
+      }),
+    OrbAuthError,
+  );
+
+  // Revoking manage_entities immediately removes Alice's capability
+  await store.mutate("revokeCapability", JACK, {
+    capability: "manage_entities",
+    subject_type: "entity",
+    subject_id: "technl",
+    subject_relation: "admin",
+  });
+  assert.equal(store.getActorCapabilities(ALICE).canManageEntities, false);
 });

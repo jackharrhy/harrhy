@@ -8,13 +8,13 @@ import {
   type HarbourJobState,
 } from "../orbs/harbour-job.machine.gen.ts";
 import type {
+  EnrichedHarbourEntity,
   EnrichedHarbourEvent,
   EnrichedHarbourJob,
   EnrichedHarbourNews,
-  EnrichedHarbourOrg,
   HarbourActorCapabilities,
-  HarbourAffiliationRow,
   HarbourAuditRow,
+  HarbourEntityRelationRow,
   HarbourFloodMode,
   HarbourImportSourceRow,
   HarbourManageSnapshot,
@@ -24,7 +24,7 @@ import type {
 export type HarbourManageTab =
   | "overview"
   | "jobs"
-  | "orgs"
+  | "entities"
   | "events"
   | "news"
   | "imports"
@@ -48,7 +48,7 @@ const ALL_TABS: ReadonlyArray<{
 }> = [
   { id: "overview", label: "Dashboard", group: "Home" },
   { id: "jobs", label: "Jobs", group: "Moderation" },
-  { id: "orgs", label: "Organizations", group: "Directory" },
+  { id: "entities", label: "Entities", group: "Directory" },
   { id: "events", label: "Events", group: "Directory" },
   { id: "news", label: "News", group: "Directory" },
   { id: "imports", label: "Imports", group: "Operations" },
@@ -104,17 +104,21 @@ function getAllowedManageTabs(
   capabilities: HarbourActorCapabilities,
 ): HarbourManageTab[] {
   const canManageAnything =
-    capabilities.isSuperadmin || capabilities.managedOrgIds.length > 0;
+    capabilities.isSuperadmin ||
+    capabilities.systemCapabilities.length > 0 ||
+    capabilities.managedEntityIds.length > 0;
   if (!canManageAnything) return [];
 
   const isAnyAdmin =
-    capabilities.isSuperadmin || capabilities.adminOrgIds.length > 0;
+    capabilities.isSuperadmin || capabilities.adminEntityIds.length > 0;
 
   const allowed: HarbourManageTab[] = ["overview", "jobs"];
-  if (isAnyAdmin) allowed.push("orgs");
-  if (capabilities.isSuperadmin) {
-    allowed.push("events", "news", "imports");
-  }
+  if (isAnyAdmin || capabilities.canManageEntities) allowed.push("entities");
+  if (capabilities.canManageEvents || capabilities.managedEntityIds.length > 0)
+    allowed.push("events");
+  if (capabilities.canManageNews || capabilities.managedEntityIds.length > 0)
+    allowed.push("news");
+  if (capabilities.canManageImports) allowed.push("imports");
   if (isAnyAdmin) allowed.push("partners");
   allowed.push("audit");
   return allowed;
@@ -133,7 +137,7 @@ export function resolveActiveManageTab(
 
 function roleBadgeLabel(capabilities: HarbourActorCapabilities): string {
   if (capabilities.isSuperadmin) return "Superadmin";
-  if (capabilities.adminOrgIds.length > 0) return "Partner Admin";
+  if (capabilities.adminEntityIds.length > 0) return "Partner Admin";
   return "Partner Moderator";
 }
 
@@ -614,10 +618,10 @@ function OverviewTab(
                       <td mix={tdStyles}>
                         <div style="display:flex;align-items:center;gap:0.5rem">
                           <ManageOrgLogo
-                            name={job.org_name || job.org_id}
-                            logo={job.org_logo_r2_key}
+                            name={job.entity_name || job.entity_id}
+                            logo={job.entity_logo_r2_key}
                           />
-                          <span>{job.org_name || job.org_id}</span>
+                          <span>{job.entity_name || job.entity_id}</span>
                         </div>
                       </td>
                       <td mix={tdStyles}>
@@ -725,12 +729,12 @@ function ManageDocument(
 function JobsTab(
   handle: Handle<{
     jobs: EnrichedHarbourJob[];
-    organizations: EnrichedHarbourOrg[];
+    entities: EnrichedHarbourEntity[];
     statusFilter: HarbourJobState | "all";
   }>,
 ) {
   return () => {
-    const { jobs, organizations, statusFilter } = handle.props;
+    const { jobs, entities, statusFilter } = handle.props;
     const countsByStatus = new Map<string, number>();
     for (const job of jobs) {
       countsByStatus.set(
@@ -763,7 +767,7 @@ function JobsTab(
           ))}
         </div>
 
-        {organizations.length > 0 && (
+        {entities.length > 0 && (
           <details mix={detailsStyles}>
             <summary mix={summaryToggleStyles}>+ Post Job</summary>
             <form method="post" action="/manage/action" mix={formGridStyles}>
@@ -771,11 +775,11 @@ function JobsTab(
               <input type="hidden" name="tab" value="jobs" />
               <input type="hidden" name="status" value={statusFilter} />
               <label mix={fieldGroupStyles}>
-                <span mix={labelStyles}>Organization</span>
-                <select name="org_id" required>
-                  {organizations.map((org) => (
-                    <option key={org.org_id} value={org.org_id}>
-                      {org.org_name}
+                <span mix={labelStyles}>Entity</span>
+                <select name="entity_id" required>
+                  {entities.map((entity) => (
+                    <option key={entity.entity_id} value={entity.entity_id}>
+                      {entity.entity_name}
                     </option>
                   ))}
                 </select>
@@ -867,10 +871,10 @@ function JobsTab(
                         <td mix={tdStyles}>
                           <div style="display:flex;align-items:center;gap:0.5rem">
                             <ManageOrgLogo
-                              name={job.org_name || job.org_id}
-                              logo={job.org_logo_r2_key}
+                              name={job.entity_name || job.entity_id}
+                              logo={job.entity_logo_r2_key}
                             />
-                            <div>{job.org_name || job.org_id}</div>
+                            <div>{job.entity_name || job.entity_id}</div>
                           </div>
                           {job.affiliations.length > 0 && (
                             <div mix={actionsRowStyles}>
@@ -939,50 +943,56 @@ function JobsTab(
   };
 }
 
-function OrgsTab(
+function EntitiesTab(
   handle: Handle<{
-    organizations: EnrichedHarbourOrg[];
-    affiliations: HarbourAffiliationRow[];
+    entities: EnrichedHarbourEntity[];
+    relations: HarbourEntityRelationRow[];
     capabilities: HarbourActorCapabilities;
   }>,
 ) {
   return () => {
-    const { organizations, affiliations, capabilities } = handle.props;
-    const orgById = new Map(organizations.map((o) => [o.org_id, o]));
-    const adminSet = new Set(capabilities.adminOrgIds);
-    const parentCandidates = capabilities.isSuperadmin
-      ? organizations
-      : organizations.filter((o) => adminSet.has(o.org_id));
+    const { entities, relations, capabilities } = handle.props;
+    const entityById = new Map(entities.map((e) => [e.entity_id, e]));
+    const adminSet = new Set(capabilities.adminEntityIds);
+    const parentCandidates = capabilities.canManageEntities
+      ? entities
+      : entities.filter((e) => adminSet.has(e.entity_id));
 
     return (
       <>
-        {capabilities.isSuperadmin && (
+        {capabilities.canManageEntities && (
           <section mix={sectionBoxStyles}>
-            <h2 mix={sectionTitleStyles}>Add / Update Organization</h2>
+            <h2 mix={sectionTitleStyles}>Add / Update Entity</h2>
             <form method="post" action="/manage/action" mix={formGridStyles}>
-              <input type="hidden" name="op" value="upsertOrganization" />
-              <input type="hidden" name="tab" value="orgs" />
+              <input type="hidden" name="op" value="upsertEntity" />
+              <input type="hidden" name="tab" value="entities" />
               <label mix={fieldGroupStyles}>
                 <span mix={labelStyles}>Slug</span>
-                <Input name="org_slug" required placeholder="colab" />
+                <Input name="entity_slug" required placeholder="colab" />
               </label>
               <label mix={fieldGroupStyles}>
                 <span mix={labelStyles}>Name</span>
-                <Input name="org_name" required placeholder="CoLab Software" />
+                <Input
+                  name="entity_name"
+                  required
+                  placeholder="CoLab Software"
+                />
               </label>
               <label mix={fieldGroupStyles}>
                 <span mix={labelStyles}>Kind</span>
-                <select name="org_kind" required>
+                <select name="entity_kind" required>
                   <option value="company">Company</option>
                   <option value="partner">Partner</option>
                   <option value="group">Group</option>
                   <option value="education">Education</option>
+                  <option value="person">Person</option>
+                  <option value="project">Project</option>
                 </select>
               </label>
               <label mix={fieldGroupStyles}>
                 <span mix={labelStyles}>Website</span>
                 <Input
-                  name="org_website"
+                  name="entity_website"
                   type="url"
                   placeholder="https://colabsoftware.com"
                 />
@@ -990,13 +1000,13 @@ function OrgsTab(
               <label mix={fieldGroupStyles}>
                 <span mix={labelStyles}>Description</span>
                 <Input
-                  name="org_description"
+                  name="entity_description"
                   placeholder="Short directory summary"
                 />
               </label>
               <div>
                 <Button type="submit" variant="primary">
-                  Save Organization
+                  Save Entity
                 </Button>
               </div>
             </form>
@@ -1004,11 +1014,9 @@ function OrgsTab(
         )}
 
         <section mix={sectionBoxStyles}>
-          <h2 mix={sectionTitleStyles}>
-            Organizations ({organizations.length})
-          </h2>
-          {organizations.length === 0 ? (
-            <div mix={emptyStateStyles}>No organizations in scope.</div>
+          <h2 mix={sectionTitleStyles}>Entities ({entities.length})</h2>
+          {entities.length === 0 ? (
+            <div mix={emptyStateStyles}>No entities in scope.</div>
           ) : (
             <div mix={tableWrapStyles}>
               <table mix={tableStyles}>
@@ -1022,29 +1030,29 @@ function OrgsTab(
                   </tr>
                 </thead>
                 <tbody>
-                  {organizations.map((org) => {
-                    const href = safeExternalUrl(org.org_website);
+                  {entities.map((entity) => {
+                    const href = safeExternalUrl(entity.entity_website);
                     return (
-                      <tr key={org.org_id}>
+                      <tr key={entity.entity_id}>
                         <td mix={tdStyles}>
                           <div style="display:flex;align-items:center;gap:0.5rem">
                             <ManageOrgLogo
-                              name={org.org_name}
-                              logo={org.org_logo_r2_key}
+                              name={entity.entity_name}
+                              logo={entity.entity_logo_r2_key}
                             />
-                            <strong>{org.org_name}</strong>
+                            <strong>{entity.entity_name}</strong>
                           </div>
                         </td>
                         <td mix={[tdStyles, monoCellStyles]}>
-                          {org.org_id} ({org.org_slug})
+                          {entity.entity_id} ({entity.entity_slug})
                         </td>
                         <td mix={tdStyles}>
-                          <Badge>{org.org_kind}</Badge>
+                          <Badge>{entity.entity_kind}</Badge>
                         </td>
                         <td mix={tdStyles}>
                           <div mix={actionsRowStyles}>
-                            {org.affiliations.length > 0 ? (
-                              org.affiliations.map((aff) => (
+                            {entity.affiliations.length > 0 ? (
+                              entity.affiliations.map((aff) => (
                                 <Badge key={aff}>{aff}</Badge>
                               ))
                             ) : (
@@ -1071,35 +1079,35 @@ function OrgsTab(
         </section>
 
         <section mix={sectionBoxStyles}>
-          <h2 mix={sectionTitleStyles}>Affiliations ({affiliations.length})</h2>
-          {parentCandidates.length > 0 && organizations.length > 0 && (
+          <h2 mix={sectionTitleStyles}>Relations ({relations.length})</h2>
+          {parentCandidates.length > 0 && entities.length > 0 && (
             <form method="post" action="/manage/action" mix={formGridStyles}>
-              <input type="hidden" name="op" value="setAffiliation" />
-              <input type="hidden" name="tab" value="orgs" />
+              <input type="hidden" name="op" value="setEntityRelation" />
+              <input type="hidden" name="tab" value="entities" />
               <label mix={fieldGroupStyles}>
-                <span mix={labelStyles}>Member Organization</span>
-                <select name="org_id" required>
-                  {organizations.map((org) => (
-                    <option key={org.org_id} value={org.org_id}>
-                      {org.org_name} ({org.org_id})
+                <span mix={labelStyles}>Subject Entity</span>
+                <select name="entity_id" required>
+                  {entities.map((entity) => (
+                    <option key={entity.entity_id} value={entity.entity_id}>
+                      {entity.entity_name} ({entity.entity_id})
                     </option>
                   ))}
                 </select>
               </label>
               <label mix={fieldGroupStyles}>
-                <span mix={labelStyles}>Parent Partner Org</span>
-                <select name="parent_org_id" required>
-                  {parentCandidates.map((org) => (
-                    <option key={org.org_id} value={org.org_id}>
-                      {org.org_name} ({org.org_id})
+                <span mix={labelStyles}>Related / Parent Entity</span>
+                <select name="related_entity_id" required>
+                  {parentCandidates.map((entity) => (
+                    <option key={entity.entity_id} value={entity.entity_id}>
+                      {entity.entity_name} ({entity.entity_id})
                     </option>
                   ))}
                 </select>
               </label>
               <label mix={fieldGroupStyles}>
-                <span mix={labelStyles}>Kind</span>
+                <span mix={labelStyles}>Relation Kind</span>
                 <Input
-                  name="affiliation_kind"
+                  name="relation_kind"
                   required
                   defaultValue="member"
                   placeholder="member"
@@ -1107,47 +1115,48 @@ function OrgsTab(
               </label>
               <div>
                 <Button type="submit" variant="primary">
-                  Link Affiliation
+                  Link Relation
                 </Button>
               </div>
             </form>
           )}
 
-          {affiliations.length === 0 ? (
-            <div mix={emptyStateStyles}>No affiliations linked yet.</div>
+          {relations.length === 0 ? (
+            <div mix={emptyStateStyles}>No relations linked yet.</div>
           ) : (
             <div mix={tableWrapStyles}>
               <table mix={tableStyles}>
                 <thead>
                   <tr>
-                    <th mix={thStyles}>Member Org</th>
-                    <th mix={thStyles}>Parent Org</th>
+                    <th mix={thStyles}>Entity</th>
+                    <th mix={thStyles}>Related Entity</th>
                     <th mix={thStyles}>Kind</th>
                     <th mix={thStyles}>Verified By</th>
                     <th mix={thStyles}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {affiliations.map((aff) => {
+                  {relations.map((rel) => {
                     const canRemove =
-                      capabilities.isSuperadmin ||
-                      adminSet.has(aff.parent_org_id);
+                      capabilities.canManageEntities ||
+                      adminSet.has(rel.related_entity_id);
                     return (
                       <tr
-                        key={`${aff.org_id}:${aff.parent_org_id}:${aff.affiliation_kind}`}
+                        key={`${rel.entity_id}:${rel.related_entity_id}:${rel.relation_kind}`}
                       >
                         <td mix={tdStyles}>
-                          {orgById.get(aff.org_id)?.org_name ?? aff.org_id}
+                          {entityById.get(rel.entity_id)?.entity_name ??
+                            rel.entity_id}
                         </td>
                         <td mix={tdStyles}>
-                          {orgById.get(aff.parent_org_id)?.org_name ??
-                            aff.parent_org_id}
+                          {entityById.get(rel.related_entity_id)?.entity_name ??
+                            rel.related_entity_id}
                         </td>
                         <td mix={tdStyles}>
-                          <Badge>{aff.affiliation_kind}</Badge>
+                          <Badge>{rel.relation_kind}</Badge>
                         </td>
                         <td mix={[tdStyles, monoCellStyles]}>
-                          {aff.verified_by ?? "—"}
+                          {rel.verified_by ?? "—"}
                         </td>
                         <td mix={tdStyles}>
                           {canRemove && (
@@ -1159,23 +1168,27 @@ function OrgsTab(
                               <input
                                 type="hidden"
                                 name="op"
-                                value="removeAffiliation"
-                              />
-                              <input type="hidden" name="tab" value="orgs" />
-                              <input
-                                type="hidden"
-                                name="org_id"
-                                value={aff.org_id}
+                                value="removeEntityRelation"
                               />
                               <input
                                 type="hidden"
-                                name="parent_org_id"
-                                value={aff.parent_org_id}
+                                name="tab"
+                                value="entities"
                               />
                               <input
                                 type="hidden"
-                                name="affiliation_kind"
-                                value={aff.affiliation_kind}
+                                name="entity_id"
+                                value={rel.entity_id}
+                              />
+                              <input
+                                type="hidden"
+                                name="related_entity_id"
+                                value={rel.related_entity_id}
+                              />
+                              <input
+                                type="hidden"
+                                name="relation_kind"
+                                value={rel.relation_kind}
                               />
                               <Button type="submit" variant="danger">
                                 Remove
@@ -1199,11 +1212,11 @@ function OrgsTab(
 function EventsTab(
   handle: Handle<{
     events: EnrichedHarbourEvent[];
-    organizations: EnrichedHarbourOrg[];
+    entities: EnrichedHarbourEntity[];
   }>,
 ) {
   return () => {
-    const { events, organizations } = handle.props;
+    const { events, entities } = handle.props;
     return (
       <>
         <section mix={sectionBoxStyles}>
@@ -1221,11 +1234,11 @@ function EventsTab(
             </label>
             <label mix={fieldGroupStyles}>
               <span mix={labelStyles}>Organizer</span>
-              <select name="organizer_org_id">
+              <select name="organizer_entity_id">
                 <option value="">Independent</option>
-                {organizations.map((org) => (
-                  <option key={org.org_id} value={org.org_id}>
-                    {org.org_name}
+                {entities.map((entity) => (
+                  <option key={entity.entity_id} value={entity.entity_id}>
+                    {entity.entity_name}
                   </option>
                 ))}
               </select>
@@ -1314,11 +1327,11 @@ function EventsTab(
 function NewsTab(
   handle: Handle<{
     news: EnrichedHarbourNews[];
-    organizations: EnrichedHarbourOrg[];
+    entities: EnrichedHarbourEntity[];
   }>,
 ) {
   return () => {
-    const { news, organizations } = handle.props;
+    const { news, entities } = handle.props;
     return (
       <>
         <section mix={sectionBoxStyles}>
@@ -1343,12 +1356,12 @@ function NewsTab(
               />
             </label>
             <label mix={fieldGroupStyles}>
-              <span mix={labelStyles}>Organization</span>
-              <select name="org_id">
+              <span mix={labelStyles}>Entity</span>
+              <select name="entity_id">
                 <option value="">Community</option>
-                {organizations.map((org) => (
-                  <option key={org.org_id} value={org.org_id}>
-                    {org.org_name}
+                {entities.map((entity) => (
+                  <option key={entity.entity_id} value={entity.entity_id}>
+                    {entity.entity_name}
                   </option>
                 ))}
               </select>
@@ -1400,7 +1413,7 @@ function NewsTab(
                       <td mix={tdStyles}>
                         <strong>{item.news_title}</strong>
                       </td>
-                      <td mix={tdStyles}>{item.org_name ?? "—"}</td>
+                      <td mix={tdStyles}>{item.entity_name ?? "—"}</td>
                       <td mix={tdStyles}>
                         <Badge>{item.news_kind}</Badge>
                       </td>
@@ -1444,11 +1457,11 @@ function NewsTab(
 function ImportsTab(
   handle: Handle<{
     importSources: HarbourImportSourceRow[];
-    organizations: EnrichedHarbourOrg[];
+    entities: EnrichedHarbourEntity[];
   }>,
 ) {
   return () => {
-    const { importSources, organizations } = handle.props;
+    const { importSources, entities } = handle.props;
     return (
       <>
         <section mix={sectionBoxStyles}>
@@ -1465,12 +1478,12 @@ function ImportsTab(
               <Input name="adapter" required placeholder="ashby" />
             </label>
             <label mix={fieldGroupStyles}>
-              <span mix={labelStyles}>Organization</span>
-              <select name="org_id">
-                <option value="">Multi-org</option>
-                {organizations.map((org) => (
-                  <option key={org.org_id} value={org.org_id}>
-                    {org.org_name}
+              <span mix={labelStyles}>Entity</span>
+              <select name="entity_id">
+                <option value="">Multi-entity</option>
+                {entities.map((entity) => (
+                  <option key={entity.entity_id} value={entity.entity_id}>
+                    {entity.entity_name}
                   </option>
                 ))}
               </select>
@@ -1526,7 +1539,7 @@ function ImportsTab(
                         <Badge>{src.adapter}</Badge>
                       </td>
                       <td mix={[tdStyles, monoCellStyles]}>
-                        {src.org_id ?? "—"}
+                        {src.entity_id ?? "—"}
                       </td>
                       <td mix={tdStyles}>
                         <Badge>{src.enabled ? "enabled" : "disabled"}</Badge>
@@ -1554,46 +1567,46 @@ function ImportsTab(
 
 function PartnersTab(
   handle: Handle<{
-    organizations: EnrichedHarbourOrg[];
+    entities: EnrichedHarbourEntity[];
     partnerPolicies: HarbourPartnerPolicyRow[];
     capabilities: HarbourActorCapabilities;
   }>,
 ) {
   return () => {
-    const { organizations, partnerPolicies, capabilities } = handle.props;
-    const adminSet = new Set(capabilities.adminOrgIds);
-    const policyByOrgId = new Map(
-      partnerPolicies.map((p) => [p.partner_org_id, p]),
+    const { entities, partnerPolicies, capabilities } = handle.props;
+    const adminSet = new Set(capabilities.adminEntityIds);
+    const policyByEntityId = new Map(
+      partnerPolicies.map((p) => [p.partner_entity_id, p]),
     );
 
-    const partnerOrgs = capabilities.isSuperadmin
-      ? organizations.filter((o) => o.org_kind === "partner")
-      : organizations.filter((o) => adminSet.has(o.org_id));
+    const partnerEntities = capabilities.isSuperadmin
+      ? entities.filter((e) => e.entity_kind === "partner")
+      : entities.filter((e) => adminSet.has(e.entity_id));
 
-    const delegatableOrgs = capabilities.isSuperadmin
-      ? organizations
-      : organizations.filter((o) => adminSet.has(o.org_id));
+    const delegatableEntities = capabilities.isSuperadmin
+      ? entities
+      : entities.filter((e) => adminSet.has(e.entity_id));
 
     return (
       <>
         <section mix={sectionBoxStyles}>
           <h2 mix={sectionTitleStyles}>
-            Partner Flood Mode Levers ({partnerOrgs.length})
+            Partner Flood Mode Levers ({partnerEntities.length})
           </h2>
-          {partnerOrgs.length === 0 ? (
+          {partnerEntities.length === 0 ? (
             <div mix={emptyStateStyles}>
-              No partner organizations under your administration.
+              No partner entities under your administration.
             </div>
           ) : (
-            partnerOrgs.map((org) => {
-              const policy = policyByOrgId.get(org.org_id);
+            partnerEntities.map((entity) => {
+              const policy = policyByEntityId.get(entity.entity_id);
               const currentMode = (policy?.flood_mode ??
                 "normal") as HarbourFloodMode;
               return (
-                <div key={org.org_id} mix={partnerCardStyles}>
+                <div key={entity.entity_id} mix={partnerCardStyles}>
                   <div>
                     <div>
-                      <strong>{org.org_name}</strong>{" "}
+                      <strong>{entity.entity_name}</strong>{" "}
                       <Badge>{currentMode}</Badge>
                     </div>
                     <Text tone="muted">
@@ -1618,8 +1631,8 @@ function PartnersTab(
                         <input type="hidden" name="tab" value="partners" />
                         <input
                           type="hidden"
-                          name="partner_org_id"
-                          value={org.org_id}
+                          name="partner_entity_id"
+                          value={entity.entity_id}
                         />
                         <input
                           type="hidden"
@@ -1650,20 +1663,20 @@ function PartnersTab(
 
         <section mix={sectionBoxStyles}>
           <h2 mix={sectionTitleStyles}>Delegate Role</h2>
-          {delegatableOrgs.length === 0 ? (
+          {delegatableEntities.length === 0 ? (
             <div mix={emptyStateStyles}>
-              No organizations available for role delegation.
+              No entities available for role delegation.
             </div>
           ) : (
             <div mix={formGridStyles}>
               <form method="post" action="/manage/action" mix={formGridStyles}>
                 <input type="hidden" name="tab" value="partners" />
                 <label mix={fieldGroupStyles}>
-                  <span mix={labelStyles}>Organization</span>
-                  <select name="org_id" required>
-                    {delegatableOrgs.map((org) => (
-                      <option key={org.org_id} value={org.org_id}>
-                        {org.org_name} ({org.org_id})
+                  <span mix={labelStyles}>Entity</span>
+                  <select name="entity_id" required>
+                    {delegatableEntities.map((entity) => (
+                      <option key={entity.entity_id} value={entity.entity_id}>
+                        {entity.entity_name} ({entity.entity_id})
                       </option>
                     ))}
                   </select>
@@ -1671,9 +1684,9 @@ function PartnersTab(
                 <label mix={fieldGroupStyles}>
                   <span mix={labelStyles}>Role</span>
                   <select name="relation" required>
-                    <option value="moderator">org#moderator</option>
+                    <option value="moderator">entity#moderator</option>
                     {capabilities.isSuperadmin && (
-                      <option value="admin">org#admin</option>
+                      <option value="admin">entity#admin</option>
                     )}
                   </select>
                 </label>
@@ -1751,7 +1764,7 @@ function AuditTab(
                       {row.entity_kind}:{row.entity_id}
                     </td>
                     <td mix={[tdStyles, monoCellStyles]}>
-                      {row.scope_org_id ?? "—"}
+                      {row.scope_entity_id ?? "—"}
                     </td>
                     <td mix={tdStyles}>{row.reason ?? "—"}</td>
                   </tr>
@@ -1783,13 +1796,13 @@ export function renderHarbourManagePage(
   const tabCounts: Record<HarbourManageTab, number> = {
     overview: snapshot.jobs.filter((j) => j.job_status === "pending").length,
     jobs: snapshot.jobs.length,
-    orgs: snapshot.organizations.length,
+    entities: snapshot.entities.length,
     events: snapshot.events.length,
     news: snapshot.news.length,
     imports: snapshot.importSources.length,
     partners: snapshot.capabilities.isSuperadmin
-      ? snapshot.organizations.filter((o) => o.org_kind === "partner").length
-      : snapshot.capabilities.adminOrgIds.length,
+      ? snapshot.entities.filter((e) => e.entity_kind === "partner").length
+      : snapshot.capabilities.adminEntityIds.length,
     audit: snapshot.auditLog.length,
   };
 
@@ -1871,38 +1884,32 @@ export function renderHarbourManagePage(
           {activeTab === "jobs" && (
             <JobsTab
               jobs={snapshot.jobs}
-              organizations={snapshot.organizations}
+              entities={snapshot.entities}
               statusFilter={jobStatusFilter}
             />
           )}
-          {activeTab === "orgs" && (
-            <OrgsTab
-              organizations={snapshot.organizations}
-              affiliations={snapshot.affiliations}
+          {activeTab === "entities" && (
+            <EntitiesTab
+              entities={snapshot.entities}
+              relations={snapshot.relations}
               capabilities={snapshot.capabilities}
             />
           )}
           {activeTab === "events" && (
-            <EventsTab
-              events={snapshot.events}
-              organizations={snapshot.organizations}
-            />
+            <EventsTab events={snapshot.events} entities={snapshot.entities} />
           )}
           {activeTab === "news" && (
-            <NewsTab
-              news={snapshot.news}
-              organizations={snapshot.organizations}
-            />
+            <NewsTab news={snapshot.news} entities={snapshot.entities} />
           )}
           {activeTab === "imports" && (
             <ImportsTab
               importSources={snapshot.importSources}
-              organizations={snapshot.organizations}
+              entities={snapshot.entities}
             />
           )}
           {activeTab === "partners" && (
             <PartnersTab
-              organizations={snapshot.organizations}
+              entities={snapshot.entities}
               partnerPolicies={snapshot.partnerPolicies}
               capabilities={snapshot.capabilities}
             />

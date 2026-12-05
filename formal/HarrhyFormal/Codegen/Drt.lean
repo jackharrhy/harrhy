@@ -41,37 +41,48 @@ private def harbourScenario : RebacScenario :=
     model := Data.Harbour.harbourModel
     tuples :=
       [ { objType := "system", objId := "harbour", rel := "superadmin", subjType := "did", subjId := "did:plc:jack" }
-      , { objType := "org", objId := "technl", rel := "system", subjType := "system", subjId := "harbour" }
-      , { objType := "org", objId := "genesis", rel := "system", subjType := "system", subjId := "harbour" }
-      , { objType := "org", objId := "acme", rel := "system", subjType := "system", subjId := "harbour" }
-      , { objType := "org", objId := "beta", rel := "system", subjType := "system", subjId := "harbour" }
-      , { objType := "org", objId := "acme", rel := "parent", subjType := "org", subjId := "technl" }
-      , { objType := "org", objId := "beta", rel := "parent", subjType := "org", subjId := "genesis" }
-      , { objType := "org", objId := "technl", rel := "admin", subjType := "did", subjId := "did:plc:alice" }
-      , { objType := "org", objId := "technl", rel := "moderator", subjType := "did", subjId := "did:plc:bob" }
-      , { objType := "org", objId := "genesis", rel := "admin", subjType := "did", subjId := "did:plc:carol" }
-      , { objType := "job", objId := "job-acme-1", rel := "org", subjType := "org", subjId := "acme" }
-      , { objType := "job", objId := "job-beta-1", rel := "org", subjType := "org", subjId := "beta" }
-      , { objType := "audit", objId := "aud-1", rel := "scope_org", subjType := "org", subjId := "acme" }
+      , { objType := "system", objId := "harbour", rel := "manage_events", subjType := "entity", subjId := "technl", subjRel := some "admin" }
+      , { objType := "entity", objId := "technl", rel := "system", subjType := "system", subjId := "harbour" }
+      , { objType := "entity", objId := "genesis", rel := "system", subjType := "system", subjId := "harbour" }
+      , { objType := "entity", objId := "acme", rel := "system", subjType := "system", subjId := "harbour" }
+      , { objType := "entity", objId := "beta", rel := "system", subjType := "system", subjId := "harbour" }
+      , { objType := "entity", objId := "acme", rel := "parent", subjType := "entity", subjId := "technl" }
+      , { objType := "entity", objId := "beta", rel := "parent", subjType := "entity", subjId := "genesis" }
+      , { objType := "entity", objId := "technl", rel := "admin", subjType := "did", subjId := "did:plc:alice" }
+      , { objType := "entity", objId := "technl", rel := "moderator", subjType := "did", subjId := "did:plc:bob" }
+      , { objType := "entity", objId := "genesis", rel := "admin", subjType := "did", subjId := "did:plc:carol" }
+      , { objType := "job", objId := "job-acme-1", rel := "entity", subjType := "entity", subjId := "acme" }
+      , { objType := "job", objId := "job-beta-1", rel := "entity", subjType := "entity", subjId := "beta" }
+      , { objType := "audit", objId := "aud-1", rel := "scope_entity", subjType := "entity", subjId := "acme" }
       , { objType := "audit", objId := "aud-1", rel := "system", subjType := "system", subjId := "harbour" }
       ]
     queries :=
-      [ { label := "superadmin holds org#admin via system"
-          objType := "org", objId := "technl", rel := "admin", subjType := "did", subjId := "did:plc:jack" }
+      [ { label := "superadmin holds entity#admin via system"
+          objType := "entity", objId := "technl", rel := "admin", subjType := "did", subjId := "did:plc:jack" }
       , { label := "superadmin moderates affiliate job"
           objType := "job", objId := "job-acme-1", rel := "moderate", subjType := "did", subjId := "did:plc:jack" }
-      , { label := "partner admin can_grant_moderator on own org"
-          objType := "org", objId := "technl", rel := "can_grant_moderator", subjType := "did", subjId := "did:plc:alice" }
-      , { label := "partner admin inherits moderator on affiliate org"
-          objType := "org", objId := "acme", rel := "moderator", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "partner admin can_grant_moderator on own entity"
+          objType := "entity", objId := "technl", rel := "can_grant_moderator", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "partner admin inherits moderator on affiliate entity"
+          objType := "entity", objId := "acme", rel := "moderator", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "partner admin inherits manage_entities on affiliate entity"
+          objType := "entity", objId := "acme", rel := "manage_entities", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "partner admin inherits site-wide manage_events via userset grant"
+          objType := "system", objId := "harbour", rel := "manage_events", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "partner admin can manage_events on another partner entity when granted"
+          objType := "entity", objId := "beta", rel := "manage_events", subjType := "did", subjId := "did:plc:alice" }
       , { label := "partner mod moderates affiliate job"
           objType := "job", objId := "job-acme-1", rel := "moderate", subjType := "did", subjId := "did:plc:bob" }
       , { label := "adversarial: partner admin CANNOT escalate to superadmin"
           objType := "system", objId := "harbour", rel := "superadmin", subjType := "did", subjId := "did:plc:alice" }
       , { label := "adversarial: partner mod CANNOT grant moderator"
-          objType := "org", objId := "technl", rel := "can_grant_moderator", subjType := "did", subjId := "did:plc:bob" }
-      , { label := "adversarial: partner admin CANNOT moderate other partner job"
+          objType := "entity", objId := "technl", rel := "can_grant_moderator", subjType := "did", subjId := "did:plc:bob" }
+      , { label := "adversarial: partner mod does NOT inherit admin userset grant"
+          objType := "system", objId := "harbour", rel := "manage_events", subjType := "did", subjId := "did:plc:bob" }
+      , { label := "adversarial: partner admin CANNOT moderate other partner job without manage_jobs grant"
           objType := "job", objId := "job-beta-1", rel := "moderate", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "adversarial: partner admin CANNOT edit other partner entity without manage_entities grant"
+          objType := "entity", objId := "beta", rel := "manage_entities", subjType := "did", subjId := "did:plc:alice" }
       , { label := "adversarial: genesis admin CANNOT read technl affiliate audit"
           objType := "audit", objId := "aud-1", rel := "read", subjType := "did", subjId := "did:plc:carol" }
       , { label := "adversarial: outsider denied everything"

@@ -1,65 +1,41 @@
 import HarrhyFormal.Data.Types
 
 /-!
-# `HarbourOrb` Data Definitions (16 Tables, 19 Enforced FKs, Zanzibar ReBAC Model)
+# `HarbourOrb` Data Definitions (14 Tables, 17 Enforced FKs, Zanzibar ReBAC Model)
 -/
 
 namespace HarrhyFormal.Data.Harbour
 
 def tableSpecs : List TableSpec :=
-  [ { name := "organizations"
-      tsIdent := "harbourOrganizations"
+  [ { name := "entities"
+      tsIdent := "harbourEntities"
       columns :=
-        [ { name := "org_id", sqlType := .text }
-        , { name := "org_slug", sqlType := .text }
-        , { name := "org_name", sqlType := .text }
-        , { name := "org_kind", sqlType := .text }
-        , { name := "org_website", sqlType := .text, notNull := false }
-        , { name := "org_description", sqlType := .text, notNull := false }
-        , { name := "org_logo_r2_key", sqlType := .text, notNull := false }
-        , { name := "org_created_at", sqlType := .integer }
+        [ { name := "entity_id", sqlType := .text }
+        , { name := "entity_slug", sqlType := .text }
+        , { name := "entity_name", sqlType := .text }
+        , { name := "entity_kind", sqlType := .text }
+        , { name := "entity_website", sqlType := .text, notNull := false }
+        , { name := "entity_description", sqlType := .text, notNull := false }
+        , { name := "entity_logo_r2_key", sqlType := .text, notNull := false }
+        , { name := "entity_created_at", sqlType := .integer }
         ]
-      pk := ["org_id"]
-      uniqueCols := ["org_slug"] }
-  , { name := "organization_affiliations"
-      tsIdent := "harbourOrganizationAffiliations"
+      pk := ["entity_id"]
+      uniqueCols := ["entity_slug"] }
+  , { name := "entity_relations"
+      tsIdent := "harbourEntityRelations"
       columns :=
-        [ { name := "org_id", sqlType := .text }
-        , { name := "parent_org_id", sqlType := .text }
-        , { name := "affiliation_kind", sqlType := .text }
+        [ { name := "entity_id", sqlType := .text }
+        , { name := "related_entity_id", sqlType := .text }
+        , { name := "relation_kind", sqlType := .text }
         , { name := "verified_at", sqlType := .integer, notNull := false }
         , { name := "verified_by", sqlType := .text, notNull := false }
         ]
-      pk := ["org_id", "parent_org_id", "affiliation_kind"] }
-  , { name := "people"
-      tsIdent := "harbourPeople"
-      columns :=
-        [ { name := "person_id", sqlType := .text }
-        , { name := "person_slug", sqlType := .text }
-        , { name := "person_name", sqlType := .text }
-        , { name := "person_bio", sqlType := .text, notNull := false }
-        , { name := "person_website", sqlType := .text, notNull := false }
-        ]
-      pk := ["person_id"]
-      uniqueCols := ["person_slug"] }
-  , { name := "projects"
-      tsIdent := "harbourProjects"
-      columns :=
-        [ { name := "project_id", sqlType := .text }
-        , { name := "project_slug", sqlType := .text }
-        , { name := "project_name", sqlType := .text }
-        , { name := "project_url", sqlType := .text, notNull := false }
-        , { name := "project_description", sqlType := .text, notNull := false }
-        , { name := "org_id", sqlType := .text, notNull := false }
-        , { name := "person_id", sqlType := .text, notNull := false }
-        ]
-      pk := ["project_id"]
-      uniqueCols := ["project_slug"] }
+      pk := ["entity_id", "related_entity_id", "relation_kind"] }
   , { name := "jobs"
       tsIdent := "harbourJobs"
       columns :=
         [ { name := "job_id", sqlType := .text }
-        , { name := "org_id", sqlType := .text }
+        , { name := "entity_id", sqlType := .text }
         , { name := "job_title", sqlType := .text }
         , { name := "job_url", sqlType := .text, notNull := false }
         , { name := "workplace_type", sqlType := .text, notNull := false }
@@ -76,7 +52,7 @@ def tableSpecs : List TableSpec :=
       columns :=
         [ { name := "event_id", sqlType := .text }
         , { name := "event_slug", sqlType := .text }
-        , { name := "organizer_org_id", sqlType := .text, notNull := false }
+        , { name := "organizer_entity_id", sqlType := .text, notNull := false }
         , { name := "organizer_name", sqlType := .text, notNull := false }
         , { name := "event_title", sqlType := .text }
         , { name := "event_description", sqlType := .text, notNull := false }
@@ -96,7 +72,7 @@ def tableSpecs : List TableSpec :=
       columns :=
         [ { name := "news_id", sqlType := .text }
         , { name := "news_slug", sqlType := .text }
-        , { name := "org_id", sqlType := .text, notNull := false }
+        , { name := "entity_id", sqlType := .text, notNull := false }
         , { name := "news_title", sqlType := .text }
         , { name := "news_excerpt", sqlType := .text, notNull := false }
         , { name := "news_url", sqlType := .text, notNull := false }
@@ -114,10 +90,10 @@ def tableSpecs : List TableSpec :=
         , { name := "tag_label", sqlType := .text }
         ]
       pk := ["tag_slug"] }
-  , { name := "org_tags"
-      tsIdent := "harbourOrgTags"
-      columns := [{ name := "org_id", sqlType := .text }, { name := "tag_slug", sqlType := .text }]
-      pk := ["org_id", "tag_slug"] }
+  , { name := "entity_tags"
+      tsIdent := "harbourEntityTags"
+      columns := [{ name := "entity_id", sqlType := .text }, { name := "tag_slug", sqlType := .text }]
+      pk := ["entity_id", "tag_slug"] }
   , { name := "job_tags"
       tsIdent := "harbourJobTags"
       columns := [{ name := "job_id", sqlType := .text }, { name := "tag_slug", sqlType := .text }]
@@ -135,7 +111,7 @@ def tableSpecs : List TableSpec :=
       columns :=
         [ { name := "source_id", sqlType := .text }
         , { name := "adapter", sqlType := .text }
-        , { name := "org_id", sqlType := .text, notNull := false }
+        , { name := "entity_id", sqlType := .text, notNull := false }
         , { name := "config_json", sqlType := .text }
         , { name := "enabled", sqlType := .integer }
         , { name := "last_run_at", sqlType := .integer, notNull := false }
@@ -158,12 +134,12 @@ def tableSpecs : List TableSpec :=
   , { name := "partner_policies"
       tsIdent := "harbourPartnerPolicies"
       columns :=
-        [ { name := "partner_org_id", sqlType := .text }
+        [ { name := "partner_entity_id", sqlType := .text }
         , { name := "flood_mode", sqlType := .text }
         , { name := "updated_at", sqlType := .integer }
         , { name := "updated_by", sqlType := .text }
         ]
-      pk := ["partner_org_id"] }
+      pk := ["partner_entity_id"] }
   , { name := "audit_log"
       tsIdent := "harbourAuditLog"
       columns :=
@@ -172,7 +148,7 @@ def tableSpecs : List TableSpec :=
         , { name := "action", sqlType := .text }
         , { name := "entity_kind", sqlType := .text }
         , { name := "entity_id", sqlType := .text }
-        , { name := "scope_org_id", sqlType := .text, notNull := false }
+        , { name := "scope_entity_id", sqlType := .text, notNull := false }
         , { name := "reason", sqlType := .text, notNull := false }
         , { name := "before_json", sqlType := .text, notNull := false }
         , { name := "after_json", sqlType := .text, notNull := false }
@@ -181,42 +157,60 @@ def tableSpecs : List TableSpec :=
       pk := ["audit_id"] }
   ]
 
-/-- All 19 enforced intra-Orb foreign keys (drives BOTH formal FK proofs AND Mermaid ER diagrams). -/
+/-- All 17 enforced intra-Orb foreign keys (drives BOTH formal FK proofs AND Mermaid ER diagrams). -/
 def relations : List TableRelSpec :=
-  [ { fromTable := "organization_affiliations", fromCol := "org_id", toTable := "organizations", toCol := "org_id", label := "member" }
-  , { fromTable := "organization_affiliations", fromCol := "parent_org_id", toTable := "organizations", toCol := "org_id", label := "parent" }
-  , { fromTable := "partner_policies", fromCol := "partner_org_id", toTable := "organizations", toCol := "org_id", label := "governs", cardinality := .oneToOne }
-  , { fromTable := "projects", fromCol := "org_id", toTable := "organizations", toCol := "org_id", label := "owns" }
-  , { fromTable := "projects", fromCol := "person_id", toTable := "people", toCol := "person_id", label := "creates" }
-  , { fromTable := "jobs", fromCol := "org_id", toTable := "organizations", toCol := "org_id", label := "posts" }
-  , { fromTable := "events", fromCol := "organizer_org_id", toTable := "organizations", toCol := "org_id", label := "organizes" }
-  , { fromTable := "news_items", fromCol := "org_id", toTable := "organizations", toCol := "org_id", label := "publishes" }
-  , { fromTable := "org_tags", fromCol := "org_id", toTable := "organizations", toCol := "org_id", label := "tagged" }
-  , { fromTable := "org_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in" }
+  [ { fromTable := "entity_relations", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "subject" }
+  , { fromTable := "entity_relations", fromCol := "related_entity_id", toTable := "entities", toCol := "entity_id", label := "related" }
+  , { fromTable := "partner_policies", fromCol := "partner_entity_id", toTable := "entities", toCol := "entity_id", label := "governs", cardinality := .oneToOne }
+  , { fromTable := "jobs", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "posts" }
+  , { fromTable := "events", fromCol := "organizer_entity_id", toTable := "entities", toCol := "entity_id", label := "organizes" }
+  , { fromTable := "news_items", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "publishes" }
+  , { fromTable := "entity_tags", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "tagged" }
+  , { fromTable := "entity_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in" }
   , { fromTable := "job_tags", fromCol := "job_id", toTable := "jobs", toCol := "job_id", label := "tagged" }
   , { fromTable := "job_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in" }
   , { fromTable := "event_tags", fromCol := "event_id", toTable := "events", toCol := "event_id", label := "tagged" }
   , { fromTable := "event_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in" }
   , { fromTable := "news_tags", fromCol := "news_id", toTable := "news_items", toCol := "news_id", label := "tagged" }
   , { fromTable := "news_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in" }
-  , { fromTable := "import_sources", fromCol := "org_id", toTable := "organizations", toCol := "org_id", label := "scraped_by" }
+  , { fromTable := "import_sources", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "scraped_by" }
   , { fromTable := "imported_records", fromCol := "source_id", toTable := "import_sources", toCol := "source_id", label := "tracks" }
-  , { fromTable := "audit_log", fromCol := "scope_org_id", toTable := "organizations", toCol := "org_id", label := "scoped_to" }
+  , { fromTable := "audit_log", fromCol := "scope_entity_id", toTable := "entities", toCol := "entity_id", label := "scoped_to" }
   ]
 
 /-- Canonical Harbour ReBAC model (emitted directly to `packages/orbit/src/rebac-models.gen.ts`). -/
 def harbourModel : ModelSpec :=
   [ { objType := "system", rel := "superadmin", rewrite := .direct }
-  , { objType := "org", rel := "admin"
+  , { objType := "system", rel := "manage_entities"
+      rewrite := .union [.direct, .computed "superadmin"] }
+  , { objType := "system", rel := "manage_jobs"
+      rewrite := .union [.direct, .computed "superadmin"] }
+  , { objType := "system", rel := "manage_events"
+      rewrite := .union [.direct, .computed "superadmin"] }
+  , { objType := "system", rel := "manage_news"
+      rewrite := .union [.direct, .computed "superadmin"] }
+  , { objType := "system", rel := "manage_imports"
+      rewrite := .union [.direct, .computed "superadmin"] }
+  , { objType := "system", rel := "read_analytics"
+      rewrite := .union [.direct, .computed "superadmin"] }
+  , { objType := "entity", rel := "admin"
       rewrite := .union [.direct, .tupleToUserset "system" "superadmin"] }
-  , { objType := "org", rel := "can_grant_moderator"
+  , { objType := "entity", rel := "can_grant_moderator"
       rewrite := .computed "admin" }
-  , { objType := "org", rel := "moderator"
+  , { objType := "entity", rel := "moderator"
       rewrite := .union [.direct, .computed "admin", .tupleToUserset "parent" "moderator"] }
+  , { objType := "entity", rel := "manage_entities"
+      rewrite := .union [.computed "admin", .tupleToUserset "parent" "admin", .tupleToUserset "system" "manage_entities"] }
+  , { objType := "entity", rel := "manage_events"
+      rewrite := .union [.computed "moderator", .tupleToUserset "system" "manage_events"] }
+  , { objType := "entity", rel := "manage_news"
+      rewrite := .union [.computed "moderator", .tupleToUserset "system" "manage_news"] }
+  , { objType := "entity", rel := "manage_imports"
+      rewrite := .union [.computed "admin", .tupleToUserset "system" "manage_imports"] }
   , { objType := "job", rel := "moderate"
-      rewrite := .tupleToUserset "org" "moderator" }
+      rewrite := .union [.tupleToUserset "entity" "moderator", .tupleToUserset "system" "manage_jobs"] }
   , { objType := "audit", rel := "read"
-      rewrite := .union [.tupleToUserset "scope_org" "moderator", .tupleToUserset "system" "superadmin"] }
+      rewrite := .union [.tupleToUserset "scope_entity" "moderator", .tupleToUserset "system" "superadmin"] }
   ]
 
 end HarrhyFormal.Data.Harbour

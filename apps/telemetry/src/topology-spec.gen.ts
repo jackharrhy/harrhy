@@ -91,7 +91,7 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     from: "hub",
     to: "do:HarbourOrbObject",
     protocol: "do_rpc",
-    label: "Jobs, orgs, events, news, ReBAC, audit",
+    label: "Jobs, entities, events, news, ReBAC, audit",
   },
   {
     from: "hub",
