@@ -689,6 +689,42 @@ function describeRecurrence(rule: string | null | undefined): string | null {
   return "Recurring";
 }
 
+function getStJohnsDateParts(date: Date): {
+  year: number;
+  month: number;
+  day: number;
+  dow: number;
+} {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/St_Johns",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+  }).formatToParts(date);
+  const year = Number(
+    parts.find((p) => p.type === "year")?.value ?? date.getUTCFullYear(),
+  );
+  const month =
+    Number(
+      parts.find((p) => p.type === "month")?.value ?? date.getUTCMonth() + 1,
+    ) - 1;
+  const day = Number(
+    parts.find((p) => p.type === "day")?.value ?? date.getUTCDate(),
+  );
+  const weekday = parts.find((p) => p.type === "weekday")?.value ?? "Sun";
+  const dowMap: Record<string, number> = {
+    Sun: 0,
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+  };
+  return { year, month, day, dow: dowMap[weekday] ?? 0 };
+}
+
 function nextOccurrenceLabel(rule: string | null | undefined): string | null {
   if (!rule) return null;
   const m = /BYDAY=(?:-?\d)?(SU|MO|TU|WE|TH|FR|SA)/.exec(rule);
@@ -703,13 +739,15 @@ function nextOccurrenceLabel(rule: string | null | undefined): string | null {
     SA: 6,
   };
   const targetDow = dayIdxMap[m[1]!] ?? 0;
-  const now = new Date();
-  const diff = (targetDow - now.getDay() + 7) % 7 || 7;
-  const next = new Date(now.getTime() + diff * 86_400_000);
+  const today = getStJohnsDateParts(new Date());
+  const diff = (targetDow - today.dow + 7) % 7 || 7;
+  const next = new Date(
+    Date.UTC(today.year, today.month, today.day + diff, 12, 0, 0),
+  );
   return next.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
-    timeZone: "America/St_Johns",
+    timeZone: "UTC",
   });
 }
 
@@ -921,8 +959,8 @@ function parseMonthParam(raw: string | undefined): {
       return { year: y, month: m - 1 };
     }
   }
-  const now = new Date();
-  return { year: now.getFullYear(), month: now.getMonth() };
+  const today = getStJohnsDateParts(new Date());
+  return { year: today.year, month: today.month };
 }
 
 function MiniCalendar(
@@ -934,11 +972,10 @@ function MiniCalendar(
 ) {
   return () => {
     const props = handle.props;
-    const now = new Date();
+    const today = getStJohnsDateParts(new Date());
     const { year, month } = parseMonthParam(props.monthParam);
-    const isCurrentMonth =
-      year === now.getFullYear() && month === now.getMonth();
-    const todayDay = isCurrentMonth ? now.getDate() : -1;
+    const isCurrentMonth = year === today.year && month === today.month;
+    const todayDay = isCurrentMonth ? today.day : -1;
     const displayDate = new Date(year, month, 1);
     const monthLabel = displayDate.toLocaleDateString("en-CA", {
       month: "long",
