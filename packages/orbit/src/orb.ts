@@ -17,6 +17,7 @@ import {
 } from "./do-sqlite.ts";
 import {
   compileOrbOperations,
+  type OrbOperationAuditEvent,
   type OrbOperationHook,
   type OrbOperationSpec,
 } from "./orb-ops.ts";
@@ -176,6 +177,10 @@ export interface OrbDefinition<
     string,
     OrbOperationHook<any, Extract<keyof TViews, string>, any, TSchema>
   >;
+  readonly onAudit?: (
+    ctx: OrbContext<any, Extract<keyof TViews, string>, any, TSchema>,
+    event: OrbOperationAuditEvent,
+  ) => void;
   readonly _ephemeralBrand?: TEphemeral;
 }
 
@@ -208,6 +213,7 @@ export function defineOrb<
     resolveActorDid: def.resolveActorDid,
     operations: def.operations,
     hooks: def.hooks,
+    onAudit: def.onAudit,
   });
   return {
     ...def,
