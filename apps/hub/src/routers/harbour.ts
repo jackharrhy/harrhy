@@ -428,7 +428,7 @@ async function loadManageSnapshot(
     allRelations,
     auditLog,
   ] = await Promise.all([
-    client.queryEntities({ limit: 500 }),
+    client.queryEntities({ limit: 2000 }),
     client.queryJobs({ status: "all", limit: 500 }),
     client.queryEvents({ limit: 500 }),
     client.queryNews({ limit: 500 }),
@@ -843,7 +843,7 @@ function createHarbourMcpHandler(
               true,
             );
           }
-          const allEntities = await client.queryEntities({ limit: 500 });
+          const allEntities = await client.queryEntities({ limit: 2000 });
           const entity = allEntities.find(
             (e) =>
               e.entity_slug.toLowerCase() === slug ||
@@ -1377,7 +1377,7 @@ export function createHarbourRouter(
         const [allJobs, allEntities, upcomingEvents, allEvents, recentNews] =
           await Promise.all([
             client.queryJobs({ status: "published", limit: 500 }),
-            client.queryEntities({ limit: 500 }),
+            client.queryEntities({ limit: 2000 }),
             client.queryEvents({ upcomingOnly: true, limit: 100 }),
             client.queryEvents({ limit: 500 }),
             client.queryNews({ limit: 100 }),
@@ -1433,7 +1433,7 @@ export function createHarbourRouter(
             q,
             limit: 500,
           }),
-          client.queryEntities({ limit: 500 }),
+          client.queryEntities({ limit: 2000 }),
         ]);
         const partners = allEntities.filter(
           (item) => item.entity_kind === "partner",
@@ -1485,7 +1485,7 @@ export function createHarbourRouter(
       async entityDetail({ params }) {
         const slug = (params.slug ?? "").toLowerCase();
         const [entities, jobs, events] = await Promise.all([
-          client.queryEntities({ limit: 500 }),
+          client.queryEntities({ limit: 2000 }),
           client.queryJobs({
             entitySlug: slug,
             status: "published",
@@ -1567,7 +1567,7 @@ export function createHarbourRouter(
             kind,
             affiliation,
             q,
-            limit: 500,
+            limit: 2000,
           }),
           client.queryEntities({ kind: "partner", limit: 100 }),
         ]);
