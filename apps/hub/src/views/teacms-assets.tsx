@@ -183,6 +183,7 @@ const cmsAssetPaneShellStyles = css({
 });
 
 const cmsAssetGalleryBackdropStyles = css({
+  boxSizing: "border-box",
   position: "absolute",
   inset: 0,
   zIndex: 25,
@@ -198,6 +199,7 @@ const cmsAssetGalleryBackdropStyles = css({
 });
 
 const cmsAssetGalleryDialogStyles = css({
+  boxSizing: "border-box",
   width: "min(62rem, 100%)",
   height: "min(44rem, 100%)",
   maxHeight: "100%",
@@ -237,6 +239,7 @@ const cmsAssetGalleryBodyStyles = css({
 });
 
 const cmsAssetGalleryMediaStyles = css({
+  boxSizing: "border-box",
   minWidth: 0,
   minHeight: 0,
   height: "100%",
@@ -260,6 +263,7 @@ const cmsAssetGalleryMediaStyles = css({
 });
 
 const cmsAssetGallerySidebarStyles = css({
+  boxSizing: "border-box",
   minHeight: 0,
   overflowY: "auto",
   borderLeft: `1px solid ${tokens.border}`,
