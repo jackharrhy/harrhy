@@ -15,6 +15,7 @@ import { createAuthRouter } from "./routers/auth.ts";
 import { createEdgeRouter } from "./routers/edge.ts";
 import { createGardenRouter } from "./routers/garden.ts";
 import { handleHarbourRequest } from "./routers/harbour.ts";
+import { handleUiShowcaseRequest } from "./routers/ui-showcase.ts";
 import { renderClaimPage, renderLoginPage } from "./views/auth.tsx";
 import { renderGardenNotFound, renderGardenPage } from "./views/garden.tsx";
 import { renderHtml } from "./views/html.ts";
@@ -628,6 +629,10 @@ async function dispatchHostApp(
 
   if (target.app === "cms") {
     return createTeaCmsRouter(buildTeaCmsDeps(env)).fetch(routedRequest);
+  }
+
+  if (target.app === "ui") {
+    return handleUiShowcaseRequest(routedRequest);
   }
 
   if (target.app === "harbour") {

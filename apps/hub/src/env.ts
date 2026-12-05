@@ -52,6 +52,7 @@ export type HostTarget =
   | { app: "cms" }
   | { app: "garden" }
   | { app: "harbour" }
+  | { app: "ui" }
   | { app: "site"; siteId: SiteId };
 
 export function getLocalDomain(env: HubEnv): string {
@@ -205,6 +206,7 @@ export function buildSubdomainOrigin(
 export function resolveHostTarget(url: URL): HostTarget {
   const host = url.hostname.toLowerCase();
   if (host.startsWith("auth.")) return { app: "auth" };
+  if (host.startsWith("ui.")) return { app: "ui" };
   if (host.startsWith("cms.") || host.startsWith("teacms.")) {
     return { app: "cms" };
   }

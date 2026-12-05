@@ -1,4 +1,6 @@
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle, type RemixNode } from "remix/component";
+import { Badge, Button, ButtonLink, Input } from "./components.tsx";
+import { space } from "./spacing.ts";
 import { tokens } from "./theme.ts";
 
 export const studioBodyStyles = css({
@@ -232,3 +234,470 @@ export function renderStudioShell(props: StudioShellProps) {
     </>
   );
 }
+
+// =============================================================================
+// Studio Sidebar Navigation & Reusable Orb CRUD Primitives
+// =============================================================================
+
+export interface StudioNavItem {
+  id: string;
+  label: string;
+  href: string;
+  active?: boolean;
+  badge?: string | number | null;
+  badgeTone?: "default" | "accent";
+}
+
+export interface StudioNavSection {
+  title: string;
+  items: readonly StudioNavItem[];
+}
+
+const studioNavScrollStyles = css({
+  flex: 1,
+  minHeight: 0,
+  overflowY: "auto",
+  padding: `${space(1.5)} ${space(1.25)}`,
+  display: "flex",
+  flexDirection: "column",
+  gap: space(2.5),
+});
+
+const studioNavGroupTitleStyles = css({
+  fontSize: "0.7rem",
+  fontFamily: tokens.font.mono,
+  textTransform: "uppercase",
+  letterSpacing: "0.06em",
+  color: tokens.muted,
+  padding: `0 ${space(1.25)}`,
+  marginBottom: space(0.5),
+});
+
+const studioNavLinkStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1),
+  padding: `${space(0.85)} ${space(1.25)}`,
+  borderRadius: "6px",
+  color: tokens.ink,
+  textDecoration: "none",
+  fontSize: "0.85rem",
+  fontWeight: 500,
+  lineHeight: 1.3,
+  "&:hover": {
+    background: tokens.surface,
+  },
+  "&[data-active='true']": {
+    background: tokens.surface,
+    boxShadow: `inset 0 0 0 1px ${tokens.border}`,
+    fontWeight: 600,
+  },
+});
+
+const studioNavBadgeStyles = css({
+  fontSize: "0.72rem",
+  fontFamily: tokens.font.mono,
+  padding: "0.1rem 0.42rem",
+  borderRadius: "999px",
+  border: `1px solid ${tokens.border}`,
+  color: tokens.muted,
+  background: tokens.canvas,
+  "&[data-tone='accent']": {
+    background: tokens.accent,
+    color: tokens.onAccent,
+    borderColor: tokens.accent,
+  },
+});
+
+export function StudioSidebarNav(
+  handle: Handle<{
+    sections: readonly StudioNavSection[];
+    footer?: RemixNode;
+    id?: string;
+  }>,
+) {
+  return () => {
+    const { sections, footer, id } = handle.props;
+    return (
+      <aside id={id ?? "studio-sidebar"} mix={studioSidebarStyles}>
+        <nav aria-label="Workspace navigation" mix={studioNavScrollStyles}>
+          {sections.map((section) => (
+            <div key={section.title}>
+              <div mix={studioNavGroupTitleStyles}>{section.title}</div>
+              <div style="display:flex;flex-direction:column;gap:0.15rem">
+                {section.items.map((item) => (
+                  <a
+                    key={item.id}
+                    href={item.href}
+                    aria-current={item.active ? "page" : undefined}
+                    data-active={item.active ? "true" : undefined}
+                    mix={studioNavLinkStyles}
+                  >
+                    <span>{item.label}</span>
+                    {item.badge !== undefined &&
+                      item.badge !== null &&
+                      item.badge !== "" && (
+                        <span
+                          data-tone={item.badgeTone ?? "default"}
+                          mix={studioNavBadgeStyles}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+        {footer && <div mix={studioSidebarFooterStyles}>{footer}</div>}
+      </aside>
+    );
+  };
+}
+
+const studioMainScrollStyles = css({
+  minWidth: 0,
+  minHeight: 0,
+  overflowY: "auto",
+  padding: `${space(3)} ${space(3.5)}`,
+  background: tokens.canvas,
+  "@media (max-width: 52rem)": {
+    padding: `${space(2)} ${space(2)}`,
+  },
+});
+
+const studioMainInnerStyles = css({
+  maxWidth: "74rem",
+  margin: "0 auto",
+  display: "flex",
+  flexDirection: "column",
+  gap: space(3),
+});
+
+export function StudioMainPane(
+  handle: Handle<{ children: RemixNode; maxWidth?: string }>,
+) {
+  return () => (
+    <main mix={studioMainScrollStyles}>
+      <div
+        mix={studioMainInnerStyles}
+        style={
+          handle.props.maxWidth
+            ? `max-width:${handle.props.maxWidth}`
+            : undefined
+        }
+      >
+        {handle.props.children}
+      </div>
+    </main>
+  );
+}
+
+export interface CollectionFilterPill {
+  label: string;
+  href: string;
+  active?: boolean;
+  count?: number;
+}
+
+const toolbarWrapStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1.5),
+  paddingBottom: space(2),
+  borderBottom: `1px solid ${tokens.border}`,
+});
+
+const toolbarTopRowStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1.5),
+});
+
+const toolbarTitleGroupStyles = css({
+  display: "flex",
+  alignItems: "baseline",
+  gap: space(1.25),
+});
+
+const toolbarTitleStyles = css({
+  margin: 0,
+  fontSize: "1.15rem",
+  fontWeight: 600,
+  letterSpacing: "-0.01em",
+});
+
+const toolbarControlsRowStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1.5),
+});
+
+const pillStripStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  gap: space(0.75),
+});
+
+const filterPillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.35rem",
+  padding: "0.28rem 0.65rem",
+  borderRadius: "999px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  color: tokens.ink,
+  fontSize: "0.78rem",
+  fontWeight: 500,
+  textDecoration: "none",
+  "&:hover": {
+    borderColor: tokens.accent,
+  },
+  "&[data-active='true']": {
+    background: tokens.accent,
+    color: tokens.onAccent,
+    borderColor: tokens.accent,
+  },
+});
+
+const searchFormStyles = css({
+  display: "flex",
+  alignItems: "center",
+  gap: space(1),
+  flexWrap: "wrap",
+});
+
+export function CollectionToolbar(
+  handle: Handle<{
+    title: string;
+    count?: number;
+    description?: string;
+    searchAction?: string;
+    searchQuery?: string;
+    searchPlaceholder?: string;
+    hiddenFields?: Record<string, string | undefined>;
+    pills?: readonly CollectionFilterPill[];
+    createHref?: string;
+    createLabel?: string;
+    rightSlot?: RemixNode;
+  }>,
+) {
+  return () => {
+    const p = handle.props;
+    return (
+      <div mix={toolbarWrapStyles}>
+        <div mix={toolbarTopRowStyles}>
+          <div>
+            <div mix={toolbarTitleGroupStyles}>
+              <h1 mix={toolbarTitleStyles}>{p.title}</h1>
+              {p.count !== undefined && <Badge>{p.count}</Badge>}
+            </div>
+            {p.description && (
+              <p style="margin:0.2rem 0 0;color:var(--hui-muted);font-size:0.84rem">
+                {p.description}
+              </p>
+            )}
+          </div>
+          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+            {p.rightSlot}
+            {p.createHref && (
+              <ButtonLink href={p.createHref} variant="primary">
+                {p.createLabel ?? "+ New"}
+              </ButtonLink>
+            )}
+          </div>
+        </div>
+
+        {(p.pills?.length || p.searchAction) && (
+          <div mix={toolbarControlsRowStyles}>
+            {p.pills && p.pills.length > 0 ? (
+              <div mix={pillStripStyles}>
+                {p.pills.map((pill) => (
+                  <a
+                    key={pill.label}
+                    href={pill.href}
+                    data-active={pill.active ? "true" : undefined}
+                    mix={filterPillStyles}
+                  >
+                    <span>{pill.label}</span>
+                    {pill.count !== undefined && (
+                      <span style="opacity:0.75;font-family:var(--hui-font-mono);font-size:0.72rem">
+                        {pill.count}
+                      </span>
+                    )}
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <div />
+            )}
+
+            {p.searchAction && (
+              <form method="get" action={p.searchAction} mix={searchFormStyles}>
+                {Object.entries(p.hiddenFields ?? {}).map(([k, v]) =>
+                  v ? <input key={k} type="hidden" name={k} value={v} /> : null,
+                )}
+                <Input
+                  name="q"
+                  value={p.searchQuery ?? ""}
+                  placeholder={p.searchPlaceholder ?? "Search..."}
+                  style="min-width:13rem"
+                />
+                <Button type="submit" variant="secondary">
+                  Filter
+                </Button>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+}
+
+const editorPanelStyles = css({
+  background: tokens.surface,
+  border: `1.5px solid ${tokens.accent}`,
+  borderRadius: "10px",
+  padding: space(2.5),
+  display: "flex",
+  flexDirection: "column",
+  gap: space(2),
+});
+
+const editorPanelHeaderStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1.5),
+  paddingBottom: space(1.25),
+  borderBottom: `1px solid ${tokens.border}`,
+});
+
+export function RecordEditorPanel(
+  handle: Handle<{
+    title: string;
+    subtitle?: string;
+    closeHref: string;
+    children: RemixNode;
+  }>,
+) {
+  return () => {
+    const { title, subtitle, closeHref, children } = handle.props;
+    return (
+      <section aria-label={title} mix={editorPanelStyles}>
+        <div mix={editorPanelHeaderStyles}>
+          <div>
+            <h2 style="margin:0;font-size:0.98rem;font-weight:600">{title}</h2>
+            {subtitle && (
+              <p style="margin:0.15rem 0 0;font-size:0.78rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
+                {subtitle}
+              </p>
+            )}
+          </div>
+          <ButtonLink href={closeHref} variant="quiet">
+            Close
+          </ButtonLink>
+        </div>
+        {children}
+      </section>
+    );
+  };
+}
+
+export interface CollectionJumpCard {
+  id: string;
+  title: string;
+  count?: string | number;
+  description: string;
+  href: string;
+  createHref?: string;
+}
+
+const jumpGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fill, minmax(15.5rem, 1fr))",
+  gap: space(2),
+});
+
+const jumpCardStyles = css({
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "10px",
+  padding: space(2.25),
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "space-between",
+  gap: space(1.5),
+});
+
+export function CollectionJumpGrid(
+  handle: Handle<{ cards: readonly CollectionJumpCard[] }>,
+) {
+  return () => (
+    <div mix={jumpGridStyles}>
+      {handle.props.cards.map((card) => (
+        <div key={card.id} mix={jumpCardStyles}>
+          <div style="display:flex;flex-direction:column;gap:0.35rem">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem">
+              <a
+                href={card.href}
+                style="font-weight:600;font-size:0.95rem;color:var(--hui-ink);text-decoration:none"
+              >
+                {card.title}
+              </a>
+              {card.count !== undefined && <Badge>{card.count}</Badge>}
+            </div>
+            <p style="margin:0;font-size:0.81rem;color:var(--hui-muted);line-height:1.45">
+              {card.description}
+            </p>
+          </div>
+          <div style="display:flex;align-items:center;gap:0.5rem">
+            <ButtonLink href={card.href} variant="secondary">
+              Open
+            </ButtonLink>
+            {card.createHref && (
+              <ButtonLink href={card.createHref} variant="quiet">
+                + New
+              </ButtonLink>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Tiny progressive-enhancement script wiring `renderStudioShell`'s sidebar toggle & mobile drawer. */
+export const STUDIO_SIDEBAR_TOGGLE_SCRIPT = `
+(() => {
+  const btn = document.getElementById("studio-sidebar-toggle");
+  const grid = document.querySelector("[data-workspace-grid='true']");
+  const sidebar = document.getElementById("studio-sidebar");
+  const backdrop = document.getElementById("studio-sidebar-backdrop");
+  if (!btn || !grid || !sidebar) return;
+  const isMobile = () => window.matchMedia("(max-width: 52rem)").matches;
+  const closeMobile = () => {
+    sidebar.setAttribute("data-open", "false");
+    if (backdrop) backdrop.setAttribute("data-open", "false");
+  };
+  btn.addEventListener("click", () => {
+    if (isMobile()) {
+      const open = sidebar.getAttribute("data-open") === "true";
+      sidebar.setAttribute("data-open", open ? "false" : "true");
+      if (backdrop) backdrop.setAttribute("data-open", open ? "false" : "true");
+    } else {
+      const collapsed = grid.getAttribute("data-sidebar-collapsed") === "true";
+      grid.setAttribute("data-sidebar-collapsed", collapsed ? "false" : "true");
+    }
+  });
+  if (backdrop) backdrop.addEventListener("click", closeMobile);
+})();
+`;
