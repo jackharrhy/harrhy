@@ -760,6 +760,30 @@ export function renderUiPrimitivesPage(props: {
   );
 }
 
+const ENTITY_KIND_LABELS: Record<string, string> = {
+  company: "Company",
+  partner: "Partner",
+  group: "Group",
+  education: "Education",
+  person: "Person",
+  project: "Project",
+};
+
+const PARTNER_LABELS: Record<string, string> = {
+  technl: "techNL",
+  genesis: "Genesis",
+  bounce: "Bounce",
+  "jack-harrhy": "Jack Harrhy",
+};
+
+function formatEntityKind(kind: string): string {
+  return ENTITY_KIND_LABELS[kind] ?? kind;
+}
+
+function formatPartnerLabel(slug: string): string {
+  return PARTNER_LABELS[slug] ?? slug;
+}
+
 export function renderHarbourManagePrototype(props: {
   role: HarbourProtoRole;
   tab: HarbourProtoTab;
@@ -774,12 +798,24 @@ export function renderHarbourManagePrototype(props: {
   const isPartnerAdmin =
     isSuperadmin || isCoAdmin || props.role === "technl-admin";
   const canManageEntities = isSuperadmin || isCoAdmin;
+  const canEditScopedEntities = isPartnerAdmin;
   const canReadAnalytics = isSuperadmin || isCoAdmin;
+
+  const allowedTabs = new Set<HarbourProtoTab>([
+    "overview",
+    "jobs",
+    "entities",
+  ]);
+  if (isPartnerAdmin) allowedTabs.add("partners");
+  if (canReadAnalytics) allowedTabs.add("analytics");
+  const activeTab: HarbourProtoTab = allowedTabs.has(props.tab)
+    ? props.tab
+    : "overview";
 
   const baseQs = (overrides: Record<string, string | undefined>) => {
     const sp = new URLSearchParams();
     sp.set("role", overrides.role ?? props.role);
-    const tab = overrides.tab ?? props.tab;
+    const tab = overrides.tab ?? activeTab;
     if (tab) sp.set("tab", tab);
     if (overrides.kind) sp.set("kind", overrides.kind);
     if (overrides.q) sp.set("q", overrides.q);
@@ -821,27 +857,28 @@ export function renderHarbourManagePrototype(props: {
           id: "overview",
           label: "Dashboard",
           href: baseQs({ tab: "overview" }),
-          active: props.tab === "overview",
-          badge: pendingJobs.length > 0 ? `${pendingJobs.length} review` : null,
+          active: activeTab === "overview",
+          badge:
+            pendingJobs.length > 0 ? `${pendingJobs.length} to review` : null,
           badgeTone: "accent",
         },
         {
           id: "jobs",
-          label: "Job Review Queue",
+          label: "Job Review",
           href: baseQs({ tab: "jobs" }),
-          active: props.tab === "jobs",
+          active: activeTab === "jobs",
           badge: pendingJobs.length,
         },
       ],
     },
     {
-      title: "Collections (Orb CRUD)",
+      title: "Directory",
       items: [
         {
           id: "entities",
-          label: "Entities",
+          label: "Listings",
           href: baseQs({ tab: "entities" }),
-          active: props.tab === "entities",
+          active: activeTab === "entities",
           badge: visibleEntities.length,
         },
       ],
@@ -849,16 +886,16 @@ export function renderHarbourManagePrototype(props: {
     ...(isPartnerAdmin || canReadAnalytics
       ? [
           {
-            title: "Governance & Plugins",
+            title: isSuperadmin ? "Partners & Insights" : "Organization",
             items: [
               ...(isPartnerAdmin
                 ? [
                     {
                       id: "partners",
-                      label: "Partners & techNL",
+                      label: isSuperadmin ? "Partners" : "techNL Settings",
                       href: baseQs({ tab: "partners", partner: "technl" }),
-                      active: props.tab === "partners",
-                      badge: "2",
+                      active: activeTab === "partners",
+                      badge: isSuperadmin ? "2" : null,
                     },
                   ]
                 : []),
@@ -868,7 +905,7 @@ export function renderHarbourManagePrototype(props: {
                       id: "analytics",
                       label: "Analytics",
                       href: baseQs({ tab: "analytics" }),
-                      active: props.tab === "analytics",
+                      active: activeTab === "analytics",
                     },
                   ]
                 : []),
@@ -881,17 +918,17 @@ export function renderHarbourManagePrototype(props: {
       items: [
         {
           id: "back-primitives",
-          label: "← All @harrhy/ui Stories",
-          href: "/primitives/buttons?theme=harbour",
+          label: "← Component Library",
+          href: "/primitives/buttons?theme=graphite",
         },
         {
           id: "proto-teacms",
-          label: "TeaCMS Prototype",
+          label: "TeaCMS Preview",
           href: "/prototypes/teacms",
         },
         {
           id: "proto-telemetry",
-          label: "Telemetry Prototype",
+          label: "Telemetry Preview",
           href: "/prototypes/telemetry",
         },
       ],
@@ -901,15 +938,15 @@ export function renderHarbourManagePrototype(props: {
   const roleSwitcher = (
     <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
       <span style="font-size:0.7rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
-        Role
+        View as
       </span>
       <StudioSegmentedControl
         options={(
           [
-            ["superadmin", "Superadmin"],
+            ["superadmin", "Admin"],
             ["technl-coadmin", "techNL Co-Admin"],
             ["technl-admin", "techNL Admin"],
-            ["technl-mod", "techNL Mod"],
+            ["technl-mod", "techNL Moderator"],
           ] as const
         ).map(([id, label]) => ({
           label,
@@ -921,38 +958,40 @@ export function renderHarbourManagePrototype(props: {
   );
 
   let mainBody: RemixNode;
-  if (props.tab === "overview") {
+  if (activeTab === "overview") {
     mainBody = (
       <>
         <div mix={kpiStripStyles}>
           <div mix={kpiTileStyles}>
-            <span mix={kpiLabelStyles}>Pending Review</span>
+            <span mix={kpiLabelStyles}>Needs Review</span>
             <strong mix={kpiValueStyles}>{pendingJobs.length}</strong>
           </div>
           <div mix={kpiTileStyles}>
-            <span mix={kpiLabelStyles}>Published Jobs</span>
-            <strong mix={kpiValueStyles}>105</strong>
+            <span mix={kpiLabelStyles}>Active Jobs</span>
+            <strong mix={kpiValueStyles}>{isSuperadmin ? "105" : "42"}</strong>
           </div>
           <div mix={kpiTileStyles}>
-            <span mix={kpiLabelStyles}>Directory Entities</span>
+            <span mix={kpiLabelStyles}>Directory Listings</span>
             <strong mix={kpiValueStyles}>{visibleEntities.length}</strong>
           </div>
-          <div mix={kpiTileStyles}>
-            <span mix={kpiLabelStyles}>14d Pageviews</span>
-            <strong mix={kpiValueStyles}>4,820</strong>
-          </div>
+          {canReadAnalytics && (
+            <div mix={kpiTileStyles}>
+              <span mix={kpiLabelStyles}>14-Day Views</span>
+              <strong mix={kpiValueStyles}>4,820</strong>
+            </div>
+          )}
         </div>
 
         <div mix={sectionCardStyles}>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:0.5rem">
               <Heading level={2} style="font-size:0.96rem">
-                Pending Review Queue
+                Jobs Waiting for Review
               </Heading>
-              <Badge>{pendingJobs.length} pending</Badge>
+              <Badge>{pendingJobs.length} waiting</Badge>
             </div>
             <ButtonLink href={baseQs({ tab: "jobs" })} variant="quiet">
-              Full Queue →
+              View all →
             </ButtonLink>
           </div>
           {pendingJobs.map((job) => (
@@ -969,7 +1008,7 @@ export function renderHarbourManagePrototype(props: {
                 </div>
               </div>
               <Inline>
-                <Badge>{job.affiliation}</Badge>
+                <Badge>{formatPartnerLabel(job.affiliation)}</Badge>
                 <Button variant="primary">Approve</Button>
                 <Button variant="secondary">Hide</Button>
                 <Button variant="danger">Block</Button>
@@ -979,15 +1018,15 @@ export function renderHarbourManagePrototype(props: {
         </div>
 
         <Stack>
-          <Heading level={3}>Manage Collections</Heading>
+          <Heading level={3}>Jump to Section</Heading>
           <CollectionJumpGrid
             cards={[
               {
                 id: "entities",
-                title: "Entities",
+                title: "Directory Listings",
                 count: visibleEntities.length,
                 description:
-                  "Companies, partners, groups, education, people, and projects in one unified graph.",
+                  "Companies, groups, schools, people, and projects across Newfoundland and Labrador.",
                 href: baseQs({ tab: "entities" }),
                 createHref: canManageEntities
                   ? baseQs({ tab: "entities", new: "1" })
@@ -995,20 +1034,21 @@ export function renderHarbourManagePrototype(props: {
               },
               {
                 id: "jobs",
-                title: "Jobs",
+                title: "Job Review",
                 count: pendingJobs.length,
                 description:
-                  "Triage incoming scraper & manual job postings through the Lean-verified state machine.",
+                  "Approve, hide, or block newly submitted and imported job postings.",
                 href: baseQs({ tab: "jobs" }),
               },
               ...(isPartnerAdmin
                 ? [
                     {
                       id: "partners",
-                      title: "Partners & techNL",
-                      count: "2 partners",
-                      description:
-                        "Flood-mode levers, site-wide Zanzibar capability toggles, team DIDs, and member checklist.",
+                      title: isSuperadmin ? "Partners" : "techNL Settings",
+                      count: isSuperadmin ? "2 partners" : undefined,
+                      description: isSuperadmin
+                        ? "Manage partner access, job posting controls, team members, and member directories."
+                        : "Manage job posting controls, your techNL team, and verified member companies.",
                       href: baseQs({ tab: "partners", partner: "technl" }),
                     },
                   ]
@@ -1017,10 +1057,10 @@ export function renderHarbourManagePrototype(props: {
                 ? [
                     {
                       id: "analytics",
-                      title: "Analytics",
+                      title: "Site Analytics",
                       count: "4.8k views",
                       description:
-                        "Pageviews, unique visitors, Web Vitals, and top pages via @harrhy/ui/analytics.",
+                        "Traffic trends, popular pages, and visitor insights for Silicon Harbour.",
                       href: baseQs({ tab: "analytics" }),
                     },
                   ]
@@ -1030,10 +1070,12 @@ export function renderHarbourManagePrototype(props: {
         </Stack>
       </>
     );
-  } else if (props.tab === "entities") {
-    const editing = props.editId
-      ? FIXTURE_ENTITIES.find((e) => e.id === props.editId)
-      : undefined;
+  } else if (activeTab === "entities") {
+    const editing =
+      canEditScopedEntities && props.editId
+        ? visibleEntities.find((e) => e.id === props.editId)
+        : undefined;
+    const showNewForm = canManageEntities && Boolean(props.isNew);
     const kinds = [
       ["", "All"],
       ["company", "Companies"],
@@ -1046,12 +1088,16 @@ export function renderHarbourManagePrototype(props: {
     mainBody = (
       <>
         <CollectionToolbar
-          title="Entities"
+          title="Directory Listings"
           count={visibleEntities.length}
-          description="Baseline reusable Orb CRUD view — search, filter by kind, edit any row inline, or create a new entity."
+          description={
+            canManageEntities
+              ? "Search, filter, update existing profiles, or add a new listing."
+              : "Browse listings affiliated with techNL."
+          }
           searchAction="/prototypes/harbour-manage"
           searchQuery={props.q}
-          searchPlaceholder="Search entities..."
+          searchPlaceholder="Search listings..."
           hiddenFields={{
             role: props.role,
             tab: "entities",
@@ -1067,14 +1113,16 @@ export function renderHarbourManagePrototype(props: {
               ? baseQs({ tab: "entities", new: "1", kind: props.kind })
               : undefined
           }
-          createLabel="+ New Entity"
+          createLabel="+ New Listing"
         />
 
-        {(editing || props.isNew) && (
+        {(editing || showNewForm) && (
           <RecordEditorPanel
-            title={editing ? `Edit Entity: ${editing.name}` : "New Entity"}
+            title={editing ? `Edit ${editing.name}` : "New Directory Listing"}
             subtitle={
-              editing ? editing.id : "POST /manage/action → upsertEntity"
+              editing
+                ? `siliconharbour.dev/directory/${editing.slug}`
+                : "Add a company, group, person, or project"
             }
             closeHref={baseQs({
               tab: "entities",
@@ -1090,7 +1138,7 @@ export function renderHarbourManagePrototype(props: {
                   placeholder="CoLab Software"
                 />
               </Field>
-              <Field id="e-slug" label="Slug">
+              <Field id="e-slug" label="URL Path">
                 <Input
                   id="e-slug"
                   value={editing?.slug ?? ""}
@@ -1113,9 +1161,9 @@ export function renderHarbourManagePrototype(props: {
               />
             </Field>
             <Inline>
-              <Button variant="primary">Save Entity</Button>
+              <Button variant="primary">Save Changes</Button>
               {editing && isSuperadmin && (
-                <Button variant="danger">Delete</Button>
+                <Button variant="danger">Delete Listing</Button>
               )}
             </Inline>
           </RecordEditorPanel>
@@ -1127,9 +1175,9 @@ export function renderHarbourManagePrototype(props: {
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
-                  <TableHead>Kind</TableHead>
-                  <TableHead>Affiliations</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Member Of</TableHead>
+                  {canEditScopedEntities && <TableHead>Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1139,37 +1187,39 @@ export function renderHarbourManagePrototype(props: {
                       <div>
                         <strong>{entity.name}</strong>
                       </div>
-                      <div style="font-size:0.76rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
-                        {entity.slug}
+                      <div style="font-size:0.76rem;color:var(--hui-muted)">
+                        {entity.website.replace(/^https?:\/\//, "")}
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge>{entity.kind}</Badge>
+                      <Badge>{formatEntityKind(entity.kind)}</Badge>
                     </TableCell>
                     <TableCell>
                       {entity.affiliations.length > 0 ? (
                         <Inline>
                           {entity.affiliations.map((a) => (
-                            <Badge key={a}>{a}</Badge>
+                            <Badge key={a}>{formatPartnerLabel(a)}</Badge>
                           ))}
                         </Inline>
                       ) : (
                         "—"
                       )}
                     </TableCell>
-                    <TableCell>
-                      <ButtonLink
-                        href={baseQs({
-                          tab: "entities",
-                          edit: entity.id,
-                          kind: props.kind,
-                          q: props.q,
-                        })}
-                        variant="secondary"
-                      >
-                        Edit
-                      </ButtonLink>
-                    </TableCell>
+                    {canEditScopedEntities && (
+                      <TableCell>
+                        <ButtonLink
+                          href={baseQs({
+                            tab: "entities",
+                            edit: entity.id,
+                            kind: props.kind,
+                            q: props.q,
+                          })}
+                          variant="secondary"
+                        >
+                          Edit
+                        </ButtonLink>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -1178,105 +1228,108 @@ export function renderHarbourManagePrototype(props: {
         </div>
       </>
     );
-  } else if (props.tab === "partners") {
+  } else if (activeTab === "partners") {
     const companies = FIXTURE_ENTITIES.filter((e) => e.kind === "company");
-    const caps = [
-      ["manage_entities", true],
-      ["manage_jobs", true],
-      ["manage_events", true],
-      ["manage_news", false],
-      ["manage_imports", false],
-      ["read_analytics", true],
+    const partnerPermissions = [
+      { label: "Directory & Listings", granted: true },
+      { label: "All Job Postings", granted: true },
+      { label: "Community Events", granted: true },
+      { label: "News & Announcements", granted: false },
+      { label: "Automated Imports", granted: false },
+      { label: "Site Analytics", granted: true },
     ] as const;
 
     mainBody = (
       <>
         <CollectionToolbar
-          title="Partner Governance — techNL"
-          description="Configure flood levers, site-wide Zanzibar capability grants for entity:technl#admin, team DIDs, and member checklist."
+          title={isSuperadmin ? "Partner Setup — techNL" : "techNL Settings"}
+          description="Control how new job postings are reviewed, manage your team, and keep the techNL member list up to date."
         />
 
         <div mix={sectionCardStyles}>
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem">
             <div>
-              <Heading level={3}>Career-Fair Flood Lever</Heading>
+              <Heading level={3}>Job Intake Mode</Heading>
               <Text tone="muted">
-                Controls whether new scraped or submitted jobs publish
-                immediately or queue as pending.
+                Choose whether new jobs from techNL members publish right away
+                or wait for review first.
               </Text>
             </div>
             <Inline>
-              <Button variant="primary">Normal</Button>
-              <Button variant="secondary">Throttle</Button>
-              <Button variant="danger">Paused</Button>
+              <Button variant="primary">Publish Immediately</Button>
+              <Button variant="secondary">Review First</Button>
+              <Button variant="danger">Pause New Jobs</Button>
             </Inline>
           </div>
         </div>
 
-        <div mix={sectionCardStyles}>
-          <Heading level={3}>
-            Site-Wide Capability Matrix (entity:technl#admin)
-          </Heading>
-          <Text tone="muted">
-            {isSuperadmin
-              ? "Toggle site-wide capabilities granted to techNL admins via Zanzibar userset tuples — without granting superadmin."
-              : "Active site-wide capabilities granted to techNL by Superadmin."}
-          </Text>
-          <div mix={capGridStyles}>
-            {caps.map(([cap, enabled]) => (
-              <div
-                key={cap}
-                data-enabled={enabled ? "true" : undefined}
-                mix={capTileStyles}
-              >
-                <span>{cap}</span>
-                <span mix={enabled ? grantedPillStyles : scopedPillStyles}>
-                  {enabled ? "Granted" : "Scoped"}
-                </span>
-              </div>
-            ))}
+        {isSuperadmin && (
+          <div mix={sectionCardStyles}>
+            <Heading level={3}>Site-Wide Access for techNL Admins</Heading>
+            <Text tone="muted">
+              Grant techNL admins extra access beyond their own member
+              companies.
+            </Text>
+            <div mix={capGridStyles}>
+              {partnerPermissions.map((perm) => (
+                <div
+                  key={perm.label}
+                  data-enabled={perm.granted ? "true" : undefined}
+                  mix={capTileStyles}
+                >
+                  <span style="font-family:var(--hui-font-ui)">
+                    {perm.label}
+                  </span>
+                  <span
+                    mix={perm.granted ? grantedPillStyles : scopedPillStyles}
+                  >
+                    {perm.granted ? "Enabled" : "Off"}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <div mix={sectionCardStyles}>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap">
-            <Heading level={3}>Partner Team Roster (orbit_tuples)</Heading>
-            <Badge>2 DIDs</Badge>
+            <Heading level={3}>techNL Team</Heading>
+            <Badge>2 people</Badge>
           </div>
           {[
             {
-              did: "did:plc:alice-technl-admin",
-              handle: "alice.technl.ca",
-              role: "entity#admin",
+              name: "Alice Chen",
+              contact: "alice@technl.ca",
+              role: "Partner Admin",
+              canRemove: isSuperadmin,
             },
             {
-              did: "did:plc:bob-technl-mod",
-              handle: "bob.technl.ca",
-              role: "entity#moderator",
+              name: "Bob Walsh",
+              contact: "bob@technl.ca",
+              role: "Moderator",
+              canRemove: isPartnerAdmin,
             },
           ].map((member) => (
-            <div key={member.did} mix={reviewRowStyles}>
+            <div key={member.contact} mix={reviewRowStyles}>
               <div style="display:flex;flex-direction:column;gap:0.1rem">
-                <strong style="font-size:0.84rem">{member.handle}</strong>
-                <span style="font-size:0.74rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
-                  {member.did}
+                <strong style="font-size:0.84rem">{member.name}</strong>
+                <span style="font-size:0.76rem;color:var(--hui-muted)">
+                  {member.contact}
                 </span>
               </div>
               <Inline>
                 <Badge>{member.role}</Badge>
-                <Button variant="quiet">Revoke</Button>
+                {member.canRemove && <Button variant="quiet">Remove</Button>}
               </Inline>
             </div>
           ))}
         </div>
 
         <div mix={sectionCardStyles}>
-          <Heading level={3}>
-            techNL Member Checklist (&ldquo;Is Member / Not Member&rdquo;)
-          </Heading>
+          <Heading level={3}>techNL Member Companies</Heading>
           <Text tone="muted">
-            One-click toggle writes <code>entity_relations</code> and Zanzibar{" "}
-            <code>parent</code> tuples in lockstep.
+            Mark which companies belong to techNL so their jobs and events
+            appear in the techNL feed and review queue.
           </Text>
           {companies.map((c) => (
             <div key={c.id} mix={reviewRowStyles}>
@@ -1287,19 +1340,19 @@ export function renderHarbourManagePrototype(props: {
                 </div>
               </div>
               <Button variant={c.isTechNlMember ? "primary" : "secondary"}>
-                {c.isTechNlMember ? "✓ techNL Member" : "+ Add Member"}
+                {c.isTechNlMember ? "✓ Member" : "+ Add as Member"}
               </Button>
             </div>
           ))}
         </div>
       </>
     );
-  } else if (props.tab === "analytics") {
+  } else if (activeTab === "analytics") {
     mainBody = (
       <>
         <CollectionToolbar
-          title="Silicon Harbour Analytics"
-          description="Powered by @harrhy/ui/analytics — gated by system:harbour#read_analytics."
+          title="Site Analytics"
+          description="Pageviews, visitors, and popular content across Silicon Harbour."
         />
         {renderAnalyticsBody(SAMPLE_ANALYTICS)}
       </>
@@ -1308,21 +1361,26 @@ export function renderHarbourManagePrototype(props: {
     mainBody = (
       <>
         <CollectionToolbar
-          title="Job Review Queue"
+          title="Job Review"
           count={pendingJobs.length}
-          description="Only Lean-verified valid transitions from HarbourJob state machine are offered."
+          description="Review newly submitted and imported job postings before they appear on the site."
         />
         <div mix={sectionCardStyles}>
           {pendingJobs.map((job) => (
             <div key={job.id} mix={reviewRowStyles}>
-              <div>
-                <strong>{job.title}</strong>
-                <div style="font-size:0.8rem;color:var(--hui-muted)">
-                  {job.entity} · {job.workplace} · {job.posted}
+              <div style="display:flex;align-items:center;gap:0.65rem;min-width:0">
+                <span mix={monogramStyles}>
+                  {job.entity.slice(0, 2).toUpperCase()}
+                </span>
+                <div>
+                  <strong style="font-size:0.86rem">{job.title}</strong>
+                  <div style="font-size:0.76rem;color:var(--hui-muted)">
+                    {job.entity} · {job.workplace} · {job.posted}
+                  </div>
                 </div>
               </div>
               <Inline>
-                <Badge>{job.affiliation}</Badge>
+                <Badge>{formatPartnerLabel(job.affiliation)}</Badge>
                 <Button variant="primary">Approve</Button>
                 <Button variant="secondary">Hide</Button>
                 <Button variant="secondary">Reject</Button>
@@ -1337,7 +1395,7 @@ export function renderHarbourManagePrototype(props: {
 
   return (
     <ShowcaseDocument
-      title="Silicon Harbour /manage Prototype — @harrhy/ui"
+      title="Silicon Harbour Manage — @harrhy/ui"
       theme={compactGraphiteTheme}
     >
       {renderStudioShell({
@@ -1347,7 +1405,7 @@ export function renderHarbourManagePrototype(props: {
               Silicon Harbour
             </a>
             <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>manage (graphite)</span>
+            <span mix={studioTopCrumbStyles}>Manage</span>
           </>
         ),
         topRight: roleSwitcher,
@@ -1356,8 +1414,8 @@ export function renderHarbourManagePrototype(props: {
             sections={sections}
             footer={
               <div mix={studioSidebarFooterRowStyles}>
-                <span style="font-family:var(--hui-font-mono);font-size:0.72rem;color:var(--hui-muted)">
-                  fixture mode
+                <span style="font-size:0.74rem;color:var(--hui-muted)">
+                  Preview mode
                 </span>
                 <a
                   href="http://siliconharbour.localhost:4200/"
