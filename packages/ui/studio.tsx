@@ -1,6 +1,5 @@
 import { css, type Handle, type RemixNode } from "remix/component";
 import { Badge, Button, ButtonLink, Input } from "./components.tsx";
-import { space } from "./spacing.ts";
 import { tokens } from "./theme.ts";
 
 export const studioBodyStyles = css({
@@ -257,34 +256,34 @@ const studioNavScrollStyles = css({
   flex: 1,
   minHeight: 0,
   overflowY: "auto",
-  padding: `${space(1.5)} ${space(1.25)}`,
+  padding: "0.65rem 0.55rem",
   display: "flex",
   flexDirection: "column",
-  gap: space(2.5),
+  gap: "0.95rem",
 });
 
 const studioNavGroupTitleStyles = css({
-  fontSize: "0.7rem",
+  fontSize: "0.65rem",
+  fontWeight: 600,
   fontFamily: tokens.font.mono,
   textTransform: "uppercase",
   letterSpacing: "0.06em",
   color: tokens.muted,
-  padding: `0 ${space(1.25)}`,
-  marginBottom: space(0.5),
+  padding: "0 0.45rem 0.25rem",
 });
 
 const studioNavLinkStyles = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: space(1),
-  padding: `${space(0.85)} ${space(1.25)}`,
-  borderRadius: "6px",
+  gap: "0.4rem",
+  padding: "0.36rem 0.5rem",
+  borderRadius: "5px",
   color: tokens.ink,
   textDecoration: "none",
-  fontSize: "0.85rem",
-  fontWeight: 500,
-  lineHeight: 1.3,
+  fontSize: "0.8rem",
+  fontWeight: 450,
+  lineHeight: 1.25,
   "&:hover": {
     background: tokens.surface,
   },
@@ -296,17 +295,17 @@ const studioNavLinkStyles = css({
 });
 
 const studioNavBadgeStyles = css({
-  fontSize: "0.72rem",
+  fontSize: "0.67rem",
   fontFamily: tokens.font.mono,
-  padding: "0.1rem 0.42rem",
-  borderRadius: "999px",
+  padding: "0.05rem 0.38rem",
+  borderRadius: "4px",
   border: `1px solid ${tokens.border}`,
   color: tokens.muted,
   background: tokens.canvas,
   "&[data-tone='accent']": {
-    background: tokens.accent,
-    color: tokens.onAccent,
-    borderColor: tokens.accent,
+    background: tokens.ink,
+    color: tokens.surface,
+    borderColor: tokens.ink,
   },
 });
 
@@ -361,19 +360,19 @@ const studioMainScrollStyles = css({
   minWidth: 0,
   minHeight: 0,
   overflowY: "auto",
-  padding: `${space(3)} ${space(3.5)}`,
+  padding: "1.15rem 1.5rem 3rem",
   background: tokens.canvas,
   "@media (max-width: 52rem)": {
-    padding: `${space(2)} ${space(2)}`,
+    padding: "0.9rem 1rem 2.5rem",
   },
 });
 
 const studioMainInnerStyles = css({
-  maxWidth: "74rem",
+  maxWidth: "68rem",
   margin: "0 auto",
   display: "flex",
   flexDirection: "column",
-  gap: space(3),
+  gap: "1.15rem",
 });
 
 export function StudioMainPane(
@@ -405,8 +404,8 @@ export interface CollectionFilterPill {
 const toolbarWrapStyles = css({
   display: "flex",
   flexDirection: "column",
-  gap: space(1.5),
-  paddingBottom: space(2),
+  gap: "0.7rem",
+  paddingBottom: "0.85rem",
   borderBottom: `1px solid ${tokens.border}`,
 });
 
@@ -415,20 +414,22 @@ const toolbarTopRowStyles = css({
   flexWrap: "wrap",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: space(1.5),
+  gap: "0.75rem",
 });
 
 const toolbarTitleGroupStyles = css({
   display: "flex",
-  alignItems: "baseline",
-  gap: space(1.25),
+  alignItems: "center",
+  gap: "0.55rem",
 });
 
 const toolbarTitleStyles = css({
   margin: 0,
-  fontSize: "1.15rem",
-  fontWeight: 600,
-  letterSpacing: "-0.01em",
+  fontFamily: tokens.font.display,
+  fontSize: "1.08rem",
+  fontWeight: 650,
+  letterSpacing: "-0.015em",
+  lineHeight: 1.2,
 });
 
 const toolbarControlsRowStyles = css({
@@ -436,41 +437,46 @@ const toolbarControlsRowStyles = css({
   flexWrap: "wrap",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: space(1.5),
+  gap: "0.75rem",
 });
 
 const pillStripStyles = css({
-  display: "flex",
+  display: "inline-flex",
   flexWrap: "wrap",
-  gap: space(0.75),
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "5px",
+  overflow: "hidden",
+  background: tokens.surface,
 });
 
 const filterPillStyles = css({
   display: "inline-flex",
   alignItems: "center",
-  gap: "0.35rem",
-  padding: "0.28rem 0.65rem",
-  borderRadius: "999px",
-  border: `1px solid ${tokens.border}`,
-  background: tokens.surface,
-  color: tokens.ink,
-  fontSize: "0.78rem",
+  gap: "0.3rem",
+  padding: "0.26rem 0.6rem",
+  borderRight: `1px solid ${tokens.border}`,
+  color: tokens.muted,
+  fontSize: "0.76rem",
   fontWeight: 500,
   textDecoration: "none",
+  lineHeight: 1.25,
+  "&:last-child": {
+    borderRight: "none",
+  },
   "&:hover": {
-    borderColor: tokens.accent,
+    color: tokens.ink,
+    background: tokens.canvas,
   },
   "&[data-active='true']": {
-    background: tokens.accent,
-    color: tokens.onAccent,
-    borderColor: tokens.accent,
+    background: tokens.ink,
+    color: tokens.surface,
   },
 });
 
 const searchFormStyles = css({
   display: "flex",
   alignItems: "center",
-  gap: space(1),
+  gap: "0.45rem",
   flexWrap: "wrap",
 });
 
@@ -564,20 +570,21 @@ export function CollectionToolbar(
 
 const editorPanelStyles = css({
   background: tokens.surface,
-  border: `1.5px solid ${tokens.accent}`,
-  borderRadius: "10px",
-  padding: space(2.5),
+  border: `1px solid ${tokens.ink}`,
+  borderRadius: "6px",
+  padding: "1rem 1.15rem",
   display: "flex",
   flexDirection: "column",
-  gap: space(2),
+  gap: "0.85rem",
+  boxShadow: "0 4px 16px rgb(29 27 25 / 0.06)",
 });
 
 const editorPanelHeaderStyles = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: space(1.5),
-  paddingBottom: space(1.25),
+  gap: "0.75rem",
+  paddingBottom: "0.65rem",
   borderBottom: `1px solid ${tokens.border}`,
 });
 
@@ -623,20 +630,78 @@ export interface CollectionJumpCard {
 
 const jumpGridStyles = css({
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fill, minmax(15.5rem, 1fr))",
-  gap: space(2),
+  gridTemplateColumns: "repeat(auto-fill, minmax(14.5rem, 1fr))",
+  gap: "0.75rem",
 });
 
 const jumpCardStyles = css({
   background: tokens.surface,
   border: `1px solid ${tokens.border}`,
-  borderRadius: "10px",
-  padding: space(2.25),
+  borderRadius: "6px",
+  padding: "0.85rem 1rem",
   display: "flex",
   flexDirection: "column",
   justifyContent: "space-between",
-  gap: space(1.5),
+  gap: "0.75rem",
+  "&:hover": {
+    borderColor: tokens.ink,
+  },
 });
+
+export interface StudioSegmentedOption {
+  label: string;
+  href: string;
+  active?: boolean;
+}
+
+const segmentedGroupStyles = css({
+  display: "inline-flex",
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "5px",
+  overflow: "hidden",
+  background: tokens.canvas,
+});
+
+const segmentedItemStyles = css({
+  padding: "0.2rem 0.5rem",
+  fontFamily: tokens.font.mono,
+  fontSize: "0.7rem",
+  lineHeight: 1.25,
+  textDecoration: "none",
+  color: tokens.muted,
+  borderRight: `1px solid ${tokens.border}`,
+  whiteSpace: "nowrap",
+  "&:last-child": {
+    borderRight: "none",
+  },
+  "&:hover": {
+    color: tokens.ink,
+    background: tokens.surface,
+  },
+  "&[data-active='true']": {
+    background: tokens.ink,
+    color: tokens.surface,
+  },
+});
+
+export function StudioSegmentedControl(
+  handle: Handle<{ options: readonly StudioSegmentedOption[] }>,
+) {
+  return () => (
+    <div mix={segmentedGroupStyles}>
+      {handle.props.options.map((opt) => (
+        <a
+          key={opt.label}
+          href={opt.href}
+          data-active={opt.active ? "true" : undefined}
+          mix={segmentedItemStyles}
+        >
+          {opt.label}
+        </a>
+      ))}
+    </div>
+  );
+}
 
 export function CollectionJumpGrid(
   handle: Handle<{ cards: readonly CollectionJumpCard[] }>,
