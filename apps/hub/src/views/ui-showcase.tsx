@@ -37,9 +37,7 @@ import {
   Textarea,
 } from "@harrhy/ui/native";
 import {
-  CollectionJumpGrid,
   CollectionToolbar,
-  RecordEditorPanel,
   renderStudioShell,
   STUDIO_SIDEBAR_TOGGLE_SCRIPT,
   studioBodyStyles,
@@ -68,6 +66,20 @@ import {
   type ThemeTokens,
 } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
+import type { HarbourJobState } from "../orbs/harbour-job.machine.gen.ts";
+import type {
+  EnrichedHarbourEntity,
+  EnrichedHarbourEvent,
+  EnrichedHarbourJob,
+  EnrichedHarbourNews,
+  HarbourActorCapabilities,
+  HarbourCapability,
+  HarbourManageSnapshot,
+} from "../orbs/harbour-store.ts";
+import {
+  renderHarbourManagePage,
+  resolveActiveManageTab,
+} from "./harbour-manage.tsx";
 
 export const SHOWCASE_THEMES = {
   clean: { label: "Clean", tokens: cleanTheme },
@@ -97,13 +109,6 @@ export type HarbourProtoRole =
   | "technl-admin"
   | "technl-coadmin"
   | "technl-mod";
-
-export type HarbourProtoTab =
-  | "overview"
-  | "jobs"
-  | "entities"
-  | "partners"
-  | "analytics";
 
 const SAMPLE_ANALYTICS: AnalyticsSummaryData = {
   days: 14,
@@ -241,32 +246,212 @@ const FIXTURE_ENTITIES = [
   },
 ];
 
-const FIXTURE_PENDING_JOBS = [
+const FIXTURE_NOW = Date.parse("2026-12-05T14:00:00Z");
+
+const FIXTURE_HARBOUR_ENTITIES: EnrichedHarbourEntity[] = FIXTURE_ENTITIES.map(
+  (e) => ({
+    entity_id: e.id,
+    entity_slug: e.slug,
+    entity_name: e.name,
+    entity_kind: e.kind,
+    entity_description: e.description,
+    entity_website: e.website,
+    entity_logo_r2_key: null,
+    entity_created_at: FIXTURE_NOW - 86_400_000 * 30,
+    affiliations: e.affiliations,
+    tags: [],
+  }),
+);
+
+const FIXTURE_HARBOUR_RELATIONS = [
   {
-    id: "job-1",
-    title: "Staff Rust & Distributed Systems Engineer",
-    entity: "CoLab Software",
-    affiliation: "technl",
-    workplace: "Hybrid · St. John's",
-    posted: "2h ago",
+    entity_id: "company-colab",
+    related_entity_id: "technl",
+    relation_kind: "member",
+    verified_at: FIXTURE_NOW - 86_400_000 * 20,
+    verified_by: "member-jack",
   },
   {
-    id: "job-2",
-    title: "Senior Product Designer (AI Workflows)",
-    entity: "Spellbook",
-    affiliation: "technl",
-    workplace: "Remote / Hybrid",
-    posted: "5h ago",
+    entity_id: "company-colab",
+    related_entity_id: "genesis",
+    relation_kind: "member",
+    verified_at: FIXTURE_NOW - 86_400_000 * 20,
+    verified_by: "member-jack",
   },
   {
-    id: "job-3",
-    title: "Embedded Firmware Engineer",
-    entity: "Mysa Smart Thermostats",
-    affiliation: "genesis",
-    workplace: "On-site · St. John's",
-    posted: "1d ago",
+    entity_id: "company-spellbook",
+    related_entity_id: "technl",
+    relation_kind: "member",
+    verified_at: FIXTURE_NOW - 86_400_000 * 15,
+    verified_by: "member-alice",
+  },
+  {
+    entity_id: "company-mysa",
+    related_entity_id: "genesis",
+    relation_kind: "member",
+    verified_at: FIXTURE_NOW - 86_400_000 * 15,
+    verified_by: "member-jack",
   },
 ];
+
+const FIXTURE_HARBOUR_JOBS: EnrichedHarbourJob[] = [
+  {
+    job_id: "job-1",
+    entity_id: "company-colab",
+    job_title: "Staff Rust & Distributed Systems Engineer",
+    job_url: "https://colabsoftware.com/careers/rust",
+    workplace_type: "Hybrid · St. John's",
+    department: "Platform",
+    pdf_r2_key: null,
+    job_status: "pending",
+    posted_at: FIXTURE_NOW - 7_200_000,
+    expires_at: null,
+    archived_at: null,
+    entity_slug: "colab",
+    entity_name: "CoLab Software",
+    entity_logo_r2_key: null,
+    affiliations: ["technl", "genesis"],
+    tags: ["rust"],
+  },
+  {
+    job_id: "job-2",
+    entity_id: "company-spellbook",
+    job_title: "Senior Product Designer (AI Workflows)",
+    job_url: "https://spellbook.legal/careers/designer",
+    workplace_type: "Remote / Hybrid",
+    department: "Design",
+    pdf_r2_key: null,
+    job_status: "pending",
+    posted_at: FIXTURE_NOW - 18_000_000,
+    expires_at: null,
+    archived_at: null,
+    entity_slug: "spellbook",
+    entity_name: "Spellbook",
+    entity_logo_r2_key: null,
+    affiliations: ["technl"],
+    tags: ["design", "ai"],
+  },
+  {
+    job_id: "job-3",
+    entity_id: "company-mysa",
+    job_title: "Embedded Firmware Engineer",
+    job_url: "https://getmysa.com/careers/firmware",
+    workplace_type: "On-site · St. John's",
+    department: "Hardware",
+    pdf_r2_key: null,
+    job_status: "pending",
+    posted_at: FIXTURE_NOW - 86_400_000,
+    expires_at: null,
+    archived_at: null,
+    entity_slug: "mysa",
+    entity_name: "Mysa Smart Thermostats",
+    entity_logo_r2_key: null,
+    affiliations: ["genesis"],
+    tags: ["embedded"],
+  },
+  {
+    job_id: "job-4",
+    entity_id: "company-colab",
+    job_title: "Senior Frontend Engineer",
+    job_url: "https://colabsoftware.com/careers/frontend",
+    workplace_type: "Hybrid · St. John's",
+    department: "Product",
+    pdf_r2_key: null,
+    job_status: "published",
+    posted_at: FIXTURE_NOW - 86_400_000 * 3,
+    expires_at: null,
+    archived_at: null,
+    entity_slug: "colab",
+    entity_name: "CoLab Software",
+    entity_logo_r2_key: null,
+    affiliations: ["technl", "genesis"],
+    tags: ["typescript"],
+  },
+  {
+    job_id: "job-5",
+    entity_id: "company-spellbook",
+    job_title: "Applied ML Engineer",
+    job_url: "https://spellbook.legal/careers/ml",
+    workplace_type: "Remote",
+    department: "AI",
+    pdf_r2_key: null,
+    job_status: "published",
+    posted_at: FIXTURE_NOW - 86_400_000 * 4,
+    expires_at: null,
+    archived_at: null,
+    entity_slug: "spellbook",
+    entity_name: "Spellbook",
+    entity_logo_r2_key: null,
+    affiliations: ["technl"],
+    tags: ["ai"],
+  },
+];
+
+const FIXTURE_HARBOUR_EVENTS: EnrichedHarbourEvent[] = [
+  {
+    event_id: "ev-cts-thursday",
+    event_slug: "cts-nl-meetup",
+    organizer_entity_id: "group-cts-nl",
+    organizer_name: "Computer Technology Society NL",
+    event_title: "CTS-NL Weekly Tech Meetup",
+    event_description: "Informal weekly meetup for NL software developers.",
+    event_location: "St. John's, NL",
+    event_url: "https://ctsnl.ca",
+    cover_r2_key: null,
+    icon_r2_key: null,
+    recurrence_rule: "WEEKLY",
+    starts_at: FIXTURE_NOW + 86_400_000 * 4,
+    ends_at: FIXTURE_NOW + 86_400_000 * 4 + 7_200_000,
+    event_status: "published",
+    organizer_slug: "cts-nl",
+    tags: ["meetup"],
+  },
+  {
+    event_id: "ev-technl-mixer",
+    event_slug: "technl-winter-mixer",
+    organizer_entity_id: "technl",
+    organizer_name: "techNL",
+    event_title: "techNL Winter Member Mixer",
+    event_description: "Networking evening for techNL member teams.",
+    event_location: "Battery Facility, St. John's",
+    event_url: "https://technl.ca/events",
+    cover_r2_key: null,
+    icon_r2_key: null,
+    recurrence_rule: null,
+    starts_at: FIXTURE_NOW + 86_400_000 * 11,
+    ends_at: FIXTURE_NOW + 86_400_000 * 11 + 10_800_000,
+    event_status: "published",
+    organizer_slug: "technl",
+    tags: ["networking"],
+  },
+];
+
+const FIXTURE_HARBOUR_NEWS: EnrichedHarbourNews[] = [
+  {
+    news_id: "news-1",
+    news_slug: "colab-series-b-growth",
+    entity_id: "company-colab",
+    news_title: "CoLab expands St. John's engineering team",
+    news_excerpt: "CoLab is hiring across platform, product, and design.",
+    news_url: "https://colabsoftware.com/blog",
+    cover_r2_key: null,
+    news_kind: "announcement",
+    published_at: FIXTURE_NOW - 86_400_000 * 2,
+    news_status: "published",
+    entity_slug: "colab",
+    entity_name: "CoLab Software",
+    tags: [],
+  },
+];
+
+const FIXTURE_MEMBER_DIRECTORY: Record<
+  string,
+  { name: string; contact: string }
+> = {
+  "member-alice": { name: "Alice Chen", contact: "alice@technl.ca" },
+  "member-bob": { name: "Bob Walsh", contact: "bob@technl.ca" },
+  "member-jack": { name: "Jack Harrhy", contact: "jack@siliconharbour.dev" },
+};
 
 const compactGraphiteTheme = composeTheme(
   graphiteTheme,
@@ -293,114 +478,10 @@ const sectionCardStyles = css({
   gap: "0.75rem",
 });
 
-const kpiStripStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(9.5rem, 1fr))",
-  gap: "0.65rem",
-});
-
-const kpiTileStyles = css({
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "6px",
-  padding: "0.65rem 0.85rem",
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.18rem",
-});
-
-const kpiLabelStyles = css({
-  fontSize: "0.68rem",
-  fontFamily: tokens.font.mono,
-  textTransform: "uppercase",
-  letterSpacing: "0.05em",
-  color: tokens.muted,
-});
-
-const kpiValueStyles = css({
-  fontSize: "1.25rem",
-  fontWeight: 700,
-  fontFamily: tokens.font.display,
-  letterSpacing: "-0.02em",
-  lineHeight: 1.15,
-});
-
 const formGridStyles = css({
   display: "grid",
   gridTemplateColumns: "repeat(auto-fit, minmax(13rem, 1fr))",
   gap: "0.75rem",
-});
-
-const reviewRowStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: "0.75rem",
-  padding: "0.65rem 0.8rem",
-  borderRadius: "5px",
-  border: `1px solid ${tokens.border}`,
-  background: tokens.canvas,
-});
-
-const monogramStyles = css({
-  width: "1.9rem",
-  height: "1.9rem",
-  borderRadius: "5px",
-  border: `1px solid ${tokens.border}`,
-  background: tokens.surface,
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  fontFamily: tokens.font.mono,
-  fontSize: "0.72rem",
-  fontWeight: 700,
-  color: tokens.ink,
-  flexShrink: 0,
-});
-
-const capGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(12.5rem, 1fr))",
-  gap: "0.55rem",
-});
-
-const capTileStyles = css({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: "0.5rem",
-  padding: "0.5rem 0.65rem",
-  borderRadius: "5px",
-  border: `1px solid ${tokens.border}`,
-  background: tokens.canvas,
-  fontSize: "0.75rem",
-  fontFamily: tokens.font.mono,
-  "&[data-enabled='true']": {
-    borderColor: tokens.ink,
-    background: tokens.surface,
-    fontWeight: 600,
-  },
-});
-
-const grantedPillStyles = css({
-  fontSize: "0.66rem",
-  fontFamily: tokens.font.mono,
-  padding: "0.08rem 0.4rem",
-  borderRadius: "4px",
-  background: "#e6f4ea",
-  color: "#137333",
-  border: "1px solid #b7dfc4",
-});
-
-const scopedPillStyles = css({
-  fontSize: "0.66rem",
-  fontFamily: tokens.font.mono,
-  padding: "0.08rem 0.4rem",
-  borderRadius: "4px",
-  background: tokens.canvas,
-  color: tokens.muted,
-  border: `1px solid ${tokens.border}`,
 });
 
 const SHOWCASE_RESET_CSS = `
@@ -760,180 +841,208 @@ export function renderUiPrimitivesPage(props: {
   );
 }
 
-const ENTITY_KIND_LABELS: Record<string, string> = {
-  company: "Company",
-  partner: "Partner",
-  group: "Group",
-  education: "Education",
-  person: "Person",
-  project: "Project",
-};
+function buildHarbourPrototypeSnapshot(
+  role: HarbourProtoRole,
+): HarbourManageSnapshot {
+  const isSuperadmin = role === "superadmin";
+  const isCoAdmin = role === "technl-coadmin";
+  const isTechNlAdmin = isCoAdmin || role === "technl-admin";
 
-const PARTNER_LABELS: Record<string, string> = {
-  technl: "techNL",
-  genesis: "Genesis",
-  bounce: "Bounce",
-  "jack-harrhy": "Jack Harrhy",
-};
+  const systemCapabilities: HarbourCapability[] = isSuperadmin
+    ? [
+        "manage_entities",
+        "manage_jobs",
+        "manage_events",
+        "manage_news",
+        "manage_imports",
+        "read_analytics",
+      ]
+    : isCoAdmin
+      ? ["manage_entities", "manage_jobs", "manage_events", "read_analytics"]
+      : [];
 
-function formatEntityKind(kind: string): string {
-  return ENTITY_KIND_LABELS[kind] ?? kind;
-}
+  const technlScopedEntityIds = [
+    "technl",
+    "company-colab",
+    "company-spellbook",
+  ];
 
-function formatPartnerLabel(slug: string): string {
-  return PARTNER_LABELS[slug] ?? slug;
+  const capabilities: HarbourActorCapabilities = {
+    isSuperadmin,
+    systemCapabilities,
+    canManageEntities: isSuperadmin || isCoAdmin,
+    canManageJobs: isSuperadmin || isCoAdmin,
+    canManageEvents: isSuperadmin || isCoAdmin,
+    canManageNews: isSuperadmin,
+    canManageImports: isSuperadmin,
+    canReadAnalytics: isSuperadmin || isCoAdmin,
+    adminEntityIds: isSuperadmin
+      ? ["technl", "genesis"]
+      : isTechNlAdmin
+        ? ["technl"]
+        : [],
+    moderatorEntityIds: role === "technl-mod" ? ["technl"] : [],
+    managedEntityIds: isSuperadmin
+      ? FIXTURE_HARBOUR_ENTITIES.map((e) => e.entity_id)
+      : isCoAdmin
+        ? FIXTURE_HARBOUR_ENTITIES.map((e) => e.entity_id)
+        : technlScopedEntityIds,
+  };
+
+  const managedSet = new Set(capabilities.managedEntityIds);
+  const adminSet = new Set(capabilities.adminEntityIds);
+
+  const allPolicies = [
+    {
+      partner_entity_id: "technl",
+      flood_mode: "normal",
+      updated_by: "member-jack",
+      updated_at: FIXTURE_NOW - 3_600_000,
+    },
+    {
+      partner_entity_id: "genesis",
+      flood_mode: "throttle",
+      updated_by: "member-jack",
+      updated_at: FIXTURE_NOW - 86_400_000,
+    },
+  ];
+
+  const allRoleTuples: HarbourManageSnapshot["roleTuples"] = [
+    {
+      entity_id: "technl",
+      relation: "admin",
+      subject_did: "member-alice",
+    },
+    {
+      entity_id: "technl",
+      relation: "moderator",
+      subject_did: "member-bob",
+    },
+  ];
+
+  const allCapabilityTuples: HarbourManageSnapshot["capabilityTuples"] = [
+    {
+      capability: "manage_entities",
+      subject_type: "entity",
+      subject_id: "technl",
+      subject_relation: "admin",
+    },
+    {
+      capability: "manage_jobs",
+      subject_type: "entity",
+      subject_id: "technl",
+      subject_relation: "admin",
+    },
+    {
+      capability: "manage_events",
+      subject_type: "entity",
+      subject_id: "technl",
+      subject_relation: "admin",
+    },
+    {
+      capability: "read_analytics",
+      subject_type: "entity",
+      subject_id: "technl",
+      subject_relation: "admin",
+    },
+  ];
+
+  return {
+    capabilities,
+    entities: capabilities.canManageEntities
+      ? FIXTURE_HARBOUR_ENTITIES
+      : FIXTURE_HARBOUR_ENTITIES.filter((e) => managedSet.has(e.entity_id)),
+    relations: capabilities.canManageEntities
+      ? FIXTURE_HARBOUR_RELATIONS
+      : FIXTURE_HARBOUR_RELATIONS.filter(
+          (r) =>
+            managedSet.has(r.entity_id) || adminSet.has(r.related_entity_id),
+        ),
+    jobs: capabilities.canManageJobs
+      ? FIXTURE_HARBOUR_JOBS
+      : FIXTURE_HARBOUR_JOBS.filter((j) => managedSet.has(j.entity_id)),
+    events: capabilities.canManageEvents
+      ? FIXTURE_HARBOUR_EVENTS
+      : FIXTURE_HARBOUR_EVENTS.filter(
+          (ev) =>
+            ev.organizer_entity_id !== null &&
+            managedSet.has(ev.organizer_entity_id),
+        ),
+    news: capabilities.canManageNews
+      ? FIXTURE_HARBOUR_NEWS
+      : FIXTURE_HARBOUR_NEWS.filter(
+          (n) => n.entity_id !== null && managedSet.has(n.entity_id),
+        ),
+    importSources: capabilities.canManageImports
+      ? [
+          {
+            source_id: "greenhouse-colab",
+            adapter: "greenhouse",
+            entity_id: "company-colab",
+            config_json: '{"board":"colab"}',
+            enabled: 1,
+            last_run_at: FIXTURE_NOW - 3_600_000,
+            last_status: "ok",
+            last_error: null,
+          },
+        ]
+      : [],
+    partnerPolicies: isSuperadmin
+      ? allPolicies
+      : allPolicies.filter((p) => adminSet.has(p.partner_entity_id)),
+    roleTuples: isSuperadmin
+      ? allRoleTuples
+      : allRoleTuples.filter((t) => adminSet.has(t.entity_id)),
+    capabilityTuples: isSuperadmin ? allCapabilityTuples : [],
+    auditLog: [
+      {
+        audit_id: "audit-1",
+        actor_did: "member-alice",
+        action: "moderateJob",
+        entity_kind: "job",
+        entity_id: "job-4",
+        scope_entity_id: "technl",
+        before_json: null,
+        after_json: null,
+        reason: null,
+        created_at: FIXTURE_NOW - 7_200_000,
+      },
+      {
+        audit_id: "audit-2",
+        actor_did: "member-jack",
+        action: "setPartnerPolicy",
+        entity_kind: "partner_policy",
+        entity_id: "technl",
+        scope_entity_id: "technl",
+        before_json: null,
+        after_json: null,
+        reason: null,
+        created_at: FIXTURE_NOW - 86_400_000,
+      },
+    ],
+  };
 }
 
 export function renderHarbourManagePrototype(props: {
   role: HarbourProtoRole;
-  tab: HarbourProtoTab;
+  tab: string;
+  jobStatusFilter?: HarbourJobState | "all";
   q?: string;
   kind?: string;
   editId?: string;
   isNew?: boolean;
   partnerId?: string;
 }): RemixNode {
-  const isSuperadmin = props.role === "superadmin";
-  const isCoAdmin = props.role === "technl-coadmin";
-  const isPartnerAdmin =
-    isSuperadmin || isCoAdmin || props.role === "technl-admin";
-  const canManageEntities = isSuperadmin || isCoAdmin;
-  const canEditScopedEntities = isPartnerAdmin;
-  const canReadAnalytics = isSuperadmin || isCoAdmin;
+  const snapshot = buildHarbourPrototypeSnapshot(props.role);
+  const activeTab = resolveActiveManageTab(props.tab, snapshot.capabilities);
 
-  const allowedTabs = new Set<HarbourProtoTab>([
-    "overview",
-    "jobs",
-    "entities",
-  ]);
-  if (isPartnerAdmin) allowedTabs.add("partners");
-  if (canReadAnalytics) allowedTabs.add("analytics");
-  const activeTab: HarbourProtoTab = allowedTabs.has(props.tab)
-    ? props.tab
-    : "overview";
-
-  const baseQs = (overrides: Record<string, string | undefined>) => {
+  const roleHref = (nextRole: HarbourProtoRole) => {
     const sp = new URLSearchParams();
-    sp.set("role", overrides.role ?? props.role);
-    const tab = overrides.tab ?? activeTab;
-    if (tab) sp.set("tab", tab);
-    if (overrides.kind) sp.set("kind", overrides.kind);
-    if (overrides.q) sp.set("q", overrides.q);
-    if (overrides.edit) sp.set("edit", overrides.edit);
-    if (overrides.new) sp.set("new", overrides.new);
-    if (overrides.partner) sp.set("partner", overrides.partner);
+    sp.set("role", nextRole);
+    sp.set("tab", activeTab);
+    if (props.partnerId) sp.set("partner", props.partnerId);
     return `/prototypes/harbour-manage?${sp.toString()}`;
   };
-
-  const pendingJobs = isSuperadmin
-    ? FIXTURE_PENDING_JOBS
-    : FIXTURE_PENDING_JOBS.filter((j) => j.affiliation === "technl");
-
-  const visibleEntities = FIXTURE_ENTITIES.filter((e) => {
-    if (
-      !canManageEntities &&
-      e.id !== "technl" &&
-      !e.affiliations.includes("technl")
-    ) {
-      return false;
-    }
-    if (props.kind && e.kind !== props.kind) return false;
-    if (props.q) {
-      const needle = props.q.toLowerCase();
-      return (
-        e.name.toLowerCase().includes(needle) ||
-        e.slug.toLowerCase().includes(needle) ||
-        e.description.toLowerCase().includes(needle)
-      );
-    }
-    return true;
-  });
-
-  const sections: StudioNavSection[] = [
-    {
-      title: "Home",
-      items: [
-        {
-          id: "overview",
-          label: "Dashboard",
-          href: baseQs({ tab: "overview" }),
-          active: activeTab === "overview",
-          badge:
-            pendingJobs.length > 0 ? `${pendingJobs.length} to review` : null,
-          badgeTone: "accent",
-        },
-        {
-          id: "jobs",
-          label: "Job Review",
-          href: baseQs({ tab: "jobs" }),
-          active: activeTab === "jobs",
-          badge: pendingJobs.length,
-        },
-      ],
-    },
-    {
-      title: "Directory",
-      items: [
-        {
-          id: "entities",
-          label: "Listings",
-          href: baseQs({ tab: "entities" }),
-          active: activeTab === "entities",
-          badge: visibleEntities.length,
-        },
-      ],
-    },
-    ...(isPartnerAdmin || canReadAnalytics
-      ? [
-          {
-            title: isSuperadmin ? "Partners & Insights" : "Organization",
-            items: [
-              ...(isPartnerAdmin
-                ? [
-                    {
-                      id: "partners",
-                      label: isSuperadmin ? "Partners" : "techNL Settings",
-                      href: baseQs({ tab: "partners", partner: "technl" }),
-                      active: activeTab === "partners",
-                      badge: isSuperadmin ? "2" : null,
-                    },
-                  ]
-                : []),
-              ...(canReadAnalytics
-                ? [
-                    {
-                      id: "analytics",
-                      label: "Analytics",
-                      href: baseQs({ tab: "analytics" }),
-                      active: activeTab === "analytics",
-                    },
-                  ]
-                : []),
-            ],
-          },
-        ]
-      : []),
-    {
-      title: "UI Showcase",
-      items: [
-        {
-          id: "back-primitives",
-          label: "← Component Library",
-          href: "/primitives/buttons?theme=graphite",
-        },
-        {
-          id: "proto-teacms",
-          label: "TeaCMS Preview",
-          href: "/prototypes/teacms",
-        },
-        {
-          id: "proto-telemetry",
-          label: "Telemetry Preview",
-          href: "/prototypes/telemetry",
-        },
-      ],
-    },
-  ];
 
   const roleSwitcher = (
     <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
@@ -950,487 +1059,62 @@ export function renderHarbourManagePrototype(props: {
           ] as const
         ).map(([id, label]) => ({
           label,
-          href: baseQs({ role: id }),
+          href: roleHref(id),
           active: props.role === id,
         }))}
       />
     </div>
   );
 
-  let mainBody: RemixNode;
-  if (activeTab === "overview") {
-    mainBody = (
-      <>
-        <div mix={kpiStripStyles}>
-          <div mix={kpiTileStyles}>
-            <span mix={kpiLabelStyles}>Needs Review</span>
-            <strong mix={kpiValueStyles}>{pendingJobs.length}</strong>
-          </div>
-          <div mix={kpiTileStyles}>
-            <span mix={kpiLabelStyles}>Active Jobs</span>
-            <strong mix={kpiValueStyles}>{isSuperadmin ? "105" : "42"}</strong>
-          </div>
-          <div mix={kpiTileStyles}>
-            <span mix={kpiLabelStyles}>Directory Listings</span>
-            <strong mix={kpiValueStyles}>{visibleEntities.length}</strong>
-          </div>
-          {canReadAnalytics && (
-            <div mix={kpiTileStyles}>
-              <span mix={kpiLabelStyles}>14-Day Views</span>
-              <strong mix={kpiValueStyles}>4,820</strong>
-            </div>
-          )}
-        </div>
+  const actorDid =
+    props.role === "superadmin"
+      ? "member-jack"
+      : props.role === "technl-mod"
+        ? "member-bob"
+        : "member-alice";
 
-        <div mix={sectionCardStyles}>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:0.5rem">
-              <Heading level={2} style="font-size:0.96rem">
-                Jobs Waiting for Review
-              </Heading>
-              <Badge>{pendingJobs.length} waiting</Badge>
-            </div>
-            <ButtonLink href={baseQs({ tab: "jobs" })} variant="quiet">
-              View all →
-            </ButtonLink>
-          </div>
-          {pendingJobs.map((job) => (
-            <div key={job.id} mix={reviewRowStyles}>
-              <div style="display:flex;align-items:center;gap:0.65rem;min-width:0">
-                <span mix={monogramStyles}>
-                  {job.entity.slice(0, 2).toUpperCase()}
-                </span>
-                <div style="display:flex;flex-direction:column;gap:0.1rem;min-width:0">
-                  <strong style="font-size:0.86rem">{job.title}</strong>
-                  <span style="font-size:0.76rem;color:var(--hui-muted)">
-                    {job.entity} · {job.workplace} · {job.posted}
-                  </span>
-                </div>
-              </div>
-              <Inline>
-                <Badge>{formatPartnerLabel(job.affiliation)}</Badge>
-                <Button variant="primary">Approve</Button>
-                <Button variant="secondary">Hide</Button>
-                <Button variant="danger">Block</Button>
-              </Inline>
-            </div>
-          ))}
-        </div>
-
-        <Stack>
-          <Heading level={3}>Jump to Section</Heading>
-          <CollectionJumpGrid
-            cards={[
-              {
-                id: "entities",
-                title: "Directory Listings",
-                count: visibleEntities.length,
-                description:
-                  "Companies, groups, schools, people, and projects across Newfoundland and Labrador.",
-                href: baseQs({ tab: "entities" }),
-                createHref: canManageEntities
-                  ? baseQs({ tab: "entities", new: "1" })
-                  : undefined,
-              },
-              {
-                id: "jobs",
-                title: "Job Review",
-                count: pendingJobs.length,
-                description:
-                  "Approve, hide, or block newly submitted and imported job postings.",
-                href: baseQs({ tab: "jobs" }),
-              },
-              ...(isPartnerAdmin
-                ? [
-                    {
-                      id: "partners",
-                      title: isSuperadmin ? "Partners" : "techNL Settings",
-                      count: isSuperadmin ? "2 partners" : undefined,
-                      description: isSuperadmin
-                        ? "Manage partner access, job posting controls, team members, and member directories."
-                        : "Manage job posting controls, your techNL team, and verified member companies.",
-                      href: baseQs({ tab: "partners", partner: "technl" }),
-                    },
-                  ]
-                : []),
-              ...(canReadAnalytics
-                ? [
-                    {
-                      id: "analytics",
-                      title: "Site Analytics",
-                      count: "4.8k views",
-                      description:
-                        "Traffic trends, popular pages, and visitor insights for Silicon Harbour.",
-                      href: baseQs({ tab: "analytics" }),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        </Stack>
-      </>
-    );
-  } else if (activeTab === "entities") {
-    const editing =
-      canEditScopedEntities && props.editId
-        ? visibleEntities.find((e) => e.id === props.editId)
-        : undefined;
-    const showNewForm = canManageEntities && Boolean(props.isNew);
-    const kinds = [
-      ["", "All"],
-      ["company", "Companies"],
-      ["partner", "Partners"],
-      ["group", "Groups"],
-      ["person", "People"],
-      ["project", "Projects"],
-    ] as const;
-
-    mainBody = (
-      <>
-        <CollectionToolbar
-          title="Directory Listings"
-          count={visibleEntities.length}
-          description={
-            canManageEntities
-              ? "Search, filter, update existing profiles, or add a new listing."
-              : "Browse listings affiliated with techNL."
-          }
-          searchAction="/prototypes/harbour-manage"
-          searchQuery={props.q}
-          searchPlaceholder="Search listings..."
-          hiddenFields={{
-            role: props.role,
-            tab: "entities",
-            kind: props.kind,
-          }}
-          pills={kinds.map(([k, label]) => ({
-            label,
-            href: baseQs({ tab: "entities", kind: k || undefined, q: props.q }),
-            active: (props.kind ?? "") === k,
-          }))}
-          createHref={
-            canManageEntities
-              ? baseQs({ tab: "entities", new: "1", kind: props.kind })
-              : undefined
-          }
-          createLabel="+ New Listing"
-        />
-
-        {(editing || showNewForm) && (
-          <RecordEditorPanel
-            title={editing ? `Edit ${editing.name}` : "New Directory Listing"}
-            subtitle={
-              editing
-                ? `siliconharbour.dev/directory/${editing.slug}`
-                : "Add a company, group, person, or project"
-            }
-            closeHref={baseQs({
-              tab: "entities",
-              kind: props.kind,
-              q: props.q,
-            })}
-          >
-            <div mix={formGridStyles}>
-              <Field id="e-name" label="Name">
-                <Input
-                  id="e-name"
-                  value={editing?.name ?? ""}
-                  placeholder="CoLab Software"
-                />
-              </Field>
-              <Field id="e-slug" label="URL Path">
-                <Input
-                  id="e-slug"
-                  value={editing?.slug ?? ""}
-                  placeholder="colab"
-                />
-              </Field>
-              <Field id="e-website" label="Website">
-                <Input
-                  id="e-website"
-                  value={editing?.website ?? ""}
-                  placeholder="https://..."
-                />
-              </Field>
-            </div>
-            <Field id="e-desc" label="Description">
-              <Textarea
-                id="e-desc"
-                rows={2}
-                value={editing?.description ?? ""}
-              />
-            </Field>
-            <Inline>
-              <Button variant="primary">Save Changes</Button>
-              {editing && isSuperadmin && (
-                <Button variant="danger">Delete Listing</Button>
-              )}
-            </Inline>
-          </RecordEditorPanel>
-        )}
-
-        <div mix={sectionCardStyles}>
-          <TableContainer>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Member Of</TableHead>
-                  {canEditScopedEntities && <TableHead>Actions</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {visibleEntities.map((entity) => (
-                  <TableRow key={entity.id}>
-                    <TableCell>
-                      <div>
-                        <strong>{entity.name}</strong>
-                      </div>
-                      <div style="font-size:0.76rem;color:var(--hui-muted)">
-                        {entity.website.replace(/^https?:\/\//, "")}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge>{formatEntityKind(entity.kind)}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      {entity.affiliations.length > 0 ? (
-                        <Inline>
-                          {entity.affiliations.map((a) => (
-                            <Badge key={a}>{formatPartnerLabel(a)}</Badge>
-                          ))}
-                        </Inline>
-                      ) : (
-                        "—"
-                      )}
-                    </TableCell>
-                    {canEditScopedEntities && (
-                      <TableCell>
-                        <ButtonLink
-                          href={baseQs({
-                            tab: "entities",
-                            edit: entity.id,
-                            kind: props.kind,
-                            q: props.q,
-                          })}
-                          variant="secondary"
-                        >
-                          Edit
-                        </ButtonLink>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </div>
-      </>
-    );
-  } else if (activeTab === "partners") {
-    const companies = FIXTURE_ENTITIES.filter((e) => e.kind === "company");
-    const partnerPermissions = [
-      { label: "Directory & Listings", granted: true },
-      { label: "All Job Postings", granted: true },
-      { label: "Community Events", granted: true },
-      { label: "News & Announcements", granted: false },
-      { label: "Automated Imports", granted: false },
-      { label: "Site Analytics", granted: true },
-    ] as const;
-
-    mainBody = (
-      <>
-        <CollectionToolbar
-          title={isSuperadmin ? "Partner Setup — techNL" : "techNL Settings"}
-          description="Control how new job postings are reviewed, manage your team, and keep the techNL member list up to date."
-        />
-
-        <div mix={sectionCardStyles}>
-          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem">
-            <div>
-              <Heading level={3}>Job Intake Mode</Heading>
-              <Text tone="muted">
-                Choose whether new jobs from techNL members publish right away
-                or wait for review first.
-              </Text>
-            </div>
-            <Inline>
-              <Button variant="primary">Publish Immediately</Button>
-              <Button variant="secondary">Review First</Button>
-              <Button variant="danger">Pause New Jobs</Button>
-            </Inline>
-          </div>
-        </div>
-
-        {isSuperadmin && (
-          <div mix={sectionCardStyles}>
-            <Heading level={3}>Site-Wide Access for techNL Admins</Heading>
-            <Text tone="muted">
-              Grant techNL admins extra access beyond their own member
-              companies.
-            </Text>
-            <div mix={capGridStyles}>
-              {partnerPermissions.map((perm) => (
-                <div
-                  key={perm.label}
-                  data-enabled={perm.granted ? "true" : undefined}
-                  mix={capTileStyles}
-                >
-                  <span style="font-family:var(--hui-font-ui)">
-                    {perm.label}
-                  </span>
-                  <span
-                    mix={perm.granted ? grantedPillStyles : scopedPillStyles}
-                  >
-                    {perm.granted ? "Enabled" : "Off"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div mix={sectionCardStyles}>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap">
-            <Heading level={3}>techNL Team</Heading>
-            <Badge>2 people</Badge>
-          </div>
-          {[
-            {
-              name: "Alice Chen",
-              contact: "alice@technl.ca",
-              role: "Partner Admin",
-              canRemove: isSuperadmin,
-            },
-            {
-              name: "Bob Walsh",
-              contact: "bob@technl.ca",
-              role: "Moderator",
-              canRemove: isPartnerAdmin,
-            },
-          ].map((member) => (
-            <div key={member.contact} mix={reviewRowStyles}>
-              <div style="display:flex;flex-direction:column;gap:0.1rem">
-                <strong style="font-size:0.84rem">{member.name}</strong>
-                <span style="font-size:0.76rem;color:var(--hui-muted)">
-                  {member.contact}
-                </span>
-              </div>
-              <Inline>
-                <Badge>{member.role}</Badge>
-                {member.canRemove && <Button variant="quiet">Remove</Button>}
-              </Inline>
-            </div>
-          ))}
-        </div>
-
-        <div mix={sectionCardStyles}>
-          <Heading level={3}>techNL Member Companies</Heading>
-          <Text tone="muted">
-            Mark which companies belong to techNL so their jobs and events
-            appear in the techNL feed and review queue.
-          </Text>
-          {companies.map((c) => (
-            <div key={c.id} mix={reviewRowStyles}>
-              <div>
-                <strong>{c.name}</strong>
-                <div style="font-size:0.78rem;color:var(--hui-muted)">
-                  {c.description}
-                </div>
-              </div>
-              <Button variant={c.isTechNlMember ? "primary" : "secondary"}>
-                {c.isTechNlMember ? "✓ Member" : "+ Add as Member"}
-              </Button>
-            </div>
-          ))}
-        </div>
-      </>
-    );
-  } else if (activeTab === "analytics") {
-    mainBody = (
-      <>
-        <CollectionToolbar
-          title="Site Analytics"
-          description="Pageviews, visitors, and popular content across Silicon Harbour."
-        />
-        {renderAnalyticsBody(SAMPLE_ANALYTICS)}
-      </>
-    );
-  } else {
-    mainBody = (
-      <>
-        <CollectionToolbar
-          title="Job Review"
-          count={pendingJobs.length}
-          description="Review newly submitted and imported job postings before they appear on the site."
-        />
-        <div mix={sectionCardStyles}>
-          {pendingJobs.map((job) => (
-            <div key={job.id} mix={reviewRowStyles}>
-              <div style="display:flex;align-items:center;gap:0.65rem;min-width:0">
-                <span mix={monogramStyles}>
-                  {job.entity.slice(0, 2).toUpperCase()}
-                </span>
-                <div>
-                  <strong style="font-size:0.86rem">{job.title}</strong>
-                  <div style="font-size:0.76rem;color:var(--hui-muted)">
-                    {job.entity} · {job.workplace} · {job.posted}
-                  </div>
-                </div>
-              </div>
-              <Inline>
-                <Badge>{formatPartnerLabel(job.affiliation)}</Badge>
-                <Button variant="primary">Approve</Button>
-                <Button variant="secondary">Hide</Button>
-                <Button variant="secondary">Reject</Button>
-                <Button variant="danger">Block</Button>
-              </Inline>
-            </div>
-          ))}
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <ShowcaseDocument
-      title="Silicon Harbour Manage — @harrhy/ui"
-      theme={compactGraphiteTheme}
-    >
-      {renderStudioShell({
-        topLeft: (
-          <>
-            <a href={baseQs({ tab: "overview" })} mix={brandLinkStyles}>
-              Silicon Harbour
-            </a>
-            <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>Manage</span>
-          </>
-        ),
-        topRight: roleSwitcher,
-        sidebar: (
-          <StudioSidebarNav
-            sections={sections}
-            footer={
-              <div mix={studioSidebarFooterRowStyles}>
-                <span style="font-size:0.74rem;color:var(--hui-muted)">
-                  Preview mode
-                </span>
-                <a
-                  href="http://siliconharbour.localhost:4200/"
-                  mix={studioFooterLinkStyles}
-                >
-                  Live site ↗
-                </a>
-              </div>
-            }
-          />
-        ),
-        main: <StudioMainPane>{mainBody}</StudioMainPane>,
-      })}
-    </ShowcaseDocument>
-  );
+  return renderHarbourManagePage({
+    actorDid,
+    actorHandle: FIXTURE_MEMBER_DIRECTORY[actorDid]?.name,
+    activeTab,
+    jobStatusFilter: props.jobStatusFilter ?? "all",
+    entityKindFilter: props.kind,
+    searchQuery: props.q,
+    editId: props.editId,
+    isNew: props.isNew,
+    selectedPartnerId: props.partnerId,
+    snapshot,
+    analytics: snapshot.capabilities.canReadAnalytics ? SAMPLE_ANALYTICS : null,
+    basePath: "/prototypes/harbour-manage",
+    actionPath: "/prototypes/harbour-manage",
+    extraQueryParams: { role: props.role },
+    topRightSlot: roleSwitcher,
+    extraNavSections: [
+      {
+        title: "UI Showcase",
+        items: [
+          {
+            id: "back-primitives",
+            label: "← Component Library",
+            href: "/primitives/buttons?theme=graphite",
+          },
+          {
+            id: "proto-teacms",
+            label: "TeaCMS Preview",
+            href: "/prototypes/teacms",
+          },
+          {
+            id: "proto-telemetry",
+            label: "Telemetry Preview",
+            href: "/prototypes/telemetry",
+          },
+        ],
+      },
+    ],
+    footerLabel: "Preview mode",
+    liveSiteHref: "http://siliconharbour.localhost:4200/",
+    memberDirectory: FIXTURE_MEMBER_DIRECTORY,
+  });
 }
 
 export function renderTeaCmsPrototype(): RemixNode {

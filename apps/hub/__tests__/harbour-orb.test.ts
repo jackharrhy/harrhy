@@ -734,16 +734,18 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   );
   assert.equal(randomRes.status, 403);
   const randomHtml = await randomRes.text();
-  assert.ok(randomHtml.includes("Forbidden"));
+  assert.ok(randomHtml.includes("Access Denied"));
 
-  // 3. Superadmin (Jack) sees all 7 tabs and can perform mutations via POST /manage/action
+  // 3. Superadmin (Jack) sees all 9 tabs and can perform mutations via POST /manage/action
   const jackRouter = makeRouter(JACK, "jack.harrhy.xyz");
   const jackRes = await jackRouter.fetch(
     new Request("https://siliconharbour.dev/manage"),
   );
   assert.equal(jackRes.status, 200);
   const jackHtml = await jackRes.text();
-  assert.ok(jackHtml.includes("Superadmin"));
+  assert.ok(jackHtml.includes("Admin"));
+  assert.ok(jackHtml.includes("Jobs Waiting for Review"));
+  assert.ok(jackHtml.includes('href="/manage"'));
   for (const tab of [
     "jobs",
     "entities",
@@ -751,6 +753,7 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
     "news",
     "imports",
     "partners",
+    "analytics",
     "audit",
   ]) {
     assert.ok(
@@ -760,6 +763,25 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   }
   assert.ok(jackHtml.includes("CoLab Pending Systems Role"));
   assert.ok(jackHtml.includes("Verafin Detection Role"));
+
+  // Superadmin opens inline entity editor via ?tab=entities&edit=colab
+  const jackEditRes = await jackRouter.fetch(
+    new Request("https://siliconharbour.dev/manage?tab=entities&edit=colab"),
+  );
+  assert.equal(jackEditRes.status, 200);
+  const jackEditHtml = await jackEditRes.text();
+  assert.ok(jackEditHtml.includes("Edit CoLab Software"));
+
+  // Superadmin views partner setup with site-wide capability toggles
+  const jackPartnersRes = await jackRouter.fetch(
+    new Request(
+      "https://siliconharbour.dev/manage?tab=partners&partner=technl",
+    ),
+  );
+  assert.equal(jackPartnersRes.status, 200);
+  const jackPartnersHtml = await jackPartnersRes.text();
+  assert.ok(jackPartnersHtml.includes("Site-Wide Access for TechNL Admins"));
+  assert.ok(jackPartnersHtml.includes("TechNL Member Companies"));
 
   // Superadmin creates a new entity via POST /manage/action
   const createEntityRes = await postForm(jackRouter, {
@@ -820,11 +842,12 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   );
   assert.equal(bobRes.status, 200);
   const bobHtml = await bobRes.text();
-  assert.ok(bobHtml.includes("Partner Moderator"));
+  assert.ok(bobHtml.includes("Moderator"));
   assert.ok(bobHtml.includes("/manage?tab=jobs"));
   assert.ok(bobHtml.includes("/manage?tab=audit"));
   assert.ok(!bobHtml.includes("/manage?tab=imports"));
   assert.ok(!bobHtml.includes("/manage?tab=partners"));
+  assert.ok(!bobHtml.includes("/manage?tab=analytics"));
   assert.ok(bobHtml.includes("CoLab Pending Systems Role"));
   assert.ok(!bobHtml.includes("Verafin Detection Role"));
 

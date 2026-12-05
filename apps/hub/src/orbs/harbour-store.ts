@@ -89,6 +89,19 @@ export interface HarbourActorCapabilities {
   managedEntityIds: string[];
 }
 
+interface HarbourRoleTuple {
+  entity_id: string;
+  relation: "admin" | "moderator";
+  subject_did: string;
+}
+
+interface HarbourCapabilityTuple {
+  capability: HarbourCapability;
+  subject_type: "did" | "entity";
+  subject_id: string;
+  subject_relation: string | null;
+}
+
 export interface HarbourManageSnapshot {
   capabilities: HarbourActorCapabilities;
   entities: EnrichedHarbourEntity[];
@@ -98,6 +111,8 @@ export interface HarbourManageSnapshot {
   news: EnrichedHarbourNews[];
   importSources: HarbourImportSourceRow[];
   partnerPolicies: HarbourPartnerPolicyRow[];
+  roleTuples: HarbourRoleTuple[];
+  capabilityTuples: HarbourCapabilityTuple[];
   auditLog: HarbourAuditRow[];
 }
 
@@ -1504,6 +1519,8 @@ export async function createHarbourStore(
         news: [],
         importSources: [],
         partnerPolicies: [],
+        roleTuples: [],
+        capabilityTuples: [],
         auditLog: [],
       };
     }
@@ -1554,6 +1571,38 @@ export async function createHarbourStore(
       ? allPolicies
       : allPolicies.filter((p) => adminSet.has(p.partner_entity_id));
 
+    const allTuples = db.select().from(orbitRebacSchema.orbitTuples).all();
+    const roleTuples: HarbourRoleTuple[] = allTuples
+      .filter(
+        (t) =>
+          t.object_type === "entity" &&
+          t.subject_type === "did" &&
+          (t.relation === "admin" || t.relation === "moderator") &&
+          (capabilities.isSuperadmin || adminSet.has(t.object_id)),
+      )
+      .map((t) => ({
+        entity_id: t.object_id,
+        relation: t.relation as "admin" | "moderator",
+        subject_did: t.subject_id,
+      }));
+
+    const capabilityTuples: HarbourCapabilityTuple[] = capabilities.isSuperadmin
+      ? allTuples
+          .filter(
+            (t) =>
+              t.object_type === "system" &&
+              t.object_id === SYSTEM_ID &&
+              isCapability(t.relation) &&
+              (t.subject_type === "did" || t.subject_type === "entity"),
+          )
+          .map((t) => ({
+            capability: t.relation as HarbourCapability,
+            subject_type: t.subject_type as "did" | "entity",
+            subject_id: t.subject_id,
+            subject_relation: t.subject_relation || null,
+          }))
+      : [];
+
     const auditLog = queryAuditLog({ actorDid, limit: 100 });
 
     return {
@@ -1565,6 +1614,8 @@ export async function createHarbourStore(
       news,
       importSources,
       partnerPolicies,
+      roleTuples,
+      capabilityTuples,
       auditLog,
     };
   }
