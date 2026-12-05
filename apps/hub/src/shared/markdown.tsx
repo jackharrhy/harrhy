@@ -1,4 +1,5 @@
 import { css, type RemixNode } from "remix/component";
+import { parseMediaSize } from "@harrhy/prose/markdown";
 import { space } from "@harrhy/ui/spacing";
 
 const markdownRootStyles = css({
@@ -126,23 +127,6 @@ function isSafeHref(href: string): boolean {
     trimmed.startsWith("#") ||
     trimmed.startsWith("mailto:")
   );
-}
-
-function parseMediaSize(sizeSpec?: string): {
-  width?: number;
-  height?: number;
-} {
-  if (!sizeSpec) return {};
-  const trimmed = sizeSpec.trim();
-  const both = /^(\d+)x(\d+)$/i.exec(trimmed);
-  if (both) {
-    return { width: Number(both[1]), height: Number(both[2]) };
-  }
-  const single = /^(\d+)$/.exec(trimmed);
-  if (single) {
-    return { width: Number(single[1]) };
-  }
-  return {};
 }
 
 function renderEmbed(inner: string, key: string): RemixNode {
