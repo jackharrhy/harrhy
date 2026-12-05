@@ -300,7 +300,7 @@ export function renderStandaloneSitePage(props: {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>{`${title} — ${site.name}`}</title>
+        <title>{`${title} | ${site.name}`}</title>
         {site.id === "luke" && (
           <link
             rel="stylesheet"

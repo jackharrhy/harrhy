@@ -41,7 +41,7 @@ export function renderTeaCmsPluginPage(props: {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>{`${pluginLabel} — ${site.domain} — TeaCMS`}</title>
+        <title>{`${pluginLabel} | ${site.domain} | TeaCMS`}</title>
         <script type="module" src="/assets/site-editor-client.js" />
       </head>
       <body mix={[themeStyles(compactGraphiteTheme), themeRoot, cmsBodyStyles]}>
@@ -62,7 +62,7 @@ export function renderTeaCmsPluginPage(props: {
           ),
           topRight: (
             <a href={`/${site.id}`} mix={cmsTopLinkStyles}>
-              ← Pages
+              Back to Pages
             </a>
           ),
           sidebar: renderTeaCmsSidebar({

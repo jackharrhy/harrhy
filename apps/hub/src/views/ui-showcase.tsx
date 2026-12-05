@@ -627,7 +627,7 @@ export function renderUiPrimitivesPage(props: {
             <Button variant="danger">Danger</Button>
             <Button disabled>Disabled</Button>
             <ButtonLink href="/prototypes/harbour-manage" variant="primary">
-              Open Harbour Prototype →
+              Open Harbour Prototype
             </ButtonLink>
           </Inline>
         </div>
@@ -698,14 +698,14 @@ export function renderUiPrimitivesPage(props: {
             Success: Published job posting and emitted OTLP completion event.
           </Notice>
           <Notice tone="danger">
-            Danger: Career-fair flood lever is paused — new jobs queue as
+            Danger: Career-fair flood lever is paused. New jobs queue as
             pending.
           </Notice>
           <Panel>
             <Heading level={3}>Native Panel</Heading>
             <Text tone="muted">
-              Clean surface container respecting active theme radius, border,
-              and elevation tokens.
+              Surface container using the active theme's radius, border, and
+              elevation tokens.
             </Text>
           </Panel>
         </Stack>
@@ -763,7 +763,7 @@ export function renderUiPrimitivesPage(props: {
                       <TableCell>
                         {e.affiliations.length
                           ? e.affiliations.join(", ")
-                          : "—"}
+                          : "-"}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -804,7 +804,7 @@ export function renderUiPrimitivesPage(props: {
 
   return (
     <ShowcaseDocument
-      title={`@harrhy/ui — ${props.story} (${themeEntry.label})`}
+      title={`@harrhy/ui | ${props.story} (${themeEntry.label})`}
       theme={composeTheme(themeEntry.tokens, densityOverrides.compact)}
     >
       {renderStudioShell({
@@ -830,7 +830,7 @@ export function renderUiPrimitivesPage(props: {
                   href="/prototypes/harbour-manage"
                   mix={studioFooterLinkStyles}
                 >
-                  Harbour →
+                  Harbour
                 </a>
               </div>
             }
@@ -1078,11 +1078,11 @@ export function renderHarbourManagePrototype(props: {
     topRightSlot: roleSwitcher,
     extraNavSections: [
       {
-        title: "UI Showcase",
+        title: "@harrhy/ui",
         items: [
           {
             id: "back-primitives",
-            label: "← Component Library",
+            label: "Component Library",
             href: "/primitives/buttons?theme=graphite",
           },
           {
@@ -1149,11 +1149,11 @@ export function renderTeaCmsPrototype(): RemixNode {
       ],
     },
     {
-      title: "UI Showcase",
+      title: "@harrhy/ui",
       items: [
         {
           id: "back",
-          label: "← All @harrhy/ui Stories",
+          label: "All @harrhy/ui Stories",
           href: "/primitives/buttons",
         },
         {
@@ -1167,7 +1167,7 @@ export function renderTeaCmsPrototype(): RemixNode {
 
   return (
     <ShowcaseDocument
-      title="TeaCMS Prototype — @harrhy/ui"
+      title="TeaCMS Prototype | @harrhy/ui"
       theme={compactGraphiteTheme}
     >
       {renderStudioShell({
@@ -1186,7 +1186,7 @@ export function renderTeaCmsPrototype(): RemixNode {
           <StudioMainPane>
             <CollectionToolbar
               title="TeaCMS Studio (cleanTheme)"
-              description="Same @harrhy/ui/studio shell, clean paper palette, page tree + plugin tabs."
+              description="Uses @harrhy/ui/studio with a page tree and plugin tabs."
               rightSlot={<Button variant="primary">Publish to ATProto</Button>}
             />
             <div mix={sectionCardStyles}>
@@ -1233,11 +1233,11 @@ export function renderTelemetryPrototype(): RemixNode {
       ],
     },
     {
-      title: "UI Showcase",
+      title: "@harrhy/ui",
       items: [
         {
           id: "back",
-          label: "← All @harrhy/ui Stories",
+          label: "All @harrhy/ui Stories",
           href: "/primitives/buttons?theme=graphite",
         },
         {
@@ -1251,7 +1251,7 @@ export function renderTelemetryPrototype(): RemixNode {
 
   return (
     <ShowcaseDocument
-      title="Telemetry Studio Prototype — @harrhy/ui"
+      title="Telemetry Studio Prototype | @harrhy/ui"
       theme={compactGraphiteTheme}
     >
       {renderStudioShell({
@@ -1270,7 +1270,7 @@ export function renderTelemetryPrototype(): RemixNode {
           <StudioMainPane>
             <CollectionToolbar
               title="Telemetry Studio (graphiteTheme)"
-              description="Dark engineering theme over the exact same @harrhy/ui/studio + @harrhy/ui/analytics components."
+              description="Dark theme using @harrhy/ui/studio and @harrhy/ui/analytics."
             />
             {renderAnalyticsBody(SAMPLE_ANALYTICS)}
           </StudioMainPane>

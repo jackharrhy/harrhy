@@ -396,7 +396,7 @@ export const HARBOUR_CROPPER_SCRIPT = `(() => {
         currentUrl = "";
         img = null;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        if (thumbEl) thumbEl.innerHTML = '<span style="font-size:0.7rem;font-family:var(--hui-font-mono);color:var(--hui-muted)">—</span>';
+        if (thumbEl) thumbEl.innerHTML = '<span style="font-size:0.7rem;font-family:var(--hui-font-mono);color:var(--hui-muted)">-</span>';
         if (statusEl) statusEl.textContent = "Removed (save to apply)";
       });
     }
@@ -508,8 +508,8 @@ export const HARBOUR_CROPPER_SCRIPT = `(() => {
           if (thumbEl) {
             thumbEl.innerHTML = '<img src="' + json.url + '?v=' + Date.now() + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block" />';
           }
-          if (statusEl) statusEl.textContent = "Updated ✓ — save form to keep";
-          if (uploadMsg) uploadMsg.textContent = "Saved ✓";
+          if (statusEl) statusEl.textContent = "Updated. Save the form to keep.";
+          if (uploadMsg) uploadMsg.textContent = "Saved";
           if (replaceKey) {
             window.location.reload();
           } else {

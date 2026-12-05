@@ -119,7 +119,7 @@ function renderHistogram(
           color: tokens.muted,
         })}
       >
-        <span>Event volume ({windowId}) — click any bar to inspect window</span>
+        <span>Event volume ({windowId}). Click any bar to filter.</span>
         <Inline mix={css({ gap: "0.65rem" })}>
           <span>
             <span style={{ color: "#2f6fed" }}>■</span> ok
@@ -221,7 +221,7 @@ function renderBubbleUp(
           marginBottom: "0.4rem",
         })}
       >
-        BubbleUp — Skewed dimensions on errors, degraded & slow (&gt;250ms)
+        BubbleUp: skewed dimensions on error, degraded, and slow (&gt;250ms)
         events
       </div>
       <div mix={bubbleGridStyles}>
@@ -401,7 +401,7 @@ export function renderTelemetryStreamView(props: {
                 color: tokens.muted,
               })}
             >
-              Click any row to open inspector
+              Click a row to inspect
             </span>
             {renderPaneExpandButton("stream-events", "Wide Events", "light")}
           </Inline>
@@ -409,8 +409,8 @@ export function renderTelemetryStreamView(props: {
 
         {events.length === 0 ? (
           <Text tone="muted">
-            No wide events matched in this window. Browse TeaCMS or public
-            sites, or click <strong>Simulate</strong> in the sidebar.
+            No events matched in this window. Browse a site or click{" "}
+            <strong>Simulate</strong> in the sidebar.
           </Text>
         ) : (
           <div mix={css({ overflow: "auto", flex: "1 1 auto", minHeight: 0 })}>
@@ -513,7 +513,7 @@ export function renderTelemetryStreamView(props: {
                     <td mix={css({ whiteSpace: "nowrap" })}>
                       {[ev.site_id, ev.geo_colo, ev.geo_country]
                         .filter(Boolean)
-                        .join(" · ") || "—"}
+                        .join(" · ") || "-"}
                     </td>
                     <td mix={css({ whiteSpace: "nowrap" })}>
                       {ev.trace_id ? (
@@ -524,7 +524,7 @@ export function renderTelemetryStreamView(props: {
                           {ev.trace_id.slice(0, 8)}…
                         </a>
                       ) : (
-                        "—"
+                        "-"
                       )}
                     </td>
                   </tr>

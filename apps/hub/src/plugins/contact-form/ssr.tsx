@@ -19,7 +19,7 @@ export function renderContactFormPublic(
       <h3>{heading}</h3>
       {sent && (
         <div className="plugin-notice" role="status">
-          Thanks — your message has been sent.
+          Thanks, your message has been sent.
         </div>
       )}
       {err && (

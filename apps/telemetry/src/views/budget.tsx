@@ -64,25 +64,25 @@ const GEAR_SPECS: Array<{
     id: "sneeze",
     num: "1",
     label: "Sneeze",
-    desc: "100% of every request, asset hit, and child span. Best for dev & debugging.",
+    desc: "All requests, asset hits, and child spans. For dev and debugging.",
   },
   {
     id: "cruise",
     num: "2",
     label: "Cruise",
-    desc: "100% errors, slow (>250ms), writes & pageviews; 5% static asset sampling.",
+    desc: "All errors, slow (>250ms), writes, and pageviews; 5% static assets.",
   },
   {
     id: "eco",
     num: "3",
     label: "Eco",
-    desc: "Errors, slow outliers, and exact pageview/vitals analytics. Drops routine 200s.",
+    desc: "Errors, slow requests, and pageview/vitals analytics. Drops routine 200s.",
   },
   {
     id: "shed",
     num: "4",
     label: "Shed",
-    desc: "Emergency budget brake: 5xx errors, analytics rollups, and 1% trace sample.",
+    desc: "Budget brake: 5xx errors, analytics rollups, and 1% trace sample.",
   },
 ];
 
@@ -132,12 +132,9 @@ export function renderTelemetryBudgetView(props: {
         })}
       >
         <div>
-          <strong mix={css({ fontSize: "1rem" })}>
-            Telemetry Budget & Per-Source Gear Shift
-          </strong>
+          <strong mix={css({ fontSize: "1rem" })}>Budget & Gear Shift</strong>
           <div mix={css({ fontSize: "0.78rem", color: tokens.muted })}>
-            Hot 14-day DO SQLite window · Hourly gzipped R2 cold archive · Live
-            policy feedback on every OTLP ingest
+            14-day DO SQLite retention · Hourly gzipped R2 archives
           </div>
         </div>
         <Badge>{`Hot retention: ${budget.hotRetentionDays} days · Flush every ${budget.flushIntervalMinutes}m`}</Badge>
@@ -222,14 +219,11 @@ export function renderTelemetryBudgetView(props: {
       </div>
 
       <Stack mix={css({ gap: "0.75rem" })}>
-        <strong mix={css({ fontSize: "0.88rem" })}>
-          Source Transmission (Live Cap&apos;n Web Control Plane)
-        </strong>
+        <strong mix={css({ fontSize: "0.88rem" })}>Source Policies</strong>
         <Text tone="muted">
-          Shifting a source updates <code>source_policies</code> inside{" "}
-          <code>TelemetryOrbObject</code> immediately and propagates back to the
-          app&apos;s OTLP shipper on its very next <code>POST /v1/logs</code>{" "}
-          response — no redeploys required.
+          Changes update <code>source_policies</code> in{" "}
+          <code>TelemetryOrbObject</code> and return to each app on its next{" "}
+          <code>POST /v1/logs</code> response, with no redeploy needed.
         </Text>
 
         {policies.map((p) => (

@@ -513,7 +513,7 @@ export function renderTeaCmsEditor(props: {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>{`${isObsidian ? `${routeId}.md` : title} — TeaCMS`}</title>
+        <title>{`${isObsidian ? `${routeId}.md` : title} | TeaCMS`}</title>
         <link rel="modulepreload" href="/assets/site-editor-client.js" />
         {site.id === "luke" && (
           <link

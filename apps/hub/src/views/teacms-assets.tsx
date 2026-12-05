@@ -307,7 +307,7 @@ export function renderTeaCmsAssets(props: {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>{`Assets — ${site.domain} — TeaCMS`}</title>
+        <title>{`Assets | ${site.domain} | TeaCMS`}</title>
         <script type="module" src="/assets/site-editor-client.js" />
         <style
           innerHTML={unsafeHTML(
@@ -484,7 +484,7 @@ export function renderTeaCmsAssets(props: {
                     </button>
                   </div>
                   <span mix={css({ fontSize: "0.74rem", color: tokens.muted })}>
-                    Click any asset to inspect in-pane &amp; view page usage
+                    Click an asset to inspect it and see where it is used
                   </span>
                 </div>
               )}
@@ -686,14 +686,14 @@ export function renderTeaCmsAssets(props: {
                       id="assets-gallery-prev"
                       mix={cmsAssetFilterBtnStyles}
                     >
-                      ← Prev
+                      Prev
                     </button>
                     <button
                       type="button"
                       id="assets-gallery-next"
                       mix={cmsAssetFilterBtnStyles}
                     >
-                      Next →
+                      Next
                     </button>
                     <button
                       type="button"

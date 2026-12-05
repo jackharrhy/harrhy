@@ -422,7 +422,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   );
   const rssXml = await rssJobs.text();
   assert.ok(
-    rssXml.includes("<title>Rust Platform Engineer — CoLab Software</title>"),
+    rssXml.includes("<title>Rust Platform Engineer - CoLab Software</title>"),
   );
   assert.ok(!rssXml.includes("Quarantined Pending Role"));
 

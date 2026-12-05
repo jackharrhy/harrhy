@@ -1397,7 +1397,7 @@ export function mountAdornmentEasel(): void {
     btn.type = "button";
     btn.className = "easel-swatch";
     btn.draggable = true;
-    btn.title = `${tape.label} — drag onto an image or click`;
+    btn.title = `${tape.label}: drag onto an image or click`;
     const img = document.createElement("img");
     img.src = tape.src;
     img.alt = tape.label;

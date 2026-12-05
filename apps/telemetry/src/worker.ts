@@ -662,7 +662,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
 
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Stream — Telemetry",
+            title: "Stream | Telemetry",
             view: "stream",
             windowId,
             stats,
@@ -693,7 +693,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         });
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Traces — Telemetry",
+            title: "Traces | Telemetry",
             view: "traces",
             windowId,
             stats,
@@ -714,7 +714,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const detail = await stub.getTrace(traceId);
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: `Trace ${traceId.slice(0, 12)} — Telemetry`,
+            title: `Trace ${traceId.slice(0, 12)} | Telemetry`,
             view: "traces",
             crumb: `traces / ${traceId.slice(0, 12)}`,
             windowId,
@@ -738,7 +738,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const analytics = await stub.getAnalytics({ siteId, days });
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Analytics — Telemetry",
+            title: "Analytics | Telemetry",
             view: "analytics",
             crumb:
               siteId === "all"
@@ -765,7 +765,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         ]);
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Map & Globe — Telemetry",
+            title: "Map & Globe | Telemetry",
             view: "map",
             windowId,
             stats,
@@ -788,7 +788,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const { stats, budget, policies } = await loadShellData();
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Budget & Gears — Telemetry",
+            title: "Budget & Gears | Telemetry",
             view: "budget",
             windowId,
             stats,
@@ -809,7 +809,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const archives = await stub.listArchives(50);
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Archives — Telemetry",
+            title: "Archives | Telemetry",
             view: "archives",
             windowId,
             stats,

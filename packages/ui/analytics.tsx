@@ -92,7 +92,7 @@ function vitalColor(metric: "lcp" | "inp" | "cls", val: number | null): string {
 }
 
 export function formatAnalyticsMs(ms: number | null): string {
-  if (ms === null || !Number.isFinite(ms)) return "—";
+  if (ms === null || !Number.isFinite(ms)) return "-";
   return ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.round(ms)}ms`;
 }
 
@@ -276,7 +276,7 @@ export function renderAnalyticsBody(data: AnalyticsSummaryData): RemixNode {
         <div mix={kpiCardStyles}>
           <span>CLS (Web Vital)</span>
           <strong style={{ color: vitalColor("cls", data.totals.clsAvg) }}>
-            {data.totals.clsAvg !== null ? data.totals.clsAvg.toFixed(3) : "—"}
+            {data.totals.clsAvg !== null ? data.totals.clsAvg.toFixed(3) : "-"}
           </strong>
         </div>
       </div>

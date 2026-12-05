@@ -75,7 +75,7 @@ export function formatIsoShort(ms: number): string {
 }
 
 export function formatDuration(ms: number | null): string {
-  if (ms === null || !Number.isFinite(ms)) return "—";
+  if (ms === null || !Number.isFinite(ms)) return "-";
   if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
   return `${ms.toFixed(ms < 10 ? 2 : 1)}ms`;
 }
@@ -473,7 +473,7 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
                 color: tokens.muted,
               })}
             >
-              No sources ingested yet
+              No sources yet
             </div>
           ) : (
             policies.map((p) => (
@@ -507,7 +507,7 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
                 color: tokens.muted,
               })}
             >
-              No sites ingested yet
+              No sites yet
             </div>
           ) : (
             stats.sites.map((site) => (
@@ -573,7 +573,7 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
               id="telemetry-simulate-btn"
               type="button"
               mix={flushBtnStyles}
-              title="Emit a synthetic multi-city + multi-span test burst"
+              title="Send a test burst of sample events"
             >
               Simulate
             </button>
@@ -735,7 +735,7 @@ export function renderTelemetryUnlockPage(props: {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>Unlock — Telemetry</title>
+        <title>Unlock | Telemetry</title>
       </head>
       <body
         mix={[
@@ -759,8 +759,7 @@ export function renderTelemetryUnlockPage(props: {
               <Stack>
                 <h1 mix={css({ margin: 0, fontSize: "1.25rem" })}>Telemetry</h1>
                 <Text tone="muted">
-                  Enter <code>TELEMETRY_TOKEN</code> to unlock traces,
-                  analytics, and live infrastructure telemetry.
+                  Enter <code>TELEMETRY_TOKEN</code> to view telemetry.
                 </Text>
                 {props.error && <Notice tone="danger">{props.error}</Notice>}
                 <label htmlFor="telemetry-token">Bearer token</label>

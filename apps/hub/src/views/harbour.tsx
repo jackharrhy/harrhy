@@ -1427,7 +1427,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
 
   return (
     <HarbourShell
-      title="Silicon Harbour — St. John's Tech Jobs, Events and Companies"
+      title="Silicon Harbour | St. John's Tech Jobs, Events, and Companies"
       active="home"
     >
       <div mix={[twoColGridStyles]}>
@@ -1486,7 +1486,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
             >
               <h2 mix={[sectionHeadingStyles]}>No upcoming events</h2>
               <p style="margin:0.5rem 0 0;color:var(--hui-muted);font-size:0.875rem">
-                Check back soon for new events!
+                Check back soon for new events.
               </p>
             </div>
           ) : null}
@@ -1657,7 +1657,6 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
               style="font-size:0.75rem;text-decoration:none;display:inline-flex;align-items:center;justify-content:space-between;margin-top:0.15rem"
             >
               <span>Newsletter &amp; social coming soon</span>
-              <span>→</span>
             </a>
           </div>
         </aside>
@@ -1720,7 +1719,7 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
   });
 
   return (
-    <HarbourShell title="Jobs — Silicon Harbour" active="jobs">
+    <HarbourShell title="Jobs | Silicon Harbour" active="jobs">
       <div style="display:flex;flex-direction:column;gap:1.5rem">
         <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1rem">
           <div>
@@ -1907,7 +1906,7 @@ export function renderHarbourEventsPage(
   props: HarbourEventsPageProps,
 ): RemixNode {
   return (
-    <HarbourShell title="Events — Silicon Harbour" active="events">
+    <HarbourShell title="Events | Silicon Harbour" active="events">
       <div mix={[twoColGridStyles]}>
         <div mix={[mainColStyles]}>
           <div style="display:flex;flex-direction:column;gap:1rem">
@@ -1915,8 +1914,7 @@ export function renderHarbourEventsPage(
               <div>
                 <h1 mix={[pageTitleStyles]}>Events</h1>
                 <p style="margin:0.25rem 0 0;color:var(--hui-muted);font-size:0.9375rem">
-                  Tech meetups, talks, and community events in St. John&apos;s
-                  &amp; NL
+                  Tech meetups and events in St. John&apos;s &amp; NL
                 </p>
               </div>
               <div style="display:flex;gap:1rem;font-size:0.875rem">
@@ -2011,7 +2009,7 @@ export function renderHarbourDirectoryPage(
   props: HarbourDirectoryPageProps,
 ): RemixNode {
   return (
-    <HarbourShell title="Directory — Silicon Harbour" active="directory">
+    <HarbourShell title="Directory | Silicon Harbour" active="directory">
       <div style="display:flex;flex-direction:column;gap:1.5rem">
         <div>
           <h1 mix={[pageTitleStyles]}>Directory</h1>
@@ -2161,7 +2159,7 @@ export function renderHarbourEntityDetailPage(props: {
 }): RemixNode {
   return (
     <HarbourShell
-      title={`${props.entity.entity_name} — Silicon Harbour`}
+      title={`${props.entity.entity_name} | Silicon Harbour`}
       active="directory"
     >
       <div style="display:flex;flex-direction:column;gap:1.5rem">
@@ -2171,7 +2169,7 @@ export function renderHarbourEntityDetailPage(props: {
             mix={[footerLinkStyles]}
             style="font-size:0.875rem"
           >
-            ← Back to Directory
+            Back to Directory
           </a>
         </div>
 
@@ -2210,7 +2208,7 @@ export function renderHarbourEntityDetailPage(props: {
                   rel="noopener noreferrer"
                   mix={[chipLinkStyles]}
                 >
-                  Visit website ↗
+                  Visit website
                 </a>
               </div>
             ) : null}
@@ -2268,13 +2266,13 @@ export function renderHarbourEventDetailPage(props: {
   const cover = resolveImageSrc(props.event.cover_r2_key);
   return (
     <HarbourShell
-      title={`${props.event.event_title} — Silicon Harbour`}
+      title={`${props.event.event_title} | Silicon Harbour`}
       active="events"
     >
       <div style="display:flex;flex-direction:column;gap:1.5rem">
         <div>
           <a href="/events" mix={[footerLinkStyles]} style="font-size:0.875rem">
-            ← Back to Events
+            Back to Events
           </a>
         </div>
         <article
@@ -2319,7 +2317,7 @@ export function renderHarbourEventDetailPage(props: {
                   rel="noopener noreferrer"
                   mix={[chipLinkStyles, chipActiveStyles]}
                 >
-                  Event link ↗
+                  Event link
                 </a>
               </div>
             ) : null}
@@ -2343,7 +2341,7 @@ export interface HarbourNewsPageProps {
 
 export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
   return (
-    <HarbourShell title="News — Silicon Harbour" active="news">
+    <HarbourShell title="News | Silicon Harbour" active="news">
       <div style="display:flex;flex-direction:column;gap:1.5rem">
         <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1rem">
           <div>
@@ -2399,14 +2397,14 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
 
 export function renderHarbourAboutPage(): RemixNode {
   return (
-    <HarbourShell title="About — Silicon Harbour" active="about">
+    <HarbourShell title="About | Silicon Harbour" active="about">
       <div style="max-width:48rem;margin:0 auto;display:flex;flex-direction:column;gap:1.5rem">
         <div style="display:flex;flex-direction:column;gap:0.75rem">
           <h1 mix={[pageTitleStyles]}>About siliconharbour.dev</h1>
           <p style="margin:0;font-size:1.05rem;color:var(--hui-muted);line-height:1.6">
             A community directory for the tech scene in St. John&apos;s,
-            Newfoundland &amp; Labrador — tracking local events, companies,
-            groups, open jobs, and news in one place.
+            Newfoundland &amp; Labrador. Local events, companies, groups, open
+            jobs, and news in one place.
           </p>
           <p style="margin:0;font-size:0.9375rem;color:var(--hui-muted);line-height:1.6">
             Created by{" "}
@@ -2445,37 +2443,24 @@ export function renderHarbourAboutPage(): RemixNode {
             <div mix={[detailsBodyStyles]}>
               <p style="margin:0">
                 <strong style="color:var(--hui-ink)">The old site:</strong>{" "}
-                Originally authored with OpenCode and Claude Opus 4.5 — CRUD is
-                solved, so AI handled the boilerplate while all community copy
-                and curation stayed human-written.
+                Originally built with OpenCode and Claude Opus 4.5. CRUD is
+                solved, so AI handled the boilerplate while community copy and
+                listings stayed human-written.
               </p>
               <p style="margin:0">
                 <strong style="color:var(--hui-ink)">The new site:</strong>{" "}
-                Still built with AI assistance, but anchored by machine-checked
-                proofs. Everything now lives inside a single Cloudflare SQLite
-                Durable Object (<code style="font-size:0.85em">HarbourOrb</code>
-                ) whose entire{" "}
-                <strong style="color:var(--hui-ink)">
-                  {HARBOUR_FORMAL_STATS.tableCount}-table BCNF schema
-                </strong>{" "}
-                ({HARBOUR_FORMAL_STATS.relationCount} typed relations),{" "}
-                <strong style="color:var(--hui-ink)">
-                  mini-Zanzibar ReBAC
-                </strong>{" "}
-                permissions,{" "}
-                <strong style="color:var(--hui-ink)">
-                  {HARBOUR_FORMAL_STATS.mutationCount} audited mutations
-                </strong>
-                , and{" "}
-                <strong style="color:var(--hui-ink)">
-                  {HARBOUR_FORMAL_STATS.jobStateCount}-state job moderation
-                  machine
-                </strong>{" "}
-                are formalized and verified in pure{" "}
-                <strong style="color:var(--hui-ink)">Lean 4</strong> (zero{" "}
-                <code style="font-size:0.85em">sorry</code>s). Drizzle schemas,
-                runtime guards, and the diagrams below are emitted straight from
-                Lean.
+                Still built with AI help, backed by machine-checked proofs in
+                Lean 4 (zero <code style="font-size:0.85em">sorry</code>s).
+                Everything runs inside a single Cloudflare SQLite Durable Object
+                (<code style="font-size:0.85em">HarbourOrb</code>), with its{" "}
+                {HARBOUR_FORMAL_STATS.tableCount}-table BCNF schema (
+                {HARBOUR_FORMAL_STATS.relationCount} typed relations),
+                mini-Zanzibar ReBAC permissions,{" "}
+                {HARBOUR_FORMAL_STATS.mutationCount} audited mutations, and{" "}
+                {HARBOUR_FORMAL_STATS.jobStateCount}-state job moderation
+                machine all verified in Lean. Drizzle schemas, runtime guards,
+                and the diagrams below are generated straight from those
+                definitions.
               </p>
 
               <details open mix={[detailsCardStyles]}>
@@ -2499,11 +2484,11 @@ export function renderHarbourAboutPage(): RemixNode {
                 </summary>
                 <div mix={[detailsBodyStyles]}>
                   <p style="margin:0;font-size:0.8125rem">
-                    Extracted directly from{" "}
+                    Generated from{" "}
                     <code style="font-size:0.9em">
                       formal/HarrhyFormal/Data/Harbour.lean
-                    </code>{" "}
-                    — scroll horizontally to inspect all{" "}
+                    </code>
+                    . Scroll horizontally to inspect all{" "}
                     {HARBOUR_FORMAL_STATS.tableCount} tables.
                   </p>
                   <div
@@ -2524,14 +2509,10 @@ export function renderHarbourAboutPage(): RemixNode {
             <summary mix={[detailsSummaryStyles]}>Who is this for?</summary>
             <div mix={[detailsBodyStyles]}>
               <p style="margin:0">
-                Primarily{" "}
-                <strong style="color:var(--hui-ink)">
-                  developers and builders
-                </strong>{" "}
-                — software engineers, web devs, data scientists, DevOps folks,
-                and designers who code. Everyone in the local ecosystem is
-                welcome, but the focus leans toward building software over
-                pitching decks.
+                Mostly developers and builders: software engineers, web devs,
+                data scientists, DevOps folks, and designers who code. Anyone in
+                the local tech scene is welcome, though the focus leans toward
+                building software over pitching decks.
               </p>
             </div>
           </details>
@@ -2542,11 +2523,11 @@ export function renderHarbourAboutPage(): RemixNode {
               <p style="margin:0">
                 Local events and jobs are scattered across Meetup, LinkedIn,
                 Discord, and company career pages. Silicon Harbour pulls them
-                into one hub — plus{" "}
+                into one place, along with{" "}
                 <a href="/stay-connected" mix={[footerLinkStyles]}>
                   calendar, RSS, JSON API, and MCP feeds
-                </a>{" "}
-                — so you don&apos;t have to be chronically online to know
+                </a>
+                , so you don&apos;t have to be chronically online to know
                 what&apos;s on the go.
               </p>
             </div>
@@ -2588,9 +2569,9 @@ export function renderHarbourAboutPage(): RemixNode {
                   hello@siliconharbour.dev
                 </a>{" "}
                 with your company, event, or group details (name, description,
-                website, logo, links). We curate for quality and reserve the
-                right to say no — and if you ever want a listing removed, just
-                email and we&apos;ll take it down promptly, no questions asked.
+                website, logo, links). We review submissions and reserve the
+                right to say no. If you ever want a listing removed, email us
+                and we&apos;ll take it down right away.
               </p>
             </div>
           </details>
@@ -2601,7 +2582,7 @@ export function renderHarbourAboutPage(): RemixNode {
             </summary>
             <div mix={[detailsBodyStyles]}>
               <p style="margin:0">
-                No — this is an independent community project. We track
+                No, this is an independent community project. We track
                 affiliations with local organizations like TechNL, Genesis, and
                 Bounce with attribution, but we&apos;re not officially
                 affiliated with any of them.
@@ -2624,9 +2605,9 @@ export function renderHarbourAboutPage(): RemixNode {
                 >
                   GitHub
                 </a>
-                . Currently self-funded as a personal project with no ads or
-                paid listings, with room for light, curated community
-                sponsorships down the road.
+                . Self-funded as a personal project with no ads or paid
+                listings, with room for small community sponsorships down the
+                road.
               </p>
             </div>
           </details>
@@ -2670,7 +2651,7 @@ export function renderHarbourStayConnectedPage(): RemixNode {
   const siteUrl = "https://siliconharbour.dev";
   return (
     <HarbourShell
-      title="Stay Connected — Silicon Harbour"
+      title="Stay Connected | Silicon Harbour"
       active="stay-connected"
     >
       <div style="max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1.25rem">

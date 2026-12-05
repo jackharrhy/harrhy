@@ -120,8 +120,7 @@ export const contactFormPlugin = defineSitePlugin({
                 <Badge>{rows.length} total</Badge>
               </Inline>
               <Text tone="muted">
-                Messages submitted via the Contact Form component on your site.
-                Stored in an isolated Orbit Orb SQLite database.
+                Messages sent through the Contact Form on your site.
               </Text>
               {rows.length === 0 ? (
                 <Panel>

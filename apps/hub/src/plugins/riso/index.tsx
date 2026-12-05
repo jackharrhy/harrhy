@@ -26,7 +26,7 @@ export const andrewRisoPlugin = defineSitePlugin({
       id: "riso-inspector",
       label: "Riso & Labels",
       render: () =>
-        "Use + Insert → Riso Image & Label to place duotone photos with inline labels and tape/frame adornments.",
+        "Use + Insert > Riso Image & Label to place duotone photos with labels and tape or frame adornments.",
     },
   },
 });

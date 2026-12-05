@@ -106,7 +106,7 @@ export function renderLoginPage(props: {
 }) {
   return (
     <AuthDocument
-      title="Sign in — Harrhy"
+      title="Sign in | Harrhy"
       user={null}
       localDomain={props.localDomain}
     >
@@ -240,7 +240,7 @@ export function renderClaimPage(props: {
 }) {
   return (
     <AuthDocument
-      title="Claim account — Harrhy"
+      title="Claim account | Harrhy"
       user={null}
       localDomain={props.localDomain}
     >

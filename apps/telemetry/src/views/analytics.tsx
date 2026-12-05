@@ -56,7 +56,7 @@ export function renderTelemetryAnalyticsView(props: {
               {s === "all" ? "All Sites" : s}
             </a>
           ))}
-          <Badge>Zero cookies · Rotating daily salt · Forever rollups</Badge>
+          <Badge>Cookie-free · Daily salted hashes</Badge>
         </div>
 
         <div mix={pillRowStyles}>
