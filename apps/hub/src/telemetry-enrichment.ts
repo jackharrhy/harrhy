@@ -198,4 +198,58 @@ export async function fetchSiteAnalyticsFromTelemetry(
  * Tiny (~900 B) privacy-first Core Web Vitals & viewport beacon for public sites.
  * Zero cookies, zero storage, zero PII — fires once on pagehide via sendBeacon.
  */
+export const TELEMETRY_BEACON_OPT_OUT_HEADER = "X-Telemetry-Beacon";
+
+const TELEMETRY_BEACON_TAG =
+  '<script defer src="/_telemetry/beacon.js"></script>';
+
+/**
+ * Auto opt-in Web Vitals beacon injector for public HTML responses.
+ * Routes that should not emit browser vitals can set `X-Telemetry-Beacon: off`.
+ */
+export async function injectTelemetryBeacon(
+  response: Response,
+  options?: { optOut?: boolean },
+): Promise<Response> {
+  const optOut =
+    options?.optOut === true ||
+    response.headers.get(TELEMETRY_BEACON_OPT_OUT_HEADER)?.toLowerCase() ===
+      "off";
+  const contentType = response.headers.get("Content-Type") ?? "";
+  if (optOut || response.status !== 200 || !contentType.includes("text/html")) {
+    if (response.headers.has(TELEMETRY_BEACON_OPT_OUT_HEADER)) {
+      const headers = new Headers(response.headers);
+      headers.delete(TELEMETRY_BEACON_OPT_OUT_HEADER);
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+    return response;
+  }
+
+  const html = await response.text();
+  const headers = new Headers(response.headers);
+  headers.delete(TELEMETRY_BEACON_OPT_OUT_HEADER);
+  if (html.includes("/_telemetry/beacon.js")) {
+    return new Response(html, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+  const injected = html.includes("</body>")
+    ? html.replace("</body>", `${TELEMETRY_BEACON_TAG}</body>`)
+    : html.includes("</head>")
+      ? html.replace("</head>", `${TELEMETRY_BEACON_TAG}</head>`)
+      : `${html}${TELEMETRY_BEACON_TAG}`;
+  headers.delete("Content-Length");
+  return new Response(injected, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export const TELEMETRY_BEACON_JS = `(()=>{if(navigator.doNotTrack==="1")return;let lcp=null,inp=null,cls=0,sent=false;const obs=(t,fn)=>{try{const o=new PerformanceObserver(l=>{for(const e of l.getEntries())fn(e)});o.observe({type:t,buffered:true})}catch{}};obs("largest-contentful-paint",e=>{lcp=Math.round(e.startTime)});obs("layout-shift",e=>{if(!e.hadRecentInput)cls+=e.value});obs("event",e=>{const d=Math.round(e.duration);if(d>0&&(inp===null||d>inp))inp=d});const vp=()=>{const w=window.innerWidth;return w<640?"mobile":w<1024?"tablet":w<1440?"desktop":"wide"};const send=()=>{if(sent)return;sent=true;const body=JSON.stringify({path:location.pathname||"/",viewport:vp(),lcp,inp,cls:Math.round(cls*1000)/1000});try{if(!navigator.sendBeacon("/_telemetry/vitals",new Blob([body],{type:"application/json"}))){fetch("/_telemetry/vitals",{method:"POST",headers:{"Content-Type":"application/json"},body,keepalive:true})}}catch{}};addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")send()});addEventListener("pagehide",send);})();`;

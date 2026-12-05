@@ -17,10 +17,114 @@ export type {
   ToolAnnotations,
 } from "@modelcontextprotocol/server";
 
+export interface McpTelemetryEvent {
+  readonly method: string;
+  readonly tool?: string;
+  readonly intent?: string;
+  readonly argsKeys?: readonly string[];
+  readonly sessionId?: string;
+  readonly clientName?: string;
+  readonly clientVersion?: string;
+  readonly protocolVersion?: string;
+  readonly durationMs: number;
+  readonly status: number;
+  readonly responseBytes: number;
+  readonly resultCount?: number;
+  readonly isError: boolean;
+  readonly errorKind?: string;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function extractResultCount(
+  payload: Record<string, unknown>,
+): number | undefined {
+  if (typeof payload.count === "number" && Number.isFinite(payload.count)) {
+    return payload.count;
+  }
+  if (typeof payload.total === "number" && Number.isFinite(payload.total)) {
+    return payload.total;
+  }
+  if (Array.isArray(payload.items)) {
+    return payload.items.length;
+  }
+  return undefined;
+}
+
+function inspectMcpJsonResponse(rawJson: string): {
+  isError: boolean;
+  errorKind?: string;
+  resultCount?: number;
+} {
+  try {
+    const parsed = asRecord(JSON.parse(rawJson));
+    if (!parsed) return { isError: false };
+    const rpcErr = asRecord(parsed.error);
+    if (rpcErr) {
+      return {
+        isError: true,
+        errorKind:
+          typeof rpcErr.code === "number"
+            ? `jsonrpc_${rpcErr.code}`
+            : "jsonrpc_error",
+      };
+    }
+    const result = asRecord(parsed.result);
+    if (!result) return { isError: false };
+    const isError = result.isError === true;
+    const structured = asRecord(result.structuredContent);
+    if (structured) {
+      return {
+        isError,
+        ...(isError ? { errorKind: "tool_error" } : {}),
+        resultCount: extractResultCount(structured),
+      };
+    }
+    if (Array.isArray(result.content)) {
+      const firstText = result.content.find(
+        (c) =>
+          asRecord(c)?.type === "text" && typeof asRecord(c)?.text === "string",
+      );
+      const text = asRecord(firstText)?.text;
+      if (typeof text === "string") {
+        try {
+          const inner = asRecord(JSON.parse(text));
+          if (inner) {
+            return {
+              isError,
+              ...(isError ? { errorKind: "tool_error" } : {}),
+              resultCount: extractResultCount(inner),
+            };
+          }
+        } catch {
+          // Plain-text tool output
+        }
+      }
+    }
+    if (Array.isArray(result.tools)) {
+      return { isError, resultCount: result.tools.length };
+    }
+    return {
+      isError,
+      ...(isError ? { errorKind: "tool_error" } : {}),
+    };
+  } catch {
+    return { isError: false };
+  }
+}
+
 /** SDK-owned modern and stateless legacy transport, with bounded HTTP input. */
 export function createNativeHandler(
   factory: Parameters<typeof createMcpHandler>[0],
-  options: { maxRequestBytes: number; requestTimeoutMs?: number },
+  options: {
+    maxRequestBytes: number;
+    requestTimeoutMs?: number;
+    onTelemetry?: (event: McpTelemetryEvent) => void;
+  },
 ) {
   const handler = createMcpHandler(factory, {
     legacy: "stateless",
@@ -28,6 +132,7 @@ export function createNativeHandler(
   });
   return {
     async fetch(request: Request): Promise<Response> {
+      const startMs = Date.now();
       let parsedBody: unknown;
       if (request.method === "POST") {
         const body = await readRequestBody(request, {
@@ -63,6 +168,106 @@ export function createNativeHandler(
       }
       const response = await handler.fetch(request, { parsedBody });
       response.headers.set("Cache-Control", "no-store");
+
+      if (options.onTelemetry && request.method === "POST") {
+        const rpc = asRecord(parsedBody);
+        const method = typeof rpc?.method === "string" ? rpc.method : "unknown";
+        const params = asRecord(rpc?.params);
+        const tool =
+          method === "tools/call" && typeof params?.name === "string"
+            ? params.name
+            : undefined;
+        const args = asRecord(params?.arguments);
+        const argsKeys = args ? Object.keys(args).toSorted() : undefined;
+        const intent =
+          typeof args?.intent === "string" && args.intent.trim()
+            ? args.intent.trim().slice(0, 240)
+            : undefined;
+        const clientInfo = asRecord(params?.clientInfo);
+        const clientName =
+          typeof clientInfo?.name === "string"
+            ? clientInfo.name.slice(0, 120)
+            : request.headers.get("User-Agent")?.slice(0, 120) || undefined;
+        const clientVersion =
+          typeof clientInfo?.version === "string"
+            ? clientInfo.version.slice(0, 60)
+            : undefined;
+        const protocolVersion =
+          typeof params?.protocolVersion === "string"
+            ? params.protocolVersion
+            : request.headers.get("MCP-Protocol-Version") || undefined;
+        const sessionId =
+          response.headers.get("Mcp-Session-Id") ||
+          request.headers.get("Mcp-Session-Id") ||
+          undefined;
+
+        const contentType = response.headers.get("Content-Type") ?? "";
+        let responseBytes = 0;
+        let inspected: {
+          isError: boolean;
+          errorKind?: string;
+          resultCount?: number;
+        } = { isError: response.status >= 400 };
+        let finalResponse = response;
+
+        if (
+          contentType.includes("application/json") ||
+          contentType.includes("text/event-stream")
+        ) {
+          const text = await response.text();
+          responseBytes = new TextEncoder().encode(text).byteLength;
+          let jsonPayload = text;
+          if (contentType.includes("text/event-stream")) {
+            const dataLines = text
+              .split(/\r?\n/)
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice(5).trim())
+              .filter(Boolean);
+            jsonPayload = dataLines[dataLines.length - 1] ?? "";
+          }
+          inspected = jsonPayload
+            ? inspectMcpJsonResponse(jsonPayload)
+            : { isError: response.status >= 400 };
+          if (response.status >= 400) {
+            inspected = {
+              ...inspected,
+              isError: true,
+              errorKind: inspected.errorKind ?? `http_${response.status}`,
+            };
+          }
+          finalResponse = new Response(text, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+          });
+        } else {
+          const cl = Number(response.headers.get("Content-Length") ?? "0");
+          if (Number.isFinite(cl) && cl > 0) responseBytes = cl;
+        }
+
+        try {
+          options.onTelemetry({
+            method,
+            tool,
+            intent,
+            argsKeys,
+            sessionId,
+            clientName,
+            clientVersion,
+            protocolVersion,
+            durationMs: Math.max(0, Date.now() - startMs),
+            status: finalResponse.status,
+            responseBytes,
+            resultCount: inspected.resultCount,
+            isError: inspected.isError,
+            errorKind: inspected.errorKind,
+          });
+        } catch {
+          // Never fail an MCP call due to telemetry hook issues
+        }
+        return finalResponse;
+      }
+
       return response;
     },
   };
