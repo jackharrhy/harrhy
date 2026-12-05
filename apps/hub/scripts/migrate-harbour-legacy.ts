@@ -84,10 +84,17 @@ interface LegacyJob {
 interface LegacyEvent {
   slug: string;
   title: string;
+  description?: string | null;
   organizer?: string | null;
   location?: string | null;
   link?: string | null;
   coverImage?: string | null;
+  iconImage?: string | null;
+  recurrenceRule?: string | null;
+  recurrence?: {
+    rule?: string | null;
+    defaultStartTime?: string | null;
+  } | null;
   dates?: Array<{
     startDate: string | number;
     endDate?: string | number | null;
@@ -98,6 +105,9 @@ interface LegacyEvent {
 interface LegacyNews {
   slug: string;
   title: string;
+  excerpt?: string | null;
+  content?: string | null;
+  coverImage?: string | null;
   type?: string | null;
   externalUrl?: string | null;
   url?: string | null;
@@ -249,17 +259,20 @@ function loadFromLegacySqlite(dbPath: string, imageBase: string) {
 
     const rawEvents = db
       .prepare(
-        `SELECT id, slug, title, organizer, location, link, cover_image as coverImage, created_at as createdAt
+        `SELECT id, slug, title, description, organizer, location, link, cover_image as coverImage, icon_image as iconImage, recurrence_rule as recurrenceRule, created_at as createdAt
          FROM events`,
       )
       .all() as Array<{
       id: number;
       slug: string;
       title: string;
+      description: string | null;
       organizer: string | null;
       location: string | null;
       link: string | null;
       coverImage: string | null;
+      iconImage: string | null;
+      recurrenceRule: string | null;
       createdAt: number | null;
     }>;
 
@@ -287,17 +300,20 @@ function loadFromLegacySqlite(dbPath: string, imageBase: string) {
     const events: LegacyEvent[] = rawEvents.map((e) => ({
       slug: e.slug,
       title: e.title,
+      description: e.description,
       organizer: e.organizer,
       location: e.location,
       link: e.link,
       coverImage: normalizeImageUrl(e.coverImage, imageBase),
+      iconImage: normalizeImageUrl(e.iconImage, imageBase),
+      recurrenceRule: e.recurrenceRule,
       dates: datesByEvent.get(e.id) ?? [],
       createdAt: e.createdAt,
     }));
 
     const news = db
       .prepare(
-        `SELECT slug, title, type, external_url as externalUrl, published_at as publishedAt, created_at as createdAt
+        `SELECT slug, title, excerpt, content, cover_image as coverImage, type, external_url as externalUrl, published_at as publishedAt, created_at as createdAt
          FROM news WHERE status = 'published'`,
       )
       .all() as unknown as LegacyNews[];
@@ -394,6 +410,7 @@ async function main() {
   ];
   const orgIdBySlug = new Map<string, string>();
   const orgIdByNameLower = new Map<string, string>();
+  const orgLogoByNameLower = new Map<string, string>();
   const partnerSlugs = new Set<string>();
 
   for (const partner of partners) {
@@ -419,8 +436,10 @@ async function main() {
       org_description: c.description ?? null,
       org_logo_r2_key: normalizeImageUrl(c.logo, imageBase),
     });
+    const logoUrl = normalizeImageUrl(c.logo, imageBase);
     orgIdBySlug.set(slug, orgId);
     orgIdByNameLower.set(c.name.trim().toLowerCase(), orgId);
+    if (logoUrl) orgLogoByNameLower.set(c.name.trim().toLowerCase(), logoUrl);
 
     if (c.technl) {
       await store.mutate("setAffiliation", args.actorDid, {
@@ -458,7 +477,10 @@ async function main() {
       org_description: g.description ?? null,
       org_logo_r2_key: normalizeImageUrl(g.logo, imageBase),
     });
+    const groupLogo = normalizeImageUrl(g.logo, imageBase);
     orgIdByNameLower.set(g.name.trim().toLowerCase(), orgId);
+    if (groupLogo)
+      orgLogoByNameLower.set(g.name.trim().toLowerCase(), groupLogo);
   }
 
   // 4. Education
@@ -546,9 +568,16 @@ async function main() {
   // 8. Events
   for (const ev of data.events) {
     const slug = ev.slug.trim().toLowerCase();
-    const organizerOrgId = ev.organizer
-      ? (orgIdByNameLower.get(ev.organizer.trim().toLowerCase()) ?? null)
+    const orgKey = ev.organizer?.trim().toLowerCase() ?? "";
+    const organizerOrgId = orgKey
+      ? (orgIdByNameLower.get(orgKey) ?? null)
       : null;
+    const recurrenceRule = ev.recurrenceRule ?? ev.recurrence?.rule ?? null;
+    const iconUrl =
+      normalizeImageUrl(ev.iconImage, imageBase) ??
+      (orgKey ? (orgLogoByNameLower.get(orgKey) ?? null) : null) ??
+      orgLogoByNameLower.get(ev.title.trim().toLowerCase()) ??
+      null;
     const firstDate = ev.dates?.[0];
     const startsAt = toTimestampMs(firstDate?.startDate ?? ev.createdAt);
     const endsAt = firstDate?.endDate ? toTimestampMs(firstDate.endDate) : null;
@@ -556,10 +585,14 @@ async function main() {
       event_id: `event-${slug}`,
       event_slug: slug,
       organizer_org_id: organizerOrgId,
+      organizer_name: ev.organizer ?? null,
       event_title: ev.title,
+      event_description: ev.description ?? null,
       event_location: ev.location ?? null,
       event_url: ev.link ?? null,
       cover_r2_key: normalizeImageUrl(ev.coverImage, imageBase),
+      icon_r2_key: iconUrl,
+      recurrence_rule: recurrenceRule,
       starts_at: startsAt,
       ends_at: endsAt,
       event_status: "published",
@@ -569,11 +602,16 @@ async function main() {
   // 9. News
   for (const n of data.news) {
     const slug = n.slug.trim().toLowerCase();
+    const excerpt =
+      n.excerpt?.trim() ||
+      (n.content ? n.content.replace(/\s+/g, " ").trim().slice(0, 220) : null);
     await store.mutate("upsertNewsItem", args.actorDid, {
       news_id: `news-${slug}`,
       news_slug: slug,
       news_title: n.title,
+      news_excerpt: excerpt,
       news_url: n.externalUrl ?? n.url ?? null,
+      cover_r2_key: normalizeImageUrl(n.coverImage, imageBase),
       news_kind: n.type ?? "announcement",
       published_at: toTimestampMs(n.publishedAt ?? n.createdAt),
       news_status: "published",

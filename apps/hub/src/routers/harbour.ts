@@ -972,7 +972,7 @@ export function createHarbourRouter(
               news: recentNews.length,
             },
             latestJobs: allJobs.slice(0, 8),
-            upcomingEvents: upcomingEvents.slice(0, 6),
+            upcomingEvents: upcomingEvents.slice(0, 30),
             calendarEvents: allEvents,
             recentNews: recentNews.slice(0, 5),
             featuredCompanies,

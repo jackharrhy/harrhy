@@ -320,6 +320,7 @@ const featuredInsetBodyStyles = css({
 const eventCardLinkStyles = css({
   display: "flex",
   flexDirection: "column",
+  position: "relative",
   textDecoration: "none",
   color: tokens.ink,
   border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
@@ -329,6 +330,96 @@ const eventCardLinkStyles = css({
   "&:hover": {
     borderColor: tokens.border,
   },
+});
+
+const eventCardWithCoverStyles = css({
+  paddingBottom: space(1.5),
+});
+
+const eventInsetBoxStyles = css({
+  position: "relative",
+  zIndex: 1,
+  margin: `-2.25rem ${space(1.5)} 0`,
+  padding: space(1.5),
+  background: tokens.surface,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1),
+});
+
+const cardStackStyles = css({
+  display: "grid",
+  position: "relative",
+  paddingBottom: "6px",
+  paddingRight: "6px",
+});
+
+const cardStackBackStyles = css({
+  position: "absolute",
+  inset: "6px 0 0 6px",
+  background: tokens.elevated,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 50%, transparent)`,
+  pointerEvents: "none",
+});
+
+const cardStackMiddleStyles = css({
+  position: "absolute",
+  inset: "3px",
+  background: tokens.elevated,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 70%, transparent)`,
+  pointerEvents: "none",
+});
+
+const recurringCardLinkStyles = css({
+  position: "relative",
+  display: "flex",
+  alignItems: "flex-start",
+  gap: space(1.5),
+  padding: space(1.5),
+  textDecoration: "none",
+  color: tokens.ink,
+  background: tokens.surface,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  transition: "border-color 120ms ease",
+  "&:hover": {
+    borderColor: tokens.border,
+  },
+});
+
+const eventIconBoxStyles = css({
+  width: "2.75rem",
+  height: "2.75rem",
+  flexShrink: 0,
+  overflow: "hidden",
+  background: tokens.surface,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+});
+
+const compactIconBoxStyles = css({
+  width: "2.5rem",
+  height: "2.5rem",
+  flexShrink: 0,
+  overflow: "hidden",
+  background: tokens.surface,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+});
+
+const clampTwoLinesStyles = css({
+  display: "-webkit-box",
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: "vertical",
+  overflow: "hidden",
+});
+
+const truncateLineStyles = css({
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
 });
 
 const eventCoverWrapStyles = css({
@@ -457,9 +548,17 @@ const onsitePillStyles = css({
 });
 
 const calendarBoxStyles = css({
-  border: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
   background: tokens.surface,
   padding: space(2),
+});
+
+const ctaBoxStyles = css({
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+  padding: space(2),
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1.25),
 });
 
 const calendarGridStyles = css({
@@ -531,12 +630,85 @@ function formatShortDate(ms: number): string {
 }
 
 function formatEventDateTime(ms: number): string {
-  return new Date(ms).toLocaleString("en-CA", {
+  const d = new Date(ms);
+  const datePart = d.toLocaleDateString("en-US", {
     weekday: "short",
     month: "short",
     day: "numeric",
+    timeZone: "America/St_Johns",
+  });
+  const timePart = d.toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
+    timeZone: "America/St_Johns",
+  });
+  return `${datePart} at ${timePart}`;
+}
+
+function describeRecurrence(rule: string | null | undefined): string | null {
+  if (!rule) return null;
+  let freq = "";
+  let interval = 1;
+  let dayCode = "";
+  let pos = 0;
+  for (const part of rule.split(";")) {
+    const [k, v] = part.split("=");
+    if (k === "FREQ" && v) freq = v;
+    if (k === "INTERVAL" && v) interval = Number.parseInt(v, 10) || 1;
+    if (k === "BYDAY" && v) {
+      const m = /^(-?\d)?([A-Z]{2})$/.exec(v);
+      if (m) {
+        if (m[1]) pos = Number.parseInt(m[1], 10);
+        dayCode = m[2] ?? "";
+      }
+    }
+  }
+  const dayNames: Record<string, string> = {
+    SU: "Sunday",
+    MO: "Monday",
+    TU: "Tuesday",
+    WE: "Wednesday",
+    TH: "Thursday",
+    FR: "Friday",
+    SA: "Saturday",
+  };
+  const day = dayNames[dayCode] ?? dayCode;
+  if (freq === "WEEKLY") {
+    return interval === 2 ? `Every other ${day}` : `Every ${day}`;
+  }
+  if (freq === "MONTHLY") {
+    const ordinals: Record<number, string> = {
+      1: "First",
+      2: "Second",
+      3: "Third",
+      4: "Fourth",
+      [-1]: "Last",
+    };
+    return `${ordinals[pos] ?? ""} ${day} of every month`.trim();
+  }
+  return "Recurring";
+}
+
+function nextOccurrenceLabel(rule: string | null | undefined): string | null {
+  if (!rule) return null;
+  const m = /BYDAY=(?:-?\d)?(SU|MO|TU|WE|TH|FR|SA)/.exec(rule);
+  if (!m) return null;
+  const dayIdxMap: Record<string, number> = {
+    SU: 0,
+    MO: 1,
+    TU: 2,
+    WE: 3,
+    TH: 4,
+    FR: 5,
+    SA: 6,
+  };
+  const targetDow = dayIdxMap[m[1]!] ?? 0;
+  const now = new Date();
+  const diff = (targetDow - now.getDay() + 7) % 7 || 7;
+  const next = new Date(now.getTime() + diff * 86_400_000);
+  return next.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
     timeZone: "America/St_Johns",
   });
 }
@@ -908,40 +1080,98 @@ function FeaturedEventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
 
 function EventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
   return () => {
-    const props = handle.props;
-    const cover = resolveImageSrc(props.event.cover_r2_key);
+    const ev = handle.props.event;
+    const cover = resolveImageSrc(ev.cover_r2_key);
+    const icon = resolveImageSrc(ev.icon_r2_key);
     return (
-      <a href={`/events/${props.event.event_slug}`} mix={[eventCardLinkStyles]}>
+      <a
+        href={`/events/${ev.event_slug}`}
+        mix={
+          cover
+            ? [eventCardLinkStyles, eventCardWithCoverStyles]
+            : [eventCardLinkStyles]
+        }
+      >
         {cover ? (
           <div mix={[eventCoverWrapStyles]}>
             <img
               src={cover}
-              alt={props.event.event_title}
+              alt={ev.event_title}
               loading="lazy"
               mix={[eventCoverImgStyles]}
             />
             <div mix={[eventCoverTintStyles]} />
           </div>
         ) : null}
-        <div mix={[eventCardBodyStyles]}>
-          <div style="font-weight:600;font-size:0.95rem;line-height:1.3">
-            {props.event.event_title}
-          </div>
-          <div style="font-size:0.8125rem;color:var(--hui-muted)">
-            {formatEventDateTime(props.event.starts_at)}
-          </div>
-          {props.event.event_location ? (
-            <div style="font-size:0.8125rem;color:var(--hui-muted)">
-              {props.event.event_location}
+        <div mix={[cover ? eventInsetBoxStyles : eventCardBodyStyles]}>
+          <div style="display:flex;align-items:flex-start;gap:0.75rem">
+            {icon ? (
+              <div mix={[eventIconBoxStyles]}>
+                <img src={icon} alt="" loading="lazy" mix={[logoImgStyles]} />
+              </div>
+            ) : null}
+            <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:0.15rem">
+              <div style="font-weight:600;font-size:0.95rem;line-height:1.25">
+                {ev.event_title}
+              </div>
+              {ev.organizer_name ? (
+                <div style="font-size:0.8125rem;color:var(--hui-muted);line-height:1.3">
+                  {ev.organizer_name}
+                </div>
+              ) : null}
             </div>
-          ) : null}
-          {props.event.organizer_name ? (
-            <div style="font-size:0.75rem;color:var(--hui-muted)">
-              {props.event.organizer_name}
-            </div>
-          ) : null}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8125rem;color:var(--hui-muted)">
+            <div>{formatEventDateTime(ev.starts_at)}</div>
+            {ev.event_location ? (
+              <div mix={[truncateLineStyles]}>{ev.event_location}</div>
+            ) : null}
+          </div>
         </div>
       </a>
+    );
+  };
+}
+
+function RecurringEventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
+  return () => {
+    const ev = handle.props.event;
+    const icon = resolveImageSrc(ev.icon_r2_key);
+    const recLabel = describeRecurrence(ev.recurrence_rule);
+    const nextLabel = nextOccurrenceLabel(ev.recurrence_rule);
+    return (
+      <div mix={[cardStackStyles]}>
+        <div aria-hidden="true" mix={[cardStackBackStyles]} />
+        <div aria-hidden="true" mix={[cardStackMiddleStyles]} />
+        <a href={`/events/${ev.event_slug}`} mix={[recurringCardLinkStyles]}>
+          <div mix={[compactIconBoxStyles]}>
+            {icon ? (
+              <img src={icon} alt="" loading="lazy" mix={[logoImgStyles]} />
+            ) : (
+              <div mix={[logoFallbackStyles]}>
+                {ev.event_title.charAt(0).toUpperCase()}
+              </div>
+            )}
+          </div>
+          <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:0.2rem">
+            <div style="font-weight:600;font-size:0.875rem;line-height:1.25">
+              {ev.event_title}
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem;font-size:0.75rem;color:var(--hui-muted)">
+              {recLabel ? <span>{recLabel}</span> : null}
+              {nextLabel ? <span>Next: {nextLabel}</span> : null}
+            </div>
+            {ev.event_location ? (
+              <div
+                mix={[truncateLineStyles]}
+                style="font-size:0.75rem;color:var(--hui-muted)"
+              >
+                {ev.event_location}
+              </div>
+            ) : null}
+          </div>
+        </a>
+      </div>
     );
   };
 }
@@ -969,11 +1199,17 @@ export interface HarbourHomeProps {
 export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
   const nowMs = Date.now();
   const weekAheadMs = nowMs + 7 * 86_400_000;
-  const thisWeekEvents = props.upcomingEvents.filter(
+  const oneOffUpcoming = props.upcomingEvents.filter(
+    (ev) => !ev.recurrence_rule,
+  );
+  const recurringEvents = props.upcomingEvents.filter((ev) =>
+    Boolean(ev.recurrence_rule),
+  );
+  const thisWeekEvents = oneOffUpcoming.filter(
     (ev) => ev.starts_at <= weekAheadMs,
   );
   const thisWeekIds = new Set(thisWeekEvents.map((e) => e.event_id));
-  const futureEvents = props.upcomingEvents.filter(
+  const futureOneOffs = oneOffUpcoming.filter(
     (ev) => !thisWeekIds.has(ev.event_id),
   );
   const calendarEvents = props.calendarEvents ?? props.upcomingEvents;
@@ -997,8 +1233,8 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
             </section>
           ) : null}
 
-          {/* Upcoming Events */}
-          {futureEvents.length > 0 ? (
+          {/* Upcoming Events — one-off cards first, then hairline divider + Recurring stacked cards */}
+          {futureOneOffs.length > 0 || recurringEvents.length > 0 ? (
             <section style="display:flex;flex-direction:column;gap:1rem">
               <div mix={[sectionHeaderStyles]}>
                 <h2 mix={[sectionHeadingStyles]}>Upcoming Events</h2>
@@ -1006,11 +1242,31 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                   View all
                 </a>
               </div>
-              <div mix={[twoUpCardsStyles]}>
-                {futureEvents.slice(0, 4).map((ev) => (
-                  <EventTile key={ev.event_id} event={ev} />
-                ))}
-              </div>
+              {futureOneOffs.length > 0 ? (
+                <div mix={[twoUpCardsStyles]}>
+                  {futureOneOffs.slice(0, 4).map((ev) => (
+                    <EventTile key={ev.event_id} event={ev} />
+                  ))}
+                </div>
+              ) : null}
+              {recurringEvents.length > 0 ? (
+                <div
+                  style={
+                    futureOneOffs.length > 0
+                      ? "border-top:1px solid color-mix(in oklab, var(--hui-border) 55%, transparent);padding-top:1rem;display:flex;flex-direction:column;gap:0.75rem"
+                      : "display:flex;flex-direction:column;gap:0.75rem"
+                  }
+                >
+                  <h3 style="margin:0;font-size:0.875rem;font-weight:500;color:var(--hui-muted)">
+                    Recurring
+                  </h3>
+                  <div mix={[twoUpCardsStyles]}>
+                    {recurringEvents.slice(0, 6).map((ev) => (
+                      <RecurringEventTile key={ev.event_id} event={ev} />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </section>
           ) : thisWeekEvents.length === 0 ? (
             <div
@@ -1024,7 +1280,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
             </div>
           ) : null}
 
-          {/* Latest News */}
+          {/* Latest News — clean title, formatted date, and 2-line excerpt */}
           {props.recentNews.length > 0 ? (
             <section style="display:flex;flex-direction:column;gap:1rem">
               <div mix={[sectionHeaderStyles]}>
@@ -1034,25 +1290,47 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                 </a>
               </div>
               <div style="display:flex;flex-direction:column;gap:0.75rem">
-                {props.recentNews.slice(0, 3).map((item) => (
-                  <a
-                    key={item.news_id}
-                    href={item.news_url || "/news"}
-                    target={item.news_url ? "_blank" : undefined}
-                    rel={item.news_url ? "noopener noreferrer" : undefined}
-                    mix={[cardOutlineStyles]}
-                    style="display:flex;flex-direction:column;gap:0.25rem;padding:1rem;text-decoration:none;color:var(--hui-ink)"
-                  >
-                    <div style="font-weight:600;font-size:0.95rem">
-                      {item.news_title}
-                    </div>
-                    <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.75rem;color:var(--hui-muted)">
-                      <span>{formatLongDate(item.published_at)}</span>
-                      <span>{item.news_kind}</span>
-                      {item.org_name ? <span>{item.org_name}</span> : null}
-                    </div>
-                  </a>
-                ))}
+                {props.recentNews.slice(0, 3).map((item) => {
+                  const thumb = resolveImageSrc(item.cover_r2_key);
+                  return (
+                    <a
+                      key={item.news_id}
+                      href={item.news_url || "/news"}
+                      target={item.news_url ? "_blank" : undefined}
+                      rel={item.news_url ? "noopener noreferrer" : undefined}
+                      mix={[cardOutlineStyles]}
+                      style="display:flex;gap:1rem;padding:1rem;text-decoration:none;color:var(--hui-ink);align-items:flex-start"
+                    >
+                      {thumb ? (
+                        <div style="width:8rem;height:6rem;flex-shrink:0;position:relative;overflow:hidden;background:var(--hui-elevated)">
+                          <img
+                            src={thumb}
+                            alt=""
+                            loading="lazy"
+                            mix={[eventCoverImgStyles]}
+                          />
+                          <div mix={[eventCoverTintStyles]} />
+                        </div>
+                      ) : null}
+                      <div style="display:flex;flex-direction:column;gap:0.25rem;min-width:0">
+                        <div style="font-weight:600;font-size:0.95rem;line-height:1.35">
+                          {item.news_title}
+                        </div>
+                        <div style="font-size:0.75rem;color:var(--hui-muted)">
+                          {formatLongDate(item.published_at)}
+                        </div>
+                        {item.news_excerpt ? (
+                          <p
+                            mix={[clampTwoLinesStyles]}
+                            style="margin:0.15rem 0 0;font-size:0.875rem;color:var(--hui-muted);line-height:1.45"
+                          >
+                            {cleanWikiText(item.news_excerpt)}
+                          </p>
+                        ) : null}
+                      </div>
+                    </a>
+                  );
+                })}
               </div>
             </section>
           ) : null}
@@ -1133,13 +1411,40 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
           ) : null}
         </div>
 
-        {/* Right Sidebar — clean sticky Calendar only (matching old home.tsx) */}
+        {/* Right Sidebar — clean Calendar + Stay Connected Subscribe CTA */}
         <aside mix={[sidebarStyles]}>
           <MiniCalendar
             events={calendarEvents}
             monthParam={props.monthParam}
             basePath="/"
           />
+          <div mix={[ctaBoxStyles]}>
+            <div style="font-weight:600;font-size:0.9375rem">
+              Stay in the loop
+            </div>
+            <p style="margin:0;font-size:0.8125rem;color:var(--hui-muted);line-height:1.45">
+              Follow St. John&apos;s &amp; NL tech events, jobs, and news via
+              your calendar, RSS reader, or MCP client.
+            </p>
+            <div style="display:flex;flex-direction:column;gap:0.4rem">
+              <a
+                href="/calendar.ics"
+                mix={[chipLinkStyles]}
+                style="justify-content:space-between;font-size:0.8125rem"
+              >
+                <span>Add Events Calendar</span>
+                <span style="color:var(--hui-muted)">.ics</span>
+              </a>
+              <a
+                href="/stay-connected"
+                mix={[chipLinkStyles]}
+                style="justify-content:space-between;font-size:0.8125rem"
+              >
+                <span>Subscribe via RSS &amp; Feeds</span>
+                <span style="color:var(--hui-muted)">→</span>
+              </a>
+            </div>
+          </div>
         </aside>
       </div>
     </HarbourShell>

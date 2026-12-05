@@ -556,10 +556,14 @@ erDiagram
         TEXT event_id PK
         TEXT event_slug UK
         TEXT organizer_org_id
+        TEXT organizer_name
         TEXT event_title
+        TEXT event_description
         TEXT event_location
         TEXT event_url
         TEXT cover_r2_key
+        TEXT icon_r2_key
+        TEXT recurrence_rule
         INTEGER starts_at
         INTEGER ends_at
         TEXT event_status
@@ -569,7 +573,9 @@ erDiagram
         TEXT news_slug UK
         TEXT org_id
         TEXT news_title
+        TEXT news_excerpt
         TEXT news_url
+        TEXT cover_r2_key
         TEXT news_kind
         INTEGER published_at
         TEXT news_status
@@ -715,18 +721,22 @@ erDiagram
 
 #### `events` (PK: `event_id`)
 
-| Column             | Type      | Constraints      | Default |
-| ------------------ | --------- | ---------------- | ------- |
-| `event_id`         | `TEXT`    | PK               | —       |
-| `event_slug`       | `TEXT`    | UNIQUE, NOT NULL | —       |
-| `organizer_org_id` | `TEXT`    | nullable         | —       |
-| `event_title`      | `TEXT`    | NOT NULL         | —       |
-| `event_location`   | `TEXT`    | nullable         | —       |
-| `event_url`        | `TEXT`    | nullable         | —       |
-| `cover_r2_key`     | `TEXT`    | nullable         | —       |
-| `starts_at`        | `INTEGER` | NOT NULL         | —       |
-| `ends_at`          | `INTEGER` | nullable         | —       |
-| `event_status`     | `TEXT`    | NOT NULL         | —       |
+| Column              | Type      | Constraints      | Default |
+| ------------------- | --------- | ---------------- | ------- |
+| `event_id`          | `TEXT`    | PK               | —       |
+| `event_slug`        | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `organizer_org_id`  | `TEXT`    | nullable         | —       |
+| `organizer_name`    | `TEXT`    | nullable         | —       |
+| `event_title`       | `TEXT`    | NOT NULL         | —       |
+| `event_description` | `TEXT`    | nullable         | —       |
+| `event_location`    | `TEXT`    | nullable         | —       |
+| `event_url`         | `TEXT`    | nullable         | —       |
+| `cover_r2_key`      | `TEXT`    | nullable         | —       |
+| `icon_r2_key`       | `TEXT`    | nullable         | —       |
+| `recurrence_rule`   | `TEXT`    | nullable         | —       |
+| `starts_at`         | `INTEGER` | NOT NULL         | —       |
+| `ends_at`           | `INTEGER` | nullable         | —       |
+| `event_status`      | `TEXT`    | NOT NULL         | —       |
 
 #### `news_items` (PK: `news_id`)
 
@@ -736,7 +746,9 @@ erDiagram
 | `news_slug`    | `TEXT`    | UNIQUE, NOT NULL | —       |
 | `org_id`       | `TEXT`    | nullable         | —       |
 | `news_title`   | `TEXT`    | NOT NULL         | —       |
+| `news_excerpt` | `TEXT`    | nullable         | —       |
 | `news_url`     | `TEXT`    | nullable         | —       |
+| `cover_r2_key` | `TEXT`    | nullable         | —       |
 | `news_kind`    | `TEXT`    | NOT NULL         | —       |
 | `published_at` | `INTEGER` | NOT NULL         | —       |
 | `news_status`  | `TEXT`    | NOT NULL         | —       |
