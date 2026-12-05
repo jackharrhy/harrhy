@@ -48,4 +48,44 @@ mutual
         DerivesRw model tuples objType objId rel subjType subjId (.union rules)
 end
 
+mutual
+  /-- Executable fuel-bounded Zanzibar evaluator used for Lean → TypeScript DRT vector generation. -/
+  def evalRebac (fuel : Nat) (model : ModelSpec) (tuples : List Tuple)
+      (objType objId rel subjType subjId : String) : Bool :=
+    match fuel with
+    | 0 => false
+    | fuel' + 1 =>
+      match lookupRewrite model objType rel with
+      | none => false
+      | some rw => evalRw fuel' model tuples objType objId rel subjType subjId rw
+  termination_by (fuel, 0)
+
+  def evalRw (fuel : Nat) (model : ModelSpec) (tuples : List Tuple)
+      (objType objId rel subjType subjId : String) : Rewrite → Bool
+    | .direct =>
+      tuples.any fun t =>
+        if t.objType == objType && t.objId == objId && t.rel == rel then
+          match t.subjRel with
+          | none => t.subjType == subjType && t.subjId == subjId
+          | some uRel => evalRebac fuel model tuples t.subjType t.subjId uRel subjType subjId
+        else false
+    | .computed targetRel =>
+      evalRebac fuel model tuples objType objId targetRel subjType subjId
+    | .tupleToUserset tuplesetRel computedRel =>
+      tuples.any fun t =>
+        t.objType == objType && t.objId == objId && t.rel == tuplesetRel && t.subjRel.isNone &&
+        evalRebac fuel model tuples t.subjType t.subjId computedRel subjType subjId
+    | .union rules =>
+      evalRwList fuel model tuples objType objId rel subjType subjId rules
+  termination_by rw => (fuel, sizeOf rw + 1)
+
+  def evalRwList (fuel : Nat) (model : ModelSpec) (tuples : List Tuple)
+      (objType objId rel subjType subjId : String) : List Rewrite → Bool
+    | [] => false
+    | r :: rs =>
+      evalRw fuel model tuples objType objId rel subjType subjId r ||
+      evalRwList fuel model tuples objType objId rel subjType subjId rs
+  termination_by rs => (fuel, sizeOf rs + 1)
+end
+
 end HarrhyFormal.Semantics.Zanzibar

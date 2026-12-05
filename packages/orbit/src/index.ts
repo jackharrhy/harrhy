@@ -35,6 +35,12 @@ export {
   type OrbViewsMap,
   type OrbViewsOutput,
 } from "./orb.ts";
+export {
+  OrbLockedColumnError,
+  type OrbOperationHook,
+  type OrbOperationKind,
+  type OrbOperationSpec,
+} from "./orb-ops.ts";
 export { DurableObjectKVStore, type OrbitKVStore } from "./store.ts";
 export {
   hasRole,

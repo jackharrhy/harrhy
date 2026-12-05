@@ -357,3 +357,5 @@ export function createRebacStore<TSchema extends Record<string, unknown>>(
     listAuditForDid,
   };
 }
+
+export type RebacStore = ReturnType<typeof createRebacStore>;

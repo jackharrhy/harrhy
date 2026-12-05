@@ -16,6 +16,17 @@ import {
   type OrbStorageInput,
 } from "./do-sqlite.ts";
 import {
+  compileOrbOperations,
+  type OrbOperationHook,
+  type OrbOperationSpec,
+} from "./orb-ops.ts";
+import {
+  createRebacStore,
+  orbitRebacSchema,
+  type RebacModel,
+  type RebacStore,
+} from "./rebac.ts";
+import {
   OrbAuthError,
   type JsonValue,
   type OrbBinarySink,
@@ -101,6 +112,7 @@ export interface OrbContext<
   readonly db: OrbDatabase<TSchema>;
   readonly principal: TPrincipal;
   readonly env: TEnv;
+  readonly rebac?: RebacStore;
   invalidate(...viewNames: TViewName[]): void;
 }
 
@@ -156,13 +168,22 @@ export interface OrbDefinition<
   readonly migrations?: readonly OrbMigration<TSchema>[];
   readonly views: TViews;
   readonly methods: TMethods;
+  readonly rebac?: RebacModel;
+  readonly systemId?: string;
+  readonly resolveActorDid?: (principal: any) => string | null;
+  readonly operations?: Record<string, OrbOperationSpec>;
+  readonly hooks?: Record<
+    string,
+    OrbOperationHook<any, Extract<keyof TViews, string>, any, TSchema>
+  >;
   readonly _ephemeralBrand?: TEphemeral;
 }
 
 /**
  * Defines a schema-first `@harrhy/orbit` Orb backed by `drizzle-orm/durable-sqlite`
- * tables, automatic schema sync, optional typed data migrations, `remix/data-schema`
- * validated RPC, and Cap'n Web acknowledged view & ephemeral subscriptions.
+ * tables, automatic schema sync, optional typed data migrations, optional Lean-verified
+ * Zanzibar ReBAC + declarative operations/hooks, `remix/data-schema` validated RPC,
+ * and Cap'n Web acknowledged view & ephemeral subscriptions.
  */
 export function defineOrb<
   TSchema extends OrbSchema,
@@ -178,7 +199,20 @@ export function defineOrb<
     "_ephemeralBrand"
   >,
 ): OrbDefinition<TSchema, TViews, TMethods, TEphemeral> {
-  return def;
+  if (!def.operations) {
+    return def;
+  }
+  const compiledMethods = compileOrbOperations(def.schema, def.methods, {
+    rebac: def.rebac,
+    systemId: def.systemId,
+    resolveActorDid: def.resolveActorDid,
+    operations: def.operations,
+    hooks: def.hooks,
+  });
+  return {
+    ...def,
+    methods: compiledMethods,
+  };
 }
 
 export type OrbAuthorizeAction =
@@ -276,6 +310,7 @@ export class OrbRuntime<
   readonly db: OrbDatabase<TSchema>;
   readonly sql: DurableSqlStorage;
   readonly orb: OrbDefinition<TSchema, TViews, TMethods, TEphemeral>;
+  readonly rebac?: RebacStore;
   private readonly internalDb: OrbDatabase<typeof internalSchema>;
   private readonly authorizeFn?: OrbAuthorizeFn<TPrincipal>;
   private readonly aroundCallFn?: OrbRuntimeOptions<TPrincipal>["aroundCall"];
@@ -317,6 +352,12 @@ export class OrbRuntime<
     this.pollIntervalMs = options?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.db = createOrbDrizzle(this.sql, orb.schema);
     this.internalDb = createOrbDrizzle(this.sql, internalSchema);
+    if (orb.rebac) {
+      this.rebac = createRebacStore(
+        createOrbDrizzle(this.sql, orbitRebacSchema),
+        orb.rebac,
+      );
+    }
     for (const viewName of Object.keys(orb.views)) {
       this.viewRevisions.set(viewName, 1);
     }
@@ -327,6 +368,9 @@ export class OrbRuntime<
     if (this.migratingPromise) return this.migratingPromise;
     this.migratingPromise = (async () => {
       syncDrizzleSchema(this.sql, internalSchema);
+      if (this.orb.rebac) {
+        syncDrizzleSchema(this.sql, orbitRebacSchema);
+      }
       syncDrizzleSchema(this.sql, this.orb.schema);
       await this.runDataMigrations();
       this.loadPersistedViewRevisions();
@@ -555,6 +599,7 @@ export class OrbRuntime<
         db: this.db,
         principal,
         env: env as TEnv,
+        rebac: this.rebac,
         invalidate: (...names) => {
           for (const n of names) invalidated.add(n);
         },

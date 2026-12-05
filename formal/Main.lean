@@ -34,6 +34,8 @@ def main (args : List String) : IO Unit := do
           Codegen.StateMachine.emitTypeScript Data.Machines.telemetryGearMachine)
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-ops.gen.ts",
           Codegen.Operations.emitHarbourOpsTs)
+      , (s!"{repoRoot}/packages/orbit/src/drt-vectors.gen.ts",
+          Codegen.Drt.emitDrtVectorsTs)
       ]
     for (path, content) in outputs do
       IO.FS.writeFile path content
