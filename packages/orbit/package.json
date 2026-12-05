@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
+    "./http": "./src/http.ts",
     "./mcp": "./src/mcp.ts",
     "./rebac": "./src/rebac.ts",
     "./signal": "./src/signal.ts",

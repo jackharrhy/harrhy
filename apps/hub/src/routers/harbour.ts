@@ -8,6 +8,15 @@ import {
 import { currentLog } from "@harrhy/logger";
 import { OrbAuthError, z } from "@harrhy/orbit";
 import {
+  CORS_HEADERS,
+  jsonResponse,
+  redirectToAuthBounce,
+  renderRssXml,
+  rssResponse,
+  toRssDate,
+  withCors,
+} from "@harrhy/orbit/http";
+import {
   buildMcpLogFields,
   compactMcpRecord,
   createNativeHandler,
@@ -454,35 +463,6 @@ async function loadManageSnapshot(
   };
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id",
-};
-
-function withCors(response: Response): Response {
-  const headers = new Headers(response.headers);
-  for (const [k, v] of Object.entries(CORS_HEADERS)) {
-    headers.set(k, v);
-  }
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
-function jsonResponse(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=60",
-    },
-  });
-}
-
 function parseLimit(raw: string | null): number | undefined {
   if (!raw) return undefined;
   const n = Number.parseInt(raw, 10);
@@ -504,82 +484,6 @@ function resolveAffiliationParam(sp: URLSearchParams): string | undefined {
   if (explicit) return explicit;
   if (parseBoolParam(sp.get("technl"))) return "technl";
   return undefined;
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
-
-function toRssDate(epochMs: number | null | undefined): string {
-  if (typeof epochMs !== "number" || !Number.isFinite(epochMs)) {
-    return new Date().toUTCString();
-  }
-  return new Date(epochMs).toUTCString();
-}
-
-interface RssItem {
-  title: string;
-  link: string;
-  guid: string;
-  description: string;
-  pubDate: string;
-  categories?: string[];
-}
-
-function renderRssXml(channel: {
-  title: string;
-  link: string;
-  description: string;
-  selfUrl: string;
-  items: RssItem[];
-}): string {
-  const itemXml = channel.items
-    .map((item) => {
-      const cats = (item.categories ?? [])
-        .map((c) => `      <category>${escapeXml(c)}</category>`)
-        .join("\n");
-      return [
-        "    <item>",
-        `      <title>${escapeXml(item.title)}</title>`,
-        `      <link>${escapeXml(item.link)}</link>`,
-        `      <guid isPermaLink="false">${escapeXml(item.guid)}</guid>`,
-        `      <description>${escapeXml(item.description)}</description>`,
-        `      <pubDate>${escapeXml(item.pubDate)}</pubDate>`,
-        cats,
-        "    </item>",
-      ]
-        .filter(Boolean)
-        .join("\n");
-    })
-    .join("\n");
-
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
-    "  <channel>",
-    `    <title>${escapeXml(channel.title)}</title>`,
-    `    <link>${escapeXml(channel.link)}</link>`,
-    `    <description>${escapeXml(channel.description)}</description>`,
-    `    <atom:link href="${escapeXml(channel.selfUrl)}" rel="self" type="application/rss+xml" />`,
-    itemXml,
-    "  </channel>",
-    "</rss>",
-  ].join("\n");
-}
-
-function rssResponse(xml: string): Response {
-  return new Response(xml, {
-    status: 200,
-    headers: {
-      "Content-Type": "application/rss+xml; charset=utf-8",
-      "Cache-Control": "public, max-age=120",
-    },
-  });
 }
 
 const HARBOUR_PUBLIC_ORIGIN = "https://siliconharbour.dev";
@@ -1307,9 +1211,7 @@ export function createHarbourRouter(
         }
         const session = await auth.getSession(request);
         if (!session) {
-          const bounce = new URL("/bounce", auth.getAuthOrigin(url));
-          bounce.searchParams.set("next", url.toString());
-          return Response.redirect(bounce.toString(), 303);
+          return redirectToAuthBounce(auth.getAuthOrigin(url), url.toString());
         }
         const snapshot = await loadManageSnapshot(client, session.did);
         if (
@@ -1352,9 +1254,10 @@ export function createHarbourRouter(
         }
         const session = await auth.getSession(request);
         if (!session) {
-          const bounce = new URL("/bounce", auth.getAuthOrigin(url));
-          bounce.searchParams.set("next", new URL("/manage", url.origin).href);
-          return Response.redirect(bounce.toString(), 303);
+          return redirectToAuthBounce(
+            auth.getAuthOrigin(url),
+            new URL("/manage", url.origin).href,
+          );
         }
         const form = await request.formData();
         const op = formStr(form, "op");
@@ -1722,12 +1625,14 @@ export function createHarbourRouter(
         });
         const suffix = affiliation ? ` (${affiliation})` : "";
         return rssResponse(
-          renderRssXml({
-            title: `Silicon Harbour Jobs${suffix}`,
-            link: `${url.origin}/jobs`,
-            description: `Active tech jobs in Newfoundland & Labrador${suffix}.`,
-            selfUrl: url.href,
-            items: items.map((job) => ({
+          renderRssXml(
+            {
+              title: `Silicon Harbour Jobs${suffix}`,
+              link: `${url.origin}/jobs`,
+              description: `Active tech jobs in Newfoundland & Labrador${suffix}.`,
+              selfUrl: url.href,
+            },
+            items.map((job) => ({
               title: `${job.job_title} — ${job.org_name}`,
               link: job.job_url ?? `${url.origin}/jobs/${job.job_id}`,
               guid: `harbour:job:${job.job_id}`,
@@ -1737,7 +1642,7 @@ export function createHarbourRouter(
               pubDate: toRssDate(job.posted_at),
               categories: [...job.affiliations, ...job.tags],
             })),
-          }),
+          ),
         );
       },
 
@@ -1752,12 +1657,14 @@ export function createHarbourRouter(
           limit: parseLimit(sp.get("limit")) ?? 100,
         });
         return rssResponse(
-          renderRssXml({
-            title: "Silicon Harbour Events",
-            link: `${url.origin}/events`,
-            description: "Tech community events in Newfoundland & Labrador.",
-            selfUrl: url.href,
-            items: items.map((ev) => ({
+          renderRssXml(
+            {
+              title: "Silicon Harbour Events",
+              link: `${url.origin}/events`,
+              description: "Tech community events in Newfoundland & Labrador.",
+              selfUrl: url.href,
+            },
+            items.map((ev) => ({
               title: ev.event_title,
               link: ev.event_url ?? `${url.origin}/events/${ev.event_slug}`,
               guid: `harbour:event:${ev.event_id}`,
@@ -1767,7 +1674,7 @@ export function createHarbourRouter(
               pubDate: toRssDate(ev.starts_at),
               categories: ev.tags,
             })),
-          }),
+          ),
         );
       },
 
@@ -1782,12 +1689,14 @@ export function createHarbourRouter(
           limit: parseLimit(sp.get("limit")) ?? 100,
         });
         return rssResponse(
-          renderRssXml({
-            title: "Silicon Harbour News",
-            link: `${url.origin}/news`,
-            description: "Tech community news in Newfoundland & Labrador.",
-            selfUrl: url.href,
-            items: items.map((n) => ({
+          renderRssXml(
+            {
+              title: "Silicon Harbour News",
+              link: `${url.origin}/news`,
+              description: "Tech community news in Newfoundland & Labrador.",
+              selfUrl: url.href,
+            },
+            items.map((n) => ({
               title: n.news_title,
               link: n.news_url ?? `${url.origin}/news/${n.news_slug}`,
               guid: `harbour:news:${n.news_id}`,
@@ -1797,7 +1706,7 @@ export function createHarbourRouter(
               pubDate: toRssDate(n.published_at),
               categories: [n.news_kind, ...n.tags],
             })),
-          }),
+          ),
         );
       },
     },
