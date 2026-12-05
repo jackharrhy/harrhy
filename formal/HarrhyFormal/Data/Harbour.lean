@@ -131,15 +131,6 @@ def tableSpecs : List TableSpec :=
         , { name := "last_seen_at", sqlType := .integer }
         ]
       pk := ["source_id", "external_id"] }
-  , { name := "partner_policies"
-      tsIdent := "harbourPartnerPolicies"
-      columns :=
-        [ { name := "partner_entity_id", sqlType := .text }
-        , { name := "flood_mode", sqlType := .text }
-        , { name := "updated_at", sqlType := .integer }
-        , { name := "updated_by", sqlType := .text }
-        ]
-      pk := ["partner_entity_id"] }
   , { name := "audit_log"
       tsIdent := "harbourAuditLog"
       columns :=
@@ -157,11 +148,10 @@ def tableSpecs : List TableSpec :=
       pk := ["audit_id"] }
   ]
 
-/-- All 17 enforced intra-Orb foreign keys (drives BOTH formal FK proofs AND Mermaid ER diagrams). -/
+/-- All 16 enforced intra-Orb foreign keys (drives BOTH formal FK proofs AND Mermaid ER diagrams). -/
 def relations : List TableRelSpec :=
   [ { fromTable := "entity_relations", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "subject" }
   , { fromTable := "entity_relations", fromCol := "related_entity_id", toTable := "entities", toCol := "entity_id", label := "related" }
-  , { fromTable := "partner_policies", fromCol := "partner_entity_id", toTable := "entities", toCol := "entity_id", label := "governs", cardinality := .oneToOne }
   , { fromTable := "jobs", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "posts" }
   , { fromTable := "events", fromCol := "organizer_entity_id", toTable := "entities", toCol := "entity_id", label := "organizes" }
   , { fromTable := "news_items", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "publishes" }

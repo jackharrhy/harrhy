@@ -17,7 +17,6 @@ import {
   type HarbourJobQuery,
   type HarbourManageSnapshot,
   type HarbourNewsQuery,
-  type HarbourPartnerPolicyRow,
   type HarbourStore,
 } from "./harbour-store.ts";
 
@@ -85,10 +84,6 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     actorDid: string,
   ): Promise<HarbourActorCapabilities> {
     return (await this.storePromise).getActorCapabilities(actorDid);
-  }
-
-  async queryPartnerPolicies(): Promise<HarbourPartnerPolicyRow[]> {
-    return (await this.storePromise).queryPartnerPolicies();
   }
 
   async queryImportSources(): Promise<HarbourImportSourceRow[]> {

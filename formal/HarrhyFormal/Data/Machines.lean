@@ -5,7 +5,7 @@ import HarrhyFormal.Data.Types
 
 Pruned trivial/contradictory machines (`Plugins`, `OrbitWatch`).
 Only state machines with real safety invariants live here:
-1. `harbourJobMachine` — moderation × scraper no-resurrection × 3-state flood lever
+1. `harbourJobMachine` — moderation × scraper no-resurrection
 2. `teacmsPageMachine` — public/private ATProto mirror isolation
 3. `telemetryGearMachine` — gear shift & auto-brake (aligned to `"sneeze"` default)
 -/
@@ -16,7 +16,7 @@ def harbourJobMachine : MachineSpec :=
   { name := "Harbour Job Moderation & Ingestion"
     tsPrefix := "HarbourJob"
     ownerOrb := "do:HarbourOrbObject"
-    governsTable := "jobs / imported_records / partner_policies"
+    governsTable := "jobs / imported_records"
     initialState := "pending"
     states := ["pending", "published", "hidden", "rejected", "blocked", "archived"]
     events :=

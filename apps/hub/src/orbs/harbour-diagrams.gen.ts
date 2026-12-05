@@ -2,9 +2,9 @@
 // Do not hand-edit — edit Lean specs in `formal/HarrhyFormal/Data/` and run `mise run formal`.
 
 export const HARBOUR_FORMAL_STATS = {
-  tableCount: 14,
-  relationCount: 17,
-  mutationCount: 20,
+  tableCount: 13,
+  relationCount: 16,
+  mutationCount: 19,
   jobStateCount: 6,
   jobTransitionCount: 20,
 } as const;
@@ -107,12 +107,6 @@ export const HARBOUR_ER_MERMAID = `erDiagram
         TEXT content_hash
         INTEGER last_seen_at
     }
-    PARTNER_POLICIES {
-        TEXT partner_entity_id PK
-        TEXT flood_mode
-        INTEGER updated_at
-        TEXT updated_by
-    }
     AUDIT_LOG {
         TEXT audit_id PK
         TEXT actor_did
@@ -127,7 +121,6 @@ export const HARBOUR_ER_MERMAID = `erDiagram
     }
     ENTITIES ||--o{ ENTITY_RELATIONS : "subject"
     ENTITIES ||--o{ ENTITY_RELATIONS : "related"
-    ENTITIES ||--o| PARTNER_POLICIES : "governs"
     ENTITIES ||--o{ JOBS : "posts"
     ENTITIES ||--o{ EVENTS : "organizes"
     ENTITIES ||--o{ NEWS_ITEMS : "publishes"

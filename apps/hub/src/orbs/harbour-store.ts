@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, or } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import {
   defineOrb,
@@ -40,7 +40,6 @@ const {
   harbourNewsTags,
   harbourImportSources,
   harbourImportedRecords,
-  harbourPartnerPolicies,
   harbourAuditLog,
 } = harbourSchema;
 
@@ -71,8 +70,6 @@ export type HarbourJobRow = typeof harbourJobs.$inferSelect;
 type HarbourEventRow = typeof harbourEvents.$inferSelect;
 type HarbourNewsRow = typeof harbourNewsItems.$inferSelect;
 export type HarbourAuditRow = typeof harbourAuditLog.$inferSelect;
-export type HarbourPartnerPolicyRow =
-  typeof harbourPartnerPolicies.$inferSelect;
 export type HarbourImportSourceRow = typeof harbourImportSources.$inferSelect;
 
 export interface HarbourActorCapabilities {
@@ -105,18 +102,17 @@ interface HarbourCapabilityTuple {
 export interface HarbourManageSnapshot {
   capabilities: HarbourActorCapabilities;
   entities: EnrichedHarbourEntity[];
+  publicCompanies: EnrichedHarbourEntity[];
   relations: HarbourEntityRelationRow[];
   jobs: EnrichedHarbourJob[];
   events: EnrichedHarbourEvent[];
   news: EnrichedHarbourNews[];
   importSources: HarbourImportSourceRow[];
-  partnerPolicies: HarbourPartnerPolicyRow[];
   roleTuples: HarbourRoleTuple[];
   capabilityTuples: HarbourCapabilityTuple[];
   auditLog: HarbourAuditRow[];
 }
 
-export type HarbourFloodMode = "normal" | "throttle" | "paused";
 type HarbourTagTargetKind = "entity" | "job" | "event" | "news";
 
 export interface EnrichedHarbourEntity extends HarbourEntityRow {
@@ -197,26 +193,6 @@ function matchesSearch(
   const needle = q?.trim().toLowerCase();
   if (!needle) return true;
   return fields.some((f) => (f ?? "").toLowerCase().includes(needle));
-}
-
-function getEntityFloodMode(
-  db: HarbourOrbDb,
-  entityId: string,
-): HarbourFloodMode {
-  const rels = db
-    .select({ related_entity_id: harbourEntityRelations.related_entity_id })
-    .from(harbourEntityRelations)
-    .where(eq(harbourEntityRelations.entity_id, entityId))
-    .all();
-  const candidateIds = [entityId, ...rels.map((r) => r.related_entity_id)];
-  const policies = db
-    .select()
-    .from(harbourPartnerPolicies)
-    .where(inArray(harbourPartnerPolicies.partner_entity_id, candidateIds))
-    .all();
-  if (policies.some((p) => p.flood_mode === "paused")) return "paused";
-  if (policies.some((p) => p.flood_mode === "throttle")) return "throttle";
-  return "normal";
 }
 
 function writeHarbourAudit(
@@ -366,11 +342,9 @@ const harbourOrb = defineOrb({
           job_title: trimStr(input.job_title),
         };
       },
-      before(ctx, input, existing) {
+      before(_ctx, input, existing) {
         const entityId = String(input.entity_id);
-        const flood = getEntityFloodMode(ctx.db, entityId);
-        const defaultStatus: HarbourJobState =
-          flood === "normal" ? "published" : "pending";
+        const defaultStatus: HarbourJobState = "published";
         const base: Record<string, unknown> = {
           job_id: input.job_id,
           entity_id: entityId,
@@ -520,16 +494,6 @@ const harbourOrb = defineOrb({
         };
       },
     },
-    setPartnerPolicy: {
-      before(ctx, input) {
-        return {
-          partner_entity_id: input.partner_entity_id,
-          flood_mode: input.flood_mode,
-          updated_at: Date.now(),
-          updated_by: String(ctx.principal),
-        };
-      },
-    },
   },
   views: {
     entities: (db) => db.select().from(harbourEntities).all(),
@@ -539,7 +503,6 @@ const harbourOrb = defineOrb({
     news: (db) => db.select().from(harbourNewsItems).all(),
     tags: (db) => db.select().from(harbourTags).all(),
     imports: (db) => db.select().from(harbourImportSources).all(),
-    policies: (db) => db.select().from(harbourPartnerPolicies).all(),
     roles: () => [],
   },
   methods: {
@@ -910,9 +873,7 @@ const harbourOrb = defineOrb({
               )
               .run();
           } else {
-            const flood = getEntityFloodMode(ctx.db, item.entity_id);
-            const initialStatus: HarbourJobState =
-              flood === "normal" ? "published" : "pending";
+            const initialStatus: HarbourJobState = "published";
             const jobId = crypto.randomUUID();
             ctx.db
               .insert(harbourJobs)
@@ -1476,14 +1437,6 @@ export async function createHarbourStore(
     };
   }
 
-  function queryPartnerPolicies(): HarbourPartnerPolicyRow[] {
-    return db
-      .select()
-      .from(harbourPartnerPolicies)
-      .orderBy(asc(harbourPartnerPolicies.partner_entity_id))
-      .all();
-  }
-
   function queryImportSources(): HarbourImportSourceRow[] {
     return db
       .select()
@@ -1513,12 +1466,12 @@ export async function createHarbourStore(
       return {
         capabilities,
         entities: [],
+        publicCompanies: [],
         relations: [],
         jobs: [],
         events: [],
         news: [],
         importSources: [],
-        partnerPolicies: [],
         roleTuples: [],
         capabilityTuples: [],
         auditLog: [],
@@ -1532,6 +1485,9 @@ export async function createHarbourStore(
     const entities = capabilities.canManageEntities
       ? allEntities
       : allEntities.filter((e) => managedSet.has(e.entity_id));
+    const publicCompanies = allEntities.filter(
+      (e) => e.entity_kind === "company",
+    );
 
     const allRelations = queryEntityRelations();
     const relations = capabilities.canManageEntities
@@ -1565,11 +1521,6 @@ export async function createHarbourStore(
     const importSources = capabilities.canManageImports
       ? queryImportSources()
       : [];
-
-    const allPolicies = queryPartnerPolicies();
-    const partnerPolicies = capabilities.isSuperadmin
-      ? allPolicies
-      : allPolicies.filter((p) => adminSet.has(p.partner_entity_id));
 
     const allTuples = db.select().from(orbitRebacSchema.orbitTuples).all();
     const roleTuples: HarbourRoleTuple[] = allTuples
@@ -1608,12 +1559,12 @@ export async function createHarbourStore(
     return {
       capabilities,
       entities,
+      publicCompanies,
       relations,
       jobs,
       events,
       news,
       importSources,
-      partnerPolicies,
       roleTuples,
       capabilityTuples,
       auditLog,
@@ -1644,7 +1595,6 @@ export async function createHarbourStore(
     queryNews,
     queryAuditLog,
     getActorCapabilities,
-    queryPartnerPolicies,
     queryImportSources,
     queryManageSnapshot,
   };

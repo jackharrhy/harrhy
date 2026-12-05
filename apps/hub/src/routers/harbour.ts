@@ -53,12 +53,12 @@ import {
   type HarbourJobQuery,
   type HarbourManageSnapshot,
   type HarbourNewsQuery,
-  type HarbourPartnerPolicyRow,
 } from "../orbs/harbour-store.ts";
 import {
   renderHarbourManageForbidden,
   renderHarbourManagePage,
   resolveActiveManageTab,
+  resolveActivePortalTab,
 } from "../views/harbour-manage.tsx";
 import {
   renderHarbourAboutPage,
@@ -92,9 +92,6 @@ export interface HarbourManageClient extends HarbourReadClient {
   getActorCapabilities(
     actorDid: string,
   ): Promise<HarbourActorCapabilities> | HarbourActorCapabilities;
-  queryPartnerPolicies():
-    | Promise<HarbourPartnerPolicyRow[]>
-    | HarbourPartnerPolicyRow[];
   queryImportSources():
     | Promise<HarbourImportSourceRow[]>
     | HarbourImportSourceRow[];
@@ -189,7 +186,6 @@ function parseTimestampInput(raw: string, fieldName: string): number {
 }
 
 const VALID_JOB_STATUSES = new Set<string>([
-  "all",
   "pending",
   "published",
   "hidden",
@@ -198,9 +194,9 @@ const VALID_JOB_STATUSES = new Set<string>([
   "archived",
 ]);
 
-function parseJobStatusFilter(raw: string | null): HarbourJobState | "all" {
-  const val = raw?.trim().toLowerCase() ?? "all";
-  return VALID_JOB_STATUSES.has(val) ? (val as HarbourJobState | "all") : "all";
+function parseJobStatusFilter(raw: string | null): HarbourJobState {
+  const val = raw?.trim().toLowerCase() ?? "pending";
+  return VALID_JOB_STATUSES.has(val) ? (val as HarbourJobState) : "pending";
 }
 
 function buildManagePayload(
@@ -355,21 +351,6 @@ function buildManagePayload(
         enabled: enabledRaw === "0" ? 0 : 1,
       };
     }
-    case "setPartnerPolicy": {
-      const partner_entity_id = formStr(form, "partner_entity_id");
-      const flood_mode = formStr(form, "flood_mode");
-      if (
-        !partner_entity_id ||
-        (flood_mode !== "normal" &&
-          flood_mode !== "throttle" &&
-          flood_mode !== "paused")
-      ) {
-        throw new InvalidManageInputError(
-          "setPartnerPolicy requires partner_entity_id and flood_mode (normal|throttle|paused)",
-        );
-      }
-      return { partner_entity_id, flood_mode };
-    }
     case "grantRole":
     case "revokeRole": {
       const entity_id = formStr(form, "entity_id");
@@ -425,12 +406,12 @@ async function loadManageSnapshot(
     return {
       capabilities,
       entities: [],
+      publicCompanies: [],
       relations: [],
       jobs: [],
       events: [],
       news: [],
       importSources: [],
-      partnerPolicies: [],
       roleTuples: [],
       capabilityTuples: [],
       auditLog: [],
@@ -443,7 +424,6 @@ async function loadManageSnapshot(
     allJobs,
     allEvents,
     allNews,
-    allPolicies,
     importSources,
     allRelations,
     auditLog,
@@ -452,7 +432,6 @@ async function loadManageSnapshot(
     client.queryJobs({ status: "all", limit: 500 }),
     client.queryEvents({ limit: 500 }),
     client.queryNews({ limit: 500 }),
-    client.queryPartnerPolicies(),
     capabilities.canManageImports ? client.queryImportSources() : [],
     client.queryEntityRelations ? client.queryEntityRelations() : [],
     client.queryAuditLog({ actorDid, limit: 100 }),
@@ -462,6 +441,7 @@ async function loadManageSnapshot(
     entities: capabilities.canManageEntities
       ? allEntities
       : allEntities.filter((e) => managedSet.has(e.entity_id)),
+    publicCompanies: allEntities.filter((e) => e.entity_kind === "company"),
     relations: capabilities.canManageEntities
       ? allRelations
       : allRelations.filter(
@@ -484,9 +464,6 @@ async function loadManageSnapshot(
           (n) => n.entity_id !== null && managedSet.has(n.entity_id),
         ),
     importSources,
-    partnerPolicies: capabilities.isSuperadmin
-      ? allPolicies
-      : allPolicies.filter((p) => adminSet.has(p.partner_entity_id)),
     roleTuples: [],
     capabilityTuples: [],
     auditLog,
@@ -506,7 +483,6 @@ const FRIENDLY_OP_NOTICES: Record<string, string> = {
   upsertNewsItem: "Saved news item.",
   deleteNewsItem: "Deleted news item.",
   upsertImportSource: "Saved import source.",
-  setPartnerPolicy: "Updated job intake setting.",
   grantRole: "Added team member.",
   revokeRole: "Removed team member.",
   grantCapability: "Enabled site-wide access.",
@@ -1098,6 +1074,7 @@ const harbourRoutes = route({
   authCallback: get("/_auth/callback"),
   manage: get("/manage"),
   manageAction: post("/manage/action"),
+  managePortal: get("/manage/:slug"),
   home: get("/"),
   jobs: get("/jobs"),
   events: get("/events"),
@@ -1212,6 +1189,39 @@ export function createHarbourRouter(
           );
         }
         const sp = url.searchParams;
+        const hasSiteWideAccess =
+          snapshot.capabilities.isSuperadmin ||
+          snapshot.capabilities.systemCapabilities.length > 0;
+        if (!hasSiteWideAccess) {
+          const managedSet = new Set(snapshot.capabilities.managedEntityIds);
+          const childEntityIds = new Set(
+            snapshot.relations
+              .filter((r) => managedSet.has(r.related_entity_id))
+              .map((r) => r.entity_id),
+          );
+          const rootCandidates = [
+            ...snapshot.capabilities.adminEntityIds,
+            ...snapshot.capabilities.moderatorEntityIds,
+            ...snapshot.capabilities.managedEntityIds,
+          ];
+          const primaryId =
+            rootCandidates.find((id) => !childEntityIds.has(id)) ??
+            rootCandidates[0];
+          const primaryEntity = snapshot.entities.find(
+            (e) => e.entity_id === primaryId,
+          );
+          if (primaryEntity) {
+            const portalUrl = new URL(
+              `/manage/${primaryEntity.entity_slug}`,
+              url.origin,
+            );
+            for (const key of ["tab", "status", "q", "edit", "notice"]) {
+              const val = sp.get(key);
+              if (val) portalUrl.searchParams.set(key, val);
+            }
+            return Response.redirect(portalUrl.toString(), 302);
+          }
+        }
         const activeTab = resolveActiveManageTab(
           sp.get("tab"),
           snapshot.capabilities,
@@ -1239,11 +1249,68 @@ export function createHarbourRouter(
             searchQuery: sp.get("q")?.trim() || undefined,
             editId: sp.get("edit")?.trim() || undefined,
             isNew: sp.get("new") === "1",
-            selectedPartnerId: sp.get("partner")?.trim() || undefined,
+            selectedEntityId:
+              sp.get("entity")?.trim() ||
+              sp.get("partner")?.trim() ||
+              undefined,
             notice: sp.get("notice"),
             error: sp.get("error"),
             snapshot,
             analytics,
+          }),
+        );
+      },
+
+      async managePortal({ request, url, params }) {
+        if (!auth || !isManageClient(client)) {
+          return new Response("Manage workbench not configured", {
+            status: 404,
+          });
+        }
+        const session = await auth.getSession(request);
+        if (!session) {
+          return redirectToAuthBounce(auth.getAuthOrigin(url), url.toString());
+        }
+        const snapshot = await loadManageSnapshot(client, session.did);
+        const slug = (params.slug ?? "").trim().toLowerCase();
+        const portalEntity = snapshot.entities.find(
+          (e) => e.entity_slug === slug,
+        );
+        const canAccessPortal =
+          Boolean(portalEntity) &&
+          (snapshot.capabilities.isSuperadmin ||
+            snapshot.capabilities.managedEntityIds.includes(
+              portalEntity!.entity_id,
+            ));
+        if (!portalEntity || !canAccessPortal) {
+          return renderHtml(
+            renderHarbourManageForbidden({
+              actorDid: session.did,
+              actorHandle: session.handle,
+            }),
+            403,
+          );
+        }
+        const sp = url.searchParams;
+        const activeTab = resolveActivePortalTab(
+          sp.get("tab"),
+          portalEntity,
+          snapshot,
+        );
+        const jobStatusFilter = parseJobStatusFilter(sp.get("status"));
+        return renderHtml(
+          renderHarbourManagePage({
+            actorDid: session.did,
+            actorHandle: session.handle,
+            activeTab,
+            portalEntity,
+            jobStatusFilter,
+            searchQuery: sp.get("q")?.trim() || undefined,
+            editId: sp.get("edit")?.trim() || undefined,
+            isNew: sp.get("new") === "1",
+            notice: sp.get("notice"),
+            error: sp.get("error"),
+            snapshot,
           }),
         );
       },
@@ -1267,7 +1334,12 @@ export function createHarbourRouter(
         const status = formStr(form, "status");
         const kind = formStr(form, "kind");
         const q = formStr(form, "q");
-        const partner = formStr(form, "partner");
+        const entity = formStr(form, "entity") || formStr(form, "partner");
+        const rawReturnTo = formStr(form, "return_to");
+        const returnPath =
+          rawReturnTo.startsWith("/manage") && !rawReturnTo.includes("://")
+            ? rawReturnTo
+            : "/manage";
         try {
           const payload = buildManagePayload(op, form);
           await client.mutate(op, session.did, payload);
@@ -1286,14 +1358,14 @@ export function createHarbourRouter(
           }
           throw err;
         }
-        const redirectUrl = new URL("/manage", url.origin);
+        const redirectUrl = new URL(returnPath, url.origin);
         redirectUrl.searchParams.set("tab", tab);
         if (tab === "jobs" && status) {
           redirectUrl.searchParams.set("status", status);
         }
         if (kind) redirectUrl.searchParams.set("kind", kind);
         if (q) redirectUrl.searchParams.set("q", q);
-        if (partner) redirectUrl.searchParams.set("partner", partner);
+        if (entity) redirectUrl.searchParams.set("entity", entity);
         redirectUrl.searchParams.set(
           "notice",
           FRIENDLY_OP_NOTICES[op] ?? "Changes saved.",

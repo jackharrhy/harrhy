@@ -157,7 +157,7 @@ def harbourMutations : List MutationSpec :=
       invalidates := ["imports"]
       writes := [upsert "import_sources"] }
   , { name := "recordImportRun", group := "Ingestion"
-      description := "Apply an importer batch respecting HarbourJob no-resurrection and flood_mode"
+      description := "Apply an importer batch respecting HarbourJob no-resurrection"
       guardObjType := "system", guardRel := "manage_imports"
       kind := .custom
       invalidates := ["imports", "jobs", "events", "news"]
@@ -170,14 +170,7 @@ def harbourMutations : List MutationSpec :=
         , ins "orbit_tuples"
         ] }
 
-    -- Governance & ReBAC (5)
-  , { name := "setPartnerPolicy", group := "Governance & ReBAC"
-      description := "Set a partner entity's 3-state career-fair flood lever (normal/throttle/paused)"
-      guardObjType := "entity", guardRel := "admin"
-      kind := .upsert "partner_policies" "partner_entity_id"
-      scopeCol := some "partner_entity_id"
-      invalidates := ["policies"]
-      writes := [upsert "partner_policies"] }
+    -- Governance & ReBAC (4)
   , { name := "grantRole", group := "Governance & ReBAC"
       description := "Delegate a Zanzibar role tuple (entity#admin can grant entity#moderator)"
       guardObjType := "entity", guardRel := "can_grant_moderator"
