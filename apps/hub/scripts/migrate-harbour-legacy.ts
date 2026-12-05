@@ -1,0 +1,592 @@
+/**
+ * Reusable legacy Silicon Harbour -> `HarbourOrb` migration script.
+ *
+ * Supports two sources:
+ *   1. `--api https://siliconharbour.dev` (default): paginates the live public API.
+ *   2. `--sqlite /path/to/siliconharbour.db`: reads a local SQLite snapshot pulled from prod.
+ *
+ * Usage:
+ *   node --import remix/node-tsx apps/hub/scripts/migrate-harbour-legacy.ts \
+ *     --target /path/to/HarbourOrbObject.sqlite \
+ *     [--api https://siliconharbour.dev | --sqlite ./siliconharbour.db] \
+ *     [--actor did:plc:jack]
+ */
+import { existsSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { createNodeSqlStorage } from "@harrhy/orbit";
+import { createHarbourStore } from "../src/orbs/harbour-store.ts";
+
+interface CliArgs {
+  apiBase: string | null;
+  sqlitePath: string | null;
+  targetPath: string;
+  actorDid: string;
+}
+
+interface LegacyCompany {
+  id: number;
+  slug: string;
+  name: string;
+  description?: string | null;
+  website?: string | null;
+  logo?: string | null;
+  technl?: boolean | number | null;
+  genesis?: boolean | number | null;
+  bounce?: boolean | number | null;
+}
+
+interface LegacyGroup {
+  slug: string;
+  name: string;
+  description?: string | null;
+  website?: string | null;
+  logo?: string | null;
+}
+
+interface LegacyEducation {
+  slug: string;
+  name: string;
+  description?: string | null;
+  website?: string | null;
+  logo?: string | null;
+}
+
+interface LegacyPerson {
+  slug: string;
+  name: string;
+  bio?: string | null;
+  website?: string | null;
+}
+
+interface LegacyProject {
+  slug: string;
+  name: string;
+  description?: string | null;
+  website?: string | null;
+  url?: string | null;
+  companySlug?: string | null;
+}
+
+interface LegacyJob {
+  id?: number;
+  slug?: string;
+  title: string;
+  companyName?: string | null;
+  companySlug?: string | null;
+  url?: string | null;
+  workplaceType?: string | null;
+  department?: string | null;
+  postedAt?: string | number | null;
+  createdAt?: string | number | null;
+}
+
+interface LegacyEvent {
+  slug: string;
+  title: string;
+  organizer?: string | null;
+  location?: string | null;
+  link?: string | null;
+  coverImage?: string | null;
+  dates?: Array<{
+    startDate: string | number;
+    endDate?: string | number | null;
+  }>;
+  createdAt?: string | number | null;
+}
+
+interface LegacyNews {
+  slug: string;
+  title: string;
+  type?: string | null;
+  externalUrl?: string | null;
+  url?: string | null;
+  publishedAt?: string | number | null;
+  createdAt?: string | number | null;
+}
+
+function findDefaultTargetSqlite(): string {
+  const doDir = resolve(
+    process.cwd(),
+    ".wrangler/state/v3/do/harrhy-hub-HarbourOrbObject",
+  );
+  if (existsSync(doDir)) {
+    const files = readdirSync(doDir).filter(
+      (f) => f.endsWith(".sqlite") && f !== "metadata.sqlite",
+    );
+    if (files[0]) return join(doDir, files[0]);
+  }
+  throw new Error(
+    "Could not auto-detect HarbourOrbObject .sqlite file. Pass --target <path>.",
+  );
+}
+
+function parseArgs(argv: string[]): CliArgs {
+  let apiBase: string | null = "https://siliconharbour.dev";
+  let sqlitePath: string | null = null;
+  let targetPath = "";
+  let actorDid = process.env.ORBIT_HUB_OWNER_DID || "did:plc:jack";
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    const next = argv[i + 1];
+    if (arg === "--api" && next) {
+      apiBase = next.replace(/\/+$/, "");
+      sqlitePath = null;
+      i += 1;
+    } else if (arg === "--sqlite" && next) {
+      sqlitePath = resolve(next);
+      apiBase = null;
+      i += 1;
+    } else if (arg === "--target" && next) {
+      targetPath = resolve(next);
+      i += 1;
+    } else if (arg === "--actor" && next) {
+      actorDid = next;
+      i += 1;
+    }
+  }
+
+  return {
+    apiBase,
+    sqlitePath,
+    targetPath: targetPath || findDefaultTargetSqlite(),
+    actorDid,
+  };
+}
+
+function toTimestampMs(val: string | number | null | undefined): number {
+  if (typeof val === "number" && Number.isFinite(val)) {
+    return val < 10_000_000_000 ? val * 1000 : val;
+  }
+  if (typeof val === "string" && val.trim()) {
+    const parsed = Date.parse(val);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return Date.now();
+}
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+}
+
+function normalizeImageUrl(
+  raw: string | null | undefined,
+  apiBase: string,
+): string | null {
+  if (!raw) return null;
+  if (raw.startsWith("http://") || raw.startsWith("https://")) return raw;
+  return `${apiBase}/images/${raw.replace(/^\/+/, "")}`;
+}
+
+async function fetchPaginated<T>(baseUrl: string, path: string): Promise<T[]> {
+  const all: T[] = [];
+  const limit = 100;
+  let offset = 0;
+  while (true) {
+    const url = `${baseUrl}${path}?limit=${limit}&offset=${offset}`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch ${url}: ${res.status}`);
+    }
+    const body = (await res.json()) as {
+      data?: T[];
+      pagination?: { hasMore?: boolean; total?: number };
+    };
+    const batch = body.data ?? [];
+    all.push(...batch);
+    if (!body.pagination?.hasMore || batch.length === 0) break;
+    offset += batch.length;
+  }
+  return all;
+}
+
+function loadFromLegacySqlite(dbPath: string, imageBase: string) {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const companies = db
+      .prepare(
+        `SELECT id, slug, name, description, website, logo, technl, genesis, bounce FROM companies WHERE visible = 1`,
+      )
+      .all() as unknown as LegacyCompany[];
+
+    const groups = db
+      .prepare(
+        `SELECT slug, name, description, website, logo FROM groups WHERE visible = 1`,
+      )
+      .all() as unknown as LegacyGroup[];
+
+    const education = db
+      .prepare(
+        `SELECT slug, name, description, website, logo FROM education WHERE visible = 1`,
+      )
+      .all() as unknown as LegacyEducation[];
+
+    const people = db
+      .prepare(`SELECT slug, name, bio, website FROM people WHERE visible = 1`)
+      .all() as unknown as LegacyPerson[];
+
+    const projects = db
+      .prepare(
+        `SELECT p.slug, p.name, p.description, p.url, c.slug as companySlug
+         FROM projects p LEFT JOIN companies c ON c.id = p.company_id`,
+      )
+      .all() as unknown as LegacyProject[];
+
+    const jobs = db
+      .prepare(
+        `SELECT j.id, j.slug, j.title, c.name as companyName, c.slug as companySlug,
+                j.url, j.workplace_type as workplaceType, j.department,
+                j.posted_at as postedAt, j.created_at as createdAt
+         FROM jobs j LEFT JOIN companies c ON c.id = j.company_id
+         WHERE j.status = 'active'`,
+      )
+      .all() as unknown as LegacyJob[];
+
+    const rawEvents = db
+      .prepare(
+        `SELECT id, slug, title, organizer, location, link, cover_image as coverImage, created_at as createdAt
+         FROM events`,
+      )
+      .all() as Array<{
+      id: number;
+      slug: string;
+      title: string;
+      organizer: string | null;
+      location: string | null;
+      link: string | null;
+      coverImage: string | null;
+      createdAt: number | null;
+    }>;
+
+    const rawDates = db
+      .prepare(
+        `SELECT event_id as eventId, start_date as startDate, end_date as endDate
+         FROM event_dates ORDER BY start_date ASC`,
+      )
+      .all() as Array<{
+      eventId: number;
+      startDate: number;
+      endDate: number | null;
+    }>;
+
+    const datesByEvent = new Map<
+      number,
+      Array<{ startDate: number; endDate: number | null }>
+    >();
+    for (const d of rawDates) {
+      const list = datesByEvent.get(d.eventId) ?? [];
+      list.push({ startDate: d.startDate, endDate: d.endDate });
+      datesByEvent.set(d.eventId, list);
+    }
+
+    const events: LegacyEvent[] = rawEvents.map((e) => ({
+      slug: e.slug,
+      title: e.title,
+      organizer: e.organizer,
+      location: e.location,
+      link: e.link,
+      coverImage: normalizeImageUrl(e.coverImage, imageBase),
+      dates: datesByEvent.get(e.id) ?? [],
+      createdAt: e.createdAt,
+    }));
+
+    const news = db
+      .prepare(
+        `SELECT slug, title, type, external_url as externalUrl, published_at as publishedAt, created_at as createdAt
+         FROM news WHERE status = 'published'`,
+      )
+      .all() as unknown as LegacyNews[];
+
+    return {
+      companies: companies.map((c) => ({
+        ...c,
+        logo: normalizeImageUrl(c.logo, imageBase),
+      })),
+      groups: groups.map((g) => ({
+        ...g,
+        logo: normalizeImageUrl(g.logo, imageBase),
+      })),
+      education: education.map((e) => ({
+        ...e,
+        logo: normalizeImageUrl(e.logo, imageBase),
+      })),
+      people,
+      projects,
+      jobs,
+      events,
+      news,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+async function loadFromApi(apiBase: string) {
+  const [companies, groups, education, people, projects, jobs, events, news] =
+    await Promise.all([
+      fetchPaginated<LegacyCompany>(apiBase, "/api/companies"),
+      fetchPaginated<LegacyGroup>(apiBase, "/api/groups"),
+      fetchPaginated<LegacyEducation>(apiBase, "/api/education"),
+      fetchPaginated<LegacyPerson>(apiBase, "/api/people"),
+      fetchPaginated<LegacyProject>(apiBase, "/api/projects"),
+      fetchPaginated<LegacyJob>(apiBase, "/api/jobs"),
+      fetchPaginated<LegacyEvent>(apiBase, "/api/events"),
+      fetchPaginated<LegacyNews>(apiBase, "/api/news"),
+    ]);
+
+  return { companies, groups, education, people, projects, jobs, events, news };
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const imageBase = args.apiBase ?? "https://siliconharbour.dev";
+
+  console.log(
+    args.sqlitePath
+      ? `Loading legacy Silicon Harbour data from SQLite: ${args.sqlitePath}`
+      : `Loading legacy Silicon Harbour data from live API: ${args.apiBase}`,
+  );
+  const data = args.sqlitePath
+    ? loadFromLegacySqlite(args.sqlitePath, imageBase)
+    : await loadFromApi(args.apiBase!);
+
+  console.log(
+    `Fetched: ${data.companies.length} companies, ${data.groups.length} groups, ${data.education.length} education, ${data.people.length} people, ${data.projects.length} projects, ${data.jobs.length} jobs, ${data.events.length} events, ${data.news.length} news`,
+  );
+
+  const rawDb = new DatabaseSync(args.targetPath);
+  const sql = createNodeSqlStorage(rawDb);
+  const store = await createHarbourStore(sql, {
+    bootstrapSuperadminDids: [args.actorDid],
+  });
+
+  // 1. Canonical partner organizations (uniformly modeled as org_kind='partner')
+  const partners = [
+    {
+      org_id: "technl",
+      org_slug: "technl",
+      org_name: "techNL",
+      org_website: "https://technl.ca",
+      org_description:
+        "Industry association for Newfoundland and Labrador's technology sector.",
+    },
+    {
+      org_id: "genesis",
+      org_slug: "genesis",
+      org_name: "Genesis",
+      org_website: "https://www.genesiscentre.ca",
+      org_description:
+        "Newfoundland and Labrador's innovation hub for technology startups.",
+    },
+    {
+      org_id: "bounce",
+      org_slug: "bounce",
+      org_name: "Bounce Health Innovation",
+      org_website: "https://www.bounceinnovation.ca",
+      org_description:
+        "Health innovation hub accelerating medical technology in Newfoundland and Labrador.",
+    },
+  ];
+  const orgIdBySlug = new Map<string, string>();
+  const orgIdByNameLower = new Map<string, string>();
+  const partnerSlugs = new Set<string>();
+
+  for (const partner of partners) {
+    await store.mutate("upsertOrganization", args.actorDid, {
+      ...partner,
+      org_kind: "partner",
+    });
+    orgIdBySlug.set(partner.org_slug, partner.org_id);
+    orgIdByNameLower.set(partner.org_name.toLowerCase(), partner.org_id);
+    partnerSlugs.add(partner.org_slug);
+  }
+
+  // 2. Companies + partner affiliations
+  for (const c of data.companies) {
+    const slug = c.slug.trim().toLowerCase();
+    const orgId = orgIdBySlug.get(slug) ?? `org-${slug}`;
+    await store.mutate("upsertOrganization", args.actorDid, {
+      org_id: orgId,
+      org_slug: slug,
+      org_name: c.name,
+      org_kind: partnerSlugs.has(slug) ? "partner" : "company",
+      org_website: c.website ?? null,
+      org_description: c.description ?? null,
+      org_logo_r2_key: normalizeImageUrl(c.logo, imageBase),
+    });
+    orgIdBySlug.set(slug, orgId);
+    orgIdByNameLower.set(c.name.trim().toLowerCase(), orgId);
+
+    if (c.technl) {
+      await store.mutate("setAffiliation", args.actorDid, {
+        org_id: orgId,
+        parent_org_id: "technl",
+        affiliation_kind: "member",
+      });
+    }
+    if (c.genesis) {
+      await store.mutate("setAffiliation", args.actorDid, {
+        org_id: orgId,
+        parent_org_id: "genesis",
+        affiliation_kind: "member",
+      });
+    }
+    if (c.bounce) {
+      await store.mutate("setAffiliation", args.actorDid, {
+        org_id: orgId,
+        parent_org_id: "bounce",
+        affiliation_kind: "member",
+      });
+    }
+  }
+
+  // 3. Groups
+  for (const g of data.groups) {
+    const slug = g.slug.trim().toLowerCase();
+    const orgId = orgIdBySlug.has(slug) ? `group-${slug}` : `org-${slug}`;
+    await store.mutate("upsertOrganization", args.actorDid, {
+      org_id: orgId,
+      org_slug: orgIdBySlug.has(slug) ? `${slug}-group` : slug,
+      org_name: g.name,
+      org_kind: "group",
+      org_website: g.website ?? null,
+      org_description: g.description ?? null,
+      org_logo_r2_key: normalizeImageUrl(g.logo, imageBase),
+    });
+    orgIdByNameLower.set(g.name.trim().toLowerCase(), orgId);
+  }
+
+  // 4. Education
+  for (const e of data.education) {
+    const slug = e.slug.trim().toLowerCase();
+    const orgId = orgIdBySlug.has(slug) ? `edu-${slug}` : `org-${slug}`;
+    await store.mutate("upsertOrganization", args.actorDid, {
+      org_id: orgId,
+      org_slug: orgIdBySlug.has(slug) ? `${slug}-edu` : slug,
+      org_name: e.name,
+      org_kind: "education",
+      org_website: e.website ?? null,
+      org_description: e.description ?? null,
+      org_logo_r2_key: normalizeImageUrl(e.logo, imageBase),
+    });
+    orgIdByNameLower.set(e.name.trim().toLowerCase(), orgId);
+  }
+
+  // 5. People
+  for (const p of data.people) {
+    const slug = p.slug.trim().toLowerCase();
+    await store.mutate("upsertPerson", args.actorDid, {
+      person_id: `person-${slug}`,
+      person_slug: slug,
+      person_name: p.name,
+      person_bio: p.bio ?? null,
+      person_website: p.website ?? null,
+    });
+  }
+
+  // 6. Projects
+  for (const p of data.projects) {
+    const slug = p.slug.trim().toLowerCase();
+    const orgId = p.companySlug
+      ? (orgIdBySlug.get(p.companySlug.toLowerCase()) ?? null)
+      : null;
+    await store.mutate("upsertProject", args.actorDid, {
+      project_id: `project-${slug}`,
+      project_slug: slug,
+      project_name: p.name,
+      project_url: p.url ?? p.website ?? null,
+      project_description: p.description ?? null,
+      org_id: orgId,
+    });
+  }
+
+  // 7. Jobs
+  let jobsMigrated = 0;
+  for (const j of data.jobs) {
+    const companyName = j.companyName?.trim() || "Unknown Employer";
+    let orgId =
+      (j.companySlug
+        ? orgIdBySlug.get(j.companySlug.toLowerCase())
+        : undefined) ?? orgIdByNameLower.get(companyName.toLowerCase());
+    if (!orgId) {
+      const slug = slugify(companyName) || `employer-${jobsMigrated}`;
+      orgId = `org-${slug}`;
+      if (!orgIdBySlug.has(slug)) {
+        await store.mutate("upsertOrganization", args.actorDid, {
+          org_id: orgId,
+          org_slug: slug,
+          org_name: companyName,
+          org_kind: "company",
+        });
+        orgIdBySlug.set(slug, orgId);
+        orgIdByNameLower.set(companyName.toLowerCase(), orgId);
+      }
+    }
+    const jobId = j.slug
+      ? `job-${j.slug.slice(0, 56)}`
+      : `job-${j.id ?? jobsMigrated}`;
+    await store.mutate("upsertJob", args.actorDid, {
+      job_id: jobId,
+      org_id: orgId,
+      job_title: j.title,
+      job_url: j.url ?? null,
+      workplace_type: j.workplaceType ?? null,
+      department: j.department ?? null,
+      job_status: "published",
+      posted_at: toTimestampMs(j.postedAt ?? j.createdAt),
+    });
+    jobsMigrated += 1;
+  }
+
+  // 8. Events
+  for (const ev of data.events) {
+    const slug = ev.slug.trim().toLowerCase();
+    const organizerOrgId = ev.organizer
+      ? (orgIdByNameLower.get(ev.organizer.trim().toLowerCase()) ?? null)
+      : null;
+    const firstDate = ev.dates?.[0];
+    const startsAt = toTimestampMs(firstDate?.startDate ?? ev.createdAt);
+    const endsAt = firstDate?.endDate ? toTimestampMs(firstDate.endDate) : null;
+    await store.mutate("upsertEvent", args.actorDid, {
+      event_id: `event-${slug}`,
+      event_slug: slug,
+      organizer_org_id: organizerOrgId,
+      event_title: ev.title,
+      event_location: ev.location ?? null,
+      event_url: ev.link ?? null,
+      cover_r2_key: normalizeImageUrl(ev.coverImage, imageBase),
+      starts_at: startsAt,
+      ends_at: endsAt,
+      event_status: "published",
+    });
+  }
+
+  // 9. News
+  for (const n of data.news) {
+    const slug = n.slug.trim().toLowerCase();
+    await store.mutate("upsertNewsItem", args.actorDid, {
+      news_id: `news-${slug}`,
+      news_slug: slug,
+      news_title: n.title,
+      news_url: n.externalUrl ?? n.url ?? null,
+      news_kind: n.type ?? "announcement",
+      published_at: toTimestampMs(n.publishedAt ?? n.createdAt),
+      news_status: "published",
+    });
+  }
+
+  rawDb.close();
+  console.log(
+    `Migration complete into ${args.targetPath} (${jobsMigrated} jobs, ${data.companies.length} companies, ${data.events.length} events, ${data.news.length} news, ${data.people.length} people).`,
+  );
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

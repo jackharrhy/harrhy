@@ -1,12 +1,4 @@
-import {
-  Badge,
-  Button,
-  ButtonLink,
-  Inline,
-  Input,
-  Stack,
-  Text,
-} from "@harrhy/ui/native";
+import { Button, Input, Text } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/spacing";
 import { harbourTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
@@ -19,17 +11,24 @@ import type {
   HarbourProjectRow,
 } from "../orbs/harbour-store.ts";
 
-type HarbourNavSection = "home" | "jobs" | "events" | "directory" | "news";
+type HarbourNavSection =
+  | "home"
+  | "events"
+  | "directory"
+  | "news"
+  | "jobs"
+  | "about"
+  | "stay-connected";
 
 const NAV_ITEMS: ReadonlyArray<{
   id: HarbourNavSection;
   label: string;
   href: string;
 }> = [
-  { id: "jobs", label: "Jobs", href: "/jobs" },
   { id: "events", label: "Events", href: "/events" },
   { id: "directory", label: "Directory", href: "/directory" },
   { id: "news", label: "News", href: "/news" },
+  { id: "jobs", label: "Jobs", href: "/jobs" },
 ];
 
 const ORG_KINDS: ReadonlyArray<{ value: string; label: string }> = [
@@ -40,863 +39,778 @@ const ORG_KINDS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "partner", label: "Partners" },
 ];
 
+// =============================================================================
+// Styles — 1:1 siliconharbour.dev visual identity painted in @harrhy/ui tokens
+// =============================================================================
+
 const shellBodyStyles = css({
   margin: 0,
   minHeight: "100dvh",
+  display: "flex",
+  flexDirection: "column",
   background: tokens.canvas,
   color: tokens.ink,
   fontFamily: tokens.font.ui,
+  lineHeight: 1.5,
   WebkitFontSmoothing: "antialiased",
 });
 
-const containerStyles = css({
-  width: "min(68rem, 100%)",
+const headerBarStyles = css({
+  borderBottom: `1px solid color-mix(in oklab, ${tokens.border} 50%, transparent)`,
+  background: tokens.surface,
+});
+
+const headerInnerStyles = css({
+  width: "min(72rem, 100%)",
   margin: "0 auto",
-  padding: `${space(2.5)} ${space(2.5)} ${space(6)}`,
+  padding: `${space(2)} ${space(2)}`,
   boxSizing: "border-box",
-  "@media (max-width: 720px)": {
-    padding: `${space(1.75)} ${space(1.5)} ${space(4)}`,
-  },
-});
-
-const mastheadStyles = css({
   display: "flex",
   flexWrap: "wrap",
-  alignItems: "baseline",
+  alignItems: "center",
   justifyContent: "space-between",
-  gap: `${space(1.5)} ${space(3)}`,
-  paddingBottom: space(2),
-  borderBottom: `2px solid ${tokens.ink}`,
-});
-
-const brandBlockStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "baseline",
-  gap: `${space(0.5)} ${space(1.75)}`,
+  gap: space(2),
 });
 
 const brandLinkStyles = css({
-  color: tokens.ink,
+  display: "inline-flex",
+  alignItems: "center",
+  gap: space(1.5),
   textDecoration: "none",
-  fontFamily: tokens.font.display,
-  fontSize: "1.35rem",
-  fontWeight: 800,
-  letterSpacing: "0.06em",
-  textTransform: "uppercase",
-  lineHeight: 1.1,
+  color: tokens.ink,
+  fontWeight: 600,
+  fontSize: "1rem",
+  letterSpacing: "-0.01em",
   "&:hover": {
     color: tokens.accent,
   },
 });
 
-const brandTaglineStyles = css({
-  fontSize: "0.8125rem",
-  color: tokens.muted,
-  letterSpacing: "0.02em",
+const brandLogoStyles = css({
+  height: "2rem",
+  width: "auto",
+  display: "block",
 });
 
 const navListStyles = css({
   display: "flex",
   flexWrap: "wrap",
   alignItems: "center",
-  gap: space(0.5),
+  gap: space(2.5),
 });
 
 const navLinkStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  padding: `${space(0.5)} ${space(1.25)}`,
-  color: tokens.ink,
-  textDecoration: "none",
   fontSize: "0.875rem",
-  fontWeight: 600,
-  letterSpacing: "0.02em",
-  border: `1px solid transparent`,
+  color: tokens.muted,
+  textDecoration: "underline",
+  textDecorationColor: `color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  textUnderlineOffset: "3px",
+  transition: "color 120ms ease, text-decoration-color 120ms ease",
   "&:hover": {
-    background: tokens.hoverSurface,
-    borderColor: tokens.border,
+    color: tokens.ink,
+    textDecorationColor: tokens.accent,
   },
 });
 
 const navLinkActiveStyles = css({
-  background: tokens.ink,
-  color: tokens.onAccent,
-  borderColor: tokens.ink,
-  "&:hover": {
-    background: tokens.accent,
-    color: tokens.onAccent,
-    borderColor: tokens.accent,
-  },
+  color: tokens.ink,
+  fontWeight: 600,
+  textDecorationColor: tokens.accent,
 });
 
 const mainStyles = css({
-  paddingTop: space(3),
-  display: "flex",
-  flexDirection: "column",
+  flex: "1 0 auto",
+  width: "min(72rem, 100%)",
+  margin: "0 auto",
+  padding: `${space(3)} ${space(2)} ${space(6)}`,
+  boxSizing: "border-box",
+});
+
+const twoColGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr)",
   gap: space(4),
-});
-
-const pageHeaderStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "flex-end",
-  justifyContent: "space-between",
-  gap: `${space(1.25)} ${space(2)}`,
-  paddingBottom: space(1.5),
-  borderBottom: `1px solid ${tokens.border}`,
-});
-
-const pageTitleStyles = css({
-  margin: 0,
-  fontSize: "clamp(1.75rem, 3.2vw, 2.35rem)",
-  fontWeight: 800,
-  letterSpacing: "-0.025em",
-  lineHeight: 1.08,
-});
-
-const pageSubtitleStyles = css({
-  margin: `${space(0.75)} 0 0`,
-  fontSize: "0.9375rem",
-  color: tokens.muted,
-  maxWidth: "56ch",
-});
-
-const summaryStripStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-  borderTop: `1px solid ${tokens.ink}`,
-  borderBottom: `1px solid ${tokens.ink}`,
-  "@media (max-width: 720px)": {
-    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-  },
-});
-
-const summaryCellStyles = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: space(0.5),
-  padding: `${space(1.75)} ${space(2)}`,
-  textDecoration: "none",
-  color: tokens.ink,
-  borderRight: `1px solid ${tokens.border}`,
-  "&:last-child": {
-    borderRight: "none",
-  },
-  "&:hover": {
-    background: tokens.hoverSurface,
-  },
-  "@media (max-width: 720px)": {
-    padding: `${space(1.25)} ${space(1.5)}`,
-    borderBottom: `1px solid ${tokens.border}`,
-    "&:nth-child(2n)": {
-      borderRight: "none",
-    },
-    "&:nth-last-child(-n+2)": {
-      borderBottom: "none",
-    },
-  },
-});
-
-const summaryNumberStyles = css({
-  fontSize: "clamp(1.75rem, 3vw, 2.5rem)",
-  fontWeight: 800,
-  letterSpacing: "-0.03em",
-  lineHeight: 1,
-  fontVariantNumeric: "tabular-nums",
-});
-
-const summaryLabelStyles = css({
-  fontSize: "0.75rem",
-  fontWeight: 600,
-  textTransform: "uppercase",
-  letterSpacing: "0.08em",
-  color: tokens.muted,
-});
-
-const sectionHeaderStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "baseline",
-  justifyContent: "space-between",
-  gap: space(1),
-  paddingBottom: space(1),
-  borderBottom: `2px solid ${tokens.ink}`,
-});
-
-const sectionHeadingStyles = css({
-  margin: 0,
-  fontSize: "0.875rem",
-  fontWeight: 800,
-  textTransform: "uppercase",
-  letterSpacing: "0.1em",
-});
-
-const sectionLinkStyles = css({
-  fontSize: "0.8125rem",
-  fontWeight: 600,
-  color: tokens.ink,
-  textDecoration: "none",
-  "&:hover": {
-    textDecoration: "underline",
-  },
-});
-
-const filterBarStyles = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: space(1.5),
-  padding: `${space(1.75)} ${space(2)}`,
-  background: tokens.elevated,
-  border: `1px solid ${tokens.border}`,
-});
-
-const filterRowStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: `${space(0.75)} ${space(1)}`,
-});
-
-const filterGroupLabelStyles = css({
-  fontSize: "0.6875rem",
-  fontWeight: 700,
-  textTransform: "uppercase",
-  letterSpacing: "0.09em",
-  color: tokens.muted,
-  minWidth: "5.5rem",
-});
-
-const pillLinkStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  padding: `${space(0.375)} ${space(1)}`,
-  fontSize: "0.8125rem",
-  fontWeight: 600,
-  color: tokens.ink,
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  textDecoration: "none",
-  lineHeight: 1.2,
-  "&:hover": {
-    background: tokens.hoverSurface,
-    borderColor: tokens.ink,
-  },
-});
-
-const pillLinkActiveStyles = css({
-  background: tokens.ink,
-  color: tokens.onAccent,
-  borderColor: tokens.ink,
-  "&:hover": {
-    background: tokens.accent,
-    color: tokens.onAccent,
-    borderColor: tokens.accent,
-  },
-});
-
-const searchFormStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: space(1),
-  "& select": {
-    height: tokens.control.height,
-    padding: `0 ${space(1.25)}`,
-    background: tokens.surface,
-    color: tokens.ink,
-    border: `1px solid ${tokens.control.border}`,
-    borderRadius: 0,
-    fontFamily: tokens.font.ui,
-    fontSize: "0.875rem",
-  },
-});
-
-const searchInputStyles = css({
-  flex: "1 1 14rem",
-  minWidth: "10rem",
-  background: tokens.surface,
-});
-
-const ledgerListStyles = css({
-  listStyle: "none",
-  margin: 0,
-  padding: 0,
-  borderTop: `1px solid ${tokens.border}`,
-});
-
-const ledgerRowStyles = css({
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) auto",
   alignItems: "start",
-  gap: `${space(1)} ${space(2)}`,
-  padding: `${space(1.5)} 0`,
-  borderBottom: `1px solid ${tokens.border}`,
-  "@media (max-width: 720px)": {
+  "@media (max-width: 960px)": {
     gridTemplateColumns: "minmax(0, 1fr)",
   },
 });
 
-const rowTitleLinkStyles = css({
+const mainColStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: space(4),
+  minWidth: 0,
+});
+
+const sidebarStyles = css({
+  position: "sticky",
+  top: space(3),
+  display: "flex",
+  flexDirection: "column",
+  gap: space(3),
+  minWidth: 0,
+  "@media (max-width: 960px)": {
+    position: "static",
+  },
+});
+
+const sectionHeaderStyles = css({
+  display: "flex",
+  alignItems: "baseline",
+  justifyContent: "space-between",
+  gap: space(2),
+});
+
+const sectionHeadingStyles = css({
+  margin: 0,
+  fontSize: "1.125rem",
+  fontWeight: 600,
   color: tokens.ink,
-  textDecoration: "none",
-  fontSize: "1.0625rem",
-  fontWeight: 700,
   letterSpacing: "-0.01em",
-  lineHeight: 1.3,
+});
+
+const pageTitleStyles = css({
+  margin: 0,
+  fontSize: "1.875rem",
+  fontWeight: 700,
+  color: tokens.ink,
+  letterSpacing: "-0.02em",
+  lineHeight: 1.15,
+});
+
+const viewAllLinkStyles = css({
+  fontSize: "0.875rem",
+  color: tokens.muted,
+  textDecoration: "none",
   "&:hover": {
-    color: tokens.accent,
+    color: tokens.ink,
     textDecoration: "underline",
   },
 });
 
-const rowTitleTextStyles = css({
-  fontSize: "1.0625rem",
-  fontWeight: 700,
-  letterSpacing: "-0.01em",
-  lineHeight: 1.3,
+const cardOutlineStyles = css({
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+  transition: "border-color 120ms ease, background 120ms ease",
+  "&:hover": {
+    borderColor: tokens.border,
+  },
 });
 
-const metaLineStyles = css({
+const cardStrongStyles = css({
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+});
+
+const twoUpCardsStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  gap: space(2),
+  "@media (max-width: 640px)": {
+    gridTemplateColumns: "minmax(0, 1fr)",
+  },
+});
+
+const fourUpLogosStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+  gap: space(2),
+  "@media (max-width: 640px)": {
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  },
+});
+
+const logoTileLinkStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: space(1.5),
+  padding: space(2),
+  textDecoration: "none",
+  color: tokens.ink,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+  transition: "border-color 120ms ease, background 120ms ease",
+  "&:hover": {
+    borderColor: tokens.border,
+    background: tokens.hoverSurface,
+  },
+});
+
+const logoBoxMdStyles = css({
+  width: "3rem",
+  height: "3rem",
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  overflow: "hidden",
+  background: tokens.surface,
+});
+
+const logoBoxSmStyles = css({
+  width: "2.5rem",
+  height: "2.5rem",
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  overflow: "hidden",
+  background: tokens.surface,
+});
+
+const logoImgStyles = css({
+  width: "100%",
+  height: "100%",
+  objectFit: "contain",
+  display: "block",
+});
+
+const logoFallbackStyles = css({
+  width: "100%",
+  height: "100%",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: tokens.selectedSurface,
+  color: tokens.ink,
+  fontWeight: 600,
+  fontSize: "1rem",
+});
+
+const eventCardLinkStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  textDecoration: "none",
+  color: tokens.ink,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+  overflow: "hidden",
+  transition: "border-color 120ms ease",
+  "&:hover": {
+    borderColor: tokens.border,
+  },
+});
+
+const eventCoverWrapStyles = css({
+  position: "relative",
+  width: "100%",
+  aspectRatio: "16 / 9",
+  overflow: "hidden",
+  background: tokens.elevated,
+  borderBottom: `1px solid color-mix(in oklab, ${tokens.border} 40%, transparent)`,
+});
+
+const eventCoverImgStyles = css({
+  width: "100%",
+  height: "100%",
+  objectFit: "cover",
+  display: "block",
+});
+
+const eventCoverTintStyles = css({
+  position: "absolute",
+  inset: 0,
+  background: `color-mix(in oklab, ${tokens.border} 16%, transparent)`,
+  pointerEvents: "none",
+});
+
+const eventCardBodyStyles = css({
+  padding: space(2),
+  display: "flex",
+  flexDirection: "column",
+  gap: space(0.75),
+});
+
+const jobRowLinkStyles = css({
   display: "flex",
   flexWrap: "wrap",
   alignItems: "center",
-  gap: `${space(0.375)} ${space(1)}`,
-  fontSize: "0.875rem",
-  color: tokens.muted,
-});
-
-const orgLinkStyles = css({
-  color: tokens.ink,
-  fontWeight: 600,
+  justifyContent: "space-between",
+  gap: `${space(1)} ${space(2)}`,
+  padding: space(2),
   textDecoration: "none",
+  color: tokens.ink,
+  transition: "background 120ms ease",
   "&:hover": {
-    textDecoration: "underline",
+    background: tokens.hoverSurface,
   },
 });
 
-const rowAsideStyles = css({
+const companyHeaderStyles = css({
   display: "flex",
-  flexDirection: "column",
-  alignItems: "flex-end",
-  gap: space(0.75),
-  textAlign: "right",
-  "@media (max-width: 720px)": {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    textAlign: "left",
-  },
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: space(2),
+  padding: space(2),
+  background: tokens.elevated,
+  borderBottom: `1px solid ${tokens.border}`,
 });
 
-const tabularDateStyles = css({
-  fontFamily: tokens.font.mono,
-  fontSize: "0.75rem",
-  color: tokens.muted,
-  fontVariantNumeric: "tabular-nums",
-  whiteSpace: "nowrap",
+const dividerRowStyles = css({
+  borderTop: `1px solid ${tokens.selectedSurface}`,
 });
 
 const chipLinkStyles = css({
   display: "inline-flex",
   alignItems: "center",
-  padding: `2px ${space(0.75)}`,
-  fontSize: "0.75rem",
-  fontWeight: 600,
-  color: tokens.selectedInk,
-  background: tokens.selectedSurface,
-  border: `1px solid ${tokens.border}`,
+  padding: `${space(0.75)} ${space(1.5)}`,
+  fontSize: "0.875rem",
   textDecoration: "none",
-  lineHeight: 1.35,
-  "&:hover": {
-    borderColor: tokens.ink,
-  },
-});
-
-const tagChipStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  padding: `2px ${space(0.625)}`,
-  fontSize: "0.75rem",
-  fontFamily: tokens.font.mono,
-  color: tokens.muted,
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  textDecoration: "none",
-  lineHeight: 1.35,
-  "&:hover": {
-    color: tokens.ink,
-    borderColor: tokens.ink,
-  },
-});
-
-const twoColGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-  gap: space(3.5),
-  "@media (max-width: 820px)": {
-    gridTemplateColumns: "minmax(0, 1fr)",
-  },
-});
-
-const directoryGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-  borderTop: `1px solid ${tokens.border}`,
-  borderLeft: `1px solid ${tokens.border}`,
-  "@media (max-width: 720px)": {
-    gridTemplateColumns: "minmax(0, 1fr)",
-  },
-});
-
-const directoryCellStyles = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: space(0.875),
-  padding: `${space(1.75)} ${space(2)}`,
-  borderRight: `1px solid ${tokens.border}`,
-  borderBottom: `1px solid ${tokens.border}`,
-  background: tokens.surface,
-});
-
-const emptyStateStyles = css({
-  padding: `${space(3)} ${space(2)}`,
-  border: `1px solid ${tokens.border}`,
-  background: tokens.elevated,
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "flex-start",
-  gap: space(1.25),
-});
-
-const rssLinkStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  gap: space(0.5),
-  fontFamily: tokens.font.mono,
-  fontSize: "0.75rem",
-  fontWeight: 600,
   color: tokens.ink,
-  textDecoration: "none",
-  padding: `${space(0.375)} ${space(0.875)}`,
   border: `1px solid ${tokens.border}`,
   background: tokens.surface,
+  transition: "background 120ms ease, border-color 120ms ease",
   "&:hover": {
     background: tokens.hoverSurface,
-    borderColor: tokens.ink,
   },
+});
+
+const chipActiveStyles = css({
+  background: tokens.accent,
+  color: tokens.onAccent,
+  borderColor: tokens.accent,
+  "&:hover": {
+    background: tokens.ink,
+    color: tokens.onAccent,
+  },
+});
+
+const tagPillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  padding: `0.15rem 0.5rem`,
+  fontSize: "0.75rem",
+  fontWeight: 500,
+  background: tokens.selectedSurface,
+  color: tokens.ink,
+  textDecoration: "none",
+});
+
+const remotePillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  padding: `0.15rem 0.5rem`,
+  fontSize: "0.75rem",
+  fontWeight: 500,
+  background: "#f3e8ff",
+  color: "#6b21a8",
+});
+
+const hybridPillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  padding: `0.15rem 0.5rem`,
+  fontSize: "0.75rem",
+  fontWeight: 500,
+  background: "#ffedd5",
+  color: "#9a3412",
+});
+
+const onsitePillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  padding: `0.15rem 0.5rem`,
+  fontSize: "0.75rem",
+  fontWeight: 500,
+  background: "#dbeafe",
+  color: "#1d4ed8",
+});
+
+const calendarBoxStyles = css({
+  border: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
+  background: tokens.surface,
+  padding: space(2),
+});
+
+const calendarGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+  gap: "2px",
+  textAlign: "center",
+  fontSize: "0.75rem",
 });
 
 const footerStyles = css({
-  marginTop: space(5),
-  paddingTop: space(2),
-  borderTop: `2px solid ${tokens.ink}`,
+  borderTop: `1px solid color-mix(in oklab, ${tokens.border} 50%, transparent)`,
+  padding: `${space(4)} ${space(2)}`,
+  background: tokens.surface,
+});
+
+const footerInnerStyles = css({
+  width: "min(72rem, 100%)",
+  margin: "0 auto",
   display: "flex",
   flexWrap: "wrap",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: `${space(1)} ${space(2)}`,
-  fontSize: "0.8125rem",
+  gap: space(2),
+  fontSize: "0.875rem",
   color: tokens.muted,
-});
-
-const footerLinksStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: space(1.5),
-  fontFamily: tokens.font.mono,
-  fontSize: "0.75rem",
 });
 
 const footerLinkStyles = css({
   color: tokens.muted,
-  textDecoration: "none",
+  textDecoration: "underline",
+  textDecorationColor: `color-mix(in oklab, ${tokens.border} 45%, transparent)`,
+  textUnderlineOffset: "3px",
   "&:hover": {
     color: tokens.ink,
-    textDecoration: "underline",
   },
 });
 
-const descriptionTextStyles = css({
-  margin: 0,
-  fontSize: "0.875rem",
-  color: tokens.muted,
-  lineHeight: 1.45,
+const searchBarStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: space(1),
 });
 
-function safeExternalUrl(raw: string | null | undefined): string | null {
+const directoryGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+  gap: space(2),
+  "@media (max-width: 900px)": {
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  },
+  "@media (max-width: 560px)": {
+    gridTemplateColumns: "minmax(0, 1fr)",
+  },
+});
+
+// =============================================================================
+// Formatting helpers
+// =============================================================================
+
+function formatShortDate(ms: number): string {
+  return new Date(ms).toLocaleDateString("en-CA", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "America/St_Johns",
+  });
+}
+
+function formatEventDateTime(ms: number): string {
+  return new Date(ms).toLocaleString("en-CA", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "America/St_Johns",
+  });
+}
+
+function resolveImageSrc(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  const trimmed = raw.trim();
-  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
-    return trimmed;
+  if (
+    raw.startsWith("http://") ||
+    raw.startsWith("https://") ||
+    raw.startsWith("/")
+  ) {
+    return raw;
   }
   return null;
 }
 
-function formatIsoDate(epochMs: number | null | undefined): string {
-  if (typeof epochMs !== "number" || !Number.isFinite(epochMs)) return "—";
-  const d = new Date(epochMs);
-  const year = d.getUTCFullYear();
-  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function cleanWikiText(raw: string): string {
+  return raw
+    .replace(/\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/\{([^}]+)\}/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function formatEventDateTime(epochMs: number | null | undefined): string {
-  if (typeof epochMs !== "number" || !Number.isFinite(epochMs)) return "TBA";
-  const d = new Date(epochMs);
-  const datePart = formatIsoDate(epochMs);
-  const hours = String(d.getUTCHours()).padStart(2, "0");
-  const mins = String(d.getUTCMinutes()).padStart(2, "0");
-  if (hours === "00" && mins === "00") return datePart;
-  return `${datePart} ${hours}:${mins} UTC`;
+function normalizeExternalHref(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
 }
 
-function buildHref(
+function buildQueryUrl(
   basePath: string,
-  params: Record<string, string | undefined>,
+  params: Record<string, string | boolean | undefined>,
 ): string {
   const sp = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value && value.trim()) {
-      sp.set(key, value.trim());
-    }
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === "" || v === false) continue;
+    sp.set(k, v === true ? "true" : v);
   }
   const qs = sp.toString();
   return qs ? `${basePath}?${qs}` : basePath;
 }
 
-function partnerLabelMap(partners: readonly EnrichedHarbourOrg[]) {
-  const map = new Map<string, string>();
-  for (const partner of partners) {
-    map.set(partner.org_slug, partner.org_name);
-  }
-  return map;
-}
+// =============================================================================
+// Reusable UI Components
+// =============================================================================
 
-function HarbourDocument(
+function HarbourShell(
   handle: Handle<{
     title: string;
     active: HarbourNavSection;
-    rssFeedHref?: string;
-    rssFeedTitle?: string;
     children: RemixNode;
   }>,
 ) {
   return () => {
-    const { title, active, rssFeedHref, rssFeedTitle, children } = handle.props;
+    const props = handle.props;
     return (
       <html lang="en">
         <head>
           <meta charSet="utf-8" />
-          <meta name="viewport" content="width=device-width,initial-scale=1" />
-          <title>{title}</title>
-          {rssFeedHref && (
-            <link
-              rel="alternate"
-              type="application/rss+xml"
-              title={rssFeedTitle ?? "Silicon Harbour RSS"}
-              href={rssFeedHref}
-            />
-          )}
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>{props.title}</title>
+          <link
+            rel="alternate"
+            type="application/rss+xml"
+            title="Silicon Harbour Jobs"
+            href="/rss/jobs.xml"
+          />
+          <link
+            rel="alternate"
+            type="application/rss+xml"
+            title="Silicon Harbour Events"
+            href="/rss/events.xml"
+          />
+          <link
+            rel="alternate"
+            type="application/rss+xml"
+            title="Silicon Harbour News"
+            href="/rss/news.xml"
+          />
         </head>
         <body mix={[themeStyles(harbourTheme), themeRoot, shellBodyStyles]}>
-          <div mix={containerStyles}>
-            <header mix={mastheadStyles}>
-              <div mix={brandBlockStyles}>
-                <a href="/" mix={brandLinkStyles}>
-                  Silicon Harbour
-                </a>
-                <span mix={brandTaglineStyles}>
-                  Newfoundland &amp; Labrador Tech Directory
-                </span>
-              </div>
-              <nav aria-label="Primary" mix={navListStyles}>
+          <header mix={[headerBarStyles]}>
+            <div mix={[headerInnerStyles]}>
+              <a href="/" mix={[brandLinkStyles]}>
+                <img
+                  src="/siliconharbour.svg"
+                  alt="Silicon Harbour"
+                  mix={[brandLogoStyles]}
+                />
+                <span>siliconharbour.dev</span>
+              </a>
+              <nav aria-label="Primary" mix={[navListStyles]}>
                 {NAV_ITEMS.map((item) => (
                   <a
                     key={item.id}
                     href={item.href}
-                    aria-current={active === item.id ? "page" : undefined}
-                    mix={[
-                      navLinkStyles,
-                      active === item.id ? navLinkActiveStyles : undefined,
-                    ]}
+                    mix={
+                      props.active === item.id
+                        ? [navLinkStyles, navLinkActiveStyles]
+                        : [navLinkStyles]
+                    }
                   >
                     {item.label}
                   </a>
                 ))}
               </nav>
-            </header>
+            </div>
+          </header>
 
-            <main mix={mainStyles}>{children}</main>
+          <main mix={[mainStyles]}>{props.children}</main>
 
-            <footer mix={footerStyles}>
-              <span>
-                Silicon Harbour · Open tech directory for Newfoundland &amp;
-                Labrador
-              </span>
-              <div mix={footerLinksStyles}>
-                <a href="/api" mix={footerLinkStyles}>
-                  /api
+          <footer mix={[footerStyles]}>
+            <div mix={[footerInnerStyles]}>
+              <div style="display:flex;flex-wrap:wrap;gap:1rem">
+                <a href="/stay-connected" mix={[footerLinkStyles]}>
+                  Stay Connected
                 </a>
-                <a href="/api/jobs" mix={footerLinkStyles}>
-                  /api/jobs
+                <a href="/rss/jobs.xml" mix={[footerLinkStyles]}>
+                  Jobs RSS
                 </a>
-                <a href="/rss/jobs.xml" mix={footerLinkStyles}>
-                  /rss/jobs.xml
-                </a>
-                <a href="/mcp" mix={footerLinkStyles}>
-                  /mcp
+                <a href="/calendar.ics" mix={[footerLinkStyles]}>
+                  Calendar ICS
                 </a>
               </div>
-            </footer>
-          </div>
+              <div style="display:flex;flex-wrap:wrap;gap:1rem">
+                <a href="/about" mix={[footerLinkStyles]}>
+                  About
+                </a>
+                <a href="/api" mix={[footerLinkStyles]}>
+                  API
+                </a>
+                <a href="/mcp" mix={[footerLinkStyles]}>
+                  MCP
+                </a>
+                <a href="/manage" mix={[footerLinkStyles]}>
+                  Manage
+                </a>
+              </div>
+            </div>
+          </footer>
         </body>
       </html>
     );
   };
 }
 
-function JobRow(
+function OrgLogo(
   handle: Handle<{
-    job: EnrichedHarbourJob;
-    partnerNames: ReadonlyMap<string, string>;
+    name: string;
+    logo: string | null | undefined;
+    size?: "sm" | "md";
   }>,
 ) {
   return () => {
-    const { job, partnerNames } = handle.props;
-    const applyUrl = safeExternalUrl(job.job_url);
+    const props = handle.props;
+    const src = resolveImageSrc(props.logo);
+    const boxStyle = props.size === "sm" ? logoBoxSmStyles : logoBoxMdStyles;
     return (
-      <li mix={ledgerRowStyles}>
-        <Stack>
-          {applyUrl ? (
-            <a
-              href={applyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              mix={rowTitleLinkStyles}
-            >
-              {job.job_title}
-            </a>
-          ) : (
-            <span mix={rowTitleTextStyles}>{job.job_title}</span>
-          )}
-          <div mix={metaLineStyles}>
-            <a
-              href={buildHref("/jobs", { org: job.org_slug })}
-              mix={orgLinkStyles}
-            >
-              {job.org_name}
-            </a>
-            {job.department && <span>· {job.department}</span>}
-            {job.workplace_type && <span>· {job.workplace_type}</span>}
+      <div mix={[boxStyle]}>
+        {src ? (
+          <img
+            src={src}
+            alt={`${props.name} logo`}
+            loading="lazy"
+            mix={[logoImgStyles]}
+          />
+        ) : (
+          <div mix={[logoFallbackStyles]}>
+            {props.name.charAt(0).toUpperCase()}
           </div>
-          {(job.affiliations.length > 0 || job.tags.length > 0) && (
-            <Inline>
-              {job.affiliations.map((slug) => (
-                <a
-                  key={`aff-${slug}`}
-                  href={buildHref("/jobs", { affiliation: slug })}
-                  mix={chipLinkStyles}
-                >
-                  {partnerNames.get(slug) ?? slug}
-                </a>
-              ))}
-              {job.tags.map((tag) => (
-                <a
-                  key={`tag-${tag}`}
-                  href={buildHref("/jobs", { tag })}
-                  mix={tagChipStyles}
-                >
-                  #{tag}
-                </a>
-              ))}
-            </Inline>
-          )}
-        </Stack>
-        <div mix={rowAsideStyles}>
-          <span mix={tabularDateStyles}>{formatIsoDate(job.posted_at)}</span>
-          {applyUrl && (
-            <ButtonLink
-              href={applyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              variant="secondary"
-            >
-              Apply ↗
-            </ButtonLink>
-          )}
-        </div>
-      </li>
-    );
-  };
-}
-
-function EventRow(handle: Handle<{ event: EnrichedHarbourEvent }>) {
-  return () => {
-    const { event } = handle.props;
-    const eventUrl = safeExternalUrl(event.event_url);
-    return (
-      <li mix={ledgerRowStyles}>
-        <Stack>
-          {eventUrl ? (
-            <a
-              href={eventUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              mix={rowTitleLinkStyles}
-            >
-              {event.event_title}
-            </a>
-          ) : (
-            <span mix={rowTitleTextStyles}>{event.event_title}</span>
-          )}
-          <div mix={metaLineStyles}>
-            {event.organizer_name && (
-              <span mix={orgLinkStyles}>{event.organizer_name}</span>
-            )}
-            {event.event_location && (
-              <span>
-                {event.organizer_name ? "· " : ""}
-                {event.event_location}
-              </span>
-            )}
-          </div>
-          {event.tags.length > 0 && (
-            <Inline>
-              {event.tags.map((tag) => (
-                <a
-                  key={tag}
-                  href={buildHref("/events", { tag })}
-                  mix={tagChipStyles}
-                >
-                  #{tag}
-                </a>
-              ))}
-            </Inline>
-          )}
-        </Stack>
-        <div mix={rowAsideStyles}>
-          <span mix={tabularDateStyles}>
-            {formatEventDateTime(event.starts_at)}
-          </span>
-          {eventUrl && (
-            <ButtonLink
-              href={eventUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              variant="quiet"
-            >
-              Details ↗
-            </ButtonLink>
-          )}
-        </div>
-      </li>
-    );
-  };
-}
-
-function NewsRow(handle: Handle<{ item: EnrichedHarbourNews }>) {
-  return () => {
-    const { item } = handle.props;
-    const newsUrl = safeExternalUrl(item.news_url);
-    return (
-      <li mix={ledgerRowStyles}>
-        <Stack>
-          {newsUrl ? (
-            <a
-              href={newsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              mix={rowTitleLinkStyles}
-            >
-              {item.news_title}
-            </a>
-          ) : (
-            <span mix={rowTitleTextStyles}>{item.news_title}</span>
-          )}
-          <div mix={metaLineStyles}>
-            {item.org_name && <span mix={orgLinkStyles}>{item.org_name}</span>}
-            <Badge>{item.news_kind}</Badge>
-          </div>
-          {item.tags.length > 0 && (
-            <Inline>
-              {item.tags.map((tag) => (
-                <a
-                  key={tag}
-                  href={buildHref("/news", { tag })}
-                  mix={tagChipStyles}
-                >
-                  #{tag}
-                </a>
-              ))}
-            </Inline>
-          )}
-        </Stack>
-        <div mix={rowAsideStyles}>
-          <span mix={tabularDateStyles}>
-            {formatIsoDate(item.published_at)}
-          </span>
-          {newsUrl && (
-            <ButtonLink
-              href={newsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              variant="quiet"
-            >
-              Read ↗
-            </ButtonLink>
-          )}
-        </div>
-      </li>
-    );
-  };
-}
-
-function AffiliationPills(
-  handle: Handle<{
-    partners: readonly EnrichedHarbourOrg[];
-    activeAffiliation?: string;
-    hrefFor: (affiliation: string | undefined) => string;
-  }>,
-) {
-  return () => {
-    const { partners, activeAffiliation, hrefFor } = handle.props;
-    if (partners.length === 0) return null;
-    return (
-      <div mix={filterRowStyles}>
-        <span mix={filterGroupLabelStyles}>Partner</span>
-        <a
-          href={hrefFor(undefined)}
-          mix={[
-            pillLinkStyles,
-            !activeAffiliation ? pillLinkActiveStyles : undefined,
-          ]}
-        >
-          All
-        </a>
-        {partners.map((partner) => {
-          const isActive = activeAffiliation === partner.org_slug;
-          return (
-            <a
-              key={partner.org_id}
-              href={hrefFor(partner.org_slug)}
-              mix={[
-                pillLinkStyles,
-                isActive ? pillLinkActiveStyles : undefined,
-              ]}
-            >
-              {partner.org_name}
-            </a>
-          );
-        })}
+        )}
       </div>
     );
   };
 }
 
-export function renderHarbourHomePage(props: {
+function WorkplaceBadge(handle: Handle<{ workplaceType: string | null }>) {
+  return () => {
+    const wt = handle.props.workplaceType?.toLowerCase();
+    if (wt === "remote") return <span mix={[remotePillStyles]}>Remote</span>;
+    if (wt === "hybrid") return <span mix={[hybridPillStyles]}>Hybrid</span>;
+    if (wt === "onsite") return <span mix={[onsitePillStyles]}>Onsite</span>;
+    return null;
+  };
+}
+
+function MiniCalendar(
+  handle: Handle<{ events: readonly EnrichedHarbourEvent[] }>,
+) {
+  return () => {
+    const props = handle.props;
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const todayDay = now.getDate();
+    const monthLabel = now.toLocaleDateString("en-CA", {
+      month: "long",
+      year: "numeric",
+    });
+    const firstDow = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    const eventDays = new Set<number>();
+    for (const ev of props.events) {
+      const d = new Date(ev.starts_at);
+      if (d.getFullYear() === year && d.getMonth() === month) {
+        eventDays.add(d.getDate());
+      }
+    }
+
+    const cells: Array<number | null> = [];
+    for (let i = 0; i < firstDow; i += 1) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d += 1) cells.push(d);
+
+    return (
+      <div mix={[calendarBoxStyles]}>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem">
+          <span style="font-weight:600;font-size:0.9375rem">{monthLabel}</span>
+          <a
+            href="/calendar.ics"
+            style="font-size:0.75rem;color:var(--hui-muted)"
+          >
+            ICS
+          </a>
+        </div>
+        <div
+          mix={[calendarGridStyles]}
+          style="margin-bottom:0.25rem;color:var(--hui-muted);font-weight:600"
+        >
+          {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
+            <div key={d} style="padding:0.2rem 0">
+              {d}
+            </div>
+          ))}
+        </div>
+        <div mix={[calendarGridStyles]}>
+          {cells.map((day, idx) => {
+            if (day === null) {
+              return <div key={`empty-${idx}`} style="padding:0.35rem 0" />;
+            }
+            const hasEv = eventDays.has(day);
+            const isToday = day === todayDay;
+            const cellStyle = isToday
+              ? "padding:0.35rem 0;background:var(--hui-accent);color:#fff;font-weight:700;text-decoration:none;display:block"
+              : hasEv
+                ? "padding:0.35rem 0;background:var(--hui-selected-surface);color:var(--hui-ink);font-weight:600;text-decoration:none;display:block"
+                : "padding:0.35rem 0;color:var(--hui-muted);display:block";
+            return hasEv ? (
+              <a key={day} href="/events?upcoming=true" style={cellStyle}>
+                {day}
+              </a>
+            ) : (
+              <div key={day} style={cellStyle}>
+                {day}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+}
+
+function EventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
+  return () => {
+    const props = handle.props;
+    const cover = resolveImageSrc(props.event.cover_r2_key);
+    return (
+      <a href={`/events/${props.event.event_slug}`} mix={[eventCardLinkStyles]}>
+        {cover ? (
+          <div mix={[eventCoverWrapStyles]}>
+            <img
+              src={cover}
+              alt={props.event.event_title}
+              loading="lazy"
+              mix={[eventCoverImgStyles]}
+            />
+            <div mix={[eventCoverTintStyles]} />
+          </div>
+        ) : null}
+        <div mix={[eventCardBodyStyles]}>
+          <div style="font-weight:600;font-size:0.95rem;line-height:1.3">
+            {props.event.event_title}
+          </div>
+          <div style="font-size:0.8125rem;color:var(--hui-muted)">
+            {formatEventDateTime(props.event.starts_at)}
+          </div>
+          {props.event.event_location ? (
+            <div style="font-size:0.8125rem;color:var(--hui-muted)">
+              {props.event.event_location}
+            </div>
+          ) : null}
+          {props.event.organizer_name ? (
+            <div style="font-size:0.75rem;color:var(--hui-muted)">
+              {props.event.organizer_name}
+            </div>
+          ) : null}
+        </div>
+      </a>
+    );
+  };
+}
+
+// =============================================================================
+// Public Pages
+// =============================================================================
+
+export interface HarbourHomeProps {
   counts: {
     jobs: number;
     organizations: number;
@@ -906,101 +820,242 @@ export function renderHarbourHomePage(props: {
   latestJobs: readonly EnrichedHarbourJob[];
   upcomingEvents: readonly EnrichedHarbourEvent[];
   recentNews: readonly EnrichedHarbourNews[];
+  featuredCompanies: readonly EnrichedHarbourOrg[];
   partners: readonly EnrichedHarbourOrg[];
-}): RemixNode {
-  const partnerNames = partnerLabelMap(props.partners);
+}
+
+export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
   return (
-    <HarbourDocument
-      title="Silicon Harbour — Newfoundland & Labrador Tech Directory"
+    <HarbourShell
+      title="Silicon Harbour — St. John's Tech Jobs, Events and Companies"
       active="home"
-      rssFeedHref="/rss/jobs.xml"
-      rssFeedTitle="Silicon Harbour Jobs"
     >
-      <section aria-label="Directory summary" mix={summaryStripStyles}>
-        <a href="/jobs" mix={summaryCellStyles}>
-          <span mix={summaryNumberStyles}>{props.counts.jobs}</span>
-          <span mix={summaryLabelStyles}>Published Jobs</span>
-        </a>
-        <a href="/directory" mix={summaryCellStyles}>
-          <span mix={summaryNumberStyles}>{props.counts.organizations}</span>
-          <span mix={summaryLabelStyles}>Organizations</span>
-        </a>
-        <a href="/events?upcoming=true" mix={summaryCellStyles}>
-          <span mix={summaryNumberStyles}>{props.counts.upcomingEvents}</span>
-          <span mix={summaryLabelStyles}>Upcoming Events</span>
-        </a>
-        <a href="/news" mix={summaryCellStyles}>
-          <span mix={summaryNumberStyles}>{props.counts.news}</span>
-          <span mix={summaryLabelStyles}>News Items</span>
-        </a>
-      </section>
-
-      <section>
-        <div mix={sectionHeaderStyles}>
-          <h2 mix={sectionHeadingStyles}>Latest Jobs</h2>
-          <a href="/jobs" mix={sectionLinkStyles}>
-            View all jobs →
-          </a>
-        </div>
-        {props.latestJobs.length > 0 ? (
-          <ul mix={ledgerListStyles}>
-            {props.latestJobs.map((job) => (
-              <JobRow key={job.job_id} job={job} partnerNames={partnerNames} />
-            ))}
-          </ul>
-        ) : (
-          <div mix={emptyStateStyles}>
-            <Text tone="muted">No published jobs yet.</Text>
-          </div>
-        )}
-      </section>
-
-      <div mix={twoColGridStyles}>
-        <section>
-          <div mix={sectionHeaderStyles}>
-            <h2 mix={sectionHeadingStyles}>Upcoming Events</h2>
-            <a href="/events" mix={sectionLinkStyles}>
-              All events →
-            </a>
-          </div>
-          {props.upcomingEvents.length > 0 ? (
-            <ul mix={ledgerListStyles}>
-              {props.upcomingEvents.map((ev) => (
-                <EventRow key={ev.event_id} event={ev} />
-              ))}
-            </ul>
-          ) : (
-            <div mix={emptyStateStyles}>
-              <Text tone="muted">No upcoming events scheduled.</Text>
+      <div mix={[twoColGridStyles]}>
+        <div mix={[mainColStyles]}>
+          {/* Upcoming Events */}
+          <section style="display:flex;flex-direction:column;gap:1rem">
+            <div mix={[sectionHeaderStyles]}>
+              <h2 mix={[sectionHeadingStyles]}>Upcoming Events</h2>
+              <a href="/events" mix={[viewAllLinkStyles]}>
+                View all
+              </a>
             </div>
-          )}
-        </section>
+            {props.upcomingEvents.length > 0 ? (
+              <div mix={[twoUpCardsStyles]}>
+                {props.upcomingEvents.slice(0, 4).map((ev) => (
+                  <EventTile key={ev.event_id} event={ev} />
+                ))}
+              </div>
+            ) : (
+              <div
+                mix={[cardOutlineStyles]}
+                style="padding:2rem;text-align:center"
+              >
+                <Text tone="muted">
+                  No upcoming events right now — check back soon.
+                </Text>
+              </div>
+            )}
+          </section>
 
-        <section>
-          <div mix={sectionHeaderStyles}>
-            <h2 mix={sectionHeadingStyles}>Recent News</h2>
-            <a href="/news" mix={sectionLinkStyles}>
-              All news →
-            </a>
-          </div>
+          {/* Latest News */}
           {props.recentNews.length > 0 ? (
-            <ul mix={ledgerListStyles}>
-              {props.recentNews.map((item) => (
-                <NewsRow key={item.news_id} item={item} />
-              ))}
-            </ul>
-          ) : (
-            <div mix={emptyStateStyles}>
-              <Text tone="muted">No news items published yet.</Text>
+            <section style="display:flex;flex-direction:column;gap:1rem">
+              <div mix={[sectionHeaderStyles]}>
+                <h2 mix={[sectionHeadingStyles]}>Latest News</h2>
+                <a href="/news" mix={[viewAllLinkStyles]}>
+                  View all
+                </a>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:0.75rem">
+                {props.recentNews.slice(0, 4).map((item) => (
+                  <a
+                    key={item.news_id}
+                    href={item.news_url || "/news"}
+                    target={item.news_url ? "_blank" : undefined}
+                    rel={item.news_url ? "noopener noreferrer" : undefined}
+                    mix={[cardOutlineStyles]}
+                    style="display:flex;flex-direction:column;gap:0.25rem;padding:1rem;text-decoration:none;color:var(--hui-ink)"
+                  >
+                    <div style="font-weight:600;font-size:0.95rem">
+                      {item.news_title}
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.75rem;color:var(--hui-muted)">
+                      <span>{formatShortDate(item.published_at)}</span>
+                      <span>{item.news_kind}</span>
+                      {item.org_name ? <span>{item.org_name}</span> : null}
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Companies Grid */}
+          {props.featuredCompanies.length > 0 ? (
+            <section style="display:flex;flex-direction:column;gap:1rem">
+              <div mix={[sectionHeaderStyles]}>
+                <h2 mix={[sectionHeadingStyles]}>Companies</h2>
+                <a href="/directory?kind=company" mix={[viewAllLinkStyles]}>
+                  View all ({props.counts.organizations})
+                </a>
+              </div>
+              <div mix={[fourUpLogosStyles]}>
+                {props.featuredCompanies.slice(0, 8).map((company) => (
+                  <a
+                    key={company.org_id}
+                    href={`/directory/${company.org_slug}`}
+                    mix={[logoTileLinkStyles]}
+                  >
+                    <OrgLogo
+                      name={company.org_name}
+                      logo={company.org_logo_r2_key}
+                    />
+                    <span style="font-size:0.8125rem;font-weight:500;text-align:center;line-height:1.3">
+                      {company.org_name}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Active Jobs */}
+          {props.latestJobs.length > 0 ? (
+            <section style="display:flex;flex-direction:column;gap:1rem">
+              <div mix={[sectionHeaderStyles]}>
+                <h2 mix={[sectionHeadingStyles]}>Jobs</h2>
+                <a href="/jobs" mix={[viewAllLinkStyles]}>
+                  View all ({props.counts.jobs})
+                </a>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:0.75rem">
+                {props.latestJobs.slice(0, 6).map((job) => (
+                  <a
+                    key={job.job_id}
+                    href={
+                      job.job_url ||
+                      `/jobs?org=${encodeURIComponent(job.org_slug)}`
+                    }
+                    target={job.job_url ? "_blank" : undefined}
+                    rel={job.job_url ? "noopener noreferrer" : undefined}
+                    mix={[cardOutlineStyles, jobRowLinkStyles]}
+                  >
+                    <div style="display:flex;align-items:center;gap:1rem;min-width:0">
+                      <OrgLogo
+                        name={job.org_name || job.job_title}
+                        logo={job.org_logo_r2_key}
+                        size="sm"
+                      />
+                      <div style="display:flex;flex-direction:column;gap:0.15rem;min-width:0">
+                        <span style="font-weight:600;font-size:0.9375rem">
+                          {job.job_title}
+                        </span>
+                        <span style="font-size:0.8125rem;color:var(--hui-muted)">
+                          {job.org_name}
+                          {job.department ? ` · ${job.department}` : ""}
+                        </span>
+                      </div>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
+                      <WorkplaceBadge workplaceType={job.workplace_type} />
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </div>
+
+        {/* Right Sidebar */}
+        <aside mix={[sidebarStyles]}>
+          <MiniCalendar events={props.upcomingEvents} />
+
+          <div
+            mix={[calendarBoxStyles]}
+            style="display:flex;flex-direction:column;gap:0.75rem"
+          >
+            <div style="font-weight:600;font-size:0.9375rem">
+              St. John&apos;s &amp; NL Tech
             </div>
-          )}
-        </section>
+            <p style="margin:0;font-size:0.8125rem;color:var(--hui-muted)">
+              Community directory of local tech companies, jobs, meetups, and
+              news in Newfoundland and Labrador.
+            </p>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.5rem;font-size:0.8125rem">
+              <a
+                href="/jobs"
+                style="padding:0.5rem;background:var(--hui-elevated);text-decoration:none;color:var(--hui-ink)"
+              >
+                <strong>{props.counts.jobs}</strong> open{" "}
+                {props.counts.jobs === 1 ? "job" : "jobs"}
+              </a>
+              <a
+                href="/directory"
+                style="padding:0.5rem;background:var(--hui-elevated);text-decoration:none;color:var(--hui-ink)"
+              >
+                <strong>{props.counts.organizations}</strong>{" "}
+                {props.counts.organizations === 1 ? "org" : "orgs"}
+              </a>
+              <a
+                href="/events"
+                style="padding:0.5rem;background:var(--hui-elevated);text-decoration:none;color:var(--hui-ink)"
+              >
+                <strong>{props.counts.upcomingEvents}</strong>{" "}
+                {props.counts.upcomingEvents === 1 ? "event" : "events"}
+              </a>
+              <a
+                href="/news"
+                style="padding:0.5rem;background:var(--hui-elevated);text-decoration:none;color:var(--hui-ink)"
+              >
+                <strong>{props.counts.news}</strong> news
+              </a>
+            </div>
+            {props.partners.length > 0 ? (
+              <div style="display:flex;flex-wrap:wrap;gap:0.4rem;padding-top:0.25rem;border-top:1px solid var(--hui-selected-surface)">
+                {props.partners.map((p) => (
+                  <a
+                    key={p.org_id}
+                    href={`/jobs?affiliation=${encodeURIComponent(p.org_slug)}`}
+                    mix={[tagPillStyles]}
+                  >
+                    {p.org_name}
+                  </a>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div
+            mix={[calendarBoxStyles]}
+            style="display:flex;flex-direction:column;gap:0.5rem;font-size:0.8125rem"
+          >
+            <div style="font-weight:600">Feeds &amp; Data</div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.75rem">
+              <a href="/rss/jobs.xml" mix={[footerLinkStyles]}>
+                Jobs RSS
+              </a>
+              <a href="/rss/events.xml" mix={[footerLinkStyles]}>
+                Events RSS
+              </a>
+              <a href="/rss/news.xml" mix={[footerLinkStyles]}>
+                News RSS
+              </a>
+              <a href="/api" mix={[footerLinkStyles]}>
+                JSON API
+              </a>
+              <a href="/mcp" mix={[footerLinkStyles]}>
+                MCP
+              </a>
+            </div>
+          </div>
+        </aside>
       </div>
-    </HarbourDocument>
+    </HarbourShell>
   );
 }
 
-export function renderHarbourJobsPage(props: {
+export interface HarbourJobsPageProps {
   jobs: readonly EnrichedHarbourJob[];
   partners: readonly EnrichedHarbourOrg[];
   organizations: readonly EnrichedHarbourOrg[];
@@ -1010,250 +1065,327 @@ export function renderHarbourJobsPage(props: {
     org?: string;
     tag?: string;
   };
-}): RemixNode {
-  const { jobs, partners, organizations, filters } = props;
-  const partnerNames = partnerLabelMap(partners);
-  const rssHref = buildHref("/rss/jobs.xml", {
-    affiliation: filters.affiliation,
-  });
-  const hasFilters = Boolean(
-    filters.q || filters.affiliation || filters.org || filters.tag,
+}
+
+export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
+  const orgById = new Map(props.organizations.map((o) => [o.org_id, o]));
+  const grouped = new Map<
+    string,
+    {
+      orgSlug: string;
+      orgName: string;
+      orgLogo: string | null;
+      orgWebsite: string | null;
+      jobs: EnrichedHarbourJob[];
+    }
+  >();
+
+  for (const job of props.jobs) {
+    const org = orgById.get(job.org_id);
+    const key = job.org_id;
+    let bucket = grouped.get(key);
+    if (!bucket) {
+      bucket = {
+        orgSlug: job.org_slug || org?.org_slug || "",
+        orgName: job.org_name || org?.org_name || "Employer",
+        orgLogo: job.org_logo_r2_key ?? org?.org_logo_r2_key ?? null,
+        orgWebsite: org?.org_website ?? null,
+        jobs: [],
+      };
+      grouped.set(key, bucket);
+    }
+    bucket.jobs.push(job);
+  }
+
+  const companyGroups = Array.from(grouped.values()).toSorted((a, b) =>
+    a.orgName.localeCompare(b.orgName),
   );
 
+  const rssHref = buildQueryUrl("/rss/jobs.xml", {
+    affiliation: props.filters.affiliation,
+    org: props.filters.org,
+    tag: props.filters.tag,
+  });
+
   return (
-    <HarbourDocument
-      title="Jobs — Silicon Harbour"
-      active="jobs"
-      rssFeedHref={rssHref}
-      rssFeedTitle="Silicon Harbour Jobs RSS"
-    >
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Jobs</h1>
-          <p mix={pageSubtitleStyles}>
-            {jobs.length} published {jobs.length === 1 ? "role" : "roles"}{" "}
-            across Newfoundland &amp; Labrador
-            {filters.affiliation
-              ? ` · ${partnerNames.get(filters.affiliation) ?? filters.affiliation}`
-              : ""}
-            .
-          </p>
+    <HarbourShell title="Jobs — Silicon Harbour" active="jobs">
+      <div style="display:flex;flex-direction:column;gap:1.5rem">
+        <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1rem">
+          <div>
+            <h1 mix={[pageTitleStyles]}>Jobs</h1>
+            <p style="margin:0.25rem 0 0;color:var(--hui-muted);font-size:0.9375rem">
+              {props.jobs.length} open position
+              {props.jobs.length === 1 ? "" : "s"} across {companyGroups.length}{" "}
+              compan{companyGroups.length === 1 ? "y" : "ies"} in Newfoundland
+              and Labrador
+            </p>
+          </div>
+          <a href={rssHref} mix={[footerLinkStyles]} style="font-size:0.875rem">
+            RSS feed
+          </a>
         </div>
-        <a href={rssHref} mix={rssLinkStyles}>
-          RSS Feed ↗
-        </a>
-      </div>
 
-      <section aria-label="Filter jobs" mix={filterBarStyles}>
-        <AffiliationPills
-          partners={partners}
-          activeAffiliation={filters.affiliation}
-          hrefFor={(aff) =>
-            buildHref("/jobs", {
-              affiliation: aff,
-              q: filters.q,
-              org: filters.org,
-              tag: filters.tag,
-            })
-          }
-        />
-
-        <form method="get" action="/jobs" mix={searchFormStyles}>
-          {filters.affiliation && (
-            <input
-              type="hidden"
-              name="affiliation"
-              value={filters.affiliation}
-            />
-          )}
-          <Input
-            type="search"
-            name="q"
-            value={filters.q ?? ""}
-            placeholder="Search role, company, or department..."
-            aria-label="Search jobs"
-            mix={searchInputStyles}
-          />
-          <select name="org" aria-label="Filter by organization">
-            <option value="">All organizations</option>
-            {organizations.map((org) => (
-              <option
-                key={org.org_id}
-                value={org.org_slug}
-                selected={filters.org === org.org_slug}
+        {/* Partner affiliation filter pills + search */}
+        <div style="display:flex;flex-direction:column;gap:0.75rem">
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
+            <a
+              href={buildQueryUrl("/jobs", { q: props.filters.q })}
+              mix={[
+                chipLinkStyles,
+                !props.filters.affiliation ? chipActiveStyles : undefined,
+              ]}
+            >
+              All
+            </a>
+            {props.partners.map((partner) => (
+              <a
+                key={partner.org_id}
+                href={buildQueryUrl("/jobs", {
+                  affiliation: partner.org_slug,
+                  q: props.filters.q,
+                })}
+                mix={[
+                  chipLinkStyles,
+                  props.filters.affiliation === partner.org_slug
+                    ? chipActiveStyles
+                    : undefined,
+                ]}
               >
-                {org.org_name}
-              </option>
+                {partner.org_name}
+              </a>
             ))}
-          </select>
-          <Input
-            type="text"
-            name="tag"
-            value={filters.tag ?? ""}
-            placeholder="Tag (e.g. rust)"
-            aria-label="Filter by tag"
-          />
-          <Button type="submit" variant="primary">
-            Filter
-          </Button>
-          {hasFilters && (
-            <ButtonLink href="/jobs" variant="quiet">
-              Reset
-            </ButtonLink>
-          )}
-        </form>
-      </section>
+          </div>
 
-      {jobs.length > 0 ? (
-        <ul mix={ledgerListStyles}>
-          {jobs.map((job) => (
-            <JobRow key={job.job_id} job={job} partnerNames={partnerNames} />
-          ))}
-        </ul>
-      ) : (
-        <div mix={emptyStateStyles}>
-          <Text>No published jobs match the current filters.</Text>
-          {hasFilters && (
-            <ButtonLink href="/jobs" variant="secondary">
-              Clear all filters
-            </ButtonLink>
-          )}
+          <form method="get" action="/jobs" mix={[searchBarStyles]}>
+            {props.filters.affiliation ? (
+              <input
+                type="hidden"
+                name="affiliation"
+                value={props.filters.affiliation}
+              />
+            ) : null}
+            <Input
+              name="q"
+              value={props.filters.q ?? ""}
+              placeholder="Search jobs, companies, departments..."
+              style="flex:1 1 16rem;max-width:28rem"
+            />
+            <Button type="submit" variant="primary">
+              Search
+            </Button>
+            {props.filters.q ||
+            props.filters.affiliation ||
+            props.filters.org ? (
+              <a href="/jobs" mix={[chipLinkStyles]}>
+                Clear
+              </a>
+            ) : null}
+          </form>
         </div>
-      )}
-    </HarbourDocument>
+
+        {/* Company-grouped Job Cards (1:1 CompanyJobCard parity) */}
+        {companyGroups.length > 0 ? (
+          <div style="display:flex;flex-direction:column;gap:1.5rem">
+            {companyGroups.map((group) => (
+              <div
+                key={group.orgSlug || group.orgName}
+                mix={[cardStrongStyles]}
+              >
+                <div mix={[companyHeaderStyles]}>
+                  <a
+                    href={
+                      group.orgSlug
+                        ? `/directory/${group.orgSlug}`
+                        : "/directory"
+                    }
+                    style="text-decoration:none"
+                  >
+                    <OrgLogo name={group.orgName} logo={group.orgLogo} />
+                  </a>
+                  <div style="flex:1;min-width:0">
+                    <a
+                      href={
+                        group.orgSlug
+                          ? `/directory/${group.orgSlug}`
+                          : "/directory"
+                      }
+                      style="font-weight:600;font-size:1rem;color:var(--hui-ink);text-decoration:none"
+                    >
+                      {group.orgName}
+                    </a>
+                    <div style="font-size:0.8125rem;color:var(--hui-muted)">
+                      {group.jobs.length} open position
+                      {group.jobs.length === 1 ? "" : "s"}
+                    </div>
+                  </div>
+                  {group.orgWebsite ? (
+                    <a
+                      href={group.orgWebsite}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      mix={[footerLinkStyles]}
+                      style="font-size:0.875rem"
+                    >
+                      Website
+                    </a>
+                  ) : null}
+                </div>
+
+                <div>
+                  {group.jobs.map((job, idx) => (
+                    <a
+                      key={job.job_id}
+                      href={job.job_url || "#"}
+                      target={job.job_url ? "_blank" : undefined}
+                      rel={job.job_url ? "noopener noreferrer" : undefined}
+                      mix={[
+                        jobRowLinkStyles,
+                        idx > 0 ? dividerRowStyles : undefined,
+                      ]}
+                    >
+                      <div style="display:flex;flex-direction:column;gap:0.2rem;min-width:0">
+                        <span style="font-weight:500;font-size:0.95rem">
+                          {job.job_title}
+                        </span>
+                        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.8125rem;color:var(--hui-muted)">
+                          {job.department ? (
+                            <span>{job.department}</span>
+                          ) : null}
+                          <span>Posted {formatShortDate(job.posted_at)}</span>
+                        </div>
+                      </div>
+                      <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
+                        <WorkplaceBadge workplaceType={job.workplace_type} />
+                        {job.tags.map((t) => (
+                          <span key={t} mix={[tagPillStyles]}>
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div
+            mix={[cardOutlineStyles]}
+            style="padding:2.5rem;text-align:center"
+          >
+            <Text tone="muted">No matching jobs found.</Text>
+          </div>
+        )}
+      </div>
+    </HarbourShell>
   );
 }
 
-export function renderHarbourEventsPage(props: {
+export interface HarbourEventsPageProps {
   events: readonly EnrichedHarbourEvent[];
   partners: readonly EnrichedHarbourOrg[];
   filters: {
-    upcoming: boolean;
+    upcoming?: boolean;
     affiliation?: string;
     tag?: string;
   };
-}): RemixNode {
-  const { events, partners, filters } = props;
-  const rssHref = buildHref("/rss/events.xml", {
-    upcoming: filters.upcoming ? "true" : undefined,
-    affiliation: filters.affiliation,
-  });
-  const hasFilters = Boolean(
-    filters.upcoming || filters.affiliation || filters.tag,
-  );
+}
 
+export function renderHarbourEventsPage(
+  props: HarbourEventsPageProps,
+): RemixNode {
   return (
-    <HarbourDocument
-      title="Events — Silicon Harbour"
-      active="events"
-      rssFeedHref={rssHref}
-      rssFeedTitle="Silicon Harbour Events RSS"
-    >
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Events</h1>
-          <p mix={pageSubtitleStyles}>
-            {events.length} {filters.upcoming ? "upcoming " : ""}community{" "}
-            {events.length === 1 ? "event" : "events"}.
-          </p>
+    <HarbourShell title="Events — Silicon Harbour" active="events">
+      <div mix={[twoColGridStyles]}>
+        <div mix={[mainColStyles]}>
+          <div style="display:flex;flex-direction:column;gap:1rem">
+            <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1rem">
+              <div>
+                <h1 mix={[pageTitleStyles]}>Events</h1>
+                <p style="margin:0.25rem 0 0;color:var(--hui-muted);font-size:0.9375rem">
+                  Tech meetups, talks, and community events in St. John&apos;s
+                  &amp; NL
+                </p>
+              </div>
+              <div style="display:flex;gap:1rem;font-size:0.875rem">
+                <a href="/calendar.ics" mix={[footerLinkStyles]}>
+                  ICS
+                </a>
+                <a href="/rss/events.xml" mix={[footerLinkStyles]}>
+                  RSS
+                </a>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
+              <a
+                href={buildQueryUrl("/events", {
+                  upcoming: true,
+                  affiliation: props.filters.affiliation,
+                })}
+                mix={[
+                  chipLinkStyles,
+                  props.filters.upcoming ? chipActiveStyles : undefined,
+                ]}
+              >
+                Upcoming
+              </a>
+              <a
+                href={buildQueryUrl("/events", {
+                  affiliation: props.filters.affiliation,
+                })}
+                mix={[
+                  chipLinkStyles,
+                  !props.filters.upcoming ? chipActiveStyles : undefined,
+                ]}
+              >
+                All
+              </a>
+              {props.partners.map((partner) => (
+                <a
+                  key={partner.org_id}
+                  href={buildQueryUrl("/events", {
+                    upcoming: props.filters.upcoming,
+                    affiliation: partner.org_slug,
+                  })}
+                  mix={[
+                    chipLinkStyles,
+                    props.filters.affiliation === partner.org_slug
+                      ? chipActiveStyles
+                      : undefined,
+                  ]}
+                >
+                  {partner.org_name}
+                </a>
+              ))}
+            </div>
+          </div>
+
+          {props.events.length > 0 ? (
+            <div mix={[twoUpCardsStyles]}>
+              {props.events.map((ev) => (
+                <EventTile key={ev.event_id} event={ev} />
+              ))}
+            </div>
+          ) : (
+            <div
+              mix={[cardOutlineStyles]}
+              style="padding:2.5rem;text-align:center"
+            >
+              <Text tone="muted">No events matched your filters.</Text>
+            </div>
+          )}
         </div>
-        <a href={rssHref} mix={rssLinkStyles}>
-          RSS Feed ↗
-        </a>
+
+        <aside mix={[sidebarStyles]}>
+          <MiniCalendar events={props.events} />
+        </aside>
       </div>
-
-      <section aria-label="Filter events" mix={filterBarStyles}>
-        <div mix={filterRowStyles}>
-          <span mix={filterGroupLabelStyles}>Window</span>
-          <a
-            href={buildHref("/events", {
-              upcoming: "true",
-              affiliation: filters.affiliation,
-              tag: filters.tag,
-            })}
-            mix={[
-              pillLinkStyles,
-              filters.upcoming ? pillLinkActiveStyles : undefined,
-            ]}
-          >
-            Upcoming
-          </a>
-          <a
-            href={buildHref("/events", {
-              affiliation: filters.affiliation,
-              tag: filters.tag,
-            })}
-            mix={[
-              pillLinkStyles,
-              !filters.upcoming ? pillLinkActiveStyles : undefined,
-            ]}
-          >
-            All
-          </a>
-        </div>
-
-        <AffiliationPills
-          partners={partners}
-          activeAffiliation={filters.affiliation}
-          hrefFor={(aff) =>
-            buildHref("/events", {
-              upcoming: filters.upcoming ? "true" : undefined,
-              affiliation: aff,
-              tag: filters.tag,
-            })
-          }
-        />
-
-        <form method="get" action="/events" mix={searchFormStyles}>
-          {filters.upcoming && (
-            <input type="hidden" name="upcoming" value="true" />
-          )}
-          {filters.affiliation && (
-            <input
-              type="hidden"
-              name="affiliation"
-              value={filters.affiliation}
-            />
-          )}
-          <Input
-            type="text"
-            name="tag"
-            value={filters.tag ?? ""}
-            placeholder="Filter by tag..."
-            aria-label="Filter events by tag"
-          />
-          <Button type="submit" variant="primary">
-            Filter
-          </Button>
-          {hasFilters && (
-            <ButtonLink href="/events" variant="quiet">
-              Reset
-            </ButtonLink>
-          )}
-        </form>
-      </section>
-
-      {events.length > 0 ? (
-        <ul mix={ledgerListStyles}>
-          {events.map((ev) => (
-            <EventRow key={ev.event_id} event={ev} />
-          ))}
-        </ul>
-      ) : (
-        <div mix={emptyStateStyles}>
-          <Text>No events match the current filters.</Text>
-          {hasFilters && (
-            <ButtonLink href="/events" variant="secondary">
-              View all events
-            </ButtonLink>
-          )}
-        </div>
-      )}
-    </HarbourDocument>
+    </HarbourShell>
   );
 }
 
-export function renderHarbourDirectoryPage(props: {
+export interface HarbourDirectoryPageProps {
   organizations: readonly EnrichedHarbourOrg[];
   partners: readonly EnrichedHarbourOrg[];
   people: readonly HarbourPersonRow[];
@@ -1263,355 +1395,540 @@ export function renderHarbourDirectoryPage(props: {
     affiliation?: string;
     q?: string;
   };
-}): RemixNode {
-  const { organizations, partners, people, projects, filters } = props;
-  const partnerNames = partnerLabelMap(partners);
-  const hasFilters = Boolean(filters.kind || filters.affiliation || filters.q);
+}
 
+export function renderHarbourDirectoryPage(
+  props: HarbourDirectoryPageProps,
+): RemixNode {
   return (
-    <HarbourDocument title="Directory — Silicon Harbour" active="directory">
-      <div mix={pageHeaderStyles}>
+    <HarbourShell title="Directory — Silicon Harbour" active="directory">
+      <div style="display:flex;flex-direction:column;gap:1.5rem">
         <div>
-          <h1 mix={pageTitleStyles}>Directory</h1>
-          <p mix={pageSubtitleStyles}>
-            Organizations, people, and projects across Newfoundland &amp;
-            Labrador&apos;s technology sector.
+          <h1 mix={[pageTitleStyles]}>Directory</h1>
+          <p style="margin:0.25rem 0 0;color:var(--hui-muted);font-size:0.9375rem">
+            {props.organizations.length} organizations · {props.people.length}{" "}
+            people
+            {props.projects.length > 0
+              ? ` · ${props.projects.length} projects`
+              : ""}
           </p>
         </div>
-      </div>
 
-      <section aria-label="Filter directory" mix={filterBarStyles}>
-        <div mix={filterRowStyles}>
-          <span mix={filterGroupLabelStyles}>Kind</span>
-          {ORG_KINDS.map((kind) => {
-            const isActive = (filters.kind ?? "") === kind.value;
-            return (
+        <div style="display:flex;flex-direction:column;gap:0.75rem">
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
+            {ORG_KINDS.map((k) => (
               <a
-                key={kind.value || "all"}
-                href={buildHref("/directory", {
-                  kind: kind.value || undefined,
-                  affiliation: filters.affiliation,
-                  q: filters.q,
+                key={k.value || "all"}
+                href={buildQueryUrl("/directory", {
+                  kind: k.value || undefined,
+                  affiliation: props.filters.affiliation,
+                  q: props.filters.q,
                 })}
                 mix={[
-                  pillLinkStyles,
-                  isActive ? pillLinkActiveStyles : undefined,
+                  chipLinkStyles,
+                  (props.filters.kind ?? "") === k.value
+                    ? chipActiveStyles
+                    : undefined,
                 ]}
               >
-                {kind.label}
+                {k.label}
               </a>
-            );
-          })}
-        </div>
+            ))}
+          </div>
 
-        <AffiliationPills
-          partners={partners}
-          activeAffiliation={filters.affiliation}
-          hrefFor={(aff) =>
-            buildHref("/directory", {
-              kind: filters.kind,
-              affiliation: aff,
-              q: filters.q,
-            })
-          }
-        />
+          {props.partners.length > 0 ? (
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
+              <a
+                href={buildQueryUrl("/directory", {
+                  kind: props.filters.kind,
+                  q: props.filters.q,
+                })}
+                mix={[
+                  chipLinkStyles,
+                  !props.filters.affiliation ? chipActiveStyles : undefined,
+                ]}
+              >
+                All affiliations
+              </a>
+              {props.partners.map((partner) => (
+                <a
+                  key={partner.org_id}
+                  href={buildQueryUrl("/directory", {
+                    kind: props.filters.kind,
+                    affiliation: partner.org_slug,
+                    q: props.filters.q,
+                  })}
+                  mix={[
+                    chipLinkStyles,
+                    props.filters.affiliation === partner.org_slug
+                      ? chipActiveStyles
+                      : undefined,
+                  ]}
+                >
+                  {partner.org_name}
+                </a>
+              ))}
+            </div>
+          ) : null}
 
-        <form method="get" action="/directory" mix={searchFormStyles}>
-          {filters.kind && (
-            <input type="hidden" name="kind" value={filters.kind} />
-          )}
-          {filters.affiliation && (
-            <input
-              type="hidden"
-              name="affiliation"
-              value={filters.affiliation}
+          <form method="get" action="/directory" mix={[searchBarStyles]}>
+            {props.filters.kind ? (
+              <input type="hidden" name="kind" value={props.filters.kind} />
+            ) : null}
+            {props.filters.affiliation ? (
+              <input
+                type="hidden"
+                name="affiliation"
+                value={props.filters.affiliation}
+              />
+            ) : null}
+            <Input
+              name="q"
+              value={props.filters.q ?? ""}
+              placeholder="Search organizations, people, projects..."
+              style="flex:1 1 16rem;max-width:28rem"
             />
-          )}
-          <Input
-            type="search"
-            name="q"
-            value={filters.q ?? ""}
-            placeholder="Search organizations, people, or projects..."
-            aria-label="Search directory"
-            mix={searchInputStyles}
-          />
-          <Button type="submit" variant="primary">
-            Filter
-          </Button>
-          {hasFilters && (
-            <ButtonLink href="/directory" variant="quiet">
-              Reset
-            </ButtonLink>
-          )}
-        </form>
-      </section>
-
-      <section>
-        <div mix={sectionHeaderStyles}>
-          <h2 mix={sectionHeadingStyles}>
-            Organizations ({organizations.length})
-          </h2>
+            <Button type="submit" variant="primary">
+              Search
+            </Button>
+          </form>
         </div>
-        {organizations.length > 0 ? (
-          <div mix={directoryGridStyles}>
-            {organizations.map((org) => {
-              const website = safeExternalUrl(org.org_website);
-              return (
-                <article key={org.org_id} mix={directoryCellStyles}>
-                  <Inline>
-                    {website ? (
+
+        {/* Organizations Grid */}
+        <section style="display:flex;flex-direction:column;gap:1rem">
+          <h2 mix={[sectionHeadingStyles]}>
+            Organizations ({props.organizations.length})
+          </h2>
+          {props.organizations.length > 0 ? (
+            <div mix={[directoryGridStyles]}>
+              {props.organizations.map((org) => (
+                <a
+                  key={org.org_id}
+                  href={`/directory/${org.org_slug}`}
+                  mix={[cardOutlineStyles]}
+                  style="display:flex;gap:1rem;padding:1rem;text-decoration:none;color:var(--hui-ink);align-items:flex-start"
+                >
+                  <OrgLogo name={org.org_name} logo={org.org_logo_r2_key} />
+                  <div style="display:flex;flex-direction:column;gap:0.25rem;min-width:0;flex:1">
+                    <span style="font-weight:600;font-size:0.9375rem">
+                      {org.org_name}
+                    </span>
+                    {org.org_description ? (
+                      <span style="font-size:0.8125rem;color:var(--hui-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">
+                        {cleanWikiText(org.org_description)}
+                      </span>
+                    ) : null}
+                    <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:0.25rem">
+                      <span mix={[tagPillStyles]}>{org.org_kind}</span>
+                      {org.affiliations.map((aff) => (
+                        <span key={aff} mix={[tagPillStyles]}>
+                          {aff}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <div
+              mix={[cardOutlineStyles]}
+              style="padding:2rem;text-align:center"
+            >
+              <Text tone="muted">No organizations found.</Text>
+            </div>
+          )}
+        </section>
+
+        {/* People */}
+        {props.people.length > 0 ? (
+          <section style="display:flex;flex-direction:column;gap:1rem">
+            <h2 mix={[sectionHeadingStyles]}>People ({props.people.length})</h2>
+            <div mix={[directoryGridStyles]}>
+              {props.people.slice(0, 36).map((person) => {
+                const personHref = normalizeExternalHref(person.person_website);
+                return (
+                  <div
+                    key={person.person_id}
+                    mix={[cardOutlineStyles]}
+                    style="padding:1rem;display:flex;flex-direction:column;gap:0.25rem"
+                  >
+                    <div style="font-weight:600;font-size:0.9375rem">
+                      {person.person_name}
+                    </div>
+                    {person.person_bio ? (
+                      <div style="font-size:0.8125rem;color:var(--hui-muted)">
+                        {cleanWikiText(person.person_bio)}
+                      </div>
+                    ) : null}
+                    {personHref ? (
                       <a
-                        href={website}
+                        href={personHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        mix={rowTitleLinkStyles}
+                        mix={[footerLinkStyles]}
+                        style="font-size:0.75rem"
                       >
-                        {org.org_name} ↗
+                        {person.person_website}
                       </a>
-                    ) : (
-                      <span mix={rowTitleTextStyles}>{org.org_name}</span>
-                    )}
-                    <Badge>{org.org_kind}</Badge>
-                  </Inline>
-                  {org.org_description && (
-                    <p mix={descriptionTextStyles}>{org.org_description}</p>
-                  )}
-                  <Inline>
-                    {org.affiliations.map((slug) => (
-                      <a
-                        key={`aff-${slug}`}
-                        href={buildHref("/directory", { affiliation: slug })}
-                        mix={chipLinkStyles}
-                      >
-                        {partnerNames.get(slug) ?? slug}
-                      </a>
-                    ))}
-                    {org.tags.map((tag) => (
-                      <span key={`tag-${tag}`} mix={tagChipStyles}>
-                        #{tag}
-                      </span>
-                    ))}
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Projects */}
+        {props.projects.length > 0 ? (
+          <section style="display:flex;flex-direction:column;gap:1rem">
+            <h2 mix={[sectionHeadingStyles]}>
+              Projects ({props.projects.length})
+            </h2>
+            <div mix={[directoryGridStyles]}>
+              {props.projects.map((proj) => (
+                <div
+                  key={proj.project_id}
+                  mix={[cardOutlineStyles]}
+                  style="padding:1rem;display:flex;flex-direction:column;gap:0.25rem"
+                >
+                  <div style="font-weight:600;font-size:0.9375rem">
+                    {proj.project_name}
+                  </div>
+                  {proj.project_description ? (
+                    <div style="font-size:0.8125rem;color:var(--hui-muted)">
+                      {proj.project_description}
+                    </div>
+                  ) : null}
+                  {proj.project_url ? (
                     <a
-                      href={buildHref("/jobs", { org: org.org_slug })}
-                      mix={sectionLinkStyles}
+                      href={proj.project_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      mix={[footerLinkStyles]}
+                      style="font-size:0.75rem"
                     >
-                      Jobs →
+                      {proj.project_url}
                     </a>
-                  </Inline>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <div mix={emptyStateStyles}>
-            <Text tone="muted">
-              No organizations match the current filters.
-            </Text>
-          </div>
-        )}
-      </section>
-
-      <div mix={twoColGridStyles}>
-        <section>
-          <div mix={sectionHeaderStyles}>
-            <h2 mix={sectionHeadingStyles}>People ({people.length})</h2>
-          </div>
-          {people.length > 0 ? (
-            <ul mix={ledgerListStyles}>
-              {people.map((person) => {
-                const website = safeExternalUrl(person.person_website);
-                return (
-                  <li key={person.person_id} mix={ledgerRowStyles}>
-                    <Stack>
-                      {website ? (
-                        <a
-                          href={website}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          mix={rowTitleLinkStyles}
-                        >
-                          {person.person_name} ↗
-                        </a>
-                      ) : (
-                        <span mix={rowTitleTextStyles}>
-                          {person.person_name}
-                        </span>
-                      )}
-                      {person.person_bio && (
-                        <p mix={descriptionTextStyles}>{person.person_bio}</p>
-                      )}
-                    </Stack>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div mix={emptyStateStyles}>
-              <Text tone="muted">No people listed yet.</Text>
+                  ) : null}
+                </div>
+              ))}
             </div>
-          )}
-        </section>
-
-        <section>
-          <div mix={sectionHeaderStyles}>
-            <h2 mix={sectionHeadingStyles}>Projects ({projects.length})</h2>
-          </div>
-          {projects.length > 0 ? (
-            <ul mix={ledgerListStyles}>
-              {projects.map((project) => {
-                const url = safeExternalUrl(project.project_url);
-                return (
-                  <li key={project.project_id} mix={ledgerRowStyles}>
-                    <Stack>
-                      {url ? (
-                        <a
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          mix={rowTitleLinkStyles}
-                        >
-                          {project.project_name} ↗
-                        </a>
-                      ) : (
-                        <span mix={rowTitleTextStyles}>
-                          {project.project_name}
-                        </span>
-                      )}
-                      {project.project_description && (
-                        <p mix={descriptionTextStyles}>
-                          {project.project_description}
-                        </p>
-                      )}
-                    </Stack>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div mix={emptyStateStyles}>
-              <Text tone="muted">No projects listed yet.</Text>
-            </div>
-          )}
-        </section>
+          </section>
+        ) : null}
       </div>
-    </HarbourDocument>
+    </HarbourShell>
   );
 }
 
-export function renderHarbourNewsPage(props: {
-  items: readonly EnrichedHarbourNews[];
-  partners: readonly EnrichedHarbourOrg[];
-  availableKinds: readonly string[];
-  filters: {
-    kind?: string;
-    affiliation?: string;
-    tag?: string;
-  };
+export function renderHarbourOrgDetailPage(props: {
+  org: EnrichedHarbourOrg;
+  jobs: readonly EnrichedHarbourJob[];
+  events: readonly EnrichedHarbourEvent[];
 }): RemixNode {
-  const { items, partners, availableKinds, filters } = props;
-  const rssHref = buildHref("/rss/news.xml", {
-    affiliation: filters.affiliation,
-    kind: filters.kind,
-  });
-  const hasFilters = Boolean(
-    filters.kind || filters.affiliation || filters.tag,
-  );
-
   return (
-    <HarbourDocument
-      title="News — Silicon Harbour"
-      active="news"
-      rssFeedHref={rssHref}
-      rssFeedTitle="Silicon Harbour News RSS"
+    <HarbourShell
+      title={`${props.org.org_name} — Silicon Harbour`}
+      active="directory"
     >
-      <div mix={pageHeaderStyles}>
+      <div style="display:flex;flex-direction:column;gap:1.5rem">
         <div>
-          <h1 mix={pageTitleStyles}>News</h1>
-          <p mix={pageSubtitleStyles}>
-            Community announcements, releases, and milestones from Newfoundland
-            &amp; Labrador.
-          </p>
+          <a
+            href="/directory"
+            mix={[footerLinkStyles]}
+            style="font-size:0.875rem"
+          >
+            ← Back to Directory
+          </a>
         </div>
-        <a href={rssHref} mix={rssLinkStyles}>
-          RSS Feed ↗
-        </a>
-      </div>
 
-      <section aria-label="Filter news" mix={filterBarStyles}>
-        {availableKinds.length > 0 && (
-          <div mix={filterRowStyles}>
-            <span mix={filterGroupLabelStyles}>Type</span>
-            <a
-              href={buildHref("/news", {
-                affiliation: filters.affiliation,
-                tag: filters.tag,
-              })}
-              mix={[
-                pillLinkStyles,
-                !filters.kind ? pillLinkActiveStyles : undefined,
-              ]}
-            >
-              All
-            </a>
-            {availableKinds.map((kind) => {
-              const isActive = filters.kind === kind;
-              return (
+        <div
+          mix={[cardStrongStyles]}
+          style="padding:1.5rem;display:flex;flex-wrap:wrap;gap:1.5rem;align-items:flex-start"
+        >
+          <OrgLogo name={props.org.org_name} logo={props.org.org_logo_r2_key} />
+          <div style="flex:1;min-width:16rem;display:flex;flex-direction:column;gap:0.5rem">
+            <h1 mix={[pageTitleStyles]}>{props.org.org_name}</h1>
+            <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
+              <span mix={[tagPillStyles]}>{props.org.org_kind}</span>
+              {props.org.affiliations.map((aff) => (
                 <a
-                  key={kind}
-                  href={buildHref("/news", {
-                    kind,
-                    affiliation: filters.affiliation,
-                    tag: filters.tag,
-                  })}
+                  key={aff}
+                  href={`/directory?affiliation=${encodeURIComponent(aff)}`}
+                  mix={[tagPillStyles]}
+                >
+                  {aff}
+                </a>
+              ))}
+            </div>
+            {props.org.org_description ? (
+              <p style="margin:0.5rem 0 0;color:var(--hui-muted);max-width:48rem;white-space:pre-line">
+                {cleanWikiText(props.org.org_description)}
+              </p>
+            ) : null}
+            {normalizeExternalHref(props.org.org_website) ? (
+              <div style="margin-top:0.5rem">
+                <a
+                  href={normalizeExternalHref(props.org.org_website)!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  mix={[chipLinkStyles]}
+                >
+                  Visit website ↗
+                </a>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {props.jobs.length > 0 ? (
+          <section style="display:flex;flex-direction:column;gap:0.75rem">
+            <h2 mix={[sectionHeadingStyles]}>
+              Open Jobs ({props.jobs.length})
+            </h2>
+            <div mix={[cardStrongStyles]}>
+              {props.jobs.map((job, idx) => (
+                <a
+                  key={job.job_id}
+                  href={job.job_url || "#"}
+                  target={job.job_url ? "_blank" : undefined}
+                  rel={job.job_url ? "noopener noreferrer" : undefined}
                   mix={[
-                    pillLinkStyles,
-                    isActive ? pillLinkActiveStyles : undefined,
+                    jobRowLinkStyles,
+                    idx > 0 ? dividerRowStyles : undefined,
                   ]}
                 >
-                  {kind}
+                  <div>
+                    <div style="font-weight:500">{job.job_title}</div>
+                    <div style="font-size:0.8125rem;color:var(--hui-muted)">
+                      Posted {formatShortDate(job.posted_at)}
+                    </div>
+                  </div>
+                  <WorkplaceBadge workplaceType={job.workplace_type} />
                 </a>
-              );
-            })}
-          </div>
-        )}
+              ))}
+            </div>
+          </section>
+        ) : null}
 
-        <AffiliationPills
-          partners={partners}
-          activeAffiliation={filters.affiliation}
-          hrefFor={(aff) =>
-            buildHref("/news", {
-              kind: filters.kind,
-              affiliation: aff,
-              tag: filters.tag,
-            })
-          }
-        />
+        {props.events.length > 0 ? (
+          <section style="display:flex;flex-direction:column;gap:0.75rem">
+            <h2 mix={[sectionHeadingStyles]}>Events ({props.events.length})</h2>
+            <div mix={[twoUpCardsStyles]}>
+              {props.events.map((ev) => (
+                <EventTile key={ev.event_id} event={ev} />
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </div>
+    </HarbourShell>
+  );
+}
 
-        {hasFilters && (
-          <div mix={filterRowStyles}>
-            <ButtonLink href="/news" variant="quiet">
-              Reset filters
-            </ButtonLink>
-          </div>
-        )}
-      </section>
-
-      {items.length > 0 ? (
-        <ul mix={ledgerListStyles}>
-          {items.map((item) => (
-            <NewsRow key={item.news_id} item={item} />
-          ))}
-        </ul>
-      ) : (
-        <div mix={emptyStateStyles}>
-          <Text>No news items match the current filters.</Text>
-          {hasFilters && (
-            <ButtonLink href="/news" variant="secondary">
-              View all news
-            </ButtonLink>
-          )}
+export function renderHarbourEventDetailPage(props: {
+  event: EnrichedHarbourEvent;
+}): RemixNode {
+  const cover = resolveImageSrc(props.event.cover_r2_key);
+  return (
+    <HarbourShell
+      title={`${props.event.event_title} — Silicon Harbour`}
+      active="events"
+    >
+      <div style="display:flex;flex-direction:column;gap:1.5rem">
+        <div>
+          <a href="/events" mix={[footerLinkStyles]} style="font-size:0.875rem">
+            ← Back to Events
+          </a>
         </div>
-      )}
-    </HarbourDocument>
+        <article
+          mix={[cardStrongStyles]}
+          style="overflow:hidden;max-width:48rem"
+        >
+          {cover ? (
+            <div mix={[eventCoverWrapStyles]}>
+              <img
+                src={cover}
+                alt={props.event.event_title}
+                mix={[eventCoverImgStyles]}
+              />
+              <div mix={[eventCoverTintStyles]} />
+            </div>
+          ) : null}
+          <div style="padding:1.5rem;display:flex;flex-direction:column;gap:0.75rem">
+            <h1 mix={[pageTitleStyles]}>{props.event.event_title}</h1>
+            <div style="display:flex;flex-wrap:wrap;gap:1rem;font-size:0.9375rem;color:var(--hui-muted)">
+              <span>{formatEventDateTime(props.event.starts_at)}</span>
+              {props.event.event_location ? (
+                <span>{props.event.event_location}</span>
+              ) : null}
+              {props.event.organizer_name ? (
+                <a
+                  href={
+                    props.event.organizer_slug
+                      ? `/directory/${props.event.organizer_slug}`
+                      : "/directory"
+                  }
+                  mix={[footerLinkStyles]}
+                >
+                  {props.event.organizer_name}
+                </a>
+              ) : null}
+            </div>
+            {props.event.event_url ? (
+              <div style="margin-top:0.5rem">
+                <a
+                  href={props.event.event_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  mix={[chipLinkStyles, chipActiveStyles]}
+                >
+                  Event link ↗
+                </a>
+              </div>
+            ) : null}
+          </div>
+        </article>
+      </div>
+    </HarbourShell>
+  );
+}
+
+export interface HarbourNewsPageProps {
+  items: readonly EnrichedHarbourNews[];
+  partners: readonly EnrichedHarbourOrg[];
+  availableKinds?: readonly string[];
+  filters: {
+    affiliation?: string;
+    kind?: string;
+    tag?: string;
+  };
+}
+
+export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
+  return (
+    <HarbourShell title="News — Silicon Harbour" active="news">
+      <div style="display:flex;flex-direction:column;gap:1.5rem">
+        <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1rem">
+          <div>
+            <h1 mix={[pageTitleStyles]}>News</h1>
+            <p style="margin:0.25rem 0 0;color:var(--hui-muted);font-size:0.9375rem">
+              Announcements and stories from the Newfoundland and Labrador tech
+              community
+            </p>
+          </div>
+          <a
+            href="/rss/news.xml"
+            mix={[footerLinkStyles]}
+            style="font-size:0.875rem"
+          >
+            RSS feed
+          </a>
+        </div>
+
+        {props.items.length > 0 ? (
+          <div style="display:flex;flex-direction:column;gap:0.75rem">
+            {props.items.map((item) => (
+              <a
+                key={item.news_id}
+                href={item.news_url || "#"}
+                target={item.news_url ? "_blank" : undefined}
+                rel={item.news_url ? "noopener noreferrer" : undefined}
+                mix={[cardOutlineStyles]}
+                style="padding:1rem;display:flex;flex-direction:column;gap:0.35rem;text-decoration:none;color:var(--hui-ink)"
+              >
+                <div style="font-weight:600;font-size:1rem">
+                  {item.news_title}
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.8125rem;color:var(--hui-muted)">
+                  <span>{formatShortDate(item.published_at)}</span>
+                  <span mix={[tagPillStyles]}>{item.news_kind}</span>
+                  {item.org_name ? <span>{item.org_name}</span> : null}
+                </div>
+              </a>
+            ))}
+          </div>
+        ) : (
+          <div
+            mix={[cardOutlineStyles]}
+            style="padding:2.5rem;text-align:center"
+          >
+            <Text tone="muted">No news items yet.</Text>
+          </div>
+        )}
+      </div>
+    </HarbourShell>
+  );
+}
+
+export function renderHarbourAboutPage(): RemixNode {
+  return (
+    <HarbourShell title="About — Silicon Harbour" active="about">
+      <div style="max-width:44rem;display:flex;flex-direction:column;gap:1rem">
+        <h1 mix={[pageTitleStyles]}>About Silicon Harbour</h1>
+        <p style="margin:0;color:var(--hui-muted)">
+          Silicon Harbour is an open community directory for the technology
+          sector in St. John&apos;s and across Newfoundland and Labrador —
+          tracking local companies, open jobs, events, groups, and community
+          news.
+        </p>
+        <p style="margin:0;color:var(--hui-muted)">
+          Everything here is backed by a single formal-verified Orbit SQLite
+          Durable Object feeding the public website, JSON API, RSS 2.0 feeds,
+          iCalendar export, and MCP server uniformly.
+        </p>
+      </div>
+    </HarbourShell>
+  );
+}
+
+export function renderHarbourStayConnectedPage(): RemixNode {
+  return (
+    <HarbourShell
+      title="Stay Connected — Silicon Harbour"
+      active="stay-connected"
+    >
+      <div style="max-width:44rem;display:flex;flex-direction:column;gap:1.25rem">
+        <h1 mix={[pageTitleStyles]}>Stay Connected</h1>
+        <p style="margin:0;color:var(--hui-muted)">
+          Subscribe to Silicon Harbour updates via RSS, add the community
+          calendar to your calendar app, or connect programmatically via JSON
+          API and MCP.
+        </p>
+        <div
+          mix={[cardStrongStyles]}
+          style="padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem"
+        >
+          <div style="font-weight:600">RSS &amp; Calendar</div>
+          <a href="/rss/jobs.xml" mix={[footerLinkStyles]}>
+            /rss/jobs.xml — Open tech jobs
+          </a>
+          <a href="/rss/events.xml" mix={[footerLinkStyles]}>
+            /rss/events.xml — Community events
+          </a>
+          <a href="/rss/news.xml" mix={[footerLinkStyles]}>
+            /rss/news.xml — Tech news
+          </a>
+          <a href="/calendar.ics" mix={[footerLinkStyles]}>
+            /calendar.ics — iCalendar feed
+          </a>
+        </div>
+        <div
+          mix={[cardStrongStyles]}
+          style="padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem"
+        >
+          <div style="font-weight:600">Developers &amp; Agents</div>
+          <a href="/api" mix={[footerLinkStyles]}>
+            /api — JSON API index
+          </a>
+          <a href="/mcp" mix={[footerLinkStyles]}>
+            /mcp — Model Context Protocol endpoint
+          </a>
+          <a href="/llms.txt" mix={[footerLinkStyles]}>
+            /llms.txt — Plain-text LLM directory guide
+          </a>
+        </div>
+      </div>
+    </HarbourShell>
   );
 }
