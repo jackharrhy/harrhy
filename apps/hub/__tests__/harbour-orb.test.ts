@@ -762,16 +762,15 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   assert.ok(jackEditHtml.includes("Edit CoLab Software"));
   assert.ok(jackEditHtml.includes("Manage Access"));
 
-  // Superadmin views Access tab for TechNL (with site-wide capability toggles & portal jump)
+  // Superadmin views simplified Access tab (Who has access + 2-field Add Access form + portal jump)
   const jackAccessRes = await jackRouter.fetch(
     new Request("https://siliconharbour.dev/manage?tab=access&entity=technl"),
   );
   assert.equal(jackAccessRes.status, 200);
   const jackAccessHtml = await jackAccessRes.text();
-  assert.ok(
-    jackAccessHtml.includes("Extra Site-Wide Access for TechNL Admins"),
-  );
-  assert.ok(jackAccessHtml.includes("Open /manage/technl"));
+  assert.ok(jackAccessHtml.includes("Who has access"));
+  assert.ok(jackAccessHtml.includes("Add Access"));
+  assert.ok(jackAccessHtml.includes("/manage/technl"));
 
   // Superadmin creates a new entity via POST /manage/action
   const createEntityRes = await postForm(jackRouter, {
@@ -1166,4 +1165,69 @@ test("Harbour /manage/upload, /media/*, Media Library usage tracking, and safe u
   assert.equal(pruneRes.status, 303);
   assert.ok(memBucket.has(usedImg.key));
   assert.equal(memBucket.has(unusedImg.key), false);
+});
+
+test("Lean entity-kind access policy enforces affiliation non-escalation and person delegation boundary", async () => {
+  const { getHarbourEntityAccessPolicy } = await import("@harrhy/orbit/rebac");
+  const personPolicy = getHarbourEntityAccessPolicy("person");
+  assert.equal(personPolicy.editSelf, true);
+  assert.equal(personPolicy.directPublish, true);
+  assert.equal(personPolicy.manageEvents, true);
+  assert.equal(personPolicy.manageAffiliations, true);
+  assert.equal(personPolicy.manageJobs, false);
+  assert.equal(personPolicy.manageNews, false);
+  assert.equal(personPolicy.manageTeam, false);
+
+  const orgPolicy = getHarbourEntityAccessPolicy("partner");
+  assert.equal(orgPolicy.kind, "organization");
+  assert.equal(orgPolicy.manageCompanies, true);
+  assert.equal(orgPolicy.reviewMemberJobs, true);
+  assert.equal(orgPolicy.manageTeam, true);
+  assert.equal(orgPolicy.manageNews, false);
+
+  const store = await setupStore();
+  await seedEcosystem(store);
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "person-ethan",
+    entity_slug: "ethan-denny",
+    entity_name: "Ethan Denny",
+    entity_kind: "person",
+  });
+  await store.mutate("grantRole", JACK, {
+    entity_id: "person-ethan",
+    relation: "admin",
+    subject_did: RANDOM,
+  });
+
+  // Linking Ethan to CoLab does NOT grant CoLab edit rights or vice versa
+  await store.mutate("setEntityRelation", JACK, {
+    entity_id: "person-ethan",
+    related_entity_id: "colab",
+    relation_kind: "affiliated",
+  });
+  assert.equal(
+    store.rebac.check("did", RANDOM, "manage_entities", "entity", "colab"),
+    false,
+  );
+  assert.equal(
+    store.rebac.check(
+      "did",
+      RANDOM,
+      "manage_entities",
+      "entity",
+      "person-ethan",
+    ),
+    true,
+  );
+
+  // Person admin cannot delegate co-admins/moderators (only superadmin manages Person access)
+  await assert.rejects(
+    () =>
+      store.mutate("grantRole", RANDOM, {
+        entity_id: "person-ethan",
+        relation: "moderator",
+        subject_did: BOB,
+      }),
+    OrbAuthError,
+  );
 });

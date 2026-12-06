@@ -887,3 +887,15 @@ Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `
 | `revokeRole`           | Governance & ReBAC | `entity#can_grant_moderator` | `orbit_tuples`                                                                       | true    |
 | `grantCapability`      | Governance & ReBAC | `system#superadmin`          | `orbit_tuples`                                                                       | true    |
 | `revokeCapability`     | Governance & ReBAC | `system#superadmin`          | `orbit_tuples`                                                                       | true    |
+
+## 6. Verified Silicon Harbour Entity-Kind Access Matrix
+
+Granting access to an entity implies a fixed capability profile determined by its kind (proven in `Proofs/Zanzibar.lean`; affiliation edges never escalate edit rights).
+
+| Entity Kind                   | Edit Self | Direct Publish | Jobs | Events | News | Affiliations | Manage Companies | Review Member Jobs | Team |
+| ----------------------------- | --------- | -------------- | ---- | ------ | ---- | ------------ | ---------------- | ------------------ | ---- |
+| `person` (Person)             | Yes       | Yes            | No   | Yes    | No   | Yes          | No               | No                 | No   |
+| `group` (Group)               | Yes       | Yes            | No   | Yes    | No   | No           | No               | No                 | Yes  |
+| `company` (Company)           | Yes       | Yes            | Yes  | Yes    | No   | Yes          | No               | No                 | Yes  |
+| `education` (Education)       | Yes       | Yes            | Yes  | Yes    | No   | Yes          | No               | No                 | Yes  |
+| `organization` (Organization) | Yes       | Yes            | No   | No     | No   | No           | Yes              | Yes                | Yes  |

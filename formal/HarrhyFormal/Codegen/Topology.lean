@@ -118,6 +118,12 @@ def emitTopologyMarkdown : String :=
         String.intercalate "\n" (Data.Operations.harbourMutations.map fun op =>
           let tables := String.intercalate ", " (op.writes.map fun w => s!"`{w.tableName}`")
           s!"| `{op.name}` | {op.group} | `{op.guardObjType}#{op.guardRel}` | {tables} | {op.audits} |")
+    , "## 6. Verified Silicon Harbour Entity-Kind Access Matrix"
+    , "Granting access to an entity implies a fixed capability profile determined by its kind (proven in `Proofs/Zanzibar.lean`; affiliation edges never escalate edit rights)."
+    , "| Entity Kind | Edit Self | Direct Publish | Jobs | Events | News | Affiliations | Manage Companies | Review Member Jobs | Team |\n|---|---|---|---|---|---|---|---|---|---|\n" ++
+        String.intercalate "\n" (Data.Harbour.entityAccessPolicies.map fun p =>
+          let yn (v : Bool) := if v then "Yes" else "No"
+          s!"| `{p.slug}` ({p.label}) | {yn p.editSelf} | {yn p.directPublish} | {yn p.manageJobs} | {yn p.manageEvents} | {yn p.manageNews} | {yn p.manageAffiliations} | {yn p.manageCompanies} | {yn p.reviewMemberJobs} | {yn p.manageTeam} |")
     ]
   String.intercalate "\n\n" sections ++ "\n"
 

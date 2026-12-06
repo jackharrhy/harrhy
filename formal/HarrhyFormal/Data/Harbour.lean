@@ -203,4 +203,58 @@ def harbourModel : ModelSpec :=
       rewrite := .union [.tupleToUserset "scope_entity" "moderator", .tupleToUserset "system" "superadmin"] }
   ]
 
+/-- Canonical Silicon Harbour entity kinds. -/
+inductive EntityKind where
+  | person
+  | group
+  | company
+  | education
+  | organization
+  deriving Repr, DecidableEq, BEq
+
+/-- Fixed capability profile implied by granting a user access to an entity of a given kind. -/
+structure EntityAccessPolicy where
+  kind : EntityKind
+  slug : String
+  label : String
+  editSelf : Bool
+  directPublish : Bool
+  manageJobs : Bool
+  manageEvents : Bool
+  manageNews : Bool
+  manageAffiliations : Bool
+  manageCompanies : Bool
+  reviewMemberJobs : Bool
+  manageTeam : Bool
+  deriving Repr, DecidableEq
+
+/-- Canonical entity-kind access matrix (single source of truth for runtime enforcement and UI). -/
+def entityAccessPolicies : List EntityAccessPolicy :=
+  [ { kind := .person, slug := "person", label := "Person"
+    , editSelf := true, directPublish := true
+    , manageJobs := false, manageEvents := true, manageNews := false
+    , manageAffiliations := true, manageCompanies := false
+    , reviewMemberJobs := false, manageTeam := false }
+  , { kind := .group, slug := "group", label := "Group"
+    , editSelf := true, directPublish := true
+    , manageJobs := false, manageEvents := true, manageNews := false
+    , manageAffiliations := false, manageCompanies := false
+    , reviewMemberJobs := false, manageTeam := true }
+  , { kind := .company, slug := "company", label := "Company"
+    , editSelf := true, directPublish := true
+    , manageJobs := true, manageEvents := true, manageNews := false
+    , manageAffiliations := true, manageCompanies := false
+    , reviewMemberJobs := false, manageTeam := true }
+  , { kind := .education, slug := "education", label := "Education"
+    , editSelf := true, directPublish := true
+    , manageJobs := true, manageEvents := true, manageNews := false
+    , manageAffiliations := true, manageCompanies := false
+    , reviewMemberJobs := false, manageTeam := true }
+  , { kind := .organization, slug := "organization", label := "Organization"
+    , editSelf := true, directPublish := true
+    , manageJobs := false, manageEvents := false, manageNews := false
+    , manageAffiliations := false, manageCompanies := true
+    , reviewMemberJobs := true, manageTeam := true }
+  ]
+
 end HarrhyFormal.Data.Harbour
