@@ -9,6 +9,7 @@ import {
 } from "@harrhy/atproto";
 import { currentLog } from "@harrhy/logger";
 import { OrbAuthError, z } from "@harrhy/orbit";
+import { normalizeHarbourEntityKind } from "@harrhy/orbit/rebac";
 import {
   CORS_HEADERS,
   jsonResponse,
@@ -1736,7 +1737,8 @@ export function createHarbourRouter(
             client.queryNews({ limit: 100 }),
           ]);
         const partners = allEntities.filter(
-          (entity) => entity.entity_kind === "partner",
+          (entity) =>
+            normalizeHarbourEntityKind(entity.entity_kind) === "organization",
         );
         const featuredCompanies = allEntities
           .filter(
@@ -1789,7 +1791,8 @@ export function createHarbourRouter(
           client.queryEntities({ limit: 2000 }),
         ]);
         const partners = allEntities.filter(
-          (item) => item.entity_kind === "partner",
+          (item) =>
+            normalizeHarbourEntityKind(item.entity_kind) === "organization",
         );
         return renderHtml(
           renderHarbourJobsPage({
@@ -1807,15 +1810,19 @@ export function createHarbourRouter(
         const affiliation = resolveAffiliationParam(sp);
         const tag = sp.get("tag")?.trim() || undefined;
 
-        const [events, partners] = await Promise.all([
+        const [events, allEntities] = await Promise.all([
           client.queryEvents({
             affiliation,
             tag,
             upcomingOnly: upcoming,
             limit: 500,
           }),
-          client.queryEntities({ kind: "partner", limit: 100 }),
+          client.queryEntities({ limit: 2000 }),
         ]);
+        const partners = allEntities.filter(
+          (item) =>
+            normalizeHarbourEntityKind(item.entity_kind) === "organization",
+        );
         return renderHtml(
           renderHarbourEventsPage({
             events,

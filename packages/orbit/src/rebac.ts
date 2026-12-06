@@ -1,6 +1,14 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
-import { HARBOUR_REBAC_MODEL, TEACMS_REBAC_MODEL } from "./rebac-models.gen.ts";
+import {
+  getHarbourEntityAccessPolicy,
+  HARBOUR_ENTITY_ACCESS_POLICIES,
+  HARBOUR_REBAC_MODEL,
+  type HarbourEntityAccessPolicy,
+  type HarbourEntityKind,
+  normalizeHarbourEntityKind,
+  TEACMS_REBAC_MODEL,
+} from "./rebac-models.gen.ts";
 import {
   orbitAuditLog,
   orbitRebacSchema,
@@ -8,12 +16,16 @@ import {
 } from "./rebac-schema.gen.ts";
 
 export {
+  getHarbourEntityAccessPolicy,
+  HARBOUR_ENTITY_ACCESS_POLICIES,
   HARBOUR_REBAC_MODEL,
+  normalizeHarbourEntityKind,
   orbitAuditLog,
   orbitRebacSchema,
   orbitTuples,
   TEACMS_REBAC_MODEL,
 };
+export type { HarbourEntityAccessPolicy, HarbourEntityKind };
 
 export interface RelationTuple {
   objectType: string;

@@ -8,7 +8,11 @@ import {
   type OrbRuntimeOptions,
   type OrbStorageInput,
 } from "@harrhy/orbit";
-import { HARBOUR_REBAC_MODEL, orbitRebacSchema } from "@harrhy/orbit/rebac";
+import {
+  getHarbourEntityAccessPolicy,
+  HARBOUR_REBAC_MODEL,
+  orbitRebacSchema,
+} from "@harrhy/orbit/rebac";
 import {
   transitionHarbourJob,
   type HarbourJobEvent,
@@ -536,16 +540,27 @@ const harbourOrb = defineOrb({
             set: { verified_at: now, verified_by: actorDid },
           })
           .run();
-        ctx.rebac?.grant(
-          {
-            objectType: "entity",
-            objectId: input.entity_id,
-            relation: "parent",
-            subjectType: "entity",
-            subjectId: input.related_entity_id,
-          },
-          actorDid,
-        );
+        const relatedEntity = ctx.db
+          .select()
+          .from(harbourEntities)
+          .where(eq(harbourEntities.entity_id, input.related_entity_id))
+          .get();
+        if (
+          relatedEntity &&
+          getHarbourEntityAccessPolicy(relatedEntity.entity_kind)
+            .manageCompanies
+        ) {
+          ctx.rebac?.grant(
+            {
+              objectType: "entity",
+              objectId: input.entity_id,
+              relation: "parent",
+              subjectType: "entity",
+              subjectId: input.related_entity_id,
+            },
+            actorDid,
+          );
+        }
         writeHarbourAudit(ctx.db, {
           actorDid,
           action: "setEntityRelation",
@@ -949,13 +964,28 @@ const harbourOrb = defineOrb({
         },
       ): void {
         const actorDid = String(ctx.principal);
-        if (
-          input.relation === "admin" &&
-          !ctx.rebac?.check("did", actorDid, "superadmin", "system", SYSTEM_ID)
-        ) {
+        const isSuper = Boolean(
+          ctx.rebac?.check("did", actorDid, "superadmin", "system", SYSTEM_ID),
+        );
+        if (input.relation === "admin" && !isSuper) {
           throw new OrbAuthError(
             `Forbidden: only superadmin may grant entity#admin on ${input.entity_id}`,
           );
+        }
+        if (!isSuper) {
+          const targetEntity = ctx.db
+            .select()
+            .from(harbourEntities)
+            .where(eq(harbourEntities.entity_id, input.entity_id))
+            .get();
+          if (
+            !targetEntity ||
+            !getHarbourEntityAccessPolicy(targetEntity.entity_kind).manageTeam
+          ) {
+            throw new OrbAuthError(
+              `Forbidden: ${input.entity_id} does not support delegated team management`,
+            );
+          }
         }
         ctx.rebac?.grant(
           {
@@ -988,13 +1018,28 @@ const harbourOrb = defineOrb({
         },
       ): void {
         const actorDid = String(ctx.principal);
-        if (
-          input.relation === "admin" &&
-          !ctx.rebac?.check("did", actorDid, "superadmin", "system", SYSTEM_ID)
-        ) {
+        const isSuper = Boolean(
+          ctx.rebac?.check("did", actorDid, "superadmin", "system", SYSTEM_ID),
+        );
+        if (input.relation === "admin" && !isSuper) {
           throw new OrbAuthError(
             `Forbidden: only superadmin may revoke entity#admin on ${input.entity_id}`,
           );
+        }
+        if (!isSuper) {
+          const targetEntity = ctx.db
+            .select()
+            .from(harbourEntities)
+            .where(eq(harbourEntities.entity_id, input.entity_id))
+            .get();
+          if (
+            !targetEntity ||
+            !getHarbourEntityAccessPolicy(targetEntity.entity_kind).manageTeam
+          ) {
+            throw new OrbAuthError(
+              `Forbidden: ${input.entity_id} does not support delegated team management`,
+            );
+          }
         }
         ctx.rebac?.revoke({
           objectType: "entity",

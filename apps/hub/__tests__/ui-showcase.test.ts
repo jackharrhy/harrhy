@@ -64,8 +64,9 @@ test("Hub UI Showcase routes ui.* host and renders real @harrhy/ui stories & pro
     .replace(/<style[\s\S]*?<\/style>/g, " ")
     .replace(/<script[\s\S]*?<\/script>/g, " ")
     .replace(/<[^>]+>/g, " ");
-  assert.ok(accessHtml.includes("Extra Site-Wide Access for techNL Admins"));
-  assert.ok(accessHtml.includes("Open /manage/technl"));
+  assert.ok(accessHtml.includes("Who has access"));
+  assert.ok(accessHtml.includes("Add Access"));
+  assert.ok(accessHtml.includes("/manage/technl"));
   assert.equal(accessVisibleText.includes("did:plc:"), false);
   assert.equal(accessVisibleText.includes("entity#admin"), false);
   assert.equal(accessVisibleText.includes("manage_entities"), false);

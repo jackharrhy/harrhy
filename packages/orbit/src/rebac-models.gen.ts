@@ -141,6 +141,114 @@ export const HARBOUR_REBAC_MODEL: RebacModel = {
   },
 };
 
+export type HarbourEntityKind =
+  | "person"
+  | "group"
+  | "company"
+  | "education"
+  | "organization";
+
+export interface HarbourEntityAccessPolicy {
+  kind: HarbourEntityKind;
+  label: string;
+  editSelf: boolean;
+  directPublish: boolean;
+  manageJobs: boolean;
+  manageEvents: boolean;
+  manageNews: boolean;
+  manageAffiliations: boolean;
+  manageCompanies: boolean;
+  reviewMemberJobs: boolean;
+  manageTeam: boolean;
+}
+
+export const HARBOUR_ENTITY_ACCESS_POLICIES: Record<
+  HarbourEntityKind,
+  HarbourEntityAccessPolicy
+> = {
+  person: {
+    kind: "person",
+    label: "Person",
+    editSelf: true,
+    directPublish: true,
+    manageJobs: false,
+    manageEvents: true,
+    manageNews: false,
+    manageAffiliations: true,
+    manageCompanies: false,
+    reviewMemberJobs: false,
+    manageTeam: false,
+  },
+  group: {
+    kind: "group",
+    label: "Group",
+    editSelf: true,
+    directPublish: true,
+    manageJobs: false,
+    manageEvents: true,
+    manageNews: false,
+    manageAffiliations: false,
+    manageCompanies: false,
+    reviewMemberJobs: false,
+    manageTeam: true,
+  },
+  company: {
+    kind: "company",
+    label: "Company",
+    editSelf: true,
+    directPublish: true,
+    manageJobs: true,
+    manageEvents: true,
+    manageNews: false,
+    manageAffiliations: true,
+    manageCompanies: false,
+    reviewMemberJobs: false,
+    manageTeam: true,
+  },
+  education: {
+    kind: "education",
+    label: "Education",
+    editSelf: true,
+    directPublish: true,
+    manageJobs: true,
+    manageEvents: true,
+    manageNews: false,
+    manageAffiliations: true,
+    manageCompanies: false,
+    reviewMemberJobs: false,
+    manageTeam: true,
+  },
+  organization: {
+    kind: "organization",
+    label: "Organization",
+    editSelf: true,
+    directPublish: true,
+    manageJobs: false,
+    manageEvents: false,
+    manageNews: false,
+    manageAffiliations: false,
+    manageCompanies: true,
+    reviewMemberJobs: true,
+    manageTeam: true,
+  },
+};
+
+export function normalizeHarbourEntityKind(kind: string): HarbourEntityKind {
+  const normalized = kind.trim().toLowerCase();
+  if (normalized === "partner" || normalized === "organization")
+    return "organization";
+  if (normalized === "person") return "person";
+  if (normalized === "group") return "group";
+  if (normalized === "education") return "education";
+  return "company";
+}
+
+export function getHarbourEntityAccessPolicy(
+  kind: string,
+): HarbourEntityAccessPolicy {
+  return HARBOUR_ENTITY_ACCESS_POLICIES[normalizeHarbourEntityKind(kind)];
+}
+
 export const TEACMS_REBAC_MODEL: RebacModel = {
   system: {
     superadmin: { kind: "direct" },

@@ -45,6 +45,10 @@ import {
   themeStyles,
   tokens,
 } from "@harrhy/ui/theme";
+import {
+  getHarbourEntityAccessPolicy,
+  type HarbourEntityAccessPolicy,
+} from "@harrhy/orbit/rebac";
 import { css, type Handle, type RemixNode } from "remix/component";
 import {
   transitionHarbourJob,
@@ -52,10 +56,8 @@ import {
   type HarbourJobState,
 } from "../orbs/harbour-job.machine.gen.ts";
 import {
-  HARBOUR_CAPABILITIES,
   type EnrichedHarbourEntity,
   type HarbourActorCapabilities,
-  type HarbourCapability,
   type HarbourManageSnapshot,
 } from "../orbs/harbour-store.ts";
 import type { HarbourMediaAsset } from "../routers/harbour.ts";
@@ -73,7 +75,13 @@ export type HarbourManageTab =
   | "analytics"
   | "audit";
 
-export type HarbourPortalTab = "jobs" | "members" | "profile" | "team";
+export type HarbourPortalTab =
+  | "jobs"
+  | "events"
+  | "members"
+  | "affiliations"
+  | "profile"
+  | "team";
 
 export interface HarbourManagePageProps {
   actorDid: string;
@@ -118,23 +126,30 @@ const STUDIO_RESET_CSS = `
 html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 `;
 
+function normalizeTabKind(k: string): string {
+  return k === "partner" ? "organization" : k;
+}
+
 const ENTITY_KIND_LABELS: Record<string, string> = {
   company: "Company",
-  partner: "Partner",
+  organization: "Organization",
+  partner: "Organization",
   group: "Group",
   education: "Education",
   person: "Person",
   project: "Project",
 };
 
-const CAPABILITY_LABELS: Record<HarbourCapability, string> = {
-  manage_entities: "Directory & Listings",
-  manage_jobs: "All Job Postings",
-  manage_events: "Community Events",
-  manage_news: "News & Announcements",
-  manage_imports: "Automated Imports",
-  read_analytics: "Site Analytics",
-};
+function describeEntityAccessPolicy(policy: HarbourEntityAccessPolicy): string {
+  const parts: string[] = ["Profile"];
+  if (policy.manageCompanies) parts.push("Member companies");
+  if (policy.reviewMemberJobs) parts.push("Job review queue");
+  if (policy.manageJobs) parts.push("Jobs");
+  if (policy.manageEvents) parts.push("Events");
+  if (policy.manageAffiliations) parts.push("Affiliations");
+  if (policy.manageTeam) parts.push("Team");
+  return parts.join(" · ");
+}
 
 const JOB_STATUS_LABELS: Record<HarbourJobState, string> = {
   pending: "Needs Review",
@@ -160,7 +175,7 @@ const ENTITY_KIND_TABS: ReadonlyArray<readonly [string, string]> = [
   ["education", "Education"],
   ["person", "People"],
   ["project", "Projects"],
-  ["partner", "Partners"],
+  ["organization", "Organizations"],
 ];
 
 const MODERATION_ACTIONS: ReadonlyArray<{
@@ -318,19 +333,15 @@ function getAllowedPortalTabs(
   const isPortalAdmin =
     snapshot.capabilities.isSuperadmin ||
     snapshot.capabilities.adminEntityIds.includes(portalEntity.entity_id);
-  const hasMembers =
-    portalEntity.entity_kind === "partner" ||
-    portalEntity.entity_kind === "group" ||
-    snapshot.relations.some(
-      (r) => r.related_entity_id === portalEntity.entity_id,
-    );
-  const allowed: HarbourPortalTab[] = ["jobs"];
-  if (isPortalAdmin && hasMembers) allowed.push("members");
-  if (isPortalAdmin) {
-    allowed.push("profile");
-    allowed.push("team");
-  }
-  return allowed;
+  const policy = getHarbourEntityAccessPolicy(portalEntity.entity_kind);
+  const allowed: HarbourPortalTab[] = [];
+  if (policy.reviewMemberJobs || policy.manageJobs) allowed.push("jobs");
+  if (policy.manageEvents) allowed.push("events");
+  if (isPortalAdmin && policy.manageCompanies) allowed.push("members");
+  if (isPortalAdmin && policy.manageAffiliations) allowed.push("affiliations");
+  if (isPortalAdmin && policy.editSelf) allowed.push("profile");
+  if (isPortalAdmin && policy.manageTeam) allowed.push("team");
+  return allowed.length > 0 ? allowed : ["profile"];
 }
 
 export function resolveActivePortalTab(
@@ -339,7 +350,7 @@ export function resolveActivePortalTab(
   snapshot: HarbourManageSnapshot,
 ): HarbourPortalTab {
   const allowed = getAllowedPortalTabs(portalEntity, snapshot);
-  const normalized = requested?.trim().toLowerCase() ?? "jobs";
+  const normalized = requested?.trim().toLowerCase() ?? allowed[0] ?? "profile";
   if (allowed.includes(normalized as HarbourPortalTab)) {
     return normalized as HarbourPortalTab;
   }
@@ -442,58 +453,6 @@ const mediaCardLinkStyles = css({
   "&:hover": {
     borderColor: tokens.ink,
   },
-});
-
-const capGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(13.5rem, 1fr))",
-  gap: "0.55rem",
-});
-
-const capTileBtnStyles = css({
-  appearance: "none",
-  width: "100%",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: "0.5rem",
-  padding: "0.52rem 0.7rem",
-  borderRadius: "5px",
-  border: `1px solid ${tokens.border}`,
-  background: tokens.canvas,
-  color: tokens.ink,
-  fontSize: "0.8rem",
-  fontFamily: tokens.font.ui,
-  cursor: "pointer",
-  textAlign: "left",
-  "&:hover": {
-    borderColor: tokens.ink,
-  },
-  "&[data-enabled='true']": {
-    borderColor: tokens.ink,
-    background: tokens.surface,
-    fontWeight: 600,
-  },
-});
-
-const grantedPillStyles = css({
-  fontSize: "0.68rem",
-  fontFamily: tokens.font.mono,
-  padding: "0.08rem 0.42rem",
-  borderRadius: "4px",
-  background: "#e6f4ea",
-  color: "#137333",
-  border: "1px solid #b7dfc4",
-});
-
-const scopedPillStyles = css({
-  fontSize: "0.68rem",
-  fontFamily: tokens.font.mono,
-  padding: "0.08rem 0.42rem",
-  borderRadius: "4px",
-  background: tokens.canvas,
-  color: tokens.muted,
-  border: `1px solid ${tokens.border}`,
 });
 
 const inlineFormStyles = css({
@@ -664,15 +623,12 @@ function renderEntityPortalPage(
     capabilities.isSuperadmin ||
     capabilities.adminEntityIds.includes(portalEntity.entity_id);
 
+  const policy = getHarbourEntityAccessPolicy(portalEntity.entity_kind);
   const memberIds = new Set(
     snapshot.relations
       .filter((r) => r.related_entity_id === portalEntity.entity_id)
       .map((r) => r.entity_id),
   );
-  const hasMembers =
-    portalEntity.entity_kind === "partner" ||
-    portalEntity.entity_kind === "group" ||
-    memberIds.size > 0;
   const scopedEntityIds = new Set([portalEntity.entity_id, ...memberIds]);
   const scopedEntities = snapshot.entities.filter((e) =>
     scopedEntityIds.has(e.entity_id),
@@ -681,9 +637,19 @@ function renderEntityPortalPage(
     scopedEntityIds.has(j.entity_id),
   );
   const pendingJobs = portalJobs.filter((j) => j.job_status === "pending");
+  const portalEvents = snapshot.events.filter(
+    (ev) => ev.organizer_entity_id === portalEntity.entity_id,
+  );
+  const portalAffiliations = snapshot.relations.filter(
+    (r) =>
+      r.entity_id === portalEntity.entity_id ||
+      r.related_entity_id === portalEntity.entity_id,
+  );
   const teamRows = snapshot.roleTuples.filter(
     (r) => r.entity_id === portalEntity.entity_id,
   );
+  const defaultTab =
+    getAllowedPortalTabs(portalEntity, snapshot)[0] ?? "profile";
 
   const buildHref = (overrides: Record<string, string | undefined>) => {
     const sp = new URLSearchParams();
@@ -691,7 +657,7 @@ function renderEntityPortalPage(
       if (v) sp.set(k, v);
     }
     const tab = overrides.tab ?? activeTab;
-    if (tab && tab !== "jobs") sp.set("tab", tab);
+    if (tab && tab !== defaultTab) sp.set("tab", tab);
     for (const key of ["status", "filter", "q", "edit", "new"]) {
       const val = overrides[key];
       if (val) sp.set(key, val);
@@ -704,15 +670,37 @@ function renderEntityPortalPage(
     {
       title: portalEntity.entity_name,
       items: [
-        {
-          id: "jobs",
-          label: "Review Queue",
-          href: buildHref({ tab: "jobs" }),
-          active: activeTab === "jobs",
-          badge: pendingJobs.length > 0 ? pendingJobs.length : null,
-          badgeTone: pendingJobs.length > 0 ? "accent" : "default",
-        },
-        ...(isPortalAdmin && hasMembers
+        ...(policy.reviewMemberJobs || policy.manageJobs
+          ? [
+              {
+                id: "jobs",
+                label: policy.reviewMemberJobs ? "Review Queue" : "Jobs",
+                href: buildHref({ tab: "jobs" }),
+                active: activeTab === "jobs",
+                badge: policy.reviewMemberJobs
+                  ? pendingJobs.length > 0
+                    ? pendingJobs.length
+                    : null
+                  : portalJobs.length,
+                badgeTone:
+                  policy.reviewMemberJobs && pendingJobs.length > 0
+                    ? ("accent" as const)
+                    : ("default" as const),
+              },
+            ]
+          : []),
+        ...(policy.manageEvents
+          ? [
+              {
+                id: "events",
+                label: "Events",
+                href: buildHref({ tab: "events" }),
+                active: activeTab === "events",
+                badge: portalEvents.length,
+              },
+            ]
+          : []),
+        ...(isPortalAdmin && policy.manageCompanies
           ? [
               {
                 id: "members",
@@ -723,7 +711,18 @@ function renderEntityPortalPage(
               },
             ]
           : []),
-        ...(isPortalAdmin
+        ...(isPortalAdmin && policy.manageAffiliations
+          ? [
+              {
+                id: "affiliations",
+                label: "Affiliations",
+                href: buildHref({ tab: "affiliations" }),
+                active: activeTab === "affiliations",
+                badge: portalAffiliations.length,
+              },
+            ]
+          : []),
+        ...(isPortalAdmin && policy.editSelf
           ? [
               {
                 id: "profile",
@@ -731,6 +730,10 @@ function renderEntityPortalPage(
                 href: buildHref({ tab: "profile" }),
                 active: activeTab === "profile",
               },
+            ]
+          : []),
+        ...(isPortalAdmin && policy.manageTeam
+          ? [
               {
                 id: "team",
                 label: "Team",
@@ -862,9 +865,13 @@ function renderEntityPortalPage(
     mainBody = (
       <>
         <CollectionToolbar
-          title="Review Queue"
+          title={
+            policy.reviewMemberJobs
+              ? "Review Queue"
+              : `${portalEntity.entity_name} Jobs`
+          }
           count={filteredJobs.length}
-          description={`Job postings for ${portalEntity.entity_name}${hasMembers ? " and member companies" : ""}.`}
+          description={`Job postings for ${portalEntity.entity_name}${policy.manageCompanies ? " and member companies" : ""}.`}
           searchAction={basePath}
           searchQuery={searchQuery}
           searchPlaceholder="Search jobs or companies..."
@@ -958,6 +965,300 @@ function renderEntityPortalPage(
                 </Inline>
               </div>
             ))
+          )}
+        </div>
+      </>
+    );
+  } else if (activeTab === "events") {
+    const editingEvent = editId
+      ? portalEvents.find((ev) => ev.event_id === editId)
+      : undefined;
+    if (editingEvent || isNew) {
+      editorDialog = (
+        <StudioEditorDialog
+          title={
+            editingEvent ? `Edit ${editingEvent.event_title}` : "Post an Event"
+          }
+          subtitle={portalEntity.entity_name}
+          closeHref={buildHref({ tab: "events" })}
+        >
+          <form method="post" action={actionPath}>
+            <input type="hidden" name="op" value="upsertEvent" />
+            <input type="hidden" name="return_to" value={basePath} />
+            <input type="hidden" name="tab" value="events" />
+            <input
+              type="hidden"
+              name="organizer_entity_id"
+              value={portalEntity.entity_id}
+            />
+            <input
+              type="hidden"
+              name="organizer_name"
+              value={portalEntity.entity_name}
+            />
+            {editingEvent && (
+              <input
+                type="hidden"
+                name="event_id"
+                value={editingEvent.event_id}
+              />
+            )}
+            <Stack>
+              <div mix={formGridStyles}>
+                <Field id="pev-title" label="Event Title">
+                  <Input
+                    id="pev-title"
+                    name="event_title"
+                    required
+                    value={editingEvent?.event_title ?? ""}
+                    placeholder="Monthly Tech Meetup"
+                  />
+                </Field>
+                <Field id="pev-slug" label="URL Slug">
+                  <Input
+                    id="pev-slug"
+                    name="event_slug"
+                    required
+                    value={editingEvent?.event_slug ?? ""}
+                    placeholder="monthly-tech-meetup"
+                  />
+                </Field>
+              </div>
+              <div mix={formGridStyles}>
+                <Field
+                  id="pev-start"
+                  label="Starts At (ISO or YYYY-MM-DD HH:MM)"
+                >
+                  <Input
+                    id="pev-start"
+                    name="starts_at"
+                    required
+                    value={
+                      editingEvent
+                        ? new Date(editingEvent.starts_at).toISOString()
+                        : ""
+                    }
+                    placeholder="2026-12-15T18:00:00Z"
+                  />
+                </Field>
+                <Field id="pev-location" label="Location">
+                  <Input
+                    id="pev-location"
+                    name="event_location"
+                    value={editingEvent?.event_location ?? ""}
+                    placeholder="St. John's, NL"
+                  />
+                </Field>
+              </div>
+              <Field id="pev-url" label="Event Link">
+                <Input
+                  id="pev-url"
+                  name="event_url"
+                  value={editingEvent?.event_url ?? ""}
+                  placeholder="https://..."
+                />
+              </Field>
+              <Field id="pev-desc" label="Description">
+                <Textarea
+                  id="pev-desc"
+                  name="event_description"
+                  rows={3}
+                  value={editingEvent?.event_description ?? ""}
+                />
+              </Field>
+              <Inline>
+                <Button type="submit" variant="primary">
+                  {editingEvent ? "Save Event" : "Publish Event"}
+                </Button>
+                <ButtonLink href={buildHref({ tab: "events" })} variant="quiet">
+                  Cancel
+                </ButtonLink>
+              </Inline>
+            </Stack>
+          </form>
+        </StudioEditorDialog>
+      );
+    }
+
+    mainBody = (
+      <>
+        <CollectionToolbar
+          title={`${portalEntity.entity_name} Events`}
+          count={portalEvents.length}
+          description="Events organized by this listing publish directly to Silicon Harbour."
+          createHref={buildHref({ tab: "events", new: "1" })}
+          createLabel="+ New Event"
+        />
+        <div mix={sectionCardStyles}>
+          {portalEvents.length === 0 ? (
+            <Text tone="muted">No events posted yet.</Text>
+          ) : (
+            <TableContainer>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeader>Event</TableHeader>
+                    <TableHeader>Date</TableHeader>
+                    <TableHeader>Location</TableHeader>
+                    <TableHeader>Action</TableHeader>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {portalEvents.map((ev) => (
+                    <TableRow key={ev.event_id}>
+                      <TableCell>
+                        <strong style="font-size:0.84rem">
+                          {ev.event_title}
+                        </strong>
+                      </TableCell>
+                      <TableCell>{formatDateTime(ev.starts_at)}</TableCell>
+                      <TableCell>{ev.event_location ?? ""}</TableCell>
+                      <TableCell>
+                        <ButtonLink
+                          href={buildHref({ tab: "events", edit: ev.event_id })}
+                          variant="secondary"
+                        >
+                          Edit
+                        </ButtonLink>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </div>
+      </>
+    );
+  } else if (activeTab === "affiliations") {
+    const entityById = new Map(snapshot.entities.map((e) => [e.entity_id, e]));
+    const linkableTargets = snapshot.entities.filter(
+      (e) =>
+        e.entity_id !== portalEntity.entity_id &&
+        (policy.kind === "person"
+          ? e.entity_kind === "company" ||
+            e.entity_kind === "group" ||
+            e.entity_kind === "education"
+          : e.entity_kind === "person"),
+    );
+
+    mainBody = (
+      <>
+        <CollectionToolbar
+          title={`${portalEntity.entity_name} Affiliations`}
+          count={portalAffiliations.length}
+          description="Link or unlink affiliations. Linking never grants edit access to the other listing."
+        />
+        <div mix={sectionCardStyles}>
+          {portalAffiliations.length === 0 ? (
+            <Text tone="muted">No affiliations linked yet.</Text>
+          ) : (
+            portalAffiliations.map((rel) => {
+              const otherId =
+                rel.entity_id === portalEntity.entity_id
+                  ? rel.related_entity_id
+                  : rel.entity_id;
+              const other = entityById.get(otherId);
+              return (
+                <div
+                  key={`${rel.entity_id}:${rel.related_entity_id}:${rel.relation_kind}`}
+                  mix={reviewRowStyles}
+                >
+                  <div style="display:flex;align-items:center;gap:0.5rem">
+                    <strong style="font-size:0.84rem">
+                      {other?.entity_name ?? otherId}
+                    </strong>
+                    {other && (
+                      <Badge>{formatEntityKind(other.entity_kind)}</Badge>
+                    )}
+                    <Badge>{rel.relation_kind}</Badge>
+                  </div>
+                  <form
+                    method="post"
+                    action={actionPath}
+                    mix={inlineFormStyles}
+                  >
+                    <input
+                      type="hidden"
+                      name="op"
+                      value="removeEntityRelation"
+                    />
+                    <input type="hidden" name="return_to" value={basePath} />
+                    <input type="hidden" name="tab" value="affiliations" />
+                    <input
+                      type="hidden"
+                      name="entity_id"
+                      value={rel.entity_id}
+                    />
+                    <input
+                      type="hidden"
+                      name="related_entity_id"
+                      value={rel.related_entity_id}
+                    />
+                    <input
+                      type="hidden"
+                      name="relation_kind"
+                      value={rel.relation_kind}
+                    />
+                    <Button type="submit" variant="quiet">
+                      Unlink
+                    </Button>
+                  </form>
+                </div>
+              );
+            })
+          )}
+
+          {linkableTargets.length > 0 && (
+            <form method="post" action={actionPath}>
+              <input type="hidden" name="op" value="setEntityRelation" />
+              <input type="hidden" name="return_to" value={basePath} />
+              <input type="hidden" name="tab" value="affiliations" />
+              <input
+                type="hidden"
+                name="relation_kind"
+                value={policy.kind === "person" ? "affiliated" : "member"}
+              />
+              <input
+                type="hidden"
+                name={
+                  policy.kind === "person" ? "entity_id" : "related_entity_id"
+                }
+                value={portalEntity.entity_id}
+              />
+              <div mix={formGridStyles} style="align-items:end">
+                <Field
+                  id="paff-target"
+                  label={
+                    policy.kind === "person"
+                      ? "Company, Group, or School"
+                      : "Person"
+                  }
+                >
+                  <select
+                    id="paff-target"
+                    name={
+                      policy.kind === "person"
+                        ? "related_entity_id"
+                        : "entity_id"
+                    }
+                    required
+                    style={SELECT_STYLE}
+                  >
+                    {linkableTargets.map((t) => (
+                      <option key={t.entity_id} value={t.entity_id}>
+                        {t.entity_name} ({formatEntityKind(t.entity_kind)})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <div>
+                  <Button type="submit" variant="primary">
+                    Link
+                  </Button>
+                </div>
+              </div>
+            </form>
           )}
         </div>
       </>
@@ -2132,17 +2433,15 @@ export function renderHarbourManagePage(
   // ===========================================================================
   else if (activeTab === "entities") {
     const canEditAny = capabilities.canManageEntities || isAnyAdmin;
-    const activeKind = entityKindFilter || "company";
+    const activeKind = normalizeTabKind(entityKindFilter || "company");
     const countsByKind = new Map<string, number>();
     for (const e of snapshot.entities) {
-      countsByKind.set(
-        e.entity_kind,
-        (countsByKind.get(e.entity_kind) ?? 0) + 1,
-      );
+      const k = normalizeTabKind(e.entity_kind);
+      countsByKind.set(k, (countsByKind.get(k) ?? 0) + 1);
     }
     const needle = searchQuery?.trim().toLowerCase() ?? "";
     const filteredEntities = snapshot.entities.filter((e) => {
-      if (e.entity_kind !== activeKind) return false;
+      if (normalizeTabKind(e.entity_kind) !== activeKind) return false;
       if (!needle) return true;
       return (
         e.entity_name.toLowerCase().includes(needle) ||
@@ -3268,53 +3567,42 @@ export function renderHarbourManagePage(
   }
 
   // ===========================================================================
-  // TAB: ACCESS (Active Entity Portals · Team · Optional Site-Wide Grants)
+  // TAB: ACCESS (Minimal Who-Has-Access List + 2-Field Add Form)
   // ===========================================================================
   else if (activeTab === "access") {
-    const activeEntity =
-      activeAccessEntities.find((e) => e.entity_id === selectedEntityId) ??
-      activeAccessEntities[0];
-
-    const grantedCaps = new Set<HarbourCapability>(
-      activeEntity
-        ? snapshot.capabilityTuples
-            .filter(
-              (c) =>
-                c.subject_type === "entity" &&
-                c.subject_id === activeEntity.entity_id &&
-                c.subject_relation === "admin",
-            )
-            .map((c) => c.capability)
-        : [],
+    const entityById = new Map(snapshot.entities.map((e) => [e.entity_id, e]));
+    const sortedGrants = snapshot.roleTuples.toSorted((a, b) => {
+      const ea = entityById.get(a.entity_id)?.entity_name ?? a.entity_id;
+      const eb = entityById.get(b.entity_id)?.entity_name ?? b.entity_id;
+      return ea.localeCompare(eb) || a.subject_did.localeCompare(b.subject_did);
+    });
+    const sortedEntities = snapshot.entities.toSorted((a, b) =>
+      a.entity_name.localeCompare(b.entity_name),
     );
 
-    const teamRows = activeEntity
-      ? snapshot.roleTuples.filter(
-          (r) => r.entity_id === activeEntity.entity_id,
-        )
-      : [];
+    mainBody = (
+      <>
+        <CollectionToolbar
+          title="Access"
+          count={sortedGrants.length}
+          description="Grant someone access to manage an entity. What they can do is determined by the entity's kind."
+        />
 
-    const memberCount = activeEntity
-      ? snapshot.relations.filter(
-          (r) => r.related_entity_id === activeEntity.entity_id,
-        ).length
-      : 0;
-
-    if (isNew && capabilities.isSuperadmin) {
-      editorDialog = (
-        <StudioEditorDialog
-          title="Grant Portal Access to an Entity"
-          subtitle="Pick any listing (e.g. techNL, CoLab Software, Memorial University, or a person) and assign their first Admin or Moderator."
-          closeHref={buildHref({
-            tab: "access",
-            entity: activeEntity?.entity_id,
-          })}
-        >
-          <form method="post" action={actionPath}>
-            <input type="hidden" name="op" value="grantRole" />
-            <input type="hidden" name="tab" value="access" />
-            <Stack>
-              <div mix={formGridStyles}>
+        {capabilities.isSuperadmin && (
+          <div mix={sectionCardStyles}>
+            <form method="post" action={actionPath}>
+              <input type="hidden" name="op" value="grantRole" />
+              <input type="hidden" name="tab" value="access" />
+              <input type="hidden" name="relation" value="admin" />
+              <div mix={formGridStyles} style="align-items:end">
+                <Field id="grant-account" label="Handle or DID">
+                  <Input
+                    id="grant-account"
+                    name="subject_did"
+                    required
+                    placeholder="handle.bsky.social or did:plc:..."
+                  />
+                </Field>
                 <Field id="grant-entity" label="Entity">
                   <select
                     id="grant-entity"
@@ -3322,302 +3610,118 @@ export function renderHarbourManagePage(
                     required
                     style={SELECT_STYLE}
                   >
-                    {snapshot.entities.map((e) => (
-                      <option key={e.entity_id} value={e.entity_id}>
+                    {sortedEntities.map((e) => (
+                      <option
+                        key={e.entity_id}
+                        value={e.entity_id}
+                        selected={e.entity_id === selectedEntityId}
+                      >
                         {e.entity_name} ({formatEntityKind(e.entity_kind)})
                       </option>
                     ))}
                   </select>
                 </Field>
-                <Field id="grant-account" label="Account">
-                  <Input
-                    id="grant-account"
-                    name="subject_did"
-                    required
-                    placeholder="Account handle or identifier"
-                  />
-                </Field>
-                <Field id="grant-role" label="Role">
-                  <select id="grant-role" name="relation" style={SELECT_STYLE}>
-                    <option value="admin">Admin</option>
-                    <option value="moderator">Moderator</option>
-                  </select>
-                </Field>
+                <div>
+                  <Button type="submit" variant="primary">
+                    Add Access
+                  </Button>
+                </div>
               </div>
-              <Inline>
-                <Button type="submit" variant="primary">
-                  Grant Access
-                </Button>
-              </Inline>
-            </Stack>
-          </form>
-        </StudioEditorDialog>
-      );
-    }
-
-    mainBody = (
-      <>
-        <CollectionToolbar
-          title={
-            activeEntity
-              ? `Access: ${activeEntity.entity_name}`
-              : "Access & Portals"
-          }
-          count={activeAccessEntities.length}
-          description="Grant team access to any organization, company, school, or person so they can manage their own portal."
-          pills={activeAccessEntities.map((ent) => ({
-            label: ent.entity_name,
-            href: buildHref({
-              tab: "access",
-              entity: ent.entity_id,
-            }),
-            active: ent.entity_id === activeEntity?.entity_id,
-          }))}
-          createHref={
-            capabilities.isSuperadmin
-              ? buildHref({
-                  tab: "access",
-                  entity: activeEntity?.entity_id,
-                  new: "1",
-                })
-              : undefined
-          }
-          createLabel="+ Grant Access"
-        />
-
-        {!activeEntity && (
-          <div mix={sectionCardStyles}>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
-              <Text tone="muted">
-                No organizations or people have been granted portal access yet.
-              </Text>
-              {capabilities.isSuperadmin && (
-                <ButtonLink
-                  href={buildHref({ tab: "access", new: "1" })}
-                  variant="primary"
-                >
-                  + Grant Access
-                </ButtonLink>
-              )}
-            </div>
+            </form>
           </div>
         )}
 
-        {activeEntity && (
-          <>
-            {/* 1. Portal Summary & Quick Jump */}
-            <div mix={sectionCardStyles}>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
-                <div>
-                  <div style="display:flex;align-items:center;gap:0.5rem">
-                    <Heading level={3}>{activeEntity.entity_name}</Heading>
-                    <Badge>{formatEntityKind(activeEntity.entity_kind)}</Badge>
-                    {memberCount > 0 && (
-                      <Badge>{memberCount} member companies</Badge>
+        <div mix={sectionCardStyles}>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap">
+            <Heading level={3}>Who has access</Heading>
+            <Badge>
+              {sortedGrants.length}{" "}
+              {sortedGrants.length === 1 ? "grant" : "grants"}
+            </Badge>
+          </div>
+          {sortedGrants.length === 0 ? (
+            <Text tone="muted">No one has been granted entity access yet.</Text>
+          ) : (
+            sortedGrants.map((grant) => {
+              const ent = entityById.get(grant.entity_id);
+              const display = formatAccountLabel(
+                grant.subject_did,
+                memberDirectory,
+              );
+              const entPolicy = ent
+                ? getHarbourEntityAccessPolicy(ent.entity_kind)
+                : null;
+              const canRemove =
+                capabilities.isSuperadmin || grant.relation === "moderator";
+              return (
+                <div
+                  key={`${grant.entity_id}:${grant.subject_did}:${grant.relation}`}
+                  mix={reviewRowStyles}
+                >
+                  <div style="display:flex;flex-direction:column;gap:0.15rem">
+                    <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
+                      <strong style="font-size:0.84rem">
+                        {display.primary}
+                      </strong>
+                      <span style="font-size:0.78rem;color:var(--hui-muted)">
+                        →
+                      </span>
+                      <strong style="font-size:0.84rem">
+                        {ent?.entity_name ?? grant.entity_id}
+                      </strong>
+                      {ent && (
+                        <Badge>{formatEntityKind(ent.entity_kind)}</Badge>
+                      )}
+                    </div>
+                    {entPolicy && (
+                      <span style="font-size:0.74rem;color:var(--hui-muted)">
+                        {describeEntityAccessPolicy(entPolicy)}
+                      </span>
                     )}
                   </div>
-                  <Text tone="muted">
-                    Portal URL: /manage/{activeEntity.entity_slug}
-                  </Text>
-                </div>
-                <ButtonLink
-                  href={portalHrefForEntity(activeEntity.entity_slug)}
-                  variant="primary"
-                >
-                  Open /manage/{activeEntity.entity_slug}
-                </ButtonLink>
-              </div>
-            </div>
-
-            {/* 2. Team Members */}
-            <div mix={sectionCardStyles}>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap">
-                <Heading level={3}>{activeEntity.entity_name} Team</Heading>
-                <Badge>
-                  {teamRows.length}{" "}
-                  {teamRows.length === 1 ? "person" : "people"}
-                </Badge>
-              </div>
-              {teamRows.length === 0 ? (
-                <Text tone="muted">
-                  No team members assigned to {activeEntity.entity_name} yet.
-                </Text>
-              ) : (
-                teamRows.map((member) => {
-                  const display = formatAccountLabel(
-                    member.subject_did,
-                    memberDirectory,
-                  );
-                  const canRemove =
-                    capabilities.isSuperadmin ||
-                    member.relation === "moderator";
-                  return (
-                    <div
-                      key={`${member.subject_did}:${member.relation}`}
-                      mix={reviewRowStyles}
-                    >
-                      <div style="display:flex;flex-direction:column;gap:0.1rem">
-                        <strong style="font-size:0.84rem">
-                          {display.primary}
-                        </strong>
-                        {display.secondary && (
-                          <span style="font-size:0.76rem;color:var(--hui-muted)">
-                            {display.secondary}
-                          </span>
-                        )}
-                      </div>
-                      <Inline>
-                        <Badge>
-                          {member.relation === "admin" ? "Admin" : "Moderator"}
-                        </Badge>
-                        {canRemove && (
-                          <form
-                            method="post"
-                            action={actionPath}
-                            mix={inlineFormStyles}
-                          >
-                            <input type="hidden" name="op" value="revokeRole" />
-                            <input type="hidden" name="tab" value="access" />
-                            <input
-                              type="hidden"
-                              name="entity"
-                              value={activeEntity.entity_id}
-                            />
-                            <input
-                              type="hidden"
-                              name="entity_id"
-                              value={activeEntity.entity_id}
-                            />
-                            <input
-                              type="hidden"
-                              name="relation"
-                              value={member.relation}
-                            />
-                            <input
-                              type="hidden"
-                              name="subject_did"
-                              value={member.subject_did}
-                            />
-                            <Button type="submit" variant="quiet">
-                              Remove
-                            </Button>
-                          </form>
-                        )}
-                      </Inline>
-                    </div>
-                  );
-                })
-              )}
-
-              <form method="post" action={actionPath}>
-                <input type="hidden" name="op" value="grantRole" />
-                <input type="hidden" name="tab" value="access" />
-                <input
-                  type="hidden"
-                  name="entity"
-                  value={activeEntity.entity_id}
-                />
-                <input
-                  type="hidden"
-                  name="entity_id"
-                  value={activeEntity.entity_id}
-                />
-                <div mix={formGridStyles} style="align-items:end">
-                  <Field id="team-account" label="Add Team Member">
-                    <Input
-                      id="team-account"
-                      name="subject_did"
-                      required
-                      placeholder="Account handle or identifier"
-                    />
-                  </Field>
-                  <Field id="team-role" label="Role">
-                    <select id="team-role" name="relation" style={SELECT_STYLE}>
-                      <option value="moderator">Moderator</option>
-                      {capabilities.isSuperadmin && (
-                        <option value="admin">Admin</option>
-                      )}
-                    </select>
-                  </Field>
-                  <div>
-                    <Button type="submit" variant="primary">
-                      Add Person
-                    </Button>
-                  </div>
-                </div>
-              </form>
-            </div>
-
-            {/* 3. Extra Site-Wide Access (Strictly Superadmin Only) */}
-            {capabilities.isSuperadmin && (
-              <div mix={sectionCardStyles}>
-                <Heading level={3}>
-                  Extra Site-Wide Access for {activeEntity.entity_name} Admins
-                </Heading>
-                <Text tone="muted">
-                  By default, {activeEntity.entity_name} can only manage their
-                  own profile, team, and member companies. Toggle any area below
-                  to grant broader access across Silicon Harbour.
-                </Text>
-                <div mix={capGridStyles}>
-                  {HARBOUR_CAPABILITIES.map((cap) => {
-                    const enabled = grantedCaps.has(cap);
-                    return (
+                  <Inline>
+                    {ent && (
+                      <ButtonLink
+                        href={portalHrefForEntity(ent.entity_slug)}
+                        variant="secondary"
+                      >
+                        /manage/{ent.entity_slug}
+                      </ButtonLink>
+                    )}
+                    {canRemove && (
                       <form
-                        key={cap}
                         method="post"
                         action={actionPath}
-                        style="margin:0"
+                        mix={inlineFormStyles}
                       >
-                        <input
-                          type="hidden"
-                          name="op"
-                          value={
-                            enabled ? "revokeCapability" : "grantCapability"
-                          }
-                        />
+                        <input type="hidden" name="op" value="revokeRole" />
                         <input type="hidden" name="tab" value="access" />
                         <input
                           type="hidden"
-                          name="entity"
-                          value={activeEntity.entity_id}
-                        />
-                        <input type="hidden" name="capability" value={cap} />
-                        <input
-                          type="hidden"
-                          name="subject_type"
-                          value="entity"
+                          name="entity_id"
+                          value={grant.entity_id}
                         />
                         <input
                           type="hidden"
-                          name="subject_id"
-                          value={activeEntity.entity_id}
+                          name="relation"
+                          value={grant.relation}
                         />
                         <input
                           type="hidden"
-                          name="subject_relation"
-                          value="admin"
+                          name="subject_did"
+                          value={grant.subject_did}
                         />
-                        <button
-                          type="submit"
-                          data-enabled={enabled ? "true" : undefined}
-                          mix={capTileBtnStyles}
-                        >
-                          <span>{CAPABILITY_LABELS[cap]}</span>
-                          <span
-                            mix={enabled ? grantedPillStyles : scopedPillStyles}
-                          >
-                            {enabled ? "Enabled" : "Off"}
-                          </span>
-                        </button>
+                        <Button type="submit" variant="quiet">
+                          Remove
+                        </Button>
                       </form>
-                    );
-                  })}
+                    )}
+                  </Inline>
                 </div>
-              </div>
-            )}
-          </>
-        )}
+              );
+            })
+          )}
+        </div>
       </>
     );
   }

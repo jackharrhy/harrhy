@@ -238,4 +238,40 @@ theorem teacms_plugin_viewer_cannot_edit_site (tuples : List Tuple) (siteId did 
                     | directExact hm => exact hNoSuperadmin _ hm ⟨rfl, rfl⟩
                     | directUserset hm _ => exact hNoSuperadmin _ hm ⟨rfl, rfl⟩
 
+/-- No entity kind can manage News (News stays superadmin-only). -/
+theorem harbour_no_entity_kind_manages_news :
+    ∀ p ∈ Data.Harbour.entityAccessPolicies, p.manageNews = false := by
+  decide
+
+/-- Every entity kind can edit its own profile and publish its own content directly. -/
+theorem harbour_all_kinds_direct_publish :
+    ∀ p ∈ Data.Harbour.entityAccessPolicies, p.editSelf = true ∧ p.directPublish = true := by
+  decide
+
+/-- Only Organization entities (e.g. techNL) manage member companies and review member jobs. -/
+theorem harbour_only_organization_manages_companies :
+    ∀ p ∈ Data.Harbour.entityAccessPolicies,
+      (p.manageCompanies = true ↔ p.kind = .organization) ∧
+      (p.reviewMemberJobs = true ↔ p.kind = .organization) := by
+  decide
+
+/-- Person access never grants job management, company management, or team delegation. -/
+theorem harbour_person_boundaries :
+    ∀ p ∈ Data.Harbour.entityAccessPolicies,
+      p.kind = .person →
+      p.manageJobs = false ∧ p.manageCompanies = false ∧ p.manageTeam = false := by
+  decide
+
+/-- Universal affiliation non-escalation: adding `member_of` / `affiliated` tuples
+    between entities NEVER grants `entity#manage_entities` edit rights. -/
+theorem harbour_affiliation_never_escalates_edit (tuples : List Tuple) (entityId did : String)
+    (hOnlyAffiliations : ∀ t ∈ tuples, t.rel = "member_of" ∨ t.rel = "affiliated") :
+    ¬ Derives Data.Harbour.harbourModel tuples "entity" entityId "manage_entities" "did" did := by
+  apply harbour_entity_edit_scope_isolation tuples entityId did
+  · intro t ht h; rcases hOnlyAffiliations t ht with hr | hr <;> rw [hr] at h <;> exact absurd h.2.2 (by decide)
+  · intro t ht h; rcases hOnlyAffiliations t ht with hr | hr <;> rw [hr] at h <;> exact absurd h.2.2 (by decide)
+  · intro t ht h; rcases hOnlyAffiliations t ht with hr | hr <;> rw [hr] at h <;> exact absurd h.2.2 (by decide)
+  · intro t ht h; rcases hOnlyAffiliations t ht with hr | hr <;> rw [hr] at h <;> exact absurd h.2 (by decide)
+  · intro t ht h; rcases hOnlyAffiliations t ht with hr | hr <;> rw [hr] at h <;> exact absurd h.2 (by decide)
+
 end HarrhyFormal.Proofs.Zanzibar
