@@ -21,6 +21,12 @@
       "ignoreBinaries": ["swift"],
     },
     "apps/hub": {
+      "entry": [
+        "src/client/garden-client.ts",
+        "src/client/site-editor-client.ts",
+        "src/client/harbour-manage-client.ts",
+        "src/plugins/8mb/client/main.ts",
+      ],
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },
     "packages/orbit": {
