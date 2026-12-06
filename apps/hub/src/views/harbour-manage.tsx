@@ -3567,7 +3567,7 @@ export function renderHarbourManagePage(
   }
 
   // ===========================================================================
-  // TAB: ACCESS (Minimal Who-Has-Access List + 2-Field Add Form)
+  // TAB: ACCESS (Minimal Who-Has-Access List + Kind-Filtered Add Form)
   // ===========================================================================
   else if (activeTab === "access") {
     const entityById = new Map(snapshot.entities.map((e) => [e.entity_id, e]));
@@ -3576,16 +3576,46 @@ export function renderHarbourManagePage(
       const eb = entityById.get(b.entity_id)?.entity_name ?? b.entity_id;
       return ea.localeCompare(eb) || a.subject_did.localeCompare(b.subject_did);
     });
-    const sortedEntities = snapshot.entities.toSorted((a, b) =>
-      a.entity_name.localeCompare(b.entity_name),
-    );
+    const countsByKind = new Map<string, number>();
+    for (const e of snapshot.entities) {
+      const k = normalizeTabKind(e.entity_kind);
+      countsByKind.set(k, (countsByKind.get(k) ?? 0) + 1);
+    }
+    const accessKinds: ReadonlyArray<readonly [string, string]> = [
+      ["organization", "Organizations"],
+      ["company", "Companies"],
+      ["group", "Groups"],
+      ["education", "Education"],
+      ["person", "People"],
+    ];
+    const selectedEntity = selectedEntityId
+      ? entityById.get(selectedEntityId)
+      : undefined;
+    const defaultAccessKind =
+      (countsByKind.get("organization") ?? 0) > 0 ? "organization" : "company";
+    const activeAccessKind = entityKindFilter
+      ? normalizeTabKind(entityKindFilter)
+      : selectedEntity
+        ? normalizeTabKind(selectedEntity.entity_kind)
+        : defaultAccessKind;
+    const filteredEntities = snapshot.entities
+      .filter((e) => normalizeTabKind(e.entity_kind) === activeAccessKind)
+      .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name));
+    const activePolicy = getHarbourEntityAccessPolicy(activeAccessKind);
 
     mainBody = (
       <>
         <CollectionToolbar
           title="Access"
           count={sortedGrants.length}
-          description="Grant someone access to manage an entity. What they can do is determined by the entity's kind."
+          description="Pick an entity type first, then grant someone access. What they can do is determined by the entity's kind."
+          pills={accessKinds
+            .filter(([k]) => (countsByKind.get(k) ?? 0) > 0)
+            .map(([k, label]) => ({
+              label: `${label} (${countsByKind.get(k) ?? 0})`,
+              href: buildHref({ tab: "access", kind: k }),
+              active: k === activeAccessKind,
+            }))}
         />
 
         {capabilities.isSuperadmin && (
@@ -3593,40 +3623,50 @@ export function renderHarbourManagePage(
             <form method="post" action={actionPath}>
               <input type="hidden" name="op" value="grantRole" />
               <input type="hidden" name="tab" value="access" />
+              <input type="hidden" name="kind" value={activeAccessKind} />
               <input type="hidden" name="relation" value="admin" />
-              <div mix={formGridStyles} style="align-items:end">
-                <Field id="grant-account" label="Handle or DID">
-                  <Input
-                    id="grant-account"
-                    name="subject_did"
-                    required
-                    placeholder="handle.bsky.social or did:plc:..."
-                  />
-                </Field>
-                <Field id="grant-entity" label="Entity">
-                  <select
+              <Stack>
+                <div mix={formGridStyles} style="align-items:end">
+                  <Field id="grant-account" label="Handle or DID">
+                    <Input
+                      id="grant-account"
+                      name="subject_did"
+                      required
+                      placeholder="handle.bsky.social or did:plc:..."
+                    />
+                  </Field>
+                  <Field
                     id="grant-entity"
-                    name="entity_id"
-                    required
-                    style={SELECT_STYLE}
+                    label={formatEntityKind(activeAccessKind)}
                   >
-                    {sortedEntities.map((e) => (
-                      <option
-                        key={e.entity_id}
-                        value={e.entity_id}
-                        selected={e.entity_id === selectedEntityId}
-                      >
-                        {e.entity_name} ({formatEntityKind(e.entity_kind)})
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <div>
-                  <Button type="submit" variant="primary">
-                    Add Access
-                  </Button>
+                    <select
+                      id="grant-entity"
+                      name="entity_id"
+                      required
+                      style={SELECT_STYLE}
+                    >
+                      {filteredEntities.map((e) => (
+                        <option
+                          key={e.entity_id}
+                          value={e.entity_id}
+                          selected={e.entity_id === selectedEntityId}
+                        >
+                          {e.entity_name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <div>
+                    <Button type="submit" variant="primary">
+                      Add Access
+                    </Button>
+                  </div>
                 </div>
-              </div>
+                <Text tone="muted">
+                  {activePolicy.label} access includes:{" "}
+                  {describeEntityAccessPolicy(activePolicy)}
+                </Text>
+              </Stack>
             </form>
           </div>
         )}
