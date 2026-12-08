@@ -616,8 +616,8 @@ const studioDialogBackdropStyles = css({
   alignItems: "center",
   justifyContent: "center",
   padding: "1.25rem",
-  background: "rgba(18, 17, 16, 0.46)",
-  backdropFilter: "blur(3px)",
+  background: "rgba(18, 17, 16, 0.24)",
+  backdropFilter: "blur(1.5px)",
 });
 
 const studioDialogCardStyles = css({
