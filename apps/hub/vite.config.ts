@@ -1,10 +1,12 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
 import { cloudflareChunks } from "vite-plugin-cloudflare-chunks";
+import { harrhyFormalWatch } from "./vite-plugin-formal.ts";
 
 export default defineConfig({
   publicDir: "public",
   plugins: [
+    harrhyFormalWatch(),
     cloudflare(),
     cloudflareChunks({ strategy: "adaptive-100k", report: false }),
   ],

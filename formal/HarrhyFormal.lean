@@ -16,6 +16,7 @@ import HarrhyFormal.Proofs.Zanzibar
 import HarrhyFormal.Proofs.StateMachines
 import HarrhyFormal.Proofs.System
 import HarrhyFormal.Proofs.Operations
+import HarrhyFormal.Codegen.ReflectTs
 import HarrhyFormal.Codegen.Drizzle
 import HarrhyFormal.Codegen.Zanzibar
 import HarrhyFormal.Codegen.StateMachine
