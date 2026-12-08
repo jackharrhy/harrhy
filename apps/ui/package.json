@@ -17,7 +17,7 @@
   "dependencies": {
     "@chenglou/pretext": "^1.0.0",
     "@harrhy/ui": "*",
-    "remix": "3.2.0"
+    "remix": "3.4.0"
   },
   "devDependencies": {
     "playwright": "^1.61.1"

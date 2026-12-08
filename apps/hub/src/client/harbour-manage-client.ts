@@ -1,4 +1,9 @@
-import { navigate, run } from "remix/component";
+import {
+  defaultResolveFrame,
+  navigate,
+  run,
+  type NavigationEvent,
+} from "remix/component";
 
 function initCropperRoot(root: HTMLElement): void {
   if (root.dataset.cropBound === "1") return;
@@ -325,7 +330,43 @@ document.addEventListener("keydown", (e) => {
   if (closeHref) void navigate(closeHref);
 });
 
-// Start Remix 3 client runtime (intercepts same-origin links & forms via Navigation API)
+function clearHeroTransitionHints(): void {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-vt-thumb]")) {
+    if (el.style.viewTransitionName === "studio-record-hero") {
+      el.style.viewTransitionName = "";
+    }
+  }
+}
+
+// Contextual pending UI for Remix 3.3+ frame navigations & form submissions
+// (Remix 3.4 preserves disabled submit button name/value automatically)
+window.addEventListener(
+  "rmx:navigation",
+  (rawEvent) => {
+    const event = rawEvent as NavigationEvent;
+    const el = event.element;
+    if (!(el instanceof HTMLElement)) return;
+    el.dataset.rmxPending = "true";
+    const submitBtn =
+      el instanceof HTMLButtonElement && el.type === "submit"
+        ? el
+        : el instanceof HTMLFormElement
+          ? el.querySelector<HTMLButtonElement>('button[type="submit"]')
+          : null;
+    const prevDisabled = submitBtn?.disabled ?? false;
+    if (submitBtn) submitBtn.disabled = true;
+
+    void event.finished
+      .catch(() => {})
+      .finally(() => {
+        delete el.dataset.rmxPending;
+        if (submitBtn) submitBtn.disabled = prevDisabled;
+      });
+  },
+  { capture: true },
+);
+
+// Start Remix 3.4 client runtime with canonical View Transition frame commits
 run({
   async loadModule(moduleUrl, exportName) {
     const mod = (await import(/* @vite-ignore */ moduleUrl)) as Record<
@@ -341,6 +382,42 @@ run({
     }
       ? R
       : never;
+  },
+  resolveFrame(src, options) {
+    const navigationType = options?.navigationType;
+    const animate =
+      !options?.target &&
+      navigationType !== undefined &&
+      navigationType !== "reload";
+
+    return defaultResolveFrame(src, options, {
+      async commit(commitFrame, { signal }) {
+        if (
+          !animate ||
+          typeof document.startViewTransition !== "function" ||
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+          signal.aborted
+        ) {
+          try {
+            return await commitFrame();
+          } finally {
+            clearHeroTransitionHints();
+          }
+        }
+
+        const viewTransition = document.startViewTransition(commitFrame);
+        const skip = () => viewTransition.skipTransition();
+        signal.addEventListener("abort", skip, { once: true });
+        void viewTransition.ready.catch(() => {});
+
+        try {
+          await viewTransition.finished;
+        } finally {
+          signal.removeEventListener("abort", skip);
+          clearHeroTransitionHints();
+        }
+      },
+    });
   },
 });
 

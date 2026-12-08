@@ -331,6 +331,7 @@ export function StudioSidebarNav(
                     href={item.href}
                     aria-current={item.active ? "page" : undefined}
                     data-active={item.active ? "true" : undefined}
+                    data-rmx-prefetch="intent"
                     mix={studioNavLinkStyles}
                   >
                     <span>{item.label}</span>
@@ -703,6 +704,11 @@ export function StudioEditorDialog(
 
 export const STUDIO_VIEW_TRANSITION_CSS = `
 @view-transition { navigation: auto; }
+[data-rmx-pending="true"] {
+  opacity: 0.6;
+  cursor: progress;
+  transition: opacity 120ms ease;
+}
 ::view-transition-group(studio-editor-dialog) {
   animation-duration: 220ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
