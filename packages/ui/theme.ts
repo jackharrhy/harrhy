@@ -350,7 +350,7 @@ export const graphiteTheme = extendTheme(cleanTheme, {
   focus: "#1d1b19",
   success: "#1f754d",
   control: {
-    border: "#77716a",
+    border: "#d5d0c8",
     radius: "0.25rem",
   },
   panel: {

@@ -498,6 +498,70 @@ const thumbHeroBoxStyles = css({
   flexShrink: 0,
 });
 
+const thumbLargeBoxStyles = css({
+  width: "48px",
+  height: "48px",
+  borderRadius: "7px",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.canvas,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  overflow: "hidden",
+  flexShrink: 0,
+});
+
+const entityListStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "8px",
+  overflow: "hidden",
+});
+
+const entityRowLinkStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "1rem",
+  padding: "0.78rem 1rem",
+  textDecoration: "none",
+  color: tokens.ink,
+  borderBottom: `1px solid ${tokens.border}`,
+  transition: "background 120ms ease",
+  "&:last-child": {
+    borderBottom: "none",
+  },
+  "&:hover": {
+    background: tokens.hoverSurface,
+  },
+  "&:focus-visible": {
+    outline: `2px solid ${tokens.focus}`,
+    outlineOffset: "-2px",
+  },
+});
+
+const entityRowStaticStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "1rem",
+  padding: "0.78rem 1rem",
+  color: tokens.ink,
+  borderBottom: `1px solid ${tokens.border}`,
+  "&:last-child": {
+    borderBottom: "none",
+  },
+});
+
+const entityRowChevronStyles = css({
+  color: tokens.muted,
+  fontSize: "1.1rem",
+  lineHeight: 1,
+  flexShrink: 0,
+});
+
 const fadedRowStyles = css({
   display: "flex",
   flexWrap: "wrap",
@@ -521,12 +585,17 @@ function RecordThumb(
     name: string;
     cover?: boolean;
     hero?: boolean;
+    size?: "md" | "lg";
   }>,
 ) {
   return () => {
-    const { src, name, cover, hero } = handle.props;
+    const { src, name, cover, hero, size = "md" } = handle.props;
     const resolved = resolveImageSrc(src);
-    const boxMix = hero ? thumbHeroBoxStyles : thumbBoxStyles;
+    const boxMix = hero
+      ? thumbHeroBoxStyles
+      : size === "lg"
+        ? thumbLargeBoxStyles
+        : thumbBoxStyles;
     const vtStyle = hero
       ? "view-transition-name:studio-record-hero"
       : undefined;
@@ -2652,82 +2721,83 @@ export function renderHarbourManagePage(
           createLabel="+ New Listing"
         />
 
-        <div mix={sectionCardStyles}>
-          {filteredEntities.length === 0 ? (
+        {filteredEntities.length === 0 ? (
+          <div mix={sectionCardStyles}>
             <Text tone="muted">No listings matched your search.</Text>
-          ) : (
-            <TableContainer>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Member Of</TableHead>
-                    {canEditAny && <TableHead>Actions</TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredEntities.slice(0, 150).map((entity) => (
-                    <TableRow key={entity.entity_id} data-vt-row="1">
-                      <TableCell>
-                        <div style="display:flex;align-items:center;gap:0.7rem;min-width:0">
-                          <RecordThumb
-                            src={entity.entity_logo_r2_key}
-                            name={entity.entity_name}
-                            cover={entity.entity_kind === "person"}
-                          />
-                          <div style="min-width:0">
-                            <div>
-                              <strong>{entity.entity_name}</strong>
-                            </div>
-                            {entity.entity_website && (
-                              <div style="font-size:0.76rem;color:var(--hui-muted)">
-                                {entity.entity_website.replace(
-                                  /^https?:\/\//,
-                                  "",
-                                )}
-                              </div>
-                            )}
-                          </div>
+          </div>
+        ) : (
+          <div mix={entityListStyles}>
+            {filteredEntities.slice(0, 150).map((entity) => {
+              const editHref = buildHref({
+                tab: "entities",
+                kind: activeKind,
+                q: searchQuery,
+                edit: entity.entity_id,
+              });
+              const domain = entity.entity_website
+                ? entity.entity_website
+                    .replace(/^https?:\/\//, "")
+                    .replace(/\/$/, "")
+                : null;
+              const rowContent = (
+                <>
+                  <div style="display:flex;align-items:center;gap:0.9rem;min-width:0;flex:1">
+                    <RecordThumb
+                      src={entity.entity_logo_r2_key}
+                      name={entity.entity_name}
+                      cover={entity.entity_kind === "person"}
+                      size="lg"
+                    />
+                    <div style="display:flex;flex-direction:column;gap:0.12rem;min-width:0">
+                      <div style="font-size:0.94rem;font-weight:600;color:var(--hui-ink);line-height:1.3">
+                        {entity.entity_name}
+                      </div>
+                      {(domain || entity.entity_description) && (
+                        <div style="font-size:0.79rem;color:var(--hui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44rem">
+                          {domain}
+                          {domain && entity.entity_description ? " · " : ""}
+                          {entity.entity_description ?? ""}
                         </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge>{formatEntityKind(entity.entity_kind)}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        {entity.affiliations.length > 0 ? (
-                          <Inline>
-                            {entity.affiliations.map((aff) => (
-                              <Badge key={aff}>{formatAffLabel(aff)}</Badge>
-                            ))}
-                          </Inline>
-                        ) : (
-                          "-"
-                        )}
-                      </TableCell>
-                      {canEditAny && (
-                        <TableCell>
-                          <ButtonLink
-                            href={buildHref({
-                              tab: "entities",
-                              kind: activeKind,
-                              q: searchQuery,
-                              edit: entity.entity_id,
-                            })}
-                            data-vt-hero="1"
-                            variant="secondary"
-                          >
-                            Edit
-                          </ButtonLink>
-                        </TableCell>
                       )}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          )}
-        </div>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:0.65rem;flex-shrink:0">
+                    {entity.affiliations.length > 0 && (
+                      <Inline>
+                        {entity.affiliations.map((aff) => (
+                          <Badge key={aff}>{formatAffLabel(aff)}</Badge>
+                        ))}
+                      </Inline>
+                    )}
+                    {canEditAny && (
+                      <span aria-hidden="true" mix={entityRowChevronStyles}>
+                        ›
+                      </span>
+                    )}
+                  </div>
+                </>
+              );
+
+              return canEditAny ? (
+                <a
+                  key={entity.entity_id}
+                  href={editHref}
+                  data-vt-row="1"
+                  data-vt-hero="1"
+                  data-rmx-prefetch="intent"
+                  aria-label={`Edit ${entity.entity_name}`}
+                  mix={entityRowLinkStyles}
+                >
+                  {rowContent}
+                </a>
+              ) : (
+                <div key={entity.entity_id} mix={entityRowStaticStyles}>
+                  {rowContent}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </>
     );
   }
