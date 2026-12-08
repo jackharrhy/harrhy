@@ -1437,7 +1437,9 @@ export function createHarbourRouter(
         ) {
           return new Response("Forbidden origin", { status: 403 });
         }
-        const upstream = await fetch(parsed.toString());
+        const upstream = await fetch(parsed.toString(), {
+          signal: request.signal,
+        });
         if (!upstream.ok) {
           return new Response("Upstream image unavailable", {
             status: upstream.status,

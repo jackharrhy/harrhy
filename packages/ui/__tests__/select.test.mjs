@@ -39,7 +39,7 @@ test("official Select SSR wires button, field, options and hidden form value", a
   assert.match(html, /role="listbox"/);
   assert.match(html, /role="option"/);
   assert.match(html, /aria-disabled="true"/);
-  assert.match(html, /popover="manual"/);
+  assert.match(html, /data-part="select-popover"/);
   assert.match(
     html,
     /<input[^>]*name="choice"[^>]*type="hidden"[^>]*value="a"/,
