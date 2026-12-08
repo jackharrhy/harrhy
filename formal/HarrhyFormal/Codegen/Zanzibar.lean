@@ -1,6 +1,7 @@
 import HarrhyFormal.Data.Types
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.TeaCMS
+import HarrhyFormal.Codegen.ReflectTs
 
 /-!
 # Lean → TypeScript Mini-Zanzibar Model Codegen
@@ -49,24 +50,17 @@ private def renderPolicyEntry (p : Data.Harbour.EntityAccessPolicy) : String :=
     ]
 
 private def renderEntityAccessPolicies : String :=
-  let kindUnion := String.intercalate " | " (Data.Harbour.entityAccessPolicies.map fun p => s!"\"{p.slug}\"")
+  let kindUnionTs : String :=
+    reflectInductiveTs% Data.Harbour.EntityKind "HarbourEntityKind"
+  let policyInterfaceTs : String :=
+    reflectStructureTs% Data.Harbour.EntityAccessPolicy "HarbourEntityAccessPolicy"
+      skip ["slug"]
+      map [Data.Harbour.EntityKind => "HarbourEntityKind"]
   let entries := String.intercalate "\n" (Data.Harbour.entityAccessPolicies.map renderPolicyEntry)
   String.intercalate "\n"
-    [ s!"export type HarbourEntityKind = {kindUnion};"
+    [ kindUnionTs
     , ""
-    , "export interface HarbourEntityAccessPolicy {"
-    , "  kind: HarbourEntityKind;"
-    , "  label: string;"
-    , "  editSelf: boolean;"
-    , "  directPublish: boolean;"
-    , "  manageJobs: boolean;"
-    , "  manageEvents: boolean;"
-    , "  manageNews: boolean;"
-    , "  manageAffiliations: boolean;"
-    , "  manageCompanies: boolean;"
-    , "  reviewMemberJobs: boolean;"
-    , "  manageTeam: boolean;"
-    , "}"
+    , policyInterfaceTs
     , ""
     , "export const HARBOUR_ENTITY_ACCESS_POLICIES: Record<HarbourEntityKind, HarbourEntityAccessPolicy> = {"
     , entries
