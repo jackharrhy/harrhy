@@ -33,6 +33,13 @@ export interface SitePluginOrbClient {
   ): Promise<{ ok: boolean; status: number; result?: unknown; error?: string }>;
 }
 
+export interface SitePluginUploadedAsset {
+  name: string;
+  url: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface SitePluginAdminContext {
   request: Request;
   url: URL;
@@ -44,6 +51,15 @@ export interface SitePluginAdminContext {
   authOrigin: string;
   orb?: SitePluginOrbClient;
   fetchSiteAnalytics?(days?: number): Promise<unknown>;
+  uploadSiteAsset?(
+    file: File,
+    folder?: string,
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    asset?: SitePluginUploadedAsset;
+    error?: string;
+  }>;
 }
 
 export type SitePluginAdminSlot = "main" | "sidebar" | "full";
