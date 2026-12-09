@@ -105,11 +105,19 @@ export async function parseLegacyRefArchive(
 ): Promise<LegacyRefImportedBoard[]> {
   const files = new Map<string, Uint8Array>();
 
-  await parseTar(tarBytes, async (entry) => {
-    if (entry.header.type !== "file") return;
-    const data = await entry.bytes();
-    files.set(entry.name, data);
-  });
+  await parseTar(
+    tarBytes,
+    {
+      maxEntrySize: 32 * 1024 * 1024,
+      maxTotalSize: 512 * 1024 * 1024,
+      maxEntries: 5000,
+    },
+    async (entry) => {
+      if (entry.header.type !== "file") return;
+      const data = await entry.bytes();
+      files.set(entry.name, data);
+    },
+  );
 
   const manifestBytes = files.get("manifest.json");
   if (!manifestBytes) {
