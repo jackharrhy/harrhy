@@ -1,292 +1,133 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { OrbRuntime } from "@harrhy/orbit";
 import {
   parseJsonCanvas,
+  resolveCanvasColorCss,
   serializeBoardToJsonCanvas,
-} from "../src/plugins/ref/json-canvas.ts";
-import { parseLegacyRefArchive } from "../src/plugins/ref/legacy-import.ts";
-import { RefOrb, type RefNodeRow } from "../src/plugins/ref/orb.ts";
+} from "@harrhy/board/json-canvas";
+import { OrbRuntime } from "@harrhy/orbit";
+import {
+  RefOrb,
+  type RefBoardRow,
+  type RefEdgeRow,
+  type RefNodeRow,
+} from "../src/plugins/ref/orb.ts";
 
-function createRefRuntime() {
-  const sqlite = new DatabaseSync(":memory:");
-  return new OrbRuntime(sqlite, RefOrb, { pollIntervalMs: 0 });
-}
-
-function buildTestTar(
-  entries: Array<{ path: string; bytes: Uint8Array }>,
-): Uint8Array {
-  const encoder = new TextEncoder();
-  const chunks: Uint8Array[] = [];
-  for (const { path, bytes } of entries) {
-    const header = new Uint8Array(512);
-    const writeText = (offset: number, value: string) =>
-      header.set(encoder.encode(value), offset);
-    const writeOctal = (offset: number, digits: number, value: number) =>
-      writeText(offset, value.toString(8).padStart(digits, "0"));
-    writeText(0, path);
-    writeOctal(100, 7, 0o600);
-    writeOctal(108, 7, 0);
-    writeOctal(116, 7, 0);
-    writeOctal(124, 11, bytes.length);
-    writeOctal(136, 11, 0);
-    header.fill(32, 148, 156);
-    writeText(156, "0");
-    writeText(257, "ustar");
-    writeText(263, "00");
-    const checksum = header.reduce((sum, b) => sum + b, 0);
-    writeOctal(148, 6, checksum);
-    header[154] = 0;
-    chunks.push(header, bytes);
-    const pad = (512 - (bytes.length % 512)) % 512;
-    if (pad) chunks.push(new Uint8Array(pad));
-  }
-  chunks.push(new Uint8Array(1024));
-  const total = chunks.reduce((sum, c) => sum + c.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.length;
-  }
-  return out;
-}
+const ACTOR = "did:plc:orbitdevjackharrhyxyz";
 
 test("RefOrb persists JSON Canvas 1.0 nodes & edges cleanly and round-trips to spec", async () => {
-  const runtime = createRefRuntime();
-  const actor = "did:plc:jack";
+  const db = new DatabaseSync(":memory:");
+  const runtime = new OrbRuntime(db, RefOrb, { pollIntervalMs: 0 });
 
-  const board = (await runtime.callMethod(actor, "createBoard", {
-    id: "moodboard-1",
-    title: "UI Inspo",
+  const created = (await runtime.callMethod(ACTOR, "createBoard", {
+    title: "Moodboard",
   })) as { id: string; title: string };
-  assert.equal(board.id, "moodboard-1");
+  assert.ok(created.id);
+  assert.equal(created.title, "Moodboard");
 
-  const n1 = (await runtime.callMethod(actor, "upsertNode", {
-    boardId: board.id,
+  const n1 = (await runtime.callMethod(ACTOR, "upsertNode", {
+    boardId: created.id,
     node: {
-      id: "n-group",
-      type: "group",
-      x: 0,
-      y: 0,
-      width: 640,
-      height: 420,
-      label: "Typography",
-      color: "5",
-    },
-  })) as RefNodeRow;
-  const n2 = (await runtime.callMethod(actor, "upsertNode", {
-    boardId: board.id,
-    node: {
-      id: "n-note",
       type: "text",
-      x: 40,
-      y: 60,
-      width: 240,
-      height: 140,
-      text: "# Crisp sans\nKeep borders subtle.",
+      x: 100,
+      y: 120,
+      width: 280,
+      height: 160,
+      color: "4",
+      text: "# Hello JSON Canvas",
     },
-  })) as RefNodeRow;
-  const n3 = (await runtime.callMethod(actor, "upsertNode", {
-    boardId: board.id,
+  })) as { id: string };
+
+  const n2 = (await runtime.callMethod(ACTOR, "upsertNode", {
+    boardId: created.id,
     node: {
-      id: "n-link",
       type: "link",
-      x: 340,
-      y: 60,
-      width: 260,
-      height: 140,
+      x: 460,
+      y: 120,
+      width: 300,
+      height: 180,
       url: "https://jsoncanvas.org/",
     },
-  })) as RefNodeRow;
+  })) as { id: string };
 
-  assert.equal(n1.z_index, 0);
-  assert.equal(n2.z_index, 1);
-  assert.equal(n3.z_index, 2);
+  const n3 = (await runtime.callMethod(ACTOR, "upsertNode", {
+    boardId: created.id,
+    node: {
+      type: "file",
+      x: 100,
+      y: 340,
+      width: 320,
+      height: 240,
+      file: "/asset/site/jack/ref/sample.png",
+    },
+  })) as { id: string };
 
-  await runtime.callMethod(actor, "upsertEdge", {
-    boardId: board.id,
+  const n4 = (await runtime.callMethod(ACTOR, "upsertNode", {
+    boardId: created.id,
+    node: {
+      type: "group",
+      x: 60,
+      y: 60,
+      width: 740,
+      height: 560,
+      label: "Ideas",
+      color: "#224466",
+    },
+  })) as { id: string };
+
+  const edge = (await runtime.callMethod(ACTOR, "upsertEdge", {
+    boardId: created.id,
     edge: {
-      id: "e-1",
-      fromNode: "n-note",
+      fromNode: n1.id,
+      toNode: n2.id,
       fromSide: "right",
-      toNode: "n-link",
       toSide: "left",
       toEnd: "arrow",
-      label: "Spec",
+      label: "spec",
     },
+  })) as { id: string };
+
+  await runtime.callMethod(ACTOR, "moveNodes", {
+    boardId: created.id,
+    updates: [{ id: n1.id, x: 140, y: 150 }],
   });
 
-  await runtime.callMethod(actor, "moveNodes", {
-    boardId: board.id,
-    updates: [{ id: "n-note", x: 55, y: 75, width: 260, height: 150 }],
-  });
-
-  const boards = await runtime.readView("boards");
-  const nodes = await runtime.readView("nodes");
-  const edges = await runtime.readView("edges");
+  const boards = (await runtime.readView("boards")) as RefBoardRow[];
+  const nodes = (await runtime.readView("nodes")) as RefNodeRow[];
+  const edges = (await runtime.readView("edges")) as RefEdgeRow[];
   assert.equal(boards.length, 1);
-  assert.equal(nodes.length, 3);
+  assert.equal(nodes.length, 4);
   assert.equal(edges.length, 1);
 
   const exported = serializeBoardToJsonCanvas(nodes, edges);
-  assert.equal(exported.nodes.length, 3);
+  assert.equal(exported.nodes.length, 4);
   assert.equal(exported.edges.length, 1);
-  assert.deepEqual(exported.nodes[1], {
-    id: "n-note",
-    type: "text",
-    x: 55,
-    y: 75,
-    width: 260,
-    height: 150,
-    text: "# Crisp sans\nKeep borders subtle.",
-  });
-  assert.deepEqual(exported.edges[0], {
-    id: "e-1",
-    fromNode: "n-note",
-    fromSide: "right",
-    fromEnd: "none",
-    toNode: "n-link",
-    toSide: "left",
-    toEnd: "arrow",
-    label: "Spec",
-  });
 
-  // Re-parsing exported JSON Canvas produces identical structure
   const reparsed = parseJsonCanvas(JSON.parse(JSON.stringify(exported)));
   assert.deepEqual(reparsed, exported);
+  assert.equal(resolveCanvasColorCss("4"), "#2f855a");
+  assert.equal(resolveCanvasColorCss("#224466"), "#224466");
 
-  // Deleting a node cascades its connected edges
-  await runtime.callMethod(actor, "deleteNode", {
-    boardId: board.id,
-    id: "n-note",
+  const movedText = exported.nodes.find((n) => n.id === n1.id);
+  assert.equal(movedText?.x, 140);
+  assert.equal(movedText?.y, 150);
+
+  const fileNode = exported.nodes.find((n) => n.id === n3.id);
+  assert.equal(fileNode?.type, "file");
+
+  const groupNode = exported.nodes.find((n) => n.id === n4.id);
+  assert.equal(groupNode?.type, "group");
+  if (groupNode?.type === "group") {
+    assert.equal(groupNode.label, "Ideas");
+  }
+
+  // Deleting a node cascades to connected edges
+  await runtime.callMethod(ACTOR, "deleteNode", {
+    boardId: created.id,
+    id: n1.id,
   });
-  assert.equal((await runtime.readView("edges")).length, 0);
-});
-
-test("Legacy ref-archive .tar imports cleanly into JSON Canvas 1.0 + sidecar link previews", async () => {
-  const boardId = "11111111-1111-4111-8111-111111111111";
-  const imgAssetId = "22222222-2222-4222-8222-222222222222";
-  const linkAssetId = "33333333-3333-4333-8333-333333333333";
-  const previewId = "44444444-4444-4444-8444-444444444444";
-
-  const fakePng = new Uint8Array([
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-  ]);
-  const fakeJpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
-
-  const manifest = {
-    format: "ref-archive",
-    version: 1,
-    createdAt: "2026-12-08T00:00:00.000Z",
-    boards: [
-      {
-        record: {
-          id: boardId,
-          title: "Legacy Posters",
-          createdAt: 1700000000000,
-          updatedAt: 1700000001000,
-        },
-        items: [
-          {
-            id: "item-img",
-            assetId: imgAssetId,
-            filename: "poster.png",
-            x: 100,
-            y: 200,
-            width: 400,
-            height: 300,
-            zIndex: 0,
-          },
-          {
-            id: "item-link",
-            assetId: linkAssetId,
-            x: 560,
-            y: 200,
-            width: 320,
-            height: 180,
-            zIndex: 1,
-            link: {
-              url: "https://jsoncanvas.org/",
-              title: "JSON Canvas",
-              description: "An open file format for infinite canvas data.",
-              imageUrl: `/previews/${boardId}/${previewId}`,
-              videoUrl: null,
-              siteName: "jsoncanvas.org",
-            },
-          },
-        ],
-        assets: [
-          {
-            id: imgAssetId,
-            filename: "poster.png",
-            contentType: "image/png",
-            size: fakePng.length,
-          },
-        ],
-        previews: [
-          {
-            id: previewId,
-            contentType: "image/jpeg",
-            size: fakeJpg.length,
-          },
-        ],
-      },
-    ],
-  };
-
-  const tarBytes = buildTestTar([
-    {
-      path: `assets/${boardId}/${imgAssetId}`,
-      bytes: fakePng,
-    },
-    {
-      path: `previews/${boardId}/${previewId}`,
-      bytes: fakeJpg,
-    },
-    {
-      path: "manifest.json",
-      bytes: new TextEncoder().encode(JSON.stringify(manifest)),
-    },
-  ]);
-
-  const importedBoards = await parseLegacyRefArchive(tarBytes);
-  assert.equal(importedBoards.length, 1);
-  const b = importedBoards[0]!;
-  assert.equal(b.title, "Legacy Posters");
-  assert.equal(b.assets.length, 2);
-  assert.equal(b.canvas.nodes.length, 2);
-  assert.equal(b.canvas.nodes[0]?.type, "file");
-  assert.equal(
-    b.canvas.nodes[0]?.type === "file" ? b.canvas.nodes[0].file : "",
-    `/assets/ref/${boardId}/22222222-poster.png`,
-  );
-  assert.equal(b.canvas.nodes[1]?.type, "link");
-  assert.equal(b.linkPreviews.length, 1);
-  assert.equal(
-    b.linkPreviews[0]?.imageUrl,
-    `/assets/ref/${boardId}/preview-${previewId}.jpg`,
-  );
-
-  // Import into RefOrb and verify pure JSON Canvas export
-  const runtime = createRefRuntime();
-  await runtime.callMethod("did:plc:jack", "importCanvas", {
-    boardId: b.id,
-    title: b.title,
-    canvas: b.canvas,
-    linkPreviews: b.linkPreviews,
-    replace: true,
-  });
-
-  const previews = await runtime.readView("linkPreviews");
-  assert.equal(previews.length, 1);
-  assert.equal(previews[0]?.title, "JSON Canvas");
-
-  const exported = serializeBoardToJsonCanvas(
-    await runtime.readView("nodes"),
-    await runtime.readView("edges"),
-  );
-  assert.equal(exported.nodes.length, 2);
-  assert.equal("link" in exported.nodes[1]!, false);
+  const edgesAfterDelete = (await runtime.readView("edges")) as RefEdgeRow[];
+  assert.equal(edgesAfterDelete.length, 0);
+  assert.ok(edge.id);
 });

@@ -16,6 +16,7 @@
   "dependencies": {
     "@ffmpeg/ffmpeg": "0.12.15",
     "@harrhy/atproto": "workspace:*",
+    "@harrhy/board": "workspace:*",
     "@harrhy/logger": "workspace:*",
     "@harrhy/orbit": "workspace:*",
     "@harrhy/prose": "workspace:*",

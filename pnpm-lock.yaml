@@ -210,6 +210,9 @@ importers:
       '@harrhy/atproto':
         specifier: workspace:*
         version: link:../../packages/atproto
+      '@harrhy/board':
+        specifier: workspace:*
+        version: link:../../packages/board
       '@harrhy/logger':
         specifier: workspace:*
         version: link:../../packages/logger
@@ -365,6 +368,10 @@ importers:
         version: 0.10.0
 
   packages/board:
+    dependencies:
+      remix:
+        specifier: 3.4.0
+        version: 3.4.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
     devDependencies:
       '@types/node':
         specifier: 26.6.6

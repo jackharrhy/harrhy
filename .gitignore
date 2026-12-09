@@ -39,6 +39,5 @@ legacy/apps/marky/tmp/
 legacy/apps/marky/.coverage/
 legacy/apps/4orm/.review/
 legacy/apps/4orm/.review-*.jsonc
-legacy/apps/ref/app/build-info.ts
 legacy/apps/slides/.private-media/
 /.ref-discussion/
