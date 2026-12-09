@@ -1,7 +1,18 @@
-# @harrhy/board
+# `@harrhy/board`
 
-Ref and Telemetry share a local HTML world with an origin at its top-left. `@harrhy/board/viewport` attaches a camera to an existing viewport/world pair; it normalizes wheel and Safari gesture input, keeps zoom anchored and batches transform writes per animation frame. Pass a signal for a removable view. The host decides which pointer gesture starts a pan or edits a node.
+Canonical, Remix 3-native infinite canvas package shared by TeaCMS Ref and Telemetry. Zero storage, auth, or Orb coupling.
 
-`@harrhy/board/geometry` fits axis-aligned boxes, positions HTML nodes and draws cubic SVG connectors between explicit world-space anchors. The app supplies node contents, relationships and actions. Nothing here opens a socket, reads storage or decides who can see a node.
+## Exports
 
-Run `pnpm --filter @harrhy/board check`.
+- `@harrhy/board/viewport` — camera controller (`attachViewport`) with macOS trackpad/pinch (`gesture*` + wheel), anchored zoom, and rAF-batched transforms.
+- `@harrhy/board/geometry` — `fitCamera`, `nodeStyle`, and cubic SVG `connectorPath`.
+- `@harrhy/board/json-canvas` — JSON Canvas 1.0 parser, serializer, and color helpers.
+- `@harrhy/board/images` — smooth off-thread `Image.decode()` loader (`BoardImageLoader`).
+- `@harrhy/board/canvas` — Remix 3 `BoardCanvas` component (`remix/component` + `css()` mixins) for read-only embeds or interactive editing.
+- `@harrhy/board/interactive` — headless client controller (`mountInteractiveBoard`) wiring viewport, drag/resize/connect/drop/paste, and the item inspector to host callbacks.
+
+## Checks
+
+```sh
+pnpm --filter @harrhy/board check
+```

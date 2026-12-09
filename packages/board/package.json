@@ -5,7 +5,14 @@
   "type": "module",
   "exports": {
     "./viewport": "./viewport.ts",
-    "./geometry": "./geometry.ts"
+    "./geometry": "./geometry.ts",
+    "./json-canvas": "./json-canvas.ts",
+    "./images": "./images.ts",
+    "./canvas": "./canvas.tsx",
+    "./interactive": "./interactive.ts"
+  },
+  "dependencies": {
+    "remix": "3.4.0"
   },
   "scripts": {
     "check": "tsrs --noEmit && node --test __tests__/*.test.ts"
