@@ -216,6 +216,7 @@ async function handleMultipartAction(
     let uploadedAssets = 0;
 
     for (const board of boards) {
+      const uploadedUrlByPlaceholder = new Map<string, string>();
       if (ctx.uploadSiteAsset) {
         for (const asset of board.assets) {
           const blobBytes = new Uint8Array(asset.bytes);
@@ -223,14 +224,34 @@ async function handleMultipartAction(
             type: asset.contentType,
           });
           const up = await ctx.uploadSiteAsset(f, asset.targetFolder);
-          if (up.ok) uploadedAssets++;
+          if (up.ok && up.asset?.url) {
+            uploadedAssets++;
+            uploadedUrlByPlaceholder.set(asset.placeholderUrl, up.asset.url);
+          }
         }
       }
+      const rewrittenCanvas = {
+        ...board.canvas,
+        nodes: board.canvas.nodes.map((node) =>
+          node.type === "file"
+            ? {
+                ...node,
+                file: uploadedUrlByPlaceholder.get(node.file) ?? node.file,
+              }
+            : node,
+        ),
+      };
+      const rewrittenPreviews = board.linkPreviews.map((lp) => ({
+        ...lp,
+        imageUrl: lp.imageUrl
+          ? (uploadedUrlByPlaceholder.get(lp.imageUrl) ?? lp.imageUrl)
+          : null,
+      }));
       const rpc = await ctx.orb.callRpc(ctx.session, "importCanvas", {
         boardId: board.id,
         title: board.title,
-        canvas: board.canvas,
-        linkPreviews: board.linkPreviews,
+        canvas: rewrittenCanvas,
+        linkPreviews: rewrittenPreviews,
         replace: true,
       });
       if (rpc.ok) lastBoardId = board.id;

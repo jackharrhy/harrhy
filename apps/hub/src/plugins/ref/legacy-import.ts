@@ -15,6 +15,7 @@ interface LegacyRefImportedAsset {
   filename: string;
   contentType: string;
   targetFolder: string;
+  placeholderUrl: string;
   bytes: Uint8Array;
 }
 
@@ -52,6 +53,7 @@ interface LegacyManifestBoard {
     y: number;
     width: number;
     height: number;
+    z?: number;
     zIndex?: number;
     link?: {
       url: string;
@@ -141,38 +143,45 @@ export async function parseLegacyRefArchive(
     for (const [assetId, meta] of assetMetaById) {
       const bytes = files.get(`assets/${boardId}/${assetId}`);
       if (!bytes) continue;
-      const filename = sanitizeFilename(
+      const baseName = sanitizeFilename(
         meta.filename || `${assetId}${safeExtForContentType(meta.contentType)}`,
         `${assetId}${safeExtForContentType(meta.contentType)}`,
       );
+      const filename = baseName.startsWith(assetId.slice(0, 8))
+        ? baseName
+        : `${assetId.slice(0, 8)}-${baseName}`;
+      const placeholderUrl = `/assets/${folder}/${filename}`;
       extractedAssets.push({
         boardId,
         assetId,
         filename,
         contentType: meta.contentType || "application/octet-stream",
         targetFolder: folder,
+        placeholderUrl,
         bytes,
       });
-      assetUrlById.set(assetId, `/assets/${folder}/${filename}`);
+      assetUrlById.set(assetId, placeholderUrl);
     }
 
     for (const [previewId, meta] of previewMetaById) {
       const bytes = files.get(`previews/${boardId}/${previewId}`);
       if (!bytes) continue;
       const filename = `preview-${previewId}${safeExtForContentType(meta.contentType)}`;
+      const placeholderUrl = `/assets/${folder}/${filename}`;
       extractedAssets.push({
         boardId,
         assetId: previewId,
         filename,
         contentType: meta.contentType || "image/jpeg",
         targetFolder: folder,
+        placeholderUrl,
         bytes,
       });
-      previewUrlById.set(previewId, `/assets/${folder}/${filename}`);
+      previewUrlById.set(previewId, placeholderUrl);
     }
 
     const sortedItems = (board.items ?? []).toSorted(
-      (a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0),
+      (a, b) => (a.z ?? a.zIndex ?? 0) - (b.z ?? b.zIndex ?? 0),
     );
     const nodes: JsonCanvasNode[] = [];
     const linkPreviews: LegacyRefImportedLinkPreview[] = [];
