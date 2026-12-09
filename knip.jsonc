@@ -26,6 +26,7 @@
         "src/client/site-editor-client.ts",
         "src/client/harbour-manage-client.ts",
         "src/plugins/8mb/client/main.ts",
+        "src/plugins/ref/client.ts",
       ],
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },

@@ -444,6 +444,36 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         orb,
         fetchSiteAnalytics: (days?: number) =>
           fetchSiteAnalyticsFromTelemetry(env, props.siteId, days),
+        uploadSiteAsset: async (file: File, folder?: string) => {
+          const out = await buildTeaCmsDeps(env).uploadSiteAssetToR2(
+            props.siteId,
+            props.session,
+            file,
+            folder,
+          );
+          if (!out.ok) {
+            return {
+              ok: false,
+              status: out.status,
+              error: out.error,
+            };
+          }
+          const uploaded = out.asset as {
+            name: string;
+            url: string;
+            size: number;
+          };
+          return {
+            ok: true,
+            status: 200,
+            asset: {
+              name: uploaded.name,
+              url: uploaded.url,
+              mimeType: file.type || "application/octet-stream",
+              sizeBytes: uploaded.size,
+            },
+          };
+        },
       };
       if (props.request.method === "POST") {
         if (!tab.handleAction) {
@@ -455,7 +485,9 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       const isFrameReq =
         props.url.searchParams.get("frame") === "1" ||
         props.request.headers.get("X-Remix-Frame") === "cms-main";
-      if (isFrameReq || !fragmentRes.ok) {
+      const contentType = fragmentRes.headers.get("Content-Type") ?? "";
+      const isHtml = contentType.includes("text/html");
+      if (isFrameReq || !fragmentRes.ok || !isHtml) {
         return fragmentRes;
       }
       const fragmentHtml = await fragmentRes.text();

@@ -150,7 +150,7 @@ Indexes: `idx_orbit_audit_scope` (scope_type, scope_id, created_at); `idx_orbit_
 | `after_json`  | `TEXT`    | nullable    | —       |
 | `created_at`  | `INTEGER` | NOT NULL    | —       |
 
-### TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`) (6 tables — BCNF verified)
+### TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`) (10 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -203,7 +203,57 @@ erDiagram
         TEXT status
         TEXT created_at
     }
+    REF_BOARDS {
+        TEXT id PK
+        TEXT title
+        INTEGER created_at
+        INTEGER updated_at
+    }
+    REF_NODES {
+        TEXT id PK
+        TEXT board_id
+        TEXT type
+        INTEGER x
+        INTEGER y
+        INTEGER width
+        INTEGER height
+        INTEGER z_index
+        TEXT color
+        TEXT text
+        TEXT file
+        TEXT subpath
+        TEXT url
+        TEXT label
+        TEXT background
+        TEXT background_style
+        INTEGER updated_at
+    }
+    REF_EDGES {
+        TEXT id PK
+        TEXT board_id
+        TEXT from_node
+        TEXT from_side
+        TEXT from_end
+        TEXT to_node
+        TEXT to_side
+        TEXT to_end
+        TEXT color
+        TEXT label
+    }
+    REF_LINK_PREVIEWS {
+        TEXT url PK
+        TEXT title
+        TEXT description
+        TEXT image_url
+        TEXT video_url
+        TEXT site_name
+        INTEGER fetched_at
+    }
     SITE_ASSETS }o--o{ SITE_PAGES : "embeds_media_asset"
+    REF_BOARDS ||--o{ REF_NODES : "on_board"
+    REF_BOARDS ||--o{ REF_EDGES : "on_board"
+    REF_NODES ||--o{ REF_EDGES : "from"
+    REF_NODES ||--o{ REF_EDGES : "to"
 ```
 
 #### `site_pages` (PK: `rkey`)
@@ -274,6 +324,68 @@ Indexes: `idx_site_pages_path` (path)
 | `message`    | `TEXT` | NOT NULL    | —           |
 | `status`     | `TEXT` | NOT NULL    | `"pending"` |
 | `created_at` | `TEXT` | NOT NULL    | —           |
+
+#### `ref_boards` (PK: `id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `id`         | `TEXT`    | PK          | —       |
+| `title`      | `TEXT`    | NOT NULL    | —       |
+| `created_at` | `INTEGER` | NOT NULL    | —       |
+| `updated_at` | `INTEGER` | NOT NULL    | —       |
+
+#### `ref_nodes` (PK: `id`)
+
+Indexes: `idx_ref_nodes_board` (board_id, z_index)
+
+| Column             | Type            | Constraints | Default |
+| ------------------ | --------------- | ----------- | ------- |
+| `id`               | `TEXT`          | PK          | —       |
+| `board_id`         | `TEXT`          | NOT NULL    | —       |
+| `type`             | `TEXT` (`"text" | "file"      | "link"  | "group"`) | NOT NULL | —   |
+| `x`                | `INTEGER`       | NOT NULL    | —       |
+| `y`                | `INTEGER`       | NOT NULL    | —       |
+| `width`            | `INTEGER`       | NOT NULL    | —       |
+| `height`           | `INTEGER`       | NOT NULL    | —       |
+| `z_index`          | `INTEGER`       | NOT NULL    | `0`     |
+| `color`            | `TEXT`          | nullable    | —       |
+| `text`             | `TEXT`          | nullable    | —       |
+| `file`             | `TEXT`          | nullable    | —       |
+| `subpath`          | `TEXT`          | nullable    | —       |
+| `url`              | `TEXT`          | nullable    | —       |
+| `label`            | `TEXT`          | nullable    | —       |
+| `background`       | `TEXT`          | nullable    | —       |
+| `background_style` | `TEXT`          | nullable    | —       |
+| `updated_at`       | `INTEGER`       | NOT NULL    | —       |
+
+#### `ref_edges` (PK: `id`)
+
+Indexes: `idx_ref_edges_board` (board_id)
+
+| Column      | Type   | Constraints | Default |
+| ----------- | ------ | ----------- | ------- |
+| `id`        | `TEXT` | PK          | —       |
+| `board_id`  | `TEXT` | NOT NULL    | —       |
+| `from_node` | `TEXT` | NOT NULL    | —       |
+| `from_side` | `TEXT` | nullable    | —       |
+| `from_end`  | `TEXT` | nullable    | —       |
+| `to_node`   | `TEXT` | NOT NULL    | —       |
+| `to_side`   | `TEXT` | nullable    | —       |
+| `to_end`    | `TEXT` | nullable    | —       |
+| `color`     | `TEXT` | nullable    | —       |
+| `label`     | `TEXT` | nullable    | —       |
+
+#### `ref_link_previews` (PK: `url`)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `url`         | `TEXT`    | PK          | —       |
+| `title`       | `TEXT`    | NOT NULL    | —       |
+| `description` | `TEXT`    | NOT NULL    | `""`    |
+| `image_url`   | `TEXT`    | nullable    | —       |
+| `video_url`   | `TEXT`    | nullable    | —       |
+| `site_name`   | `TEXT`    | NOT NULL    | `""`    |
+| `fetched_at`  | `INTEGER` | NOT NULL    | —       |
 
 ### Telemetry (`apps/telemetry`) (7 tables — BCNF verified)
 

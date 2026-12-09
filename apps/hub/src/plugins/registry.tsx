@@ -17,6 +17,8 @@ import { renderContactFormPublic } from "./contact-form/ssr.tsx";
 import { guestbookPlugin } from "./guestbook/index.tsx";
 import { GuestbookOrb, type GuestbookEntryRow } from "./guestbook/orb.ts";
 import { renderGuestbookPublic } from "./guestbook/ssr.tsx";
+import { refPlugin } from "./ref/index.tsx";
+import { RefOrb } from "./ref/orb.ts";
 import { andrewRisoPlugin } from "./riso/index.tsx";
 import { renderRisoImagePublic } from "./riso/ssr.tsx";
 
@@ -28,6 +30,7 @@ export const ALL_SITE_PLUGINS: SitePluginDefinition[] = [
   contactFormPlugin,
   guestbookPlugin,
   eightMbPlugin,
+  refPlugin,
 ];
 
 export const PLUGIN_ORB_BY_ID: Record<
@@ -40,6 +43,11 @@ export const PLUGIN_ORB_BY_ID: Record<
     Record<string, OrbMethodDef>
   >,
   guestbook: GuestbookOrb as unknown as OrbDefinition<
+    any,
+    OrbViewsMap,
+    Record<string, OrbMethodDef>
+  >,
+  ref: RefOrb as unknown as OrbDefinition<
     any,
     OrbViewsMap,
     Record<string, OrbMethodDef>

@@ -18,6 +18,8 @@ def main (args : List String) : IO Unit := do
           Codegen.Drizzle.emitDrizzleModule "TeaCMS" "contactFormSchema" [Data.TeaCMS.contactSubmissionsSpec] (exportIndividual := true))
       , (s!"{repoRoot}/apps/hub/src/plugins/guestbook/schema.gen.ts",
           Codegen.Drizzle.emitDrizzleModule "TeaCMS" "guestbookSchema" [Data.TeaCMS.guestbookEntriesSpec] (exportIndividual := true))
+      , (s!"{repoRoot}/apps/hub/src/plugins/ref/schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "TeaCMS" "refSchema" Data.TeaCMS.refTableSpecs (exportIndividual := true))
       , (s!"{repoRoot}/apps/telemetry/src/schema.gen.ts",
           Codegen.Drizzle.emitDrizzleModule "Telemetry" "telemetrySchema" Data.Telemetry.tableSpecs (exportIndividual := true))
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-schema.gen.ts",

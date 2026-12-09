@@ -86,16 +86,99 @@ def guestbookEntriesSpec : TableSpec :=
       ]
     pk := ["id"] }
 
+def refBoardsSpec : TableSpec :=
+  { name := "ref_boards"
+    tsIdent := "refBoards"
+    columns :=
+      [ { name := "id", sqlType := .text }
+      , { name := "title", sqlType := .text }
+      , { name := "created_at", sqlType := .integer }
+      , { name := "updated_at", sqlType := .integer }
+      ]
+    pk := ["id"] }
+
+def refNodesSpec : TableSpec :=
+  { name := "ref_nodes"
+    tsIdent := "refNodes"
+    columns :=
+      [ { name := "id", sqlType := .text }
+      , { name := "board_id", sqlType := .text }
+      , { name := "type", sqlType := .text, tsType := some "\"text\" | \"file\" | \"link\" | \"group\"" }
+      , { name := "x", sqlType := .integer }
+      , { name := "y", sqlType := .integer }
+      , { name := "width", sqlType := .integer }
+      , { name := "height", sqlType := .integer }
+      , { name := "z_index", sqlType := .integer, defaultVal := some "0" }
+      , { name := "color", sqlType := .text, notNull := false }
+      , { name := "text", sqlType := .text, notNull := false }
+      , { name := "file", sqlType := .text, notNull := false }
+      , { name := "subpath", sqlType := .text, notNull := false }
+      , { name := "url", sqlType := .text, notNull := false }
+      , { name := "label", sqlType := .text, notNull := false }
+      , { name := "background", sqlType := .text, notNull := false }
+      , { name := "background_style", sqlType := .text, notNull := false }
+      , { name := "updated_at", sqlType := .integer }
+      ]
+    pk := ["id"]
+    indexes := [{ name := "idx_ref_nodes_board", columns := ["board_id", "z_index"] }] }
+
+def refEdgesSpec : TableSpec :=
+  { name := "ref_edges"
+    tsIdent := "refEdges"
+    columns :=
+      [ { name := "id", sqlType := .text }
+      , { name := "board_id", sqlType := .text }
+      , { name := "from_node", sqlType := .text }
+      , { name := "from_side", sqlType := .text, notNull := false }
+      , { name := "from_end", sqlType := .text, notNull := false }
+      , { name := "to_node", sqlType := .text }
+      , { name := "to_side", sqlType := .text, notNull := false }
+      , { name := "to_end", sqlType := .text, notNull := false }
+      , { name := "color", sqlType := .text, notNull := false }
+      , { name := "label", sqlType := .text, notNull := false }
+      ]
+    pk := ["id"]
+    indexes := [{ name := "idx_ref_edges_board", columns := ["board_id"] }] }
+
+def refLinkPreviewsSpec : TableSpec :=
+  { name := "ref_link_previews"
+    tsIdent := "refLinkPreviews"
+    columns :=
+      [ { name := "url", sqlType := .text }
+      , { name := "title", sqlType := .text }
+      , { name := "description", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "image_url", sqlType := .text, notNull := false }
+      , { name := "video_url", sqlType := .text, notNull := false }
+      , { name := "site_name", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "fetched_at", sqlType := .integer }
+      ]
+    pk := ["url"] }
+
+def refTableSpecs : List TableSpec :=
+  [refBoardsSpec, refNodesSpec, refEdgesSpec, refLinkPreviewsSpec]
+
 def siteTableSpecs : List TableSpec :=
   [sitePagesSpec, siteAssetsSpec, siteSettingsSpec, siteMembersSpec]
 
 def allTableSpecs : List TableSpec :=
-  siteTableSpecs ++ [contactSubmissionsSpec, guestbookEntriesSpec]
+  siteTableSpecs ++ [contactSubmissionsSpec, guestbookEntriesSpec] ++ refTableSpecs
 
 def relations : List TableRelSpec :=
   [ { fromTable := "site_pages", fromCol := "og_image"
       toTable := "site_assets", toCol := "name"
       label := "embeds_media_asset", cardinality := .manyToMany, enforcedFk := false }
+  , { fromTable := "ref_nodes", fromCol := "board_id"
+      toTable := "ref_boards", toCol := "id"
+      label := "on_board" }
+  , { fromTable := "ref_edges", fromCol := "board_id"
+      toTable := "ref_boards", toCol := "id"
+      label := "on_board" }
+  , { fromTable := "ref_edges", fromCol := "from_node"
+      toTable := "ref_nodes", toCol := "id"
+      label := "from" }
+  , { fromTable := "ref_edges", fromCol := "to_node"
+      toTable := "ref_nodes", toCol := "id"
+      label := "to" }
   ]
 
 /-- Canonical TeaCMS ReBAC model (emitted directly to `packages/orbit/src/rebac-models.gen.ts`). -/
