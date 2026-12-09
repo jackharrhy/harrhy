@@ -260,7 +260,7 @@ test("Legacy ref-archive .tar imports cleanly into JSON Canvas 1.0 + sidecar lin
   assert.equal(b.canvas.nodes[0]?.type, "file");
   assert.equal(
     b.canvas.nodes[0]?.type === "file" ? b.canvas.nodes[0].file : "",
-    `/assets/ref/${boardId}/poster.png`,
+    `/assets/ref/${boardId}/22222222-poster.png`,
   );
   assert.equal(b.canvas.nodes[1]?.type, "link");
   assert.equal(b.linkPreviews.length, 1);
