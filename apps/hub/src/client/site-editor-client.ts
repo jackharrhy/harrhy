@@ -385,8 +385,9 @@ sidebarToggle?.addEventListener("click", () => {
 sidebarBackdrop?.addEventListener("click", () => setMobileSidebarOpen(false));
 
 // 2c. Progressive Frame navigation & in-place form actions for TeaCMS plugin panes
+// Full-slot interactive plugins (like Ref JSON Canvas) manage their own client runtime.
 const pluginFrame = document.getElementById("cms-plugin-frame");
-if (pluginFrame) {
+if (pluginFrame && pluginFrame.dataset.pluginSlot !== "full") {
   const applyPluginFrameHtml = (html: string) => {
     const tpl = document.createElement("template");
     tpl.innerHTML = html;

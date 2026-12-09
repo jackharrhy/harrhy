@@ -83,6 +83,11 @@ export function renderTeaCmsPluginPage(props: {
               id="cms-plugin-frame"
               data-plugin-slot={slot}
               mix={cmsAssetsMainStyles}
+              style={
+                collapseSidebar
+                  ? "grid-column:1 / -1;padding:0;overflow:hidden;max-width:none"
+                  : undefined
+              }
               innerHTML={unsafeHTML(props.fragmentHtml)}
             />
           ),
