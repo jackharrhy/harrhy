@@ -1,4 +1,3 @@
-import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import { currentLog } from "@harrhy/logger";
 import {
   createPublicSiteRouter,
@@ -8,7 +7,6 @@ import {
 } from "@harrhy/teacms";
 import {
   pageNeedsCrossOriginIsolation,
-  resolveEnabledPlugins,
   type SitePluginDefinition,
 } from "@harrhy/teacms/plugins";
 import { createAuthRouter } from "./routers/auth.ts";
@@ -49,63 +47,32 @@ import { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 import { HarbourOrbObject } from "./orbs/harbour-orb.ts";
 import { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import { SiteOrbObject } from "./orbs/site-orb.ts";
+import { type GuestbookEntryRow } from "./plugins/registry.tsx";
+import { createHubContext, reveal, type HubContext } from "./context.ts";
 import {
-  ALL_SITE_PLUGINS,
-  createPluginOrbClient,
-  type GuestbookEntryRow,
-} from "./plugins/registry.tsx";
-import {
-  buildSubdomainOrigin,
-  createAuthStoreKv,
-  createHubOAuthClient,
-  getCookieDomain,
-  getLocalDomain,
-  getOperatorDid,
-  getSessionSecret,
-  getSiteMediaBucket,
-  isAllowedBounceOrigin,
-  isDevLocalPds,
   resolveHostTarget,
   resolvePublicRequestUrl,
-  siteMediaKey,
   type HubEnv,
 } from "./env.ts";
 import { runHubRequestLog, warnCurrentLog } from "./logging.ts";
 import {
   buildSiteAssetUrl,
-  callSiteOrbRpc,
-  canMemberAccessSite,
-  checkSiteManagedSpaceAccess,
-  connectSiteOrbWs,
-  getSiteChromeFromOrb,
-  getSiteStorageStats,
-  getSiteThemeTokensFromOrb,
-  getSiteViews,
   kindFromName,
   sanitizeAssetPath,
-  serveR2SiteAsset,
   sitePageRowToGardenNote,
 } from "./site-adapter.ts";
 
 export { AuthStoreOrbObject, HarbourOrbObject, PluginOrbObject, SiteOrbObject };
 
-async function getEnabledSitePlugins(
-  env: HubEnv,
-  siteId: SiteId,
-): Promise<SitePluginDefinition[]> {
-  const views = await getSiteViews(env, siteId);
-  return resolveEnabledPlugins(ALL_SITE_PLUGINS, siteId, views.settings);
-}
-
 async function loadPluginTabItems(
-  env: HubEnv,
+  hub: HubContext,
   siteId: SiteId,
   plugins: readonly SitePluginDefinition[],
 ): Promise<TeaCmsPluginTabItem[]> {
   const items: TeaCmsPluginTabItem[] = [];
   for (const plugin of plugins) {
     const orb = plugin.orb
-      ? createPluginOrbClient(env, siteId, plugin.id)
+      ? hub.plugins.getClient(siteId, plugin.id)
       : undefined;
     for (const tab of plugin.cms?.tabs ?? []) {
       const badge = tab.badge ? await tab.badge({ siteId, orb }) : null;
@@ -120,60 +87,43 @@ async function loadPluginTabItems(
   return items;
 }
 
-async function readAnnotatedSession(
-  env: HubEnv,
-  request: Request,
-): Promise<PdsSession | null> {
-  const session = await readSessionFromRequest(request, getSessionSecret(env));
-  if (session) {
-    currentLog()?.set({
-      "actor.did": session.did,
-      "auth.mode": session.authMode ?? "password",
-    });
-  }
-  return session;
-}
-
-function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
-  return {
+function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
+  const deps: TeaCmsRouterDeps = {
     knownSiteIds: KNOWN_SITE_IDS,
     defaultSiteId: "jack",
-    getSession: (req) => readAnnotatedSession(env, req),
-    getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
+    getSession: (req) => hub.auth.readSession(req),
+    getAuthOrigin: (url) => hub.auth.buildSubdomainOrigin(url, "auth"),
     getSitePublicOrigin: (url, siteId) =>
-      buildSubdomainOrigin(url, env, siteId),
-    getLocalDomain: () => getLocalDomain(env),
-    getSessionSecret: () => getSessionSecret(env),
-    isDevLocalPds: () => isDevLocalPds(env),
-    isOperator: (session) => {
-      const operatorDid = getOperatorDid(env);
-      return Boolean(operatorDid && session.did === operatorDid);
-    },
+      hub.auth.buildSubdomainOrigin(url, siteId),
+    getLocalDomain: () => hub.config.localDomain,
+    getSessionSecret: () => reveal(hub.secrets.sessionSecret),
+    isDevLocalPds: () => hub.config.isDevLocalPds,
+    isOperator: (session) =>
+      Boolean(hub.config.operatorDid && session.did === hub.config.operatorDid),
     canAccessSite: (session, siteId) => {
       currentLog()?.set({ "site.id": siteId });
-      return canMemberAccessSite(env, session, siteId);
+      return hub.sites.canAccess(session, siteId);
     },
     async getAccessibleSiteIds(session) {
-      const operatorDid = getOperatorDid(env);
-      if (operatorDid && session.did === operatorDid) {
+      if (hub.config.operatorDid && session.did === hub.config.operatorDid) {
         return [...KNOWN_SITE_IDS];
       }
       const checks = await Promise.all(
         KNOWN_SITE_IDS.map(async (id) =>
-          (await canMemberAccessSite(env, session, id)) ? id : null,
+          (await hub.sites.canAccess(session, id)) ? id : null,
         ),
       );
       return checks.filter((id): id is HubSiteId => id !== null);
     },
     canonicalRouteId,
-    listSitePages: async (siteId) => (await getSiteViews(env, siteId)).pages,
-    getSiteChrome: (siteId) => getSiteChromeFromOrb(env, siteId),
-    getSiteStats: (siteId, origin) => getSiteStorageStats(env, siteId, origin),
+    listSitePages: async (siteId) => (await hub.sites.getViews(siteId)).pages,
+    getSiteChrome: (siteId) => hub.sites.getChrome(siteId),
+    getSiteStats: (siteId, origin) => hub.sites.getStorageStats(siteId, origin),
     connectSiteWs: (siteId, session, request) =>
-      connectSiteOrbWs(env, siteId, session, request),
+      hub.sites.connectWs(siteId, session, request),
     async uploadSiteAssetToR2(siteId, session, file, folder) {
       currentLog()?.set({ "site.id": siteId });
-      const stats = await getSiteStorageStats(env, siteId, "http://localhost");
+      const stats = await hub.sites.getStorageStats(siteId, "http://localhost");
       if (stats.totalBytes + file.size > stats.quotaBytes) {
         return {
           ok: false,
@@ -183,14 +133,13 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       }
       const rawPath = folder ? `${folder}/${file.name}` : file.name;
       const safeName = sanitizeAssetPath(rawPath) || "asset";
-      const r2Key = siteMediaKey(siteId, safeName);
-      const bucket = getSiteMediaBucket(env, siteId);
+      const r2Key = hub.media.mediaKey(siteId, safeName);
+      const bucket = hub.media.getBucket(siteId);
       await bucket.put(r2Key, await file.arrayBuffer(), {
         httpMetadata: { contentType: file.type || "application/octet-stream" },
       });
       const uploadedAt = new Date().toISOString();
-      const rpc = await callSiteOrbRpc(
-        env,
+      const rpc = await hub.sites.callRpc(
         siteId,
         { did: session.did, handle: session.handle },
         "registerAsset",
@@ -229,24 +178,22 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
     },
     async devImportSite(siteId, body) {
       currentLog()?.set({ "site.id": siteId });
-      const operatorDid = getOperatorDid(env);
-      if (!operatorDid) {
+      if (!hub.config.operatorDid) {
         throw new Error("Operator DID not configured");
       }
       const operatorActor = {
-        did: operatorDid,
-        handle: `jack.${getLocalDomain(env)}`,
+        did: hub.config.operatorDid,
+        handle: `jack.${hub.config.localDomain}`,
       };
-      const bucket = getSiteMediaBucket(env, siteId);
+      const bucket = hub.media.getBucket(siteId);
       if (body.chrome) {
-        await callSiteOrbRpc(env, siteId, operatorActor, "setSetting", {
+        await hub.sites.callRpc(siteId, operatorActor, "setSetting", {
           key: "chrome_json",
           value: JSON.stringify(body.chrome),
         });
       }
       if (body.replaceAssets) {
-        const cleared = await callSiteOrbRpc(
-          env,
+        const cleared = await hub.sites.callRpc(
           siteId,
           operatorActor,
           "clearAssets",
@@ -268,11 +215,11 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
           bytes[i] = binary.charCodeAt(i);
         }
         const contentType = asset.contentType || "application/octet-stream";
-        const r2Key = siteMediaKey(siteId, safeName);
+        const r2Key = hub.media.mediaKey(siteId, safeName);
         await bucket.put(r2Key, bytes, {
           httpMetadata: { contentType },
         });
-        await callSiteOrbRpc(env, siteId, operatorActor, "registerAsset", {
+        await hub.sites.callRpc(siteId, operatorActor, "registerAsset", {
           name: safeName,
           mimeType: contentType,
           sizeBytes: bytes.byteLength,
@@ -281,12 +228,12 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         });
       }
       if (body.replace) {
-        await callSiteOrbRpc(env, siteId, operatorActor, "clearPages", {});
+        await hub.sites.callRpc(siteId, operatorActor, "clearPages", {});
       }
       let imported = 0;
       for (const entry of body.entries ?? []) {
         if (!entry.rkey || !entry.title) continue;
-        await callSiteOrbRpc(env, siteId, operatorActor, "savePage", {
+        await hub.sites.callRpc(siteId, operatorActor, "savePage", {
           rkey: entry.rkey,
           path: entry.path ?? entry.rkey,
           title: entry.title,
@@ -308,10 +255,10 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       const index = buildNoteIndex(allNotes);
       const note = index.byRouteId.get(props.routeId);
       const [plugins, themeTokens] = await Promise.all([
-        getEnabledSitePlugins(env, props.siteId),
-        getSiteThemeTokensFromOrb(env, props.siteId),
+        hub.plugins.getEnabled(props.siteId),
+        hub.sites.getThemeTokens(props.siteId),
       ]);
-      const pluginTabs = await loadPluginTabItems(env, props.siteId, plugins);
+      const pluginTabs = await loadPluginTabItems(hub, props.siteId, plugins);
       const pluginComponents = plugins.flatMap((p) => p.components ?? []);
       const pageInspectors = plugins
         .filter((p) => p.cms?.pageInspector)
@@ -345,8 +292,8 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       );
     },
     async renderAssetsHtml(props) {
-      const plugins = await getEnabledSitePlugins(env, props.siteId);
-      const pluginTabs = await loadPluginTabItems(env, props.siteId, plugins);
+      const plugins = await hub.plugins.getEnabled(props.siteId);
+      const pluginTabs = await loadPluginTabItems(hub, props.siteId, plugins);
       return renderHtml(
         renderTeaCmsAssets({
           user: props.user,
@@ -390,16 +337,14 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         ? allNotes
         : allNotes.filter((n) => n.visibility !== "private");
       const [plugins, themeTokens] = await Promise.all([
-        getEnabledSitePlugins(env, props.siteId),
-        getSiteThemeTokensFromOrb(env, props.siteId),
+        hub.plugins.getEnabled(props.siteId),
+        hub.sites.getThemeTokens(props.siteId),
       ]);
       let guestbookEntries: GuestbookEntryRow[] | undefined;
       if (plugins.some((p) => p.id === "guestbook")) {
-        const gbViews = await createPluginOrbClient(
-          env,
-          props.siteId,
-          "guestbook",
-        ).readViews();
+        const gbViews = await hub.plugins
+          .getClient(props.siteId, "guestbook")
+          .readViews();
         guestbookEntries = (gbViews.entries as GuestbookEntryRow[]) ?? [];
       }
       const res = await renderHtml(
@@ -423,14 +368,14 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       return { status: 200, response: res };
     },
     async handlePluginAdminTab(props) {
-      const plugins = await getEnabledSitePlugins(env, props.siteId);
+      const plugins = await hub.plugins.getEnabled(props.siteId);
       const plugin = plugins.find((p) => p.id === props.pluginId);
       const tab = plugin?.cms?.tabs?.find((t) => t.id === props.tabId);
       if (!plugin || !tab) {
         return new Response("Plugin tab not found", { status: 404 });
       }
       const orb = plugin.orb
-        ? createPluginOrbClient(env, props.siteId, plugin.id)
+        ? hub.plugins.getClient(props.siteId, plugin.id)
         : undefined;
       const ctx = {
         request: props.request,
@@ -443,9 +388,9 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         authOrigin: props.authOrigin,
         orb,
         fetchSiteAnalytics: (days?: number) =>
-          fetchSiteAnalyticsFromTelemetry(env, props.siteId, days),
+          fetchSiteAnalyticsFromTelemetry(hub.env, props.siteId, days),
         uploadSiteAsset: async (file: File, folder?: string) => {
-          const out = await buildTeaCmsDeps(env).uploadSiteAssetToR2(
+          const out = await deps.uploadSiteAssetToR2(
             props.siteId,
             props.session,
             file,
@@ -492,9 +437,9 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       }
       const fragmentHtml = await fragmentRes.text();
       const [siteViews, stats, pluginTabs] = await Promise.all([
-        getSiteViews(env, props.siteId),
-        getSiteStorageStats(env, props.siteId, props.url.origin),
-        loadPluginTabItems(env, props.siteId, plugins),
+        hub.sites.getViews(props.siteId),
+        hub.sites.getStorageStats(props.siteId, props.url.origin),
+        loadPluginTabItems(hub, props.siteId, plugins),
       ]);
       const allNotes = siteViews.pages.map(sitePageRowToGardenNote);
       const res = await renderHtml(
@@ -521,7 +466,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       return res;
     },
     async handlePublicPluginRequest(props) {
-      const plugins = await getEnabledSitePlugins(env, props.siteId);
+      const plugins = await hub.plugins.getEnabled(props.siteId);
       const plugin = plugins.find((p) => p.id === props.pluginId);
       if (!plugin?.public) {
         return new Response("Plugin not enabled for this site", {
@@ -529,7 +474,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         });
       }
       const orb = plugin.orb
-        ? createPluginOrbClient(env, props.siteId, plugin.id)
+        ? hub.plugins.getClient(props.siteId, plugin.id)
         : undefined;
       return plugin.public.handleRequest({
         request: props.request,
@@ -538,7 +483,7 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
         subpath: props.subpath,
         orb,
         async getRuntimeAsset(key) {
-          const obj = await env.MEDIA_BUCKET.get(`_runtime/${key}`);
+          const obj = await hub.media.getBucket("jack").get(`_runtime/${key}`);
           if (!obj) return null;
           return {
             body: obj.body,
@@ -548,11 +493,12 @@ function buildTeaCmsDeps(env: HubEnv): TeaCmsRouterDeps {
       });
     },
     async serveDefaultSiteAsset(request, name) {
-      const staticRes = await env.ASSETS.fetch(request);
+      const staticRes = await hub.media.fetchStaticAsset(request);
       if (staticRes.status !== 404) return staticRes;
-      return serveR2SiteAsset(env, "jack", name);
+      return hub.media.serveR2Asset("jack", name);
     },
   };
+  return deps;
 }
 
 export default {
@@ -566,6 +512,7 @@ export default {
       env,
       (p) => ctx.waitUntil(p),
       async (log) => {
+        const hub = createHubContext(env);
         const url = resolvePublicRequestUrl(request);
         const routedRequest =
           url.href !== request.url &&
@@ -575,7 +522,7 @@ export default {
         return createEdgeRouter({
           env,
           log,
-          onFallback: () => dispatchHostApp(routedRequest, url, env, log),
+          onFallback: () => dispatchHostApp(routedRequest, url, hub, log),
         }).fetch(routedRequest);
       },
     );
@@ -587,7 +534,7 @@ async function finalizePublicHtmlResponse(
   url: URL,
   response: Response,
   siteId: string,
-  env: HubEnv,
+  hub: HubContext,
   log: { set(fields: Record<string, string | number | boolean>): void },
   options?: { optOut?: boolean },
 ): Promise<Response> {
@@ -601,7 +548,7 @@ async function finalizePublicHtmlResponse(
     const visitorHash = await computeDailyVisitorHash(
       request,
       siteId,
-      getSessionSecret(env),
+      reveal(hub.secrets.sessionSecret),
     );
     log.set({
       "event.kind": "pageview",
@@ -616,7 +563,7 @@ async function finalizePublicHtmlResponse(
 async function dispatchHostApp(
   routedRequest: Request,
   url: URL,
-  env: HubEnv,
+  hub: HubContext,
   log: { set(fields: Record<string, string | number | boolean>): void },
 ): Promise<Response> {
   const target = resolveHostTarget(url);
@@ -627,45 +574,41 @@ async function dispatchHostApp(
 
   if (target.app === "auth") {
     const authRouter = createAuthRouter({
-      getSession: (req) => readAnnotatedSession(env, req),
-      getLocalDomain: () => getLocalDomain(env),
-      getSessionSecret: () => getSessionSecret(env),
-      getCookieDomain: (u) => getCookieDomain(u, env),
-      getDefaultAfterLoginUrl: (u) => buildSubdomainOrigin(u, env, "cms"),
+      getSession: (req) => hub.auth.readSession(req),
+      getLocalDomain: () => hub.config.localDomain,
+      getSessionSecret: () => reveal(hub.secrets.sessionSecret),
+      getCookieDomain: (u) => hub.auth.getCookieDomain(u),
+      getDefaultAfterLoginUrl: (u) => hub.auth.buildSubdomainOrigin(u, "cms"),
       isAllowedBounceOrigin: (origin, u) =>
-        isAllowedBounceOrigin(env, origin, u),
-      isDevLocalPds: () => isDevLocalPds(env),
-      getPdsUrl: () => env.ORBIT_PDS_URL,
-      createOAuthClient: (origin) => createHubOAuthClient(env, origin),
-      async createDevSession(handle, password) {
-        const store = env.AUTH_STORE.get(env.AUTH_STORE.idFromName("default"));
-        const res = await store.devPdsSession(handle, password);
-        if (!res.ok) {
-          throw new Error(res.error);
-        }
-        return res.session;
-      },
+        hub.auth.isAllowedBounceOrigin(origin, u),
+      isDevLocalPds: () => hub.config.isDevLocalPds,
+      getPdsUrl: () => hub.config.pdsUrl,
+      createOAuthClient: (origin) => hub.auth.createOAuthClient(origin),
+      createDevSession: (handle, password) =>
+        hub.auth.createDevSession(handle, password),
       renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
       renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
-      getAuthKv: () => createAuthStoreKv(env),
-      getManagingAppDid: () => env.ATPROTO_MANAGING_APP_DID,
-      getSpaceHostDid: () => env.ATPROTO_SPACE_HOST_DID,
+      getAuthKv: () => hub.auth.getKv(),
+      getManagingAppDid: () => hub.config.managingAppDid,
+      getSpaceHostDid: () => hub.config.spaceHostDid,
       async checkManagedSpaceAccess(skey, repo) {
         const siteId = parseHubSiteId(skey);
         if (!siteId) return null;
-        return checkSiteManagedSpaceAccess(env, siteId, repo);
+        return hub.sites.checkManagedSpaceAccess(siteId, repo);
       },
     });
     return authRouter.fetch(routedRequest);
   }
 
+  const teaCmsDeps = buildTeaCmsDeps(hub);
+
   if (target.app === "cms") {
-    return createTeaCmsRouter(buildTeaCmsDeps(env)).fetch(routedRequest);
+    return createTeaCmsRouter(teaCmsDeps).fetch(routedRequest);
   }
 
   if (target.app === "ui") {
     if (routedRequest.method === "GET" && url.pathname.startsWith("/assets/")) {
-      return env.ASSETS.fetch(routedRequest);
+      return hub.media.fetchStaticAsset(routedRequest);
     }
     return handleUiShowcaseRequest(routedRequest);
   }
@@ -677,10 +620,12 @@ async function dispatchHostApp(
       (url.pathname === "/siliconharbour.svg" ||
         url.pathname.startsWith("/assets/"))
     ) {
-      return env.ASSETS.fetch(routedRequest);
+      return hub.media.fetchStaticAsset(routedRequest);
     }
-    const harbourRes = await handleHarbourRequest(routedRequest, env, (req) =>
-      readAnnotatedSession(env, req),
+    const harbourRes = await handleHarbourRequest(
+      routedRequest,
+      hub.env,
+      (req) => hub.auth.readSession(req),
     );
     const optOut =
       url.pathname === "/manage" || url.pathname.startsWith("/manage/");
@@ -689,23 +634,22 @@ async function dispatchHostApp(
       url,
       harbourRes,
       "siliconharbour",
-      env,
+      hub,
       log,
       { optOut },
     );
   }
 
   if (target.app === "site") {
-    const res = await createPublicSiteRouter(
-      target.siteId,
-      buildTeaCmsDeps(env),
-    ).fetch(routedRequest);
+    const res = await createPublicSiteRouter(target.siteId, teaCmsDeps).fetch(
+      routedRequest,
+    );
     return finalizePublicHtmlResponse(
       routedRequest,
       url,
       res,
       target.siteId,
-      env,
+      hub,
       log,
     );
   }
@@ -713,13 +657,14 @@ async function dispatchHostApp(
   // Default host target: jackharrhy.com / jack.localhost -> Garden
   log.set({ "site.id": "jack" });
   const gardenRouter = createGardenRouter({
-    getSession: (req) => readAnnotatedSession(env, req),
-    getSessionSecret: () => getSessionSecret(env),
-    getAuthOrigin: (u) => buildSubdomainOrigin(u, env, "auth"),
-    getLastFmApiKey: () => env.JACKHARRHY_LASTFM_API_KEY,
+    getSession: (req) => hub.auth.readSession(req),
+    getSessionSecret: () => reveal(hub.secrets.sessionSecret),
+    getAuthOrigin: (u) => hub.auth.buildSubdomainOrigin(u, "auth"),
+    getLastFmApiKey: () =>
+      hub.secrets.lastFmApiKey ? reveal(hub.secrets.lastFmApiKey) : undefined,
     listGardenNotes: async () =>
-      (await getSiteViews(env, "jack")).pages.map(sitePageRowToGardenNote),
-    canViewPrivate: (session) => canMemberAccessSite(env, session, "jack"),
+      (await hub.sites.getViews("jack")).pages.map(sitePageRowToGardenNote),
+    canViewPrivate: (session) => hub.sites.canAccess(session, "jack"),
     renderGardenPageHtml: (p) => renderHtml(renderGardenPage(p)),
     renderGardenNotFoundHtml: (p) => renderHtml(renderGardenNotFound(p), 404),
     renderRssXml: (notes, source, origin) =>
@@ -732,12 +677,12 @@ async function dispatchHostApp(
       );
     },
     async serveGardenAsset(request, name) {
-      const staticRes = await env.ASSETS.fetch(request);
+      const staticRes = await hub.media.fetchStaticAsset(request);
       if (staticRes.status !== 404) return staticRes;
-      return serveR2SiteAsset(env, "jack", name);
+      return hub.media.serveR2Asset("jack", name);
     },
     handlePublicPluginRequest: (p) =>
-      buildTeaCmsDeps(env).handlePublicPluginRequest!({
+      teaCmsDeps.handlePublicPluginRequest!({
         ...p,
         siteId: "jack",
       }),
@@ -748,7 +693,7 @@ async function dispatchHostApp(
     url,
     gardenRes,
     "jack",
-    env,
+    hub,
     log,
     { optOut: url.pathname.startsWith("/tools/") },
   );

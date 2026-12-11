@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "typeRoots": [
+      "../apps/hub/node_modules",
+      "../apps/hub/node_modules/@types",
+      "../node_modules/@types"
+    ],
+    "types": ["node", "@cloudflare/workers-types"]
+  },
+  "include": ["**/*.ts", "**/*.tsx"]
+}
