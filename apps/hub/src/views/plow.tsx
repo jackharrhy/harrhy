@@ -14,6 +14,7 @@ import { plowTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
+import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../plow/roads.ts";
 import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
 import { highlightCode } from "@harrhy/ui/highlight";
 import {
@@ -547,6 +548,27 @@ export function renderPlowMapPage(props: {
                     {cameraGlyph("#0ea5e9", true)}
                   </span>
                   <span>Plow seen on camera in the last hour</span>
+                </div>
+              </div>
+              <div id="plow-roads-legend">
+                <h2>Highways</h2>
+                <div mix={[legendListStyles]}>
+                  <label mix={[checkboxLabelStyles, rowStyles]}>
+                    <Checkbox id="plow-roads-toggle" checked />
+                    <span>Road conditions from 511 NL</span>
+                  </label>
+                  {ROAD_LEVELS.map((l) => (
+                    <div mix={[rowStyles]}>
+                      <span mix={[glyphStyles]}>{roadGlyph(l.color)}</span>
+                      <span>{l.label}</span>
+                    </div>
+                  ))}
+                  {ROAD_EVENT_KINDS.map((k) => (
+                    <div mix={[rowStyles]}>
+                      <span mix={[glyphStyles]}>{eventGlyph(k.color)}</span>
+                      <span>{k.label}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -1945,6 +1967,36 @@ function depotGlyph(): RemixNode {
 }
 
 const CURVE = "M1 11 C7 1, 13 13, 21 3";
+
+function roadGlyph(color: string): RemixNode {
+  return (
+    <svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true">
+      <path
+        d={CURVE}
+        fill="none"
+        stroke={color}
+        strokeWidth="4"
+        strokeOpacity="0.75"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function eventGlyph(color: string): RemixNode {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <circle
+        cx="8"
+        cy="8"
+        r="5.5"
+        fill={color}
+        stroke="#ffffff"
+        strokeWidth="1.5"
+      />
+    </svg>
+  );
+}
 
 function lineGlyph(kind: "trail" | "route"): RemixNode {
   return (

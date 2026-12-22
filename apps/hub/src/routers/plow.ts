@@ -48,6 +48,14 @@ import {
 } from "../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
 import { CAMERA_CREDIT } from "../plow/cameras.ts";
+import {
+  createRoadFeed,
+  parseRoadEvents,
+  parseWinterRoads,
+  type RoadEventFeature,
+  type RoadFeature,
+  type RoadReport,
+} from "../plow/roads.ts";
 import type {
   PlowCameraFrameRow,
   PlowCameraRow,
@@ -57,6 +65,7 @@ import {
   depotAt,
   getPlowSource,
   PLOW_SOURCES,
+  type PlowFetch,
   type PlowSourceConfig,
 } from "../plow/sources.ts";
 import { renderHtml } from "../views/html.ts";
@@ -135,6 +144,10 @@ export interface PlowClient {
   >;
   cameraStream(cameraId: string): Promise<string | null>;
   readCameraFrame(key: string): Promise<ReadableStream | null>;
+  /** 511 winter road conditions; null when no 511 key is configured. */
+  roadConditions(): Promise<RoadReport<RoadFeature> | null>;
+  /** 511 incidents, roadwork and restrictions; null without a key. */
+  roadEvents(): Promise<RoadReport<RoadEventFeature> | null>;
 }
 
 export interface PlowAuthDeps {
@@ -166,6 +179,8 @@ const plowRoutes = route({
   apiSightings: get("/api/sightings"),
   apiCamera: get("/api/cameras/:id"),
   apiCameraStream: get("/api/cameras/:id/stream"),
+  apiRoads: get("/api/roads"),
+  apiRoadEvents: get("/api/road-events"),
   cameraLive: get("/cameras/:id/live.jpg"),
   cameraFrame: get("/camera-frames/*"),
 });
@@ -807,6 +822,14 @@ export function createPlowRouter(
         );
       },
 
+      async apiRoads({ request }) {
+        return roadResponse(request, () => client.roadConditions());
+      },
+
+      async apiRoadEvents({ request }) {
+        return roadResponse(request, () => client.roadEvents());
+      },
+
       async cameraLive({ request, params }) {
         return edgeCached(request, async () => {
           const detail = await client.cameraDetail(params.id, now());
@@ -1183,7 +1206,31 @@ export function createPlowRouter(
   return router;
 }
 
+/** 511 road data: 503 without a key, 502 when 511 is down and nothing is cached. */
+async function roadResponse(
+  request: Request,
+  read: () => Promise<RoadReport<unknown> | null>,
+): Promise<Response> {
+  let report: RoadReport<unknown> | null;
+  try {
+    report = await read();
+  } catch {
+    return withCors(jsonResponse({ error: "511 NL is not responding" }, 502));
+  }
+  if (!report)
+    return withCors(
+      jsonResponse({ error: "Road conditions are not configured" }, 503),
+    );
+  return cachedJson(request, report, "public, max-age=300");
+}
+
+// One upstream call per resource per isolate every few minutes, shared by every request.
+const winterRoads = createRoadFeed("winterroads", parseWinterRoads);
+const roadEventFeed = createRoadFeed("event", parseRoadEvents);
+const upstream: PlowFetch = (input, init) => fetch(input, init);
+
 function createDurablePlowClient(env: HubEnv): PlowClient {
+  const nl511Key = env.NL511_API_KEY?.trim();
   const plow = () => getPlowOrbStub(env);
   return {
     readLive: () => plow().readLive(),
@@ -1215,6 +1262,10 @@ function createDurablePlowClient(env: HubEnv): PlowClient {
     cameraStream: (id) => getPlowCameraStub(env).streamUrl(id),
     readCameraFrame: async (key) =>
       (await env.PLOW_BUCKET?.get(key))?.body ?? null,
+    roadConditions: async () =>
+      nl511Key ? winterRoads(nl511Key, upstream) : null,
+    roadEvents: async () =>
+      nl511Key ? roadEventFeed(nl511Key, upstream) : null,
   };
 }
 

@@ -10,6 +10,7 @@ import { createOutboxMailer } from "../src/plow/nightmail.ts";
 import type { PlowTrail } from "../src/plow/coverage.ts";
 import { createPlowStore } from "../src/orbs/plow-store.ts";
 import { createPlowCameraStore } from "../src/orbs/plow-camera-store.ts";
+import { parseWinterRoads, ROADS_CREDIT } from "../src/plow/roads.ts";
 import {
   createPlowRouter,
   parseImportList,
@@ -19,6 +20,19 @@ import {
 
 const JACK = "did:plc:jack";
 const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);
+const WINTER_ROADS = [
+  {
+    Id: 108,
+    LocationDescription: "Topsail to Holyrood",
+    "Primary Condition": "Covered Snow",
+    "Secondary Conditions": ["Icy Patches"],
+    Visibility: "Good",
+    AreaName: "Avalon-Foxtrap",
+    RoadwayName: "HWY-60 Conception Bay Highway",
+    EncodedPolyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+    LastUpdated: 1797897548,
+  },
+];
 
 const cameraUpstream = async (url: string, init?: RequestInit) => {
   if (url.endsWith("/map/mapIcons/Cameras")) {
@@ -149,6 +163,13 @@ async function setup(
       const b = frames.get(key);
       return b ? new Blob([new Uint8Array(b)]).stream() : null;
     },
+    roadConditions: async () => ({
+      credit: ROADS_CREDIT,
+      fetched_at: NOW,
+      type: "FeatureCollection",
+      features: parseWinterRoads(WINTER_ROADS),
+    }),
+    roadEvents: async () => null,
   };
   const router = createPlowRouter(
     client,
@@ -597,4 +618,22 @@ test("camera API lists cameras, serves archived frames, and proxies live images"
   ).json()) as { hls: string };
   assert.equal(stream.hls, "https://c.streamhoster.example/live/playlist.m3u8");
   assert.equal((await fetch("/api/cameras/missing")).status, 404);
+});
+
+test("GET /api/roads serves 511 winter conditions as GeoJSON", async () => {
+  const { fetch } = await setup();
+  const res = await fetch("/api/roads");
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as {
+    credit: string;
+    features: { properties: { level: string; secondary: string[] } }[];
+  };
+  assert.equal(body.credit, ROADS_CREDIT);
+  assert.equal(body.features[0]!.properties.level, "covered");
+  assert.deepEqual(body.features[0]!.properties.secondary, ["Icy Patches"]);
+  assert.equal(
+    (await fetch("/api/road-events")).status,
+    503,
+    "no key, no events",
+  );
 });

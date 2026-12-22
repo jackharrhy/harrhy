@@ -61,6 +61,8 @@ export interface HubEnv {
   NIGHTMAIL_PLOW_LIST_ID?: string;
   /** Verified sender for plow mail (defaults to plow@harrhy.xyz). */
   PLOW_MAIL_FROM?: string;
+  /** 511 NL developer API key: cameras in one call, plus winter road conditions and events. */
+  NL511_API_KEY?: string;
 }
 
 export type HostTarget =

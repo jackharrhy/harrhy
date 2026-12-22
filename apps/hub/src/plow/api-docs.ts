@@ -387,6 +387,91 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     ],
   },
   {
+    id: "roads",
+    title: "Roads",
+    endpoints: [
+      {
+        id: "road-conditions",
+        method: "GET",
+        path: "/api/roads",
+        title: "List winter road conditions",
+        summary:
+          "Provincial highway winter conditions from 511 NL, one line per reported segment. Refreshed from 511 every five minutes. © Government of Newfoundland and Labrador; credit them if you show it.",
+        returns:
+          "A GeoJSON FeatureCollection of LineStrings. condition is 511's wording; level groups it as bare, partly or covered. updated_at is when 511 last changed the report. Responds 503 when the server has no 511 key.",
+        example: { path: "/api/roads", name: "roads" },
+        response: {
+          credit: "511 NL · Government of Newfoundland and Labrador",
+          fetched_at: 1797959253749,
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [-52.90916, 47.53177],
+                  [-52.90931, 47.53183],
+                ],
+              },
+              properties: {
+                id: 108,
+                roadway: "HWY-60 Conception Bay Highway",
+                location: "Topsail to Holyrood",
+                area: "Avalon-Foxtrap",
+                condition: "Covered Snow",
+                level: "covered",
+                secondary: ["Icy Patches"],
+                visibility: "Good",
+                updated_at: 1797897548000,
+              },
+            },
+          ],
+        },
+      },
+      {
+        id: "road-events",
+        method: "GET",
+        path: "/api/road-events",
+        title: "List road events",
+        summary:
+          "Collisions and incidents, roadwork, and restrictions such as bridge weight limits, from 511 NL. Refreshed every five minutes.",
+        returns:
+          "A GeoJSON FeatureCollection of Points. kind is incident, roadwork or restriction; closure is true for a full closure. Times are milliseconds; ends_at is null when 511 has no planned end. Responds 503 when the server has no 511 key.",
+        example: { path: "/api/road-events", name: "events" },
+        response: {
+          credit: "511 NL · Government of Newfoundland and Labrador",
+          fetched_at: 1797959253749,
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              geometry: {
+                type: "Point",
+                coordinates: [-54.79461898707, 47.6870742726742],
+              },
+              properties: {
+                id: 985,
+                kind: "incident",
+                subtype: "Washout",
+                roadway: "HWY-211",
+                description:
+                  "Washout on HWY-211 Both Directions at Grip Hill Rd. Expect Delays: Under 15 minutes",
+                comment:
+                  "Road is now open to two lanes. Expect minor delays, reduce speed and exercise caution.",
+                severity: null,
+                closure: false,
+                starts_at: 1797443820000,
+                ends_at: null,
+                updated_at: 1797529909000,
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+  {
     id: "search",
     title: "Search",
     endpoints: [
@@ -508,6 +593,10 @@ export const PLOW_API_ERRORS: readonly { status: number; meaning: string }[] = [
     status: 502,
     meaning:
       "An upstream service (a feed, 511, NTV or Nominatim) failed. Try again shortly.",
+  },
+  {
+    status: 503,
+    meaning: "This server isn't set up for that data (no 511 key).",
   },
 ];
 

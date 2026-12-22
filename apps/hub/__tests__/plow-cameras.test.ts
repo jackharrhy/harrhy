@@ -6,6 +6,8 @@ import {
   frameKey,
   isContractorSite,
   isPrunableFrame,
+  nl511ApiUrl,
+  parse511ApiCameras,
   parse511Detail,
   parse511Icons,
   parseNtvFeed,
@@ -352,4 +354,93 @@ test("PlowCameraOrb syncs the registry, archives changed frames, and records plo
   now += 5 * 60_000;
   await store.pollFrames();
   assert.equal(store.cameraDetail("nl511:7", 0)!.camera.camera_state, "live");
+});
+
+test("511 developer API cameras keep the public map's ids and skip disabled or off-site views", () => {
+  const cams = parse511ApiCameras([
+    {
+      Id: 7,
+      Location: "Foxtrap  Route 1",
+      Roadway: "Route 1",
+      Direction: "Eastbound",
+      Latitude: FOXTRAP.lat,
+      Longitude: FOXTRAP.lng,
+      Views: [{ Id: 7, Url: "https://511nl.ca/map/Cctv/7", Status: "Enabled" }],
+    },
+    {
+      Id: 51,
+      Location: "Ranger Lake",
+      Latitude: 48,
+      Longitude: -57,
+      Views: [
+        { Id: 51, Url: "https://511nl.ca/map/Cctv/51", Status: "Enabled" },
+      ],
+    },
+    {
+      Id: 39,
+      Location: "test location",
+      Latitude: 47,
+      Longitude: -53,
+      Views: [
+        { Id: 39, Url: "https://511nl.ca/map/Cctv/39", Status: "Disabled" },
+      ],
+    },
+    {
+      Id: 40,
+      Location: "Elsewhere",
+      Latitude: 47,
+      Longitude: -53,
+      Views: [{ Id: 40, Url: "https://evil.example/x.jpg", Status: "Enabled" }],
+    },
+  ]);
+  assert.deepEqual(
+    cams.map((c) => [c.cameraId, c.name, c.viewNote, c.archive]),
+    [
+      ["nl511:7", "Foxtrap Route 1", "Facing Eastbound", true],
+      ["nl511:51", "Ranger Lake", null, false],
+    ],
+  );
+  assert.equal(
+    nl511ApiUrl("cameras", "k"),
+    "https://511nl.ca/api/v2/get/cameras?key=k&format=json",
+  );
+});
+
+test("with a 511 key the registry loads every camera from the API in one call", async () => {
+  const calls: string[] = [];
+  const store = await createPlowCameraStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      nl511Key: "k",
+      now: () => NOW,
+      fetchFn: async (url) => {
+        calls.push(url);
+        if (url.includes("/api/v2/get/cameras"))
+          return Response.json([
+            {
+              Id: 7,
+              Location: "Foxtrap Route 1",
+              Latitude: FOXTRAP.lat,
+              Longitude: FOXTRAP.lng,
+              Views: [
+                {
+                  Id: 7,
+                  Url: "https://511nl.ca/map/Cctv/7",
+                  Status: "Enabled",
+                },
+              ],
+            },
+          ]);
+        return new Response("?", { status: 404 });
+      },
+    },
+  );
+  const reg = await store.syncRegistry();
+  assert.equal(reg.added, 1);
+  assert.equal(reg.pending, 0);
+  assert.ok(!calls.some((c) => c.includes("/map/")), "no map scraping");
+  assert.ok(
+    reg.errors.every((e) => !e.includes("key=")),
+    "errors never carry the key",
+  );
 });

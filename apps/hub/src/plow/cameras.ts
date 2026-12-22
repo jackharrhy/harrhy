@@ -1,8 +1,8 @@
 /**
  * Highway cameras (511 NL / gov.nl.ca) and NTV webcams for Where the Plow.
  *
- * 511's public map endpoints give every provincial camera's location and image
- * without a key. Images are Government of NL copyright, usable by the public with
+ * 511's developer API lists every provincial camera in one call when
+ * `NL511_API_KEY` is set; without it we fall back to the public map endpoints. Images are Government of NL copyright, usable by the public with
  * credit (gov.nl.ca/disclaimer), except contractor-run "AMEC" sites, which we show
  * live but never archive. NTV publishes HLS streams only; they play live and are
  * not archived.
@@ -103,6 +103,69 @@ export function parse511Detail(
     feedUrl: null,
     archive: !isContractorSite(d.location!),
   }));
+}
+
+/** 511's developer API (needs a key): `GET /api/v2/get/cameras`. */
+export function nl511ApiUrl(resource: string, key: string): string {
+  const url = new URL(`/api/v2/get/${resource}`, NL511_ORIGIN);
+  url.searchParams.set("key", key);
+  url.searchParams.set("format", "json");
+  return url.toString();
+}
+
+interface Nl511ApiCamera {
+  Id?: number;
+  Location?: string;
+  Roadway?: string;
+  Direction?: string;
+  Latitude?: number;
+  Longitude?: number;
+  Views?: {
+    Id?: number;
+    Url?: string;
+    Status?: string;
+    Description?: string;
+  }[];
+}
+
+/**
+ * Every camera from the developer API in one call. Ids match the public map's
+ * (`nl511:{site}`), so archived frames carry over. The API has no per-view
+ * notes, so `viewNote` is only set when it says which way the camera faces.
+ */
+export function parse511ApiCameras(data: unknown): CameraRecord[] {
+  if (!Array.isArray(data)) return [];
+  return (data as Nl511ApiCamera[]).flatMap((c) => {
+    const name = c.Location?.replace(/\s+/g, " ").trim();
+    if (
+      typeof c.Id !== "number" ||
+      !name ||
+      !Number.isFinite(c.Latitude) ||
+      !Number.isFinite(c.Longitude)
+    )
+      return [];
+    const views = (c.Views ?? []).filter(
+      (v) =>
+        v.Id &&
+        v.Status === "Enabled" &&
+        URL.canParse(v.Url ?? "") &&
+        new URL(v.Url!).origin === NL511_ORIGIN,
+    );
+    const facing =
+      c.Direction && c.Direction !== "Unknown" ? `Facing ${c.Direction}` : null;
+    return views.map((v) => ({
+      cameraId: views.length === 1 ? `nl511:${c.Id}` : `nl511:${c.Id}:${v.Id}`,
+      provider: "gov_nl" as const,
+      name,
+      roadway: c.Roadway?.trim() || null,
+      viewNote: v.Description?.trim() || facing,
+      lng: c.Longitude!,
+      lat: c.Latitude!,
+      imageUrl: v.Url!,
+      feedUrl: null,
+      archive: !isContractorSite(name),
+    }));
+  });
 }
 
 // ── NTV ─────────────────────────────────────────────────────────────────

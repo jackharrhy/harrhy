@@ -306,6 +306,7 @@ export class PlowCameraOrbObject extends DurableObject<HubEnv> {
       {
         fetchFn: (input, init) => fetch(input, init),
         bucket: env.PLOW_BUCKET,
+        nl511Key: env.NL511_API_KEY?.trim() || undefined,
         readLive: async () =>
           (await getPlowOrbStub(this.env).readLive()).map((v) => ({
             ...v,

@@ -10,6 +10,7 @@ import type { PlowLiveVehicleRow } from "../orbs/plow-store.ts";
 import type { PlowPublicSource } from "../views/plow.tsx";
 import { depotAt, getPlowSource } from "../plow/sources.ts";
 import { installCameras } from "./plow-cameras.ts";
+import { installRoads } from "./plow-roads.ts";
 import { wireAddressSearch } from "./plow-search.ts";
 
 interface PointFeature {
@@ -336,6 +337,7 @@ orb.watchView("live", (rows) => setLive(rowsToFeatures(rows)));
 // ── Vehicle detail ──────────────────────────────────────────────────────
 
 let cameraPanel: { close(): void } | null = null;
+let roadsLayer: ReturnType<typeof installRoads> | null = null;
 let vehiclePopup: maplibregl.Popup | null = null;
 let selectedKey: string | null = null;
 
@@ -350,6 +352,7 @@ function closeVehicle() {
 /** Vehicle details sit in a small tag beside the truck and follow it as it moves. */
 function showDetail(p: Record<string, unknown>, at: [number, number]) {
   cameraPanel?.close();
+  roadsLayer?.close();
   closeVehicle();
   const source =
     boot.sources.find((s) => s.id === p.source)?.name ?? String(p.source);
@@ -705,6 +708,8 @@ function applyLayerVisibility() {
     "visibility",
     vis(mode === "coverage" && coverageStyle === "heatmap"),
   );
+  // 511 reports are "right now", so they'd mislead over an old coverage window.
+  roadsLayer?.setVisible(mode === "live");
 }
 
 function setMode(next: Mode) {
@@ -796,6 +801,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   closePopovers();
   closeVehicle();
+  roadsLayer?.close();
 });
 
 const POPUP_CSS = `
@@ -1054,9 +1060,18 @@ map.on("load", () => {
       ],
     },
   });
+  roadsLayer = installRoads(map, {
+    beforeId: "plow-coverage-lines",
+    beforeOpen() {
+      closeVehicle();
+      cameraPanel?.close();
+      closePopovers();
+    },
+  });
   cameraPanel = installCameras(map, {
     beforeOpen() {
       closeVehicle();
+      roadsLayer?.close();
       closePopovers();
     },
   });

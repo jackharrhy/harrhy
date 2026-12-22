@@ -4,7 +4,9 @@ import {
   frameKey,
   isPrunableFrame,
   NL511_ORIGIN,
+  nl511ApiUrl,
   NTV_FEED_URL,
+  parse511ApiCameras,
   parse511Detail,
   parse511Icons,
   parseNtvFeed,
@@ -64,6 +66,8 @@ export interface PlowCameraStoreOptions {
   readonly bucket?: PlowCameraBucket;
   /** The live board (with depots resolved), for plow sightings. */
   readonly readLive?: () => Promise<LiveVehicleLike[]>;
+  /** 511 NL developer API key; without it the registry scrapes the public map. */
+  readonly nl511Key?: string;
 }
 
 function step(state: PlowCameraState, event: PlowCameraEvent): PlowCameraState {
@@ -114,7 +118,8 @@ export async function createPlowCameraStore(
         set: {
           camera_name: c.name,
           roadway: c.roadway,
-          view_note: c.viewNote,
+          // The developer API has no per-view notes; keep any scraped earlier.
+          ...(c.viewNote ? { view_note: c.viewNote } : {}),
           lng: c.lng,
           lat: c.lat,
           image_url: c.imageUrl,
@@ -125,22 +130,31 @@ export async function createPlowCameraStore(
       .run();
   }
 
-  /** Adds new cameras from 511 and NTV. Returns how many 511 sites still need details. */
-  async function syncRegistry(): Promise<{
-    added: number;
-    pending: number;
-    errors: string[];
-  }> {
-    const errors: string[] = [];
+  /** All 511 cameras in one call. Null without a key or when the API fails. */
+  async function sync511Api(
+    key: string,
+    known: Set<string>,
+    errors: string[],
+  ): Promise<number | null> {
+    try {
+      const cams = parse511ApiCameras(
+        await getJson(nl511ApiUrl("cameras", key)),
+      );
+      if (cams.length === 0) throw new Error("no cameras in response");
+      for (const cam of cams) upsertCamera(cam);
+      return cams.filter((c) => !known.has(c.cameraId)).length;
+    } catch (err) {
+      errors.push(`511 API: ${(err as Error).message}`);
+      return null;
+    }
+  }
+
+  /** Keyless fallback: the public map's icon list, then details for a batch of unknown sites. */
+  async function sync511Map(
+    known: Set<string>,
+    errors: string[],
+  ): Promise<{ added: number; pending: number }> {
     let added = 0;
-    const known = new Set(
-      db
-        .select({ id: plowCameras.camera_id })
-        .from(plowCameras)
-        .all()
-        .map((r) => r.id),
-    );
-    let pending = 0;
     try {
       const sites = parse511Icons(
         await getJson(`${NL511_ORIGIN}/map/mapIcons/Cameras`),
@@ -150,7 +164,6 @@ export async function createPlowCameraStore(
           !known.has(`nl511:${s.siteId}`) &&
           ![...known].some((k) => k.startsWith(`nl511:${s.siteId}:`)),
       );
-      pending = Math.max(0, missing.length - DETAIL_BATCH);
       for (const site of missing.slice(0, DETAIL_BATCH)) {
         try {
           for (const cam of parse511Detail(
@@ -164,9 +177,35 @@ export async function createPlowCameraStore(
           errors.push(`511 site ${site.siteId}: ${(err as Error).message}`);
         }
       }
+      return { added, pending: Math.max(0, missing.length - DETAIL_BATCH) };
     } catch (err) {
       errors.push(`511 registry: ${(err as Error).message}`);
+      return { added, pending: 0 };
     }
+  }
+
+  /** Adds new cameras from 511 and NTV. Returns how many 511 sites still need details. */
+  async function syncRegistry(): Promise<{
+    added: number;
+    pending: number;
+    errors: string[];
+  }> {
+    const errors: string[] = [];
+    const known = new Set(
+      db
+        .select({ id: plowCameras.camera_id })
+        .from(plowCameras)
+        .all()
+        .map((r) => r.id),
+    );
+    const fromApi = options.nl511Key
+      ? await sync511Api(options.nl511Key, known, errors)
+      : null;
+    const nl511 =
+      fromApi === null
+        ? await sync511Map(known, errors)
+        : { added: fromApi, pending: 0 };
+    let added = nl511.added;
     try {
       for (const cam of parseNtvFeed(await getJson(NTV_FEED_URL))) {
         if (!known.has(cam.cameraId)) added += 1;
@@ -175,8 +214,9 @@ export async function createPlowCameraStore(
     } catch (err) {
       errors.push(`NTV registry: ${(err as Error).message}`);
     }
-    if (added) runtime.invalidateViews("cameras");
-    return { added, pending, errors };
+    // The API refreshes every camera's details, so its runs always invalidate.
+    if (added || fromApi !== null) runtime.invalidateViews("cameras");
+    return { added, pending: nl511.pending, errors };
   }
 
   /** Checks the oldest-checked provincial cameras; archives new frames and records plow sightings. */
