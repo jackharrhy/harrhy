@@ -668,10 +668,28 @@ export function createPlowRouter(
         response: new Response("Manage not configured", { status: 404 }),
       };
     const session = await auth.getSession(request);
-    if (!session)
+    if (!session) {
+      // After signing in the browser comes back with a GET, so a form POST
+      // (/manage/action) has to return to the manage page, not to itself.
+      const next =
+        request.method === "GET"
+          ? url
+          : new URL(
+              plowRoutes.manage.href(undefined, {
+                searchParams: {
+                  error:
+                    "You were signed out, so that didn't run. Try it again.",
+                },
+              }),
+              url,
+            );
       return {
-        response: redirectToAuthBounce(auth.getAuthOrigin(url), url.toString()),
+        response: redirectToAuthBounce(
+          auth.getAuthOrigin(url),
+          next.toString(),
+        ),
       };
+    }
     const caps = await client.capabilities(session.did);
     if (!caps.manageSubscribers && !caps.sendCampaigns) {
       return {
