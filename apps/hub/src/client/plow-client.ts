@@ -829,8 +829,21 @@ map.on("load", () => {
     beforeOpen() {
       $("plow-detail").hidden = true;
       clearTrail();
+      setSheet(false);
     },
-    setSheet,
+  });
+  const camerasToggle = document.getElementById(
+    "plow-show-cameras",
+  ) as HTMLInputElement | null;
+  camerasToggle?.addEventListener("change", () => {
+    for (const layer of ["plow-cameras", "plow-camera-sighted"]) {
+      map.setLayoutProperty(
+        layer,
+        "visibility",
+        camerasToggle.checked ? "visible" : "none",
+      );
+    }
+    if (!camerasToggle.checked) cameraPanel?.close();
   });
   syncReplayLink();
   void refreshRecentTrails();

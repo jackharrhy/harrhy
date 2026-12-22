@@ -1,5 +1,5 @@
 /** Highway & NTV cameras on the map: icons, live view, archive scrubber, plow sightings (#23). */
-import type maplibregl from "maplibre-gl";
+import maplibregl from "maplibre-gl";
 
 interface CameraSummary {
   id: string;
@@ -84,19 +84,56 @@ function groupPasses(sightings: CameraDetail["sightings"]) {
   return passes;
 }
 
+const POPUP_CSS = `
+.plow-cam-popup .maplibregl-popup-content {
+  padding: 0; overflow: hidden; border-radius: 12px; background: #0f172a; color: #e5e7eb;
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.45); font: 13px/1.4 system-ui, sans-serif;
+}
+.plow-cam-popup .maplibregl-popup-tip { border-top-color: #0f172a; border-bottom-color: #0f172a; }
+.plow-cam-popup .maplibregl-popup-close-button {
+  color: #fff; font-size: 20px; width: 28px; height: 28px; right: 2px; top: 2px; z-index: 2;
+  background: rgb(0 0 0 / 0.45); border-radius: 50%;
+}
+.plow-cam { width: min(86vw, 340px); }
+.plow-cam img, .plow-cam video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #05080f; }
+.plow-cam video { aspect-ratio: 16 / 9; }
+.plow-cam .body { padding: 8px 10px 10px; display: grid; gap: 6px; }
+.plow-cam strong { font-size: 14px; }
+.plow-cam .muted { color: #9ca3af; font-size: 12px; }
+.plow-cam input[type=range] { width: 100%; accent-color: #60a5fa; margin: 0; }
+.plow-cam .passes { display: flex; flex-wrap: wrap; gap: 4px; }
+.plow-cam .passes button {
+  border: 1px solid rgb(250 204 21 / 0.5); background: rgb(250 204 21 / 0.12); color: #fde68a;
+  border-radius: 999px; padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer;
+}
+`;
+
+function el<T extends HTMLElement = HTMLElement>(
+  tag: string,
+  props: Record<string, unknown> = {},
+  ...children: Node[]
+): T {
+  const node = Object.assign(
+    document.createElement(tag),
+    props,
+  ) as unknown as T;
+  for (const c of children) node.appendChild(c);
+  return node;
+}
+
 export function installCameras(
   map: maplibregl.Map,
-  hooks: { beforeOpen(): void; setSheet(expanded: boolean): void },
+  hooks: { beforeOpen(): void },
 ): { close(): void } {
   let cameras: CameraSummary[] = [];
   let openId: string | null = null;
+  let popup: maplibregl.Popup | null = null;
   let refreshTimer: number | null = null;
   let hls: { destroy(): void } | null = null;
-  const image = $<HTMLImageElement>("plow-camera-image");
-  const video = $<HTMLVideoElement>("plow-camera-video");
-  const scrub = $<HTMLInputElement>("plow-camera-scrub");
-  let onScrub: (() => void) | null = null;
-  scrub.addEventListener("input", () => onScrub?.());
+
+  const style = document.createElement("style");
+  style.textContent = POPUP_CSS;
+  document.head.appendChild(style);
 
   for (const [provider, color] of Object.entries(COLORS)) {
     map.addImage(`camera-${provider}`, cameraIcon(color), { pixelRatio: 2 });
@@ -160,43 +197,31 @@ export function installCameras(
   void load();
   window.setInterval(() => void load(), 5 * 60_000);
 
-  const toggle = document.getElementById(
-    "plow-show-cameras",
-  ) as HTMLInputElement | null;
-  const setVisible = (on: boolean) => {
-    for (const layer of ["plow-cameras", "plow-camera-sighted"]) {
-      map.setLayoutProperty(layer, "visibility", on ? "visible" : "none");
-    }
-    if (!on) close();
-  };
-  toggle?.addEventListener("change", () => setVisible(toggle.checked));
-
   function stopMedia() {
-    onScrub = null;
     if (refreshTimer !== null) window.clearInterval(refreshTimer);
     refreshTimer = null;
     hls?.destroy();
     hls = null;
-    video.pause();
-    video.removeAttribute("src");
-    video.hidden = true;
-    image.hidden = true;
   }
 
   function close() {
     openId = null;
     stopMedia();
-    $("plow-camera").hidden = true;
+    const p = popup;
+    popup = null;
+    p?.remove();
   }
-  $("plow-camera-close").addEventListener("click", close);
 
-  async function playStream(cam: CameraSummary) {
+  async function playStream(
+    cam: CameraSummary,
+    video: HTMLVideoElement,
+    meta: HTMLElement,
+  ) {
     try {
       const { hls: src } = (await (await fetch(cam.stream!)).json()) as {
         hls?: string;
       };
       if (!src || openId !== cam.id) return;
-      video.hidden = false;
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = src;
       } else {
@@ -209,52 +234,101 @@ export function installCameras(
       }
       void video.play().catch(() => undefined);
     } catch {
-      $("plow-camera-meta").textContent += " · stream unavailable right now";
+      meta.textContent += " · stream unavailable right now";
     }
-  }
-
-  function showFrame(detail: CameraDetail, index: number) {
-    const frame = detail.frames[index];
-    if (!frame) return;
-    image.hidden = false;
-    image.src = frame.url;
-    $("plow-camera-scrub-label").textContent =
-      `${TIME.format(frame.at)}${frame.plows ? ` · ${frame.plows} plow${frame.plows > 1 ? "s" : ""} nearby` : ""}`;
   }
 
   async function open(id: string) {
     const cam = cameras.find((c) => c.id === id);
     if (!cam) return;
+    close();
     hooks.beforeOpen();
-    stopMedia();
     openId = id;
-    $("plow-camera").hidden = false;
-    $("plow-camera-name").textContent = cam.name;
-    $("plow-camera-meta").textContent = [
-      cam.roadway && !cam.name.includes(cam.roadway) ? cam.roadway : null,
-      cam.view,
-      cam.state === "live" ? null : cam.state,
-      cam.provider === "gov_nl" ? "© Government of NL" : "NTV",
-      cam.provider === "gov_nl" && !cam.archived ? "live only" : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    $("plow-camera-archive").hidden = true;
-    $("plow-camera-sightings-wrap").hidden = true;
-    hooks.setSheet(false);
 
+    const meta = el("span", {
+      className: "muted",
+      textContent: [
+        cam.roadway && !cam.name.includes(cam.roadway) ? cam.roadway : null,
+        cam.view,
+        cam.state === "live" ? null : cam.state,
+        cam.provider === "gov_nl" ? "© Government of NL" : "NTV",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    });
+    const label = el<HTMLSpanElement>("span", { className: "muted" });
+    const scrub = el<HTMLInputElement>("input", {
+      type: "range",
+      min: "0",
+      max: "0",
+      value: "0",
+      hidden: true,
+    });
+    scrub.setAttribute("aria-label", "Earlier frames");
+    const passes = el("div", { className: "passes" });
+    const media: HTMLImageElement | HTMLVideoElement = cam.stream
+      ? el<HTMLVideoElement>("video", {
+          muted: true,
+          playsInline: true,
+          controls: true,
+        })
+      : el<HTMLImageElement>("img", {
+          alt: `Latest view from the ${cam.name} camera`,
+        });
+    const root = el(
+      "div",
+      { className: "plow-cam" },
+      media,
+      el(
+        "div",
+        { className: "body" },
+        el("strong", { textContent: cam.name }),
+        meta,
+        scrub,
+        label,
+        passes,
+      ),
+    );
+
+    popup = new maplibregl.Popup({
+      className: "plow-cam-popup",
+      maxWidth: "none",
+      offset: 16,
+      focusAfterOpen: false,
+    })
+      .setLngLat([cam.lng, cam.lat])
+      .setDOMContent(root)
+      .addTo(map);
+    const mine = popup;
+    // Pan so the whole popup (it opens above the camera) fits on screen; it grows as
+    // the image and plow passes load, so check again then.
+    const fit = () => {
+      if (popup !== mine) return;
+      const height = mine.getElement()?.offsetHeight ?? 0;
+      const room = map.project([cam.lng, cam.lat]).y - height - 24;
+      if (room < 0) map.panBy([0, room], { duration: 300 });
+    };
+    media.addEventListener("load", fit, { once: true });
+    media.addEventListener("loadedmetadata", fit, { once: true });
+    requestAnimationFrame(fit);
+    popup.on("close", () => {
+      if (popup === mine) {
+        openId = null;
+        stopMedia();
+        popup = null;
+      }
+    });
+
+    const liveSrc = () =>
+      `${cam.live_image}?t=${Math.floor(Date.now() / 60_000)}`;
     if (cam.stream) {
-      void playStream(cam);
+      void playStream(cam, media as HTMLVideoElement, meta);
     } else if (cam.live_image) {
-      const showLive = () => {
-        image.hidden = false;
-        image.src = `${cam.live_image}?t=${Math.floor(Date.now() / 60_000)}`;
-      };
-      showLive();
+      (media as HTMLImageElement).src = liveSrc();
       refreshTimer = window.setInterval(() => {
-        if (Number(scrub.value) >= Number(scrub.max)) showLive();
+        if (Number(scrub.value) >= Number(scrub.max))
+          (media as HTMLImageElement).src = liveSrc();
       }, 60_000);
-      image.alt = `Latest view from the ${cam.name} camera`;
     }
 
     try {
@@ -262,44 +336,43 @@ export function installCameras(
         await fetch(`/api/cameras/${encodeURIComponent(id)}?hours=24`)
       ).json()) as CameraDetail;
       if (openId !== id) return;
-      if (detail.frames.length > 1) {
-        $("plow-camera-archive").hidden = false;
+      const showFrame = (i: number) => {
+        const frame = detail.frames[i];
+        if (!frame || media instanceof HTMLVideoElement) return;
+        media.src = frame.url;
+        label.textContent = `${TIME.format(frame.at)}${frame.plows ? ` · plow nearby` : ""}`;
+      };
+      if (detail.frames.length > 1 && !cam.stream) {
+        scrub.hidden = false;
         scrub.max = String(detail.frames.length);
         scrub.value = String(detail.frames.length);
-        $("plow-camera-scrub-label").textContent =
-          `Live · ${detail.frames.length} frames from the last day`;
-        onScrub = () => {
+        label.textContent = "Live · drag for the last day";
+        scrub.addEventListener("input", () => {
           const i = Number(scrub.value);
           if (i >= detail.frames.length && cam.live_image) {
-            image.src = `${cam.live_image}?t=${Math.floor(Date.now() / 60_000)}`;
-            $("plow-camera-scrub-label").textContent = "Live";
-          } else showFrame(detail, i);
-        };
+            (media as HTMLImageElement).src = liveSrc();
+            label.textContent = "Live";
+          } else showFrame(i);
+        });
       }
-      if (detail.sightings.length) {
-        $("plow-camera-sightings-wrap").hidden = false;
-        $("plow-camera-sightings").replaceChildren(
-          ...groupPasses(detail.sightings)
-            .slice(0, 8)
-            .map((s) => {
-              const li = document.createElement("li");
-              const btn = document.createElement("button");
-              btn.type = "button";
-              btn.textContent = `${TIME.format(s.at)} · ${s.vehicle} · ${s.distance_m} m away${s.frames > 1 ? ` · ${s.frames} frames` : ""}`;
-              btn.addEventListener("click", () => {
-                const idx = detail.frames.findIndex((f) => f.at === s.at);
-                if (idx >= 0) {
-                  scrub.value = String(idx);
-                  showFrame(detail, idx);
-                }
-              });
-              li.appendChild(btn);
-              return li;
-            }),
-        );
+      for (const s of groupPasses(detail.sightings).slice(0, 4)) {
+        const btn = el("button", {
+          type: "button",
+          textContent: `🚜 ${TIME.format(s.at)} · ${s.vehicle.split(" (")[0]}`,
+          title: `${s.vehicle}, ${s.distance_m} m away${s.frames > 1 ? `, ${s.frames} frames` : ""}`,
+        });
+        btn.addEventListener("click", () => {
+          const idx = detail.frames.findIndex((f) => f.at === s.at);
+          if (idx >= 0) {
+            scrub.value = String(idx);
+            showFrame(idx);
+          }
+        });
+        passes.appendChild(btn);
       }
+      requestAnimationFrame(fit);
     } catch {
-      // Live view still works without the archive.
+      // The live view still works without the archive.
     }
   }
 
