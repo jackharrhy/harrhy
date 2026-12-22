@@ -274,15 +274,27 @@ const speedStyles = css({
   },
 });
 
-const copyRowStyles = css({
+const mcpStyles = css({
   display: "flex",
+  alignItems: "center",
   gap: space(0.5),
+  marginTop: space(1),
+  paddingTop: space(1),
+  borderTop: `1px solid ${tokens.border}`,
   "& input": {
     flex: 1,
     minWidth: 0,
     fontFamily: tokens.font.mono,
-    fontSize: "0.8125rem",
+    fontSize: "0.75rem",
   },
+});
+
+const mcpLabelStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: space(0.5),
+  fontWeight: 600,
+  fontSize: "0.8125rem",
 });
 
 const changelogStyles = css({
@@ -553,27 +565,11 @@ export function renderPlowMapPage(props: {
                   What's new
                 </button>
                 <a href="/api">Public API</a>
-                <a href="https://github.com/jackharrhy/where-the-plow">
+                <a href="https://github.com/jackharrhy/harrhy/tree/main/apps/hub">
                   Source code
                 </a>
                 <a href="https://ko-fi.com/N4N0OLPJS">Support on Ko-fi</a>
               </nav>
-              <h2>MCP server</h2>
-              <div mix={[copyRowStyles]}>
-                <Input
-                  id="plow-mcp-url"
-                  readOnly
-                  value="/mcp"
-                  aria-label="MCP server URL"
-                />
-                <Button id="plow-mcp-copy" type="button" variant="secondary">
-                  Copy
-                </Button>
-              </div>
-              <p mix={[mutedStyles]} style="margin-top:0.375rem">
-                Add this to Claude or any MCP client to ask where the plows have
-                been.
-              </p>
               <h2>About</h2>
               <p mix={[mutedStyles]}>
                 Built by <a href="https://jackharrhy.dev">Jack Harrhy</a>.
@@ -584,6 +580,21 @@ export function renderPlowMapPage(props: {
               </p>
             </div>
           </details>
+          <div mix={[mcpStyles]}>
+            <span mix={[mcpLabelStyles]} title="Model Context Protocol server">
+              {mcpLogo()}
+              MCP
+            </span>
+            <Input
+              id="plow-mcp-url"
+              readOnly
+              value="/mcp"
+              aria-label="MCP server URL"
+            />
+            <Button id="plow-mcp-copy" type="button" variant="primary">
+              Copy
+            </Button>
+          </div>
         </div>
       </section>
 
@@ -1455,6 +1466,39 @@ const healthKeyStyles = css({
   color: tokens.muted,
   "& > span": { display: "inline-flex", alignItems: "center", gap: space(0.5) },
 });
+
+/** The Model Context Protocol mark (modelcontextprotocol.io). */
+function mcpLogo(): RemixNode {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 180 180"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect width="180" height="180" fill="#000" />
+      <path
+        d="M23.5996 85.2532L86.2021 22.6507C94.8457 14.0071 108.86 14.0071 117.503 22.6507C126.147 31.2942 126.147 45.3083 117.503 53.9519L70.2254 101.23"
+        stroke="#fff"
+        strokeWidth="11.0667"
+        strokeLinecap="round"
+      />
+      <path
+        d="M70.8789 100.578L117.504 53.952C126.148 45.3083 140.163 45.3083 148.806 53.952L149.132 54.278C157.776 62.9216 157.776 76.9357 149.132 85.5792L92.5139 142.198C89.6327 145.079 89.6327 149.75 92.5139 152.631L104.14 164.257"
+        stroke="#fff"
+        strokeWidth="11.0667"
+        strokeLinecap="round"
+      />
+      <path
+        d="M101.853 38.3013L55.553 84.6011C46.9094 93.2447 46.9094 107.258 55.553 115.902C64.1966 124.546 78.2106 124.546 86.8543 115.902L133.154 69.6025"
+        stroke="#fff"
+        strokeWidth="11.0667"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 function formatChangelogDate(day: string): string {
   return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-CA", {
