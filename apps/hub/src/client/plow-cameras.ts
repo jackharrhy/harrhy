@@ -264,6 +264,11 @@ export function installCameras(
     });
     scrub.setAttribute("aria-label", "Earlier frames");
     const passes = el("div", { className: "passes" });
+    const passesLabel = el<HTMLSpanElement>("span", {
+      className: "muted",
+      textContent: "Plows spotted here",
+      hidden: true,
+    });
     const media: HTMLImageElement | HTMLVideoElement = cam.stream
       ? el<HTMLVideoElement>("video", {
           muted: true,
@@ -284,6 +289,7 @@ export function installCameras(
         meta,
         scrub,
         label,
+        passesLabel,
         passes,
       ),
     );
@@ -356,7 +362,7 @@ export function installCameras(
       for (const s of groupPasses(detail.sightings).slice(0, 4)) {
         const btn = el("button", {
           type: "button",
-          textContent: `🚜 ${TIME.format(s.at)} · ${s.vehicle.split(" (")[0]}`,
+          textContent: `${TIME.format(s.at)} · ${s.vehicle.split(" (")[0]}`,
           title: `${s.vehicle}, ${s.distance_m} m away${s.frames > 1 ? `, ${s.frames} frames` : ""}`,
         });
         btn.addEventListener("click", () => {
@@ -367,6 +373,7 @@ export function installCameras(
           }
         });
         passes.appendChild(btn);
+        passesLabel.hidden = false;
       }
       requestAnimationFrame(fit);
     } catch {

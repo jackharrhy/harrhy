@@ -317,7 +317,7 @@ function updateStatus() {
   );
   const parked = visible.filter((f) => f.properties?.depot).length;
   $("plow-status").textContent =
-    `${visible.length - parked} on the road${parked ? ` · ${parked} at depots` : ""}${connected ? " · live" : ""}`;
+    `${visible.length - parked} on the road${parked ? ` · ${parked} parked` : ""}${connected ? " · live" : ""}`;
 }
 
 setLive(boot.live.features);
@@ -641,26 +641,23 @@ $("plow-mode-coverage").addEventListener("click", () => setMode("coverage"));
 
 // ── Floating controls ───────────────────────────────────────────────────
 
-const POPOVERS = [
-  ["plow-btn-layers", "plow-pop-layers"],
-  ["plow-btn-alerts", "plow-pop-alerts"],
-  ["plow-btn-menu", "plow-pop-menu"],
-] as const;
+const panel = $("plow-panel");
+const menuToggle = $("plow-menu-toggle");
+const phone = window.matchMedia("(max-width: 640px)");
 
-function closePopovers(except?: string) {
-  for (const [btn, pop] of POPOVERS) {
-    if (pop === except) continue;
-    $(pop).hidden = true;
-    $(btn).setAttribute("aria-expanded", "false");
-  }
+function setMenu(open: boolean) {
+  panel.dataset.collapsed = String(!open);
+  menuToggle.setAttribute("aria-expanded", String(open));
+  menuToggle.textContent = open ? "Close" : "Menu";
 }
-for (const [btn, pop] of POPOVERS) {
-  $(btn).addEventListener("click", () => {
-    const opening = $(pop).hidden;
-    closePopovers(pop);
-    $(pop).hidden = !opening;
-    $(btn).setAttribute("aria-expanded", String(opening));
-  });
+menuToggle.addEventListener("click", () =>
+  setMenu(panel.dataset.collapsed === "true"),
+);
+if (new URLSearchParams(location.search).has("signup")) setMenu(true);
+
+/** On phones the panel folds away whenever the map is used; on desktop it stays put. */
+function closePopovers() {
+  if (phone.matches) setMenu(false);
 }
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closePopovers();
@@ -679,6 +676,17 @@ const POPUP_CSS = `
   .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: var(--plow-dock-height, 0px); }
 }
 `;
+// MapLibre opens the compact attribution on narrow screens; start it folded.
+map.once("idle", () => {
+  if (!phone.matches) return;
+  for (const el of document.querySelectorAll(
+    ".maplibregl-ctrl-attrib.maplibregl-compact-show",
+  )) {
+    el.classList.remove("maplibregl-compact-show");
+    el.removeAttribute("open");
+  }
+});
+
 // Keep MapLibre's bottom controls above the dock on phones.
 new ResizeObserver(([entry]) => {
   document.documentElement.style.setProperty(
