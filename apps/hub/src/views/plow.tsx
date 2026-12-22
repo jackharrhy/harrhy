@@ -250,14 +250,9 @@ const linkListStyles = css({
   "& > :last-child": { borderBottom: "none", borderBlockEnd: "none" },
 });
 
-const rangeFieldStyles = css({
-  flex: 1,
-  minWidth: 0,
-  display: "grid",
-  gap: space(0.25),
-  fontSize: "0.75rem",
-  color: tokens.muted,
-  "& input": { width: "100%", minWidth: 0 },
+const rangeStyles = css({
+  "& input": { flex: 1, minWidth: 0, fontSize: "0.75rem" },
+  "& > span": { color: tokens.muted, fontSize: "0.75rem" },
 });
 
 const speedStyles = css({
@@ -343,11 +338,30 @@ const dockStyles = css({
   left: "50%",
   transform: "translateX(-50%)",
   width: `min(28rem, calc(100vw - ${space(3)}))`,
-  padding: `${space(1)} ${space(1.25)}`,
+  padding: space(0.75),
   display: "flex",
   flexDirection: "column",
-  gap: space(1),
-  "& [data-row]": { display: "flex", alignItems: "center", gap: space(1) },
+  gap: space(0.625),
+  fontSize: "0.8125rem",
+  "--hui-control-height": "1.875rem",
+  "--hui-control-padding": `0 ${space(0.75)}`,
+  "& [data-row]": { display: "flex", alignItems: "center", gap: space(0.625) },
+  "& #plow-coverage": {
+    display: "flex",
+    flexDirection: "column",
+    gap: space(0.625),
+    paddingTop: space(0.625),
+    borderTop: `1px solid ${tokens.border}`,
+  },
+  "& #plow-coverage[hidden]": { display: "none" },
+  "& [data-row][hidden]": { display: "none" },
+  "& [role=group] button": {
+    minHeight: "1.875rem",
+    padding: `0 ${space(0.5)}`,
+    fontSize: "0.8125rem",
+  },
+  "& [data-footer]": { fontSize: "0.75rem", color: tokens.muted },
+  "& [data-footer] a": { color: tokens.accent },
   "&[data-collapsed='true'] #plow-coverage": { display: "none" },
   "@media (max-width: 640px)": {
     bottom: 0,
@@ -664,90 +678,83 @@ export function renderPlowMapPage(props: {
           />
         </div>
         <div id="plow-coverage" hidden>
-          <Stack>
-            <div data-row>
-              <div
-                role="group"
-                aria-label="Coverage window"
-                mix={[segmentedStyles]}
-                id="plow-hours"
-                style="flex:1"
-              >
-                {[6, 12, 24, 48].map((h) => (
-                  <button
-                    type="button"
-                    data-hours={String(h)}
-                    aria-pressed={h === 24 ? "true" : "false"}
-                  >
-                    {`${h}h`}
-                  </button>
-                ))}
-                <button type="button" data-hours="custom" aria-pressed="false">
-                  Custom
+          <div data-row>
+            <div
+              role="group"
+              aria-label="Coverage window"
+              mix={[segmentedStyles]}
+              id="plow-hours"
+              style="flex:1"
+            >
+              {[6, 12, 24, 48].map((h) => (
+                <button
+                  type="button"
+                  data-hours={String(h)}
+                  aria-pressed={h === 24 ? "true" : "false"}
+                >
+                  {`${h}h`}
                 </button>
-              </div>
-              <div
-                role="group"
-                aria-label="Coverage style"
-                mix={[segmentedStyles]}
-                id="plow-style"
-                style="min-width:7.5rem"
-              >
-                <button type="button" data-style="lines" aria-pressed="true">
-                  Lines
-                </button>
-                <button type="button" data-style="heatmap" aria-pressed="false">
-                  Heat
-                </button>
-              </div>
+              ))}
+              <button type="button" data-hours="custom" aria-pressed="false">
+                Custom
+              </button>
             </div>
-            <div id="plow-range" data-row hidden>
-              <label mix={[rangeFieldStyles]}>
-                <span>From</span>
-                <Input id="plow-range-from" type="datetime-local" />
-              </label>
-              <label mix={[rangeFieldStyles]}>
-                <span>To</span>
-                <Input id="plow-range-to" type="datetime-local" />
-              </label>
+            <div
+              role="group"
+              aria-label="Coverage style"
+              mix={[segmentedStyles]}
+              id="plow-style"
+              style="min-width:7.5rem"
+            >
+              <button type="button" data-style="lines" aria-pressed="true">
+                Lines
+              </button>
+              <button type="button" data-style="heatmap" aria-pressed="false">
+                Heat
+              </button>
             </div>
-            <div data-row>
-              <Button id="plow-play" type="button" variant="secondary">
-                Play
-              </Button>
-              <input
-                id="plow-time"
-                type="range"
-                min="0"
-                max="1000"
-                value="1000"
-                aria-label="Show coverage up to this time"
-                style="flex:1;min-width:0"
-              />
-              <span mix={[speedStyles]}>
-                <select id="plow-speed" aria-label="Playback speed">
-                  <option value="30000">Slow</option>
-                  <option value="15000" selected>
-                    Normal
-                  </option>
-                  <option value="6000">Fast</option>
-                </select>
-              </span>
-            </div>
-            <div data-row>
-              <span id="plow-time-label" mix={[mutedStyles]} style="flex:1">
-                Whole window
-              </span>
-              <span id="plow-coverage-status" mix={[mutedStyles]} />
-              <a
-                class="plow-replay-link"
-                href="/replay"
-                style="font-size:0.8125rem"
-              >
-                Make video
-              </a>
-            </div>
-          </Stack>
+          </div>
+          <div id="plow-range" data-row mix={[rangeStyles]} hidden>
+            <Input
+              id="plow-range-from"
+              type="datetime-local"
+              aria-label="From"
+            />
+            <span aria-hidden="true">to</span>
+            <Input id="plow-range-to" type="datetime-local" aria-label="To" />
+          </div>
+          <div data-row>
+            <Button id="plow-play" type="button" variant="secondary">
+              Play
+            </Button>
+            <input
+              id="plow-time"
+              type="range"
+              min="0"
+              max="1000"
+              value="1000"
+              aria-label="Show coverage up to this time"
+              style="flex:1;min-width:0"
+            />
+            <span mix={[speedStyles]}>
+              <select id="plow-speed" aria-label="Playback speed">
+                <option value="30000">Slow</option>
+                <option value="15000" selected>
+                  Normal
+                </option>
+                <option value="6000">Fast</option>
+              </select>
+            </span>
+          </div>
+          <div data-row data-footer>
+            <span id="plow-time-label" style="flex:1">
+              Whole window
+            </span>
+            <span id="plow-coverage-status" />
+            <a class="plow-replay-link" href="/replay">
+              Make video
+            </a>
+          </div>
         </div>
       </section>
 
