@@ -187,6 +187,18 @@ test("/manage requires a session and plow access, then runs audited actions", as
   const redirect = await anon.fetch("/manage");
   assert.equal(redirect.status, 303);
   assert.match(redirect.headers.get("Location")!, /auth\.example\/bounce/);
+  // A signed-out form POST must come back to the manage page (a GET), not
+  // to /manage/action, which has no GET route.
+  const post = await anon.fetch("/manage/action", {
+    method: "POST",
+    body: new URLSearchParams({ intent: "import" }),
+  });
+  assert.equal(post.status, 303);
+  const next = new URL(
+    new URL(post.headers.get("Location")!).searchParams.get("next")!,
+  );
+  assert.equal(next.pathname, "/manage");
+  assert.match(next.searchParams.get("error")!, /signed out/);
 
   const stranger = await setup({
     did: "did:plc:x",
