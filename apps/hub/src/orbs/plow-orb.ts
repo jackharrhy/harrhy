@@ -293,6 +293,11 @@ export class PlowSourceOrbObject extends DurableObject<HubEnv> {
 /** Camera poll cadence: provincial images refresh every 5-10 minutes. */
 const CAMERA_POLL_MS = 5 * 60_000;
 const CAMERA_REGISTRY_MS = 6 * 60 * 60_000;
+/**
+ * Bump when camera placements or parsing change in code (e.g. NTV_PLACES), so the
+ * next poll re-syncs the registry instead of waiting out CAMERA_REGISTRY_MS.
+ */
+const CAMERA_REGISTRY_VERSION = 2;
 const CAMERA_PRUNE_MS = 24 * 60 * 60_000;
 
 /** Singleton: highway + NTV camera registry, R2 frame archive, and plow sightings (#23). */
@@ -357,13 +362,20 @@ export class PlowCameraOrbObject extends DurableObject<HubEnv> {
             (await this.ctx.storage.get<number>("registry_at")) ?? 0;
           const pending =
             (await this.ctx.storage.get<number>("registry_pending")) ?? 0;
+          const version =
+            (await this.ctx.storage.get<number>("registry_version")) ?? 0;
           if (
             store.cameraCount() === 0 ||
             pending > 0 ||
+            version !== CAMERA_REGISTRY_VERSION ||
             now - lastRegistry >= CAMERA_REGISTRY_MS
           ) {
             const reg = await store.syncRegistry();
             await this.ctx.storage.put("registry_at", now);
+            await this.ctx.storage.put(
+              "registry_version",
+              CAMERA_REGISTRY_VERSION,
+            );
             await this.ctx.storage.put("registry_pending", reg.pending);
             log.set({
               "plow.cameras_added": reg.added,
