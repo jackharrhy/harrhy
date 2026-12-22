@@ -170,41 +170,72 @@ export function parse511ApiCameras(data: unknown): CameraRecord[] {
 
 // ── NTV ─────────────────────────────────────────────────────────────────
 
-/** NTV doesn't publish locations; these are placed by hand from each view (approximate). */
-const NTV_PLACES: Record<string, { slug: string; lng: number; lat: number }> = {
-  "St. John's - Harbour": { slug: "harbour", lng: -52.7015, lat: 47.5642 },
+/**
+ * NTV doesn't publish where its cameras are. Each place below was worked out
+ * from the view itself; `approximate` marks the ones still only roughly placed.
+ */
+interface NtvPlace {
+  readonly slug: string;
+  readonly lng: number;
+  readonly lat: number;
+  readonly approximate?: true;
+}
+
+const NTV_PLACES: Record<string, NtvPlace> = {
+  // On the old Battery Hotel (now MUN's Signal Hill Campus), looking over the harbour.
+  "St. John's - Harbour": { slug: "harbour", lng: -52.6942, lat: 47.5716 },
   "St. John's - Admiral's Green": {
     slug: "admirals-green",
     lng: -52.7404,
     lat: 47.5893,
+    approximate: true,
   },
-  "St. John's - Downtown": { slug: "downtown", lng: -52.7106, lat: 47.5638 },
+  "St. John's - Downtown": {
+    slug: "downtown",
+    lng: -52.7106,
+    lat: 47.5638,
+    approximate: true,
+  },
   "St. John's - George Street": {
     slug: "george-street",
     lng: -52.7071,
     lat: 47.5652,
+    approximate: true,
   },
+  // North shore, looking south across the lake to the regatta boathouse and timing
+  // tower (Cabot Tower is on the skyline to the left).
   "St. John's - Quidi Vidi Lake": {
     slug: "quidi-vidi",
-    lng: -52.6935,
-    lat: 47.5781,
+    lng: -52.6984,
+    lat: 47.5801,
   },
+  // NTV's own studio, 446 Logy Bay Road.
   "St. John's - Logy Bay Road": {
     slug: "logy-bay-road",
-    lng: -52.6987,
-    lat: 47.5934,
+    lng: -52.6888,
+    lat: 47.6079,
   },
-  "Corner Brook": { slug: "corner-brook", lng: -57.9452, lat: 48.9503 },
+  // Above the Confederation Drive Ultramar, looking west over the city to the
+  // hospital and the mill.
+  "Corner Brook": { slug: "corner-brook", lng: -57.9165, lat: 48.9444 },
+  // High Street, facing BMO and the town hall's cupola.
   "Grand Falls-Windsor": {
     slug: "grand-falls-windsor",
-    lng: -55.6619,
-    lat: 48.9366,
+    lng: -55.66,
+    lat: 48.9278,
   },
-  "Port de Grave": { slug: "port-de-grave", lng: -53.2151, lat: 47.5903 },
+  "Port de Grave": {
+    slug: "port-de-grave",
+    lng: -53.2151,
+    lat: 47.5903,
+    approximate: true,
+  },
+  // By the Bell Island ferry terminal.
   "Portugal Cove-St. Philips": {
     slug: "portugal-cove",
-    lng: -52.8581,
-    lat: 47.6262,
+    lng: -52.8564,
+    lat: 47.6266,
+    approximate: true,
   },
 };
 
@@ -225,7 +256,7 @@ export function parseNtvFeed(data: unknown): CameraRecord[] {
         provider: "ntv" as const,
         name: `NTV · ${e.title!}`,
         roadway: null,
-        viewNote: "Location approximate",
+        viewNote: place.approximate ? "Location approximate" : null,
         lng: place.lng,
         lat: place.lat,
         imageUrl: null,

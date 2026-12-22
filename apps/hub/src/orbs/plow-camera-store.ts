@@ -118,8 +118,10 @@ export async function createPlowCameraStore(
         set: {
           camera_name: c.name,
           roadway: c.roadway,
-          // The developer API has no per-view notes; keep any scraped earlier.
-          ...(c.viewNote ? { view_note: c.viewNote } : {}),
+          // 511's developer API has no per-view notes; keep any scraped earlier.
+          ...(c.viewNote || c.provider === "ntv"
+            ? { view_note: c.viewNote }
+            : {}),
           lng: c.lng,
           lat: c.lat,
           image_url: c.imageUrl,

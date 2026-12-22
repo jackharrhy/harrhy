@@ -56,11 +56,33 @@ const FRESHNESS: maplibregl.ExpressionSpecification = [
   0.3,
 ];
 
+const CLOCK = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/St_Johns",
+  hour: "numeric",
+  minute: "2-digit",
+});
+const DAY_CLOCK = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/St_Johns",
+  weekday: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
+const DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/St_Johns" });
+
+/** "2 hrs ago (10:30 p.m.)", with the weekday once it isn't today. */
 function ago(ms: number): string {
-  const mins = Math.round((Date.now() - ms) / 60_000);
-  if (mins < 60) return `${Math.max(mins, 1)} min ago`;
+  const mins = Math.max(1, Math.round((Date.now() - ms) / 60_000));
   const hours = Math.round(mins / 60);
-  return hours < 24 ? `${hours} h ago` : WHEN.format(ms);
+  const rel =
+    mins < 60
+      ? `${mins} min ago`
+      : hours < 48
+        ? `${hours} ${hours === 1 ? "hr" : "hrs"} ago`
+        : `${Math.round(hours / 24)} days ago`;
+  const sameDay = DAY.format(ms) === DAY.format(Date.now());
+  const at =
+    hours >= 168 ? WHEN.format(ms) : (sameDay ? CLOCK : DAY_CLOCK).format(ms);
+  return `${rel} (${at})`;
 }
 
 /** Layers that must win a click over a road underneath them. */
