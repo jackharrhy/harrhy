@@ -15,7 +15,7 @@ Reach for proven standards and primitives from the world rather than inventing b
 
 ## Active apps today
 
-- **`apps/hub` + `apps/teacms`:** Unified `workerd` front door dispatching by `Host` across Remix 3 sub-routers: Garden (`jackharrhy.com`), TeaCMS (`teacms.harrhy.xyz`, multiplayer editor + plugins + standalone client sites), Auth (`auth.harrhy.xyz`, ATProto OAuth & Spaces), and Silicon Harbour (`siliconharbour.dev`, `HarbourOrbObject` + JSON API + RSS 2.0 + `@harrhy/mcp`).
+- **`apps/hub` + `apps/teacms`:** Unified `workerd` front door dispatching by `Host` across Remix 3 sub-routers: Garden (`jackharrhy.com`), TeaCMS (`teacms.harrhy.xyz`, multiplayer editor + plugins + standalone client sites), Auth (`auth.harrhy.xyz`, ATProto OAuth & Spaces), Silicon Harbour (`siliconharbour.dev`, `HarbourOrbObject` + JSON API + RSS 2.0 + `@harrhy/mcp`), and Where the Plow (`plow.jackharrhy.dev`, per-feed `PlowSourceOrbObject` pollers + `PlowOrbObject` live board, subscribers, and Nightmail campaigns).
 - **`apps/telemetry`:** Standalone `workerd` OTLP collector, trace waterfall explorer, privacy-first site analytics, and live topology dashboard backed by `TelemetryOrbObject`.
 - **`apps/ui` + `packages/ui`:** Shared design system and component showcase.
 - **`apps/board` + `packages/board`:** Local Rust CLI and macOS SwiftUI agent status HUD.
