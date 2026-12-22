@@ -51,6 +51,7 @@ import {
   renderPlowManagePage,
   renderPlowMapPage,
   renderPlowMessagePage,
+  renderPlowReplayPage,
   renderPlowUnsubscribePage,
   type PlowPublicSource,
 } from "../views/plow.tsx";
@@ -109,6 +110,7 @@ const plowRoutes = route({
   manage: get("/manage"),
   manageAction: post("/manage/action"),
   home: get("/"),
+  replay: get("/replay"),
   live: get("/ws"),
   signup: post("/signup"),
   confirm: get("/confirm"),
@@ -120,6 +122,7 @@ const plowRoutes = route({
   apiVehicles: get("/api/vehicles"),
   apiCoverage: get("/api/coverage"),
   apiSources: get("/api/sources"),
+  apiSearch: get("/api/search"),
 });
 
 function publicSource(
@@ -227,6 +230,51 @@ export function resolveCoverageWindow(
     return { error: `hours must be between 1 and ${MAX_HOURS}` };
   }
   return { since: until - h * 3_600_000, until };
+}
+
+// ── Address search (Nominatim, cached; Enter-to-search keeps us well under 1 req/s) ──
+
+const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
+/** Newfoundland & Labrador. */
+const SEARCH_VIEWBOX = "-67.9,60.5,-52.5,46.5";
+
+export interface PlowSearchResult {
+  readonly label: string;
+  readonly lat: number;
+  readonly lng: number;
+}
+
+async function searchAddress(
+  q: string,
+  fetchFn: typeof fetch,
+): Promise<PlowSearchResult[]> {
+  const url = new URL(NOMINATIM_URL);
+  url.searchParams.set("format", "jsonv2");
+  url.searchParams.set("q", q);
+  url.searchParams.set("countrycodes", "ca");
+  url.searchParams.set("viewbox", SEARCH_VIEWBOX);
+  url.searchParams.set("bounded", "1");
+  url.searchParams.set("limit", "6");
+  const res = await fetchFn(url.toString(), {
+    headers: {
+      "User-Agent": "where-the-plow (+https://plow.jackharrhy.dev)",
+      "Accept-Language": "en",
+    },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!res.ok) throw new Error(`Nominatim responded ${res.status}`);
+  const rows = (await res.json()) as {
+    display_name?: string;
+    lat?: string;
+    lon?: string;
+  }[];
+  return rows
+    .map((r) => ({
+      label: (r.display_name ?? "").split(", ").slice(0, 3).join(", "),
+      lat: Number(r.lat),
+      lng: Number(r.lon),
+    }))
+    .filter((r) => r.label && Number.isFinite(r.lat) && Number.isFinite(r.lng));
 }
 
 function selectedSources(url: URL): PlowSourceConfig[] {
@@ -535,9 +583,10 @@ const MANAGE_INTENTS: Record<string, PlowOperationName> = {
 export function createPlowRouter(
   client: PlowClient,
   auth?: PlowAuthDeps,
-  options: { now?: () => number } = {},
+  options: { now?: () => number; fetchFn?: typeof fetch } = {},
 ) {
   const now = options.now ?? Date.now;
+  const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
   const mcpHandler = createPlowMcpHandler(client, now);
   const router = createRouter();
 
@@ -593,6 +642,36 @@ export function createPlowRouter(
             signup: url.searchParams.get("signup"),
           }),
         );
+      },
+
+      replay() {
+        return renderHtml(renderPlowReplayPage());
+      },
+
+      async apiSearch({ request, url }) {
+        const q = (url.searchParams.get("q") ?? "").trim().replace(/\s+/g, " ");
+        if (q.length < 3 || q.length > 120) {
+          return withCors(
+            jsonResponse({ error: "q must be 3-120 characters" }, 400),
+          );
+        }
+        const key = new Request(
+          `https://plow-search.internal/?q=${encodeURIComponent(q.toLowerCase())}`,
+        );
+        return edgeCached(key, async () => {
+          try {
+            const results = await searchAddress(q, fetchFn);
+            return cachedJson(request, { results }, "public, max-age=86400");
+          } catch {
+            return withCors(
+              jsonResponse(
+                { error: "Search is unavailable right now" },
+                502,
+                "no-store",
+              ),
+            );
+          }
+        });
       },
 
       live({ request }) {
@@ -874,6 +953,7 @@ export function createPlowRouter(
           );
         const recent = now() - window.until < 3_600_000;
         return edgeCached(request, async () => {
+          const vehicle = url.searchParams.get("vehicle");
           const trails = (
             await Promise.all(
               selectedSources(url).map((s) =>
@@ -882,7 +962,9 @@ export function createPlowRouter(
                   .catch(() => []),
               ),
             )
-          ).flat();
+          )
+            .flat()
+            .filter((t) => !vehicle || t.vehicleId === vehicle);
           return cachedJson(
             request,
             trailsToFeatureCollection(trails),

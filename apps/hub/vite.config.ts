@@ -23,6 +23,7 @@ export default defineConfig({
             "eightmb-client": "src/plugins/8mb/client/main.ts",
             "ref-canvas-client": "src/plugins/ref/client.ts",
             "plow-client": "src/client/plow-client.ts",
+            "plow-replay-client": "src/client/plow-replay-client.ts",
           },
           output: {
             entryFileNames: "assets/[name].js",

@@ -17,7 +17,10 @@ import {
 const JACK = "did:plc:jack";
 const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);
 
-async function setup(session: PdsSession | null = null) {
+async function setup(
+  session: PdsSession | null = null,
+  fetchFn?: typeof fetch,
+) {
   const mailer = createOutboxMailer(() => NOW);
   const store = await createPlowStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
@@ -63,7 +66,7 @@ async function setup(session: PdsSession | null = null) {
       getSessionSecret: () => "secret",
       getAuthOrigin: () => "https://auth.example",
     },
-    { now: () => NOW },
+    { now: () => NOW, ...(fetchFn ? { fetchFn } : {}) },
   );
   const fetch = (path: string, init?: RequestInit) =>
     router.fetch(new Request(`https://plow.example${path}`, init));
@@ -329,4 +332,56 @@ test("MCP exposes plows_near over the live board", async () => {
   const text = await res.text();
   assert.match(text, /Near/);
   assert.doesNotMatch(text, /Far/);
+});
+
+test("GET /replay serves the studio shell", async () => {
+  const { fetch } = await setup();
+  const res = await fetch("/replay?bbox=-52.72,47.55,-52.7,47.57");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Replay studio/);
+  assert.match(html, /\/assets\/plow-replay-client\.js/);
+  assert.match(html, /id="replay-canvas"/);
+});
+
+test("GET /api/coverage?vehicle= narrows to one vehicle's trail", async () => {
+  const { fetch } = await setup();
+  const one = (await (
+    await fetch("/api/coverage?hours=2&source=st_johns&vehicle=6819")
+  ).json()) as { features: unknown[] };
+  assert.equal(one.features.length, 1);
+  const none = (await (
+    await fetch("/api/coverage?hours=2&source=st_johns&vehicle=nope")
+  ).json()) as { features: unknown[] };
+  assert.equal(none.features.length, 0);
+});
+
+test("GET /api/search proxies Nominatim within NL and validates input", async () => {
+  const calls: string[] = [];
+  const fakeFetch = (async (url: string | URL | Request) => {
+    calls.push(String(url));
+    return Response.json([
+      {
+        display_name:
+          "Water Street, Downtown, St. John's, Newfoundland and Labrador, Canada",
+        lat: "47.56",
+        lon: "-52.71",
+      },
+      { display_name: "bad", lat: "x", lon: "y" },
+    ]);
+  }) as typeof fetch;
+  const { fetch: get } = await setup(null, fakeFetch);
+  assert.equal((await get("/api/search?q=ab")).status, 400);
+  const res = await get("/api/search?q=water%20street");
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as {
+    results: { label: string; lat: number; lng: number }[];
+  };
+  assert.deepEqual(body.results, [
+    { label: "Water Street, Downtown, St. John's", lat: 47.56, lng: -52.71 },
+  ]);
+  const upstream = new URL(calls[0]!);
+  assert.equal(upstream.hostname, "nominatim.openstreetmap.org");
+  assert.equal(upstream.searchParams.get("countrycodes"), "ca");
+  assert.equal(upstream.searchParams.get("bounded"), "1");
 });

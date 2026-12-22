@@ -28,6 +28,7 @@
         "src/plugins/8mb/client/main.ts",
         "src/plugins/ref/client.ts",
         "src/client/plow-client.ts",
+        "src/client/plow-replay-client.ts",
       ],
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },

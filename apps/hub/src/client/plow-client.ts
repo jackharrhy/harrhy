@@ -8,6 +8,7 @@ import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";
 import { connectOrb } from "@harrhy/orbit/client";
 import type { PlowLiveVehicleRow } from "../orbs/plow-store.ts";
 import type { PlowPublicSource } from "../views/plow.tsx";
+import { wireAddressSearch } from "./plow-search.ts";
 
 interface PointFeature {
   type: "Feature";
@@ -114,9 +115,33 @@ map.addControl(
   }),
   "bottom-left",
 );
+function syncReplayLink() {
+  const b = map.getBounds();
+  const link = document.getElementById(
+    "plow-replay-link",
+  ) as HTMLAnchorElement | null;
+  if (link) {
+    const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
+      .map((n) => n.toFixed(5))
+      .join(",");
+    link.href = `/replay?bbox=${bbox}`;
+  }
+}
 map.on("moveend", () => {
   const c = map.getCenter();
   store("plow:view", { center: [c.lng, c.lat], zoom: map.getZoom() });
+  syncReplayLink();
+});
+
+// Address search. MapLibre's geolocate only leaves "follow me" on a non-zoom
+// move, and flyTo zooms, so signal a user move first; otherwise the next GPS
+// fix yanks the map back from the address you searched for (#18).
+const searchMarker = new maplibregl.Marker({ color: "#60a5fa" });
+wireAddressSearch("plow-search", (r) => {
+  searchMarker.setLngLat([r.lng, r.lat]).addTo(map);
+  setSheet(false);
+  map.fire("movestart", { originalEvent: new Event("search") });
+  map.flyTo({ center: [r.lng, r.lat], zoom: 16 });
 });
 
 function arrowImage(color: string): ImageData {
@@ -158,6 +183,7 @@ function filterExpr(): maplibregl.FilterSpecification {
 function applyFilters() {
   for (const layer of [
     "plow-live",
+    "plow-live-labels",
     "plow-coverage-lines",
     "plow-coverage-heat",
   ]) {
@@ -230,13 +256,53 @@ function rowsToFeatures(rows: PlowLiveVehicleRow[]): PointFeature[] {
   }));
 }
 
+const TWEEN_MS = 1200;
+const featureKey = (f: PointFeature) =>
+  `${f.properties.source}/${f.properties.vehicle_id}`;
+let tweenFrame: number | null = null;
+
+/** Glide vehicles from where they were drawn to their new position (#9). */
 function setLive(features: PointFeature[]) {
+  const from = new Map(
+    liveFeatures.map((f) => [featureKey(f), f.geometry.coordinates]),
+  );
   liveFeatures = withTypeKeys(features);
+  updateStatus();
   const src = map.getSource("plow-live") as
     | maplibregl.GeoJSONSource
     | undefined;
-  src?.setData({ type: "FeatureCollection", features: liveFeatures });
-  updateStatus();
+  if (!src) return;
+  if (tweenFrame !== null) cancelAnimationFrame(tweenFrame);
+  const reduceMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  const started = performance.now();
+  const frame = (now: number) => {
+    const k = reduceMotion ? 1 : Math.min(1, (now - started) / TWEEN_MS);
+    const ease = 1 - (1 - k) ** 3;
+    src.setData({
+      type: "FeatureCollection",
+      features: liveFeatures.map((f) => {
+        const a = from.get(featureKey(f));
+        const [x, y] = f.geometry.coordinates;
+        // Big jumps (new vehicle, long gap) snap instead of sliding across town.
+        if (!a || k === 1 || Math.abs(a[0] - x) + Math.abs(a[1] - y) > 0.02)
+          return f;
+        return {
+          ...f,
+          geometry: {
+            type: "Point" as const,
+            coordinates: [
+              a[0] + (x - a[0]) * ease,
+              a[1] + (y - a[1]) * ease,
+            ] as [number, number],
+          },
+        };
+      }),
+    });
+    tweenFrame = k < 1 ? requestAnimationFrame(frame) : null;
+  };
+  tweenFrame = requestAnimationFrame(frame);
 }
 
 let connected = false;
@@ -278,8 +344,40 @@ function showDetail(p: Record<string, unknown>) {
     .join(" · ");
   $("plow-detail").hidden = false;
 }
+let trailRequest = 0;
+async function showTrail(p: Record<string, unknown>) {
+  const request = ++trailRequest;
+  const params = new URLSearchParams({
+    hours: "2",
+    source: String(p.source),
+    vehicle: String(p.vehicle_id),
+  });
+  try {
+    const fc = (await (
+      await fetch(`/api/coverage?${params}`)
+    ).json()) as Collection<LineFeature>;
+    if (request !== trailRequest) return;
+    (
+      map.getSource("plow-trail") as maplibregl.GeoJSONSource | undefined
+    )?.setData(fc);
+  } catch {
+    // The detail panel still works without a trail.
+  }
+}
+
+function clearTrail() {
+  trailRequest++;
+  (
+    map.getSource("plow-trail") as maplibregl.GeoJSONSource | undefined
+  )?.setData({
+    type: "FeatureCollection",
+    features: [],
+  });
+}
+
 $("plow-detail-close").addEventListener("click", () => {
   $("plow-detail").hidden = true;
+  clearTrail();
 });
 
 // ── Coverage ────────────────────────────────────────────────────────────
@@ -421,6 +519,8 @@ const vis = (on: boolean) => (on ? "visible" : "none");
 function applyLayerVisibility() {
   if (!map.getLayer("plow-live")) return;
   map.setLayoutProperty("plow-live", "visibility", vis(mode === "live"));
+  map.setLayoutProperty("plow-live-labels", "visibility", vis(mode === "live"));
+  map.setLayoutProperty("plow-trail", "visibility", vis(mode === "live"));
   map.setLayoutProperty(
     "plow-coverage-lines",
     "visibility",
@@ -524,6 +624,23 @@ map.on("load", () => {
     },
   });
 
+  map.addSource("plow-trail", {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addLayer({
+    id: "plow-trail",
+    type: "line",
+    source: "plow-trail",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": "#f9fafb",
+      "line-width": 4,
+      "line-opacity": 0.85,
+      "line-dasharray": [1, 1.5],
+    },
+  });
+
   map.addSource("plow-live", {
     type: "geojson",
     data: { type: "FeatureCollection", features: liveFeatures },
@@ -540,6 +657,26 @@ map.on("load", () => {
       "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.8, 15, 1.5],
     },
   });
+  // Names once you're zoomed in enough to tell trucks apart (#19).
+  map.addLayer({
+    id: "plow-live-labels",
+    type: "symbol",
+    source: "plow-live",
+    minzoom: 14,
+    layout: {
+      "text-field": ["get", "description"],
+      "text-size": 12,
+      "text-offset": [0, 1.6],
+      "text-anchor": "top",
+      "text-optional": true,
+    },
+    paint: {
+      "text-color": "#0b1220",
+      "text-halo-color": "#ffffff",
+      "text-halo-width": 1.5,
+    },
+  });
+  syncReplayLink();
 
   applyFilters();
   applyLayerVisibility();
@@ -548,6 +685,7 @@ map.on("load", () => {
     const f = e.features?.[0];
     if (!f) return;
     showDetail(f.properties as Record<string, unknown>);
+    void showTrail(f.properties as Record<string, unknown>);
     setSheet(false);
   });
   map.on(

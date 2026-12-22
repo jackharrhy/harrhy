@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  ButtonLink,
   Checkbox,
   Input,
   Notice,
@@ -349,6 +350,14 @@ export function renderPlowMapPage(props: {
 
         <div data-sheet-extra>
           <Stack>
+            <SearchBox id="plow-search" />
+            <ButtonLink
+              id="plow-replay-link"
+              href="/replay"
+              variant="secondary"
+            >
+              Make a replay video
+            </ButtonLink>
             <section>
               <h2>Sources</h2>
               <div mix={[legendListStyles]}>
@@ -882,6 +891,404 @@ export function renderPlowManagePage(props: {
           </table>
         </Panel>
       </main>
+    </PlowShell>
+  );
+}
+
+// ── Replay studio ───────────────────────────────────────────────────────
+
+const studioStyles = css({
+  position: "fixed",
+  inset: 0,
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) 22rem",
+  "@media (max-width: 860px)": {
+    position: "static",
+    display: "flex",
+    flexDirection: "column",
+  },
+});
+
+const stageStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  minHeight: 0,
+  background: "#05080f",
+});
+
+const stageBodyStyles = css({
+  flex: 1,
+  minHeight: 0,
+  display: "grid",
+  placeItems: "center",
+  padding: space(2),
+  "@media (max-width: 860px)": { padding: space(1) },
+});
+
+const frameStyles = css({
+  position: "relative",
+  width: "100%",
+  maxHeight: "100%",
+  aspectRatio: "16 / 9",
+  maxWidth: "100%",
+  boxShadow: tokens.overlayShadow,
+  overflow: "hidden",
+  background: tokens.canvas,
+  "& canvas#replay-canvas": {
+    position: "absolute",
+    zIndex: 5,
+    inset: 0,
+    width: "100%",
+    height: "100%",
+  },
+  "& [hidden]": { display: "none !important" },
+});
+
+const frameFooterStyles = css({
+  position: "absolute",
+  left: 0,
+  right: 0,
+  bottom: 0,
+  background: "#0b1220",
+  color: tokens.muted,
+  display: "flex",
+  alignItems: "center",
+  padding: `0 ${space(1.5)}`,
+  fontSize: "0.75rem",
+});
+
+const transportStyles = css({
+  display: "flex",
+  alignItems: "center",
+  gap: space(1.5),
+  padding: `${space(1)} ${space(2)}`,
+  borderTop: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  "& input[type=range]": { flex: 1, minWidth: 0 },
+  "& [data-time]": {
+    fontVariantNumeric: "tabular-nums",
+    minWidth: "11rem",
+    textAlign: "right",
+  },
+  "@media (max-width: 860px)": {
+    flexWrap: "wrap",
+    "& [data-time]": {
+      minWidth: 0,
+      width: "100%",
+      textAlign: "left",
+      order: 3,
+    },
+  },
+});
+
+const sideStyles = css({
+  overflowY: "auto",
+  borderLeft: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  padding: space(2),
+  display: "flex",
+  flexDirection: "column",
+  gap: space(2),
+  "& h1": { margin: 0, fontSize: "1.0625rem" },
+  "& h2": {
+    margin: `0 0 ${space(0.75)}`,
+    fontSize: "0.7rem",
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: tokens.muted,
+  },
+  "& a": { color: tokens.accent },
+  "& [hidden]": { display: "none !important" },
+  "& > *": { flexShrink: 0 },
+  "@media (max-width: 860px)": {
+    borderLeft: "none",
+    borderTop: `1px solid ${tokens.border}`,
+  },
+});
+
+const searchResultsStyles = css({
+  listStyle: "none",
+  margin: `${space(0.5)} 0 0`,
+  padding: 0,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: tokens.control.radius,
+  "&:empty": { display: "none" },
+  "& button": {
+    width: "100%",
+    textAlign: "left",
+    background: "none",
+    border: "none",
+    color: tokens.ink,
+    font: "inherit",
+    padding: `${space(0.75)} ${space(1)}`,
+    cursor: "pointer",
+  },
+  "& li + li": { borderTop: `1px solid ${tokens.border}` },
+  "& button:hover": { background: tokens.hoverSurface },
+});
+
+const visitListStyles = css({
+  listStyle: "none",
+  margin: 0,
+  padding: 0,
+  display: "flex",
+  flexDirection: "column",
+  gap: space(0.5),
+  maxHeight: "14rem",
+  overflowY: "auto",
+  "& button": {
+    width: "100%",
+    textAlign: "left",
+    background: tokens.hoverSurface,
+    border: `1px solid ${tokens.border}`,
+    borderRadius: tokens.control.radius,
+    color: tokens.ink,
+    font: "inherit",
+    padding: `${space(0.75)} ${space(1)}`,
+    cursor: "pointer",
+  },
+  "& small": { display: "block", color: tokens.muted },
+});
+
+const fieldRowStyles = css({
+  display: "grid",
+  gridTemplateColumns: "1fr",
+  gap: space(1),
+  "& label": {
+    display: "flex",
+    flexDirection: "column",
+    gap: space(0.25),
+    fontSize: "0.75rem",
+    color: tokens.muted,
+  },
+  "& input": { minWidth: 0, width: "100%", boxSizing: "border-box" },
+});
+
+const progressStyles = css({ width: "100%", accentColor: tokens.accent });
+
+/** Address search used on the map page and in the replay studio. */
+function SearchBox(handle: Handle<{ id: string }>) {
+  return () => (
+    <form id={`${handle.props.id}-form`} role="search">
+      <Input
+        id={`${handle.props.id}-input`}
+        type="search"
+        placeholder="Search an address… (Enter)"
+        aria-label="Search an address"
+        enterKeyHint="search"
+        autocomplete="off"
+      />
+      <ul
+        id={`${handle.props.id}-results`}
+        mix={[searchResultsStyles]}
+        aria-live="polite"
+      />
+    </form>
+  );
+}
+
+export function renderPlowReplayPage(): RemixNode {
+  return (
+    <PlowShell title={`Replay studio · ${SITE_TITLE}`}>
+      <div mix={[studioStyles]}>
+        <section mix={[stageStyles]} aria-label="Replay preview">
+          <div mix={[stageBodyStyles]}>
+            <div id="replay-frame" mix={[frameStyles]}>
+              <div
+                id="replay-map"
+                style="position:absolute;left:0;right:0;top:0"
+              />
+              <div id="replay-frame-footer" mix={[frameFooterStyles]}>
+                Draw an area, pick a time range, then load the replay.
+              </div>
+              <canvas id="replay-canvas" hidden />
+            </div>
+          </div>
+          <div mix={[transportStyles]}>
+            <Button id="replay-play" type="button" variant="primary" disabled>
+              Play
+            </Button>
+            <input
+              id="replay-scrub"
+              type="range"
+              min="0"
+              max="1000"
+              value="0"
+              step="1"
+              disabled
+              aria-label="Replay position"
+            />
+            <span data-time id="replay-time">
+              —
+            </span>
+          </div>
+        </section>
+
+        <aside mix={[sideStyles]} aria-label="Replay settings">
+          <header>
+            <h1>Replay studio</h1>
+            <p style="margin:0.25rem 0 0;opacity:0.8">
+              Make a video of when plows visited an area.{" "}
+              <a href="/">Back to the map</a>
+            </p>
+          </header>
+
+          <section>
+            <h2>1. Area</h2>
+            <Stack>
+              <SearchBox id="replay-search" />
+              <div mix={[segmentedStyles]} role="group" aria-label="Area tools">
+                <button type="button" id="replay-draw" aria-pressed="false">
+                  Draw area
+                </button>
+                <button type="button" id="replay-use-view" aria-pressed="false">
+                  Use map view
+                </button>
+              </div>
+              <p id="replay-area" mix={[mutedStyles]}>
+                Drag on the map to draw a box. Tap once for the few streets
+                around a spot.
+              </p>
+            </Stack>
+          </section>
+
+          <section>
+            <h2>2. When</h2>
+            <Stack>
+              <div
+                mix={[segmentedStyles]}
+                role="group"
+                aria-label="Time range presets"
+                id="replay-presets"
+              >
+                {[
+                  ["12", "12h"],
+                  ["24", "24h"],
+                  ["48", "2 days"],
+                  ["168", "7 days"],
+                ].map(([h, label]) => (
+                  <button
+                    type="button"
+                    data-hours={h}
+                    aria-pressed={h === "24" ? "true" : "false"}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div mix={[fieldRowStyles]}>
+                <label>
+                  From
+                  <Input id="replay-since" type="datetime-local" />
+                </label>
+                <label>
+                  To
+                  <Input id="replay-until" type="datetime-local" />
+                </label>
+              </div>
+            </Stack>
+          </section>
+
+          <section>
+            <h2>3. Video</h2>
+            <Stack>
+              <div
+                mix={[segmentedStyles]}
+                role="group"
+                aria-label="Video length"
+                id="replay-length"
+              >
+                {["15", "30", "60"].map((s) => (
+                  <button
+                    type="button"
+                    data-len={s}
+                    aria-pressed={s === "30" ? "true" : "false"}
+                  >
+                    {`${s}s`}
+                  </button>
+                ))}
+              </div>
+              <div
+                mix={[segmentedStyles]}
+                role="group"
+                aria-label="Aspect ratio"
+                id="replay-aspect"
+              >
+                {[
+                  ["16:9", "Wide"],
+                  ["1:1", "Square"],
+                  ["9:16", "Tall"],
+                ].map(([a, label]) => (
+                  <button
+                    type="button"
+                    data-aspect={a}
+                    aria-pressed={a === "16:9" ? "true" : "false"}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div
+                mix={[segmentedStyles]}
+                role="group"
+                aria-label="Pacing"
+                id="replay-pacing"
+              >
+                <button
+                  type="button"
+                  data-pace="smart"
+                  aria-pressed="true"
+                  title="Skip quiet time, linger on plow visits"
+                >
+                  Smart pacing
+                </button>
+                <button
+                  type="button"
+                  data-pace="uniform"
+                  aria-pressed="false"
+                  title="Steady speed across the whole range"
+                >
+                  Steady
+                </button>
+              </div>
+              <Button id="replay-load" type="button" variant="primary">
+                Load replay
+              </Button>
+              <p id="replay-status" mix={[mutedStyles]} aria-live="polite" />
+            </Stack>
+          </section>
+
+          <section id="replay-visits-section" hidden>
+            <h2 id="replay-visits-title">Plow visits</h2>
+            <ul id="replay-visits" mix={[visitListStyles]} />
+          </section>
+
+          <section id="replay-export-section" hidden>
+            <h2>4. Share</h2>
+            <Stack>
+              <Button id="replay-export" type="button" variant="primary">
+                Export MP4
+              </Button>
+              <progress
+                id="replay-progress"
+                max="1"
+                value="0"
+                hidden
+                mix={[progressStyles]}
+              />
+              <Button id="replay-copy" type="button" variant="secondary">
+                Copy share link
+              </Button>
+              <p
+                id="replay-export-status"
+                mix={[mutedStyles]}
+                aria-live="polite"
+              />
+            </Stack>
+          </section>
+        </aside>
+      </div>
+      <script type="module" src="/assets/plow-replay-client.js" />
     </PlowShell>
   );
 }
