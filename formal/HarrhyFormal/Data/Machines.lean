@@ -153,8 +153,34 @@ def plowCampaignMachine : MachineSpec :=
       , { fromState := "failed", event := "retry", toState := "draft" }
       ] }
 
+/-- Camera image health: an image that stops changing is stale, not deleted (#23). -/
+def plowCameraMachine : MachineSpec :=
+  { name := "Plow Camera Health"
+    tsPrefix := "PlowCamera"
+    ownerOrb := "do:PlowCameraOrbObject"
+    governsTable := "plow_cameras"
+    initialState := "pending"
+    states := ["pending", "live", "stale", "offline"]
+    events := ["frame", "unchanged", "failed", "give_up"]
+    transitions :=
+      [ { fromState := "pending", event := "frame", toState := "live" }
+      , { fromState := "pending", event := "unchanged", toState := "live" }
+      , { fromState := "pending", event := "failed", toState := "stale" }
+      , { fromState := "live", event := "frame", toState := "live" }
+      , { fromState := "live", event := "unchanged", toState := "live" }
+      , { fromState := "live", event := "failed", toState := "stale" }
+      , { fromState := "stale", event := "frame", toState := "live" }
+      , { fromState := "stale", event := "unchanged", toState := "stale" }
+      , { fromState := "stale", event := "failed", toState := "stale" }
+      , { fromState := "stale", event := "give_up", toState := "offline" }
+      , { fromState := "offline", event := "frame", toState := "live" }
+      , { fromState := "offline", event := "unchanged", toState := "offline" }
+      , { fromState := "offline", event := "failed", toState := "offline" }
+      ] }
+
 def allMachines : List MachineSpec :=
   [ harbourJobMachine, teacmsPageMachine, telemetryGearMachine
-  , plowSourceHealthMachine, plowSubscriberMachine, plowCampaignMachine ]
+  , plowSourceHealthMachine, plowSubscriberMachine, plowCampaignMachine
+  , plowCameraMachine ]
 
 end HarrhyFormal.Data.Machines

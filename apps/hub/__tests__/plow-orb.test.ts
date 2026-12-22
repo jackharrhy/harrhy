@@ -391,7 +391,7 @@ test("PlowOrb campaigns: drafts are editable, state is locked, a sent campaign n
     "sendCampaign",
     {
       campaignId: draft.campaign_id,
-      consentSource: "Double opt-in on plow.jackharrhy.dev since 2026",
+      consentSource: "Double opt-in on plow.harrhy.xyz since 2026",
     },
     env,
   );

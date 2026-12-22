@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 39 SQLite tables (BCNF), 27 typed intra-Orb relationships (`SqlType`-matched), 19 runtime edges, 20 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 6 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 42 SQLite tables (BCNF), 29 typed intra-Orb relationships (`SqlType`-matched), 24 runtime edges, 22 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -22,16 +22,19 @@ flowchart LR
     do_TelemetryOrbObject["TelemetryOrb"]
     do_PlowOrbObject["PlowOrb (Live Board, Subscribers, Campaigns)"]
     do_PlowSourceOrbObject["PlowSourceOrb (AVL Poller + Positions)"]
+    do_PlowCameraOrbObject["PlowCameraOrb (Cameras, Frames, Plow Sightings)"]
   end
   subgraph Object_Storage
     r2_site_media["R2 Media Buckets (per-site + Harbour PDFs)"]
     r2_telemetry_archives["R2 Telemetry NDJSON.gz Archives"]
-    r2_plow_archives["R2 Plow Daily Position Archives"]
+    r2_plow_archives["R2 Plow Archives (Positions + Camera Frames)"]
   end
   subgraph External
     atproto_pds["ATProto PDS & Spaces (DIDs + Public/Private Records)"]
     ext_nightmail["nightmail.dev (Magic Links & Newsletters)"]
     ext_plow_avl["Municipal & Provincial Plow AVL Feeds"]
+    ext_nl511["511 NL / gov.nl.ca Highway Cameras"]
+    ext_ntv["NTV Webcams (ntvplus.ca)"]
   end
   edge -->|"http: SSR, API, RSS, MCP, Cap'n Web WS"| hub
   edge -->|"http: Studio UI, OTLP /v1/logs, Cap'n Web WS"| telemetry
@@ -50,6 +53,11 @@ flowchart LR
   do_PlowSourceOrbObject -->|"do_rpc: Live snapshot push"| do_PlowOrbObject
   do_PlowSourceOrbObject -->|"r2: Daily gzipped NDJSON position archives"| r2_plow_archives
   do_PlowOrbObject -->|"nightmail: Double opt-in confirmations & campaigns"| ext_nightmail
+  hub -->|"do_rpc: Camera list, frames, sightings"| do_PlowCameraOrbObject
+  do_PlowCameraOrbObject -->|"http: Camera registry & still polling"| ext_nl511
+  do_PlowCameraOrbObject -->|"http: Webcam registry"| ext_ntv
+  do_PlowCameraOrbObject -->|"do_rpc: Live board for plow sightings"| do_PlowOrbObject
+  do_PlowCameraOrbObject -->|"r2: Camera frame archive"| r2_plow_archives
   telemetry -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_TelemetryOrbObject
   do_TelemetryOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
 ```
@@ -76,6 +84,8 @@ flowchart LR
   do_HarbourOrbObject -.->|"events.cover_r2_key"| r2_site_media
   do_TelemetryOrbObject -.->|"telemetry_archives.key"| r2_telemetry_archives
   do_PlowSourceOrbObject -.->|"plow_archives.r2_key"| r2_plow_archives
+  do_PlowCameraOrbObject -.->|"plow_camera_frames.r2_key"| r2_plow_archives
+  do_PlowCameraOrbObject -.->|"plow_camera_sightings.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_live_vehicles.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_subscribers.nightmail_contact_id"| ext_nightmail
   do_PlowOrbObject -.->|"plow_campaigns.nightmail_campaign_id"| ext_nightmail
@@ -100,12 +110,14 @@ flowchart LR
 | `do:HarbourOrbObject`    | `events.cover_r2_key`                   | `r2:site_media`          | R2 object key                         | Event cover image                                   |
 | `do:TelemetryOrbObject`  | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key               | Archived wide-event batch                           |
 | `do:PlowSourceOrbObject` | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
+| `do:PlowCameraOrbObject` | `plow_camera_frames.r2_key`             | `r2:plow_archives`       | R2 JPEG object key                    | Archived camera frame                               |
+| `do:PlowCameraOrbObject` | `plow_camera_sightings.source_id`       | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Which fleet the sighted plow belongs to             |
 | `do:PlowOrbObject`       | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Live vehicle pushed by its source poller            |
 | `do:PlowOrbObject`       | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                  | Confirmed subscriber mirrored to the Nightmail list |
 | `do:PlowOrbObject`       | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
 | `do:PlowOrbObject`       | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
 
-## 3. All 39 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 42 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -1091,6 +1103,93 @@ Indexes: `idx_plow_positions_observed` (observed_at); `idx_plow_positions_lat_ln
 | `position_count` | `INTEGER` | NOT NULL         | —       |
 | `archived_at`    | `INTEGER` | NOT NULL         | —       |
 
+### Where the Plow: PlowCameraOrb (`apps/hub`) (3 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    PLOW_CAMERAS {
+        TEXT camera_id PK
+        TEXT provider
+        TEXT camera_name
+        TEXT roadway
+        TEXT view_note
+        REAL lng
+        REAL lat
+        TEXT image_url
+        TEXT feed_url
+        INTEGER archive_enabled
+        TEXT camera_state
+        INTEGER consecutive_failures
+        TEXT last_modified
+        INTEGER last_frame_at
+        INTEGER updated_at
+    }
+    PLOW_CAMERA_FRAMES {
+        TEXT camera_id PK
+        INTEGER captured_at PK
+        TEXT r2_key UK
+        INTEGER byte_size
+        INTEGER plow_count
+    }
+    PLOW_CAMERA_SIGHTINGS {
+        TEXT camera_id PK
+        INTEGER captured_at PK
+        TEXT source_id PK
+        TEXT vehicle_id PK
+        TEXT description
+        TEXT vehicle_type
+        INTEGER distance_m
+    }
+    PLOW_CAMERAS ||--o{ PLOW_CAMERA_FRAMES : "captured"
+    PLOW_CAMERAS ||--o{ PLOW_CAMERA_SIGHTINGS : "spotted"
+```
+
+#### `plow_cameras` (PK: `camera_id`)
+
+| Column                 | Type                       | Constraints | Default |
+| ---------------------- | -------------------------- | ----------- | ------- |
+| `camera_id`            | `TEXT`                     | PK          | —       |
+| `provider`             | `TEXT`                     | NOT NULL    | —       |
+| `camera_name`          | `TEXT`                     | NOT NULL    | —       |
+| `roadway`              | `TEXT`                     | nullable    | —       |
+| `view_note`            | `TEXT`                     | nullable    | —       |
+| `lng`                  | `REAL`                     | NOT NULL    | —       |
+| `lat`                  | `REAL`                     | NOT NULL    | —       |
+| `image_url`            | `TEXT`                     | nullable    | —       |
+| `feed_url`             | `TEXT`                     | nullable    | —       |
+| `archive_enabled`      | `INTEGER`                  | NOT NULL    | `1`     |
+| `camera_state`         | `TEXT` (`PlowCameraState`) | NOT NULL    | —       |
+| `consecutive_failures` | `INTEGER`                  | NOT NULL    | `0`     |
+| `last_modified`        | `TEXT`                     | nullable    | —       |
+| `last_frame_at`        | `INTEGER`                  | nullable    | —       |
+| `updated_at`           | `INTEGER`                  | NOT NULL    | —       |
+
+#### `plow_camera_frames` (PK: `camera_id`, `captured_at`)
+
+Indexes: `idx_plow_camera_frames_captured` (captured_at)
+
+| Column        | Type      | Constraints      | Default |
+| ------------- | --------- | ---------------- | ------- |
+| `camera_id`   | `TEXT`    | PK               | —       |
+| `captured_at` | `INTEGER` | PK               | —       |
+| `r2_key`      | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `byte_size`   | `INTEGER` | NOT NULL         | —       |
+| `plow_count`  | `INTEGER` | NOT NULL         | `0`     |
+
+#### `plow_camera_sightings` (PK: `camera_id`, `captured_at`, `source_id`, `vehicle_id`)
+
+Indexes: `idx_plow_camera_sightings_captured` (captured_at)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `camera_id`    | `TEXT`    | PK          | —       |
+| `captured_at`  | `INTEGER` | PK          | —       |
+| `source_id`    | `TEXT`    | PK          | —       |
+| `vehicle_id`   | `TEXT`    | PK          | —       |
+| `description`  | `TEXT`    | NOT NULL    | —       |
+| `vehicle_type` | `TEXT`    | NOT NULL    | —       |
+| `distance_m`   | `INTEGER` | NOT NULL    | —       |
+
 ## 4. Verified Domain State Machines
 
 Every high-value lifecycle state machine is declared in `Data/Machines.lean`, proved in `Proofs/StateMachines.lean`, and emitted to TypeScript (`*.machine.gen.ts`).
@@ -1227,6 +1326,30 @@ stateDiagram-v2
     sending --> sent: delivered
     sending --> failed: fail
     failed --> draft: retry
+```
+
+### Plow Camera Health
+
+- **Owning Orb:** `do:PlowCameraOrbObject`
+- **Governs:** `plow_cameras`
+- **Initial State:** `pending`
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> live: frame
+    pending --> live: unchanged
+    pending --> stale: failed
+    live --> live: frame
+    live --> live: unchanged
+    live --> stale: failed
+    stale --> live: frame
+    stale --> stale: unchanged
+    stale --> stale: failed
+    stale --> offline: give_up
+    offline --> live: frame
+    offline --> offline: unchanged
+    offline --> offline: failed
 ```
 
 ## 5. Verified `HarbourOrb` Mutation Catalog (19 Operations)

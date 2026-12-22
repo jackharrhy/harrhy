@@ -89,10 +89,10 @@ def emitTopologyMarkdown : String :=
     s!"| `{r.fromOrb}` | `{r.fromTable}.{r.fromCol}` | `{r.toNodeId}` | {r.toDetail} | {r.note} |"
   let allTables :=
     Data.Orbit.tableSpecs ++ Data.TeaCMS.allTableSpecs ++ Data.Telemetry.tableSpecs ++
-    Data.Harbour.tableSpecs ++ Data.Plow.tableSpecs ++ Data.Plow.sourceTableSpecs
+    Data.Harbour.tableSpecs ++ Data.Plow.tableSpecs ++ Data.Plow.sourceTableSpecs ++ Data.Plow.cameraTableSpecs
   let allRels :=
     Data.Orbit.relations ++ Data.TeaCMS.relations ++ Data.Telemetry.relations ++
-    Data.Harbour.relations ++ Data.Plow.relations ++ Data.Plow.sourceRelations
+    Data.Harbour.relations ++ Data.Plow.relations ++ Data.Plow.sourceRelations ++ Data.Plow.cameraRelations
   let sections :=
     [ "# Harrhy System Topology & Canonical Schema Catalog"
     , s!"> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All {allTables.length} SQLite tables (BCNF), {allRels.length} typed intra-Orb relationships (`SqlType`-matched), {harrhyEdges.length} runtime edges, {harrhyCrossDbRefs.length} ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and {Data.Machines.allMachines.length} domain state machines are machine-checked with zero `sorry`s."
@@ -117,6 +117,7 @@ def emitTopologyMarkdown : String :=
     , renderDomainSection "Harbour (`apps/hub`)" Data.Harbour.tableSpecs Data.Harbour.relations
     , renderDomainSection "Where the Plow: PlowOrb (`apps/hub`)" Data.Plow.tableSpecs Data.Plow.relations
     , renderDomainSection "Where the Plow: PlowSourceOrb (`apps/hub`)" Data.Plow.sourceTableSpecs Data.Plow.sourceRelations
+    , renderDomainSection "Where the Plow: PlowCameraOrb (`apps/hub`)" Data.Plow.cameraTableSpecs Data.Plow.cameraRelations
     , "## 4. Verified Domain State Machines"
     , "Every high-value lifecycle state machine is declared in `Data/Machines.lean`, proved in `Proofs/StateMachines.lean`, and emitted to TypeScript (`*.machine.gen.ts`)."
     ] ++ (Data.Machines.allMachines.map renderMachineSection) ++

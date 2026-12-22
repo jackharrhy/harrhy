@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm run build && wrangler dev --ip 127.0.0.1 --port 4200 --var ORBIT_HANDLE_DOMAIN:harrhy.xyz --var ORBIT_DEV_LOCAL_PDS:1 --var ORBIT_SESSION_SECRET:local-dev-orbit-secret",
-    "serve": "pnpm run build && workerd serve --experimental wrangler.jsonc -s http=127.0.0.1:4200",
+    "serve": "pnpm run build && node scripts/serve.mjs -s http=127.0.0.1:4200",
     "build": "vite build",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "node --import remix/node-tsx --test __tests__/*.test.ts",
+    "test:browser": "npm run build && node ../ui/__tests__/run.mjs 'apps/hub/__tests__/*.test{.browser,.e2e}.{ts,tsx}'",
     "check": "npm run typecheck && npm test && npm run build",
     "migrate:harbour": "node --import remix/node-tsx scripts/migrate-harbour-legacy.ts",
     "render:harbour-diagrams": "node --import remix/node-tsx scripts/render-harbour-diagrams.ts"
@@ -24,6 +25,7 @@
     "@harrhy/ui": "workspace:*",
     "@mediabunny/aac-encoder": "1.65.2",
     "drizzle-orm": "0.45.4",
+    "hls.js": "1.7.4",
     "lucide": "1.72.0",
     "maplibre-gl": "5.24.1",
     "mediabunny": "1.65.2",

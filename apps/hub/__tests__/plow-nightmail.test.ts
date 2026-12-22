@@ -30,7 +30,7 @@ function fakeNightmail(handler: (call: Call) => Response) {
   const mailer = createNightmailMailer({
     apiKey: "nm_test",
     listId: "list_plow",
-    from: "plow@jackharrhy.dev",
+    from: "plow@harrhy.xyz",
     fromName: "Where the Plow",
     fetchFn,
   });
@@ -105,14 +105,14 @@ test("sendCampaign creates then sends with the returned revision and consent", a
     name: "Where the Plow: Hi",
     subject: "Hi",
     html: "<p>Hi</p>",
-    consentSource: "Double opt-in on plow.jackharrhy.dev",
+    consentSource: "Double opt-in on plow.harrhy.xyz",
   });
   assert.deepEqual(calls[0]!.body!.audience, { listId: "list_plow" });
   assert.deepEqual(calls[1]!.body, {
     revision: 3,
     consent: {
       confirmed: true,
-      source: "Double opt-in on plow.jackharrhy.dev",
+      source: "Double opt-in on plow.harrhy.xyz",
     },
   });
 });

@@ -46,12 +46,17 @@ import {
 } from "./shared/sites.ts";
 import { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 import { HarbourOrbObject } from "./orbs/harbour-orb.ts";
-import { PlowOrbObject, PlowSourceOrbObject } from "./orbs/plow-orb.ts";
+import {
+  PlowCameraOrbObject,
+  PlowOrbObject,
+  PlowSourceOrbObject,
+} from "./orbs/plow-orb.ts";
 import { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import { SiteOrbObject } from "./orbs/site-orb.ts";
 import { type GuestbookEntryRow } from "./plugins/registry.tsx";
 import { createHubContext, reveal, type HubContext } from "./context.ts";
 import {
+  plowLegacyRedirect,
   resolveHostTarget,
   resolvePublicRequestUrl,
   type HubEnv,
@@ -67,6 +72,7 @@ import {
 export {
   AuthStoreOrbObject,
   HarbourOrbObject,
+  PlowCameraOrbObject,
   PlowOrbObject,
   PlowSourceOrbObject,
   PluginOrbObject,
@@ -575,6 +581,8 @@ async function dispatchHostApp(
   hub: HubContext,
   log: { set(fields: Record<string, string | number | boolean>): void },
 ): Promise<Response> {
+  const legacy = plowLegacyRedirect(url);
+  if (legacy) return legacy;
   const target = resolveHostTarget(url);
   log.set({
     "hub.app": target.app,

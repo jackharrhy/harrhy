@@ -45,6 +45,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "orb",
   },
   {
+    id: "do:PlowCameraOrbObject",
+    label: "PlowCameraOrb (Cameras, Frames, Plow Sightings)",
+    tier: "orb",
+  },
+  {
     id: "r2:site_media",
     label: "R2 Media Buckets (per-site + Harbour PDFs)",
     tier: "storage",
@@ -56,7 +61,7 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   },
   {
     id: "r2:plow_archives",
-    label: "R2 Plow Daily Position Archives",
+    label: "R2 Plow Archives (Positions + Camera Frames)",
     tier: "storage",
   },
   {
@@ -74,6 +79,12 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     label: "Municipal & Provincial Plow AVL Feeds",
     tier: "external",
   },
+  {
+    id: "ext:nl511",
+    label: "511 NL / gov.nl.ca Highway Cameras",
+    tier: "external",
+  },
+  { id: "ext:ntv", label: "NTV Webcams (ntvplus.ca)", tier: "external" },
 ];
 
 export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
@@ -178,6 +189,36 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "ext:nightmail",
     protocol: "nightmail",
     label: "Double opt-in confirmations & campaigns",
+  },
+  {
+    from: "hub",
+    to: "do:PlowCameraOrbObject",
+    protocol: "do_rpc",
+    label: "Camera list, frames, sightings",
+  },
+  {
+    from: "do:PlowCameraOrbObject",
+    to: "ext:nl511",
+    protocol: "http",
+    label: "Camera registry & still polling",
+  },
+  {
+    from: "do:PlowCameraOrbObject",
+    to: "ext:ntv",
+    protocol: "http",
+    label: "Webcam registry",
+  },
+  {
+    from: "do:PlowCameraOrbObject",
+    to: "do:PlowOrbObject",
+    protocol: "do_rpc",
+    label: "Live board for plow sightings",
+  },
+  {
+    from: "do:PlowCameraOrbObject",
+    to: "r2:plow_archives",
+    protocol: "r2",
+    label: "Camera frame archive",
   },
   {
     from: "telemetry",

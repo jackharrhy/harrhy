@@ -372,7 +372,7 @@ test("Cedar-style DRT: TypeScript ReBAC evaluator & SQLite store match 100% of L
 
 test("Cedar-style DRT: Lean 4 state-machine oracle matrices preserve critical absorbing & auto-brake invariants", () => {
   const byName = new Map(MACHINE_DRT_SUITES.map((s) => [s.machine, s.vectors]));
-  assert.equal(byName.size, 6);
+  assert.equal(byName.size, 7);
 
   const campaignVectors = byName.get("PlowCampaign")!;
   for (const v of campaignVectors) {

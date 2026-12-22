@@ -1,0 +1,31 @@
+import { get, post, route } from "remix/routes";
+
+/** The Where the Plow URL contract, shared by the router and the views. */
+export const plowRoutes = route({
+  authCallback: get("/_auth/callback"),
+  manage: get("/manage"),
+  manageAction: post("/manage/action"),
+  home: get("/"),
+  replay: get("/replay"),
+  live: get("/ws"),
+  signup: post("/signup"),
+  confirm: get("/confirm"),
+  unsubscribe: get("/unsubscribe"),
+  unsubscribeAction: post("/unsubscribe"),
+  llmsTxt: get("/llms.txt"),
+  docs: get("/docs"),
+  mcp: "/mcp",
+  apiIndex: get("/api"),
+  apiVehicles: get("/api/vehicles"),
+  apiCoverage: get("/api/coverage"),
+  apiSources: get("/api/sources"),
+  apiSearch: get("/api/search"),
+  apiCameras: get("/api/cameras"),
+  apiSightings: get("/api/sightings"),
+  apiCamera: get("/api/cameras/:id"),
+  apiCameraStream: get("/api/cameras/:id/stream"),
+  apiRoads: get("/api/roads"),
+  apiRoadEvents: get("/api/road-events"),
+  cameraLive: get("/cameras/:id/live.jpg"),
+  cameraFrame: get("/camera-frames/*key"),
+});

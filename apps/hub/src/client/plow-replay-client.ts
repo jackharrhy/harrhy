@@ -552,11 +552,12 @@ function drawFrame(ctx: CanvasRenderingContext2D, r: LoadedReplay, vt: number) {
   const unit = size.width / 1280;
 
   ctx.drawImage(r.basemap, 0, 0);
-  ctx.fillStyle = "rgba(8, 12, 22, 0.28)";
+  // A light wash quiets the basemap so the trails read first.
+  ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
   ctx.fillRect(0, 0, size.width, size.mapHeight);
 
   ctx.setLineDash([8 * unit, 6 * unit]);
-  ctx.strokeStyle = "rgba(255,255,255,0.85)";
+  ctx.strokeStyle = "rgba(31, 41, 51, 0.7)";
   ctx.lineWidth = 2 * unit;
   ctx.strokeRect(r.area.x, r.area.y, r.area.w, r.area.h);
   ctx.setLineDash([]);
@@ -571,7 +572,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, r: LoadedReplay, vt: number) {
     const head = trail.pts[n - 1]!;
     if (n >= 2) {
       ctx.strokeStyle = trail.color;
-      ctx.globalAlpha = 0.45;
+      ctx.globalAlpha = 0.5;
       ctx.lineWidth = 3 * unit;
       ctx.beginPath();
       ctx.moveTo(trail.pts[0]!.x, trail.pts[0]!.y);
@@ -607,7 +608,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, r: LoadedReplay, vt: number) {
   ctx.font = `500 ${Math.round(11 * unit)}px Inter, system-ui, sans-serif`;
   ctx.textAlign = "right";
   ctx.textBaseline = "bottom";
-  ctx.fillStyle = "rgba(255,255,255,0.8)";
+  ctx.fillStyle = "rgba(31, 41, 51, 0.75)";
   ctx.fillText(
     "© OpenMapTiles © OpenStreetMap contributors",
     size.width - 8 * unit,
@@ -626,8 +627,10 @@ function drawFooter(
 ) {
   const y0 = size.mapHeight;
   const pad = 20 * unit;
-  ctx.fillStyle = "#0b1220";
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, y0, size.width, size.footer);
+  ctx.fillStyle = "#d9dde1";
+  ctx.fillRect(0, y0, size.width, Math.max(1, unit));
 
   const active = r.visits.find(
     (v) => T >= v.start - 60_000 && T <= v.end + 60_000,
@@ -652,9 +655,9 @@ function drawFooter(
     ctx.fillStyle = color;
     ctx.fillText(s, x, y0 + size.footer * 0.33);
   };
-  text(NL_TIME.format(T), pad, "left", "#f9fafb", 700);
-  text(status, size.width / 2, "center", active ? "#4ade80" : "#9ca3af");
-  text("plow.jackharrhy.dev", size.width - pad, "right", "#60a5fa");
+  text(NL_TIME.format(T), pad, "left", "#1f2933", 700);
+  text(status, size.width / 2, "center", active ? "#15803d" : "#5f6b76");
+  text("plow.harrhy.xyz", size.width - pad, "right", "#1d4ed8");
 
   // Timeline: real-time axis, visits in green, playhead in white.
   const barY = y0 + size.footer * 0.68;
@@ -662,14 +665,14 @@ function drawFooter(
   const barW = size.width - pad * 2;
   const span = r.state.until - r.state.since || 1;
   const xAt = (t: number) => pad + ((t - r.state.since) / span) * barW;
-  ctx.fillStyle = "#1f2937";
+  ctx.fillStyle = "#e5e7eb";
   ctx.fillRect(pad, barY, barW, barH);
-  ctx.fillStyle = "#22c55e";
+  ctx.fillStyle = "#16a34a";
   for (const v of r.visits) {
     const x = xAt(v.start);
     ctx.fillRect(x, barY, Math.max(2, xAt(v.end) - x), barH);
   }
-  ctx.fillStyle = "#f9fafb";
+  ctx.fillStyle = "#1f2933";
   ctx.fillRect(xAt(T) - unit * 1.5, barY - 4 * unit, 3 * unit, barH + 8 * unit);
 }
 

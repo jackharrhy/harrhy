@@ -1,5 +1,6 @@
+import { IfNoneMatch } from "remix/headers/if-none-match";
+import { redirect } from "remix/response/redirect";
 import { createRouter } from "remix/router";
-import { get, post, route } from "remix/routes";
 import {
   handleAuthBounceCallback,
   readSessionFromRequest,
@@ -21,10 +22,12 @@ import {
 } from "@harrhy/orbit/mcp";
 import {
   buildSubdomainOrigin,
+  getPlowCameraStub,
   getPlowOrbStub,
   getPlowSourceStub,
   getSessionSecret,
   type HubEnv,
+  PLOW_ORIGIN,
 } from "../env.ts";
 import type { PlowOperationName } from "../orbs/plow-ops.gen.ts";
 import type {
@@ -45,23 +48,44 @@ import {
   type PlowTrail,
 } from "../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
+import { CAMERA_CREDIT, PLOW_USER_AGENT } from "../plow/cameras.ts";
+import {
+  createRoadFeed,
+  parseRoadEvents,
+  parseWinterRoads,
+  type RoadEventFeature,
+  type RoadFeature,
+  type RoadReport,
+} from "../plow/roads.ts";
+import type {
+  PlowCameraFrameRow,
+  PlowCameraRow,
+  PlowCameraSightingRow,
+} from "../orbs/plow-camera-store.ts";
 import {
   depotAt,
   getPlowSource,
   PLOW_SOURCES,
+  type PlowFetch,
   type PlowSourceConfig,
 } from "../plow/sources.ts";
+import { plowRoutes } from "../plow/routes.ts";
 import { renderHtml } from "../views/html.ts";
+import {
+  PLOW_API_GROUPS,
+  PLOW_API_NOTICE,
+  plowLlmsTxt,
+} from "../plow/api-docs.ts";
 import {
   renderPlowManagePage,
   renderPlowMapPage,
   renderPlowMessagePage,
+  renderPlowApiPage,
   renderPlowReplayPage,
   renderPlowUnsubscribePage,
   type PlowPublicSource,
 } from "../views/plow.tsx";
 
-const PLOW_PUBLIC_ORIGIN = "https://plow.jackharrhy.dev";
 const MAX_HOURS = 24 * 7;
 const LIVE_CACHE_CONTROL = "public, max-age=3";
 
@@ -102,6 +126,29 @@ export interface PlowClient {
   devOutbox(): Promise<readonly PlowOutboxMessage[] | null>;
   ensurePollers(): Promise<void>;
   connectLive(request: Request): Promise<Response>;
+  listCameras(): Promise<
+    (PlowCameraRow & { last_sighting_at: number | null })[]
+  >;
+  cameraDetail(
+    cameraId: string,
+    since: number,
+  ): Promise<{
+    camera: PlowCameraRow;
+    frames: PlowCameraFrameRow[];
+    sightings: PlowCameraSightingRow[];
+  } | null>;
+  recentSightings(limit: number): Promise<
+    (PlowCameraSightingRow & {
+      camera_name: string;
+      frame_key: string | null;
+    })[]
+  >;
+  cameraStream(cameraId: string): Promise<string | null>;
+  readCameraFrame(key: string): Promise<ReadableStream | null>;
+  /** 511 winter road conditions; null when no 511 key is configured. */
+  roadConditions(): Promise<RoadReport<RoadFeature> | null>;
+  /** 511 incidents, roadwork and restrictions; null without a key. */
+  roadEvents(): Promise<RoadReport<RoadEventFeature> | null>;
 }
 
 export interface PlowAuthDeps {
@@ -109,26 +156,6 @@ export interface PlowAuthDeps {
   getSessionSecret(): string;
   getAuthOrigin(url: URL): string;
 }
-
-const plowRoutes = route({
-  authCallback: get("/_auth/callback"),
-  manage: get("/manage"),
-  manageAction: post("/manage/action"),
-  home: get("/"),
-  replay: get("/replay"),
-  live: get("/ws"),
-  signup: post("/signup"),
-  confirm: get("/confirm"),
-  unsubscribe: get("/unsubscribe"),
-  unsubscribeAction: post("/unsubscribe"),
-  llmsTxt: get("/llms.txt"),
-  mcp: "/mcp",
-  apiIndex: get("/api"),
-  apiVehicles: get("/api/vehicles"),
-  apiCoverage: get("/api/coverage"),
-  apiSources: get("/api/sources"),
-  apiSearch: get("/api/search"),
-});
 
 function publicSource(
   s: PlowSourceConfig,
@@ -197,10 +224,10 @@ async function cachedJson(
     "Cache-Control": cacheControl,
     "Content-Type": "application/json; charset=utf-8",
   };
-  if (request.headers.get("If-None-Match") === etag) {
-    return withCors(new Response(null, { status: 304, headers }));
+  if (IfNoneMatch.from(request.headers.get("If-None-Match")).matches(etag)) {
+    return new Response(null, { status: 304, headers });
   }
-  return withCors(new Response(body, { headers }));
+  return new Response(body, { headers });
 }
 
 /** Edge cache for anonymous GETs when the runtime provides one (Cloudflare `caches.default`). */
@@ -269,7 +296,7 @@ async function searchAddress(
   url.searchParams.set("limit", "6");
   const res = await fetchFn(url.toString(), {
     headers: {
-      "User-Agent": "where-the-plow (+https://plow.jackharrhy.dev)",
+      "User-Agent": PLOW_USER_AGENT,
       "Accept-Language": "en",
     },
     signal: AbortSignal.timeout(8_000),
@@ -593,6 +620,24 @@ const MANAGE_INTENTS: Record<string, PlowOperationName> = {
   revoke: "revokePlowRole",
 };
 
+/** POST-redirect-GET back to the workbench with a notice or error banner. */
+function backToManage(key: "notice" | "error", message: string): Response {
+  return redirect(
+    plowRoutes.manage.href(undefined, { searchParams: { [key]: message } }),
+    303,
+  );
+}
+
+/** The JSON API and camera images are open to any origin. */
+function isPublicApiPath(pathname: string): boolean {
+  return (
+    pathname === "/api" ||
+    pathname.startsWith("/api/") ||
+    pathname.startsWith("/cameras/") ||
+    pathname.startsWith("/camera-frames/")
+  );
+}
+
 export function createPlowRouter(
   client: PlowClient,
   auth?: PlowAuthDeps,
@@ -601,7 +646,14 @@ export function createPlowRouter(
   const now = options.now ?? Date.now;
   const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
   const mcpHandler = createPlowMcpHandler(client, now);
-  const router = createRouter();
+  const router = createRouter({
+    middleware: [
+      async ({ url }, next) => {
+        const response = await next();
+        return isPublicApiPath(url.pathname) ? withCors(response) : response;
+      },
+    ],
+  });
 
   async function loadSources(): Promise<PlowPublicSource[]> {
     const stats = await Promise.all(
@@ -661,12 +713,162 @@ export function createPlowRouter(
         return renderHtml(renderPlowReplayPage());
       },
 
+      async apiCameras({ request }) {
+        const cameras = await client.listCameras();
+        return cachedJson(
+          request,
+          {
+            credit: CAMERA_CREDIT,
+            cameras: cameras.map((c) => ({
+              id: c.camera_id,
+              provider: c.provider,
+              name: c.camera_name,
+              roadway: c.roadway,
+              view: c.view_note,
+              lng: c.lng,
+              lat: c.lat,
+              state: c.camera_state,
+              live_image: c.image_url
+                ? plowRoutes.cameraLive.href({ id: c.camera_id })
+                : null,
+              stream: c.feed_url
+                ? plowRoutes.apiCameraStream.href({ id: c.camera_id })
+                : null,
+              archived: c.archive_enabled === 1,
+              last_frame_at: c.last_frame_at,
+              last_sighting_at: c.last_sighting_at,
+            })),
+          },
+          "public, max-age=60",
+        );
+      },
+
+      async apiCamera({ request, params, url }) {
+        const hours = Math.min(
+          Math.max(Number(url.searchParams.get("hours") ?? 24) || 24, 1),
+          MAX_HOURS,
+        );
+        const detail = await client.cameraDetail(
+          params.id,
+          now() - hours * 3_600_000,
+        );
+        if (!detail) return jsonResponse({ error: "Unknown camera" }, 404);
+        return cachedJson(
+          request,
+          {
+            id: detail.camera.camera_id,
+            name: detail.camera.camera_name,
+            state: detail.camera.camera_state,
+            credit: detail.camera.provider === "gov_nl" ? CAMERA_CREDIT : "NTV",
+            frames: detail.frames.map((f) => ({
+              at: f.captured_at,
+              url: plowRoutes.cameraFrame.href({ key: f.r2_key }),
+              plows: f.plow_count,
+            })),
+            sightings: detail.sightings.map((s) => ({
+              at: s.captured_at,
+              source: s.source_id,
+              vehicle_id: s.vehicle_id,
+              vehicle: s.description,
+              type: s.vehicle_type,
+              distance_m: s.distance_m,
+            })),
+          },
+          "public, max-age=60",
+        );
+      },
+
+      async apiCameraStream({ params }) {
+        try {
+          const hls = await client.cameraStream(params.id);
+          if (!hls)
+            return jsonResponse(
+              { error: "No live stream for this camera" },
+              404,
+            );
+          return jsonResponse({ hls }, 200, "public, max-age=300");
+        } catch {
+          return jsonResponse(
+            { error: "Stream unavailable right now" },
+            502,
+            "no-store",
+          );
+        }
+      },
+
+      async apiSightings({ request, url }) {
+        const limit = Number(url.searchParams.get("limit") ?? 30) || 30;
+        const rows = await client.recentSightings(limit);
+        return cachedJson(
+          request,
+          {
+            sightings: rows.map((s) => ({
+              at: s.captured_at,
+              camera_id: s.camera_id,
+              camera: s.camera_name,
+              source: s.source_id,
+              vehicle: s.description,
+              type: s.vehicle_type,
+              distance_m: s.distance_m,
+              frame: s.frame_key
+                ? plowRoutes.cameraFrame.href({ key: s.frame_key })
+                : null,
+            })),
+          },
+          "public, max-age=60",
+        );
+      },
+
+      async apiRoads({ request }) {
+        return roadResponse(request, () => client.roadConditions());
+      },
+
+      async apiRoadEvents({ request }) {
+        return roadResponse(request, () => client.roadEvents());
+      },
+
+      async cameraLive({ request, params }) {
+        return edgeCached(request, async () => {
+          const detail = await client.cameraDetail(params.id, now());
+          const src = detail?.camera.image_url;
+          if (!src) return new Response("Not found", { status: 404 });
+          const upstream = await fetchFn(src, {
+            headers: { "User-Agent": PLOW_USER_AGENT },
+            signal: AbortSignal.timeout(10_000),
+          }).catch(() => null);
+          if (!upstream?.ok)
+            return new Response("Camera unavailable", { status: 502 });
+          const headers = new Headers({
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "public, max-age=60",
+          });
+          const lastModified = upstream.headers.get("Last-Modified");
+          if (lastModified) headers.set("Last-Modified", lastModified);
+          return new Response(upstream.body, { headers });
+        });
+      },
+
+      async cameraFrame({ params }) {
+        const { key } = params;
+        if (
+          !/^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.jpg$/.test(key)
+        ) {
+          return new Response("Not found", { status: 404 });
+        }
+        const body = await client.readCameraFrame(key);
+        if (!body) return new Response("Not found", { status: 404 });
+        return new Response(body, {
+          headers: {
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "public, max-age=31536000, immutable",
+          },
+        });
+      },
+
       async apiSearch({ request, url }) {
         const q = (url.searchParams.get("q") ?? "").trim().replace(/\s+/g, " ");
         if (q.length < 3 || q.length > 120) {
-          return withCors(
-            jsonResponse({ error: "q must be 3-120 characters" }, 400),
-          );
+          return jsonResponse({ error: "q must be 3-120 characters" }, 400);
         }
         const key = new Request(
           `https://plow-search.internal/?q=${encodeURIComponent(q.toLowerCase())}`,
@@ -676,12 +878,10 @@ export function createPlowRouter(
             const results = await searchAddress(q, fetchFn);
             return cachedJson(request, { results }, "public, max-age=86400");
           } catch {
-            return withCors(
-              jsonResponse(
-                { error: "Search is unavailable right now" },
-                502,
-                "no-store",
-              ),
+            return jsonResponse(
+              { error: "Search is unavailable right now" },
+              502,
+              "no-store",
             );
           }
         });
@@ -695,24 +895,26 @@ export function createPlowRouter(
       },
 
       async signup({ request, url }) {
-        const form = await request.formData();
-        const respond = async (status: string, httpStatus = 200) =>
-          wantsJson(request)
-            ? jsonResponse({ status }, httpStatus)
-            : renderHtml(
-                renderPlowMessagePage(
-                  status === "check_email"
-                    ? {
-                        title: "Check your email",
-                        body: "If that address can receive mail, a confirmation link is on its way. Click it to finish signing up.",
-                      }
-                    : {
-                        title: "That didn't work",
-                        body: "Double-check your email address and try again.",
-                      },
-                ),
-                httpStatus,
-              );
+        const form = await request.formData().catch(() => null);
+        // Documents go back to the map (POST-redirect-GET), which opens the alerts notice.
+        const respond = (status: string, httpStatus = 200) => {
+          if (wantsJson(request)) return jsonResponse({ status }, httpStatus);
+          if (httpStatus === 200)
+            return redirect(
+              plowRoutes.home.href(undefined, {
+                searchParams: { signup: status },
+              }),
+              303,
+            );
+          return renderHtml(
+            renderPlowMessagePage({
+              title: "That didn't work",
+              body: "Double-check your email address and try again.",
+            }),
+            httpStatus,
+          );
+        };
+        if (!form) return respond("invalid", 400);
         // Honeypot: real people never fill the hidden "website" field.
         if (String(form.get("website") ?? "").trim())
           return respond("check_email");
@@ -811,18 +1013,11 @@ export function createPlowRouter(
       async manageAction({ request, url }) {
         const gate = await requireManager(request, url);
         if (gate.response) return gate.response;
-        const form = await request.formData();
+        const form = await request.formData().catch(() => null);
+        if (!form) return backToManage("error", "That form couldn't be read");
         const intent = String(form.get("intent") ?? "");
         const op = MANAGE_INTENTS[intent];
-        const back = (key: "notice" | "error", message: string) =>
-          Response.redirect(
-            new URL(
-              `/manage?${key}=${encodeURIComponent(message)}`,
-              url,
-            ).toString(),
-            303,
-          );
-        if (!op) return back("error", `Unknown action ${intent}`);
+        if (!op) return backToManage("error", `Unknown action ${intent}`);
 
         let input: Record<string, unknown>;
         try {
@@ -838,7 +1033,7 @@ export function createPlowRouter(
               break;
             case "send":
               if (form.get("confirm_send") !== "on")
-                return back("error", "Tick the box to confirm sending");
+                return backToManage("error", "Tick the box to confirm sending");
               input = {
                 campaignId: String(form.get("campaign_id") ?? ""),
                 consentSource:
@@ -875,7 +1070,7 @@ export function createPlowRouter(
             error?: string;
           };
           if (intent === "send" && outcome.state === "failed") {
-            return back(
+            return backToManage(
               "error",
               `Send failed: ${outcome.error ?? "unknown error"}`,
             );
@@ -884,7 +1079,7 @@ export function createPlowRouter(
             intent === "import"
               ? `: ${outcome.imported ?? 0} imported, ${outcome.skipped ?? 0} skipped`
               : "";
-          return back("notice", `${MANAGE_NOTICES[intent]}${detail}`);
+          return backToManage("notice", `${MANAGE_NOTICES[intent]}${detail}`);
         } catch (err) {
           const message =
             err instanceof OrbAuthError
@@ -892,50 +1087,45 @@ export function createPlowRouter(
               : err instanceof Error
                 ? err.message
                 : String(err);
-          return back("error", message.slice(0, 300));
+          return backToManage("error", message.slice(0, 300));
         }
       },
 
       llmsTxt() {
-        return new Response(
-          [
-            "# Where the Plow",
-            "",
-            "> Real-time and historical snowplow tracking for Newfoundland: St. John's, Mount Pearl, Paradise, Conception Bay South, Torbay, Corner Brook, and Provincial routes.",
-            "",
-            "## API",
-            `- [Live vehicles](${PLOW_PUBLIC_ORIGIN}/api/vehicles): GeoJSON points, refreshed every few seconds`,
-            `- [Coverage](${PLOW_PUBLIC_ORIGIN}/api/coverage?hours=24): GeoJSON trails (?hours=1-168 or ?since&until, &source, &bbox=w,s,e,n)`,
-            `- [Sources](${PLOW_PUBLIC_ORIGIN}/api/sources): feeds and their health`,
-            `- [MCP](${PLOW_PUBLIC_ORIGIN}/mcp): tools plows_near and street_plowed_recently`,
-            "",
-          ].join("\n"),
-          {
-            headers: {
-              "Content-Type": "text/plain; charset=utf-8",
-              "Cache-Control": "public, max-age=3600",
-            },
+        return new Response(plowLlmsTxt(PLOW_ORIGIN), {
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "public, max-age=3600",
           },
-        );
+        });
+      },
+
+      docs() {
+        return redirect(plowRoutes.apiIndex.href(), 301);
       },
 
       mcp({ request }) {
         return mcpHandler.fetch(request);
       },
 
-      apiIndex() {
-        return withCors(
-          jsonResponse({
-            name: "Where the Plow",
-            endpoints: {
-              vehicles: plowRoutes.apiVehicles.href(),
-              coverage: plowRoutes.apiCoverage.href(),
-              sources: plowRoutes.apiSources.href(),
-              live_websocket: plowRoutes.live.href(),
-              mcp: "/mcp",
-            },
-          }),
-        );
+      apiIndex({ request }) {
+        // Browsers get the docs page; scripts asking for JSON keep the index.
+        const accept = request.headers.get("Accept") ?? "";
+        if (accept.includes("text/html"))
+          return renderHtml(renderPlowApiPage({ origin: PLOW_ORIGIN }));
+        return jsonResponse({
+          name: "Where the Plow",
+          endpoints: {
+            vehicles: plowRoutes.apiVehicles.href(),
+            coverage: plowRoutes.apiCoverage.href(),
+            sources: plowRoutes.apiSources.href(),
+            live_websocket: plowRoutes.live.href(),
+            mcp: plowRoutes.mcp.href(),
+          },
+          docs: new URL(plowRoutes.apiIndex.href(), PLOW_ORIGIN).href,
+          notice: PLOW_API_NOTICE,
+          groups: PLOW_API_GROUPS,
+        });
       },
 
       async apiVehicles({ request }) {
@@ -957,12 +1147,13 @@ export function createPlowRouter(
       async apiCoverage({ request, url }) {
         const window = resolveCoverageWindow(url, now());
         if ("error" in window)
-          return withCors(jsonResponse({ error: window.error }, 400));
+          return jsonResponse({ error: window.error }, 400);
         const rawBbox = url.searchParams.get("bbox");
         const bbox = parseBbox(rawBbox);
         if (rawBbox && !bbox)
-          return withCors(
-            jsonResponse({ error: "bbox must be west,south,east,north" }, 400),
+          return jsonResponse(
+            { error: "bbox must be west,south,east,north" },
+            400,
           );
         const recent = now() - window.until < 3_600_000;
         return edgeCached(request, async () => {
@@ -991,7 +1182,29 @@ export function createPlowRouter(
   return router;
 }
 
+/** 511 road data: 503 without a key, 502 when 511 is down and nothing is cached. */
+async function roadResponse(
+  request: Request,
+  read: () => Promise<RoadReport<unknown> | null>,
+): Promise<Response> {
+  let report: RoadReport<unknown> | null;
+  try {
+    report = await read();
+  } catch {
+    return jsonResponse({ error: "511 NL is not responding" }, 502, "no-store");
+  }
+  if (!report)
+    return jsonResponse({ error: "Road conditions are not configured" }, 503);
+  return cachedJson(request, report, "public, max-age=300");
+}
+
+// One upstream call per resource per isolate every few minutes, shared by every request.
+const winterRoads = createRoadFeed("winterroads", parseWinterRoads);
+const roadEventFeed = createRoadFeed("event", parseRoadEvents);
+const upstream: PlowFetch = (input, init) => fetch(input, init);
+
 function createDurablePlowClient(env: HubEnv): PlowClient {
+  const nl511Key = env.NL511_API_KEY?.trim();
   const plow = () => getPlowOrbStub(env);
   return {
     readLive: () => plow().readLive(),
@@ -1017,6 +1230,16 @@ function createDurablePlowClient(env: HubEnv): PlowClient {
     ensurePollers: () => plow().ensurePollers(),
     connectLive: (request) =>
       plow().fetch(new Request(new URL("/ws", request.url), request)),
+    listCameras: () => getPlowCameraStub(env).listCameras(),
+    cameraDetail: (id, since) => getPlowCameraStub(env).cameraDetail(id, since),
+    recentSightings: (limit) => getPlowCameraStub(env).recentSightings(limit),
+    cameraStream: (id) => getPlowCameraStub(env).streamUrl(id),
+    readCameraFrame: async (key) =>
+      (await env.PLOW_BUCKET?.get(key))?.body ?? null,
+    roadConditions: async () =>
+      nl511Key ? winterRoads(nl511Key, upstream) : null,
+    roadEvents: async () =>
+      nl511Key ? roadEventFeed(nl511Key, upstream) : null,
   };
 }
 

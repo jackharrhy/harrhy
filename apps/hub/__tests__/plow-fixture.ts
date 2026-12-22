@@ -1,0 +1,178 @@
+/** A plow router over in-memory stores and a fake upstream, shared by router and e2e tests. */
+import { DatabaseSync } from "node:sqlite";
+import { createNodeSqlStorage } from "@harrhy/orbit";
+import type { PdsSession } from "@harrhy/atproto";
+import { createOutboxMailer } from "../src/plow/nightmail.ts";
+import type { PlowTrail } from "../src/plow/coverage.ts";
+import { createPlowStore } from "../src/orbs/plow-store.ts";
+import { createPlowCameraStore } from "../src/orbs/plow-camera-store.ts";
+import { parseWinterRoads, ROADS_CREDIT } from "../src/plow/roads.ts";
+import { createPlowRouter, type PlowClient } from "../src/routers/plow.ts";
+
+export const JACK = "did:plc:jack";
+export const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);
+const WINTER_ROADS = [
+  {
+    Id: 108,
+    LocationDescription: "Topsail to Holyrood",
+    "Primary Condition": "Covered Snow",
+    "Secondary Conditions": ["Icy Patches"],
+    Visibility: "Good",
+    AreaName: "Avalon-Foxtrap",
+    RoadwayName: "HWY-60 Conception Bay Highway",
+    EncodedPolyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+    LastUpdated: 1797897548,
+  },
+];
+
+const cameraUpstream = async (url: string, init?: RequestInit) => {
+  if (url.endsWith("/map/mapIcons/Cameras")) {
+    return Response.json({
+      item2: [{ itemId: "7", location: [47.5047, -52.9993] }],
+    });
+  }
+  if (url.endsWith("/map/data/Cameras/7")) {
+    return Response.json({
+      id: 7,
+      location: "Foxtrap Route 1",
+      roadway: "Route 1",
+      images: [{ id: 7, imageUrl: "/map/Cctv/7" }],
+    });
+  }
+  if (url.startsWith("https://ntvplus.ca/")) {
+    return Response.json({
+      serverLoadedFeeds: [
+        {
+          feed: {
+            entry: [
+              {
+                title: "St. John's - Downtown",
+                link: { href: "https://ntv.example/feed" },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  }
+  if (url === "https://ntv.example/feed") {
+    return Response.json({
+      entry: [
+        {
+          content: {
+            src: "https://c.streamhoster.example/live/playlist.m3u8",
+          },
+        },
+      ],
+    });
+  }
+  if (url.includes("/map/Cctv/7")) {
+    return new Response(
+      init?.method === "HEAD" ? null : new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+      {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Last-Modified": "Tue, 22 Dec 2026 11:55:00 GMT",
+        },
+      },
+    );
+  }
+  return new Response("?", { status: 404 });
+};
+
+export async function setup(
+  session: PdsSession | null = null,
+  fetchFn?: typeof fetch,
+) {
+  const mailer = createOutboxMailer(() => NOW);
+  const store = await createPlowStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      bootstrapSuperadminDids: [JACK],
+    },
+  );
+  const env = (origin: string) => ({ mailer, origin, now: () => NOW });
+  const frames = new Map<string, Uint8Array>();
+  const cameras = await createPlowCameraStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      fetchFn: cameraUpstream,
+      now: () => NOW,
+      bucket: {
+        async put(key, body) {
+          frames.set(key, body);
+        },
+        async delete() {},
+      },
+    },
+  );
+  await cameras.syncRegistry();
+  await cameras.pollFrames();
+  const coverageCalls: string[] = [];
+  const frameReads: string[] = [];
+  const trail: PlowTrail = {
+    sourceId: "st_johns",
+    vehicleId: "6819",
+    description: "SA PLOW TRUCK",
+    vehicleType: "SA PLOW TRUCK",
+    coordinates: [
+      [-52.71, 47.56],
+      [-52.7, 47.57],
+    ],
+    timestamps: [NOW - 60_000, NOW - 30_000],
+  };
+  const client: PlowClient = {
+    readLive: () => store.readLive(),
+    coverage: async (sourceId) => {
+      coverageCalls.push(sourceId);
+      return sourceId === "st_johns" ? [trail] : [];
+    },
+    sourceStats: async () => null,
+    subscribe: (input, ctx) => store.subscribe(input, { ...env(ctx.origin) }),
+    confirm: (token, ctx) => store.confirm(token, env(ctx.origin)),
+    unsubscribe: (token, ctx) => store.unsubscribe(token, env(ctx.origin)),
+    capabilities: async (did) => store.capabilities(did),
+    manageSnapshot: (did) => store.manageSnapshot(did),
+    mutate: (did, op, input, ctx) =>
+      store.mutate(did, op, input, env(ctx.origin)),
+    devOutbox: async () => mailer.messages,
+    ensurePollers: async () => undefined,
+    connectLive: async () => new Response("ws", { status: 200 }),
+    listCameras: async () => cameras.listCameras(),
+    cameraDetail: async (id, since) => cameras.cameraDetail(id, since),
+    recentSightings: async (limit) => cameras.recentSightings(limit),
+    cameraStream: async (id) => {
+      const feed = cameras.getCamera(id)?.feed_url;
+      if (!feed) return null;
+      const { resolveNtvStream } = await import("../src/plow/cameras.ts");
+      return resolveNtvStream(feed, cameraUpstream);
+    },
+    readCameraFrame: async (key) => {
+      frameReads.push(key);
+      const b = frames.get(key);
+      return b ? new Blob([new Uint8Array(b)]).stream() : null;
+    },
+    roadConditions: async () => ({
+      credit: ROADS_CREDIT,
+      fetched_at: NOW,
+      type: "FeatureCollection",
+      features: parseWinterRoads(WINTER_ROADS),
+    }),
+    roadEvents: async () => null,
+  };
+  const router = createPlowRouter(
+    client,
+    {
+      getSession: async () => session,
+      getSessionSecret: () => "secret",
+      getAuthOrigin: () => "https://auth.example",
+    },
+    {
+      now: () => NOW,
+      fetchFn: (fetchFn ?? cameraUpstream) as typeof globalThis.fetch,
+    },
+  );
+  const fetch = (path: string, init?: RequestInit) =>
+    router.fetch(new Request(`https://plow.example${path}`, init));
+  return { router, store, mailer, fetch, coverageCalls, frameReads };
+}

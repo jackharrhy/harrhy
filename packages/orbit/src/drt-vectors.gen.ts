@@ -40,7 +40,8 @@ export interface MachineDrtSuite {
     | "TelemetryGear"
     | "PlowSourceHealth"
     | "PlowSubscriber"
-    | "PlowCampaign";
+    | "PlowCampaign"
+    | "PlowCamera";
   readonly vectors: readonly MachineDrtVector[];
 }
 
@@ -666,6 +667,27 @@ export const MACHINE_DRT_SUITES: readonly MachineDrtSuite[] = [
       { state: "failed", event: "delivered", expected: null },
       { state: "failed", event: "fail", expected: null },
       { state: "failed", event: "retry", expected: "draft" },
+    ],
+  },
+  {
+    machine: "PlowCamera",
+    vectors: [
+      { state: "pending", event: "frame", expected: "live" },
+      { state: "pending", event: "unchanged", expected: "live" },
+      { state: "pending", event: "failed", expected: "stale" },
+      { state: "pending", event: "give_up", expected: null },
+      { state: "live", event: "frame", expected: "live" },
+      { state: "live", event: "unchanged", expected: "live" },
+      { state: "live", event: "failed", expected: "stale" },
+      { state: "live", event: "give_up", expected: null },
+      { state: "stale", event: "frame", expected: "live" },
+      { state: "stale", event: "unchanged", expected: "stale" },
+      { state: "stale", event: "failed", expected: "stale" },
+      { state: "stale", event: "give_up", expected: "offline" },
+      { state: "offline", event: "frame", expected: "live" },
+      { state: "offline", event: "unchanged", expected: "offline" },
+      { state: "offline", event: "failed", expected: "offline" },
+      { state: "offline", event: "give_up", expected: null },
     ],
   },
 ];
