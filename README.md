@@ -9,7 +9,7 @@ A monorepo for Jack Harrhy’s personal platform: `workerd` / Cloudflare Worker 
 <!-- prettier-ignore -->
 | Workspace | What it runs | Guide |
 | --- | --- | --- |
-| [`@harrhy/hub`](apps/hub/) | Unified `workerd` / Cloudflare Worker public hub (Garden, TeaCMS, Orbit Orbs, ATProto Auth/Spaces, and Site Plugins including 8mb) | [README](apps/hub/README.md) |
+| [`@harrhy/hub`](apps/hub/) | Unified `workerd` / Cloudflare Worker public hub (Garden, TeaCMS, Silicon Harbour, Where the Plow, Orbit Orbs, ATProto Auth/Spaces, and Site Plugins including 8mb) | [README](apps/hub/README.md) |
 | [`@harrhy/teacms`](apps/teacms/) | Composable Remix 3 multi-site CMS and `SiteOrb` data model | [README](apps/teacms/README.md) |
 | [`@harrhy/telemetry`](apps/telemetry/) | Standalone OTLP wide-event collector, trace waterfall, privacy analytics, edge globe, and `@harrhy/board` topology over DO SQLite and R2 | [README](apps/telemetry/README.md) |
 | [`@harrhy/ui-app`](apps/ui/) | Internal `@harrhy/ui` component showcase and theme workbench | [README](apps/ui/README.md) |

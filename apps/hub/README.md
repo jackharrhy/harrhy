@@ -1,6 +1,6 @@
 # `@harrhy/hub`
 
-Thin `Host`-dispatching Cloudflare Worker / `workerd` public hub composing Remix 3 sub-routers (`remix/router` + `remix/routes`) over Lean-modeled `@harrhy/orbit` Drizzle SQLite Orbs (`SiteOrbObject`, `PluginOrbObject`, `AuthStoreOrbObject`, `HarbourOrbObject`), per-site R2 buckets, `@harrhy/logger` OTLP wide events, `@harrhy/mcp`, and `@harrhy/atproto`.
+Thin `Host`-dispatching Cloudflare Worker / `workerd` public hub composing Remix 3 sub-routers (`remix/router` + `remix/routes`) over Lean-modeled `@harrhy/orbit` Drizzle SQLite Orbs (`SiteOrbObject`, `PluginOrbObject`, `AuthStoreOrbObject`, `HarbourOrbObject`, `PlowOrbObject`, `PlowSourceOrbObject`), per-site R2 buckets, `@harrhy/logger` OTLP wide events, `@harrhy/mcp`, and `@harrhy/atproto`.
 
 ## Subdomains & storage
 
@@ -10,6 +10,7 @@ Thin `Host`-dispatching Cloudflare Worker / `workerd` public hub composing Remix
 - `luke.localhost:4200` / `luke.jackharrhy.dev` — Luke Blackmore site (`LUKE_MEDIA_BUCKET`)
 - `auth.localhost:4200` / `auth.harrhy.xyz` — ATProto OAuth, PDS login, claim, and `/bounce` handoff (`src/routers/auth.ts`)
 - `siliconharbour.localhost:4200` / `siliconharbour.dev` — Silicon Harbour JSON API, RSS 2.0 feeds, and `@harrhy/mcp` backed by `HarbourOrbObject` (`src/routers/harbour.ts`)
+- `plow.localhost:4200` / `plow.jackharrhy.dev` — Where the Plow map with address search, `/replay` studio (area replays exported to MP4 in the browser), JSON API, MCP, double opt-in mail, and `/manage` (`src/routers/plow.ts`). One alarm-driven `PlowSourceOrbObject` per AVL feed keeps 14 days of positions hot and archives older days to `PLOW_BUCKET`; `PlowOrbObject` streams the live board over Cap'n Web. Mail goes through Nightmail when `NIGHTMAIL_API_KEY` + `NIGHTMAIL_PLOW_LIST_ID` are set, otherwise to a dev outbox shown in `/manage`.
 
 ## ATProto Spaces XRPC & telemetry
 

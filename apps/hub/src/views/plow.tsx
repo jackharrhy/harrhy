@@ -1,0 +1,1294 @@
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Checkbox,
+  Input,
+  Notice,
+  Panel,
+  Stack,
+  Textarea,
+} from "@harrhy/ui/native";
+import { checkboxLabelStyles } from "@harrhy/ui/recipes";
+import { space } from "@harrhy/ui/spacing";
+import { plowTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
+import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
+import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
+import type { PlowOutboxMessage } from "../plow/nightmail.ts";
+
+export interface PlowPublicSource {
+  readonly id: string;
+  readonly name: string;
+  readonly center: [number, number];
+  readonly zoom: number;
+  readonly minCoverageZoom: number;
+  readonly homepage: string | null;
+  readonly health: string;
+  readonly lastSuccessAt: number | null;
+  readonly vehicleCount: number;
+}
+
+/** Data colours for vehicle types (shared with the client legend and map layers). */
+const PLOW_TYPE_COLORS = [
+  { key: "plow", label: "Plow truck", color: "#2563eb" },
+  { key: "loader", label: "Loader", color: "#ea580c" },
+  { key: "grader", label: "Grader", color: "#16a34a" },
+  { key: "other", label: "Other", color: "#6b7280" },
+] as const;
+
+const SITE_TITLE = "where the plow";
+const DESCRIPTION =
+  "Real-time and historical snowplow tracker for Newfoundland: St. John's, Mount Pearl, Paradise, CBS, Torbay, Corner Brook, and Provincial routes.";
+
+function bootJson(value: unknown): string {
+  return JSON.stringify(value).replaceAll("<", "\\u003c");
+}
+
+// ── Shell ───────────────────────────────────────────────────────────────
+
+const bodyStyles = css({
+  margin: 0,
+  minHeight: "100dvh",
+  background: tokens.canvas,
+  color: tokens.ink,
+  fontFamily: tokens.font.ui,
+});
+
+function PlowShell(
+  handle: Handle<{
+    title: string;
+    fullBleed?: boolean;
+    children: RemixNode;
+    head?: RemixNode;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <html lang="en">
+        <head>
+          <meta charSet="utf-8" />
+          <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover"
+          />
+          <meta name="theme-color" content="#0b1220" />
+          <meta name="description" content={DESCRIPTION} />
+          <meta property="og:title" content={props.title} />
+          <meta property="og:description" content={DESCRIPTION} />
+          <meta property="og:type" content="website" />
+          <link
+            rel="icon"
+            href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌨️</text></svg>"
+          />
+          <title>{props.title}</title>
+          {props.head}
+        </head>
+        <body mix={[themeStyles(plowTheme), themeRoot, bodyStyles]}>
+          {props.children}
+        </body>
+      </html>
+    );
+  };
+}
+
+// ── Map page ────────────────────────────────────────────────────────────
+
+const mapFrameStyles = css({ position: "fixed", inset: 0 });
+const mapStyles = css({ width: "100%", height: "100%" });
+
+const panelStyles = css({
+  position: "fixed",
+  top: space(1.5),
+  right: space(1.5),
+  zIndex: 10,
+  width: "17rem",
+  maxHeight: `calc(100dvh - ${space(3)})`,
+  overflowY: "auto",
+  boxSizing: "border-box",
+  padding: `${space(1.5)} ${space(2)}`,
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: tokens.panel.radius,
+  backdropFilter: "blur(8px)",
+  boxShadow: tokens.overlayShadow,
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1.25),
+  "& h1": { margin: 0, fontSize: "1rem", color: tokens.ink },
+  "& h2": {
+    margin: 0,
+    fontSize: "0.7rem",
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: tokens.muted,
+  },
+  "& [hidden]": { display: "none !important" },
+  "& > *": { flexShrink: 0 },
+  "@media (max-width: 640px)": {
+    top: "auto",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: "auto",
+    maxHeight: "75dvh",
+    borderRadius: `${tokens.panel.radius} ${tokens.panel.radius} 0 0`,
+    borderBottom: "none",
+    padding: `0 ${space(2)} calc(${space(1.5)} + env(safe-area-inset-bottom))`,
+    fontSize: "0.9375rem",
+    overscrollBehavior: "contain",
+    "&:not([data-expanded='true']) [data-sheet-extra]": {
+      display: "none !important",
+    },
+  },
+});
+
+const handleStyles = css({
+  display: "none",
+  "@media (max-width: 640px)": {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    position: "sticky",
+    top: 0,
+    zIndex: 1,
+    height: "1.5rem",
+    margin: `0 -${space(2)}`,
+    border: "none",
+    background: "transparent",
+    cursor: "pointer",
+    touchAction: "none",
+    "&::before": {
+      content: '""',
+      width: "2.5rem",
+      height: "4px",
+      borderRadius: "2px",
+      background: tokens.border,
+    },
+  },
+});
+
+const segmentedStyles = css({
+  display: "flex",
+  border: `1px solid ${tokens.control.border}`,
+  borderRadius: tokens.control.radius,
+  overflow: "hidden",
+  "& button": {
+    flex: 1,
+    border: "none",
+    background: "transparent",
+    color: tokens.muted,
+    font: "inherit",
+    padding: `${space(0.75)} 0`,
+    cursor: "pointer",
+    minHeight: "2.25rem",
+  },
+  "& button[aria-pressed='true']": {
+    background: tokens.selectedSurface,
+    color: tokens.selectedInk,
+    fontWeight: 600,
+  },
+});
+
+const mutedStyles = css({
+  color: tokens.muted,
+  fontSize: "0.8125rem",
+  margin: 0,
+});
+const rowStyles = css({
+  display: "flex",
+  alignItems: "center",
+  gap: space(1),
+  minHeight: "1.75rem",
+});
+const swatchStyles = css({
+  width: "0.75rem",
+  height: "0.75rem",
+  borderRadius: "50%",
+  flexShrink: 0,
+});
+const legendListStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: space(0.25),
+});
+const footerStyles = css({
+  color: tokens.muted,
+  fontSize: "0.75rem",
+  "& a": { color: tokens.accent },
+});
+const healthDot = css({
+  width: "0.5rem",
+  height: "0.5rem",
+  borderRadius: "50%",
+  marginLeft: "auto",
+  flexShrink: 0,
+  "&[data-health='healthy']": { background: tokens.success },
+  "&[data-health='degraded']": { background: "#f59e0b" },
+  "&[data-health='down']": { background: tokens.danger },
+  "&[data-health='pending']": { background: tokens.muted },
+});
+
+export function renderPlowMapPage(props: {
+  sources: readonly PlowPublicSource[];
+  live: unknown;
+  signup: string | null;
+}): RemixNode {
+  const boot = bootJson({
+    sources: props.sources,
+    live: props.live,
+    types: PLOW_TYPE_COLORS,
+  });
+  return (
+    <PlowShell
+      title={`${SITE_TITLE} · Newfoundland snowplow tracker`}
+      fullBleed
+    >
+      <div mix={[mapFrameStyles]}>
+        <div
+          id="plow-map"
+          mix={[mapStyles]}
+          aria-label="Map of snowplow positions"
+        />
+      </div>
+      <aside
+        id="plow-panel"
+        data-expanded="false"
+        mix={[panelStyles]}
+        aria-label="Where the Plow controls"
+      >
+        <button
+          id="plow-sheet-handle"
+          type="button"
+          aria-expanded="false"
+          aria-label="Show more"
+          mix={[handleStyles]}
+        />
+        <header>
+          <h1>{SITE_TITLE}</h1>
+          <p id="plow-status" mix={[mutedStyles]} aria-live="polite">
+            Loading vehicles…
+          </p>
+        </header>
+        <div role="group" aria-label="Map mode" mix={[segmentedStyles]}>
+          <button type="button" id="plow-mode-live" aria-pressed="true">
+            Realtime
+          </button>
+          <button type="button" id="plow-mode-coverage" aria-pressed="false">
+            Coverage
+          </button>
+        </div>
+
+        <section id="plow-detail" hidden aria-live="polite">
+          <div mix={[rowStyles]}>
+            <strong id="plow-detail-name" />
+            <button
+              type="button"
+              id="plow-detail-close"
+              aria-label="Close vehicle details"
+              style="margin-left:auto;background:none;border:none;color:inherit;font-size:1.25rem;cursor:pointer"
+            >
+              ×
+            </button>
+          </div>
+          <p id="plow-detail-meta" mix={[mutedStyles]} />
+        </section>
+
+        <section id="plow-coverage" hidden>
+          <Stack>
+            <div
+              role="group"
+              aria-label="Coverage window"
+              mix={[segmentedStyles]}
+              id="plow-hours"
+            >
+              {[6, 12, 24, 48].map((h) => (
+                <button
+                  type="button"
+                  data-hours={String(h)}
+                  aria-pressed={h === 24 ? "true" : "false"}
+                >
+                  {`${h}h`}
+                </button>
+              ))}
+            </div>
+            <label style="display:flex;flex-direction:column;gap:0.25rem">
+              <span id="plow-time-label" mix={[mutedStyles]}>
+                Whole window
+              </span>
+              <input
+                id="plow-time"
+                type="range"
+                min="0"
+                max="1000"
+                value="1000"
+                aria-label="Show coverage up to this time"
+              />
+            </label>
+            <div mix={[rowStyles]}>
+              <Button id="plow-play" type="button" variant="secondary">
+                Play
+              </Button>
+              <div
+                role="group"
+                aria-label="Coverage style"
+                mix={[segmentedStyles]}
+                id="plow-style"
+                style="flex:1"
+              >
+                <button type="button" data-style="lines" aria-pressed="true">
+                  Lines
+                </button>
+                <button type="button" data-style="heatmap" aria-pressed="false">
+                  Heat
+                </button>
+              </div>
+            </div>
+            <p id="plow-coverage-status" mix={[mutedStyles]} />
+          </Stack>
+        </section>
+
+        <div data-sheet-extra>
+          <Stack>
+            <SearchBox id="plow-search" />
+            <ButtonLink
+              id="plow-replay-link"
+              href="/replay"
+              variant="secondary"
+            >
+              Make a replay video
+            </ButtonLink>
+            <section>
+              <h2>Sources</h2>
+              <div mix={[legendListStyles]}>
+                {props.sources.map((s) => (
+                  <label mix={[checkboxLabelStyles, rowStyles]}>
+                    <Checkbox
+                      name="source"
+                      value={s.id}
+                      checked
+                      data-source={s.id}
+                    />
+                    <span>{s.name}</span>
+                    <button
+                      type="button"
+                      data-fly={s.id}
+                      aria-label={`Zoom to ${s.name}`}
+                      style="background:none;border:none;color:inherit;cursor:pointer;opacity:0.7"
+                    >
+                      ⌖
+                    </button>
+                    <span
+                      mix={[healthDot]}
+                      data-health={s.health}
+                      title={`Feed ${s.health}`}
+                    />
+                  </label>
+                ))}
+              </div>
+            </section>
+            <section>
+              <h2>Vehicles</h2>
+              <div mix={[legendListStyles]}>
+                {PLOW_TYPE_COLORS.map((t) => (
+                  <label mix={[checkboxLabelStyles, rowStyles]}>
+                    <Checkbox
+                      name="type"
+                      value={t.key}
+                      checked
+                      data-type={t.key}
+                    />
+                    <span
+                      mix={[swatchStyles]}
+                      style={`background:${t.color}`}
+                    />
+                    <span>{t.label}</span>
+                  </label>
+                ))}
+              </div>
+            </section>
+            <section>
+              <h2>Plow alerts</h2>
+              {props.signup === "check_email" ? (
+                <Notice tone="success">Check your email to confirm.</Notice>
+              ) : null}
+              <form method="post" action="/signup">
+                <Stack>
+                  <p mix={[mutedStyles]}>
+                    Street alerts are coming. Leave your email and we'll let you
+                    know.
+                  </p>
+                  <Input
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    placeholder="you@example.com"
+                    required
+                    aria-label="Email"
+                  />
+                  <Input
+                    name="name"
+                    autocomplete="name"
+                    placeholder="Name (optional)"
+                    aria-label="Name"
+                  />
+                  <input
+                    name="website"
+                    tabIndex={-1}
+                    autocomplete="off"
+                    aria-hidden="true"
+                    style="position:absolute;left:-9999px"
+                  />
+                  <label mix={[checkboxLabelStyles]}>
+                    <Checkbox name="wants_projects" />
+                    <span>Also tell me about Jack's other projects</span>
+                  </label>
+                  <label mix={[checkboxLabelStyles]}>
+                    <Checkbox name="wants_siliconharbour" />
+                    <span>Silicon Harbour tech news</span>
+                  </label>
+                  <Button type="submit" variant="primary">
+                    Email me
+                  </Button>
+                </Stack>
+              </form>
+            </section>
+            <footer mix={[footerStyles]}>
+              Data from {props.sources.map((s) => s.name).join(", ")}.{" "}
+              <a href="/api">API</a> · <a href="/llms.txt">MCP</a> ·{" "}
+              <a href="https://github.com/jackharrhy/where-the-plow">
+                Original source
+              </a>
+            </footer>
+          </Stack>
+        </div>
+      </aside>
+      <script
+        type="application/json"
+        id="plow-boot"
+        innerHTML={unsafeHTML(boot)}
+      />
+      <script type="module" src="/assets/plow-client.js" />
+    </PlowShell>
+  );
+}
+
+// ── Simple pages ────────────────────────────────────────────────────────
+
+const pageStyles = css({
+  width: "min(36rem, 100%)",
+  margin: "0 auto",
+  padding: `${space(6)} ${space(2)}`,
+  boxSizing: "border-box",
+  "& h1": { fontSize: "1.5rem", margin: `0 0 ${space(1.5)}` },
+  "& a": { color: tokens.accent },
+});
+
+export function renderPlowMessagePage(props: {
+  title: string;
+  body: string;
+}): RemixNode {
+  return (
+    <PlowShell title={`${props.title} · ${SITE_TITLE}`}>
+      <main mix={[pageStyles]}>
+        <Panel>
+          <h1>{props.title}</h1>
+          <p>{props.body}</p>
+          <p>
+            <a href="/">Back to the map</a>
+          </p>
+        </Panel>
+      </main>
+    </PlowShell>
+  );
+}
+
+/** A real button (not a bare GET link) so email scanners can't unsubscribe people. */
+export function renderPlowUnsubscribePage(props: { token: string }): RemixNode {
+  return (
+    <PlowShell title={`Unsubscribe · ${SITE_TITLE}`}>
+      <main mix={[pageStyles]}>
+        <Panel>
+          <h1>Unsubscribe</h1>
+          <p>Stop all email from Where the Plow?</p>
+          <form method="post" action="/unsubscribe">
+            <input type="hidden" name="token" value={props.token} />
+            <Button type="submit" variant="danger">
+              Unsubscribe
+            </Button>
+          </form>
+        </Panel>
+      </main>
+    </PlowShell>
+  );
+}
+
+// ── Manage workbench ────────────────────────────────────────────────────
+
+const manageStyles = css({
+  width: "min(64rem, 100%)",
+  margin: "0 auto",
+  padding: `${space(3)} ${space(2)} ${space(6)}`,
+  boxSizing: "border-box",
+  display: "grid",
+  gap: space(2),
+  "& h1": { margin: 0, fontSize: "1.375rem" },
+  "& h2": { margin: `0 0 ${space(1)}`, fontSize: "1rem" },
+  "& table": {
+    width: "100%",
+    borderCollapse: "collapse",
+    fontSize: "0.8125rem",
+  },
+  "& th, & td": {
+    textAlign: "left",
+    padding: `${space(0.5)} ${space(0.75)}`,
+    borderBottom: `1px solid ${tokens.border}`,
+    verticalAlign: "top",
+  },
+  "& th": { color: tokens.muted, fontWeight: 600 },
+  "& a": { color: tokens.accent },
+});
+
+function formatTime(ms: number | null | undefined): string {
+  return ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) : "—";
+}
+
+export function renderPlowManagePage(props: {
+  actor: string;
+  snapshot: PlowManageSnapshot;
+  sources: readonly PlowPublicSource[];
+  outbox: readonly PlowOutboxMessage[] | null;
+  notice: string | null;
+  error: string | null;
+}): RemixNode {
+  const { snapshot } = props;
+  const caps = snapshot.capabilities;
+  const counts = { pending: 0, confirmed: 0, unsubscribed: 0 } as Record<
+    string,
+    number
+  >;
+  for (const s of snapshot.subscribers)
+    counts[s.subscriber_state] = (counts[s.subscriber_state] ?? 0) + 1;
+  const drafts = snapshot.campaigns.filter((c) => c.campaign_state === "draft");
+
+  return (
+    <PlowShell title={`Manage · ${SITE_TITLE}`}>
+      <main mix={[manageStyles]}>
+        <header style="display:flex;align-items:baseline;gap:1rem;flex-wrap:wrap">
+          <h1>Where the Plow</h1>
+          <span style="opacity:0.7">Signed in as {props.actor}</span>
+          <a href="/" style="margin-left:auto">
+            Map
+          </a>
+        </header>
+        {props.notice ? <Notice tone="success">{props.notice}</Notice> : null}
+        {props.error ? <Notice tone="danger">{props.error}</Notice> : null}
+
+        <Panel>
+          <h2>Feeds</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Source</th>
+                <th>Health</th>
+                <th>Vehicles (last poll)</th>
+                <th>Last success (UTC)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.sources.map((s) => (
+                <tr>
+                  <td>{s.name}</td>
+                  <td>
+                    <Badge>{s.health}</Badge>
+                  </td>
+                  <td>{String(s.vehicleCount)}</td>
+                  <td>{formatTime(s.lastSuccessAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+
+        {caps.sendCampaigns ? (
+          <Panel>
+            <h2>Campaigns</h2>
+            <p style="opacity:0.8">
+              Sent through Nightmail to the {String(counts.confirmed ?? 0)}{" "}
+              confirmed subscribers.
+            </p>
+            <form method="post" action="/manage/action">
+              <input type="hidden" name="intent" value="draft" />
+              <Stack>
+                <Input
+                  name="subject"
+                  required
+                  placeholder="Subject"
+                  aria-label="Subject"
+                />
+                <Textarea
+                  name="body"
+                  required
+                  rows={6}
+                  placeholder="Plain text. Blank lines become paragraphs."
+                  aria-label="Body"
+                />
+                <Button type="submit" variant="secondary">
+                  Save draft
+                </Button>
+              </Stack>
+            </form>
+            {drafts.map((c) => (
+              <form
+                method="post"
+                action="/manage/action"
+                style="margin-top:1rem"
+              >
+                <input type="hidden" name="intent" value="send" />
+                <input type="hidden" name="campaign_id" value={c.campaign_id} />
+                <Stack>
+                  <strong>{c.campaign_subject}</strong>
+                  <pre style="white-space:pre-wrap;margin:0;opacity:0.85">
+                    {c.campaign_body}
+                  </pre>
+                  <Input
+                    name="consent_source"
+                    value="Double opt-in signup on plow.jackharrhy.dev, plus people who signed up on the 2026 where-the-plow form"
+                    aria-label="Consent source"
+                  />
+                  <label mix={[checkboxLabelStyles]}>
+                    <Checkbox name="confirm_send" />
+                    <span>
+                      Everyone on this list agreed to this mail. Send it now.
+                    </span>
+                  </label>
+                  <Button type="submit" variant="primary">
+                    Send campaign
+                  </Button>
+                </Stack>
+              </form>
+            ))}
+            <table style="margin-top:1rem">
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>State</th>
+                  <th>Recipients</th>
+                  <th>Sent (UTC)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {snapshot.campaigns.map((c) => (
+                  <tr>
+                    <td>{c.campaign_subject}</td>
+                    <td>
+                      <Badge>{c.campaign_state}</Badge>
+                      {c.last_error ? (
+                        <div style="opacity:0.8">{c.last_error}</div>
+                      ) : null}
+                    </td>
+                    <td>
+                      {c.recipient_count === null
+                        ? "—"
+                        : String(c.recipient_count)}
+                    </td>
+                    <td>{formatTime(c.sent_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Panel>
+        ) : null}
+
+        {caps.manageSubscribers ? (
+          <Panel>
+            <h2>
+              Subscribers ({String(counts.confirmed ?? 0)} confirmed ·{" "}
+              {String(counts.pending ?? 0)} pending ·{" "}
+              {String(counts.unsubscribed ?? 0)} unsubscribed)
+            </h2>
+            <details>
+              <summary>Import the legacy where-the-plow signup list</summary>
+              <form
+                method="post"
+                action="/manage/action"
+                style="margin-top:0.75rem"
+              >
+                <input type="hidden" name="intent" value="import" />
+                <Stack>
+                  <p style="opacity:0.8;margin:0">
+                    Paste <code>data/signups.csv</code> from{" "}
+                    <code>uv run python cli.py signups</code> in where-the-plow
+                    (or any CSV with an <code>email</code> column, or a JSON
+                    array). Anyone who already unsubscribed is skipped.
+                  </p>
+                  <Input
+                    name="source"
+                    required
+                    value="Signed up on the where-the-plow welcome form to hear about plow alerts (2026)"
+                    aria-label="Where consent came from"
+                  />
+                  <Textarea
+                    name="list"
+                    rows={6}
+                    required
+                    aria-label="Signup list"
+                  />
+                  <Button type="submit" variant="secondary">
+                    Import
+                  </Button>
+                </Stack>
+              </form>
+            </details>
+            <table style="margin-top:1rem">
+              <thead>
+                <tr>
+                  <th>Email</th>
+                  <th>State</th>
+                  <th>Interests</th>
+                  <th>Joined (UTC)</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {snapshot.subscribers.map((s) => (
+                  <tr>
+                    <td>
+                      {s.email}
+                      {s.display_name ? (
+                        <div style="opacity:0.7">{s.display_name}</div>
+                      ) : null}
+                    </td>
+                    <td>
+                      <Badge>{s.subscriber_state}</Badge>
+                    </td>
+                    <td>
+                      {[
+                        s.wants_plow_alerts ? "alerts" : null,
+                        s.wants_projects ? "projects" : null,
+                        s.wants_siliconharbour ? "siliconharbour" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </td>
+                    <td>{formatTime(s.created_at)}</td>
+                    <td>
+                      <form method="post" action="/manage/action">
+                        <input
+                          type="hidden"
+                          name="intent"
+                          value="delete_subscriber"
+                        />
+                        <input
+                          type="hidden"
+                          name="subscriber_id"
+                          value={s.subscriber_id}
+                        />
+                        <Button type="submit" variant="quiet">
+                          Delete
+                        </Button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Panel>
+        ) : null}
+
+        {caps.isSuperadmin ? (
+          <Panel>
+            <h2>Access</h2>
+            <table>
+              <tbody>
+                {snapshot.access.map((t) => (
+                  <tr>
+                    <td>{t.subject_id}</td>
+                    <td>{t.relation}</td>
+                    <td>
+                      {t.relation === "manage_subscribers" ||
+                      t.relation === "send_campaigns" ? (
+                        <form method="post" action="/manage/action">
+                          <input type="hidden" name="intent" value="revoke" />
+                          <input
+                            type="hidden"
+                            name="did"
+                            value={t.subject_id}
+                          />
+                          <input
+                            type="hidden"
+                            name="relation"
+                            value={t.relation}
+                          />
+                          <Button type="submit" variant="quiet">
+                            Revoke
+                          </Button>
+                        </form>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <form
+              method="post"
+              action="/manage/action"
+              style="margin-top:0.75rem"
+            >
+              <input type="hidden" name="intent" value="grant" />
+              <Stack>
+                <Input
+                  name="did"
+                  required
+                  placeholder="did:plc:…"
+                  aria-label="DID"
+                />
+                <select name="relation" aria-label="Role">
+                  <option value="manage_subscribers">Manage subscribers</option>
+                  <option value="send_campaigns">Send campaigns</option>
+                </select>
+                <Button type="submit" variant="secondary">
+                  Grant
+                </Button>
+              </Stack>
+            </form>
+          </Panel>
+        ) : null}
+
+        {props.outbox ? (
+          <Panel>
+            <h2>Dev outbox (Nightmail not configured)</h2>
+            {props.outbox.length === 0 ? (
+              <p style="opacity:0.7">Nothing sent yet.</p>
+            ) : null}
+            {[...props.outbox]
+              .toReversed()
+              .slice(0, 20)
+              .map((m) => (
+                <details>
+                  <summary>
+                    {m.kind} {m.to ?? ""} {m.subject ?? ""} · {formatTime(m.at)}
+                  </summary>
+                  <pre style="white-space:pre-wrap">{m.body}</pre>
+                </details>
+              ))}
+          </Panel>
+        ) : null}
+
+        <Panel>
+          <h2>Audit log</h2>
+          <table>
+            <tbody>
+              {snapshot.audit.map((a) => (
+                <tr>
+                  <td>{formatTime(a.created_at)}</td>
+                  <td>{a.action}</td>
+                  <td>{a.actor_did}</td>
+                  <td>{a.entity_kind}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      </main>
+    </PlowShell>
+  );
+}
+
+// ── Replay studio ───────────────────────────────────────────────────────
+
+const studioStyles = css({
+  position: "fixed",
+  inset: 0,
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) 22rem",
+  "@media (max-width: 860px)": {
+    position: "static",
+    display: "flex",
+    flexDirection: "column",
+  },
+});
+
+const stageStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  minHeight: 0,
+  background: "#05080f",
+});
+
+const stageBodyStyles = css({
+  flex: 1,
+  minHeight: 0,
+  display: "grid",
+  placeItems: "center",
+  padding: space(2),
+  "@media (max-width: 860px)": { padding: space(1) },
+});
+
+const frameStyles = css({
+  position: "relative",
+  width: "100%",
+  maxHeight: "100%",
+  aspectRatio: "16 / 9",
+  maxWidth: "100%",
+  boxShadow: tokens.overlayShadow,
+  overflow: "hidden",
+  background: tokens.canvas,
+  "& canvas#replay-canvas": {
+    position: "absolute",
+    zIndex: 5,
+    inset: 0,
+    width: "100%",
+    height: "100%",
+  },
+  "& [hidden]": { display: "none !important" },
+});
+
+const frameFooterStyles = css({
+  position: "absolute",
+  left: 0,
+  right: 0,
+  bottom: 0,
+  background: "#0b1220",
+  color: tokens.muted,
+  display: "flex",
+  alignItems: "center",
+  padding: `0 ${space(1.5)}`,
+  fontSize: "0.75rem",
+});
+
+const transportStyles = css({
+  display: "flex",
+  alignItems: "center",
+  gap: space(1.5),
+  padding: `${space(1)} ${space(2)}`,
+  borderTop: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  "& input[type=range]": { flex: 1, minWidth: 0 },
+  "& [data-time]": {
+    fontVariantNumeric: "tabular-nums",
+    minWidth: "11rem",
+    textAlign: "right",
+  },
+  "@media (max-width: 860px)": {
+    flexWrap: "wrap",
+    "& [data-time]": {
+      minWidth: 0,
+      width: "100%",
+      textAlign: "left",
+      order: 3,
+    },
+  },
+});
+
+const sideStyles = css({
+  overflowY: "auto",
+  borderLeft: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  padding: space(2),
+  display: "flex",
+  flexDirection: "column",
+  gap: space(2),
+  "& h1": { margin: 0, fontSize: "1.0625rem" },
+  "& h2": {
+    margin: `0 0 ${space(0.75)}`,
+    fontSize: "0.7rem",
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: tokens.muted,
+  },
+  "& a": { color: tokens.accent },
+  "& [hidden]": { display: "none !important" },
+  "& > *": { flexShrink: 0 },
+  "@media (max-width: 860px)": {
+    borderLeft: "none",
+    borderTop: `1px solid ${tokens.border}`,
+  },
+});
+
+const searchResultsStyles = css({
+  listStyle: "none",
+  margin: `${space(0.5)} 0 0`,
+  padding: 0,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: tokens.control.radius,
+  "&:empty": { display: "none" },
+  "& button": {
+    width: "100%",
+    textAlign: "left",
+    background: "none",
+    border: "none",
+    color: tokens.ink,
+    font: "inherit",
+    padding: `${space(0.75)} ${space(1)}`,
+    cursor: "pointer",
+  },
+  "& li + li": { borderTop: `1px solid ${tokens.border}` },
+  "& button:hover": { background: tokens.hoverSurface },
+});
+
+const visitListStyles = css({
+  listStyle: "none",
+  margin: 0,
+  padding: 0,
+  display: "flex",
+  flexDirection: "column",
+  gap: space(0.5),
+  maxHeight: "14rem",
+  overflowY: "auto",
+  "& button": {
+    width: "100%",
+    textAlign: "left",
+    background: tokens.hoverSurface,
+    border: `1px solid ${tokens.border}`,
+    borderRadius: tokens.control.radius,
+    color: tokens.ink,
+    font: "inherit",
+    padding: `${space(0.75)} ${space(1)}`,
+    cursor: "pointer",
+  },
+  "& small": { display: "block", color: tokens.muted },
+});
+
+const fieldRowStyles = css({
+  display: "grid",
+  gridTemplateColumns: "1fr",
+  gap: space(1),
+  "& label": {
+    display: "flex",
+    flexDirection: "column",
+    gap: space(0.25),
+    fontSize: "0.75rem",
+    color: tokens.muted,
+  },
+  "& input": { minWidth: 0, width: "100%", boxSizing: "border-box" },
+});
+
+const progressStyles = css({ width: "100%", accentColor: tokens.accent });
+
+/** Address search used on the map page and in the replay studio. */
+function SearchBox(handle: Handle<{ id: string }>) {
+  return () => (
+    <form id={`${handle.props.id}-form`} role="search">
+      <Input
+        id={`${handle.props.id}-input`}
+        type="search"
+        placeholder="Search an address… (Enter)"
+        aria-label="Search an address"
+        enterKeyHint="search"
+        autocomplete="off"
+      />
+      <ul
+        id={`${handle.props.id}-results`}
+        mix={[searchResultsStyles]}
+        aria-live="polite"
+      />
+    </form>
+  );
+}
+
+export function renderPlowReplayPage(): RemixNode {
+  return (
+    <PlowShell title={`Replay studio · ${SITE_TITLE}`}>
+      <div mix={[studioStyles]}>
+        <section mix={[stageStyles]} aria-label="Replay preview">
+          <div mix={[stageBodyStyles]}>
+            <div id="replay-frame" mix={[frameStyles]}>
+              <div
+                id="replay-map"
+                style="position:absolute;left:0;right:0;top:0"
+              />
+              <div id="replay-frame-footer" mix={[frameFooterStyles]}>
+                Draw an area, pick a time range, then load the replay.
+              </div>
+              <canvas id="replay-canvas" hidden />
+            </div>
+          </div>
+          <div mix={[transportStyles]}>
+            <Button id="replay-play" type="button" variant="primary" disabled>
+              Play
+            </Button>
+            <input
+              id="replay-scrub"
+              type="range"
+              min="0"
+              max="1000"
+              value="0"
+              step="1"
+              disabled
+              aria-label="Replay position"
+            />
+            <span data-time id="replay-time">
+              —
+            </span>
+          </div>
+        </section>
+
+        <aside mix={[sideStyles]} aria-label="Replay settings">
+          <header>
+            <h1>Replay studio</h1>
+            <p style="margin:0.25rem 0 0;opacity:0.8">
+              Make a video of when plows visited an area.{" "}
+              <a href="/">Back to the map</a>
+            </p>
+          </header>
+
+          <section>
+            <h2>1. Area</h2>
+            <Stack>
+              <SearchBox id="replay-search" />
+              <div mix={[segmentedStyles]} role="group" aria-label="Area tools">
+                <button type="button" id="replay-draw" aria-pressed="false">
+                  Draw area
+                </button>
+                <button type="button" id="replay-use-view" aria-pressed="false">
+                  Use map view
+                </button>
+              </div>
+              <p id="replay-area" mix={[mutedStyles]}>
+                Drag on the map to draw a box. Tap once for the few streets
+                around a spot.
+              </p>
+            </Stack>
+          </section>
+
+          <section>
+            <h2>2. When</h2>
+            <Stack>
+              <div
+                mix={[segmentedStyles]}
+                role="group"
+                aria-label="Time range presets"
+                id="replay-presets"
+              >
+                {[
+                  ["12", "12h"],
+                  ["24", "24h"],
+                  ["48", "2 days"],
+                  ["168", "7 days"],
+                ].map(([h, label]) => (
+                  <button
+                    type="button"
+                    data-hours={h}
+                    aria-pressed={h === "24" ? "true" : "false"}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div mix={[fieldRowStyles]}>
+                <label>
+                  From
+                  <Input id="replay-since" type="datetime-local" />
+                </label>
+                <label>
+                  To
+                  <Input id="replay-until" type="datetime-local" />
+                </label>
+              </div>
+            </Stack>
+          </section>
+
+          <section>
+            <h2>3. Video</h2>
+            <Stack>
+              <div
+                mix={[segmentedStyles]}
+                role="group"
+                aria-label="Video length"
+                id="replay-length"
+              >
+                {["15", "30", "60"].map((s) => (
+                  <button
+                    type="button"
+                    data-len={s}
+                    aria-pressed={s === "30" ? "true" : "false"}
+                  >
+                    {`${s}s`}
+                  </button>
+                ))}
+              </div>
+              <div
+                mix={[segmentedStyles]}
+                role="group"
+                aria-label="Aspect ratio"
+                id="replay-aspect"
+              >
+                {[
+                  ["16:9", "Wide"],
+                  ["1:1", "Square"],
+                  ["9:16", "Tall"],
+                ].map(([a, label]) => (
+                  <button
+                    type="button"
+                    data-aspect={a}
+                    aria-pressed={a === "16:9" ? "true" : "false"}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div
+                mix={[segmentedStyles]}
+                role="group"
+                aria-label="Pacing"
+                id="replay-pacing"
+              >
+                <button
+                  type="button"
+                  data-pace="smart"
+                  aria-pressed="true"
+                  title="Skip quiet time, linger on plow visits"
+                >
+                  Smart pacing
+                </button>
+                <button
+                  type="button"
+                  data-pace="uniform"
+                  aria-pressed="false"
+                  title="Steady speed across the whole range"
+                >
+                  Steady
+                </button>
+              </div>
+              <Button id="replay-load" type="button" variant="primary">
+                Load replay
+              </Button>
+              <p id="replay-status" mix={[mutedStyles]} aria-live="polite" />
+            </Stack>
+          </section>
+
+          <section id="replay-visits-section" hidden>
+            <h2 id="replay-visits-title">Plow visits</h2>
+            <ul id="replay-visits" mix={[visitListStyles]} />
+          </section>
+
+          <section id="replay-export-section" hidden>
+            <h2>4. Share</h2>
+            <Stack>
+              <Button id="replay-export" type="button" variant="primary">
+                Export MP4
+              </Button>
+              <progress
+                id="replay-progress"
+                max="1"
+                value="0"
+                hidden
+                mix={[progressStyles]}
+              />
+              <Button id="replay-copy" type="button" variant="secondary">
+                Copy share link
+              </Button>
+              <p
+                id="replay-export-status"
+                mix={[mutedStyles]}
+                aria-live="polite"
+              />
+            </Stack>
+          </section>
+        </aside>
+      </div>
+      <script type="module" src="/assets/plow-replay-client.js" />
+    </PlowShell>
+  );
+}

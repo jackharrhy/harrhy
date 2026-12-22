@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 31 SQLite tables (BCNF), 25 typed intra-Orb relationships (`SqlType`-matched), 13 runtime edges, 16 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 3 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 39 SQLite tables (BCNF), 27 typed intra-Orb relationships (`SqlType`-matched), 19 runtime edges, 20 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 6 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -20,14 +20,18 @@ flowchart LR
     do_HarbourOrbObject["HarbourOrb (Silicon Harbour)"]
     do_AuthStoreOrbObject["AuthStoreOrb (OAuth + Magic Links)"]
     do_TelemetryOrbObject["TelemetryOrb"]
+    do_PlowOrbObject["PlowOrb (Live Board, Subscribers, Campaigns)"]
+    do_PlowSourceOrbObject["PlowSourceOrb (AVL Poller + Positions)"]
   end
   subgraph Object_Storage
     r2_site_media["R2 Media Buckets (per-site + Harbour PDFs)"]
     r2_telemetry_archives["R2 Telemetry NDJSON.gz Archives"]
+    r2_plow_archives["R2 Plow Daily Position Archives"]
   end
   subgraph External
     atproto_pds["ATProto PDS & Spaces (DIDs + Public/Private Records)"]
     ext_nightmail["nightmail.dev (Magic Links & Newsletters)"]
+    ext_plow_avl["Municipal & Provincial Plow AVL Feeds"]
   end
   edge -->|"http: SSR, API, RSS, MCP, Cap'n Web WS"| hub
   edge -->|"http: Studio UI, OTLP /v1/logs, Cap'n Web WS"| telemetry
@@ -40,6 +44,12 @@ flowchart LR
   hub -->|"atproto: OAuth, public blog sync, Spaces mirror"| atproto_pds
   hub -->|"nightmail: Transactional magic-link emails"| ext_nightmail
   hub -->|"otlp: Wide-event OTLP logs & spans"| telemetry
+  hub -->|"do_rpc: Live board WS, subscribers, campaigns"| do_PlowOrbObject
+  hub -->|"do_rpc: Coverage & source health queries"| do_PlowSourceOrbObject
+  do_PlowSourceOrbObject -->|"http: Alarm-driven AVL polling"| ext_plow_avl
+  do_PlowSourceOrbObject -->|"do_rpc: Live snapshot push"| do_PlowOrbObject
+  do_PlowSourceOrbObject -->|"r2: Daily gzipped NDJSON position archives"| r2_plow_archives
+  do_PlowOrbObject -->|"nightmail: Double opt-in confirmations & campaigns"| ext_nightmail
   telemetry -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_TelemetryOrbObject
   do_TelemetryOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
 ```
@@ -65,27 +75,37 @@ flowchart LR
   do_HarbourOrbObject -.->|"jobs.pdf_r2_key"| r2_site_media
   do_HarbourOrbObject -.->|"events.cover_r2_key"| r2_site_media
   do_TelemetryOrbObject -.->|"telemetry_archives.key"| r2_telemetry_archives
+  do_PlowSourceOrbObject -.->|"plow_archives.r2_key"| r2_plow_archives
+  do_PlowOrbObject -.->|"plow_live_vehicles.source_id"| do_PlowSourceOrbObject
+  do_PlowOrbObject -.->|"plow_subscribers.nightmail_contact_id"| ext_nightmail
+  do_PlowOrbObject -.->|"plow_campaigns.nightmail_campaign_id"| ext_nightmail
+  do_PlowOrbObject -.->|"orbit_tuples.subject_id"| atproto_pds
 ```
 
-| Source Orb              | Table.Column                     | Target Node             | Target Reference                      | Purpose                               |
-| ----------------------- | -------------------------------- | ----------------------- | ------------------------------------- | ------------------------------------- |
-| `do:TelemetryOrbObject` | `telemetry_events.site_id`       | `do:SiteOrbObject`      | DO instance key (siteId)              | Links wide events to a TeaCMS site    |
-| `do:TelemetryOrbObject` | `analytics_hourly.site_id`       | `do:SiteOrbObject`      | DO instance key (siteId)              | Hourly pageview/vital rollup per site |
-| `do:TelemetryOrbObject` | `analytics_daily_totals.site_id` | `do:SiteOrbObject`      | DO instance key (siteId)              | Daily unique visitor totals per site  |
-| `do:SiteOrbObject`      | `site_members.did`               | `atproto:pds`           | ATProto DID (did:plc:...)             | Site RBAC member identity             |
-| `do:SiteOrbObject`      | `site_pages.published_uri`       | `atproto:pds`           | at:// public record URI               | Mirrored public blog entry            |
-| `do:SiteOrbObject`      | `site_pages.space_uri`           | `atproto:pds`           | ATProto Space private record URI      | Mirrored private draft                |
-| `do:HarbourOrbObject`   | `orbit_tuples.subject_id`        | `atproto:pds`           | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity      |
-| `do:HarbourOrbObject`   | `audit_log.actor_did`            | `atproto:pds`           | ATProto DID                           | Moderation & mutation actor trail     |
-| `do:HarbourOrbObject`   | `entity_relations.verified_by`   | `atproto:pds`           | ATProto DID                           | Who verified an entity relation       |
-| `do:TelemetryOrbObject` | `telemetry_events.actor_did`     | `atproto:pds`           | ATProto DID                           | Request actor correlation in traces   |
-| `do:SiteOrbObject`      | `site_assets.r2_key`             | `r2:site_media`         | R2 object key                         | Uploaded TeaCMS site asset            |
-| `do:HarbourOrbObject`   | `entities.entity_logo_r2_key`    | `r2:site_media`         | R2 object key                         | Entity logo or avatar image           |
-| `do:HarbourOrbObject`   | `jobs.pdf_r2_key`                | `r2:site_media`         | R2 object key                         | Manually uploaded job description PDF |
-| `do:HarbourOrbObject`   | `events.cover_r2_key`            | `r2:site_media`         | R2 object key                         | Event cover image                     |
-| `do:TelemetryOrbObject` | `telemetry_archives.key`         | `r2:telemetry_archives` | R2 NDJSON.gz object key               | Archived wide-event batch             |
+| Source Orb               | Table.Column                            | Target Node              | Target Reference                      | Purpose                                             |
+| ------------------------ | --------------------------------------- | ------------------------ | ------------------------------------- | --------------------------------------------------- |
+| `do:TelemetryOrbObject`  | `telemetry_events.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Links wide events to a TeaCMS site                  |
+| `do:TelemetryOrbObject`  | `analytics_hourly.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Hourly pageview/vital rollup per site               |
+| `do:TelemetryOrbObject`  | `analytics_daily_totals.site_id`        | `do:SiteOrbObject`       | DO instance key (siteId)              | Daily unique visitor totals per site                |
+| `do:SiteOrbObject`       | `site_members.did`                      | `atproto:pds`            | ATProto DID (did:plc:...)             | Site RBAC member identity                           |
+| `do:SiteOrbObject`       | `site_pages.published_uri`              | `atproto:pds`            | at:// public record URI               | Mirrored public blog entry                          |
+| `do:SiteOrbObject`       | `site_pages.space_uri`                  | `atproto:pds`            | ATProto Space private record URI      | Mirrored private draft                              |
+| `do:HarbourOrbObject`    | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity                    |
+| `do:HarbourOrbObject`    | `audit_log.actor_did`                   | `atproto:pds`            | ATProto DID                           | Moderation & mutation actor trail                   |
+| `do:HarbourOrbObject`    | `entity_relations.verified_by`          | `atproto:pds`            | ATProto DID                           | Who verified an entity relation                     |
+| `do:TelemetryOrbObject`  | `telemetry_events.actor_did`            | `atproto:pds`            | ATProto DID                           | Request actor correlation in traces                 |
+| `do:SiteOrbObject`       | `site_assets.r2_key`                    | `r2:site_media`          | R2 object key                         | Uploaded TeaCMS site asset                          |
+| `do:HarbourOrbObject`    | `entities.entity_logo_r2_key`           | `r2:site_media`          | R2 object key                         | Entity logo or avatar image                         |
+| `do:HarbourOrbObject`    | `jobs.pdf_r2_key`                       | `r2:site_media`          | R2 object key                         | Manually uploaded job description PDF               |
+| `do:HarbourOrbObject`    | `events.cover_r2_key`                   | `r2:site_media`          | R2 object key                         | Event cover image                                   |
+| `do:TelemetryOrbObject`  | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key               | Archived wide-event batch                           |
+| `do:PlowSourceOrbObject` | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
+| `do:PlowOrbObject`       | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Live vehicle pushed by its source poller            |
+| `do:PlowOrbObject`       | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                  | Confirmed subscriber mirrored to the Nightmail list |
+| `do:PlowOrbObject`       | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
+| `do:PlowOrbObject`       | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
 
-## 3. All 31 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 39 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -891,6 +911,186 @@ erDiagram
 | `after_json`      | `TEXT`    | nullable    | —       |
 | `created_at`      | `INTEGER` | NOT NULL    | —       |
 
+### Where the Plow: PlowOrb (`apps/hub`) (3 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    PLOW_LIVE_VEHICLES {
+        TEXT source_id PK
+        TEXT vehicle_id PK
+        TEXT description
+        TEXT vehicle_type
+        REAL lng
+        REAL lat
+        INTEGER bearing
+        REAL speed
+        INTEGER observed_at
+        INTEGER received_at
+    }
+    PLOW_SUBSCRIBERS {
+        TEXT subscriber_id PK
+        TEXT email UK
+        TEXT display_name
+        TEXT subscriber_state
+        INTEGER wants_plow_alerts
+        INTEGER wants_projects
+        INTEGER wants_siliconharbour
+        TEXT note
+        TEXT signup_source
+        TEXT confirm_token_hash
+        TEXT unsubscribe_token_hash
+        TEXT consent_evidence
+        TEXT nightmail_contact_id
+        INTEGER created_at
+        INTEGER confirmed_at
+        INTEGER unsubscribed_at
+    }
+    PLOW_CAMPAIGNS {
+        TEXT campaign_id PK
+        TEXT campaign_subject
+        TEXT campaign_body
+        TEXT campaign_state
+        TEXT nightmail_campaign_id
+        INTEGER recipient_count
+        TEXT last_error
+        INTEGER created_at
+        INTEGER sent_at
+    }
+```
+
+#### `plow_live_vehicles` (PK: `source_id`, `vehicle_id`)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `source_id`    | `TEXT`    | PK          | —       |
+| `vehicle_id`   | `TEXT`    | PK          | —       |
+| `description`  | `TEXT`    | NOT NULL    | —       |
+| `vehicle_type` | `TEXT`    | NOT NULL    | —       |
+| `lng`          | `REAL`    | NOT NULL    | —       |
+| `lat`          | `REAL`    | NOT NULL    | —       |
+| `bearing`      | `INTEGER` | nullable    | —       |
+| `speed`        | `REAL`    | nullable    | —       |
+| `observed_at`  | `INTEGER` | NOT NULL    | —       |
+| `received_at`  | `INTEGER` | NOT NULL    | —       |
+
+#### `plow_subscribers` (PK: `subscriber_id`)
+
+Indexes: `idx_plow_subscribers_confirm` (confirm_token_hash); `idx_plow_subscribers_unsubscribe` (unsubscribe_token_hash)
+
+| Column                   | Type                           | Constraints      | Default |
+| ------------------------ | ------------------------------ | ---------------- | ------- |
+| `subscriber_id`          | `TEXT`                         | PK               | —       |
+| `email`                  | `TEXT`                         | UNIQUE, NOT NULL | —       |
+| `display_name`           | `TEXT`                         | nullable         | —       |
+| `subscriber_state`       | `TEXT` (`PlowSubscriberState`) | NOT NULL         | —       |
+| `wants_plow_alerts`      | `INTEGER`                      | NOT NULL         | `1`     |
+| `wants_projects`         | `INTEGER`                      | NOT NULL         | `0`     |
+| `wants_siliconharbour`   | `INTEGER`                      | NOT NULL         | `0`     |
+| `note`                   | `TEXT`                         | nullable         | —       |
+| `signup_source`          | `TEXT`                         | NOT NULL         | —       |
+| `confirm_token_hash`     | `TEXT`                         | nullable         | —       |
+| `unsubscribe_token_hash` | `TEXT`                         | NOT NULL         | —       |
+| `consent_evidence`       | `TEXT`                         | nullable         | —       |
+| `nightmail_contact_id`   | `TEXT`                         | nullable         | —       |
+| `created_at`             | `INTEGER`                      | NOT NULL         | —       |
+| `confirmed_at`           | `INTEGER`                      | nullable         | —       |
+| `unsubscribed_at`        | `INTEGER`                      | nullable         | —       |
+
+#### `plow_campaigns` (PK: `campaign_id`)
+
+| Column                  | Type                         | Constraints | Default |
+| ----------------------- | ---------------------------- | ----------- | ------- |
+| `campaign_id`           | `TEXT`                       | PK          | —       |
+| `campaign_subject`      | `TEXT`                       | NOT NULL    | —       |
+| `campaign_body`         | `TEXT`                       | NOT NULL    | —       |
+| `campaign_state`        | `TEXT` (`PlowCampaignState`) | NOT NULL    | —       |
+| `nightmail_campaign_id` | `TEXT`                       | nullable    | —       |
+| `recipient_count`       | `INTEGER`                    | nullable    | —       |
+| `last_error`            | `TEXT`                       | nullable    | —       |
+| `created_at`            | `INTEGER`                    | NOT NULL    | —       |
+| `sent_at`               | `INTEGER`                    | nullable    | —       |
+
+### Where the Plow: PlowSourceOrb (`apps/hub`) (4 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    PLOW_VEHICLES {
+        TEXT vehicle_id PK
+        TEXT description
+        TEXT vehicle_type
+        INTEGER first_seen_at
+        INTEGER last_seen_at
+    }
+    PLOW_POSITIONS {
+        TEXT vehicle_id PK
+        INTEGER observed_at PK
+        REAL lng
+        REAL lat
+        INTEGER bearing
+        REAL speed
+    }
+    PLOW_SOURCE_STATE {
+        TEXT source_id PK
+        TEXT health_state
+        INTEGER consecutive_failures
+        INTEGER last_polled_at
+        INTEGER last_success_at
+        INTEGER last_vehicle_count
+        TEXT last_error
+    }
+    PLOW_ARCHIVES {
+        TEXT archive_day PK
+        TEXT r2_key UK
+        INTEGER position_count
+        INTEGER archived_at
+    }
+    PLOW_VEHICLES ||--o{ PLOW_POSITIONS : "reported"
+```
+
+#### `plow_vehicles` (PK: `vehicle_id`)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `vehicle_id`    | `TEXT`    | PK          | —       |
+| `description`   | `TEXT`    | NOT NULL    | —       |
+| `vehicle_type`  | `TEXT`    | NOT NULL    | —       |
+| `first_seen_at` | `INTEGER` | NOT NULL    | —       |
+| `last_seen_at`  | `INTEGER` | NOT NULL    | —       |
+
+#### `plow_positions` (PK: `vehicle_id`, `observed_at`)
+
+Indexes: `idx_plow_positions_observed` (observed_at); `idx_plow_positions_lat_lng` (lat, lng)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `vehicle_id`  | `TEXT`    | PK          | —       |
+| `observed_at` | `INTEGER` | PK          | —       |
+| `lng`         | `REAL`    | NOT NULL    | —       |
+| `lat`         | `REAL`    | NOT NULL    | —       |
+| `bearing`     | `INTEGER` | nullable    | —       |
+| `speed`       | `REAL`    | nullable    | —       |
+
+#### `plow_source_state` (PK: `source_id`)
+
+| Column                 | Type                             | Constraints | Default |
+| ---------------------- | -------------------------------- | ----------- | ------- |
+| `source_id`            | `TEXT`                           | PK          | —       |
+| `health_state`         | `TEXT` (`PlowSourceHealthState`) | NOT NULL    | —       |
+| `consecutive_failures` | `INTEGER`                        | NOT NULL    | `0`     |
+| `last_polled_at`       | `INTEGER`                        | nullable    | —       |
+| `last_success_at`      | `INTEGER`                        | nullable    | —       |
+| `last_vehicle_count`   | `INTEGER`                        | NOT NULL    | `0`     |
+| `last_error`           | `TEXT`                           | nullable    | —       |
+
+#### `plow_archives` (PK: `archive_day`)
+
+| Column           | Type      | Constraints      | Default |
+| ---------------- | --------- | ---------------- | ------- |
+| `archive_day`    | `TEXT`    | PK               | —       |
+| `r2_key`         | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `position_count` | `INTEGER` | NOT NULL         | —       |
+| `archived_at`    | `INTEGER` | NOT NULL         | —       |
+
 ## 4. Verified Domain State Machines
 
 Every high-value lifecycle state machine is declared in `Data/Machines.lean`, proved in `Proofs/StateMachines.lean`, and emitted to TypeScript (`*.machine.gen.ts`).
@@ -974,6 +1174,61 @@ stateDiagram-v2
     shed --> shed: auto_brake
 ```
 
+### Plow Source Health & Poll Backoff
+
+- **Owning Orb:** `do:PlowSourceOrbObject`
+- **Governs:** `plow_source_state`
+- **Initial State:** `pending`
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> healthy: poll_ok
+    pending --> degraded: poll_failed
+    healthy --> healthy: poll_ok
+    healthy --> degraded: poll_failed
+    degraded --> healthy: poll_ok
+    degraded --> degraded: poll_failed
+    degraded --> down: give_up
+    down --> healthy: poll_ok
+    down --> down: poll_failed
+```
+
+### Plow Subscriber Double Opt-In Consent
+
+- **Owning Orb:** `do:PlowOrbObject`
+- **Governs:** `plow_subscribers`
+- **Initial State:** `pending`
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> confirmed: confirm
+    pending --> confirmed: import_consent
+    pending --> unsubscribed: unsubscribe
+    pending --> pending: resubscribe
+    confirmed --> confirmed: confirm
+    confirmed --> unsubscribed: unsubscribe
+    unsubscribed --> unsubscribed: unsubscribe
+    unsubscribed --> pending: resubscribe
+```
+
+### Plow Campaign Delivery
+
+- **Owning Orb:** `do:PlowOrbObject`
+- **Governs:** `plow_campaigns`
+- **Initial State:** `draft`
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> draft: edit
+    draft --> sending: send
+    sending --> sent: delivered
+    sending --> failed: fail
+    failed --> draft: retry
+```
+
 ## 5. Verified `HarbourOrb` Mutation Catalog (19 Operations)
 
 Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `harbourModel`, every mutation is audited, and `audit_log` is strictly append-only.
@@ -1000,7 +1255,24 @@ Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `
 | `grantCapability`      | Governance & ReBAC | `system#superadmin`          | `orbit_tuples`                                                                       | true    |
 | `revokeCapability`     | Governance & ReBAC | `system#superadmin`          | `orbit_tuples`                                                                       | true    |
 
-## 6. Verified Silicon Harbour Entity-Kind Access Matrix
+## 6. Verified `PlowOrb` Mutation Catalog (10 Operations)
+
+Every mutable `PlowOrb` table is covered, every guard exists in `plowModel`, `campaign_state` is locked to the verified machine, and every mutation except high-frequency live ingest is audited.
+
+| Operation             | Group       | Zanzibar Guard              | Tables Written                             | Audited |
+| --------------------- | ----------- | --------------------------- | ------------------------------------------ | ------- |
+| `ingestLiveSnapshot`  | Live        | `system#ingest_live`        | `plow_live_vehicles`, `plow_live_vehicles` | false   |
+| `subscribe`           | Subscribers | `system#manage_subscribers` | `plow_subscribers`                         | true    |
+| `confirmSubscription` | Subscribers | `system#manage_subscribers` | `plow_subscribers`                         | true    |
+| `unsubscribe`         | Subscribers | `system#manage_subscribers` | `plow_subscribers`                         | true    |
+| `importSubscribers`   | Subscribers | `system#manage_subscribers` | `plow_subscribers`                         | true    |
+| `deleteSubscriber`    | Subscribers | `system#manage_subscribers` | `plow_subscribers`                         | true    |
+| `draftCampaign`       | Campaigns   | `system#send_campaigns`     | `plow_campaigns`                           | true    |
+| `sendCampaign`        | Campaigns   | `system#send_campaigns`     | `plow_campaigns`                           | true    |
+| `grantPlowRole`       | Access      | `system#superadmin`         | `orbit_tuples`                             | true    |
+| `revokePlowRole`      | Access      | `system#superadmin`         | `orbit_tuples`                             | true    |
+
+## 7. Verified Silicon Harbour Entity-Kind Access Matrix
 
 Granting access to an entity implies a fixed capability profile determined by its kind (proven in `Proofs/Zanzibar.lean`; affiliation edges never escalate edit rights).
 

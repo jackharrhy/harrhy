@@ -630,6 +630,38 @@ export const harbourTheme: Readonly<ThemeTokens> = extendTheme(cleanTheme, {
   },
 });
 
+/** Where the Plow: night-slate surfaces for a full-bleed winter map, sky-blue accent. */
+export const plowTheme: Readonly<ThemeTokens> = extendTheme(cleanTheme, {
+  colorScheme: "dark",
+  canvas: "#0b1220",
+  surface: "rgb(15 23 42 / 0.92)",
+  elevated: "#162036",
+  ink: "#e5e7eb",
+  muted: "#9ca3af",
+  border: "rgb(255 255 255 / 0.12)",
+  hoverSurface: "rgb(255 255 255 / 0.06)",
+  selectedSurface: "rgb(96 165 250 / 0.25)",
+  selectedInk: "#f9fafb",
+  disabledSurface: "rgb(255 255 255 / 0.04)",
+  accent: "#60a5fa",
+  onAccent: "#0b1220",
+  focus: "#93c5fd",
+  danger: "#f87171",
+  onDanger: "#0b1220",
+  dangerSurface: "rgb(248 113 113 / 0.12)",
+  success: "#4ade80",
+  successSurface: "rgb(74 222 128 / 0.12)",
+  control: {
+    border: "rgb(255 255 255 / 0.2)",
+    radius: "0.375rem",
+  },
+  panel: {
+    radius: "0.75rem",
+  },
+  overlayShadow: "0 0.5rem 2rem rgb(0 0 0 / 0.5)",
+  textSize: "0.875rem",
+});
+
 const displayTypography = {
   fontFamily: "var(--hui-font-display)",
   fontVariationSettings: "var(--hui-font-display-variation)",

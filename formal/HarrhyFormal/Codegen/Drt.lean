@@ -1,6 +1,7 @@
 import HarrhyFormal.Data.Types
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.TeaCMS
+import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Machines
 import HarrhyFormal.Semantics.Zanzibar
 import HarrhyFormal.Semantics.StateMachine
@@ -117,6 +118,30 @@ private def teacmsScenario : RebacScenario :=
           objType := "site", objId := "site-a", rel := "owner", subjType := "did", subjId := "did:plc:jack" }
       ] }
 
+private def plowScenario : RebacScenario :=
+  { name := "plow_owner_delegates_and_ingest_isolation"
+    modelName := "plow"
+    model := Data.Plow.plowModel
+    tuples :=
+      [ { objType := "system", objId := "plow", rel := "superadmin", subjType := "did", subjId := "did:plc:jack" }
+      , { objType := "system", objId := "plow", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:helper" }
+      , { objType := "system", objId := "plow", rel := "ingest_live", subjType := "did", subjId := "did:web:plow-source" }
+      ]
+    queries :=
+      [ { label := "owner sends campaigns via superadmin"
+          objType := "system", objId := "plow", rel := "send_campaigns", subjType := "did", subjId := "did:plc:jack" }
+      , { label := "delegate manages subscribers"
+          objType := "system", objId := "plow", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:helper" }
+      , { label := "adversarial: subscriber delegate CANNOT send campaigns"
+          objType := "system", objId := "plow", rel := "send_campaigns", subjType := "did", subjId := "did:plc:helper" }
+      , { label := "adversarial: source poller CANNOT manage subscribers"
+          objType := "system", objId := "plow", rel := "manage_subscribers", subjType := "did", subjId := "did:web:plow-source" }
+      , { label := "adversarial: owner is not implicitly a live ingester"
+          objType := "system", objId := "plow", rel := "ingest_live", subjType := "did", subjId := "did:plc:jack" }
+      , { label := "source poller ingests live snapshots"
+          objType := "system", objId := "plow", rel := "ingest_live", subjType := "did", subjId := "did:web:plow-source" }
+      ] }
+
 private def renderTuple (t : Tuple) : String :=
   let subjRelPart := match t.subjRel with
     | none => ""
@@ -160,7 +185,7 @@ private def renderMachineVectors (m : MachineSpec) : String :=
     ]
 
 def emitDrtVectorsTs : String :=
-  let rebacScenarios := [harbourScenario, teacmsScenario]
+  let rebacScenarios := [harbourScenario, teacmsScenario, plowScenario]
   let rebacBody := String.intercalate "\n" (rebacScenarios.map renderScenario)
   let machineBody := String.intercalate "\n" (Data.Machines.allMachines.map renderMachineVectors)
   String.intercalate "\n"
@@ -188,7 +213,7 @@ def emitDrtVectorsTs : String :=
     , ""
     , "export interface RebacDrtScenario {"
     , "  readonly name: string;"
-    , "  readonly model: \"harbour\" | \"teacms\";"
+    , "  readonly model: \"harbour\" | \"teacms\" | \"plow\";"
     , "  readonly tuples: readonly RebacDrtTuple[];"
     , "  readonly queries: readonly RebacDrtQuery[];"
     , "}"
@@ -200,7 +225,7 @@ def emitDrtVectorsTs : String :=
     , "}"
     , ""
     , "export interface MachineDrtSuite {"
-    , "  readonly machine: \"HarbourJob\" | \"TeaCMSPage\" | \"TelemetryGear\";"
+    , "  readonly machine: " ++ String.intercalate " | " (Data.Machines.allMachines.map fun m => s!"\"{m.tsPrefix}\"") ++ ";"
     , "  readonly vectors: readonly MachineDrtVector[];"
     , "}"
     , ""

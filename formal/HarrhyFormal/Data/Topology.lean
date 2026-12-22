@@ -3,6 +3,7 @@ import HarrhyFormal.Data.Orbit
 import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Telemetry
 import HarrhyFormal.Data.Harbour
+import HarrhyFormal.Data.Plow
 
 /-!
 # Harrhy Distributed Topology, Explicit Orb → Table Ownership & Cross-SQLite References
@@ -20,10 +21,14 @@ def harrhyNodes : List ServiceNode :=
   , { id := "do:HarbourOrbObject", label := "HarbourOrb (Silicon Harbour)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:AuthStoreOrbObject", label := "AuthStoreOrb (OAuth + Magic Links)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:TelemetryOrbObject", label := "TelemetryOrb", tier := .orb, sqliteScope := some "singleton DO SQLite" }
+  , { id := "do:PlowOrbObject", label := "PlowOrb (Live Board, Subscribers, Campaigns)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
+  , { id := "do:PlowSourceOrbObject", label := "PlowSourceOrb (AVL Poller + Positions)", tier := .orb, sqliteScope := some "per-source DO SQLite" }
   , { id := "r2:site_media", label := "R2 Media Buckets (per-site + Harbour PDFs)", tier := .storage }
   , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
+  , { id := "r2:plow_archives", label := "R2 Plow Daily Position Archives", tier := .storage }
   , { id := "atproto:pds", label := "ATProto PDS & Spaces (DIDs + Public/Private Records)", tier := .external }
   , { id := "ext:nightmail", label := "nightmail.dev (Magic Links & Newsletters)", tier := .external }
+  , { id := "ext:plow_avl", label := "Municipal & Provincial Plow AVL Feeds", tier := .external }
   ]
 
 /-- Explicit mapping of which Durable Object Orb owns which SQLite tables.
@@ -34,6 +39,8 @@ def orbTableOwnership : List (String × List TableSpec) :=
   , ("do:GuestbookOrbObject", [TeaCMS.guestbookEntriesSpec])
   , ("do:HarbourOrbObject", Harbour.tableSpecs ++ Orbit.tableSpecs)
   , ("do:TelemetryOrbObject", Telemetry.tableSpecs)
+  , ("do:PlowOrbObject", Plow.tableSpecs ++ Orbit.tableSpecs)
+  , ("do:PlowSourceOrbObject", Plow.sourceTableSpecs)
   ]
 
 def harrhyEdges : List ServiceEdge :=
@@ -48,6 +55,12 @@ def harrhyEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "atproto:pds", protocol := "atproto", label := "OAuth, public blog sync, Spaces mirror" }
   , { fromId := "hub", toId := "ext:nightmail", protocol := "nightmail", label := "Transactional magic-link emails" }
   , { fromId := "hub", toId := "telemetry", protocol := "otlp", label := "Wide-event OTLP logs & spans" }
+  , { fromId := "hub", toId := "do:PlowOrbObject", protocol := "do_rpc", label := "Live board WS, subscribers, campaigns" }
+  , { fromId := "hub", toId := "do:PlowSourceOrbObject", protocol := "do_rpc", label := "Coverage & source health queries" }
+  , { fromId := "do:PlowSourceOrbObject", toId := "ext:plow_avl", protocol := "http", label := "Alarm-driven AVL polling" }
+  , { fromId := "do:PlowSourceOrbObject", toId := "do:PlowOrbObject", protocol := "do_rpc", label := "Live snapshot push" }
+  , { fromId := "do:PlowSourceOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON position archives" }
+  , { fromId := "do:PlowOrbObject", toId := "ext:nightmail", protocol := "nightmail", label := "Double opt-in confirmations & campaigns" }
   , { fromId := "telemetry", toId := "do:TelemetryOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "do:TelemetryOrbObject", toId := "r2:telemetry_archives", protocol := "r2", label := "Hourly gzipped NDJSON archival" }
   ]
@@ -83,6 +96,16 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Event cover image" }
   , { fromOrb := "do:TelemetryOrbObject", fromTable := "telemetry_archives", fromCol := "key"
       toNodeId := "r2:telemetry_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived wide-event batch" }
+  , { fromOrb := "do:PlowSourceOrbObject", fromTable := "plow_archives", fromCol := "r2_key"
+      toNodeId := "r2:plow_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived day of plow positions" }
+  , { fromOrb := "do:PlowOrbObject", fromTable := "plow_live_vehicles", fromCol := "source_id"
+      toNodeId := "do:PlowSourceOrbObject", toDetail := "DO instance key (sourceId)", note := "Live vehicle pushed by its source poller" }
+  , { fromOrb := "do:PlowOrbObject", fromTable := "plow_subscribers", fromCol := "nightmail_contact_id"
+      toNodeId := "ext:nightmail", toDetail := "Nightmail contact id", note := "Confirmed subscriber mirrored to the Nightmail list" }
+  , { fromOrb := "do:PlowOrbObject", fromTable := "plow_campaigns", fromCol := "nightmail_campaign_id"
+      toNodeId := "ext:nightmail", toDetail := "Nightmail campaign id", note := "Campaign delivered by Nightmail" }
+  , { fromOrb := "do:PlowOrbObject", fromTable := "orbit_tuples", fromCol := "subject_id"
+      toNodeId := "atproto:pds", toDetail := "ATProto DID (when subject_type='did')", note := "Plow owner & delegate identity" }
   ]
 
 end HarrhyFormal.Data.Topology

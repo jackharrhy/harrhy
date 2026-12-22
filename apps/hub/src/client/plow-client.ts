@@ -1,0 +1,701 @@
+/**
+ * Where the Plow browser client: MapLibre map, live vehicles streamed from the
+ * PlowOrb over Cap'n Web, coverage trails with time scrubbing and playback, and
+ * the mobile bottom sheet.
+ */
+import maplibregl from "maplibre-gl";
+import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";
+import { connectOrb } from "@harrhy/orbit/client";
+import type { PlowLiveVehicleRow } from "../orbs/plow-store.ts";
+import type { PlowPublicSource } from "../views/plow.tsx";
+import { wireAddressSearch } from "./plow-search.ts";
+
+interface PointFeature {
+  type: "Feature";
+  geometry: { type: "Point"; coordinates: [number, number] };
+  properties: Record<string, any>;
+}
+
+interface Collection<F> {
+  type: "FeatureCollection";
+  features: F[];
+}
+
+interface LineFeature {
+  type: "Feature";
+  geometry: { type: "LineString"; coordinates: [number, number][] };
+  properties: Record<string, unknown>;
+}
+
+interface Boot {
+  sources: PlowPublicSource[];
+  live: Collection<PointFeature>;
+  types: { key: TypeKey; label: string; color: string }[];
+}
+
+type TypeKey = "plow" | "loader" | "grader" | "other";
+
+interface CoverageFeature {
+  geometry: { coordinates: [number, number][] };
+  properties: {
+    source: string;
+    vehicle_id: string;
+    vehicle_type: string;
+    description: string;
+    timestamps: number[];
+  };
+}
+
+const style = document.createElement("style");
+style.textContent = maplibreCss;
+document.head.appendChild(style);
+
+const $ = <T extends HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
+const boot = JSON.parse($("plow-boot").textContent ?? "{}") as Boot;
+const colors = Object.fromEntries(
+  boot.types.map((t) => [t.key, t.color]),
+) as Record<TypeKey, string>;
+const mobile = window.matchMedia("(max-width: 640px)");
+
+export function typeKey(vehicleType: string): TypeKey {
+  const t = vehicleType.toUpperCase();
+  if (t.includes("LOADER")) return "loader";
+  if (t.includes("GRADER")) return "grader";
+  if (t.includes("PLOW") || t.includes("TRUCK")) return "plow";
+  return "other";
+}
+
+function relativeTime(ms: number): string {
+  const mins = Math.round((Date.now() - ms) / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  return hours < 48 ? `${hours} h ago` : new Date(ms).toLocaleDateString();
+}
+
+function storage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function store(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Private mode / blocked storage: preferences are optional.
+  }
+}
+
+// ── Map ─────────────────────────────────────────────────────────────────
+
+const savedView = storage<{ center: [number, number]; zoom: number } | null>(
+  "plow:view",
+  null,
+);
+const map = new maplibregl.Map({
+  container: "plow-map",
+  style: "https://tiles.openfreemap.org/styles/liberty",
+  center: savedView?.center ?? [-52.71, 47.56],
+  zoom: savedView?.zoom ?? 12,
+  attributionControl: { compact: true },
+});
+map.addControl(
+  new maplibregl.NavigationControl({ showCompass: false }),
+  "bottom-left",
+);
+map.addControl(
+  new maplibregl.GeolocateControl({
+    positionOptions: { enableHighAccuracy: true },
+    trackUserLocation: true,
+  }),
+  "bottom-left",
+);
+function syncReplayLink() {
+  const b = map.getBounds();
+  const link = document.getElementById(
+    "plow-replay-link",
+  ) as HTMLAnchorElement | null;
+  if (link) {
+    const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
+      .map((n) => n.toFixed(5))
+      .join(",");
+    link.href = `/replay?bbox=${bbox}`;
+  }
+}
+map.on("moveend", () => {
+  const c = map.getCenter();
+  store("plow:view", { center: [c.lng, c.lat], zoom: map.getZoom() });
+  syncReplayLink();
+});
+
+// Address search. MapLibre's geolocate only leaves "follow me" on a non-zoom
+// move, and flyTo zooms, so signal a user move first; otherwise the next GPS
+// fix yanks the map back from the address you searched for (#18).
+const searchMarker = new maplibregl.Marker({ color: "#60a5fa" });
+wireAddressSearch("plow-search", (r) => {
+  searchMarker.setLngLat([r.lng, r.lat]).addTo(map);
+  setSheet(false);
+  map.fire("movestart", { originalEvent: new Event("search") });
+  map.flyTo({ center: [r.lng, r.lat], zoom: 16 });
+});
+
+function arrowImage(color: string): ImageData {
+  const size = 40;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  ctx.translate(size / 2, size / 2);
+  ctx.beginPath();
+  ctx.moveTo(0, -15);
+  ctx.lineTo(11, 13);
+  ctx.lineTo(0, 7);
+  ctx.lineTo(-11, 13);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#0b1220";
+  ctx.stroke();
+  return ctx.getImageData(0, 0, size, size);
+}
+
+// ── Filters (sources × vehicle types) ───────────────────────────────────
+
+const enabledSources = new Set(
+  storage<string[] | null>("plow:sources", null) ??
+    boot.sources.map((s) => s.id),
+);
+const enabledTypes = new Set<TypeKey>(["plow", "loader", "grader", "other"]);
+
+function filterExpr(): maplibregl.FilterSpecification {
+  return [
+    "all",
+    ["in", ["get", "source"], ["literal", [...enabledSources]]],
+    ["in", ["get", "type_key"], ["literal", [...enabledTypes]]],
+  ];
+}
+
+function applyFilters() {
+  for (const layer of [
+    "plow-live",
+    "plow-live-labels",
+    "plow-coverage-lines",
+    "plow-coverage-heat",
+  ]) {
+    if (map.getLayer(layer)) map.setFilter(layer, filterExpr());
+  }
+  store("plow:sources", [...enabledSources]);
+}
+
+for (const input of document.querySelectorAll<HTMLInputElement>(
+  "input[data-source]",
+)) {
+  input.checked = enabledSources.has(input.dataset.source!);
+  input.addEventListener("change", () => {
+    if (input.checked) enabledSources.add(input.dataset.source!);
+    else enabledSources.delete(input.dataset.source!);
+    applyFilters();
+  });
+}
+for (const input of document.querySelectorAll<HTMLInputElement>(
+  "input[data-type]",
+)) {
+  input.addEventListener("change", () => {
+    const key = input.dataset.type as TypeKey;
+    if (input.checked) enabledTypes.add(key);
+    else enabledTypes.delete(key);
+    applyFilters();
+  });
+}
+for (const btn of document.querySelectorAll<HTMLButtonElement>(
+  "button[data-fly]",
+)) {
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    const src = boot.sources.find((s) => s.id === btn.dataset.fly);
+    if (src) {
+      setSheet(false);
+      map.flyTo({ center: src.center, zoom: src.zoom });
+    }
+  });
+}
+
+// ── Live vehicles ───────────────────────────────────────────────────────
+
+let liveFeatures: PointFeature[] = [];
+
+function withTypeKeys(features: PointFeature[]) {
+  return features.map((f) => ({
+    ...f,
+    properties: {
+      ...f.properties,
+      bearing: Number(f.properties?.bearing ?? 0),
+      type_key: typeKey(String(f.properties?.vehicle_type ?? "")),
+    },
+  }));
+}
+
+function rowsToFeatures(rows: PlowLiveVehicleRow[]): PointFeature[] {
+  return rows.map((v) => ({
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [v.lng, v.lat] },
+    properties: {
+      source: v.source_id,
+      vehicle_id: v.vehicle_id,
+      description: v.description,
+      vehicle_type: v.vehicle_type,
+      bearing: v.bearing ?? 0,
+      speed: v.speed,
+      observed_at: v.observed_at,
+    },
+  }));
+}
+
+const TWEEN_MS = 1200;
+const featureKey = (f: PointFeature) =>
+  `${f.properties.source}/${f.properties.vehicle_id}`;
+let tweenFrame: number | null = null;
+
+/** Glide vehicles from where they were drawn to their new position (#9). */
+function setLive(features: PointFeature[]) {
+  const from = new Map(
+    liveFeatures.map((f) => [featureKey(f), f.geometry.coordinates]),
+  );
+  liveFeatures = withTypeKeys(features);
+  updateStatus();
+  const src = map.getSource("plow-live") as
+    | maplibregl.GeoJSONSource
+    | undefined;
+  if (!src) return;
+  if (tweenFrame !== null) cancelAnimationFrame(tweenFrame);
+  const reduceMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  const started = performance.now();
+  const frame = (now: number) => {
+    const k = reduceMotion ? 1 : Math.min(1, (now - started) / TWEEN_MS);
+    const ease = 1 - (1 - k) ** 3;
+    src.setData({
+      type: "FeatureCollection",
+      features: liveFeatures.map((f) => {
+        const a = from.get(featureKey(f));
+        const [x, y] = f.geometry.coordinates;
+        // Big jumps (new vehicle, long gap) snap instead of sliding across town.
+        if (!a || k === 1 || Math.abs(a[0] - x) + Math.abs(a[1] - y) > 0.02)
+          return f;
+        return {
+          ...f,
+          geometry: {
+            type: "Point" as const,
+            coordinates: [
+              a[0] + (x - a[0]) * ease,
+              a[1] + (y - a[1]) * ease,
+            ] as [number, number],
+          },
+        };
+      }),
+    });
+    tweenFrame = k < 1 ? requestAnimationFrame(frame) : null;
+  };
+  tweenFrame = requestAnimationFrame(frame);
+}
+
+let connected = false;
+function updateStatus() {
+  if (mode !== "live") return;
+  const visible = liveFeatures.filter(
+    (f) =>
+      enabledSources.has(String(f.properties?.source)) &&
+      enabledTypes.has(f.properties?.type_key),
+  ).length;
+  $("plow-status").textContent =
+    `${visible} vehicles${connected ? " · live" : ""}`;
+}
+
+setLive(boot.live.features);
+
+const orb = connectOrb<{ live: PlowLiveVehicleRow[] }>(
+  `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
+);
+orb.onConnection((c) => {
+  connected = c;
+  updateStatus();
+});
+orb.watchView("live", (rows) => setLive(rowsToFeatures(rows)));
+
+// ── Vehicle detail ──────────────────────────────────────────────────────
+
+function showDetail(p: Record<string, unknown>) {
+  const source =
+    boot.sources.find((s) => s.id === p.source)?.name ?? String(p.source);
+  $("plow-detail-name").textContent = String(p.description || p.vehicle_id);
+  $("plow-detail-meta").textContent = [
+    String(p.vehicle_type),
+    source,
+    typeof p.speed === "number" ? `${p.speed} km/h` : null,
+    `updated ${relativeTime(Number(p.observed_at))}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  $("plow-detail").hidden = false;
+}
+let trailRequest = 0;
+async function showTrail(p: Record<string, unknown>) {
+  const request = ++trailRequest;
+  const params = new URLSearchParams({
+    hours: "2",
+    source: String(p.source),
+    vehicle: String(p.vehicle_id),
+  });
+  try {
+    const fc = (await (
+      await fetch(`/api/coverage?${params}`)
+    ).json()) as Collection<LineFeature>;
+    if (request !== trailRequest) return;
+    (
+      map.getSource("plow-trail") as maplibregl.GeoJSONSource | undefined
+    )?.setData(fc);
+  } catch {
+    // The detail panel still works without a trail.
+  }
+}
+
+function clearTrail() {
+  trailRequest++;
+  (
+    map.getSource("plow-trail") as maplibregl.GeoJSONSource | undefined
+  )?.setData({
+    type: "FeatureCollection",
+    features: [],
+  });
+}
+
+$("plow-detail-close").addEventListener("click", () => {
+  $("plow-detail").hidden = true;
+  clearTrail();
+});
+
+// ── Coverage ────────────────────────────────────────────────────────────
+
+type Mode = "live" | "coverage";
+let mode: Mode = "live";
+let coverage: CoverageFeature[] = [];
+let windowStart = 0;
+let windowEnd = 0;
+let coverageStyle: "lines" | "heatmap" = "lines";
+let hours = 24;
+let playing: number | null = null;
+
+function cutoffFromSlider(): number {
+  const v = Number(($("plow-time") as HTMLInputElement).value) / 1000;
+  return windowStart + (windowEnd - windowStart) * v;
+}
+
+/** Coverage trails clipped to `[windowStart, cutoff]`, typed for the layers. */
+function clippedCoverage(cutoff: number): Collection<LineFeature> {
+  const features: LineFeature[] = [];
+  for (const f of coverage) {
+    const ts = f.properties.timestamps;
+    let n = 0;
+    while (n < ts.length && ts[n]! <= cutoff) n += 1;
+    if (n < 2) continue;
+    features.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: f.geometry.coordinates.slice(0, n),
+      },
+      properties: {
+        source: f.properties.source,
+        type_key: typeKey(f.properties.vehicle_type),
+        last: ts[n - 1],
+      },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+function renderCoverage() {
+  const cutoff = cutoffFromSlider();
+  (
+    map.getSource("plow-coverage") as maplibregl.GeoJSONSource | undefined
+  )?.setData(clippedCoverage(cutoff));
+  const label = $("plow-time-label");
+  label.textContent =
+    Number(($("plow-time") as HTMLInputElement).value) >= 1000
+      ? `Last ${hours} hours`
+      : `Up to ${new Date(cutoff).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}`;
+}
+
+let renderQueued = false;
+function queueRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    renderCoverage();
+  });
+}
+
+async function loadCoverage() {
+  stopPlayback();
+  $("plow-coverage-status").textContent = "Loading coverage…";
+  windowEnd = Date.now();
+  windowStart = windowEnd - hours * 3_600_000;
+  try {
+    const res = await fetch(`/api/coverage?hours=${hours}`);
+    const data = (await res.json()) as { features: CoverageFeature[] };
+    coverage = data.features;
+    $("plow-coverage-status").textContent = `${coverage.length} trails`;
+  } catch {
+    coverage = [];
+    $("plow-coverage-status").textContent =
+      "Couldn't load coverage. Try again in a moment.";
+  }
+  renderCoverage();
+}
+
+function stopPlayback() {
+  if (playing !== null) cancelAnimationFrame(playing);
+  playing = null;
+  $("plow-play").textContent = "Play";
+}
+
+$("plow-play").addEventListener("click", () => {
+  if (playing !== null) return stopPlayback();
+  const slider = $("plow-time") as HTMLInputElement;
+  if (Number(slider.value) >= 1000) slider.value = "0";
+  const started = performance.now() - (Number(slider.value) / 1000) * 15_000;
+  $("plow-play").textContent = "Pause";
+  const tick = (t: number) => {
+    const v = Math.min(1000, ((t - started) / 15_000) * 1000);
+    slider.value = String(v);
+    renderCoverage();
+    playing = v >= 1000 ? null : requestAnimationFrame(tick);
+    if (playing === null) $("plow-play").textContent = "Play";
+  };
+  playing = requestAnimationFrame(tick);
+});
+$("plow-time").addEventListener("input", () => {
+  stopPlayback();
+  queueRender();
+});
+
+function pressGroup(groupId: string, attr: string, value: string) {
+  for (const b of $(groupId).querySelectorAll<HTMLButtonElement>(
+    `button[${attr}]`,
+  )) {
+    b.setAttribute("aria-pressed", String(b.getAttribute(attr) === value));
+  }
+}
+
+$("plow-hours").addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
+    "button[data-hours]",
+  );
+  if (!btn) return;
+  hours = Number(btn.dataset.hours);
+  pressGroup("plow-hours", "data-hours", btn.dataset.hours!);
+  ($("plow-time") as HTMLInputElement).value = "1000";
+  void loadCoverage();
+});
+$("plow-style").addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
+    "button[data-style]",
+  );
+  if (!btn) return;
+  coverageStyle = btn.dataset.style as "lines" | "heatmap";
+  pressGroup("plow-style", "data-style", coverageStyle);
+  applyLayerVisibility();
+});
+
+const vis = (on: boolean) => (on ? "visible" : "none");
+
+function applyLayerVisibility() {
+  if (!map.getLayer("plow-live")) return;
+  map.setLayoutProperty("plow-live", "visibility", vis(mode === "live"));
+  map.setLayoutProperty("plow-live-labels", "visibility", vis(mode === "live"));
+  map.setLayoutProperty("plow-trail", "visibility", vis(mode === "live"));
+  map.setLayoutProperty(
+    "plow-coverage-lines",
+    "visibility",
+    vis(mode === "coverage" && coverageStyle === "lines"),
+  );
+  map.setLayoutProperty(
+    "plow-coverage-heat",
+    "visibility",
+    vis(mode === "coverage" && coverageStyle === "heatmap"),
+  );
+}
+
+function setMode(next: Mode) {
+  mode = next;
+  $("plow-mode-live").setAttribute("aria-pressed", String(mode === "live"));
+  $("plow-mode-coverage").setAttribute(
+    "aria-pressed",
+    String(mode === "coverage"),
+  );
+  $("plow-coverage").hidden = mode !== "coverage";
+  $("plow-detail").hidden = true;
+  applyLayerVisibility();
+  if (mode === "coverage") {
+    $("plow-status").textContent = "Where plows have been";
+    void loadCoverage();
+  } else {
+    stopPlayback();
+    updateStatus();
+  }
+}
+$("plow-mode-live").addEventListener("click", () => setMode("live"));
+$("plow-mode-coverage").addEventListener("click", () => setMode("coverage"));
+
+// ── Bottom sheet (phones) ───────────────────────────────────────────────
+
+const panel = $("plow-panel");
+const handle = $("plow-sheet-handle");
+function setSheet(expanded: boolean) {
+  if (!mobile.matches) return;
+  panel.dataset.expanded = String(expanded);
+  handle.setAttribute("aria-expanded", String(expanded));
+  handle.setAttribute("aria-label", expanded ? "Show less" : "Show more");
+  if (!expanded) panel.scrollTop = 0;
+}
+handle.addEventListener("click", () =>
+  setSheet(panel.dataset.expanded !== "true"),
+);
+let touchY: number | null = null;
+handle.addEventListener("touchstart", (e) => (touchY = e.touches[0]!.clientY), {
+  passive: true,
+});
+handle.addEventListener("touchend", (e) => {
+  if (touchY === null) return;
+  const dy = e.changedTouches[0]!.clientY - touchY;
+  touchY = null;
+  if (Math.abs(dy) >= 20) {
+    e.preventDefault();
+    setSheet(dy < 0);
+  }
+});
+
+// ── Layers ──────────────────────────────────────────────────────────────
+
+map.on("load", () => {
+  for (const t of boot.types)
+    map.addImage(`arrow-${t.key}`, arrowImage(t.color), { pixelRatio: 2 });
+
+  map.addSource("plow-coverage", {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addLayer({
+    id: "plow-coverage-lines",
+    type: "line",
+    source: "plow-coverage",
+    layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
+    paint: {
+      "line-color": [
+        "match",
+        ["get", "type_key"],
+        "loader",
+        colors.loader,
+        "grader",
+        colors.grader,
+        "other",
+        colors.other,
+        colors.plow,
+      ],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 16, 5],
+      "line-opacity": 0.75,
+    },
+  });
+  map.addLayer({
+    id: "plow-coverage-heat",
+    type: "heatmap",
+    source: "plow-coverage",
+    layout: { visibility: "none" },
+    paint: {
+      "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 18],
+      "heatmap-opacity": 0.8,
+    },
+  });
+
+  map.addSource("plow-trail", {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addLayer({
+    id: "plow-trail",
+    type: "line",
+    source: "plow-trail",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": "#f9fafb",
+      "line-width": 4,
+      "line-opacity": 0.85,
+      "line-dasharray": [1, 1.5],
+    },
+  });
+
+  map.addSource("plow-live", {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: liveFeatures },
+  });
+  map.addLayer({
+    id: "plow-live",
+    type: "symbol",
+    source: "plow-live",
+    layout: {
+      "icon-image": ["concat", "arrow-", ["get", "type_key"]],
+      "icon-rotate": ["get", "bearing"],
+      "icon-rotation-alignment": "map",
+      "icon-allow-overlap": true,
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.8, 15, 1.5],
+    },
+  });
+  // Names once you're zoomed in enough to tell trucks apart (#19).
+  map.addLayer({
+    id: "plow-live-labels",
+    type: "symbol",
+    source: "plow-live",
+    minzoom: 14,
+    layout: {
+      "text-field": ["get", "description"],
+      "text-size": 12,
+      "text-offset": [0, 1.6],
+      "text-anchor": "top",
+      "text-optional": true,
+    },
+    paint: {
+      "text-color": "#0b1220",
+      "text-halo-color": "#ffffff",
+      "text-halo-width": 1.5,
+    },
+  });
+  syncReplayLink();
+
+  applyFilters();
+  applyLayerVisibility();
+
+  map.on("click", "plow-live", (e) => {
+    const f = e.features?.[0];
+    if (!f) return;
+    showDetail(f.properties as Record<string, unknown>);
+    void showTrail(f.properties as Record<string, unknown>);
+    setSheet(false);
+  });
+  map.on(
+    "mouseenter",
+    "plow-live",
+    () => (map.getCanvas().style.cursor = "pointer"),
+  );
+  map.on("mouseleave", "plow-live", () => (map.getCanvas().style.cursor = ""));
+  map.on("click", (e) => {
+    if (!map.queryRenderedFeatures(e.point, { layers: ["plow-live"] }).length)
+      setSheet(false);
+  });
+});

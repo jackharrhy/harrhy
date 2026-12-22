@@ -21,6 +21,10 @@
       "binding": "LUKE_MEDIA_BUCKET",
       "bucket_name": "harrhy-media-luke",
     },
+    {
+      "binding": "PLOW_BUCKET",
+      "bucket_name": "harrhy-plow",
+    },
   ],
   "durable_objects": {
     "bindings": [
@@ -39,6 +43,14 @@
       {
         "name": "HARBOUR_ORBS",
         "class_name": "HarbourOrbObject",
+      },
+      {
+        "name": "PLOW_ORBS",
+        "class_name": "PlowOrbObject",
+      },
+      {
+        "name": "PLOW_SOURCE_ORBS",
+        "class_name": "PlowSourceOrbObject",
       },
     ],
   },
@@ -67,6 +79,10 @@
     {
       "tag": "v4",
       "new_sqlite_classes": ["HarbourOrbObject"],
+    },
+    {
+      "tag": "v5",
+      "new_sqlite_classes": ["PlowOrbObject", "PlowSourceOrbObject"],
     },
   ],
 }

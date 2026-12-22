@@ -1,0 +1,387 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { createNodeSqlStorage } from "@harrhy/orbit";
+import type { PdsSession } from "@harrhy/atproto";
+import { resolveHostTarget } from "../src/env.ts";
+import { createOutboxMailer } from "../src/plow/nightmail.ts";
+import type { PlowTrail } from "../src/plow/coverage.ts";
+import { createPlowStore } from "../src/orbs/plow-store.ts";
+import {
+  createPlowRouter,
+  parseImportList,
+  resolveCoverageWindow,
+  type PlowClient,
+} from "../src/routers/plow.ts";
+
+const JACK = "did:plc:jack";
+const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);
+
+async function setup(
+  session: PdsSession | null = null,
+  fetchFn?: typeof fetch,
+) {
+  const mailer = createOutboxMailer(() => NOW);
+  const store = await createPlowStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      bootstrapSuperadminDids: [JACK],
+    },
+  );
+  const env = (origin: string) => ({ mailer, origin, now: () => NOW });
+  const coverageCalls: string[] = [];
+  const trail: PlowTrail = {
+    sourceId: "st_johns",
+    vehicleId: "6819",
+    description: "SA PLOW TRUCK",
+    vehicleType: "SA PLOW TRUCK",
+    coordinates: [
+      [-52.71, 47.56],
+      [-52.7, 47.57],
+    ],
+    timestamps: [NOW - 60_000, NOW - 30_000],
+  };
+  const client: PlowClient = {
+    readLive: () => store.readLive(),
+    coverage: async (sourceId) => {
+      coverageCalls.push(sourceId);
+      return sourceId === "st_johns" ? [trail] : [];
+    },
+    sourceStats: async () => null,
+    subscribe: (input, ctx) => store.subscribe(input, { ...env(ctx.origin) }),
+    confirm: (token, ctx) => store.confirm(token, env(ctx.origin)),
+    unsubscribe: (token, ctx) => store.unsubscribe(token, env(ctx.origin)),
+    capabilities: async (did) => store.capabilities(did),
+    manageSnapshot: (did) => store.manageSnapshot(did),
+    mutate: (did, op, input, ctx) =>
+      store.mutate(did, op, input, env(ctx.origin)),
+    devOutbox: async () => mailer.messages,
+    ensurePollers: async () => undefined,
+    connectLive: async () => new Response("ws", { status: 200 }),
+  };
+  const router = createPlowRouter(
+    client,
+    {
+      getSession: async () => session,
+      getSessionSecret: () => "secret",
+      getAuthOrigin: () => "https://auth.example",
+    },
+    { now: () => NOW, ...(fetchFn ? { fetchFn } : {}) },
+  );
+  const fetch = (path: string, init?: RequestInit) =>
+    router.fetch(new Request(`https://plow.example${path}`, init));
+  return { store, mailer, fetch, coverageCalls };
+}
+
+test("plow host routing covers the production and local hostnames", () => {
+  for (const host of [
+    "plow.jackharrhy.dev",
+    "plow.localhost",
+    "plow.harrhy.xyz",
+  ]) {
+    assert.deepEqual(resolveHostTarget(new URL(`https://${host}/`)), {
+      app: "plow",
+    });
+  }
+});
+
+test("GET / renders the map shell with boot data and the client entry", async () => {
+  const { fetch, store } = await setup();
+  await store.ingestLive(
+    "st_johns",
+    [
+      {
+        vehicleId: "1",
+        description: "Plow </script><script>alert(1)</script>",
+        vehicleType: "SA PLOW TRUCK",
+        lng: -52.7,
+        lat: 47.5,
+        bearing: 0,
+        speed: null,
+        observedAt: NOW,
+      },
+    ],
+    NOW,
+  );
+  const res = await fetch("/");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /id="plow-boot"/);
+  assert.match(html, /\/assets\/plow-client\.js/);
+  assert.doesNotMatch(
+    html,
+    /<\/script><script>alert/,
+    "boot JSON escapes markup",
+  );
+  assert.match(html, /Corner Brook/);
+});
+
+test("GET /api/vehicles returns GeoJSON with ETag revalidation", async () => {
+  const { fetch } = await setup();
+  const first = await fetch("/api/vehicles");
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("Access-Control-Allow-Origin"), "*");
+  const body = (await first.json()) as { type: string };
+  assert.equal(body.type, "FeatureCollection");
+  const etag = first.headers.get("ETag")!;
+  const again = await fetch("/api/vehicles", {
+    headers: { "If-None-Match": etag },
+  });
+  assert.equal(again.status, 304);
+});
+
+test("GET /api/coverage validates windows, filters sources, and returns trails", async () => {
+  const { fetch, coverageCalls } = await setup();
+  assert.equal((await fetch("/api/coverage?hours=999")).status, 400);
+  assert.equal((await fetch("/api/coverage?bbox=1,2,3")).status, 400);
+  const res = await fetch("/api/coverage?hours=6&source=st_johns,cbs");
+  assert.equal(res.status, 200);
+  assert.deepEqual(coverageCalls.toSorted(), ["cbs", "st_johns"]);
+  const fc = (await res.json()) as {
+    features: { properties: { timestamps: number[] } }[];
+  };
+  assert.equal(fc.features.length, 1);
+  assert.equal(fc.features[0]!.properties.timestamps.length, 2);
+  assert.match(res.headers.get("Cache-Control")!, /max-age=60/);
+
+  const window = resolveCoverageWindow(
+    new URL("https://x/?since=1000&until=2000"),
+    NOW,
+  );
+  assert.deepEqual(window, { since: 1000, until: 2000 });
+});
+
+const form = (fields: Record<string, string>) => ({
+  method: "POST",
+  headers: { Accept: "application/json" },
+  body: new URLSearchParams(fields),
+});
+
+test("signup → confirm → unsubscribe works through public routes, honeypot drops bots", async () => {
+  const { fetch, mailer } = await setup();
+  const bot = await fetch(
+    "/signup",
+    form({ email: "bot@example.com", website: "spam.biz" }),
+  );
+  assert.deepEqual(await bot.json(), { status: "check_email" });
+  assert.equal(mailer.messages.length, 0, "honeypot never sends mail");
+
+  const res = await fetch(
+    "/signup",
+    form({ email: "fan@example.com", wants_projects: "on" }),
+  );
+  assert.deepEqual(await res.json(), { status: "check_email" });
+  const body = mailer.messages[0]!.body;
+  const confirmUrl = /https:\/\/plow\.example\/confirm\?token=[\w-]+/.exec(
+    body,
+  )![0];
+  const unsubscribeUrl =
+    /https:\/\/plow\.example\/unsubscribe\?token=[\w-]+/.exec(body)![0];
+
+  const confirmed = await fetch(
+    new URL(confirmUrl).pathname + new URL(confirmUrl).search,
+  );
+  assert.equal(confirmed.status, 200);
+  assert.match(await confirmed.text(), /on the list/);
+
+  const page = await fetch(
+    new URL(unsubscribeUrl).pathname + new URL(unsubscribeUrl).search,
+  );
+  assert.match(
+    await page.text(),
+    /method="post"/,
+    "GET only shows a button (link scanners can't unsubscribe)",
+  );
+  const token = new URL(unsubscribeUrl).searchParams.get("token")!;
+  const done = await fetch("/unsubscribe", {
+    method: "POST",
+    body: new URLSearchParams({ token }),
+  });
+  assert.match(await done.text(), /Unsubscribed/);
+  assert.equal((await fetch("/confirm?token=short")).status, 400);
+});
+
+test("/manage requires a session and plow access, then runs audited actions", async () => {
+  const anon = await setup(null);
+  const redirect = await anon.fetch("/manage");
+  assert.equal(redirect.status, 303);
+  assert.match(redirect.headers.get("Location")!, /auth\.example\/bounce/);
+
+  const stranger = await setup({
+    did: "did:plc:x",
+    handle: "x.test",
+  } as PdsSession);
+  assert.equal((await stranger.fetch("/manage")).status, 403);
+
+  const { fetch, store } = await setup({
+    did: JACK,
+    handle: "jack.test",
+  } as PdsSession);
+  assert.equal((await fetch("/manage")).status, 200);
+  const importRes = await fetch("/manage/action", {
+    method: "POST",
+    body: new URLSearchParams({
+      intent: "import",
+      source: "where-the-plow welcome form (2026)",
+      list: "email,name,notify_projects\nlegacy@example.com,Legacy,1\n",
+    }),
+  });
+  assert.equal(importRes.status, 303);
+  assert.match(
+    decodeURIComponent(importRes.headers.get("Location")!),
+    /1 imported, 0 skipped/,
+  );
+
+  const send = await fetch("/manage/action", {
+    method: "POST",
+    body: new URLSearchParams({ intent: "send", campaign_id: "missing" }),
+  });
+  assert.match(
+    decodeURIComponent(send.headers.get("Location")!),
+    /Tick the box/,
+  );
+  const snap = await store.manageSnapshot(JACK);
+  assert.equal(snap.subscribers[0]!.subscriber_state, "confirmed");
+});
+
+test("parseImportList reads where-the-plow JSON exports and CSV", () => {
+  assert.deepEqual(
+    parseImportList(
+      JSON.stringify([
+        {
+          email: "a@example.com",
+          name: "A",
+          notify_projects: true,
+          created_at: "2026-02-22",
+        },
+      ]),
+    ),
+    [
+      {
+        email: "a@example.com",
+        name: "A",
+        wantsProjects: true,
+        wantsSiliconharbour: false,
+        note: null,
+        signedUpAt: "2026-02-22",
+      },
+    ],
+  );
+  assert.throws(() => parseImportList("name\nbob"), /email column/);
+  // `uv run python cli.py signups` CSV: quoted commas/newlines, Python booleans, `timestamp`.
+  const csv = [
+    "id,timestamp,name,email,notify_plow,notify_projects,notify_siliconharbour,note,ip,user_agent",
+    '1,2026-02-22 10:00:00,"Doe, Jane",jane@example.com,True,True,False,"Plow my street,\nplease ""soon""",1.2.3.4,UA',
+  ].join("\n");
+  assert.deepEqual(parseImportList(csv), [
+    {
+      email: "jane@example.com",
+      name: "Doe, Jane",
+      wantsProjects: true,
+      wantsSiliconharbour: false,
+      note: 'Plow my street,\nplease "soon"',
+      signedUpAt: "2026-02-22 10:00:00",
+    },
+  ]);
+});
+
+test("MCP exposes plows_near over the live board", async () => {
+  const { fetch, store } = await setup();
+  await store.ingestLive(
+    "st_johns",
+    [
+      {
+        vehicleId: "1",
+        description: "Near",
+        vehicleType: "SA PLOW TRUCK",
+        lng: -52.71,
+        lat: 47.56,
+        bearing: 0,
+        speed: null,
+        observedAt: NOW,
+      },
+      {
+        vehicleId: "2",
+        description: "Far",
+        vehicleType: "SA PLOW TRUCK",
+        lng: -57.9,
+        lat: 48.9,
+        bearing: 0,
+        speed: null,
+        observedAt: NOW,
+      },
+    ],
+    NOW,
+  );
+  const res = await fetch("/mcp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "plows_near",
+        arguments: { lat: 47.56, lng: -52.71, radius_km: 5 },
+      },
+    }),
+  });
+  const text = await res.text();
+  assert.match(text, /Near/);
+  assert.doesNotMatch(text, /Far/);
+});
+
+test("GET /replay serves the studio shell", async () => {
+  const { fetch } = await setup();
+  const res = await fetch("/replay?bbox=-52.72,47.55,-52.7,47.57");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Replay studio/);
+  assert.match(html, /\/assets\/plow-replay-client\.js/);
+  assert.match(html, /id="replay-canvas"/);
+});
+
+test("GET /api/coverage?vehicle= narrows to one vehicle's trail", async () => {
+  const { fetch } = await setup();
+  const one = (await (
+    await fetch("/api/coverage?hours=2&source=st_johns&vehicle=6819")
+  ).json()) as { features: unknown[] };
+  assert.equal(one.features.length, 1);
+  const none = (await (
+    await fetch("/api/coverage?hours=2&source=st_johns&vehicle=nope")
+  ).json()) as { features: unknown[] };
+  assert.equal(none.features.length, 0);
+});
+
+test("GET /api/search proxies Nominatim within NL and validates input", async () => {
+  const calls: string[] = [];
+  const fakeFetch = (async (url: string | URL | Request) => {
+    calls.push(String(url));
+    return Response.json([
+      {
+        display_name:
+          "Water Street, Downtown, St. John's, Newfoundland and Labrador, Canada",
+        lat: "47.56",
+        lon: "-52.71",
+      },
+      { display_name: "bad", lat: "x", lon: "y" },
+    ]);
+  }) as typeof fetch;
+  const { fetch: get } = await setup(null, fakeFetch);
+  assert.equal((await get("/api/search?q=ab")).status, 400);
+  const res = await get("/api/search?q=water%20street");
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as {
+    results: { label: string; lat: number; lng: number }[];
+  };
+  assert.deepEqual(body.results, [
+    { label: "Water Street, Downtown, St. John's", lat: 47.56, lng: -52.71 },
+  ]);
+  const upstream = new URL(calls[0]!);
+  assert.equal(upstream.hostname, "nominatim.openstreetmap.org");
+  assert.equal(upstream.searchParams.get("countrycodes"), "ca");
+  assert.equal(upstream.searchParams.get("bounded"), "1");
+});

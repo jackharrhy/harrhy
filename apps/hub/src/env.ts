@@ -20,6 +20,7 @@ import type { SiteId } from "@harrhy/teacms";
 import type { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 import type { HarbourOrbObject } from "./orbs/harbour-orb.ts";
 import type { PluginOrbObject } from "./orbs/plugin-orb.ts";
+import type { PlowOrbObject, PlowSourceOrbObject } from "./orbs/plow-orb.ts";
 import type { SiteOrbObject } from "./orbs/site-orb.ts";
 import { getSiteKit, KNOWN_SITE_IDS } from "./shared/sites.ts";
 
@@ -28,9 +29,13 @@ export interface HubEnv {
   PLUGIN_ORBS: DurableObjectNamespace<PluginOrbObject>;
   AUTH_STORE: DurableObjectNamespace<AuthStoreOrbObject>;
   HARBOUR_ORBS: DurableObjectNamespace<HarbourOrbObject>;
+  PLOW_ORBS: DurableObjectNamespace<PlowOrbObject>;
+  PLOW_SOURCE_ORBS: DurableObjectNamespace<PlowSourceOrbObject>;
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;
   LUKE_MEDIA_BUCKET: R2Bucket;
+  /** Daily gzipped NDJSON plow position archives. */
+  PLOW_BUCKET?: R2Bucket;
   ASSETS: Fetcher;
   ORBIT_PDS_URL?: string;
   ORBIT_HANDLE_DOMAIN?: string;
@@ -45,6 +50,12 @@ export interface HubEnv {
   JACKHARRHY_LASTFM_API_KEY?: string;
   TELEMETRY_OTLP_URL?: string;
   TELEMETRY_TOKEN?: string;
+  /** Nightmail API key (Send + manage contacts); without it plow mail goes to an in-memory outbox. */
+  NIGHTMAIL_API_KEY?: string;
+  /** Nightmail list that confirmed Where the Plow subscribers join. */
+  NIGHTMAIL_PLOW_LIST_ID?: string;
+  /** Verified sender for plow mail (defaults to plow@jackharrhy.dev). */
+  PLOW_MAIL_FROM?: string;
 }
 
 export type HostTarget =
@@ -52,6 +63,7 @@ export type HostTarget =
   | { app: "cms" }
   | { app: "garden" }
   | { app: "harbour" }
+  | { app: "plow" }
   | { app: "ui" }
   | { app: "site"; siteId: SiteId };
 
@@ -225,6 +237,13 @@ export function resolveHostTarget(url: URL): HostTarget {
   ) {
     return { app: "site", siteId: "andrew" };
   }
+  if (
+    host === "plow.jackharrhy.dev" ||
+    host === "plow.localhost" ||
+    host.startsWith("plow.")
+  ) {
+    return { app: "plow" };
+  }
   if (host.startsWith("luke.") || host === "luke.jackharrhy.dev") {
     return { app: "site", siteId: "luke" };
   }
@@ -265,6 +284,7 @@ export function isAllowedBounceOrigin(
   if (host === "siliconharbour.dev" || host === "www.siliconharbour.dev") {
     return true;
   }
+  if (host === "plow.jackharrhy.dev") return true;
   return false;
 }
 
@@ -272,6 +292,19 @@ export function getHarbourOrbStub(
   env: HubEnv,
 ): DurableObjectStub<HarbourOrbObject> {
   return env.HARBOUR_ORBS.get(env.HARBOUR_ORBS.idFromName("singleton"));
+}
+
+export function getPlowOrbStub(env: HubEnv): DurableObjectStub<PlowOrbObject> {
+  return env.PLOW_ORBS.get(env.PLOW_ORBS.idFromName("plow"));
+}
+
+export function getPlowSourceStub(
+  env: HubEnv,
+  sourceId: string,
+): DurableObjectStub<PlowSourceOrbObject> {
+  return env.PLOW_SOURCE_ORBS.get(
+    env.PLOW_SOURCE_ORBS.idFromName(`source:${sourceId}`),
+  );
 }
 
 export function createAuthStoreKv(env: HubEnv): AsyncKvAdapter {

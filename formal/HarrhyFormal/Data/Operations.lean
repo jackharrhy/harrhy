@@ -291,4 +291,79 @@ def teacmsMutations : List MutationSpec :=
       writes := [del "site_members", del "orbit_tuples"] }
   ]
 
+/-- Canonical `PlowOrb` Mutation Catalog (Where the Plow).
+    Covers `plow_live_vehicles`, `plow_subscribers`, `plow_campaigns`, and `orbit_tuples`
+    while keeping `orbit_audit_log` append-only. Live ingestion is the single unaudited
+    machine-to-machine write (it fires every few seconds per source). -/
+def plowMutations : List MutationSpec :=
+  [ -- Live board (1)
+    { name := "ingestLiveSnapshot", group := "Live"
+      description := "Replace one source's vehicles on the live board (PlowSourceOrb alarm push)"
+      guardObjType := "system", guardRel := "ingest_live"
+      kind := .custom
+      invalidates := ["live"]
+      audits := false
+      writes := [upsert "plow_live_vehicles", del "plow_live_vehicles"] }
+
+    -- Subscribers (5)
+  , { name := "subscribe", group := "Subscribers"
+      description := "Public double opt-in signup: create or re-request a pending subscription"
+      guardObjType := "system", guardRel := "manage_subscribers"
+      kind := .custom
+      invalidates := ["subscribers"]
+      writes := [upsert "plow_subscribers"] }
+  , { name := "confirmSubscription", group := "Subscribers"
+      description := "Public confirmation link: pending subscriber becomes confirmed"
+      guardObjType := "system", guardRel := "manage_subscribers"
+      kind := .custom
+      invalidates := ["subscribers"]
+      writes := [{ tableName := "plow_subscribers", effects := [.update] }] }
+  , { name := "unsubscribe", group := "Subscribers"
+      description := "Public unsubscribe link: subscriber becomes unsubscribed"
+      guardObjType := "system", guardRel := "manage_subscribers"
+      kind := .custom
+      invalidates := ["subscribers"]
+      writes := [{ tableName := "plow_subscribers", effects := [.update] }] }
+  , { name := "importSubscribers", group := "Subscribers"
+      description := "Import subscribers who consented on the legacy where-the-plow signup form"
+      guardObjType := "system", guardRel := "manage_subscribers"
+      kind := .custom
+      invalidates := ["subscribers"]
+      writes := [upsert "plow_subscribers"] }
+  , { name := "deleteSubscriber", group := "Subscribers"
+      description := "Permanently delete a subscriber record"
+      guardObjType := "system", guardRel := "manage_subscribers"
+      kind := .delete "plow_subscribers" "subscriber_id"
+      invalidates := ["subscribers"]
+      writes := [del "plow_subscribers"] }
+
+    -- Campaigns (2)
+  , { name := "draftCampaign", group := "Campaigns"
+      description := "Create or edit a draft email campaign to confirmed subscribers"
+      guardObjType := "system", guardRel := "send_campaigns"
+      kind := .upsert "plow_campaigns" "campaign_id" ["campaign_state"]
+      invalidates := ["campaigns"]
+      writes := [upsert "plow_campaigns"] }
+  , { name := "sendCampaign", group := "Campaigns"
+      description := "Send a draft campaign through Nightmail via the verified PlowCampaign machine"
+      guardObjType := "system", guardRel := "send_campaigns"
+      kind := .custom
+      invalidates := ["campaigns"]
+      writes := [{ tableName := "plow_campaigns", effects := [.update] }] }
+
+    -- Access (2)
+  , { name := "grantPlowRole", group := "Access"
+      description := "Delegate subscriber management or campaign sending to another DID"
+      guardObjType := "system", guardRel := "superadmin"
+      kind := .custom
+      invalidates := ["access"]
+      writes := [ins "orbit_tuples"] }
+  , { name := "revokePlowRole", group := "Access"
+      description := "Revoke a delegated Where the Plow role"
+      guardObjType := "system", guardRel := "superadmin"
+      kind := .custom
+      invalidates := ["access"]
+      writes := [del "orbit_tuples"] }
+  ]
+
 end HarrhyFormal.Data.Operations

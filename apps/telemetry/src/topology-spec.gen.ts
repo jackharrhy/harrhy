@@ -35,6 +35,16 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   },
   { id: "do:TelemetryOrbObject", label: "TelemetryOrb", tier: "orb" },
   {
+    id: "do:PlowOrbObject",
+    label: "PlowOrb (Live Board, Subscribers, Campaigns)",
+    tier: "orb",
+  },
+  {
+    id: "do:PlowSourceOrbObject",
+    label: "PlowSourceOrb (AVL Poller + Positions)",
+    tier: "orb",
+  },
+  {
     id: "r2:site_media",
     label: "R2 Media Buckets (per-site + Harbour PDFs)",
     tier: "storage",
@@ -45,6 +55,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "storage",
   },
   {
+    id: "r2:plow_archives",
+    label: "R2 Plow Daily Position Archives",
+    tier: "storage",
+  },
+  {
     id: "atproto:pds",
     label: "ATProto PDS & Spaces (DIDs + Public/Private Records)",
     tier: "external",
@@ -52,6 +67,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   {
     id: "ext:nightmail",
     label: "nightmail.dev (Magic Links & Newsletters)",
+    tier: "external",
+  },
+  {
+    id: "ext:plow_avl",
+    label: "Municipal & Provincial Plow AVL Feeds",
     tier: "external",
   },
 ];
@@ -122,6 +142,42 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "telemetry",
     protocol: "otlp",
     label: "Wide-event OTLP logs & spans",
+  },
+  {
+    from: "hub",
+    to: "do:PlowOrbObject",
+    protocol: "do_rpc",
+    label: "Live board WS, subscribers, campaigns",
+  },
+  {
+    from: "hub",
+    to: "do:PlowSourceOrbObject",
+    protocol: "do_rpc",
+    label: "Coverage & source health queries",
+  },
+  {
+    from: "do:PlowSourceOrbObject",
+    to: "ext:plow_avl",
+    protocol: "http",
+    label: "Alarm-driven AVL polling",
+  },
+  {
+    from: "do:PlowSourceOrbObject",
+    to: "do:PlowOrbObject",
+    protocol: "do_rpc",
+    label: "Live snapshot push",
+  },
+  {
+    from: "do:PlowSourceOrbObject",
+    to: "r2:plow_archives",
+    protocol: "r2",
+    label: "Daily gzipped NDJSON position archives",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "ext:nightmail",
+    protocol: "nightmail",
+    label: "Double opt-in confirmations & campaigns",
   },
   {
     from: "telemetry",

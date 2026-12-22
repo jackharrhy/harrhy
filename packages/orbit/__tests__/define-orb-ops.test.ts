@@ -20,6 +20,7 @@ import {
   HARBOUR_REBAC_MODEL,
   orbitAuditLog,
   orbitRebacSchema,
+  PLOW_REBAC_MODEL,
   TEACMS_REBAC_MODEL,
 } from "../src/rebac.ts";
 import { OrbAuthError } from "../src/types.ts";
@@ -322,7 +323,11 @@ test("Cedar-style DRT: TypeScript ReBAC evaluator & SQLite store match 100% of L
   assert.ok(REBAC_DRT_SCENARIOS.length >= 2);
   for (const scenario of REBAC_DRT_SCENARIOS) {
     const model =
-      scenario.model === "harbour" ? HARBOUR_REBAC_MODEL : TEACMS_REBAC_MODEL;
+      scenario.model === "harbour"
+        ? HARBOUR_REBAC_MODEL
+        : scenario.model === "plow"
+          ? PLOW_REBAC_MODEL
+          : TEACMS_REBAC_MODEL;
 
     const raw = new DatabaseSync(":memory:");
     const sql = createNodeSqlStorage(raw);
@@ -367,7 +372,32 @@ test("Cedar-style DRT: TypeScript ReBAC evaluator & SQLite store match 100% of L
 
 test("Cedar-style DRT: Lean 4 state-machine oracle matrices preserve critical absorbing & auto-brake invariants", () => {
   const byName = new Map(MACHINE_DRT_SUITES.map((s) => [s.machine, s.vectors]));
-  assert.equal(byName.size, 3);
+  assert.equal(byName.size, 6);
+
+  const campaignVectors = byName.get("PlowCampaign")!;
+  for (const v of campaignVectors) {
+    if (v.state === "sent") {
+      assert.equal(
+        v.expected,
+        null,
+        `PlowCampaign 'sent' must be strictly absorbing (event=${v.event})`,
+      );
+    }
+  }
+
+  const subscriberVectors = byName.get("PlowSubscriber")!;
+  for (const v of subscriberVectors) {
+    if (
+      v.state === "unsubscribed" &&
+      (v.event === "confirm" || v.event === "import_consent")
+    ) {
+      assert.equal(
+        v.expected,
+        null,
+        `PlowSubscriber '${v.event}' must never silently undo an unsubscribe`,
+      );
+    }
+  }
 
   const harbourVectors = byName.get("HarbourJob")!;
   for (const v of harbourVectors) {
