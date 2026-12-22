@@ -24,6 +24,22 @@ export interface PlowSourceConfig {
   readonly minCoverageZoom: number;
   readonly referer?: string;
   readonly homepage?: string;
+  /** Yards where trucks park and usually stop reporting (see `PlowDepot`). */
+  readonly depots?: readonly PlowDepot[];
+}
+
+/**
+ * A yard inferred from the data: trucks drive in and go quiet there. Centres and
+ * radii come from where each fleet's 30-minute-plus reporting gaps cluster in the
+ * Feb-Dec 2026 history (radius ≈ 1.3× the 90th-percentile distance), e.g. 62% of
+ * St. John's silences fall at Blackmarsh Road and 78% of Mount Pearl's at its depot.
+ */
+export interface PlowDepot {
+  readonly id: string;
+  readonly name: string;
+  readonly lng: number;
+  readonly lat: number;
+  readonly radiusM: number;
 }
 
 export interface PlowReading {
@@ -56,6 +72,29 @@ export const PLOW_SOURCES: readonly PlowSourceConfig[] = [
     minCoverageZoom: 10,
     referer: "https://map.stjohns.ca/avl/",
     homepage: "https://map.stjohns.ca/avl/",
+    depots: [
+      {
+        id: "blackmarsh",
+        name: "Blackmarsh Rd depot",
+        lng: -52.73949,
+        lat: 47.5473,
+        radiusM: 150,
+      },
+      {
+        id: "goulds",
+        name: "Goulds depot",
+        lng: -52.77179,
+        lat: 47.45025,
+        radiusM: 100,
+      },
+      {
+        id: "robin_hood_bay",
+        name: "Robin Hood Bay yard",
+        lng: -52.66019,
+        lat: 47.60468,
+        radiusM: 90,
+      },
+    ],
   },
   {
     id: "mt_pearl",
@@ -67,6 +106,15 @@ export const PLOW_SOURCES: readonly PlowSourceConfig[] = [
     zoom: 13,
     minCoverageZoom: 10,
     homepage: "https://gps5.aatracking.com/MountPearl/wintermaintenance.html",
+    depots: [
+      {
+        id: "mt_pearl",
+        name: "Mount Pearl depot",
+        lng: -52.83558,
+        lat: 47.52259,
+        radiusM: 110,
+      },
+    ],
   },
   {
     id: "provincial",
@@ -88,6 +136,15 @@ export const PLOW_SOURCES: readonly PlowSourceConfig[] = [
     center: [-52.87, 47.52],
     zoom: 13,
     minCoverageZoom: 10,
+    depots: [
+      {
+        id: "paradise",
+        name: "Paradise depot",
+        lng: -52.87319,
+        lat: 47.52457,
+        radiusM: 100,
+      },
+    ],
   },
   {
     id: "cbs",
@@ -100,6 +157,22 @@ export const PLOW_SOURCES: readonly PlowSourceConfig[] = [
     center: [-52.98, 47.51],
     zoom: 12,
     minCoverageZoom: 10,
+    depots: [
+      {
+        id: "cbs_west",
+        name: "CBS yard (west)",
+        lng: -53.01872,
+        lat: 47.47665,
+        radiusM: 130,
+      },
+      {
+        id: "cbs_east",
+        name: "CBS yard (east)",
+        lng: -52.95645,
+        lat: 47.5191,
+        radiusM: 200,
+      },
+    ],
   },
   {
     id: "corner_brook",
@@ -127,6 +200,31 @@ export const PLOW_SOURCES: readonly PlowSourceConfig[] = [
     minCoverageZoom: 10,
   },
 ];
+
+/** Distance in metres (equirectangular; plenty accurate at yard scale). */
+function metresBetween(
+  lng1: number,
+  lat1: number,
+  lng2: number,
+  lat2: number,
+): number {
+  const rad = Math.PI / 180;
+  const x = (lng2 - lng1) * rad * Math.cos(((lat1 + lat2) / 2) * rad);
+  const y = (lat2 - lat1) * rad;
+  return Math.hypot(x, y) * 6_371_000;
+}
+
+/** The depot a point sits in for this source, if any. */
+export function depotAt(
+  source: PlowSourceConfig | undefined,
+  lng: number,
+  lat: number,
+): PlowDepot | null {
+  for (const d of source?.depots ?? []) {
+    if (metresBetween(lng, lat, d.lng, d.lat) <= d.radiusM) return d;
+  }
+  return null;
+}
 
 export function getPlowSource(id: string): PlowSourceConfig | undefined {
   return PLOW_SOURCES.find((s) => s.id === id);

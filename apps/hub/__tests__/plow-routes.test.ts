@@ -385,3 +385,47 @@ test("GET /api/search proxies Nominatim within NL and validates input", async ()
   assert.equal(upstream.searchParams.get("countrycodes"), "ca");
   assert.equal(upstream.searchParams.get("bounded"), "1");
 });
+
+test("live vehicles parked in a depot are tagged, and sources list their depots", async () => {
+  const { fetch, store } = await setup();
+  await store.ingestLive(
+    "st_johns",
+    [
+      {
+        vehicleId: "parked",
+        description: "Parked",
+        vehicleType: "SA PLOW TRUCK",
+        lng: -52.7395,
+        lat: 47.5473,
+        bearing: 0,
+        speed: null,
+        observedAt: NOW,
+      },
+      {
+        vehicleId: "out",
+        description: "Out",
+        vehicleType: "SA PLOW TRUCK",
+        lng: -52.71,
+        lat: 47.56,
+        bearing: 0,
+        speed: null,
+        observedAt: NOW,
+      },
+    ],
+    NOW,
+  );
+  const fc = (await (await fetch("/api/vehicles")).json()) as {
+    features: { properties: { vehicle_id: string; depot: string | null } }[];
+  };
+  const byId = Object.fromEntries(
+    fc.features.map((f) => [f.properties.vehicle_id, f.properties.depot]),
+  );
+  assert.deepEqual(byId, { out: null, parked: "Blackmarsh Rd depot" });
+  const sources = (await (await fetch("/api/sources")).json()) as {
+    sources: { id: string; depots: unknown[] }[];
+  };
+  assert.equal(
+    sources.sources.find((s) => s.id === "st_johns")!.depots.length,
+    3,
+  );
+});

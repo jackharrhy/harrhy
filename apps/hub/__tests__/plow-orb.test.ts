@@ -582,3 +582,49 @@ test("PlowSourceOrb serves cold days imported straight into R2 (legacy history)"
     "type comes from the archive line",
   );
 });
+
+test("PlowSourceOrb coverage leaves out time parked at a depot", async () => {
+  let now = Date.UTC(2026, 11, 22, 12, 0, 0);
+  // Drive in from the road, then jitter around the Blackmarsh yard.
+  const path: Array<[number, number]> = [
+    [-52.748, 47.552],
+    [-52.745, 47.55],
+    [-52.742, 47.5485],
+    [-52.7396, 47.5474],
+    [-52.7394, 47.5472],
+    [-52.7397, 47.5473],
+  ];
+  let i = 0;
+  const store = await createPlowSourceStore(memoryStorage(), {
+    source: getPlowSource("st_johns")!,
+    fetchFn: async () =>
+      Response.json({
+        features: [
+          {
+            attributes: {
+              OBJECTID: 1,
+              VehicleType: "SA PLOW TRUCK",
+              LocationDateTime: now - (3 * 60 + 30) * 60_000,
+              Bearing: 0,
+            },
+            geometry: {
+              x: path[Math.min(i, path.length - 1)]![0],
+              y: path[Math.min(i++, path.length - 1)]![1],
+            },
+          },
+        ],
+      }),
+    now: () => now,
+  });
+  for (let n = 0; n < path.length; n++) {
+    await store.poll();
+    now += 30_000;
+  }
+  const trails = await store.coverage({
+    since: Date.UTC(2026, 11, 22, 11, 0, 0),
+    until: now,
+  });
+  const pts = trails.flatMap((t) => t.coordinates);
+  assert.equal(pts.length, 3, "only the three on-road points remain");
+  assert.ok(pts.every(([x]) => x < -52.741));
+});

@@ -45,7 +45,12 @@ import {
   type PlowTrail,
 } from "../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
-import { PLOW_SOURCES, type PlowSourceConfig } from "../plow/sources.ts";
+import {
+  depotAt,
+  getPlowSource,
+  PLOW_SOURCES,
+  type PlowSourceConfig,
+} from "../plow/sources.ts";
 import { renderHtml } from "../views/html.ts";
 import {
   renderPlowManagePage,
@@ -139,6 +144,12 @@ function publicSource(
     health: stats?.state.health_state ?? "pending",
     lastSuccessAt: stats?.state.last_success_at ?? null,
     vehicleCount: stats?.state.last_vehicle_count ?? 0,
+    depots: (s.depots ?? []).map((d) => ({
+      name: d.name,
+      lng: d.lng,
+      lat: d.lat,
+      radiusM: d.radiusM,
+    })),
   };
 }
 
@@ -156,6 +167,7 @@ function liveFeatureCollection(rows: readonly PlowLiveVehicleRow[]) {
         bearing: v.bearing,
         speed: v.speed,
         observed_at: v.observed_at,
+        depot: depotAt(getPlowSource(v.source_id), v.lng, v.lat)?.name ?? null,
       },
     })),
   };
@@ -455,6 +467,7 @@ async function plowsNear(
       source: v.source_id,
       vehicle: v.description,
       type: v.vehicle_type,
+      at_depot: depotAt(getPlowSource(v.source_id), v.lng, v.lat)?.name ?? null,
       distance_km: Math.round(km * 100) / 100,
       last_report: new Date(v.observed_at).toISOString(),
     }));
