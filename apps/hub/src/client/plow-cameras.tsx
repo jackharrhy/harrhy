@@ -7,6 +7,15 @@
  */
 import type maplibregl from "maplibre-gl";
 import { on, ref, TypedEventTarget, type Handle } from "remix/component";
+import {
+  clampWindow,
+  leaderLine,
+  MIN_SCALE,
+  parseSavedWindows,
+  placeBeside,
+  windowScale,
+  type SavedWindow,
+} from "./plow-camera-layout.ts";
 import type { Overlays } from "./plow-overlays.tsx";
 
 interface CameraSummary {
@@ -111,29 +120,10 @@ const CAM_CSS = `
 `;
 
 const STORE_KEY = "plow:camera-windows";
-const MIN_SCALE = 0.15;
-
-/** A window's top-left corner on the map, its natural-size zoom, and its width. */
-interface SavedWindow {
-  id: string;
-  lng: number;
-  lat: number;
-  z: number;
-  w: number;
-}
 
 function readSaved(): SavedWindow[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? "[]") as unknown;
-    return Array.isArray(raw)
-      ? (raw as SavedWindow[]).filter(
-          (w) =>
-            typeof w?.id === "string" &&
-            Number.isFinite(w.lng) &&
-            Number.isFinite(w.lat) &&
-            Number.isFinite(w.z),
-        )
-      : [];
+    return parseSavedWindows(localStorage.getItem(STORE_KEY));
   } catch {
     return [];
   }
@@ -204,24 +194,15 @@ class CameraWindows extends TypedEventTarget<{ change: Event }> {
 
 /** Keep a window inside the map and clear of the panel and the time dock. */
 function clamp(layer: HTMLElement, x: number, y: number, w: number, h: number) {
-  const box = layer.getBoundingClientRect();
-  let minY = 8;
-  let maxX = box.width - w - 8;
-  let maxY = box.height - h - 8;
-  const panel = document.getElementById("plow-panel")?.getBoundingClientRect();
-  if (panel && panel.width > 0) {
-    // Phones: the panel is a bar across the top. Desktop: a column on the right.
-    if (panel.width >= box.width / 2) minY = panel.bottom - box.top + 8;
-    else if (y < panel.bottom - box.top)
-      maxX = Math.min(maxX, panel.left - box.left - w - 8);
-  }
-  const dock = document.getElementById("plow-dock")?.getBoundingClientRect();
-  if (dock && dock.height > 0 && dock.width >= box.width / 2)
-    maxY = Math.min(maxY, dock.top - box.top - h - 8);
-  return {
-    x: Math.round(Math.max(8, Math.min(x, maxX))),
-    y: Math.round(Math.max(minY, Math.min(y, maxY))),
-  };
+  return clampWindow(
+    layer.getBoundingClientRect(),
+    x,
+    y,
+    w,
+    h,
+    document.getElementById("plow-panel")?.getBoundingClientRect(),
+    document.getElementById("plow-dock")?.getBoundingClientRect(),
+  );
 }
 
 async function playStream(
@@ -280,33 +261,29 @@ function CameraWindow(handle: Handle<WindowProps>) {
   /** The leader line runs from the camera to the nearest point of the window. */
   function drawLine() {
     if (!root?.parentElement || !line || !dot) return;
-    const box = root.parentElement.getBoundingClientRect();
     const p = map.project([cam.lng, cam.lat]);
-    const r = {
-      l: root.offsetLeft,
-      t: root.offsetTop,
-      r: root.offsetLeft + root.offsetWidth * scale,
-      b: root.offsetTop + root.offsetHeight * scale,
-    };
-    const onScreen =
-      p.x >= 0 && p.y >= 0 && p.x <= box.width && p.y <= box.height;
-    const inside = p.x >= r.l && p.x <= r.r && p.y >= r.t && p.y <= r.b;
-    const show = onScreen && !inside && root.style.display !== "none";
-    line.style.display = dot.style.display = show ? "" : "none";
-    if (!show) return;
-    line.setAttribute("x1", String(p.x));
-    line.setAttribute("y1", String(p.y));
-    line.setAttribute("x2", String(Math.max(r.l, Math.min(p.x, r.r))));
-    line.setAttribute("y2", String(Math.max(r.t, Math.min(p.y, r.b))));
-    dot.setAttribute("cx", String(p.x));
-    dot.setAttribute("cy", String(p.y));
+    const ends = leaderLine(
+      p,
+      {
+        left: root.offsetLeft,
+        top: root.offsetTop,
+        right: root.offsetLeft + root.offsetWidth * scale,
+        bottom: root.offsetTop + root.offsetHeight * scale,
+      },
+      root.parentElement.getBoundingClientRect(),
+      root.style.display === "none",
+    );
+    line.style.display = dot.style.display = ends ? "" : "none";
+    if (!ends) return;
+    for (const [k, v] of Object.entries(ends)) line.setAttribute(k, String(v));
+    dot.setAttribute("cx", String(ends.x1));
+    dot.setAttribute("cy", String(ends.y1));
   }
 
   function position() {
     if (!root) return;
     const p = map.project([win.anchor.lng, win.anchor.lat]);
-    // Same scale as the map: twice the size for every zoom level in.
-    scale = 2 ** (map.getZoom() - win.zoom);
+    scale = windowScale(map.getZoom(), win.zoom);
     // Too small to read: get out of the way until you zoom back in.
     root.style.display = scale < MIN_SCALE ? "none" : "";
     root.style.transform = `scale(${scale})`;
@@ -330,13 +307,7 @@ function CameraWindow(handle: Handle<WindowProps>) {
         (o) =>
           Math.abs(o.offsetLeft - tx) < 12 && Math.abs(o.offsetTop - ty) < 12,
       );
-    let x = p.x + 28;
-    let y = p.y - h / 2;
-    if (x + w > box.width - 8) x = p.x - 28 - w;
-    for (let i = 0; i < 20 && taken(x, y); i++) {
-      x += 18;
-      y += 18;
-    }
+    const { x, y } = placeBeside(p, w, h, box.width, taken);
     const c = clamp(layer, x, y, w, h);
     win.anchor = map.unproject([c.x, c.y]);
   }

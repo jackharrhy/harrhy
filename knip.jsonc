@@ -29,6 +29,8 @@
         "src/plugins/ref/client.ts",
         "src/client/plow-client.tsx",
         "src/client/plow-replay-client.ts",
+        "__tests__/*.test.browser.tsx",
+        "__tests__/*.test.e2e.ts",
       ],
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },

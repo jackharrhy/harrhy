@@ -252,6 +252,11 @@ function toText(value: unknown): string {
       : String(value);
 }
 
+/** Feed type names mapped to ours; own keys only, so "constructor" stays a string. */
+function vehicleTypeFor(types: Record<string, string>, raw: string): string {
+  return Object.hasOwn(types, raw) ? types[raw]! : raw || "Unknown";
+}
+
 function validCoord(lng: number | null, lat: number | null): boolean {
   return (
     lng !== null &&
@@ -340,7 +345,7 @@ export function parseAatracking(
     out.push({
       vehicleId: String(id),
       description: looDescription ? `${name} (${looDescription})` : name,
-      vehicleType: AATRACKING_TYPES[looType] ?? (looType || "Unknown"),
+      vehicleType: vehicleTypeFor(AATRACKING_TYPES, looType),
       lng: lng!,
       lat: lat!,
       bearing: heading === null ? 0 : Math.trunc(heading),
@@ -387,7 +392,7 @@ export function parseHitechmaps(
     out.push({
       vehicleId: vid,
       description: toText(item.DeviceName),
-      vehicleType: HITECHMAPS_TYPES[truckType] ?? (truckType || "Unknown"),
+      vehicleType: vehicleTypeFor(HITECHMAPS_TYPES, truckType),
       lng: lng!,
       lat: lat!,
       bearing: bearing !== null && bearing >= 0 ? Math.trunc(bearing) : 0,

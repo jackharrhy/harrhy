@@ -88,10 +88,21 @@ export interface RoadFeature {
   };
 }
 
+/** 511 is untrusted: a field that should be text but isn't reads as empty. */
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+/** 511 times are epoch seconds. */
+const epochMs = (v: unknown) =>
+  typeof v === "number" && v > 0 && Number.isFinite(v * 1000) ? v * 1000 : null;
+
+const rows = <T>(data: unknown): T[] =>
+  Array.isArray(data)
+    ? data.filter((row): row is T => typeof row === "object" && row !== null)
+    : [];
+
 export function parseWinterRoads(data: unknown): RoadFeature[] {
-  if (!Array.isArray(data)) return [];
-  return (data as WinterRoad[]).flatMap((r) => {
-    const condition = r["Primary Condition"]?.trim();
+  return rows<WinterRoad>(data).flatMap((r) => {
+    const condition = text(r["Primary Condition"]);
     if (typeof r.Id !== "number" || !condition || !r.EncodedPolyline) return [];
     let coordinates: [number, number][];
     try {
@@ -106,16 +117,18 @@ export function parseWinterRoads(data: unknown): RoadFeature[] {
         geometry: { type: "LineString" as const, coordinates },
         properties: {
           id: r.Id,
-          roadway: r.RoadwayName?.trim() ?? "",
-          location: r.LocationDescription?.trim() ?? "",
-          area: r.AreaName?.trim() || null,
+          roadway: text(r.RoadwayName),
+          location: text(r.LocationDescription),
+          area: text(r.AreaName) || null,
           condition,
           level: roadLevel(condition),
-          secondary: (r["Secondary Conditions"] ?? []).filter(
-            (s) => typeof s === "string" && s.trim(),
-          ),
-          visibility: r.Visibility?.trim() || null,
-          updated_at: r.LastUpdated ? r.LastUpdated * 1000 : null,
+          secondary: Array.isArray(r["Secondary Conditions"])
+            ? r["Secondary Conditions"].filter(
+                (s) => typeof s === "string" && s.trim(),
+              )
+            : [],
+          visibility: text(r.Visibility) || null,
+          updated_at: epochMs(r.LastUpdated),
         },
       },
     ];
@@ -176,12 +189,13 @@ export interface RoadEventFeature {
 }
 
 /** 511 marks "unknown" with the literal "No Data"/"None"; drop those. */
-const known = (v: string | undefined) =>
-  v && !/^(none|no data|unknown)$/i.test(v.trim()) ? v.trim() : null;
+const known = (v: unknown) => {
+  const t = text(v);
+  return t && !/^(none|no data|unknown)$/i.test(t) ? t : null;
+};
 
 export function parseRoadEvents(data: unknown): RoadEventFeature[] {
-  if (!Array.isArray(data)) return [];
-  return (data as RoadEventRow[]).flatMap((e) => {
+  return rows<RoadEventRow>(data).flatMap((e) => {
     if (
       typeof e.ID !== "number" ||
       !Number.isFinite(e.Latitude) ||
@@ -199,14 +213,14 @@ export function parseRoadEvents(data: unknown): RoadEventFeature[] {
           id: e.ID,
           kind: eventKind(e.EventType),
           subtype: known(e.EventSubType),
-          roadway: e.RoadwayName?.trim() ?? "",
-          description: e.Description?.trim() ?? "",
+          roadway: text(e.RoadwayName),
+          description: text(e.Description),
           comment: known(e.Comment),
           severity: known(e.Severity),
           closure: e.IsFullClosure === true,
-          starts_at: e.StartDate ? e.StartDate * 1000 : null,
-          ends_at: e.PlannedEndDate ? e.PlannedEndDate * 1000 : null,
-          updated_at: e.LastUpdated ? e.LastUpdated * 1000 : null,
+          starts_at: epochMs(e.StartDate),
+          ends_at: epochMs(e.PlannedEndDate),
+          updated_at: epochMs(e.LastUpdated),
         },
       },
     ];

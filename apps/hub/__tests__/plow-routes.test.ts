@@ -1,188 +1,14 @@
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { createNodeSqlStorage } from "@harrhy/orbit";
 import type { PdsSession } from "@harrhy/atproto";
 import { PLOW_API_ENDPOINTS } from "../src/plow/api-docs.ts";
 import { plowRoutes } from "../src/plow/routes.ts";
 import { plowLegacyRedirect, resolveHostTarget } from "../src/env.ts";
-import { createOutboxMailer } from "../src/plow/nightmail.ts";
-import type { PlowTrail } from "../src/plow/coverage.ts";
-import { createPlowStore } from "../src/orbs/plow-store.ts";
-import { createPlowCameraStore } from "../src/orbs/plow-camera-store.ts";
-import { parseWinterRoads, ROADS_CREDIT } from "../src/plow/roads.ts";
-import {
-  createPlowRouter,
-  parseImportList,
-  resolveCoverageWindow,
-  type PlowClient,
-} from "../src/routers/plow.ts";
-
-const JACK = "did:plc:jack";
-const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);
-const WINTER_ROADS = [
-  {
-    Id: 108,
-    LocationDescription: "Topsail to Holyrood",
-    "Primary Condition": "Covered Snow",
-    "Secondary Conditions": ["Icy Patches"],
-    Visibility: "Good",
-    AreaName: "Avalon-Foxtrap",
-    RoadwayName: "HWY-60 Conception Bay Highway",
-    EncodedPolyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
-    LastUpdated: 1797897548,
-  },
-];
-
-const cameraUpstream = async (url: string, init?: RequestInit) => {
-  if (url.endsWith("/map/mapIcons/Cameras")) {
-    return Response.json({
-      item2: [{ itemId: "7", location: [47.5047, -52.9993] }],
-    });
-  }
-  if (url.endsWith("/map/data/Cameras/7")) {
-    return Response.json({
-      id: 7,
-      location: "Foxtrap Route 1",
-      roadway: "Route 1",
-      images: [{ id: 7, imageUrl: "/map/Cctv/7" }],
-    });
-  }
-  if (url.startsWith("https://ntvplus.ca/")) {
-    return Response.json({
-      serverLoadedFeeds: [
-        {
-          feed: {
-            entry: [
-              {
-                title: "St. John's - Downtown",
-                link: { href: "https://ntv.example/feed" },
-              },
-            ],
-          },
-        },
-      ],
-    });
-  }
-  if (url === "https://ntv.example/feed") {
-    return Response.json({
-      entry: [
-        {
-          content: {
-            src: "https://c.streamhoster.example/live/playlist.m3u8",
-          },
-        },
-      ],
-    });
-  }
-  if (url.includes("/map/Cctv/7")) {
-    return new Response(
-      init?.method === "HEAD" ? null : new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
-      {
-        headers: {
-          "Content-Type": "image/jpeg",
-          "Last-Modified": "Tue, 22 Dec 2026 11:55:00 GMT",
-        },
-      },
-    );
-  }
-  return new Response("?", { status: 404 });
-};
-
-async function setup(
-  session: PdsSession | null = null,
-  fetchFn?: typeof fetch,
-) {
-  const mailer = createOutboxMailer(() => NOW);
-  const store = await createPlowStore(
-    createNodeSqlStorage(new DatabaseSync(":memory:")),
-    {
-      bootstrapSuperadminDids: [JACK],
-    },
-  );
-  const env = (origin: string) => ({ mailer, origin, now: () => NOW });
-  const frames = new Map<string, Uint8Array>();
-  const cameras = await createPlowCameraStore(
-    createNodeSqlStorage(new DatabaseSync(":memory:")),
-    {
-      fetchFn: cameraUpstream,
-      now: () => NOW,
-      bucket: {
-        async put(key, body) {
-          frames.set(key, body);
-        },
-        async delete() {},
-      },
-    },
-  );
-  await cameras.syncRegistry();
-  await cameras.pollFrames();
-  const coverageCalls: string[] = [];
-  const trail: PlowTrail = {
-    sourceId: "st_johns",
-    vehicleId: "6819",
-    description: "SA PLOW TRUCK",
-    vehicleType: "SA PLOW TRUCK",
-    coordinates: [
-      [-52.71, 47.56],
-      [-52.7, 47.57],
-    ],
-    timestamps: [NOW - 60_000, NOW - 30_000],
-  };
-  const client: PlowClient = {
-    readLive: () => store.readLive(),
-    coverage: async (sourceId) => {
-      coverageCalls.push(sourceId);
-      return sourceId === "st_johns" ? [trail] : [];
-    },
-    sourceStats: async () => null,
-    subscribe: (input, ctx) => store.subscribe(input, { ...env(ctx.origin) }),
-    confirm: (token, ctx) => store.confirm(token, env(ctx.origin)),
-    unsubscribe: (token, ctx) => store.unsubscribe(token, env(ctx.origin)),
-    capabilities: async (did) => store.capabilities(did),
-    manageSnapshot: (did) => store.manageSnapshot(did),
-    mutate: (did, op, input, ctx) =>
-      store.mutate(did, op, input, env(ctx.origin)),
-    devOutbox: async () => mailer.messages,
-    ensurePollers: async () => undefined,
-    connectLive: async () => new Response("ws", { status: 200 }),
-    listCameras: async () => cameras.listCameras(),
-    cameraDetail: async (id, since) => cameras.cameraDetail(id, since),
-    recentSightings: async (limit) => cameras.recentSightings(limit),
-    cameraStream: async (id) => {
-      const feed = cameras.getCamera(id)?.feed_url;
-      if (!feed) return null;
-      const { resolveNtvStream } = await import("../src/plow/cameras.ts");
-      return resolveNtvStream(feed, cameraUpstream);
-    },
-    readCameraFrame: async (key) => {
-      const b = frames.get(key);
-      return b ? new Blob([new Uint8Array(b)]).stream() : null;
-    },
-    roadConditions: async () => ({
-      credit: ROADS_CREDIT,
-      fetched_at: NOW,
-      type: "FeatureCollection",
-      features: parseWinterRoads(WINTER_ROADS),
-    }),
-    roadEvents: async () => null,
-  };
-  const router = createPlowRouter(
-    client,
-    {
-      getSession: async () => session,
-      getSessionSecret: () => "secret",
-      getAuthOrigin: () => "https://auth.example",
-    },
-    {
-      now: () => NOW,
-      fetchFn: (fetchFn ?? cameraUpstream) as typeof globalThis.fetch,
-    },
-  );
-  const fetch = (path: string, init?: RequestInit) =>
-    router.fetch(new Request(`https://plow.example${path}`, init));
-  return { store, mailer, fetch, coverageCalls };
-}
+import { ROADS_CREDIT } from "../src/plow/roads.ts";
+import { frameKey } from "../src/plow/cameras.ts";
+import { parseImportList, resolveCoverageWindow } from "../src/routers/plow.ts";
+import { JACK, NOW, setup } from "./plow-fixture.ts";
+import { property, type Rng } from "./random.ts";
 
 test("plow host routing covers the production and local hostnames", () => {
   for (const host of ["plow.harrhy.xyz", "plow.localhost"]) {
@@ -640,4 +466,220 @@ test("GET /api/roads serves 511 winter conditions as GeoJSON", async () => {
     503,
     "no key, no events",
   );
+});
+
+// ── Randomized requests ─────────────────────────────────────────────────
+
+const SEGMENTS = [
+  "nl511%3A7",
+  "ntv%3Adowntown",
+  "nope",
+  "%",
+  "%E0%A4%A",
+  "%2F..%2F",
+  "..",
+  "a%00b",
+  "%F0%9F%98%80",
+];
+const segment = (r: Rng) =>
+  r.bool(0.7) ? r.pick(SEGMENTS) : encodeURIComponent(r.string());
+
+function randomPath(r: Rng): string {
+  return r.pick([
+    () =>
+      r
+        .pick(Object.values(plowRoutes))
+        .pattern.source.replace(/[:*]\w+/g, () => segment(r)),
+    () => `/api/cameras/${segment(r)}${r.pick(["", "/stream", "/"])}`,
+    () => `/cameras/${segment(r)}/live.jpg`,
+    () =>
+      `/camera-frames/${r.bool() ? frameKey(`nl511:${r.int(1, 9)}`, r.int(0, 4e12)) : `plow/cameras/${segment(r)}/${segment(r)}`}`,
+    () => `/api/${segment(r)}`,
+    () => `/${segment(r)}/${segment(r)}`,
+  ])();
+}
+
+const QUERY_VALUES = [
+  "",
+  "0",
+  "-1",
+  "1",
+  "24",
+  "999",
+  "1e400",
+  "NaN",
+  "Infinity",
+  "2026-12-22T10:00:00Z",
+  "1797897548000",
+  "-52.72,47.55,-52.7,47.57",
+  "1,2,3",
+  "st_johns,cbs",
+  "6819",
+  "water street",
+  "ab",
+  "x".repeat(200),
+  "%",
+  "on",
+  "check_email",
+];
+function randomQuery(r: Rng): string {
+  const params = new URLSearchParams();
+  const keys = [
+    "hours",
+    "since",
+    "until",
+    "bbox",
+    "source",
+    "vehicle",
+    "limit",
+    "q",
+    "token",
+    "signup",
+    "notice",
+    "error",
+  ];
+  for (let i = r.int(0, 4); i > 0; i--)
+    params.append(
+      r.pick(keys),
+      r.bool(0.8) ? r.pick(QUERY_VALUES) : r.string(),
+    );
+  const q = params.toString();
+  return q ? `?${q}` : r.pick(["", "?", "?&&", "?=", "?%"]);
+}
+
+/** Header values are bytes; HTTP clients can't send wider characters. */
+const headerText = (r: Rng) => r.string(16, 'abcXYZ019 -_:/.,;="*W\\');
+
+function randomInit(r: Rng): RequestInit {
+  const method = r.pick([
+    "GET",
+    "GET",
+    "GET",
+    "HEAD",
+    "POST",
+    "POST",
+    "OPTIONS",
+    "PUT",
+    "DELETE",
+  ]);
+  const headers = new Headers();
+  if (r.bool())
+    headers.set(
+      "Accept",
+      r.pick([
+        "text/html",
+        "application/json",
+        "*/*",
+        "application/json, text/event-stream",
+        headerText(r),
+      ]),
+    );
+  if (r.bool(0.3))
+    headers.set(
+      "If-None-Match",
+      r.pick(["*", '"abc"', 'W/"abc"', headerText(r)]),
+    );
+  if (r.bool(0.1)) headers.set("Upgrade", "websocket");
+  if (r.bool(0.2))
+    headers.set("X-Forwarded-For", r.pick(["1.2.3.4", headerText(r)]));
+  let body: BodyInit | undefined;
+  if (method !== "GET" && method !== "HEAD" && r.bool(0.8)) {
+    const type = r.pick([
+      "application/x-www-form-urlencoded",
+      "multipart/form-data; boundary=x",
+      "application/json",
+      "text/plain",
+      null,
+    ]);
+    if (type) headers.set("Content-Type", type);
+    body = r.pick([
+      () =>
+        new URLSearchParams({
+          email: r.pick(["fan@example.com", r.string()]),
+          website: r.pick(["", "spam"]),
+          intent: r.pick(["send", "import", "grant", r.string()]),
+          list: r.string(),
+          token: r.string(20),
+        }).toString(),
+      () =>
+        JSON.stringify(
+          r.junk(["jsonrpc", "id", "method", "params", "name", "arguments"]),
+        ),
+      () => r.string(60),
+    ])();
+  }
+  return { method, headers, body };
+}
+
+const isPublicApi = (pathname: string) =>
+  /^\/api(\/|$)|^\/cameras\/|^\/camera-frames\//.test(pathname);
+
+test("hundreds of random requests never 500, keep CORS on the API, and serve parseable JSON", async () => {
+  const anon = await setup();
+  const manager = await setup({ did: JACK, handle: "jack.test" } as PdsSession);
+  await property(600, async (r) => {
+    const { fetch } = r.bool(0.8) ? anon : manager;
+    const path = randomPath(r) + randomQuery(r);
+    const init = randomInit(r);
+    const res = await fetch(path, init).catch((err: Error) => {
+      throw new Error(`${init.method} ${path} threw: ${err.message}`);
+    });
+    // Judge by the path the server sees, after `..` segments are resolved.
+    const { pathname } = new URL(`https://plow.example${path}`);
+    const what = `${init.method} ${path} -> ${res.status}`;
+    assert.ok(res.status < 500 || [502, 503].includes(res.status), what);
+    if (isPublicApi(pathname))
+      assert.equal(res.headers.get("Access-Control-Allow-Origin"), "*", what);
+    const type = res.headers.get("Content-Type") ?? "";
+    if (
+      init.method === "GET" &&
+      res.status === 200 &&
+      pathname.startsWith("/api/")
+    )
+      assert.match(type, /application\/json/, what);
+    if (/json/.test(type) && init.method !== "HEAD" && res.status !== 304)
+      JSON.parse(await res.text());
+  });
+  for (const key of [...anon.frameReads, ...manager.frameReads])
+    assert.match(
+      key,
+      /^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.jpg$/,
+      "only well-formed archive keys reach R2",
+    );
+});
+
+test("every ETag revalidates to 304, strong or weak, alone or in a list", async () => {
+  const { fetch } = await setup();
+  const paths = [
+    "/api/vehicles",
+    "/api/sources",
+    "/api/cameras",
+    "/api/cameras/nl511%3A7",
+    "/api/sightings",
+    "/api/roads",
+    "/api/coverage?hours=6",
+  ];
+  await property(150, async (r) => {
+    const path = r.pick(paths);
+    const first = await fetch(path);
+    assert.equal(first.status, 200, path);
+    const etag = first.headers.get("ETag");
+    assert.match(etag ?? "", /^"[0-9a-f]+"$/, path);
+    const matching = r.pick([
+      etag!,
+      `W/${etag}`,
+      `"stale", ${etag}`,
+      `W/"x", W/${etag}`,
+      "*",
+    ]);
+    const again = await fetch(path, { headers: { "If-None-Match": matching } });
+    assert.equal(again.status, 304, `${path} If-None-Match: ${matching}`);
+    assert.equal(again.headers.get("ETag"), etag);
+    assert.equal(again.headers.get("Access-Control-Allow-Origin"), "*");
+    assert.equal(await again.text(), "");
+    const other = await fetch(path, {
+      headers: { "If-None-Match": `"${r.string(8, "0123456789abcdef")}"` },
+    });
+    assert.equal(other.status, 200, "a different tag gets the body");
+  });
 });

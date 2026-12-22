@@ -52,6 +52,23 @@ export function isContractorSite(name: string): boolean {
 
 // ── 511 NL ──────────────────────────────────────────────────────────────
 
+// Upstream JSON is untrusted: non-object rows are dropped, non-text fields read as empty.
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+const rows = <T>(data: unknown): T[] =>
+  Array.isArray(data)
+    ? data.filter((row): row is T => typeof row === "object" && row !== null)
+    : [];
+
+const isId = (v: unknown): v is number =>
+  Number.isSafeInteger(v) && Number(v) > 0;
+
+/** An image URL on 511's own origin, resolving relative paths; null for anything else. */
+function nl511Url(raw: unknown): string | null {
+  if (typeof raw !== "string" || !URL.canParse(raw, NL511_ORIGIN)) return null;
+  const url = new URL(raw, NL511_ORIGIN);
+  return url.origin === NL511_ORIGIN ? url.toString() : null;
+}
+
 interface Nl511Icons {
   item2?: { itemId?: string; location?: [number, number] }[];
 }
@@ -73,11 +90,15 @@ interface Nl511Detail {
 export function parse511Icons(
   data: unknown,
 ): { siteId: string; lat: number; lng: number }[] {
-  const items = (data as Nl511Icons)?.item2;
-  if (!Array.isArray(items)) return [];
+  const items = rows<NonNullable<Nl511Icons["item2"]>[number]>(
+    (data as Nl511Icons | null)?.item2,
+  );
   return items.flatMap((it) => {
-    const [lat, lng] = it.location ?? [];
-    return it.itemId && Number.isFinite(lat) && Number.isFinite(lng)
+    const [lat, lng] = Array.isArray(it.location) ? it.location : [];
+    return typeof it.itemId === "string" &&
+      it.itemId &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng)
       ? [{ siteId: it.itemId, lat: lat!, lng: lng! }]
       : [];
   });
@@ -88,22 +109,28 @@ export function parse511Detail(
   data: unknown,
   at: { lat: number; lng: number },
 ): CameraRecord[] {
-  const d = data as Nl511Detail;
-  if (!d || typeof d.id !== "number" || !d.location) return [];
-  const images = (d.images ?? []).filter(
-    (img) => img.id && img.imageUrl && !img.disabled && !img.blocked,
-  );
+  const d = data as Nl511Detail | null;
+  const name = text(d?.location);
+  if (!d || !isId(d.id) || !name) return [];
+  const images = rows<NonNullable<Nl511Detail["images"]>[number]>(
+    d.images,
+  ).flatMap((img) => {
+    const imageUrl = nl511Url(img.imageUrl);
+    return isId(img.id) && imageUrl && !img.disabled && !img.blocked
+      ? [{ id: img.id!, imageUrl, note: text(img.description) || null }]
+      : [];
+  });
   return images.map((img) => ({
     cameraId: images.length === 1 ? `nl511:${d.id}` : `nl511:${d.id}:${img.id}`,
     provider: "gov_nl" as const,
-    name: d.location!.trim(),
-    roadway: d.roadway?.trim() || null,
-    viewNote: img.description?.trim() || null,
+    name,
+    roadway: text(d.roadway) || null,
+    viewNote: img.note,
     lng: at.lng,
     lat: at.lat,
-    imageUrl: new URL(img.imageUrl!, NL511_ORIGIN).toString(),
+    imageUrl: img.imageUrl,
     feedUrl: null,
-    archive: !isContractorSite(d.location!),
+    archive: !isContractorSite(name),
   }));
 }
 
@@ -136,34 +163,36 @@ interface Nl511ApiCamera {
  * notes, so `viewNote` is only set when it says which way the camera faces.
  */
 export function parse511ApiCameras(data: unknown): CameraRecord[] {
-  if (!Array.isArray(data)) return [];
-  return (data as Nl511ApiCamera[]).flatMap((c) => {
-    const name = c.Location?.replace(/\s+/g, " ").trim();
+  return rows<Nl511ApiCamera>(data).flatMap((c) => {
+    const name = text(c.Location).replace(/\s+/g, " ");
     if (
-      typeof c.Id !== "number" ||
+      !isId(c.Id) ||
       !name ||
       !Number.isFinite(c.Latitude) ||
       !Number.isFinite(c.Longitude)
     )
       return [];
-    const views = (c.Views ?? []).filter(
-      (v) =>
-        v.Id &&
-        v.Status === "Enabled" &&
-        URL.canParse(v.Url ?? "") &&
-        new URL(v.Url!).origin === NL511_ORIGIN,
-    );
+    const views = rows<NonNullable<Nl511ApiCamera["Views"]>[number]>(
+      c.Views,
+    ).flatMap((v) => {
+      // The API lists absolute URLs; anything relative or off 511 is dropped.
+      const url = URL.canParse(v.Url ?? "") ? nl511Url(v.Url) : null;
+      return isId(v.Id) && v.Status === "Enabled" && url
+        ? [{ id: v.Id!, url, note: text(v.Description) }]
+        : [];
+    });
+    const direction = text(c.Direction);
     const facing =
-      c.Direction && c.Direction !== "Unknown" ? `Facing ${c.Direction}` : null;
+      direction && direction !== "Unknown" ? `Facing ${direction}` : null;
     return views.map((v) => ({
-      cameraId: views.length === 1 ? `nl511:${c.Id}` : `nl511:${c.Id}:${v.Id}`,
+      cameraId: views.length === 1 ? `nl511:${c.Id}` : `nl511:${c.Id}:${v.id}`,
       provider: "gov_nl" as const,
       name,
-      roadway: c.Roadway?.trim() || null,
-      viewNote: v.Description?.trim() || facing,
+      roadway: text(c.Roadway) || null,
+      viewNote: v.note || facing,
       lng: c.Longitude!,
       lat: c.Latitude!,
-      imageUrl: v.Url!,
+      imageUrl: v.url,
       feedUrl: null,
       archive: !isContractorSite(name),
     }));
@@ -245,18 +274,20 @@ export function parseNtvFeed(data: unknown): CameraRecord[] {
   const feeds = (
     data as { serverLoadedFeeds?: { feed?: { entry?: unknown[] } }[] }
   )?.serverLoadedFeeds;
-  const entries = feeds?.[0]?.feed?.entry;
-  if (!Array.isArray(entries)) return [];
-  return entries.flatMap((raw) => {
-    const e = raw as { title?: string; link?: { href?: string } };
-    const place = e.title ? NTV_PLACES[e.title] : undefined;
+  const feed = Array.isArray(feeds) ? feeds[0] : undefined;
+  return rows<{ title?: unknown; link?: { href?: unknown } | null }>(
+    feed?.feed?.entry,
+  ).flatMap((e) => {
+    const title = text(e.title);
+    const place = Object.hasOwn(NTV_PLACES, title) ? NTV_PLACES[title] : null;
     const href = e.link?.href;
-    if (!place || !href || !href.startsWith("https://")) return [];
+    if (!place || typeof href !== "string" || !href.startsWith("https://"))
+      return [];
     return [
       {
         cameraId: `ntv:${place.slug}`,
         provider: "ntv" as const,
-        name: `NTV · ${e.title!}`,
+        name: `NTV · ${title}`,
         roadway: null,
         viewNote: place.approximate ? "Location approximate" : null,
         lng: place.lng,

@@ -895,7 +895,7 @@ export function createPlowRouter(
       },
 
       async signup({ request, url }) {
-        const form = await request.formData();
+        const form = await request.formData().catch(() => null);
         // Documents go back to the map (POST-redirect-GET), which opens the alerts notice.
         const respond = (status: string, httpStatus = 200) => {
           if (wantsJson(request)) return jsonResponse({ status }, httpStatus);
@@ -914,6 +914,7 @@ export function createPlowRouter(
             httpStatus,
           );
         };
+        if (!form) return respond("invalid", 400);
         // Honeypot: real people never fill the hidden "website" field.
         if (String(form.get("website") ?? "").trim())
           return respond("check_email");
@@ -1012,7 +1013,8 @@ export function createPlowRouter(
       async manageAction({ request, url }) {
         const gate = await requireManager(request, url);
         if (gate.response) return gate.response;
-        const form = await request.formData();
+        const form = await request.formData().catch(() => null);
+        if (!form) return backToManage("error", "That form couldn't be read");
         const intent = String(form.get("intent") ?? "");
         const op = MANAGE_INTENTS[intent];
         if (!op) return backToManage("error", `Unknown action ${intent}`);

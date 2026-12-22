@@ -5,7 +5,8 @@
  * is in them.
  */
 import maplibregl from "maplibre-gl";
-import { createRoot, Portal, type RemixNode } from "remix/component";
+import type { RemixNode } from "remix/component";
+import { createOverlayRoot } from "./plow-overlay-root.tsx";
 
 const LAYER_CSS = `
 .plow-overlays { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
@@ -30,48 +31,18 @@ export function mountOverlays(map: maplibregl.Map): Overlays {
   const layer = document.createElement("div");
   layer.className = "plow-overlays";
   map.getContainer().appendChild(layer);
-  const root = createRoot(layer);
-
-  let layerContent: RemixNode = null;
-  const popups = new Map<
-    number,
-    { container: HTMLElement; content: RemixNode }
-  >();
-  let nextKey = 0;
-
-  // Flushed synchronously: a popup's content must exist before MapLibre measures it.
-  function render() {
-    root.render(
-      <>
-        {layerContent}
-        {[...popups].map(([key, { container, content }]) => (
-          <Portal key={key} container={container}>
-            {content}
-          </Portal>
-        ))}
-      </>,
-    );
-    root.flush();
-  }
+  const root = createOverlayRoot(layer);
 
   return {
-    setLayer(node) {
-      layerContent = node;
-      render();
-    },
+    setLayer: root.setLayer,
     popup(options, at, content) {
-      const key = nextKey++;
       const container = document.createElement("div");
-      popups.set(key, { container, content });
-      render();
+      const unmount = root.portal(container, content);
       const popup = new maplibregl.Popup(options)
         .setLngLat(at)
         .setDOMContent(container)
         .addTo(map);
-      popup.on("close", () => {
-        popups.delete(key);
-        render();
-      });
+      popup.on("close", unmount);
       return popup;
     },
   };

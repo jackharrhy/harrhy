@@ -2,6 +2,7 @@
 import type maplibregl from "maplibre-gl";
 import type { RemixNode } from "remix/component";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../plow/roads.ts";
+import { ageHours, ago } from "./plow-ago.ts";
 import type { Overlays } from "./plow-overlays.tsx";
 
 const ROADS_CSS = `
@@ -48,35 +49,6 @@ const FRESHNESS: maplibregl.ExpressionSpecification = [
   9,
   0.3,
 ];
-
-const CLOCK = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/St_Johns",
-  hour: "numeric",
-  minute: "2-digit",
-});
-const DAY_CLOCK = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/St_Johns",
-  weekday: "short",
-  hour: "numeric",
-  minute: "2-digit",
-});
-const DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/St_Johns" });
-
-/** "2 hrs ago (10:30 p.m.)", with the weekday once it isn't today. */
-function ago(ms: number): string {
-  const mins = Math.max(1, Math.round((Date.now() - ms) / 60_000));
-  const hours = Math.round(mins / 60);
-  const rel =
-    mins < 60
-      ? `${mins} min ago`
-      : hours < 48
-        ? `${hours} ${hours === 1 ? "hr" : "hrs"} ago`
-        : `${Math.round(hours / 24)} days ago`;
-  const sameDay = DAY.format(ms) === DAY.format(Date.now());
-  const at =
-    hours >= 168 ? WHEN.format(ms) : (sameDay ? CLOCK : DAY_CLOCK).format(ms);
-  return `${rel} (${at})`;
-}
 
 /** Layers that must win a click over a road underneath them. */
 const ABOVE = ["plow-live", "plow-cameras"];
@@ -203,10 +175,9 @@ export function installRoads(
         };
         const now = Date.now();
         for (const f of fc.features) {
-          const at = Number(f.properties?.updated_at);
           f.properties = {
             ...f.properties,
-            age_h: Number.isFinite(at) && at > 0 ? (now - at) / 3_600_000 : 99,
+            age_h: ageHours(f.properties?.updated_at, now),
           };
         }
         (map.getSource("plow-roads") as maplibregl.GeoJSONSource).setData(

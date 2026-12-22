@@ -24,3 +24,5 @@ Thin `Host`-dispatching Cloudflare Worker / `workerd` public hub composing Remix
 pnpm run hub:dev
 pnpm run hub:check
 ```
+
+`hub:check` includes the seeded randomized tests (`PLOW_TEST_SEED=<n>` reproduces a failure, `PLOW_TEST_RUNS=<n>` soaks); `pnpm --filter @harrhy/hub run test:browser` builds and runs the Where the Plow browser and e2e tests in Playwright.

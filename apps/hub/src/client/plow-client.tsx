@@ -12,6 +12,13 @@ import { depotAt, getPlowSource } from "../plow/sources.ts";
 import { installCameras } from "./plow-cameras.tsx";
 import { mountOverlays } from "./plow-overlays.tsx";
 import { installRoads } from "./plow-roads.tsx";
+import {
+  extendTail,
+  glide,
+  trailLines,
+  trimTail,
+  type Coord,
+} from "./plow-trail.ts";
 import { wireAddressSearch } from "./plow-search.ts";
 
 interface PointFeature {
@@ -321,23 +328,15 @@ function setLive(features: PointFeature[]) {
   const started = performance.now();
   const frame = (now: number) => {
     const k = reduceMotion ? 1 : Math.min(1, (now - started) / TWEEN_MS);
-    const ease = 1 - (1 - k) ** 3;
     const tweened = liveFeatures.map((f) => {
-      const a = from.get(vehicleKey(f.properties));
-      const [x, y] = f.geometry.coordinates;
-      // Big jumps (new vehicle, long gap) snap instead of sliding across town.
-      if (!a || k === 1 || Math.abs(a[0] - x) + Math.abs(a[1] - y) > 0.02)
-        return f;
-      return {
-        ...f,
-        geometry: {
-          type: "Point" as const,
-          coordinates: [a[0] + (x - a[0]) * ease, a[1] + (y - a[1]) * ease] as [
-            number,
-            number,
-          ],
-        },
-      };
+      const at = glide(
+        from.get(vehicleKey(f.properties)),
+        f.geometry.coordinates,
+        k,
+      );
+      return at === f.geometry.coordinates
+        ? f
+        : { ...f, geometry: { type: "Point" as const, coordinates: at } };
     });
     src.setData({ type: "FeatureCollection", features: tweened });
     if (selectedKey && vehiclePopup) {
@@ -482,7 +481,7 @@ let trailRequest = 0;
  * is being animated so the line never lags behind it.
  */
 let trail: LineFeature[] = [];
-let trailTail: [number, number][] = [];
+let trailTail: Coord[] = [];
 let trailType: TypeKey = "plow";
 let trailRefresh: number | null = null;
 /** Re-read the recorded route now and then, so gaps in the live tail heal. */
@@ -491,42 +490,32 @@ const TRAIL_REFRESH_MS = 2 * 60_000;
 /** True while the truck is still gliding to the newest tail point. */
 let trailGliding = false;
 
-function drawTrail(tip?: [number, number]) {
-  // Mid-glide, end the line at the truck rather than where it's heading.
-  const settled = trailGliding ? trailTail.slice(0, -1) : trailTail;
-  const extra = tip ? [...settled, tip] : settled;
-  const features = trail.map((f, i) =>
-    i === trail.length - 1 && extra.length
-      ? {
-          ...f,
-          geometry: {
-            type: "LineString" as const,
-            coordinates: [...f.geometry.coordinates, ...extra],
-          },
-        }
-      : f,
+function drawTrail(tip?: Coord) {
+  const lines = trailLines(
+    trail.map((f) => f.geometry.coordinates),
+    trailTail,
+    trailGliding,
+    tip,
   );
-  if (!features.length && extra.length > 1)
-    features.push({
-      type: "Feature",
-      geometry: { type: "LineString", coordinates: extra },
-      properties: {},
-    });
   geojson("plow-trail")?.setData({
     type: "FeatureCollection",
-    features: features.map((f) => ({
-      ...f,
-      properties: { ...f.properties, type_key: trailType },
+    features: lines.map((coordinates, i) => ({
+      type: "Feature",
+      geometry: { type: "LineString", coordinates },
+      properties: { ...trail[i]?.properties, type_key: trailType },
     })),
   });
 }
 
 /** A live position for the selected vehicle: keep it if the truck moved. */
-function extendTrail(at: [number, number]) {
-  const last =
-    trailTail.at(-1) ?? trail.at(-1)?.geometry.coordinates.at(-1) ?? null;
-  if (!last || last[0] !== at[0] || last[1] !== at[1]) {
-    trailTail.push(at);
+function extendTrail(at: Coord) {
+  const next = extendTail(
+    trailTail,
+    trail.at(-1)?.geometry.coordinates.at(-1),
+    at,
+  );
+  if (next) {
+    trailTail = next;
     trailGliding = true;
   }
 }
@@ -546,11 +535,7 @@ async function showTrail(p: Record<string, unknown>) {
     if (request !== trailRequest) return;
     trail = fc.features;
     // The server now has everything up to its last poll; keep only newer live points.
-    const end = trail.at(-1)?.geometry.coordinates.at(-1);
-    const i = end
-      ? trailTail.findIndex((c) => c[0] === end[0] && c[1] === end[1])
-      : -1;
-    trailTail = i >= 0 ? trailTail.slice(i + 1) : trailTail;
+    trailTail = trimTail(trailTail, trail.at(-1)?.geometry.coordinates.at(-1));
     drawTrail();
   } catch {
     // The detail tag still works without a trail.

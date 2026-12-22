@@ -110,7 +110,11 @@ try {
   const { runRemixTest } = await import("remix/test/cli");
   process.exitCode = await runRemixTest({
     cwd: root,
-    glob: { test: "apps/ui/__tests__/*.test{.browser,.e2e}.{ts,tsx}" },
+    // Other apps reuse this adapter by passing their own repo-relative globs.
+    glob: {
+      test:
+        process.argv[2] ?? "apps/ui/__tests__/*.test{.browser,.e2e}.{ts,tsx}",
+    },
   });
 } finally {
   hook?.deregister();

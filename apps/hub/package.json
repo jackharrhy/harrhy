@@ -9,6 +9,7 @@
     "build": "vite build",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "node --import remix/node-tsx --test __tests__/*.test.ts",
+    "test:browser": "npm run build && node ../ui/__tests__/run.mjs 'apps/hub/__tests__/*.test{.browser,.e2e}.{ts,tsx}'",
     "check": "npm run typecheck && npm test && npm run build",
     "migrate:harbour": "node --import remix/node-tsx scripts/migrate-harbour-legacy.ts",
     "render:harbour-diagrams": "node --import remix/node-tsx scripts/render-harbour-diagrams.ts"
