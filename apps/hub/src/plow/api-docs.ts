@@ -1,8 +1,8 @@
 /**
  * The public Where the Plow API, as shown on /api and in /llms.txt.
  *
- * Keep this in step with the routes in `routers/plow.ts`: the routes test fails
- * when an `/api/*` route isn't documented here. There is no API contract, so
+ * Keep this in step with `plow/routes.ts`: the routes test fails when an
+ * `/api/*` route isn't documented here. There is no API contract, so
  * when an endpoint changes, change its entry (and its sample response).
  */
 

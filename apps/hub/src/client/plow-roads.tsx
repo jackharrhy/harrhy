@@ -1,6 +1,8 @@
 /** 511 NL winter road conditions and road events on the map. */
-import maplibregl from "maplibre-gl";
+import type maplibregl from "maplibre-gl";
+import type { RemixNode } from "remix/component";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../plow/roads.ts";
+import type { Overlays } from "./plow-overlays.tsx";
 
 const ROADS_CSS = `
 .plow-road-popup .maplibregl-popup-content {
@@ -33,13 +35,6 @@ const match = (
     ...entries.flatMap((e) => [e.key, e.color]),
     "#9ca3af",
   ] as unknown as maplibregl.ExpressionSpecification;
-
-function line(text: string, className = "", tag = "span"): HTMLElement {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  node.className = className;
-  return node;
-}
 
 /** 511 can sit on a report for hours while plows clear the road; age it out. */
 const FADE_FROM_H = 3;
@@ -88,7 +83,7 @@ const ABOVE = ["plow-live", "plow-cameras"];
 
 export function installRoads(
   map: maplibregl.Map,
-  hooks: { beforeOpen(): void; beforeId: string },
+  hooks: { beforeOpen(): void; beforeId: string; overlays: Overlays },
 ): { close(): void; setVisible(on: boolean): void } {
   let popup: maplibregl.Popup | null = null;
   let visible = true;
@@ -248,22 +243,22 @@ export function installRoads(
     p?.remove();
   }
 
-  function show(at: maplibregl.LngLatLike, ...nodes: HTMLElement[]) {
+  function show(at: maplibregl.LngLatLike, report: RemixNode) {
     hooks.beforeOpen();
     close();
-    const root = document.createElement("div");
-    root.className = "plow-road";
-    for (const node of nodes) root.appendChild(node);
-    root.appendChild(line("Source: 511 NL, Government of NL", "muted"));
-    popup = new maplibregl.Popup({
-      className: "plow-road-popup",
-      maxWidth: "18rem",
-      offset: 8,
-      focusAfterOpen: false,
-    })
-      .setLngLat(at)
-      .setDOMContent(root)
-      .addTo(map);
+    popup = hooks.overlays.popup(
+      {
+        className: "plow-road-popup",
+        maxWidth: "18rem",
+        offset: 8,
+        focusAfterOpen: false,
+      },
+      at,
+      <div class="plow-road">
+        {report}
+        <span class="muted">Source: 511 NL, Government of NL</span>
+      </div>,
+    );
   }
 
   const covered = (e: maplibregl.MapMouseEvent, layers: string[]) =>
@@ -275,19 +270,23 @@ export function installRoads(
     const p = e.features?.[0]?.properties;
     if (!p || covered(e, ABOVE)) return;
     const kind = ROAD_EVENT_KINDS.find((k) => k.key === p.kind);
-    const tag = line(
-      p.closure ? "Full closure" : (kind?.label ?? "Event"),
-      "tag",
-    );
-    tag.style.background = kind?.color ?? "#475569";
-    const nodes = [tag, line(String(p.description), "", "strong")];
-    if (p.comment && p.comment !== "null") nodes.push(line(String(p.comment)));
     const times = [
       p.starts_at ? `Since ${WHEN.format(Number(p.starts_at))}` : null,
       p.ends_at ? `until ${WHEN.format(Number(p.ends_at))}` : null,
     ].filter(Boolean);
-    if (times.length) nodes.push(line(times.join(" "), "muted"));
-    show(e.lngLat, ...nodes);
+    show(
+      e.lngLat,
+      <>
+        <span class="tag" style={{ background: kind?.color ?? "#475569" }}>
+          {p.closure ? "Full closure" : (kind?.label ?? "Event")}
+        </span>
+        <strong>{String(p.description)}</strong>
+        {p.comment && p.comment !== "null" ? (
+          <span>{String(p.comment)}</span>
+        ) : null}
+        {times.length ? <span class="muted">{times.join(" ")}</span> : null}
+      </>,
+    );
   });
 
   map.on("click", "plow-roads", (e) => {
@@ -295,41 +294,40 @@ export function installRoads(
     // An event marker on top of the road gets the click instead.
     if (!p || covered(e, [...ABOVE, "plow-road-events"])) return;
     const level = ROAD_LEVELS.find((l) => l.key === p.level);
-    const tag = line(String(p.condition), "tag");
-    tag.style.background = level?.color ?? "#9ca3af";
-    if (p.level === "bare") tag.style.color = "#3b0764";
     let secondary: string[] = [];
     try {
       secondary = JSON.parse(String(p.secondary ?? "[]")) as string[];
     } catch {
       // MapLibre hands arrays back as JSON strings; ignore anything else.
     }
-    const nodes = [
-      line([p.roadway, p.location].filter(Boolean).join(" · "), "", "strong"),
-      tag,
-    ];
-    if (secondary.length) nodes.push(line(secondary.join(", ")));
-    nodes.push(
-      line(
-        [
-          p.visibility
-            ? `Visibility ${String(p.visibility).toLowerCase()}`
-            : null,
-          p.updated_at ? `reported ${ago(Number(p.updated_at))}` : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        "muted",
-      ),
+    const details = [
+      p.visibility ? `Visibility ${String(p.visibility).toLowerCase()}` : null,
+      p.updated_at ? `reported ${ago(Number(p.updated_at))}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    show(
+      e.lngLat,
+      <>
+        <strong>{[p.roadway, p.location].filter(Boolean).join(" · ")}</strong>
+        <span
+          class="tag"
+          style={{
+            background: level?.color ?? "#9ca3af",
+            color: p.level === "bare" ? "#3b0764" : undefined,
+          }}
+        >
+          {String(p.condition)}
+        </span>
+        {secondary.length ? <span>{secondary.join(", ")}</span> : null}
+        <span class="muted">{details}</span>
+        {Number(p.age_h) >= FADE_FROM_H ? (
+          <span class="muted">
+            This report is getting old; plows may have been by since.
+          </span>
+        ) : null}
+      </>,
     );
-    if (Number(p.age_h) >= FADE_FROM_H)
-      nodes.push(
-        line(
-          "This report is getting old; plows may have been by since.",
-          "muted",
-        ),
-      );
-    show(e.lngLat, ...nodes);
   });
 
   for (const id of ["plow-roads", "plow-road-events"]) {

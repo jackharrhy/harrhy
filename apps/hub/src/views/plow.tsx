@@ -15,6 +15,7 @@ import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../plow/roads.ts";
+import { plowRoutes } from "../plow/routes.ts";
 import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
 import { highlightCode } from "@harrhy/ui/highlight";
 import {
@@ -567,7 +568,7 @@ function alertsSection(signup: string | null): RemixNode {
         {signup === "check_email" ? (
           <Notice tone="success">Check your email to confirm.</Notice>
         ) : null}
-        <form method="post" action="/signup">
+        <form method="post" action={plowRoutes.signup.href()}>
           <Stack>
             <p mix={[mutedStyles]}>
               Plow alerts for your street are coming. Leave your email and we'll
@@ -674,13 +675,13 @@ function moreSection(sources: readonly PlowPublicSource[]): RemixNode {
       <summary>Replay &amp; more</summary>
       <div>
         <nav mix={[linkListStyles]} aria-label="More">
-          <a class="plow-replay-link" href="/replay">
+          <a class="plow-replay-link" href={plowRoutes.replay.href()}>
             Make a replay video
           </a>
           <button type="button" id="plow-open-changelog">
             What's new
           </button>
-          <a href="/api">Public API</a>
+          <a href={plowRoutes.apiIndex.href()}>Public API</a>
           <a href={SOURCE_URL}>Source code</a>
         </nav>
         <h2>MCP server</h2>
@@ -688,7 +689,7 @@ function moreSection(sources: readonly PlowPublicSource[]): RemixNode {
           <Input
             id="plow-mcp-url"
             readOnly
-            value="/mcp"
+            value={plowRoutes.mcp.href()}
             aria-label="MCP server URL"
           />
           <Button id="plow-mcp-copy" type="button" variant="secondary">
@@ -877,7 +878,7 @@ function mapDock(): RemixNode {
             Whole window
           </span>
           <span id="plow-coverage-status" />
-          <a class="plow-replay-link" href="/replay">
+          <a class="plow-replay-link" href={plowRoutes.replay.href()}>
             Make video
           </a>
         </div>
@@ -1070,7 +1071,7 @@ export function renderPlowMessagePage(props: {
           <h1>{props.title}</h1>
           <p>{props.body}</p>
           <p>
-            <a href="/">Back to the map</a>
+            <a href={plowRoutes.home.href()}>Back to the map</a>
           </p>
         </Panel>
       </main>
@@ -1086,7 +1087,7 @@ export function renderPlowUnsubscribePage(props: { token: string }): RemixNode {
         <Panel>
           <h1>Unsubscribe</h1>
           <p>Stop all email from Where the Plow?</p>
-          <form method="post" action="/unsubscribe">
+          <form method="post" action={plowRoutes.unsubscribeAction.href()}>
             <input type="hidden" name="token" value={props.token} />
             <Button type="submit" variant="danger">
               Unsubscribe
@@ -1124,6 +1125,25 @@ const manageStyles = css({
   "& a": { color: tokens.accent },
 });
 
+const manageHeaderStyles = css({
+  display: "flex",
+  alignItems: "baseline",
+  gap: "1rem",
+  flexWrap: "wrap",
+  "& a": { marginLeft: "auto" },
+});
+const faintStyles = css({ opacity: 0.7 });
+const dimStyles = css({ opacity: 0.8 });
+const flushStyles = css({ margin: 0 });
+const gapAboveStyles = css({ marginTop: "1rem" });
+const smallGapAboveStyles = css({ marginTop: "0.75rem" });
+const preWrapStyles = css({ whiteSpace: "pre-wrap" });
+const draftBodyStyles = css({
+  whiteSpace: "pre-wrap",
+  margin: 0,
+  opacity: 0.85,
+});
+
 function formatTime(ms: number | null | undefined): string {
   return ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) : "—";
 }
@@ -1149,12 +1169,10 @@ export function renderPlowManagePage(props: {
   return (
     <PlowShell title={`Manage · ${SITE_TITLE}`}>
       <main mix={[manageStyles]}>
-        <header style="display:flex;align-items:baseline;gap:1rem;flex-wrap:wrap">
+        <header mix={[manageHeaderStyles]}>
           <h1>Where the Plow</h1>
-          <span style="opacity:0.7">Signed in as {props.actor}</span>
-          <a href="/" style="margin-left:auto">
-            Map
-          </a>
+          <span mix={[faintStyles]}>Signed in as {props.actor}</span>
+          <a href={plowRoutes.home.href()}>Map</a>
         </header>
         {props.notice ? <Notice tone="success">{props.notice}</Notice> : null}
         {props.error ? <Notice tone="danger">{props.error}</Notice> : null}
@@ -1188,11 +1206,11 @@ export function renderPlowManagePage(props: {
         {caps.sendCampaigns ? (
           <Panel>
             <h2>Campaigns</h2>
-            <p style="opacity:0.8">
+            <p mix={[dimStyles]}>
               Sent through Nightmail to the {String(counts.confirmed ?? 0)}{" "}
               confirmed subscribers.
             </p>
-            <form method="post" action="/manage/action">
+            <form method="post" action={plowRoutes.manageAction.href()}>
               <input type="hidden" name="intent" value="draft" />
               <Stack>
                 <Input
@@ -1216,16 +1234,14 @@ export function renderPlowManagePage(props: {
             {drafts.map((c) => (
               <form
                 method="post"
-                action="/manage/action"
-                style="margin-top:1rem"
+                action={plowRoutes.manageAction.href()}
+                mix={[gapAboveStyles]}
               >
                 <input type="hidden" name="intent" value="send" />
                 <input type="hidden" name="campaign_id" value={c.campaign_id} />
                 <Stack>
                   <strong>{c.campaign_subject}</strong>
-                  <pre style="white-space:pre-wrap;margin:0;opacity:0.85">
-                    {c.campaign_body}
-                  </pre>
+                  <pre mix={[draftBodyStyles]}>{c.campaign_body}</pre>
                   <Input
                     name="consent_source"
                     value="Double opt-in signup on plow.harrhy.xyz (formerly plow.jackharrhy.dev), plus people who signed up on the 2026 where-the-plow form"
@@ -1243,7 +1259,7 @@ export function renderPlowManagePage(props: {
                 </Stack>
               </form>
             ))}
-            <table style="margin-top:1rem">
+            <table mix={[gapAboveStyles]}>
               <thead>
                 <tr>
                   <th>Subject</th>
@@ -1259,7 +1275,7 @@ export function renderPlowManagePage(props: {
                     <td>
                       <Badge>{c.campaign_state}</Badge>
                       {c.last_error ? (
-                        <div style="opacity:0.8">{c.last_error}</div>
+                        <div mix={[dimStyles]}>{c.last_error}</div>
                       ) : null}
                     </td>
                     <td>
@@ -1286,12 +1302,12 @@ export function renderPlowManagePage(props: {
               <summary>Import the legacy where-the-plow signup list</summary>
               <form
                 method="post"
-                action="/manage/action"
-                style="margin-top:0.75rem"
+                action={plowRoutes.manageAction.href()}
+                mix={[smallGapAboveStyles]}
               >
                 <input type="hidden" name="intent" value="import" />
                 <Stack>
-                  <p style="opacity:0.8;margin:0">
+                  <p mix={[dimStyles, flushStyles]}>
                     Paste <code>data/signups.csv</code> from{" "}
                     <code>uv run python cli.py signups</code> in where-the-plow
                     (or any CSV with an <code>email</code> column, or a JSON
@@ -1315,7 +1331,7 @@ export function renderPlowManagePage(props: {
                 </Stack>
               </form>
             </details>
-            <table style="margin-top:1rem">
+            <table mix={[gapAboveStyles]}>
               <thead>
                 <tr>
                   <th>Email</th>
@@ -1331,7 +1347,7 @@ export function renderPlowManagePage(props: {
                     <td>
                       {s.email}
                       {s.display_name ? (
-                        <div style="opacity:0.7">{s.display_name}</div>
+                        <div mix={[faintStyles]}>{s.display_name}</div>
                       ) : null}
                     </td>
                     <td>
@@ -1348,7 +1364,10 @@ export function renderPlowManagePage(props: {
                     </td>
                     <td>{formatTime(s.created_at)}</td>
                     <td>
-                      <form method="post" action="/manage/action">
+                      <form
+                        method="post"
+                        action={plowRoutes.manageAction.href()}
+                      >
                         <input
                           type="hidden"
                           name="intent"
@@ -1383,7 +1402,10 @@ export function renderPlowManagePage(props: {
                     <td>
                       {t.relation === "manage_subscribers" ||
                       t.relation === "send_campaigns" ? (
-                        <form method="post" action="/manage/action">
+                        <form
+                          method="post"
+                          action={plowRoutes.manageAction.href()}
+                        >
                           <input type="hidden" name="intent" value="revoke" />
                           <input
                             type="hidden"
@@ -1407,8 +1429,8 @@ export function renderPlowManagePage(props: {
             </table>
             <form
               method="post"
-              action="/manage/action"
-              style="margin-top:0.75rem"
+              action={plowRoutes.manageAction.href()}
+              mix={[smallGapAboveStyles]}
             >
               <input type="hidden" name="intent" value="grant" />
               <Stack>
@@ -1434,7 +1456,7 @@ export function renderPlowManagePage(props: {
           <Panel>
             <h2>Dev outbox (Nightmail not configured)</h2>
             {props.outbox.length === 0 ? (
-              <p style="opacity:0.7">Nothing sent yet.</p>
+              <p mix={[faintStyles]}>Nothing sent yet.</p>
             ) : null}
             {[...props.outbox]
               .toReversed()
@@ -1444,7 +1466,7 @@ export function renderPlowManagePage(props: {
                   <summary>
                     {m.kind} {m.to ?? ""} {m.subject ?? ""} · {formatTime(m.at)}
                   </summary>
-                  <pre style="white-space:pre-wrap">{m.body}</pre>
+                  <pre mix={[preWrapStyles]}>{m.body}</pre>
                 </details>
               ))}
           </Panel>
@@ -1789,7 +1811,13 @@ function EndpointSection(
 
 export function renderPlowApiPage(props: { origin: string }): RemixNode {
   const mcpConfig = JSON.stringify(
-    { mcpServers: { "where-the-plow": { url: `${props.origin}/mcp` } } },
+    {
+      mcpServers: {
+        "where-the-plow": {
+          url: new URL(plowRoutes.mcp.href(), props.origin).href,
+        },
+      },
+    },
     null,
     2,
   );
@@ -1823,7 +1851,7 @@ export function renderPlowApiPage(props: { origin: string }): RemixNode {
               </>
             ))}
           </div>
-          <a href="/">Map</a>
+          <a href={plowRoutes.home.href()}>Map</a>
         </header>
 
         <div mix={[docsLayoutStyles]}>
@@ -1874,8 +1902,8 @@ export function renderPlowApiPage(props: { origin: string }): RemixNode {
                   <p mix={[noteStyles]} role="note">
                     <strong>No API contract.</strong> {PLOW_API_NOTICE}
                   </p>
-                  <p style="margin-top:1rem">
-                    Also: <a href="/llms.txt">llms.txt</a> ·{" "}
+                  <p mix={[gapAboveStyles]}>
+                    Also: <a href={plowRoutes.llmsTxt.href()}>llms.txt</a> ·{" "}
                     <a href={SOURCE_URL}>Source</a>
                   </p>
                 </div>
@@ -2136,7 +2164,7 @@ export function renderPlowReplayPage(): RemixNode {
             <h1>Replay studio</h1>
             <p>
               Make a video of when plows visited an area.{" "}
-              <a href="/">Back to the map</a>
+              <a href={plowRoutes.home.href()}>Back to the map</a>
             </p>
           </header>
 

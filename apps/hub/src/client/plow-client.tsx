@@ -9,8 +9,9 @@ import { connectOrb } from "@harrhy/orbit/client";
 import type { PlowLiveVehicleRow } from "../orbs/plow-store.ts";
 import type { PlowPublicSource } from "../views/plow.tsx";
 import { depotAt, getPlowSource } from "../plow/sources.ts";
-import { installCameras } from "./plow-cameras.ts";
-import { installRoads } from "./plow-roads.ts";
+import { installCameras } from "./plow-cameras.tsx";
+import { mountOverlays } from "./plow-overlays.tsx";
+import { installRoads } from "./plow-roads.tsx";
 import { wireAddressSearch } from "./plow-search.ts";
 
 interface PointFeature {
@@ -146,6 +147,7 @@ map.addControl(
   }),
   "bottom-left",
 );
+const overlays = mountOverlays(map);
 function syncReplayLink() {
   const b = map.getBounds();
   const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
@@ -385,14 +387,10 @@ function showDetail(p: Record<string, unknown>, at: [number, number]) {
   closeVehicle();
   const source =
     boot.sources.find((s) => s.id === p.source)?.name ?? String(p.source);
-  const root = document.createElement("div");
-  root.className = "plow-vehicle";
-  const name = document.createElement("strong");
-  name.textContent = String(p.description || p.vehicle_id);
-  const meta = document.createElement("span");
+  const name = String(p.description || p.vehicle_id);
   const type = String(p.vehicle_type ?? "");
-  meta.textContent = [
-    type.toLowerCase() === name.textContent.toLowerCase() ? null : type,
+  const meta = [
+    type.toLowerCase() === name.toLowerCase() ? null : type,
     source,
     typeof p.speed === "number" ? `${p.speed} km/h` : null,
     p.depot ? `parked at ${String(p.depot)}` : null,
@@ -400,20 +398,22 @@ function showDetail(p: Record<string, unknown>, at: [number, number]) {
   ]
     .filter(Boolean)
     .join(" · ");
-  root.appendChild(name);
-  root.appendChild(meta);
-  vehiclePopup = new maplibregl.Popup({
-    className: "plow-vehicle-tag",
-    anchor: "left",
-    offset: [16, 0],
-    closeButton: false,
-    closeOnClick: false,
-    focusAfterOpen: false,
-    maxWidth: "none",
-  })
-    .setLngLat(at)
-    .setDOMContent(root)
-    .addTo(map);
+  vehiclePopup = overlays.popup(
+    {
+      className: "plow-vehicle-tag",
+      anchor: "left",
+      offset: [16, 0],
+      closeButton: false,
+      closeOnClick: false,
+      focusAfterOpen: false,
+      maxWidth: "none",
+    },
+    at,
+    <div class="plow-vehicle">
+      <strong>{name}</strong>
+      <span>{meta}</span>
+    </div>,
+  );
   selectedKey = vehicleKey(p);
 }
 const RECENT_TRAIL_ZOOM = 13;
@@ -1021,13 +1021,14 @@ map.on("load", () => {
   });
   roadsLayer = installRoads(map, {
     beforeId: "plow-coverage-lines",
+    overlays,
     beforeOpen() {
       closeVehicle();
       closePopovers();
     },
   });
   // Camera windows stay open alongside everything else; only the phone menu folds.
-  installCameras(map, { beforeOpen: closePopovers });
+  installCameras(map, { beforeOpen: closePopovers, overlays });
   syncReplayLink();
   void refreshRecentTrails();
 

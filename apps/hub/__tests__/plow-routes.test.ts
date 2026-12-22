@@ -3,8 +3,8 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
 import type { PdsSession } from "@harrhy/atproto";
-import { readFileSync } from "node:fs";
 import { PLOW_API_ENDPOINTS } from "../src/plow/api-docs.ts";
+import { plowRoutes } from "../src/plow/routes.ts";
 import { plowLegacyRedirect, resolveHostTarget } from "../src/env.ts";
 import { createOutboxMailer } from "../src/plow/nightmail.ts";
 import type { PlowTrail } from "../src/plow/coverage.ts";
@@ -213,18 +213,19 @@ test("GET /api serves docs to browsers, JSON to scripts, and documents every API
   const json = (await (await fetch("/api")).json()) as { notice: string };
   assert.match(json.notice, /change without notice/);
 
-  // Every /api route in the router must have an entry on the docs page.
-  const routerSource = readFileSync(
-    new URL("../src/routers/plow.ts", import.meta.url),
-    "utf8",
-  );
+  // Every /api route must have an entry on the docs page.
   const documented = new Set(PLOW_API_ENDPOINTS.map((e) => e.path));
-  for (const [, path] of routerSource.matchAll(/get\("(\/api\/[^"]+)"\)/g))
-    assert.ok(documented.has(path!), `${path} is missing from api-docs.ts`);
+  for (const { pattern } of Object.values(plowRoutes)) {
+    const path = pattern.source;
+    if (path.startsWith("/api/"))
+      assert.ok(documented.has(path), `${path} is missing from api-docs.ts`);
+  }
 
   const llms = await (await fetch("/llms.txt")).text();
   assert.match(llms, /\/api\/cameras/);
-  assert.equal((await fetch("/docs")).status, 301);
+  const docs = await fetch("/docs");
+  assert.equal(docs.status, 301);
+  assert.equal(docs.headers.get("Location"), "/api");
 });
 
 test("GET / renders the map shell with boot data and the client entry", async () => {
@@ -313,6 +314,12 @@ test("signup → confirm → unsubscribe works through public routes, honeypot d
     form({ email: "fan@example.com", wants_projects: "on" }),
   );
   assert.deepEqual(await res.json(), { status: "check_email" });
+  const doc = await fetch("/signup", {
+    method: "POST",
+    body: new URLSearchParams({ email: "doc@example.com" }),
+  });
+  assert.equal(doc.status, 303, "document submits redirect back to the map");
+  assert.equal(doc.headers.get("Location"), "/?signup=check_email");
   const body = mailer.messages[0]!.body;
   const confirmUrl = /https:\/\/plow\.example\/confirm\?token=[\w-]+/.exec(
     body,
@@ -343,6 +350,12 @@ test("signup → confirm → unsubscribe works through public routes, honeypot d
   assert.equal((await fetch("/confirm?token=short")).status, 400);
 });
 
+const flash = (res: Response, key: string) =>
+  new URL(
+    res.headers.get("Location")!,
+    "https://plow.example",
+  ).searchParams.get(key);
+
 test("/manage requires a session and plow access, then runs audited actions", async () => {
   const anon = await setup(null);
   const redirect = await anon.fetch("/manage");
@@ -369,19 +382,13 @@ test("/manage requires a session and plow access, then runs audited actions", as
     }),
   });
   assert.equal(importRes.status, 303);
-  assert.match(
-    decodeURIComponent(importRes.headers.get("Location")!),
-    /1 imported, 0 skipped/,
-  );
+  assert.match(flash(importRes, "notice")!, /1 imported, 0 skipped/);
 
   const send = await fetch("/manage/action", {
     method: "POST",
     body: new URLSearchParams({ intent: "send", campaign_id: "missing" }),
   });
-  assert.match(
-    decodeURIComponent(send.headers.get("Location")!),
-    /Tick the box/,
-  );
+  assert.match(flash(send, "error")!, /Tick the box/);
   const snap = await store.manageSnapshot(JACK);
   assert.equal(snap.subscribers[0]!.subscriber_state, "confirmed");
 });
@@ -599,6 +606,7 @@ test("camera API lists cameras, serves archived frames, and proxies live images"
   const frame = await fetch(detail.frames[0]!.url);
   assert.equal(frame.status, 200);
   assert.match(frame.headers.get("Cache-Control")!, /immutable/);
+  assert.equal(frame.headers.get("Access-Control-Allow-Origin"), "*");
   assert.equal(
     (await fetch("/camera-frames/plow/cameras/../../secrets.jpg")).status,
     404,
