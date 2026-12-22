@@ -23,12 +23,15 @@ def harrhyNodes : List ServiceNode :=
   , { id := "do:TelemetryOrbObject", label := "TelemetryOrb", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowOrbObject", label := "PlowOrb (Live Board, Subscribers, Campaigns)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowSourceOrbObject", label := "PlowSourceOrb (AVL Poller + Positions)", tier := .orb, sqliteScope := some "per-source DO SQLite" }
+  , { id := "do:PlowCameraOrbObject", label := "PlowCameraOrb (Cameras, Frames, Plow Sightings)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "r2:site_media", label := "R2 Media Buckets (per-site + Harbour PDFs)", tier := .storage }
   , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
-  , { id := "r2:plow_archives", label := "R2 Plow Daily Position Archives", tier := .storage }
+  , { id := "r2:plow_archives", label := "R2 Plow Archives (Positions + Camera Frames)", tier := .storage }
   , { id := "atproto:pds", label := "ATProto PDS & Spaces (DIDs + Public/Private Records)", tier := .external }
   , { id := "ext:nightmail", label := "nightmail.dev (Magic Links & Newsletters)", tier := .external }
   , { id := "ext:plow_avl", label := "Municipal & Provincial Plow AVL Feeds", tier := .external }
+  , { id := "ext:nl511", label := "511 NL / gov.nl.ca Highway Cameras", tier := .external }
+  , { id := "ext:ntv", label := "NTV Webcams (ntvplus.ca)", tier := .external }
   ]
 
 /-- Explicit mapping of which Durable Object Orb owns which SQLite tables.
@@ -41,6 +44,7 @@ def orbTableOwnership : List (String × List TableSpec) :=
   , ("do:TelemetryOrbObject", Telemetry.tableSpecs)
   , ("do:PlowOrbObject", Plow.tableSpecs ++ Orbit.tableSpecs)
   , ("do:PlowSourceOrbObject", Plow.sourceTableSpecs)
+  , ("do:PlowCameraOrbObject", Plow.cameraTableSpecs)
   ]
 
 def harrhyEdges : List ServiceEdge :=
@@ -61,6 +65,11 @@ def harrhyEdges : List ServiceEdge :=
   , { fromId := "do:PlowSourceOrbObject", toId := "do:PlowOrbObject", protocol := "do_rpc", label := "Live snapshot push" }
   , { fromId := "do:PlowSourceOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON position archives" }
   , { fromId := "do:PlowOrbObject", toId := "ext:nightmail", protocol := "nightmail", label := "Double opt-in confirmations & campaigns" }
+  , { fromId := "hub", toId := "do:PlowCameraOrbObject", protocol := "do_rpc", label := "Camera list, frames, sightings" }
+  , { fromId := "do:PlowCameraOrbObject", toId := "ext:nl511", protocol := "http", label := "Camera registry & still polling" }
+  , { fromId := "do:PlowCameraOrbObject", toId := "ext:ntv", protocol := "http", label := "Webcam registry" }
+  , { fromId := "do:PlowCameraOrbObject", toId := "do:PlowOrbObject", protocol := "do_rpc", label := "Live board for plow sightings" }
+  , { fromId := "do:PlowCameraOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Camera frame archive" }
   , { fromId := "telemetry", toId := "do:TelemetryOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "do:TelemetryOrbObject", toId := "r2:telemetry_archives", protocol := "r2", label := "Hourly gzipped NDJSON archival" }
   ]
@@ -98,6 +107,10 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "r2:telemetry_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived wide-event batch" }
   , { fromOrb := "do:PlowSourceOrbObject", fromTable := "plow_archives", fromCol := "r2_key"
       toNodeId := "r2:plow_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived day of plow positions" }
+  , { fromOrb := "do:PlowCameraOrbObject", fromTable := "plow_camera_frames", fromCol := "r2_key"
+      toNodeId := "r2:plow_archives", toDetail := "R2 JPEG object key", note := "Archived camera frame" }
+  , { fromOrb := "do:PlowCameraOrbObject", fromTable := "plow_camera_sightings", fromCol := "source_id"
+      toNodeId := "do:PlowSourceOrbObject", toDetail := "DO instance key (sourceId)", note := "Which fleet the sighted plow belongs to" }
   , { fromOrb := "do:PlowOrbObject", fromTable := "plow_live_vehicles", fromCol := "source_id"
       toNodeId := "do:PlowSourceOrbObject", toDetail := "DO instance key (sourceId)", note := "Live vehicle pushed by its source poller" }
   , { fromOrb := "do:PlowOrbObject", fromTable := "plow_subscribers", fromCol := "nightmail_contact_id"

@@ -46,7 +46,11 @@ import {
 } from "./shared/sites.ts";
 import { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 import { HarbourOrbObject } from "./orbs/harbour-orb.ts";
-import { PlowOrbObject, PlowSourceOrbObject } from "./orbs/plow-orb.ts";
+import {
+  PlowCameraOrbObject,
+  PlowOrbObject,
+  PlowSourceOrbObject,
+} from "./orbs/plow-orb.ts";
 import { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import { SiteOrbObject } from "./orbs/site-orb.ts";
 import { type GuestbookEntryRow } from "./plugins/registry.tsx";
@@ -67,6 +71,7 @@ import {
 export {
   AuthStoreOrbObject,
   HarbourOrbObject,
+  PlowCameraOrbObject,
   PlowOrbObject,
   PlowSourceOrbObject,
   PluginOrbObject,

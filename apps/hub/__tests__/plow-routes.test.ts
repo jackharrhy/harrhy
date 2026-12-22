@@ -7,6 +7,7 @@ import { resolveHostTarget } from "../src/env.ts";
 import { createOutboxMailer } from "../src/plow/nightmail.ts";
 import type { PlowTrail } from "../src/plow/coverage.ts";
 import { createPlowStore } from "../src/orbs/plow-store.ts";
+import { createPlowCameraStore } from "../src/orbs/plow-camera-store.ts";
 import {
   createPlowRouter,
   parseImportList,
@@ -16,6 +17,61 @@ import {
 
 const JACK = "did:plc:jack";
 const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);
+
+const cameraUpstream = async (url: string, init?: RequestInit) => {
+  if (url.endsWith("/map/mapIcons/Cameras")) {
+    return Response.json({
+      item2: [{ itemId: "7", location: [47.5047, -52.9993] }],
+    });
+  }
+  if (url.endsWith("/map/data/Cameras/7")) {
+    return Response.json({
+      id: 7,
+      location: "Foxtrap Route 1",
+      roadway: "Route 1",
+      images: [{ id: 7, imageUrl: "/map/Cctv/7" }],
+    });
+  }
+  if (url.startsWith("https://ntvplus.ca/")) {
+    return Response.json({
+      serverLoadedFeeds: [
+        {
+          feed: {
+            entry: [
+              {
+                title: "St. John's - Downtown",
+                link: { href: "https://ntv.example/feed" },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  }
+  if (url === "https://ntv.example/feed") {
+    return Response.json({
+      entry: [
+        {
+          content: {
+            src: "https://c.streamhoster.example/live/playlist.m3u8",
+          },
+        },
+      ],
+    });
+  }
+  if (url.includes("/map/Cctv/7")) {
+    return new Response(
+      init?.method === "HEAD" ? null : new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+      {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Last-Modified": "Tue, 22 Dec 2026 11:55:00 GMT",
+        },
+      },
+    );
+  }
+  return new Response("?", { status: 404 });
+};
 
 async function setup(
   session: PdsSession | null = null,
@@ -29,6 +85,26 @@ async function setup(
     },
   );
   const env = (origin: string) => ({ mailer, origin, now: () => NOW });
+  const frames = new Map<string, Uint8Array>();
+  const cameras = await createPlowCameraStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      fetchFn: cameraUpstream,
+      now: () => NOW,
+      bucket: {
+        async put(key, body) {
+          frames.set(key, body);
+        },
+        async get(key) {
+          const b = frames.get(key);
+          return b ? { body: new Blob([new Uint8Array(b)]).stream() } : null;
+        },
+        async delete() {},
+      },
+    },
+  );
+  await cameras.syncRegistry();
+  await cameras.pollFrames();
   const coverageCalls: string[] = [];
   const trail: PlowTrail = {
     sourceId: "st_johns",
@@ -58,6 +134,19 @@ async function setup(
     devOutbox: async () => mailer.messages,
     ensurePollers: async () => undefined,
     connectLive: async () => new Response("ws", { status: 200 }),
+    listCameras: async () => cameras.listCameras(),
+    cameraDetail: async (id, since) => cameras.cameraDetail(id, since),
+    recentSightings: async (limit) => cameras.recentSightings(limit),
+    cameraStream: async (id) => {
+      const feed = cameras.cameraDetail(id, NOW)?.camera.feed_url;
+      if (!feed) return null;
+      const { resolveNtvStream } = await import("../src/plow/cameras.ts");
+      return resolveNtvStream(feed, cameraUpstream);
+    },
+    readCameraFrame: async (key) => {
+      const b = frames.get(key);
+      return b ? new Blob([new Uint8Array(b)]).stream() : null;
+    },
   };
   const router = createPlowRouter(
     client,
@@ -66,7 +155,10 @@ async function setup(
       getSessionSecret: () => "secret",
       getAuthOrigin: () => "https://auth.example",
     },
-    { now: () => NOW, ...(fetchFn ? { fetchFn } : {}) },
+    {
+      now: () => NOW,
+      fetchFn: (fetchFn ?? cameraUpstream) as typeof globalThis.fetch,
+    },
   );
   const fetch = (path: string, init?: RequestInit) =>
     router.fetch(new Request(`https://plow.example${path}`, init));
@@ -428,4 +520,48 @@ test("live vehicles parked in a depot are tagged, and sources list their depots"
     sources.sources.find((s) => s.id === "st_johns")!.depots.length,
     3,
   );
+});
+
+test("camera API lists cameras, serves archived frames, and proxies live images", async () => {
+  const { fetch } = await setup();
+  const list = (await (await fetch("/api/cameras")).json()) as {
+    credit: string;
+    cameras: {
+      id: string;
+      live_image: string | null;
+      stream: string | null;
+      archived: boolean;
+    }[];
+  };
+  assert.equal(list.credit, "Government of Newfoundland and Labrador");
+  const fox = list.cameras.find((c) => c.id === "nl511:7")!;
+  assert.equal(fox.live_image, "/cameras/nl511%3A7/live.jpg");
+  assert.equal(fox.archived, true);
+  assert.equal(
+    list.cameras.find((c) => c.id === "ntv:downtown")!.stream,
+    "/api/cameras/ntv%3Adowntown/stream",
+  );
+
+  const detail = (await (await fetch("/api/cameras/nl511%3A7")).json()) as {
+    frames: { url: string }[];
+  };
+  assert.equal(detail.frames.length, 1);
+  const frame = await fetch(detail.frames[0]!.url);
+  assert.equal(frame.status, 200);
+  assert.match(frame.headers.get("Cache-Control")!, /immutable/);
+  assert.equal(
+    (await fetch("/camera-frames/plow/cameras/../../secrets.jpg")).status,
+    404,
+  );
+
+  const live = await fetch("/cameras/nl511%3A7/live.jpg");
+  assert.equal(live.status, 200);
+  assert.equal(live.headers.get("Content-Type"), "image/jpeg");
+  assert.equal((await fetch("/cameras/nope/live.jpg")).status, 404);
+
+  const stream = (await (
+    await fetch("/api/cameras/ntv%3Adowntown/stream")
+  ).json()) as { hls: string };
+  assert.equal(stream.hls, "https://c.streamhoster.example/live/playlist.m3u8");
+  assert.equal((await fetch("/api/cameras/missing")).status, 404);
 });

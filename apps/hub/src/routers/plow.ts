@@ -21,6 +21,7 @@ import {
 } from "@harrhy/orbit/mcp";
 import {
   buildSubdomainOrigin,
+  getPlowCameraStub,
   getPlowOrbStub,
   getPlowSourceStub,
   getSessionSecret,
@@ -45,6 +46,12 @@ import {
   type PlowTrail,
 } from "../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
+import { CAMERA_CREDIT } from "../plow/cameras.ts";
+import type {
+  PlowCameraFrameRow,
+  PlowCameraRow,
+  PlowCameraSightingRow,
+} from "../orbs/plow-camera-store.ts";
 import {
   depotAt,
   getPlowSource,
@@ -102,6 +109,25 @@ export interface PlowClient {
   devOutbox(): Promise<readonly PlowOutboxMessage[] | null>;
   ensurePollers(): Promise<void>;
   connectLive(request: Request): Promise<Response>;
+  listCameras(): Promise<
+    (PlowCameraRow & { last_sighting_at: number | null })[]
+  >;
+  cameraDetail(
+    cameraId: string,
+    since: number,
+  ): Promise<{
+    camera: PlowCameraRow;
+    frames: PlowCameraFrameRow[];
+    sightings: PlowCameraSightingRow[];
+  } | null>;
+  recentSightings(limit: number): Promise<
+    (PlowCameraSightingRow & {
+      camera_name: string;
+      frame_key: string | null;
+    })[]
+  >;
+  cameraStream(cameraId: string): Promise<string | null>;
+  readCameraFrame(key: string): Promise<ReadableStream | null>;
 }
 
 export interface PlowAuthDeps {
@@ -128,6 +154,12 @@ const plowRoutes = route({
   apiCoverage: get("/api/coverage"),
   apiSources: get("/api/sources"),
   apiSearch: get("/api/search"),
+  apiCameras: get("/api/cameras"),
+  apiSightings: get("/api/sightings"),
+  apiCamera: get("/api/cameras/:id"),
+  apiCameraStream: get("/api/cameras/:id/stream"),
+  cameraLive: get("/cameras/:id/live.jpg"),
+  cameraFrame: get("/camera-frames/*"),
 });
 
 function publicSource(
@@ -661,6 +693,158 @@ export function createPlowRouter(
         return renderHtml(renderPlowReplayPage());
       },
 
+      async apiCameras({ request }) {
+        const cameras = await client.listCameras();
+        return cachedJson(
+          request,
+          {
+            credit: CAMERA_CREDIT,
+            cameras: cameras.map((c) => ({
+              id: c.camera_id,
+              provider: c.provider,
+              name: c.camera_name,
+              roadway: c.roadway,
+              view: c.view_note,
+              lng: c.lng,
+              lat: c.lat,
+              state: c.camera_state,
+              live_image: c.image_url
+                ? `/cameras/${encodeURIComponent(c.camera_id)}/live.jpg`
+                : null,
+              stream: c.feed_url
+                ? `/api/cameras/${encodeURIComponent(c.camera_id)}/stream`
+                : null,
+              archived: c.archive_enabled === 1,
+              last_frame_at: c.last_frame_at,
+              last_sighting_at: c.last_sighting_at,
+            })),
+          },
+          "public, max-age=60",
+        );
+      },
+
+      async apiCamera({ request, params, url }) {
+        const hours = Math.min(
+          Math.max(Number(url.searchParams.get("hours") ?? 24) || 24, 1),
+          24 * 7,
+        );
+        const detail = await client.cameraDetail(
+          params.id,
+          now() - hours * 3_600_000,
+        );
+        if (!detail)
+          return withCors(jsonResponse({ error: "Unknown camera" }, 404));
+        return cachedJson(
+          request,
+          {
+            id: detail.camera.camera_id,
+            name: detail.camera.camera_name,
+            state: detail.camera.camera_state,
+            credit: detail.camera.provider === "gov_nl" ? CAMERA_CREDIT : "NTV",
+            frames: detail.frames.map((f) => ({
+              at: f.captured_at,
+              url: `/camera-frames/${f.r2_key}`,
+              plows: f.plow_count,
+            })),
+            sightings: detail.sightings.map((s) => ({
+              at: s.captured_at,
+              source: s.source_id,
+              vehicle_id: s.vehicle_id,
+              vehicle: s.description,
+              type: s.vehicle_type,
+              distance_m: s.distance_m,
+            })),
+          },
+          "public, max-age=60",
+        );
+      },
+
+      async apiCameraStream({ params }) {
+        try {
+          const hls = await client.cameraStream(params.id);
+          if (!hls)
+            return withCors(
+              jsonResponse({ error: "No live stream for this camera" }, 404),
+            );
+          return withCors(jsonResponse({ hls }, 200, "public, max-age=300"));
+        } catch {
+          return withCors(
+            jsonResponse(
+              { error: "Stream unavailable right now" },
+              502,
+              "no-store",
+            ),
+          );
+        }
+      },
+
+      async apiSightings({ request, url }) {
+        const limit = Number(url.searchParams.get("limit") ?? 30) || 30;
+        const rows = await client.recentSightings(limit);
+        return cachedJson(
+          request,
+          {
+            sightings: rows.map((s) => ({
+              at: s.captured_at,
+              camera_id: s.camera_id,
+              camera: s.camera_name,
+              source: s.source_id,
+              vehicle: s.description,
+              type: s.vehicle_type,
+              distance_m: s.distance_m,
+              frame: s.frame_key ? `/camera-frames/${s.frame_key}` : null,
+            })),
+          },
+          "public, max-age=60",
+        );
+      },
+
+      async cameraLive({ request, params }) {
+        return edgeCached(request, async () => {
+          const detail = await client.cameraDetail(params.id, now());
+          const src = detail?.camera.image_url;
+          if (!src) return new Response("Not found", { status: 404 });
+          const upstream = await fetchFn(src, {
+            headers: {
+              "User-Agent": "where-the-plow (+https://plow.jackharrhy.dev)",
+            },
+            signal: AbortSignal.timeout(10_000),
+          }).catch(() => null);
+          if (!upstream?.ok)
+            return new Response("Camera unavailable", { status: 502 });
+          return new Response(upstream.body, {
+            headers: {
+              "Content-Type": "image/jpeg",
+              "Cache-Control": "public, max-age=60",
+              "Access-Control-Allow-Origin": "*",
+              ...(upstream.headers.get("Last-Modified")
+                ? { "Last-Modified": upstream.headers.get("Last-Modified")! }
+                : {}),
+            },
+          });
+        });
+      },
+
+      async cameraFrame({ url }) {
+        const key = decodeURIComponent(
+          url.pathname.replace(/^\/camera-frames\//, ""),
+        );
+        if (
+          !/^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.jpg$/.test(key)
+        ) {
+          return new Response("Not found", { status: 404 });
+        }
+        const body = await client.readCameraFrame(key);
+        if (!body) return new Response("Not found", { status: 404 });
+        return new Response(body, {
+          headers: {
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "Access-Control-Allow-Origin": "*",
+          },
+        });
+      },
+
       async apiSearch({ request, url }) {
         const q = (url.searchParams.get("q") ?? "").trim().replace(/\s+/g, " ");
         if (q.length < 3 || q.length > 120) {
@@ -1017,6 +1201,12 @@ function createDurablePlowClient(env: HubEnv): PlowClient {
     ensurePollers: () => plow().ensurePollers(),
     connectLive: (request) =>
       plow().fetch(new Request(new URL("/ws", request.url), request)),
+    listCameras: () => getPlowCameraStub(env).listCameras(),
+    cameraDetail: (id, since) => getPlowCameraStub(env).cameraDetail(id, since),
+    recentSightings: (limit) => getPlowCameraStub(env).recentSightings(limit),
+    cameraStream: (id) => getPlowCameraStub(env).streamUrl(id),
+    readCameraFrame: async (key) =>
+      (await env.PLOW_BUCKET?.get(key))?.body ?? null,
   };
 }
 

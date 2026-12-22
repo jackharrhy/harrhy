@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import {
   getOperatorDid,
+  getPlowCameraStub,
   getPlowOrbStub,
   getPlowSourceStub,
   type HubEnv,
@@ -15,10 +16,16 @@ import {
   type PlowOutboxMessage,
 } from "../plow/nightmail.ts";
 import {
+  depotAt,
   getPlowSource,
   PLOW_SOURCES,
   type PlowReading,
 } from "../plow/sources.ts";
+import { resolveNtvStream } from "../plow/cameras.ts";
+import {
+  createPlowCameraStore,
+  type PlowCameraStore,
+} from "./plow-camera-store.ts";
 import {
   createPlowSourceStore,
   type PlowPollResult,
@@ -157,6 +164,10 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
   async ensurePollers(): Promise<void> {
     if ((await this.ctx.storage.getAlarm()) === null) {
       await this.alarm();
+    } else {
+      await getPlowCameraStub(this.env)
+        .start()
+        .catch(() => undefined);
     }
   }
 
@@ -168,6 +179,9 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
           .catch(() => undefined),
       ),
     );
+    await getPlowCameraStub(this.env)
+      .start()
+      .catch(() => undefined);
     await this.ctx.storage.setAlarm(Date.now() + WATCHDOG_INTERVAL_MS);
   }
 
@@ -272,6 +286,112 @@ export class PlowSourceOrbObject extends DurableObject<HubEnv> {
       );
     } finally {
       await this.ctx.storage.setAlarm(store.nextPollAt());
+    }
+  }
+}
+
+/** Camera poll cadence: provincial images refresh every 5-10 minutes. */
+const CAMERA_POLL_MS = 5 * 60_000;
+const CAMERA_REGISTRY_MS = 6 * 60 * 60_000;
+const CAMERA_PRUNE_MS = 24 * 60 * 60_000;
+
+/** Singleton: highway + NTV camera registry, R2 frame archive, and plow sightings (#23). */
+export class PlowCameraOrbObject extends DurableObject<HubEnv> {
+  private readonly storePromise: Promise<PlowCameraStore>;
+
+  constructor(ctx: DurableObjectState, env: HubEnv) {
+    super(ctx, env);
+    this.storePromise = createPlowCameraStore(
+      ctx.storage.sql as unknown as DurableSqlStorage,
+      {
+        fetchFn: (input, init) => fetch(input, init),
+        bucket: env.PLOW_BUCKET,
+        readLive: async () =>
+          (await getPlowOrbStub(this.env).readLive()).map((v) => ({
+            ...v,
+            depot:
+              depotAt(getPlowSource(v.source_id), v.lng, v.lat)?.name ?? null,
+          })),
+      },
+    );
+  }
+
+  /** Idempotent: arms the polling alarm. */
+  async start(): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now());
+    }
+  }
+
+  async listCameras() {
+    return (await this.storePromise).listCameras();
+  }
+
+  async cameraDetail(cameraId: string, since: number) {
+    return (await this.storePromise).cameraDetail(cameraId, since);
+  }
+
+  async recentSightings(limit = 30) {
+    return (await this.storePromise).recentSightings(limit);
+  }
+
+  async streamUrl(cameraId: string): Promise<string | null> {
+    const detail = (await this.storePromise).cameraDetail(cameraId, Date.now());
+    const feed = detail?.camera.feed_url;
+    return feed
+      ? resolveNtvStream(feed, (input, init) => fetch(input, init))
+      : null;
+  }
+
+  async alarm(): Promise<void> {
+    const store = await this.storePromise;
+    try {
+      await runHubOrbOperationLog(
+        this.env,
+        (p) => this.ctx.waitUntil(p),
+        { operation: "orb.plow_cameras.poll", "orb.id": "plow_cameras" },
+        async (log) => {
+          const now = Date.now();
+          const lastRegistry =
+            (await this.ctx.storage.get<number>("registry_at")) ?? 0;
+          const pending =
+            (await this.ctx.storage.get<number>("registry_pending")) ?? 0;
+          if (
+            store.cameraCount() === 0 ||
+            pending > 0 ||
+            now - lastRegistry >= CAMERA_REGISTRY_MS
+          ) {
+            const reg = await store.syncRegistry();
+            await this.ctx.storage.put("registry_at", now);
+            await this.ctx.storage.put("registry_pending", reg.pending);
+            log.set({
+              "plow.cameras_added": reg.added,
+              "plow.cameras_pending": reg.pending,
+            });
+            for (const e of reg.errors.slice(0, 3))
+              log.warn("plow.camera_registry", { error: e });
+          }
+          const poll = await store.pollFrames();
+          log.set({
+            "plow.cameras_checked": poll.checked,
+            "plow.frames_stored": poll.stored,
+            "plow.sightings": poll.sightings,
+          });
+          const lastPrune =
+            (await this.ctx.storage.get<number>("prune_at")) ?? 0;
+          if (now - lastPrune >= CAMERA_PRUNE_MS) {
+            log.set({ "plow.frames_pruned": await store.pruneFrames() });
+            await this.ctx.storage.put("prune_at", now);
+          }
+        },
+      );
+    } finally {
+      const pending =
+        (await this.ctx.storage.get<number>("registry_pending")) ?? 0;
+      // Finish a partial registry sync quickly, then settle into the poll cadence.
+      await this.ctx.storage.setAlarm(
+        Date.now() + (pending > 0 ? 15_000 : CAMERA_POLL_MS),
+      );
     }
   }
 }

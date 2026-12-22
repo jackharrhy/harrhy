@@ -196,6 +196,42 @@ const segmentedStyles = css({
   },
 });
 
+const cameraPanelStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: space(0.75),
+  "& img, & video": {
+    width: "100%",
+    aspectRatio: "4 / 3",
+    objectFit: "cover",
+    borderRadius: tokens.control.radius,
+    background: "#05080f",
+    display: "block",
+  },
+  "& video": { aspectRatio: "16 / 9" },
+  "& ul": {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: space(0.25),
+  },
+  "& li button": {
+    width: "100%",
+    textAlign: "left",
+    background: tokens.hoverSurface,
+    border: `1px solid ${tokens.border}`,
+    borderRadius: tokens.control.radius,
+    color: tokens.ink,
+    font: "inherit",
+    fontSize: "0.8125rem",
+    padding: `${space(0.5)} ${space(0.75)}`,
+    cursor: "pointer",
+  },
+  "& input[type=range]": { width: "100%" },
+});
+
 const mutedStyles = css({
   color: tokens.muted,
   fontSize: "0.8125rem",
@@ -300,6 +336,43 @@ export function renderPlowMapPage(props: {
           <p id="plow-detail-meta" mix={[mutedStyles]} />
         </section>
 
+        <section
+          id="plow-camera"
+          hidden
+          aria-live="polite"
+          mix={[cameraPanelStyles]}
+        >
+          <div mix={[rowStyles]}>
+            <strong id="plow-camera-name" />
+            <button
+              type="button"
+              id="plow-camera-close"
+              aria-label="Close camera"
+              style="margin-left:auto;background:none;border:none;color:inherit;font-size:1.25rem;cursor:pointer"
+            >
+              ×
+            </button>
+          </div>
+          <p id="plow-camera-meta" mix={[mutedStyles]} />
+          <img id="plow-camera-image" alt="" hidden />
+          <video id="plow-camera-video" muted playsInline controls hidden />
+          <div id="plow-camera-archive" hidden>
+            <input
+              id="plow-camera-scrub"
+              type="range"
+              min="0"
+              max="0"
+              value="0"
+              aria-label="Archived frames"
+            />
+            <p id="plow-camera-scrub-label" mix={[mutedStyles]} />
+          </div>
+          <div id="plow-camera-sightings-wrap" hidden>
+            <h2>Plows spotted here</h2>
+            <ul id="plow-camera-sightings" />
+          </div>
+        </section>
+
         <section id="plow-coverage" hidden>
           <Stack>
             <div
@@ -392,6 +465,13 @@ export function renderPlowMapPage(props: {
                   </label>
                 ))}
               </div>
+            </section>
+            <section>
+              <h2>Map</h2>
+              <label mix={[checkboxLabelStyles, rowStyles]}>
+                <Checkbox id="plow-show-cameras" checked />
+                <span>Highway &amp; NTV cameras</span>
+              </label>
             </section>
             <section>
               <h2>Vehicles</h2>

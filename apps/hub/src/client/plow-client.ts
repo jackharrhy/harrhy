@@ -9,6 +9,7 @@ import { connectOrb } from "@harrhy/orbit/client";
 import type { PlowLiveVehicleRow } from "../orbs/plow-store.ts";
 import type { PlowPublicSource } from "../views/plow.tsx";
 import { depotAt, getPlowSource } from "../plow/sources.ts";
+import { installCameras } from "./plow-cameras.ts";
 import { wireAddressSearch } from "./plow-search.ts";
 
 interface PointFeature {
@@ -334,7 +335,10 @@ orb.watchView("live", (rows) => setLive(rowsToFeatures(rows)));
 
 // ── Vehicle detail ──────────────────────────────────────────────────────
 
+let cameraPanel: { close(): void } | null = null;
+
 function showDetail(p: Record<string, unknown>) {
+  cameraPanel?.close();
   const source =
     boot.sources.find((s) => s.id === p.source)?.name ?? String(p.source);
   $("plow-detail-name").textContent = String(p.description || p.vehicle_id);
@@ -820,6 +824,13 @@ map.on("load", () => {
       "text-halo-width": 1.5,
       "text-opacity": ["case", ["to-boolean", ["get", "depot"]], 0, 1],
     },
+  });
+  cameraPanel = installCameras(map, {
+    beforeOpen() {
+      $("plow-detail").hidden = true;
+      clearTrail();
+    },
+    setSheet,
   });
   syncReplayLink();
   void refreshRecentTrails();

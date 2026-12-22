@@ -20,7 +20,11 @@ import type { SiteId } from "@harrhy/teacms";
 import type { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 import type { HarbourOrbObject } from "./orbs/harbour-orb.ts";
 import type { PluginOrbObject } from "./orbs/plugin-orb.ts";
-import type { PlowOrbObject, PlowSourceOrbObject } from "./orbs/plow-orb.ts";
+import type {
+  PlowCameraOrbObject,
+  PlowOrbObject,
+  PlowSourceOrbObject,
+} from "./orbs/plow-orb.ts";
 import type { SiteOrbObject } from "./orbs/site-orb.ts";
 import { getSiteKit, KNOWN_SITE_IDS } from "./shared/sites.ts";
 
@@ -31,6 +35,7 @@ export interface HubEnv {
   HARBOUR_ORBS: DurableObjectNamespace<HarbourOrbObject>;
   PLOW_ORBS: DurableObjectNamespace<PlowOrbObject>;
   PLOW_SOURCE_ORBS: DurableObjectNamespace<PlowSourceOrbObject>;
+  PLOW_CAMERA_ORBS: DurableObjectNamespace<PlowCameraOrbObject>;
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;
   LUKE_MEDIA_BUCKET: R2Bucket;
@@ -305,6 +310,12 @@ export function getPlowSourceStub(
   return env.PLOW_SOURCE_ORBS.get(
     env.PLOW_SOURCE_ORBS.idFromName(`source:${sourceId}`),
   );
+}
+
+export function getPlowCameraStub(
+  env: HubEnv,
+): DurableObjectStub<PlowCameraOrbObject> {
+  return env.PLOW_CAMERA_ORBS.get(env.PLOW_CAMERA_ORBS.idFromName("cameras"));
 }
 
 export function createAuthStoreKv(env: HubEnv): AsyncKvAdapter {

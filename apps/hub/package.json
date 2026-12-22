@@ -24,6 +24,7 @@
     "@harrhy/ui": "workspace:*",
     "@mediabunny/aac-encoder": "1.65.2",
     "drizzle-orm": "0.45.4",
+    "hls.js": "1.7.4",
     "lucide": "1.72.0",
     "maplibre-gl": "5.24.1",
     "mediabunny": "1.65.2",
