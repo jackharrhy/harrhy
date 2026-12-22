@@ -484,3 +484,59 @@ test("OrbRuntime callQuery validates Zod v4 input and runOrbRpcEnvelope maps Orb
   assert.equal(forbidden.status, 403);
   assert.equal(forbidden.code, "forbidden");
 });
+
+test("OrbRuntime fans one view read per revision out to every subscribed peer", async () => {
+  let viewReads = 0;
+  const CountingOrb = defineOrb({
+    id: "harrhy.test.counting",
+    schema: { tasks },
+    views: {
+      tasks: (db) => {
+        viewReads += 1;
+        return db.select().from(tasks).all();
+      },
+    },
+    methods: TasksOrb.methods,
+  });
+  const owner: TestPrincipal = { id: "jack", role: "owner" };
+  const runtime = new OrbRuntime(new DatabaseSync(":memory:"), CountingOrb, {
+    pollIntervalMs: 0,
+  });
+  await runtime.callMethod(owner, "addTask", { id: "t1", title: "Plow" });
+
+  const peers = Array.from({ length: 25 }, (_, i) => {
+    const [clientTransport, serverTransport] = createTransportPair();
+    const session = runtime.createRpcTarget({
+      id: `peer-${i}`,
+      label: "viewer",
+      principal: owner,
+    });
+    const serverRpc = new RpcSession(serverTransport, session.target);
+    const api = new RpcSession<OrbSessionApi>(clientTransport).getRemoteMain();
+    return { session, serverRpc, api };
+  });
+
+  async function collectSnapshots(): Promise<number[]> {
+    return Promise.all(
+      peers.map(({ api }, i) => {
+        const got = Promise.withResolvers<number>();
+        void api.watchView("tasks", `w${i}`, null, async (frame) => {
+          if (frame.kind === "snapshot") got.resolve(frame.at);
+          return "at" in frame ? frame.at : null;
+        });
+        return got.promise;
+      }),
+    );
+  }
+
+  const before = viewReads;
+  const revisions = await collectSnapshots();
+  assert.ok(revisions.every((rev) => rev === revisions[0]));
+  assert.equal(viewReads - before, 1);
+
+  for (const { session, api, serverRpc } of peers) {
+    session.dispose();
+    api[Symbol.dispose]();
+    void serverRpc;
+  }
+});

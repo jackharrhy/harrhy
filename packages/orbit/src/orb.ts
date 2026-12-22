@@ -548,6 +548,11 @@ export class OrbRuntime<
   private readonly maxDepth: number;
   private readonly pollIntervalMs: number;
   private readonly viewRevisions = new Map<string, number>();
+  /** One in-flight/settled read per view revision, shared by every subscribed peer. */
+  private readonly viewSnapshots = new Map<
+    string,
+    { revision: number; value: Promise<unknown> }
+  >();
   private readonly ephemeralState = new Map<
     string,
     OrbEphemeralEntry<TEphemeral>
@@ -769,6 +774,23 @@ export class OrbRuntime<
     return (await fn(this.db)) as OrbViewResult<TViews, K>;
   }
 
+  /**
+   * Reads a view once per revision and shares the result across all subscribed peers,
+   * so fan-out to N sockets costs one view query instead of N.
+   */
+  readViewForRevision(name: string, revision: number): Promise<unknown> {
+    const cached = this.viewSnapshots.get(name);
+    if (cached && cached.revision === revision) return cached.value;
+    const value = this.readView(name as Extract<keyof TViews, string>);
+    this.viewSnapshots.set(name, { revision, value });
+    value.catch(() => {
+      if (this.viewSnapshots.get(name)?.value === value) {
+        this.viewSnapshots.delete(name);
+      }
+    });
+    return value;
+  }
+
   async readAllViews(): Promise<{
     [K in Extract<keyof TViews, string>]: OrbViewResult<TViews, K>;
   }> {
@@ -922,7 +944,7 @@ export class OrbRuntime<
       schedule: (p) => this.schedule(p),
       checkAuthorized: (principal, action) =>
         this.checkAuthorized(principal, action),
-      readView: (name) => this.readView(name as Extract<keyof TViews, string>),
+      readView: (name, revision) => this.readViewForRevision(name, revision),
       callMethod: (principal, method, arg, env) =>
         this.invokeMethod(principal, method, arg, env, "capnweb"),
       peer,
@@ -985,7 +1007,7 @@ interface OrbSessionHost<TPrincipal, TEphemeral extends JsonValue, TEnv> {
     principal: TPrincipal,
     action: OrbAuthorizeAction,
   ): Promise<void>;
-  readView(name: string): Promise<unknown>;
+  readView(name: string, revision: number): Promise<unknown>;
   callMethod(
     principal: TPrincipal,
     method: string,
@@ -1112,7 +1134,7 @@ function buildOrbRpcSession<TPrincipal, TEphemeral extends JsonValue, TEnv>(
           if (cursor === at) {
             return { frame: { kind: "same", at } };
           }
-          const data = await host.readView(viewName);
+          const data = await host.readView(viewName, at);
           return { frame: { kind: "snapshot", at, items: [data] } };
         },
         () => {},

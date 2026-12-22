@@ -22,7 +22,7 @@ interface RebacDrtQuery {
 
 export interface RebacDrtScenario {
   readonly name: string;
-  readonly model: "harbour" | "teacms";
+  readonly model: "harbour" | "teacms" | "plow";
   readonly tuples: readonly RebacDrtTuple[];
   readonly queries: readonly RebacDrtQuery[];
 }
@@ -34,7 +34,13 @@ interface MachineDrtVector {
 }
 
 export interface MachineDrtSuite {
-  readonly machine: "HarbourJob" | "TeaCMSPage" | "TelemetryGear";
+  readonly machine:
+    | "HarbourJob"
+    | "TeaCMSPage"
+    | "TelemetryGear"
+    | "PlowSourceHealth"
+    | "PlowSubscriber"
+    | "PlowCampaign";
   readonly vectors: readonly MachineDrtVector[];
 }
 
@@ -403,6 +409,89 @@ export const REBAC_DRT_SCENARIOS: readonly RebacDrtScenario[] = [
       },
     ],
   },
+  {
+    name: "plow_owner_delegates_and_ingest_isolation",
+    model: "plow",
+    tuples: [
+      {
+        objectType: "system",
+        objectId: "plow",
+        relation: "superadmin",
+        subjectType: "did",
+        subjectId: "did:plc:jack",
+      },
+      {
+        objectType: "system",
+        objectId: "plow",
+        relation: "manage_subscribers",
+        subjectType: "did",
+        subjectId: "did:plc:helper",
+      },
+      {
+        objectType: "system",
+        objectId: "plow",
+        relation: "ingest_live",
+        subjectType: "did",
+        subjectId: "did:web:plow-source",
+      },
+    ],
+    queries: [
+      {
+        label: "owner sends campaigns via superadmin",
+        objectType: "system",
+        objectId: "plow",
+        relation: "send_campaigns",
+        subjectType: "did",
+        subjectId: "did:plc:jack",
+        expected: true,
+      },
+      {
+        label: "delegate manages subscribers",
+        objectType: "system",
+        objectId: "plow",
+        relation: "manage_subscribers",
+        subjectType: "did",
+        subjectId: "did:plc:helper",
+        expected: true,
+      },
+      {
+        label: "adversarial: subscriber delegate CANNOT send campaigns",
+        objectType: "system",
+        objectId: "plow",
+        relation: "send_campaigns",
+        subjectType: "did",
+        subjectId: "did:plc:helper",
+        expected: false,
+      },
+      {
+        label: "adversarial: source poller CANNOT manage subscribers",
+        objectType: "system",
+        objectId: "plow",
+        relation: "manage_subscribers",
+        subjectType: "did",
+        subjectId: "did:web:plow-source",
+        expected: false,
+      },
+      {
+        label: "adversarial: owner is not implicitly a live ingester",
+        objectType: "system",
+        objectId: "plow",
+        relation: "ingest_live",
+        subjectType: "did",
+        subjectId: "did:plc:jack",
+        expected: false,
+      },
+      {
+        label: "source poller ingests live snapshots",
+        objectType: "system",
+        objectId: "plow",
+        relation: "ingest_live",
+        subjectType: "did",
+        subjectId: "did:web:plow-source",
+        expected: true,
+      },
+    ],
+  },
 ];
 
 export const MACHINE_DRT_SUITES: readonly MachineDrtSuite[] = [
@@ -518,6 +607,65 @@ export const MACHINE_DRT_SUITES: readonly MachineDrtSuite[] = [
       { state: "shed", event: "set_eco", expected: "eco" },
       { state: "shed", event: "set_shed", expected: "shed" },
       { state: "shed", event: "auto_brake", expected: "shed" },
+    ],
+  },
+  {
+    machine: "PlowSourceHealth",
+    vectors: [
+      { state: "pending", event: "poll_ok", expected: "healthy" },
+      { state: "pending", event: "poll_failed", expected: "degraded" },
+      { state: "pending", event: "give_up", expected: null },
+      { state: "healthy", event: "poll_ok", expected: "healthy" },
+      { state: "healthy", event: "poll_failed", expected: "degraded" },
+      { state: "healthy", event: "give_up", expected: null },
+      { state: "degraded", event: "poll_ok", expected: "healthy" },
+      { state: "degraded", event: "poll_failed", expected: "degraded" },
+      { state: "degraded", event: "give_up", expected: "down" },
+      { state: "down", event: "poll_ok", expected: "healthy" },
+      { state: "down", event: "poll_failed", expected: "down" },
+      { state: "down", event: "give_up", expected: null },
+    ],
+  },
+  {
+    machine: "PlowSubscriber",
+    vectors: [
+      { state: "pending", event: "confirm", expected: "confirmed" },
+      { state: "pending", event: "import_consent", expected: "confirmed" },
+      { state: "pending", event: "unsubscribe", expected: "unsubscribed" },
+      { state: "pending", event: "resubscribe", expected: "pending" },
+      { state: "confirmed", event: "confirm", expected: "confirmed" },
+      { state: "confirmed", event: "import_consent", expected: null },
+      { state: "confirmed", event: "unsubscribe", expected: "unsubscribed" },
+      { state: "confirmed", event: "resubscribe", expected: null },
+      { state: "unsubscribed", event: "confirm", expected: null },
+      { state: "unsubscribed", event: "import_consent", expected: null },
+      { state: "unsubscribed", event: "unsubscribe", expected: "unsubscribed" },
+      { state: "unsubscribed", event: "resubscribe", expected: "pending" },
+    ],
+  },
+  {
+    machine: "PlowCampaign",
+    vectors: [
+      { state: "draft", event: "edit", expected: "draft" },
+      { state: "draft", event: "send", expected: "sending" },
+      { state: "draft", event: "delivered", expected: null },
+      { state: "draft", event: "fail", expected: null },
+      { state: "draft", event: "retry", expected: null },
+      { state: "sending", event: "edit", expected: null },
+      { state: "sending", event: "send", expected: null },
+      { state: "sending", event: "delivered", expected: "sent" },
+      { state: "sending", event: "fail", expected: "failed" },
+      { state: "sending", event: "retry", expected: null },
+      { state: "sent", event: "edit", expected: null },
+      { state: "sent", event: "send", expected: null },
+      { state: "sent", event: "delivered", expected: null },
+      { state: "sent", event: "fail", expected: null },
+      { state: "sent", event: "retry", expected: null },
+      { state: "failed", event: "edit", expected: null },
+      { state: "failed", event: "send", expected: null },
+      { state: "failed", event: "delivered", expected: null },
+      { state: "failed", event: "fail", expected: null },
+      { state: "failed", event: "retry", expected: "draft" },
     ],
   },
 ];

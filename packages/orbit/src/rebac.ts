@@ -7,6 +7,7 @@ import {
   type HarbourEntityAccessPolicy,
   type HarbourEntityKind,
   normalizeHarbourEntityKind,
+  PLOW_REBAC_MODEL,
   TEACMS_REBAC_MODEL,
 } from "./rebac-models.gen.ts";
 import {
@@ -23,6 +24,7 @@ export {
   orbitAuditLog,
   orbitRebacSchema,
   orbitTuples,
+  PLOW_REBAC_MODEL,
   TEACMS_REBAC_MODEL,
 };
 export type { HarbourEntityAccessPolicy, HarbourEntityKind };

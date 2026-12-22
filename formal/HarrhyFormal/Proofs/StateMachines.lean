@@ -26,6 +26,20 @@ theorem teacms_deleted_is_absorbing : isAbsorbing teacmsPageMachine "deleted" = 
 theorem teacms_deleted_cannot_reach_public :
     isReachableFrom teacmsPageMachine "deleted" "published_public" = false := by decide
 
+-- Where the Plow
+theorem plow_poll_ok_always_heals :
+    plowSourceHealthMachine.states.all (fun s => step plowSourceHealthMachine s "poll_ok" == some "healthy") = true := by
+  decide
+theorem plow_healthy_never_jumps_to_down :
+    step plowSourceHealthMachine "healthy" "give_up" = none ∧
+    step plowSourceHealthMachine "pending" "give_up" = none := by decide
+theorem plow_unsubscribe_cannot_be_silently_undone :
+    step plowSubscriberMachine "unsubscribed" "confirm" = none ∧
+    step plowSubscriberMachine "unsubscribed" "import_consent" = none := by decide
+theorem plow_sent_campaign_is_absorbing : isAbsorbing plowCampaignMachine "sent" = true := by decide
+theorem plow_sent_campaign_cannot_resend :
+    isReachableFrom plowCampaignMachine "sent" "sending" = false := by decide
+
 -- Telemetry Gear Shift + Universal Archival Watermark Safety
 theorem telemetry_auto_brake_always_lands_shed :
     telemetryGearMachine.states.all (fun s => step telemetryGearMachine s "auto_brake" == some "shed") = true := by

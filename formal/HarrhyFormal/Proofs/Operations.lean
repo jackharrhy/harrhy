@@ -2,6 +2,7 @@ import HarrhyFormal.Semantics.Operations
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Orbit
+import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Operations
 
 /-!
@@ -83,5 +84,44 @@ theorem teacms_no_direct_protected_table_crud :
 
 theorem teacms_all_non_system_guards_scoped :
     allNonSystemGuardsScoped teacmsMutations = true := by decide
+
+-- ---------------------------------------------------------------------------
+-- Where the Plow (`PlowOrb`) Mutation Catalog Proofs
+-- ---------------------------------------------------------------------------
+
+private def plowOwnedTables : List TableSpec :=
+  Data.Plow.tableSpecs ++ Data.Orbit.tableSpecs
+
+theorem plow_ops_unique_names :
+    uniqueOpNames plowMutations = true := by decide
+
+theorem plow_ops_all_guards_valid :
+    allGuardsValid Data.Plow.plowModel plowMutations = true := by decide
+
+theorem plow_ops_all_writes_owned :
+    allWritesOwned plowOwnedTables plowMutations = true := by decide
+
+theorem plow_ops_cover_all_mutable_tables :
+    allMutableTablesCovered plowOwnedTables appendOnlyTables plowMutations = true := by decide
+
+theorem plow_audit_log_append_only :
+    tableIsAppendOnly "orbit_audit_log" plowMutations = true := by decide
+
+/-- Every mutation is audited except the high-frequency machine-to-machine live ingest. -/
+theorem plow_ops_audited_except_live_ingest :
+    (plowMutations.filter (fun op => op.name != "ingestLiveSnapshot")).all (·.audits) = true := by decide
+
+theorem plow_ops_kinds_valid :
+    allOpKindsValid plowOwnedTables plowMutations = true := by decide
+
+/-- `draftCampaign` can never flip `campaign_state` (only the verified machine via `sendCampaign`). -/
+theorem plow_campaign_state_locked :
+    stateMachineColsLocked [("plow_campaigns", "campaign_state")] plowMutations = true := by decide
+
+theorem plow_no_direct_protected_table_crud :
+    noDirectProtectedTableCrud ["orbit_tuples", "orbit_audit_log"] plowMutations = true := by decide
+
+theorem plow_all_non_system_guards_scoped :
+    allNonSystemGuardsScoped plowMutations = true := by decide
 
 end HarrhyFormal.Proofs.Operations

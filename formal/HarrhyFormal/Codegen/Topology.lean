@@ -87,9 +87,15 @@ def emitTopologyMarkdown : String :=
     s!"  {mermaidId r.fromOrb} -.->|\"{r.fromTable}.{r.fromCol}\"| {mermaidId r.toNodeId}"
   let crossRows := harrhyCrossDbRefs.map fun r =>
     s!"| `{r.fromOrb}` | `{r.fromTable}.{r.fromCol}` | `{r.toNodeId}` | {r.toDetail} | {r.note} |"
+  let allTables :=
+    Data.Orbit.tableSpecs ++ Data.TeaCMS.allTableSpecs ++ Data.Telemetry.tableSpecs ++
+    Data.Harbour.tableSpecs ++ Data.Plow.tableSpecs ++ Data.Plow.sourceTableSpecs
+  let allRels :=
+    Data.Orbit.relations ++ Data.TeaCMS.relations ++ Data.Telemetry.relations ++
+    Data.Harbour.relations ++ Data.Plow.relations ++ Data.Plow.sourceRelations
   let sections :=
     [ "# Harrhy System Topology & Canonical Schema Catalog"
-    , "> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 31 SQLite tables (BCNF), 25 typed intra-Orb relationships (`SqlType`-matched), 13 runtime edges, 16 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 3 domain state machines are machine-checked with zero `sorry`s."
+    , s!"> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All {allTables.length} SQLite tables (BCNF), {allRels.length} typed intra-Orb relationships (`SqlType`-matched), {harrhyEdges.length} runtime edges, {harrhyCrossDbRefs.length} ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and {Data.Machines.allMachines.length} domain state machines are machine-checked with zero `sorry`s."
     , "## 1. Runtime Service & Durable Object Topology"
     , "```mermaid\nflowchart LR\n" ++
         String.intercalate "\n"
@@ -104,11 +110,13 @@ def emitTopologyMarkdown : String :=
     , "```mermaid\nflowchart LR\n" ++ String.intercalate "\n" crossGraphLines ++ "\n```"
     , "| Source Orb | Table.Column | Target Node | Target Reference | Purpose |\n|---|---|---|---|---|\n" ++
         String.intercalate "\n" crossRows
-    , "## 3. All 31 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)"
+    , s!"## 3. All {allTables.length} BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)"
     , renderDomainSection "Orbit ReBAC (`packages/orbit`)" Data.Orbit.tableSpecs Data.Orbit.relations
     , renderDomainSection "TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`)" Data.TeaCMS.allTableSpecs Data.TeaCMS.relations
     , renderDomainSection "Telemetry (`apps/telemetry`)" Data.Telemetry.tableSpecs Data.Telemetry.relations
     , renderDomainSection "Harbour (`apps/hub`)" Data.Harbour.tableSpecs Data.Harbour.relations
+    , renderDomainSection "Where the Plow: PlowOrb (`apps/hub`)" Data.Plow.tableSpecs Data.Plow.relations
+    , renderDomainSection "Where the Plow: PlowSourceOrb (`apps/hub`)" Data.Plow.sourceTableSpecs Data.Plow.sourceRelations
     , "## 4. Verified Domain State Machines"
     , "Every high-value lifecycle state machine is declared in `Data/Machines.lean`, proved in `Proofs/StateMachines.lean`, and emitted to TypeScript (`*.machine.gen.ts`)."
     ] ++ (Data.Machines.allMachines.map renderMachineSection) ++
@@ -118,7 +126,13 @@ def emitTopologyMarkdown : String :=
         String.intercalate "\n" (Data.Operations.harbourMutations.map fun op =>
           let tables := String.intercalate ", " (op.writes.map fun w => s!"`{w.tableName}`")
           s!"| `{op.name}` | {op.group} | `{op.guardObjType}#{op.guardRel}` | {tables} | {op.audits} |")
-    , "## 6. Verified Silicon Harbour Entity-Kind Access Matrix"
+    , "## 6. Verified `PlowOrb` Mutation Catalog (" ++ toString Data.Operations.plowMutations.length ++ " Operations)"
+    , "Every mutable `PlowOrb` table is covered, every guard exists in `plowModel`, `campaign_state` is locked to the verified machine, and every mutation except high-frequency live ingest is audited."
+    , "| Operation | Group | Zanzibar Guard | Tables Written | Audited |\n|---|---|---|---|---|\n" ++
+        String.intercalate "\n" (Data.Operations.plowMutations.map fun op =>
+          let tables := String.intercalate ", " (op.writes.map fun w => s!"`{w.tableName}`")
+          s!"| `{op.name}` | {op.group} | `{op.guardObjType}#{op.guardRel}` | {tables} | {op.audits} |")
+    , "## 7. Verified Silicon Harbour Entity-Kind Access Matrix"
     , "Granting access to an entity implies a fixed capability profile determined by its kind (proven in `Proofs/Zanzibar.lean`; affiliation edges never escalate edit rights)."
     , "| Entity Kind | Edit Self | Direct Publish | Jobs | Events | News | Affiliations | Manage Companies | Review Member Jobs | Team |\n|---|---|---|---|---|---|---|---|---|---|\n" ++
         String.intercalate "\n" (Data.Harbour.entityAccessPolicies.map fun p =>

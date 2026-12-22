@@ -8,6 +8,9 @@ Only state machines with real safety invariants live here:
 1. `harbourJobMachine` — moderation × scraper no-resurrection
 2. `teacmsPageMachine` — public/private ATProto mirror isolation
 3. `telemetryGearMachine` — gear shift & auto-brake (aligned to `"sneeze"` default)
+4. `plowSourceHealthMachine` — AVL feed health & poll backoff
+5. `plowSubscriberMachine` — double opt-in consent (no silent re-subscribe)
+6. `plowCampaignMachine` — campaign delivery (no double send)
 -/
 
 namespace HarrhyFormal.Data.Machines
@@ -92,7 +95,66 @@ def telemetryGearMachine : MachineSpec :=
       , { fromState := "shed", event := "auto_brake", toState := "shed" }
       ] }
 
+/-- Upstream AVL feed health (drives poll backoff and the stale-source UI). -/
+def plowSourceHealthMachine : MachineSpec :=
+  { name := "Plow Source Health & Poll Backoff"
+    tsPrefix := "PlowSourceHealth"
+    ownerOrb := "do:PlowSourceOrbObject"
+    governsTable := "plow_source_state"
+    initialState := "pending"
+    states := ["pending", "healthy", "degraded", "down"]
+    events := ["poll_ok", "poll_failed", "give_up"]
+    transitions :=
+      [ { fromState := "pending", event := "poll_ok", toState := "healthy" }
+      , { fromState := "pending", event := "poll_failed", toState := "degraded" }
+      , { fromState := "healthy", event := "poll_ok", toState := "healthy" }
+      , { fromState := "healthy", event := "poll_failed", toState := "degraded" }
+      , { fromState := "degraded", event := "poll_ok", toState := "healthy" }
+      , { fromState := "degraded", event := "poll_failed", toState := "degraded" }
+      , { fromState := "degraded", event := "give_up", toState := "down" }
+      , { fromState := "down", event := "poll_ok", toState := "healthy" }
+      , { fromState := "down", event := "poll_failed", toState := "down" }
+      ] }
+
+/-- Double opt-in subscriber consent (an unsubscribe can only be undone by re-confirming). -/
+def plowSubscriberMachine : MachineSpec :=
+  { name := "Plow Subscriber Double Opt-In Consent"
+    tsPrefix := "PlowSubscriber"
+    ownerOrb := "do:PlowOrbObject"
+    governsTable := "plow_subscribers"
+    initialState := "pending"
+    states := ["pending", "confirmed", "unsubscribed"]
+    events := ["confirm", "import_consent", "unsubscribe", "resubscribe"]
+    transitions :=
+      [ { fromState := "pending", event := "confirm", toState := "confirmed" }
+      , { fromState := "pending", event := "import_consent", toState := "confirmed" }
+      , { fromState := "pending", event := "unsubscribe", toState := "unsubscribed" }
+      , { fromState := "pending", event := "resubscribe", toState := "pending" }
+      , { fromState := "confirmed", event := "confirm", toState := "confirmed" }
+      , { fromState := "confirmed", event := "unsubscribe", toState := "unsubscribed" }
+      , { fromState := "unsubscribed", event := "unsubscribe", toState := "unsubscribed" }
+      , { fromState := "unsubscribed", event := "resubscribe", toState := "pending" }
+      ] }
+
+/-- Nightmail campaign lifecycle (a sent campaign can never be sent again). -/
+def plowCampaignMachine : MachineSpec :=
+  { name := "Plow Campaign Delivery"
+    tsPrefix := "PlowCampaign"
+    ownerOrb := "do:PlowOrbObject"
+    governsTable := "plow_campaigns"
+    initialState := "draft"
+    states := ["draft", "sending", "sent", "failed"]
+    events := ["edit", "send", "delivered", "fail", "retry"]
+    transitions :=
+      [ { fromState := "draft", event := "edit", toState := "draft" }
+      , { fromState := "draft", event := "send", toState := "sending" }
+      , { fromState := "sending", event := "delivered", toState := "sent" }
+      , { fromState := "sending", event := "fail", toState := "failed" }
+      , { fromState := "failed", event := "retry", toState := "draft" }
+      ] }
+
 def allMachines : List MachineSpec :=
-  [harbourJobMachine, teacmsPageMachine, telemetryGearMachine]
+  [ harbourJobMachine, teacmsPageMachine, telemetryGearMachine
+  , plowSourceHealthMachine, plowSubscriberMachine, plowCampaignMachine ]
 
 end HarrhyFormal.Data.Machines
