@@ -1,7 +1,8 @@
 /**
  * Highway & NTV cameras on the map (#23). Clicking a camera opens a small window
- * pinned to a spot on the map: it pans with the map, drags to a new spot by its
- * title, resizes from the corner, and several can be open. A thin line ties each
+ * pinned to a spot on the map at the zoom it was opened: it pans and scales with
+ * the map like anything drawn on it, drags to a new spot by its title, resizes
+ * from the corner, and several can be open. A thin line ties each
  * window to its camera. Open windows survive a reload.
  */
 import maplibregl from "maplibre-gl";
@@ -66,7 +67,7 @@ const CAM_CSS = `
 .plow-cams circle { fill: #1f2933; fill-opacity: 0.7; }
 .plow-cam {
   position: absolute; pointer-events: auto; display: flex; flex-direction: column;
-  width: 260px; min-width: 150px; max-width: min(640px, 90vw);
+  width: 260px; min-width: 150px; max-width: 640px; transform-origin: 0 0;
   resize: horizontal; overflow: hidden;
   background: #fff; color: #1f2933; border: 1px solid #c9ced3;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.18); font: 12px/1.35 system-ui, sans-serif;
@@ -111,6 +112,8 @@ const STORE_KEY = "plow:camera-windows";
 /** Where a window's top-left corner sits on the map. Older saves held screen x/y. */
 interface SavedWindow {
   id: string;
+  /** The zoom at which the window shows at its natural size. */
+  z?: number;
   lng?: number;
   lat?: number;
   x?: number;
@@ -151,12 +154,16 @@ interface CameraWindow {
   readonly root: HTMLElement;
   /** The window's top-left corner in map space; it pans and zooms with the map. */
   anchor: { lng: number; lat: number };
+  /** Zoom at which it is drawn at natural size; it scales like the map around that. */
+  zoom: number;
+  scale: number;
   readonly line: SVGLineElement;
   readonly dot: SVGCircleElement;
   destroy(): void;
 }
 
 const SVG = "http://www.w3.org/2000/svg";
+const MIN_SCALE = 0.15;
 
 export function installCameras(
   map: maplibregl.Map,
@@ -254,6 +261,7 @@ export function installCameras(
       id: w.cam.id,
       lng: Number(w.anchor.lng.toFixed(6)),
       lat: Number(w.anchor.lat.toFixed(6)),
+      z: Number(w.zoom.toFixed(3)),
       w: w.root.offsetWidth,
     }));
     try {
@@ -300,13 +308,13 @@ export function installCameras(
       const r = {
         l: w.root.offsetLeft,
         t: w.root.offsetTop,
-        r: w.root.offsetLeft + w.root.offsetWidth,
-        b: w.root.offsetTop + w.root.offsetHeight,
+        r: w.root.offsetLeft + w.root.offsetWidth * w.scale,
+        b: w.root.offsetTop + w.root.offsetHeight * w.scale,
       };
       const onScreen =
         p.x >= 0 && p.y >= 0 && p.x <= box.width && p.y <= box.height;
       const inside = p.x >= r.l && p.x <= r.r && p.y >= r.t && p.y <= r.b;
-      const show = onScreen && !inside;
+      const show = onScreen && !inside && w.root.style.display !== "none";
       w.line.style.display = w.dot.style.display = show ? "" : "none";
       if (!show) continue;
       const x2 = Math.max(r.l, Math.min(p.x, r.r));
@@ -321,6 +329,11 @@ export function installCameras(
   }
   function position(w: CameraWindow) {
     const p = map.project([w.anchor.lng, w.anchor.lat]);
+    // Same scale as the map: twice the size for every zoom level in.
+    w.scale = 2 ** (map.getZoom() - w.zoom);
+    // Too small to read: get out of the way until you zoom back in.
+    w.root.style.display = w.scale < MIN_SCALE ? "none" : "";
+    w.root.style.transform = `scale(${w.scale})`;
     w.root.style.left = `${Math.round(p.x)}px`;
     w.root.style.top = `${Math.round(p.y)}px`;
   }
@@ -478,6 +491,8 @@ export function installCameras(
       cam,
       root,
       anchor: { lng: saved.lng, lat: saved.lat },
+      zoom: at?.z ?? map.getZoom(),
+      scale: 1,
       line,
       dot,
       destroy() {
