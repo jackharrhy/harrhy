@@ -135,12 +135,6 @@ const rowStyles = css({
   gap: space(1),
   minHeight: "1.75rem",
 });
-const swatchStyles = css({
-  width: "0.75rem",
-  height: "0.75rem",
-  borderRadius: "50%",
-  flexShrink: 0,
-});
 const legendListStyles = css({
   display: "flex",
   flexDirection: "column",
@@ -342,6 +336,17 @@ export function renderPlowMapPage(props: {
                   </label>
                 ))}
               </div>
+              <div mix={[healthKeyStyles]} aria-label="Feed status key">
+                <span>
+                  <span mix={[healthDot]} data-health="healthy" /> Live
+                </span>
+                <span>
+                  <span mix={[healthDot]} data-health="degraded" /> Delayed
+                </span>
+                <span>
+                  <span mix={[healthDot]} data-health="down" /> Down
+                </span>
+              </div>
               <h2>Vehicles</h2>
               <div mix={[legendListStyles]}>
                 {PLOW_TYPE_COLORS.map((t) => (
@@ -352,19 +357,44 @@ export function renderPlowMapPage(props: {
                       checked
                       data-type={t.key}
                     />
-                    <span
-                      mix={[swatchStyles]}
-                      style={`background:${t.color}`}
-                    />
+                    <span mix={[glyphStyles]}>{arrowGlyph(t.color)}</span>
                     <span>{t.label}</span>
                   </label>
                 ))}
               </div>
-              <p mix={[mutedStyles]} style="margin-top:0.75rem">
-                Blue camera icons are highway cameras and red ones are NTV
-                webcams. A yellow ring means a plow passed in the last hour.
-                Faded trucks are parked at a depot.
-              </p>
+              <h2>On the map</h2>
+              <div mix={[legendListStyles]}>
+                <div mix={[rowStyles]}>
+                  <span mix={[glyphStyles]}>{arrowGlyph("#2563eb", true)}</span>
+                  <span>Parked at a depot</span>
+                </div>
+                <div mix={[rowStyles]}>
+                  <span mix={[glyphStyles]}>{depotGlyph()}</span>
+                  <span>Depot yard</span>
+                </div>
+                <div mix={[rowStyles]}>
+                  <span mix={[glyphStyles]}>{lineGlyph("trail")}</span>
+                  <span>Recent trails, when zoomed in</span>
+                </div>
+                <div mix={[rowStyles]}>
+                  <span mix={[glyphStyles]}>{lineGlyph("route")}</span>
+                  <span>Selected vehicle's route</span>
+                </div>
+                <div mix={[rowStyles]}>
+                  <span mix={[glyphStyles]}>{cameraGlyph("#0ea5e9")}</span>
+                  <span>Highway camera</span>
+                </div>
+                <div mix={[rowStyles]}>
+                  <span mix={[glyphStyles]}>{cameraGlyph("#ef4444")}</span>
+                  <span>NTV webcam (live video)</span>
+                </div>
+                <div mix={[rowStyles]}>
+                  <span mix={[glyphStyles]}>
+                    {cameraGlyph("#0ea5e9", true)}
+                  </span>
+                  <span>Plow seen on camera in the last hour</span>
+                </div>
+              </div>
             </div>
           </details>
 
@@ -1130,6 +1160,129 @@ const fieldRowStyles = css({
 const progressStyles = css({ width: "100%", accentColor: tokens.accent });
 
 /** Address search used on the map page and in the replay studio. */
+// Legend glyphs drawn to match the map's own canvas icons.
+function arrowGlyph(color: string, faded = false): RemixNode {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="-20 -20 40 40"
+      aria-hidden="true"
+      style={faded ? "opacity:0.35" : undefined}
+    >
+      <path
+        d="M0 -15 L11 13 L0 7 L-11 13 Z"
+        fill={color}
+        stroke="#0b1220"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function cameraGlyph(color: string, ring = false): RemixNode {
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox={ring ? "-8 -8 60 60" : "0 0 44 44"}
+      aria-hidden="true"
+    >
+      {ring ? (
+        <circle
+          cx="22"
+          cy="22"
+          r="28"
+          fill="#facc15"
+          fillOpacity="0.35"
+          stroke="#facc15"
+          strokeWidth="3"
+        />
+      ) : null}
+      <circle cx="22" cy="22" r="20" fill="#ffffff" />
+      <circle cx="22" cy="22" r="17" fill={color} />
+      <rect x="10" y="15" width="24" height="16" rx="3" fill="#ffffff" />
+      <rect x="16" y="12" width="8" height="4" fill="#ffffff" />
+      <circle cx="22" cy="23" r="5" fill={color} />
+    </svg>
+  );
+}
+
+function depotGlyph(): RemixNode {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+      <circle
+        cx="10"
+        cy="10"
+        r="8"
+        fill="#60a5fa"
+        fillOpacity="0.15"
+        stroke="#60a5fa"
+        strokeWidth="1.5"
+      />
+    </svg>
+  );
+}
+
+const CURVE = "M1 11 C7 1, 13 13, 21 3";
+
+function lineGlyph(kind: "trail" | "route"): RemixNode {
+  return (
+    <svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true">
+      {kind === "route" ? (
+        <path
+          d={CURVE}
+          fill="none"
+          stroke="#0b1220"
+          strokeWidth="5"
+          strokeOpacity="0.5"
+          strokeLinecap="round"
+        />
+      ) : null}
+      {kind === "route" ? (
+        <path
+          d={CURVE}
+          fill="none"
+          stroke="#f9fafb"
+          strokeWidth="3"
+          strokeDasharray="3 4"
+        />
+      ) : (
+        <path
+          d={CURVE}
+          fill="none"
+          stroke="#2563eb"
+          strokeWidth="3"
+          strokeOpacity="0.6"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+const glyphStyles = css({
+  width: "1.75rem",
+  height: "1.75rem",
+  borderRadius: "0.4rem",
+  background: "#f2efe9",
+  boxShadow: "inset 0 0 0 1px rgb(0 0 0 / 0.15)",
+  flexShrink: 0,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+});
+
+const healthKeyStyles = css({
+  display: "flex",
+  gap: space(1.25),
+  marginTop: space(0.5),
+  fontSize: "0.75rem",
+  color: tokens.muted,
+  "& > span": { display: "inline-flex", alignItems: "center", gap: space(0.5) },
+});
+
 function SearchBox(handle: Handle<{ id: string }>) {
   return () => (
     <form id={`${handle.props.id}-form`} role="search">
