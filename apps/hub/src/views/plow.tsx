@@ -1,7 +1,6 @@
 import {
   Badge,
   Button,
-  ButtonLink,
   Checkbox,
   Input,
   Notice,
@@ -103,77 +102,6 @@ function PlowShell(
 const mapFrameStyles = css({ position: "fixed", inset: 0 });
 const mapStyles = css({ width: "100%", height: "100%" });
 
-const panelStyles = css({
-  position: "fixed",
-  top: space(1.5),
-  right: space(1.5),
-  zIndex: 10,
-  width: "17rem",
-  maxHeight: `calc(100dvh - ${space(3)})`,
-  overflowY: "auto",
-  boxSizing: "border-box",
-  padding: `${space(1.5)} ${space(2)}`,
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: tokens.panel.radius,
-  backdropFilter: "blur(8px)",
-  boxShadow: tokens.overlayShadow,
-  display: "flex",
-  flexDirection: "column",
-  gap: space(1.25),
-  "& h1": { margin: 0, fontSize: "1rem", color: tokens.ink },
-  "& h2": {
-    margin: 0,
-    fontSize: "0.7rem",
-    letterSpacing: "0.06em",
-    textTransform: "uppercase",
-    color: tokens.muted,
-  },
-  "& [hidden]": { display: "none !important" },
-  "& > *": { flexShrink: 0 },
-  "@media (max-width: 640px)": {
-    top: "auto",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: "auto",
-    maxHeight: "75dvh",
-    borderRadius: `${tokens.panel.radius} ${tokens.panel.radius} 0 0`,
-    borderBottom: "none",
-    padding: `0 ${space(2)} calc(${space(1.5)} + env(safe-area-inset-bottom))`,
-    fontSize: "0.9375rem",
-    overscrollBehavior: "contain",
-    "&:not([data-expanded='true']) [data-sheet-extra]": {
-      display: "none !important",
-    },
-  },
-});
-
-const handleStyles = css({
-  display: "none",
-  "@media (max-width: 640px)": {
-    display: "flex",
-    justifyContent: "center",
-    alignItems: "center",
-    position: "sticky",
-    top: 0,
-    zIndex: 1,
-    height: "1.5rem",
-    margin: `0 -${space(2)}`,
-    border: "none",
-    background: "transparent",
-    cursor: "pointer",
-    touchAction: "none",
-    "&::before": {
-      content: '""',
-      width: "2.5rem",
-      height: "4px",
-      borderRadius: "2px",
-      background: tokens.border,
-    },
-  },
-});
-
 const segmentedStyles = css({
   display: "flex",
   border: `1px solid ${tokens.control.border}`,
@@ -218,11 +146,6 @@ const legendListStyles = css({
   flexDirection: "column",
   gap: space(0.25),
 });
-const footerStyles = css({
-  color: tokens.muted,
-  fontSize: "0.75rem",
-  "& a": { color: tokens.accent },
-});
 const healthDot = css({
   width: "0.5rem",
   height: "0.5rem",
@@ -233,6 +156,99 @@ const healthDot = css({
   "&[data-health='degraded']": { background: "#f59e0b" },
   "&[data-health='down']": { background: tokens.danger },
   "&[data-health='pending']": { background: tokens.muted },
+});
+
+const floatStyles = css({
+  position: "fixed",
+  zIndex: 10,
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: tokens.panel.radius,
+  backdropFilter: "blur(8px)",
+  boxShadow: tokens.overlayShadow,
+  color: tokens.ink,
+  boxSizing: "border-box",
+  "&[hidden], & [hidden]": { display: "none !important" },
+});
+
+const searchBoxStyles = css({
+  top: space(1.5),
+  left: space(1.5),
+  width: `min(24rem, calc(100vw - ${space(3)} - 9.5rem))`,
+  padding: space(0.5),
+  "& input": { border: "none", background: "transparent" },
+});
+
+const toolbarStyles = css({
+  position: "fixed",
+  zIndex: 11,
+  top: space(1.5),
+  right: space(1.5),
+  display: "flex",
+  gap: space(0.75),
+  "& > button": {
+    width: "2.75rem",
+    height: "2.75rem",
+    borderRadius: "50%",
+    border: `1px solid ${tokens.border}`,
+    background: tokens.surface,
+    backdropFilter: "blur(8px)",
+    boxShadow: tokens.overlayShadow,
+    color: tokens.ink,
+    fontSize: "1.125rem",
+    cursor: "pointer",
+  },
+  "& > button[aria-expanded='true']": {
+    background: tokens.selectedSurface,
+    borderColor: tokens.accent,
+  },
+});
+
+const popoverStyles = css({
+  top: `calc(${space(1.5)} + 3.25rem)`,
+  right: space(1.5),
+  width: `min(20rem, calc(100vw - ${space(3)}))`,
+  maxHeight: `calc(100dvh - 12rem)`,
+  overflowY: "auto",
+  padding: space(1.5),
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1.25),
+  "& h2": {
+    margin: 0,
+    fontSize: "0.7rem",
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: tokens.muted,
+  },
+  "& a": { color: tokens.accent },
+});
+
+const dockStyles = css({
+  bottom: `calc(${space(1.5)} + env(safe-area-inset-bottom))`,
+  left: "50%",
+  transform: "translateX(-50%)",
+  width: `min(30rem, calc(100vw - ${space(3)}))`,
+  padding: `${space(1)} ${space(1.25)}`,
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1),
+  "& [data-row]": { display: "flex", alignItems: "center", gap: space(1) },
+  "@media (max-width: 640px)": {
+    bottom: 0,
+    width: "100vw",
+    borderRadius: `${tokens.panel.radius} ${tokens.panel.radius} 0 0`,
+    borderBottom: "none",
+    paddingBottom: `calc(${space(1)} + env(safe-area-inset-bottom))`,
+  },
+});
+
+const menuLinkStyles = css({
+  display: "block",
+  padding: `${space(0.75)} 0`,
+  borderBottom: `1px solid ${tokens.border}`,
+  textDecoration: "none",
+  "&:last-child": { borderBottom: "none" },
 });
 
 export function renderPlowMapPage(props: {
@@ -257,90 +273,225 @@ export function renderPlowMapPage(props: {
           aria-label="Map of snowplow positions"
         />
       </div>
-      <aside
-        id="plow-panel"
-        data-expanded="false"
-        mix={[panelStyles]}
-        aria-label="Where the Plow controls"
-      >
+
+      <div mix={[floatStyles, searchBoxStyles]}>
+        <SearchBox id="plow-search" />
+      </div>
+
+      <div mix={[toolbarStyles]} role="toolbar" aria-label="Map tools">
         <button
-          id="plow-sheet-handle"
           type="button"
+          id="plow-btn-layers"
           aria-expanded="false"
-          aria-label="Show more"
-          mix={[handleStyles]}
-        />
-        <header>
-          <h1>{SITE_TITLE}</h1>
-          <p id="plow-status" mix={[mutedStyles]} aria-live="polite">
-            Loading vehicles…
-          </p>
-        </header>
-        <div role="group" aria-label="Map mode" mix={[segmentedStyles]}>
-          <button type="button" id="plow-mode-live" aria-pressed="true">
-            Realtime
-          </button>
-          <button type="button" id="plow-mode-coverage" aria-pressed="false">
-            Coverage
-          </button>
-        </div>
+          aria-controls="plow-pop-layers"
+          title="Layers"
+        >
+          🗂
+        </button>
+        <button
+          type="button"
+          id="plow-btn-alerts"
+          aria-expanded={props.signup ? "true" : "false"}
+          aria-controls="plow-pop-alerts"
+          title="Get street alerts"
+        >
+          🔔
+        </button>
+        <button
+          type="button"
+          id="plow-btn-menu"
+          aria-expanded="false"
+          aria-controls="plow-pop-menu"
+          title="More"
+        >
+          ☰
+        </button>
+      </div>
 
-        <section id="plow-detail" hidden aria-live="polite">
-          <div mix={[rowStyles]}>
-            <strong id="plow-detail-name" />
-            <button
-              type="button"
-              id="plow-detail-close"
-              aria-label="Close vehicle details"
-              style="margin-left:auto;background:none;border:none;color:inherit;font-size:1.25rem;cursor:pointer"
-            >
-              ×
-            </button>
-          </div>
-          <p id="plow-detail-meta" mix={[mutedStyles]} />
-        </section>
-
-        <section id="plow-coverage" hidden>
-          <Stack>
-            <div
-              role="group"
-              aria-label="Coverage window"
-              mix={[segmentedStyles]}
-              id="plow-hours"
-            >
-              {[6, 12, 24, 48].map((h) => (
+      <section
+        id="plow-pop-layers"
+        hidden
+        mix={[floatStyles, popoverStyles]}
+        aria-label="Layers"
+      >
+        <div>
+          <h2>Towns & fleets</h2>
+          <div mix={[legendListStyles]}>
+            {props.sources.map((s) => (
+              <label mix={[checkboxLabelStyles, rowStyles]}>
+                <Checkbox
+                  name="source"
+                  value={s.id}
+                  checked
+                  data-source={s.id}
+                />
+                <span>{s.name}</span>
                 <button
                   type="button"
-                  data-hours={String(h)}
-                  aria-pressed={h === 24 ? "true" : "false"}
+                  data-fly={s.id}
+                  aria-label={`Zoom to ${s.name}`}
+                  style="background:none;border:none;color:inherit;cursor:pointer;opacity:0.7"
                 >
-                  {`${h}h`}
+                  ⌖
                 </button>
-              ))}
-            </div>
-            <label style="display:flex;flex-direction:column;gap:0.25rem">
-              <span id="plow-time-label" mix={[mutedStyles]}>
-                Whole window
-              </span>
-              <input
-                id="plow-time"
-                type="range"
-                min="0"
-                max="1000"
-                value="1000"
-                aria-label="Show coverage up to this time"
-              />
+                <span
+                  mix={[healthDot]}
+                  data-health={s.health}
+                  title={`Feed ${s.health}`}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+        <div>
+          <h2>Vehicles</h2>
+          <div mix={[legendListStyles]}>
+            {PLOW_TYPE_COLORS.map((t) => (
+              <label mix={[checkboxLabelStyles, rowStyles]}>
+                <Checkbox name="type" value={t.key} checked data-type={t.key} />
+                <span mix={[swatchStyles]} style={`background:${t.color}`} />
+                <span>{t.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="plow-pop-alerts"
+        hidden={!props.signup}
+        mix={[floatStyles, popoverStyles]}
+        aria-label="Street alerts"
+      >
+        <h2>Street alerts</h2>
+        {props.signup === "check_email" ? (
+          <Notice tone="success">Check your email to confirm.</Notice>
+        ) : null}
+        <form method="post" action="/signup">
+          <Stack>
+            <p mix={[mutedStyles]}>
+              Plow alerts for your street are coming. Leave your email and we'll
+              let you know.
+            </p>
+            <Input
+              name="email"
+              type="email"
+              autocomplete="email"
+              placeholder="you@example.com"
+              required
+              aria-label="Email"
+            />
+            <Input
+              name="name"
+              autocomplete="name"
+              placeholder="Name (optional)"
+              aria-label="Name"
+            />
+            <input
+              name="website"
+              tabIndex={-1}
+              autocomplete="off"
+              aria-hidden="true"
+              style="position:absolute;left:-9999px"
+            />
+            <label mix={[checkboxLabelStyles]}>
+              <Checkbox name="wants_projects" />
+              <span>Also tell me about Jack's other projects</span>
             </label>
-            <div mix={[rowStyles]}>
-              <Button id="plow-play" type="button" variant="secondary">
-                Play
-              </Button>
+            <label mix={[checkboxLabelStyles]}>
+              <Checkbox name="wants_siliconharbour" />
+              <span>Silicon Harbour tech news</span>
+            </label>
+            <Button type="submit" variant="primary">
+              Email me
+            </Button>
+          </Stack>
+        </form>
+      </section>
+
+      <nav
+        id="plow-pop-menu"
+        hidden
+        mix={[floatStyles, popoverStyles]}
+        aria-label="More"
+      >
+        <div>
+          <a mix={[menuLinkStyles]} class="plow-replay-link" href="/replay">
+            🎬 Make a replay video
+          </a>
+          <a mix={[menuLinkStyles]} href="/api">
+            Public API
+          </a>
+          <a mix={[menuLinkStyles]} href="/llms.txt">
+            MCP & llms.txt
+          </a>
+          <a
+            mix={[menuLinkStyles]}
+            href="https://github.com/jackharrhy/where-the-plow"
+          >
+            Original source
+          </a>
+        </div>
+        <p mix={[mutedStyles]}>
+          Data from {props.sources.map((s) => s.name).join(", ")}. Highway
+          cameras © Government of NL; webcams by NTV.
+        </p>
+      </nav>
+
+      <section
+        id="plow-dock"
+        mix={[floatStyles, dockStyles]}
+        aria-label="Map mode"
+      >
+        <div data-row>
+          <p
+            id="plow-status"
+            mix={[mutedStyles]}
+            aria-live="polite"
+            style="flex:1"
+          >
+            Loading vehicles…
+          </p>
+          <div
+            role="group"
+            aria-label="Map mode"
+            mix={[segmentedStyles]}
+            style="flex:1"
+          >
+            <button type="button" id="plow-mode-live" aria-pressed="true">
+              Live
+            </button>
+            <button type="button" id="plow-mode-coverage" aria-pressed="false">
+              Coverage
+            </button>
+          </div>
+        </div>
+        <div id="plow-coverage" hidden>
+          <Stack>
+            <div data-row>
+              <div
+                role="group"
+                aria-label="Coverage window"
+                mix={[segmentedStyles]}
+                id="plow-hours"
+                style="flex:1"
+              >
+                {[6, 12, 24, 48].map((h) => (
+                  <button
+                    type="button"
+                    data-hours={String(h)}
+                    aria-pressed={h === 24 ? "true" : "false"}
+                  >
+                    {`${h}h`}
+                  </button>
+                ))}
+              </div>
               <div
                 role="group"
                 aria-label="Coverage style"
                 mix={[segmentedStyles]}
                 id="plow-style"
-                style="flex:1"
+                style="min-width:7.5rem"
               >
                 <button type="button" data-style="lines" aria-pressed="true">
                   Lines
@@ -350,132 +501,37 @@ export function renderPlowMapPage(props: {
                 </button>
               </div>
             </div>
-            <p id="plow-coverage-status" mix={[mutedStyles]} />
-          </Stack>
-        </section>
-
-        <div data-sheet-extra>
-          <Stack>
-            <SearchBox id="plow-search" />
-            <ButtonLink
-              id="plow-replay-link"
-              href="/replay"
-              variant="secondary"
-            >
-              Make a replay video
-            </ButtonLink>
-            <section>
-              <h2>Sources</h2>
-              <div mix={[legendListStyles]}>
-                {props.sources.map((s) => (
-                  <label mix={[checkboxLabelStyles, rowStyles]}>
-                    <Checkbox
-                      name="source"
-                      value={s.id}
-                      checked
-                      data-source={s.id}
-                    />
-                    <span>{s.name}</span>
-                    <button
-                      type="button"
-                      data-fly={s.id}
-                      aria-label={`Zoom to ${s.name}`}
-                      style="background:none;border:none;color:inherit;cursor:pointer;opacity:0.7"
-                    >
-                      ⌖
-                    </button>
-                    <span
-                      mix={[healthDot]}
-                      data-health={s.health}
-                      title={`Feed ${s.health}`}
-                    />
-                  </label>
-                ))}
-              </div>
-            </section>
-            <section>
-              <h2>Map</h2>
-              <label mix={[checkboxLabelStyles, rowStyles]}>
-                <Checkbox id="plow-show-cameras" checked />
-                <span>Highway &amp; NTV cameras</span>
-              </label>
-            </section>
-            <section>
-              <h2>Vehicles</h2>
-              <div mix={[legendListStyles]}>
-                {PLOW_TYPE_COLORS.map((t) => (
-                  <label mix={[checkboxLabelStyles, rowStyles]}>
-                    <Checkbox
-                      name="type"
-                      value={t.key}
-                      checked
-                      data-type={t.key}
-                    />
-                    <span
-                      mix={[swatchStyles]}
-                      style={`background:${t.color}`}
-                    />
-                    <span>{t.label}</span>
-                  </label>
-                ))}
-              </div>
-            </section>
-            <section>
-              <h2>Plow alerts</h2>
-              {props.signup === "check_email" ? (
-                <Notice tone="success">Check your email to confirm.</Notice>
-              ) : null}
-              <form method="post" action="/signup">
-                <Stack>
-                  <p mix={[mutedStyles]}>
-                    Street alerts are coming. Leave your email and we'll let you
-                    know.
-                  </p>
-                  <Input
-                    name="email"
-                    type="email"
-                    autocomplete="email"
-                    placeholder="you@example.com"
-                    required
-                    aria-label="Email"
-                  />
-                  <Input
-                    name="name"
-                    autocomplete="name"
-                    placeholder="Name (optional)"
-                    aria-label="Name"
-                  />
-                  <input
-                    name="website"
-                    tabIndex={-1}
-                    autocomplete="off"
-                    aria-hidden="true"
-                    style="position:absolute;left:-9999px"
-                  />
-                  <label mix={[checkboxLabelStyles]}>
-                    <Checkbox name="wants_projects" />
-                    <span>Also tell me about Jack's other projects</span>
-                  </label>
-                  <label mix={[checkboxLabelStyles]}>
-                    <Checkbox name="wants_siliconharbour" />
-                    <span>Silicon Harbour tech news</span>
-                  </label>
-                  <Button type="submit" variant="primary">
-                    Email me
-                  </Button>
-                </Stack>
-              </form>
-            </section>
-            <footer mix={[footerStyles]}>
-              Data from {props.sources.map((s) => s.name).join(", ")}.{" "}
-              <a href="/api">API</a> · <a href="/llms.txt">MCP</a> ·{" "}
-              <a href="https://github.com/jackharrhy/where-the-plow">
-                Original source
+            <div data-row>
+              <Button id="plow-play" type="button" variant="secondary">
+                Play
+              </Button>
+              <input
+                id="plow-time"
+                type="range"
+                min="0"
+                max="1000"
+                value="1000"
+                aria-label="Show coverage up to this time"
+                style="flex:1;min-width:0"
+              />
+            </div>
+            <div data-row>
+              <span id="plow-time-label" mix={[mutedStyles]} style="flex:1">
+                Whole window
+              </span>
+              <span id="plow-coverage-status" mix={[mutedStyles]} />
+              <a
+                class="plow-replay-link"
+                href="/replay"
+                style="font-size:0.8125rem"
+              >
+                🎬 Make video
               </a>
-            </footer>
+            </div>
           </Stack>
         </div>
-      </aside>
+      </section>
+
       <script
         type="application/json"
         id="plow-boot"
@@ -1086,7 +1142,7 @@ function SearchBox(handle: Handle<{ id: string }>) {
       <Input
         id={`${handle.props.id}-input`}
         type="search"
-        placeholder="Search an address… (Enter)"
+        placeholder="Search your street…"
         aria-label="Search an address"
         enterKeyHint="search"
         autocomplete="off"
