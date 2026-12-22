@@ -145,10 +145,20 @@ export function installCameras(
     type: "circle",
     source: "plow-cameras",
     filter: ["==", ["get", "sighted"], true],
+    minzoom: 6,
     paint: {
-      "circle-radius": 18,
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 10, 13, 18],
       "circle-color": "#facc15",
-      "circle-opacity": 0.35,
+      "circle-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0, 8, 0.35],
+      "circle-stroke-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        6,
+        0,
+        8,
+        1,
+      ],
       "circle-stroke-color": "#facc15",
       "circle-stroke-width": 2,
     },
@@ -164,7 +174,15 @@ export function installCameras(
       "icon-allow-overlap": true,
     },
     paint: {
-      "icon-opacity": ["case", ["==", ["get", "state"], "offline"], 0.4, 1],
+      "icon-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        6,
+        0,
+        8,
+        ["case", ["==", ["get", "state"], "offline"], 0.4, 1],
+      ],
     },
   });
 

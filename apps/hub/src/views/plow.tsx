@@ -348,6 +348,7 @@ const dockStyles = css({
   flexDirection: "column",
   gap: space(1),
   "& [data-row]": { display: "flex", alignItems: "center", gap: space(1) },
+  "&[data-collapsed='true'] #plow-coverage": { display: "none" },
   "@media (max-width: 640px)": {
     bottom: 0,
     width: "100vw",
@@ -355,6 +356,30 @@ const dockStyles = css({
     borderBottom: "none",
     paddingBottom: `calc(${space(1)} + env(safe-area-inset-bottom))`,
   },
+});
+
+const dockToggleStyles = css({
+  flexShrink: 0,
+  width: tokens.control.height,
+  height: tokens.control.height,
+  display: "grid",
+  placeItems: "center",
+  background: tokens.surface,
+  border: `1px solid ${tokens.control.border}`,
+  borderRadius: 0,
+  cursor: "pointer",
+  "&::before": {
+    content: '""',
+    width: "0.5rem",
+    height: "0.5rem",
+    borderRight: `2px solid ${tokens.ink}`,
+    borderBottom: `2px solid ${tokens.ink}`,
+    transform: "translateY(-2px) rotate(45deg)",
+  },
+  "&[aria-expanded='false']::before": {
+    transform: "translateY(2px) rotate(-135deg)",
+  },
+  "&:hover": { background: tokens.hoverSurface },
 });
 
 export function renderPlowMapPage(props: {
@@ -627,6 +652,16 @@ export function renderPlowMapPage(props: {
               Where they've been
             </button>
           </div>
+          <button
+            type="button"
+            id="plow-dock-toggle"
+            mix={[dockToggleStyles]}
+            aria-controls="plow-coverage"
+            aria-expanded="true"
+            aria-label="Hide time controls"
+            title="Hide time controls"
+            hidden
+          />
         </div>
         <div id="plow-coverage" hidden>
           <Stack>
@@ -1435,13 +1470,7 @@ function lineGlyph(kind: "trail" | "route"): RemixNode {
         />
       ) : null}
       {kind === "route" ? (
-        <path
-          d={CURVE}
-          fill="none"
-          stroke="#f9fafb"
-          strokeWidth="3"
-          strokeDasharray="3 4"
-        />
+        <path d={CURVE} fill="none" stroke="#2563eb" strokeWidth="3" />
       ) : (
         <path
           d={CURVE}

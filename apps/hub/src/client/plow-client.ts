@@ -282,26 +282,28 @@ function setLive(features: PointFeature[]) {
   const frame = (now: number) => {
     const k = reduceMotion ? 1 : Math.min(1, (now - started) / TWEEN_MS);
     const ease = 1 - (1 - k) ** 3;
-    src.setData({
-      type: "FeatureCollection",
-      features: liveFeatures.map((f) => {
-        const a = from.get(featureKey(f));
-        const [x, y] = f.geometry.coordinates;
-        // Big jumps (new vehicle, long gap) snap instead of sliding across town.
-        if (!a || k === 1 || Math.abs(a[0] - x) + Math.abs(a[1] - y) > 0.02)
-          return f;
-        return {
-          ...f,
-          geometry: {
-            type: "Point" as const,
-            coordinates: [
-              a[0] + (x - a[0]) * ease,
-              a[1] + (y - a[1]) * ease,
-            ] as [number, number],
-          },
-        };
-      }),
+    const tweened = liveFeatures.map((f) => {
+      const a = from.get(featureKey(f));
+      const [x, y] = f.geometry.coordinates;
+      // Big jumps (new vehicle, long gap) snap instead of sliding across town.
+      if (!a || k === 1 || Math.abs(a[0] - x) + Math.abs(a[1] - y) > 0.02)
+        return f;
+      return {
+        ...f,
+        geometry: {
+          type: "Point" as const,
+          coordinates: [a[0] + (x - a[0]) * ease, a[1] + (y - a[1]) * ease] as [
+            number,
+            number,
+          ],
+        },
+      };
     });
+    src.setData({ type: "FeatureCollection", features: tweened });
+    if (selectedKey && vehiclePopup) {
+      const f = tweened.find((t) => featureKey(t) === selectedKey);
+      if (f) vehiclePopup.setLngLat(f.geometry.coordinates);
+    }
     tweenFrame = k < 1 ? requestAnimationFrame(frame) : null;
   };
   tweenFrame = requestAnimationFrame(frame);
@@ -335,15 +337,17 @@ orb.watchView("live", (rows) => setLive(rowsToFeatures(rows)));
 
 let cameraPanel: { close(): void } | null = null;
 let vehiclePopup: maplibregl.Popup | null = null;
+let selectedKey: string | null = null;
 
 function closeVehicle() {
   const p = vehiclePopup;
   vehiclePopup = null;
+  selectedKey = null;
   p?.remove();
   clearTrail();
 }
 
-/** Vehicle details open in a popup on the map, with its recent trail drawn. */
+/** Vehicle details sit in a small tag beside the truck and follow it as it moves. */
 function showDetail(p: Record<string, unknown>, at: [number, number]) {
   cameraPanel?.close();
   closeVehicle();
@@ -354,8 +358,9 @@ function showDetail(p: Record<string, unknown>, at: [number, number]) {
   const name = document.createElement("strong");
   name.textContent = String(p.description || p.vehicle_id);
   const meta = document.createElement("span");
+  const type = String(p.vehicle_type ?? "");
   meta.textContent = [
-    String(p.vehicle_type),
+    type.toLowerCase() === name.textContent.toLowerCase() ? null : type,
     source,
     typeof p.speed === "number" ? `${p.speed} km/h` : null,
     p.depot ? `parked at ${String(p.depot)}` : null,
@@ -366,22 +371,28 @@ function showDetail(p: Record<string, unknown>, at: [number, number]) {
   root.appendChild(name);
   root.appendChild(meta);
   const popup = new maplibregl.Popup({
-    className: "plow-vehicle-popup",
-    offset: 18,
+    className: "plow-vehicle-tag",
+    anchor: "left",
+    offset: [16, 0],
+    closeButton: false,
+    closeOnClick: false,
     focusAfterOpen: false,
+    maxWidth: "none",
   })
     .setLngLat(at)
     .setDOMContent(root)
     .addTo(map);
   vehiclePopup = popup;
+  selectedKey = `${String(p.source)}:${String(p.vehicle_id)}`;
   popup.on("close", () => {
     if (vehiclePopup === popup) {
       vehiclePopup = null;
+      selectedKey = null;
       clearTrail();
     }
   });
 }
-const RECENT_TRAIL_ZOOM = 15;
+const RECENT_TRAIL_ZOOM = 13;
 const RECENT_TRAIL_GRID = 0.01;
 let recentKey = "";
 let recentAt = 0;
@@ -447,7 +458,16 @@ async function showTrail(p: Record<string, unknown>) {
     if (request !== trailRequest) return;
     (
       map.getSource("plow-trail") as maplibregl.GeoJSONSource | undefined
-    )?.setData(fc);
+    )?.setData({
+      type: "FeatureCollection",
+      features: fc.features.map((f) => ({
+        ...f,
+        properties: {
+          ...f.properties,
+          type_key: typeKey(String(p.vehicle_type ?? "")),
+        },
+      })),
+    });
   } catch {
     // The detail panel still works without a trail.
   }
@@ -669,6 +689,11 @@ function applyLayerVisibility() {
   map.setLayoutProperty("plow-live", "visibility", vis(mode === "live"));
   map.setLayoutProperty("plow-live-labels", "visibility", vis(mode === "live"));
   map.setLayoutProperty("plow-trail", "visibility", vis(mode === "live"));
+  map.setLayoutProperty(
+    "plow-trail-casing",
+    "visibility",
+    vis(mode === "live"),
+  );
   map.setLayoutProperty("plow-recent", "visibility", vis(mode === "live"));
   map.setLayoutProperty(
     "plow-coverage-lines",
@@ -690,6 +715,7 @@ function setMode(next: Mode) {
     String(mode === "coverage"),
   );
   $("plow-coverage").hidden = mode !== "coverage";
+  $("plow-dock-toggle").hidden = mode !== "coverage";
   closeVehicle();
   applyLayerVisibility();
   if (mode === "coverage") {
@@ -705,6 +731,19 @@ $("plow-mode-live").addEventListener("click", () => setMode("live"));
 $("plow-mode-coverage").addEventListener("click", () => setMode("coverage"));
 
 // ── Floating controls ───────────────────────────────────────────────────
+
+const dock = $("plow-dock");
+const dockToggle = $("plow-dock-toggle");
+function setDockCollapsed(collapsed: boolean) {
+  dock.dataset.collapsed = String(collapsed);
+  dockToggle.setAttribute("aria-expanded", String(!collapsed));
+  const label = collapsed ? "Show time controls" : "Hide time controls";
+  dockToggle.setAttribute("aria-label", label);
+  dockToggle.title = label;
+}
+dockToggle.addEventListener("click", () =>
+  setDockCollapsed(dock.dataset.collapsed !== "true"),
+);
 
 const mcpUrl = $("plow-mcp-url") as HTMLInputElement;
 mcpUrl.value = new URL("/mcp", location.origin).toString();
@@ -754,18 +793,20 @@ function closePopovers() {
   if (phone.matches) setMenu(false);
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closePopovers();
+  if (e.key !== "Escape") return;
+  closePopovers();
+  closeVehicle();
 });
 
 const POPUP_CSS = `
-.plow-vehicle-popup .maplibregl-popup-content {
-  background: #fff; color: #1f2933; border-radius: 0; padding: 10px 28px 10px 12px;
-  border: 1px solid #d9dde1; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); font: 13px/1.4 system-ui, sans-serif;
+.plow-vehicle-tag .maplibregl-popup-tip { display: none; }
+.plow-vehicle-tag .maplibregl-popup-content {
+  background: rgb(255 255 255 / 0.94); color: #1f2933; border-radius: 0; padding: 4px 8px;
+  border: 1px solid #d9dde1; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); font: 12px/1.35 system-ui, sans-serif;
+  pointer-events: none;
 }
-.plow-vehicle-popup .maplibregl-popup-tip { border-top-color: #d9dde1; border-bottom-color: #d9dde1; }
-.plow-vehicle-popup .maplibregl-popup-close-button { color: #5f6b76; font-size: 18px; }
-.plow-vehicle { display: grid; gap: 2px; max-width: 16rem; }
-.plow-vehicle span { color: #5f6b76; font-size: 12px; }
+.plow-vehicle { display: grid; gap: 1px; }
+.plow-vehicle span { color: #5f6b76; font-size: 11px; white-space: nowrap; }
 .maplibregl-ctrl-group, .maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib-button { border-radius: 0 !important; }
 .maplibregl-ctrl-group:not(:empty) { box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); border: 1px solid #d9dde1; }
 @media (max-width: 640px) {
@@ -855,7 +896,7 @@ map.on("load", () => {
     id: "plow-depots",
     type: "circle",
     source: "plow-depots",
-    minzoom: 11,
+    minzoom: 10,
     paint: {
       // Metres → pixels at Newfoundland's latitude (z10 ≈ 103 m/px, z20 ≈ 0.1 m/px).
       "circle-radius": [
@@ -868,17 +909,25 @@ map.on("load", () => {
         ["/", ["get", "r"], 0.1006],
       ],
       "circle-color": "#60a5fa",
-      "circle-opacity": 0.08,
+      "circle-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0, 12, 0.08],
       "circle-stroke-color": "#60a5fa",
       "circle-stroke-width": 1.5,
-      "circle-stroke-opacity": 0.6,
+      "circle-stroke-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        10,
+        0,
+        12,
+        0.6,
+      ],
     },
   });
   map.addLayer({
     id: "plow-depot-labels",
     type: "symbol",
     source: "plow-depots",
-    minzoom: 13,
+    minzoom: 12,
     layout: {
       "text-field": ["get", "name"],
       "text-size": 11,
@@ -889,6 +938,7 @@ map.on("load", () => {
       "text-color": "#1e3a8a",
       "text-halo-color": "#ffffff",
       "text-halo-width": 1.5,
+      "text-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0, 13.5, 1],
     },
   });
 
@@ -901,6 +951,7 @@ map.on("load", () => {
     id: "plow-recent",
     type: "line",
     source: "plow-recent",
+    minzoom: 13,
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": [
@@ -914,8 +965,8 @@ map.on("load", () => {
         colors.other,
         colors.plow,
       ],
-      "line-width": 3,
-      "line-opacity": 0.5,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 13, 1.5, 16, 3.5],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.5, 0.45],
     },
   });
 
@@ -924,15 +975,34 @@ map.on("load", () => {
     data: { type: "FeatureCollection", features: [] },
   });
   map.addLayer({
+    id: "plow-trail-casing",
+    type: "line",
+    source: "plow-trail",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": "#ffffff",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 5, 16, 9],
+      "line-opacity": 0.9,
+    },
+  });
+  map.addLayer({
     id: "plow-trail",
     type: "line",
     source: "plow-trail",
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
-      "line-color": "#f9fafb",
-      "line-width": 4,
-      "line-opacity": 0.85,
-      "line-dasharray": [1, 1.5],
+      "line-color": [
+        "match",
+        ["get", "type_key"],
+        "loader",
+        colors.loader,
+        "grader",
+        colors.grader,
+        "other",
+        colors.other,
+        colors.plow,
+      ],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3, 16, 5],
     },
   });
 
@@ -961,7 +1031,7 @@ map.on("load", () => {
     id: "plow-live-labels",
     type: "symbol",
     source: "plow-live",
-    minzoom: 14,
+    minzoom: 13,
     layout: {
       "text-field": ["get", "description"],
       "text-size": 12,
@@ -973,7 +1043,15 @@ map.on("load", () => {
       "text-color": "#0b1220",
       "text-halo-color": "#ffffff",
       "text-halo-width": 1.5,
-      "text-opacity": ["case", ["to-boolean", ["get", "depot"]], 0, 1],
+      "text-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        13,
+        0,
+        14.5,
+        ["case", ["to-boolean", ["get", "depot"]], 0, 1],
+      ],
     },
   });
   cameraPanel = installCameras(map, {
@@ -1004,5 +1082,12 @@ map.on("load", () => {
     () => (map.getCanvas().style.cursor = "pointer"),
   );
   map.on("mouseleave", "plow-live", () => (map.getCanvas().style.cursor = ""));
-  map.on("click", () => closePopovers());
+  map.on("click", (e) => {
+    closePopovers();
+    if (
+      vehiclePopup &&
+      map.queryRenderedFeatures(e.point, { layers: ["plow-live"] }).length === 0
+    )
+      closeVehicle();
+  });
 });
