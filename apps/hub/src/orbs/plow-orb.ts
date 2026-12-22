@@ -53,7 +53,7 @@ function createMailer(env: HubEnv): PlowMailer {
     return createNightmailMailer({
       apiKey,
       listId,
-      from: env.PLOW_MAIL_FROM?.trim() || "plow@jackharrhy.dev",
+      from: env.PLOW_MAIL_FROM?.trim() || "plow@harrhy.xyz",
       fromName: "Where the Plow",
     });
   }

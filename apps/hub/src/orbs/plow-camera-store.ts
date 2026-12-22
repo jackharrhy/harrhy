@@ -33,7 +33,7 @@ const CAMERA_GIVE_UP_AFTER = 6;
 const DETAIL_BATCH = 15;
 /** Cameras checked per poll; the oldest-checked go first. */
 const POLL_BATCH = 25;
-const USER_AGENT = "where-the-plow (+https://plow.jackharrhy.dev)";
+const USER_AGENT = "where-the-plow (+https://plow.harrhy.xyz)";
 
 export type PlowCameraRow = typeof plowCameras.$inferSelect;
 export type PlowCameraFrameRow = typeof plowCameraFrames.$inferSelect;

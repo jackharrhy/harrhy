@@ -56,6 +56,7 @@ import { SiteOrbObject } from "./orbs/site-orb.ts";
 import { type GuestbookEntryRow } from "./plugins/registry.tsx";
 import { createHubContext, reveal, type HubContext } from "./context.ts";
 import {
+  plowLegacyRedirect,
   resolveHostTarget,
   resolvePublicRequestUrl,
   type HubEnv,
@@ -580,6 +581,8 @@ async function dispatchHostApp(
   hub: HubContext,
   log: { set(fields: Record<string, string | number | boolean>): void },
 ): Promise<Response> {
+  const legacy = plowLegacyRedirect(url);
+  if (legacy) return legacy;
   const target = resolveHostTarget(url);
   log.set({
     "hub.app": target.app,

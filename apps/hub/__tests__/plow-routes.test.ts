@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
 import type { PdsSession } from "@harrhy/atproto";
-import { resolveHostTarget } from "../src/env.ts";
+import { plowLegacyRedirect, resolveHostTarget } from "../src/env.ts";
 import { createOutboxMailer } from "../src/plow/nightmail.ts";
 import type { PlowTrail } from "../src/plow/coverage.ts";
 import { createPlowStore } from "../src/orbs/plow-store.ts";
@@ -166,15 +166,23 @@ async function setup(
 }
 
 test("plow host routing covers the production and local hostnames", () => {
-  for (const host of [
-    "plow.jackharrhy.dev",
-    "plow.localhost",
-    "plow.harrhy.xyz",
-  ]) {
+  for (const host of ["plow.harrhy.xyz", "plow.localhost"]) {
     assert.deepEqual(resolveHostTarget(new URL(`https://${host}/`)), {
       app: "plow",
     });
   }
+});
+
+test("the old plow.jackharrhy.dev host redirects to plow.harrhy.xyz", () => {
+  const res = plowLegacyRedirect(
+    new URL("https://plow.jackharrhy.dev/api/coverage?hours=6"),
+  );
+  assert.equal(res?.status, 308);
+  assert.equal(
+    res?.headers.get("location"),
+    "https://plow.harrhy.xyz/api/coverage?hours=6",
+  );
+  assert.equal(plowLegacyRedirect(new URL("https://plow.harrhy.xyz/")), null);
 });
 
 test("GET / renders the map shell with boot data and the client entry", async () => {

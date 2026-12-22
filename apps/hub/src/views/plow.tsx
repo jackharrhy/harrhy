@@ -982,7 +982,7 @@ export function renderPlowManagePage(props: {
                   </pre>
                   <Input
                     name="consent_source"
-                    value="Double opt-in signup on plow.jackharrhy.dev, plus people who signed up on the 2026 where-the-plow form"
+                    value="Double opt-in signup on plow.harrhy.xyz (formerly plow.jackharrhy.dev), plus people who signed up on the 2026 where-the-plow form"
                     aria-label="Consent source"
                   />
                   <label mix={[checkboxLabelStyles]}>
@@ -1250,7 +1250,7 @@ const stageBodyStyles = css({
   minHeight: 0,
   display: "grid",
   placeItems: "center",
-  padding: space(2),
+  padding: space(1.5),
   "@media (max-width: 860px)": { padding: space(1) },
 });
 
@@ -1278,7 +1278,8 @@ const frameFooterStyles = css({
   left: 0,
   right: 0,
   bottom: 0,
-  background: "#0b1220",
+  background: tokens.surface,
+  borderTop: `1px solid ${tokens.border}`,
   color: tokens.muted,
   display: "flex",
   alignItems: "center",
@@ -1289,10 +1290,13 @@ const frameFooterStyles = css({
 const transportStyles = css({
   display: "flex",
   alignItems: "center",
-  gap: space(1.5),
-  padding: `${space(1)} ${space(2)}`,
+  gap: space(1),
+  padding: `${space(0.75)} ${space(1.5)}`,
   borderTop: `1px solid ${tokens.border}`,
   background: tokens.surface,
+  fontSize: "0.8125rem",
+  "--hui-control-height": "1.875rem",
+  "--hui-control-padding": `0 ${space(0.75)}`,
   "& input[type=range]": { flex: 1, minWidth: 0 },
   "& [data-time]": {
     fontVariantNumeric: "tabular-nums",
@@ -1314,13 +1318,27 @@ const sideStyles = css({
   overflowY: "auto",
   borderLeft: `1px solid ${tokens.border}`,
   background: tokens.surface,
-  padding: space(2),
+  padding: space(1.5),
   display: "flex",
   flexDirection: "column",
-  gap: space(2),
-  "& h1": { margin: 0, fontSize: "1.0625rem" },
+  gap: space(1.25),
+  fontSize: "0.8125rem",
+  "--hui-control-height": "1.875rem",
+  "--hui-control-padding": `0 ${space(0.75)}`,
+  "--hui-space": space(1),
+  "& h1": { margin: 0, fontSize: "1rem" },
+  "& > section": {
+    borderTop: `1px solid ${tokens.border}`,
+    paddingTop: space(1.25),
+  },
+  "& [role=group] button": {
+    minHeight: "1.875rem",
+    padding: `0 ${space(0.5)}`,
+    fontSize: "0.8125rem",
+  },
+  "& input, & select": { fontSize: "0.8125rem" },
   "& h2": {
-    margin: `0 0 ${space(0.75)}`,
+    margin: `0 0 ${space(0.625)}`,
     fontSize: "0.7rem",
     letterSpacing: "0.06em",
     textTransform: "uppercase",
@@ -1382,11 +1400,12 @@ const visitListStyles = css({
 const fieldRowStyles = css({
   display: "grid",
   gridTemplateColumns: "1fr",
-  gap: space(1),
+  gap: space(0.5),
   "& label": {
-    display: "flex",
-    flexDirection: "column",
-    gap: space(0.25),
+    display: "grid",
+    gridTemplateColumns: "2.25rem minmax(0, 1fr)",
+    alignItems: "center",
+    gap: space(0.5),
     fontSize: "0.75rem",
     color: tokens.muted,
   },

@@ -485,7 +485,7 @@ export type PlowFetch = (
 ) => Promise<Response>;
 
 const GEOTAB_SIGNED_HOST = "storage.googleapis.com";
-const USER_AGENT = "where-the-plow (+https://plow.jackharrhy.dev)";
+const USER_AGENT = "where-the-plow (+https://plow.harrhy.xyz)";
 
 async function getOk(
   fetchFn: PlowFetch,

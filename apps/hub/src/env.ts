@@ -59,7 +59,7 @@ export interface HubEnv {
   NIGHTMAIL_API_KEY?: string;
   /** Nightmail list that confirmed Where the Plow subscribers join. */
   NIGHTMAIL_PLOW_LIST_ID?: string;
-  /** Verified sender for plow mail (defaults to plow@jackharrhy.dev). */
+  /** Verified sender for plow mail (defaults to plow@harrhy.xyz). */
   PLOW_MAIL_FROM?: string;
 }
 
@@ -242,11 +242,7 @@ export function resolveHostTarget(url: URL): HostTarget {
   ) {
     return { app: "site", siteId: "andrew" };
   }
-  if (
-    host === "plow.jackharrhy.dev" ||
-    host === "plow.localhost" ||
-    host.startsWith("plow.")
-  ) {
+  if (host === "plow.localhost" || host.startsWith("plow.")) {
     return { app: "plow" };
   }
   if (host.startsWith("luke.") || host === "luke.jackharrhy.dev") {
@@ -289,8 +285,19 @@ export function isAllowedBounceOrigin(
   if (host === "siliconharbour.dev" || host === "www.siliconharbour.dev") {
     return true;
   }
-  if (host === "plow.jackharrhy.dev") return true;
   return false;
+}
+
+export const PLOW_ORIGIN = "https://plow.harrhy.xyz";
+const PLOW_LEGACY_HOSTS = new Set(["plow.jackharrhy.dev"]);
+
+/** Where the Plow moved to plow.harrhy.xyz; the old host keeps working via 308. */
+export function plowLegacyRedirect(url: URL): Response | null {
+  if (!PLOW_LEGACY_HOSTS.has(url.hostname.toLowerCase())) return null;
+  return Response.redirect(
+    new URL(`${url.pathname}${url.search}`, PLOW_ORIGIN).toString(),
+    308,
+  );
 }
 
 export function getHarbourOrbStub(

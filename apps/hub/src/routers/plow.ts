@@ -26,6 +26,7 @@ import {
   getPlowSourceStub,
   getSessionSecret,
   type HubEnv,
+  PLOW_ORIGIN,
 } from "../env.ts";
 import type { PlowOperationName } from "../orbs/plow-ops.gen.ts";
 import type {
@@ -68,7 +69,7 @@ import {
   type PlowPublicSource,
 } from "../views/plow.tsx";
 
-const PLOW_PUBLIC_ORIGIN = "https://plow.jackharrhy.dev";
+const PLOW_PUBLIC_ORIGIN = PLOW_ORIGIN;
 const MAX_HOURS = 24 * 7;
 const LIVE_CACHE_CONTROL = "public, max-age=3";
 
@@ -301,7 +302,7 @@ async function searchAddress(
   url.searchParams.set("limit", "6");
   const res = await fetchFn(url.toString(), {
     headers: {
-      "User-Agent": "where-the-plow (+https://plow.jackharrhy.dev)",
+      "User-Agent": "where-the-plow (+https://plow.harrhy.xyz)",
       "Accept-Language": "en",
     },
     signal: AbortSignal.timeout(8_000),
@@ -806,7 +807,7 @@ export function createPlowRouter(
           if (!src) return new Response("Not found", { status: 404 });
           const upstream = await fetchFn(src, {
             headers: {
-              "User-Agent": "where-the-plow (+https://plow.jackharrhy.dev)",
+              "User-Agent": "where-the-plow (+https://plow.harrhy.xyz)",
             },
             signal: AbortSignal.timeout(10_000),
           }).catch(() => null);

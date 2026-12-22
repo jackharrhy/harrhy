@@ -9,7 +9,7 @@ Harrhy is consolidating into one cohesive personal platform that is **easy to se
 
 ## Active core
 
-- **`harrhy.xyz` (`apps/hub` + `apps/teacms`):** The unified front door (`jackharrhy.com`, `jackharrhy.dev`, client/partner sites, and Silicon Harbour). Dogfoods TeaCMS for multiplayer editing, Hub-owned invisible `*.harrhy.xyz` ATProto PDS/Spaces accounts, `HarbourOrb` for Silicon Harbour, `PlowOrb` + per-feed `PlowSourceOrb`s for Where the Plow (`plow.jackharrhy.dev`), and Nightmail API for email/newsletters (no AWS SES/SQS/S3 stack or ZITADEL).
+- **`harrhy.xyz` (`apps/hub` + `apps/teacms`):** The unified front door (`jackharrhy.com`, `jackharrhy.dev`, client/partner sites, and Silicon Harbour). Dogfoods TeaCMS for multiplayer editing, Hub-owned invisible `*.harrhy.xyz` ATProto PDS/Spaces accounts, `HarbourOrb` for Silicon Harbour, `PlowOrb` + per-feed `PlowSourceOrb`s for Where the Plow (`plow.harrhy.xyz`), and Nightmail API for email/newsletters (no AWS SES/SQS/S3 stack or ZITADEL).
 - **`telemetry.harrhy.xyz` (`apps/telemetry`):** Standalone meta OTLP collector, trace waterfall explorer, privacy-first analytics, live edge globe + Lean-driven topology map, and per-source ingestion budget control.
 - **`ui.harrhy.xyz` (`apps/ui` + `@harrhy/ui`):** One design system worn across the whole platform.
 - **`formal/` (`HarrhyFormal`, Pure Lean 4 Core):** Zero-Mathlib formal specifications, machine-checked proofs, and codegen (`mise run formal`) for all 31 Drizzle SQLite tables, Zanzibar ReBAC models, domain state machines, distributed topology (`formal/TOPOLOGY.md`), and Orb mutation catalogs.
