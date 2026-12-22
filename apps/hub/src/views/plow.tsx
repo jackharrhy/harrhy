@@ -171,20 +171,11 @@ const floatStyles = css({
   "&[hidden], & [hidden]": { display: "none !important" },
 });
 
-const searchBoxStyles = css({
-  top: space(1.5),
-  left: space(1.5),
-  width: `min(24rem, calc(100vw - ${space(3)} - 20rem))`,
-  "@media (max-width: 640px)": { width: `calc(100vw - ${space(3)})` },
-  padding: space(0.5),
-  "& input": { border: "none", background: "transparent" },
-});
-
 const panelStyles = css({
   top: space(1.5),
   right: space(1.5),
-  width: "18rem",
-  maxHeight: `calc(100dvh - ${space(3)} - 7rem)`,
+  width: "20rem",
+  maxHeight: `calc(100dvh - ${space(3)} - 5rem)`,
   overflowY: "auto",
   padding: `${space(1.25)} ${space(1.5)}`,
   "& header": { display: "flex", alignItems: "flex-start", gap: space(1) },
@@ -225,12 +216,13 @@ const panelStyles = css({
   "& details > div": { paddingTop: space(1) },
   "& a": { color: tokens.accent },
   "& [data-menu-toggle]": { display: "none !important" },
+  "& [data-search]": { marginTop: space(1) },
   "@media (max-width: 640px)": {
-    top: `calc(${space(1.5)} + 3.5rem)`,
+    top: space(1.5),
     left: space(1.5),
     right: space(1.5),
     width: "auto",
-    maxHeight: `calc(100dvh - 14rem)`,
+    maxHeight: `calc(100dvh - 10rem)`,
     padding: `${space(1)} ${space(1.25)}`,
     "& [data-menu-toggle]": { display: "inline-flex !important" },
     "&[data-collapsed='true'] [data-panel-body]": { display: "none" },
@@ -290,10 +282,6 @@ export function renderPlowMapPage(props: {
         />
       </div>
 
-      <div mix={[floatStyles, searchBoxStyles]}>
-        <SearchBox id="plow-search" />
-      </div>
-
       <section
         id="plow-panel"
         data-collapsed="true"
@@ -318,6 +306,9 @@ export function renderPlowMapPage(props: {
             Menu
           </Button>
         </header>
+        <div data-search>
+          <SearchBox id="plow-search" />
+        </div>
         <div id="plow-panel-body" data-panel-body>
           <details id="plow-sec-layers">
             <summary>
