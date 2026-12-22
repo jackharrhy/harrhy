@@ -27,8 +27,6 @@ interface CameraDetail {
   }[];
 }
 
-const $ = <T extends HTMLElement>(id: string) =>
-  document.getElementById(id) as T;
 const TIME = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/St_Johns",
   weekday: "short",
