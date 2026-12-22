@@ -43,6 +43,26 @@ function line(text: string, className?: string): HTMLElement {
   return node;
 }
 
+/** 511 can sit on a report for hours while plows clear the road; age it out. */
+const FADE_FROM_H = 3;
+const HIDE_AFTER_H = 12;
+const FRESHNESS: maplibregl.ExpressionSpecification = [
+  "interpolate",
+  ["linear"],
+  ["get", "age_h"],
+  FADE_FROM_H,
+  1,
+  9,
+  0.3,
+];
+
+function ago(ms: number): string {
+  const mins = Math.round((Date.now() - ms) / 60_000);
+  if (mins < 60) return `${Math.max(mins, 1)} min ago`;
+  const hours = Math.round(mins / 60);
+  return hours < 24 ? `${hours} h ago` : WHEN.format(ms);
+}
+
 /** Layers that must win a click over a road underneath them. */
 const ABOVE = ["plow-live", "plow-cameras"];
 
@@ -70,6 +90,7 @@ export function installRoads(
       id: "plow-roads",
       type: "line",
       source: "plow-roads",
+      filter: ["<", ["get", "age_h"], HIDE_AFTER_H],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": match("level", ROAD_LEVELS),
@@ -85,16 +106,17 @@ export function installRoads(
           8,
         ],
         // Strong when looking at the province, faint once you're down among the trucks.
+        // Strong at province zoom, faint among the trucks, and fading as 511's report ages.
         "line-opacity": [
           "interpolate",
           ["linear"],
           ["zoom"],
           5,
-          0.75,
+          ["*", 0.75, FRESHNESS],
           12,
-          0.6,
+          ["*", 0.6, FRESHNESS],
           15,
-          0.3,
+          ["*", 0.3, FRESHNESS],
         ],
       },
     },
@@ -153,10 +175,23 @@ export function installRoads(
         if (legend) legend.hidden = true;
         return false;
       }
-      if (roads.ok)
+      if (roads.ok) {
+        const fc = (await roads.json()) as {
+          type: "FeatureCollection";
+          features: { properties: Record<string, unknown> | null }[];
+        };
+        const now = Date.now();
+        for (const f of fc.features) {
+          const at = Number(f.properties?.updated_at);
+          f.properties = {
+            ...f.properties,
+            age_h: Number.isFinite(at) && at > 0 ? (now - at) / 3_600_000 : 99,
+          };
+        }
         (map.getSource("plow-roads") as maplibregl.GeoJSONSource).setData(
-          await roads.json(),
+          fc as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0],
         );
+      }
       if (events.ok)
         (map.getSource("plow-road-events") as maplibregl.GeoJSONSource).setData(
           await events.json(),
@@ -265,13 +300,20 @@ export function installRoads(
           p.visibility
             ? `Visibility ${String(p.visibility).toLowerCase()}`
             : null,
-          p.updated_at ? `reported ${WHEN.format(Number(p.updated_at))}` : null,
+          p.updated_at ? `reported ${ago(Number(p.updated_at))}` : null,
         ]
           .filter(Boolean)
           .join(" · "),
         "muted",
       ),
     );
+    if (Number(p.age_h) >= FADE_FROM_H)
+      nodes.push(
+        line(
+          "This report is getting old; plows may have been by since.",
+          "muted",
+        ),
+      );
     show(e.lngLat, ...nodes);
   });
 

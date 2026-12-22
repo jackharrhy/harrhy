@@ -336,7 +336,6 @@ orb.watchView("live", (rows) => setLive(rowsToFeatures(rows)));
 
 // ── Vehicle detail ──────────────────────────────────────────────────────
 
-let cameraPanel: { close(): void } | null = null;
 let roadsLayer: ReturnType<typeof installRoads> | null = null;
 let vehiclePopup: maplibregl.Popup | null = null;
 let selectedKey: string | null = null;
@@ -351,7 +350,6 @@ function closeVehicle() {
 
 /** Vehicle details sit in a small tag beside the truck and follow it as it moves. */
 function showDetail(p: Record<string, unknown>, at: [number, number]) {
-  cameraPanel?.close();
   roadsLayer?.close();
   closeVehicle();
   const source =
@@ -1064,17 +1062,11 @@ map.on("load", () => {
     beforeId: "plow-coverage-lines",
     beforeOpen() {
       closeVehicle();
-      cameraPanel?.close();
       closePopovers();
     },
   });
-  cameraPanel = installCameras(map, {
-    beforeOpen() {
-      closeVehicle();
-      roadsLayer?.close();
-      closePopovers();
-    },
-  });
+  // Camera windows stay open alongside everything else; only the phone menu folds.
+  installCameras(map, { beforeOpen: closePopovers });
   syncReplayLink();
   void refreshRecentTrails();
 
