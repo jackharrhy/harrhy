@@ -27,6 +27,7 @@
         "src/client/harbour-manage-client.ts",
         "src/plugins/8mb/client/main.ts",
         "src/plugins/ref/client.ts",
+        "src/client/plow-client.ts",
       ],
       "ignoreUnresolved": ["^\\./model-data-parser$"],
     },

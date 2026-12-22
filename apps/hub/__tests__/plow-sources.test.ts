@@ -212,7 +212,7 @@ test("fetchPlowReadings merges Geotab files and rejects foreign signed URLs", as
     return Response.json(files[url]);
   };
   const readings = await fetchPlowReadings(source, fetchFn, NOW);
-  assert.deepEqual(readings.map((r) => r.vehicleId).sort(), ["b1", "b2"]);
+  assert.deepEqual(readings.map((r) => r.vehicleId).toSorted(), ["b1", "b2"]);
   assert.equal(calls.length, 4);
 
   await assert.rejects(

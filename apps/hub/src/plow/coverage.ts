@@ -32,8 +32,8 @@ export interface PlowBbox {
   readonly north: number;
 }
 
-export const TRAIL_GAP_MS = 120_000;
-export const TRAIL_BUCKET_MS = 30_000;
+const TRAIL_GAP_MS = 120_000;
+const TRAIL_BUCKET_MS = 30_000;
 
 export function inBbox(
   p: { lng: number; lat: number },
@@ -142,6 +142,9 @@ export interface PlowArchiveLine {
   readonly y: number;
   readonly b: number | null;
   readonly s: number | null;
+  /** Vehicle description and type, so archived days render without the live registry. */
+  readonly d?: string | null;
+  readonly k?: string | null;
 }
 
 export function utcDay(ms: number): string {

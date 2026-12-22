@@ -39,15 +39,17 @@ export const PLOW_GIVE_UP_AFTER = 5;
 /** A down source is re-probed at this slower cadence. */
 export const PLOW_DOWN_RETRY_MS = 5 * 60_000;
 /** Readings older than this never reach the live board. */
-export const PLOW_LIVE_MAX_AGE_MS = 60 * 60_000;
+const PLOW_LIVE_MAX_AGE_MS = 60 * 60_000;
 /** Full UTC days older than this move from SQLite to R2. */
 export const PLOW_HOT_DAYS = 14;
 const MAX_COVERAGE_RANGE_MS = 7 * 86_400_000;
+/** Durable Object SQLite allows at most 100 bound parameters per statement. */
+const SQL_PARAM_BATCH = 90;
 
 export type PlowSourceStateRow = typeof plowSourceState.$inferSelect;
 export type PlowArchiveRow = typeof plowArchives.$inferSelect;
 
-export const PlowSourceOrb = defineOrb({
+const PlowSourceOrb = defineOrb({
   id: "harrhy.plow.source",
   schema: plowSourceSchema,
   views: {
@@ -87,6 +89,19 @@ export interface PlowSourceStoreOptions {
   ) => Promise<void>;
 }
 
+function transition(
+  state: PlowSourceHealthState,
+  event: PlowSourceHealthEvent,
+) {
+  const next = transitionPlowSourceHealth(state, event);
+  if (!next) {
+    throw new Error(
+      `Invalid PlowSourceHealth transition: ${state} --(${event})-->`,
+    );
+  }
+  return next;
+}
+
 export async function createPlowSourceStore(
   storage: OrbStorageInput,
   options: PlowSourceStoreOptions,
@@ -120,19 +135,6 @@ export async function createPlowSourceStore(
     } satisfies PlowSourceStateRow;
     db.insert(plowSourceState).values(fresh).run();
     return fresh;
-  }
-
-  function transition(
-    state: PlowSourceHealthState,
-    event: PlowSourceHealthEvent,
-  ) {
-    const next = transitionPlowSourceHealth(state, event);
-    if (!next) {
-      throw new Error(
-        `Invalid PlowSourceHealth transition: ${state} --(${event})-->`,
-      );
-    }
-    return next;
   }
 
   function storeReadings(
@@ -290,6 +292,13 @@ export async function createPlowSourceStore(
       if (rows.length === 0) continue;
       const key = archiveKey(source.id, day);
       const existing = await readArchive(day);
+      const meta = new Map(
+        db
+          .select()
+          .from(plowVehicles)
+          .all()
+          .map((v) => [v.vehicle_id, v]),
+      );
       const merged = [
         ...existing,
         ...rows.map((r) => ({
@@ -299,6 +308,8 @@ export async function createPlowSourceStore(
           y: r.lat,
           b: r.bearing,
           s: r.speed,
+          d: meta.get(r.vehicle_id)?.description,
+          k: meta.get(r.vehicle_id)?.vehicle_type,
         })),
       ];
       await bucket.put(key, await gzipNdjson(merged), {
@@ -357,15 +368,17 @@ export async function createPlowSourceStore(
       .all()
       .filter((p) => inBbox(p, params.bbox));
 
-    const archivedDays = db
-      .select({ day: plowArchives.archive_day })
-      .from(plowArchives)
-      .where(
-        inArray(plowArchives.archive_day, daysInRange(params.since, until)),
-      )
-      .all();
-    for (const { day } of archivedDays) {
+    // Every day in range is checked in R2: archived days were removed from SQLite, and
+    // history imported from the legacy DuckDB lands in R2 without index rows.
+    const archiveMeta = new Map<string, PlowVehicleMeta>();
+    for (const day of daysInRange(params.since, until)) {
       for (const line of await readArchive(day)) {
+        if (typeof line.d === "string" && !archiveMeta.has(line.v)) {
+          archiveMeta.set(line.v, {
+            description: line.d,
+            vehicleType: typeof line.k === "string" ? line.k : "Unknown",
+          });
+        }
         const p = {
           vehicleId: line.v,
           observedAt: line.t,
@@ -383,12 +396,14 @@ export async function createPlowSourceStore(
     }
 
     const ids = [...new Set(points.map((p) => p.vehicleId))];
-    const vehicles = new Map<string, PlowVehicleMeta>();
-    for (let i = 0; i < ids.length; i += 500) {
+    const vehicles = new Map<string, PlowVehicleMeta>(archiveMeta);
+    for (let i = 0; i < ids.length; i += SQL_PARAM_BATCH) {
       for (const v of db
         .select()
         .from(plowVehicles)
-        .where(inArray(plowVehicles.vehicle_id, ids.slice(i, i + 500)))
+        .where(
+          inArray(plowVehicles.vehicle_id, ids.slice(i, i + SQL_PARAM_BATCH)),
+        )
         .all()) {
         vehicles.set(v.vehicle_id, {
           description: v.description,

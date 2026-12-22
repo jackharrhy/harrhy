@@ -13,6 +13,7 @@ import { createAuthRouter } from "./routers/auth.ts";
 import { createEdgeRouter } from "./routers/edge.ts";
 import { createGardenRouter } from "./routers/garden.ts";
 import { handleHarbourRequest } from "./routers/harbour.ts";
+import { handlePlowRequest } from "./routers/plow.ts";
 import { handleUiShowcaseRequest } from "./routers/ui-showcase.ts";
 import { renderClaimPage, renderLoginPage } from "./views/auth.tsx";
 import { renderGardenNotFound, renderGardenPage } from "./views/garden.tsx";
@@ -45,6 +46,7 @@ import {
 } from "./shared/sites.ts";
 import { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 import { HarbourOrbObject } from "./orbs/harbour-orb.ts";
+import { PlowOrbObject, PlowSourceOrbObject } from "./orbs/plow-orb.ts";
 import { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import { SiteOrbObject } from "./orbs/site-orb.ts";
 import { type GuestbookEntryRow } from "./plugins/registry.tsx";
@@ -62,7 +64,14 @@ import {
   sitePageRowToGardenNote,
 } from "./site-adapter.ts";
 
-export { AuthStoreOrbObject, HarbourOrbObject, PluginOrbObject, SiteOrbObject };
+export {
+  AuthStoreOrbObject,
+  HarbourOrbObject,
+  PlowOrbObject,
+  PlowSourceOrbObject,
+  PluginOrbObject,
+  SiteOrbObject,
+};
 
 async function loadPluginTabItems(
   hub: HubContext,
@@ -637,6 +646,29 @@ async function dispatchHostApp(
       hub,
       log,
       { optOut },
+    );
+  }
+
+  if (target.app === "plow") {
+    log.set({ "site.id": "plow" });
+    if (routedRequest.method === "GET" && url.pathname.startsWith("/assets/")) {
+      return hub.media.fetchStaticAsset(routedRequest);
+    }
+    const plowRes = await handlePlowRequest(routedRequest, hub.env, (req) =>
+      hub.auth.readSession(req),
+    );
+    if (plowRes.status === 101) return plowRes;
+    return finalizePublicHtmlResponse(
+      routedRequest,
+      url,
+      plowRes,
+      "plow",
+      hub,
+      log,
+      {
+        optOut:
+          url.pathname === "/manage" || url.pathname.startsWith("/manage/"),
+      },
     );
   }
 

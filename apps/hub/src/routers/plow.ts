@@ -1,0 +1,940 @@
+import { createRouter } from "remix/router";
+import { get, post, route } from "remix/routes";
+import {
+  handleAuthBounceCallback,
+  readSessionFromRequest,
+  type PdsSession,
+} from "@harrhy/atproto";
+import { OrbAuthError, z } from "@harrhy/orbit";
+import {
+  jsonResponse,
+  redirectToAuthBounce,
+  withCors,
+} from "@harrhy/orbit/http";
+import {
+  createNativeHandler,
+  defineTool,
+  MCP_READ_ONLY_ANNOTATIONS,
+  mcpIntentField,
+  mcpJsonResult,
+  Server,
+} from "@harrhy/orbit/mcp";
+import {
+  buildSubdomainOrigin,
+  getPlowOrbStub,
+  getPlowSourceStub,
+  getSessionSecret,
+  type HubEnv,
+} from "../env.ts";
+import type { PlowOperationName } from "../orbs/plow-ops.gen.ts";
+import type {
+  PlowArchiveRow,
+  PlowSourceStateRow,
+} from "../orbs/plow-source-store.ts";
+import type {
+  PlowCapabilities,
+  PlowLiveVehicleRow,
+  PlowManageSnapshot,
+  PlowRequestContext,
+} from "../orbs/plow-store.ts";
+import {
+  inBbox,
+  parseBbox,
+  trailsToFeatureCollection,
+  type PlowBbox,
+  type PlowTrail,
+} from "../plow/coverage.ts";
+import type { PlowOutboxMessage } from "../plow/nightmail.ts";
+import { PLOW_SOURCES, type PlowSourceConfig } from "../plow/sources.ts";
+import { renderHtml } from "../views/html.ts";
+import {
+  renderPlowManagePage,
+  renderPlowMapPage,
+  renderPlowMessagePage,
+  renderPlowUnsubscribePage,
+  type PlowPublicSource,
+} from "../views/plow.tsx";
+
+const PLOW_PUBLIC_ORIGIN = "https://plow.jackharrhy.dev";
+const MAX_HOURS = 24 * 7;
+const LIVE_CACHE_CONTROL = "public, max-age=3";
+
+interface PlowSourceStats {
+  readonly sourceId: string;
+  readonly state: PlowSourceStateRow;
+  readonly archives: readonly PlowArchiveRow[];
+}
+
+/** Everything the router needs from the Orbs (Durable Object stubs in prod, stores in tests). */
+export interface PlowClient {
+  readLive(): Promise<PlowLiveVehicleRow[]>;
+  coverage(
+    sourceId: string,
+    params: { since: number; until: number; bbox?: PlowBbox },
+  ): Promise<PlowTrail[]>;
+  sourceStats(sourceId: string): Promise<PlowSourceStats | null>;
+  subscribe(
+    input: Record<string, unknown>,
+    request: PlowRequestContext,
+  ): Promise<{ status: string }>;
+  confirm(
+    token: string,
+    request: PlowRequestContext,
+  ): Promise<{ status: string }>;
+  unsubscribe(
+    token: string,
+    request: PlowRequestContext,
+  ): Promise<{ status: string }>;
+  capabilities(did: string): Promise<PlowCapabilities>;
+  manageSnapshot(did: string): Promise<PlowManageSnapshot>;
+  mutate(
+    did: string,
+    op: string,
+    input: Record<string, unknown>,
+    request: PlowRequestContext,
+  ): Promise<unknown>;
+  devOutbox(): Promise<readonly PlowOutboxMessage[] | null>;
+  ensurePollers(): Promise<void>;
+  connectLive(request: Request): Promise<Response>;
+}
+
+export interface PlowAuthDeps {
+  getSession(request: Request): Promise<PdsSession | null>;
+  getSessionSecret(): string;
+  getAuthOrigin(url: URL): string;
+}
+
+const plowRoutes = route({
+  authCallback: get("/_auth/callback"),
+  manage: get("/manage"),
+  manageAction: post("/manage/action"),
+  home: get("/"),
+  live: get("/ws"),
+  signup: post("/signup"),
+  confirm: get("/confirm"),
+  unsubscribe: get("/unsubscribe"),
+  unsubscribeAction: post("/unsubscribe"),
+  llmsTxt: get("/llms.txt"),
+  mcp: "/mcp",
+  apiIndex: get("/api"),
+  apiVehicles: get("/api/vehicles"),
+  apiCoverage: get("/api/coverage"),
+  apiSources: get("/api/sources"),
+});
+
+function publicSource(
+  s: PlowSourceConfig,
+  stats?: PlowSourceStats | null,
+): PlowPublicSource {
+  return {
+    id: s.id,
+    name: s.displayName,
+    center: [s.center[0], s.center[1]],
+    zoom: s.zoom,
+    minCoverageZoom: s.minCoverageZoom,
+    homepage: s.homepage ?? null,
+    health: stats?.state.health_state ?? "pending",
+    lastSuccessAt: stats?.state.last_success_at ?? null,
+    vehicleCount: stats?.state.last_vehicle_count ?? 0,
+  };
+}
+
+function liveFeatureCollection(rows: readonly PlowLiveVehicleRow[]) {
+  return {
+    type: "FeatureCollection" as const,
+    features: rows.map((v) => ({
+      type: "Feature" as const,
+      geometry: { type: "Point" as const, coordinates: [v.lng, v.lat] },
+      properties: {
+        source: v.source_id,
+        vehicle_id: v.vehicle_id,
+        description: v.description,
+        vehicle_type: v.vehicle_type,
+        bearing: v.bearing,
+        speed: v.speed,
+        observed_at: v.observed_at,
+      },
+    })),
+  };
+}
+
+async function etagFor(body: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-1",
+    new TextEncoder().encode(body),
+  );
+  return `"${[...new Uint8Array(digest)]
+    .slice(0, 10)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")}"`;
+}
+
+/** JSON with an ETag so polling clients get cheap 304s. */
+async function cachedJson(
+  request: Request,
+  payload: unknown,
+  cacheControl: string,
+): Promise<Response> {
+  const body = JSON.stringify(payload);
+  const etag = await etagFor(body);
+  const headers = {
+    ETag: etag,
+    "Cache-Control": cacheControl,
+    "Content-Type": "application/json; charset=utf-8",
+  };
+  if (request.headers.get("If-None-Match") === etag) {
+    return withCors(new Response(null, { status: 304, headers }));
+  }
+  return withCors(new Response(body, { headers }));
+}
+
+/** Edge cache for anonymous GETs when the runtime provides one (Cloudflare `caches.default`). */
+async function edgeCached(
+  request: Request,
+  build: () => Promise<Response>,
+): Promise<Response> {
+  const cache = (globalThis as { caches?: { default?: Cache } }).caches
+    ?.default;
+  if (!cache) return build();
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const res = await build();
+  if (res.status === 200) await cache.put(request, res.clone());
+  return res;
+}
+
+function parseTime(raw: string | null): number | null {
+  if (!raw) return null;
+  const n = /^\d+$/.test(raw) ? Number(raw) : Date.parse(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function resolveCoverageWindow(
+  url: URL,
+  now: number,
+): { since: number; until: number } | { error: string } {
+  const hours = url.searchParams.get("hours");
+  const since = parseTime(url.searchParams.get("since"));
+  const until = parseTime(url.searchParams.get("until")) ?? now;
+  if (since !== null) {
+    if (since >= until) return { error: "since must be before until" };
+    if (until - since > MAX_HOURS * 3_600_000)
+      return { error: `range is limited to ${MAX_HOURS} hours` };
+    return { since, until };
+  }
+  const h = hours ? Number(hours) : 24;
+  if (!Number.isFinite(h) || h <= 0 || h > MAX_HOURS) {
+    return { error: `hours must be between 1 and ${MAX_HOURS}` };
+  }
+  return { since: until - h * 3_600_000, until };
+}
+
+function selectedSources(url: URL): PlowSourceConfig[] {
+  const wanted = url.searchParams
+    .get("source")
+    ?.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return wanted?.length
+    ? PLOW_SOURCES.filter((s) => wanted.includes(s.id))
+    : [...PLOW_SOURCES];
+}
+
+function requestContext(request: Request, url: URL): PlowRequestContext {
+  return {
+    origin: url.origin,
+    ip:
+      request.headers.get("CF-Connecting-IP") ??
+      request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ??
+      null,
+    userAgent: request.headers.get("User-Agent"),
+  };
+}
+
+function wantsJson(request: Request): boolean {
+  return (request.headers.get("Accept") ?? "").includes("application/json");
+}
+
+// ── CSV / JSON import parsing for the legacy where-the-plow signup list ───
+
+export function parseImportList(raw: string): Array<Record<string, unknown>> {
+  const text = raw.trim();
+  if (!text) return [];
+  if (text.startsWith("[")) {
+    const parsed = JSON.parse(text) as unknown;
+    if (!Array.isArray(parsed)) throw new Error("Expected a JSON array");
+    return parsed.map((row) => {
+      const r = row as Record<string, unknown>;
+      return {
+        email: r.email,
+        name: r.name ?? null,
+        wantsProjects: r.notify_projects === true || r.wantsProjects === true,
+        wantsSiliconharbour:
+          r.notify_siliconharbour === true || r.wantsSiliconharbour === true,
+        note: r.note ?? null,
+        signedUpAt: r.created_at ?? r.signedUpAt ?? null,
+      };
+    });
+  }
+  const [header, ...rows] = parseCsv(text);
+  const cols = header!.map((c) => c.trim().toLowerCase());
+  const at = (name: string) => cols.indexOf(name);
+  if (at("email") < 0) throw new Error("CSV needs an email column");
+  return rows
+    .filter((cells) => cells.some((c) => c.trim()))
+    .map((cells) => {
+      const cell = (name: string) =>
+        at(name) >= 0 ? cells[at(name)]?.trim() || null : null;
+      const yes = (name: string) =>
+        ["1", "true", "yes"].includes((cell(name) ?? "").toLowerCase());
+      return {
+        email: cell("email"),
+        name: cell("name"),
+        wantsProjects: yes("notify_projects"),
+        wantsSiliconharbour: yes("notify_siliconharbour"),
+        note: cell("note"),
+        signedUpAt: cell("created_at") ?? cell("timestamp"),
+      };
+    });
+}
+
+/** RFC 4180 CSV: quoted fields may contain commas, quotes ("") and newlines. */
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        quoted = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ",") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += ch;
+    }
+  }
+  if (field || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+// ── MCP ─────────────────────────────────────────────────────────────────
+
+const PLOW_MCP_TOOL_DEFS = [
+  defineTool({
+    name: "plows_near",
+    description:
+      "List snowplows and other winter-maintenance vehicles currently reporting near a point in Newfoundland (St. John's, Mount Pearl, Paradise, CBS, Torbay, Corner Brook, and Provincial routes).",
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      lat: z.number().min(-90).max(90).describe("Latitude"),
+      lng: z.number().min(-180).max(180).describe("Longitude"),
+      radius_km: z
+        .number()
+        .min(0.1)
+        .max(50)
+        .optional()
+        .describe("Search radius in km (default 2)"),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
+    name: "street_plowed_recently",
+    description:
+      "Answer 'has a plow been down my street?': returns which vehicles passed within ~60 m of a point in the last N hours, and when they were last there.",
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      lat: z.number().min(-90).max(90).describe("Latitude"),
+      lng: z.number().min(-180).max(180).describe("Longitude"),
+      hours: z
+        .number()
+        .min(1)
+        .max(MAX_HOURS)
+        .optional()
+        .describe("Look-back window in hours (default 12)"),
+      intent: mcpIntentField,
+    }),
+  }),
+] as const;
+
+function haversineKm(
+  aLat: number,
+  aLng: number,
+  bLat: number,
+  bLng: number,
+): number {
+  const rad = Math.PI / 180;
+  const dLat = (bLat - aLat) * rad;
+  const dLng = (bLng - aLng) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+async function plowsNear(
+  client: PlowClient,
+  lat: number,
+  lng: number,
+  radiusKm: number,
+) {
+  const live = await client.readLive();
+  return live
+    .map((v) => ({ v, km: haversineKm(lat, lng, v.lat, v.lng) }))
+    .filter((x) => x.km <= radiusKm)
+    .toSorted((a, b) => a.km - b.km)
+    .slice(0, 50)
+    .map(({ v, km }) => ({
+      source: v.source_id,
+      vehicle: v.description,
+      type: v.vehicle_type,
+      distance_km: Math.round(km * 100) / 100,
+      last_report: new Date(v.observed_at).toISOString(),
+    }));
+}
+
+async function streetPlowedRecently(
+  client: PlowClient,
+  lat: number,
+  lng: number,
+  hours: number,
+  now: number,
+) {
+  const pad = 0.0006; // ~60 m
+  const bbox = {
+    west: lng - pad * 1.5,
+    south: lat - pad,
+    east: lng + pad * 1.5,
+    north: lat + pad,
+  };
+  const since = now - hours * 3_600_000;
+  const trails = (
+    await Promise.all(
+      PLOW_SOURCES.map((s) =>
+        client.coverage(s.id, { since, until: now, bbox }),
+      ),
+    )
+  ).flat();
+  const passes = trails
+    .map((t) => {
+      let last = 0;
+      t.coordinates.forEach(([x, y], i) => {
+        if (inBbox({ lng: x, lat: y }, bbox))
+          last = Math.max(last, t.timestamps[i]!);
+      });
+      return {
+        source: t.sourceId,
+        vehicle: t.description,
+        type: t.vehicleType,
+        last,
+      };
+    })
+    .filter((p) => p.last > 0)
+    .toSorted((a, b) => b.last - a.last);
+  return {
+    plowed: passes.length > 0,
+    window_hours: hours,
+    last_pass: passes[0] ? new Date(passes[0].last).toISOString() : null,
+    passes: passes
+      .slice(0, 20)
+      .map((p) => ({ ...p, last: new Date(p.last).toISOString() })),
+  };
+}
+
+function createPlowMcpHandler(client: PlowClient, now: () => number) {
+  return createNativeHandler(
+    () => {
+      const server = new Server(
+        { name: "where-the-plow", version: "1.0.0" },
+        { capabilities: { tools: {} } },
+      );
+      server.setRequestHandler("tools/list", () => ({
+        tools: PLOW_MCP_TOOL_DEFS.map((d) => d.descriptor),
+      }));
+      server.setRequestHandler("tools/call", async (message) => {
+        const args = (message.params.arguments ?? {}) as Record<
+          string,
+          unknown
+        >;
+        const lat = Number(args.lat);
+        const lng = Number(args.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+          return mcpJsonResult(
+            { error: "lat and lng are required numbers" },
+            true,
+          );
+        }
+        if (message.params.name === "plows_near") {
+          const radius = Math.min(
+            Math.max(Number(args.radius_km ?? 2), 0.1),
+            50,
+          );
+          return mcpJsonResult({
+            vehicles: await plowsNear(client, lat, lng, radius),
+          });
+        }
+        if (message.params.name === "street_plowed_recently") {
+          const hours = Math.min(
+            Math.max(Number(args.hours ?? 12), 1),
+            MAX_HOURS,
+          );
+          return mcpJsonResult(
+            await streetPlowedRecently(client, lat, lng, hours, now()),
+          );
+        }
+        return mcpJsonResult(
+          { error: `Unknown tool ${message.params.name}` },
+          true,
+        );
+      });
+      return server;
+    },
+    { maxRequestBytes: 64 * 1024 },
+  );
+}
+
+// ── Router ──────────────────────────────────────────────────────────────
+
+const MANAGE_NOTICES: Record<string, string> = {
+  draft: "Draft saved",
+  send: "Campaign sent",
+  import: "Import finished",
+  delete_subscriber: "Subscriber deleted",
+  grant: "Access granted",
+  revoke: "Access revoked",
+};
+
+const MANAGE_INTENTS: Record<string, PlowOperationName> = {
+  draft: "draftCampaign",
+  send: "sendCampaign",
+  import: "importSubscribers",
+  delete_subscriber: "deleteSubscriber",
+  grant: "grantPlowRole",
+  revoke: "revokePlowRole",
+};
+
+export function createPlowRouter(
+  client: PlowClient,
+  auth?: PlowAuthDeps,
+  options: { now?: () => number } = {},
+) {
+  const now = options.now ?? Date.now;
+  const mcpHandler = createPlowMcpHandler(client, now);
+  const router = createRouter();
+
+  async function loadSources(): Promise<PlowPublicSource[]> {
+    const stats = await Promise.all(
+      PLOW_SOURCES.map((s) => client.sourceStats(s.id).catch(() => null)),
+    );
+    return PLOW_SOURCES.map((s, i) => publicSource(s, stats[i]));
+  }
+
+  async function requireManager(request: Request, url: URL) {
+    if (!auth)
+      return {
+        response: new Response("Manage not configured", { status: 404 }),
+      };
+    const session = await auth.getSession(request);
+    if (!session)
+      return {
+        response: redirectToAuthBounce(auth.getAuthOrigin(url), url.toString()),
+      };
+    const caps = await client.capabilities(session.did);
+    if (!caps.manageSubscribers && !caps.sendCampaigns) {
+      return {
+        response: await renderHtml(
+          renderPlowMessagePage({
+            title: "No access",
+            body: `Signed in as ${session.handle}, which can't manage Where the Plow.`,
+          }),
+          403,
+        ),
+      };
+    }
+    return { session };
+  }
+
+  router.map(plowRoutes, {
+    actions: {
+      authCallback({ url }) {
+        if (!auth) return new Response("Auth not configured", { status: 404 });
+        return handleAuthBounceCallback(url, auth.getSessionSecret());
+      },
+
+      async home({ url }) {
+        void client.ensurePollers().catch(() => undefined);
+        const [sources, live] = await Promise.all([
+          loadSources(),
+          client.readLive(),
+        ]);
+        return renderHtml(
+          renderPlowMapPage({
+            sources,
+            live: liveFeatureCollection(live),
+            signup: url.searchParams.get("signup"),
+          }),
+        );
+      },
+
+      live({ request }) {
+        if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+          return new Response("Expected WebSocket", { status: 426 });
+        }
+        return client.connectLive(request);
+      },
+
+      async signup({ request, url }) {
+        const form = await request.formData();
+        const respond = async (status: string, httpStatus = 200) =>
+          wantsJson(request)
+            ? jsonResponse({ status }, httpStatus)
+            : renderHtml(
+                renderPlowMessagePage(
+                  status === "check_email"
+                    ? {
+                        title: "Check your email",
+                        body: "If that address can receive mail, a confirmation link is on its way. Click it to finish signing up.",
+                      }
+                    : {
+                        title: "That didn't work",
+                        body: "Double-check your email address and try again.",
+                      },
+                ),
+                httpStatus,
+              );
+        // Honeypot: real people never fill the hidden "website" field.
+        if (String(form.get("website") ?? "").trim())
+          return respond("check_email");
+        try {
+          const result = await client.subscribe(
+            {
+              email: String(form.get("email") ?? ""),
+              name: String(form.get("name") ?? "").trim() || null,
+              wantsProjects: form.get("wants_projects") === "on",
+              wantsSiliconharbour: form.get("wants_siliconharbour") === "on",
+              note: String(form.get("note") ?? "").trim() || null,
+            },
+            requestContext(request, url),
+          );
+          return respond(result.status);
+        } catch {
+          return respond("invalid", 400);
+        }
+      },
+
+      async confirm({ request, url }) {
+        const token = url.searchParams.get("token") ?? "";
+        const result =
+          token.length >= 16
+            ? await client.confirm(token, requestContext(request, url))
+            : { status: "invalid" };
+        return renderHtml(
+          renderPlowMessagePage(
+            result.status === "confirmed"
+              ? {
+                  title: "You're on the list",
+                  body: "Thanks for confirming! You'll hear from Where the Plow when street alerts and new features are ready.",
+                }
+              : {
+                  title: "Link expired",
+                  body: "That confirmation link isn't valid anymore. Sign up again from the map to get a fresh one.",
+                },
+          ),
+          result.status === "confirmed" ? 200 : 400,
+        );
+      },
+
+      unsubscribe({ url }) {
+        return renderHtml(
+          renderPlowUnsubscribePage({
+            token: url.searchParams.get("token") ?? "",
+          }),
+        );
+      },
+
+      async unsubscribeAction({ request, url }) {
+        const form = await request.formData().catch(() => null);
+        const token = String(
+          form?.get("token") ?? url.searchParams.get("token") ?? "",
+        );
+        const result =
+          token.length >= 16
+            ? await client.unsubscribe(token, requestContext(request, url))
+            : { status: "invalid" };
+        return renderHtml(
+          renderPlowMessagePage(
+            result.status === "unsubscribed"
+              ? {
+                  title: "Unsubscribed",
+                  body: "You won't get any more email from Where the Plow.",
+                }
+              : {
+                  title: "Link expired",
+                  body: "That unsubscribe link isn't valid. Reply to any email and we'll remove you by hand.",
+                },
+          ),
+          result.status === "unsubscribed" ? 200 : 400,
+        );
+      },
+
+      async manage({ request, url }) {
+        const gate = await requireManager(request, url);
+        if (gate.response) return gate.response;
+        const [snapshot, sources, outbox] = await Promise.all([
+          client.manageSnapshot(gate.session.did),
+          loadSources(),
+          client.devOutbox(),
+        ]);
+        return renderHtml(
+          renderPlowManagePage({
+            actor: gate.session.handle,
+            snapshot,
+            sources,
+            outbox,
+            notice: url.searchParams.get("notice"),
+            error: url.searchParams.get("error"),
+          }),
+        );
+      },
+
+      async manageAction({ request, url }) {
+        const gate = await requireManager(request, url);
+        if (gate.response) return gate.response;
+        const form = await request.formData();
+        const intent = String(form.get("intent") ?? "");
+        const op = MANAGE_INTENTS[intent];
+        const back = (key: "notice" | "error", message: string) =>
+          Response.redirect(
+            new URL(
+              `/manage?${key}=${encodeURIComponent(message)}`,
+              url,
+            ).toString(),
+            303,
+          );
+        if (!op) return back("error", `Unknown action ${intent}`);
+
+        let input: Record<string, unknown>;
+        try {
+          switch (intent) {
+            case "draft":
+              input = {
+                ...(form.get("campaign_id")
+                  ? { campaign_id: String(form.get("campaign_id")) }
+                  : {}),
+                campaign_subject: String(form.get("subject") ?? "").trim(),
+                campaign_body: String(form.get("body") ?? ""),
+              };
+              break;
+            case "send":
+              if (form.get("confirm_send") !== "on")
+                return back("error", "Tick the box to confirm sending");
+              input = {
+                campaignId: String(form.get("campaign_id") ?? ""),
+                consentSource:
+                  String(form.get("consent_source") ?? "").trim() || null,
+              };
+              break;
+            case "import":
+              input = {
+                source: String(form.get("source") ?? "").trim(),
+                subscribers: parseImportList(String(form.get("list") ?? "")),
+              };
+              break;
+            case "delete_subscriber":
+              input = {
+                subscriber_id: String(form.get("subscriber_id") ?? ""),
+              };
+              break;
+            default:
+              input = {
+                did: String(form.get("did") ?? "").trim(),
+                relation: String(form.get("relation") ?? ""),
+              };
+          }
+          const result = await client.mutate(
+            gate.session.did,
+            op,
+            input,
+            requestContext(request, url),
+          );
+          const outcome = (result ?? {}) as {
+            imported?: number;
+            skipped?: number;
+            state?: string;
+            error?: string;
+          };
+          if (intent === "send" && outcome.state === "failed") {
+            return back(
+              "error",
+              `Send failed: ${outcome.error ?? "unknown error"}`,
+            );
+          }
+          const detail =
+            intent === "import"
+              ? `: ${outcome.imported ?? 0} imported, ${outcome.skipped ?? 0} skipped`
+              : "";
+          return back("notice", `${MANAGE_NOTICES[intent]}${detail}`);
+        } catch (err) {
+          const message =
+            err instanceof OrbAuthError
+              ? "You don't have permission for that"
+              : err instanceof Error
+                ? err.message
+                : String(err);
+          return back("error", message.slice(0, 300));
+        }
+      },
+
+      llmsTxt() {
+        return new Response(
+          [
+            "# Where the Plow",
+            "",
+            "> Real-time and historical snowplow tracking for Newfoundland: St. John's, Mount Pearl, Paradise, Conception Bay South, Torbay, Corner Brook, and Provincial routes.",
+            "",
+            "## API",
+            `- [Live vehicles](${PLOW_PUBLIC_ORIGIN}/api/vehicles): GeoJSON points, refreshed every few seconds`,
+            `- [Coverage](${PLOW_PUBLIC_ORIGIN}/api/coverage?hours=24): GeoJSON trails (?hours=1-168 or ?since&until, &source, &bbox=w,s,e,n)`,
+            `- [Sources](${PLOW_PUBLIC_ORIGIN}/api/sources): feeds and their health`,
+            `- [MCP](${PLOW_PUBLIC_ORIGIN}/mcp): tools plows_near and street_plowed_recently`,
+            "",
+          ].join("\n"),
+          {
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8",
+              "Cache-Control": "public, max-age=3600",
+            },
+          },
+        );
+      },
+
+      mcp({ request }) {
+        return mcpHandler.fetch(request);
+      },
+
+      apiIndex() {
+        return withCors(
+          jsonResponse({
+            name: "Where the Plow",
+            endpoints: {
+              vehicles: plowRoutes.apiVehicles.href(),
+              coverage: plowRoutes.apiCoverage.href(),
+              sources: plowRoutes.apiSources.href(),
+              live_websocket: plowRoutes.live.href(),
+              mcp: "/mcp",
+            },
+          }),
+        );
+      },
+
+      async apiVehicles({ request }) {
+        return cachedJson(
+          request,
+          liveFeatureCollection(await client.readLive()),
+          LIVE_CACHE_CONTROL,
+        );
+      },
+
+      async apiSources({ request }) {
+        return cachedJson(
+          request,
+          { sources: await loadSources() },
+          "public, max-age=30",
+        );
+      },
+
+      async apiCoverage({ request, url }) {
+        const window = resolveCoverageWindow(url, now());
+        if ("error" in window)
+          return withCors(jsonResponse({ error: window.error }, 400));
+        const rawBbox = url.searchParams.get("bbox");
+        const bbox = parseBbox(rawBbox);
+        if (rawBbox && !bbox)
+          return withCors(
+            jsonResponse({ error: "bbox must be west,south,east,north" }, 400),
+          );
+        const recent = now() - window.until < 3_600_000;
+        return edgeCached(request, async () => {
+          const trails = (
+            await Promise.all(
+              selectedSources(url).map((s) =>
+                client
+                  .coverage(s.id, { ...window, ...(bbox ? { bbox } : {}) })
+                  .catch(() => []),
+              ),
+            )
+          ).flat();
+          return cachedJson(
+            request,
+            trailsToFeatureCollection(trails),
+            recent ? "public, max-age=60" : "public, max-age=86400",
+          );
+        });
+      },
+    },
+  });
+
+  return router;
+}
+
+function createDurablePlowClient(env: HubEnv): PlowClient {
+  const plow = () => getPlowOrbStub(env);
+  return {
+    readLive: () => plow().readLive(),
+    coverage: async (sourceId, params) =>
+      (await getPlowSourceStub(env, sourceId).coverage(
+        sourceId,
+        params,
+      )) as unknown as PlowTrail[],
+    sourceStats: async (sourceId) => {
+      try {
+        return await getPlowSourceStub(env, sourceId).stats(sourceId);
+      } catch {
+        return null;
+      }
+    },
+    subscribe: (input, ctx) => plow().subscribe(input, ctx),
+    confirm: (token, ctx) => plow().confirm(token, ctx),
+    unsubscribe: (token, ctx) => plow().unsubscribe(token, ctx),
+    capabilities: (did) => plow().capabilities(did),
+    manageSnapshot: (did) => plow().manageSnapshot(did),
+    mutate: (did, op, input, ctx) => plow().mutate(did, op, input, ctx),
+    devOutbox: () => plow().devOutbox(),
+    ensurePollers: () => plow().ensurePollers(),
+    connectLive: (request) =>
+      plow().fetch(new Request(new URL("/ws", request.url), request)),
+  };
+}
+
+export function handlePlowRequest(
+  request: Request,
+  env: HubEnv,
+  getSession?: (req: Request) => Promise<PdsSession | null>,
+): Promise<Response> {
+  return createPlowRouter(createDurablePlowClient(env), {
+    getSession:
+      getSession ??
+      ((req) => readSessionFromRequest(req, getSessionSecret(env))),
+    getSessionSecret: () => getSessionSecret(env),
+    getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
+  }).fetch(request);
+}

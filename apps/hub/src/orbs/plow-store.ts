@@ -14,6 +14,7 @@ import { orbitTuples, PLOW_REBAC_MODEL } from "@harrhy/orbit/rebac";
 import { campaignBodyToBlockHtml, type PlowMailer } from "../plow/nightmail.ts";
 import type { PlowReading } from "../plow/sources.ts";
 import {
+  PLOWCAMPAIGN_INITIAL_STATE,
   transitionPlowCampaign,
   type PlowCampaignEvent,
   type PlowCampaignState,
@@ -32,20 +33,26 @@ import {
   type PlowSubscriberState,
 } from "./plow-subscriber.machine.gen.ts";
 
-export const PLOW_SYSTEM_ID = "plow";
+const PLOW_SYSTEM_ID = "plow";
 /** Service principal granted `ingest_live` so source pollers can push live snapshots. */
 export const PLOW_SOURCE_PRINCIPAL_DID = "did:web:plow-source";
 /** Minimum gap between confirmation emails to the same address. */
-export const PLOW_CONFIRMATION_COOLDOWN_MS = 5 * 60_000;
+const PLOW_CONFIRMATION_COOLDOWN_MS = 5 * 60_000;
 
 export type PlowLiveVehicleRow = typeof plowLiveVehicles.$inferSelect;
-export type PlowSubscriberRow = typeof plowSubscribers.$inferSelect;
-export type PlowCampaignRow = typeof plowCampaigns.$inferSelect;
-export type PlowAccessRow = typeof orbitTuples.$inferSelect;
+type PlowSubscriberRow = typeof plowSubscribers.$inferSelect;
+type PlowCampaignRow = typeof plowCampaigns.$inferSelect;
+type PlowAccessRow = typeof orbitTuples.$inferSelect;
 
 export interface PlowPrincipal {
   /** `null` for anonymous public callers (signup, confirm, unsubscribe, live view). */
   readonly did: string | null;
+}
+
+export interface PlowRequestContext {
+  readonly origin: string;
+  readonly ip?: string | null;
+  readonly userAgent?: string | null;
 }
 
 export interface PlowOrbEnv {
@@ -84,7 +91,7 @@ function randomToken(): string {
     .replaceAll("=", "");
 }
 
-export async function hashPlowToken(token: string): Promise<string> {
+async function hashPlowToken(token: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(token),
@@ -209,7 +216,7 @@ const PLOW_HOOKS: Record<
       return {
         ...input,
         campaign_id: crypto.randomUUID(),
-        campaign_state: "draft",
+        campaign_state: PLOWCAMPAIGN_INITIAL_STATE,
         created_at: ctx.env?.now() ?? Date.now(),
       };
     },
@@ -231,7 +238,7 @@ const PLOW_HOOKS: Record<
   },
 };
 
-export const PlowOrb = defineOrb({
+const PlowOrb = defineOrb({
   id: "harrhy.plow",
   schema: plowSchema,
   rebac: PLOW_REBAC_MODEL,

@@ -8,7 +8,7 @@
 
 import type { PlowFetch } from "./sources.ts";
 
-export interface PlowConfirmationEmail {
+interface PlowConfirmationEmail {
   readonly to: string;
   readonly name: string | null;
   readonly confirmUrl: string;
@@ -17,7 +17,7 @@ export interface PlowConfirmationEmail {
   readonly idempotencyKey: string;
 }
 
-export interface PlowListContact {
+interface PlowListContact {
   readonly email: string;
   readonly name: string | null;
   readonly source: string;
@@ -26,7 +26,7 @@ export interface PlowListContact {
   readonly properties: Record<string, string | boolean>;
 }
 
-export interface PlowCampaignSend {
+interface PlowCampaignSend {
   readonly name: string;
   readonly subject: string;
   readonly html: string;
@@ -62,7 +62,7 @@ export interface NightmailConfig {
   readonly fetchFn?: PlowFetch;
 }
 
-export function renderConfirmationText(email: PlowConfirmationEmail): string {
+function renderConfirmationText(email: PlowConfirmationEmail): string {
   return [
     `Hi${email.name ? ` ${email.name}` : ""},`,
     "",

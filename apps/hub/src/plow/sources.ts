@@ -5,7 +5,7 @@
  * records instead of failing the whole poll.
  */
 
-export type PlowParser =
+type PlowParser =
   | "avl"
   | "aatracking"
   | "hitechmaps"

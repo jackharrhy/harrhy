@@ -217,18 +217,19 @@ function tokenFrom(body: string, path: string): string {
   return match[1]!;
 }
 
+const reading = (id: string): PlowReading => ({
+  vehicleId: id,
+  description: id,
+  vehicleType: "SA PLOW TRUCK",
+  lng: -52.7,
+  lat: 47.5,
+  bearing: 90,
+  speed: null,
+  observedAt: 1,
+});
+
 test("PlowOrb live board replaces one source at a time and is only writable by pollers", async () => {
   const { store } = await setupPlow();
-  const reading = (id: string): PlowReading => ({
-    vehicleId: id,
-    description: id,
-    vehicleType: "SA PLOW TRUCK",
-    lng: -52.7,
-    lat: 47.5,
-    bearing: 90,
-    speed: null,
-    observedAt: 1,
-  });
   await store.ingestLive("st_johns", [reading("a"), reading("b")], 10);
   await store.ingestLive("cbs", [reading("a")], 10);
   await store.ingestLive("st_johns", [reading("c")], 11);
@@ -495,4 +496,89 @@ test("PlowOrb ReBAC: delegates get exactly what was granted and owners can't loc
     env,
   );
   assert.equal(store.capabilities(HELPER).manageSubscribers, false);
+});
+
+test("PlowSourceOrb stays under Durable Object SQLite's 100 bound-parameter limit", async () => {
+  const inner = memoryStorage();
+  let maxParams = 0;
+  const limited = {
+    ...inner,
+    exec(query: string, ...bindings: unknown[]) {
+      maxParams = Math.max(maxParams, bindings.length);
+      if (bindings.length > 100) throw new Error("too many SQL variables");
+      return inner.exec(query, ...bindings);
+    },
+  } as typeof inner;
+  const now = Date.UTC(2026, 11, 22, 12, 0, 0);
+  const fleet = Object.fromEntries(
+    Array.from({ length: 160 }, (_, i) => [
+      `v${i}`,
+      [-53 - i / 1000, 48 + i / 1000] as [number, number],
+    ]),
+  );
+  const moved = Object.fromEntries(
+    Object.entries(fleet).map(([id, [x, y]]) => [
+      id,
+      [x + 0.01, y + 0.01] as [number, number],
+    ]),
+  );
+  let clock = now;
+  const store = await createPlowSourceStore(limited, {
+    source: getPlowSource("cbs")!,
+    fetchFn: geotabFetch([fleet, moved]),
+    now: () => clock,
+  });
+  await store.poll();
+  clock += 30_000;
+  await store.poll();
+  const trails = await store.coverage({ since: now - 1, until: clock + 1 });
+  assert.equal(trails.length, 160);
+  assert.ok(maxParams <= 100, `max bound params ${maxParams}`);
+});
+
+test("PlowSourceOrb serves cold days imported straight into R2 (legacy history)", async () => {
+  const bucket = memoryBucket();
+  const { gzipNdjson } = await import("../src/plow/coverage.ts");
+  const day = Date.UTC(2026, 1, 20, 14, 0, 0);
+  await bucket.put(
+    "plow/positions/st_johns/2026-02-20.ndjson.gz",
+    await gzipNdjson([
+      {
+        v: "6819",
+        t: day,
+        x: -52.71,
+        y: 47.56,
+        b: 90,
+        s: null,
+        d: "SA PLOW TRUCK",
+        k: "SA PLOW TRUCK",
+      },
+      {
+        v: "6819",
+        t: day + 60_000,
+        x: -52.7,
+        y: 47.57,
+        b: 90,
+        s: null,
+        d: "SA PLOW TRUCK",
+        k: "SA PLOW TRUCK",
+      },
+    ]),
+  );
+  const store = await createPlowSourceStore(memoryStorage(), {
+    source: getPlowSource("st_johns")!,
+    fetchFn: async () => Response.json({ features: [] }),
+    now: () => Date.UTC(2026, 11, 22),
+    bucket,
+  });
+  const trails = await store.coverage({
+    since: day - 3_600_000,
+    until: day + 3_600_000,
+  });
+  assert.equal(trails.length, 1);
+  assert.equal(
+    trails[0]!.vehicleType,
+    "SA PLOW TRUCK",
+    "type comes from the archive line",
+  );
 });
