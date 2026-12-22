@@ -14,7 +14,17 @@ import { plowTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
-import { PLOW_API_GROUPS, PLOW_API_NOTICE } from "../plow/api-docs.ts";
+import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
+import { highlightCode } from "@harrhy/ui/highlight";
+import {
+  type ApiEndpoint,
+  PLOW_API_ENDPOINTS,
+  PLOW_API_ERRORS,
+  PLOW_API_GROUPS,
+  PLOW_API_NOTICE,
+  requestSnippets,
+  SNIPPET_LANGUAGES,
+} from "../plow/api-docs.ts";
 import {
   PLOW_CHANGELOG,
   parseChangelog,
@@ -1227,211 +1237,453 @@ export function renderPlowManagePage(props: {
 
 // ── API docs ────────────────────────────────────────────────────────────
 
-const docsStyles = css({
-  maxWidth: "52rem",
-  margin: "0 auto",
-  padding: `${space(3)} ${space(2)} ${space(6)}`,
+const highlighted = new Map<string, readonly CodeToken[]>();
+/** Highlighting is pure and the docs are static, so each snippet is done once. */
+function tokensFor(source: string, language: string): readonly CodeToken[] {
+  const key = `${language}\u0000${source}`;
+  let cached = highlighted.get(key);
+  if (!cached) {
+    cached = highlightCode(source, { language });
+    highlighted.set(key, cached);
+  }
+  return cached;
+}
+
+const docsRootStyles = css({
+  minHeight: "100dvh",
+  background: tokens.surface,
   color: tokens.ink,
   fontSize: "0.9375rem",
-  lineHeight: 1.55,
+  lineHeight: 1.6,
   "& a": { color: tokens.accent },
-  "& h1": { margin: 0, fontSize: "1.5rem" },
-  "& h2": {
-    margin: `${space(4)} 0 ${space(1)}`,
+  "& code": { fontFamily: tokens.font.mono, fontSize: "0.875em" },
+  // One language picker drives every example on the page (no JS needed).
+  ...Object.fromEntries(
+    SNIPPET_LANGUAGES.map((l) => [
+      `&:has(#lang-${l.id}:checked) [data-lang]:not([data-lang='${l.id}'])`,
+      { display: "none" },
+    ]),
+  ),
+});
+
+const docsTopStyles = css({
+  position: "sticky",
+  top: 0,
+  zIndex: 5,
+  display: "flex",
+  alignItems: "center",
+  gap: space(2),
+  height: "3.25rem",
+  padding: `0 ${space(2)}`,
+  background: tokens.surface,
+  borderBottom: `1px solid ${tokens.border}`,
+  "& strong": { fontSize: "0.9375rem", whiteSpace: "nowrap" },
+  "& [data-spacer]": { flex: 1 },
+  "& > a": { fontSize: "0.875rem" },
+  "@media (max-width: 720px)": {
+    gap: space(1),
+    padding: `0 ${space(1.5)}`,
+    "& [data-base]": { display: "none" },
+  },
+});
+
+const langPickerStyles = css({
+  display: "flex",
+  border: `1px solid ${tokens.control.border}`,
+  "& input": { position: "absolute", opacity: 0, pointerEvents: "none" },
+  "& label": {
+    padding: `${space(0.375)} ${space(1)}`,
+    fontSize: "0.8125rem",
+    color: tokens.muted,
+    cursor: "pointer",
+  },
+  "& input:checked + label": {
+    background: tokens.selectedSurface,
+    color: tokens.selectedInk,
+    fontWeight: 600,
+  },
+  "& input:focus-visible + label": {
+    outline: `2px solid ${tokens.focus}`,
+    outlineOffset: "-2px",
+  },
+});
+
+const docsLayoutStyles = css({
+  display: "grid",
+  gridTemplateColumns: "15rem minmax(0, 1fr)",
+  "@media (max-width: 960px)": { gridTemplateColumns: "minmax(0, 1fr)" },
+});
+
+const docsNavStyles = css({
+  position: "sticky",
+  top: "3.25rem",
+  alignSelf: "start",
+  maxHeight: "calc(100dvh - 3.25rem)",
+  overflowY: "auto",
+  padding: `${space(2)} ${space(1.5)}`,
+  borderRight: `1px solid ${tokens.border}`,
+  fontSize: "0.875rem",
+  "& p": {
+    margin: `${space(1.5)} 0 ${space(0.5)}`,
+    fontSize: "0.6875rem",
+    fontWeight: 600,
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: tokens.muted,
+  },
+  "& p:first-child": { marginTop: 0 },
+  "& ul": { listStyle: "none", margin: 0, padding: 0 },
+  "& a": {
+    display: "flex",
+    alignItems: "center",
+    gap: space(0.75),
+    padding: `${space(0.25)} 0`,
+    color: tokens.ink,
+    textDecoration: "none",
+  },
+  "& a:hover": { color: tokens.accent },
+  "@media (max-width: 960px)": { display: "none" },
+});
+
+const docsMainStyles = css({
+  minWidth: 0,
+  "& > section": {
+    padding: `${space(3)} ${space(3)}`,
+    borderBottom: `1px solid ${tokens.border}`,
+    scrollMarginTop: "3.25rem",
+  },
+  "& h1": { margin: `0 0 ${space(1)}`, fontSize: "1.75rem", lineHeight: 1.2 },
+  "& h2": { margin: `0 0 ${space(1)}`, fontSize: "1.25rem" },
+  "& h3": {
+    margin: `${space(2)} 0 ${space(0.75)}`,
     fontSize: "0.75rem",
     letterSpacing: "0.06em",
     textTransform: "uppercase",
     color: tokens.muted,
   },
-  "& code": { fontFamily: tokens.font.mono, fontSize: "0.85em" },
-  "@media (max-width: 640px)": {
-    padding: `${space(2)} ${space(1.5)} ${space(4)}`,
+  "& p": { margin: `0 0 ${space(1)}`, maxWidth: "42rem" },
+  "& pre": { background: "#f6f8fa", maxHeight: "24rem" },
+  "& figure + figure, & [data-lang] + figure, & figure + [data-lang]": {
+    marginTop: space(1.5),
+  },
+  "@media (max-width: 720px)": {
+    "& > section": { padding: `${space(2)} ${space(1.5)}` },
   },
 });
 
-const docsHeaderStyles = css({
+/** Description on the left, request and response on the right, like most API references. */
+const endpointGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+  gap: space(3),
+  alignItems: "start",
+  "@media (max-width: 1200px)": { gridTemplateColumns: "minmax(0, 1fr)" },
+});
+
+const endpointLineStyles = css({
   display: "flex",
-  alignItems: "baseline",
-  justifyContent: "space-between",
-  gap: space(2),
+  alignItems: "center",
+  gap: space(1),
   flexWrap: "wrap",
-  paddingBottom: space(1.5),
-  borderBottom: `1px solid ${tokens.border}`,
-  "& p": { margin: `${space(0.5)} 0 0`, color: tokens.muted },
-});
-
-const docsNoticeStyles = css({
-  margin: `${space(2)} 0 0`,
-  padding: `${space(1.25)} ${space(1.5)}`,
-  borderLeft: `3px solid #d4a514`,
-  background: "#fef9e7",
-  color: "#5c4300",
-  fontSize: "0.875rem",
-});
-
-const docsTocStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  gap: `${space(0.5)} ${space(1.5)}`,
-  margin: `${space(2)} 0 0`,
-  padding: 0,
-  listStyle: "none",
-  fontSize: "0.875rem",
-});
-
-const endpointStyles = css({
+  margin: `0 0 ${space(1.5)}`,
+  padding: `${space(0.75)} ${space(1)}`,
+  background: "#f6f8fa",
   border: `1px solid ${tokens.border}`,
-  background: tokens.surface,
-  marginTop: space(1),
-  "& header": {
-    display: "flex",
-    alignItems: "center",
-    gap: space(1),
-    flexWrap: "wrap",
-    padding: `${space(1)} ${space(1.5)}`,
-    borderBottom: `1px solid ${tokens.border}`,
-    background: tokens.hoverSurface,
-  },
-  "& header code": { fontSize: "0.875rem", fontWeight: 600 },
-  "& header small": {
-    marginLeft: "auto",
-    color: tokens.muted,
-    fontSize: "0.8125rem",
-  },
-  "& > div": { padding: `${space(1.25)} ${space(1.5)}` },
-  "& p": { margin: `0 0 ${space(1)}` },
-  "& dl": {
-    display: "grid",
-    gridTemplateColumns: "max-content minmax(0, 1fr)",
-    gap: `${space(0.5)} ${space(1.5)}`,
-    margin: `0 0 ${space(1)}`,
-    fontSize: "0.875rem",
-  },
-  "& dt code": { fontWeight: 600 },
-  "& dd": { margin: 0, color: tokens.muted },
-  "& h3": {
-    margin: `${space(1.25)} 0 ${space(0.5)}`,
-    fontSize: "0.6875rem",
-    letterSpacing: "0.06em",
-    textTransform: "uppercase",
-    color: tokens.muted,
-  },
-  "& pre": {
-    margin: 0,
-    padding: `${space(0.75)} ${space(1)}`,
-    background: "#f6f7f8",
-    border: `1px solid ${tokens.border}`,
-    overflowX: "auto",
-    fontSize: "0.8125rem",
-    whiteSpace: "pre-wrap",
-    wordBreak: "break-word",
-  },
+  "& code": { fontSize: "0.875rem" },
 });
 
 const methodStyles = css({
   fontFamily: tokens.font.mono,
   fontSize: "0.6875rem",
   fontWeight: 700,
-  padding: `${space(0.25)} ${space(0.5)}`,
+  letterSpacing: "0.04em",
+  minWidth: "2.5rem",
+  textAlign: "center",
+  padding: `${space(0.125)} ${space(0.5)}`,
   color: "#ffffff",
   background: "#1d4ed8",
   "&[data-method='POST']": { background: "#15803d" },
   "&[data-method='WS']": { background: "#7c3aed" },
 });
 
-export function renderPlowApiPage(props: { origin: string }): RemixNode {
-  return (
-    <PlowShell title={`API · ${SITE_TITLE}`}>
-      <main mix={[docsStyles]}>
-        <div mix={[docsHeaderStyles]}>
+const paramTableStyles = css({
+  width: "100%",
+  borderCollapse: "collapse",
+  fontSize: "0.875rem",
+  "& th": {
+    textAlign: "left",
+    fontWeight: 600,
+    color: tokens.muted,
+    fontSize: "0.75rem",
+    padding: `${space(0.5)} ${space(1)} ${space(0.5)} 0`,
+    borderBottom: `1px solid ${tokens.border}`,
+  },
+  "& td": {
+    verticalAlign: "top",
+    padding: `${space(0.75)} ${space(1)} ${space(0.75)} 0`,
+    borderBottom: `1px solid ${tokens.border}`,
+  },
+  "& td:first-child": { whiteSpace: "nowrap" },
+  "& td:first-child code": { fontWeight: 600 },
+  "& [data-type]": {
+    color: tokens.muted,
+    fontFamily: tokens.font.mono,
+    fontSize: "0.8125rem",
+  },
+  "& [data-required]": {
+    color: "#b91c1c",
+    fontSize: "0.75rem",
+    marginLeft: space(0.5),
+  },
+});
+
+const noteStyles = css({
+  margin: `${space(1.5)} 0 0`,
+  padding: `${space(1)} ${space(1.25)}`,
+  borderLeft: "3px solid #d4a514",
+  background: "#fef9e7",
+  fontSize: "0.875rem",
+  maxWidth: "42rem",
+});
+
+function Method(handle: Handle<{ method: string }>) {
+  return () => (
+    <span mix={[methodStyles]} data-method={handle.props.method}>
+      {handle.props.method}
+    </span>
+  );
+}
+
+function EndpointSection(
+  handle: Handle<{ endpoint: ApiEndpoint; origin: string }>,
+) {
+  return () => {
+    const e = handle.props.endpoint;
+    const snippets = requestSnippets(e, handle.props.origin);
+    const response =
+      e.response === undefined ? null : JSON.stringify(e.response, null, 2);
+    return (
+      <section id={e.id} aria-labelledby={`${e.id}-title`}>
+        <div mix={[endpointGridStyles]}>
           <div>
-            <h1>Where the Plow API</h1>
-            <p>
-              Free, open, no key. JSON and GeoJSON over HTTPS, with CORS on. Be
-              gentle: cache what you can.
-            </p>
+            <h2 id={`${e.id}-title`}>{e.title}</h2>
+            <div mix={[endpointLineStyles]}>
+              <Method method={e.method} />
+              <code>{e.path}</code>
+            </div>
+            <p>{e.summary}</p>
+            {e.params?.length ? (
+              <>
+                <h3>Parameters</h3>
+                <table mix={[paramTableStyles]}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col">Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {e.params.map((p) => (
+                      <tr>
+                        <td>
+                          <code>{p.name}</code>
+                          {p.required ? (
+                            <span data-required>required</span>
+                          ) : null}
+                          <div data-type>{p.type}</div>
+                        </td>
+                        <td>{p.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : null}
+            <h3>Returns</h3>
+            <p>{e.returns}</p>
           </div>
-          <a href="/">Back to the map</a>
+          <div>
+            {snippets
+              ? SNIPPET_LANGUAGES.map((l) => (
+                  <div data-lang={l.id}>
+                    <CodeBlock
+                      label="Request"
+                      language={l.label}
+                      source={snippets[l.id]}
+                      tokens={tokensFor(snippets[l.id], l.highlight)}
+                    />
+                  </div>
+                ))
+              : null}
+            {response ? (
+              <CodeBlock
+                label="Response"
+                language={e.method === "POST" ? "200 · event data" : "200"}
+                source={response}
+                tokens={tokensFor(response, "json")}
+              />
+            ) : null}
+          </div>
         </div>
+      </section>
+    );
+  };
+}
 
-        <p mix={[docsNoticeStyles]} role="note">
-          <strong>No API contract.</strong> {PLOW_API_NOTICE}
-        </p>
-
-        <ul mix={[docsTocStyles]} aria-label="Sections">
-          {PLOW_API_GROUPS.map((g) => (
-            <li>
-              <a href={`#${g.id}`}>{g.title}</a>
-            </li>
-          ))}
-          <li>
-            <a href="/llms.txt">llms.txt</a>
-          </li>
-          <li>
-            <a href="https://github.com/jackharrhy/harrhy/tree/main/apps/hub">
-              Source
-            </a>
-          </li>
-        </ul>
-
-        {PLOW_API_GROUPS.map((g) => (
-          <section id={g.id} aria-labelledby={`${g.id}-title`}>
-            <h2 id={`${g.id}-title`}>{g.title}</h2>
-            {g.endpoints.map((e) => (
-              <article mix={[endpointStyles]}>
-                <header>
-                  <span mix={[methodStyles]} data-method={e.method}>
-                    {e.method}
-                  </span>
-                  <code>{e.path}</code>
-                  <small>{e.title}</small>
-                </header>
-                <div>
-                  <p>{e.summary}</p>
-                  {e.params?.length ? (
-                    <>
-                      <h3>Parameters</h3>
-                      <dl>
-                        {e.params.map((p) => (
-                          <>
-                            <dt>
-                              <code>{p.name}</code>
-                            </dt>
-                            <dd>{p.description}</dd>
-                          </>
-                        ))}
-                      </dl>
-                    </>
-                  ) : null}
-                  <h3>Returns</h3>
-                  <p>{e.returns}</p>
-                  {e.example ? (
-                    <>
-                      <h3>Example</h3>
-                      <pre>
-                        <code>
-                          {"curl "}
-                          <a href={e.example}>
-                            {`${props.origin}${e.example}`}
-                          </a>
-                        </code>
-                      </pre>
-                    </>
-                  ) : null}
-                  {e.method === "POST" && e.path === "/mcp" ? (
-                    <>
-                      <h3>Connect</h3>
-                      <pre>
-                        <code>{`${props.origin}/mcp`}</code>
-                      </pre>
-                    </>
-                  ) : null}
-                </div>
-              </article>
+export function renderPlowApiPage(props: { origin: string }): RemixNode {
+  const mcpConfig = JSON.stringify(
+    { mcpServers: { "where-the-plow": { url: `${props.origin}/mcp` } } },
+    null,
+    2,
+  );
+  const errorSample = JSON.stringify(
+    { error: "hours must be between 1 and 168" },
+    null,
+    2,
+  );
+  return (
+    <PlowShell title={`API reference · ${SITE_TITLE}`}>
+      <div mix={[docsRootStyles]}>
+        <header mix={[docsTopStyles]}>
+          <strong>Where the Plow API</strong>
+          <code data-base>{props.origin}</code>
+          <span data-spacer />
+          <div
+            mix={[langPickerStyles]}
+            role="radiogroup"
+            aria-label="Example language"
+          >
+            {SNIPPET_LANGUAGES.map((l, i) => (
+              <>
+                <input
+                  type="radio"
+                  name="lang"
+                  id={`lang-${l.id}`}
+                  value={l.id}
+                  checked={i === 0}
+                />
+                <label for={`lang-${l.id}`}>{l.label}</label>
+              </>
             ))}
-          </section>
-        ))}
-      </main>
+          </div>
+          <a href="/">Map</a>
+        </header>
+
+        <div mix={[docsLayoutStyles]}>
+          <nav mix={[docsNavStyles]} aria-label="API reference">
+            <p>Overview</p>
+            <ul>
+              <li>
+                <a href="#introduction">Introduction</a>
+              </li>
+              <li>
+                <a href="#errors">Errors</a>
+              </li>
+            </ul>
+            {PLOW_API_GROUPS.map((g) => (
+              <>
+                <p>{g.title}</p>
+                <ul>
+                  {g.endpoints.map((e) => (
+                    <li>
+                      <a href={`#${e.id}`}>
+                        <Method method={e.method} />
+                        {e.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ))}
+          </nav>
+
+          <main mix={[docsMainStyles]}>
+            <section id="introduction">
+              <div mix={[endpointGridStyles]}>
+                <div>
+                  <h1>API reference</h1>
+                  <p>
+                    Live and historical positions of snowplows and other winter
+                    maintenance vehicles across Newfoundland, plus highway
+                    cameras and address search. Responses are JSON or GeoJSON
+                    over HTTPS. There's no key or sign-up, and CORS is open, so
+                    you can call it from a browser.
+                  </p>
+                  <p>
+                    Times are epoch milliseconds and coordinates are [longitude,
+                    latitude]. Responses are cached at the edge; please cache on
+                    your side too and poll no faster than every few seconds.
+                  </p>
+                  <p mix={[noteStyles]} role="note">
+                    <strong>No API contract.</strong> {PLOW_API_NOTICE}
+                  </p>
+                  <p style="margin-top:1rem">
+                    Also: <a href="/llms.txt">llms.txt</a> ·{" "}
+                    <a href="https://github.com/jackharrhy/harrhy/tree/main/apps/hub">
+                      Source
+                    </a>
+                  </p>
+                </div>
+                <div>
+                  <CodeBlock
+                    label="Base URL"
+                    source={props.origin}
+                    tokens={[{ text: props.origin }]}
+                  />
+                  <CodeBlock
+                    label="MCP client config"
+                    language="JSON"
+                    source={mcpConfig}
+                    tokens={tokensFor(mcpConfig, "json")}
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section id="errors">
+              <div mix={[endpointGridStyles]}>
+                <div>
+                  <h2>Errors</h2>
+                  <p>
+                    Failures use ordinary HTTP status codes with a JSON body
+                    holding a readable message.
+                  </p>
+                  <table mix={[paramTableStyles]}>
+                    <thead>
+                      <tr>
+                        <th scope="col">Status</th>
+                        <th scope="col">Meaning</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {PLOW_API_ERRORS.map((err) => (
+                        <tr>
+                          <td>
+                            <code>{String(err.status)}</code>
+                          </td>
+                          <td>{err.meaning}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div>
+                  <CodeBlock
+                    label="Error"
+                    language="400"
+                    source={errorSample}
+                    tokens={tokensFor(errorSample, "json")}
+                  />
+                </div>
+              </div>
+            </section>
+
+            {PLOW_API_ENDPOINTS.map((e) => (
+              <EndpointSection endpoint={e} origin={props.origin} />
+            ))}
+          </main>
+        </div>
+      </div>
     </PlowShell>
   );
 }
