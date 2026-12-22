@@ -84,25 +84,25 @@ function groupPasses(sightings: CameraDetail["sightings"]) {
 
 const POPUP_CSS = `
 .plow-cam-popup .maplibregl-popup-content {
-  padding: 0; overflow: hidden; border-radius: 12px; background: #0f172a; color: #e5e7eb;
-  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.45); font: 13px/1.4 system-ui, sans-serif;
+  padding: 0; overflow: hidden; border-radius: 0; background: #fff; color: #1f2933;
+  border: 1px solid #d9dde1; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); font: 13px/1.4 system-ui, sans-serif;
 }
-.plow-cam-popup .maplibregl-popup-tip { border-top-color: #0f172a; border-bottom-color: #0f172a; }
+.plow-cam-popup .maplibregl-popup-tip { border-top-color: #d9dde1; border-bottom-color: #d9dde1; }
 .plow-cam-popup .maplibregl-popup-close-button {
-  color: #fff; font-size: 20px; width: 28px; height: 28px; right: 2px; top: 2px; z-index: 2;
-  background: rgb(0 0 0 / 0.45); border-radius: 50%;
+  color: #fff; font-size: 20px; width: 28px; height: 28px; right: 0; top: 0; z-index: 2;
+  background: rgb(0 0 0 / 0.5); border-radius: 0;
 }
 .plow-cam { width: min(86vw, 340px); }
-.plow-cam img, .plow-cam video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #05080f; }
-.plow-cam video { aspect-ratio: 16 / 9; }
+.plow-cam img, .plow-cam video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #e5e7eb; }
+.plow-cam video { aspect-ratio: 16 / 9; background: #111; }
 .plow-cam .body { padding: 8px 10px 10px; display: grid; gap: 6px; }
 .plow-cam strong { font-size: 14px; }
-.plow-cam .muted { color: #9ca3af; font-size: 12px; }
-.plow-cam input[type=range] { width: 100%; accent-color: #60a5fa; margin: 0; }
+.plow-cam .muted { color: #5f6b76; font-size: 12px; }
+.plow-cam input[type=range] { width: 100%; accent-color: #1d4ed8; margin: 0; }
 .plow-cam .passes { display: flex; flex-wrap: wrap; gap: 4px; }
 .plow-cam .passes button {
-  border: 1px solid rgb(250 204 21 / 0.5); background: rgb(250 204 21 / 0.12); color: #fde68a;
-  border-radius: 999px; padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer;
+  border: 1px solid #d4a514; background: #fef9e7; color: #6b4e00;
+  border-radius: 0; padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer;
 }
 `;
 

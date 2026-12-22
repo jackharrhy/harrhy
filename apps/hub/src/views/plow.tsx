@@ -77,7 +77,7 @@ function PlowShell(
             name="viewport"
             content="width=device-width, initial-scale=1, viewport-fit=cover"
           />
-          <meta name="theme-color" content="#0b1220" />
+          <meta name="theme-color" content="#f2efe9" />
           <meta name="description" content={DESCRIPTION} />
           <meta property="og:title" content={props.title} />
           <meta property="og:description" content={DESCRIPTION} />
@@ -1006,7 +1006,7 @@ const stageStyles = css({
   display: "flex",
   flexDirection: "column",
   minHeight: 0,
-  background: "#05080f",
+  background: "#e4e2dc",
 });
 
 const stageBodyStyles = css({
@@ -1265,9 +1265,8 @@ function lineGlyph(kind: "trail" | "route"): RemixNode {
 const glyphStyles = css({
   width: "1.75rem",
   height: "1.75rem",
-  borderRadius: "0.4rem",
   background: "#f2efe9",
-  boxShadow: "inset 0 0 0 1px rgb(0 0 0 / 0.15)",
+  boxShadow: `inset 0 0 0 1px ${tokens.border}`,
   flexShrink: 0,
   display: "inline-flex",
   alignItems: "center",
