@@ -278,15 +278,27 @@ const mcpStyles = css({
   display: "flex",
   alignItems: "center",
   gap: space(0.5),
-  marginTop: space(1),
-  paddingTop: space(1),
-  borderTop: `1px solid ${tokens.border}`,
   "& input": {
     flex: 1,
     minWidth: 0,
     fontFamily: tokens.font.mono,
     fontSize: "0.75rem",
   },
+});
+
+const kofiStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: space(0.75),
+  marginTop: space(1.25),
+  padding: `${space(0.75)} ${space(1)}`,
+  background: "#4d0e0e",
+  color: "#ffffff !important",
+  fontWeight: 600,
+  textDecoration: "none",
+  "&:hover": { background: "#6a1414" },
+  "& img": { display: "block" },
 });
 
 const mcpLabelStyles = css({
@@ -568,8 +580,22 @@ export function renderPlowMapPage(props: {
                 <a href="https://github.com/jackharrhy/harrhy/tree/main/apps/hub">
                   Source code
                 </a>
-                <a href="https://ko-fi.com/N4N0OLPJS">Support on Ko-fi</a>
               </nav>
+              <h2>MCP server</h2>
+              <div mix={[mcpStyles]}>
+                <span mix={[mcpLabelStyles]} title="Model Context Protocol">
+                  {mcpLogo()}
+                </span>
+                <Input
+                  id="plow-mcp-url"
+                  readOnly
+                  value="/mcp"
+                  aria-label="MCP server URL"
+                />
+                <Button id="plow-mcp-copy" type="button" variant="secondary">
+                  Copy
+                </Button>
+              </div>
               <h2>About</h2>
               <p mix={[mutedStyles]}>
                 Built by <a href="https://jackharrhy.dev">Jack Harrhy</a>.
@@ -580,21 +606,15 @@ export function renderPlowMapPage(props: {
               </p>
             </div>
           </details>
-          <div mix={[mcpStyles]}>
-            <span mix={[mcpLabelStyles]} title="Model Context Protocol server">
-              {mcpLogo()}
-              MCP
-            </span>
-            <Input
-              id="plow-mcp-url"
-              readOnly
-              value="/mcp"
-              aria-label="MCP server URL"
+          <a href="https://ko-fi.com/N4N0OLPJS" mix={[kofiStyles]}>
+            <img
+              src="https://storage.ko-fi.com/cdn/cup-border.png"
+              alt=""
+              width="22"
+              height="15"
             />
-            <Button id="plow-mcp-copy" type="button" variant="primary">
-              Copy
-            </Button>
-          </div>
+            Support me on Ko-fi
+          </a>
         </div>
       </section>
 
