@@ -6,6 +6,15 @@ interface SearchResult {
   lng: number;
 }
 
+// Nominatim's usage policy asks for visible attribution next to results.
+function credit(): HTMLLIElement {
+  const li = document.createElement("li");
+  li.textContent = "Search by Nominatim · © OpenStreetMap contributors";
+  li.style.cssText =
+    "padding:0.375rem 0.75rem;font-size:0.6875rem;opacity:0.65";
+  return li;
+}
+
 export function wireAddressSearch(
   id: string,
   onPick: (result: SearchResult) => void,
@@ -42,8 +51,8 @@ export function wireAddressSearch(
       if (!res.ok || !body.results) return note(body.error ?? "Search failed.");
       if (body.results.length === 0)
         return note("No matches in Newfoundland & Labrador.");
-      show(
-        body.results.map((r) => {
+      show([
+        ...body.results.map((r) => {
           const li = document.createElement("li");
           const btn = document.createElement("button");
           btn.type = "button";
@@ -57,7 +66,8 @@ export function wireAddressSearch(
           li.appendChild(btn);
           return li;
         }),
-      );
+        credit(),
+      ]);
     } catch {
       note("Search is unavailable right now.");
     }

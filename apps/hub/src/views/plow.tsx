@@ -14,6 +14,11 @@ import { plowTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
+import {
+  PLOW_CHANGELOG,
+  parseChangelog,
+  parseInline,
+} from "../plow/changelog.ts";
 
 export interface PlowPublicSource {
   readonly id: string;
@@ -231,7 +236,90 @@ const linkListStyles = css({
     borderBottom: `1px solid ${tokens.border}`,
     textDecoration: "none",
   },
-  "& a:last-child": { borderBottom: "none" },
+  "& button": {
+    padding: `${space(0.625)} 0`,
+    borderBottom: `1px solid ${tokens.border}`,
+    background: "none",
+    border: "none",
+    borderBlockEnd: `1px solid ${tokens.border}`,
+    color: tokens.accent,
+    font: "inherit",
+    textAlign: "left",
+    cursor: "pointer",
+  },
+  "& > :last-child": { borderBottom: "none", borderBlockEnd: "none" },
+});
+
+const rangeFieldStyles = css({
+  flex: 1,
+  minWidth: 0,
+  display: "grid",
+  gap: space(0.25),
+  fontSize: "0.75rem",
+  color: tokens.muted,
+  "& input": { width: "100%", minWidth: 0 },
+});
+
+const speedStyles = css({
+  display: "contents",
+  "& select": {
+    font: "inherit",
+    fontSize: "0.8125rem",
+    color: tokens.ink,
+    background: tokens.surface,
+    border: `1px solid ${tokens.control.border}`,
+    borderRadius: 0,
+    height: tokens.control.height,
+    padding: `0 ${space(0.75)}`,
+  },
+});
+
+const copyRowStyles = css({
+  display: "flex",
+  gap: space(0.5),
+  "& input": {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: tokens.font.mono,
+    fontSize: "0.8125rem",
+  },
+});
+
+const changelogStyles = css({
+  border: `1px solid ${tokens.border}`,
+  borderRadius: 0,
+  padding: 0,
+  width: "min(40rem, calc(100vw - 2rem))",
+  maxHeight: "min(80dvh, 48rem)",
+  background: tokens.surface,
+  color: tokens.ink,
+  boxShadow: "0 4px 24px rgb(0 0 0 / 0.18)",
+  "&::backdrop": { background: "rgb(0 0 0 / 0.3)" },
+  "& header": {
+    position: "sticky",
+    top: 0,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: `${space(1.25)} ${space(2)}`,
+    background: tokens.surface,
+    borderBottom: `1px solid ${tokens.border}`,
+  },
+  "& header h2": { margin: 0, fontSize: "1.0625rem" },
+  "& article": {
+    padding: `${space(1.5)} ${space(2)}`,
+    borderBottom: `1px solid ${tokens.border}`,
+  },
+  "& article:last-child": { borderBottom: "none" },
+  "& article h3": { margin: 0, fontSize: "0.9375rem" },
+  "& time": {
+    display: "block",
+    color: tokens.muted,
+    fontSize: "0.75rem",
+    marginBottom: space(0.5),
+  },
+  "& article p": { margin: `${space(0.75)} 0 0`, lineHeight: 1.55 },
+  "& a": { color: tokens.accent },
 });
 
 const dockStyles = css({
@@ -424,6 +512,13 @@ export function renderPlowMapPage(props: {
                     placeholder="Name (optional)"
                     aria-label="Name"
                   />
+                  <Textarea
+                    name="note"
+                    rows={2}
+                    maxLength={1000}
+                    placeholder="Anything you'd like to share? (optional)"
+                    aria-label="Note"
+                  />
                   <input
                     name="website"
                     tabIndex={-1}
@@ -454,15 +549,38 @@ export function renderPlowMapPage(props: {
                 <a class="plow-replay-link" href="/replay">
                   Make a replay video
                 </a>
+                <button type="button" id="plow-open-changelog">
+                  What's new
+                </button>
                 <a href="/api">Public API</a>
-                <a href="/llms.txt">MCP &amp; llms.txt</a>
                 <a href="https://github.com/jackharrhy/where-the-plow">
-                  Original source
+                  Source code
                 </a>
+                <a href="https://ko-fi.com/N4N0OLPJS">Support on Ko-fi</a>
               </nav>
-              <p mix={[mutedStyles]} style="margin-top:0.75rem">
-                Data from {props.sources.map((s) => s.name).join(", ")}. Highway
-                cameras © Government of NL; webcams by NTV.
+              <h2>MCP server</h2>
+              <div mix={[copyRowStyles]}>
+                <Input
+                  id="plow-mcp-url"
+                  readOnly
+                  value="/mcp"
+                  aria-label="MCP server URL"
+                />
+                <Button id="plow-mcp-copy" type="button" variant="secondary">
+                  Copy
+                </Button>
+              </div>
+              <p mix={[mutedStyles]} style="margin-top:0.375rem">
+                Add this to Claude or any MCP client to ask where the plows have
+                been.
+              </p>
+              <h2>About</h2>
+              <p mix={[mutedStyles]}>
+                Built by <a href="https://jackharrhy.dev">Jack Harrhy</a>.
+                Vehicle positions come from{" "}
+                {props.sources.map((s) => s.name).join(", ")}. Highway cameras ©
+                Government of Newfoundland and Labrador; webcams by NTV. Address
+                search by Nominatim, map data © OpenStreetMap contributors.
               </p>
             </div>
           </details>
@@ -509,6 +627,9 @@ export function renderPlowMapPage(props: {
                     {`${h}h`}
                   </button>
                 ))}
+                <button type="button" data-hours="custom" aria-pressed="false">
+                  Custom
+                </button>
               </div>
               <div
                 role="group"
@@ -525,6 +646,16 @@ export function renderPlowMapPage(props: {
                 </button>
               </div>
             </div>
+            <div id="plow-range" data-row hidden>
+              <label mix={[rangeFieldStyles]}>
+                <span>From</span>
+                <Input id="plow-range-from" type="datetime-local" />
+              </label>
+              <label mix={[rangeFieldStyles]}>
+                <span>To</span>
+                <Input id="plow-range-to" type="datetime-local" />
+              </label>
+            </div>
             <div data-row>
               <Button id="plow-play" type="button" variant="secondary">
                 Play
@@ -538,6 +669,15 @@ export function renderPlowMapPage(props: {
                 aria-label="Show coverage up to this time"
                 style="flex:1;min-width:0"
               />
+              <span mix={[speedStyles]}>
+                <select id="plow-speed" aria-label="Playback speed">
+                  <option value="30000">Slow</option>
+                  <option value="15000" selected>
+                    Normal
+                  </option>
+                  <option value="6000">Fast</option>
+                </select>
+              </span>
             </div>
             <div data-row>
               <span id="plow-time-label" mix={[mutedStyles]} style="flex:1">
@@ -555,6 +695,40 @@ export function renderPlowMapPage(props: {
           </Stack>
         </div>
       </section>
+
+      <dialog
+        id="plow-changelog"
+        mix={[changelogStyles]}
+        aria-labelledby="plow-changelog-title"
+      >
+        <header>
+          <h2 id="plow-changelog-title">What's new</h2>
+          <form method="dialog">
+            <Button type="submit" variant="secondary">
+              Close
+            </Button>
+          </form>
+        </header>
+        {parseChangelog(PLOW_CHANGELOG).map((e) => (
+          <article>
+            <time dateTime={e.date}>{formatChangelogDate(e.date)}</time>
+            <h3>{e.title}</h3>
+            {e.paragraphs.map((p) => (
+              <p>
+                {parseInline(p).map((part) =>
+                  "strong" in part ? (
+                    <strong>{part.strong}</strong>
+                  ) : "link" in part ? (
+                    <a href={part.href}>{part.link}</a>
+                  ) : (
+                    part.text
+                  ),
+                )}
+              </p>
+            ))}
+          </article>
+        ))}
+      </dialog>
 
       <script
         type="application/json"
@@ -1281,6 +1455,15 @@ const healthKeyStyles = css({
   color: tokens.muted,
   "& > span": { display: "inline-flex", alignItems: "center", gap: space(0.5) },
 });
+
+function formatChangelogDate(day: string): string {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-CA", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
 
 function SearchBox(handle: Handle<{ id: string }>) {
   return () => (

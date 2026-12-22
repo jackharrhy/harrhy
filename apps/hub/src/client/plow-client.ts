@@ -472,6 +472,15 @@ let windowStart = 0;
 let windowEnd = 0;
 let coverageStyle: "lines" | "heatmap" = "lines";
 let hours = 24;
+/** A picked window, or null for "the last `hours` hours". */
+let customRange: { since: number; until: number } | null = null;
+const MAX_RANGE_MS = 7 * 86_400_000;
+const WHEN = new Intl.DateTimeFormat([], {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 let playing: number | null = null;
 
 function cutoffFromSlider(): number {
@@ -511,8 +520,10 @@ function renderCoverage() {
   const label = $("plow-time-label");
   label.textContent =
     Number(($("plow-time") as HTMLInputElement).value) >= 1000
-      ? `Last ${hours} hours`
-      : `Up to ${new Date(cutoff).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}`;
+      ? customRange
+        ? `${WHEN.format(customRange.since)} – ${WHEN.format(customRange.until)}`
+        : `Last ${hours} hours`
+      : `Up to ${WHEN.format(cutoff)}`;
 }
 
 let renderQueued = false;
@@ -528,10 +539,13 @@ function queueRender() {
 async function loadCoverage() {
   stopPlayback();
   $("plow-coverage-status").textContent = "Loading coverage…";
-  windowEnd = Date.now();
-  windowStart = windowEnd - hours * 3_600_000;
+  windowEnd = customRange?.until ?? Date.now();
+  windowStart = customRange?.since ?? windowEnd - hours * 3_600_000;
+  const query = customRange
+    ? `since=${customRange.since}&until=${customRange.until}`
+    : `hours=${hours}`;
   try {
-    const res = await fetch(`/api/coverage?hours=${hours}`);
+    const res = await fetch(`/api/coverage?${query}`);
     const data = (await res.json()) as { features: CoverageFeature[] };
     coverage = data.features;
     $("plow-coverage-status").textContent = `${coverage.length} trails`;
@@ -553,10 +567,14 @@ $("plow-play").addEventListener("click", () => {
   if (playing !== null) return stopPlayback();
   const slider = $("plow-time") as HTMLInputElement;
   if (Number(slider.value) >= 1000) slider.value = "0";
-  const started = performance.now() - (Number(slider.value) / 1000) * 15_000;
+  const duration = Number(
+    (document.getElementById("plow-speed") as HTMLSelectElement | null)
+      ?.value ?? 15_000,
+  );
+  const started = performance.now() - (Number(slider.value) / 1000) * duration;
   $("plow-play").textContent = "Pause";
   const tick = (t: number) => {
-    const v = Math.min(1000, ((t - started) / 15_000) * 1000);
+    const v = Math.min(1000, ((t - started) / duration) * 1000);
     slider.value = String(v);
     renderCoverage();
     playing = v >= 1000 ? null : requestAnimationFrame(tick);
@@ -582,11 +600,58 @@ $("plow-hours").addEventListener("click", (e) => {
     "button[data-hours]",
   );
   if (!btn) return;
-  hours = Number(btn.dataset.hours);
   pressGroup("plow-hours", "data-hours", btn.dataset.hours!);
   ($("plow-time") as HTMLInputElement).value = "1000";
+  const custom = btn.dataset.hours === "custom";
+  $("plow-range").hidden = !custom;
+  if (custom) {
+    // Start from whatever window is showing, so "Custom" is a tweak, not a reset.
+    setRangeInputs(
+      windowStart || Date.now() - hours * 3_600_000,
+      windowEnd || Date.now(),
+    );
+    applyCustomRange();
+    return;
+  }
+  customRange = null;
+  hours = Number(btn.dataset.hours);
   void loadCoverage();
 });
+
+const rangeFrom = $("plow-range-from") as HTMLInputElement;
+const rangeTo = $("plow-range-to") as HTMLInputElement;
+
+/** `datetime-local` wants local wall-clock time without a zone. */
+function toLocalInput(ms: number): string {
+  const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000);
+  return d.toISOString().slice(0, 16);
+}
+
+function setRangeInputs(since: number, until: number) {
+  rangeFrom.value = toLocalInput(since);
+  rangeTo.value = toLocalInput(until);
+  rangeTo.max = toLocalInput(Date.now());
+}
+
+function applyCustomRange() {
+  const since = new Date(rangeFrom.value).getTime();
+  const until = Math.min(new Date(rangeTo.value).getTime(), Date.now());
+  const status = $("plow-coverage-status");
+  if (!Number.isFinite(since) || !Number.isFinite(until)) return;
+  if (since >= until) {
+    status.textContent = "Start must be before end.";
+    return;
+  }
+  if (until - since > MAX_RANGE_MS) {
+    status.textContent = "Pick 7 days or less.";
+    return;
+  }
+  customRange = { since, until };
+  ($("plow-time") as HTMLInputElement).value = "1000";
+  void loadCoverage();
+}
+rangeFrom.addEventListener("change", applyCustomRange);
+rangeTo.addEventListener("change", applyCustomRange);
 $("plow-style").addEventListener("click", (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
     "button[data-style]",
@@ -640,6 +705,35 @@ $("plow-mode-live").addEventListener("click", () => setMode("live"));
 $("plow-mode-coverage").addEventListener("click", () => setMode("coverage"));
 
 // ── Floating controls ───────────────────────────────────────────────────
+
+const mcpUrl = $("plow-mcp-url") as HTMLInputElement;
+mcpUrl.value = new URL("/mcp", location.origin).toString();
+mcpUrl.addEventListener("focus", () => mcpUrl.select());
+$("plow-mcp-copy").addEventListener("click", async () => {
+  const btn = $("plow-mcp-copy");
+  try {
+    await navigator.clipboard.writeText(mcpUrl.value);
+    btn.textContent = "Copied";
+  } catch {
+    mcpUrl.select();
+    btn.textContent = "Press Ctrl+C";
+  }
+  setTimeout(() => (btn.textContent = "Copy"), 2000);
+});
+
+const changelog = $("plow-changelog") as HTMLDialogElement;
+function openChangelog() {
+  if (!changelog.open) changelog.showModal();
+}
+$("plow-open-changelog").addEventListener("click", openChangelog);
+changelog.addEventListener("click", (e) => {
+  if (e.target === changelog) changelog.close();
+});
+changelog.addEventListener("close", () => {
+  if (location.hash === "#changelog")
+    history.replaceState(null, "", location.pathname + location.search);
+});
+if (location.hash === "#changelog") openChangelog();
 
 const panel = $("plow-panel");
 const menuToggle = $("plow-menu-toggle");
