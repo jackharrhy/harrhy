@@ -306,6 +306,12 @@ function setLive(features: PointFeature[]) {
   );
   liveFeatures = withTypeKeys(features);
   updateStatus();
+  if (selectedKey) {
+    const sel = liveFeatures.find(
+      (f) => vehicleKey(f.properties) === selectedKey,
+    );
+    if (sel) extendTrail(sel.geometry.coordinates);
+  }
   const src = geojson("plow-live");
   if (!src) return;
   if (tweenFrame !== null) cancelAnimationFrame(tweenFrame);
@@ -336,7 +342,11 @@ function setLive(features: PointFeature[]) {
     src.setData({ type: "FeatureCollection", features: tweened });
     if (selectedKey && vehiclePopup) {
       const f = tweened.find((t) => vehicleKey(t.properties) === selectedKey);
-      if (f) vehiclePopup.setLngLat(f.geometry.coordinates);
+      if (f) {
+        if (k === 1) trailGliding = false;
+        vehiclePopup.setLngLat(f.geometry.coordinates);
+        drawTrail(f.geometry.coordinates);
+      }
     }
     tweenFrame = k < 1 ? requestAnimationFrame(frame) : null;
   };
@@ -466,8 +476,64 @@ map.on("moveend", () => void refreshRecentTrails());
 setInterval(() => void refreshRecentTrails(), 60_000);
 
 let trailRequest = 0;
+/**
+ * The selected vehicle's trail: its recorded route from the server, extended
+ * with each live position that arrives after, and drawn up to where the truck
+ * is being animated so the line never lags behind it.
+ */
+let trail: LineFeature[] = [];
+let trailTail: [number, number][] = [];
+let trailType: TypeKey = "plow";
+let trailRefresh: number | null = null;
+/** Re-read the recorded route now and then, so gaps in the live tail heal. */
+const TRAIL_REFRESH_MS = 2 * 60_000;
+
+/** True while the truck is still gliding to the newest tail point. */
+let trailGliding = false;
+
+function drawTrail(tip?: [number, number]) {
+  // Mid-glide, end the line at the truck rather than where it's heading.
+  const settled = trailGliding ? trailTail.slice(0, -1) : trailTail;
+  const extra = tip ? [...settled, tip] : settled;
+  const features = trail.map((f, i) =>
+    i === trail.length - 1 && extra.length
+      ? {
+          ...f,
+          geometry: {
+            type: "LineString" as const,
+            coordinates: [...f.geometry.coordinates, ...extra],
+          },
+        }
+      : f,
+  );
+  if (!features.length && extra.length > 1)
+    features.push({
+      type: "Feature",
+      geometry: { type: "LineString", coordinates: extra },
+      properties: {},
+    });
+  geojson("plow-trail")?.setData({
+    type: "FeatureCollection",
+    features: features.map((f) => ({
+      ...f,
+      properties: { ...f.properties, type_key: trailType },
+    })),
+  });
+}
+
+/** A live position for the selected vehicle: keep it if the truck moved. */
+function extendTrail(at: [number, number]) {
+  const last =
+    trailTail.at(-1) ?? trail.at(-1)?.geometry.coordinates.at(-1) ?? null;
+  if (!last || last[0] !== at[0] || last[1] !== at[1]) {
+    trailTail.push(at);
+    trailGliding = true;
+  }
+}
+
 async function showTrail(p: Record<string, unknown>) {
   const request = ++trailRequest;
+  trailType = typeKey(String(p.vehicle_type ?? ""));
   const params = new URLSearchParams({
     hours: "2",
     source: String(p.source),
@@ -475,26 +541,34 @@ async function showTrail(p: Record<string, unknown>) {
   });
   try {
     const fc = (await (
-      await fetch(`/api/coverage?${params}`)
+      await fetch(`/api/coverage?${params}`, { cache: "no-store" })
     ).json()) as Collection<LineFeature>;
     if (request !== trailRequest) return;
-    geojson("plow-trail")?.setData({
-      type: "FeatureCollection",
-      features: fc.features.map((f) => ({
-        ...f,
-        properties: {
-          ...f.properties,
-          type_key: typeKey(String(p.vehicle_type ?? "")),
-        },
-      })),
-    });
+    trail = fc.features;
+    // The server now has everything up to its last poll; keep only newer live points.
+    const end = trail.at(-1)?.geometry.coordinates.at(-1);
+    const i = end
+      ? trailTail.findIndex((c) => c[0] === end[0] && c[1] === end[1])
+      : -1;
+    trailTail = i >= 0 ? trailTail.slice(i + 1) : trailTail;
+    drawTrail();
   } catch {
-    // The detail panel still works without a trail.
+    // The detail tag still works without a trail.
   }
+  if (trailRefresh === null && request === trailRequest)
+    trailRefresh = window.setInterval(
+      () => void showTrail(p),
+      TRAIL_REFRESH_MS,
+    );
 }
 
 function clearTrail() {
   trailRequest++;
+  trail = [];
+  trailTail = [];
+  trailGliding = false;
+  if (trailRefresh !== null) window.clearInterval(trailRefresh);
+  trailRefresh = null;
   geojson("plow-trail")?.setData(EMPTY);
 }
 
