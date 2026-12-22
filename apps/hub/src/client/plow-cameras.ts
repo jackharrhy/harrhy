@@ -1,7 +1,8 @@
 /**
  * Highway & NTV cameras on the map (#23). Clicking a camera opens a small window
- * that stays put: drag it by its title, resize it from the corner, open several.
- * A thin line ties each window to its camera. Open windows survive a reload.
+ * pinned to a spot on the map: it pans with the map, drags to a new spot by its
+ * title, resizes from the corner, and several can be open. A thin line ties each
+ * window to its camera. Open windows survive a reload.
  */
 import maplibregl from "maplibre-gl";
 
@@ -107,10 +108,13 @@ const CAM_CSS = `
 
 const STORE_KEY = "plow:camera-windows";
 
+/** Where a window's top-left corner sits on the map. Older saves held screen x/y. */
 interface SavedWindow {
   id: string;
-  x: number;
-  y: number;
+  lng?: number;
+  lat?: number;
+  x?: number;
+  y?: number;
   w: number;
 }
 
@@ -119,7 +123,9 @@ function readSaved(): SavedWindow[] {
     const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? "[]") as unknown;
     return Array.isArray(raw)
       ? (raw as SavedWindow[]).filter(
-          (w) => typeof w?.id === "string" && Number.isFinite(w.x),
+          (w) =>
+            typeof w?.id === "string" &&
+            (Number.isFinite(w.lng) || Number.isFinite(w.x)),
         )
       : [];
   } catch {
@@ -143,6 +149,8 @@ function el<T extends HTMLElement = HTMLElement>(
 interface CameraWindow {
   readonly cam: CameraSummary;
   readonly root: HTMLElement;
+  /** The window's top-left corner in map space; it pans and zooms with the map. */
+  anchor: { lng: number; lat: number };
   readonly line: SVGLineElement;
   readonly dot: SVGCircleElement;
   destroy(): void;
@@ -244,8 +252,8 @@ export function installCameras(
   function save() {
     const list: SavedWindow[] = [...windows.values()].map((w) => ({
       id: w.cam.id,
-      x: w.root.offsetLeft,
-      y: w.root.offsetTop,
+      lng: Number(w.anchor.lng.toFixed(6)),
+      lat: Number(w.anchor.lat.toFixed(6)),
       w: w.root.offsetWidth,
     }));
     try {
@@ -311,20 +319,18 @@ export function installCameras(
       w.dot.setAttribute("cy", String(p.y));
     }
   }
-  map.on("move", drawLines);
-  map.on("resize", () => {
-    for (const w of windows.values()) {
-      const c = clamp(
-        w.root.offsetLeft,
-        w.root.offsetTop,
-        w.root.offsetWidth,
-        w.root.offsetHeight,
-      );
-      w.root.style.left = `${c.x}px`;
-      w.root.style.top = `${c.y}px`;
-    }
+  function position(w: CameraWindow) {
+    const p = map.project([w.anchor.lng, w.anchor.lat]);
+    w.root.style.left = `${Math.round(p.x)}px`;
+    w.root.style.top = `${Math.round(p.y)}px`;
+  }
+
+  function positionAll() {
+    for (const w of windows.values()) position(w);
     drawLines();
-  });
+  }
+  map.on("move", positionAll);
+  map.on("resize", positionAll);
 
   function close(id: string) {
     const w = windows.get(id);
@@ -430,17 +436,20 @@ export function installCameras(
     svg.appendChild(line);
     svg.appendChild(dot);
 
-    // Place beside the camera (or where it was last left), then keep it on screen.
+    // First placement: beside the camera and on screen. After that the window
+    // lives at a map position, so it travels with the map like the camera does.
+    const placed = Boolean(at);
     const place = () => {
+      if (placed) return;
       const p = map.project([cam.lng, cam.lat]);
       const w = root.offsetWidth;
       const h = root.offsetHeight || w * 0.85;
       const box = layer.getBoundingClientRect();
-      let x = at ? at.x : p.x + 28;
-      let y = at ? at.y : p.y - h / 2;
-      if (!at && x + w > box.width - 8) x = p.x - 28 - w;
+      let x = p.x + 28;
+      let y = p.y - h / 2;
+      if (x + w > box.width - 8) x = p.x - 28 - w;
       // Don't stack exactly on another window.
-      if (!at) {
+      {
         const taken = (tx: number, ty: number) =>
           [...windows.values()].some(
             (o) =>
@@ -454,14 +463,21 @@ export function installCameras(
         }
       }
       const c = clamp(x, y, w, h);
-      root.style.left = `${c.x}px`;
-      root.style.top = `${c.y}px`;
+      win.anchor = map.unproject([c.x, c.y]);
+      position(win);
       drawLines();
     };
 
+    const saved =
+      at && Number.isFinite(at.lng) && Number.isFinite(at.lat)
+        ? { lng: at.lng!, lat: at.lat! }
+        : at
+          ? map.unproject([at.x ?? 0, at.y ?? 0])
+          : { lng: cam.lng, lat: cam.lat };
     const win: CameraWindow = {
       cam,
       root,
+      anchor: { lng: saved.lng, lat: saved.lat },
       line,
       dot,
       destroy() {
@@ -475,9 +491,9 @@ export function installCameras(
     };
     windows.set(id, win);
     setOpenState(id, true);
+    position(win);
     place();
-    media.addEventListener("load", place, { once: true });
-    media.addEventListener("loadedmetadata", place, { once: true });
+    drawLines();
 
     closeBtn.addEventListener("click", () => close(id));
     root.addEventListener("pointerdown", () => {
@@ -493,14 +509,11 @@ export function installCameras(
         t: root.offsetTop,
       };
       const move = (ev: PointerEvent) => {
-        const c = clamp(
+        win.anchor = map.unproject([
           start.l + ev.clientX - start.x,
           start.t + ev.clientY - start.y,
-          root.offsetWidth,
-          root.offsetHeight,
-        );
-        root.style.left = `${c.x}px`;
-        root.style.top = `${c.y}px`;
+        ]);
+        position(win);
         drawLines();
       };
       const up = () => {
