@@ -3,6 +3,8 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
 import type { PdsSession } from "@harrhy/atproto";
+import { readFileSync } from "node:fs";
+import { PLOW_API_ENDPOINTS } from "../src/plow/api-docs.ts";
 import { plowLegacyRedirect, resolveHostTarget } from "../src/env.ts";
 import { createOutboxMailer } from "../src/plow/nightmail.ts";
 import type { PlowTrail } from "../src/plow/coverage.ts";
@@ -183,6 +185,29 @@ test("the old plow.jackharrhy.dev host redirects to plow.harrhy.xyz", () => {
     "https://plow.harrhy.xyz/api/coverage?hours=6",
   );
   assert.equal(plowLegacyRedirect(new URL("https://plow.harrhy.xyz/")), null);
+});
+
+test("GET /api serves docs to browsers, JSON to scripts, and documents every API route", async () => {
+  const { fetch } = await setup();
+  const page = await fetch("/api", { headers: { Accept: "text/html" } });
+  assert.match(page.headers.get("content-type") ?? "", /text\/html/);
+  const html = await page.text();
+  assert.match(html, /No API contract/);
+  const json = (await (await fetch("/api")).json()) as { notice: string };
+  assert.match(json.notice, /change without notice/);
+
+  // Every /api route in the router must have an entry on the docs page.
+  const routerSource = readFileSync(
+    new URL("../src/routers/plow.ts", import.meta.url),
+    "utf8",
+  );
+  const documented = new Set(PLOW_API_ENDPOINTS.map((e) => e.path));
+  for (const [, path] of routerSource.matchAll(/get\("(\/api\/[^"]+)"\)/g))
+    assert.ok(documented.has(path!), `${path} is missing from api-docs.ts`);
+
+  const llms = await (await fetch("/llms.txt")).text();
+  assert.match(llms, /\/api\/cameras/);
+  assert.equal((await fetch("/docs")).status, 301);
 });
 
 test("GET / renders the map shell with boot data and the client entry", async () => {

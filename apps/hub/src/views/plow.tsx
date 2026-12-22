@@ -14,6 +14,7 @@ import { plowTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
+import { PLOW_API_GROUPS, PLOW_API_NOTICE } from "../plow/api-docs.ts";
 import {
   PLOW_CHANGELOG,
   parseChangelog,
@@ -1219,6 +1220,217 @@ export function renderPlowManagePage(props: {
             </tbody>
           </table>
         </Panel>
+      </main>
+    </PlowShell>
+  );
+}
+
+// ── API docs ────────────────────────────────────────────────────────────
+
+const docsStyles = css({
+  maxWidth: "52rem",
+  margin: "0 auto",
+  padding: `${space(3)} ${space(2)} ${space(6)}`,
+  color: tokens.ink,
+  fontSize: "0.9375rem",
+  lineHeight: 1.55,
+  "& a": { color: tokens.accent },
+  "& h1": { margin: 0, fontSize: "1.5rem" },
+  "& h2": {
+    margin: `${space(4)} 0 ${space(1)}`,
+    fontSize: "0.75rem",
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: tokens.muted,
+  },
+  "& code": { fontFamily: tokens.font.mono, fontSize: "0.85em" },
+  "@media (max-width: 640px)": {
+    padding: `${space(2)} ${space(1.5)} ${space(4)}`,
+  },
+});
+
+const docsHeaderStyles = css({
+  display: "flex",
+  alignItems: "baseline",
+  justifyContent: "space-between",
+  gap: space(2),
+  flexWrap: "wrap",
+  paddingBottom: space(1.5),
+  borderBottom: `1px solid ${tokens.border}`,
+  "& p": { margin: `${space(0.5)} 0 0`, color: tokens.muted },
+});
+
+const docsNoticeStyles = css({
+  margin: `${space(2)} 0 0`,
+  padding: `${space(1.25)} ${space(1.5)}`,
+  borderLeft: `3px solid #d4a514`,
+  background: "#fef9e7",
+  color: "#5c4300",
+  fontSize: "0.875rem",
+});
+
+const docsTocStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  gap: `${space(0.5)} ${space(1.5)}`,
+  margin: `${space(2)} 0 0`,
+  padding: 0,
+  listStyle: "none",
+  fontSize: "0.875rem",
+});
+
+const endpointStyles = css({
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  marginTop: space(1),
+  "& header": {
+    display: "flex",
+    alignItems: "center",
+    gap: space(1),
+    flexWrap: "wrap",
+    padding: `${space(1)} ${space(1.5)}`,
+    borderBottom: `1px solid ${tokens.border}`,
+    background: tokens.hoverSurface,
+  },
+  "& header code": { fontSize: "0.875rem", fontWeight: 600 },
+  "& header small": {
+    marginLeft: "auto",
+    color: tokens.muted,
+    fontSize: "0.8125rem",
+  },
+  "& > div": { padding: `${space(1.25)} ${space(1.5)}` },
+  "& p": { margin: `0 0 ${space(1)}` },
+  "& dl": {
+    display: "grid",
+    gridTemplateColumns: "max-content minmax(0, 1fr)",
+    gap: `${space(0.5)} ${space(1.5)}`,
+    margin: `0 0 ${space(1)}`,
+    fontSize: "0.875rem",
+  },
+  "& dt code": { fontWeight: 600 },
+  "& dd": { margin: 0, color: tokens.muted },
+  "& h3": {
+    margin: `${space(1.25)} 0 ${space(0.5)}`,
+    fontSize: "0.6875rem",
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: tokens.muted,
+  },
+  "& pre": {
+    margin: 0,
+    padding: `${space(0.75)} ${space(1)}`,
+    background: "#f6f7f8",
+    border: `1px solid ${tokens.border}`,
+    overflowX: "auto",
+    fontSize: "0.8125rem",
+    whiteSpace: "pre-wrap",
+    wordBreak: "break-word",
+  },
+});
+
+const methodStyles = css({
+  fontFamily: tokens.font.mono,
+  fontSize: "0.6875rem",
+  fontWeight: 700,
+  padding: `${space(0.25)} ${space(0.5)}`,
+  color: "#ffffff",
+  background: "#1d4ed8",
+  "&[data-method='POST']": { background: "#15803d" },
+  "&[data-method='WS']": { background: "#7c3aed" },
+});
+
+export function renderPlowApiPage(props: { origin: string }): RemixNode {
+  return (
+    <PlowShell title={`API · ${SITE_TITLE}`}>
+      <main mix={[docsStyles]}>
+        <div mix={[docsHeaderStyles]}>
+          <div>
+            <h1>Where the Plow API</h1>
+            <p>
+              Free, open, no key. JSON and GeoJSON over HTTPS, with CORS on. Be
+              gentle: cache what you can.
+            </p>
+          </div>
+          <a href="/">Back to the map</a>
+        </div>
+
+        <p mix={[docsNoticeStyles]} role="note">
+          <strong>No API contract.</strong> {PLOW_API_NOTICE}
+        </p>
+
+        <ul mix={[docsTocStyles]} aria-label="Sections">
+          {PLOW_API_GROUPS.map((g) => (
+            <li>
+              <a href={`#${g.id}`}>{g.title}</a>
+            </li>
+          ))}
+          <li>
+            <a href="/llms.txt">llms.txt</a>
+          </li>
+          <li>
+            <a href="https://github.com/jackharrhy/harrhy/tree/main/apps/hub">
+              Source
+            </a>
+          </li>
+        </ul>
+
+        {PLOW_API_GROUPS.map((g) => (
+          <section id={g.id} aria-labelledby={`${g.id}-title`}>
+            <h2 id={`${g.id}-title`}>{g.title}</h2>
+            {g.endpoints.map((e) => (
+              <article mix={[endpointStyles]}>
+                <header>
+                  <span mix={[methodStyles]} data-method={e.method}>
+                    {e.method}
+                  </span>
+                  <code>{e.path}</code>
+                  <small>{e.title}</small>
+                </header>
+                <div>
+                  <p>{e.summary}</p>
+                  {e.params?.length ? (
+                    <>
+                      <h3>Parameters</h3>
+                      <dl>
+                        {e.params.map((p) => (
+                          <>
+                            <dt>
+                              <code>{p.name}</code>
+                            </dt>
+                            <dd>{p.description}</dd>
+                          </>
+                        ))}
+                      </dl>
+                    </>
+                  ) : null}
+                  <h3>Returns</h3>
+                  <p>{e.returns}</p>
+                  {e.example ? (
+                    <>
+                      <h3>Example</h3>
+                      <pre>
+                        <code>
+                          {"curl "}
+                          <a href={e.example}>
+                            {`${props.origin}${e.example}`}
+                          </a>
+                        </code>
+                      </pre>
+                    </>
+                  ) : null}
+                  {e.method === "POST" && e.path === "/mcp" ? (
+                    <>
+                      <h3>Connect</h3>
+                      <pre>
+                        <code>{`${props.origin}/mcp`}</code>
+                      </pre>
+                    </>
+                  ) : null}
+                </div>
+              </article>
+            ))}
+          </section>
+        ))}
       </main>
     </PlowShell>
   );

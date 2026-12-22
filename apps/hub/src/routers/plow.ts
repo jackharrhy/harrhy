@@ -61,9 +61,15 @@ import {
 } from "../plow/sources.ts";
 import { renderHtml } from "../views/html.ts";
 import {
+  PLOW_API_GROUPS,
+  PLOW_API_NOTICE,
+  plowLlmsTxt,
+} from "../plow/api-docs.ts";
+import {
   renderPlowManagePage,
   renderPlowMapPage,
   renderPlowMessagePage,
+  renderPlowApiPage,
   renderPlowReplayPage,
   renderPlowUnsubscribePage,
   type PlowPublicSource,
@@ -149,6 +155,7 @@ const plowRoutes = route({
   unsubscribe: get("/unsubscribe"),
   unsubscribeAction: post("/unsubscribe"),
   llmsTxt: get("/llms.txt"),
+  docs: get("/docs"),
   mcp: "/mcp",
   apiIndex: get("/api"),
   apiVehicles: get("/api/vehicles"),
@@ -1082,25 +1089,18 @@ export function createPlowRouter(
       },
 
       llmsTxt() {
-        return new Response(
-          [
-            "# Where the Plow",
-            "",
-            "> Real-time and historical snowplow tracking for Newfoundland: St. John's, Mount Pearl, Paradise, Conception Bay South, Torbay, Corner Brook, and Provincial routes.",
-            "",
-            "## API",
-            `- [Live vehicles](${PLOW_PUBLIC_ORIGIN}/api/vehicles): GeoJSON points, refreshed every few seconds`,
-            `- [Coverage](${PLOW_PUBLIC_ORIGIN}/api/coverage?hours=24): GeoJSON trails (?hours=1-168 or ?since&until, &source, &bbox=w,s,e,n)`,
-            `- [Sources](${PLOW_PUBLIC_ORIGIN}/api/sources): feeds and their health`,
-            `- [MCP](${PLOW_PUBLIC_ORIGIN}/mcp): tools plows_near and street_plowed_recently`,
-            "",
-          ].join("\n"),
-          {
-            headers: {
-              "Content-Type": "text/plain; charset=utf-8",
-              "Cache-Control": "public, max-age=3600",
-            },
+        return new Response(plowLlmsTxt(PLOW_PUBLIC_ORIGIN), {
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "public, max-age=3600",
           },
+        });
+      },
+
+      docs() {
+        return Response.redirect(
+          new URL("/api", PLOW_PUBLIC_ORIGIN).toString(),
+          301,
         );
       },
 
@@ -1108,7 +1108,11 @@ export function createPlowRouter(
         return mcpHandler.fetch(request);
       },
 
-      apiIndex() {
+      apiIndex({ request }) {
+        // Browsers get the docs page; scripts asking for JSON keep the index.
+        const accept = request.headers.get("Accept") ?? "";
+        if (accept.includes("text/html"))
+          return renderHtml(renderPlowApiPage({ origin: PLOW_PUBLIC_ORIGIN }));
         return withCors(
           jsonResponse({
             name: "Where the Plow",
@@ -1119,6 +1123,9 @@ export function createPlowRouter(
               live_websocket: plowRoutes.live.href(),
               mcp: "/mcp",
             },
+            docs: `${PLOW_PUBLIC_ORIGIN}/api`,
+            notice: PLOW_API_NOTICE,
+            groups: PLOW_API_GROUPS,
           }),
         );
       },
