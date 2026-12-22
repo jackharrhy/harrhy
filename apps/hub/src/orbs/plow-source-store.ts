@@ -15,6 +15,7 @@ import {
   type PlowVehicleMeta,
 } from "../plow/coverage.ts";
 import {
+  depotAt,
   fetchPlowReadings,
   type PlowFetch,
   type PlowReading,
@@ -395,7 +396,9 @@ export async function createPlowSourceStore(
       }
     }
 
-    const ids = [...new Set(points.map((p) => p.vehicleId))];
+    // Parked trucks jitter around their yard; that isn't plowing, so it never counts as coverage.
+    const onRoad = points.filter((p) => !depotAt(source, p.lng, p.lat));
+    const ids = [...new Set(onRoad.map((p) => p.vehicleId))];
     const vehicles = new Map<string, PlowVehicleMeta>(archiveMeta);
     for (let i = 0; i < ids.length; i += SQL_PARAM_BATCH) {
       for (const v of db
@@ -411,7 +414,7 @@ export async function createPlowSourceStore(
         });
       }
     }
-    return buildTrails(source.id, points, vehicles);
+    return buildTrails(source.id, onRoad, vehicles);
   }
 
   function stats() {

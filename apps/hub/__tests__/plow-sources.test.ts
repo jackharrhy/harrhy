@@ -232,3 +232,25 @@ test("fetchPlowReadings merges Geotab files and rejects foreign signed URLs", as
     /responded 503/,
   );
 });
+
+test("depotAt finds trucks parked in a fleet's own yards only", async () => {
+  const { depotAt } = await import("../src/plow/sources.ts");
+  const stJohns = getPlowSource("st_johns");
+  assert.equal(depotAt(stJohns, -52.7395, 47.5473)?.id, "blackmarsh");
+  assert.equal(
+    depotAt(stJohns, -52.7395 + 0.0015, 47.5473)?.id,
+    "blackmarsh",
+    "~110 m east is inside",
+  );
+  assert.equal(
+    depotAt(stJohns, -52.7395 + 0.004, 47.5473),
+    null,
+    "~300 m east is on the road",
+  );
+  assert.equal(
+    depotAt(getPlowSource("mt_pearl"), -52.7395, 47.5473),
+    null,
+    "other fleets' yards don't apply",
+  );
+  assert.equal(depotAt(getPlowSource("torbay"), -52.7395, 47.5473), null);
+});

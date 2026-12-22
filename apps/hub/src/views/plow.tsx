@@ -26,6 +26,12 @@ export interface PlowPublicSource {
   readonly health: string;
   readonly lastSuccessAt: number | null;
   readonly vehicleCount: number;
+  readonly depots: readonly {
+    name: string;
+    lng: number;
+    lat: number;
+    radiusM: number;
+  }[];
 }
 
 /** Data colours for vehicle types (shared with the client legend and map layers). */

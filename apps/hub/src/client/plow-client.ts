@@ -8,6 +8,7 @@ import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";
 import { connectOrb } from "@harrhy/orbit/client";
 import type { PlowLiveVehicleRow } from "../orbs/plow-store.ts";
 import type { PlowPublicSource } from "../views/plow.tsx";
+import { depotAt, getPlowSource } from "../plow/sources.ts";
 import { wireAddressSearch } from "./plow-search.ts";
 
 interface PointFeature {
@@ -184,6 +185,7 @@ function applyFilters() {
   for (const layer of [
     "plow-live",
     "plow-live-labels",
+    "plow-recent",
     "plow-coverage-lines",
     "plow-coverage-heat",
   ]) {
@@ -252,6 +254,7 @@ function rowsToFeatures(rows: PlowLiveVehicleRow[]): PointFeature[] {
       bearing: v.bearing ?? 0,
       speed: v.speed,
       observed_at: v.observed_at,
+      depot: depotAt(getPlowSource(v.source_id), v.lng, v.lat)?.name ?? null,
     },
   }));
 }
@@ -312,9 +315,10 @@ function updateStatus() {
     (f) =>
       enabledSources.has(String(f.properties?.source)) &&
       enabledTypes.has(f.properties?.type_key),
-  ).length;
+  );
+  const parked = visible.filter((f) => f.properties?.depot).length;
   $("plow-status").textContent =
-    `${visible} vehicles${connected ? " · live" : ""}`;
+    `${visible.length - parked} on the road${parked ? ` · ${parked} at depots` : ""}${connected ? " · live" : ""}`;
 }
 
 setLive(boot.live.features);
@@ -338,12 +342,64 @@ function showDetail(p: Record<string, unknown>) {
     String(p.vehicle_type),
     source,
     typeof p.speed === "number" ? `${p.speed} km/h` : null,
+    p.depot ? `parked at ${String(p.depot)}` : null,
     `updated ${relativeTime(Number(p.observed_at))}`,
   ]
     .filter(Boolean)
     .join(" · ");
   $("plow-detail").hidden = false;
 }
+const RECENT_TRAIL_ZOOM = 15;
+const RECENT_TRAIL_GRID = 0.01;
+let recentKey = "";
+let recentAt = 0;
+
+/** Fetches the last hour of trails for the (grid-snapped, so cache-friendly) view. */
+async function refreshRecentTrails() {
+  const src = map.getSource("plow-recent") as
+    | maplibregl.GeoJSONSource
+    | undefined;
+  if (!src) return;
+  if (mode !== "live" || map.getZoom() < RECENT_TRAIL_ZOOM) {
+    if (recentKey) src.setData({ type: "FeatureCollection", features: [] });
+    recentKey = "";
+    return;
+  }
+  const b = map.getBounds();
+  const g = RECENT_TRAIL_GRID;
+  const key = [
+    Math.floor(b.getWest() / g) * g,
+    Math.floor(b.getSouth() / g) * g,
+    Math.ceil(b.getEast() / g) * g,
+    Math.ceil(b.getNorth() / g) * g,
+  ]
+    .map((n) => n.toFixed(2))
+    .join(",");
+  if (key === recentKey && Date.now() - recentAt < 60_000) return;
+  recentKey = key;
+  recentAt = Date.now();
+  try {
+    const fc = (await (
+      await fetch(`/api/coverage?hours=1&bbox=${key}`)
+    ).json()) as Collection<LineFeature>;
+    if (key !== recentKey) return;
+    src.setData({
+      type: "FeatureCollection",
+      features: fc.features.map((f) => ({
+        ...f,
+        properties: {
+          ...f.properties,
+          type_key: typeKey(String(f.properties.vehicle_type ?? "")),
+        },
+      })),
+    });
+  } catch {
+    recentKey = "";
+  }
+}
+map.on("moveend", () => void refreshRecentTrails());
+setInterval(() => void refreshRecentTrails(), 60_000);
+
 let trailRequest = 0;
 async function showTrail(p: Record<string, unknown>) {
   const request = ++trailRequest;
@@ -521,6 +577,7 @@ function applyLayerVisibility() {
   map.setLayoutProperty("plow-live", "visibility", vis(mode === "live"));
   map.setLayoutProperty("plow-live-labels", "visibility", vis(mode === "live"));
   map.setLayoutProperty("plow-trail", "visibility", vis(mode === "live"));
+  map.setLayoutProperty("plow-recent", "visibility", vis(mode === "live"));
   map.setLayoutProperty(
     "plow-coverage-lines",
     "visibility",
@@ -549,6 +606,7 @@ function setMode(next: Mode) {
   } else {
     stopPlayback();
     updateStatus();
+    void refreshRecentTrails();
   }
 }
 $("plow-mode-live").addEventListener("click", () => setMode("live"));
@@ -624,6 +682,88 @@ map.on("load", () => {
     },
   });
 
+  // Depots (#38): a ring and a name once you're close enough to care.
+  map.addSource("plow-depots", {
+    type: "geojson",
+    data: {
+      type: "FeatureCollection",
+      features: boot.sources.flatMap((s) =>
+        s.depots.map((d) => ({
+          type: "Feature" as const,
+          geometry: { type: "Point" as const, coordinates: [d.lng, d.lat] },
+          properties: { name: d.name, r: d.radiusM },
+        })),
+      ),
+    },
+  });
+  map.addLayer({
+    id: "plow-depots",
+    type: "circle",
+    source: "plow-depots",
+    minzoom: 11,
+    paint: {
+      // Metres → pixels at Newfoundland's latitude (z10 ≈ 103 m/px, z20 ≈ 0.1 m/px).
+      "circle-radius": [
+        "interpolate",
+        ["exponential", 2],
+        ["zoom"],
+        10,
+        ["/", ["get", "r"], 103],
+        20,
+        ["/", ["get", "r"], 0.1006],
+      ],
+      "circle-color": "#60a5fa",
+      "circle-opacity": 0.08,
+      "circle-stroke-color": "#60a5fa",
+      "circle-stroke-width": 1.5,
+      "circle-stroke-opacity": 0.6,
+    },
+  });
+  map.addLayer({
+    id: "plow-depot-labels",
+    type: "symbol",
+    source: "plow-depots",
+    minzoom: 13,
+    layout: {
+      "text-field": ["get", "name"],
+      "text-size": 11,
+      "text-anchor": "top",
+      "text-offset": [0, 0.6],
+    },
+    paint: {
+      "text-color": "#1e3a8a",
+      "text-halo-color": "#ffffff",
+      "text-halo-width": 1.5,
+    },
+  });
+
+  // Recent trails for everything in view once you're at street level (#21).
+  map.addSource("plow-recent", {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addLayer({
+    id: "plow-recent",
+    type: "line",
+    source: "plow-recent",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": [
+        "match",
+        ["get", "type_key"],
+        "loader",
+        colors.loader,
+        "grader",
+        colors.grader,
+        "other",
+        colors.other,
+        colors.plow,
+      ],
+      "line-width": 3,
+      "line-opacity": 0.5,
+    },
+  });
+
   map.addSource("plow-trail", {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
@@ -656,6 +796,10 @@ map.on("load", () => {
       "icon-allow-overlap": true,
       "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.8, 15, 1.5],
     },
+    // Parked at a depot: still shown, but clearly not out plowing (#38).
+    paint: {
+      "icon-opacity": ["case", ["to-boolean", ["get", "depot"]], 0.35, 1],
+    },
   });
   // Names once you're zoomed in enough to tell trucks apart (#19).
   map.addLayer({
@@ -674,9 +818,11 @@ map.on("load", () => {
       "text-color": "#0b1220",
       "text-halo-color": "#ffffff",
       "text-halo-width": 1.5,
+      "text-opacity": ["case", ["to-boolean", ["get", "depot"]], 0, 1],
     },
   });
   syncReplayLink();
+  void refreshRecentTrails();
 
   applyFilters();
   applyLayerVisibility();
