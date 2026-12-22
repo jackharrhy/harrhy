@@ -1,8 +1,21 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  max,
+  sql,
+} from "drizzle-orm";
 import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
 import {
+  ARCHIVE_INTERVAL_MS,
+  ARCHIVE_THIN_AFTER_MS,
   frameKey,
-  isPrunableFrame,
   NL511_ORIGIN,
   nl511ApiUrl,
   NTV_FEED_URL,
@@ -10,6 +23,7 @@ import {
   parse511Detail,
   parse511Icons,
   parseNtvFeed,
+  PLOW_USER_AGENT,
   plowsNearCamera,
   shouldArchiveFrame,
   type CameraRecord,
@@ -35,7 +49,8 @@ const CAMERA_GIVE_UP_AFTER = 6;
 const DETAIL_BATCH = 15;
 /** Cameras checked per poll; the oldest-checked go first. */
 const POLL_BATCH = 25;
-const USER_AGENT = "where-the-plow (+https://plow.harrhy.xyz)";
+/** R2 `delete()` takes at most 1000 keys. */
+const PRUNE_BATCH = 1000;
 
 export type PlowCameraRow = typeof plowCameras.$inferSelect;
 export type PlowCameraFrameRow = typeof plowCameraFrames.$inferSelect;
@@ -56,7 +71,6 @@ export interface PlowCameraBucket {
     body: Uint8Array,
     options?: { httpMetadata?: { contentType?: string } },
   ): Promise<unknown>;
-  get(key: string): Promise<{ body: ReadableStream<Uint8Array> } | null>;
   delete(keys: string | string[]): Promise<unknown>;
 }
 
@@ -82,7 +96,7 @@ export async function createPlowCameraStore(
   const runtime = new OrbRuntime(storage, PlowCameraOrb, { pollIntervalMs: 0 });
   await runtime.ensureMigrated();
   const db = runtime.db;
-  const headers = { "User-Agent": USER_AGENT };
+  const headers = { "User-Agent": PLOW_USER_AGENT };
 
   async function getJson(url: string): Promise<unknown> {
     const res = await options.fetchFn(url, {
@@ -146,7 +160,8 @@ export async function createPlowCameraStore(
       for (const cam of cams) upsertCamera(cam);
       return cams.filter((c) => !known.has(c.cameraId)).length;
     } catch (err) {
-      errors.push(`511 API: ${(err as Error).message}`);
+      // getJson only names the host, but runtime errors could still quote the URL.
+      errors.push(`511 API: ${(err as Error).message.replaceAll(key, "***")}`);
       return null;
     }
   }
@@ -161,11 +176,9 @@ export async function createPlowCameraStore(
       const sites = parse511Icons(
         await getJson(`${NL511_ORIGIN}/map/mapIcons/Cameras`),
       );
-      const missing = sites.filter(
-        (s) =>
-          !known.has(`nl511:${s.siteId}`) &&
-          ![...known].some((k) => k.startsWith(`nl511:${s.siteId}:`)),
-      );
+      // Multi-view sites are stored as `nl511:{site}:{view}`.
+      const knownSites = new Set([...known].map((id) => id.split(":")[1]));
+      const missing = sites.filter((s) => !knownSites.has(s.siteId));
       for (const site of missing.slice(0, DETAIL_BATCH)) {
         try {
           for (const cam of parse511Detail(
@@ -221,7 +234,11 @@ export async function createPlowCameraStore(
     return { added, pending: nl511.pending, errors };
   }
 
-  /** Checks the oldest-checked provincial cameras; archives new frames and records plow sightings. */
+  /**
+   * Checks the oldest-checked provincial cameras in parallel; archives new frames
+   * and records plow sightings. A frame only counts as seen once it is archived,
+   * so a failed download is retried on the next poll.
+   */
   async function pollFrames(): Promise<{
     checked: number;
     stored: number;
@@ -244,7 +261,7 @@ export async function createPlowCameraStore(
     let stored = 0;
     let sightings = 0;
 
-    for (const cam of due) {
+    async function pollOne(cam: PlowCameraRow) {
       let state = cam.camera_state;
       let failures = cam.consecutive_failures;
       const patch: Partial<PlowCameraRow> = { updated_at: now };
@@ -260,24 +277,7 @@ export async function createPlowCameraStore(
         if (lastModified && lastModified === cam.last_modified) {
           state = step(state, "unchanged");
         } else {
-          state = step(state, "frame");
-          patch.last_modified = lastModified;
           const near = plowsNearCamera(cam, live, now);
-          for (const s of near) {
-            db.insert(plowCameraSightings)
-              .values({
-                camera_id: cam.camera_id,
-                captured_at: now,
-                source_id: s.sourceId,
-                vehicle_id: s.vehicleId,
-                description: s.description,
-                vehicle_type: s.vehicleType,
-                distance_m: s.distanceM,
-              })
-              .onConflictDoNothing()
-              .run();
-            sightings += 1;
-          }
           if (
             options.bucket &&
             cam.archive_enabled &&
@@ -308,6 +308,23 @@ export async function createPlowCameraStore(
               stored += 1;
             }
           }
+          for (const s of near) {
+            db.insert(plowCameraSightings)
+              .values({
+                camera_id: cam.camera_id,
+                captured_at: now,
+                source_id: s.sourceId,
+                vehicle_id: s.vehicleId,
+                description: s.description,
+                vehicle_type: s.vehicleType,
+                distance_m: s.distanceM,
+              })
+              .onConflictDoNothing()
+              .run();
+            sightings += 1;
+          }
+          state = step(state, "frame");
+          patch.last_modified = lastModified;
         }
       } catch {
         failures += 1;
@@ -320,33 +337,58 @@ export async function createPlowCameraStore(
         .where(eq(plowCameras.camera_id, cam.camera_id))
         .run();
     }
+
+    await Promise.all(due.map(pollOne));
     if (due.length) runtime.invalidateViews("cameras");
     return { checked: due.length, stored, sightings };
   }
 
-  /** Thins quiet frames older than a week to one per hour (plow frames are kept forever). */
-  async function pruneFrames(): Promise<number> {
-    const now = clock();
-    const old = db
-      .select()
+  /**
+   * Thins quiet frames older than a week to the first of each hour (plow frames
+   * are kept forever), working forward from `from`. Returns how far it got, so the
+   * next run skips frames already handled rather than rescanning every kept one.
+   */
+  async function pruneFrames(
+    from: number,
+  ): Promise<{ pruned: number; through: number }> {
+    const cutoff = clock() - ARCHIVE_THIN_AFTER_MS;
+    const doomed = db
+      .select({
+        camera_id: plowCameraFrames.camera_id,
+        captured_at: plowCameraFrames.captured_at,
+        r2_key: plowCameraFrames.r2_key,
+      })
       .from(plowCameraFrames)
-      .where(lt(plowCameraFrames.captured_at, now - 7 * 86_400_000))
-      .limit(500)
-      .all()
-      .filter((f) => isPrunableFrame(f, now));
-    if (!old.length) return 0;
-    await options.bucket?.delete(old.map((f) => f.r2_key));
-    for (const f of old) {
-      db.delete(plowCameraFrames)
-        .where(
-          and(
-            eq(plowCameraFrames.camera_id, f.camera_id),
-            eq(plowCameraFrames.captured_at, f.captured_at),
-          ),
-        )
-        .run();
+      .where(
+        and(
+          gte(plowCameraFrames.captured_at, from),
+          lt(plowCameraFrames.captured_at, cutoff),
+          eq(plowCameraFrames.plow_count, 0),
+          sql`${plowCameraFrames.captured_at} % 3600000 >= ${ARCHIVE_INTERVAL_MS}`,
+        ),
+      )
+      .orderBy(asc(plowCameraFrames.captured_at))
+      .limit(PRUNE_BATCH)
+      .all();
+    if (doomed.length) {
+      await options.bucket?.delete(doomed.map((f) => f.r2_key));
+      for (const f of doomed) {
+        db.delete(plowCameraFrames)
+          .where(
+            and(
+              eq(plowCameraFrames.camera_id, f.camera_id),
+              eq(plowCameraFrames.captured_at, f.captured_at),
+            ),
+          )
+          .run();
+      }
     }
-    return old.length;
+    return {
+      pruned: doomed.length,
+      // A full batch may have stopped partway through a poll's frames; resume there.
+      through:
+        doomed.length < PRUNE_BATCH ? cutoff : doomed.at(-1)!.captured_at,
+    };
   }
 
   function listCameras() {
@@ -356,29 +398,35 @@ export async function createPlowCameraStore(
       .from(plowCameras)
       .orderBy(asc(plowCameras.camera_name))
       .all();
-    const recent = db
-      .select()
-      .from(plowCameraSightings)
-      .where(gte(plowCameraSightings.captured_at, now - 86_400_000))
-      .all();
-    const sightedAt = new Map<string, number>();
-    for (const s of recent)
-      sightedAt.set(
-        s.camera_id,
-        Math.max(sightedAt.get(s.camera_id) ?? 0, s.captured_at),
-      );
+    const sightedAt = new Map(
+      db
+        .select({
+          id: plowCameraSightings.camera_id,
+          at: max(plowCameraSightings.captured_at),
+        })
+        .from(plowCameraSightings)
+        .where(gte(plowCameraSightings.captured_at, now - 86_400_000))
+        .groupBy(plowCameraSightings.camera_id)
+        .all()
+        .map((r) => [r.id, r.at]),
+    );
     return cams.map((c) => ({
       ...c,
       last_sighting_at: sightedAt.get(c.camera_id) ?? null,
     }));
   }
 
-  function cameraDetail(cameraId: string, since: number) {
-    const camera = db
+  function getCamera(cameraId: string): PlowCameraRow | undefined {
+    return db
       .select()
       .from(plowCameras)
       .where(eq(plowCameras.camera_id, cameraId))
       .get();
+  }
+
+  /** The camera, its newest 500 frames since `since` (oldest first), and a week of sightings. */
+  function cameraDetail(cameraId: string, since: number) {
+    const camera = getCamera(cameraId);
     if (!camera) return null;
     const frames = db
       .select()
@@ -389,9 +437,10 @@ export async function createPlowCameraStore(
           gte(plowCameraFrames.captured_at, since),
         ),
       )
-      .orderBy(asc(plowCameraFrames.captured_at))
+      .orderBy(desc(plowCameraFrames.captured_at))
       .limit(500)
-      .all();
+      .all()
+      .toReversed();
     const sightings = db
       .select()
       .from(plowCameraSightings)
@@ -415,6 +464,7 @@ export async function createPlowCameraStore(
       .limit(Math.min(Math.max(limit, 1), 100))
       .all();
     if (!rows.length) return [];
+    // DO SQLite allows 100 bound parameters per statement.
     const ids = [...new Set(rows.map((r) => r.camera_id))].slice(0, 90);
     const cams = new Map(
       db
@@ -428,7 +478,12 @@ export async function createPlowCameraStore(
       db
         .select()
         .from(plowCameraFrames)
-        .where(inArray(plowCameraFrames.camera_id, ids))
+        .where(
+          and(
+            inArray(plowCameraFrames.camera_id, ids),
+            gte(plowCameraFrames.captured_at, rows.at(-1)!.captured_at),
+          ),
+        )
         .all()
         .map((f) => [`${f.camera_id}@${f.captured_at}`, f.r2_key]),
     );
@@ -439,19 +494,8 @@ export async function createPlowCameraStore(
     }));
   }
 
-  async function readFrame(key: string) {
-    if (!key.startsWith("plow/cameras/") || key.includes("..")) return null;
-    const known = db
-      .select({ k: plowCameraFrames.r2_key })
-      .from(plowCameraFrames)
-      .where(eq(plowCameraFrames.r2_key, key))
-      .get();
-    return known ? ((await options.bucket?.get(key)) ?? null) : null;
-  }
-
-  function cameraCount() {
-    return db.select({ id: plowCameras.camera_id }).from(plowCameras).all()
-      .length;
+  function cameraCount(): number {
+    return db.select({ n: count() }).from(plowCameras).get()?.n ?? 0;
   }
 
   return {
@@ -460,9 +504,9 @@ export async function createPlowCameraStore(
     pollFrames,
     pruneFrames,
     listCameras,
+    getCamera,
     cameraDetail,
     recentSightings,
-    readFrame,
     cameraCount,
   };
 }

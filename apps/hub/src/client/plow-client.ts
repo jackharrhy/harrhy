@@ -49,8 +49,24 @@ interface CoverageFeature {
   };
 }
 
+const POPUP_CSS = `
+.plow-vehicle-tag .maplibregl-popup-tip { display: none; }
+.plow-vehicle-tag .maplibregl-popup-content {
+  background: rgb(255 255 255 / 0.94); color: #1f2933; border-radius: 0; padding: 4px 8px;
+  border: 1px solid #d9dde1; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); font: 12px/1.35 system-ui, sans-serif;
+  pointer-events: none;
+}
+.plow-vehicle { display: grid; gap: 1px; }
+.plow-vehicle span { color: #5f6b76; font-size: 11px; white-space: nowrap; }
+.maplibregl-ctrl-group, .maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib-button { border-radius: 0 !important; }
+.maplibregl-ctrl-group:not(:empty) { box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); border: 1px solid #d9dde1; }
+@media (max-width: 640px) {
+  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: var(--plow-dock-height, 0px); }
+}
+`;
+
 const style = document.createElement("style");
-style.textContent = maplibreCss;
+style.textContent = maplibreCss + POPUP_CSS;
 document.head.appendChild(style);
 
 const $ = <T extends HTMLElement>(id: string) =>
@@ -59,6 +75,18 @@ const boot = JSON.parse($("plow-boot").textContent ?? "{}") as Boot;
 const colors = Object.fromEntries(
   boot.types.map((t) => [t.key, t.color]),
 ) as Record<TypeKey, string>;
+const typeColor: maplibregl.ExpressionSpecification = [
+  "match",
+  ["get", "type_key"],
+  "loader",
+  colors.loader,
+  "grader",
+  colors.grader,
+  "other",
+  colors.other,
+  colors.plow,
+];
+const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
 export function typeKey(vehicleType: string): TypeKey {
   const t = vehicleType.toUpperCase();
@@ -106,6 +134,7 @@ const map = new maplibregl.Map({
   zoom: savedView?.zoom ?? 12,
   attributionControl: { compact: true },
 });
+const geojson = (id: string) => map.getSource<maplibregl.GeoJSONSource>(id);
 map.addControl(
   new maplibregl.NavigationControl({ showCompass: false }),
   "bottom-left",
@@ -229,6 +258,10 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(
 
 // ── Live vehicles ───────────────────────────────────────────────────────
 
+// Declared before the first setLive(), whose status line reads it.
+type Mode = "live" | "coverage";
+let mode: Mode = "live";
+
 let liveFeatures: PointFeature[] = [];
 
 function withTypeKeys(features: PointFeature[]) {
@@ -260,20 +293,18 @@ function rowsToFeatures(rows: PlowLiveVehicleRow[]): PointFeature[] {
 }
 
 const TWEEN_MS = 1200;
-const featureKey = (f: PointFeature) =>
-  `${f.properties.source}/${f.properties.vehicle_id}`;
+const vehicleKey = (p: Record<string, unknown>) =>
+  `${String(p.source)}/${String(p.vehicle_id)}`;
 let tweenFrame: number | null = null;
 
 /** Glide vehicles from where they were drawn to their new position (#9). */
 function setLive(features: PointFeature[]) {
   const from = new Map(
-    liveFeatures.map((f) => [featureKey(f), f.geometry.coordinates]),
+    liveFeatures.map((f) => [vehicleKey(f.properties), f.geometry.coordinates]),
   );
   liveFeatures = withTypeKeys(features);
   updateStatus();
-  const src = map.getSource("plow-live") as
-    | maplibregl.GeoJSONSource
-    | undefined;
+  const src = geojson("plow-live");
   if (!src) return;
   if (tweenFrame !== null) cancelAnimationFrame(tweenFrame);
   const reduceMotion = window.matchMedia(
@@ -284,7 +315,7 @@ function setLive(features: PointFeature[]) {
     const k = reduceMotion ? 1 : Math.min(1, (now - started) / TWEEN_MS);
     const ease = 1 - (1 - k) ** 3;
     const tweened = liveFeatures.map((f) => {
-      const a = from.get(featureKey(f));
+      const a = from.get(vehicleKey(f.properties));
       const [x, y] = f.geometry.coordinates;
       // Big jumps (new vehicle, long gap) snap instead of sliding across town.
       if (!a || k === 1 || Math.abs(a[0] - x) + Math.abs(a[1] - y) > 0.02)
@@ -302,7 +333,7 @@ function setLive(features: PointFeature[]) {
     });
     src.setData({ type: "FeatureCollection", features: tweened });
     if (selectedKey && vehiclePopup) {
-      const f = tweened.find((t) => featureKey(t) === selectedKey);
+      const f = tweened.find((t) => vehicleKey(t.properties) === selectedKey);
       if (f) vehiclePopup.setLngLat(f.geometry.coordinates);
     }
     tweenFrame = k < 1 ? requestAnimationFrame(frame) : null;
@@ -371,7 +402,7 @@ function showDetail(p: Record<string, unknown>, at: [number, number]) {
     .join(" · ");
   root.appendChild(name);
   root.appendChild(meta);
-  const popup = new maplibregl.Popup({
+  vehiclePopup = new maplibregl.Popup({
     className: "plow-vehicle-tag",
     anchor: "left",
     offset: [16, 0],
@@ -383,15 +414,7 @@ function showDetail(p: Record<string, unknown>, at: [number, number]) {
     .setLngLat(at)
     .setDOMContent(root)
     .addTo(map);
-  vehiclePopup = popup;
-  selectedKey = `${String(p.source)}:${String(p.vehicle_id)}`;
-  popup.on("close", () => {
-    if (vehiclePopup === popup) {
-      vehiclePopup = null;
-      selectedKey = null;
-      clearTrail();
-    }
-  });
+  selectedKey = vehicleKey(p);
 }
 const RECENT_TRAIL_ZOOM = 13;
 const RECENT_TRAIL_GRID = 0.01;
@@ -400,12 +423,10 @@ let recentAt = 0;
 
 /** Fetches the last hour of trails for the (grid-snapped, so cache-friendly) view. */
 async function refreshRecentTrails() {
-  const src = map.getSource("plow-recent") as
-    | maplibregl.GeoJSONSource
-    | undefined;
+  const src = geojson("plow-recent");
   if (!src) return;
   if (mode !== "live" || map.getZoom() < RECENT_TRAIL_ZOOM) {
-    if (recentKey) src.setData({ type: "FeatureCollection", features: [] });
+    if (recentKey) src.setData(EMPTY);
     recentKey = "";
     return;
   }
@@ -457,9 +478,7 @@ async function showTrail(p: Record<string, unknown>) {
       await fetch(`/api/coverage?${params}`)
     ).json()) as Collection<LineFeature>;
     if (request !== trailRequest) return;
-    (
-      map.getSource("plow-trail") as maplibregl.GeoJSONSource | undefined
-    )?.setData({
+    geojson("plow-trail")?.setData({
       type: "FeatureCollection",
       features: fc.features.map((f) => ({
         ...f,
@@ -476,18 +495,11 @@ async function showTrail(p: Record<string, unknown>) {
 
 function clearTrail() {
   trailRequest++;
-  (
-    map.getSource("plow-trail") as maplibregl.GeoJSONSource | undefined
-  )?.setData({
-    type: "FeatureCollection",
-    features: [],
-  });
+  geojson("plow-trail")?.setData(EMPTY);
 }
 
 // ── Coverage ────────────────────────────────────────────────────────────
 
-type Mode = "live" | "coverage";
-let mode: Mode = "live";
 let coverage: CoverageFeature[] = [];
 let windowStart = 0;
 let windowEnd = 0;
@@ -535,9 +547,7 @@ function clippedCoverage(cutoff: number): Collection<LineFeature> {
 
 function renderCoverage() {
   const cutoff = cutoffFromSlider();
-  (
-    map.getSource("plow-coverage") as maplibregl.GeoJSONSource | undefined
-  )?.setData(clippedCoverage(cutoff));
+  geojson("plow-coverage")?.setData(clippedCoverage(cutoff));
   const label = $("plow-time-label");
   label.textContent =
     Number(($("plow-time") as HTMLInputElement).value) >= 1000
@@ -684,18 +694,18 @@ $("plow-style").addEventListener("click", (e) => {
 });
 
 const vis = (on: boolean) => (on ? "visible" : "none");
+const LIVE_LAYERS = [
+  "plow-live",
+  "plow-live-labels",
+  "plow-trail",
+  "plow-trail-casing",
+  "plow-recent",
+];
 
 function applyLayerVisibility() {
   if (!map.getLayer("plow-live")) return;
-  map.setLayoutProperty("plow-live", "visibility", vis(mode === "live"));
-  map.setLayoutProperty("plow-live-labels", "visibility", vis(mode === "live"));
-  map.setLayoutProperty("plow-trail", "visibility", vis(mode === "live"));
-  map.setLayoutProperty(
-    "plow-trail-casing",
-    "visibility",
-    vis(mode === "live"),
-  );
-  map.setLayoutProperty("plow-recent", "visibility", vis(mode === "live"));
+  for (const id of LIVE_LAYERS)
+    map.setLayoutProperty(id, "visibility", vis(mode === "live"));
   map.setLayoutProperty(
     "plow-coverage-lines",
     "visibility",
@@ -718,7 +728,7 @@ function setMode(next: Mode) {
     String(mode === "coverage"),
   );
   $("plow-coverage").hidden = mode !== "coverage";
-  $("plow-dock-toggle").hidden = mode !== "coverage";
+  dockToggle.hidden = mode !== "coverage";
   closeVehicle();
   applyLayerVisibility();
   if (mode === "coverage") {
@@ -802,21 +812,6 @@ document.addEventListener("keydown", (e) => {
   roadsLayer?.close();
 });
 
-const POPUP_CSS = `
-.plow-vehicle-tag .maplibregl-popup-tip { display: none; }
-.plow-vehicle-tag .maplibregl-popup-content {
-  background: rgb(255 255 255 / 0.94); color: #1f2933; border-radius: 0; padding: 4px 8px;
-  border: 1px solid #d9dde1; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); font: 12px/1.35 system-ui, sans-serif;
-  pointer-events: none;
-}
-.plow-vehicle { display: grid; gap: 1px; }
-.plow-vehicle span { color: #5f6b76; font-size: 11px; white-space: nowrap; }
-.maplibregl-ctrl-group, .maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib-button { border-radius: 0 !important; }
-.maplibregl-ctrl-group:not(:empty) { box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); border: 1px solid #d9dde1; }
-@media (max-width: 640px) {
-  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: var(--plow-dock-height, 0px); }
-}
-`;
 // MapLibre opens the compact attribution on narrow screens; start it folded.
 map.once("idle", () => {
   if (!phone.matches) return;
@@ -834,11 +829,7 @@ new ResizeObserver(([entry]) => {
     "--plow-dock-height",
     `${Math.ceil(entry!.borderBoxSize[0]?.blockSize ?? 0)}px`,
   );
-}).observe($("plow-dock"));
-
-const popupStyle = document.createElement("style");
-popupStyle.textContent = POPUP_CSS;
-document.head.appendChild(popupStyle);
+}).observe(dock);
 
 // ── Layers ──────────────────────────────────────────────────────────────
 
@@ -848,7 +839,7 @@ map.on("load", () => {
 
   map.addSource("plow-coverage", {
     type: "geojson",
-    data: { type: "FeatureCollection", features: [] },
+    data: EMPTY,
   });
   map.addLayer({
     id: "plow-coverage-lines",
@@ -856,17 +847,7 @@ map.on("load", () => {
     source: "plow-coverage",
     layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
     paint: {
-      "line-color": [
-        "match",
-        ["get", "type_key"],
-        "loader",
-        colors.loader,
-        "grader",
-        colors.grader,
-        "other",
-        colors.other,
-        colors.plow,
-      ],
+      "line-color": typeColor,
       "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 16, 5],
       "line-opacity": 0.75,
     },
@@ -949,7 +930,7 @@ map.on("load", () => {
   // Recent trails for everything in view once you're at street level (#21).
   map.addSource("plow-recent", {
     type: "geojson",
-    data: { type: "FeatureCollection", features: [] },
+    data: EMPTY,
   });
   map.addLayer({
     id: "plow-recent",
@@ -958,17 +939,7 @@ map.on("load", () => {
     minzoom: 13,
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
-      "line-color": [
-        "match",
-        ["get", "type_key"],
-        "loader",
-        colors.loader,
-        "grader",
-        colors.grader,
-        "other",
-        colors.other,
-        colors.plow,
-      ],
+      "line-color": typeColor,
       "line-width": ["interpolate", ["linear"], ["zoom"], 13, 1.5, 16, 3.5],
       "line-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.5, 0.45],
     },
@@ -976,7 +947,7 @@ map.on("load", () => {
 
   map.addSource("plow-trail", {
     type: "geojson",
-    data: { type: "FeatureCollection", features: [] },
+    data: EMPTY,
   });
   map.addLayer({
     id: "plow-trail-casing",
@@ -995,17 +966,7 @@ map.on("load", () => {
     source: "plow-trail",
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
-      "line-color": [
-        "match",
-        ["get", "type_key"],
-        "loader",
-        colors.loader,
-        "grader",
-        colors.grader,
-        "other",
-        colors.other,
-        colors.plow,
-      ],
+      "line-color": typeColor,
       "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3, 16, 5],
     },
   });

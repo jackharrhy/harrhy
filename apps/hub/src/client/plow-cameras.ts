@@ -109,15 +109,12 @@ const CAM_CSS = `
 
 const STORE_KEY = "plow:camera-windows";
 
-/** Where a window's top-left corner sits on the map. Older saves held screen x/y. */
+/** A window's top-left corner on the map, its natural-size zoom, and its width. */
 interface SavedWindow {
   id: string;
-  /** The zoom at which the window shows at its natural size. */
-  z?: number;
-  lng?: number;
-  lat?: number;
-  x?: number;
-  y?: number;
+  lng: number;
+  lat: number;
+  z: number;
   w: number;
 }
 
@@ -128,7 +125,9 @@ function readSaved(): SavedWindow[] {
       ? (raw as SavedWindow[]).filter(
           (w) =>
             typeof w?.id === "string" &&
-            (Number.isFinite(w.lng) || Number.isFinite(w.x)),
+            Number.isFinite(w.lng) &&
+            Number.isFinite(w.lat) &&
+            Number.isFinite(w.z),
         )
       : [];
   } catch {
@@ -164,6 +163,29 @@ interface CameraWindow {
 
 const SVG = "http://www.w3.org/2000/svg";
 const MIN_SCALE = 0.15;
+
+async function playStream(
+  stream: string,
+  video: HTMLVideoElement,
+  isOpen: () => boolean,
+) {
+  const { hls: src } = (await (await fetch(stream)).json()) as {
+    hls?: string;
+  };
+  if (!src || !isOpen()) return null;
+  if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.src = src;
+    void video.play().catch(() => undefined);
+    return null;
+  }
+  const { default: Hls } = await import("hls.js");
+  if (!Hls.isSupported() || !isOpen()) return null;
+  const player = new Hls({ lowLatencyMode: false });
+  player.loadSource(src);
+  player.attachMedia(video);
+  void video.play().catch(() => undefined);
+  return player;
+}
 
 export function installCameras(
   map: maplibregl.Map,
@@ -272,8 +294,7 @@ export function installCameras(
   }
 
   function setOpenState(id: string, isOpen: boolean) {
-    if (map.getSource("plow-cameras"))
-      map.setFeatureState({ source: "plow-cameras", id }, { open: isOpen });
+    map.setFeatureState({ source: "plow-cameras", id }, { open: isOpen });
   }
 
   /** Keep a window inside the map and clear of the panel and the time dock. */
@@ -354,25 +375,6 @@ export function installCameras(
     save();
   }
 
-  async function playStream(cam: CameraSummary, video: HTMLVideoElement) {
-    const { hls: src } = (await (await fetch(cam.stream!)).json()) as {
-      hls?: string;
-    };
-    if (!src || !windows.has(cam.id)) return null;
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = src;
-      void video.play().catch(() => undefined);
-      return null;
-    }
-    const { default: Hls } = await import("hls.js");
-    if (!Hls.isSupported() || !windows.has(cam.id)) return null;
-    const player = new Hls({ lowLatencyMode: false });
-    player.loadSource(src);
-    player.attachMedia(video);
-    void video.play().catch(() => undefined);
-    return player;
-  }
-
   function open(id: string, at?: SavedWindow) {
     const existing = windows.get(id);
     if (existing) {
@@ -384,6 +386,7 @@ export function installCameras(
     hooks.beforeOpen();
 
     let timer: number | null = null;
+    let resizeSave: number | null = null;
     let player: { destroy(): void } | null = null;
     const credit = cam.provider === "gov_nl" ? "© Gov. of NL" : "NTV";
     const media: HTMLImageElement | HTMLVideoElement = cam.stream
@@ -451,9 +454,14 @@ export function installCameras(
 
     // First placement: beside the camera and on screen. After that the window
     // lives at a map position, so it travels with the map like the camera does.
-    const placed = Boolean(at);
+    const taken = (tx: number, ty: number) =>
+      [...windows.values()].some(
+        (o) =>
+          o.root !== root &&
+          Math.abs(o.root.offsetLeft - tx) < 12 &&
+          Math.abs(o.root.offsetTop - ty) < 12,
+      );
     const place = () => {
-      if (placed) return;
       const p = map.project([cam.lng, cam.lat]);
       const w = root.offsetWidth;
       const h = root.offsetHeight || w * 0.85;
@@ -462,18 +470,9 @@ export function installCameras(
       let y = p.y - h / 2;
       if (x + w > box.width - 8) x = p.x - 28 - w;
       // Don't stack exactly on another window.
-      {
-        const taken = (tx: number, ty: number) =>
-          [...windows.values()].some(
-            (o) =>
-              o.root !== root &&
-              Math.abs(o.root.offsetLeft - tx) < 12 &&
-              Math.abs(o.root.offsetTop - ty) < 12,
-          );
-        for (let i = 0; i < 20 && taken(x, y); i++) {
-          x += 18;
-          y += 18;
-        }
+      for (let i = 0; i < 20 && taken(x, y); i++) {
+        x += 18;
+        y += 18;
       }
       const c = clamp(x, y, w, h);
       win.anchor = map.unproject([c.x, c.y]);
@@ -481,23 +480,25 @@ export function installCameras(
       drawLines();
     };
 
-    const saved =
-      at && Number.isFinite(at.lng) && Number.isFinite(at.lat)
-        ? { lng: at.lng!, lat: at.lat! }
-        : at
-          ? map.unproject([at.x ?? 0, at.y ?? 0])
-          : { lng: cam.lng, lat: cam.lat };
     const win: CameraWindow = {
       cam,
       root,
-      anchor: { lng: saved.lng, lat: saved.lat },
+      anchor: at
+        ? { lng: at.lng, lat: at.lat }
+        : { lng: cam.lng, lat: cam.lat },
       zoom: at?.z ?? map.getZoom(),
       scale: 1,
       line,
       dot,
       destroy() {
         if (timer !== null) window.clearInterval(timer);
+        if (resizeSave !== null) window.clearTimeout(resizeSave);
         player?.destroy();
+        // Safari plays HLS natively; drop the source so it stops downloading.
+        if (media instanceof HTMLVideoElement) {
+          media.removeAttribute("src");
+          media.load();
+        }
         resize.disconnect();
         root.remove();
         line.remove();
@@ -506,9 +507,10 @@ export function installCameras(
     };
     windows.set(id, win);
     setOpenState(id, true);
-    position(win);
-    place();
-    drawLines();
+    if (at) {
+      position(win);
+      drawLines();
+    } else place();
 
     closeBtn.addEventListener("click", () => close(id));
     root.addEventListener("pointerdown", () => {
@@ -541,7 +543,6 @@ export function installCameras(
       header.addEventListener("pointerup", up);
       header.addEventListener("pointercancel", up);
     });
-    let resizeSave: number | null = null;
     const resize = new ResizeObserver(() => {
       drawLines();
       if (resizeSave !== null) window.clearTimeout(resizeSave);
@@ -553,7 +554,11 @@ export function installCameras(
     const liveSrc = () =>
       `${cam.live_image}?t=${Math.floor(Date.now() / 60_000)}`;
     if (cam.stream) {
-      void playStream(cam, media as HTMLVideoElement)
+      void playStream(
+        cam.stream,
+        media as HTMLVideoElement,
+        () => windows.get(id) === win,
+      )
         .then((p) => {
           if (windows.get(id) === win) player = p;
           else p?.destroy();

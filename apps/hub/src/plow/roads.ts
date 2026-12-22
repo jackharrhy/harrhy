@@ -4,13 +4,14 @@
  * wherever it is shown.
  */
 
-import { NL511_ORIGIN, nl511ApiUrl } from "./cameras.ts";
+import { nl511ApiUrl, PLOW_USER_AGENT } from "./cameras.ts";
 import type { PlowFetch } from "./sources.ts";
 
 export const ROADS_CREDIT = "511 NL · Government of Newfoundland and Labrador";
 /** 511 throttles keys; one upstream call per resource per this long is plenty. */
 const ROADS_TTL_MS = 5 * 60_000;
-const USER_AGENT = "where-the-plow (+https://plow.harrhy.xyz)";
+/** After a failed refresh, wait this long before asking 511 again. */
+const ROADS_RETRY_MS = 60_000;
 
 /** Map colour buckets, mildest first. */
 export type RoadLevel = "bare" | "partly" | "covered";
@@ -221,30 +222,31 @@ export interface RoadReport<F> {
 
 /**
  * Fetches a 511 resource at most once per `ROADS_TTL_MS` per isolate, sharing
- * in-flight requests. A failed refresh keeps serving the last good copy.
+ * in-flight requests. A failed refresh keeps serving the last good copy and
+ * isn't retried for `ROADS_RETRY_MS`, so an outage or a throttled key doesn't
+ * make every request wait on 511.
  */
 export function createRoadFeed<F>(
   resource: string,
   parse: (data: unknown) => F[],
 ) {
   let cached: RoadReport<F> | null = null;
+  let failure: { at: number; error: unknown } | null = null;
   let inflight: Promise<RoadReport<F>> | null = null;
 
   async function refresh(key: string, fetchFn: PlowFetch, now: number) {
     const res = await fetchFn(nl511ApiUrl(resource, key), {
-      headers: { "User-Agent": USER_AGENT },
+      headers: { "User-Agent": PLOW_USER_AGENT },
       signal: AbortSignal.timeout(15_000),
     });
     // Never echo the URL: it carries the key.
-    if (!res.ok)
-      throw new Error(`${new URL(NL511_ORIGIN).host} responded ${res.status}`);
-    cached = {
+    if (!res.ok) throw new Error(`511nl.ca responded ${res.status}`);
+    return {
       credit: ROADS_CREDIT,
       fetched_at: now,
-      type: "FeatureCollection",
+      type: "FeatureCollection" as const,
       features: parse(await res.json()),
     };
-    return cached;
   }
 
   return async function read(
@@ -253,7 +255,22 @@ export function createRoadFeed<F>(
     now = Date.now(),
   ): Promise<RoadReport<F>> {
     if (cached && now - cached.fetched_at < ROADS_TTL_MS) return cached;
-    inflight ??= refresh(key, fetchFn, now).finally(() => (inflight = null));
+    if (failure && now - failure.at < ROADS_RETRY_MS) {
+      if (cached) return cached;
+      throw failure.error;
+    }
+    inflight ??= refresh(key, fetchFn, now)
+      .then(
+        (report) => {
+          failure = null;
+          return (cached = report);
+        },
+        (error: unknown) => {
+          failure = { at: now, error };
+          throw error;
+        },
+      )
+      .finally(() => (inflight = null));
     try {
       return await inflight;
     } catch (err) {

@@ -34,12 +34,10 @@ const match = (
     "#9ca3af",
   ] as unknown as maplibregl.ExpressionSpecification;
 
-function line(text: string, className?: string): HTMLElement {
-  const node = document.createElement(
-    className === "title" ? "strong" : "span",
-  );
+function line(text: string, className = "", tag = "span"): HTMLElement {
+  const node = document.createElement(tag);
   node.textContent = text;
-  if (className && className !== "title") node.className = className;
+  node.className = className;
   return node;
 }
 
@@ -100,6 +98,13 @@ export function installRoads(
     "plow-roads-toggle",
   ) as HTMLInputElement | null;
 
+  try {
+    if (toggle && localStorage.getItem("plow:roads") === "off")
+      toggle.checked = false;
+  } catch {
+    // Storage blocked; default on.
+  }
+
   const style = document.createElement("style");
   style.textContent = ROADS_CSS;
   document.head.appendChild(style);
@@ -127,7 +132,6 @@ export function installRoads(
           15,
           8,
         ],
-        // Strong when looking at the province, faint once you're down among the trucks.
         // Strong at province zoom, faint among the trucks, and fading as 511's report ages.
         "line-opacity": [
           "interpolate",
@@ -229,12 +233,6 @@ export function installRoads(
     if (more) window.setInterval(() => void load(), 5 * 60_000);
   });
 
-  try {
-    if (toggle && localStorage.getItem("plow:roads") === "off")
-      toggle.checked = false;
-  } catch {
-    // Storage blocked; default on.
-  }
   toggle?.addEventListener("change", () => {
     try {
       localStorage.setItem("plow:roads", toggle.checked ? "on" : "off");
@@ -268,21 +266,21 @@ export function installRoads(
       .addTo(map);
   }
 
-  const covered = (e: maplibregl.MapMouseEvent) =>
+  const covered = (e: maplibregl.MapMouseEvent, layers: string[]) =>
     map.queryRenderedFeatures(e.point, {
-      layers: ABOVE.filter((id) => map.getLayer(id)),
+      layers: layers.filter((id) => map.getLayer(id)),
     }).length > 0;
 
   map.on("click", "plow-road-events", (e) => {
     const p = e.features?.[0]?.properties;
-    if (!p || covered(e)) return;
+    if (!p || covered(e, ABOVE)) return;
     const kind = ROAD_EVENT_KINDS.find((k) => k.key === p.kind);
     const tag = line(
       p.closure ? "Full closure" : (kind?.label ?? "Event"),
       "tag",
     );
     tag.style.background = kind?.color ?? "#475569";
-    const nodes = [tag, line(String(p.description), "title")];
+    const nodes = [tag, line(String(p.description), "", "strong")];
     if (p.comment && p.comment !== "null") nodes.push(line(String(p.comment)));
     const times = [
       p.starts_at ? `Since ${WHEN.format(Number(p.starts_at))}` : null,
@@ -294,13 +292,8 @@ export function installRoads(
 
   map.on("click", "plow-roads", (e) => {
     const p = e.features?.[0]?.properties;
-    if (!p || covered(e)) return;
     // An event marker on top of the road gets the click instead.
-    if (
-      map.queryRenderedFeatures(e.point, { layers: ["plow-road-events"] })
-        .length
-    )
-      return;
+    if (!p || covered(e, [...ABOVE, "plow-road-events"])) return;
     const level = ROAD_LEVELS.find((l) => l.key === p.level);
     const tag = line(String(p.condition), "tag");
     tag.style.background = level?.color ?? "#9ca3af";
@@ -312,7 +305,7 @@ export function installRoads(
       // MapLibre hands arrays back as JSON strings; ignore anything else.
     }
     const nodes = [
-      line([p.roadway, p.location].filter(Boolean).join(" · "), "title"),
+      line([p.roadway, p.location].filter(Boolean).join(" · "), "", "strong"),
       tag,
     ];
     if (secondary.length) nodes.push(line(secondary.join(", ")));

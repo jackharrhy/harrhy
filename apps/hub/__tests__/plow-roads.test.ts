@@ -82,6 +82,8 @@ test("road feeds call 511 once per window and fall back to the last good copy", 
   const stale = await read("k", fetchFn, t + 10 * 60_000);
   assert.equal(calls, 2);
   assert.equal(stale.features.length, 1);
+  await read("k", fetchFn, t + 10 * 60_000 + 30_000);
+  assert.equal(calls, 2, "a failure backs off before asking 511 again");
   await assert.rejects(
     createRoadFeed("event", parseRoadEvents)("k", fetchFn, t),
     (err: Error) => !err.message.includes("key="),

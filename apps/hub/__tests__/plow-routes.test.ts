@@ -111,10 +111,6 @@ async function setup(
         async put(key, body) {
           frames.set(key, body);
         },
-        async get(key) {
-          const b = frames.get(key);
-          return b ? { body: new Blob([new Uint8Array(b)]).stream() } : null;
-        },
         async delete() {},
       },
     },
@@ -154,7 +150,7 @@ async function setup(
     cameraDetail: async (id, since) => cameras.cameraDetail(id, since),
     recentSightings: async (limit) => cameras.recentSightings(limit),
     cameraStream: async (id) => {
-      const feed = cameras.cameraDetail(id, NOW)?.camera.feed_url;
+      const feed = cameras.getCamera(id)?.feed_url;
       if (!feed) return null;
       const { resolveNtvStream } = await import("../src/plow/cameras.ts");
       return resolveNtvStream(feed, cameraUpstream);

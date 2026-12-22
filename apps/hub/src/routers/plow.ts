@@ -47,7 +47,7 @@ import {
   type PlowTrail,
 } from "../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
-import { CAMERA_CREDIT } from "../plow/cameras.ts";
+import { CAMERA_CREDIT, PLOW_USER_AGENT } from "../plow/cameras.ts";
 import {
   createRoadFeed,
   parseRoadEvents,
@@ -324,7 +324,7 @@ async function searchAddress(
   url.searchParams.set("limit", "6");
   const res = await fetchFn(url.toString(), {
     headers: {
-      "User-Agent": "where-the-plow (+https://plow.harrhy.xyz)",
+      "User-Agent": PLOW_USER_AGENT,
       "Accept-Language": "en",
     },
     signal: AbortSignal.timeout(8_000),
@@ -749,7 +749,7 @@ export function createPlowRouter(
       async apiCamera({ request, params, url }) {
         const hours = Math.min(
           Math.max(Number(url.searchParams.get("hours") ?? 24) || 24, 1),
-          24 * 7,
+          MAX_HOURS,
         );
         const detail = await client.cameraDetail(
           params.id,
@@ -836,30 +836,25 @@ export function createPlowRouter(
           const src = detail?.camera.image_url;
           if (!src) return new Response("Not found", { status: 404 });
           const upstream = await fetchFn(src, {
-            headers: {
-              "User-Agent": "where-the-plow (+https://plow.harrhy.xyz)",
-            },
+            headers: { "User-Agent": PLOW_USER_AGENT },
             signal: AbortSignal.timeout(10_000),
           }).catch(() => null);
           if (!upstream?.ok)
             return new Response("Camera unavailable", { status: 502 });
-          return new Response(upstream.body, {
-            headers: {
-              "Content-Type": "image/jpeg",
-              "Cache-Control": "public, max-age=60",
-              "Access-Control-Allow-Origin": "*",
-              ...(upstream.headers.get("Last-Modified")
-                ? { "Last-Modified": upstream.headers.get("Last-Modified")! }
-                : {}),
-            },
+          const headers = new Headers({
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "public, max-age=60",
+            "Access-Control-Allow-Origin": "*",
           });
+          const lastModified = upstream.headers.get("Last-Modified");
+          if (lastModified) headers.set("Last-Modified", lastModified);
+          return new Response(upstream.body, { headers });
         });
       },
 
       async cameraFrame({ url }) {
-        const key = decodeURIComponent(
-          url.pathname.replace(/^\/camera-frames\//, ""),
-        );
+        // Frame keys never need escaping; matching the raw path avoids decodeURIComponent throwing.
+        const key = url.pathname.replace(/^\/camera-frames\//, "");
         if (
           !/^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.jpg$/.test(key)
         ) {
@@ -1215,7 +1210,9 @@ async function roadResponse(
   try {
     report = await read();
   } catch {
-    return withCors(jsonResponse({ error: "511 NL is not responding" }, 502));
+    return withCors(
+      jsonResponse({ error: "511 NL is not responding" }, 502, "no-store"),
+    );
   }
   if (!report)
     return withCors(

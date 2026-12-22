@@ -21,7 +21,7 @@ import {
   PLOW_SOURCES,
   type PlowReading,
 } from "../plow/sources.ts";
-import { resolveNtvStream } from "../plow/cameras.ts";
+import { ARCHIVE_THIN_AFTER_MS, resolveNtvStream } from "../plow/cameras.ts";
 import {
   createPlowCameraStore,
   type PlowCameraStore,
@@ -164,24 +164,20 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
   async ensurePollers(): Promise<void> {
     if ((await this.ctx.storage.getAlarm()) === null) {
       await this.alarm();
-    } else {
-      await getPlowCameraStub(this.env)
-        .start()
-        .catch(() => undefined);
     }
   }
 
   async alarm(): Promise<void> {
-    await Promise.all(
-      PLOW_SOURCES.map((s) =>
+    await Promise.all([
+      ...PLOW_SOURCES.map((s) =>
         getPlowSourceStub(this.env, s.id)
           .start(s.id)
           .catch(() => undefined),
       ),
-    );
-    await getPlowCameraStub(this.env)
-      .start()
-      .catch(() => undefined);
+      getPlowCameraStub(this.env)
+        .start()
+        .catch(() => undefined),
+    ]);
     await this.ctx.storage.setAlarm(Date.now() + WATCHDOG_INTERVAL_MS);
   }
 
@@ -298,7 +294,8 @@ const CAMERA_REGISTRY_MS = 6 * 60 * 60_000;
  * next poll re-syncs the registry instead of waiting out CAMERA_REGISTRY_MS.
  */
 const CAMERA_REGISTRY_VERSION = 2;
-const CAMERA_PRUNE_MS = 24 * 60 * 60_000;
+/** Prune cadence; each run only scans frames newer than the last run's cursor. */
+const CAMERA_PRUNE_MS = 60 * 60_000;
 
 /** Singleton: highway + NTV camera registry, R2 frame archive, and plow sightings (#23). */
 export class PlowCameraOrbObject extends DurableObject<HubEnv> {
@@ -342,8 +339,7 @@ export class PlowCameraOrbObject extends DurableObject<HubEnv> {
   }
 
   async streamUrl(cameraId: string): Promise<string | null> {
-    const detail = (await this.storePromise).cameraDetail(cameraId, Date.now());
-    const feed = detail?.camera.feed_url;
+    const feed = (await this.storePromise).getCamera(cameraId)?.feed_url;
     return feed
       ? resolveNtvStream(feed, (input, init) => fetch(input, init))
       : null;
@@ -351,6 +347,13 @@ export class PlowCameraOrbObject extends DurableObject<HubEnv> {
 
   async alarm(): Promise<void> {
     const store = await this.storePromise;
+    const saved = await this.ctx.storage.get<number>([
+      "registry_at",
+      "registry_pending",
+      "registry_version",
+      "prune_through",
+    ]);
+    let pending = saved.get("registry_pending") ?? 0;
     try {
       await runHubOrbOperationLog(
         this.env,
@@ -358,25 +361,19 @@ export class PlowCameraOrbObject extends DurableObject<HubEnv> {
         { operation: "orb.plow_cameras.poll", "orb.id": "plow_cameras" },
         async (log) => {
           const now = Date.now();
-          const lastRegistry =
-            (await this.ctx.storage.get<number>("registry_at")) ?? 0;
-          const pending =
-            (await this.ctx.storage.get<number>("registry_pending")) ?? 0;
-          const version =
-            (await this.ctx.storage.get<number>("registry_version")) ?? 0;
           if (
-            store.cameraCount() === 0 ||
             pending > 0 ||
-            version !== CAMERA_REGISTRY_VERSION ||
-            now - lastRegistry >= CAMERA_REGISTRY_MS
+            saved.get("registry_version") !== CAMERA_REGISTRY_VERSION ||
+            now - (saved.get("registry_at") ?? 0) >= CAMERA_REGISTRY_MS ||
+            store.cameraCount() === 0
           ) {
             const reg = await store.syncRegistry();
-            await this.ctx.storage.put("registry_at", now);
-            await this.ctx.storage.put(
-              "registry_version",
-              CAMERA_REGISTRY_VERSION,
-            );
-            await this.ctx.storage.put("registry_pending", reg.pending);
+            pending = reg.pending;
+            await this.ctx.storage.put({
+              registry_at: now,
+              registry_version: CAMERA_REGISTRY_VERSION,
+              registry_pending: pending,
+            });
             log.set({
               "plow.cameras_added": reg.added,
               "plow.cameras_pending": reg.pending,
@@ -390,17 +387,16 @@ export class PlowCameraOrbObject extends DurableObject<HubEnv> {
             "plow.frames_stored": poll.stored,
             "plow.sightings": poll.sightings,
           });
-          const lastPrune =
-            (await this.ctx.storage.get<number>("prune_at")) ?? 0;
-          if (now - lastPrune >= CAMERA_PRUNE_MS) {
-            log.set({ "plow.frames_pruned": await store.pruneFrames() });
-            await this.ctx.storage.put("prune_at", now);
+          // Hourly; a backlog more than an hour deep keeps it running every alarm.
+          const pruneFrom = saved.get("prune_through") ?? 0;
+          if (now - ARCHIVE_THIN_AFTER_MS - pruneFrom >= CAMERA_PRUNE_MS) {
+            const prune = await store.pruneFrames(pruneFrom);
+            await this.ctx.storage.put("prune_through", prune.through);
+            log.set({ "plow.frames_pruned": prune.pruned });
           }
         },
       );
     } finally {
-      const pending =
-        (await this.ctx.storage.get<number>("registry_pending")) ?? 0;
       // Finish a partial registry sync quickly, then settle into the poll cadence.
       await this.ctx.storage.setAlarm(
         Date.now() + (pending > 0 ? 15_000 : CAMERA_POLL_MS),

@@ -41,6 +41,12 @@ const cleanup = () => {
 };
 for (const signal of ["SIGINT", "SIGTERM"])
   process.on(signal, () => child.kill(signal));
+// e.g. workerd isn't on PATH; don't leave the secrets-bearing copy behind.
+child.on("error", (err) => {
+  cleanup();
+  console.error(`serve: ${err.message}`);
+  process.exit(1);
+});
 child.on("exit", (code, signal) => {
   cleanup();
   process.exit(code ?? (signal ? 1 : 0));

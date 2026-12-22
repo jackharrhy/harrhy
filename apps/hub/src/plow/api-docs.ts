@@ -22,7 +22,7 @@ interface ApiExample {
   readonly kind?: "json" | "image";
 }
 
-export type SnippetLanguage = "curl" | "javascript" | "python";
+type SnippetLanguage = "curl" | "javascript" | "python";
 
 export interface ApiEndpoint {
   readonly id: string;
@@ -608,13 +608,13 @@ function pythonValue(v: string): string {
 export function requestSnippets(
   e: ApiEndpoint,
   origin: string,
-): Record<SnippetLanguage, string> | null {
-  if (e.snippets) return { ...e.snippets };
+): Readonly<Record<SnippetLanguage, string>> | null {
+  if (e.snippets) return e.snippets;
   const x = e.example;
   if (!x) return null;
   const query = Object.entries(x.query ?? {});
-  const qs = new URLSearchParams(x.query ?? {}).toString();
-  const url = `${origin}${x.path}${qs ? `?${qs}` : ""}`;
+  const base = `${origin}${x.path}`;
+  const url = query.length ? `${base}?${new URLSearchParams(x.query)}` : base;
   if (x.kind === "image") {
     return {
       curl: `curl -o camera.jpg "${url}"`,
@@ -633,27 +633,26 @@ export function requestSnippets(
   }
   return {
     curl: `curl "${url}"`,
-    javascript: query.length
-      ? [
-          `const params = new URLSearchParams(${JSON.stringify(x.query)});`,
-          `const res = await fetch(\`${origin}${x.path}?\${params}\`);`,
-          `const ${x.name} = await res.json();`,
-        ].join("\n")
-      : [
-          `const res = await fetch("${url}");`,
-          `const ${x.name} = await res.json();`,
-        ].join("\n"),
+    javascript: [
+      ...(query.length
+        ? [
+            `const params = new URLSearchParams(${JSON.stringify(x.query)});`,
+            `const res = await fetch(\`${base}?\${params}\`);`,
+          ]
+        : [`const res = await fetch("${url}");`]),
+      `const ${x.name} = await res.json();`,
+    ].join("\n"),
     python: [
       "import requests",
       "",
-      query.length
+      ...(query.length
         ? [
             "res = requests.get(",
-            `    "${origin}${x.path}",`,
+            `    "${base}",`,
             `    params={${query.map(([k, v]) => `"${k}": ${pythonValue(v)}`).join(", ")}},`,
             ")",
-          ].join("\n")
-        : `res = requests.get("${url}")`,
+          ]
+        : [`res = requests.get("${url}")`]),
       `${x.name} = res.json()`,
     ].join("\n"),
   };

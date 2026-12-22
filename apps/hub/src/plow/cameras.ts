@@ -2,10 +2,11 @@
  * Highway cameras (511 NL / gov.nl.ca) and NTV webcams for Where the Plow.
  *
  * 511's developer API lists every provincial camera in one call when
- * `NL511_API_KEY` is set; without it we fall back to the public map endpoints. Images are Government of NL copyright, usable by the public with
- * credit (gov.nl.ca/disclaimer), except contractor-run "AMEC" sites, which we show
- * live but never archive. NTV publishes HLS streams only; they play live and are
- * not archived.
+ * `NL511_API_KEY` is set; without it we fall back to the public map endpoints.
+ * Images are Government of NL copyright, usable by the public with credit
+ * (gov.nl.ca/disclaimer), except contractor-run "AMEC" sites, which we show live
+ * but never archive. NTV publishes HLS streams only; they play live and are not
+ * archived.
  */
 
 import type { PlowFetch } from "./sources.ts";
@@ -13,6 +14,7 @@ import type { PlowFetch } from "./sources.ts";
 export const NL511_ORIGIN = "https://511nl.ca";
 export const NTV_FEED_URL = "https://ntvplus.ca/webcams?_data=routes%2F%24";
 export const CAMERA_CREDIT = "Government of Newfoundland and Labrador";
+export const PLOW_USER_AGENT = "where-the-plow (+https://plow.harrhy.xyz)";
 
 type CameraProvider = "gov_nl" | "ntv";
 
@@ -105,7 +107,7 @@ export function parse511Detail(
   }));
 }
 
-/** 511's developer API (needs a key): `GET /api/v2/get/cameras`. */
+/** 511's developer API (needs a key), e.g. `GET /api/v2/get/cameras`. The URL carries the key: never log it. */
 export function nl511ApiUrl(resource: string, key: string): string {
   const url = new URL(`/api/v2/get/${resource}`, NL511_ORIGIN);
   url.searchParams.set("key", key);
@@ -289,9 +291,9 @@ const SIGHTING_RADIUS_M = 300;
 /** Ignore live positions older than this when deciding who is near a camera. */
 const SIGHTING_MAX_AGE_MS = 10 * 60_000;
 /** Quiet cameras keep one frame per this interval; frames with plows are always kept. */
-const ARCHIVE_INTERVAL_MS = 15 * 60_000;
+export const ARCHIVE_INTERVAL_MS = 15 * 60_000;
 /** Quiet frames older than this thin out to one per hour. */
-const ARCHIVE_THIN_AFTER_MS = 7 * 86_400_000;
+export const ARCHIVE_THIN_AFTER_MS = 7 * 86_400_000;
 
 function metresBetween(
   lng1: number,
@@ -354,18 +356,6 @@ export function shouldArchiveFrame(
     plowsInView > 0 ||
     lastFrameAt === null ||
     now - lastFrameAt >= ARCHIVE_INTERVAL_MS
-  );
-}
-
-/** After a week, keep plow frames and the first frame of each hour; prune the rest. */
-export function isPrunableFrame(
-  frame: { captured_at: number; plow_count: number },
-  now: number,
-): boolean {
-  return (
-    frame.plow_count === 0 &&
-    now - frame.captured_at > ARCHIVE_THIN_AFTER_MS &&
-    frame.captured_at % 3_600_000 >= ARCHIVE_INTERVAL_MS
   );
 }
 

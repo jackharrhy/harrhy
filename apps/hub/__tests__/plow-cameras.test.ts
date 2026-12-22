@@ -5,7 +5,6 @@ import { createNodeSqlStorage } from "@harrhy/orbit";
 import {
   frameKey,
   isContractorSite,
-  isPrunableFrame,
   nl511ApiUrl,
   parse511ApiCameras,
   parse511Detail,
@@ -18,6 +17,7 @@ import {
   createPlowCameraStore,
   type PlowCameraBucket,
 } from "../src/orbs/plow-camera-store.ts";
+import { plowCameraFrames } from "../src/orbs/plow-camera-schema.gen.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);
 // Foxtrap camera on Route 1.
@@ -179,36 +179,11 @@ test("sightings take fresh on-road plows within 300 m, nearest first", () => {
   assert.ok(near[0]!.distanceM < near[1]!.distanceM);
 });
 
-test("archive cadence: every 15 minutes when quiet, every frame with a plow, thin after a week", () => {
+test("archive cadence: every 15 minutes when quiet, every frame with a plow", () => {
   assert.equal(shouldArchiveFrame(null, NOW, 0), true);
   assert.equal(shouldArchiveFrame(NOW - 5 * 60_000, NOW, 0), false);
   assert.equal(shouldArchiveFrame(NOW - 5 * 60_000, NOW, 1), true);
   assert.equal(shouldArchiveFrame(NOW - 16 * 60_000, NOW, 0), true);
-  const old = NOW - 8 * 86_400_000;
-  assert.equal(
-    isPrunableFrame({ captured_at: old + 20 * 60_000, plow_count: 0 }, NOW),
-    true,
-  );
-  assert.equal(
-    isPrunableFrame({ captured_at: old + 20 * 60_000, plow_count: 1 }, NOW),
-    false,
-    "plow frames stay",
-  );
-  assert.equal(
-    isPrunableFrame(
-      {
-        captured_at: Math.floor(old / 3_600_000) * 3_600_000 + 60_000,
-        plow_count: 0,
-      },
-      NOW,
-    ),
-    false,
-    "hourly frame stays",
-  );
-  assert.equal(
-    isPrunableFrame({ captured_at: NOW - 60_000, plow_count: 0 }, NOW),
-    false,
-  );
   assert.equal(
     frameKey("nl511:7", NOW),
     "plow/cameras/nl511_7/2026-12-22/120000.jpg",
@@ -257,10 +232,6 @@ function memoryBucket(): PlowCameraBucket & {
     objects,
     async put(key, body) {
       objects.set(key, body);
-    },
-    async get(key) {
-      const b = objects.get(key);
-      return b ? { body: new Blob([new Uint8Array(b)]).stream() } : null;
     },
     async delete(keys) {
       for (const k of [keys].flat()) objects.delete(k);
@@ -443,4 +414,92 @@ test("with a 511 key the registry loads every camera from the API in one call", 
     reg.errors.every((e) => !e.includes("key=")),
     "errors never carry the key",
   );
+});
+
+test("pruning thins quiet week-old frames to one per hour and resumes from its cursor", async () => {
+  const bucket = memoryBucket();
+  const store = await createPlowCameraStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      fetchFn: async () => new Response("?", { status: 404 }),
+      now: () => NOW,
+      bucket,
+    },
+  );
+  const hour = Math.floor((NOW - 8 * 86_400_000) / 3_600_000) * 3_600_000;
+  const frames = [
+    { at: hour + 60_000, plows: 0 }, // first of the hour: kept
+    { at: hour + 20 * 60_000, plows: 0 }, // quiet: pruned
+    { at: hour + 35 * 60_000, plows: 2 }, // plows in view: kept
+    { at: NOW - 20 * 60_000, plows: 0 }, // under a week old: kept
+  ];
+  for (const f of frames) {
+    const key = `plow/cameras/nl511_7/${f.at}.jpg`;
+    bucket.objects.set(key, new Uint8Array([1]));
+    store.runtime.db
+      .insert(plowCameraFrames)
+      .values({
+        camera_id: "nl511:7",
+        captured_at: f.at,
+        r2_key: key,
+        byte_size: 1,
+        plow_count: f.plows,
+      })
+      .run();
+  }
+  const first = await store.pruneFrames(0);
+  assert.equal(first.pruned, 1);
+  assert.equal(first.through, NOW - 7 * 86_400_000);
+  assert.deepEqual(
+    [...bucket.objects.keys()],
+    [hour + 60_000, hour + 35 * 60_000, NOW - 20 * 60_000].map(
+      (at) => `plow/cameras/nl511_7/${at}.jpg`,
+    ),
+  );
+  assert.equal((await store.pruneFrames(first.through)).pruned, 0);
+});
+
+test("a frame whose download fails is retried on the next poll", async () => {
+  let getsFail = true;
+  const bucket = memoryBucket();
+  const store = await createPlowCameraStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      nl511Key: "k",
+      now: () => NOW,
+      bucket,
+      fetchFn: async (url, init) => {
+        if (url.includes("/api/v2/get/cameras"))
+          return Response.json([
+            {
+              Id: 7,
+              Location: "Foxtrap Route 1",
+              Latitude: FOXTRAP.lat,
+              Longitude: FOXTRAP.lng,
+              Views: [
+                {
+                  Id: 7,
+                  Url: "https://511nl.ca/map/Cctv/7",
+                  Status: "Enabled",
+                },
+              ],
+            },
+          ]);
+        if (url.includes("/map/Cctv/7")) {
+          if (init?.method !== "HEAD" && getsFail)
+            return new Response("down", { status: 503 });
+          return new Response(
+            init?.method === "HEAD" ? null : new Uint8Array([0xff, 0xd8]),
+            { headers: { "Last-Modified": "Tue, 22 Dec 2026 11:55:00 GMT" } },
+          );
+        }
+        return new Response("?", { status: 404 });
+      },
+    },
+  );
+  await store.syncRegistry();
+  assert.equal((await store.pollFrames()).stored, 0);
+  getsFail = false;
+  assert.equal((await store.pollFrames()).stored, 1);
+  assert.equal(bucket.objects.size, 1);
 });
