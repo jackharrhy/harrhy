@@ -160,6 +160,19 @@ function createHubLogger(
 }
 
 const requestSecrets = new WeakMap<Log, readonly string[]>();
+const requestTraceIds = new WeakMap<Log, string>();
+
+export function currentTraceId(): string | undefined {
+  const log = currentLog();
+  return log ? requestTraceIds.get(log) : undefined;
+}
+
+export function formatUserErrorWithRef(
+  message: string,
+  traceId = currentTraceId(),
+): string {
+  return traceId ? `${message} (Ref: ${traceId})` : message;
+}
 
 export async function spanCurrentLog<T>(
   operation: string,
@@ -297,12 +310,16 @@ export async function runHubRequestLog(
 
   return logger.open("request", initialFields).run(async (log) => {
     requestSecrets.set(log, secrets);
+    requestTraceIds.set(log, trace.traceId);
     let response: Response;
     try {
       response = await handle(log);
     } catch (error) {
       log.fail(error, scrubErrorContext(error, secrets));
-      response = new Response("Internal Server Error", { status: 500 });
+      response = new Response(
+        formatUserErrorWithRef("Internal Server Error", trace.traceId),
+        { status: 500 },
+      );
     }
 
     log.set({

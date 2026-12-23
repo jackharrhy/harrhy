@@ -196,6 +196,7 @@ const errorNoticeStyles = css({
   color: "#8c2c20",
   fontSize: "13px",
   lineHeight: 1.5,
+  overflowWrap: "anywhere",
   "@media (prefers-color-scheme: dark)": {
     background: "#402925",
     color: "#f2c1b9",

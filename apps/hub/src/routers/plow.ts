@@ -7,6 +7,7 @@ import {
   type PdsSession,
 } from "@harrhy/atproto";
 import { OrbAuthError, z } from "@harrhy/orbit";
+import { formatUserErrorWithRef, warnCurrentLog } from "../logging.ts";
 import {
   jsonResponse,
   redirectToAuthBounce,
@@ -1382,12 +1383,11 @@ export function createPlowRouter(
               : "";
           return backToManage("notice", `${MANAGE_NOTICES[intent]}${detail}`);
         } catch (err) {
+          warnCurrentLog("plow.manage_failed", err);
           const message =
             err instanceof OrbAuthError
               ? "You don't have permission for that"
-              : err instanceof Error
-                ? err.message
-                : String(err);
+              : formatUserErrorWithRef("Action failed. Please try again.");
           return backToManage("error", message.slice(0, 300));
         }
       },

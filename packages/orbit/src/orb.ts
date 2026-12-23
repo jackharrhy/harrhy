@@ -150,8 +150,15 @@ export async function runOrbRpcEnvelope<T>(
       };
     }
     const message = err instanceof Error ? err.message : String(err);
-    const status = message.startsWith("Unknown ") ? 404 : 400;
-    return { ok: false, status, error: message };
+    if (message.startsWith("Unknown ")) {
+      return { ok: false, status: 404, error: message };
+    }
+    return {
+      ok: false,
+      status: 500,
+      error: "Internal error",
+      code: "internal_error",
+    };
   }
 }
 

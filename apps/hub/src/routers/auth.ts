@@ -28,7 +28,33 @@ import {
   verifyLegacyPasswordHash,
   type AccountAliasRecord,
 } from "../legacy-password.ts";
-import { warnCurrentLog } from "../logging.ts";
+import {
+  formatUserErrorWithRef,
+  warnCurrentLog,
+} from "../logging.ts";
+
+class UserFacingAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UserFacingAuthError";
+  }
+}
+
+function toSafeAuthErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof UserFacingAuthError) return err.message;
+  if (err instanceof Error) {
+    const msg = err.message;
+    // Allowlist safe, user-actionable PDS/validation messages; hide all runtime internals
+    if (
+      /^(Invalid identifier or password|Handle is required|Invalid invite code|Handle already taken|Handle not available|Invalid handle|Email already taken|Password)/i.test(
+        msg,
+      )
+    ) {
+      return msg;
+    }
+  }
+  return formatUserErrorWithRef(fallback);
+}
 
 export interface AuthRouterDeps {
   getSession(request: Request): Promise<PdsSession | null>;
@@ -218,12 +244,13 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           return Response.redirect(authUrl.toString(), 303);
         } catch (err) {
           warnCurrentLog("auth.oauth_login_failed", err);
-          const message =
-            err instanceof Error ? err.message : "ATProto OAuth sign-in failed";
           return deps.renderLoginHtml({
             localDomain: deps.getLocalDomain(),
             next,
-            error: message,
+            error: toSafeAuthErrorMessage(
+              err,
+              "Sign-in failed. Please try again.",
+            ),
             devLocalPds: deps.isDevLocalPds(),
           });
         }
@@ -261,14 +288,13 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           return await finishSignIn(nextSession, url, next);
         } catch (err) {
           warnCurrentLog("auth.oauth_callback_failed", err);
-          const message =
-            err instanceof Error
-              ? err.message
-              : "ATProto OAuth callback failed";
           return deps.renderLoginHtml({
             localDomain: deps.getLocalDomain(),
             next: fallback,
-            error: message,
+            error: toSafeAuthErrorMessage(
+              err,
+              "Sign-in could not be completed. Please try again.",
+            ),
             devLocalPds: deps.isDevLocalPds(),
           });
         }
@@ -307,7 +333,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
               currentLog()?.set({ "auth.mode": "oauth" });
               return Response.redirect(authUrl.toString(), 303);
             }
-            throw new Error("Password is required");
+            throw new UserFacingAuthError("Password is required");
           }
           let nextSession: PdsSession;
           if (deps.isDevLocalPds()) {
@@ -315,7 +341,9 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           } else {
             const pdsUrl = deps.getPdsUrl();
             if (!pdsUrl) {
-              throw new Error("Local account sign-in is not enabled yet");
+              throw new UserFacingAuthError(
+                "Local account sign-in is not enabled yet",
+              );
             }
             const client = new AtprotoPdsClient({ pdsUrl });
             try {
@@ -360,11 +388,13 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           return await finishSignIn(nextSession, url, next);
         } catch (err) {
           warnCurrentLog("auth.login_failed", err);
-          const message = err instanceof Error ? err.message : "Sign-in failed";
           return deps.renderLoginHtml({
             localDomain: deps.getLocalDomain(),
             next,
-            error: message,
+            error: toSafeAuthErrorMessage(
+              err,
+              "Sign-in failed. Please try again.",
+            ),
             devLocalPds: deps.isDevLocalPds(),
           });
         }
@@ -393,7 +423,9 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           } else {
             const pdsUrl = deps.getPdsUrl();
             if (!pdsUrl) {
-              throw new Error("Account sign-up is not enabled yet");
+              throw new UserFacingAuthError(
+                "Account sign-up is not enabled yet",
+              );
             }
             const client = new AtprotoPdsClient({ pdsUrl });
             nextSession = await client.createAccount({
@@ -412,7 +444,10 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           warnCurrentLog("auth.claim_failed", err);
           return deps.renderClaimHtml({
             localDomain: deps.getLocalDomain(),
-            error: err instanceof Error ? err.message : "Claim failed",
+            error: toSafeAuthErrorMessage(
+              err,
+              "Could not create account. Please try again.",
+            ),
           });
         }
       },
