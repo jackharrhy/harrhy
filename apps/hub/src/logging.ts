@@ -154,10 +154,7 @@ function createHubLogger(
     : jsonSink;
   return createLogger({
     service: "hub",
-    environment:
-      env.ORBIT_DEV_LOCAL_PDS === "1" || !env.ORBIT_PDS_URL
-        ? "development"
-        : "production",
+    environment: isDevLocalPds(env) ? "development" : "production",
     sink,
   });
 }

@@ -52,6 +52,8 @@ export interface HubEnv {
   /** Daily gzipped NDJSON plow position archives. */
   PLOW_BUCKET?: R2Bucket;
   ASSETS: Fetcher;
+  NODE_ENV?: string;
+  BASE_URL?: string;
   ORBIT_PDS_URL?: string;
   ORBIT_HANDLE_DOMAIN?: string;
   ORBIT_SESSION_SECRET?: string;
@@ -86,12 +88,41 @@ export function getLocalDomain(env: HubEnv): string {
   return env.ORBIT_HANDLE_DOMAIN ?? "harrhy.xyz";
 }
 
-export function getSessionSecret(env: HubEnv): string {
-  return env.ORBIT_SESSION_SECRET ?? "orbit-dev-secret-do-not-use-in-prod";
+function isLocalHostname(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1";
 }
 
-export function isDevLocalPds(env: HubEnv): boolean {
-  return env.ORBIT_DEV_LOCAL_PDS === "1" || !env.ORBIT_PDS_URL;
+export function isProductionEnv(
+  env: Pick<HubEnv, "NODE_ENV" | "BASE_URL">,
+): boolean {
+  if (env.NODE_ENV?.trim().toLowerCase() === "production") return true;
+  const baseUrl = env.BASE_URL?.trim();
+  if (baseUrl) {
+    try {
+      const parsed = new URL(baseUrl);
+      if (!isLocalHostname(parsed.hostname)) return true;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isDevLocalPds(
+  env: Pick<HubEnv, "NODE_ENV" | "BASE_URL" | "ORBIT_DEV_LOCAL_PDS">,
+): boolean {
+  if (isProductionEnv(env)) return false;
+  return env.ORBIT_DEV_LOCAL_PDS === "1";
+}
+
+export function getSessionSecret(env: HubEnv): string {
+  const secret = env.ORBIT_SESSION_SECRET?.trim();
+  if (secret) return secret;
+  if (isDevLocalPds(env)) {
+    return "orbit-dev-secret-do-not-use-in-prod";
+  }
+  throw new Error("ORBIT_SESSION_SECRET is required outside local dev mode");
 }
 
 function devDidForShortName(name: string, localDomain: string): string {
@@ -143,16 +174,12 @@ export function siteMediaKey(siteId: SiteId, assetPath: string): string {
 
 export function resolvePublicRequestUrl(request: Request): URL {
   const url = new URL(request.url);
-  const host = url.hostname.toLowerCase();
   const forwardedProto = request.headers
     .get("X-Forwarded-Proto")
     ?.split(",")[0]
     ?.trim()
     .toLowerCase();
-  if (
-    forwardedProto === "https" &&
-    (host === "localhost" || host.endsWith(".localhost"))
-  ) {
+  if (forwardedProto === "https") {
     url.protocol = "https:";
     if (url.port === "80" || url.port === "443") url.port = "";
   }
@@ -244,11 +271,7 @@ export function isAllowedBounceOrigin(
   }
   if (target.origin === requestUrl.origin) return true;
   const host = target.hostname.toLowerCase();
-  if (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host === "127.0.0.1"
-  ) {
+  if (isDevLocalPds(env) && isLocalHostname(host)) {
     return true;
   }
   const local = getLocalDomain(env).toLowerCase();

@@ -72,7 +72,11 @@ export function checkTelemetryToken(
 
 export async function verifyTelemetryRequest(
   request: Request,
-  env: { TELEMETRY_TOKEN?: string; TELEMETRY_DEV_ALLOW_UNAUTH?: string },
+  env: {
+    NODE_ENV?: string;
+    TELEMETRY_TOKEN?: string;
+    TELEMETRY_DEV_ALLOW_UNAUTH?: string;
+  },
   options?: { allowCookie?: boolean },
 ): Promise<
   | { ok: true; mode: "dev" | "bearer" | "cookie" }
@@ -80,7 +84,10 @@ export async function verifyTelemetryRequest(
 > {
   const expected = env.TELEMETRY_TOKEN?.trim();
   if (!expected) {
-    if (env.TELEMETRY_DEV_ALLOW_UNAUTH === "1") {
+    if (
+      env.TELEMETRY_DEV_ALLOW_UNAUTH === "1" &&
+      env.NODE_ENV?.trim().toLowerCase() !== "production"
+    ) {
       return { ok: true, mode: "dev" };
     }
     return {

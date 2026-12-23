@@ -297,7 +297,9 @@ function buildSimulatedBurst() {
 
 function createTelemetryRouter(env: TelemetryEnv) {
   const router = createRouter();
-  const isDev = env.TELEMETRY_DEV_ALLOW_UNAUTH === "1";
+  const isDev =
+    env.TELEMETRY_DEV_ALLOW_UNAUTH === "1" &&
+    env.NODE_ENV?.trim().toLowerCase() !== "production";
 
   async function requireUiAuth(request: Request) {
     const auth = await verifyTelemetryRequest(request, env, {
@@ -830,16 +832,12 @@ function createTelemetryRouter(env: TelemetryEnv) {
 export default {
   async fetch(request: Request, env: TelemetryEnv): Promise<Response> {
     const url = new URL(request.url);
-    const host = url.hostname.toLowerCase();
     const forwardedProto = request.headers
       .get("X-Forwarded-Proto")
       ?.split(",")[0]
       ?.trim()
       .toLowerCase();
-    if (
-      forwardedProto === "https" &&
-      (host === "localhost" || host.endsWith(".localhost"))
-    ) {
+    if (forwardedProto === "https") {
       url.protocol = "https:";
       if (url.port === "80" || url.port === "443") url.port = "";
     }
