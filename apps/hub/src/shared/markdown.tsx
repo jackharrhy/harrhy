@@ -1,6 +1,61 @@
 import { css, type RemixNode } from "remix/component";
 import { parseMediaSize } from "@harrhy/prose/markdown";
+import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
+import { highlightCode } from "@harrhy/ui/highlight";
 import { space } from "@harrhy/ui/spacing";
+
+const CODE_LANG_ALIASES: Record<string, string> = {
+  js: "javascript",
+  jsx: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  ts: "typescript",
+  tsx: "typescript",
+  sh: "bash",
+  shell: "bash",
+  zsh: "bash",
+  py: "python",
+  yml: "yaml",
+  md: "markdown",
+};
+
+const codeBlockWrapStyles = css({
+  margin: "1.7em 0",
+});
+
+const taskListItemStyles = css({
+  listStyle: "none",
+  marginLeft: "-1.35em",
+  "& input[type='checkbox']": {
+    marginRight: "0.45em",
+    verticalAlign: "middle",
+    accentColor: "#ea580c",
+  },
+});
+
+const spotifyEmbedWrapStyles = css({
+  margin: "1.5em 0",
+  "& iframe": {
+    width: "100%",
+    border: 0,
+    borderRadius: "12px",
+    display: "block",
+  },
+});
+
+function highlightSnippet(
+  source: string,
+  rawLang: string,
+): readonly CodeToken[] | null {
+  if (!rawLang || rawLang === "txt" || rawLang === "text") return null;
+  const language = CODE_LANG_ALIASES[rawLang] ?? rawLang;
+  try {
+    const tokens = highlightCode(source, { language });
+    return tokens.length > 0 ? tokens : null;
+  } catch {
+    return null;
+  }
+}
 
 const markdownRootStyles = css({
   color: "#100f0f",
@@ -272,7 +327,7 @@ function renderInline(
 ): RemixNode[] {
   const nodes: RemixNode[] = [];
   const pattern =
-    /(`[^`]+`|!\[\[[^\]]+\]\]|!\[[^\]]*\]\([^)]+\)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<span\s+style="([^"]+)"\s*>([\s\S]*?)<\/span>|<em\s*>([\s\S]*?)<\/em>|<strong\s*>([\s\S]*?)<\/strong>|<a\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>|<br\s*\/?>|<i\s+class="([^"]+)"\s*>\s*<\/i>|\*\*[^*]+\*\*|\*[^*\n]+\*|(?<![a-zA-Z0-9])_[^_\n]+_(?![a-zA-Z0-9]))/gi;
+    /(`[^`]+`|!\[\[[^\]]+\]\]|!\[[^\]]*\]\([^)]+\)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<span\s+style="([^"]+)"\s*>([\s\S]*?)<\/span>|<em\s*>([\s\S]*?)<\/em>|<strong\s*>([\s\S]*?)<\/strong>|<a\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>|<br\s*\/?>|<i\s+class="([^"]+)"\s*>\s*<\/i>|~~[^~\n]+~~|\*\*[^*]+\*\*|\*[^*\n]+\*|(?<![a-zA-Z0-9])_[^_\n]+_(?![a-zA-Z0-9])|https?:\/\/[^\s<>"')]+)/gi;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let idx = 0;
@@ -377,6 +432,8 @@ function renderInline(
     } else if (token.startsWith("<i ")) {
       const cls = match[8] ?? "";
       nodes.push(<i key={key} class={cls} aria-hidden="true" />);
+    } else if (token.startsWith("~~") && token.endsWith("~~")) {
+      nodes.push(<del key={key}>{token.slice(2, -2)}</del>);
     } else if (token.startsWith("**") && token.endsWith("**")) {
       nodes.push(<strong key={key}>{token.slice(2, -2)}</strong>);
     } else if (
@@ -384,6 +441,20 @@ function renderInline(
       (token.startsWith("_") && token.endsWith("_"))
     ) {
       nodes.push(<em key={key}>{token.slice(1, -1)}</em>);
+    } else if (/^https?:\/\//i.test(token)) {
+      const cleaned = token.replace(/[.,;:!?]+$/, "");
+      const trailing = token.slice(cleaned.length);
+      nodes.push(
+        <a
+          key={key}
+          href={cleaned}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {cleaned}
+        </a>,
+      );
+      if (trailing) nodes.push(trailing);
     } else {
       nodes.push(token);
     }
@@ -445,6 +516,32 @@ function renderTrustedHtmlLine(line: string, key: string): RemixNode | null {
   // <link href="..." rel="me"> (already hoisted to <head>, emit nothing in body)
   if (/^<link\b[^>]*>$/i.test(trimmed)) {
     return null;
+  }
+
+  // Trusted Spotify embed <iframe>
+  if (/^<iframe\b[^>]*><\/iframe>$/i.test(trimmed)) {
+    const src = /\bsrc=["']([^"']+)["']/i.exec(trimmed)?.[1] ?? "";
+    if (src.startsWith("https://open.spotify.com/embed/")) {
+      const rawH = Number.parseInt(
+        /\bheight=["'](\d+)["']/i.exec(trimmed)?.[1] ?? "152",
+        10,
+      );
+      const height = Number.isFinite(rawH)
+        ? Math.min(400, Math.max(80, rawH))
+        : 152;
+      return (
+        <div key={key} mix={spotifyEmbedWrapStyles}>
+          <iframe
+            src={src}
+            title="Spotify embed"
+            height={height}
+            loading="lazy"
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
+      );
+    }
   }
 
   // <a href="..."><img src="..." alt="..." .../></a> (e.g. Gossip's Web badge)
@@ -524,16 +621,35 @@ export function renderMarkdown(
         continue;
       }
 
-      blocks.push(
-        <pre key={`b-${blockKey++}`}>
-          <code>{codeLines.join("\n")}</code>
-        </pre>,
-      );
+      const source = codeLines.join("\n");
+      const tokens = highlightSnippet(source, lang);
+      if (tokens) {
+        blocks.push(
+          <div key={`b-${blockKey++}`} mix={codeBlockWrapStyles}>
+            <CodeBlock
+              label={lang}
+              source={source}
+              tokens={tokens}
+              language={CODE_LANG_ALIASES[lang] ?? lang}
+            />
+          </div>,
+        );
+      } else {
+        blocks.push(
+          <pre key={`b-${blockKey++}`}>
+            <code>{source}</code>
+          </pre>,
+        );
+      }
       continue;
     }
 
-    // Trusted single-line HTML (e.g. Gossip's Web badge, <link rel="me">)
-    if (line.trim().startsWith("<a ") || line.trim().startsWith("<link ")) {
+    // Trusted single-line HTML (e.g. Gossip's Web badge, <link rel="me">, Spotify iframe)
+    if (
+      line.trim().startsWith("<a ") ||
+      line.trim().startsWith("<link ") ||
+      line.trim().startsWith("<iframe ")
+    ) {
       const htmlNode = renderTrustedHtmlLine(line, `b-${blockKey}`);
       if (htmlNode !== undefined) {
         if (htmlNode !== null) {
@@ -600,20 +716,61 @@ export function renderMarkdown(
       continue;
     }
 
-    // Unordered list
+    // Unordered list (supports nested indentation + task list checkboxes)
     if (/^\s*[-*]\s+/.test(line)) {
-      const items: RemixNode[] = [];
       const listKey = `b-${blockKey++}`;
-      let itemIdx = 0;
+      const listLines: Array<{ indent: number; text: string }> = [];
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i]!)) {
-        const itemText = lines[i]!.replace(/^\s*[-*]\s+/, "");
-        const itemKey = `${listKey}-li-${itemIdx++}`;
-        items.push(
-          <li key={itemKey}>{renderInline(itemText, itemKey, options)}</li>,
-        );
+        const m = /^(\s*)[-*]\s+(.*)$/.exec(lines[i]!)!;
+        const indent = m[1]!.replace(/\t/g, "  ").length;
+        listLines.push({ indent, text: m[2]! });
         i += 1;
       }
-      blocks.push(<ul key={listKey}>{items}</ul>);
+      const renderNestedUl = (
+        startIdx: number,
+        baseIndent: number,
+        keyPrefix: string,
+      ): { node: RemixNode; nextIdx: number } => {
+        const items: RemixNode[] = [];
+        let cursor = startIdx;
+        let idx = 0;
+        while (cursor < listLines.length && listLines[cursor]!.indent >= baseIndent) {
+          const cur = listLines[cursor]!;
+          const itemKey = `${keyPrefix}-${idx++}`;
+          cursor += 1;
+          let nested: RemixNode | null = null;
+          if (cursor < listLines.length && listLines[cursor]!.indent > cur.indent) {
+            const sub = renderNestedUl(
+              cursor,
+              listLines[cursor]!.indent,
+              `${itemKey}-sub`,
+            );
+            nested = sub.node;
+            cursor = sub.nextIdx;
+          }
+          const taskMatch = /^\[([ xX])\]\s+(.*)$/.exec(cur.text);
+          if (taskMatch) {
+            const checked = taskMatch[1]!.toLowerCase() === "x";
+            items.push(
+              <li key={itemKey} mix={taskListItemStyles}>
+                <input type="checkbox" checked={checked} disabled />
+                {renderInline(taskMatch[2]!, itemKey, options)}
+                {nested}
+              </li>,
+            );
+          } else {
+            items.push(
+              <li key={itemKey}>
+                {renderInline(cur.text, itemKey, options)}
+                {nested}
+              </li>,
+            );
+          }
+        }
+        return { node: <ul key={keyPrefix}>{items}</ul>, nextIdx: cursor };
+      };
+      const built = renderNestedUl(0, listLines[0]!.indent, listKey);
+      blocks.push(built.node);
       continue;
     }
 
@@ -643,6 +800,7 @@ export function renderMarkdown(
       !lines[i]!.trimStart().startsWith(">") &&
       !lines[i]!.trim().startsWith("<a ") &&
       !lines[i]!.trim().startsWith("<link ") &&
+      !lines[i]!.trim().startsWith("<iframe ") &&
       !/^(#{1,4})\s+/.test(lines[i]!) &&
       !/^\s*[-*]\s+/.test(lines[i]!) &&
       !/^\s*\d+\.\s+/.test(lines[i]!) &&
