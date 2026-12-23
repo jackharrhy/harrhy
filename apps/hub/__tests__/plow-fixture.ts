@@ -6,6 +6,8 @@ import { createOutboxMailer } from "../src/plow/nightmail.ts";
 import type { PlowTrail } from "../src/plow/coverage.ts";
 import { createPlowStore } from "../src/orbs/plow-store.ts";
 import { createPlowCameraStore } from "../src/orbs/plow-camera-store.ts";
+import { createPlowWeatherStore } from "../src/orbs/plow-weather-store.ts";
+import { weatherUpstream } from "./plow-weather-fixture.ts";
 import { parseWinterRoads, ROADS_CREDIT } from "../src/plow/roads.ts";
 import { createPlowRouter, type PlowClient } from "../src/routers/plow.ts";
 
@@ -108,6 +110,25 @@ export async function setup(
   );
   await cameras.syncRegistry();
   await cameras.pollFrames();
+  const radar = new Map<string, Uint8Array>();
+  const weather = await createPlowWeatherStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      fetchFn: weatherUpstream,
+      now: () => NOW,
+      bucket: {
+        async put(key, body) {
+          radar.set(key, body);
+        },
+        async delete() {},
+      },
+    },
+  );
+  await Promise.all([
+    weather.pollRadar(),
+    weather.pollAlerts(),
+    weather.pollObservations(),
+  ]);
   const coverageCalls: string[] = [];
   const frameReads: string[] = [];
   const trail: PlowTrail = {
@@ -159,6 +180,11 @@ export async function setup(
       features: parseWinterRoads(WINTER_ROADS),
     }),
     roadEvents: async () => null,
+    weather: async (base) => weather.snapshot(base),
+    readWeatherFrame: async (key) => {
+      const b = radar.get(key);
+      return b ? new Blob([new Uint8Array(b)]).stream() : null;
+    },
   };
   const router = createPlowRouter(
     client,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PdsSession } from "@harrhy/atproto";
-import { PLOW_API_ENDPOINTS } from "../src/plow/api-docs.ts";
+import { PLOW_API_ENDPOINTS, PLOW_INTERNAL_API } from "../src/plow/api-docs.ts";
 import { plowRoutes } from "../src/plow/routes.ts";
 import { plowLegacyRedirect, resolveHostTarget } from "../src/env.ts";
 import { ROADS_CREDIT } from "../src/plow/roads.ts";
@@ -39,13 +39,14 @@ test("GET /api serves docs to browsers, JSON to scripts, and documents every API
   const json = (await (await fetch("/api")).json()) as { notice: string };
   assert.match(json.notice, /change without notice/);
 
-  // Every /api route must have an entry on the docs page.
+  // Every /api route is either documented or deliberately internal.
   const documented = new Set(PLOW_API_ENDPOINTS.map((e) => e.path));
   for (const { pattern } of Object.values(plowRoutes)) {
     const path = pattern.source;
-    if (path.startsWith("/api/"))
+    if (path.startsWith("/api/") && !PLOW_INTERNAL_API.includes(path))
       assert.ok(documented.has(path), `${path} is missing from api-docs.ts`);
   }
+  assert.doesNotMatch(html, /\/ws|\/api\/search/);
 
   const llms = await (await fetch("/llms.txt")).text();
   assert.match(llms, /\/api\/cameras/);

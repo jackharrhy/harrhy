@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 42 SQLite tables (BCNF), 29 typed intra-Orb relationships (`SqlType`-matched), 24 runtime edges, 22 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 45 SQLite tables (BCNF), 29 typed intra-Orb relationships (`SqlType`-matched), 28 runtime edges, 23 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -23,11 +23,12 @@ flowchart LR
     do_PlowOrbObject["PlowOrb (Live Board, Subscribers, Campaigns)"]
     do_PlowSourceOrbObject["PlowSourceOrb (AVL Poller + Positions)"]
     do_PlowCameraOrbObject["PlowCameraOrb (Cameras, Frames, Plow Sightings)"]
+    do_PlowWeatherOrbObject["PlowWeatherOrb (Radar Frames, Warnings, Observations)"]
   end
   subgraph Object_Storage
     r2_site_media["R2 Media Buckets (per-site + Harbour PDFs)"]
     r2_telemetry_archives["R2 Telemetry NDJSON.gz Archives"]
-    r2_plow_archives["R2 Plow Archives (Positions + Camera Frames)"]
+    r2_plow_archives["R2 Plow Archives (Positions, Camera + Radar Frames)"]
   end
   subgraph External
     atproto_pds["ATProto PDS & Spaces (DIDs + Public/Private Records)"]
@@ -35,6 +36,7 @@ flowchart LR
     ext_plow_avl["Municipal & Provincial Plow AVL Feeds"]
     ext_nl511["511 NL / gov.nl.ca Highway Cameras"]
     ext_ntv["NTV Webcams (ntvplus.ca)"]
+    ext_eccc["Environment and Climate Change Canada (GeoMet, MSC API)"]
   end
   edge -->|"http: SSR, API, RSS, MCP, Cap'n Web WS"| hub
   edge -->|"http: Studio UI, OTLP /v1/logs, Cap'n Web WS"| telemetry
@@ -58,6 +60,10 @@ flowchart LR
   do_PlowCameraOrbObject -->|"http: Webcam registry"| ext_ntv
   do_PlowCameraOrbObject -->|"do_rpc: Live board for plow sightings"| do_PlowOrbObject
   do_PlowCameraOrbObject -->|"r2: Camera frame archive"| r2_plow_archives
+  hub -->|"do_rpc: Radar frames, warnings, conditions"| do_PlowWeatherOrbObject
+  do_PlowWeatherOrbObject -->|"http: Radar WMS, alerts & SWOB polling"| ext_eccc
+  do_PlowWeatherOrbObject -->|"r2: Radar frame archive"| r2_plow_archives
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms the weather poller"| do_PlowWeatherOrbObject
   telemetry -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_TelemetryOrbObject
   do_TelemetryOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
 ```
@@ -85,6 +91,7 @@ flowchart LR
   do_TelemetryOrbObject -.->|"telemetry_archives.key"| r2_telemetry_archives
   do_PlowSourceOrbObject -.->|"plow_archives.r2_key"| r2_plow_archives
   do_PlowCameraOrbObject -.->|"plow_camera_frames.r2_key"| r2_plow_archives
+  do_PlowWeatherOrbObject -.->|"plow_weather_frames.r2_key"| r2_plow_archives
   do_PlowCameraOrbObject -.->|"plow_camera_sightings.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_live_vehicles.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_subscribers.nightmail_contact_id"| ext_nightmail
@@ -92,32 +99,33 @@ flowchart LR
   do_PlowOrbObject -.->|"orbit_tuples.subject_id"| atproto_pds
 ```
 
-| Source Orb               | Table.Column                            | Target Node              | Target Reference                      | Purpose                                             |
-| ------------------------ | --------------------------------------- | ------------------------ | ------------------------------------- | --------------------------------------------------- |
-| `do:TelemetryOrbObject`  | `telemetry_events.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Links wide events to a TeaCMS site                  |
-| `do:TelemetryOrbObject`  | `analytics_hourly.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Hourly pageview/vital rollup per site               |
-| `do:TelemetryOrbObject`  | `analytics_daily_totals.site_id`        | `do:SiteOrbObject`       | DO instance key (siteId)              | Daily unique visitor totals per site                |
-| `do:SiteOrbObject`       | `site_members.did`                      | `atproto:pds`            | ATProto DID (did:plc:...)             | Site RBAC member identity                           |
-| `do:SiteOrbObject`       | `site_pages.published_uri`              | `atproto:pds`            | at:// public record URI               | Mirrored public blog entry                          |
-| `do:SiteOrbObject`       | `site_pages.space_uri`                  | `atproto:pds`            | ATProto Space private record URI      | Mirrored private draft                              |
-| `do:HarbourOrbObject`    | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity                    |
-| `do:HarbourOrbObject`    | `audit_log.actor_did`                   | `atproto:pds`            | ATProto DID                           | Moderation & mutation actor trail                   |
-| `do:HarbourOrbObject`    | `entity_relations.verified_by`          | `atproto:pds`            | ATProto DID                           | Who verified an entity relation                     |
-| `do:TelemetryOrbObject`  | `telemetry_events.actor_did`            | `atproto:pds`            | ATProto DID                           | Request actor correlation in traces                 |
-| `do:SiteOrbObject`       | `site_assets.r2_key`                    | `r2:site_media`          | R2 object key                         | Uploaded TeaCMS site asset                          |
-| `do:HarbourOrbObject`    | `entities.entity_logo_r2_key`           | `r2:site_media`          | R2 object key                         | Entity logo or avatar image                         |
-| `do:HarbourOrbObject`    | `jobs.pdf_r2_key`                       | `r2:site_media`          | R2 object key                         | Manually uploaded job description PDF               |
-| `do:HarbourOrbObject`    | `events.cover_r2_key`                   | `r2:site_media`          | R2 object key                         | Event cover image                                   |
-| `do:TelemetryOrbObject`  | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key               | Archived wide-event batch                           |
-| `do:PlowSourceOrbObject` | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
-| `do:PlowCameraOrbObject` | `plow_camera_frames.r2_key`             | `r2:plow_archives`       | R2 JPEG object key                    | Archived camera frame                               |
-| `do:PlowCameraOrbObject` | `plow_camera_sightings.source_id`       | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Which fleet the sighted plow belongs to             |
-| `do:PlowOrbObject`       | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Live vehicle pushed by its source poller            |
-| `do:PlowOrbObject`       | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                  | Confirmed subscriber mirrored to the Nightmail list |
-| `do:PlowOrbObject`       | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
-| `do:PlowOrbObject`       | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
+| Source Orb                | Table.Column                            | Target Node              | Target Reference                      | Purpose                                             |
+| ------------------------- | --------------------------------------- | ------------------------ | ------------------------------------- | --------------------------------------------------- |
+| `do:TelemetryOrbObject`   | `telemetry_events.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Links wide events to a TeaCMS site                  |
+| `do:TelemetryOrbObject`   | `analytics_hourly.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Hourly pageview/vital rollup per site               |
+| `do:TelemetryOrbObject`   | `analytics_daily_totals.site_id`        | `do:SiteOrbObject`       | DO instance key (siteId)              | Daily unique visitor totals per site                |
+| `do:SiteOrbObject`        | `site_members.did`                      | `atproto:pds`            | ATProto DID (did:plc:...)             | Site RBAC member identity                           |
+| `do:SiteOrbObject`        | `site_pages.published_uri`              | `atproto:pds`            | at:// public record URI               | Mirrored public blog entry                          |
+| `do:SiteOrbObject`        | `site_pages.space_uri`                  | `atproto:pds`            | ATProto Space private record URI      | Mirrored private draft                              |
+| `do:HarbourOrbObject`     | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity                    |
+| `do:HarbourOrbObject`     | `audit_log.actor_did`                   | `atproto:pds`            | ATProto DID                           | Moderation & mutation actor trail                   |
+| `do:HarbourOrbObject`     | `entity_relations.verified_by`          | `atproto:pds`            | ATProto DID                           | Who verified an entity relation                     |
+| `do:TelemetryOrbObject`   | `telemetry_events.actor_did`            | `atproto:pds`            | ATProto DID                           | Request actor correlation in traces                 |
+| `do:SiteOrbObject`        | `site_assets.r2_key`                    | `r2:site_media`          | R2 object key                         | Uploaded TeaCMS site asset                          |
+| `do:HarbourOrbObject`     | `entities.entity_logo_r2_key`           | `r2:site_media`          | R2 object key                         | Entity logo or avatar image                         |
+| `do:HarbourOrbObject`     | `jobs.pdf_r2_key`                       | `r2:site_media`          | R2 object key                         | Manually uploaded job description PDF               |
+| `do:HarbourOrbObject`     | `events.cover_r2_key`                   | `r2:site_media`          | R2 object key                         | Event cover image                                   |
+| `do:TelemetryOrbObject`   | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key               | Archived wide-event batch                           |
+| `do:PlowSourceOrbObject`  | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
+| `do:PlowCameraOrbObject`  | `plow_camera_frames.r2_key`             | `r2:plow_archives`       | R2 JPEG object key                    | Archived camera frame                               |
+| `do:PlowWeatherOrbObject` | `plow_weather_frames.r2_key`            | `r2:plow_archives`       | R2 PNG object key                     | Archived radar frame                                |
+| `do:PlowCameraOrbObject`  | `plow_camera_sightings.source_id`       | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Which fleet the sighted plow belongs to             |
+| `do:PlowOrbObject`        | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Live vehicle pushed by its source poller            |
+| `do:PlowOrbObject`        | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                  | Confirmed subscriber mirrored to the Nightmail list |
+| `do:PlowOrbObject`        | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
+| `do:PlowOrbObject`        | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
 
-## 3. All 42 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 45 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -1189,6 +1197,95 @@ Indexes: `idx_plow_camera_sightings_captured` (captured_at)
 | `description`  | `TEXT`    | NOT NULL    | —       |
 | `vehicle_type` | `TEXT`    | NOT NULL    | —       |
 | `distance_m`   | `INTEGER` | NOT NULL    | —       |
+
+### Where the Plow: PlowWeatherOrb (`apps/hub`) (3 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    PLOW_WEATHER_FRAMES {
+        TEXT kind PK
+        INTEGER frame_at PK
+        TEXT r2_key UK
+        INTEGER byte_size
+    }
+    PLOW_WEATHER_ALERTS {
+        TEXT alert_id PK
+        TEXT alert_type
+        TEXT alert_name
+        TEXT area_name
+        TEXT alert_text
+        TEXT risk_colour
+        TEXT geometry
+        INTEGER issued_at
+        INTEGER expires_at
+        INTEGER first_seen_at
+        INTEGER last_seen_at
+    }
+    PLOW_WEATHER_OBS {
+        TEXT station_id PK
+        INTEGER observed_at PK
+        TEXT station_name
+        REAL lng
+        REAL lat
+        REAL temp_c
+        REAL wind_kmh
+        INTEGER wind_dir
+        REAL gust_kmh
+        REAL visibility_km
+        REAL snow_depth_cm
+        REAL precip_1h_mm
+        REAL precip_24h_mm
+    }
+```
+
+#### `plow_weather_frames` (PK: `kind`, `frame_at`)
+
+Indexes: `idx_plow_weather_frames_at` (frame_at)
+
+| Column      | Type      | Constraints      | Default |
+| ----------- | --------- | ---------------- | ------- |
+| `kind`      | `TEXT`    | PK               | —       |
+| `frame_at`  | `INTEGER` | PK               | —       |
+| `r2_key`    | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `byte_size` | `INTEGER` | NOT NULL         | —       |
+
+#### `plow_weather_alerts` (PK: `alert_id`)
+
+Indexes: `idx_plow_weather_alerts_seen` (last_seen_at)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `alert_id`      | `TEXT`    | PK          | —       |
+| `alert_type`    | `TEXT`    | NOT NULL    | —       |
+| `alert_name`    | `TEXT`    | NOT NULL    | —       |
+| `area_name`     | `TEXT`    | NOT NULL    | —       |
+| `alert_text`    | `TEXT`    | NOT NULL    | —       |
+| `risk_colour`   | `TEXT`    | nullable    | —       |
+| `geometry`      | `TEXT`    | NOT NULL    | —       |
+| `issued_at`     | `INTEGER` | NOT NULL    | —       |
+| `expires_at`    | `INTEGER` | NOT NULL    | —       |
+| `first_seen_at` | `INTEGER` | NOT NULL    | —       |
+| `last_seen_at`  | `INTEGER` | NOT NULL    | —       |
+
+#### `plow_weather_obs` (PK: `station_id`, `observed_at`)
+
+Indexes: `idx_plow_weather_obs_at` (observed_at)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `station_id`    | `TEXT`    | PK          | —       |
+| `observed_at`   | `INTEGER` | PK          | —       |
+| `station_name`  | `TEXT`    | NOT NULL    | —       |
+| `lng`           | `REAL`    | NOT NULL    | —       |
+| `lat`           | `REAL`    | NOT NULL    | —       |
+| `temp_c`        | `REAL`    | nullable    | —       |
+| `wind_kmh`      | `REAL`    | nullable    | —       |
+| `wind_dir`      | `INTEGER` | nullable    | —       |
+| `gust_kmh`      | `REAL`    | nullable    | —       |
+| `visibility_km` | `REAL`    | nullable    | —       |
+| `snow_depth_cm` | `REAL`    | nullable    | —       |
+| `precip_1h_mm`  | `REAL`    | nullable    | —       |
+| `precip_24h_mm` | `REAL`    | nullable    | —       |
 
 ## 4. Verified Domain State Machines
 

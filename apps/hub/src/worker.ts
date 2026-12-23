@@ -51,6 +51,7 @@ import {
   PlowOrbObject,
   PlowSourceOrbObject,
 } from "./orbs/plow-orb.ts";
+import { PlowWeatherOrbObject } from "./orbs/plow-weather-orb.ts";
 import { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import { SiteOrbObject } from "./orbs/site-orb.ts";
 import { type GuestbookEntryRow } from "./plugins/registry.tsx";
@@ -75,6 +76,7 @@ export {
   PlowCameraOrbObject,
   PlowOrbObject,
   PlowSourceOrbObject,
+  PlowWeatherOrbObject,
   PluginOrbObject,
   SiteOrbObject,
 };

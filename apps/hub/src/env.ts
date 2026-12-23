@@ -25,6 +25,7 @@ import type {
   PlowOrbObject,
   PlowSourceOrbObject,
 } from "./orbs/plow-orb.ts";
+import type { PlowWeatherOrbObject } from "./orbs/plow-weather-orb.ts";
 import type { SiteOrbObject } from "./orbs/site-orb.ts";
 import { getSiteKit, KNOWN_SITE_IDS } from "./shared/sites.ts";
 
@@ -36,6 +37,7 @@ export interface HubEnv {
   PLOW_ORBS: DurableObjectNamespace<PlowOrbObject>;
   PLOW_SOURCE_ORBS: DurableObjectNamespace<PlowSourceOrbObject>;
   PLOW_CAMERA_ORBS: DurableObjectNamespace<PlowCameraOrbObject>;
+  PLOW_WEATHER_ORBS: DurableObjectNamespace<PlowWeatherOrbObject>;
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;
   LUKE_MEDIA_BUCKET: R2Bucket;
@@ -325,6 +327,12 @@ export function getPlowCameraStub(
   env: HubEnv,
 ): DurableObjectStub<PlowCameraOrbObject> {
   return env.PLOW_CAMERA_ORBS.get(env.PLOW_CAMERA_ORBS.idFromName("cameras"));
+}
+
+export function getPlowWeatherStub(
+  env: HubEnv,
+): DurableObjectStub<PlowWeatherOrbObject> {
+  return env.PLOW_WEATHER_ORBS.get(env.PLOW_WEATHER_ORBS.idFromName("weather"));
 }
 
 export function createAuthStoreKv(env: HubEnv): AsyncKvAdapter {

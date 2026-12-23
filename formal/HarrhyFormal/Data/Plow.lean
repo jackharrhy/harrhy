@@ -202,6 +202,67 @@ def cameraRelations : List TableRelSpec :=
   , { fromTable := "plow_camera_sightings", fromCol := "camera_id", toTable := "plow_cameras", toCol := "camera_id", label := "spotted" }
   ]
 
+-- ── PlowWeatherOrb: ECCC radar frames (R2), weather warnings, station observations ──
+
+def weatherFramesSpec : TableSpec :=
+  { name := "plow_weather_frames"
+    tsIdent := "plowWeatherFrames"
+    columns :=
+      [ { name := "kind", sqlType := .text }
+      , { name := "frame_at", sqlType := .integer }
+      , { name := "r2_key", sqlType := .text }
+      , { name := "byte_size", sqlType := .integer }
+      ]
+    pk := ["kind", "frame_at"]
+    uniqueCols := ["r2_key"]
+    indexes := [{ name := "idx_plow_weather_frames_at", columns := ["frame_at"] }] }
+
+def weatherAlertsSpec : TableSpec :=
+  { name := "plow_weather_alerts"
+    tsIdent := "plowWeatherAlerts"
+    columns :=
+      [ { name := "alert_id", sqlType := .text }
+      , { name := "alert_type", sqlType := .text }
+      , { name := "alert_name", sqlType := .text }
+      , { name := "area_name", sqlType := .text }
+      , { name := "alert_text", sqlType := .text }
+      , { name := "risk_colour", sqlType := .text, notNull := false }
+      , { name := "geometry", sqlType := .text }
+      , { name := "issued_at", sqlType := .integer }
+      , { name := "expires_at", sqlType := .integer }
+      , { name := "first_seen_at", sqlType := .integer }
+      , { name := "last_seen_at", sqlType := .integer }
+      ]
+    pk := ["alert_id"]
+    indexes := [{ name := "idx_plow_weather_alerts_seen", columns := ["last_seen_at"] }] }
+
+def weatherObsSpec : TableSpec :=
+  { name := "plow_weather_obs"
+    tsIdent := "plowWeatherObs"
+    columns :=
+      [ { name := "station_id", sqlType := .text }
+      , { name := "observed_at", sqlType := .integer }
+      , { name := "station_name", sqlType := .text }
+      , { name := "lng", sqlType := .real }
+      , { name := "lat", sqlType := .real }
+      , { name := "temp_c", sqlType := .real, notNull := false }
+      , { name := "wind_kmh", sqlType := .real, notNull := false }
+      , { name := "wind_dir", sqlType := .integer, notNull := false }
+      , { name := "gust_kmh", sqlType := .real, notNull := false }
+      , { name := "visibility_km", sqlType := .real, notNull := false }
+      , { name := "snow_depth_cm", sqlType := .real, notNull := false }
+      , { name := "precip_1h_mm", sqlType := .real, notNull := false }
+      , { name := "precip_24h_mm", sqlType := .real, notNull := false }
+      ]
+    pk := ["station_id", "observed_at"]
+    indexes := [{ name := "idx_plow_weather_obs_at", columns := ["observed_at"] }] }
+
+/-- Tables owned by the singleton `PlowWeatherOrb`. -/
+def weatherTableSpecs : List TableSpec :=
+  [weatherFramesSpec, weatherAlertsSpec, weatherObsSpec]
+
+def weatherRelations : List TableRelSpec := []
+
 /-- Canonical Where the Plow ReBAC model (single owner by default; delegable mail duties). -/
 def plowModel : ModelSpec :=
   [ { objType := "system", rel := "superadmin", rewrite := .direct }

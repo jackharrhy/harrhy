@@ -12,6 +12,7 @@ import { depotAt, getPlowSource } from "../plow/sources.ts";
 import { installCameras } from "./plow-cameras.tsx";
 import { mountOverlays } from "./plow-overlays.tsx";
 import { installRoads } from "./plow-roads.tsx";
+import { installWeather } from "./plow-weather.tsx";
 import {
   extendTail,
   glide,
@@ -379,6 +380,7 @@ orb.watchView("live", (rows) => setLive(rowsToFeatures(rows)));
 // ── Vehicle detail ──────────────────────────────────────────────────────
 
 let roadsLayer: ReturnType<typeof installRoads> | null = null;
+let weatherLayer: ReturnType<typeof installWeather> | null = null;
 let vehiclePopup: maplibregl.Popup | null = null;
 let selectedKey: string | null = null;
 
@@ -393,6 +395,7 @@ function closeVehicle() {
 /** Vehicle details sit in a small tag beside the truck and follow it as it moves. */
 function showDetail(p: Record<string, unknown>, at: [number, number]) {
   roadsLayer?.close();
+  weatherLayer?.close();
   closeVehicle();
   const source =
     boot.sources.find((s) => s.id === p.source)?.name ?? String(p.source);
@@ -777,6 +780,7 @@ function applyLayerVisibility() {
   );
   // 511 reports are "right now", so they'd mislead over an old coverage window.
   roadsLayer?.setVisible(mode === "live");
+  weatherLayer?.setVisible(mode === "live");
 }
 
 function setMode(next: Mode) {
@@ -869,6 +873,7 @@ document.addEventListener("keydown", (e) => {
   closePopovers();
   closeVehicle();
   roadsLayer?.close();
+  weatherLayer?.close();
 });
 
 // MapLibre opens the compact attribution on narrow screens; start it folded.
@@ -1078,12 +1083,23 @@ map.on("load", () => {
       ],
     },
   });
+  // Before the roads, so radar and warning areas sit beneath them.
+  weatherLayer = installWeather(map, {
+    beforeId: "plow-coverage-lines",
+    overlays,
+    beforeOpen() {
+      closeVehicle();
+      closePopovers();
+      roadsLayer?.close();
+    },
+  });
   roadsLayer = installRoads(map, {
     beforeId: "plow-coverage-lines",
     overlays,
     beforeOpen() {
       closeVehicle();
       closePopovers();
+      weatherLayer?.close();
     },
   });
   // Camera windows stay open alongside everything else; only the phone menu folds.

@@ -50,6 +50,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "orb",
   },
   {
+    id: "do:PlowWeatherOrbObject",
+    label: "PlowWeatherOrb (Radar Frames, Warnings, Observations)",
+    tier: "orb",
+  },
+  {
     id: "r2:site_media",
     label: "R2 Media Buckets (per-site + Harbour PDFs)",
     tier: "storage",
@@ -61,7 +66,7 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   },
   {
     id: "r2:plow_archives",
-    label: "R2 Plow Archives (Positions + Camera Frames)",
+    label: "R2 Plow Archives (Positions, Camera + Radar Frames)",
     tier: "storage",
   },
   {
@@ -85,6 +90,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "external",
   },
   { id: "ext:ntv", label: "NTV Webcams (ntvplus.ca)", tier: "external" },
+  {
+    id: "ext:eccc",
+    label: "Environment and Climate Change Canada (GeoMet, MSC API)",
+    tier: "external",
+  },
 ];
 
 export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
@@ -219,6 +229,30 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "r2:plow_archives",
     protocol: "r2",
     label: "Camera frame archive",
+  },
+  {
+    from: "hub",
+    to: "do:PlowWeatherOrbObject",
+    protocol: "do_rpc",
+    label: "Radar frames, warnings, conditions",
+  },
+  {
+    from: "do:PlowWeatherOrbObject",
+    to: "ext:eccc",
+    protocol: "http",
+    label: "Radar WMS, alerts & SWOB polling",
+  },
+  {
+    from: "do:PlowWeatherOrbObject",
+    to: "r2:plow_archives",
+    protocol: "r2",
+    label: "Radar frame archive",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowWeatherOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms the weather poller",
   },
   {
     from: "telemetry",

@@ -28,4 +28,6 @@ export const plowRoutes = route({
   apiRoadEvents: get("/api/road-events"),
   cameraLive: get("/cameras/:id/live.jpg"),
   cameraFrame: get("/camera-frames/*key"),
+  apiWeather: get("/api/weather"),
+  weatherFrame: get("/weather-frames/*key"),
 });
