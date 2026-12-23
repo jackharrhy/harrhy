@@ -1,0 +1,68 @@
+name: Deploy to bowring
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-bowring
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build @harrhy/hub
+        run: pnpm --filter @harrhy/hub build
+
+      - name: Build & bundle @harrhy/telemetry
+        run: |
+          pnpm --filter @harrhy/telemetry build
+          mkdir -p apps/telemetry/dist/harrhy_telemetry
+          pnpm --filter @harrhy/telemetry exec esbuild src/worker.ts \
+            --bundle --format=esm --platform=neutral --target=es2022 \
+            --main-fields=module,main --conditions=workerd,worker,browser \
+            --external:cloudflare:* --external:node:* \
+            --outfile=dist/harrhy_telemetry/index.js
+          node -e '
+            const fs = require("fs");
+            const raw = fs.readFileSync("apps/telemetry/wrangler.jsonc", "utf8")
+              .replace(/,\s*([}\]])/g, "$1");
+            const cfg = JSON.parse(raw);
+            cfg.main = "index.js";
+            cfg.no_bundle = true;
+            cfg.assets = { directory: "../client", binding: "ASSETS" };
+            delete cfg.$schema;
+            fs.writeFileSync("apps/telemetry/dist/harrhy_telemetry/wrangler.json", JSON.stringify(cfg, null, 2));
+          '
+
+      - name: Connect to Tailscale (ephemeral tag:ci)
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Push bundles and atomically activate on bowring
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          SSH_OPTS="-o StrictHostKeyChecking=accept-new"
+          for app in hub telemetry; do
+            ssh $SSH_OPTS jack@bowring "mkdir -p /srv/harrhy/${app}/releases/${SHA}/dist"
+            rsync -az --delete --exclude='.dev.vars' -e "ssh $SSH_OPTS" \
+              "apps/${app}/dist/" \
+              "jack@bowring:/srv/harrhy/${app}/releases/${SHA}/dist/"
+            ssh $SSH_OPTS jack@bowring "/usr/local/bin/harrhy-deploy ${app} ${SHA}"
+          done
