@@ -66,6 +66,7 @@ export interface AuthRouterDeps {
   isDevLocalPds(): boolean;
   getPdsUrl(): string | undefined;
   getPdsAdminPassword?(): string | undefined;
+  getOperatorDid?(): string | null;
   createOAuthClient(origin: string): OAuthClient;
   createDevSession(handle: string, password: string): Promise<PdsSession>;
   renderLoginHtml(props: {
@@ -598,12 +599,16 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         if (!session) {
           return Response.json({ authenticated: false }, { status: 401 });
         }
+        const operatorDid = deps.getOperatorDid?.();
+        const isOperator = Boolean(operatorDid && session.did === operatorDid);
+        const capabilities = isOperator ? ["operator", "telemetry"] : [];
         return Response.json({
           authenticated: true,
           did: session.did,
           handle: session.handle,
           authMode: session.authMode ?? "password",
           pdsUrl: session.pdsUrl,
+          capabilities,
         });
       },
 

@@ -6,6 +6,7 @@ export interface HarrhyAuthConfig {
   token?: string;
   handle?: string;
   did?: string;
+  capabilities?: string[];
   authUrl?: string;
   telemetryUrl?: string;
   telemetryToken?: string;

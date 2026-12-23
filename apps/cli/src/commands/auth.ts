@@ -101,6 +101,20 @@ export async function runLogin(argv: string[]): Promise<number> {
   cfg.token = result.token;
   cfg.handle = result.handle;
   cfg.did = result.did;
+  // Fetch capabilities from /cli/whoami so the CLI immediately knows what to expose
+  try {
+    const whoRes = await fetch(`${authUrl}/cli/whoami`, {
+      headers: { Authorization: `Bearer ${result.token}` },
+    });
+    if (whoRes.ok) {
+      const who = (await whoRes.json()) as { capabilities?: string[] };
+      cfg.capabilities = Array.isArray(who.capabilities)
+        ? who.capabilities
+        : [];
+    }
+  } catch {
+    // Non-fatal; capabilities refresh on `harrhy whoami`
+  }
   saveConfig(cfg);
 
   if (wantsJson(values.json)) {
@@ -147,7 +161,12 @@ export async function runWhoami(argv: string[]): Promise<number> {
     did: string;
     authMode?: string;
     pdsUrl?: string;
+    capabilities?: string[];
   };
+  if (Array.isArray(data.capabilities)) {
+    cfg.capabilities = data.capabilities;
+    saveConfig(cfg);
+  }
   if (wantsJson(values.json)) {
     printJson(data);
   } else {
@@ -165,6 +184,7 @@ export async function runLogout(argv: string[]): Promise<number> {
   delete cfg.token;
   delete cfg.handle;
   delete cfg.did;
+  delete cfg.capabilities;
   saveConfig(cfg);
   if (wantsJson(values.json)) {
     printJson({ ok: true });

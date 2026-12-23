@@ -1,51 +1,94 @@
 import { runLogin, runLogout, runWhoami } from "./commands/auth.ts";
 import { runStatus } from "./commands/status.ts";
 import { runTel } from "./commands/tel.ts";
+import { loadConfig, type HarrhyAuthConfig } from "./config.ts";
+import {
+  findVisibleCommand,
+  renderHelp,
+  resolveCliContext,
+  type CliCommandDef,
+} from "./registry.ts";
 
-const HELP = `harrhy — CLI for harrhy.xyz services, Orbs, and Telemetry
+export const CLI_COMMANDS: readonly CliCommandDef[] = [
+  {
+    name: "status",
+    usage: "status",
+    summary: "Live health & latency across harrhy.xyz services",
+    visibility: "public",
+    run: (rest) => runStatus({ json: rest.includes("--json") }),
+  },
+  {
+    name: "login",
+    usage: "login",
+    summary: "Sign in via auth.harrhy.xyz",
+    visibility: "public",
+    run: runLogin,
+  },
+  {
+    name: "whoami",
+    usage: "whoami",
+    summary: "Show current signed-in identity",
+    visibility: "public",
+    run: runWhoami,
+  },
+  {
+    name: "logout",
+    usage: "logout",
+    summary: "Clear local CLI session",
+    visibility: "authenticated",
+    run: runLogout,
+  },
+  {
+    name: "tel",
+    aliases: ["telemetry"],
+    usage: "tel <subcommand>",
+    summary: "Query Telemetry events, errors, traces, analytics & budget",
+    visibility: "operator",
+    run: runTel,
+  },
+];
 
-Usage: harrhy <command> [options]
-
-Commands:
-  status                 Live health & latency across harrhy.xyz services
-  login                  Sign in via auth.harrhy.xyz (or --telemetry-token)
-  whoami                 Show current signed-in identity
-  logout                 Clear local CLI session
-  tel <subcommand>       Query Telemetry events, errors, traces, analytics & budget
-
-Global options:
-  --json                 Machine-readable JSON output (auto-enabled when piped)
-  -h, --help             Show help
-`;
-
-async function main(): Promise<void> {
-  const [cmd, ...rest] = process.argv.slice(2);
+export async function dispatchCli(
+  argv: string[],
+  cfg: HarrhyAuthConfig = loadConfig(),
+  io: {
+    stdout: (text: string) => void;
+    stderr: (text: string) => void;
+  } = {
+    stdout: (t) => process.stdout.write(t),
+    stderr: (t) => process.stderr.write(t),
+  },
+): Promise<number> {
+  const ctx = resolveCliContext(cfg);
+  const [cmd, ...rest] = argv;
   if (!cmd || cmd === "-h" || cmd === "--help" || cmd === "help") {
-    process.stdout.write(HELP);
-    process.exit(0);
+    io.stdout(renderHelp(CLI_COMMANDS, ctx));
+    return 0;
   }
 
-  let code = 0;
-  if (cmd === "status") {
-    code = await runStatus({ json: rest.includes("--json") });
-  } else if (cmd === "login") {
-    code = await runLogin(rest);
-  } else if (cmd === "whoami") {
-    code = await runWhoami(rest);
-  } else if (cmd === "logout") {
-    code = await runLogout(rest);
-  } else if (cmd === "tel" || cmd === "telemetry") {
-    code = await runTel(rest);
-  } else {
-    process.stderr.write(`Unknown command: ${cmd}\nRun \`harrhy --help\`.\n`);
-    code = 2;
+  const matched = findVisibleCommand(CLI_COMMANDS, ctx, cmd);
+  if (!matched) {
+    io.stderr(`Unknown command: ${cmd}\nRun \`harrhy --help\`.\n`);
+    return 2;
   }
-  process.exit(code);
+
+  return matched.run(rest);
 }
 
-main().catch((err) => {
-  process.stderr.write(
-    `Error: ${err instanceof Error ? err.message : String(err)}\n`,
-  );
-  process.exit(1);
-});
+const isEntrypoint =
+  typeof process !== "undefined" &&
+  process.argv[1] &&
+  (process.argv[1].endsWith("harrhy.js") ||
+    process.argv[1].endsWith("/harrhy") ||
+    process.argv[1].endsWith("index.ts"));
+
+if (isEntrypoint) {
+  dispatchCli(process.argv.slice(2))
+    .then((code) => process.exit(code))
+    .catch((err) => {
+      process.stderr.write(
+        `Error: ${err instanceof Error ? err.message : String(err)}\n`,
+      );
+      process.exit(1);
+    });
+}

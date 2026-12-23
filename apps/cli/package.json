@@ -9,7 +9,8 @@
   "scripts": {
     "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --banner:js='#!/usr/bin/env node' --outfile=dist/harrhy.js && chmod +x dist/harrhy.js",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "check": "npm run typecheck && npm run build"
+    "test": "node --test __tests__/*.test.ts",
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
