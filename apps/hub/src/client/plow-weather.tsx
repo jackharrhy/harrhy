@@ -34,18 +34,29 @@ interface Snapshot {
   conditions: Conditions | null;
 }
 
-/** Two hours of 6-minute scans. */
+/** Two hours of scans, every other 6-minute one. */
 const RADAR_FRAMES = 20;
-const FRAME_MS = 450;
-const HOLD_LATEST_MS = 2000;
-const RADAR_OPACITY = 0.65;
+const RADAR_STRIDE = 2;
+const FRAME_MS = 400;
+const RADAR_OPACITY = 0.75;
+/** Rain, snow, mix or freezing rain, light to heavy: what the weather apps show. */
+const RADAR_KIND = "type";
 const REFRESH_MS = 2 * 60_000;
 
 const WEATHER_CSS = `
-.plow-radar-ctrl { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px;
-  background: rgb(255 255 255 / 0.94); font: 12px/1.3 system-ui, sans-serif; color: #1f2933; }
-.maplibregl-ctrl-group.plow-radar-ctrl button { display: inline-block; width: auto; height: auto; border: 0; background: none; padding: 2px 6px; font: inherit; font-weight: 600; cursor: pointer; color: #1d4ed8; }
+.plow-radar-ctrl { display: flex; align-items: center; gap: 6px; height: 29px; padding: 0 8px 0 0;
+  background: #fff; font: 11px/1 system-ui, sans-serif; color: #475569; }
 .plow-radar-ctrl[hidden] { display: none; }
+.maplibregl-ctrl-group.plow-radar-ctrl button { display: grid; place-items: center; border: 0; background: none; padding: 0; cursor: pointer; }
+.maplibregl-ctrl-group.plow-radar-ctrl .plow-radar-play { width: 29px; height: 29px; color: #1f2933; border-right: 1px solid #e2e8f0; }
+.plow-radar-play svg { width: 11px; height: 11px; fill: currentColor; }
+.plow-radar-steps { display: flex; align-items: center; gap: 2px; height: 100%; }
+.maplibregl-ctrl-group.plow-radar-ctrl .plow-radar-steps button { width: 7px; height: 100%; border: 0; }
+.plow-radar-steps button::after { content: ""; display: block; width: 3px; height: 8px; border-radius: 1px; background: #cbd5e1; }
+.maplibregl-ctrl-group.plow-radar-ctrl .plow-radar-steps button:not(:focus-visible) { background: none; }
+.plow-radar-steps button:hover::after { background: #94a3b8; }
+.plow-radar-steps button[aria-current="true"]::after { height: 12px; background: #1f2933; }
+.plow-radar-when { min-width: 5.2em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .plow-alert-popup .maplibregl-popup-content {
   padding: 8px 10px; border-radius: 0; background: #fff; color: #1f2933;
   border: 1px solid #d9dde1; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
@@ -100,6 +111,14 @@ const recall = (key: string) => {
   }
 };
 
+const PLAY_ICON = `<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 0.5v9l8-4.5z"/></svg>`;
+const PAUSE_ICON = `<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5h3v9H1zM6 0.5h3v9H6z"/></svg>`;
+
+const agoShort = (at: number) => {
+  const mins = Math.max(1, Math.round((Date.now() - at) / 60_000));
+  return mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} hr ago`;
+};
+
 const $ = <T,>(id: string) =>
   document.getElementById(id) as unknown as T | null;
 
@@ -108,14 +127,12 @@ export function installWeather(
   hooks: { beforeOpen(): void; beforeId: string; overlays: Overlays },
 ): { close(): void; setVisible(on: boolean): void } {
   const radarToggle = $<HTMLInputElement>("plow-radar-toggle");
-  const radarKind = $<HTMLSelectElement>("plow-radar-kind");
+  const key = $<HTMLElement>("plow-radar-key");
   const alertsToggle = $<HTMLInputElement>("plow-alerts-toggle");
   const nowLine = $<HTMLElement>("plow-weather-now");
 
   if (radarToggle) radarToggle.checked = recall("plow:radar") === "on";
   if (alertsToggle) alertsToggle.checked = recall("plow:alerts") !== "off";
-  if (radarKind && recall("plow:radar-kind") === "type")
-    radarKind.value = "type";
 
   const style = document.createElement("style");
   style.textContent = WEATHER_CSS;
@@ -155,10 +172,11 @@ export function installWeather(
     hooks.beforeId,
   );
 
-  // ── Radar: one GeoMet tile source per frame; animating only flips opacity, so every frame stays loaded ──
+  // ── Radar: the latest scan, still, like a weather app. Play steps through the
+  // past two hours once and stops on now; the slider picks any scan. ──
   let frames: { at: number; url: string; id: string }[] = [];
   let current = 0;
-  let playing = true;
+  let playing = false;
   let timer: number | undefined;
 
   const ctrl = document.createElement("div");
@@ -166,17 +184,37 @@ export function installWeather(
   ctrl.hidden = true;
   const playButton = document.createElement("button");
   playButton.type = "button";
+  playButton.className = "plow-radar-play";
+  const steps = document.createElement("div");
+  steps.className = "plow-radar-steps";
+  steps.setAttribute("role", "group");
+  steps.setAttribute("aria-label", "Radar scans, past two hours");
   const label = document.createElement("span");
+  label.className = "plow-radar-when";
   ctrl.appendChild(playButton);
+  ctrl.appendChild(steps);
   ctrl.appendChild(label);
   map.addControl(
     { onAdd: () => ctrl, onRemove: () => ctrl.remove() },
     "bottom-left",
   );
   playButton.addEventListener("click", () => {
-    playing = !playing;
-    if (!playing) showFrame(frames.length - 1);
+    if (playing) {
+      playing = false;
+    } else {
+      playing = true;
+      // From the start, unless already part way back in time.
+      if (current === frames.length - 1) current = 0;
+    }
+    showFrame(current);
     schedule();
+  });
+  steps.addEventListener("click", (e) => {
+    const i = (e.target as HTMLElement).closest("button")?.dataset.step;
+    if (i === undefined) return;
+    playing = false;
+    window.clearTimeout(timer);
+    showFrame(Number(i));
   });
 
   const radarOn = () =>
@@ -184,8 +222,12 @@ export function installWeather(
 
   function syncFrames() {
     if (!snapshot) return;
-    const kind = radarKind?.value === "type" ? "type" : "rate";
-    const want = radarFrames(snapshot.radar.frames, kind, RADAR_FRAMES);
+    const atLatest = current >= frames.length - 1;
+    const want = radarFrames(
+      snapshot.radar.frames,
+      RADAR_KIND,
+      RADAR_FRAMES,
+    ).filter((_, i, all) => (all.length - 1 - i) % RADAR_STRIDE === 0);
     const { credit } = snapshot;
     const wanted = new Set(want.map((f) => f.url));
     for (const f of frames) {
@@ -194,13 +236,13 @@ export function installWeather(
       map.removeSource(f.id);
     }
     const have = new Map(frames.map((f) => [f.url, f]));
-    frames = want.map((f, i) => {
+    frames = want.map((f) => {
       const old = have.get(f.url);
       if (old) return old;
-      const id = `plow-radar-${f.at}-${kind}-${i}`;
+      const id = `plow-radar-${f.at}`;
       map.addSource(id, {
         type: "raster",
-        tiles: [radarTileTemplate(kind, f.at)],
+        tiles: [radarTileTemplate(RADAR_KIND, f.at)],
         tileSize: 512,
         bounds: [...WEATHER_TILE_BOUNDS],
         maxzoom: RADAR_TILE_MAX_ZOOM,
@@ -211,6 +253,7 @@ export function installWeather(
           id,
           type: "raster",
           source: id,
+          layout: { visibility: "none" },
           paint: {
             "raster-opacity": 0,
             "raster-opacity-transition": { duration: 0 },
@@ -222,16 +265,29 @@ export function installWeather(
       );
       return { ...f, id };
     });
-    showFrame(frames.length - 1);
+    steps.replaceChildren(
+      ...frames.map((f, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.step = String(i);
+        b.setAttribute("aria-label", `Radar at ${CLOCK.format(f.at)}`);
+        return b;
+      }),
+    );
+    // A new scan arriving moves the view to it, unless someone is looking back.
+    showFrame(
+      atLatest && !playing
+        ? frames.length - 1
+        : Math.min(current, frames.length - 1),
+    );
   }
 
   function showFrame(i: number) {
     current = Math.max(0, i);
     const on = radarOn();
-    const next = (current + 1) % frames.length;
     frames.forEach((f, j) => {
-      // Only the frame on screen and the one after it fetch tiles; the rest wait their turn.
-      const wanted = on && (j === current || (playing && j === next));
+      // Still, only the scan on screen fetches tiles; playing fetches every scan at once.
+      const wanted = on && (j === current || playing);
       map.setLayoutProperty(f.id, "visibility", wanted ? "visible" : "none");
       map.setPaintProperty(
         f.id,
@@ -240,29 +296,46 @@ export function installWeather(
       );
     });
     ctrl.hidden = !on;
+    if (key) key.hidden = !(radarToggle?.checked ?? false);
     const f = frames[current];
     const latest = current === frames.length - 1;
-    label.textContent = f ? `Radar ${CLOCK.format(f.at)}` : "";
-    label.style.fontWeight = latest ? "600" : "400";
-    playButton.textContent = playing ? "Pause" : "Play";
+    steps
+      .querySelectorAll("button")
+      .forEach((b, j) => b.setAttribute("aria-current", String(j === current)));
+    label.textContent = !f ? "" : latest ? agoShort(f.at) : CLOCK.format(f.at);
+    playButton.innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
+    playButton.setAttribute(
+      "aria-label",
+      playing ? "Pause radar" : "Play the past two hours of radar",
+    );
   }
 
   function schedule() {
     window.clearTimeout(timer);
     if (!radarOn() || !playing || document.hidden) return;
-    const latest = current === frames.length - 1;
-    timer = window.setTimeout(advance, latest ? HOLD_LATEST_MS : FRAME_MS);
+    timer = window.setTimeout(advance, FRAME_MS);
   }
 
-  /** Steps the loop, but holds on this frame until the next one's tiles are in. */
+  /** Steps forward once the next scan's tiles are in; stops on the latest. */
   function advance() {
     if (!radarOn() || !playing) return;
-    const next = frames[(current + 1) % frames.length];
-    if (next && !map.isSourceLoaded(next.id)) {
+    const next = frames[current + 1];
+    if (!next) {
+      playing = false;
+      showFrame(frames.length - 1);
+      return;
+    }
+    if (!map.isSourceLoaded(next.id)) {
+      label.textContent = "Loading…";
       timer = window.setTimeout(advance, 150);
       return;
     }
-    showFrame((current + 1) % frames.length);
+    showFrame(current + 1);
+    if (current === frames.length - 1) {
+      playing = false;
+      showFrame(current);
+      return;
+    }
     schedule();
   }
   document.addEventListener("visibilitychange", schedule);
@@ -275,9 +348,8 @@ export function installWeather(
   }
 
   function apply() {
-    if (radarKind) radarKind.hidden = !(radarToggle?.checked ?? false);
     applyAlerts();
-    showFrame(radarOn() ? frames.length - 1 : current);
+    showFrame(current);
     schedule();
   }
 
@@ -331,12 +403,8 @@ export function installWeather(
 
   radarToggle?.addEventListener("change", () => {
     remember("plow:radar", radarToggle.checked ? "on" : "off");
-    playing = true;
-    apply();
-  });
-  radarKind?.addEventListener("change", () => {
-    remember("plow:radar-kind", radarKind.value);
-    syncFrames();
+    playing = false;
+    current = frames.length - 1;
     apply();
   });
   alertsToggle?.addEventListener("change", () => {

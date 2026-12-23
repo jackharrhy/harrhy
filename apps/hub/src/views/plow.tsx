@@ -15,7 +15,7 @@ import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../plow/roads.ts";
-import { ALERT_TYPES, RADAR_KINDS, WIND_BANDS } from "../plow/weather.ts";
+import { ALERT_TYPES, PRECIP_KEY, WIND_BANDS } from "../plow/weather.ts";
 import { POWER_BACK, POWER_OUT } from "../plow/power.ts";
 import { BUS_LATE } from "../plow/transit.ts";
 import {
@@ -654,11 +654,22 @@ function layersSection(sources: readonly PlowPublicSource[]): RemixNode {
               <Checkbox id="plow-radar-toggle" />
               <span>Radar</span>
             </label>
-            <select id="plow-radar-kind" aria-label="Radar product" hidden>
-              {RADAR_KINDS.map((k) => (
-                <option value={k.key}>{k.label}</option>
-              ))}
-            </select>
+            <div id="plow-radar-key" hidden>
+              {PRECIP_KEY.map((p) =>
+                legendRow(
+                  <span mix={[precipSwatchStyles]}>
+                    {p.colors.map((c) => (
+                      <span style={{ background: c }} />
+                    ))}
+                  </span>,
+                  p.label,
+                ),
+              )}
+              <span mix={[mutedStyles]}>
+                Paler is light, darker is heavy. Latest scan from ECCC radar,
+                every 6 minutes.
+              </span>
+            </div>
             <label mix={[checkboxLabelStyles, rowStyles]}>
               <Checkbox id="plow-wind-toggle" />
               <span>Wind forecast</span>
@@ -789,6 +800,13 @@ function alertsSection(signup: string | null): RemixNode {
 }
 
 // ── Replay & more ───────────────────────────────────────────────────────
+
+const precipSwatchStyles = css({
+  display: "inline-flex",
+  width: "22px",
+  height: "12px",
+  "& > span": { flex: 1 },
+});
 
 const snowKeyStyles = css({
   width: "72px",

@@ -341,7 +341,7 @@ test("GET /weather-tiles proxies one GeoMet radar tile and caches it for good", 
         });
   }) as typeof globalThis.fetch);
   const at = Date.UTC(2026, 11, 22, 11, 54);
-  const res = await fetch(`/weather-tiles/rate/${at}/7/46/45.png`);
+  const res = await fetch(`/weather-tiles/rate/${at}/6/23/22.png`);
   assert.equal(res.status, 200);
   assert.equal(
     res.headers.get("Cache-Control"),
@@ -350,13 +350,13 @@ test("GET /weather-tiles proxies one GeoMet radar tile and caches it for good", 
   assert.match(asked[0]!, /LAYERS=RADAR_1KM_RSNO/);
   assert.match(asked[0]!, /TIME=2026-12-22T11%3A54%3A00Z/);
   const gone = await fetch(
-    `/weather-tiles/rate/${Date.UTC(2026, 11, 22, 11)}/7/46/45.png`,
+    `/weather-tiles/rate/${Date.UTC(2026, 11, 22, 11)}/6/23/22.png`,
   );
   assert.equal(gone.status, 404);
   for (const bad of [
-    `/weather-tiles/rate/${at}/9/1/1.png`,
-    `/weather-tiles/hail/${at}/7/46/45.png`,
-    `/weather-tiles/rate/${at + 1}/7/46/45.png`,
+    `/weather-tiles/rate/${at}/7/46/45.png`,
+    `/weather-tiles/hail/${at}/6/23/22.png`,
+    `/weather-tiles/rate/${at + 1}/6/23/22.png`,
   ])
     assert.equal((await fetch(bad)).status, 404, bad);
   assert.equal(asked.length, 2);

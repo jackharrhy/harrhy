@@ -16,6 +16,10 @@
     "render:harbour-diagrams": "node --import remix/node-tsx scripts/render-harbour-diagrams.ts"
   },
   "dependencies": {
+    "@deck.gl/core": "9.4.1",
+    "@deck.gl/extensions": "9.4.1",
+    "@deck.gl/layers": "9.4.1",
+    "@deck.gl/mapbox": "9.4.1",
     "@ffmpeg/ffmpeg": "0.12.15",
     "@harrhy/atproto": "workspace:*",
     "@harrhy/board": "workspace:*",
@@ -24,13 +28,17 @@
     "@harrhy/prose": "workspace:*",
     "@harrhy/teacms": "workspace:*",
     "@harrhy/ui": "workspace:*",
+    "@luma.gl/core": "9.4.2",
+    "@luma.gl/engine": "9.4.2",
     "@mediabunny/aac-encoder": "1.65.2",
     "drizzle-orm": "0.45.4",
+    "geotiff": "3.0.5",
     "hls.js": "1.7.4",
     "lucide": "1.72.0",
     "maplibre-gl": "5.24.1",
     "mediabunny": "1.65.2",
     "remix": "3.4.0",
+    "weatherlayers-gl": "2026.9.1",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.33"
   },

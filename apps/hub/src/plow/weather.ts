@@ -17,8 +17,12 @@ export const RADAR_BOUNDS = [-59.6, 46.5, -52.4, 51.8] as const;
  */
 export const WEATHER_TILE_BOUNDS = [-61, 45.5, -50, 53] as const;
 
-/** Radar is 1 km; past this zoom the map scales tiles up instead of asking for more. */
-export const RADAR_TILE_MAX_ZOOM = 8;
+/**
+ * A 512 px tile at zoom 6 is about 0.8 km a pixel here, finer than the 1 km
+ * radar, so past it the map scales tiles up. Every visitor then shares the same
+ * handful of tiles per scan, at any zoom, which keeps GeoMet's slow renders cached.
+ */
+export const RADAR_TILE_MAX_ZOOM = 6;
 const HALF_WORLD = 20037508.342789244;
 
 /**
@@ -87,6 +91,14 @@ export const RADAR_KINDS = [
   { key: "type", layer: "Radar_1km_SfcPrecipType", label: "Rain, snow or mix" },
 ] as const;
 export type RadarKind = (typeof RADAR_KINDS)[number]["key"];
+
+/** ECCC's colours for `Radar_1km_SfcPrecipType`, light to heavy, for the map key. */
+export const PRECIP_KEY = [
+  { label: "Snow", colors: ["#7fdfeb", "#47a4f0", "#0000e0"] },
+  { label: "Rain and snow", colors: ["#e0bde6", "#c36dd2", "#9b27af"] },
+  { label: "Rain", colors: ["#9afd9a", "#00cb00", "#008000"] },
+  { label: "Freezing rain", colors: ["#fecbc8", "#fe1e0d"] },
+] as const;
 
 const mercX = (lng: number) => (lng * 20037508.34) / 180;
 const mercY = (lat: number) =>
@@ -372,7 +384,7 @@ const WIND_RESOLUTION = 0.08;
 
 /** The model's 10 m wind speed (m/s) or direction (degrees, blowing from) over the island, as an ASCII grid. */
 export function windGridUrl(kind: "speed" | "direction"): string {
-  const [w, s, e, n] = RADAR_BOUNDS;
+  const [w, s, e, n] = WEATHER_TILE_BOUNDS;
   const q = new URLSearchParams({
     service: "WCS",
     version: "2.0.1",
