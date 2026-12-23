@@ -153,7 +153,8 @@ export class AtprotoPdsClient {
   constructor(options: PdsClientOptions) {
     this.baseUrl = normalizeUrl(options.pdsUrl);
     this.accessJwt = options.accessJwt;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl =
+      options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   private headers(extra?: Record<string, string>): Record<string, string> {
