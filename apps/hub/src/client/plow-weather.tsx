@@ -75,6 +75,7 @@ const ABOVE = [
   "plow-road-events",
   "plow-streets-hit",
   "plow-removal",
+  "plow-buses",
   "plow-power-points",
   "plow-power-fill",
 ];

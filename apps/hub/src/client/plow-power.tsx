@@ -24,6 +24,7 @@ const STALE_MS = 15 * 60_000;
 
 const ABOVE = [
   "plow-live",
+  "plow-buses",
   "plow-cameras",
   "plow-road-events",
   "plow-roads",

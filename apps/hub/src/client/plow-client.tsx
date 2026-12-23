@@ -13,6 +13,8 @@ import { installCameras } from "./plow-cameras.tsx";
 import { mountOverlays } from "./plow-overlays.tsx";
 import { installPower } from "./plow-power.tsx";
 import { installStorm } from "./plow-storm.tsx";
+import { installTransit } from "./plow-transit.tsx";
+import { installForecast } from "./plow-wind.tsx";
 import { installRoads } from "./plow-roads.tsx";
 import { installStreets } from "./plow-streets.tsx";
 import { installWeather } from "./plow-weather.tsx";
@@ -60,6 +62,9 @@ interface CoverageFeature {
     timestamps: number[];
   };
 }
+
+/** The basemap serves only its own fonts; MapLibre's default stack 404s. */
+const LABEL_FONT = ["Noto Sans Regular"];
 
 const POPUP_CSS = `
 .plow-vehicle-tag .maplibregl-popup-tip { display: none; }
@@ -386,6 +391,8 @@ let roadsLayer: ReturnType<typeof installRoads> | null = null;
 let weatherLayer: ReturnType<typeof installWeather> | null = null;
 let streetsLayer: ReturnType<typeof installStreets> | null = null;
 let powerLayer: ReturnType<typeof installPower> | null = null;
+let transitLayer: ReturnType<typeof installTransit> | null = null;
+let forecastLayer: ReturnType<typeof installForecast> | null = null;
 
 /** Closes the road, street and weather popups. */
 function closeLayerPopups() {
@@ -393,6 +400,7 @@ function closeLayerPopups() {
   streetsLayer?.close();
   weatherLayer?.close();
   powerLayer?.close();
+  transitLayer?.close();
 }
 let vehiclePopup: maplibregl.Popup | null = null;
 let selectedKey: string | null = null;
@@ -795,6 +803,8 @@ function applyLayerVisibility() {
   weatherLayer?.setVisible(mode === "live");
   streetsLayer?.setVisible(mode === "live");
   powerLayer?.setVisible(mode === "live");
+  transitLayer?.setVisible(mode === "live");
+  forecastLayer?.setVisible(mode === "live");
 }
 
 function setMode(next: Mode) {
@@ -999,6 +1009,7 @@ map.on("load", () => {
     minzoom: 12,
     layout: {
       "text-field": ["get", "name"],
+      "text-font": LABEL_FONT,
       "text-size": 11,
       "text-anchor": "top",
       "text-offset": [0, 0.6],
@@ -1083,6 +1094,7 @@ map.on("load", () => {
     minzoom: 13,
     layout: {
       "text-field": ["get", "description"],
+      "text-font": LABEL_FONT,
       "text-size": 12,
       "text-offset": [0, 1.6],
       "text-anchor": "top",
@@ -1114,7 +1126,9 @@ map.on("load", () => {
     },
   };
   weatherLayer = installWeather(map, layerHooks);
+  forecastLayer = installForecast(map, layerHooks);
   powerLayer = installPower(map, layerHooks);
+  transitLayer = installTransit(map, layerHooks);
   streetsLayer = installStreets(map, layerHooks);
   roadsLayer = installRoads(map, layerHooks);
   // Camera windows stay open alongside everything else; only the phone menu folds.

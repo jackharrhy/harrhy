@@ -27,6 +27,7 @@ import type {
 } from "./orbs/plow-orb.ts";
 import type { PlowClosuresOrbObject } from "./orbs/plow-closures-orb.ts";
 import type { PlowPowerOrbObject } from "./orbs/plow-power-orb.ts";
+import type { PlowTransitOrbObject } from "./orbs/plow-transit-orb.ts";
 import type { PlowStreetsOrbObject } from "./orbs/plow-streets-orb.ts";
 import type { PlowWeatherOrbObject } from "./orbs/plow-weather-orb.ts";
 import type { SiteOrbObject } from "./orbs/site-orb.ts";
@@ -44,6 +45,7 @@ export interface HubEnv {
   PLOW_STREETS_ORBS: DurableObjectNamespace<PlowStreetsOrbObject>;
   PLOW_POWER_ORBS: DurableObjectNamespace<PlowPowerOrbObject>;
   PLOW_CLOSURES_ORBS: DurableObjectNamespace<PlowClosuresOrbObject>;
+  PLOW_TRANSIT_ORBS: DurableObjectNamespace<PlowTransitOrbObject>;
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;
   LUKE_MEDIA_BUCKET: R2Bucket;
@@ -358,6 +360,14 @@ export function getPlowClosuresStub(
 ): DurableObjectStub<PlowClosuresOrbObject> {
   return env.PLOW_CLOSURES_ORBS.get(
     env.PLOW_CLOSURES_ORBS.idFromName("closures"),
+  );
+}
+
+export function getPlowTransitStub(
+  env: HubEnv,
+): DurableObjectStub<PlowTransitOrbObject> {
+  return env.PLOW_TRANSIT_ORBS.get(
+    env.PLOW_TRANSIT_ORBS.idFromName("metrobus"),
   );
 }
 

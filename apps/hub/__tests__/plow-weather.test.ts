@@ -249,3 +249,81 @@ test("the conditions line reads naturally and skips calm or missing values", asy
     ["t1", "t3"],
   );
 });
+
+test("wind grids become east and north components; snow tiles end at the run's 24 hours", async () => {
+  const { parseAaigrid, windField, parseLayerTimes, snowTileUrl } =
+    await import("../src/plow/weather.ts");
+  const {
+    gridResponse,
+    NOW: FORECAST_AT,
+    FORECAST_RUN,
+  } = await import("./plow-weather-fixture.ts");
+  const speed = parseAaigrid(
+    gridResponse([
+      [10, 10, 10],
+      [5, 0, -9999],
+    ]),
+  );
+  assert.deepEqual(
+    [speed.cols, speed.rows, speed.west, speed.south, speed.dx],
+    [3, 2, -53, 47, 0.1],
+  );
+  assert.ok(Number.isNaN(speed.values[5]));
+  const dir = parseAaigrid(
+    gridResponse([
+      [270, 180, 90],
+      [0, 0, 0],
+    ]),
+  );
+  const f = windField(speed, dir, { at: FORECAST_AT, run: FORECAST_RUN });
+  // From the west blows east; from the south blows north; from the north blows south.
+  assert.deepEqual(f.u, [10, 0, -10, 0, 0, null]);
+  assert.deepEqual(f.v, [0, 10, 0, -5, 0, null]);
+  assert.throws(() => parseAaigrid("<ExceptionReport/>"), /No grid/);
+  assert.deepEqual(
+    parseLayerTimes(
+      '<Dimension name="time" default="2026-12-24T12:00:00Z">a</Dimension><Dimension name="reference_time" default="2026-12-23T12:00:00Z">b</Dimension>',
+    ),
+    { at: Date.UTC(2026, 11, 24, 12), run: Date.UTC(2026, 11, 23, 12) },
+  );
+  assert.match(
+    snowTileUrl(Date.UTC(2026, 11, 24, 12)),
+    /time=2026-12-24T12%3A00%3A00Z&bbox=\{bbox-epsg-3857\}$/,
+  );
+});
+
+test("GET /api/weather/forecast", async () => {
+  const { fetch } = await setup();
+  const f = (await (await fetch("/api/weather/forecast")).json()) as {
+    credit: string;
+    wind: { cols: number; u: unknown[] };
+    snow: { until: number; tiles: string };
+  };
+  assert.equal(f.credit, "Environment and Climate Change Canada");
+  assert.equal(f.wind.cols, 3);
+  assert.match(f.snow.tiles, /DIAG_SN_PT24H/);
+});
+
+test("wind is sampled between cell centres and banded by km/h", async () => {
+  const { sampleWind, bandOf } =
+    await import("../src/client/plow-wind-field.ts");
+  const { WIND_BANDS } = await import("../src/plow/weather.ts");
+  // 2 by 2 cells of 1 degree from (0,0): north row east wind 10, south row 0.
+  const f = {
+    west: 0,
+    south: 0,
+    dx: 1,
+    dy: 1,
+    cols: 2,
+    rows: 2,
+    u: [10, 10, 0, 0],
+    v: [0, 0, 0, null],
+  };
+  assert.deepEqual(sampleWind(f, 0.5, 1.5), [10, 0]);
+  assert.deepEqual(sampleWind(f, 0.75, 1), [5, 0]);
+  assert.equal(sampleWind(f, 1.4, 0.6), null); // mostly the unknown cell
+  assert.equal(sampleWind(f, -1, 1), null);
+  assert.equal(WIND_BANDS[bandOf(WIND_BANDS, 3)]!.label, "Under 20 km/h");
+  assert.equal(WIND_BANDS[bandOf(WIND_BANDS, 12)]!.label, "40 to 60 km/h");
+  assert.equal(WIND_BANDS[bandOf(WIND_BANDS, 30)]!.label, "80 km/h and up");
+});

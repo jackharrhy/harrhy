@@ -161,7 +161,7 @@ export function archiveKey(sourceId: string, day: string): string {
 }
 
 export async function gzipNdjson(
-  lines: readonly PlowArchiveLine[],
+  lines: readonly object[],
 ): Promise<Uint8Array> {
   const text = lines.map((l) => JSON.stringify(l)).join("\n");
   const stream = new Blob([text])

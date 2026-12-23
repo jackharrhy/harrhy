@@ -8,6 +8,7 @@ import {
   getPlowPowerStub,
   getPlowSourceStub,
   getPlowStreetsStub,
+  getPlowTransitStub,
   getPlowWeatherStub,
   type HubEnv,
 } from "../env.ts";
@@ -191,6 +192,9 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
         .start()
         .catch(() => undefined),
       getPlowClosuresStub(this.env)
+        .start()
+        .catch(() => undefined),
+      getPlowTransitStub(this.env)
         .start()
         .catch(() => undefined),
     ]);

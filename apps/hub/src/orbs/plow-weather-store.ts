@@ -16,6 +16,15 @@ import {
   radarFrameUrl,
   radarKey,
   WEATHER_CREDIT,
+  parseAaigrid,
+  parseLayerTimes,
+  SNOW_LAYER,
+  snowLegendUrl,
+  snowTileUrl,
+  WIND_SPEED_LAYER,
+  windField,
+  windGridUrl,
+  type WeatherForecast,
   type RadarKind,
   type WeatherConditions,
 } from "../plow/weather.ts";
@@ -315,8 +324,46 @@ export async function createPlowWeatherStore(
     };
   }
 
+  /** The latest HRDPS wind grid and snowfall run; one failure leaves the other. */
+  async function pollForecast(): Promise<WeatherForecast> {
+    const [wind, snow] = await Promise.allSettled([
+      (async () => {
+        const times = parseLayerTimes(
+          await (await get(radarCapabilitiesUrl(WIND_SPEED_LAYER))).text(),
+        );
+        if (!times) throw new Error("No wind forecast times");
+        const [speed, direction] = await Promise.all(
+          (["speed", "direction"] as const).map(async (k) =>
+            parseAaigrid(await (await get(windGridUrl(k))).text()),
+          ),
+        );
+        return windField(speed!, direction!, times);
+      })(),
+      (async () => {
+        const times = parseLayerTimes(
+          await (await get(radarCapabilitiesUrl(SNOW_LAYER))).text(),
+        );
+        if (!times) throw new Error("No snowfall forecast times");
+        return {
+          run: times.run,
+          until: times.at,
+          tiles: snowTileUrl(times.at),
+          legend: snowLegendUrl(),
+        };
+      })(),
+    ]);
+    if (wind.status === "rejected" && snow.status === "rejected")
+      throw new Error(`Forecast unavailable: ${String(wind.reason)}`);
+    return {
+      credit: WEATHER_CREDIT,
+      wind: wind.status === "fulfilled" ? wind.value : null,
+      snow: snow.status === "fulfilled" ? snow.value : null,
+    };
+  }
+
   return {
     runtime,
+    pollForecast,
     pollRadar,
     pollAlerts,
     pollObservations,

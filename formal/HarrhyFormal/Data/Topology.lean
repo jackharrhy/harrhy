@@ -27,6 +27,7 @@ def harrhyNodes : List ServiceNode :=
   , { id := "do:PlowWeatherOrbObject", label := "PlowWeatherOrb (Radar Frames, Warnings, Observations)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowStreetsOrbObject", label := "PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowPowerOrbObject", label := "PlowPowerOrb (Power Outages + History)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
+  , { id := "do:PlowTransitOrbObject", label := "PlowTransitOrb (Metrobus Positions + History)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowClosuresOrbObject", label := "PlowClosuresOrb (School Closures + Town Notices)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "r2:site_media", label := "R2 Media Buckets (per-site + Harbour PDFs)", tier := .storage }
   , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
@@ -38,6 +39,7 @@ def harrhyNodes : List ServiceNode :=
   , { id := "ext:ntv", label := "NTV Webcams (ntvplus.ca)", tier := .external }
   , { id := "ext:eccc", label := "Environment and Climate Change Canada (GeoMet, MSC API)", tier := .external }
   , { id := "ext:nlpower", label := "Newfoundland Power Outage Map (ArcGIS)", tier := .external }
+  , { id := "ext:metrobus", label := "Metrobus FleetView & GTFS", tier := .external }
   , { id := "ext:closures", label := "NL Schools status page, town and MUN news feeds", tier := .external }
   , { id := "ext:stjohns_gis", label := "City of St. John's GIS (Street Priority, Snow Removal)", tier := .external }
   ]
@@ -57,6 +59,7 @@ def orbTableOwnership : List (String × List TableSpec) :=
   , ("do:PlowStreetsOrbObject", Plow.streetsTableSpecs)
   , ("do:PlowPowerOrbObject", Plow.powerTableSpecs)
   , ("do:PlowClosuresOrbObject", Plow.closuresTableSpecs)
+  , ("do:PlowTransitOrbObject", Plow.transitTableSpecs)
   ]
 
 def harrhyEdges : List ServiceEdge :=
@@ -96,6 +99,10 @@ def harrhyEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "do:PlowClosuresOrbObject", protocol := "do_rpc", label := "Closures & notices" }
   , { fromId := "do:PlowClosuresOrbObject", toId := "ext:closures", protocol := "http", label := "School status & news feed polling" }
   , { fromId := "do:PlowOrbObject", toId := "do:PlowClosuresOrbObject", protocol := "do_rpc", label := "Watchdog arms the closures poller" }
+  , { fromId := "hub", toId := "do:PlowTransitOrbObject", protocol := "do_rpc", label := "Live buses, routes & lateness" }
+  , { fromId := "do:PlowTransitOrbObject", toId := "ext:metrobus", protocol := "http", label := "FleetView & GTFS polling" }
+  , { fromId := "do:PlowTransitOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON bus position archives" }
+  , { fromId := "do:PlowOrbObject", toId := "do:PlowTransitOrbObject", protocol := "do_rpc", label := "Watchdog arms the transit poller" }
   , { fromId := "telemetry", toId := "do:TelemetryOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "do:TelemetryOrbObject", toId := "r2:telemetry_archives", protocol := "r2", label := "Hourly gzipped NDJSON archival" }
   ]

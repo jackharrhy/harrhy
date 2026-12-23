@@ -124,6 +124,8 @@ theorem plow_power_tables_bcnf : Data.Plow.powerTableSpecs.all isBCNF = true := 
 
 theorem plow_closures_tables_bcnf : Data.Plow.closuresTableSpecs.all isBCNF = true := by decide
 
+theorem plow_transit_tables_bcnf : Data.Plow.transitTableSpecs.all isBCNF = true := by decide
+
 -- All intra-Orb relationships across all 4 domains pass column existence, SqlType match, and superkey target checks
 theorem orbit_rels_valid : Data.Orbit.relations.all (tableRelValid Data.Orbit.tableSpecs) = true := by decide
 theorem teacms_rels_valid : Data.TeaCMS.relations.all (tableRelValid Data.TeaCMS.allTableSpecs) = true := by decide

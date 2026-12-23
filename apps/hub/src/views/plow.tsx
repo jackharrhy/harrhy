@@ -15,8 +15,9 @@ import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../plow/roads.ts";
-import { ALERT_TYPES, RADAR_KINDS } from "../plow/weather.ts";
+import { ALERT_TYPES, RADAR_KINDS, WIND_BANDS } from "../plow/weather.ts";
 import { POWER_BACK, POWER_OUT } from "../plow/power.ts";
+import { BUS_LATE } from "../plow/transit.ts";
 import {
   PRIORITY_COLORS,
   STREET_AGES,
@@ -456,6 +457,21 @@ function curveGlyph(...strokes: readonly CurveStroke[]): RemixNode {
   );
 }
 
+function busGlyph(late: boolean): RemixNode {
+  return (
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+      <circle
+        cx="10"
+        cy="10"
+        r="6"
+        fill="#0d9488"
+        stroke={late ? BUS_LATE : "#0b1220"}
+        strokeWidth={late ? 3 : 1}
+      />
+    </svg>
+  );
+}
+
 function areaGlyph(color: string): RemixNode {
   return (
     <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
@@ -569,6 +585,19 @@ function layersSection(sources: readonly PlowPublicSource[]): RemixNode {
             <span mix={[mutedStyles]}>Newfoundland Power</span>
           </div>
         </div>
+        <div id="plow-transit-legend">
+          <h2>Metrobus</h2>
+          <div mix={[legendListStyles]}>
+            <label mix={[checkboxLabelStyles, rowStyles]}>
+              <Checkbox id="plow-transit-toggle" />
+              <span>Buses and routes</span>
+            </label>
+            <p id="plow-transit-now" hidden mix={[mutedStyles]} />
+            {legendRow(busGlyph(false), "Bus, in its route's colour")}
+            {legendRow(busGlyph(true), "5 or more minutes late")}
+            <span mix={[mutedStyles]}>Metrobus Transit</span>
+          </div>
+        </div>
         <div id="plow-streets-legend">
           <h2>St. John's streets</h2>
           <div mix={[legendListStyles]}>
@@ -630,6 +659,30 @@ function layersSection(sources: readonly PlowPublicSource[]): RemixNode {
                 <option value={k.key}>{k.label}</option>
               ))}
             </select>
+            <label mix={[checkboxLabelStyles, rowStyles]}>
+              <Checkbox id="plow-wind-toggle" />
+              <span>Wind forecast</span>
+            </label>
+            <p id="plow-wind-when" mix={[mutedStyles]} hidden />
+            <div id="plow-wind-key" hidden>
+              {WIND_BANDS.map((b) =>
+                legendRow(
+                  curveGlyph({ color: b.color, width: "2", opacity: "1" }),
+                  b.label,
+                ),
+              )}
+            </div>
+            <label mix={[checkboxLabelStyles, rowStyles]}>
+              <Checkbox id="plow-snow-toggle" />
+              <span>Snowfall, next 24 hours</span>
+            </label>
+            <p id="plow-snow-when" mix={[mutedStyles]} hidden />
+            <img
+              id="plow-snow-key"
+              alt="Snowfall colour key, in centimetres"
+              hidden
+              mix={[snowKeyStyles]}
+            />
             <label mix={[checkboxLabelStyles, rowStyles]}>
               <Checkbox id="plow-alerts-toggle" checked />
               <span>Weather warnings</span>
@@ -736,6 +789,12 @@ function alertsSection(signup: string | null): RemixNode {
 }
 
 // ── Replay & more ───────────────────────────────────────────────────────
+
+const snowKeyStyles = css({
+  width: "72px",
+  height: "auto",
+  "&[hidden]": { display: "none" },
+});
 
 const stormLineStyles = css({
   display: "block",

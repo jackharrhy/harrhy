@@ -90,11 +90,11 @@ def emitTopologyMarkdown : String :=
   let allTables :=
     Data.Orbit.tableSpecs ++ Data.TeaCMS.allTableSpecs ++ Data.Telemetry.tableSpecs ++
     Data.Harbour.tableSpecs ++ Data.Plow.tableSpecs ++ Data.Plow.sourceTableSpecs ++ Data.Plow.cameraTableSpecs ++
-    Data.Plow.weatherTableSpecs ++ Data.Plow.streetsTableSpecs ++ Data.Plow.powerTableSpecs ++ Data.Plow.closuresTableSpecs
+    Data.Plow.weatherTableSpecs ++ Data.Plow.streetsTableSpecs ++ Data.Plow.powerTableSpecs ++ Data.Plow.closuresTableSpecs ++ Data.Plow.transitTableSpecs
   let allRels :=
     Data.Orbit.relations ++ Data.TeaCMS.relations ++ Data.Telemetry.relations ++
     Data.Harbour.relations ++ Data.Plow.relations ++ Data.Plow.sourceRelations ++ Data.Plow.cameraRelations ++
-    Data.Plow.weatherRelations ++ Data.Plow.streetsRelations ++ Data.Plow.powerRelations ++ Data.Plow.closuresRelations
+    Data.Plow.weatherRelations ++ Data.Plow.streetsRelations ++ Data.Plow.powerRelations ++ Data.Plow.closuresRelations ++ Data.Plow.transitRelations
   let sections :=
     [ "# Harrhy System Topology & Canonical Schema Catalog"
     , s!"> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All {allTables.length} SQLite tables (BCNF), {allRels.length} typed intra-Orb relationships (`SqlType`-matched), {harrhyEdges.length} runtime edges, {harrhyCrossDbRefs.length} ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and {Data.Machines.allMachines.length} domain state machines are machine-checked with zero `sorry`s."
@@ -124,6 +124,7 @@ def emitTopologyMarkdown : String :=
     , renderDomainSection "Where the Plow: PlowStreetsOrb (`apps/hub`)" Data.Plow.streetsTableSpecs Data.Plow.streetsRelations
     , renderDomainSection "Where the Plow: PlowPowerOrb (`apps/hub`)" Data.Plow.powerTableSpecs Data.Plow.powerRelations
     , renderDomainSection "Where the Plow: PlowClosuresOrb (`apps/hub`)" Data.Plow.closuresTableSpecs Data.Plow.closuresRelations
+    , renderDomainSection "Where the Plow: PlowTransitOrb (`apps/hub`)" Data.Plow.transitTableSpecs Data.Plow.transitRelations
     , "## 4. Verified Domain State Machines"
     , "Every high-value lifecycle state machine is declared in `Data/Machines.lean`, proved in `Proofs/StateMachines.lean`, and emitted to TypeScript (`*.machine.gen.ts`)."
     ] ++ (Data.Machines.allMachines.map renderMachineSection) ++

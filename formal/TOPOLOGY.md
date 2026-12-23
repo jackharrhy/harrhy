@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 55 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 38 runtime edges, 24 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 59 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 42 runtime edges, 24 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -26,6 +26,7 @@ flowchart LR
     do_PlowWeatherOrbObject["PlowWeatherOrb (Radar Frames, Warnings, Observations)"]
     do_PlowStreetsOrbObject["PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)"]
     do_PlowPowerOrbObject["PlowPowerOrb (Power Outages + History)"]
+    do_PlowTransitOrbObject["PlowTransitOrb (Metrobus Positions + History)"]
     do_PlowClosuresOrbObject["PlowClosuresOrb (School Closures + Town Notices)"]
   end
   subgraph Object_Storage
@@ -41,6 +42,7 @@ flowchart LR
     ext_ntv["NTV Webcams (ntvplus.ca)"]
     ext_eccc["Environment and Climate Change Canada (GeoMet, MSC API)"]
     ext_nlpower["Newfoundland Power Outage Map (ArcGIS)"]
+    ext_metrobus["Metrobus FleetView & GTFS"]
     ext_closures["NL Schools status page, town and MUN news feeds"]
     ext_stjohns_gis["City of St. John's GIS (Street Priority, Snow Removal)"]
   end
@@ -80,6 +82,10 @@ flowchart LR
   hub -->|"do_rpc: Closures & notices"| do_PlowClosuresOrbObject
   do_PlowClosuresOrbObject -->|"http: School status & news feed polling"| ext_closures
   do_PlowOrbObject -->|"do_rpc: Watchdog arms the closures poller"| do_PlowClosuresOrbObject
+  hub -->|"do_rpc: Live buses, routes & lateness"| do_PlowTransitOrbObject
+  do_PlowTransitOrbObject -->|"http: FleetView & GTFS polling"| ext_metrobus
+  do_PlowTransitOrbObject -->|"r2: Daily gzipped NDJSON bus position archives"| r2_plow_archives
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms the transit poller"| do_PlowTransitOrbObject
   telemetry -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_TelemetryOrbObject
   do_TelemetryOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
 ```
@@ -143,7 +149,7 @@ flowchart LR
 | `do:PlowOrbObject`        | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
 | `do:PlowOrbObject`        | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
 
-## 3. All 55 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 59 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -1533,6 +1539,90 @@ Indexes: `idx_plow_town_notices_published` (published_at)
 | `published_at`  | `INTEGER` | NOT NULL    | —       |
 | `storm`         | `INTEGER` | NOT NULL    | —       |
 | `first_seen_at` | `INTEGER` | NOT NULL    | —       |
+
+### Where the Plow: PlowTransitOrb (`apps/hub`) (4 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    PLOW_BUS_ROUTES {
+        TEXT route_id PK
+        TEXT short_name
+        TEXT long_name
+        TEXT color
+        TEXT url
+        TEXT shape
+        INTEGER synced_at
+    }
+    PLOW_BUS_POSITIONS {
+        TEXT vehicle_id PK
+        INTEGER observed_at PK
+        TEXT route_id
+        REAL lng
+        REAL lat
+        INTEGER heading
+        INTEGER speed
+        INTEGER mins_off
+    }
+    PLOW_BUS_POLLS {
+        INTEGER polled_at PK
+        INTEGER buses
+        INTEGER late
+        INTEGER early
+        INTEGER mins_late_total
+    }
+    PLOW_BUS_ARCHIVES {
+        TEXT archive_day PK
+        TEXT r2_key UK
+        INTEGER position_count
+        INTEGER archived_at
+    }
+```
+
+#### `plow_bus_routes` (PK: `route_id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `route_id`   | `TEXT`    | PK          | —       |
+| `short_name` | `TEXT`    | NOT NULL    | —       |
+| `long_name`  | `TEXT`    | NOT NULL    | —       |
+| `color`      | `TEXT`    | nullable    | —       |
+| `url`        | `TEXT`    | nullable    | —       |
+| `shape`      | `TEXT`    | NOT NULL    | —       |
+| `synced_at`  | `INTEGER` | NOT NULL    | —       |
+
+#### `plow_bus_positions` (PK: `vehicle_id`, `observed_at`)
+
+Indexes: `idx_plow_bus_positions_observed` (observed_at)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `vehicle_id`  | `TEXT`    | PK          | —       |
+| `observed_at` | `INTEGER` | PK          | —       |
+| `route_id`    | `TEXT`    | nullable    | —       |
+| `lng`         | `REAL`    | NOT NULL    | —       |
+| `lat`         | `REAL`    | NOT NULL    | —       |
+| `heading`     | `INTEGER` | nullable    | —       |
+| `speed`       | `INTEGER` | nullable    | —       |
+| `mins_off`    | `INTEGER` | nullable    | —       |
+
+#### `plow_bus_polls` (PK: `polled_at`)
+
+| Column            | Type      | Constraints | Default |
+| ----------------- | --------- | ----------- | ------- |
+| `polled_at`       | `INTEGER` | PK          | —       |
+| `buses`           | `INTEGER` | NOT NULL    | —       |
+| `late`            | `INTEGER` | NOT NULL    | —       |
+| `early`           | `INTEGER` | NOT NULL    | —       |
+| `mins_late_total` | `INTEGER` | NOT NULL    | —       |
+
+#### `plow_bus_archives` (PK: `archive_day`)
+
+| Column           | Type      | Constraints      | Default |
+| ---------------- | --------- | ---------------- | ------- |
+| `archive_day`    | `TEXT`    | PK               | —       |
+| `r2_key`         | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `position_count` | `INTEGER` | NOT NULL         | —       |
+| `archived_at`    | `INTEGER` | NOT NULL         | —       |
 
 ## 4. Verified Domain State Machines
 
