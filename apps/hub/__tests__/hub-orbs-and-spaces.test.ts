@@ -195,10 +195,6 @@ test("Hub isolates R2 media buckets per site and routes each subdomain safely", 
     ORBIT_HANDLE_DOMAIN: "harrhy.xyz",
     ORBIT_PDS_URL: "https://pds.harrhy.xyz",
     ORBIT_HUB_OWNER_DID: "did:plc:realjack",
-    HARRHY_SITE_OWNERS: JSON.stringify({
-      andrew: "did:plc:realandrew",
-      luke: "did:plc:realluke",
-    }),
   } as unknown as HubEnv;
 
   assert.equal(getSiteMediaBucket(env, "jack"), env.MEDIA_BUCKET);
@@ -223,10 +219,11 @@ test("Hub isolates R2 media buckets per site and routes each subdomain safely", 
   assert.equal(await lukeAsset.text(), "luke-bytes");
 
   assert.equal(getOperatorDid(env), "did:plc:realjack");
-  assert.deepEqual(getConfiguredSiteOwner(env, "andrew"), {
-    did: "did:plc:realandrew",
-    handle: "andrew.harrhy.xyz",
+  assert.deepEqual(getConfiguredSiteOwner(env, "jack"), {
+    did: "did:plc:realjack",
+    handle: "jack.harrhy.xyz",
   });
+  assert.equal(getConfiguredSiteOwner(env, "andrew"), null);
   assert.equal(
     getOperatorDid({ ORBIT_PDS_URL: "https://pds.harrhy.xyz" } as HubEnv),
     null,

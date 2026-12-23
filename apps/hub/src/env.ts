@@ -57,8 +57,6 @@ export interface HubEnv {
   ORBIT_SESSION_SECRET?: string;
   ORBIT_DEV_LOCAL_PDS?: string;
   ORBIT_HUB_OWNER_DID?: string;
-  /** Optional JSON object or comma-separated `site=did` mapping of production site owner DIDs. */
-  HARRHY_SITE_OWNERS?: string;
   ATPROTO_HANDLE_RESOLVER?: string;
   ATPROTO_MANAGING_APP_DID?: string;
   ATPROTO_SPACE_HOST_DID?: string;
@@ -112,34 +110,6 @@ export function getOperatorDid(env: HubEnv): string | null {
   return null;
 }
 
-function parseSiteOwnersMap(raw?: string): Record<string, string> {
-  const trimmed = raw?.trim();
-  if (!trimmed) return {};
-  if (trimmed.startsWith("{")) {
-    try {
-      const parsed = JSON.parse(trimmed) as unknown;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const out: Record<string, string> = {};
-        for (const [k, v] of Object.entries(parsed)) {
-          if (typeof v === "string" && v.trim()) out[k.trim()] = v.trim();
-        }
-        return out;
-      }
-    } catch {
-      return {};
-    }
-  }
-  const out: Record<string, string> = {};
-  for (const pair of trimmed.split(",")) {
-    const eq = pair.indexOf("=");
-    if (eq <= 0) continue;
-    const site = pair.slice(0, eq).trim();
-    const did = pair.slice(eq + 1).trim();
-    if (site && did) out[site] = did;
-  }
-  return out;
-}
-
 export function getConfiguredSiteOwner(
   env: HubEnv,
   siteId: string,
@@ -148,11 +118,6 @@ export function getConfiguredSiteOwner(
   if (siteId === "jack") {
     const did = getOperatorDid(env);
     return did ? { did, handle: `jack.${domain}` } : null;
-  }
-  const owners = parseSiteOwnersMap(env.HARRHY_SITE_OWNERS);
-  const configuredDid = owners[siteId];
-  if (configuredDid) {
-    return { did: configuredDid, handle: `${siteId}.${domain}` };
   }
   if (isDevLocalPds(env)) {
     return {
