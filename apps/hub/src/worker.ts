@@ -15,7 +15,11 @@ import { createGardenRouter } from "./routers/garden.ts";
 import { handleHarbourRequest } from "./routers/harbour.ts";
 import { handlePlowRequest } from "./routers/plow.ts";
 import { handleUiShowcaseRequest } from "./routers/ui-showcase.ts";
-import { renderClaimPage, renderLoginPage } from "./views/auth.tsx";
+import {
+  renderClaimPage,
+  renderCliAuthorizePage,
+  renderLoginPage,
+} from "./views/auth.tsx";
 import { renderGardenNotFound, renderGardenPage } from "./views/garden.tsx";
 import { renderHtml } from "./views/html.ts";
 import { renderNowPlayingFragment } from "./views/now-playing.tsx";
@@ -616,6 +620,7 @@ async function dispatchHostApp(
         hub.auth.createDevSession(handle, password),
       renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
       renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
+      renderCliAuthorizeHtml: (p) => renderHtml(renderCliAuthorizePage(p)),
       getAuthKv: () => hub.auth.getKv(),
       getManagingAppDid: () => hub.config.managingAppDid,
       getSpaceHostDid: () => hub.config.spaceHostDid,

@@ -78,6 +78,12 @@ export interface AuthRouterDeps {
     localDomain: string;
     error?: string;
   }): Promise<Response>;
+  renderCliAuthorizeHtml?(props: {
+    handle: string;
+    did: string;
+    port: number;
+    state: string;
+  }): Promise<Response>;
   getAuthKv?(): AsyncKvAdapter;
   getManagingAppDid?(): string | undefined;
   getSpaceHostDid?(): string | undefined;
@@ -97,6 +103,9 @@ const authRoutes = route({
   claimSubmit: post("/claim"),
   logout: post("/logout"),
   bounce: get("/bounce"),
+  cliLoginForm: get("/cli/login"),
+  cliLoginSubmit: post("/cli/login"),
+  cliWhoami: get("/cli/whoami"),
   oauthMeta: get("/.well-known/oauth-client-metadata.json"),
   xrpcCheckAccess: "/xrpc/com.atproto.managedspace.checkAccess",
   xrpcConfirmRegistration: "/xrpc/com.atproto.space.confirmRegistration",
@@ -509,6 +518,93 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         cb.searchParams.set("token", token);
         cb.searchParams.set("next", `${targetUrl.pathname}${targetUrl.search}`);
         return Response.redirect(cb.toString(), 303);
+      },
+
+      async cliLoginForm({ request, url }) {
+        const port = Number.parseInt(url.searchParams.get("port") ?? "", 10);
+        const state = (url.searchParams.get("state") ?? "").trim();
+        if (
+          !Number.isInteger(port) ||
+          port < 1024 ||
+          port > 65535 ||
+          state.length < 8 ||
+          state.length > 128
+        ) {
+          return new Response("Invalid CLI login parameters", { status: 400 });
+        }
+        const session = await deps.getSession(request);
+        if (!session) {
+          const returnHere = `${url.pathname}${url.search}`;
+          return Response.redirect(
+            `${url.origin}/login?next=${encodeURIComponent(returnHere)}`,
+            303,
+          );
+        }
+        if (!deps.renderCliAuthorizeHtml) {
+          return new Response("CLI login not enabled", { status: 404 });
+        }
+        return deps.renderCliAuthorizeHtml({
+          handle: session.handle,
+          did: session.did,
+          port,
+          state,
+        });
+      },
+
+      async cliLoginSubmit({ request, url }) {
+        const form = await request.formData();
+        const port = Number.parseInt(String(form.get("port") ?? ""), 10);
+        const state = String(form.get("state") ?? "").trim();
+        if (
+          !Number.isInteger(port) ||
+          port < 1024 ||
+          port > 65535 ||
+          state.length < 8 ||
+          state.length > 128
+        ) {
+          return new Response("Invalid CLI login parameters", { status: 400 });
+        }
+        const session = await deps.getSession(request);
+        if (!session) {
+          const returnHere = `/cli/login?port=${port}&state=${encodeURIComponent(state)}`;
+          return Response.redirect(
+            `${url.origin}/login?next=${encodeURIComponent(returnHere)}`,
+            303,
+          );
+        }
+        const sealed = await sealSession(session, deps.getSessionSecret());
+        const cb = new URL(`http://127.0.0.1:${port}/callback`);
+        cb.searchParams.set("token", sealed);
+        cb.searchParams.set("state", state);
+        cb.searchParams.set("handle", session.handle);
+        cb.searchParams.set("did", session.did);
+        return Response.redirect(cb.toString(), 303);
+      },
+
+      async cliWhoami({ request }) {
+        let session = await deps.getSession(request);
+        if (!session) {
+          const auth = request.headers.get("Authorization") ?? "";
+          if (auth.startsWith("Bearer ")) {
+            const tok = auth.slice("Bearer ".length).trim();
+            if (tok) {
+              const synth = new Request(request.url, {
+                headers: { Cookie: `harrhy_session=${encodeURIComponent(tok)}` },
+              });
+              session = await deps.getSession(synth);
+            }
+          }
+        }
+        if (!session) {
+          return Response.json({ authenticated: false }, { status: 401 });
+        }
+        return Response.json({
+          authenticated: true,
+          did: session.did,
+          handle: session.handle,
+          authMode: session.authMode ?? "password",
+          pdsUrl: session.pdsUrl,
+        });
       },
 
       xrpcCheckAccess({ request }) {

@@ -1,0 +1,18 @@
+{
+  "name": "@harrhy/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "harrhy": "./dist/harrhy.js"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --banner:js='#!/usr/bin/env node' --outfile=dist/harrhy.js && chmod +x dist/harrhy.js",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "check": "npm run typecheck && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "0.28.2"
+  }
+}

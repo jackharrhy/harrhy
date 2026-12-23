@@ -497,3 +497,39 @@ export function renderClaimPage(props: {
     </AuthDocument>
   );
 }
+
+const cliMetaStyles = css({
+  margin: "0 0 20px",
+  color: "#59636c",
+  fontSize: "14px",
+  lineHeight: 1.55,
+  "@media (prefers-color-scheme: dark)": {
+    color: "#a4afb8",
+  },
+});
+
+export function renderCliAuthorizePage(props: {
+  handle: string;
+  did: string;
+  port: number;
+  state: string;
+}) {
+  return (
+    <AuthDocument title="Authorize CLI | auth">
+      <h1 class="login-title" mix={titleStyles}>
+        Authorize CLI
+      </h1>
+      <p mix={cliMetaStyles}>
+        Sign in to the <code>harrhy</code> CLI on this device as{" "}
+        <strong>{props.handle}</strong>?
+      </p>
+      <form method="post" action="/cli/login" mix={formStackStyles}>
+        <input type="hidden" name="port" value={String(props.port)} />
+        <input type="hidden" name="state" value={props.state} />
+        <button type="submit" mix={primaryButtonStyles}>
+          Authorize CLI
+        </button>
+      </form>
+    </AuthDocument>
+  );
+}

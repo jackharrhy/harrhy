@@ -9,6 +9,7 @@ import {
   verifyTelemetryRequest,
 } from "./auth.ts";
 import { getTelemetryOrbStub, type TelemetryEnv } from "./env.ts";
+import { createTelemetryMcpHandler } from "./mcp.ts";
 import { TelemetryOrbObject } from "./orb.ts";
 import { parseOtlpLogsPayload } from "./otlp.ts";
 import { renderTelemetryAnalyticsView } from "./views/analytics.tsx";
@@ -33,6 +34,7 @@ export { TelemetryOrbObject };
 const telemetryRoutes = route({
   healthz: get("/healthz"),
   ws: get("/ws"),
+  mcp: "/mcp",
   ingestLogs: post("/v1/logs"),
   getPolicy: get("/v1/policy"),
   apiEvents: get("/api/events"),
@@ -345,6 +347,12 @@ function createTelemetryRouter(env: TelemetryEnv) {
         });
         if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
         return getTelemetryOrbStub(env).fetch(request);
+      },
+
+      async mcp({ request }) {
+        const auth = await verifyTelemetryRequest(request, env);
+        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        return createTelemetryMcpHandler(env).fetch(request);
       },
 
       async ingestLogs({ request }) {
