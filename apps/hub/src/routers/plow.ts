@@ -55,6 +55,7 @@ import {
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
 import {
   RADAR_KEY_PATTERN,
+  radarTileSourceUrl,
   RADAR_KEY_PREFIX,
   type WeatherForecast,
 } from "../plow/weather.ts";
@@ -966,6 +967,46 @@ export function createPlowRouter(
             "Content-Type": "image/png",
             "Cache-Control": "public, max-age=31536000, immutable",
           },
+        });
+      },
+
+      async weatherTile({ request, params }) {
+        // kind/at/z/x/y.png
+        const m = /^([a-z]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(
+          params.path,
+        );
+        const at = Number(m?.[2]);
+        const source = m
+          ? radarTileSourceUrl(
+              m[1]!,
+              at,
+              Number(m[3]),
+              Number(m[4]),
+              Number(m[5]),
+            )
+          : null;
+        if (!source || at > now() + 10 * 60_000)
+          return new Response("Not found", { status: 404 });
+        return edgeCached(request, async () => {
+          const res = await fetchFn(source).catch(() => null);
+          const type = res?.headers.get("Content-Type") ?? "";
+          if (res?.ok && type.startsWith("image/png"))
+            return new Response(res.body, {
+              headers: {
+                "Content-Type": "image/png",
+                "Cache-Control": "public, max-age=31536000, immutable",
+              },
+            });
+          // GeoMet answers XML when the scan is outside its window: gone, not broken.
+          if (res?.ok)
+            return new Response("Not found", {
+              status: 404,
+              headers: { "Cache-Control": "public, max-age=300" },
+            });
+          return new Response("Radar unavailable right now", {
+            status: 502,
+            headers: { "Cache-Control": "no-store" },
+          });
         });
       },
 

@@ -4,7 +4,7 @@
  */
 import type maplibregl from "maplibre-gl";
 import {
-  SNOW_BOUNDS,
+  WEATHER_TILE_BOUNDS,
   WIND_BANDS,
   type WeatherForecast,
 } from "../plow/weather.ts";
@@ -83,7 +83,7 @@ export function installForecast(
         type: "raster",
         tiles: [snowTiles],
         tileSize: 256,
-        bounds: [...SNOW_BOUNDS],
+        bounds: [...WEATHER_TILE_BOUNDS],
         attribution: "Environment and Climate Change Canada",
       });
       map.addLayer(

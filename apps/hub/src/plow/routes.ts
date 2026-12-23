@@ -31,6 +31,7 @@ export const plowRoutes = route({
   apiWeather: get("/api/weather"),
   apiWeatherForecast: get("/api/weather/forecast"),
   weatherFrame: get("/weather-frames/*key"),
+  weatherTile: get("/weather-tiles/*path"),
   apiStreets: get("/api/streets"),
   apiStreetPasses: get("/api/streets/passes"),
   apiStreetHistory: get("/api/streets/:id/passes"),

@@ -327,3 +327,37 @@ test("wind is sampled between cell centres and banded by km/h", async () => {
   assert.equal(WIND_BANDS[bandOf(WIND_BANDS, 12)]!.label, "40 to 60 km/h");
   assert.equal(WIND_BANDS[bandOf(WIND_BANDS, 30)]!.label, "80 km/h and up");
 });
+
+test("GET /weather-tiles proxies one GeoMet radar tile and caches it for good", async () => {
+  const asked: string[] = [];
+  const { fetch } = await setup(null, (async (url: string) => {
+    asked.push(url);
+    return url.includes("TIME=2026-12-22T11%3A00%3A00Z")
+      ? new Response("<ServiceExceptionReport/>", {
+          headers: { "Content-Type": "text/xml" },
+        })
+      : new Response(new Uint8Array([137, 80, 78, 71]), {
+          headers: { "Content-Type": "image/png" },
+        });
+  }) as typeof globalThis.fetch);
+  const at = Date.UTC(2026, 11, 22, 11, 54);
+  const res = await fetch(`/weather-tiles/rate/${at}/7/46/45.png`);
+  assert.equal(res.status, 200);
+  assert.equal(
+    res.headers.get("Cache-Control"),
+    "public, max-age=31536000, immutable",
+  );
+  assert.match(asked[0]!, /LAYERS=RADAR_1KM_RSNO/);
+  assert.match(asked[0]!, /TIME=2026-12-22T11%3A54%3A00Z/);
+  const gone = await fetch(
+    `/weather-tiles/rate/${Date.UTC(2026, 11, 22, 11)}/7/46/45.png`,
+  );
+  assert.equal(gone.status, 404);
+  for (const bad of [
+    `/weather-tiles/rate/${at}/9/1/1.png`,
+    `/weather-tiles/hail/${at}/7/46/45.png`,
+    `/weather-tiles/rate/${at + 1}/7/46/45.png`,
+  ])
+    assert.equal((await fetch(bad)).status, 404, bad);
+  assert.equal(asked.length, 2);
+});

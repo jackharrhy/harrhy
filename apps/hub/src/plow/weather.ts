@@ -11,6 +11,73 @@ const MSC_API = "https://api.weather.gc.ca/collections";
 
 /** The island of Newfoundland, as `[west, south, east, north]` degrees. */
 export const RADAR_BOUNDS = [-59.6, 46.5, -52.4, 51.8] as const;
+/**
+ * Where the map asks GeoMet for tiles (radar, snowfall): the island with room
+ * offshore, since weather comes in off the water and a hard edge looks wrong.
+ */
+export const WEATHER_TILE_BOUNDS = [-61, 45.5, -50, 53] as const;
+
+/** Radar is 1 km; past this zoom the map scales tiles up instead of asking for more. */
+export const RADAR_TILE_MAX_ZOOM = 8;
+const HALF_WORLD = 20037508.342789244;
+
+/**
+ * Our tile URL template for one radar product at one advertised time. Served by
+ * the hub from GeoMet and cached for good, since a past scan never changes.
+ */
+export function radarTileTemplate(kind: RadarKind, at: number): string {
+  return `/weather-tiles/${kind}/${at}/{z}/{x}/{y}.png`;
+}
+
+/** The GeoMet request behind one 512 px web-mercator tile, or null if the tile is out of range. */
+export function radarTileSourceUrl(
+  kind: string,
+  at: number,
+  z: number,
+  x: number,
+  y: number,
+): string | null {
+  const product = RADAR_KINDS.find((k) => k.key === kind);
+  const n = 2 ** z;
+  if (
+    !product ||
+    !Number.isInteger(at) ||
+    at % 60_000 !== 0 ||
+    !Number.isInteger(z) ||
+    z < 0 ||
+    z > RADAR_TILE_MAX_ZOOM ||
+    !Number.isInteger(x) ||
+    !Number.isInteger(y) ||
+    x < 0 ||
+    y < 0 ||
+    x >= n ||
+    y >= n
+  )
+    return null;
+  const size = (2 * HALF_WORLD) / n;
+  const bbox = [
+    -HALF_WORLD + x * size,
+    HALF_WORLD - (y + 1) * size,
+    -HALF_WORLD + (x + 1) * size,
+    HALF_WORLD - y * size,
+  ];
+  const q = new URLSearchParams({
+    SERVICE: "WMS",
+    VERSION: "1.3.0",
+    REQUEST: "GetMap",
+    LAYERS: product.layer,
+    STYLES: "",
+    CRS: "EPSG:3857",
+    BBOX: bbox.map((v) => v.toFixed(2)).join(","),
+    WIDTH: "512",
+    HEIGHT: "512",
+    FORMAT: "image/png",
+    TRANSPARENT: "TRUE",
+    TIME: new Date(at).toISOString().replace(".000Z", "Z"),
+  });
+  return `${GEOMET}?${q}`;
+}
+
 /** About ECCC's native 1 km at this latitude. */
 const RADAR_WIDTH = 768;
 
@@ -299,8 +366,6 @@ export function mergeConditions(
 export const WIND_SPEED_LAYER = "HRDPS.CONTINENTAL_WSPD";
 const WIND_DIR_LAYER = "HRDPS.CONTINENTAL_WD";
 export const SNOW_LAYER = "HRDPS.CONTINENTAL.DIAG_SN_PT24H";
-/** Wider than the radar box: snow bands come in off the water, and a hard edge looks wrong. */
-export const SNOW_BOUNDS = [-61, 45.5, -50, 53] as const;
 const SNOW_STYLE = "Snow-Accum_0to100cm_BlueRed";
 /** Coarser than the model, but plenty for particles: about 89 by 65 cells over the island. */
 const WIND_RESOLUTION = 0.08;

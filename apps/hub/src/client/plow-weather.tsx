@@ -1,6 +1,11 @@
 /** ECCC radar loop, weather warning areas and St. John's conditions on the map. */
 import maplibregl from "maplibre-gl";
-import { ALERT_TYPES } from "../plow/weather.ts";
+import {
+  ALERT_TYPES,
+  RADAR_TILE_MAX_ZOOM,
+  radarTileTemplate,
+  WEATHER_TILE_BOUNDS,
+} from "../plow/weather.ts";
 import { ago } from "./plow-ago.ts";
 import type { Overlays } from "./plow-overlays.tsx";
 import {
@@ -150,7 +155,7 @@ export function installWeather(
     hooks.beforeId,
   );
 
-  // ── Radar: one image layer per frame; animating only flips opacity, so every frame stays loaded ──
+  // ── Radar: one GeoMet tile source per frame; animating only flips opacity, so every frame stays loaded ──
   let frames: { at: number; url: string; id: string }[] = [];
   let current = 0;
   let playing = true;
@@ -177,25 +182,11 @@ export function installWeather(
   const radarOn = () =>
     visible && (radarToggle?.checked ?? false) && frames.length > 0;
 
-  function corners(): [
-    [number, number],
-    [number, number],
-    [number, number],
-    [number, number],
-  ] {
-    const [w, s, e, n] = snapshot!.radar.bounds;
-    return [
-      [w, n],
-      [e, n],
-      [e, s],
-      [w, s],
-    ];
-  }
-
   function syncFrames() {
     if (!snapshot) return;
     const kind = radarKind?.value === "type" ? "type" : "rate";
     const want = radarFrames(snapshot.radar.frames, kind, RADAR_FRAMES);
+    const { credit } = snapshot;
     const wanted = new Set(want.map((f) => f.url));
     for (const f of frames) {
       if (wanted.has(f.url)) continue;
@@ -207,7 +198,14 @@ export function installWeather(
       const old = have.get(f.url);
       if (old) return old;
       const id = `plow-radar-${f.at}-${kind}-${i}`;
-      map.addSource(id, { type: "image", url: f.url, coordinates: corners() });
+      map.addSource(id, {
+        type: "raster",
+        tiles: [radarTileTemplate(kind, f.at)],
+        tileSize: 512,
+        bounds: [...WEATHER_TILE_BOUNDS],
+        maxzoom: RADAR_TILE_MAX_ZOOM,
+        attribution: credit,
+      });
       map.addLayer(
         {
           id,
@@ -230,13 +228,17 @@ export function installWeather(
   function showFrame(i: number) {
     current = Math.max(0, i);
     const on = radarOn();
-    frames.forEach((f, j) =>
+    const next = (current + 1) % frames.length;
+    frames.forEach((f, j) => {
+      // Only the frame on screen and the one after it fetch tiles; the rest wait their turn.
+      const wanted = on && (j === current || (playing && j === next));
+      map.setLayoutProperty(f.id, "visibility", wanted ? "visible" : "none");
       map.setPaintProperty(
         f.id,
         "raster-opacity",
         on && j === current ? RADAR_OPACITY : 0,
-      ),
-    );
+      );
+    });
     ctrl.hidden = !on;
     const f = frames[current];
     const latest = current === frames.length - 1;
@@ -249,13 +251,19 @@ export function installWeather(
     window.clearTimeout(timer);
     if (!radarOn() || !playing || document.hidden) return;
     const latest = current === frames.length - 1;
-    timer = window.setTimeout(
-      () => {
-        showFrame((current + 1) % frames.length);
-        schedule();
-      },
-      latest ? HOLD_LATEST_MS : FRAME_MS,
-    );
+    timer = window.setTimeout(advance, latest ? HOLD_LATEST_MS : FRAME_MS);
+  }
+
+  /** Steps the loop, but holds on this frame until the next one's tiles are in. */
+  function advance() {
+    if (!radarOn() || !playing) return;
+    const next = frames[(current + 1) % frames.length];
+    if (next && !map.isSourceLoaded(next.id)) {
+      timer = window.setTimeout(advance, 150);
+      return;
+    }
+    showFrame((current + 1) % frames.length);
+    schedule();
   }
   document.addEventListener("visibilitychange", schedule);
 
