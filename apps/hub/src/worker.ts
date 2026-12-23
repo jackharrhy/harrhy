@@ -610,6 +610,7 @@ async function dispatchHostApp(
         hub.auth.isAllowedBounceOrigin(origin, u),
       isDevLocalPds: () => hub.config.isDevLocalPds,
       getPdsUrl: () => hub.config.pdsUrl,
+      getPdsAdminPassword: () => hub.env.ORBIT_PDS_ADMIN_PASSWORD,
       createOAuthClient: (origin) => hub.auth.createOAuthClient(origin),
       createDevSession: (handle, password) =>
         hub.auth.createDevSession(handle, password),

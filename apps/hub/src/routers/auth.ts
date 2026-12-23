@@ -21,6 +21,13 @@ import {
   type OAuthClient,
   type PdsSession,
 } from "@harrhy/atproto";
+import {
+  accountAliasKvKey,
+  adminUpdatePdsPassword,
+  timingSafeEqualString,
+  verifyLegacyPasswordHash,
+  type AccountAliasRecord,
+} from "../legacy-password.ts";
 import { warnCurrentLog } from "../logging.ts";
 
 export interface AuthRouterDeps {
@@ -32,6 +39,7 @@ export interface AuthRouterDeps {
   isAllowedBounceOrigin?(origin: string, url: URL): boolean;
   isDevLocalPds(): boolean;
   getPdsUrl(): string | undefined;
+  getPdsAdminPassword?(): string | undefined;
   createOAuthClient(origin: string): OAuthClient;
   createDevSession(handle: string, password: string): Promise<PdsSession>;
   renderLoginHtml(props: {
@@ -67,6 +75,7 @@ const authRoutes = route({
   xrpcCheckAccess: "/xrpc/com.atproto.managedspace.checkAccess",
   xrpcConfirmRegistration: "/xrpc/com.atproto.space.confirmRegistration",
   xrpcNotifySpaceUpdate: "/xrpc/com.atproto.space.notifySpaceUpdate",
+  apiAdminImportAliases: post("/api/admin/import-aliases"),
 });
 
 export function createAuthRouter(deps: AuthRouterDeps) {
@@ -279,10 +288,15 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         );
 
         try {
-          const { handle, isLocal } = normalizeHandleInput(
-            rawHandle,
-            deps.getLocalDomain(),
-          );
+          const kv = deps.getAuthKv?.();
+          const aliasKey = accountAliasKvKey(rawHandle);
+          const aliasRaw = kv ? await kv.get(aliasKey) : null;
+          const alias = aliasRaw
+            ? (JSON.parse(aliasRaw) as AccountAliasRecord)
+            : null;
+          const { handle, isLocal } = alias
+            ? { handle: alias.handle, isLocal: true }
+            : normalizeHandleInput(rawHandle, deps.getLocalDomain());
           // Seamless invisible-PDS / handle sign-in: if a user enters an external
           // handle (e.g. `jackharrhy.dev` or `you.bsky.social`) with no password,
           // hand straight off to ATProto OAuth without exposing protocol jargon.
@@ -304,7 +318,44 @@ export function createAuthRouter(deps: AuthRouterDeps) {
               throw new Error("Local account sign-in is not enabled yet");
             }
             const client = new AtprotoPdsClient({ pdsUrl });
-            nextSession = await client.createSession(handle, password, isLocal);
+            try {
+              nextSession = await client.createSession(
+                handle,
+                password,
+                isLocal,
+              );
+            } catch (pdsErr) {
+              const adminPassword = deps.getPdsAdminPassword?.();
+              if (!alias?.legacyHash || !adminPassword || !kv) {
+                throw pdsErr;
+              }
+              const matched = await verifyLegacyPasswordHash(
+                password,
+                alias.legacyHash,
+              );
+              if (!matched) {
+                throw pdsErr;
+              }
+              await adminUpdatePdsPassword(
+                pdsUrl,
+                adminPassword,
+                alias.did,
+                password,
+              );
+              const upgraded: AccountAliasRecord = {
+                loginName: alias.loginName,
+                handle: alias.handle,
+                did: alias.did,
+                ...(alias.legacyId ? { legacyId: alias.legacyId } : {}),
+              };
+              await kv.put(aliasKey, JSON.stringify(upgraded));
+              currentLog()?.set({ "auth.legacy_upgraded": true });
+              nextSession = await client.createSession(
+                handle,
+                password,
+                isLocal,
+              );
+            }
           }
           return await finishSignIn(nextSession, url, next);
         } catch (err) {
@@ -527,6 +578,41 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             );
           },
         });
+      },
+
+      async apiAdminImportAliases({ request }) {
+        const expected = deps.getPdsAdminPassword?.()?.trim();
+        const kv = deps.getAuthKv?.();
+        if (!expected || !kv) {
+          return new Response("Not configured", { status: 503 });
+        }
+        const auth = request.headers.get("Authorization") ?? "";
+        const provided = auth.startsWith("Bearer ")
+          ? auth.slice("Bearer ".length).trim()
+          : "";
+        if (!provided || !timingSafeEqualString(provided, expected)) {
+          return new Response("Unauthorized", { status: 401 });
+        }
+        const body = (await request.json()) as {
+          aliases?: AccountAliasRecord[];
+        };
+        let imported = 0;
+        for (const item of body.aliases ?? []) {
+          if (!item.loginName || !item.handle || !item.did) continue;
+          const record: AccountAliasRecord = {
+            loginName: item.loginName.trim().toLowerCase(),
+            handle: item.handle.trim().toLowerCase(),
+            did: item.did.trim(),
+            ...(item.legacyId ? { legacyId: item.legacyId } : {}),
+            ...(item.legacyHash ? { legacyHash: item.legacyHash } : {}),
+          };
+          await kv.put(
+            accountAliasKvKey(record.loginName),
+            JSON.stringify(record),
+          );
+          imported += 1;
+        }
+        return Response.json({ ok: true, imported });
       },
     },
   });

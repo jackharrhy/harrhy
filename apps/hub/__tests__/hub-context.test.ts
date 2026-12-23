@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import bcrypt from "bcryptjs";
 import { createHubContext, redact, reveal } from "../src/context.ts";
+import {
+  accountAliasKvKey,
+  verifyLegacyPasswordHash,
+} from "../src/legacy-password.ts";
 import {
   getSessionSecret,
   isAllowedBounceOrigin,
@@ -120,4 +125,38 @@ test("isAllowedBounceOrigin blocks localhost outside dev mode and resolvePublicR
     }),
   );
   assert.equal(proxied.origin, "https://auth.harrhy.xyz");
+});
+
+test("verifyLegacyPasswordHash verifies bcrypt ($2a$) and Passlib PBKDF2-SHA256 hashes", async () => {
+  const bcryptHash = await bcrypt.hash("s3cret-pass", 4);
+  assert.equal(await verifyLegacyPasswordHash("s3cret-pass", bcryptHash), true);
+  assert.equal(await verifyLegacyPasswordHash("wrong-pass", bcryptHash), false);
+
+  // Build a Passlib-encoded $pbkdf2-sha256$ hash (with '.' replacing '+' and no '=' padding)
+  const salt = new Uint8Array([
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+  ]);
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode("hunter2"),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"],
+  );
+  const dk = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", salt, iterations: 1000 },
+      baseKey,
+      256,
+    ),
+  );
+  const toAb64 = (b: Uint8Array) =>
+    btoa(String.fromCharCode(...b))
+      .replace(/\+/g, ".")
+      .replace(/=+$/, "");
+  const pbkdf2Hash = `$pbkdf2-sha256$1000$${toAb64(salt)}$${toAb64(dk)}`;
+
+  assert.equal(await verifyLegacyPasswordHash("hunter2", pbkdf2Hash), true);
+  assert.equal(await verifyLegacyPasswordHash("nope", pbkdf2Hash), false);
+  assert.equal(accountAliasKvKey("  @The Denny "), "account-alias:the denny");
 });

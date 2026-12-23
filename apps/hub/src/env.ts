@@ -55,6 +55,7 @@ export interface HubEnv {
   NODE_ENV?: string;
   BASE_URL?: string;
   ORBIT_PDS_URL?: string;
+  ORBIT_PDS_ADMIN_PASSWORD?: string;
   ORBIT_HANDLE_DOMAIN?: string;
   ORBIT_SESSION_SECRET?: string;
   ORBIT_DEV_LOCAL_PDS?: string;
