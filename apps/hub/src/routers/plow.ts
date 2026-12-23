@@ -25,6 +25,7 @@ import {
   getPlowCameraStub,
   getPlowOrbStub,
   getPlowSourceStub,
+  getPlowStreetsStub,
   getPlowWeatherStub,
   getSessionSecret,
   type HubEnv,
@@ -51,7 +52,16 @@ import {
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
 import { RADAR_KEY_PATTERN, RADAR_KEY_PREFIX } from "../plow/weather.ts";
 import type { WeatherSnapshot } from "../orbs/plow-weather-store.ts";
-import { CAMERA_CREDIT, PLOW_USER_AGENT } from "../plow/cameras.ts";
+import type {
+  SnowRemovalSnapshot,
+  StreetPassesSnapshot,
+  StreetsGeoJSON,
+} from "../orbs/plow-streets-store.ts";
+import {
+  CAMERA_CREDIT,
+  cameraCredit,
+  PLOW_USER_AGENT,
+} from "../plow/cameras.ts";
 import {
   createRoadFeed,
   parseRoadEvents,
@@ -156,6 +166,14 @@ export interface PlowClient {
   weather(frameBase: string): Promise<WeatherSnapshot>;
   /** A radar PNG by its R2 key. */
   readWeatherFrame(key: string): Promise<ReadableStream | null>;
+  /** St. John's street segments with their clearing priority. */
+  streets(): Promise<StreetsGeoJSON>;
+  /** When a plow last passed each segment, over the past week. */
+  streetPasses(): Promise<StreetPassesSnapshot>;
+  /** Every pass along one segment over the past week, newest first. */
+  streetHistory(segmentId: number): Promise<number[]>;
+  /** Snow-removal ("move your car") notices in effect or coming up. */
+  snowRemoval(): Promise<SnowRemovalSnapshot>;
 }
 
 export interface PlowAuthDeps {
@@ -235,6 +253,20 @@ async function cachedJson(
     return new Response(null, { status: 304, headers });
   }
   return new Response(body, { headers });
+}
+
+/** `cachedJson`, or a no-store 502 when the data can't be read. */
+async function jsonOr502(
+  request: Request,
+  read: () => Promise<unknown>,
+  cacheControl: string,
+  error: string,
+): Promise<Response> {
+  try {
+    return await cachedJson(request, await read(), cacheControl);
+  } catch {
+    return jsonResponse({ error }, 502, "no-store");
+  }
 }
 
 /** Edge cache for anonymous GETs when the runtime provides one (Cloudflare `caches.default`). */
@@ -784,7 +816,7 @@ export function createPlowRouter(
             id: detail.camera.camera_id,
             name: detail.camera.camera_name,
             state: detail.camera.camera_state,
-            credit: detail.camera.provider === "gov_nl" ? CAMERA_CREDIT : "NTV",
+            credit: cameraCredit(detail.camera.provider),
             frames: detail.frames.map((f) => ({
               at: f.captured_at,
               url: plowRoutes.cameraFrame.href({ key: f.r2_key }),
@@ -874,20 +906,12 @@ export function createPlowRouter(
       },
 
       async apiWeather({ request }) {
-        try {
-          const base = plowRoutes.weatherFrame.href({ key: "" });
-          return await cachedJson(
-            request,
-            await client.weather(base),
-            "public, max-age=60",
-          );
-        } catch {
-          return jsonResponse(
-            { error: "Weather unavailable right now" },
-            502,
-            "no-store",
-          );
-        }
+        return jsonOr502(
+          request,
+          () => client.weather(plowRoutes.weatherFrame.href({ key: "" })),
+          "public, max-age=60",
+          "Weather unavailable right now",
+        );
       },
 
       async weatherFrame({ params }) {
@@ -902,6 +926,45 @@ export function createPlowRouter(
             "Cache-Control": "public, max-age=31536000, immutable",
           },
         });
+      },
+
+      async apiStreets({ request }) {
+        return jsonOr502(
+          request,
+          () => client.streets(),
+          "public, max-age=3600",
+          "Streets unavailable right now",
+        );
+      },
+
+      async apiStreetPasses({ request }) {
+        return jsonOr502(
+          request,
+          () => client.streetPasses(),
+          "public, max-age=60",
+          "Street passes unavailable right now",
+        );
+      },
+
+      async apiStreetHistory({ request, params }) {
+        const id = Number(params.id);
+        if (!Number.isInteger(id) || id < 0)
+          return jsonResponse({ error: "Unknown street" }, 404, "no-store");
+        return jsonOr502(
+          request,
+          async () => ({ id, passes: await client.streetHistory(id) }),
+          "public, max-age=60",
+          "Street passes unavailable right now",
+        );
+      },
+
+      async apiSnowRemoval({ request }) {
+        return jsonOr502(
+          request,
+          () => client.snowRemoval(),
+          "public, max-age=300",
+          "Snow removal unavailable right now",
+        );
       },
 
       async cameraFrame({ params }) {
@@ -1259,6 +1322,28 @@ const winterRoads = createRoadFeed("winterroads", parseWinterRoads);
 const roadEventFeed = createRoadFeed("event", parseRoadEvents);
 const upstream: PlowFetch = (input, init) => fetch(input, init);
 
+/** The street layer changes once a day at most; one copy per isolate saves 1.5 MB of RPC a request. */
+const STREETS_CACHE_MS = 60 * 60_000;
+const streetsCache = (() => {
+  let cached: { at: number; value: Promise<StreetsGeoJSON> } | null = null;
+  return {
+    read(load: () => Promise<StreetsGeoJSON>): Promise<StreetsGeoJSON> {
+      if (!cached || Date.now() - cached.at > STREETS_CACHE_MS) {
+        const value = load();
+        cached = { at: Date.now(), value };
+        // A failed or empty load isn't kept.
+        value.then(
+          (v) => {
+            if (v.features.length === 0) cached = null;
+          },
+          () => (cached = null),
+        );
+      }
+      return cached.value;
+    },
+  };
+})();
+
 function createDurablePlowClient(env: HubEnv): PlowClient {
   const nl511Key = env.NL511_API_KEY?.trim();
   const plow = () => getPlowOrbStub(env);
@@ -1299,6 +1384,10 @@ function createDurablePlowClient(env: HubEnv): PlowClient {
     weather: (frameBase) => getPlowWeatherStub(env).snapshot(frameBase),
     readWeatherFrame: async (key) =>
       (await env.PLOW_BUCKET?.get(key))?.body ?? null,
+    streets: () => streetsCache.read(() => getPlowStreetsStub(env).streets()),
+    streetPasses: () => getPlowStreetsStub(env).passes(),
+    streetHistory: (id) => getPlowStreetsStub(env).segmentPasses(id),
+    snowRemoval: () => getPlowStreetsStub(env).snowRemoval(),
   };
 }
 

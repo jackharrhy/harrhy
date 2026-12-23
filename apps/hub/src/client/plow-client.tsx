@@ -12,6 +12,7 @@ import { depotAt, getPlowSource } from "../plow/sources.ts";
 import { installCameras } from "./plow-cameras.tsx";
 import { mountOverlays } from "./plow-overlays.tsx";
 import { installRoads } from "./plow-roads.tsx";
+import { installStreets } from "./plow-streets.tsx";
 import { installWeather } from "./plow-weather.tsx";
 import {
   extendTail,
@@ -381,6 +382,14 @@ orb.watchView("live", (rows) => setLive(rowsToFeatures(rows)));
 
 let roadsLayer: ReturnType<typeof installRoads> | null = null;
 let weatherLayer: ReturnType<typeof installWeather> | null = null;
+let streetsLayer: ReturnType<typeof installStreets> | null = null;
+
+/** Closes the road, street and weather popups. */
+function closeLayerPopups() {
+  roadsLayer?.close();
+  streetsLayer?.close();
+  weatherLayer?.close();
+}
 let vehiclePopup: maplibregl.Popup | null = null;
 let selectedKey: string | null = null;
 
@@ -394,8 +403,7 @@ function closeVehicle() {
 
 /** Vehicle details sit in a small tag beside the truck and follow it as it moves. */
 function showDetail(p: Record<string, unknown>, at: [number, number]) {
-  roadsLayer?.close();
-  weatherLayer?.close();
+  closeLayerPopups();
   closeVehicle();
   const source =
     boot.sources.find((s) => s.id === p.source)?.name ?? String(p.source);
@@ -781,6 +789,7 @@ function applyLayerVisibility() {
   // 511 reports are "right now", so they'd mislead over an old coverage window.
   roadsLayer?.setVisible(mode === "live");
   weatherLayer?.setVisible(mode === "live");
+  streetsLayer?.setVisible(mode === "live");
 }
 
 function setMode(next: Mode) {
@@ -872,8 +881,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   closePopovers();
   closeVehicle();
-  roadsLayer?.close();
-  weatherLayer?.close();
+  closeLayerPopups();
 });
 
 // MapLibre opens the compact attribution on narrow screens; start it folded.
@@ -1083,25 +1091,19 @@ map.on("load", () => {
       ],
     },
   });
-  // Before the roads, so radar and warning areas sit beneath them.
-  weatherLayer = installWeather(map, {
+  // Installed bottom to top: radar and warnings, then city streets, then highways.
+  const layerHooks = {
     beforeId: "plow-coverage-lines",
     overlays,
     beforeOpen() {
       closeVehicle();
       closePopovers();
-      roadsLayer?.close();
+      closeLayerPopups();
     },
-  });
-  roadsLayer = installRoads(map, {
-    beforeId: "plow-coverage-lines",
-    overlays,
-    beforeOpen() {
-      closeVehicle();
-      closePopovers();
-      weatherLayer?.close();
-    },
-  });
+  };
+  weatherLayer = installWeather(map, layerHooks);
+  streetsLayer = installStreets(map, layerHooks);
+  roadsLayer = installRoads(map, layerHooks);
   // Camera windows stay open alongside everything else; only the phone menu folds.
   installCameras(map, { beforeOpen: closePopovers, overlays });
   syncReplayLink();

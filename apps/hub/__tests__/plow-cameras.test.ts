@@ -12,6 +12,8 @@ import {
   parseNtvFeed,
   plowsNearCamera,
   shouldArchiveFrame,
+  cameraCredit,
+  cityCameras,
 } from "../src/plow/cameras.ts";
 import {
   createPlowCameraStore,
@@ -258,6 +260,7 @@ test("PlowCameraOrb syncs the registry, archives changed frames, and records plo
   const store = await createPlowCameraStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     {
+      cityCameras: [],
       fetchFn: up.fetchFn,
       now: () => now,
       bucket,
@@ -382,6 +385,7 @@ test("with a 511 key the registry loads every camera from the API in one call", 
   const store = await createPlowCameraStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     {
+      cityCameras: [],
       nl511Key: "k",
       now: () => NOW,
       fetchFn: async (url) => {
@@ -421,6 +425,7 @@ test("pruning thins quiet week-old frames to one per hour and resumes from its c
   const store = await createPlowCameraStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     {
+      cityCameras: [],
       fetchFn: async () => new Response("?", { status: 404 }),
       now: () => NOW,
       bucket,
@@ -465,6 +470,7 @@ test("a frame whose download fails is retried on the next poll", async () => {
   const store = await createPlowCameraStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     {
+      cityCameras: [],
       nl511Key: "k",
       now: () => NOW,
       bucket,
@@ -502,4 +508,35 @@ test("a frame whose download fails is retried on the next poll", async () => {
   getsFail = false;
   assert.equal((await store.pollFrames()).stored, 1);
   assert.equal(bucket.objects.size, 1);
+});
+
+test("the city's road cameras are registered, polled and archived, except the landfill yard", async () => {
+  const bucket = memoryBucket();
+  const cams = cityCameras();
+  assert.ok(cams.every((c) => c.provider === "city" && c.imageUrl));
+  assert.equal(cameraCredit("city"), "City of St. John's");
+  const store = await createPlowCameraStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      now: () => NOW,
+      bucket,
+      fetchFn: async (url, init) => {
+        if (cams.some((c) => c.imageUrl === url))
+          return new Response(
+            init?.method === "HEAD" ? null : new Uint8Array([0xff, 0xd8]),
+            { headers: { "Last-Modified": "Tue, 22 Dec 2026 11:55:00 GMT" } },
+          );
+        return new Response("?", { status: 404 });
+      },
+    },
+  );
+  const reg = await store.syncRegistry();
+  assert.equal(reg.added, cams.length);
+  const polled = await store.pollFrames();
+  assert.equal(polled.checked, cams.length);
+  assert.equal(polled.stored, cams.length - 1);
+  assert.ok(
+    ![...bucket.objects.keys()].some((k) => k.includes("robin-hood-bay")),
+  );
+  assert.equal(store.getCamera("city:new-gower")?.camera_state, "live");
 });

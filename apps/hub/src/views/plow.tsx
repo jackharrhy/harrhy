@@ -16,6 +16,11 @@ import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../plow/roads.ts";
 import { ALERT_TYPES, RADAR_KINDS } from "../plow/weather.ts";
+import {
+  PRIORITY_COLORS,
+  STREET_AGES,
+  STREET_PRIORITIES,
+} from "../plow/streets.ts";
 import { plowRoutes } from "../plow/routes.ts";
 import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
 import { highlightCode } from "@harrhy/ui/highlight";
@@ -543,12 +548,60 @@ function layersSection(sources: readonly PlowPublicSource[]): RemixNode {
             ),
             "Selected vehicle's route",
           )}
-          {legendRow(cameraGlyph("#0ea5e9"), "Highway camera")}
+          {legendRow(cameraGlyph("#0ea5e9"), "Road camera (511 NL, city)")}
           {legendRow(cameraGlyph("#ef4444"), "NTV webcam (live video)")}
           {legendRow(
             cameraGlyph("#0ea5e9", true),
             "Plow seen on camera in the last hour",
           )}
+        </div>
+        <div id="plow-streets-legend">
+          <h2>St. John's streets</h2>
+          <div mix={[legendListStyles]}>
+            <label mix={[checkboxLabelStyles, rowStyles]}>
+              <Checkbox id="plow-streets-toggle" />
+              <span>Streets</span>
+            </label>
+            <select
+              id="plow-streets-colour"
+              aria-label="Colour streets by"
+              hidden
+            >
+              <option value="age">Time since a plow passed</option>
+              <option value="priority">Clearing priority</option>
+            </select>
+            <div id="plow-streets-age-key" mix={[legendListStyles]} hidden>
+              {STREET_AGES.map((a) =>
+                legendRow(
+                  curveGlyph({ color: a.color, width: "3", opacity: "0.9" }),
+                  a.label,
+                ),
+              )}
+            </div>
+            <div id="plow-streets-priority-key" mix={[legendListStyles]} hidden>
+              {STREET_PRIORITIES.map((p, i) =>
+                legendRow(
+                  curveGlyph({
+                    color: PRIORITY_COLORS[i]!,
+                    width: "3",
+                    opacity: "0.9",
+                  }),
+                  `${p.label}: ${p.detail.toLowerCase()}`,
+                ),
+              )}
+            </div>
+            <div id="plow-removal-legend" mix={[legendListStyles]} hidden>
+              <label mix={[checkboxLabelStyles, rowStyles]}>
+                <Checkbox id="plow-removal-toggle" checked />
+                <span>Snow removal: move your car</span>
+              </label>
+              <p id="plow-removal-when" mix={[mutedStyles]} />
+            </div>
+            <span mix={[mutedStyles]}>
+              City of St. John's. Plow passes are worked out from the city's
+              plow GPS.
+            </span>
+          </div>
         </div>
         <div id="plow-weather-legend">
           <h2>Weather</h2>

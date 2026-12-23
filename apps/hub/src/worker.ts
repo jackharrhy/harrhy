@@ -51,6 +51,7 @@ import {
   PlowOrbObject,
   PlowSourceOrbObject,
 } from "./orbs/plow-orb.ts";
+import { PlowStreetsOrbObject } from "./orbs/plow-streets-orb.ts";
 import { PlowWeatherOrbObject } from "./orbs/plow-weather-orb.ts";
 import { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import { SiteOrbObject } from "./orbs/site-orb.ts";
@@ -76,6 +77,7 @@ export {
   PlowCameraOrbObject,
   PlowOrbObject,
   PlowSourceOrbObject,
+  PlowStreetsOrbObject,
   PlowWeatherOrbObject,
   PluginOrbObject,
   SiteOrbObject,

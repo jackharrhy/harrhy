@@ -68,7 +68,14 @@ const alertColor = (type: string) =>
   ALERT_TYPES.find((t) => t.key === type)?.color ?? "#64748b";
 
 /** Layers that win a click over a warning area underneath them. */
-const ABOVE = ["plow-live", "plow-cameras", "plow-roads", "plow-road-events"];
+const ABOVE = [
+  "plow-live",
+  "plow-cameras",
+  "plow-roads",
+  "plow-road-events",
+  "plow-streets-hit",
+  "plow-removal",
+];
 
 const remember = (key: string, value: string) => {
   try {

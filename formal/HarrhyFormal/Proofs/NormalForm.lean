@@ -119,6 +119,7 @@ theorem plow_tables_bcnf : Data.Plow.tableSpecs.all isBCNF = true := by decide
 theorem plow_source_tables_bcnf : Data.Plow.sourceTableSpecs.all isBCNF = true := by decide
 theorem plow_camera_tables_bcnf : Data.Plow.cameraTableSpecs.all isBCNF = true := by decide
 theorem plow_weather_tables_bcnf : Data.Plow.weatherTableSpecs.all isBCNF = true := by decide
+theorem plow_streets_tables_bcnf : Data.Plow.streetsTableSpecs.all isBCNF = true := by decide
 
 -- All intra-Orb relationships across all 4 domains pass column existence, SqlType match, and superkey target checks
 theorem orbit_rels_valid : Data.Orbit.relations.all (tableRelValid Data.Orbit.tableSpecs) = true := by decide

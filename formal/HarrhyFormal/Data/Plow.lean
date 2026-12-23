@@ -263,6 +263,67 @@ def weatherTableSpecs : List TableSpec :=
 
 def weatherRelations : List TableRelSpec := []
 
+-- ── PlowStreetsOrb: St. John's street segments, plow passes, snow-removal notices ──
+
+def streetSegmentsSpec : TableSpec :=
+  { name := "plow_street_segments"
+    tsIdent := "plowStreetSegments"
+    columns :=
+      [ { name := "segment_id", sqlType := .integer }
+      , { name := "street_name", sqlType := .text }
+      , { name := "from_street", sqlType := .text, notNull := false }
+      , { name := "to_street", sqlType := .text, notNull := false }
+      , { name := "priority", sqlType := .integer, notNull := false }
+      , { name := "geometry", sqlType := .text }
+      , { name := "synced_at", sqlType := .integer }
+      ]
+    pk := ["segment_id"] }
+
+def streetPassesSpec : TableSpec :=
+  { name := "plow_street_passes"
+    tsIdent := "plowStreetPasses"
+    columns :=
+      [ { name := "segment_id", sqlType := .integer }
+      , { name := "plowed_at", sqlType := .integer }
+      , { name := "vehicle_id", sqlType := .text }
+      ]
+    pk := ["segment_id", "plowed_at"]
+    indexes := [{ name := "idx_plow_street_passes_at", columns := ["plowed_at"] }] }
+
+def snowRemovalNoticesSpec : TableSpec :=
+  { name := "plow_snow_removal_notices"
+    tsIdent := "plowSnowRemovalNotices"
+    columns :=
+      [ { name := "notice_id", sqlType := .integer }
+      , { name := "starts_at", sqlType := .integer }
+      , { name := "ends_at", sqlType := .integer }
+      , { name := "posted_at", sqlType := .integer }
+      ]
+    pk := ["notice_id"]
+    indexes := [{ name := "idx_plow_snow_removal_notices_ends", columns := ["ends_at"] }] }
+
+def snowRemovalStreetsSpec : TableSpec :=
+  { name := "plow_snow_removal_streets"
+    tsIdent := "plowSnowRemovalStreets"
+    columns :=
+      [ { name := "notice_id", sqlType := .integer }
+      , { name := "seq", sqlType := .integer }
+      , { name := "street_name", sqlType := .text }
+      , { name := "from_street", sqlType := .text, notNull := false }
+      , { name := "to_street", sqlType := .text, notNull := false }
+      , { name := "geometry", sqlType := .text }
+      ]
+    pk := ["notice_id", "seq"] }
+
+/-- Tables owned by the singleton `PlowStreetsOrb`. -/
+def streetsTableSpecs : List TableSpec :=
+  [streetSegmentsSpec, streetPassesSpec, snowRemovalNoticesSpec, snowRemovalStreetsSpec]
+
+def streetsRelations : List TableRelSpec :=
+  [ { fromTable := "plow_street_passes", fromCol := "segment_id", toTable := "plow_street_segments", toCol := "segment_id", label := "plowed" }
+  , { fromTable := "plow_snow_removal_streets", fromCol := "notice_id", toTable := "plow_snow_removal_notices", toCol := "notice_id", label := "lists" }
+  ]
+
 /-- Canonical Where the Plow ReBAC model (single owner by default; delegable mail duties). -/
 def plowModel : ModelSpec :=
   [ { objType := "system", rel := "superadmin", rewrite := .direct }

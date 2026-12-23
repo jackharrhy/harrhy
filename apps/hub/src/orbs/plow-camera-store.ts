@@ -19,6 +19,7 @@ import {
   NL511_ORIGIN,
   nl511ApiUrl,
   NTV_FEED_URL,
+  cityCameras,
   parse511ApiCameras,
   parse511Detail,
   parse511Icons,
@@ -82,6 +83,8 @@ export interface PlowCameraStoreOptions {
   readonly readLive?: () => Promise<LiveVehicleLike[]>;
   /** 511 NL developer API key; without it the registry scrapes the public map. */
   readonly nl511Key?: string;
+  /** Cameras with fixed places; the City of St. John's unless a test says otherwise. */
+  readonly cityCameras?: readonly CameraRecord[];
 }
 
 function step(state: PlowCameraState, event: PlowCameraEvent): PlowCameraState {
@@ -199,7 +202,7 @@ export async function createPlowCameraStore(
     }
   }
 
-  /** Adds new cameras from 511 and NTV. Returns how many 511 sites still need details. */
+  /** Adds new cameras from 511, the city and NTV. Returns how many 511 sites still need details. */
   async function syncRegistry(): Promise<{
     added: number;
     pending: number;
@@ -221,6 +224,10 @@ export async function createPlowCameraStore(
         ? await sync511Map(known, errors)
         : { added: fromApi, pending: 0 };
     let added = nl511.added;
+    for (const cam of options.cityCameras ?? cityCameras()) {
+      if (!known.has(cam.cameraId)) added += 1;
+      upsertCamera(cam);
+    }
     try {
       for (const cam of parseNtvFeed(await getJson(NTV_FEED_URL))) {
         if (!known.has(cam.cameraId)) added += 1;
@@ -235,7 +242,7 @@ export async function createPlowCameraStore(
   }
 
   /**
-   * Checks the oldest-checked provincial cameras in parallel; archives new frames
+   * Checks the oldest-checked provincial and city cameras in parallel; archives new frames
    * and records plow sightings. A frame only counts as seen once it is archived,
    * so a failed download is retried on the next poll.
    */
@@ -250,7 +257,7 @@ export async function createPlowCameraStore(
       .from(plowCameras)
       .where(
         and(
-          eq(plowCameras.provider, "gov_nl"),
+          inArray(plowCameras.provider, ["gov_nl", "city"]),
           isNotNull(plowCameras.image_url),
         ),
       )

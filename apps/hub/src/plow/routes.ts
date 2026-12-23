@@ -30,4 +30,8 @@ export const plowRoutes = route({
   cameraFrame: get("/camera-frames/*key"),
   apiWeather: get("/api/weather"),
   weatherFrame: get("/weather-frames/*key"),
+  apiStreets: get("/api/streets"),
+  apiStreetPasses: get("/api/streets/passes"),
+  apiStreetHistory: get("/api/streets/:id/passes"),
+  apiSnowRemoval: get("/api/snow-removal"),
 });

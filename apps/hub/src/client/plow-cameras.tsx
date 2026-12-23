@@ -20,7 +20,7 @@ import type { Overlays } from "./plow-overlays.tsx";
 
 interface CameraSummary {
   id: string;
-  provider: "gov_nl" | "ntv";
+  provider: "gov_nl" | "ntv" | "city";
   name: string;
   roadway: string | null;
   view: string | null;
@@ -45,7 +45,12 @@ const TIME = new Intl.DateTimeFormat("en-CA", {
   hour: "numeric",
   minute: "2-digit",
 });
-const COLORS = { gov_nl: "#0ea5e9", ntv: "#ef4444" } as const;
+const COLORS = { gov_nl: "#0ea5e9", city: "#0ea5e9", ntv: "#ef4444" } as const;
+const CREDITS = {
+  gov_nl: "© Gov. of NL",
+  city: "City of St. John's",
+  ntv: "NTV",
+};
 
 function cameraIcon(color: string): ImageData {
   const size = 44;
@@ -362,7 +367,7 @@ function CameraWindow(handle: Handle<WindowProps>) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const credit = cam.provider === "gov_nl" ? "© Gov. of NL" : "NTV";
+  const credit = CREDITS[cam.provider];
   const endDrag = () => {
     if (!drag) return;
     drag = null;
