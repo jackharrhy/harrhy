@@ -60,6 +60,16 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "orb",
   },
   {
+    id: "do:PlowPowerOrbObject",
+    label: "PlowPowerOrb (Power Outages + History)",
+    tier: "orb",
+  },
+  {
+    id: "do:PlowClosuresOrbObject",
+    label: "PlowClosuresOrb (School Closures + Town Notices)",
+    tier: "orb",
+  },
+  {
     id: "r2:site_media",
     label: "R2 Media Buckets (per-site + Harbour PDFs)",
     tier: "storage",
@@ -98,6 +108,16 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   {
     id: "ext:eccc",
     label: "Environment and Climate Change Canada (GeoMet, MSC API)",
+    tier: "external",
+  },
+  {
+    id: "ext:nlpower",
+    label: "Newfoundland Power Outage Map (ArcGIS)",
+    tier: "external",
+  },
+  {
+    id: "ext:closures",
+    label: "NL Schools status page, town and MUN news feeds",
     tier: "external",
   },
   {
@@ -287,6 +307,42 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "do:PlowStreetsOrbObject",
     protocol: "do_rpc",
     label: "Watchdog arms the streets matcher",
+  },
+  {
+    from: "hub",
+    to: "do:PlowPowerOrbObject",
+    protocol: "do_rpc",
+    label: "Current outages & outage history",
+  },
+  {
+    from: "do:PlowPowerOrbObject",
+    to: "ext:nlpower",
+    protocol: "http",
+    label: "Outage & area polling",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowPowerOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms the power poller",
+  },
+  {
+    from: "hub",
+    to: "do:PlowClosuresOrbObject",
+    protocol: "do_rpc",
+    label: "Closures & notices",
+  },
+  {
+    from: "do:PlowClosuresOrbObject",
+    to: "ext:closures",
+    protocol: "http",
+    label: "School status & news feed polling",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowClosuresOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms the closures poller",
   },
   {
     from: "telemetry",

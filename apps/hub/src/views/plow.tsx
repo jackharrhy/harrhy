@@ -16,6 +16,7 @@ import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../plow/roads.ts";
 import { ALERT_TYPES, RADAR_KINDS } from "../plow/weather.ts";
+import { POWER_BACK, POWER_OUT } from "../plow/power.ts";
 import {
   PRIORITY_COLORS,
   STREET_AGES,
@@ -555,6 +556,19 @@ function layersSection(sources: readonly PlowPublicSource[]): RemixNode {
             "Plow seen on camera in the last hour",
           )}
         </div>
+        <div id="plow-power-legend">
+          <h2>Power</h2>
+          <div mix={[legendListStyles]}>
+            <p id="plow-power-now" mix={[mutedStyles]} />
+            <label mix={[checkboxLabelStyles, rowStyles]}>
+              <Checkbox id="plow-power-toggle" checked />
+              <span>Power outages</span>
+            </label>
+            {legendRow(areaGlyph(POWER_OUT), "Without power")}
+            {legendRow(areaGlyph(POWER_BACK), "Power back in the past day")}
+            <span mix={[mutedStyles]}>Newfoundland Power</span>
+          </div>
+        </div>
         <div id="plow-streets-legend">
           <h2>St. John's streets</h2>
           <div mix={[legendListStyles]}>
@@ -722,6 +736,62 @@ function alertsSection(signup: string | null): RemixNode {
 }
 
 // ── Replay & more ───────────────────────────────────────────────────────
+
+const stormLineStyles = css({
+  display: "block",
+  marginTop: space(0.5),
+  padding: 0,
+  border: "none",
+  background: "none",
+  color: tokens.accent,
+  font: "inherit",
+  fontSize: "13px",
+  fontWeight: 600,
+  textAlign: "left",
+  cursor: "pointer",
+  "&[hidden]": { display: "none" },
+  "&:hover": { textDecoration: "underline" },
+});
+
+const stormStyles = css({
+  "& section + section": { marginTop: space(1.25) },
+  "& h3": {
+    ...sectionLabel,
+    margin: `0 0 ${space(0.5)}`,
+  },
+  "& ul": {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "grid",
+    gap: space(0.75),
+  },
+  "& li": { display: "grid", gap: "2px", fontSize: "13px" },
+  "& p": { margin: `${space(0.5)} 0 0`, fontSize: "13px" },
+  "& .muted": { color: tokens.muted, fontSize: "12px" },
+  "& .clamp": {
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+  },
+  "& .dot": {
+    display: "inline-block",
+    width: "8px",
+    height: "8px",
+    borderRadius: "50%",
+    marginRight: "6px",
+  },
+  "& button": {
+    padding: 0,
+    border: "none",
+    background: "none",
+    color: tokens.accent,
+    font: "inherit",
+    cursor: "pointer",
+    textDecoration: "underline",
+  },
+});
 
 const linkListStyles = css({
   display: "flex",
@@ -1106,6 +1176,13 @@ export function renderPlowMapPage(props: {
             <p id="plow-status" mix={[mutedStyles]} aria-live="polite">
               Loading vehicles…
             </p>
+            <button
+              id="plow-storm-line"
+              type="button"
+              hidden
+              mix={[stormLineStyles]}
+              aria-controls="plow-sec-storm"
+            />
           </div>
           <Button
             id="plow-menu-toggle"
@@ -1122,6 +1199,10 @@ export function renderPlowMapPage(props: {
           <SearchBox id="plow-search" />
         </div>
         <div id="plow-panel-body" data-panel-body>
+          <details id="plow-sec-storm" hidden mix={[stormStyles]}>
+            <summary>Storm today</summary>
+            <div id="plow-storm-body" />
+          </details>
           {layersSection(props.sources)}
           {alertsSection(props.signup)}
           {moreSection(props.sources)}

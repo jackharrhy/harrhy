@@ -75,6 +75,8 @@ const ABOVE = [
   "plow-road-events",
   "plow-streets-hit",
   "plow-removal",
+  "plow-power-points",
+  "plow-power-fill",
 ];
 
 const remember = (key: string, value: string) => {

@@ -25,6 +25,8 @@ import type {
   PlowOrbObject,
   PlowSourceOrbObject,
 } from "./orbs/plow-orb.ts";
+import type { PlowClosuresOrbObject } from "./orbs/plow-closures-orb.ts";
+import type { PlowPowerOrbObject } from "./orbs/plow-power-orb.ts";
 import type { PlowStreetsOrbObject } from "./orbs/plow-streets-orb.ts";
 import type { PlowWeatherOrbObject } from "./orbs/plow-weather-orb.ts";
 import type { SiteOrbObject } from "./orbs/site-orb.ts";
@@ -40,6 +42,8 @@ export interface HubEnv {
   PLOW_CAMERA_ORBS: DurableObjectNamespace<PlowCameraOrbObject>;
   PLOW_WEATHER_ORBS: DurableObjectNamespace<PlowWeatherOrbObject>;
   PLOW_STREETS_ORBS: DurableObjectNamespace<PlowStreetsOrbObject>;
+  PLOW_POWER_ORBS: DurableObjectNamespace<PlowPowerOrbObject>;
+  PLOW_CLOSURES_ORBS: DurableObjectNamespace<PlowClosuresOrbObject>;
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;
   LUKE_MEDIA_BUCKET: R2Bucket;
@@ -341,6 +345,20 @@ export function getPlowStreetsStub(
   env: HubEnv,
 ): DurableObjectStub<PlowStreetsOrbObject> {
   return env.PLOW_STREETS_ORBS.get(env.PLOW_STREETS_ORBS.idFromName("streets"));
+}
+
+export function getPlowPowerStub(
+  env: HubEnv,
+): DurableObjectStub<PlowPowerOrbObject> {
+  return env.PLOW_POWER_ORBS.get(env.PLOW_POWER_ORBS.idFromName("power"));
+}
+
+export function getPlowClosuresStub(
+  env: HubEnv,
+): DurableObjectStub<PlowClosuresOrbObject> {
+  return env.PLOW_CLOSURES_ORBS.get(
+    env.PLOW_CLOSURES_ORBS.idFromName("closures"),
+  );
 }
 
 export function createAuthStoreKv(env: HubEnv): AsyncKvAdapter {

@@ -34,4 +34,10 @@ export const plowRoutes = route({
   apiStreetPasses: get("/api/streets/passes"),
   apiStreetHistory: get("/api/streets/:id/passes"),
   apiSnowRemoval: get("/api/snow-removal"),
+  apiPower: get("/api/power"),
+  apiPowerHistory: get("/api/power/history"),
+  apiPowerArea: get("/api/power/areas/:key"),
+  apiClosures: get("/api/closures"),
+  apiSchoolHistory: get("/api/closures/schools"),
+  apiFerries: get("/api/ferries"),
 });
