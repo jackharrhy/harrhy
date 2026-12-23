@@ -24,7 +24,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Build @harrhy/hub
-        run: pnpm --filter @harrhy/hub build
+        run: |
+          pnpm --filter @harrhy/hub build
+          node -e '
+            const fs = require("fs");
+            const p = "apps/hub/dist/harrhy_hub/wrangler.json";
+            const allow = new Set([
+              "name","main","compatibility_date","compatibility_flags","vars",
+              "durable_objects","exports","migrations","kv_namespaces","r2_buckets",
+              "triggers","queues","workflows","d1_databases","secrets_store_secrets",
+              "ratelimits","no_bundle","assets"
+            ]);
+            const raw = JSON.parse(fs.readFileSync(p, "utf8"));
+            const out = Object.fromEntries(Object.entries(raw).filter(([k]) => allow.has(k)));
+            fs.writeFileSync(p, JSON.stringify(out, null, 2) + "\n");
+          '
 
       - name: Build & bundle @harrhy/telemetry
         run: |
