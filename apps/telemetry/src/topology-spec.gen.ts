@@ -55,6 +55,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "orb",
   },
   {
+    id: "do:PlowStreetsOrbObject",
+    label: "PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)",
+    tier: "orb",
+  },
+  {
     id: "r2:site_media",
     label: "R2 Media Buckets (per-site + Harbour PDFs)",
     tier: "storage",
@@ -93,6 +98,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   {
     id: "ext:eccc",
     label: "Environment and Climate Change Canada (GeoMet, MSC API)",
+    tier: "external",
+  },
+  {
+    id: "ext:stjohns_gis",
+    label: "City of St. John's GIS (Street Priority, Snow Removal)",
     tier: "external",
   },
 ];
@@ -253,6 +263,30 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "do:PlowWeatherOrbObject",
     protocol: "do_rpc",
     label: "Watchdog arms the weather poller",
+  },
+  {
+    from: "hub",
+    to: "do:PlowStreetsOrbObject",
+    protocol: "do_rpc",
+    label: "Street priority, time since plowed, snow removal",
+  },
+  {
+    from: "do:PlowStreetsOrbObject",
+    to: "ext:stjohns_gis",
+    protocol: "http",
+    label: "Street layer & snow-removal polling",
+  },
+  {
+    from: "do:PlowStreetsOrbObject",
+    to: "do:PlowSourceOrbObject",
+    protocol: "do_rpc",
+    label: "Reads St. John's plow trails",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowStreetsOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms the streets matcher",
   },
   {
     from: "telemetry",

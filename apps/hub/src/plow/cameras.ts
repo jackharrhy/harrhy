@@ -1,5 +1,5 @@
 /**
- * Highway cameras (511 NL / gov.nl.ca) and NTV webcams for Where the Plow.
+ * Highway cameras (511 NL / gov.nl.ca), City of St. John's road cameras and NTV webcams for Where the Plow.
  *
  * 511's developer API lists every provincial camera in one call when
  * `NL511_API_KEY` is set; without it we fall back to the public map endpoints.
@@ -16,7 +16,16 @@ export const NTV_FEED_URL = "https://ntvplus.ca/webcams?_data=routes%2F%24";
 export const CAMERA_CREDIT = "Government of Newfoundland and Labrador";
 export const PLOW_USER_AGENT = "where-the-plow (+https://plow.harrhy.xyz)";
 
-type CameraProvider = "gov_nl" | "ntv";
+type CameraProvider = "gov_nl" | "ntv" | "city";
+
+const CAMERA_CREDITS: Record<CameraProvider, string> = {
+  gov_nl: CAMERA_CREDIT,
+  ntv: "NTV",
+  city: "City of St. John's",
+};
+
+export const cameraCredit = (provider: string): string =>
+  CAMERA_CREDITS[provider as CameraProvider] ?? CAMERA_CREDIT;
 
 export interface CameraRecord {
   readonly cameraId: string;
@@ -197,6 +206,97 @@ export function parse511ApiCameras(data: unknown): CameraRecord[] {
       archive: !isContractorSite(name),
     }));
   });
+}
+
+// ── City of St. John's ──────────────────────────────────────────────────
+
+const NIMBUS = "https://nimbus-clients-public-stj.s3.amazonaws.com/images";
+
+/**
+ * The city's road cameras (apps.stjohns.ca/accessstjohns/WebCameras.aspx). The
+ * page gives only names; each place was worked out from the view.
+ */
+const CITY_CAMERAS: readonly (Omit<
+  CameraRecord,
+  "provider" | "feedUrl" | "archive" | "viewNote"
+> & { approximate?: true; archive?: false })[] = [
+  // From the Harbour Arterial, looking east along New Gower to City Hall and downtown.
+  {
+    cameraId: "city:new-gower",
+    name: "New Gower St",
+    roadway: "New Gower St",
+    lng: -52.7175,
+    lat: 47.5584,
+    imageUrl: "https://apps.stjohns.ca/Camera/images/NewGower/NewGower.jpg",
+    approximate: true,
+  },
+  // The landfill gate, where trucks queue. A 4K frame of a yard: live only.
+  {
+    cameraId: "city:robin-hood-bay",
+    name: "Robin Hood Bay",
+    roadway: "Robin Hood Bay Rd",
+    lng: -52.6615,
+    lat: 47.6047,
+    imageUrl: "https://apps.stjohns.ca/Camera/images/RHB/RHB_RDO.jpg",
+    approximate: true,
+    archive: false,
+  },
+  {
+    cameraId: "city:shea-heights",
+    name: "Shea Heights",
+    roadway: "Blackhead Rd",
+    lng: -52.7065,
+    lat: 47.5468,
+    imageUrl: `${NIMBUS}/RNLSH.jpg`,
+    approximate: true,
+  },
+  {
+    cameraId: "city:middle-pond",
+    name: "Middle Pond",
+    roadway: null,
+    lng: -52.7705,
+    lat: 47.5825,
+    imageUrl: `${NIMBUS}/RNLMP1.jpg`,
+    approximate: true,
+  },
+  // Four divided lanes beside the lake: the Outer Ring Road.
+  {
+    cameraId: "city:windsor-lake",
+    name: "Windsor Lake",
+    roadway: "Outer Ring Rd",
+    lng: -52.7955,
+    lat: 47.5888,
+    imageUrl: `${NIMBUS}/RNLWL4.jpg`,
+    approximate: true,
+  },
+  {
+    cameraId: "city:thorburn-road",
+    name: "Thorburn Rd",
+    roadway: "Thorburn Rd",
+    lng: -52.8116,
+    lat: 47.5668,
+    imageUrl: `${NIMBUS}/RNLTH.jpg`,
+    approximate: true,
+  },
+  {
+    cameraId: "city:kenmount-road",
+    name: "Kenmount Rd",
+    roadway: "Kenmount Rd",
+    lng: -52.795,
+    lat: 47.5357,
+    imageUrl: `${NIMBUS}/RNLKM1.jpg`,
+    approximate: true,
+  },
+];
+
+export function cityCameras(): CameraRecord[] {
+  return CITY_CAMERAS.map(({ approximate, archive, ...c }) => ({
+    ...c,
+    provider: "city" as const,
+    viewNote: approximate ? "Location approximate" : null,
+    feedUrl: null,
+    archive: archive ?? true,
+  }));
 }
 
 // ── NTV ─────────────────────────────────────────────────────────────────

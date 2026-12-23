@@ -8,6 +8,8 @@ import { createPlowStore } from "../src/orbs/plow-store.ts";
 import { createPlowCameraStore } from "../src/orbs/plow-camera-store.ts";
 import { createPlowWeatherStore } from "../src/orbs/plow-weather-store.ts";
 import { weatherUpstream } from "./plow-weather-fixture.ts";
+import { createPlowStreetsStore } from "../src/orbs/plow-streets-store.ts";
+import { streetsUpstream, waterStreetTrail } from "./plow-streets-fixture.ts";
 import { parseWinterRoads, ROADS_CREDIT } from "../src/plow/roads.ts";
 import { createPlowRouter, type PlowClient } from "../src/routers/plow.ts";
 
@@ -129,6 +131,17 @@ export async function setup(
     weather.pollAlerts(),
     weather.pollObservations(),
   ]);
+  const streets = await createPlowStreetsStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      fetchFn: streetsUpstream(),
+      now: () => NOW,
+      readTrails: async () => [waterStreetTrail(NOW - 10 * 60_000)],
+    },
+  );
+  await streets.syncStreets();
+  await streets.matchPasses(null);
+  await streets.pollSnowRemoval();
   const coverageCalls: string[] = [];
   const frameReads: string[] = [];
   const trail: PlowTrail = {
@@ -185,6 +198,10 @@ export async function setup(
       const b = radar.get(key);
       return b ? new Blob([new Uint8Array(b)]).stream() : null;
     },
+    streets: async () => streets.streets(),
+    streetPasses: async () => streets.passes(),
+    streetHistory: async (id) => streets.segmentPasses(id),
+    snowRemoval: async () => streets.snowRemoval(),
   };
   const router = createPlowRouter(
     client,

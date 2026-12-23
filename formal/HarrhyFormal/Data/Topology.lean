@@ -25,6 +25,7 @@ def harrhyNodes : List ServiceNode :=
   , { id := "do:PlowSourceOrbObject", label := "PlowSourceOrb (AVL Poller + Positions)", tier := .orb, sqliteScope := some "per-source DO SQLite" }
   , { id := "do:PlowCameraOrbObject", label := "PlowCameraOrb (Cameras, Frames, Plow Sightings)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowWeatherOrbObject", label := "PlowWeatherOrb (Radar Frames, Warnings, Observations)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
+  , { id := "do:PlowStreetsOrbObject", label := "PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "r2:site_media", label := "R2 Media Buckets (per-site + Harbour PDFs)", tier := .storage }
   , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
   , { id := "r2:plow_archives", label := "R2 Plow Archives (Positions, Camera + Radar Frames)", tier := .storage }
@@ -34,6 +35,7 @@ def harrhyNodes : List ServiceNode :=
   , { id := "ext:nl511", label := "511 NL / gov.nl.ca Highway Cameras", tier := .external }
   , { id := "ext:ntv", label := "NTV Webcams (ntvplus.ca)", tier := .external }
   , { id := "ext:eccc", label := "Environment and Climate Change Canada (GeoMet, MSC API)", tier := .external }
+  , { id := "ext:stjohns_gis", label := "City of St. John's GIS (Street Priority, Snow Removal)", tier := .external }
   ]
 
 /-- Explicit mapping of which Durable Object Orb owns which SQLite tables.
@@ -48,6 +50,7 @@ def orbTableOwnership : List (String × List TableSpec) :=
   , ("do:PlowSourceOrbObject", Plow.sourceTableSpecs)
   , ("do:PlowCameraOrbObject", Plow.cameraTableSpecs)
   , ("do:PlowWeatherOrbObject", Plow.weatherTableSpecs)
+  , ("do:PlowStreetsOrbObject", Plow.streetsTableSpecs)
   ]
 
 def harrhyEdges : List ServiceEdge :=
@@ -77,6 +80,10 @@ def harrhyEdges : List ServiceEdge :=
   , { fromId := "do:PlowWeatherOrbObject", toId := "ext:eccc", protocol := "http", label := "Radar WMS, alerts & SWOB polling" }
   , { fromId := "do:PlowWeatherOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Radar frame archive" }
   , { fromId := "do:PlowOrbObject", toId := "do:PlowWeatherOrbObject", protocol := "do_rpc", label := "Watchdog arms the weather poller" }
+  , { fromId := "hub", toId := "do:PlowStreetsOrbObject", protocol := "do_rpc", label := "Street priority, time since plowed, snow removal" }
+  , { fromId := "do:PlowStreetsOrbObject", toId := "ext:stjohns_gis", protocol := "http", label := "Street layer & snow-removal polling" }
+  , { fromId := "do:PlowStreetsOrbObject", toId := "do:PlowSourceOrbObject", protocol := "do_rpc", label := "Reads St. John's plow trails" }
+  , { fromId := "do:PlowOrbObject", toId := "do:PlowStreetsOrbObject", protocol := "do_rpc", label := "Watchdog arms the streets matcher" }
   , { fromId := "telemetry", toId := "do:TelemetryOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "do:TelemetryOrbObject", toId := "r2:telemetry_archives", protocol := "r2", label := "Hourly gzipped NDJSON archival" }
   ]
@@ -118,6 +125,8 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "r2:plow_archives", toDetail := "R2 JPEG object key", note := "Archived camera frame" }
   , { fromOrb := "do:PlowWeatherOrbObject", fromTable := "plow_weather_frames", fromCol := "r2_key"
       toNodeId := "r2:plow_archives", toDetail := "R2 PNG object key", note := "Archived radar frame" }
+  , { fromOrb := "do:PlowStreetsOrbObject", fromTable := "plow_street_passes", fromCol := "vehicle_id"
+      toNodeId := "do:PlowSourceOrbObject", toDetail := "Vehicle id in source `st_johns`", note := "The plow that passed" }
   , { fromOrb := "do:PlowCameraOrbObject", fromTable := "plow_camera_sightings", fromCol := "source_id"
       toNodeId := "do:PlowSourceOrbObject", toDetail := "DO instance key (sourceId)", note := "Which fleet the sighted plow belongs to" }
   , { fromOrb := "do:PlowOrbObject", fromTable := "plow_live_vehicles", fromCol := "source_id"

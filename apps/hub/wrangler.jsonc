@@ -60,6 +60,10 @@
         "name": "PLOW_WEATHER_ORBS",
         "class_name": "PlowWeatherOrbObject",
       },
+      {
+        "name": "PLOW_STREETS_ORBS",
+        "class_name": "PlowStreetsOrbObject",
+      },
     ],
   },
   "migrations": [
@@ -99,6 +103,10 @@
     {
       "tag": "v7",
       "new_sqlite_classes": ["PlowWeatherOrbObject"],
+    },
+    {
+      "tag": "v8",
+      "new_sqlite_classes": ["PlowStreetsOrbObject"],
     },
   ],
 }

@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 45 SQLite tables (BCNF), 29 typed intra-Orb relationships (`SqlType`-matched), 28 runtime edges, 23 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 49 SQLite tables (BCNF), 31 typed intra-Orb relationships (`SqlType`-matched), 32 runtime edges, 24 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -24,6 +24,7 @@ flowchart LR
     do_PlowSourceOrbObject["PlowSourceOrb (AVL Poller + Positions)"]
     do_PlowCameraOrbObject["PlowCameraOrb (Cameras, Frames, Plow Sightings)"]
     do_PlowWeatherOrbObject["PlowWeatherOrb (Radar Frames, Warnings, Observations)"]
+    do_PlowStreetsOrbObject["PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)"]
   end
   subgraph Object_Storage
     r2_site_media["R2 Media Buckets (per-site + Harbour PDFs)"]
@@ -37,6 +38,7 @@ flowchart LR
     ext_nl511["511 NL / gov.nl.ca Highway Cameras"]
     ext_ntv["NTV Webcams (ntvplus.ca)"]
     ext_eccc["Environment and Climate Change Canada (GeoMet, MSC API)"]
+    ext_stjohns_gis["City of St. John's GIS (Street Priority, Snow Removal)"]
   end
   edge -->|"http: SSR, API, RSS, MCP, Cap'n Web WS"| hub
   edge -->|"http: Studio UI, OTLP /v1/logs, Cap'n Web WS"| telemetry
@@ -64,6 +66,10 @@ flowchart LR
   do_PlowWeatherOrbObject -->|"http: Radar WMS, alerts & SWOB polling"| ext_eccc
   do_PlowWeatherOrbObject -->|"r2: Radar frame archive"| r2_plow_archives
   do_PlowOrbObject -->|"do_rpc: Watchdog arms the weather poller"| do_PlowWeatherOrbObject
+  hub -->|"do_rpc: Street priority, time since plowed, snow removal"| do_PlowStreetsOrbObject
+  do_PlowStreetsOrbObject -->|"http: Street layer & snow-removal polling"| ext_stjohns_gis
+  do_PlowStreetsOrbObject -->|"do_rpc: Reads St. John's plow trails"| do_PlowSourceOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms the streets matcher"| do_PlowStreetsOrbObject
   telemetry -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_TelemetryOrbObject
   do_TelemetryOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
 ```
@@ -92,6 +98,7 @@ flowchart LR
   do_PlowSourceOrbObject -.->|"plow_archives.r2_key"| r2_plow_archives
   do_PlowCameraOrbObject -.->|"plow_camera_frames.r2_key"| r2_plow_archives
   do_PlowWeatherOrbObject -.->|"plow_weather_frames.r2_key"| r2_plow_archives
+  do_PlowStreetsOrbObject -.->|"plow_street_passes.vehicle_id"| do_PlowSourceOrbObject
   do_PlowCameraOrbObject -.->|"plow_camera_sightings.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_live_vehicles.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_subscribers.nightmail_contact_id"| ext_nightmail
@@ -119,13 +126,14 @@ flowchart LR
 | `do:PlowSourceOrbObject`  | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
 | `do:PlowCameraOrbObject`  | `plow_camera_frames.r2_key`             | `r2:plow_archives`       | R2 JPEG object key                    | Archived camera frame                               |
 | `do:PlowWeatherOrbObject` | `plow_weather_frames.r2_key`            | `r2:plow_archives`       | R2 PNG object key                     | Archived radar frame                                |
+| `do:PlowStreetsOrbObject` | `plow_street_passes.vehicle_id`         | `do:PlowSourceOrbObject` | Vehicle id in source `st_johns`       | The plow that passed                                |
 | `do:PlowCameraOrbObject`  | `plow_camera_sightings.source_id`       | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Which fleet the sighted plow belongs to             |
 | `do:PlowOrbObject`        | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Live vehicle pushed by its source poller            |
 | `do:PlowOrbObject`        | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                  | Confirmed subscriber mirrored to the Nightmail list |
 | `do:PlowOrbObject`        | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
 | `do:PlowOrbObject`        | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
 
-## 3. All 45 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 49 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -1286,6 +1294,86 @@ Indexes: `idx_plow_weather_obs_at` (observed_at)
 | `snow_depth_cm` | `REAL`    | nullable    | —       |
 | `precip_1h_mm`  | `REAL`    | nullable    | —       |
 | `precip_24h_mm` | `REAL`    | nullable    | —       |
+
+### Where the Plow: PlowStreetsOrb (`apps/hub`) (4 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    PLOW_STREET_SEGMENTS {
+        INTEGER segment_id PK
+        TEXT street_name
+        TEXT from_street
+        TEXT to_street
+        INTEGER priority
+        TEXT geometry
+        INTEGER synced_at
+    }
+    PLOW_STREET_PASSES {
+        INTEGER segment_id PK
+        INTEGER plowed_at PK
+        TEXT vehicle_id
+    }
+    PLOW_SNOW_REMOVAL_NOTICES {
+        INTEGER notice_id PK
+        INTEGER starts_at
+        INTEGER ends_at
+        INTEGER posted_at
+    }
+    PLOW_SNOW_REMOVAL_STREETS {
+        INTEGER notice_id PK
+        INTEGER seq PK
+        TEXT street_name
+        TEXT from_street
+        TEXT to_street
+        TEXT geometry
+    }
+    PLOW_STREET_SEGMENTS ||--o{ PLOW_STREET_PASSES : "plowed"
+    PLOW_SNOW_REMOVAL_NOTICES ||--o{ PLOW_SNOW_REMOVAL_STREETS : "lists"
+```
+
+#### `plow_street_segments` (PK: `segment_id`)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `segment_id`  | `INTEGER` | PK          | —       |
+| `street_name` | `TEXT`    | NOT NULL    | —       |
+| `from_street` | `TEXT`    | nullable    | —       |
+| `to_street`   | `TEXT`    | nullable    | —       |
+| `priority`    | `INTEGER` | nullable    | —       |
+| `geometry`    | `TEXT`    | NOT NULL    | —       |
+| `synced_at`   | `INTEGER` | NOT NULL    | —       |
+
+#### `plow_street_passes` (PK: `segment_id`, `plowed_at`)
+
+Indexes: `idx_plow_street_passes_at` (plowed_at)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `segment_id` | `INTEGER` | PK          | —       |
+| `plowed_at`  | `INTEGER` | PK          | —       |
+| `vehicle_id` | `TEXT`    | NOT NULL    | —       |
+
+#### `plow_snow_removal_notices` (PK: `notice_id`)
+
+Indexes: `idx_plow_snow_removal_notices_ends` (ends_at)
+
+| Column      | Type      | Constraints | Default |
+| ----------- | --------- | ----------- | ------- |
+| `notice_id` | `INTEGER` | PK          | —       |
+| `starts_at` | `INTEGER` | NOT NULL    | —       |
+| `ends_at`   | `INTEGER` | NOT NULL    | —       |
+| `posted_at` | `INTEGER` | NOT NULL    | —       |
+
+#### `plow_snow_removal_streets` (PK: `notice_id`, `seq`)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `notice_id`   | `INTEGER` | PK          | —       |
+| `seq`         | `INTEGER` | PK          | —       |
+| `street_name` | `TEXT`    | NOT NULL    | —       |
+| `from_street` | `TEXT`    | nullable    | —       |
+| `to_street`   | `TEXT`    | nullable    | —       |
+| `geometry`    | `TEXT`    | NOT NULL    | —       |
 
 ## 4. Verified Domain State Machines
 

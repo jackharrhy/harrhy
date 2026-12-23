@@ -43,6 +43,9 @@ def main (args : List String) : IO Unit := do
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-weather-schema.gen.ts",
           Codegen.Drizzle.emitDrizzleModule "Plow" "plowWeatherSchema" Data.Plow.weatherTableSpecs
             (exportIndividual := true))
+      , (s!"{repoRoot}/apps/hub/src/orbs/plow-streets-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Plow" "plowStreetsSchema" Data.Plow.streetsTableSpecs
+            (exportIndividual := true))
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-camera.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.plowCameraMachine)
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-ops.gen.ts",
@@ -84,7 +87,8 @@ def main (args : List String) : IO Unit := do
       Data.Plow.tableSpecs.length +
       Data.Plow.sourceTableSpecs.length +
       Data.Plow.cameraTableSpecs.length +
-      Data.Plow.weatherTableSpecs.length
+      Data.Plow.weatherTableSpecs.length +
+      Data.Plow.streetsTableSpecs.length
     let totalRels :=
       Data.Orbit.relations.length +
       Data.TeaCMS.relations.length +
@@ -93,7 +97,8 @@ def main (args : List String) : IO Unit := do
       Data.Plow.relations.length +
       Data.Plow.sourceRelations.length +
       Data.Plow.cameraRelations.length +
-      Data.Plow.weatherRelations.length
+      Data.Plow.weatherRelations.length +
+      Data.Plow.streetsRelations.length
     IO.println "=== Harrhy Formal Verification Report (Pure Lean 4 Core — Zero Mathlib) ==="
     IO.println s!"Tables verified (non-vacuous BCNF): {totalTables}"
     IO.println s!"Intra-Orb relationships verified (SqlType + superkey FKs): {totalRels}"

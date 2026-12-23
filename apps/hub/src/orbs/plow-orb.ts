@@ -5,6 +5,7 @@ import {
   getPlowCameraStub,
   getPlowOrbStub,
   getPlowSourceStub,
+  getPlowStreetsStub,
   getPlowWeatherStub,
   type HubEnv,
 } from "../env.ts";
@@ -181,6 +182,9 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
       getPlowWeatherStub(this.env)
         .start()
         .catch(() => undefined),
+      getPlowStreetsStub(this.env)
+        .start()
+        .catch(() => undefined),
     ]);
     await this.ctx.storage.setAlarm(Date.now() + WATCHDOG_INTERVAL_MS);
   }
@@ -297,7 +301,7 @@ const CAMERA_REGISTRY_MS = 6 * 60 * 60_000;
  * Bump when camera placements or parsing change in code (e.g. NTV_PLACES), so the
  * next poll re-syncs the registry instead of waiting out CAMERA_REGISTRY_MS.
  */
-const CAMERA_REGISTRY_VERSION = 2;
+const CAMERA_REGISTRY_VERSION = 3;
 /** Prune cadence; each run only scans frames newer than the last run's cursor. */
 const CAMERA_PRUNE_MS = 60 * 60_000;
 

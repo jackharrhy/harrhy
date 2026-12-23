@@ -219,7 +219,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
         summary:
           "Provincial highway cameras (511 NL) and NTV webcams, with when a plow was last seen on each.",
         returns:
-          "provider is gov_nl or ntv. live_image is set for provincial cameras, stream for NTV. state is pending, live, stale or offline.",
+          "provider is gov_nl (511 NL), city (City of St. John's) or ntv. live_image is set for provincial and city cameras, stream for NTV. state is pending, live, stale or offline.",
         example: { path: "/api/cameras", name: "cameras" },
         response: {
           credit: "Government of Newfoundland and Labrador",
@@ -456,6 +456,125 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
                 starts_at: 1797443820000,
                 ends_at: null,
                 updated_at: 1797529909000,
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: "streets",
+    title: "St. John's streets",
+    endpoints: [
+      {
+        id: "street-passes",
+        method: "GET",
+        path: "/api/streets/passes",
+        title: "When plows last passed each street",
+        summary:
+          "For every St. John's street segment a city plow, loader or grader drove along in the past week, when it last did. Worked out from the city's plow GPS every two minutes: a vehicle that covers at least half a segment, heading along it, has passed it. Blade down or not isn't known.",
+        returns:
+          "last maps a segment id from /api/streets to a time in milliseconds. Segments with no pass in the window are left out.",
+        example: { path: "/api/streets/passes", name: "passes" },
+        response: {
+          credit: "City of St. John's",
+          at: 1798027500000,
+          since: 1797422700000,
+          last: { "1": 1798020742000, "2": 1798016131000 },
+        },
+      },
+      {
+        id: "street-history",
+        method: "GET",
+        path: "/api/streets/:id/passes",
+        title: "Every pass along one street",
+        summary:
+          "Each time a plow passed one segment in the past week. Touches less than 30 minutes apart are one pass.",
+        params: [
+          {
+            name: "id",
+            type: "integer",
+            required: true,
+            description: "A segment id from /api/streets.",
+          },
+        ],
+        returns: "passes lists times in milliseconds, newest first.",
+        example: { path: "/api/streets/1/passes", name: "history" },
+        response: { id: 1, passes: [1798020742000, 1797991201000] },
+      },
+      {
+        id: "streets",
+        method: "GET",
+        path: "/api/streets",
+        title: "List street segments",
+        summary:
+          "Every street segment in the City of St. John's snow-clearing plan, with its priority: 1 is cleared first (main roads and bus routes), 4 last. Copied from the city's GIS daily. About 1.5 MB; cache it.",
+        returns:
+          "A GeoJSON FeatureCollection of LineStrings. priority is 1 to 4, or null for streets the city doesn't clear.",
+        example: { path: "/api/streets", name: "streets" },
+        response: {
+          credit: "City of St. John's",
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              id: 1,
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [-52.72788, 47.61344],
+                  [-52.72732, 47.61272],
+                ],
+              },
+              properties: {
+                id: 1,
+                name: "Ann-Jeannette Pl",
+                from: null,
+                to: null,
+                priority: 3,
+              },
+            },
+          ],
+        },
+      },
+      {
+        id: "snow-removal",
+        method: "GET",
+        path: "/api/snow-removal",
+        title: "List snow-removal notices",
+        summary:
+          "The city's overnight snow-removal operations that are under way or coming up, with the streets cars must be moved off. Checked every 15 minutes.",
+        returns:
+          "notices, soonest first. Times are milliseconds; streets is a GeoJSON FeatureCollection of the affected stretches. Empty when nothing is scheduled.",
+        example: { path: "/api/snow-removal", name: "removal" },
+        response: {
+          credit: "City of St. John's",
+          notices: [
+            {
+              id: 186,
+              starts_at: 1798066800000,
+              ends_at: 1798092000000,
+              posted_at: 1798020000000,
+              streets: {
+                type: "FeatureCollection",
+                features: [
+                  {
+                    type: "Feature",
+                    geometry: {
+                      type: "LineString",
+                      coordinates: [
+                        [-52.7095, 47.5635],
+                        [-52.709, 47.563],
+                      ],
+                    },
+                    properties: {
+                      name: "Cathedral St",
+                      from: "Gower St",
+                      to: "Masonic Terr",
+                    },
+                  },
+                ],
               },
             },
           ],
