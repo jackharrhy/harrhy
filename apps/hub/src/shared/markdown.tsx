@@ -102,6 +102,90 @@ const centeredBadgeLinkStyles = css({
   margin: `${space(3)} 0`,
 });
 
+const youtubeEmbedWrapStyles = css({
+  position: "relative",
+  width: "100%",
+  aspectRatio: "16 / 9",
+  margin: "1.5em 0",
+  borderRadius: "0.375rem",
+  overflow: "hidden",
+  border: "1px solid #cecdc3",
+  background: "#100f0f",
+  "& iframe": {
+    position: "absolute",
+    inset: 0,
+    width: "100%",
+    height: "100%",
+    border: 0,
+  },
+});
+
+const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+function extractYouTubeEmbedUrl(rawUrl: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  const host = parsed.hostname.toLowerCase();
+  let videoId: string | null = null;
+  if (host === "youtu.be") {
+    videoId = parsed.pathname.replace(/^\/+/, "").split("/")[0] ?? null;
+  } else if (
+    host === "youtube.com" ||
+    host === "www.youtube.com" ||
+    host === "m.youtube.com" ||
+    host === "youtube-nocookie.com" ||
+    host === "www.youtube-nocookie.com"
+  ) {
+    if (parsed.pathname === "/watch") {
+      videoId = parsed.searchParams.get("v");
+    } else if (
+      parsed.pathname.startsWith("/embed/") ||
+      parsed.pathname.startsWith("/shorts/")
+    ) {
+      videoId = parsed.pathname.split("/")[2] ?? null;
+    }
+  }
+  if (!videoId || !YOUTUBE_ID_RE.test(videoId)) return null;
+  const startRaw =
+    parsed.searchParams.get("start") ?? parsed.searchParams.get("t");
+  const startSec = startRaw ? Number.parseInt(startRaw, 10) : NaN;
+  const qs =
+    Number.isFinite(startSec) && startSec > 0 ? `?start=${startSec}` : "";
+  return `https://www.youtube-nocookie.com/embed/${videoId}${qs}`;
+}
+
+function renderMarkdownMedia(
+  alt: string,
+  rawHref: string,
+  key: string,
+): RemixNode {
+  const href = rawHref.trim();
+  const ytEmbed = extractYouTubeEmbedUrl(href);
+  if (ytEmbed) {
+    return (
+      <div key={key} mix={youtubeEmbedWrapStyles}>
+        <iframe
+          src={ytEmbed}
+          title={alt || "YouTube video"}
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+        />
+      </div>
+    );
+  }
+  if (isSafeHref(href)) {
+    return <img key={key} src={href} alt={alt} loading="lazy" />;
+  }
+  return alt || href;
+}
+
 export interface MarkdownRenderOptions {
   resolveLink?: (target: string) => string;
   renderComponent?: (name: string, props: Record<string, string>) => RemixNode;
@@ -188,7 +272,7 @@ function renderInline(
 ): RemixNode[] {
   const nodes: RemixNode[] = [];
   const pattern =
-    /(`[^`]+`|!\[\[[^\]]+\]\]|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<span\s+style="([^"]+)"\s*>([\s\S]*?)<\/span>|<em\s*>([\s\S]*?)<\/em>|<strong\s*>([\s\S]*?)<\/strong>|<a\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>|<br\s*\/?>|<i\s+class="([^"]+)"\s*>\s*<\/i>|\*\*[^*]+\*\*|\*[^*\n]+\*|(?<![a-zA-Z0-9])_[^_\n]+_(?![a-zA-Z0-9]))/gi;
+    /(`[^`]+`|!\[\[[^\]]+\]\]|!\[[^\]]*\]\([^)]+\)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<span\s+style="([^"]+)"\s*>([\s\S]*?)<\/span>|<em\s*>([\s\S]*?)<\/em>|<strong\s*>([\s\S]*?)<\/strong>|<a\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>|<br\s*\/?>|<i\s+class="([^"]+)"\s*>\s*<\/i>|\*\*[^*]+\*\*|\*[^*\n]+\*|(?<![a-zA-Z0-9])_[^_\n]+_(?![a-zA-Z0-9]))/gi;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let idx = 0;
@@ -204,6 +288,13 @@ function renderInline(
       nodes.push(<code key={key}>{token.slice(1, -1)}</code>);
     } else if (token.startsWith("![[") && token.endsWith("]]")) {
       nodes.push(renderEmbed(token.slice(3, -2), key));
+    } else if (token.startsWith("![")) {
+      const imgMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(token);
+      if (imgMatch) {
+        nodes.push(renderMarkdownMedia(imgMatch[1] ?? "", imgMatch[2] ?? "", key));
+      } else {
+        nodes.push(token);
+      }
     } else if (token.startsWith("[[") && token.endsWith("]]")) {
       const inner = token.slice(2, -2);
       const [rawTarget, rawAlias] = inner.split("|");
@@ -454,6 +545,20 @@ export function renderMarkdown(
       }
     }
 
+    // Standalone markdown image / YouTube embed ![alt](url)
+    const mdMediaMatch = /^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$/.exec(line);
+    if (mdMediaMatch) {
+      blocks.push(
+        renderMarkdownMedia(
+          mdMediaMatch[1] ?? "",
+          mdMediaMatch[2] ?? "",
+          `b-${blockKey++}`,
+        ),
+      );
+      i += 1;
+      continue;
+    }
+
     // Horizontal rule
     if (/^\s*(?:---|\*\*\*|___)\s*$/.test(line)) {
       blocks.push(<hr key={`b-${blockKey++}`} />);
@@ -541,6 +646,7 @@ export function renderMarkdown(
       !/^(#{1,4})\s+/.test(lines[i]!) &&
       !/^\s*[-*]\s+/.test(lines[i]!) &&
       !/^\s*\d+\.\s+/.test(lines[i]!) &&
+      !/^\s*!\[[^\]]*\]\([^)]+\)\s*$/.test(lines[i]!) &&
       !/^\s*(?:---|\*\*\*|___)\s*$/.test(lines[i]!)
     ) {
       paraLines.push(lines[i]!);
