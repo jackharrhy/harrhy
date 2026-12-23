@@ -1,8 +1,9 @@
 /**
- * The public Where the Plow API, as shown on /api and in /llms.txt.
+ * The public Where the Plow API, as shown on /api and in /llms.txt: our own
+ * data, nothing that only exists to drive the map.
  *
  * Keep this in step with `plow/routes.ts`: the routes test fails when an
- * `/api/*` route isn't documented here. There is no API contract, so
+ * `/api/*` route is neither documented here nor in `PLOW_INTERNAL_API`. There is no API contract, so
  * when an endpoint changes, change its entry (and its sample response).
  */
 
@@ -203,15 +204,6 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
             },
           ],
         },
-      },
-      {
-        id: "live-stream",
-        method: "WS",
-        path: "/ws",
-        title: "Live board stream",
-        summary:
-          "The WebSocket the map uses to receive vehicle updates as they arrive, over Cap'n Web. It's shaped for the map, not for general use; poll /api/vehicles instead.",
-        returns: "A Cap'n Web session exposing the live board view.",
       },
     ],
   },
@@ -472,43 +464,6 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     ],
   },
   {
-    id: "search",
-    title: "Search",
-    endpoints: [
-      {
-        id: "search",
-        method: "GET",
-        path: "/api/search",
-        title: "Search addresses",
-        summary:
-          "Find a street or place in Newfoundland and Labrador. Backed by Nominatim (© OpenStreetMap contributors): search when someone presses Enter, not on every keystroke.",
-        params: [
-          {
-            name: "q",
-            type: "string",
-            required: true,
-            description: "3–120 characters.",
-          },
-        ],
-        returns: "A handful of matches, best first.",
-        example: {
-          path: "/api/search",
-          query: { q: "Water Street" },
-          name: "results",
-        },
-        response: {
-          results: [
-            {
-              label: "Water Street, St. John's, Newfoundland",
-              lat: 47.5535,
-              lng: -52.71467,
-            },
-          ],
-        },
-      },
-    ],
-  },
-  {
     id: "mcp",
     title: "MCP",
     endpoints: [
@@ -580,6 +535,14 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   },
 ];
 
+/** Map plumbing under /api that isn't offered publicly. */
+export const PLOW_INTERNAL_API: readonly string[] = [
+  // A Nominatim proxy for the search box; use Nominatim directly.
+  "/api/search",
+  // ECCC's data, shaped for the map; use api.weather.gc.ca and GeoMet directly.
+  "/api/weather",
+];
+
 export const PLOW_API_ENDPOINTS: readonly ApiEndpoint[] =
   PLOW_API_GROUPS.flatMap((g) => g.endpoints);
 
@@ -592,7 +555,7 @@ export const PLOW_API_ERRORS: readonly { status: number; meaning: string }[] = [
   {
     status: 502,
     meaning:
-      "An upstream service (a feed, 511, NTV or Nominatim) failed. Try again shortly.",
+      "An upstream service (a feed, 511 or NTV) failed. Try again shortly.",
   },
   {
     status: 503,

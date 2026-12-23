@@ -5,6 +5,7 @@ import {
   getPlowCameraStub,
   getPlowOrbStub,
   getPlowSourceStub,
+  getPlowWeatherStub,
   type HubEnv,
 } from "../env.ts";
 import { runHubOrbOperationLog } from "../logging.ts";
@@ -175,6 +176,9 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
           .catch(() => undefined),
       ),
       getPlowCameraStub(this.env)
+        .start()
+        .catch(() => undefined),
+      getPlowWeatherStub(this.env)
         .start()
         .catch(() => undefined),
     ]);

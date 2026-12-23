@@ -15,6 +15,7 @@ import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import type { PlowManageSnapshot } from "../orbs/plow-store.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../plow/roads.ts";
+import { ALERT_TYPES, RADAR_KINDS } from "../plow/weather.ts";
 import { plowRoutes } from "../plow/routes.ts";
 import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
 import { highlightCode } from "@harrhy/ui/highlight";
@@ -449,6 +450,23 @@ function curveGlyph(...strokes: readonly CurveStroke[]): RemixNode {
   );
 }
 
+function areaGlyph(color: string): RemixNode {
+  return (
+    <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+      <rect
+        x="1"
+        y="1"
+        width="16"
+        height="12"
+        fill={color}
+        fillOpacity="0.18"
+        stroke={color}
+        strokeWidth="1.5"
+      />
+    </svg>
+  );
+}
+
 function legendRow(glyph: RemixNode, label: string): RemixNode {
   return (
     <div mix={[rowStyles]}>
@@ -531,6 +549,36 @@ function layersSection(sources: readonly PlowPublicSource[]): RemixNode {
             cameraGlyph("#0ea5e9", true),
             "Plow seen on camera in the last hour",
           )}
+        </div>
+        <div id="plow-weather-legend">
+          <h2>Weather</h2>
+          <div mix={[legendListStyles]}>
+            <p id="plow-weather-now" mix={[mutedStyles]} hidden />
+            <label mix={[checkboxLabelStyles, rowStyles]}>
+              <Checkbox id="plow-radar-toggle" />
+              <span>Radar</span>
+            </label>
+            <select id="plow-radar-kind" aria-label="Radar product" hidden>
+              {RADAR_KINDS.map((k) => (
+                <option value={k.key}>{k.label}</option>
+              ))}
+            </select>
+            <label mix={[checkboxLabelStyles, rowStyles]}>
+              <Checkbox id="plow-alerts-toggle" checked />
+              <span>Weather warnings</span>
+            </label>
+            <span id="plow-alerts-none" mix={[mutedStyles]} hidden>
+              No warnings in effect.
+            </span>
+            {ALERT_TYPES.map((t) => (
+              <div data-alert-type={t.key} hidden>
+                {legendRow(areaGlyph(t.color), t.label)}
+              </div>
+            ))}
+            <span mix={[mutedStyles]}>
+              Environment and Climate Change Canada
+            </span>
+          </div>
         </div>
         <div id="plow-roads-legend">
           <h2>Highways</h2>

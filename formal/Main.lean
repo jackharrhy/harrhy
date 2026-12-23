@@ -40,6 +40,9 @@ def main (args : List String) : IO Unit := do
             (exportIndividual := true)
             (extraImports :=
               [ "import type { PlowCameraState } from \"./plow-camera.machine.gen.ts\";" ]))
+      , (s!"{repoRoot}/apps/hub/src/orbs/plow-weather-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Plow" "plowWeatherSchema" Data.Plow.weatherTableSpecs
+            (exportIndividual := true))
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-camera.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.plowCameraMachine)
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-ops.gen.ts",
@@ -80,7 +83,8 @@ def main (args : List String) : IO Unit := do
       Data.Harbour.tableSpecs.length +
       Data.Plow.tableSpecs.length +
       Data.Plow.sourceTableSpecs.length +
-      Data.Plow.cameraTableSpecs.length
+      Data.Plow.cameraTableSpecs.length +
+      Data.Plow.weatherTableSpecs.length
     let totalRels :=
       Data.Orbit.relations.length +
       Data.TeaCMS.relations.length +
@@ -88,7 +92,8 @@ def main (args : List String) : IO Unit := do
       Data.Harbour.relations.length +
       Data.Plow.relations.length +
       Data.Plow.sourceRelations.length +
-      Data.Plow.cameraRelations.length
+      Data.Plow.cameraRelations.length +
+      Data.Plow.weatherRelations.length
     IO.println "=== Harrhy Formal Verification Report (Pure Lean 4 Core — Zero Mathlib) ==="
     IO.println s!"Tables verified (non-vacuous BCNF): {totalTables}"
     IO.println s!"Intra-Orb relationships verified (SqlType + superkey FKs): {totalRels}"

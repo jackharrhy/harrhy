@@ -56,6 +56,10 @@
         "name": "PLOW_CAMERA_ORBS",
         "class_name": "PlowCameraOrbObject",
       },
+      {
+        "name": "PLOW_WEATHER_ORBS",
+        "class_name": "PlowWeatherOrbObject",
+      },
     ],
   },
   "migrations": [
@@ -91,6 +95,10 @@
     {
       "tag": "v6",
       "new_sqlite_classes": ["PlowCameraOrbObject"],
+    },
+    {
+      "tag": "v7",
+      "new_sqlite_classes": ["PlowWeatherOrbObject"],
     },
   ],
 }

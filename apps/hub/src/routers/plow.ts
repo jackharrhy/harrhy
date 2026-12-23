@@ -25,6 +25,7 @@ import {
   getPlowCameraStub,
   getPlowOrbStub,
   getPlowSourceStub,
+  getPlowWeatherStub,
   getSessionSecret,
   type HubEnv,
   PLOW_ORIGIN,
@@ -48,6 +49,8 @@ import {
   type PlowTrail,
 } from "../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
+import { RADAR_KEY_PATTERN, RADAR_KEY_PREFIX } from "../plow/weather.ts";
+import type { WeatherSnapshot } from "../orbs/plow-weather-store.ts";
 import { CAMERA_CREDIT, PLOW_USER_AGENT } from "../plow/cameras.ts";
 import {
   createRoadFeed,
@@ -149,6 +152,10 @@ export interface PlowClient {
   roadConditions(): Promise<RoadReport<RoadFeature> | null>;
   /** 511 incidents, roadwork and restrictions; null without a key. */
   roadEvents(): Promise<RoadReport<RoadEventFeature> | null>;
+  /** ECCC radar frames (URLs under `frameBase`), warnings and conditions. */
+  weather(frameBase: string): Promise<WeatherSnapshot>;
+  /** A radar PNG by its R2 key. */
+  readWeatherFrame(key: string): Promise<ReadableStream | null>;
 }
 
 export interface PlowAuthDeps {
@@ -866,6 +873,37 @@ export function createPlowRouter(
         });
       },
 
+      async apiWeather({ request }) {
+        try {
+          const base = plowRoutes.weatherFrame.href({ key: "" });
+          return await cachedJson(
+            request,
+            await client.weather(base),
+            "public, max-age=60",
+          );
+        } catch {
+          return jsonResponse(
+            { error: "Weather unavailable right now" },
+            502,
+            "no-store",
+          );
+        }
+      },
+
+      async weatherFrame({ params }) {
+        const key = `${RADAR_KEY_PREFIX}${params.key}`;
+        if (!RADAR_KEY_PATTERN.test(key))
+          return new Response("Not found", { status: 404 });
+        const body = await client.readWeatherFrame(key);
+        if (!body) return new Response("Not found", { status: 404 });
+        return new Response(body, {
+          headers: {
+            "Content-Type": "image/png",
+            "Cache-Control": "public, max-age=31536000, immutable",
+          },
+        });
+      },
+
       async cameraFrame({ params }) {
         const { key } = params;
         if (
@@ -1258,6 +1296,9 @@ function createDurablePlowClient(env: HubEnv): PlowClient {
       nl511Key ? winterRoads(nl511Key, upstream) : null,
     roadEvents: async () =>
       nl511Key ? roadEventFeed(nl511Key, upstream) : null,
+    weather: (frameBase) => getPlowWeatherStub(env).snapshot(frameBase),
+    readWeatherFrame: async (key) =>
+      (await env.PLOW_BUCKET?.get(key))?.body ?? null,
   };
 }
 
