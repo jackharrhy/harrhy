@@ -138,6 +138,37 @@ function store(key: string, value: unknown) {
   }
 }
 
+/** Layer groups in the panel open and close as they were left. */
+function rememberLayerGroups() {
+  for (const d of document.querySelectorAll<HTMLDetailsElement>(
+    "details[data-layer-group]",
+  )) {
+    const key = `plow:group:${d.dataset.layerGroup}`;
+    d.open = storage(key, d.hasAttribute("data-default-open"));
+    d.addEventListener("toggle", () => store(key, d.open));
+    // How many of the group's layers are on, so a closed group still says so.
+    const count = d.querySelector<HTMLElement>("[data-layer-count]");
+    const toggles = [
+      ...d.querySelectorAll<HTMLInputElement>(
+        'input[type="checkbox"][id$="-toggle"]',
+      ),
+    ];
+    if (!count || toggles.length === 0) continue;
+    const update = () => {
+      // Switches tucked inside a hidden part (e.g. snow removal while streets are off) don't count.
+      const on = toggles.filter(
+        (t) => t.checked && !t.closest("[hidden]"),
+      ).length;
+      count.textContent = on ? `${on} on` : "off";
+    };
+    d.addEventListener("change", update);
+    // Layer modules set their saved state after this runs.
+    requestAnimationFrame(update);
+    window.setTimeout(update, 1500);
+  }
+}
+rememberLayerGroups();
+
 // ── Map ─────────────────────────────────────────────────────────────────
 
 const savedView = storage<{ center: [number, number]; zoom: number } | null>(

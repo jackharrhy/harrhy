@@ -338,16 +338,6 @@ const flyButtonStyles = css({
   opacity: 0.75,
   textDecoration: "underline",
 });
-const glyphStyles = css({
-  width: "1.75rem",
-  height: "1.75rem",
-  background: "#f2efe9",
-  boxShadow: `inset 0 0 0 1px ${tokens.border}`,
-  flexShrink: 0,
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-});
 
 // Legend glyphs drawn to match the map's own canvas icons.
 const PLOW_BLUE = PLOW_TYPE_COLORS[0].color;
@@ -489,14 +479,129 @@ function areaGlyph(color: string): RemixNode {
   );
 }
 
-function legendRow(glyph: RemixNode, label: string): RemixNode {
+/** One collapsible group of layers; its open state is remembered by the client. */
+function layerGroup(
+  key: string,
+  title: string,
+  id: string | null,
+  body: RemixNode[],
+  open = false,
+): RemixNode {
   return (
-    <div mix={[rowStyles]}>
-      <span mix={[glyphStyles]}>{glyph}</span>
+    <details
+      id={id ?? undefined}
+      data-layer-group={key}
+      data-default-open={open ? "" : undefined}
+      open={open ? true : undefined}
+      mix={[layerGroupStyles]}
+    >
+      <summary>
+        {title} <small data-layer-count />
+      </summary>
+      <div>{body}</div>
+    </details>
+  );
+}
+
+/** A small swatch and label, laid out two to a row by `keyGrid`. */
+function keyItem(glyph: RemixNode, label: string): RemixNode {
+  return (
+    <div mix={[keyItemStyles]}>
+      <span mix={[keyGlyphStyles]}>{glyph}</span>
       <span>{label}</span>
     </div>
   );
 }
+
+function keyGrid(items: RemixNode[]): RemixNode {
+  return <div mix={[keyGridStyles]}>{items}</div>;
+}
+
+function credit(text: string): RemixNode {
+  return <span mix={[creditStyles]}>{text}</span>;
+}
+
+const layerGroupStyles = css({
+  // Inner groups read as labels, not as the panel's own big sections.
+  "&[data-layer-group]": { border: 0, marginTop: space(0.5) },
+  "&[data-layer-group] > summary": {
+    ...sectionLabel,
+    fontWeight: 600,
+    padding: `${space(0.5)} 0`,
+  },
+  "&[data-layer-group] > summary::after": {
+    width: "0.3rem",
+    height: "0.3rem",
+    borderWidth: "0 1.5px 1.5px 0",
+  },
+  "&[data-layer-group] > summary small": {
+    textTransform: "none",
+    letterSpacing: 0,
+    fontWeight: 400,
+  },
+  "&[data-layer-group] > div": {
+    display: "flex",
+    flexDirection: "column",
+    gap: space(0.5),
+    padding: `${space(0.25)} 0 ${space(1)} ${space(1)}`,
+    marginLeft: space(0.25),
+    borderLeft: `2px solid ${tokens.border}`,
+  },
+  "& p": { margin: 0, fontSize: "0.75rem" },
+});
+
+const moreLayersStyles = css({
+  ...sectionLabel,
+  display: "flex",
+  alignItems: "center",
+  gap: space(1),
+  margin: `${space(1.5)} 0 ${space(0.25)}`,
+  fontSize: "0.625rem",
+  opacity: 0.8,
+  "&::before, &::after": {
+    content: '""',
+    flex: 1,
+    borderTop: `1px solid ${tokens.border}`,
+  },
+});
+
+const keyGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  gap: `${space(0.25)} ${space(1)}`,
+  fontSize: "0.75rem",
+  lineHeight: 1.25,
+  "& > [hidden]": { display: "none" },
+});
+
+const toggleGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  gap: `${space(0.25)} ${space(1)}`,
+  fontSize: "0.8125rem",
+});
+
+const keyItemStyles = css({
+  display: "flex",
+  alignItems: "center",
+  gap: space(0.75),
+  minHeight: "1.5rem",
+  minWidth: 0,
+});
+
+const keyGlyphStyles = css({
+  width: "1.375rem",
+  height: "1.375rem",
+  background: "#f2efe9",
+  boxShadow: `inset 0 0 0 1px ${tokens.border}`,
+  flexShrink: 0,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  "& svg": { maxWidth: "1.125rem", maxHeight: "1.125rem" },
+});
+
+const creditStyles = css({ fontSize: "0.6875rem", color: tokens.muted });
 
 const HEALTH_KEY = [
   ["healthy", "Live"],
@@ -511,119 +616,187 @@ function layersSection(sources: readonly PlowPublicSource[]): RemixNode {
         Layers <small>{`${sources.length} towns`}</small>
       </summary>
       <div>
-        <h2>Towns &amp; fleets</h2>
-        <div mix={[legendListStyles]}>
-          {sources.map((s) => (
+        {layerGroup(
+          "vehicles",
+          "Vehicles",
+          null,
+          [
+            <div mix={[toggleGridStyles]}>
+              {PLOW_TYPE_COLORS.map((t) => (
+                <label mix={[checkboxLabelStyles, keyItemStyles]}>
+                  <Checkbox
+                    name="type"
+                    value={t.key}
+                    checked
+                    data-type={t.key}
+                  />
+                  <span mix={[keyGlyphStyles]}>{arrowGlyph(t.color)}</span>
+                  <span>{t.label}</span>
+                </label>
+              ))}
+            </div>,
+            keyGrid([
+              keyItem(arrowGlyph(PLOW_BLUE, true), "Parked at a depot"),
+              keyItem(depotGlyph(), "Depot yard"),
+              keyItem(
+                curveGlyph({ color: PLOW_BLUE, width: "3", opacity: "0.6" }),
+                "Recent trails",
+              ),
+              keyItem(
+                curveGlyph(
+                  { color: MARKER_OUTLINE, width: "5", opacity: "0.5" },
+                  { color: PLOW_BLUE, width: "3", round: false },
+                ),
+                "Selected route",
+              ),
+              keyItem(cameraGlyph("#0ea5e9"), "Road camera"),
+              keyItem(cameraGlyph("#ef4444"), "NTV live video"),
+              keyItem(
+                cameraGlyph("#0ea5e9", true),
+                "Plow seen in the past hour",
+              ),
+            ]),
+          ],
+          true,
+        )}
+        {layerGroup(
+          "weather",
+          "Weather",
+          "plow-weather-legend",
+          [
+            <p id="plow-weather-now" mix={[mutedStyles]} hidden />,
             <label mix={[checkboxLabelStyles, rowStyles]}>
-              <Checkbox name="source" value={s.id} checked data-source={s.id} />
-              <span mix={[growStyles]}>{s.name}</span>
-              <span
-                mix={[healthDot]}
-                data-health={s.health}
-                title={`Feed ${s.health}`}
-              />
-              <button
-                type="button"
-                data-fly={s.id}
-                aria-label={`Go to ${s.name}`}
-                mix={[flyButtonStyles]}
-              >
-                Go to
-              </button>
-            </label>
-          ))}
-        </div>
-        <div mix={[healthKeyStyles]} aria-label="Feed status key">
-          {HEALTH_KEY.map(([health, label]) => (
-            <span>
-              <span mix={[healthDot]} data-health={health} /> {label}
-            </span>
-          ))}
-        </div>
-        <h2>Vehicles</h2>
-        <div mix={[legendListStyles]}>
-          {PLOW_TYPE_COLORS.map((t) => (
+              <Checkbox id="plow-radar-toggle" />
+              <span>Radar</span>
+            </label>,
+            <div id="plow-radar-key" hidden>
+              {keyGrid(
+                PRECIP_KEY.map((p) =>
+                  keyItem(
+                    <span mix={[precipSwatchStyles]}>
+                      {p.colors.map((c) => (
+                        <span style={{ background: c }} />
+                      ))}
+                    </span>,
+                    p.label,
+                  ),
+                ),
+              )}
+              <span mix={[creditStyles]}>Paler is light, darker is heavy.</span>
+            </div>,
             <label mix={[checkboxLabelStyles, rowStyles]}>
-              <Checkbox name="type" value={t.key} checked data-type={t.key} />
-              <span mix={[glyphStyles]}>{arrowGlyph(t.color)}</span>
-              <span>{t.label}</span>
-            </label>
-          ))}
-        </div>
-        <h2>On the map</h2>
-        <div mix={[legendListStyles]}>
-          {legendRow(arrowGlyph(PLOW_BLUE, true), "Parked at a depot")}
-          {legendRow(depotGlyph(), "Depot yard")}
-          {legendRow(
-            curveGlyph({ color: PLOW_BLUE, width: "3", opacity: "0.6" }),
-            "Recent trails, when zoomed in",
-          )}
-          {legendRow(
-            curveGlyph(
-              { color: MARKER_OUTLINE, width: "5", opacity: "0.5" },
-              { color: PLOW_BLUE, width: "3", round: false },
-            ),
-            "Selected vehicle's route",
-          )}
-          {legendRow(cameraGlyph("#0ea5e9"), "Road camera (511 NL, city)")}
-          {legendRow(cameraGlyph("#ef4444"), "NTV webcam (live video)")}
-          {legendRow(
-            cameraGlyph("#0ea5e9", true),
-            "Plow seen on camera in the last hour",
-          )}
-        </div>
-        <div id="plow-power-legend">
-          <h2>Power</h2>
-          <div mix={[legendListStyles]}>
-            <p id="plow-power-now" mix={[mutedStyles]} />
+              <Checkbox id="plow-wind-toggle" />
+              <span>Wind forecast</span>
+            </label>,
+            <p id="plow-wind-when" mix={[mutedStyles]} hidden />,
+            <div id="plow-wind-key" hidden>
+              {keyGrid(
+                WIND_BANDS.map((b) =>
+                  keyItem(
+                    curveGlyph({ color: b.color, width: "2", opacity: "1" }),
+                    b.label,
+                  ),
+                ),
+              )}
+            </div>,
+            <label mix={[checkboxLabelStyles, rowStyles]}>
+              <Checkbox id="plow-snow-toggle" />
+              <span>Snowfall, next 24 hours</span>
+            </label>,
+            <p id="plow-snow-when" mix={[mutedStyles]} hidden />,
+            <img
+              id="plow-snow-key"
+              alt="Snowfall colour key, in centimetres"
+              hidden
+              mix={[snowKeyStyles]}
+            />,
+            <label mix={[checkboxLabelStyles, rowStyles]}>
+              <Checkbox id="plow-alerts-toggle" checked />
+              <span>Weather warnings</span>
+            </label>,
+            <span id="plow-alerts-none" mix={[creditStyles]} hidden>
+              No warnings in effect.
+            </span>,
+            <div mix={[keyGridStyles]}>
+              {ALERT_TYPES.map((t) => (
+                <div data-alert-type={t.key} hidden>
+                  {keyItem(areaGlyph(t.color), t.label)}
+                </div>
+              ))}
+            </div>,
+            credit("Environment and Climate Change Canada"),
+          ],
+          true,
+        )}
+        {layerGroup(
+          "power",
+          "Power",
+          "plow-power-legend",
+          [
+            <p id="plow-power-now" mix={[mutedStyles]} />,
             <label mix={[checkboxLabelStyles, rowStyles]}>
               <Checkbox id="plow-power-toggle" checked />
               <span>Power outages</span>
-            </label>
-            {legendRow(areaGlyph(POWER_OUT), "Without power")}
-            {legendRow(areaGlyph(POWER_BACK), "Power back in the past day")}
-            <span mix={[mutedStyles]}>Newfoundland Power</span>
-          </div>
-        </div>
-        <div id="plow-transit-legend">
-          <h2>Metrobus</h2>
-          <div mix={[legendListStyles]}>
+            </label>,
+            keyGrid([
+              keyItem(areaGlyph(POWER_OUT), "Without power"),
+              keyItem(areaGlyph(POWER_BACK), "Back in the past day"),
+            ]),
+            credit("Newfoundland Power"),
+          ],
+          true,
+        )}
+        {layerGroup(
+          "roads",
+          "Highways",
+          "plow-roads-legend",
+          [
             <label mix={[checkboxLabelStyles, rowStyles]}>
-              <Checkbox id="plow-transit-toggle" />
-              <span>Buses and routes</span>
-            </label>
-            <p id="plow-transit-now" hidden mix={[mutedStyles]} />
-            {legendRow(busGlyph(false), "Bus, in its route's colour")}
-            {legendRow(busGlyph(true), "5 or more minutes late")}
-            <span mix={[mutedStyles]}>Metrobus Transit</span>
-          </div>
-        </div>
-        <div id="plow-streets-legend">
-          <h2>St. John's streets</h2>
-          <div mix={[legendListStyles]}>
-            <label mix={[checkboxLabelStyles, rowStyles]}>
-              <Checkbox id="plow-streets-toggle" />
-              <span>Streets</span>
-            </label>
-            <select
-              id="plow-streets-colour"
-              aria-label="Colour streets by"
-              hidden
-            >
-              <option value="age">Time since a plow passed</option>
-              <option value="priority">Clearing priority</option>
-            </select>
-            <div id="plow-streets-age-key" mix={[legendListStyles]} hidden>
-              {STREET_AGES.map((a) =>
-                legendRow(
+              <Checkbox id="plow-roads-toggle" checked />
+              <span>Road conditions from 511 NL</span>
+            </label>,
+            keyGrid([
+              ...ROAD_LEVELS.map((l) =>
+                keyItem(
+                  curveGlyph({ color: l.color, width: "4", opacity: "0.75" }),
+                  l.label,
+                ),
+              ),
+              ...ROAD_EVENT_KINDS.map((k) =>
+                keyItem(eventGlyph(k.color), k.label),
+              ),
+            ]),
+          ],
+          true,
+        )}
+        <div mix={[moreLayersStyles]}>More layers</div>
+        {layerGroup("streets", "St. John's streets", "plow-streets-legend", [
+          <label mix={[checkboxLabelStyles, rowStyles]}>
+            <Checkbox id="plow-streets-toggle" />
+            <span>Streets</span>
+          </label>,
+          <select
+            id="plow-streets-colour"
+            aria-label="Colour streets by"
+            hidden
+          >
+            <option value="age">Time since a plow passed</option>
+            <option value="priority">Clearing priority</option>
+          </select>,
+          <div id="plow-streets-age-key" hidden>
+            {keyGrid(
+              STREET_AGES.map((a) =>
+                keyItem(
                   curveGlyph({ color: a.color, width: "3", opacity: "0.9" }),
                   a.label,
                 ),
-              )}
-            </div>
-            <div id="plow-streets-priority-key" mix={[legendListStyles]} hidden>
-              {STREET_PRIORITIES.map((p, i) =>
-                legendRow(
+              ),
+            )}
+          </div>,
+          <div id="plow-streets-priority-key" hidden>
+            {keyGrid(
+              STREET_PRIORITIES.map((p, i) =>
+                keyItem(
                   curveGlyph({
                     color: PRIORITY_COLORS[i]!,
                     width: "3",
@@ -631,104 +804,67 @@ function layersSection(sources: readonly PlowPublicSource[]): RemixNode {
                   }),
                   `${p.label}: ${p.detail.toLowerCase()}`,
                 ),
-              )}
-            </div>
-            <div id="plow-removal-legend" mix={[legendListStyles]} hidden>
-              <label mix={[checkboxLabelStyles, rowStyles]}>
-                <Checkbox id="plow-removal-toggle" checked />
-                <span>Snow removal: move your car</span>
-              </label>
-              <p id="plow-removal-when" mix={[mutedStyles]} />
-            </div>
-            <span mix={[mutedStyles]}>
-              City of St. John's. Plow passes are worked out from the city's
-              plow GPS.
-            </span>
-          </div>
-        </div>
-        <div id="plow-weather-legend">
-          <h2>Weather</h2>
-          <div mix={[legendListStyles]}>
-            <p id="plow-weather-now" mix={[mutedStyles]} hidden />
-            <label mix={[checkboxLabelStyles, rowStyles]}>
-              <Checkbox id="plow-radar-toggle" />
-              <span>Radar</span>
-            </label>
-            <div id="plow-radar-key" hidden>
-              {PRECIP_KEY.map((p) =>
-                legendRow(
-                  <span mix={[precipSwatchStyles]}>
-                    {p.colors.map((c) => (
-                      <span style={{ background: c }} />
-                    ))}
-                  </span>,
-                  p.label,
-                ),
-              )}
-              <span mix={[mutedStyles]}>
-                Paler is light, darker is heavy. Latest scan from ECCC radar,
-                every 6 minutes.
-              </span>
-            </div>
-            <label mix={[checkboxLabelStyles, rowStyles]}>
-              <Checkbox id="plow-wind-toggle" />
-              <span>Wind forecast</span>
-            </label>
-            <p id="plow-wind-when" mix={[mutedStyles]} hidden />
-            <div id="plow-wind-key" hidden>
-              {WIND_BANDS.map((b) =>
-                legendRow(
-                  curveGlyph({ color: b.color, width: "2", opacity: "1" }),
-                  b.label,
-                ),
-              )}
-            </div>
-            <label mix={[checkboxLabelStyles, rowStyles]}>
-              <Checkbox id="plow-snow-toggle" />
-              <span>Snowfall, next 24 hours</span>
-            </label>
-            <p id="plow-snow-when" mix={[mutedStyles]} hidden />
-            <img
-              id="plow-snow-key"
-              alt="Snowfall colour key, in centimetres"
-              hidden
-              mix={[snowKeyStyles]}
-            />
-            <label mix={[checkboxLabelStyles, rowStyles]}>
-              <Checkbox id="plow-alerts-toggle" checked />
-              <span>Weather warnings</span>
-            </label>
-            <span id="plow-alerts-none" mix={[mutedStyles]} hidden>
-              No warnings in effect.
-            </span>
-            {ALERT_TYPES.map((t) => (
-              <div data-alert-type={t.key} hidden>
-                {legendRow(areaGlyph(t.color), t.label)}
-              </div>
-            ))}
-            <span mix={[mutedStyles]}>
-              Environment and Climate Change Canada
-            </span>
-          </div>
-        </div>
-        <div id="plow-roads-legend">
-          <h2>Highways</h2>
-          <div mix={[legendListStyles]}>
-            <label mix={[checkboxLabelStyles, rowStyles]}>
-              <Checkbox id="plow-roads-toggle" checked />
-              <span>Road conditions from 511 NL</span>
-            </label>
-            {ROAD_LEVELS.map((l) =>
-              legendRow(
-                curveGlyph({ color: l.color, width: "4", opacity: "0.75" }),
-                l.label,
               ),
             )}
-            {ROAD_EVENT_KINDS.map((k) =>
-              legendRow(eventGlyph(k.color), k.label),
-            )}
-          </div>
-        </div>
+          </div>,
+          <div id="plow-removal-legend" mix={[legendListStyles]} hidden>
+            <label mix={[checkboxLabelStyles, rowStyles]}>
+              <Checkbox id="plow-removal-toggle" checked />
+              <span>Snow removal: move your car</span>
+            </label>
+            <p id="plow-removal-when" mix={[mutedStyles]} />
+          </div>,
+          credit(
+            "City of St. John's. Plow passes are worked out from the city's plow GPS.",
+          ),
+        ])}
+        {layerGroup("transit", "Metrobus", "plow-transit-legend", [
+          <label mix={[checkboxLabelStyles, rowStyles]}>
+            <Checkbox id="plow-transit-toggle" />
+            <span>Buses and routes</span>
+          </label>,
+          <p id="plow-transit-now" hidden mix={[mutedStyles]} />,
+          keyGrid([
+            keyItem(busGlyph(false), "Bus, route colour"),
+            keyItem(busGlyph(true), "5+ minutes late"),
+          ]),
+          credit("Metrobus Transit"),
+        ])}
+        {layerGroup("towns", "Towns & feed status", null, [
+          <div mix={[legendListStyles]}>
+            {sources.map((s) => (
+              <label mix={[checkboxLabelStyles, rowStyles]}>
+                <Checkbox
+                  name="source"
+                  value={s.id}
+                  checked
+                  data-source={s.id}
+                />
+                <span mix={[growStyles]}>{s.name}</span>
+                <span
+                  mix={[healthDot]}
+                  data-health={s.health}
+                  title={`Feed ${s.health}`}
+                />
+                <button
+                  type="button"
+                  data-fly={s.id}
+                  aria-label={`Go to ${s.name}`}
+                  mix={[flyButtonStyles]}
+                >
+                  Go to
+                </button>
+              </label>
+            ))}
+          </div>,
+          <div mix={[healthKeyStyles]} aria-label="Feed status key">
+            {HEALTH_KEY.map(([health, label]) => (
+              <span>
+                <span mix={[healthDot]} data-health={health} /> {label}
+              </span>
+            ))}
+          </div>,
+        ])}
       </div>
     </details>
   );
