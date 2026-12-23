@@ -25,6 +25,8 @@ import {
   getPlowCameraStub,
   getPlowOrbStub,
   getPlowSourceStub,
+  getPlowClosuresStub,
+  getPlowPowerStub,
   getPlowStreetsStub,
   getPlowWeatherStub,
   getSessionSecret,
@@ -52,6 +54,8 @@ import {
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
 import { RADAR_KEY_PATTERN, RADAR_KEY_PREFIX } from "../plow/weather.ts";
 import type { WeatherSnapshot } from "../orbs/plow-weather-store.ts";
+import type { PowerHistory, PowerSnapshot } from "../orbs/plow-power-store.ts";
+import type { ClosuresSnapshot } from "../orbs/plow-closures-store.ts";
 import type {
   SnowRemovalSnapshot,
   StreetPassesSnapshot,
@@ -70,6 +74,11 @@ import {
   type RoadFeature,
   type RoadReport,
 } from "../plow/roads.ts";
+import {
+  type FerryFeature,
+  parseFerries,
+  SCHOOLS_CREDIT,
+} from "../plow/closures.ts";
 import type {
   PlowCameraFrameRow,
   PlowCameraRow,
@@ -174,6 +183,20 @@ export interface PlowClient {
   streetHistory(segmentId: number): Promise<number[]>;
   /** Snow-removal ("move your car") notices in effect or coming up. */
   snowRemoval(): Promise<SnowRemovalSnapshot>;
+  /** Newfoundland Power outages now, and areas restored in the past day. */
+  power(): Promise<PowerSnapshot>;
+  /** Customers out over time and the outages that started in the window. */
+  powerHistory(days: number): Promise<PowerHistory>;
+  /** Every time one outage area was out in the past year. */
+  powerArea(
+    key: string,
+  ): Promise<{ started_at: number; ended_at: number | null }[]>;
+  /** Schools listed as closed or delayed, and recent storm notices from town feeds. */
+  closures(): Promise<ClosuresSnapshot>;
+  /** School closures that started in the past `days`. */
+  schoolHistory(days: number): Promise<ClosuresSnapshot["schools"]["list"]>;
+  /** 511 ferry terminals and their service status; null without a 511 key. */
+  ferries(): Promise<RoadReport<FerryFeature> | null>;
 }
 
 export interface PlowAuthDeps {
@@ -967,6 +990,65 @@ export function createPlowRouter(
         );
       },
 
+      async apiPower({ request }) {
+        return jsonOr502(
+          request,
+          () => client.power(),
+          "public, max-age=60",
+          "Power outages unavailable right now",
+        );
+      },
+
+      async apiPowerHistory({ request, url }) {
+        const days = Number(url.searchParams.get("days") ?? 7) || 7;
+        return jsonOr502(
+          request,
+          () => client.powerHistory(days),
+          "public, max-age=120",
+          "Power history unavailable right now",
+        );
+      },
+
+      async apiPowerArea({ request, params }) {
+        if (!/^[0-9a-f]{16}$/.test(params.key))
+          return jsonResponse({ error: "Unknown area" }, 404, "no-store");
+        return jsonOr502(
+          request,
+          async () => ({
+            key: params.key,
+            outages: await client.powerArea(params.key),
+          }),
+          "public, max-age=120",
+          "Power history unavailable right now",
+        );
+      },
+
+      async apiClosures({ request }) {
+        return jsonOr502(
+          request,
+          () => client.closures(),
+          "public, max-age=60",
+          "Closures unavailable right now",
+        );
+      },
+
+      async apiSchoolHistory({ request, url }) {
+        const days = Number(url.searchParams.get("days") ?? 30) || 30;
+        return jsonOr502(
+          request,
+          async () => ({
+            credit: SCHOOLS_CREDIT,
+            schools: await client.schoolHistory(days),
+          }),
+          "public, max-age=300",
+          "School history unavailable right now",
+        );
+      },
+
+      async apiFerries({ request }) {
+        return roadResponse(request, () => client.ferries());
+      },
+
       async cameraFrame({ params }) {
         const { key } = params;
         if (
@@ -1320,6 +1402,7 @@ async function roadResponse(
 // One upstream call per resource per isolate every few minutes, shared by every request.
 const winterRoads = createRoadFeed("winterroads", parseWinterRoads);
 const roadEventFeed = createRoadFeed("event", parseRoadEvents);
+const ferryFeed = createRoadFeed("ferryterminals", parseFerries);
 const upstream: PlowFetch = (input, init) => fetch(input, init);
 
 /** The street layer changes once a day at most; one copy per isolate saves 1.5 MB of RPC a request. */
@@ -1388,6 +1471,12 @@ function createDurablePlowClient(env: HubEnv): PlowClient {
     streetPasses: () => getPlowStreetsStub(env).passes(),
     streetHistory: (id) => getPlowStreetsStub(env).segmentPasses(id),
     snowRemoval: () => getPlowStreetsStub(env).snowRemoval(),
+    power: () => getPlowPowerStub(env).snapshot(),
+    powerHistory: (days) => getPlowPowerStub(env).history(days),
+    powerArea: (key) => getPlowPowerStub(env).areaHistory(key),
+    closures: () => getPlowClosuresStub(env).snapshot(),
+    schoolHistory: (days) => getPlowClosuresStub(env).schoolHistory(days),
+    ferries: async () => (nl511Key ? ferryFeed(nl511Key, upstream) : null),
   };
 }
 

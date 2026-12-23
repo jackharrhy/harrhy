@@ -11,6 +11,8 @@ import type { PlowPublicSource } from "../views/plow.tsx";
 import { depotAt, getPlowSource } from "../plow/sources.ts";
 import { installCameras } from "./plow-cameras.tsx";
 import { mountOverlays } from "./plow-overlays.tsx";
+import { installPower } from "./plow-power.tsx";
+import { installStorm } from "./plow-storm.tsx";
 import { installRoads } from "./plow-roads.tsx";
 import { installStreets } from "./plow-streets.tsx";
 import { installWeather } from "./plow-weather.tsx";
@@ -383,12 +385,14 @@ orb.watchView("live", (rows) => setLive(rowsToFeatures(rows)));
 let roadsLayer: ReturnType<typeof installRoads> | null = null;
 let weatherLayer: ReturnType<typeof installWeather> | null = null;
 let streetsLayer: ReturnType<typeof installStreets> | null = null;
+let powerLayer: ReturnType<typeof installPower> | null = null;
 
 /** Closes the road, street and weather popups. */
 function closeLayerPopups() {
   roadsLayer?.close();
   streetsLayer?.close();
   weatherLayer?.close();
+  powerLayer?.close();
 }
 let vehiclePopup: maplibregl.Popup | null = null;
 let selectedKey: string | null = null;
@@ -790,6 +794,7 @@ function applyLayerVisibility() {
   roadsLayer?.setVisible(mode === "live");
   weatherLayer?.setVisible(mode === "live");
   streetsLayer?.setVisible(mode === "live");
+  powerLayer?.setVisible(mode === "live");
 }
 
 function setMode(next: Mode) {
@@ -871,6 +876,13 @@ function setMenu(open: boolean) {
 menuToggle.addEventListener("click", () =>
   setMenu(panel.dataset.collapsed === "true"),
 );
+installStorm({
+  reveal: () => setMenu(true),
+  showPower: () => {
+    if (phone.matches) setMenu(false);
+    powerLayer?.show();
+  },
+});
 if (new URLSearchParams(location.search).has("signup")) setMenu(true);
 
 /** On phones the panel folds away whenever the map is used; on desktop it stays put. */
@@ -1091,7 +1103,7 @@ map.on("load", () => {
       ],
     },
   });
-  // Installed bottom to top: radar and warnings, then city streets, then highways.
+  // Installed bottom to top: radar and warnings, power outages, city streets, highways.
   const layerHooks = {
     beforeId: "plow-coverage-lines",
     overlays,
@@ -1102,6 +1114,7 @@ map.on("load", () => {
     },
   };
   weatherLayer = installWeather(map, layerHooks);
+  powerLayer = installPower(map, layerHooks);
   streetsLayer = installStreets(map, layerHooks);
   roadsLayer = installRoads(map, layerHooks);
   // Camera windows stay open alongside everything else; only the phone menu folds.

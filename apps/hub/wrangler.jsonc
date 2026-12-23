@@ -64,6 +64,14 @@
         "name": "PLOW_STREETS_ORBS",
         "class_name": "PlowStreetsOrbObject",
       },
+      {
+        "name": "PLOW_POWER_ORBS",
+        "class_name": "PlowPowerOrbObject",
+      },
+      {
+        "name": "PLOW_CLOSURES_ORBS",
+        "class_name": "PlowClosuresOrbObject",
+      },
     ],
   },
   "migrations": [
@@ -107,6 +115,10 @@
     {
       "tag": "v8",
       "new_sqlite_classes": ["PlowStreetsOrbObject"],
+    },
+    {
+      "tag": "v9",
+      "new_sqlite_classes": ["PlowPowerOrbObject", "PlowClosuresOrbObject"],
     },
   ],
 }

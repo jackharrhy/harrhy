@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 49 SQLite tables (BCNF), 31 typed intra-Orb relationships (`SqlType`-matched), 32 runtime edges, 24 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 55 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 38 runtime edges, 24 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -25,6 +25,8 @@ flowchart LR
     do_PlowCameraOrbObject["PlowCameraOrb (Cameras, Frames, Plow Sightings)"]
     do_PlowWeatherOrbObject["PlowWeatherOrb (Radar Frames, Warnings, Observations)"]
     do_PlowStreetsOrbObject["PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)"]
+    do_PlowPowerOrbObject["PlowPowerOrb (Power Outages + History)"]
+    do_PlowClosuresOrbObject["PlowClosuresOrb (School Closures + Town Notices)"]
   end
   subgraph Object_Storage
     r2_site_media["R2 Media Buckets (per-site + Harbour PDFs)"]
@@ -38,6 +40,8 @@ flowchart LR
     ext_nl511["511 NL / gov.nl.ca Highway Cameras"]
     ext_ntv["NTV Webcams (ntvplus.ca)"]
     ext_eccc["Environment and Climate Change Canada (GeoMet, MSC API)"]
+    ext_nlpower["Newfoundland Power Outage Map (ArcGIS)"]
+    ext_closures["NL Schools status page, town and MUN news feeds"]
     ext_stjohns_gis["City of St. John's GIS (Street Priority, Snow Removal)"]
   end
   edge -->|"http: SSR, API, RSS, MCP, Cap'n Web WS"| hub
@@ -70,6 +74,12 @@ flowchart LR
   do_PlowStreetsOrbObject -->|"http: Street layer & snow-removal polling"| ext_stjohns_gis
   do_PlowStreetsOrbObject -->|"do_rpc: Reads St. John's plow trails"| do_PlowSourceOrbObject
   do_PlowOrbObject -->|"do_rpc: Watchdog arms the streets matcher"| do_PlowStreetsOrbObject
+  hub -->|"do_rpc: Current outages & outage history"| do_PlowPowerOrbObject
+  do_PlowPowerOrbObject -->|"http: Outage & area polling"| ext_nlpower
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms the power poller"| do_PlowPowerOrbObject
+  hub -->|"do_rpc: Closures & notices"| do_PlowClosuresOrbObject
+  do_PlowClosuresOrbObject -->|"http: School status & news feed polling"| ext_closures
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms the closures poller"| do_PlowClosuresOrbObject
   telemetry -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_TelemetryOrbObject
   do_TelemetryOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
 ```
@@ -133,7 +143,7 @@ flowchart LR
 | `do:PlowOrbObject`        | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
 | `do:PlowOrbObject`        | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
 
-## 3. All 49 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 55 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -1374,6 +1384,155 @@ Indexes: `idx_plow_snow_removal_notices_ends` (ends_at)
 | `from_street` | `TEXT`    | nullable    | —       |
 | `to_street`   | `TEXT`    | nullable    | —       |
 | `geometry`    | `TEXT`    | NOT NULL    | —       |
+
+### Where the Plow: PlowPowerOrb (`apps/hub`) (4 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    PLOW_POWER_OUTAGES {
+        INTEGER outage_id PK
+        TEXT outage_kind
+        INTEGER started_at
+        INTEGER customers
+        INTEGER peak_customers
+        TEXT cause
+        TEXT area_names
+        TEXT region
+        REAL lng
+        REAL lat
+        INTEGER restore_at
+        TEXT crew_status
+        TEXT remarks
+        INTEGER first_seen_at
+        INTEGER last_seen_at
+        INTEGER ended_at
+    }
+    PLOW_POWER_AREAS {
+        TEXT area_key PK
+        INTEGER object_id
+        TEXT geometry
+        INTEGER synced_at
+    }
+    PLOW_POWER_AREA_OUTAGES {
+        TEXT area_key PK
+        INTEGER started_at PK
+        INTEGER last_seen_at
+        INTEGER ended_at
+    }
+    PLOW_POWER_POLLS {
+        INTEGER polled_at PK
+        INTEGER outage_count
+        INTEGER customers_out
+        INTEGER areas_out
+    }
+    PLOW_POWER_AREAS ||--o{ PLOW_POWER_AREA_OUTAGES : "was out"
+```
+
+#### `plow_power_outages` (PK: `outage_id`)
+
+Indexes: `idx_plow_power_outages_started` (started_at); `idx_plow_power_outages_ended` (ended_at)
+
+| Column           | Type      | Constraints | Default |
+| ---------------- | --------- | ----------- | ------- |
+| `outage_id`      | `INTEGER` | PK          | —       |
+| `outage_kind`    | `TEXT`    | NOT NULL    | —       |
+| `started_at`     | `INTEGER` | NOT NULL    | —       |
+| `customers`      | `INTEGER` | NOT NULL    | —       |
+| `peak_customers` | `INTEGER` | NOT NULL    | —       |
+| `cause`          | `TEXT`    | nullable    | —       |
+| `area_names`     | `TEXT`    | nullable    | —       |
+| `region`         | `TEXT`    | nullable    | —       |
+| `lng`            | `REAL`    | NOT NULL    | —       |
+| `lat`            | `REAL`    | NOT NULL    | —       |
+| `restore_at`     | `INTEGER` | nullable    | —       |
+| `crew_status`    | `TEXT`    | nullable    | —       |
+| `remarks`        | `TEXT`    | nullable    | —       |
+| `first_seen_at`  | `INTEGER` | NOT NULL    | —       |
+| `last_seen_at`   | `INTEGER` | NOT NULL    | —       |
+| `ended_at`       | `INTEGER` | nullable    | —       |
+
+#### `plow_power_areas` (PK: `area_key`)
+
+Indexes: `idx_plow_power_areas_object` (object_id)
+
+| Column      | Type      | Constraints | Default |
+| ----------- | --------- | ----------- | ------- |
+| `area_key`  | `TEXT`    | PK          | —       |
+| `object_id` | `INTEGER` | nullable    | —       |
+| `geometry`  | `TEXT`    | NOT NULL    | —       |
+| `synced_at` | `INTEGER` | NOT NULL    | —       |
+
+#### `plow_power_area_outages` (PK: `area_key`, `started_at`)
+
+Indexes: `idx_plow_power_area_outages_started` (started_at); `idx_plow_power_area_outages_ended` (ended_at)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `area_key`     | `TEXT`    | PK          | —       |
+| `started_at`   | `INTEGER` | PK          | —       |
+| `last_seen_at` | `INTEGER` | NOT NULL    | —       |
+| `ended_at`     | `INTEGER` | nullable    | —       |
+
+#### `plow_power_polls` (PK: `polled_at`)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `polled_at`     | `INTEGER` | PK          | —       |
+| `outage_count`  | `INTEGER` | NOT NULL    | —       |
+| `customers_out` | `INTEGER` | NOT NULL    | —       |
+| `areas_out`     | `INTEGER` | NOT NULL    | —       |
+
+### Where the Plow: PlowClosuresOrb (`apps/hub`) (2 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    PLOW_SCHOOL_CLOSURES {
+        TEXT school_name PK
+        TEXT town PK
+        INTEGER started_at PK
+        TEXT status
+        TEXT notes
+        TEXT region
+        INTEGER last_seen_at
+        INTEGER ended_at
+    }
+    PLOW_TOWN_NOTICES {
+        TEXT url PK
+        TEXT source
+        TEXT title
+        INTEGER published_at
+        INTEGER storm
+        INTEGER first_seen_at
+    }
+```
+
+#### `plow_school_closures` (PK: `school_name`, `town`, `started_at`)
+
+Indexes: `idx_plow_school_closures_started` (started_at); `idx_plow_school_closures_ended` (ended_at)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `school_name`  | `TEXT`    | PK          | —       |
+| `town`         | `TEXT`    | PK          | —       |
+| `started_at`   | `INTEGER` | PK          | —       |
+| `status`       | `TEXT`    | NOT NULL    | —       |
+| `notes`        | `TEXT`    | nullable    | —       |
+| `region`       | `TEXT`    | nullable    | —       |
+| `last_seen_at` | `INTEGER` | NOT NULL    | —       |
+| `ended_at`     | `INTEGER` | nullable    | —       |
+
+#### `plow_town_notices` (PK: `url`)
+
+Indexes: `idx_plow_town_notices_published` (published_at)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `url`           | `TEXT`    | PK          | —       |
+| `source`        | `TEXT`    | NOT NULL    | —       |
+| `title`         | `TEXT`    | NOT NULL    | —       |
+| `published_at`  | `INTEGER` | NOT NULL    | —       |
+| `storm`         | `INTEGER` | NOT NULL    | —       |
+| `first_seen_at` | `INTEGER` | NOT NULL    | —       |
 
 ## 4. Verified Domain State Machines
 

@@ -583,6 +583,120 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     ],
   },
   {
+    id: "closures",
+    title: "Closures",
+    endpoints: [
+      {
+        id: "closures",
+        method: "GET",
+        path: "/api/closures",
+        title: "School closures and storm notices",
+        summary:
+          "Schools NL Schools lists as closed, delayed or otherwise not running normally, checked every five minutes, and storm-related notices (closures, cancellations, warming centres, boil-water orders) from the St. John's, Paradise, Torbay, Conception Bay South, Corner Brook and Memorial University news feeds in the past three days, checked every 15 minutes.",
+        returns:
+          "schools.list is every school listed right now; holiday closures are included, so filter on status if you only want weather. notices.list is newest first, at most 12. Times are milliseconds.",
+        example: { path: "/api/closures", name: "closures" },
+        response: {
+          schools: {
+            credit: "NL Schools",
+            url: "https://www.nlschools.ca/schools/school-status/",
+            checked_at: 1798042086085,
+            list: [
+              {
+                name: "Immaculate Conception Primary",
+                town: "Colliers",
+                status: "Closed for holiday",
+                notes: "School closed for holiday.",
+                region: "Avalon",
+                started_at: 1798042086085,
+                ended_at: null,
+              },
+            ],
+          },
+          notices: {
+            checked_at: 1798042086085,
+            list: [
+              {
+                source: "Town of Conception Bay South",
+                title: "Winter Storm Closures & Cancellations",
+                url: "https://www.conceptionbaysouth.ca/winter-storm-closures-cancellations/",
+                published_at: 1797868800000,
+              },
+            ],
+          },
+        },
+      },
+      {
+        id: "school-history",
+        method: "GET",
+        path: "/api/closures/schools",
+        title: "Past school closures",
+        summary:
+          "Every school closure, delay or status change recorded since we started watching, so you can see which schools closed on a given day. NL Schools' own page only shows today.",
+        params: [
+          {
+            name: "days",
+            type: "integer",
+            description: "How far back to look, 1 to 400. Default 30.",
+          },
+        ],
+        returns:
+          "schools, newest first. ended_at is null while the school is still listed.",
+        example: {
+          path: "/api/closures/schools",
+          query: { days: "30" },
+          name: "history",
+        },
+        response: {
+          credit: "NL Schools",
+          schools: [
+            {
+              name: "Immaculate Conception Primary",
+              town: "Colliers",
+              status: "Closed for holiday",
+              notes: "School closed for holiday.",
+              region: "Avalon",
+              started_at: 1798042086085,
+              ended_at: null,
+            },
+          ],
+        },
+      },
+      {
+        id: "ferries",
+        method: "GET",
+        path: "/api/ferries",
+        title: "Ferry status",
+        summary:
+          "Every provincial ferry terminal 511 NL lists, with its service's latest status. Refreshed from 511 every few minutes.",
+        returns:
+          "A GeoJSON FeatureCollection of terminal points. level is on, alert, off or unknown; updated_at is milliseconds.",
+        example: { path: "/api/ferries", name: "ferries" },
+        response: {
+          credit: "511 NL · Government of Newfoundland and Labrador",
+          fetched_at: 1798042086085,
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [-52.8949, 47.6268] },
+              properties: {
+                id: "601",
+                port: "Portugal Cove",
+                service: "Bell Island - Portugal Cove (MV Legionnaire)",
+                status: "In Service Off Schedule",
+                level: "off",
+                details: "On load and go as traffic warrants.",
+                updated_at: 1798041000000,
+                schedule_url: null,
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+  {
     id: "mcp",
     title: "MCP",
     endpoints: [
@@ -660,6 +774,10 @@ export const PLOW_INTERNAL_API: readonly string[] = [
   "/api/search",
   // ECCC's data, shaped for the map; use api.weather.gc.ca and GeoMet directly.
   "/api/weather",
+  // Newfoundland Power's data: cleared for the map, not for an API.
+  "/api/power",
+  "/api/power/history",
+  "/api/power/areas/:key",
 ];
 
 export const PLOW_API_ENDPOINTS: readonly ApiEndpoint[] =

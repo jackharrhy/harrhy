@@ -4,6 +4,8 @@ import {
   getOperatorDid,
   getPlowCameraStub,
   getPlowOrbStub,
+  getPlowClosuresStub,
+  getPlowPowerStub,
   getPlowSourceStub,
   getPlowStreetsStub,
   getPlowWeatherStub,
@@ -183,6 +185,12 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
         .start()
         .catch(() => undefined),
       getPlowStreetsStub(this.env)
+        .start()
+        .catch(() => undefined),
+      getPlowPowerStub(this.env)
+        .start()
+        .catch(() => undefined),
+      getPlowClosuresStub(this.env)
         .start()
         .catch(() => undefined),
     ]);

@@ -10,6 +10,11 @@ import { createPlowWeatherStore } from "../src/orbs/plow-weather-store.ts";
 import { weatherUpstream } from "./plow-weather-fixture.ts";
 import { createPlowStreetsStore } from "../src/orbs/plow-streets-store.ts";
 import { streetsUpstream, waterStreetTrail } from "./plow-streets-fixture.ts";
+import { createPlowPowerStore } from "../src/orbs/plow-power-store.ts";
+import { powerUpstream } from "./plow-power-fixture.ts";
+import { createPlowClosuresStore } from "../src/orbs/plow-closures-store.ts";
+import { closuresUpstream } from "./plow-closures-fixture.ts";
+import { parseFerries } from "../src/plow/closures.ts";
 import { parseWinterRoads, ROADS_CREDIT } from "../src/plow/roads.ts";
 import { createPlowRouter, type PlowClient } from "../src/routers/plow.ts";
 
@@ -142,6 +147,17 @@ export async function setup(
   await streets.syncStreets();
   await streets.matchPasses(null);
   await streets.pollSnowRemoval();
+  const power = await createPlowPowerStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    { fetchFn: powerUpstream().fetchFn, now: () => NOW },
+  );
+  await power.poll();
+  const closures = await createPlowClosuresStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    { fetchFn: closuresUpstream().fetchFn, now: () => NOW },
+  );
+  await closures.pollSchools();
+  await closures.pollNotices();
   const coverageCalls: string[] = [];
   const frameReads: string[] = [];
   const trail: PlowTrail = {
@@ -202,6 +218,27 @@ export async function setup(
     streetPasses: async () => streets.passes(),
     streetHistory: async (id) => streets.segmentPasses(id),
     snowRemoval: async () => streets.snowRemoval(),
+    power: async () => power.snapshot(),
+    powerHistory: async (days) => power.history(days),
+    powerArea: async (key) => power.areaHistory(key),
+    closures: async () => closures.snapshot({ schools: NOW, notices: NOW }),
+    schoolHistory: async (days) => closures.schoolHistory(days),
+    ferries: async () => ({
+      credit: ROADS_CREDIT,
+      fetched_at: NOW,
+      type: "FeatureCollection",
+      features: parseFerries([
+        {
+          Id: "601",
+          PortName: "Portugal Cove",
+          ServiceName: "Bell Island - Portugal Cove",
+          Status: "In Service Off Schedule",
+          Latitude: 47.6268,
+          Longitude: -52.8949,
+          LastUpdated: 1798041000,
+        },
+      ]),
+    }),
   };
   const router = createPlowRouter(
     client,
