@@ -15,6 +15,8 @@ import { powerUpstream } from "./plow-power-fixture.ts";
 import { createPlowClosuresStore } from "../src/orbs/plow-closures-store.ts";
 import { closuresUpstream } from "./plow-closures-fixture.ts";
 import { parseFerries } from "../src/plow/closures.ts";
+import { createPlowTransitStore } from "../src/orbs/plow-transit-store.ts";
+import { transitUpstream } from "./plow-transit-fixture.ts";
 import { parseWinterRoads, ROADS_CREDIT } from "../src/plow/roads.ts";
 import { createPlowRouter, type PlowClient } from "../src/routers/plow.ts";
 
@@ -158,6 +160,12 @@ export async function setup(
   );
   await closures.pollSchools();
   await closures.pollNotices();
+  const transit = await createPlowTransitStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    { fetchFn: transitUpstream().fetchFn, now: () => NOW },
+  );
+  await transit.poll();
+  await transit.syncRoutes();
   const coverageCalls: string[] = [];
   const frameReads: string[] = [];
   const trail: PlowTrail = {
@@ -210,6 +218,7 @@ export async function setup(
     }),
     roadEvents: async () => null,
     weather: async (base) => weather.snapshot(base),
+    weatherForecast: async () => weather.pollForecast(),
     readWeatherFrame: async (key) => {
       const b = radar.get(key);
       return b ? new Blob([new Uint8Array(b)]).stream() : null;
@@ -223,6 +232,9 @@ export async function setup(
     powerArea: async (key) => power.areaHistory(key),
     closures: async () => closures.snapshot({ schools: NOW, notices: NOW }),
     schoolHistory: async (days) => closures.schoolHistory(days),
+    transit: async () => transit.live(),
+    transitRoutes: async () => transit.routes(),
+    transitLateness: async (days) => transit.lateness(days),
     ferries: async () => ({
       credit: ROADS_CREDIT,
       fetched_at: NOW,

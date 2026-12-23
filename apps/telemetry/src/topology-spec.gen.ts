@@ -65,6 +65,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "orb",
   },
   {
+    id: "do:PlowTransitOrbObject",
+    label: "PlowTransitOrb (Metrobus Positions + History)",
+    tier: "orb",
+  },
+  {
     id: "do:PlowClosuresOrbObject",
     label: "PlowClosuresOrb (School Closures + Town Notices)",
     tier: "orb",
@@ -115,6 +120,7 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     label: "Newfoundland Power Outage Map (ArcGIS)",
     tier: "external",
   },
+  { id: "ext:metrobus", label: "Metrobus FleetView & GTFS", tier: "external" },
   {
     id: "ext:closures",
     label: "NL Schools status page, town and MUN news feeds",
@@ -343,6 +349,30 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "do:PlowClosuresOrbObject",
     protocol: "do_rpc",
     label: "Watchdog arms the closures poller",
+  },
+  {
+    from: "hub",
+    to: "do:PlowTransitOrbObject",
+    protocol: "do_rpc",
+    label: "Live buses, routes & lateness",
+  },
+  {
+    from: "do:PlowTransitOrbObject",
+    to: "ext:metrobus",
+    protocol: "http",
+    label: "FleetView & GTFS polling",
+  },
+  {
+    from: "do:PlowTransitOrbObject",
+    to: "r2:plow_archives",
+    protocol: "r2",
+    label: "Daily gzipped NDJSON bus position archives",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowTransitOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms the transit poller",
   },
   {
     from: "telemetry",

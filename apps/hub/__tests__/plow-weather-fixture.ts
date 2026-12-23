@@ -63,9 +63,38 @@ export const SWOB = [
   },
 ];
 
+/** A 3 by 2 grid in GeoMet's multipart wrapper; the bottom-right cell has no data. */
+export function gridResponse(values: number[][]): string {
+  const rows = values.map((r) => r.join(" ")).join("\n");
+  return `\n--wcs\nContent-Type: image/x-aaigrid\n\nncols        3\nnrows        2\nxllcorner    -53.000000000000\nyllcorner    47.000000000000\ndx           0.100000000000\ndy           0.100000000000\nNODATA_value -9999\n${rows}\n--wcs\nContent-Type: text/plain\n\nGEOGCS["WGS 84"]\n--wcs--\n`;
+}
+
+/** The forecast hour and run GeoMet reports for the wind and snow layers. */
+export const FORECAST_RUN = NOW - 6 * 3_600_000;
+
 export async function weatherUpstream(url: string): Promise<Response> {
   const u = new URL(url);
   if (u.host === "geo.weather.gc.ca") {
+    if (u.searchParams.get("request") === "GetCoverage")
+      return new Response(
+        u.searchParams.get("coverageId")?.endsWith("_WSPD")
+          ? gridResponse([
+              [10, 10, 10],
+              [5, 0, -9999],
+            ])
+          : gridResponse([
+              [270, 180, 90],
+              [0, 0, 0],
+            ]),
+      );
+    const layer = u.searchParams.get("LAYER") ?? "";
+    if (
+      u.searchParams.get("REQUEST") === "GetCapabilities" &&
+      layer.startsWith("HRDPS")
+    )
+      return new Response(
+        `<WMS_Capabilities><Layer><Name>${layer}</Name><Dimension name="time" units="ISO8601" default="${iso(layer.includes("DIAG_SN") ? NOW + 18 * 3_600_000 : NOW)}">x</Dimension><Dimension name="reference_time" units="ISO8601" default="${iso(FORECAST_RUN)}">y</Dimension></Layer></WMS_Capabilities>`,
+      );
     if (u.searchParams.get("REQUEST") === "GetCapabilities") {
       const start = iso(LATEST_FRAME - 30 * 60_000);
       return new Response(

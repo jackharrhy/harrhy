@@ -11,6 +11,77 @@ const MSC_API = "https://api.weather.gc.ca/collections";
 
 /** The island of Newfoundland, as `[west, south, east, north]` degrees. */
 export const RADAR_BOUNDS = [-59.6, 46.5, -52.4, 51.8] as const;
+/**
+ * Where the map asks GeoMet for tiles (radar, snowfall): the island with room
+ * offshore, since weather comes in off the water and a hard edge looks wrong.
+ */
+export const WEATHER_TILE_BOUNDS = [-61, 45.5, -50, 53] as const;
+
+/**
+ * A 512 px tile at zoom 6 is about 0.8 km a pixel here, finer than the 1 km
+ * radar, so past it the map scales tiles up. Every visitor then shares the same
+ * handful of tiles per scan, at any zoom, which keeps GeoMet's slow renders cached.
+ */
+export const RADAR_TILE_MAX_ZOOM = 6;
+const HALF_WORLD = 20037508.342789244;
+
+/**
+ * Our tile URL template for one radar product at one advertised time. Served by
+ * the hub from GeoMet and cached for good, since a past scan never changes.
+ */
+export function radarTileTemplate(kind: RadarKind, at: number): string {
+  return `/weather-tiles/${kind}/${at}/{z}/{x}/{y}.png`;
+}
+
+/** The GeoMet request behind one 512 px web-mercator tile, or null if the tile is out of range. */
+export function radarTileSourceUrl(
+  kind: string,
+  at: number,
+  z: number,
+  x: number,
+  y: number,
+): string | null {
+  const product = RADAR_KINDS.find((k) => k.key === kind);
+  const n = 2 ** z;
+  if (
+    !product ||
+    !Number.isInteger(at) ||
+    at % 60_000 !== 0 ||
+    !Number.isInteger(z) ||
+    z < 0 ||
+    z > RADAR_TILE_MAX_ZOOM ||
+    !Number.isInteger(x) ||
+    !Number.isInteger(y) ||
+    x < 0 ||
+    y < 0 ||
+    x >= n ||
+    y >= n
+  )
+    return null;
+  const size = (2 * HALF_WORLD) / n;
+  const bbox = [
+    -HALF_WORLD + x * size,
+    HALF_WORLD - (y + 1) * size,
+    -HALF_WORLD + (x + 1) * size,
+    HALF_WORLD - y * size,
+  ];
+  const q = new URLSearchParams({
+    SERVICE: "WMS",
+    VERSION: "1.3.0",
+    REQUEST: "GetMap",
+    LAYERS: product.layer,
+    STYLES: "",
+    CRS: "EPSG:3857",
+    BBOX: bbox.map((v) => v.toFixed(2)).join(","),
+    WIDTH: "512",
+    HEIGHT: "512",
+    FORMAT: "image/png",
+    TRANSPARENT: "TRUE",
+    TIME: new Date(at).toISOString().replace(".000Z", "Z"),
+  });
+  return `${GEOMET}?${q}`;
+}
+
 /** About ECCC's native 1 km at this latitude. */
 const RADAR_WIDTH = 768;
 
@@ -20,6 +91,14 @@ export const RADAR_KINDS = [
   { key: "type", layer: "Radar_1km_SfcPrecipType", label: "Rain, snow or mix" },
 ] as const;
 export type RadarKind = (typeof RADAR_KINDS)[number]["key"];
+
+/** ECCC's colours for `Radar_1km_SfcPrecipType`, light to heavy, for the map key. */
+export const PRECIP_KEY = [
+  { label: "Snow", colors: ["#7fdfeb", "#47a4f0", "#0000e0"] },
+  { label: "Rain and snow", colors: ["#e0bde6", "#c36dd2", "#9b27af"] },
+  { label: "Rain", colors: ["#9afd9a", "#00cb00", "#008000"] },
+  { label: "Freezing rain", colors: ["#fecbc8", "#fe1e0d"] },
+] as const;
 
 const mercX = (lng: number) => (lng * 20037508.34) / 180;
 const mercY = (lat: number) =>
@@ -292,3 +371,207 @@ export function mergeConditions(
     out[k] = newest.find((r) => r[k] !== null)?.[k] ?? null;
   return out as unknown as WeatherConditions;
 }
+
+// ── Forecast: HRDPS wind and snowfall ───────────────────────────────────
+
+/** The model whose wind and snow we draw: ECCC's 2.5 km High Resolution Deterministic Prediction System. */
+export const WIND_SPEED_LAYER = "HRDPS.CONTINENTAL_WSPD";
+const WIND_DIR_LAYER = "HRDPS.CONTINENTAL_WD";
+export const SNOW_LAYER = "HRDPS.CONTINENTAL.DIAG_SN_PT24H";
+const SNOW_STYLE = "Snow-Accum_0to100cm_BlueRed";
+/** Coarser than the model, but plenty for particles: about 89 by 65 cells over the island. */
+const WIND_RESOLUTION = 0.08;
+
+/** The model's 10 m wind speed (m/s) or direction (degrees, blowing from) over the island, as an ASCII grid. */
+export function windGridUrl(kind: "speed" | "direction"): string {
+  const [w, s, e, n] = WEATHER_TILE_BOUNDS;
+  const q = new URLSearchParams({
+    service: "WCS",
+    version: "2.0.1",
+    request: "GetCoverage",
+    coverageId: kind === "speed" ? WIND_SPEED_LAYER : WIND_DIR_LAYER,
+    format: "image/x-aaigrid",
+    subsettingcrs: "EPSG:4326",
+    outputcrs: "EPSG:4326",
+  });
+  q.append("subset", `Lat(${s},${n})`);
+  q.append("subset", `Long(${w},${e})`);
+  q.append("resolution", `Lat(${WIND_RESOLUTION})`);
+  q.append("resolution", `Long(${WIND_RESOLUTION})`);
+  return `${GEOMET}?${q}`;
+}
+
+export interface Grid {
+  cols: number;
+  rows: number;
+  west: number;
+  south: number;
+  dx: number;
+  dy: number;
+  /** Row by row from the north edge, as the ASCII grid lists them; NaN where there's no data. */
+  values: number[];
+}
+
+/** An Esri ASCII grid, alone or wrapped in GeoMet's multipart response. */
+export function parseAaigrid(body: string): Grid {
+  const start = body.search(/^ncols\b/im);
+  if (start < 0) throw new Error("No grid in response");
+  const lines = body.slice(start).split(/\r?\n/);
+  const head: Record<string, number> = {};
+  let i = 0;
+  for (; i < lines.length; i++) {
+    const m = /^([a-z_]+)\s+(-?[\d.eE+-]+)\s*$/i.exec(lines[i]!.trim());
+    if (!m) break;
+    head[m[1]!.toLowerCase()] = Number(m[2]);
+  }
+  const cols = head.ncols ?? 0;
+  const rows = head.nrows ?? 0;
+  const dx = head.dx ?? head.cellsize ?? 0;
+  const dy = head.dy ?? head.cellsize ?? 0;
+  const west = head.xllcorner ?? head.xllcenter ?? Number.NaN;
+  const south = head.yllcorner ?? head.yllcenter ?? Number.NaN;
+  const nodata = head.nodata_value;
+  if (
+    !(cols > 0 && rows > 0 && dx > 0 && dy > 0) ||
+    !Number.isFinite(west + south)
+  )
+    throw new Error("Bad grid header");
+  const values: number[] = [];
+  for (; i < lines.length && values.length < cols * rows; i++)
+    for (const tok of lines[i]!.trim().split(/\s+/)) {
+      if (!tok) continue;
+      const v = Number(tok);
+      values.push(!Number.isFinite(v) || v === nodata ? Number.NaN : v);
+    }
+  if (values.length < cols * rows) throw new Error("Grid is short of values");
+  return {
+    cols,
+    rows,
+    west,
+    south,
+    dx,
+    dy,
+    values: values.slice(0, cols * rows),
+  };
+}
+
+export interface WindField {
+  /** The hour this wind is forecast for, from the run in `run`. */
+  at: number;
+  run: number;
+  west: number;
+  south: number;
+  dx: number;
+  dy: number;
+  cols: number;
+  rows: number;
+  /** Eastward and northward wind in m/s, row by row from the north edge, to 0.1; null where unknown. */
+  u: (number | null)[];
+  v: (number | null)[];
+}
+
+const tenth = (n: number) => Math.round(n * 10) / 10;
+
+/** Speed and the direction wind blows from, turned into east and north components. */
+export function windField(
+  speed: Grid,
+  direction: Grid,
+  times: { at: number; run: number },
+): WindField {
+  if (speed.cols !== direction.cols || speed.rows !== direction.rows)
+    throw new Error("Wind speed and direction grids differ");
+  const u: (number | null)[] = [];
+  const v: (number | null)[] = [];
+  speed.values.forEach((s, i) => {
+    const d = direction.values[i]!;
+    if (!Number.isFinite(s) || !Number.isFinite(d)) {
+      u.push(null);
+      v.push(null);
+      return;
+    }
+    const rad = (d * Math.PI) / 180;
+    u.push(tenth(-s * Math.sin(rad)) || 0);
+    v.push(tenth(-s * Math.cos(rad)) || 0);
+  });
+  return {
+    ...times,
+    west: speed.west,
+    south: speed.south,
+    dx: speed.dx,
+    dy: speed.dy,
+    cols: speed.cols,
+    rows: speed.rows,
+    u,
+    v,
+  };
+}
+
+/** The default `time` and `reference_time` of a GeoMet WMS layer: the hour shown and the run it's from. */
+export function parseLayerTimes(
+  xml: string,
+): { at: number; run: number } | null {
+  const dim = (name: string) =>
+    Date.parse(
+      new RegExp(`<Dimension[^>]*name="${name}"[^>]*default="([^"]+)"`).exec(
+        xml,
+      )?.[1] ?? "",
+    );
+  const at = dim("time");
+  const run = dim("reference_time");
+  return Number.isFinite(at) && Number.isFinite(run) ? { at, run } : null;
+}
+
+/** MapLibre raster tile template for the 24-hour snowfall forecast ending at `until`. */
+export function snowTileUrl(until: number): string {
+  const q = new URLSearchParams({
+    service: "WMS",
+    version: "1.3.0",
+    request: "GetMap",
+    layers: SNOW_LAYER,
+    styles: SNOW_STYLE,
+    crs: "EPSG:3857",
+    width: "256",
+    height: "256",
+    format: "image/png",
+    transparent: "true",
+    time: new Date(until).toISOString().replace(".000Z", "Z"),
+  });
+  return `${GEOMET}?${q}&bbox={bbox-epsg-3857}`;
+}
+
+export function snowLegendUrl(): string {
+  return `${GEOMET}?${new URLSearchParams({
+    service: "WMS",
+    version: "1.3.0",
+    request: "GetLegendGraphic",
+    layer: SNOW_LAYER,
+    style: SNOW_STYLE,
+    format: "image/png",
+    sld_version: "1.1.0",
+  })}`;
+}
+
+export interface WeatherForecast {
+  readonly credit: string;
+  readonly wind: WindField | null;
+  /** Tiles for the 24 hours of snowfall the latest run forecasts, ending at `until`. */
+  readonly snow: {
+    run: number;
+    until: number;
+    tiles: string;
+    legend: string;
+  } | null;
+}
+
+/** Wind particle colours by speed, km/h. */
+export const WIND_BANDS: readonly {
+  from: number;
+  label: string;
+  color: string;
+}[] = [
+  { from: 0, label: "Under 20 km/h", color: "#64748b" },
+  { from: 20, label: "20 to 40 km/h", color: "#3730a3" },
+  { from: 40, label: "40 to 60 km/h", color: "#ca8a04" },
+  { from: 60, label: "60 to 80 km/h", color: "#ea580c" },
+  { from: 80, label: "80 km/h and up", color: "#b91c1c" },
+];

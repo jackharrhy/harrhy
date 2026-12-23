@@ -4,6 +4,7 @@ import { FERRY_LEVELS, type FerryFeature } from "../plow/closures.ts";
 import { ago } from "./plow-ago.ts";
 import { powerSummary } from "./plow-power-text.ts";
 import { isHoliday, isLocalAlert, stormHeadline } from "./plow-storm-text.ts";
+import { busSummary } from "./plow-transit-text.ts";
 
 const REFRESH_MS = 3 * 60_000;
 /** Long school lists are cut here, with a link to NL Schools for the rest. */
@@ -45,11 +46,17 @@ interface Power {
   outages: { started_at: number }[];
 }
 
+interface Transit {
+  buses: { status: string; mins_off: number | null }[];
+  notices: { route: string; text: string }[];
+}
+
 interface State {
   alerts: Alert[] | null;
   power: Power | null;
   closures: Closures | null;
   ferries: FerryFeature[] | null;
+  transit: Transit | null;
 }
 
 async function get<T>(url: string): Promise<T | null> {
@@ -161,6 +168,24 @@ function body(s: State, onPower: () => void): RemixNode {
         </section>
       ) : null}
 
+      {s.transit ? (
+        <section>
+          <h3>Buses</h3>
+          <p>{busSummary(s.transit.buses)}</p>
+          {s.transit.notices.length ? (
+            <ul>
+              {s.transit.notices.map((n) => (
+                <li>
+                  <strong>{`Route ${n.route}`}</strong>
+                  <span class="muted">{n.text}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p class="muted">Metrobus Transit</p>
+        </section>
+      ) : null}
+
       {ferries.length ? (
         <section>
           <h3>Ferries</h3>
@@ -227,6 +252,7 @@ export function installStorm(hooks: {
     power: null,
     closures: null,
     ferries: null,
+    transit: null,
   };
 
   function render() {
@@ -245,17 +271,19 @@ export function installStorm(hooks: {
   }
 
   async function load() {
-    const [weather, power, closures, ferries] = await Promise.all([
+    const [weather, power, closures, ferries, transit] = await Promise.all([
       get<{ alerts: Alert[] }>("/api/weather"),
       get<Power>("/api/power"),
       get<Closures>("/api/closures"),
       get<{ features: FerryFeature[] }>("/api/ferries"),
+      get<Transit>("/api/transit"),
     ]);
     // Keep the last good copy of anything that failed this time.
     state.alerts = weather?.alerts ?? state.alerts;
     state.power = power ?? state.power;
     state.closures = closures ?? state.closures;
     state.ferries = ferries?.features ?? state.ferries;
+    state.transit = transit ?? state.transit;
     render();
   }
 

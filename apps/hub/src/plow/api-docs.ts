@@ -774,10 +774,15 @@ export const PLOW_INTERNAL_API: readonly string[] = [
   "/api/search",
   // ECCC's data, shaped for the map; use api.weather.gc.ca and GeoMet directly.
   "/api/weather",
+  "/api/weather/forecast",
   // Newfoundland Power's data: cleared for the map, not for an API.
   "/api/power",
   "/api/power/history",
   "/api/power/areas/:key",
+  // Metrobus data: on the map, but not published as an API until Metrobus is asked.
+  "/api/transit",
+  "/api/transit/routes",
+  "/api/transit/lateness",
 ];
 
 export const PLOW_API_ENDPOINTS: readonly ApiEndpoint[] =

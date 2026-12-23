@@ -434,6 +434,66 @@ def closuresTableSpecs : List TableSpec :=
 
 def closuresRelations : List TableRelSpec := []
 
+def busRoutesSpec : TableSpec :=
+  { name := "plow_bus_routes"
+    tsIdent := "plowBusRoutes"
+    columns :=
+      [ { name := "route_id", sqlType := .text }
+      , { name := "short_name", sqlType := .text }
+      , { name := "long_name", sqlType := .text }
+      , { name := "color", sqlType := .text, notNull := false }
+      , { name := "url", sqlType := .text, notNull := false }
+      , { name := "shape", sqlType := .text }
+      , { name := "synced_at", sqlType := .integer }
+      ]
+    pk := ["route_id"] }
+
+def busPositionsSpec : TableSpec :=
+  { name := "plow_bus_positions"
+    tsIdent := "plowBusPositions"
+    columns :=
+      [ { name := "vehicle_id", sqlType := .text }
+      , { name := "observed_at", sqlType := .integer }
+      , { name := "route_id", sqlType := .text, notNull := false }
+      , { name := "lng", sqlType := .real }
+      , { name := "lat", sqlType := .real }
+      , { name := "heading", sqlType := .integer, notNull := false }
+      , { name := "speed", sqlType := .integer, notNull := false }
+      , { name := "mins_off", sqlType := .integer, notNull := false }
+      ]
+    pk := ["vehicle_id", "observed_at"]
+    indexes := [{ name := "idx_plow_bus_positions_observed", columns := ["observed_at"] }] }
+
+def busPollsSpec : TableSpec :=
+  { name := "plow_bus_polls"
+    tsIdent := "plowBusPolls"
+    columns :=
+      [ { name := "polled_at", sqlType := .integer }
+      , { name := "buses", sqlType := .integer }
+      , { name := "late", sqlType := .integer }
+      , { name := "early", sqlType := .integer }
+      , { name := "mins_late_total", sqlType := .integer }
+      ]
+    pk := ["polled_at"] }
+
+def busArchivesSpec : TableSpec :=
+  { name := "plow_bus_archives"
+    tsIdent := "plowBusArchives"
+    columns :=
+      [ { name := "archive_day", sqlType := .text }
+      , { name := "r2_key", sqlType := .text }
+      , { name := "position_count", sqlType := .integer }
+      , { name := "archived_at", sqlType := .integer }
+      ]
+    pk := ["archive_day"]
+    uniqueCols := ["r2_key"] }
+
+/-- Tables owned by the singleton `PlowTransitOrb`. -/
+def transitTableSpecs : List TableSpec :=
+  [busRoutesSpec, busPositionsSpec, busPollsSpec, busArchivesSpec]
+
+def transitRelations : List TableRelSpec := []
+
 /-- Canonical Where the Plow ReBAC model (single owner by default; delegable mail duties). -/
 def plowModel : ModelSpec :=
   [ { objType := "system", rel := "superadmin", rewrite := .direct }

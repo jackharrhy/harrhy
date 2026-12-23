@@ -7,10 +7,18 @@ packageImportMethod: hardlink
 enableGlobalVirtualStore: true
 allowBuilds:
   core-js: false
+  "@scarf/scarf": false
   esbuild@0.18.20 || 0.25.12 || 0.27.7 || 0.28.2: true
   workerd@1.20261202.1: true
 overrides:
   "workerd": "1.20261202.1"
+  # weatherlayers-gl 2026.9.1 draws no particles with luma.gl 9.4.3 / deck.gl 9.4.2+; lift once it supports them.
+  "@luma.gl/core": "9.4.2"
+  "@luma.gl/engine": "9.4.2"
+  "@luma.gl/webgl": "9.4.2"
+  "@luma.gl/gpgpu": "9.4.2"
+  "@luma.gl/shadertools": "9.4.2"
+  "@luma.gl/constants": "9.4.2"
   "remark-parse@11.0.0>mdast-util-from-markdown": "2.0.3"
   "mdast-util-from-markdown@2.0.3>micromark": "4.0.2"
   "micromark@4.0.2>micromark-core-commonmark": "2.0.3"

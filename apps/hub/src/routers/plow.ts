@@ -28,6 +28,7 @@ import {
   getPlowClosuresStub,
   getPlowPowerStub,
   getPlowStreetsStub,
+  getPlowTransitStub,
   getPlowWeatherStub,
   getSessionSecret,
   type HubEnv,
@@ -52,10 +53,20 @@ import {
   type PlowTrail,
 } from "../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../plow/nightmail.ts";
-import { RADAR_KEY_PATTERN, RADAR_KEY_PREFIX } from "../plow/weather.ts";
+import {
+  RADAR_KEY_PATTERN,
+  radarTileSourceUrl,
+  RADAR_KEY_PREFIX,
+  type WeatherForecast,
+} from "../plow/weather.ts";
 import type { WeatherSnapshot } from "../orbs/plow-weather-store.ts";
 import type { PowerHistory, PowerSnapshot } from "../orbs/plow-power-store.ts";
 import type { ClosuresSnapshot } from "../orbs/plow-closures-store.ts";
+import type {
+  TransitLateness,
+  TransitLive,
+  TransitRoutes,
+} from "../orbs/plow-transit-store.ts";
 import type {
   SnowRemovalSnapshot,
   StreetPassesSnapshot,
@@ -173,6 +184,8 @@ export interface PlowClient {
   roadEvents(): Promise<RoadReport<RoadEventFeature> | null>;
   /** ECCC radar frames (URLs under `frameBase`), warnings and conditions. */
   weather(frameBase: string): Promise<WeatherSnapshot>;
+  /** HRDPS wind grid and snowfall tiles; null before the first fetch. */
+  weatherForecast(): Promise<WeatherForecast | null>;
   /** A radar PNG by its R2 key. */
   readWeatherFrame(key: string): Promise<ReadableStream | null>;
   /** St. John's street segments with their clearing priority. */
@@ -197,6 +210,12 @@ export interface PlowClient {
   schoolHistory(days: number): Promise<ClosuresSnapshot["schools"]["list"]>;
   /** 511 ferry terminals and their service status; null without a 511 key. */
   ferries(): Promise<RoadReport<FerryFeature> | null>;
+  /** Metrobus buses now. */
+  transit(): Promise<TransitLive>;
+  /** Metrobus route outlines from GTFS. */
+  transitRoutes(): Promise<TransitRoutes>;
+  /** Buses running and how late, about once a minute. */
+  transitLateness(days: number): Promise<TransitLateness>;
 }
 
 export interface PlowAuthDeps {
@@ -951,6 +970,46 @@ export function createPlowRouter(
         });
       },
 
+      async weatherTile({ request, params }) {
+        // kind/at/z/x/y.png
+        const m = /^([a-z]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(
+          params.path,
+        );
+        const at = Number(m?.[2]);
+        const source = m
+          ? radarTileSourceUrl(
+              m[1]!,
+              at,
+              Number(m[3]),
+              Number(m[4]),
+              Number(m[5]),
+            )
+          : null;
+        if (!source || at > now() + 10 * 60_000)
+          return new Response("Not found", { status: 404 });
+        return edgeCached(request, async () => {
+          const res = await fetchFn(source).catch(() => null);
+          const type = res?.headers.get("Content-Type") ?? "";
+          if (res?.ok && type.startsWith("image/png"))
+            return new Response(res.body, {
+              headers: {
+                "Content-Type": "image/png",
+                "Cache-Control": "public, max-age=31536000, immutable",
+              },
+            });
+          // GeoMet answers XML when the scan is outside its window: gone, not broken.
+          if (res?.ok)
+            return new Response("Not found", {
+              status: 404,
+              headers: { "Cache-Control": "public, max-age=300" },
+            });
+          return new Response("Radar unavailable right now", {
+            status: 502,
+            headers: { "Cache-Control": "no-store" },
+          });
+        });
+      },
+
       async apiStreets({ request }) {
         return jsonOr502(
           request,
@@ -1042,6 +1101,47 @@ export function createPlowRouter(
           }),
           "public, max-age=300",
           "School history unavailable right now",
+        );
+      },
+
+      async apiWeatherForecast({ request }) {
+        return jsonOr502(
+          request,
+          async () => {
+            const f = await client.weatherForecast();
+            if (!f) throw new Error("No forecast yet");
+            return f;
+          },
+          "public, max-age=600",
+          "Forecast unavailable right now",
+        );
+      },
+
+      async apiTransit({ request }) {
+        return jsonOr502(
+          request,
+          () => client.transit(),
+          "public, max-age=10",
+          "Buses unavailable right now",
+        );
+      },
+
+      async apiTransitRoutes({ request }) {
+        return jsonOr502(
+          request,
+          () => client.transitRoutes(),
+          "public, max-age=3600",
+          "Bus routes unavailable right now",
+        );
+      },
+
+      async apiTransitLateness({ request, url }) {
+        const days = Number(url.searchParams.get("days") ?? 1) || 1;
+        return jsonOr502(
+          request,
+          () => client.transitLateness(days),
+          "public, max-age=60",
+          "Bus history unavailable right now",
         );
       },
 
@@ -1465,6 +1565,7 @@ function createDurablePlowClient(env: HubEnv): PlowClient {
     roadEvents: async () =>
       nl511Key ? roadEventFeed(nl511Key, upstream) : null,
     weather: (frameBase) => getPlowWeatherStub(env).snapshot(frameBase),
+    weatherForecast: () => getPlowWeatherStub(env).forecast(),
     readWeatherFrame: async (key) =>
       (await env.PLOW_BUCKET?.get(key))?.body ?? null,
     streets: () => streetsCache.read(() => getPlowStreetsStub(env).streets()),
@@ -1477,6 +1578,9 @@ function createDurablePlowClient(env: HubEnv): PlowClient {
     closures: () => getPlowClosuresStub(env).snapshot(),
     schoolHistory: (days) => getPlowClosuresStub(env).schoolHistory(days),
     ferries: async () => (nl511Key ? ferryFeed(nl511Key, upstream) : null),
+    transit: () => getPlowTransitStub(env).live(),
+    transitRoutes: () => getPlowTransitStub(env).routes(),
+    transitLateness: (days) => getPlowTransitStub(env).lateness(days),
   };
 }
 

@@ -29,7 +29,9 @@ export const plowRoutes = route({
   cameraLive: get("/cameras/:id/live.jpg"),
   cameraFrame: get("/camera-frames/*key"),
   apiWeather: get("/api/weather"),
+  apiWeatherForecast: get("/api/weather/forecast"),
   weatherFrame: get("/weather-frames/*key"),
+  weatherTile: get("/weather-tiles/*path"),
   apiStreets: get("/api/streets"),
   apiStreetPasses: get("/api/streets/passes"),
   apiStreetHistory: get("/api/streets/:id/passes"),
@@ -40,4 +42,7 @@ export const plowRoutes = route({
   apiClosures: get("/api/closures"),
   apiSchoolHistory: get("/api/closures/schools"),
   apiFerries: get("/api/ferries"),
+  apiTransit: get("/api/transit"),
+  apiTransitRoutes: get("/api/transit/routes"),
+  apiTransitLateness: get("/api/transit/lateness"),
 });
