@@ -1,97 +1,328 @@
-import {
-  Badge,
-  Button,
-  ButtonLink,
-  Inline,
-  Input,
-  Notice,
-  Panel,
-  Stack,
-  Text,
-} from "@harrhy/ui/native";
-import { themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
-import { space } from "@harrhy/ui/spacing";
 import { css, type Handle, type RemixNode } from "remix/component";
-import {
-  compactGraphiteTheme,
-  docShellStyles,
-  shortUsername,
-  workbenchContainerStyles,
-  type PageUser,
-} from "./html.ts";
 
-const navStyles = css({
+const DOODLE_SETTINGS = JSON.stringify({
+  color: 0,
+  saturation: 1.25,
+  iridescence: 1,
+  contrast: 1,
+  speed: 1,
+  scale: 1,
+});
+
+const authBodyStyles = css({
+  margin: 0,
+  minHeight: "100svh",
+  display: "grid",
+  placeItems: "center",
+  padding: "32px 0",
+  overflowX: "hidden",
+  fontFamily:
+    'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  fontSize: "14px",
+  lineHeight: 1.65,
+  color: "#1b2025",
+  background: "#f6f7f8",
+  colorScheme: "light dark",
+  "@media (prefers-color-scheme: dark)": {
+    background: "#141617",
+    color: "#e7ebee",
+  },
+});
+
+const artworkLayerStyles = css({
+  position: "fixed",
+  inset: 0,
+  pointerEvents: "none",
+});
+
+const authArtStyles = css({
+  position: "fixed",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+  opacity: 0.55,
+  pointerEvents: "none",
+  "@media (prefers-color-scheme: dark)": {
+    opacity: 0.65,
+  },
+});
+
+const authCardStyles = css({
+  position: "relative",
+  zIndex: 1,
+  boxSizing: "border-box",
+  width: "calc(100% - 40px)",
+  maxWidth: "420px",
+  margin: "0 auto",
+  padding: "32px",
+  background: "rgba(255, 255, 255, 0.97)",
+  border: "1px solid #e3e8eb",
+  borderRadius: "12px",
+  "@media (max-width: 760px)": {
+    width: "calc(100% - 36px)",
+    maxWidth: "390px",
+    padding: "26px",
+  },
+  "@media (prefers-color-scheme: dark)": {
+    background: "rgba(28, 32, 35, 0.97)",
+    borderColor: "#3b474f",
+  },
+});
+
+const titleStyles = css({
+  fontSize: "29px",
+  lineHeight: 1.2,
+  letterSpacing: "-0.03em",
+  fontWeight: 600,
+  margin: "0 0 24px",
+});
+
+const formStackStyles = css({
+  display: "grid",
+  gap: "16px",
+});
+
+const fieldLabelStyles = css({
+  display: "grid",
+  gap: "7px",
+  fontWeight: 500,
+});
+
+const inputStyles = css({
+  boxSizing: "border-box",
+  font: "inherit",
+  width: "100%",
+  minHeight: "44px",
+  padding: "10px 12px",
+  border: "1px solid #a9b2b9",
+  borderRadius: "6px",
+  background: "#ffffff",
+  color: "#1b2025",
+  caretColor: "#245b9e",
+  lineHeight: 1.5,
+  "&::placeholder": {
+    color: "#66727c",
+    opacity: 1,
+  },
+  "&:focus-visible": {
+    outline: "2px solid #3675be",
+    outlineOffset: "2px",
+  },
+  "@media (prefers-color-scheme: dark)": {
+    borderColor: "#65717b",
+    background: "#1c1f21",
+    color: "#e7ebee",
+    caretColor: "#91b9e5",
+    "&::placeholder": {
+      color: "#8a96a0",
+    },
+  },
+});
+
+const primaryButtonStyles = css({
+  boxSizing: "border-box",
+  display: "inline-flex",
+  width: "100%",
+  minHeight: "44px",
+  alignItems: "center",
+  justifyContent: "center",
+  marginTop: "4px",
+  padding: "9px 15px",
+  border: "1px solid #20282f",
+  borderRadius: "6px",
+  background: "#20282f",
+  color: "#ffffff",
+  font: "inherit",
+  fontWeight: 500,
+  cursor: "pointer",
+  "&:hover": {
+    background: "#36424b",
+    borderColor: "#36424b",
+  },
+  "&:focus-visible": {
+    outline: "2px solid #3675be",
+    outlineOffset: "2px",
+  },
+  "@media (prefers-color-scheme: dark)": {
+    background: "#e3eaf0",
+    borderColor: "#e3eaf0",
+    color: "#17222c",
+    "&:hover": {
+      background: "#c9d6e2",
+      borderColor: "#c9d6e2",
+    },
+  },
+});
+
+const secondaryButtonStyles = css({
+  boxSizing: "border-box",
+  display: "inline-flex",
+  minHeight: "36px",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "6px 12px",
+  border: "1px solid #b9c1c6",
+  borderRadius: "6px",
+  background: "#ffffff",
+  color: "#1b2025",
+  font: "inherit",
+  fontSize: "13px",
+  fontWeight: 500,
+  cursor: "pointer",
+  "&:hover": {
+    background: "#edf0f2",
+    borderColor: "#919da6",
+  },
+  "&:focus-visible": {
+    outline: "2px solid #3675be",
+    outlineOffset: "2px",
+  },
+  "@media (prefers-color-scheme: dark)": {
+    background: "#1c1f21",
+    borderColor: "#4a545c",
+    color: "#e7ebee",
+    "&:hover": {
+      background: "#303a42",
+    },
+  },
+});
+
+const errorNoticeStyles = css({
+  margin: "0 0 16px",
+  padding: "11px 14px",
+  borderRadius: "6px",
+  border: "1px solid #e4b5ae",
+  background: "#fdf2f0",
+  color: "#8c2c20",
+  fontSize: "13px",
+  lineHeight: 1.5,
+  "@media (prefers-color-scheme: dark)": {
+    background: "#402925",
+    color: "#f2c1b9",
+    borderColor: "#70453d",
+  },
+});
+
+const footerRowStyles = css({
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: space(1.5),
-  paddingBottom: space(1.25),
-  marginBottom: space(2),
-  borderBottom: `1px solid ${tokens.border}`,
+  gap: "12px",
+  marginTop: "18px",
+  fontSize: "13px",
 });
 
-const brandLinkStyles = css({
-  color: tokens.ink,
-  textDecoration: "none",
-  fontFamily: tokens.font.display,
-  fontSize: "1.35rem",
-  fontWeight: 700,
-  letterSpacing: "-0.02em",
+const textLinkStyles = css({
+  color: "#245b9e",
+  textDecoration: "underline",
+  textUnderlineOffset: "4px",
+  fontSize: "13px",
+  "&:focus-visible": {
+    outline: "2px solid #3675be",
+    outlineOffset: "2px",
+  },
+  "@media (prefers-color-scheme: dark)": {
+    color: "#91b9e5",
+  },
 });
+
+const altDisclosureStyles = css({
+  marginTop: "18px",
+  paddingTop: "16px",
+  borderTop: "1px solid #e3e8eb",
+  fontSize: "13px",
+  "@media (prefers-color-scheme: dark)": {
+    borderTopColor: "#343a3f",
+  },
+});
+
+const altSummaryStyles = css({
+  cursor: "pointer",
+  color: "#59636c",
+  fontWeight: 500,
+  listStyle: "none",
+  userSelect: "none",
+  "&:hover": {
+    color: "#1b2025",
+  },
+  "&:focus-visible": {
+    outline: "2px solid #3675be",
+    outlineOffset: "2px",
+  },
+  "@media (prefers-color-scheme: dark)": {
+    color: "#a4afb8",
+    "&:hover": {
+      color: "#e7ebee",
+    },
+  },
+});
+
+const altFormWrapStyles = css({
+  marginTop: "14px",
+});
+
+const devBarStyles = css({
+  marginTop: "20px",
+  paddingTop: "16px",
+  borderTop: "1px dashed #c8d0d6",
+  display: "grid",
+  gap: "10px",
+  "@media (prefers-color-scheme: dark)": {
+    borderTopColor: "#3b474f",
+  },
+});
+
+const devLabelStyles = css({
+  fontSize: "12px",
+  fontWeight: 500,
+  color: "#59636c",
+  "@media (prefers-color-scheme: dark)": {
+    color: "#a4afb8",
+  },
+});
+
+const devButtonRowStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "8px",
+});
+
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
 
 function AuthDocument(
   handle: Handle<{
     title: string;
-    user: PageUser | null;
-    localDomain: string;
-    cmsUrl?: string;
-    authOrigin?: string;
     children: RemixNode;
   }>,
 ) {
   return () => {
     const props = handle.props;
-    const cmsUrl = props.cmsUrl ?? "/";
-    const logoutAction = props.authOrigin
-      ? `${props.authOrigin}/logout`
-      : "/logout";
     return (
       <html lang="en">
         <head>
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <meta name="theme-color" content="#f6f7f8" />
           <title>{props.title}</title>
+          <script type="module" src="/assets/auth-doodle-client.js" />
         </head>
-        <body
-          mix={[themeStyles(compactGraphiteTheme), themeRoot, docShellStyles]}
-        >
-          <div mix={workbenchContainerStyles}>
-            <header mix={navStyles}>
-              <Inline>
-                <a href="/" mix={brandLinkStyles}>
-                  Harrhy
-                </a>
-                {props.user && (
-                  <ButtonLink href={cmsUrl} variant="quiet">
-                    TeaCMS ↗
-                  </ButtonLink>
-                )}
-              </Inline>
-              {props.user && (
-                <Inline>
-                  <Badge>
-                    {shortUsername(props.user.handle, props.localDomain)}
-                  </Badge>
-                  <form method="post" action={logoutAction}>
-                    <Button type="submit" variant="quiet">
-                      Sign out
-                    </Button>
-                  </form>
-                </Inline>
-              )}
-            </header>
-            <main>{props.children}</main>
+        <body mix={authBodyStyles}>
+          <div class="artwork-layer" mix={artworkLayerStyles}>
+            <canvas
+              class="auth-art"
+              mix={authArtStyles}
+              aria-hidden="true"
+              data-doodle="silk"
+              data-day={todayIsoDate()}
+              data-settings={DOODLE_SETTINGS}
+            />
           </div>
+          <main id="main" class="auth-page" mix={authCardStyles}>
+            {props.children}
+          </main>
         </body>
       </html>
     );
@@ -105,131 +336,93 @@ export function renderLoginPage(props: {
   devLocalPds: boolean;
 }) {
   return (
-    <AuthDocument
-      title="Sign in | Harrhy"
-      user={null}
-      localDomain={props.localDomain}
-    >
-      <Stack>
-        <h1>Sign in</h1>
-        <Text tone="muted">
-          Sign in to TeaCMS and your ATProto-backed sites.
-        </Text>
-        {props.error && <Notice tone="danger">{props.error}</Notice>}
-        {!props.devLocalPds && (
-          <Panel>
-            <form method="post" action="/oauth/login">
+    <AuthDocument title="auth">
+      <h1 class="login-title" mix={titleStyles}>
+        auth
+      </h1>
+      {props.error && (
+        <div role="alert" mix={errorNoticeStyles}>
+          {props.error}
+        </div>
+      )}
+      <form method="post" action="/login" mix={formStackStyles}>
+        <input type="hidden" name="next" value={props.next ?? "/"} />
+        <label mix={fieldLabelStyles}>
+          Username
+          <input
+            name="username"
+            autoComplete="username"
+            required
+            autoFocus
+            maxLength={250}
+            autoCapitalize="none"
+            spellCheck={false}
+            mix={inputStyles}
+          />
+        </label>
+        <label mix={fieldLabelStyles}>
+          Password
+          <input
+            type="password"
+            name="password"
+            autoComplete="current-password"
+            maxLength={1000}
+            mix={inputStyles}
+          />
+        </label>
+        <button type="submit" mix={primaryButtonStyles}>
+          Sign in
+        </button>
+      </form>
+      <div mix={footerRowStyles}>
+        <a href="/claim" mix={textLinkStyles}>
+          Have an invite code?
+        </a>
+      </div>
+      {!props.devLocalPds && (
+        <details mix={altDisclosureStyles}>
+          <summary mix={altSummaryStyles}>
+            Sign in with an external handle
+          </summary>
+          <div mix={altFormWrapStyles}>
+            <form method="post" action="/oauth/login" mix={formStackStyles}>
               <input type="hidden" name="next" value={props.next ?? "/"} />
-              <Stack>
-                <Inline>
-                  <strong>Sign in with ATProto OAuth</strong>
-                  <Badge>Spaces-enabled</Badge>
-                </Inline>
-                <Text tone="muted">
-                  Recommended for private ATProto Spaces and external Atmosphere
-                  handles (e.g. <code>jack.{props.localDomain}</code> or{" "}
-                  <code>you.bsky.social</code>).
-                </Text>
-                <label htmlFor="oauth-handle">Handle</label>
-                <Input
-                  id="oauth-handle"
+              <label mix={fieldLabelStyles}>
+                Handle
+                <input
                   name="handle"
-                  placeholder={`jack.${props.localDomain}`}
+                  placeholder="you.bsky.social"
                   required
                   autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  mix={inputStyles}
                 />
-                <Inline>
-                  <Button type="submit" variant="primary">
-                    Continue with ATProto
-                  </Button>
-                </Inline>
-              </Stack>
+              </label>
+              <button type="submit" mix={primaryButtonStyles}>
+                Continue
+              </button>
             </form>
-          </Panel>
-        )}
-        <Panel>
-          <form method="post" action="/login">
-            <input type="hidden" name="next" value={props.next ?? "/"} />
-            <Stack>
-              <strong>
-                {props.devLocalPds
-                  ? "Local dev sign-in"
-                  : "PDS password sign-in"}
-              </strong>
-              <label htmlFor="login-username">Username</label>
-              <Input
-                id="login-username"
-                name="username"
-                placeholder="jack"
-                required
-                autoComplete="username"
-              />
-              <label htmlFor="login-password">Password</label>
-              <Input
-                id="login-password"
-                name="password"
-                type="password"
-                placeholder="••••••••"
-                required
-                autoComplete="current-password"
-              />
-              <Inline>
-                <Button
-                  type="submit"
-                  variant={props.devLocalPds ? "primary" : "secondary"}
-                >
-                  Sign in
-                </Button>
-                <ButtonLink href="/claim" variant="secondary">
-                  Have an invite code?
-                </ButtonLink>
-              </Inline>
-            </Stack>
-          </form>
-        </Panel>
-        {props.devLocalPds && (
-          <Panel>
-            <Stack>
-              <Inline>
-                <Text>Quick dev sign-in</Text>
-                <Badge>Dev only</Badge>
-              </Inline>
-              <Inline>
-                {(
-                  [
-                    { username: "jack", label: "Continue as jack" },
-                    { username: "andrew", label: "Continue as andrew" },
-                    { username: "luke", label: "Continue as luke" },
-                    { username: "alice", label: "Continue as alice" },
-                  ] as const
-                ).map((acct) => (
-                  <form key={acct.username} method="post" action="/login">
-                    <input
-                      type="hidden"
-                      name="next"
-                      value={props.next ?? "/"}
-                    />
-                    <input
-                      type="hidden"
-                      name="username"
-                      value={acct.username}
-                    />
-                    <input type="hidden" name="password" value="orbit" />
-                    <Button
-                      type="submit"
-                      variant={
-                        acct.username === "jack" ? "primary" : "secondary"
-                      }
-                    >
-                      {acct.label}
-                    </Button>
-                  </form>
-                ))}
-              </Inline>
-            </Stack>
-          </Panel>
-        )}
-      </Stack>
+          </div>
+        </details>
+      )}
+      {props.devLocalPds && (
+        <div mix={devBarStyles}>
+          <span mix={devLabelStyles}>Dev quick sign-in</span>
+          <div mix={devButtonRowStyles}>
+            {(["jack", "andrew", "luke", "alice"] as const).map((username) => (
+              <form key={username} method="post" action="/login">
+                <input type="hidden" name="next" value={props.next ?? "/"} />
+                <input type="hidden" name="username" value={username} />
+                <input type="hidden" name="password" value="orbit" />
+                <button type="submit" mix={secondaryButtonStyles}>
+                  {username}
+                </button>
+              </form>
+            ))}
+          </div>
+        </div>
+      )}
     </AuthDocument>
   );
 }
@@ -239,50 +432,67 @@ export function renderClaimPage(props: {
   error?: string;
 }) {
   return (
-    <AuthDocument
-      title="Claim account | Harrhy"
-      user={null}
-      localDomain={props.localDomain}
-    >
-      <Stack>
-        <h1>Claim your account</h1>
-        <Text tone="muted">
-          Use an invite code to claim a username on {props.localDomain}.
-        </Text>
-        {props.error && <Notice tone="danger">{props.error}</Notice>}
-        <Panel>
-          <form method="post" action="/claim">
-            <Stack>
-              <label htmlFor="claim-invite">Invite code</label>
-              <Input id="claim-invite" name="inviteCode" required />
-              <label htmlFor="claim-username">Username</label>
-              <Input
-                id="claim-username"
-                name="username"
-                placeholder="alice"
-                required
-              />
-              <label htmlFor="claim-email">Email</label>
-              <Input id="claim-email" name="email" type="email" required />
-              <label htmlFor="claim-password">Password</label>
-              <Input
-                id="claim-password"
-                name="password"
-                type="password"
-                required
-              />
-              <Inline>
-                <Button type="submit" variant="primary">
-                  Create account
-                </Button>
-                <ButtonLink href="/login" variant="quiet">
-                  Back to sign in
-                </ButtonLink>
-              </Inline>
-            </Stack>
-          </form>
-        </Panel>
-      </Stack>
+    <AuthDocument title="Claim account | auth">
+      <h1 class="login-title" mix={titleStyles}>
+        Claim account
+      </h1>
+      {props.error && (
+        <div role="alert" mix={errorNoticeStyles}>
+          {props.error}
+        </div>
+      )}
+      <form method="post" action="/claim" mix={formStackStyles}>
+        <label mix={fieldLabelStyles}>
+          Invite code
+          <input
+            name="inviteCode"
+            required
+            autoFocus
+            autoCapitalize="none"
+            spellCheck={false}
+            mix={inputStyles}
+          />
+        </label>
+        <label mix={fieldLabelStyles}>
+          Username
+          <input
+            name="username"
+            required
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            mix={inputStyles}
+          />
+        </label>
+        <label mix={fieldLabelStyles}>
+          Email
+          <input
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+            mix={inputStyles}
+          />
+        </label>
+        <label mix={fieldLabelStyles}>
+          Password
+          <input
+            name="password"
+            type="password"
+            required
+            autoComplete="new-password"
+            mix={inputStyles}
+          />
+        </label>
+        <button type="submit" mix={primaryButtonStyles}>
+          Create account
+        </button>
+      </form>
+      <div mix={footerRowStyles}>
+        <a href="/login" mix={textLinkStyles}>
+          Back to sign in
+        </a>
+      </div>
     </AuthDocument>
   );
 }

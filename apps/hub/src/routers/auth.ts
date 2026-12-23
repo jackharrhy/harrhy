@@ -283,12 +283,26 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             rawHandle,
             deps.getLocalDomain(),
           );
+          // Seamless invisible-PDS / handle sign-in: if a user enters an external
+          // handle (e.g. `jackharrhy.dev` or `you.bsky.social`) with no password,
+          // hand straight off to ATProto OAuth without exposing protocol jargon.
+          if (!password.trim() && !deps.isDevLocalPds()) {
+            if (!isLocal) {
+              const oauth = deps.createOAuthClient(url.origin);
+              const authUrl = await oauth.authorize(handle, { state: next });
+              currentLog()?.set({ "auth.mode": "oauth" });
+              return Response.redirect(authUrl.toString(), 303);
+            }
+            throw new Error("Password is required");
+          }
           let nextSession: PdsSession;
           if (deps.isDevLocalPds()) {
             nextSession = await deps.createDevSession(handle, password);
           } else {
             const pdsUrl = deps.getPdsUrl();
-            if (!pdsUrl) throw new Error("PDS URL not configured");
+            if (!pdsUrl) {
+              throw new Error("Local account sign-in is not enabled yet");
+            }
             const client = new AtprotoPdsClient({ pdsUrl });
             nextSession = await client.createSession(handle, password, isLocal);
           }
@@ -327,7 +341,9 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             nextSession = await deps.createDevSession(handle, password);
           } else {
             const pdsUrl = deps.getPdsUrl();
-            if (!pdsUrl) throw new Error("PDS URL not configured");
+            if (!pdsUrl) {
+              throw new Error("Account sign-up is not enabled yet");
+            }
             const client = new AtprotoPdsClient({ pdsUrl });
             nextSession = await client.createAccount({
               handle,

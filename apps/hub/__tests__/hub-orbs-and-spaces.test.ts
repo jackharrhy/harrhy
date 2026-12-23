@@ -368,9 +368,9 @@ test("Auth router rejects untrusted /bounce origins and serves Spaces-scoped OAu
   );
   assert.equal(loginRes.status, 200);
   const html = await loginRes.text();
-  assert.match(html, /Sign in with ATProto OAuth/);
+  assert.match(html, /data-doodle="silk"/);
   assert.match(html, /action="\/oauth\/login"/);
-  assert.doesNotMatch(html, /Workspaces — Clank/);
+  assert.doesNotMatch(html, /ATProto|PDS|Workspaces — Clank/);
 });
 
 test("Hub logging correlates traceparent, warns on ATProto sync failures, and ships OTLP events", async () => {

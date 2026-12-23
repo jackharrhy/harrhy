@@ -17,6 +17,7 @@ export default defineConfig({
         emptyOutDir: true,
         rollupOptions: {
           input: {
+            "auth-doodle-client": "src/client/auth-doodle-client.ts",
             "garden-client": "src/client/garden-client.ts",
             "site-editor-client": "src/client/site-editor-client.ts",
             "harbour-manage-client": "src/client/harbour-manage-client.ts",
