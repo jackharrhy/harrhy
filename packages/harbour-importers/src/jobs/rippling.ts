@@ -1,183 +1,66 @@
 import { publicFetch } from "../fetch.ts";
-/**
- * Rippling Job Importer
- * Fetches jobs from Rippling's ATS by extracting __NEXT_DATA__ from server-rendered pages
- *
- * Rippling URLs follow the pattern:
- *   https://ats.rippling.com/{company}/jobs
- *
- * No public JSON API exists, but job data is embedded in __NEXT_DATA__ on every page.
- *
- * The sourceIdentifier is the company slug (e.g., "kraken-robotics-inc")
- */
-
 import type {
-  JobImporter,
-  ImportSourceConfig,
   FetchedJob,
+  ImportSourceConfig,
+  JobImporter,
   ValidationResult,
   WorkplaceType,
 } from "./types.ts";
-import { htmlToText } from "../text.ts";
-import { parseHTML } from "linkedom";
+
+/**
+ * Rippling Job Importer
+ *
+ * Uses Rippling's public ATS v1 JSON API:
+ *   https://api.rippling.com/platform/api/ats/v1/board/{company}/jobs
+ *
+ * The sourceIdentifier is the company slug (e.g., "kraken-robotics-inc", "groundcontrol").
+ */
 
 const BASE_URL = "https://ats.rippling.com";
+const API_BASE_URL = "https://api.rippling.com/platform/api/ats/v1/board";
 
-interface RipplingLocation {
-  name: string;
-  country: string;
-  countryCode: string;
-  state: string;
-  stateCode: string;
-  city: string;
-  workplaceType: string; // "ON_SITE", "REMOTE", "HYBRID"
-}
-
-interface RipplingJobListing {
-  id: string;
-  name: string;
-  url: string;
-  department: { name: string } | null;
-  locations: RipplingLocation[];
-  language: string;
-}
-
-interface RipplingJobDetail {
+interface RipplingApiJob {
   uuid: string;
   name: string;
-  description: {
-    company?: string;
-    role?: string;
-    team?: string;
-    compensation?: string;
-  };
-  department: { name: string } | null;
-  locations: RipplingLocation[];
-  employmentType: string;
+  url?: string;
+  department?: { id?: string; label?: string } | null;
+  workLocation?: { id?: string; label?: string } | null;
+  workLocations?: Array<{ id?: string; label?: string }>;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-interface RipplingPageData {
-  props: {
-    pageProps: {
-      apiData: {
-        jobBoardSlug?: string;
-        jobBoard?: { slug: string };
-        jobPost?: RipplingJobDetail;
-        filtersConfig?: {
-          workLocations: unknown[];
-          departments: unknown[];
-        };
-      };
-      dehydratedState?: {
-        queries: Array<{
-          state: {
-            data: {
-              items: RipplingJobListing[];
-            };
-          };
-        }>;
-      };
-    };
+function detectWorkplaceFromLabel(
+  label: string | undefined,
+): WorkplaceType | undefined {
+  if (!label) return undefined;
+  const lower = label.toLowerCase();
+  if (lower.includes("hybrid")) return "hybrid";
+  if (lower.includes("remote")) return "remote";
+  return "onsite";
+}
+
+function toFetchedJob(company: string, job: RipplingApiJob): FetchedJob {
+  const locationLabel =
+    job.workLocation?.label ||
+    job.workLocations
+      ?.map((l) => l.label)
+      .filter(Boolean)
+      .join("; ") ||
+    undefined;
+
+  return {
+    externalId: job.uuid,
+    title: job.name,
+    location: locationLabel,
+    department: job.department?.label || undefined,
+    url: job.url || `${BASE_URL}/${company}/jobs/${job.uuid}`,
+    workplaceType: detectWorkplaceFromLabel(locationLabel),
   };
 }
 
-/**
- * Extract __NEXT_DATA__ JSON from a Rippling page
- */
-function extractNextData(html: string): RipplingPageData | null {
-  const { document } = parseHTML(html);
-  const script = document.querySelector("script#__NEXT_DATA__");
-  const payload = script?.textContent?.trim();
-  if (!payload) return null;
-
-  try {
-    return JSON.parse(payload);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Convert Rippling workplace type to our WorkplaceType
- */
-function convertWorkplaceType(
-  ripplingType: string | undefined,
-): WorkplaceType | undefined {
-  if (!ripplingType) return undefined;
-  switch (ripplingType) {
-    case "ON_SITE":
-      return "onsite";
-    case "REMOTE":
-      return "remote";
-    case "HYBRID":
-      return "hybrid";
-    default:
-      return undefined;
-  }
-}
-
-/**
- * Format location from Rippling location objects
- */
-function formatLocation(locations: RipplingLocation[]): string | undefined {
-  if (!locations || locations.length === 0) return undefined;
-
-  const parts = locations.map((loc) => {
-    if (loc.city && loc.stateCode) return `${loc.city}, ${loc.stateCode}`;
-    if (loc.city) return loc.city;
-    return loc.name;
-  });
-
-  return [...new Set(parts)].join("; ");
-}
-
-/**
- * Get the primary workplace type from locations
- */
-function getWorkplaceType(
-  locations: RipplingLocation[],
-): WorkplaceType | undefined {
-  if (!locations || locations.length === 0) return undefined;
-  // Use the first location's workplace type
-  return convertWorkplaceType(locations[0].workplaceType);
-}
-
-function cleanRipplingHtml(raw: string): string {
-  const { document } = parseHTML(raw);
-  for (const meta of Array.from(document.querySelectorAll("meta"))) {
-    meta.remove();
-  }
-  return document.body?.innerHTML?.trim() ?? raw;
-}
-
-/**
- * Build the full description HTML from Rippling job detail sections
- */
-function buildDescriptionHtml(
-  description: RipplingJobDetail["description"],
-): string {
-  const parts: string[] = [];
-
-  if (description.company) parts.push(cleanRipplingHtml(description.company));
-  if (description.role) parts.push(cleanRipplingHtml(description.role));
-  if (description.team) parts.push(cleanRipplingHtml(description.team));
-  if (description.compensation)
-    parts.push(cleanRipplingHtml(description.compensation));
-
-  return parts.join("\n");
-}
-
-/**
- * Fetch a Rippling page and extract __NEXT_DATA__
- */
-async function fetchRipplingPage(path: string): Promise<RipplingPageData> {
-  const url = `${BASE_URL}${path}`;
-
+async function fetchRipplingBoardApi(company: string): Promise<RipplingApiJob[]> {
+  const url = `${API_BASE_URL}/${encodeURIComponent(company)}/jobs`;
   const response = await publicFetch(url, {
-    headers: {
-      Accept: "text/html",
-    },
+    headers: { Accept: "application/json" },
   });
 
   if (!response.ok) {
@@ -185,18 +68,15 @@ async function fetchRipplingPage(path: string): Promise<RipplingPageData> {
       throw new Error(`Rippling career site not found at ${url}`);
     }
     throw new Error(
-      `Rippling fetch error: ${response.status} ${response.statusText}`,
+      `Rippling API error: ${response.status} ${response.statusText}`,
     );
   }
 
-  const html = await response.text();
-  const data = extractNextData(html);
-
-  if (!data) {
-    throw new Error("Failed to extract job data from Rippling page");
+  const data = (await response.json()) as unknown;
+  if (!Array.isArray(data)) {
+    throw new Error("Unexpected Rippling API response format");
   }
-
-  return data;
+  return data as RipplingApiJob[];
 }
 
 export const ripplingImporter: JobImporter = {
@@ -204,113 +84,26 @@ export const ripplingImporter: JobImporter = {
   meta: {
     name: "Rippling",
     approach:
-      "Scrapes HTML page, extracts embedded __NEXT_DATA__ from Next.js pages, then fetches each job detail.",
-    style: "Structured data extraction from framework internals",
-    reliability: "medium",
+      "Fetches public JSON listings from Rippling's ATS v1 board API (api.rippling.com/platform/api/ats/v1/board/{slug}/jobs).",
+    style: "Public JSON API",
+    reliability: "high",
   },
 
   async fetchJobs(config: ImportSourceConfig): Promise<FetchedJob[]> {
-    const company = config.sourceIdentifier;
-
-    // Fetch the listing page - job listings are in dehydratedState
-    const pageData = await fetchRipplingPage(`/${company}/jobs`);
-    const queries = pageData.props?.pageProps?.dehydratedState?.queries || [];
-
-    // Find the query that contains job items
-    let listings: RipplingJobListing[] = [];
-    for (const query of queries) {
-      const items = query.state?.data?.items;
-      if (Array.isArray(items) && items.length > 0) {
-        listings = items;
-        break;
-      }
-    }
-
-    const jobs: FetchedJob[] = [];
-
-    // Fetch detail page for each job to get full description
-    for (const listing of listings) {
-      try {
-        const detailData = await fetchRipplingPage(
-          `/${company}/jobs/${listing.id}`,
-        );
-        const jobPost = detailData.props?.pageProps?.apiData?.jobPost;
-
-        if (jobPost) {
-          const descriptionHtml = buildDescriptionHtml(jobPost.description);
-          jobs.push({
-            externalId: listing.id,
-            title: jobPost.name || listing.name,
-            location:
-              formatLocation(jobPost.locations) ||
-              formatLocation(listing.locations),
-            department:
-              jobPost.department?.name || listing.department?.name || undefined,
-            descriptionHtml: descriptionHtml || undefined,
-            descriptionText: descriptionHtml
-              ? htmlToText(descriptionHtml)
-              : undefined,
-            url: listing.url,
-            workplaceType:
-              getWorkplaceType(jobPost.locations) ||
-              getWorkplaceType(listing.locations),
-          });
-        } else {
-          // Fallback to listing data only
-          jobs.push({
-            externalId: listing.id,
-            title: listing.name,
-            location: formatLocation(listing.locations),
-            department: listing.department?.name || undefined,
-            url: listing.url,
-            workplaceType: getWorkplaceType(listing.locations),
-          });
-        }
-      } catch (e) {
-        // If detail fetch fails, use listing data
-        console.warn(
-          `Failed to fetch details for Rippling job ${listing.id}:`,
-          e,
-        );
-        jobs.push({
-          externalId: listing.id,
-          title: listing.name,
-          location: formatLocation(listing.locations),
-          department: listing.department?.name || undefined,
-          url: listing.url,
-          workplaceType: getWorkplaceType(listing.locations),
-        });
-      }
-    }
-
-    return jobs;
+    const company = config.sourceIdentifier.trim();
+    const apiJobs = await fetchRipplingBoardApi(company);
+    return apiJobs.map((job) => toFetchedJob(company, job));
   },
 
   async fetchJobDetails(
     jobId: string,
     config: ImportSourceConfig,
   ): Promise<FetchedJob | null> {
-    const company = config.sourceIdentifier;
-
+    const company = config.sourceIdentifier.trim();
     try {
-      const detailData = await fetchRipplingPage(`/${company}/jobs/${jobId}`);
-      const jobPost = detailData.props?.pageProps?.apiData?.jobPost;
-      if (!jobPost) return null;
-
-      const descriptionHtml = buildDescriptionHtml(jobPost.description);
-
-      return {
-        externalId: jobPost.uuid,
-        title: jobPost.name,
-        location: formatLocation(jobPost.locations),
-        department: jobPost.department?.name || undefined,
-        descriptionHtml: descriptionHtml || undefined,
-        descriptionText: descriptionHtml
-          ? htmlToText(descriptionHtml)
-          : undefined,
-        url: `${BASE_URL}/${company}/jobs/${jobPost.uuid}`,
-        workplaceType: getWorkplaceType(jobPost.locations),
-      };
+      const apiJobs = await fetchRipplingBoardApi(company);
+      const match = apiJobs.find((j) => j.uuid === jobId);
+      return match ? toFetchedJob(company, match) : null;
     } catch {
       return null;
     }
@@ -319,7 +112,8 @@ export const ripplingImporter: JobImporter = {
   async validateConfig(
     config: Omit<ImportSourceConfig, "id">,
   ): Promise<ValidationResult> {
-    if (!config.sourceIdentifier || config.sourceIdentifier.trim() === "") {
+    const company = config.sourceIdentifier?.trim();
+    if (!company) {
       return {
         valid: false,
         error:
@@ -328,23 +122,10 @@ export const ripplingImporter: JobImporter = {
     }
 
     try {
-      const pageData = await fetchRipplingPage(
-        `/${config.sourceIdentifier}/jobs`,
-      );
-      const queries = pageData.props?.pageProps?.dehydratedState?.queries || [];
-
-      let count = 0;
-      for (const query of queries) {
-        const items = query.state?.data?.items;
-        if (Array.isArray(items)) {
-          count = items.length;
-          break;
-        }
-      }
-
+      const apiJobs = await fetchRipplingBoardApi(company);
       return {
         valid: true,
-        jobCount: count,
+        jobCount: apiJobs.length,
       };
     } catch (e) {
       return {

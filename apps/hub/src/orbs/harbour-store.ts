@@ -53,7 +53,9 @@ export const HARBOUR_ENTITY_KINDS = [
   "education",
   "partner",
   "person",
+  "product",
   "project",
+  "technology",
 ] as const;
 
 export const HARBOUR_CAPABILITIES = [

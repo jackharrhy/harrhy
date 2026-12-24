@@ -52,7 +52,13 @@ function parseGenesisCareers(
   if (jobs.length > 0) return jobs;
 
   const emptyState = getNodeText(careers.querySelector(".w-dyn-empty"));
-  if (/no items found/i.test(emptyState)) return [];
+  if (
+    /no items found|don't have any open roles|no open (?:roles|positions)/i.test(
+      emptyState,
+    )
+  ) {
+    return [];
+  }
 
   throw new Error(
     "Genesis careers page contained neither job listings nor its expected empty state",

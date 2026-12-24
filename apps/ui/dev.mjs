@@ -57,6 +57,18 @@ let requested = false;
 let failed = false;
 let stopping = false;
 const children = new Set();
+const sseClients = new Set();
+const UI_RELOAD_SNIPPET = `<script>(()=>{let r=false;const c=()=>{const e=new EventSource("/__dev/reload");e.onopen=()=>{if(r)location.reload()};e.onmessage=()=>location.reload();e.onerror=()=>{r=true;e.close();setTimeout(c,800)}};c()})();</script>`;
+
+function broadcastReload() {
+  for (const controller of sseClients) {
+    try {
+      controller.enqueue(new TextEncoder().encode("data: reload\n\n"));
+    } catch {
+      sseClients.delete(controller);
+    }
+  }
+}
 
 async function revision() {
   const files = [...sourceFiles];
@@ -145,6 +157,7 @@ async function rebuild() {
       active = next;
       failed = false;
       console.log(`UI preview ready: ${id}`);
+      broadcastReload();
       // Allow in-flight asset/document requests to finish against the old process.
       if (previous)
         setTimeout(() => previous.child.kill("SIGTERM"), 2_000).unref();
@@ -161,11 +174,33 @@ async function rebuild() {
 
 const server = createServer(
   createRequestListener(async (request) => {
-    if (!allowedHosts.includes(new URL(request.url).hostname.toLowerCase()))
+    const reqUrl = new URL(request.url);
+    if (!allowedHosts.includes(reqUrl.hostname.toLowerCase()))
       return new Response("Not found", {
         status: 404,
         headers: { "Cache-Control": "no-store" },
       });
+    if (reqUrl.pathname === "/__dev/reload") {
+      let ctrl;
+      const stream = new ReadableStream({
+        start(controller) {
+          ctrl = controller;
+          sseClients.add(controller);
+          controller.enqueue(new TextEncoder().encode(": connected\n\n"));
+        },
+        cancel() {
+          if (ctrl) sseClients.delete(ctrl);
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+        },
+      });
+    }
     const current = active;
     const headers = new Headers({
       "Cache-Control": "no-store",
@@ -208,6 +243,9 @@ const server = createServer(
         "</head>",
         `<meta name="ui-preview-revision" content="${current.id}"></head>`,
       );
+      html = html.includes("</body>")
+        ? html.replace("</body>", `${UI_RELOAD_SNIPPET}</body>`)
+        : html + UI_RELOAD_SNIPPET;
       if (failed)
         html = html.replace(
           /<body[^>]*>/,

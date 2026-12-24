@@ -249,6 +249,9 @@ importers:
       '@harrhy/board':
         specifier: workspace:*
         version: link:../../packages/board
+      '@harrhy/harbour-importers':
+        specifier: workspace:*
+        version: link:../../packages/harbour-importers
       '@harrhy/logger':
         specifier: workspace:*
         version: link:../../packages/logger

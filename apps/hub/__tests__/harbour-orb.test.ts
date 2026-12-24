@@ -530,15 +530,34 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
     event_slug: "nl-rust-meetup",
     organizer_entity_id: "colab",
     event_title: "NL Rust Meetup",
+    event_description: "Systems talk hosted with [[CoLab Software]].",
     event_location: "St. John's",
     event_url: "https://siliconharbour.dev/events/nl-rust-meetup",
     starts_at: Date.now() + 86_400_000,
+    ends_at: Date.now() + 2 * 86_400_000,
+  });
+  await store.mutate("upsertEvent", JACK, {
+    event_id: "ev-past",
+    event_slug: "legacy-demo-night",
+    organizer_entity_id: "verafin",
+    event_title: "Legacy Demo Night",
+    event_location: "Downtown St. John's",
+    starts_at: Date.now() - 10 * 86_400_000,
+  });
+  await store.mutate("upsertEvent", JACK, {
+    event_id: "ev-rec",
+    event_slug: "cts-weekly",
+    event_title: "CTS Weekly Meetup",
+    event_description: "We meet Thursdays from 7:00 to 10:00 PM.",
+    recurrence_rule: "FREQ=WEEKLY;BYDAY=TH",
+    starts_at: Date.now() - 30 * 86_400_000,
   });
   await store.mutate("upsertNewsItem", JACK, {
     news_id: "news-1",
     news_slug: "colab-series-c",
     entity_id: "colab",
     news_title: "CoLab Announces Growth Milestone",
+    news_excerpt: "Major expansion for St. John's engineering team.",
     news_kind: "announcement",
     news_url: "https://colabsoftware.com/news/growth",
   });
@@ -547,7 +566,7 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
     entity_slug: "jack-harrhy",
     entity_name: "Jack Harrhy",
     entity_kind: "person",
-    entity_description: "Software engineer in St. John's",
+    entity_description: "[[{Staff Engineer} at {CoLab Software}]]",
   });
   await store.mutate("upsertEntity", JACK, {
     entity_id: "proj-1",
@@ -556,10 +575,32 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
     entity_kind: "project",
     entity_description: "Open NL tech directory",
   });
+  await store.mutate("setEntityRelation", JACK, {
+    entity_id: "proj-1",
+    related_entity_id: "colab",
+    relation_kind: "built_by",
+  });
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "tech-rust",
+    entity_slug: "rust",
+    entity_name: "Rust",
+    entity_kind: "technology",
+    entity_website: "https://www.rust-lang.org",
+  });
+  await store.mutate("setEntityTags", JACK, {
+    entityKind: "entity",
+    entityId: "tech-rust",
+    tagSlugs: ["language"],
+  });
+  await store.mutate("setEntityRelation", JACK, {
+    entity_id: "colab",
+    related_entity_id: "tech-rust",
+    relation_kind: "uses_technology",
+  });
 
   const router = createHarbourRouter(store);
 
-  // Home page (/)
+  // Home page (/): clean Stay in the loop card (no MCP CTA), multi-day & recurring MiniCalendar, separated footer
   const homeRes = await router.fetch(
     new Request("https://siliconharbour.dev/"),
   );
@@ -570,9 +611,12 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
   assert.ok(homeHtml.includes("Silicon Harbour"));
   assert.ok(homeHtml.includes("Rust Platform Engineer"));
   assert.ok(homeHtml.includes("NL Rust Meetup"));
+  assert.ok(homeHtml.includes("CTS Weekly Meetup"));
   assert.ok(homeHtml.includes("CoLab Announces Growth Milestone"));
   assert.ok(homeHtml.includes("/rss/jobs.xml"));
-  assert.ok(homeHtml.includes("/mcp"));
+  assert.ok(homeHtml.includes("/stay-connected"));
+  assert.ok(homeHtml.includes('href="/sitemap"'));
+  assert.ok(!homeHtml.includes("/mcp"));
   assert.ok(!homeHtml.includes("Quarantined Pending Role"));
 
   // Jobs page filtered by partner affiliation (/jobs?affiliation=technl)
@@ -584,49 +628,135 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
   const jobsHtml = await jobsRes.text();
   assert.ok(jobsHtml.includes("Rust Platform Engineer"));
   assert.ok(jobsHtml.includes("CoLab Software"));
-  assert.ok(jobsHtml.includes("TechNL"));
-  assert.ok(jobsHtml.includes("Genesis"));
+  assert.ok(jobsHtml.includes("data-harbour-autosubmit"));
   assert.ok(jobsHtml.includes("/rss/jobs.xml?affiliation=technl"));
   assert.ok(!jobsHtml.includes("ML Scientist"));
   assert.ok(!jobsHtml.includes("Quarantined Pending Role"));
 
-  // Events page (/events)
+  // Events page (/events?filter=upcoming | past | all) and Event detail (/events/:slug)
   const eventsRes = await router.fetch(
     new Request("https://siliconharbour.dev/events?upcoming=true"),
   );
   assert.equal(eventsRes.status, 200);
-  assert.equal(
-    eventsRes.headers.get("Content-Type"),
-    "text/html; charset=utf-8",
-  );
   const eventsHtml = await eventsRes.text();
-  assert.ok(eventsHtml.includes("NL Rust Meetup"));
-  assert.ok(eventsHtml.includes("St. John"));
+  assert.ok(eventsHtml.includes(">NL Rust Meetup<"));
+  assert.ok(eventsHtml.includes("Past"));
+  assert.ok(!eventsHtml.includes(">Legacy Demo Night<"));
+  assert.ok(eventsHtml.includes('title="Legacy Demo Night"'));
   assert.ok(eventsHtml.includes("/rss/events.xml"));
 
-  // Directory page (/directory) renders all entity kinds uniformly
+  const pastEventsRes = await router.fetch(
+    new Request("https://siliconharbour.dev/events?filter=past"),
+  );
+  assert.equal(pastEventsRes.status, 200);
+  const pastEventsHtml = await pastEventsRes.text();
+  assert.ok(pastEventsHtml.includes(">Legacy Demo Night<"));
+  assert.ok(!pastEventsHtml.includes(">NL Rust Meetup<"));
+
+  const eventDetailRes = await router.fetch(
+    new Request("https://siliconharbour.dev/events/nl-rust-meetup"),
+  );
+  assert.equal(eventDetailRes.status, 200);
+  const eventDetailHtml = await eventDetailRes.text();
+  assert.ok(eventDetailHtml.includes("Systems talk hosted with"));
+  assert.ok(eventDetailHtml.includes('href="/directory/companies/colab"'));
+
+  // Directory category paths (/directory, /directory/people, /directory/projects, /directory/technologies)
   const dirRes = await router.fetch(
     new Request("https://siliconharbour.dev/directory"),
   );
   assert.equal(dirRes.status, 200);
-  assert.equal(dirRes.headers.get("Content-Type"), "text/html; charset=utf-8");
   const dirHtml = await dirRes.text();
   assert.ok(dirHtml.includes("CoLab Software"));
-  assert.ok(dirHtml.includes("Jack Harrhy"));
-  assert.ok(dirHtml.includes("Silicon Harbour"));
-  assert.ok(dirHtml.includes("TechNL"));
-  assert.ok(dirHtml.includes("Genesis"));
+  assert.ok(dirHtml.includes("Verafin"));
+  assert.ok(dirHtml.includes('href="/directory/people"'));
+  assert.ok(dirHtml.includes('href="/directory/technologies"'));
 
-  // News page (/news)
+  const peopleDirRes = await router.fetch(
+    new Request("https://siliconharbour.dev/directory/people"),
+  );
+  assert.equal(peopleDirRes.status, 200);
+  assert.ok((await peopleDirRes.text()).includes("Jack Harrhy"));
+
+  const projectsDirRes = await router.fetch(
+    new Request("https://siliconharbour.dev/directory/projects"),
+  );
+  assert.equal(projectsDirRes.status, 200);
+  assert.ok((await projectsDirRes.text()).includes("Silicon Harbour"));
+
+  const techDirRes = await router.fetch(
+    new Request("https://siliconharbour.dev/directory/technologies"),
+  );
+  assert.equal(techDirRes.status, 200);
+  const techDirHtml = await techDirRes.text();
+  assert.ok(techDirHtml.includes("Languages"));
+  assert.ok(techDirHtml.includes("Rust"));
+
+  // Entity detail routes (/directory/companies/:slug, /directory/people/:slug, and /directory/:slug)
+  const companyDetailRes = await router.fetch(
+    new Request("https://siliconharbour.dev/directory/companies/colab"),
+  );
+  assert.equal(companyDetailRes.status, 200);
+  const companyDetailHtml = await companyDetailRes.text();
+  assert.ok(companyDetailHtml.includes("Technologies"));
+  assert.ok(companyDetailHtml.includes('href="/directory/technologies/rust"'));
+  assert.ok(companyDetailHtml.includes("Jack Harrhy"));
+  assert.ok(companyDetailHtml.includes("Staff Engineer"));
+
+  const personDetailRes = await router.fetch(
+    new Request("https://siliconharbour.dev/directory/people/jack-harrhy"),
+  );
+  assert.equal(personDetailRes.status, 200);
+  const personDetailHtml = await personDetailRes.text();
+  assert.ok(personDetailHtml.includes("Staff Engineer at"));
+  assert.ok(personDetailHtml.includes('href="/directory/companies/colab"'));
+
+  // News listing, detail, API HTML docs, combined feed.rss, and Sitemap
   const newsRes = await router.fetch(
     new Request("https://siliconharbour.dev/news"),
   );
   assert.equal(newsRes.status, 200);
-  assert.equal(newsRes.headers.get("Content-Type"), "text/html; charset=utf-8");
   const newsHtml = await newsRes.text();
   assert.ok(newsHtml.includes("CoLab Announces Growth Milestone"));
-  assert.ok(newsHtml.includes("announcement"));
   assert.ok(newsHtml.includes("/rss/news.xml"));
+
+  const newsDetailRes = await router.fetch(
+    new Request("https://siliconharbour.dev/news/colab-series-c"),
+  );
+  assert.equal(newsDetailRes.status, 200);
+  assert.ok(
+    (await newsDetailRes.text()).includes(
+      "Major expansion for St. John's engineering team.",
+    ),
+  );
+
+  const apiHtmlRes = await router.fetch(
+    new Request("https://siliconharbour.dev/api", {
+      headers: { Accept: "text/html" },
+    }),
+  );
+  assert.equal(apiHtmlRes.status, 200);
+  const apiHtml = await apiHtmlRes.text();
+  assert.ok(apiHtml.includes("MCP Server"));
+  assert.ok(apiHtml.includes("search_harbour"));
+
+  const feedRssRes = await router.fetch(
+    new Request("https://siliconharbour.dev/feed.rss"),
+  );
+  assert.equal(feedRssRes.status, 200);
+  assert.ok((await feedRssRes.text()).includes("Silicon Harbour All Updates"));
+
+  const sitemapRes = await router.fetch(
+    new Request("https://siliconharbour.dev/sitemap"),
+  );
+  assert.equal(sitemapRes.status, 200);
+  assert.ok((await sitemapRes.text()).includes("/directory/companies/colab"));
+
+  const sitemapXmlRes = await router.fetch(
+    new Request("https://siliconharbour.dev/sitemap.xml"),
+  );
+  assert.equal(sitemapXmlRes.status, 200);
+  assert.ok((await sitemapXmlRes.text()).includes("<urlset"));
 });
 
 function postForm(

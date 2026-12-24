@@ -21,7 +21,9 @@ type HarbourNavSection =
   | "news"
   | "jobs"
   | "about"
-  | "stay-connected";
+  | "stay-connected"
+  | "api"
+  | "sitemap";
 
 const NAV_ITEMS: ReadonlyArray<{
   id: HarbourNavSection;
@@ -34,15 +36,106 @@ const NAV_ITEMS: ReadonlyArray<{
   { id: "jobs", label: "Jobs", href: "/jobs" },
 ];
 
-const ENTITY_KINDS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: "", label: "All" },
-  { value: "company", label: "Companies" },
-  { value: "group", label: "Groups" },
-  { value: "education", label: "Education" },
-  { value: "partner", label: "Partners" },
-  { value: "person", label: "People" },
-  { value: "project", label: "Projects" },
+export const DIRECTORY_CATEGORIES: ReadonlyArray<{
+  kind: string;
+  slug: string;
+  label: string;
+  emptyLabel: string;
+}> = [
+  {
+    kind: "company",
+    slug: "companies",
+    label: "Companies",
+    emptyLabel: "No companies listed yet.",
+  },
+  {
+    kind: "group",
+    slug: "groups",
+    label: "Groups",
+    emptyLabel: "No groups listed yet.",
+  },
+  {
+    kind: "person",
+    slug: "people",
+    label: "People",
+    emptyLabel: "No people listed yet.",
+  },
+  {
+    kind: "product",
+    slug: "products",
+    label: "Products",
+    emptyLabel: "No products listed yet.",
+  },
+  {
+    kind: "project",
+    slug: "projects",
+    label: "Projects",
+    emptyLabel: "No projects listed yet.",
+  },
+  {
+    kind: "education",
+    slug: "education",
+    label: "Education",
+    emptyLabel: "No education resources listed yet.",
+  },
+  {
+    kind: "technology",
+    slug: "technologies",
+    label: "Technologies",
+    emptyLabel: "No technologies listed yet.",
+  },
 ];
+
+export const DIRECTORY_CATEGORY_TO_KIND: Readonly<Record<string, string>> =
+  Object.fromEntries(DIRECTORY_CATEGORIES.map((c) => [c.slug, c.kind]));
+
+export const KIND_TO_DIRECTORY_CATEGORY: Readonly<Record<string, string>> =
+  Object.fromEntries(DIRECTORY_CATEGORIES.map((c) => [c.kind, c.slug]));
+
+export const TECH_CATEGORY_ORDER: ReadonlyArray<{
+  key: string;
+  label: string;
+}> = [
+  { key: "language", label: "Languages" },
+  { key: "frontend", label: "Frontend" },
+  { key: "backend", label: "Backend" },
+  { key: "cloud", label: "Cloud & DevOps" },
+  { key: "database", label: "Databases" },
+  { key: "games-and-graphics", label: "Games & Graphics" },
+  { key: "mobile", label: "Mobile" },
+  { key: "data-science", label: "Data Science" },
+  { key: "llm", label: "LLMs & AI" },
+  { key: "platform", label: "Platforms" },
+  { key: "specialized", label: "Specialized" },
+];
+
+const TECH_CATEGORY_META: Readonly<
+  Record<string, { label: string; order: number }>
+> = Object.fromEntries(
+  TECH_CATEGORY_ORDER.map((c, idx) => [
+    c.key,
+    { label: c.label, order: idx + 1 },
+  ]),
+);
+
+export function formatTechCategory(cat: string): string {
+  return (
+    TECH_CATEGORY_META[cat]?.label ??
+    cat.charAt(0).toUpperCase() + cat.slice(1).replace(/[-_]+/g, " ")
+  );
+}
+
+export function entityDetailHref(entity: {
+  entity_kind: string;
+  entity_slug: string;
+}): string {
+  const category = KIND_TO_DIRECTORY_CATEGORY[entity.entity_kind];
+  return category
+    ? `/directory/${category}/${entity.entity_slug}`
+    : `/directory/${entity.entity_slug}`;
+}
+
+const HARBOUR_ENHANCE_SCRIPT = `(()=>{document.addEventListener("change",(e)=>{const t=e.target;if(t instanceof HTMLSelectElement&&t.hasAttribute("data-harbour-autosubmit")&&t.form){t.form.submit()}});document.addEventListener("click",async(e)=>{const target=e.target;for(const d of document.querySelectorAll("details[data-harbour-company-picker][open]")){if(!(target instanceof Node)||!d.contains(target))d.removeAttribute("open")}const el=target instanceof Element?target.closest("[data-harbour-copy]"):null;if(!(el instanceof HTMLElement))return;const val=el.getAttribute("data-harbour-copy");if(!val)return;try{await navigator.clipboard.writeText(val)}catch{const ta=document.createElement("textarea");ta.value=val;document.body.appendChild(ta);ta.select();document.execCommand("copy");document.body.removeChild(ta)}const orig=el.getAttribute("data-orig-label")||el.textContent||"Copy";el.setAttribute("data-orig-label",orig);el.textContent="Copied!";setTimeout(()=>{el.textContent=orig},2000)});document.addEventListener("keydown",(e)=>{if(e.key==="Escape"){for(const d of document.querySelectorAll("details[data-harbour-company-picker][open]"))d.removeAttribute("open")}});document.addEventListener("toggle",(e)=>{const d=e.target;if(d instanceof HTMLDetailsElement&&d.hasAttribute("data-harbour-company-picker")&&d.open){const inp=d.querySelector("[data-harbour-picker-search]");if(inp instanceof HTMLInputElement){inp.value="";for(const o of d.querySelectorAll("[data-harbour-picker-option]"))o.removeAttribute("hidden");requestAnimationFrame(()=>inp.focus())}}},true);document.addEventListener("input",(e)=>{const inp=e.target;if(!(inp instanceof HTMLInputElement)||!inp.hasAttribute("data-harbour-picker-search"))return;const d=inp.closest("details[data-harbour-company-picker]");if(!d)return;const q=inp.value.trim().toLowerCase();for(const o of d.querySelectorAll("[data-harbour-picker-option]")){const label=(o.getAttribute("data-label")||"").toLowerCase();if(!q||label.includes(q))o.removeAttribute("hidden");else o.setAttribute("hidden","")}})})();`;
 
 // =============================================================================
 // Styles — 1:1 siliconharbour.dev visual identity painted in @harrhy/ui tokens
@@ -94,6 +187,8 @@ const brandLinkStyles = css({
 const brandLogoStyles = css({
   height: "2rem",
   width: "auto",
+  maxWidth: "8rem",
+  objectFit: "contain",
   display: "block",
 });
 
@@ -101,7 +196,7 @@ const navListStyles = css({
   display: "flex",
   flexWrap: "wrap",
   alignItems: "center",
-  gap: space(2.5),
+  gap: space(2),
 });
 
 const navLinkStyles = css({
@@ -119,7 +214,7 @@ const navLinkStyles = css({
 
 const navLinkActiveStyles = css({
   color: tokens.ink,
-  fontWeight: 600,
+  fontWeight: 500,
   textDecorationColor: tokens.accent,
 });
 
@@ -212,6 +307,7 @@ const twoUpCardsStyles = css({
   display: "grid",
   gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
   gap: space(2),
+  alignItems: "start",
   "@media (max-width: 640px)": {
     gridTemplateColumns: "minmax(0, 1fr)",
   },
@@ -244,6 +340,28 @@ const logoTileLinkStyles = css({
   },
 });
 
+const logoBoxLgStyles = css({
+  width: "5rem",
+  height: "5rem",
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  overflow: "hidden",
+  background: tokens.surface,
+});
+
+const avatarBoxLgStyles = css({
+  width: "6rem",
+  height: "6rem",
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  overflow: "hidden",
+  background: tokens.surface,
+});
+
 const logoBoxMdStyles = css({
   width: "3rem",
   height: "3rem",
@@ -253,6 +371,18 @@ const logoBoxMdStyles = css({
   justifyContent: "center",
   overflow: "hidden",
   background: tokens.surface,
+});
+
+const logoBoxBorderedMdStyles = css({
+  width: "3rem",
+  height: "3rem",
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  overflow: "hidden",
+  background: tokens.surface,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
 });
 
 const logoBoxSmStyles = css({
@@ -273,6 +403,13 @@ const logoImgStyles = css({
   display: "block",
 });
 
+const avatarImgStyles = css({
+  width: "100%",
+  height: "100%",
+  objectFit: "cover",
+  display: "block",
+});
+
 const logoFallbackStyles = css({
   width: "100%",
   height: "100%",
@@ -280,9 +417,19 @@ const logoFallbackStyles = css({
   alignItems: "center",
   justifyContent: "center",
   background: tokens.selectedSurface,
-  color: tokens.ink,
+  color: tokens.muted,
   fontWeight: 600,
-  fontSize: "1rem",
+  fontSize: "1.125rem",
+});
+
+const featuredListWrapStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: space(2),
+  maxWidth: "75%",
+  "@media (max-width: 720px)": {
+    maxWidth: "100%",
+  },
 });
 
 const featuredEventCardStyles = css({
@@ -290,20 +437,16 @@ const featuredEventCardStyles = css({
   position: "relative",
   textDecoration: "none",
   color: tokens.ink,
-  border: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
   background: tokens.surface,
   overflow: "hidden",
-  maxWidth: "75%",
   transition: "border-color 120ms ease",
   "&:hover": {
     borderColor: tokens.border,
   },
-  "@media (max-width: 720px)": {
-    maxWidth: "100%",
-  },
 });
 
-const featuredCoverWrapStyles = css({
+const bannerCoverWrapStyles = css({
   position: "relative",
   width: "100%",
   aspectRatio: "3 / 1",
@@ -311,15 +454,24 @@ const featuredCoverWrapStyles = css({
   background: tokens.elevated,
 });
 
+const videoCoverWrapStyles = css({
+  position: "relative",
+  width: "100%",
+  aspectRatio: "16 / 9",
+  overflow: "hidden",
+  background: tokens.elevated,
+});
+
 const featuredInsetBodyStyles = css({
   position: "relative",
-  margin: "-1.5rem 0.75rem 0.75rem",
-  padding: space(2),
+  zIndex: 1,
+  margin: `-1.5rem ${space(1.5)} ${space(1.5)}`,
+  padding: space(1.5),
   background: tokens.surface,
   border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
   display: "flex",
   flexDirection: "column",
-  gap: space(0.75),
+  gap: space(1),
 });
 
 const eventCardLinkStyles = css({
@@ -344,8 +496,8 @@ const eventCardWithCoverStyles = css({
 const eventInsetBoxStyles = css({
   position: "relative",
   zIndex: 1,
-  margin: `-2.25rem ${space(1.5)} 0`,
-  padding: space(1.5),
+  margin: `-1.75rem ${space(1.5)} 0`,
+  padding: space(2),
   background: tokens.surface,
   border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
   display: "flex",
@@ -355,6 +507,8 @@ const eventInsetBoxStyles = css({
 
 const cardStackStyles = css({
   display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
+  minWidth: 0,
   position: "relative",
   paddingBottom: "6px",
   paddingRight: "6px",
@@ -380,7 +534,9 @@ const recurringCardLinkStyles = css({
   position: "relative",
   display: "flex",
   alignItems: "flex-start",
-  gap: space(1.5),
+  minWidth: 0,
+  overflow: "hidden",
+  gap: space(1.25),
   padding: space(1.5),
   textDecoration: "none",
   color: tokens.ink,
@@ -393,8 +549,8 @@ const recurringCardLinkStyles = css({
 });
 
 const eventIconBoxStyles = css({
-  width: "2.75rem",
-  height: "2.75rem",
+  width: "3.5rem",
+  height: "3.5rem",
   flexShrink: 0,
   overflow: "hidden",
   background: tokens.surface,
@@ -421,19 +577,17 @@ const clampTwoLinesStyles = css({
   overflow: "hidden",
 });
 
+const clampThreeLinesStyles = css({
+  display: "-webkit-box",
+  WebkitLineClamp: 3,
+  WebkitBoxOrient: "vertical",
+  overflow: "hidden",
+});
+
 const truncateLineStyles = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-});
-
-const eventCoverWrapStyles = css({
-  position: "relative",
-  width: "100%",
-  aspectRatio: "16 / 9",
-  overflow: "hidden",
-  background: tokens.elevated,
-  borderBottom: `1px solid color-mix(in oklab, ${tokens.border} 40%, transparent)`,
 });
 
 const eventCoverImgStyles = css({
@@ -446,15 +600,19 @@ const eventCoverImgStyles = css({
 const eventCoverTintStyles = css({
   position: "absolute",
   inset: 0,
-  background: `color-mix(in oklab, ${tokens.border} 16%, transparent)`,
+  background: `color-mix(in oklab, ${tokens.border} 15%, transparent)`,
   pointerEvents: "none",
+  transition: "opacity 150ms ease",
+  "a:hover &": {
+    opacity: 0,
+  },
 });
 
 const eventCardBodyStyles = css({
   padding: space(2),
   display: "flex",
   flexDirection: "column",
-  gap: space(0.75),
+  gap: space(1),
 });
 
 const jobRowLinkStyles = css({
@@ -483,18 +641,20 @@ const companyHeaderStyles = css({
 });
 
 const dividerRowStyles = css({
-  borderTop: `1px solid ${tokens.selectedSurface}`,
+  borderTop: `1px solid color-mix(in oklab, ${tokens.border} 40%, transparent)`,
 });
 
 const chipLinkStyles = css({
   display: "inline-flex",
   alignItems: "center",
+  gap: space(0.75),
   padding: `${space(0.75)} ${space(1.5)}`,
   fontSize: "0.875rem",
   textDecoration: "none",
   color: tokens.ink,
   border: `1px solid ${tokens.border}`,
   background: tokens.surface,
+  cursor: "pointer",
   transition: "background 120ms ease, border-color 120ms ease",
   "&:hover": {
     background: tokens.hoverSurface,
@@ -511,21 +671,68 @@ const chipActiveStyles = css({
   },
 });
 
+const primaryCtaButtonStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: space(1),
+  padding: `${space(1)} ${space(2)}`,
+  fontSize: "0.875rem",
+  fontWeight: 500,
+  textDecoration: "none",
+  background: tokens.accent,
+  color: tokens.onAccent,
+  border: `1px solid ${tokens.accent}`,
+  transition: "background 120ms ease",
+  "&:hover": {
+    background: tokens.ink,
+    borderColor: tokens.ink,
+  },
+});
+
+const secondaryCtaButtonStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: space(1),
+  padding: `${space(1)} ${space(2)}`,
+  fontSize: "0.875rem",
+  fontWeight: 500,
+  textDecoration: "none",
+  background: tokens.selectedSurface,
+  color: tokens.ink,
+  border: "1px solid transparent",
+  transition: "background 120ms ease, border-color 120ms ease",
+  "&:hover": {
+    borderColor: tokens.border,
+  },
+});
+
 const tagPillStyles = css({
   display: "inline-flex",
   alignItems: "center",
-  padding: `0.15rem 0.5rem`,
+  padding: "0.15rem 0.5rem",
   fontSize: "0.75rem",
   fontWeight: 500,
   background: tokens.selectedSurface,
   color: tokens.ink,
   textDecoration: "none",
+  flexShrink: 0,
+});
+
+const activeGreenPillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  padding: "0.15rem 0.5rem",
+  fontSize: "0.75rem",
+  fontWeight: 500,
+  background: "#dcfce7",
+  color: "#15803d",
+  flexShrink: 0,
 });
 
 const remotePillStyles = css({
   display: "inline-flex",
   alignItems: "center",
-  padding: `0.15rem 0.5rem`,
+  padding: "0.15rem 0.5rem",
   fontSize: "0.75rem",
   fontWeight: 500,
   background: "#f3e8ff",
@@ -535,7 +742,7 @@ const remotePillStyles = css({
 const hybridPillStyles = css({
   display: "inline-flex",
   alignItems: "center",
-  padding: `0.15rem 0.5rem`,
+  padding: "0.15rem 0.5rem",
   fontSize: "0.75rem",
   fontWeight: 500,
   background: "#ffedd5",
@@ -545,7 +752,7 @@ const hybridPillStyles = css({
 const onsitePillStyles = css({
   display: "inline-flex",
   alignItems: "center",
-  padding: `0.15rem 0.5rem`,
+  padding: "0.15rem 0.5rem",
   fontSize: "0.75rem",
   fontWeight: 500,
   background: "#dbeafe",
@@ -557,6 +764,67 @@ const calendarBoxStyles = css({
   padding: space(2),
 });
 
+const calendarBorderedWrapStyles = css({
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+});
+
+const calendarHeaderGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+  marginBottom: space(1),
+  textAlign: "center",
+  fontSize: "0.75rem",
+  fontWeight: 500,
+  color: tokens.muted,
+});
+
+const calendarDaysGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+  columnGap: "0",
+  rowGap: "0.25rem",
+  textAlign: "center",
+});
+
+const calendarNavBtnStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: space(0.75),
+  color: tokens.muted,
+  textDecoration: "none",
+  transition: "color 120ms ease, background 120ms ease",
+  "&:hover": {
+    color: tokens.ink,
+    background: tokens.hoverSurface,
+  },
+});
+
+const calendarCellBaseStyles = css({
+  position: "relative",
+  width: "100%",
+  minWidth: 0,
+  aspectRatio: "1 / 1",
+  boxSizing: "border-box",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "flex-start",
+  padding: "0.25rem 0",
+  fontSize: "0.875rem",
+  lineHeight: 1.2,
+  textDecoration: "none",
+  transition: "background 120ms ease, color 120ms ease",
+});
+
+const calendarCellClickableStyles = css({
+  cursor: "pointer",
+  "&:hover": {
+    background: tokens.hoverSurface,
+  },
+});
+
 const ctaBoxStyles = css({
   border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
   background: tokens.surface,
@@ -566,67 +834,13 @@ const ctaBoxStyles = css({
   gap: space(1.25),
 });
 
-const ctaRowLinkStyles = css({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: space(1),
-  padding: `${space(0.85)} ${space(1.25)}`,
-  fontSize: "0.8125rem",
-  fontWeight: 500,
-  textDecoration: "none",
-  color: tokens.ink,
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  transition: "background 120ms ease, border-color 120ms ease",
-  "&:hover": {
-    background: tokens.hoverSurface,
-  },
-});
-
-const ctaMcpShineLinkStyles = css({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: space(1),
-  padding: `${space(0.85)} ${space(1.25)}`,
-  fontSize: "0.8125rem",
-  fontWeight: 600,
-  textDecoration: "none",
-  color: "#ffffff",
-  background: "linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0284c7 100%)",
-  border: "1px solid #1d4ed8",
-  boxShadow:
-    "inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px -6px rgba(37, 99, 235, 0.6)",
-  transition: "filter 120ms ease, box-shadow 120ms ease",
-  "&:hover": {
-    filter: "brightness(1.07)",
-    boxShadow:
-      "inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 16px -6px rgba(37, 99, 235, 0.75)",
-  },
-});
-
-const ctaBadgeStyles = css({
-  fontSize: "0.75rem",
-  fontFamily:
-    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-  color: tokens.muted,
-});
-
-const ctaMcpBadgeStyles = css({
-  fontSize: "0.75rem",
-  fontFamily:
-    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-  color: "#dbeafe",
-});
-
 const urlCardStyles = css({
   display: "flex",
   flexWrap: "wrap",
   alignItems: "center",
   gap: space(1.25),
   padding: `${space(1.25)} ${space(1.5)}`,
-  border: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
   background: tokens.surface,
 });
 
@@ -637,15 +851,14 @@ const urlCodeStyles = css({
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
   fontSize: "0.8125rem",
-  fontFamily:
-    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  fontFamily: tokens.font.mono,
   color: tokens.ink,
 });
 
 const comingSoonBoxStyles = css({
-  border: `1px dashed color-mix(in oklab, ${tokens.border} 80%, transparent)`,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
   background: tokens.elevated,
-  padding: `${space(2.25)} ${space(2)}`,
+  padding: `${space(2.5)} ${space(2)}`,
   textAlign: "center",
   display: "flex",
   flexDirection: "column",
@@ -735,12 +948,13 @@ const proseSubheadingStyles = css({
   color: tokens.ink,
 });
 
-const calendarGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
-  gap: "2px",
-  textAlign: "center",
-  fontSize: "0.75rem",
+const proseContainerStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1.5),
+  fontSize: "0.95rem",
+  lineHeight: 1.65,
+  color: tokens.ink,
 });
 
 const footerStyles = css({
@@ -761,13 +975,33 @@ const footerInnerStyles = css({
   color: tokens.muted,
 });
 
+const footerLinkGroupStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: space(2),
+});
+
 const footerLinkStyles = css({
   color: tokens.muted,
   textDecoration: "underline",
   textDecorationColor: `color-mix(in oklab, ${tokens.border} 45%, transparent)`,
   textUnderlineOffset: "3px",
+  transition: "color 120ms ease, text-decoration-color 120ms ease",
   "&:hover": {
     color: tokens.ink,
+    textDecorationColor: tokens.accent,
+  },
+});
+
+const inlineWikiLinkStyles = css({
+  color: tokens.ink,
+  fontWeight: 500,
+  textDecoration: "underline",
+  textDecorationColor: `color-mix(in oklab, ${tokens.border} 65%, transparent)`,
+  textUnderlineOffset: "2px",
+  "&:hover": {
+    textDecorationColor: tokens.accent,
   },
 });
 
@@ -790,77 +1024,381 @@ const directoryGridStyles = css({
   },
 });
 
+const directoryTabBarStyles = css({
+  display: "flex",
+  gap: space(0.5),
+  borderBottom: `1px solid ${tokens.border}`,
+  overflowX: "auto",
+});
+
+const directoryTabStyles = css({
+  padding: `${space(1)} ${space(2)}`,
+  fontSize: "0.875rem",
+  fontWeight: 500,
+  textDecoration: "none",
+  whiteSpace: "nowrap",
+  color: tokens.muted,
+  borderBottom: "2px solid transparent",
+  marginBottom: "-1px",
+  transition: "color 120ms ease, border-color 120ms ease",
+  "&:hover": {
+    color: tokens.ink,
+  },
+});
+
+const directoryTabActiveStyles = css({
+  color: tokens.ink,
+  borderBottomColor: tokens.accent,
+});
+
+const directoryCardStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1.5),
+  padding: space(2),
+  textDecoration: "none",
+  color: tokens.ink,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+  transition: "border-color 120ms ease",
+  "&:hover": {
+    borderColor: tokens.border,
+  },
+});
+
+const personCardStyles = css({
+  display: "flex",
+  alignItems: "center",
+  gap: space(2),
+  padding: space(2),
+  textDecoration: "none",
+  color: tokens.ink,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+  transition: "border-color 120ms ease",
+  "&:hover": {
+    borderColor: tokens.border,
+  },
+});
+
+const directoryLogoBoxStyles = css({
+  width: "4rem",
+  height: "4rem",
+  flexShrink: 0,
+  overflow: "hidden",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: tokens.surface,
+});
+
+const techGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+  gap: space(1.5),
+  "@media (max-width: 1024px)": {
+    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+  },
+  "@media (max-width: 640px)": {
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  },
+});
+
+const techCardStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: space(1),
+  padding: space(1.5),
+  textDecoration: "none",
+  color: tokens.ink,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+  transition: "border-color 120ms ease",
+  "&:hover": {
+    borderColor: tokens.border,
+  },
+});
+
+const techChipCompactStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: space(0.5),
+  padding: `${space(0.5)} ${space(1)}`,
+  fontSize: "0.75rem",
+  textDecoration: "none",
+  color: tokens.ink,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  background: tokens.surface,
+  transition: "border-color 120ms ease, background 120ms ease",
+  "&:hover": {
+    borderColor: tokens.border,
+    background: tokens.hoverSurface,
+  },
+});
+
+const techCategoryGroupChipStyles = css({
+  display: "inline-flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: "0.3rem",
+  padding: `${space(0.5)} ${space(1)}`,
+  fontSize: "0.75rem",
+  background: tokens.elevated,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
+  color: tokens.ink,
+});
+
+const techMonogramStyles = css({
+  width: "1.5rem",
+  height: "1.5rem",
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: tokens.elevated,
+  color: tokens.muted,
+  fontSize: "0.75rem",
+  fontWeight: 500,
+});
+
+const techMiniLogoStyles = css({
+  width: "1.25rem",
+  height: "1.25rem",
+  padding: "1px",
+  objectFit: "contain",
+  background: tokens.surface,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 45%, transparent)`,
+});
+
+const companyPickerStyles = css({
+  position: "relative",
+  minWidth: "14rem",
+  flex: "0 1 16rem",
+});
+
+const companyPickerSummaryStyles = css({
+  listStyle: "none",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1),
+  height: "var(--hui-control-height)",
+  padding: "0 0.75rem",
+  fontSize: "0.875rem",
+  border: "1px solid var(--hui-control-border)",
+  background: tokens.surface,
+  color: tokens.ink,
+  cursor: "pointer",
+  userSelect: "none",
+  "&::-webkit-details-marker": {
+    display: "none",
+  },
+  "&:hover": {
+    borderColor: tokens.accent,
+  },
+});
+
+const companyPickerPanelStyles = css({
+  position: "absolute",
+  top: "calc(100% + 4px)",
+  left: 0,
+  minWidth: "100%",
+  width: "18rem",
+  maxWidth: "90vw",
+  maxHeight: "20rem",
+  display: "flex",
+  flexDirection: "column",
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  boxShadow: "0 10px 28px -8px rgba(0, 0, 0, 0.18)",
+  zIndex: 40,
+});
+
+const companyPickerSearchWrapStyles = css({
+  padding: space(1),
+  borderBottom: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
+  background: tokens.canvas,
+});
+
+const companyPickerSearchInputStyles = css({
+  width: "100%",
+  boxSizing: "border-box",
+  padding: "0.35rem 0.55rem",
+  fontSize: "0.8125rem",
+  border: "1px solid var(--hui-control-border)",
+  background: tokens.surface,
+  color: tokens.ink,
+  fontFamily: "inherit",
+});
+
+const companyPickerListStyles = css({
+  overflowY: "auto",
+  padding: space(0.5),
+  display: "flex",
+  flexDirection: "column",
+  gap: "2px",
+});
+
+const companyPickerOptionStyles = css({
+  display: "flex",
+  alignItems: "center",
+  gap: space(1),
+  padding: "0.45rem 0.6rem",
+  fontSize: "0.85rem",
+  textDecoration: "none",
+  color: tokens.ink,
+  transition: "background 100ms ease",
+  "&:hover": {
+    background: tokens.hoverSurface,
+  },
+  "&[data-active='1']": {
+    background: tokens.elevated,
+    fontWeight: 600,
+  },
+  "&[hidden]": {
+    display: "none",
+  },
+});
+
+const companyPickerLogoStyles = css({
+  width: "1.35rem",
+  height: "1.35rem",
+  flexShrink: 0,
+  padding: "1px",
+  objectFit: "contain",
+  background: tokens.surface,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+});
+
+const companyPickerMonogramStyles = css({
+  width: "1.35rem",
+  height: "1.35rem",
+  flexShrink: 0,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: tokens.elevated,
+  color: tokens.muted,
+  fontSize: "0.7rem",
+  fontWeight: 600,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+});
+
+const newsHeroGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  gap: space(3),
+  "@media (max-width: 720px)": {
+    gridTemplateColumns: "minmax(0, 1fr)",
+  },
+});
+
+const newsRowLinkStyles = css({
+  display: "flex",
+  gap: space(2),
+  padding: `${space(2)} 0`,
+  textDecoration: "none",
+  color: tokens.ink,
+  borderBottom: `1px solid color-mix(in oklab, ${tokens.border} 40%, transparent)`,
+  "&:last-child": {
+    borderBottom: "none",
+  },
+  "&:hover h3": {
+    textDecoration: "underline",
+    textDecorationColor: tokens.border,
+    textUnderlineOffset: "2px",
+  },
+});
+
+const codePreStyles = css({
+  margin: 0,
+  padding: space(1.5),
+  background: tokens.elevated,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 60%, transparent)`,
+  overflowX: "auto",
+  fontSize: "0.8125rem",
+  lineHeight: 1.55,
+  fontFamily: tokens.font.mono,
+  color: tokens.ink,
+});
+
+const apiTableStyles = css({
+  width: "100%",
+  borderCollapse: "collapse",
+  fontSize: "0.875rem",
+  "& th": {
+    textAlign: "left",
+    padding: `${space(1)} ${space(1.5)} ${space(1)} 0`,
+    borderBottom: `1px solid ${tokens.border}`,
+    fontWeight: 600,
+    color: tokens.ink,
+  },
+  "& td": {
+    padding: `${space(1)} ${space(1.5)} ${space(1)} 0`,
+    borderBottom: `1px solid color-mix(in oklab, ${tokens.border} 40%, transparent)`,
+    verticalAlign: "top",
+  },
+});
+
 // =============================================================================
-// Formatting helpers
+// Timezone, Recurrence & Formatting Helpers (America/St_Johns)
 // =============================================================================
 
-function formatShortDate(ms: number): string {
-  return new Date(ms).toLocaleDateString("en-CA", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "America/St_Johns",
-  });
+const ST_JOHNS_TZ = "America/St_Johns";
+
+const DOW_INDEX: Readonly<Record<string, number>> = {
+  SU: 0,
+  MO: 1,
+  TU: 2,
+  WE: 3,
+  TH: 4,
+  FR: 5,
+  SA: 6,
+};
+
+const DOW_SHORT_INDEX: Readonly<Record<string, number>> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+const DOW_FULL_NAMES: Readonly<Record<string, string>> = {
+  SU: "Sunday",
+  MO: "Monday",
+  TU: "Tuesday",
+  WE: "Wednesday",
+  TH: "Thursday",
+  FR: "Friday",
+  SA: "Saturday",
+};
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
 }
 
-function formatEventDateTime(ms: number): string {
-  const d = new Date(ms);
-  const datePart = d.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: "America/St_Johns",
-  });
-  const timePart = d.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "America/St_Johns",
-  });
-  return `${datePart} at ${timePart}`;
+function formatYmd(year: number, month0: number, day: number): string {
+  return `${year}-${pad2(month0 + 1)}-${pad2(day)}`;
 }
 
-function describeRecurrence(rule: string | null | undefined): string | null {
-  if (!rule) return null;
-  let freq = "";
-  let interval = 1;
-  let dayCode = "";
-  let pos = 0;
-  for (const part of rule.split(";")) {
-    const [k, v] = part.split("=");
-    if (k === "FREQ" && v) freq = v;
-    if (k === "INTERVAL" && v) interval = Number.parseInt(v, 10) || 1;
-    if (k === "BYDAY" && v) {
-      const m = /^(-?\d)?([A-Z]{2})$/.exec(v);
-      if (m) {
-        if (m[1]) pos = Number.parseInt(m[1], 10);
-        dayCode = m[2] ?? "";
-      }
-    }
-  }
-  const dayNames: Record<string, string> = {
-    SU: "Sunday",
-    MO: "Monday",
-    TU: "Tuesday",
-    WE: "Wednesday",
-    TH: "Thursday",
-    FR: "Friday",
-    SA: "Saturday",
-  };
-  const day = dayNames[dayCode] ?? dayCode;
-  if (freq === "WEEKLY") {
-    return interval === 2 ? `Every other ${day}` : `Every ${day}`;
-  }
-  if (freq === "MONTHLY") {
-    const ordinals: Record<number, string> = {
-      1: "First",
-      2: "Second",
-      3: "Third",
-      4: "Fourth",
-      [-1]: "Last",
-    };
-    return `${ordinals[pos] ?? ""} ${day} of every month`.trim();
-  }
-  return "Recurring";
+function parseDateKey(
+  raw: string | null | undefined,
+): { year: number; month: number; day: number } | null {
+  if (!raw) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+  return { year, month, day };
+}
+
+function daysInUtcMonth(year: number, month0: number): number {
+  return new Date(Date.UTC(year, month0 + 1, 0)).getUTCDate();
 }
 
 function getStJohnsDateParts(date: Date): {
@@ -870,7 +1408,7 @@ function getStJohnsDateParts(date: Date): {
   dow: number;
 } {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/St_Johns",
+    timeZone: ST_JOHNS_TZ,
     year: "numeric",
     month: "numeric",
     day: "numeric",
@@ -887,42 +1425,370 @@ function getStJohnsDateParts(date: Date): {
     parts.find((p) => p.type === "day")?.value ?? date.getUTCDate(),
   );
   const weekday = parts.find((p) => p.type === "weekday")?.value ?? "Sun";
-  const dowMap: Record<string, number> = {
-    Sun: 0,
-    Mon: 1,
-    Tue: 2,
-    Wed: 3,
-    Thu: 4,
-    Fri: 5,
-    Sat: 6,
-  };
-  return { year, month, day, dow: dowMap[weekday] ?? 0 };
+  return { year, month, day, dow: DOW_SHORT_INDEX[weekday] ?? 0 };
 }
 
-function nextOccurrenceLabel(rule: string | null | undefined): string | null {
-  if (!rule) return null;
-  const m = /BYDAY=(?:-?\d)?(SU|MO|TU|WE|TH|FR|SA)/.exec(rule);
-  if (!m) return null;
-  const dayIdxMap: Record<string, number> = {
-    SU: 0,
-    MO: 1,
-    TU: 2,
-    WE: 3,
-    TH: 4,
-    FR: 5,
-    SA: 6,
-  };
-  const targetDow = dayIdxMap[m[1]!] ?? 0;
-  const today = getStJohnsDateParts(new Date());
-  const diff = (targetDow - today.dow + 7) % 7 || 7;
-  const next = new Date(
-    Date.UTC(today.year, today.month, today.day + diff, 12, 0, 0),
+export function toStJohnsDateKey(ms: number): string {
+  const p = getStJohnsDateParts(new Date(ms));
+  return formatYmd(p.year, p.month, p.day);
+}
+
+function daysBetweenYmd(
+  a: { year: number; month: number; day: number },
+  b: { year: number; month: number; day: number },
+): number {
+  return Math.round(
+    (Date.UTC(b.year, b.month, b.day) - Date.UTC(a.year, a.month, a.day)) /
+      86_400_000,
   );
-  return next.toLocaleDateString("en-US", {
+}
+
+interface ParsedRRule {
+  freq: string;
+  interval: number;
+  byDays: Array<{ pos: number; dow: number; code: string }>;
+  byMonthDay: number | null;
+}
+
+function parseRecurrenceRule(
+  rule: string | null | undefined,
+): ParsedRRule | null {
+  if (!rule) return null;
+  let freq = "";
+  let interval = 1;
+  const byDays: Array<{ pos: number; dow: number; code: string }> = [];
+  let byMonthDay: number | null = null;
+
+  for (const part of rule.split(";")) {
+    const [rawK, rawV] = part.split("=");
+    const k = rawK?.trim().toUpperCase();
+    const v = rawV?.trim().toUpperCase();
+    if (!k || !v) continue;
+    if (k === "FREQ") freq = v;
+    else if (k === "INTERVAL")
+      interval = Math.max(1, Number.parseInt(v, 10) || 1);
+    else if (k === "BYMONTHDAY") {
+      const md = Number.parseInt(v, 10);
+      if (Number.isFinite(md)) byMonthDay = md;
+    } else if (k === "BYDAY") {
+      for (const token of v.split(",")) {
+        const m = /^(-?\d)?(SU|MO|TU|WE|TH|FR|SA)$/.exec(token.trim());
+        if (m) {
+          const pos = m[1] ? Number.parseInt(m[1], 10) : 0;
+          const code = m[2]!;
+          byDays.push({ pos, dow: DOW_INDEX[code] ?? 0, code });
+        }
+      }
+    }
+  }
+  if (!freq) return null;
+  return { freq, interval, byDays, byMonthDay };
+}
+
+function recurringEventMatchesYmd(
+  ev: EnrichedHarbourEvent,
+  year: number,
+  month0: number,
+  day: number,
+): boolean {
+  const parsed = parseRecurrenceRule(ev.recurrence_rule);
+  if (!parsed) return false;
+  const dow = new Date(Date.UTC(year, month0, day)).getUTCDay();
+
+  if (parsed.freq === "WEEKLY") {
+    const matching = parsed.byDays.find((d) => d.dow === dow);
+    if (!matching && parsed.byDays.length > 0) return false;
+    if (parsed.interval <= 1) return true;
+    const anchor = getStJohnsDateParts(new Date(ev.starts_at));
+    const targetDow = matching ? matching.dow : anchor.dow;
+    const firstOffset = (targetDow - anchor.dow + 7) % 7;
+    const firstAnchorDate = new Date(
+      Date.UTC(anchor.year, anchor.month, anchor.day + firstOffset),
+    );
+    const firstAnchor = {
+      year: firstAnchorDate.getUTCFullYear(),
+      month: firstAnchorDate.getUTCMonth(),
+      day: firstAnchorDate.getUTCDate(),
+    };
+    const diffDays = daysBetweenYmd(firstAnchor, { year, month: month0, day });
+    const weeks = Math.floor(diffDays / 7);
+    return (
+      ((weeks % parsed.interval) + parsed.interval) % parsed.interval === 0
+    );
+  }
+
+  if (parsed.freq === "MONTHLY") {
+    if (parsed.byMonthDay !== null) {
+      return day === parsed.byMonthDay;
+    }
+    if (parsed.byDays.length === 0) return false;
+    const totalDays = daysInUtcMonth(year, month0);
+    return parsed.byDays.some((bd) => {
+      if (bd.dow !== dow) return false;
+      if (bd.pos > 0) return Math.floor((day - 1) / 7) + 1 === bd.pos;
+      if (bd.pos === -1) return day + 7 > totalDays;
+      return true;
+    });
+  }
+
+  return false;
+}
+
+export function eventOccursOnDateKey(
+  ev: EnrichedHarbourEvent,
+  dateKey: string,
+): boolean {
+  const parsed = parseDateKey(dateKey);
+  if (!parsed) return false;
+  if (ev.recurrence_rule) {
+    return recurringEventMatchesYmd(ev, parsed.year, parsed.month, parsed.day);
+  }
+  const startKey = toStJohnsDateKey(ev.starts_at);
+  const endKey =
+    ev.ends_at && ev.ends_at > ev.starts_at
+      ? toStJohnsDateKey(ev.ends_at)
+      : startKey;
+  return startKey <= dateKey && dateKey <= endKey;
+}
+
+export function isEventUpcoming(
+  ev: EnrichedHarbourEvent,
+  nowMs = Date.now(),
+): boolean {
+  if (ev.recurrence_rule) return true;
+  const endMs =
+    ev.ends_at && ev.ends_at > ev.starts_at ? ev.ends_at : ev.starts_at;
+  const todayKey = toStJohnsDateKey(nowMs);
+  const endKey = toStJohnsDateKey(endMs);
+  return endKey >= todayKey || endMs >= nowMs;
+}
+
+export function isEventPast(
+  ev: EnrichedHarbourEvent,
+  nowMs = Date.now(),
+): boolean {
+  if (ev.recurrence_rule) return false;
+  const endMs =
+    ev.ends_at && ev.ends_at > ev.starts_at ? ev.ends_at : ev.starts_at;
+  return endMs < nowMs && toStJohnsDateKey(endMs) < toStJohnsDateKey(nowMs);
+}
+
+function formatShortDate(ms: number): string {
+  return new Date(ms).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
+    year: "numeric",
+    timeZone: ST_JOHNS_TZ,
+  });
+}
+
+function formatLongDate(ms: number): string {
+  return new Date(ms).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: ST_JOHNS_TZ,
+  });
+}
+
+function formatDateKeyLong(dateKey: string): string {
+  const p = parseDateKey(dateKey);
+  if (!p) return dateKey;
+  return new Date(
+    Date.UTC(p.year, p.month, p.day, 12, 0, 0),
+  ).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
     timeZone: "UTC",
   });
+}
+
+function formatTimeOnly(ms: number): string {
+  return new Date(ms).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: ST_JOHNS_TZ,
+  });
+}
+
+function formatEventCardSchedule(ev: EnrichedHarbourEvent): string {
+  const start = new Date(ev.starts_at);
+  const datePart = start.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: ST_JOHNS_TZ,
+  });
+  const startTime = formatTimeOnly(ev.starts_at);
+  if (ev.ends_at && ev.ends_at > ev.starts_at) {
+    const startKey = toStJohnsDateKey(ev.starts_at);
+    const endKey = toStJohnsDateKey(ev.ends_at);
+    if (startKey === endKey) {
+      return `${datePart} at ${startTime} - ${formatTimeOnly(ev.ends_at)}`;
+    }
+    const startMonthDay = start.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: ST_JOHNS_TZ,
+    });
+    const endMonthDayYear = new Date(ev.ends_at).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: ST_JOHNS_TZ,
+    });
+    return `${startMonthDay} - ${endMonthDayYear}`;
+  }
+  return `${datePart} at ${startTime}`;
+}
+
+function formatOneOffDetailWhen(ev: EnrichedHarbourEvent): string {
+  const start = new Date(ev.starts_at);
+  const startFullDate = start.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: ST_JOHNS_TZ,
+  });
+  const startTime = formatTimeOnly(ev.starts_at);
+  if (ev.ends_at && ev.ends_at > ev.starts_at) {
+    const startKey = toStJohnsDateKey(ev.starts_at);
+    const endKey = toStJohnsDateKey(ev.ends_at);
+    if (startKey === endKey) {
+      return `${startFullDate} at ${startTime} - ${formatTimeOnly(ev.ends_at)}`;
+    }
+    const endFull = new Date(ev.ends_at).toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      timeZone: ST_JOHNS_TZ,
+    });
+    return `${startFullDate} at ${startTime} - ${endFull} at ${formatTimeOnly(ev.ends_at)}`;
+  }
+  return `${startFullDate} at ${startTime}`;
+}
+
+function describeRecurrence(rule: string | null | undefined): string | null {
+  const parsed = parseRecurrenceRule(rule);
+  if (!parsed) return null;
+  const firstDay = parsed.byDays[0];
+  const day = firstDay ? (DOW_FULL_NAMES[firstDay.code] ?? firstDay.code) : "";
+  if (parsed.freq === "WEEKLY") {
+    return parsed.interval === 2 ? `Every other ${day}` : `Every ${day}`;
+  }
+  if (parsed.freq === "MONTHLY" && firstDay) {
+    const ordinals: Record<number, string> = {
+      1: "First",
+      2: "Second",
+      3: "Third",
+      4: "Fourth",
+      [-1]: "Last",
+    };
+    return `${ordinals[firstDay.pos] ?? ""} ${day} of every month`.trim();
+  }
+  return "Recurring";
+}
+
+function extractDescriptionTimeSuffix(
+  description: string | null | undefined,
+): string | null {
+  if (!description) return null;
+  const rangeMatch =
+    /\bfrom\s+(\d{1,2}(?::\d{2})?\s*(?:AM|PM)?)\s*(?:to|-)\s*(\d{1,2}(?::\d{2})?\s*(?:AM|PM))\b/i.exec(
+      description,
+    );
+  if (rangeMatch) {
+    let startStr = rangeMatch[1]!.trim().toUpperCase();
+    const endStr = rangeMatch[2]!.trim().toUpperCase();
+    const endMeridiem = /(AM|PM)$/.exec(endStr)?.[1] ?? "PM";
+    if (!/(AM|PM)$/.test(startStr)) {
+      if (!startStr.includes(":")) startStr = `${startStr}:00`;
+      startStr = `${startStr} ${endMeridiem}`;
+    }
+    return `at ${startStr} - ${endStr}`;
+  }
+  return null;
+}
+
+function recurringTimeSuffix(ev: EnrichedHarbourEvent): string | null {
+  // Exact-minute timestamps come from explicit schedule times; non-zero seconds indicate a legacy createdAt fallback.
+  if (ev.starts_at % 60_000 === 0) {
+    const startTime = formatTimeOnly(ev.starts_at);
+    if (ev.ends_at && ev.ends_at > ev.starts_at) {
+      return `at ${startTime} - ${formatTimeOnly(ev.ends_at)}`;
+    }
+    return `at ${startTime}`;
+  }
+  return extractDescriptionTimeSuffix(ev.event_description);
+}
+
+function upcomingRecurringOccurrences(
+  ev: EnrichedHarbourEvent,
+  maxCount = 4,
+): Array<{ dateKey: string; shortLabel: string; fullLabel: string }> {
+  if (!ev.recurrence_rule) return [];
+  const today = getStJohnsDateParts(new Date());
+  const timeSuffix = recurringTimeSuffix(ev);
+  const results: Array<{
+    dateKey: string;
+    shortLabel: string;
+    fullLabel: string;
+  }> = [];
+
+  for (let offset = 0; offset < 120 && results.length < maxCount; offset += 1) {
+    const probe = new Date(
+      Date.UTC(today.year, today.month, today.day + offset, 12, 0, 0),
+    );
+    const y = probe.getUTCFullYear();
+    const m = probe.getUTCMonth();
+    const d = probe.getUTCDate();
+    if (recurringEventMatchesYmd(ev, y, m, d)) {
+      const dateKey = formatYmd(y, m, d);
+      const shortLabel = probe.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+      const fullDate = probe.toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+      results.push({
+        dateKey,
+        shortLabel,
+        fullLabel: timeSuffix ? `${fullDate} ${timeSuffix}` : fullDate,
+      });
+    }
+  }
+  return results;
+}
+
+function eventStatusBadge(
+  ev: EnrichedHarbourEvent,
+  nowMs = Date.now(),
+): { label: string; active: boolean } | null {
+  if (ev.recurrence_rule) return null;
+  const endMs =
+    ev.ends_at && ev.ends_at > ev.starts_at ? ev.ends_at : ev.starts_at;
+  if (ev.starts_at <= nowMs && endMs >= nowMs) {
+    return { label: "Happening now", active: true };
+  }
+  const todayKey = toStJohnsDateKey(nowMs);
+  const startKey = toStJohnsDateKey(ev.starts_at);
+  const endKey = toStJohnsDateKey(endMs);
+  if (startKey === todayKey && ev.starts_at > nowMs) {
+    return { label: "Today", active: false };
+  }
+  if (endKey === todayKey && endMs < nowMs) {
+    return { label: "Earlier today", active: false };
+  }
+  return null;
 }
 
 function resolveImageSrc(raw: string | null | undefined): string | null {
@@ -941,6 +1807,8 @@ function cleanWikiText(raw: string): string {
   return raw
     .replace(/\[\[([^\]]+)\]\]/g, "$1")
     .replace(/\{([^}]+)\}/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_`]+/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -951,6 +1819,42 @@ function normalizeExternalHref(raw: string | null | undefined): string | null {
   if (!trimmed) return null;
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
+}
+
+function externalHostname(raw: string | null | undefined): string {
+  const href = normalizeExternalHref(raw);
+  if (!href) return "external site";
+  try {
+    return new URL(href).hostname.replace(/^www\./i, "");
+  } catch {
+    return "external site";
+  }
+}
+
+const KNOWN_NEWS_DOMAINS: Readonly<Record<string, string>> = {
+  "betakit.com": "BetaKit",
+  "entrevestor.com": "Entrevestor",
+  "cbc.ca": "CBC",
+  "vocm.com": "VOCM",
+  "ntv.ca": "NTV",
+  "theindependent.ca": "The Independent",
+  "gazette.mun.ca": "MUN Gazette",
+  "mun.ca": "Memorial University",
+  "allnewfoundlandlabrador.com": "allNewfoundlandLabrador",
+  "atlanticbusinessmagazine.ca": "Atlantic Business Magazine",
+  "techcrunch.com": "TechCrunch",
+  "saltwire.com": "SaltWire",
+};
+
+function resolveNewsSourceLabel(item: EnrichedHarbourNews): string | null {
+  if (item.entity_name) return item.entity_name;
+  if (!item.news_url) return null;
+  const host = externalHostname(item.news_url).toLowerCase();
+  if (KNOWN_NEWS_DOMAINS[host]) return KNOWN_NEWS_DOMAINS[host]!;
+  for (const [domain, label] of Object.entries(KNOWN_NEWS_DOMAINS)) {
+    if (host.endsWith(`.${domain}`)) return label;
+  }
+  return host !== "external site" ? host : null;
 }
 
 function buildQueryUrl(
@@ -967,8 +1871,361 @@ function buildQueryUrl(
 }
 
 // =============================================================================
+// Wiki-Link & Rich Text Resolution (`[[{Role} at {Company}]]`, `[[Company]]`)
+// =============================================================================
+
+type EntityLookupMap = Map<string, EnrichedHarbourEntity>;
+
+function normLookupKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u2032`]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\s+/g, " ");
+}
+
+function buildEntityLookup(
+  entities: readonly EnrichedHarbourEntity[] | undefined,
+): EntityLookupMap {
+  const map: EntityLookupMap = new Map();
+  if (!entities || entities.length === 0) return map;
+
+  const registerAlias = (alias: string, entity: EnrichedHarbourEntity) => {
+    const key = normLookupKey(alias);
+    if (key && !map.has(key)) map.set(key, entity);
+  };
+
+  // First pass: exact names & exact slugs (prioritizing companies/groups/education/people over technologies)
+  const prioritized = [...entities].toSorted((a, b) => {
+    const pa = a.entity_kind === "technology" ? 1 : 0;
+    const pb = b.entity_kind === "technology" ? 1 : 0;
+    return pa - pb;
+  });
+
+  for (const entity of prioritized) {
+    map.set(normLookupKey(entity.entity_name), entity);
+    registerAlias(entity.entity_slug, entity);
+  }
+
+  // Second pass: stripped corporate suffixes, "(formerly ...)" names, and common local shorthand
+  for (const entity of prioritized) {
+    const name = entity.entity_name;
+    const withoutFormerly = name.replace(/\s*\(formerly\s+([^)]+)\)/i, "");
+    if (withoutFormerly !== name) {
+      registerAlias(withoutFormerly, entity);
+      const formerMatch = /\(formerly\s+([^)]+)\)/i.exec(name);
+      if (formerMatch?.[1]) registerAlias(formerMatch[1], entity);
+    }
+    const withoutSuffix = withoutFormerly.replace(
+      /,?\s+\b(?:inc|ltd|corp|corporation|llc|limited)\.?$/i,
+      "",
+    );
+    if (withoutSuffix !== withoutFormerly) {
+      registerAlias(withoutSuffix, entity);
+    }
+    if (normLookupKey(name) === "memorial university of newfoundland") {
+      registerAlias("Memorial University", entity);
+      registerAlias("MUN", entity);
+    }
+    if (normLookupKey(name) === "nasdaq verafin") {
+      registerAlias("Verafin", entity);
+    } else if (normLookupKey(name) === "verafin") {
+      registerAlias("Nasdaq Verafin", entity);
+    }
+    if (normLookupKey(name) === "enaimco") {
+      registerAlias("Enamico", entity);
+    }
+  }
+
+  return map;
+}
+
+function lookupEntityRef(
+  rawName: string,
+  lookup: EntityLookupMap,
+): EnrichedHarbourEntity | undefined {
+  const key = normLookupKey(rawName);
+  if (!key) return undefined;
+  const direct = lookup.get(key);
+  if (direct) return direct;
+  const stripped = key.replace(
+    /,?\s+\b(?:inc|ltd|corp|corporation|llc|limited)\.?$/i,
+    "",
+  );
+  return lookup.get(stripped);
+}
+
+interface ParsedWikiToken {
+  role: string | null;
+  prep: string | null;
+  targetText: string;
+  targetEntity?: EnrichedHarbourEntity;
+}
+
+function parseWikiBracketContent(
+  inner: string,
+  lookup: EntityLookupMap,
+): ParsedWikiToken {
+  const trimmed = inner.trim();
+
+  // Form 1: `{Role} at/of/with/for {Org}`
+  const bracedBoth = /^\{([^}]+)\}\s+(at|of|with|for)\s+\{([^}]+)\}$/i.exec(
+    trimmed,
+  );
+  if (bracedBoth) {
+    const role = bracedBoth[1]!.trim();
+    const prep = bracedBoth[2]!.trim().toLowerCase();
+    const org = bracedBoth[3]!.trim();
+    return {
+      role,
+      prep,
+      targetText: org,
+      targetEntity: lookupEntityRef(org, lookup),
+    };
+  }
+
+  // Form 2: `Role at/of/with/for {Org}`
+  const bracedOrg = /^([^{}]+?)\s+(at|of|with|for)\s+\{([^}]+)\}$/i.exec(
+    trimmed,
+  );
+  if (bracedOrg) {
+    const role = bracedOrg[1]!.trim();
+    const prep = bracedOrg[2]!.trim().toLowerCase();
+    const org = bracedOrg[3]!.trim();
+    return {
+      role,
+      prep,
+      targetText: org,
+      targetEntity: lookupEntityRef(org, lookup),
+    };
+  }
+
+  // Form 3: Whole string matches an entity directly
+  const cleanWhole = trimmed.replace(/^\{|\}$/g, "").trim();
+  const wholeMatch = lookupEntityRef(cleanWhole, lookup);
+  if (wholeMatch) {
+    return {
+      role: null,
+      prep: null,
+      targetText: cleanWhole,
+      targetEntity: wholeMatch,
+    };
+  }
+
+  // Form 4: Unbraced `Role at/of Org` where `Org` matches a known entity
+  const unbracedSplit = /^(.+?)\s+(at|of|with|for)\s+(.+)$/i.exec(cleanWhole);
+  if (unbracedSplit) {
+    const candidateOrg = unbracedSplit[3]!.trim();
+    const matchedOrg = lookupEntityRef(candidateOrg, lookup);
+    if (matchedOrg) {
+      return {
+        role: unbracedSplit[1]!.trim(),
+        prep: unbracedSplit[2]!.trim().toLowerCase(),
+        targetText: candidateOrg,
+        targetEntity: matchedOrg,
+      };
+    }
+  }
+
+  return {
+    role: null,
+    prep: null,
+    targetText: cleanWhole,
+    targetEntity: undefined,
+  };
+}
+
+export function extractPersonRoleAtEntity(
+  bio: string | null | undefined,
+  targetEntityId: string,
+  lookup: EntityLookupMap,
+): { matched: boolean; role: string | null } {
+  if (!bio) return { matched: false, role: null };
+  const wikiRe = /\[\[([^\]]+)\]\]/g;
+  let matched = false;
+  let match: RegExpExecArray | null;
+  while ((match = wikiRe.exec(bio)) !== null) {
+    const token = parseWikiBracketContent(match[1]!, lookup);
+    if (token.targetEntity?.entity_id === targetEntityId) {
+      if (token.role) return { matched: true, role: token.role };
+      matched = true;
+    }
+  }
+  return { matched, role: null };
+}
+
+export function findPeopleReferencingEntity(
+  allEntities: readonly EnrichedHarbourEntity[],
+  targetEntityId: string,
+): Array<{ person: EnrichedHarbourEntity; role: string | null }> {
+  const lookup = buildEntityLookup(allEntities);
+  const results: Array<{ person: EnrichedHarbourEntity; role: string | null }> =
+    [];
+  for (const candidate of allEntities) {
+    if (candidate.entity_kind !== "person") continue;
+    const { matched, role } = extractPersonRoleAtEntity(
+      candidate.entity_description,
+      targetEntityId,
+      lookup,
+    );
+    if (matched) {
+      results.push({ person: candidate, role });
+    }
+  }
+  return results.toSorted((a, b) =>
+    a.person.entity_name.localeCompare(b.person.entity_name),
+  );
+}
+
+function renderInlineRichSegments(
+  text: string,
+  lookup: EntityLookupMap,
+  keyPrefix: string,
+): RemixNode[] {
+  const nodes: RemixNode[] = [];
+  const tokenRe =
+    /\[\[([^\]]+)\]\]|\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)|\*\*([^*]+)\*\*|`([^`]+)`|\*([^*]+)\*/g;
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+  let seq = 0;
+
+  while ((match = tokenRe.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      nodes.push(text.slice(lastIdx, match.index));
+    }
+    const key = `${keyPrefix}-${seq++}`;
+    if (match[1] !== undefined) {
+      const parsed = parseWikiBracketContent(match[1], lookup);
+      const linkNode = parsed.targetEntity ? (
+        <a
+          key={`${key}-link`}
+          href={entityDetailHref(parsed.targetEntity)}
+          mix={[inlineWikiLinkStyles]}
+        >
+          {parsed.targetEntity.entity_name}
+        </a>
+      ) : (
+        <strong key={`${key}-strong`}>{parsed.targetText}</strong>
+      );
+      if (parsed.role && parsed.prep) {
+        nodes.push(`${parsed.role} ${parsed.prep} `, linkNode);
+      } else {
+        nodes.push(linkNode);
+      }
+    } else if (match[2] !== undefined && match[3] !== undefined) {
+      const label = match[2];
+      const href = match[3];
+      const isInternal = href.startsWith("/");
+      nodes.push(
+        <a
+          key={key}
+          href={href}
+          target={isInternal ? undefined : "_blank"}
+          rel={isInternal ? undefined : "noopener noreferrer"}
+          mix={[inlineWikiLinkStyles]}
+        >
+          {label}
+        </a>,
+      );
+    } else if (match[4] !== undefined) {
+      nodes.push(<strong key={key}>{match[4]}</strong>);
+    } else if (match[5] !== undefined) {
+      nodes.push(
+        <code
+          key={key}
+          style="font-family:var(--hui-font-mono);font-size:0.875em;background:var(--hui-elevated);padding:0.1rem 0.35rem"
+        >
+          {match[5]}
+        </code>,
+      );
+    } else if (match[6] !== undefined) {
+      nodes.push(<em key={key}>{match[6]}</em>);
+    }
+    lastIdx = match.index + match[0].length;
+  }
+
+  if (lastIdx < text.length) {
+    nodes.push(text.slice(lastIdx));
+  }
+  return nodes;
+}
+
+function renderHarbourRichText(
+  raw: string | null | undefined,
+  lookup: EntityLookupMap,
+): RemixNode {
+  if (!raw || !raw.trim()) return null;
+  const blocks = raw
+    .replace(/\r\n/g, "\n")
+    .trim()
+    .split(/\n{2,}/);
+
+  return (
+    <div mix={[proseContainerStyles]}>
+      {blocks.map((block, bIdx) => {
+        const lines = block
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (lines.length === 0) return null;
+        const allBullets = lines.every((l) => /^[-*]\s+/.test(l));
+        if (allBullets) {
+          return (
+            <ul
+              key={`b-${bIdx}`}
+              style="margin:0;padding-left:1.35rem;display:flex;flex-direction:column;gap:0.35rem"
+            >
+              {lines.map((line, lIdx) => (
+                <li key={`li-${lIdx}`}>
+                  {renderInlineRichSegments(
+                    line.replace(/^[-*]\s+/, ""),
+                    lookup,
+                    `b${bIdx}-l${lIdx}`,
+                  )}
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        return (
+          <p key={`b-${bIdx}`} style="margin:0;white-space:pre-line">
+            {lines.map((line, lIdx) => (
+              <span key={`ln-${lIdx}`}>
+                {lIdx > 0 ? "\n" : null}
+                {renderInlineRichSegments(line, lookup, `b${bIdx}-l${lIdx}`)}
+              </span>
+            ))}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+// =============================================================================
 // Reusable UI Components
 // =============================================================================
+
+function ExternalLinkIcon() {
+  return () => (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      style="flex-shrink:0"
+    >
+      <path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+    </svg>
+  );
+}
 
 function HarbourShell(
   handle: Handle<{
@@ -985,6 +2242,13 @@ function HarbourShell(
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title>{props.title}</title>
+          <link rel="icon" href="/siliconharbour.svg" type="image/svg+xml" />
+          <link
+            rel="alternate"
+            type="application/rss+xml"
+            title="Silicon Harbour All Updates"
+            href="/feed.rss"
+          />
           <link
             rel="alternate"
             type="application/rss+xml"
@@ -1037,33 +2301,28 @@ function HarbourShell(
 
           <footer mix={[footerStyles]}>
             <div mix={[footerInnerStyles]}>
-              <div style="display:flex;flex-wrap:wrap;gap:1rem">
+              <div mix={[footerLinkGroupStyles]}>
                 <a href="/stay-connected" mix={[footerLinkStyles]}>
                   Stay Connected
                 </a>
-                <a href="/rss/jobs.xml" mix={[footerLinkStyles]}>
-                  Jobs RSS
-                </a>
-                <a href="/calendar.ics" mix={[footerLinkStyles]}>
-                  Calendar ICS
-                </a>
               </div>
-              <div style="display:flex;flex-wrap:wrap;gap:1rem">
+              <div mix={[footerLinkGroupStyles]}>
                 <a href="/about" mix={[footerLinkStyles]}>
                   About
                 </a>
                 <a href="/api" mix={[footerLinkStyles]}>
                   API
                 </a>
-                <a href="/mcp" mix={[footerLinkStyles]}>
-                  MCP
+                <a href="/sitemap" mix={[footerLinkStyles]}>
+                  Sitemap
                 </a>
                 <a href="/manage" mix={[footerLinkStyles]}>
-                  Manage
+                  Admin
                 </a>
               </div>
             </div>
           </footer>
+          <script>{HARBOUR_ENHANCE_SCRIPT}</script>
         </body>
       </html>
     );
@@ -1074,13 +2333,32 @@ function OrgLogo(
   handle: Handle<{
     name: string;
     logo: string | null | undefined;
-    size?: "sm" | "md";
+    size?: "sm" | "md" | "lg" | "avatar-lg";
+    bordered?: boolean;
+    cover?: boolean;
   }>,
 ) {
   return () => {
     const props = handle.props;
     const src = resolveImageSrc(props.logo);
-    const boxStyle = props.size === "sm" ? logoBoxSmStyles : logoBoxMdStyles;
+    const boxStyle =
+      props.size === "avatar-lg"
+        ? avatarBoxLgStyles
+        : props.size === "lg"
+          ? logoBoxLgStyles
+          : props.size === "sm"
+            ? logoBoxSmStyles
+            : props.bordered && src
+              ? logoBoxBorderedMdStyles
+              : logoBoxMdStyles;
+    const fallbackFontSize =
+      props.size === "avatar-lg"
+        ? "2rem"
+        : props.size === "lg"
+          ? "1.75rem"
+          : props.size === "sm"
+            ? "0.875rem"
+            : "1.125rem";
     return (
       <div mix={[boxStyle]}>
         {src ? (
@@ -1088,10 +2366,13 @@ function OrgLogo(
             src={src}
             alt={`${props.name} logo`}
             loading="lazy"
-            mix={[logoImgStyles]}
+            mix={[props.cover ? avatarImgStyles : logoImgStyles]}
           />
         ) : (
-          <div mix={[logoFallbackStyles]}>
+          <div
+            mix={[logoFallbackStyles]}
+            style={`font-size:${fallbackFontSize}`}
+          >
             {props.name.charAt(0).toUpperCase()}
           </div>
         )}
@@ -1110,17 +2391,8 @@ function WorkplaceBadge(handle: Handle<{ workplaceType: string | null }>) {
   };
 }
 
-function formatLongDate(ms: number): string {
-  return new Date(ms).toLocaleDateString("en-CA", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "America/St_Johns",
-  });
-}
-
 function formatMonthParam(year: number, monthIndex: number): string {
-  return `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
+  return `${year}-${pad2(monthIndex + 1)}`;
 }
 
 function parseMonthParam(raw: string | undefined): {
@@ -1137,108 +2409,325 @@ function parseMonthParam(raw: string | undefined): {
   return { year: today.year, month: today.month };
 }
 
+interface CalendarSpanItem {
+  start: string;
+  end: string;
+  event: EnrichedHarbourEvent;
+  lane: number;
+}
+
+function packCalendarSpans(
+  rawSpans: ReadonlyArray<{
+    start: string;
+    end: string;
+    event: EnrichedHarbourEvent;
+  }>,
+): { spans: CalendarSpanItem[]; totalLanes: number } {
+  const sorted = [...rawSpans].toSorted(
+    (a, b) =>
+      a.start.localeCompare(b.start) ||
+      a.end.localeCompare(b.end) ||
+      a.event.event_id.localeCompare(b.event.event_id),
+  );
+  const laneEnds: string[] = [];
+  const spans: CalendarSpanItem[] = [];
+  for (const item of sorted) {
+    let lane = laneEnds.findIndex((endKey) => endKey < item.start);
+    if (lane < 0) {
+      lane = laneEnds.length;
+    }
+    laneEnds[lane] = item.end;
+    spans.push({ ...item, lane });
+  }
+  return { spans, totalLanes: laneEnds.length };
+}
+
 function MiniCalendar(
   handle: Handle<{
     events: readonly EnrichedHarbourEvent[];
     monthParam?: string;
     basePath?: string;
+    alwaysFilterByDate?: boolean;
+    preserveParams?: Record<string, string | undefined>;
   }>,
 ) {
   return () => {
     const props = handle.props;
     const today = getStJohnsDateParts(new Date());
+    const todayKey = formatYmd(today.year, today.month, today.day);
     const { year, month } = parseMonthParam(props.monthParam);
-    const isCurrentMonth = year === today.year && month === today.month;
-    const todayDay = isCurrentMonth ? today.day : -1;
-    const displayDate = new Date(year, month, 1);
-    const monthLabel = displayDate.toLocaleDateString("en-CA", {
+    const currentMonthParam = formatMonthParam(year, month);
+
+    const displayDate = new Date(Date.UTC(year, month, 1, 12, 0, 0));
+    const monthLabel = displayDate.toLocaleDateString("en-US", {
       month: "long",
       year: "numeric",
+      timeZone: "UTC",
     });
 
-    const prevDate = new Date(year, month - 1, 1);
-    const nextDate = new Date(year, month + 1, 1);
+    const prevDate = new Date(Date.UTC(year, month - 1, 1, 12, 0, 0));
+    const nextDate = new Date(Date.UTC(year, month + 1, 1, 12, 0, 0));
     const basePath = props.basePath ?? "/";
-    const prevHref = `${basePath}?month=${formatMonthParam(prevDate.getFullYear(), prevDate.getMonth())}`;
-    const nextHref = `${basePath}?month=${formatMonthParam(nextDate.getFullYear(), nextDate.getMonth())}`;
+    const preserved = props.preserveParams ?? {};
+    const prevHref = buildQueryUrl(basePath, {
+      ...preserved,
+      month: formatMonthParam(
+        prevDate.getUTCFullYear(),
+        prevDate.getUTCMonth(),
+      ),
+    });
+    const nextHref = buildQueryUrl(basePath, {
+      ...preserved,
+      month: formatMonthParam(
+        nextDate.getUTCFullYear(),
+        nextDate.getUTCMonth(),
+      ),
+    });
 
-    const firstDow = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const firstDow = new Date(Date.UTC(year, month, 1)).getUTCDay();
+    const totalDaysInMonth = daysInUtcMonth(year, month);
+    const monthStartKey = formatYmd(year, month, 1);
+    const monthEndKey = formatYmd(year, month, totalDaysInMonth);
 
-    const eventsByDay = new Map<number, EnrichedHarbourEvent[]>();
-    for (const ev of props.events) {
-      const d = new Date(ev.starts_at);
-      if (d.getFullYear() === year && d.getMonth() === month) {
-        const list = eventsByDay.get(d.getDate()) ?? [];
+    // Static 42-cell (6-week) grid matching production siliconharbour.dev
+    const cells: Array<{
+      dateKey: string;
+      dayLabel: string;
+      fullDateLabel: string;
+      inCurrentMonth: boolean;
+    }> = [];
+    for (let i = 0; i < 42; i += 1) {
+      const d = new Date(Date.UTC(year, month, 1 - firstDow + i, 12, 0, 0));
+      const cy = d.getUTCFullYear();
+      const cm = d.getUTCMonth();
+      const cd = d.getUTCDate();
+      cells.push({
+        dateKey: formatYmd(cy, cm, cd),
+        dayLabel: pad2(cd),
+        fullDateLabel: d.toLocaleDateString("en-US", {
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+          timeZone: "UTC",
+        }),
+        inCurrentMonth: cy === year && cm === month,
+      });
+    }
+
+    const eventsByDateKey = new Map<string, EnrichedHarbourEvent[]>();
+    const rawSpans: Array<{
+      start: string;
+      end: string;
+      event: EnrichedHarbourEvent;
+    }> = [];
+
+    const addEventOnDate = (dateKey: string, ev: EnrichedHarbourEvent) => {
+      const list = eventsByDateKey.get(dateKey) ?? [];
+      if (!list.some((x) => x.event_id === ev.event_id)) {
         list.push(ev);
-        eventsByDay.set(d.getDate(), list);
+        eventsByDateKey.set(dateKey, list);
+      }
+    };
+
+    for (const ev of props.events) {
+      if (ev.recurrence_rule) {
+        for (let d = 1; d <= totalDaysInMonth; d += 1) {
+          if (recurringEventMatchesYmd(ev, year, month, d)) {
+            addEventOnDate(formatYmd(year, month, d), ev);
+          }
+        }
+      } else {
+        const startKey = toStJohnsDateKey(ev.starts_at);
+        const endKey =
+          ev.ends_at && ev.ends_at > ev.starts_at
+            ? toStJohnsDateKey(ev.ends_at)
+            : startKey;
+        if (endKey < monthStartKey || startKey > monthEndKey) continue;
+
+        if (endKey > startKey) {
+          rawSpans.push({ start: startKey, end: endKey, event: ev });
+        }
+        const clampStart = startKey < monthStartKey ? monthStartKey : startKey;
+        const clampEnd = endKey > monthEndKey ? monthEndKey : endKey;
+        const sp = parseDateKey(clampStart);
+        const ep = parseDateKey(clampEnd);
+        if (sp && ep) {
+          for (let d = sp.day; d <= ep.day; d += 1) {
+            addEventOnDate(formatYmd(year, month, d), ev);
+          }
+        }
       }
     }
 
-    const cells: Array<number | null> = [];
-    for (let i = 0; i < firstDow; i += 1) cells.push(null);
-    for (let d = 1; d <= daysInMonth; d += 1) cells.push(d);
+    const { spans: packedSpans, totalLanes } = packCalendarSpans(rawSpans);
 
     return (
       <div mix={[calendarBoxStyles]}>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem">
-          <span style="font-weight:600;font-size:1rem">{monthLabel}</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+          <h2 style="margin:0;font-size:1.125rem;font-weight:600;color:var(--hui-ink)">
+            {monthLabel}
+          </h2>
           <div style="display:flex;align-items:center;gap:0.25rem">
             <a
               href={prevHref}
               aria-label="Previous month"
-              style="padding:0.2rem 0.5rem;color:var(--hui-muted);text-decoration:none"
+              mix={[calendarNavBtnStyles]}
             >
-              ‹
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M15 19l-7-7 7-7" />
+              </svg>
             </a>
             <a
               href={nextHref}
               aria-label="Next month"
-              style="padding:0.2rem 0.5rem;color:var(--hui-muted);text-decoration:none"
+              mix={[calendarNavBtnStyles]}
             >
-              ›
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M9 5l7 7-7 7" />
+              </svg>
             </a>
           </div>
         </div>
-        <div
-          mix={[calendarGridStyles]}
-          style="margin-bottom:0.25rem;color:var(--hui-muted);font-weight:600"
-        >
-          {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
-            <div key={d} style="padding:0.2rem 0">
+
+        <div mix={[calendarHeaderGridStyles]}>
+          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+            <div key={d} style="padding:0.35rem 0">
               {d}
             </div>
           ))}
         </div>
-        <div mix={[calendarGridStyles]}>
-          {cells.map((day, idx) => {
-            if (day === null) {
-              return <div key={`empty-${idx}`} style="padding:0.4rem 0" />;
+
+        <div mix={[calendarDaysGridStyles]}>
+          {cells.map((cell) => {
+            const dayEvents = cell.inCurrentMonth
+              ? (eventsByDateKey.get(cell.dateKey) ?? [])
+              : [];
+            const hasEvents = dayEvents.length > 0;
+            const isToday = cell.dateKey === todayKey;
+            const activeSpans = cell.inCurrentMonth
+              ? packedSpans.filter(
+                  (s) => s.start <= cell.dateKey && s.end >= cell.dateKey,
+                )
+              : [];
+            const singleDayEvents = dayEvents.filter(
+              (ev) =>
+                !activeSpans.some((s) => s.event.event_id === ev.event_id),
+            );
+
+            const colorCss = !cell.inCurrentMonth
+              ? "color:color-mix(in oklab, var(--hui-border) 65%, transparent);"
+              : hasEvents || isToday
+                ? "color:var(--hui-ink);"
+                : "color:var(--hui-muted);";
+            const todayCss = isToday
+              ? "background:var(--hui-elevated);font-weight:600;"
+              : "";
+            const minHeightCss =
+              totalLanes > 0
+                ? `min-height:calc(2.5rem + ${(totalLanes * 0.375).toFixed(3)}rem);`
+                : "";
+
+            const innerContent = (
+              <>
+                <span>{cell.dayLabel}</span>
+                {totalLanes > 0 ? (
+                  <div
+                    aria-hidden="true"
+                    style="width:100%;margin-top:0.25rem;display:flex;flex-direction:column;gap:2px"
+                  >
+                    {Array.from({ length: totalLanes }, (_, laneIdx) => {
+                      const spanInLane = cell.inCurrentMonth
+                        ? activeSpans.find((s) => s.lane === laneIdx)
+                        : undefined;
+                      return (
+                        <div key={laneIdx} style="height:4px;width:100%">
+                          {spanInLane ? (
+                            <div
+                              title={spanInLane.event.event_title}
+                              style={`height:100%;background:color-mix(in oklab, var(--hui-accent) 25%, transparent);margin-left:${spanInLane.start === cell.dateKey ? "3px" : "0"};margin-right:${spanInLane.end === cell.dateKey ? "3px" : "0"}`}
+                            />
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                {singleDayEvents.length > 0 && cell.inCurrentMonth ? (
+                  <div
+                    aria-hidden="true"
+                    style="display:flex;gap:2px;margin-top:0.25rem;flex-wrap:wrap;justify-content:center;align-items:center"
+                  >
+                    {singleDayEvents.slice(0, 3).map((ev) => (
+                      <div
+                        key={ev.event_id}
+                        title={ev.event_title}
+                        style={
+                          ev.recurrence_rule
+                            ? "width:6px;height:6px;box-sizing:border-box;border:1px solid var(--hui-accent)"
+                            : "width:6px;height:6px;background:var(--hui-accent)"
+                        }
+                      />
+                    ))}
+                    {singleDayEvents.length > 3 ? (
+                      <span style="font-size:0.625rem;line-height:1;color:var(--hui-muted)">
+                        +{singleDayEvents.length - 3}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </>
+            );
+
+            if (hasEvents && cell.inCurrentMonth) {
+              const href =
+                !props.alwaysFilterByDate && dayEvents.length === 1
+                  ? `/events/${dayEvents[0]!.event_slug}`
+                  : buildQueryUrl("/events", {
+                      filter: "all",
+                      date: cell.dateKey,
+                      month: currentMonthParam,
+                      q: preserved.q,
+                    });
+              const titleText = dayEvents.map((e) => e.event_title).join(", ");
+              return (
+                <a
+                  key={cell.dateKey}
+                  href={href}
+                  title={titleText}
+                  aria-label={`${cell.fullDateLabel}: ${titleText}`}
+                  mix={[calendarCellBaseStyles, calendarCellClickableStyles]}
+                  style={`${colorCss}${todayCss}${minHeightCss}`}
+                >
+                  {innerContent}
+                </a>
+              );
             }
-            const dayEvents = eventsByDay.get(day) ?? [];
-            const hasEv = dayEvents.length > 0;
-            const isToday = day === todayDay;
-            const href =
-              dayEvents.length === 1
-                ? `/events/${dayEvents[0]!.event_slug}`
-                : "/events?upcoming=true";
-            const cellStyle = isToday
-              ? "padding:0.4rem 0;background:var(--hui-accent);color:#fff;font-weight:700;text-decoration:none;display:block"
-              : hasEv
-                ? "padding:0.4rem 0;background:var(--hui-selected-surface);color:var(--hui-ink);font-weight:600;text-decoration:none;display:block"
-                : "padding:0.4rem 0;color:var(--hui-muted);display:block";
-            return hasEv ? (
-              <a
-                key={day}
-                href={href}
-                title={dayEvents.map((e) => e.event_title).join(", ")}
-                style={cellStyle}
+
+            return (
+              <div
+                key={cell.dateKey}
+                mix={[calendarCellBaseStyles]}
+                style={`${colorCss}${todayCss}${minHeightCss}`}
               >
-                {day}
-              </a>
-            ) : (
-              <div key={day} style={cellStyle}>
-                {day}
+                {innerContent}
               </div>
             );
           })}
@@ -1252,12 +2741,15 @@ function FeaturedEventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
   return () => {
     const ev = handle.props.event;
     const cover = resolveImageSrc(ev.cover_r2_key);
-    const daysAway = Math.floor((ev.starts_at - Date.now()) / 86_400_000);
-    const statusLabel = daysAway <= 0 ? "Today" : "This week";
+    const icon = resolveImageSrc(ev.icon_r2_key);
+    const status = eventStatusBadge(ev);
+    const excerpt = ev.event_description
+      ? cleanWikiText(ev.event_description)
+      : "";
     return (
       <a href={`/events/${ev.event_slug}`} mix={[featuredEventCardStyles]}>
         {cover ? (
-          <div mix={[featuredCoverWrapStyles]}>
+          <div mix={[bannerCoverWrapStyles]}>
             <img
               src={cover}
               alt={ev.event_title}
@@ -1268,20 +2760,49 @@ function FeaturedEventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
           </div>
         ) : null}
         <div mix={[cover ? featuredInsetBodyStyles : eventCardBodyStyles]}>
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem">
-            <span style="font-weight:600;font-size:1.0625rem;line-height:1.25">
-              {ev.event_title}
-            </span>
-            <span mix={[tagPillStyles]}>{statusLabel}</span>
-          </div>
-          {ev.organizer_name ? (
-            <div style="font-size:0.8125rem;color:var(--hui-muted)">
-              {ev.organizer_name}
+          <div style="display:flex;align-items:flex-start;gap:0.75rem">
+            {icon ? (
+              <div mix={[eventIconBoxStyles]}>
+                <img src={icon} alt="" loading="lazy" mix={[avatarImgStyles]} />
+              </div>
+            ) : null}
+            <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:0.15rem">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem">
+                <h3 style="margin:0;font-weight:600;font-size:1.125rem;line-height:1.25">
+                  {ev.event_title}
+                </h3>
+                {status ? (
+                  <span
+                    mix={[
+                      status.active ? activeGreenPillStyles : tagPillStyles,
+                    ]}
+                  >
+                    {status.label}
+                  </span>
+                ) : null}
+              </div>
+              {ev.organizer_name ? (
+                <div style="font-size:0.875rem;color:var(--hui-muted)">
+                  {ev.organizer_name}
+                </div>
+              ) : null}
             </div>
-          ) : null}
-          <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.8125rem;color:var(--hui-muted)">
-            <span>{formatEventDateTime(ev.starts_at)}</span>
-            {ev.event_location ? <span>{ev.event_location}</span> : null}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem">
+            <div style="display:flex;flex-wrap:wrap;column-gap:0.75rem;row-gap:0.25rem;font-size:0.875rem;color:var(--hui-muted)">
+              <span>{formatEventCardSchedule(ev)}</span>
+              {ev.event_location ? (
+                <span mix={[truncateLineStyles]}>{ev.event_location}</span>
+              ) : null}
+            </div>
+            {excerpt ? (
+              <p
+                mix={[clampTwoLinesStyles]}
+                style="margin:0;font-size:0.875rem;color:var(--hui-muted);line-height:1.45"
+              >
+                {excerpt}
+              </p>
+            ) : null}
           </div>
         </div>
       </a>
@@ -1289,12 +2810,19 @@ function FeaturedEventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
   };
 }
 
-function EventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
+function EventTile(
+  handle: Handle<{ event: EnrichedHarbourEvent; showStatus?: boolean }>,
+) {
   return () => {
     const ev = handle.props.event;
     const cover = resolveImageSrc(ev.cover_r2_key);
     const icon = resolveImageSrc(ev.icon_r2_key);
-    return (
+    const isRecurring = Boolean(ev.recurrence_rule);
+    const recLabel = describeRecurrence(ev.recurrence_rule);
+    const nextOcc = isRecurring ? upcomingRecurringOccurrences(ev, 1)[0] : null;
+    const status = handle.props.showStatus ? eventStatusBadge(ev) : null;
+
+    const card = (
       <a
         href={`/events/${ev.event_slug}`}
         mix={
@@ -1304,7 +2832,7 @@ function EventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
         }
       >
         {cover ? (
-          <div mix={[eventCoverWrapStyles]}>
+          <div mix={[bannerCoverWrapStyles]}>
             <img
               src={cover}
               alt={ev.event_title}
@@ -1318,22 +2846,47 @@ function EventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
           <div style="display:flex;align-items:flex-start;gap:0.75rem">
             {icon ? (
               <div mix={[eventIconBoxStyles]}>
-                <img src={icon} alt="" loading="lazy" mix={[logoImgStyles]} />
+                <img src={icon} alt="" loading="lazy" mix={[avatarImgStyles]} />
               </div>
             ) : null}
             <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:0.15rem">
-              <div style="font-weight:600;font-size:0.95rem;line-height:1.25">
-                {ev.event_title}
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem">
+                <h3 style="margin:0;font-weight:600;font-size:1rem;line-height:1.25">
+                  {ev.event_title}
+                </h3>
+                {isRecurring ? (
+                  <span mix={[tagPillStyles]}>Recurring</span>
+                ) : null}
+                {status ? (
+                  <span
+                    mix={[
+                      status.active ? activeGreenPillStyles : tagPillStyles,
+                    ]}
+                  >
+                    {status.label}
+                  </span>
+                ) : null}
               </div>
               {ev.organizer_name ? (
-                <div style="font-size:0.8125rem;color:var(--hui-muted);line-height:1.3">
+                <div style="font-size:0.875rem;color:var(--hui-muted);line-height:1.3">
                   {ev.organizer_name}
                 </div>
               ) : null}
             </div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8125rem;color:var(--hui-muted)">
-            <div>{formatEventDateTime(ev.starts_at)}</div>
+          <div style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.875rem;color:var(--hui-muted)">
+            {isRecurring ? (
+              <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:0.5rem">
+                {recLabel ? <span>{recLabel}</span> : null}
+                {nextOcc ? (
+                  <span style="font-size:0.75rem">
+                    Next: {nextOcc.shortLabel}
+                  </span>
+                ) : null}
+              </div>
+            ) : (
+              <div>{formatEventCardSchedule(ev)}</div>
+            )}
             {ev.event_location ? (
               <div mix={[truncateLineStyles]}>{ev.event_location}</div>
             ) : null}
@@ -1341,6 +2894,17 @@ function EventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
         </div>
       </a>
     );
+
+    if (isRecurring) {
+      return (
+        <div mix={[cardStackStyles]}>
+          <div aria-hidden="true" mix={[cardStackBackStyles]} />
+          <div aria-hidden="true" mix={[cardStackMiddleStyles]} />
+          <div style="position:relative;min-width:0">{card}</div>
+        </div>
+      );
+    }
+    return card;
   };
 }
 
@@ -1349,7 +2913,7 @@ function RecurringEventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
     const ev = handle.props.event;
     const icon = resolveImageSrc(ev.icon_r2_key);
     const recLabel = describeRecurrence(ev.recurrence_rule);
-    const nextLabel = nextOccurrenceLabel(ev.recurrence_rule);
+    const nextOcc = upcomingRecurringOccurrences(ev, 1)[0];
     return (
       <div mix={[cardStackStyles]}>
         <div aria-hidden="true" mix={[cardStackBackStyles]} />
@@ -1357,7 +2921,7 @@ function RecurringEventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
         <a href={`/events/${ev.event_slug}`} mix={[recurringCardLinkStyles]}>
           <div mix={[compactIconBoxStyles]}>
             {icon ? (
-              <img src={icon} alt="" loading="lazy" mix={[logoImgStyles]} />
+              <img src={icon} alt="" loading="lazy" mix={[avatarImgStyles]} />
             ) : (
               <div mix={[logoFallbackStyles]}>
                 {ev.event_title.charAt(0).toUpperCase()}
@@ -1365,12 +2929,12 @@ function RecurringEventTile(handle: Handle<{ event: EnrichedHarbourEvent }>) {
             )}
           </div>
           <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:0.2rem">
-            <div style="font-weight:600;font-size:0.875rem;line-height:1.25">
+            <h3 style="margin:0;font-weight:600;font-size:0.875rem;line-height:1.25">
               {ev.event_title}
-            </div>
+            </h3>
             <div style="display:flex;flex-wrap:wrap;gap:0.5rem;font-size:0.75rem;color:var(--hui-muted)">
               {recLabel ? <span>{recLabel}</span> : null}
-              {nextLabel ? <span>Next: {nextLabel}</span> : null}
+              {nextOcc ? <span>Next: {nextOcc.shortLabel}</span> : null}
             </div>
             {ev.event_location ? (
               <div
@@ -1403,6 +2967,7 @@ export interface HarbourHomeProps {
   calendarEvents?: readonly EnrichedHarbourEvent[];
   recentNews: readonly EnrichedHarbourNews[];
   featuredCompanies: readonly EnrichedHarbourEntity[];
+  featuredProjects?: readonly EnrichedHarbourEntity[];
   partners: readonly EnrichedHarbourEntity[];
   monthParam?: string;
 }
@@ -1424,19 +2989,20 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
     (ev) => !thisWeekIds.has(ev.event_id),
   );
   const calendarEvents = props.calendarEvents ?? props.upcomingEvents;
+  const featuredProjects = props.featuredProjects ?? [];
 
   return (
     <HarbourShell
-      title="Silicon Harbour | St. John's Tech Jobs, Events, and Companies"
+      title="Silicon Harbour | St. John's Tech Jobs, Events and Companies"
       active="home"
     >
       <div mix={[twoColGridStyles]}>
         <div mix={[mainColStyles]}>
-          {/* This Week — featured overlapping cover card (1:1 home.tsx) */}
+          {/* This Week — featured overlapping cover card (max-w-75% on desktop) */}
           {thisWeekEvents.length > 0 ? (
             <section style="display:flex;flex-direction:column;gap:1rem">
               <h2 mix={[sectionHeadingStyles]}>This Week</h2>
-              <div style="display:flex;flex-direction:column;gap:1rem">
+              <div mix={[featuredListWrapStyles]}>
                 {thisWeekEvents.slice(0, 3).map((ev) => (
                   <FeaturedEventTile key={ev.event_id} event={ev} />
                 ))}
@@ -1456,7 +3022,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
               {futureOneOffs.length > 0 ? (
                 <div mix={[twoUpCardsStyles]}>
                   {futureOneOffs.slice(0, 4).map((ev) => (
-                    <EventTile key={ev.event_id} event={ev} />
+                    <EventTile key={ev.event_id} event={ev} showStatus />
                   ))}
                 </div>
               ) : null}
@@ -1482,16 +3048,16 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
           ) : thisWeekEvents.length === 0 ? (
             <div
               mix={[cardOutlineStyles]}
-              style="padding:2.5rem;text-align:center"
+              style="padding:3rem;text-align:center"
             >
               <h2 mix={[sectionHeadingStyles]}>No upcoming events</h2>
               <p style="margin:0.5rem 0 0;color:var(--hui-muted);font-size:0.875rem">
-                Check back soon for new events.
+                Check back soon for new events!
               </p>
             </div>
           ) : null}
 
-          {/* Latest News — clean title, formatted date, and 2-line excerpt */}
+          {/* Latest News — links to internal /news/:slug detail page just like production */}
           {props.recentNews.length > 0 ? (
             <section style="display:flex;flex-direction:column;gap:1rem">
               <div mix={[sectionHeaderStyles]}>
@@ -1500,15 +3066,13 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                   View all
                 </a>
               </div>
-              <div style="display:flex;flex-direction:column;gap:0.75rem">
+              <div style="display:flex;flex-direction:column;gap:1rem">
                 {props.recentNews.slice(0, 3).map((item) => {
                   const thumb = resolveImageSrc(item.cover_r2_key);
                   return (
                     <a
                       key={item.news_id}
-                      href={item.news_url || "/news"}
-                      target={item.news_url ? "_blank" : undefined}
-                      rel={item.news_url ? "noopener noreferrer" : undefined}
+                      href={`/news/${item.news_slug}`}
                       mix={[cardOutlineStyles]}
                       style="display:flex;gap:1rem;padding:1rem;text-decoration:none;color:var(--hui-ink);align-items:flex-start"
                     >
@@ -1524,9 +3088,9 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                         </div>
                       ) : null}
                       <div style="display:flex;flex-direction:column;gap:0.25rem;min-width:0">
-                        <div style="font-weight:600;font-size:0.95rem;line-height:1.35">
+                        <h3 style="margin:0;font-weight:600;font-size:1rem;line-height:1.35">
                           {item.news_title}
-                        </div>
+                        </h3>
                         <div style="font-size:0.75rem;color:var(--hui-muted)">
                           {formatLongDate(item.published_at)}
                         </div>
@@ -1551,7 +3115,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
             <section style="display:flex;flex-direction:column;gap:1rem">
               <div mix={[sectionHeaderStyles]}>
                 <h2 mix={[sectionHeadingStyles]}>Companies</h2>
-                <a href="/directory?kind=company" mix={[viewAllLinkStyles]}>
+                <a href="/directory/companies" mix={[viewAllLinkStyles]}>
                   View all
                 </a>
               </div>
@@ -1559,15 +3123,50 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                 {props.featuredCompanies.slice(0, 4).map((company) => (
                   <a
                     key={company.entity_id}
-                    href={`/directory/${company.entity_slug}`}
+                    href={entityDetailHref(company)}
                     mix={[logoTileLinkStyles]}
                   >
                     <OrgLogo
                       name={company.entity_name}
                       logo={company.entity_logo_r2_key}
                     />
-                    <span style="font-size:0.8125rem;font-weight:500;text-align:center;line-height:1.3">
+                    <span
+                      mix={[clampTwoLinesStyles]}
+                      style="font-size:0.875rem;font-weight:500;text-align:center;line-height:1.3"
+                    >
                       {company.entity_name}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Projects Grid (shown when projects exist) */}
+          {featuredProjects.length > 0 ? (
+            <section style="display:flex;flex-direction:column;gap:1rem">
+              <div mix={[sectionHeaderStyles]}>
+                <h2 mix={[sectionHeadingStyles]}>Projects</h2>
+                <a href="/directory/projects" mix={[viewAllLinkStyles]}>
+                  View all
+                </a>
+              </div>
+              <div mix={[fourUpLogosStyles]}>
+                {featuredProjects.slice(0, 4).map((project) => (
+                  <a
+                    key={project.entity_id}
+                    href={entityDetailHref(project)}
+                    mix={[logoTileLinkStyles]}
+                  >
+                    <OrgLogo
+                      name={project.entity_name}
+                      logo={project.entity_logo_r2_key}
+                    />
+                    <span
+                      mix={[clampTwoLinesStyles]}
+                      style="font-size:0.875rem;font-weight:500;text-align:center;line-height:1.3"
+                    >
+                      {project.entity_name}
                     </span>
                   </a>
                 ))}
@@ -1603,10 +3202,10 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                         size="sm"
                       />
                       <div style="display:flex;flex-direction:column;gap:0.15rem;min-width:0">
-                        <span style="font-weight:600;font-size:0.9375rem">
+                        <h3 style="margin:0;font-weight:600;font-size:0.95rem">
                           {job.job_title}
-                        </span>
-                        <span style="font-size:0.8125rem;color:var(--hui-muted)">
+                        </h3>
+                        <span style="font-size:0.875rem;color:var(--hui-muted)">
                           {job.entity_name}
                           {job.department ? ` · ${job.department}` : ""}
                         </span>
@@ -1622,7 +3221,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
           ) : null}
         </div>
 
-        {/* Right Sidebar — clean Calendar + Stay Connected Subscribe CTA */}
+        {/* Right Sidebar — MiniCalendar + Jack's clean Stay in the loop card */}
         <aside mix={[sidebarStyles]}>
           <MiniCalendar
             events={calendarEvents}
@@ -1635,29 +3234,24 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
             </div>
             <p style="margin:0;font-size:0.8125rem;color:var(--hui-muted);line-height:1.45">
               Follow St. John&apos;s &amp; NL tech events, jobs, and news via
-              your calendar, RSS reader, or AI assistant.
+              calendar subscriptions and RSS feeds.
             </p>
-            <div style="display:flex;flex-direction:column;gap:0.45rem">
-              <a href="/stay-connected#calendar" mix={[ctaRowLinkStyles]}>
-                <span>Events Calendar</span>
-                <span mix={[ctaBadgeStyles]}>.ics</span>
+            <div style="display:flex;flex-direction:column;gap:0.35rem;font-size:0.8125rem">
+              <a
+                href="/stay-connected"
+                mix={[footerLinkStyles]}
+                style="font-weight:500;color:var(--hui-ink)"
+              >
+                Calendar &amp; RSS feeds →
               </a>
-              <a href="/stay-connected#rss" mix={[ctaRowLinkStyles]}>
-                <span>RSS Feeds</span>
-                <span mix={[ctaBadgeStyles]}>RSS</span>
-              </a>
-              <a href="/stay-connected#mcp" mix={[ctaMcpShineLinkStyles]}>
-                <span>AI Assistant (MCP)</span>
-                <span mix={[ctaMcpBadgeStyles]}>/mcp</span>
+              <a
+                href="/stay-connected#newsletter"
+                mix={[footerLinkStyles]}
+                style="font-size:0.75rem"
+              >
+                Newsletter coming soon
               </a>
             </div>
-            <a
-              href="/stay-connected#newsletter"
-              mix={[footerLinkStyles]}
-              style="font-size:0.75rem;text-decoration:none;display:inline-flex;align-items:center;justify-content:space-between;margin-top:0.15rem"
-            >
-              <span>Newsletter &amp; social coming soon</span>
-            </a>
           </div>
         </aside>
       </div>
@@ -1669,13 +3263,27 @@ export interface HarbourJobsPageProps {
   jobs: readonly EnrichedHarbourJob[];
   partners: readonly EnrichedHarbourEntity[];
   entities: readonly EnrichedHarbourEntity[];
+  companiesWithJobs?: readonly EnrichedHarbourEntity[];
   filters: {
     q?: string;
     affiliation?: string;
     entity?: string;
+    companySlugs?: readonly string[];
     tag?: string;
+    sort?: "grouped" | "newest";
+    workplace?: string;
+    showNonTechnical?: boolean;
+    selectedWorkplaces?: readonly string[];
   };
 }
+
+const ALL_WORKPLACE_KEYS = ["remote", "hybrid", "onsite", "unknown"] as const;
+const WORKPLACE_FILTERS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "remote", label: "Remote" },
+  { value: "hybrid", label: "Hybrid" },
+  { value: "onsite", label: "Onsite" },
+  { value: "unknown", label: "Unspecified" },
+];
 
 export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
   const entityById = new Map(props.entities.map((e) => [e.entity_id, e]));
@@ -1683,6 +3291,7 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
     string,
     {
       entitySlug: string;
+      entityKind: string;
       entityName: string;
       entityLogo: string | null;
       entityWebsite: string | null;
@@ -1697,6 +3306,7 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
     if (!bucket) {
       bucket = {
         entitySlug: job.entity_slug || entity?.entity_slug || "",
+        entityKind: entity?.entity_kind || "company",
         entityName: job.entity_name || entity?.entity_name || "Employer",
         entityLogo:
           job.entity_logo_r2_key ?? entity?.entity_logo_r2_key ?? null,
@@ -1711,24 +3321,104 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
   const companyGroups = Array.from(grouped.values()).toSorted((a, b) =>
     a.entityName.localeCompare(b.entityName),
   );
+  const sortMode = props.filters.sort === "newest" ? "newest" : "grouped";
+  const showNonTechnical = Boolean(props.filters.showNonTechnical);
+  const selectedCompanySlugs = props.filters.companySlugs?.length
+    ? [...props.filters.companySlugs]
+    : props.filters.entity
+      ? [props.filters.entity]
+      : [];
+  const selectedCompanySet = new Set(selectedCompanySlugs);
+  const selectedWorkplaces = props.filters.selectedWorkplaces?.length
+    ? [...props.filters.selectedWorkplaces]
+    : [...ALL_WORKPLACE_KEYS];
+  const selectedWorkplaceSet = new Set(selectedWorkplaces);
+  const workplaceParam =
+    selectedWorkplaces.length === ALL_WORKPLACE_KEYS.length
+      ? undefined
+      : selectedWorkplaces.join("|");
+  const sortedNewestJobs =
+    sortMode === "newest"
+      ? [...props.jobs].toSorted(
+          (a, b) => (b.posted_at ?? 0) - (a.posted_at ?? 0),
+        )
+      : [];
+  const companyOptions =
+    props.companiesWithJobs ??
+    companyGroups.map((g) => ({
+      entity_slug: g.entitySlug,
+      entity_name: g.entityName,
+      entity_logo_r2_key: g.entityLogo,
+    }));
+  const selectedCompanies = selectedCompanySlugs
+    .map((slug) => companyOptions.find((c) => c.entity_slug === slug))
+    .filter((c): c is (typeof companyOptions)[number] => Boolean(c));
 
   const rssHref = buildQueryUrl("/rss/jobs.xml", {
     affiliation: props.filters.affiliation,
-    entity: props.filters.entity,
+    entity: selectedCompanySlugs[0],
     tag: props.filters.tag,
   });
 
+  const jobFilterUrl = (overrides: Record<string, string | undefined>) =>
+    buildQueryUrl("/jobs", {
+      q: props.filters.q,
+      company:
+        selectedCompanySlugs.length > 0
+          ? selectedCompanySlugs.join("|")
+          : undefined,
+      affiliation: props.filters.affiliation,
+      sort: sortMode === "newest" ? "newest" : undefined,
+      technical: showNonTechnical ? "false" : undefined,
+      workplace: workplaceParam,
+      ...overrides,
+    });
+
+  const toggleCompanyHref = (slug: string) => {
+    const next = selectedCompanySet.has(slug)
+      ? selectedCompanySlugs.filter((s) => s !== slug)
+      : [...selectedCompanySlugs, slug];
+    return jobFilterUrl({
+      company: next.length > 0 ? next.join("|") : undefined,
+    });
+  };
+
+  const toggleWorkplaceHref = (wp: string) => {
+    const isOn = selectedWorkplaceSet.has(wp);
+    if (isOn && selectedWorkplaces.length <= 1) {
+      return jobFilterUrl({});
+    }
+    const next = isOn
+      ? selectedWorkplaces.filter((w) => w !== wp)
+      : [...selectedWorkplaces, wp];
+    return jobFilterUrl({
+      workplace:
+        next.length === ALL_WORKPLACE_KEYS.length ? undefined : next.join("|"),
+    });
+  };
+
+  const hasActiveFilter = Boolean(
+    props.filters.q ||
+    props.filters.affiliation ||
+    selectedCompanySlugs.length > 0 ||
+    workplaceParam ||
+    showNonTechnical,
+  );
+
   return (
-    <HarbourShell title="Jobs | Silicon Harbour" active="jobs">
-      <div style="display:flex;flex-direction:column;gap:1.5rem">
+    <HarbourShell
+      title="Tech Jobs in St. John's, NL | Silicon Harbour"
+      active="jobs"
+    >
+      <div style="display:flex;flex-direction:column;gap:1.75rem">
         <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1rem">
           <div>
             <h1 mix={[pageTitleStyles]}>Jobs</h1>
-            <p style="margin:0.25rem 0 0;color:var(--hui-muted);font-size:0.9375rem">
-              {props.jobs.length} open position
-              {props.jobs.length === 1 ? "" : "s"} across {companyGroups.length}{" "}
-              compan{companyGroups.length === 1 ? "y" : "ies"} in Newfoundland
-              and Labrador
+            <p style="margin:0.35rem 0 0;color:var(--hui-muted);font-size:0.95rem">
+              Tech job opportunities in the community ({props.jobs.length} open
+              position{props.jobs.length === 1 ? "" : "s"} across{" "}
+              {companyGroups.length} compan
+              {companyGroups.length === 1 ? "y" : "ies"})
             </p>
           </div>
           <a href={rssHref} mix={[footerLinkStyles]} style="font-size:0.875rem">
@@ -1736,37 +3426,8 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
           </a>
         </div>
 
-        {/* Partner affiliation filter pills + search */}
+        {/* Filters: Search, Company multi-select with logos, Sort, Technical toggle, Workplace multi-select */}
         <div style="display:flex;flex-direction:column;gap:0.75rem">
-          <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
-            <a
-              href={buildQueryUrl("/jobs", { q: props.filters.q })}
-              mix={[
-                chipLinkStyles,
-                !props.filters.affiliation ? chipActiveStyles : undefined,
-              ]}
-            >
-              All
-            </a>
-            {props.partners.map((partner) => (
-              <a
-                key={partner.entity_id}
-                href={buildQueryUrl("/jobs", {
-                  affiliation: partner.entity_slug,
-                  q: props.filters.q,
-                })}
-                mix={[
-                  chipLinkStyles,
-                  props.filters.affiliation === partner.entity_slug
-                    ? chipActiveStyles
-                    : undefined,
-                ]}
-              >
-                {partner.entity_name}
-              </a>
-            ))}
-          </div>
-
           <form method="get" action="/jobs" mix={[searchBarStyles]}>
             {props.filters.affiliation ? (
               <input
@@ -1775,128 +3436,415 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
                 value={props.filters.affiliation}
               />
             ) : null}
+            {selectedCompanySlugs.length > 0 ? (
+              <input
+                type="hidden"
+                name="company"
+                value={selectedCompanySlugs.join("|")}
+              />
+            ) : null}
+            {showNonTechnical ? (
+              <input type="hidden" name="technical" value="false" />
+            ) : null}
+            {workplaceParam ? (
+              <input type="hidden" name="workplace" value={workplaceParam} />
+            ) : null}
             <Input
               name="q"
               value={props.filters.q ?? ""}
-              placeholder="Search jobs, companies, departments..."
-              style="flex:1 1 16rem;max-width:28rem"
+              placeholder="Search jobs..."
+              style="flex:1 1 16rem"
             />
+            <details
+              data-harbour-company-picker=""
+              mix={[companyPickerStyles]}
+            >
+              <summary
+                aria-label="Filter by company"
+                mix={[companyPickerSummaryStyles]}
+              >
+                <span style="display:inline-flex;align-items:center;gap:0.4rem;min-width:0;flex:1;overflow:hidden">
+                  {selectedCompanies.length === 1 ? (
+                    (() => {
+                      const c = selectedCompanies[0]!;
+                      const logo = resolveImageSrc(c.entity_logo_r2_key);
+                      return (
+                        <>
+                          {logo ? (
+                            <img
+                              src={logo}
+                              alt=""
+                              mix={[companyPickerLogoStyles]}
+                            />
+                          ) : (
+                            <span mix={[companyPickerMonogramStyles]}>
+                              {c.entity_name.charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                          <span mix={[truncateLineStyles]}>
+                            {c.entity_name}
+                          </span>
+                        </>
+                      );
+                    })()
+                  ) : selectedCompanies.length > 1 ? (
+                    <>
+                      <span style="display:inline-flex;gap:0.2rem;flex-shrink:0">
+                        {selectedCompanies.slice(0, 3).map((c) => {
+                          const logo = resolveImageSrc(c.entity_logo_r2_key);
+                          return logo ? (
+                            <img
+                              key={c.entity_slug}
+                              src={logo}
+                              alt=""
+                              mix={[companyPickerLogoStyles]}
+                            />
+                          ) : (
+                            <span
+                              key={c.entity_slug}
+                              mix={[companyPickerMonogramStyles]}
+                            >
+                              {c.entity_name.charAt(0).toUpperCase()}
+                            </span>
+                          );
+                        })}
+                      </span>
+                      <span mix={[truncateLineStyles]}>
+                        {selectedCompanies.length} companies
+                      </span>
+                    </>
+                  ) : (
+                    <span style="color:var(--hui-muted)">All companies</span>
+                  )}
+                </span>
+                <span
+                  aria-hidden="true"
+                  style="flex-shrink:0;font-size:0.7rem;color:var(--hui-muted)"
+                >
+                  ▾
+                </span>
+              </summary>
+              <div mix={[companyPickerPanelStyles]}>
+                <div mix={[companyPickerSearchWrapStyles]}>
+                  <input
+                    type="search"
+                    placeholder="Filter companies..."
+                    aria-label="Filter companies"
+                    data-harbour-picker-search=""
+                    mix={[companyPickerSearchInputStyles]}
+                  />
+                </div>
+                <div role="listbox" mix={[companyPickerListStyles]}>
+                  <a
+                    href={jobFilterUrl({ company: undefined })}
+                    role="option"
+                    aria-selected={
+                      selectedCompanySlugs.length === 0 ? "true" : "false"
+                    }
+                    data-active={selectedCompanySlugs.length === 0 ? "1" : "0"}
+                    data-harbour-picker-option=""
+                    data-label="All companies"
+                    mix={[companyPickerOptionStyles]}
+                  >
+                    <span style="flex:1;min-width:0">All companies</span>
+                    {selectedCompanySlugs.length === 0 ? (
+                      <span
+                        aria-hidden="true"
+                        style="color:var(--hui-accent);font-size:0.8rem"
+                      >
+                        ✓
+                      </span>
+                    ) : null}
+                  </a>
+                  {companyOptions.map((c) => {
+                    const isSelected = selectedCompanySet.has(c.entity_slug);
+                    const logoSrc = resolveImageSrc(c.entity_logo_r2_key);
+                    return (
+                      <a
+                        key={c.entity_slug}
+                        href={toggleCompanyHref(c.entity_slug)}
+                        role="option"
+                        aria-selected={isSelected ? "true" : "false"}
+                        data-active={isSelected ? "1" : "0"}
+                        data-harbour-picker-option=""
+                        data-label={c.entity_name}
+                        mix={[companyPickerOptionStyles]}
+                      >
+                        {logoSrc ? (
+                          <img
+                            src={logoSrc}
+                            alt=""
+                            loading="lazy"
+                            mix={[companyPickerLogoStyles]}
+                          />
+                        ) : (
+                          <span mix={[companyPickerMonogramStyles]}>
+                            {c.entity_name.charAt(0).toUpperCase()}
+                          </span>
+                        )}
+                        <span
+                          mix={[truncateLineStyles]}
+                          style="flex:1;min-width:0"
+                        >
+                          {c.entity_name}
+                        </span>
+                        {isSelected ? (
+                          <span
+                            aria-hidden="true"
+                            style="color:var(--hui-accent);font-size:0.8rem"
+                          >
+                            ✓
+                          </span>
+                        ) : null}
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            </details>
+            <select
+              name="sort"
+              aria-label="Sort jobs"
+              data-harbour-autosubmit=""
+              style="height:var(--hui-control-height);padding:0 0.75rem;font-size:0.875rem;border:1px solid var(--hui-control-border);background:var(--hui-surface);color:var(--hui-ink);min-width:11rem"
+            >
+              <option value="" selected={sortMode === "grouped"}>
+                Grouped by company
+              </option>
+              <option value="newest" selected={sortMode === "newest"}>
+                Newest first
+              </option>
+            </select>
             <Button type="submit" variant="primary">
-              Search
+              Filter
             </Button>
-            {props.filters.q ||
-            props.filters.affiliation ||
-            props.filters.entity ? (
+            {hasActiveFilter ? (
               <a href="/jobs" mix={[chipLinkStyles]}>
                 Clear
               </a>
             ) : null}
           </form>
+
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem">
+            <a
+              href={jobFilterUrl({
+                technical: showNonTechnical ? undefined : "false",
+              })}
+              style="display:inline-flex;align-items:center;gap:0.5rem;font-size:0.875rem;color:var(--hui-ink);text-decoration:none;cursor:pointer;user-select:none"
+            >
+              <span
+                aria-hidden="true"
+                style={`width:1rem;height:1rem;display:inline-flex;align-items:center;justify-content:center;border:1px solid ${showNonTechnical ? "var(--hui-accent)" : "var(--hui-control-border)"};background:${showNonTechnical ? "var(--hui-accent)" : "var(--hui-surface)"};color:${showNonTechnical ? "var(--hui-on-accent)" : "transparent"};font-size:0.7rem;line-height:1`}
+              >
+                ✓
+              </span>
+              <span>Show non-technical roles</span>
+            </a>
+
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem">
+              <span style="font-size:0.8125rem;color:var(--hui-muted)">
+                Workplace:
+              </span>
+              {WORKPLACE_FILTERS.map((wf) => {
+                const isSelected = selectedWorkplaceSet.has(wf.value);
+                return (
+                  <a
+                    key={wf.value}
+                    href={toggleWorkplaceHref(wf.value)}
+                    mix={[
+                      chipLinkStyles,
+                      isSelected ? chipActiveStyles : undefined,
+                    ]}
+                  >
+                    {wf.label}
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+
+          {hasActiveFilter || sortMode === "newest" ? (
+            <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+              {props.jobs.length} result{props.jobs.length === 1 ? "" : "s"}
+              {props.filters.q ? ` for "${props.filters.q}"` : ""}
+            </p>
+          ) : null}
         </div>
 
-        {/* Company-grouped Job Cards (1:1 CompanyJobCard parity) */}
-        {companyGroups.length > 0 ? (
-          <div style="display:flex;flex-direction:column;gap:1.5rem">
-            {companyGroups.map((group) => (
-              <div
-                key={group.entitySlug || group.entityName}
-                mix={[cardStrongStyles]}
-              >
-                <div mix={[companyHeaderStyles]}>
-                  <a
-                    href={
-                      group.entitySlug
-                        ? `/directory/${group.entitySlug}`
-                        : "/directory"
-                    }
-                    style="text-decoration:none"
-                  >
-                    <OrgLogo name={group.entityName} logo={group.entityLogo} />
-                  </a>
-                  <div style="flex:1;min-width:0">
-                    <a
-                      href={
-                        group.entitySlug
-                          ? `/directory/${group.entitySlug}`
-                          : "/directory"
-                      }
-                      style="font-weight:600;font-size:1rem;color:var(--hui-ink);text-decoration:none"
-                    >
-                      {group.entityName}
-                    </a>
-                    <div style="font-size:0.8125rem;color:var(--hui-muted)">
-                      {group.jobs.length} open position
-                      {group.jobs.length === 1 ? "" : "s"}
+        {/* Company-grouped or newest-first Job Cards */}
+        {sortMode === "newest" && sortedNewestJobs.length > 0 ? (
+          <div mix={[cardStrongStyles]}>
+            {sortedNewestJobs.map((job, idx) => {
+              const entity = entityById.get(job.entity_id);
+              const companyName =
+                job.entity_name || entity?.entity_name || "Employer";
+              const logoSrc = resolveImageSrc(
+                job.entity_logo_r2_key ?? entity?.entity_logo_r2_key ?? null,
+              );
+              return (
+                <a
+                  key={job.job_id}
+                  href={job.job_url || "#"}
+                  target={job.job_url ? "_blank" : undefined}
+                  rel={job.job_url ? "noopener noreferrer" : undefined}
+                  mix={[
+                    jobRowLinkStyles,
+                    idx > 0 ? dividerRowStyles : undefined,
+                  ]}
+                >
+                  <div style="display:flex;flex-direction:column;gap:0.25rem;min-width:0">
+                    <span style="display:inline-flex;align-items:center;gap:0.5rem;font-size:0.875rem;color:var(--hui-ink)">
+                      {logoSrc ? (
+                        <img
+                          src={logoSrc}
+                          alt=""
+                          loading="lazy"
+                          style="width:1.5rem;height:1.5rem;object-fit:contain;flex-shrink:0"
+                        />
+                      ) : null}
+                      <span>{companyName}</span>
+                    </span>
+                    <h3 style="margin:0;font-weight:500;font-size:1rem">
+                      {job.job_title}
+                    </h3>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.875rem;color:var(--hui-muted)">
+                      {job.department ? <span>{job.department}</span> : null}
+                      <span>Posted {formatShortDate(job.posted_at)}</span>
                     </div>
                   </div>
-                  {group.entityWebsite ? (
-                    <a
-                      href={group.entityWebsite}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      mix={[footerLinkStyles]}
-                      style="font-size:0.875rem"
-                    >
-                      Website
-                    </a>
-                  ) : null}
-                </div>
-
-                <div>
-                  {group.jobs.map((job, idx) => (
-                    <a
-                      key={job.job_id}
-                      href={job.job_url || "#"}
-                      target={job.job_url ? "_blank" : undefined}
-                      rel={job.job_url ? "noopener noreferrer" : undefined}
-                      mix={[
-                        jobRowLinkStyles,
-                        idx > 0 ? dividerRowStyles : undefined,
-                      ]}
-                    >
-                      <div style="display:flex;flex-direction:column;gap:0.2rem;min-width:0">
-                        <span style="font-weight:500;font-size:0.95rem">
-                          {job.job_title}
+                  <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
+                    {job.tags.includes("non-technical") ? (
+                      <span mix={[tagPillStyles]}>Non-technical</span>
+                    ) : null}
+                    <WorkplaceBadge workplaceType={job.workplace_type} />
+                    {job.tags
+                      .filter((t) => t !== "non-technical")
+                      .map((t) => (
+                        <span key={t} mix={[tagPillStyles]}>
+                          {t}
                         </span>
-                        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.8125rem;color:var(--hui-muted)">
-                          {job.department ? (
-                            <span>{job.department}</span>
-                          ) : null}
-                          <span>Posted {formatShortDate(job.posted_at)}</span>
-                        </div>
-                      </div>
-                      <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
-                        <WorkplaceBadge workplaceType={job.workplace_type} />
-                        {job.tags.map((t) => (
-                          <span key={t} mix={[tagPillStyles]}>
-                            {t}
-                          </span>
-                        ))}
-                      </div>
+                      ))}
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        ) : companyGroups.length > 0 ? (
+          <div style="display:flex;flex-direction:column;gap:1.5rem">
+            {companyGroups.map((group) => {
+              const companyHref = group.entitySlug
+                ? entityDetailHref({
+                    entity_kind: group.entityKind,
+                    entity_slug: group.entitySlug,
+                  })
+                : "/directory/companies";
+              const websiteHref = normalizeExternalHref(group.entityWebsite);
+              return (
+                <div
+                  key={group.entitySlug || group.entityName}
+                  mix={[cardStrongStyles]}
+                >
+                  <div mix={[companyHeaderStyles]}>
+                    <a
+                      href={companyHref}
+                      style="text-decoration:none;flex-shrink:0"
+                    >
+                      <OrgLogo
+                        name={group.entityName}
+                        logo={group.entityLogo}
+                        bordered
+                      />
                     </a>
-                  ))}
+                    <div style="flex:1;min-width:0">
+                      <a
+                        href={companyHref}
+                        style="font-weight:600;font-size:1rem;color:var(--hui-ink);text-decoration:none"
+                      >
+                        {group.entityName}
+                      </a>
+                      <div style="font-size:0.875rem;color:var(--hui-muted)">
+                        {group.jobs.length} open position
+                        {group.jobs.length === 1 ? "" : "s"}
+                      </div>
+                    </div>
+                    {websiteHref ? (
+                      <a
+                        href={websiteHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        mix={[footerLinkStyles]}
+                        style="font-size:0.875rem"
+                      >
+                        Website
+                      </a>
+                    ) : null}
+                  </div>
+
+                  <div>
+                    {group.jobs.map((job, idx) => (
+                      <a
+                        key={job.job_id}
+                        href={job.job_url || "#"}
+                        target={job.job_url ? "_blank" : undefined}
+                        rel={job.job_url ? "noopener noreferrer" : undefined}
+                        mix={[
+                          jobRowLinkStyles,
+                          idx > 0 ? dividerRowStyles : undefined,
+                        ]}
+                      >
+                        <div style="display:flex;flex-direction:column;gap:0.2rem;min-width:0">
+                          <h3 style="margin:0;font-weight:500;font-size:0.95rem">
+                            {job.job_title}
+                          </h3>
+                          <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.875rem;color:var(--hui-muted)">
+                            {job.department ? (
+                              <span>{job.department}</span>
+                            ) : null}
+                            <span>Posted {formatShortDate(job.posted_at)}</span>
+                          </div>
+                        </div>
+                        <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
+                          {job.tags.includes("non-technical") ? (
+                            <span mix={[tagPillStyles]}>Non-technical</span>
+                          ) : null}
+                          <WorkplaceBadge workplaceType={job.workplace_type} />
+                          {job.tags
+                            .filter((t) => t !== "non-technical")
+                            .map((t) => (
+                              <span key={t} mix={[tagPillStyles]}>
+                                {t}
+                              </span>
+                            ))}
+                        </div>
+                      </a>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
-          <div
-            mix={[cardOutlineStyles]}
-            style="padding:2.5rem;text-align:center"
-          >
-            <Text tone="muted">No matching jobs found.</Text>
-          </div>
+          <p style="margin:0;color:var(--hui-muted)">
+            No jobs match these filters.
+          </p>
         )}
       </div>
     </HarbourShell>
   );
 }
 
+export type HarbourEventsFilterMode = "upcoming" | "past" | "all";
+
 export interface HarbourEventsPageProps {
   events: readonly EnrichedHarbourEvent[];
+  calendarEvents?: readonly EnrichedHarbourEvent[];
   partners: readonly EnrichedHarbourEntity[];
+  monthParam?: string;
   filters: {
+    filter?: HarbourEventsFilterMode;
     upcoming?: boolean;
+    date?: string;
+    q?: string;
     affiliation?: string;
     tag?: string;
   };
@@ -1905,16 +3853,45 @@ export interface HarbourEventsPageProps {
 export function renderHarbourEventsPage(
   props: HarbourEventsPageProps,
 ): RemixNode {
+  const filterMode: HarbourEventsFilterMode =
+    props.filters.filter ?? (props.filters.upcoming ? "upcoming" : "upcoming");
+  const dateFilter = props.filters.date;
+  const dateLabel = dateFilter ? formatDateKeyLong(dateFilter) : null;
+  const searchQuery = props.filters.q;
+  const calendarEvents = props.calendarEvents ?? props.events;
+
+  const filterHref = (mode: HarbourEventsFilterMode) =>
+    buildQueryUrl("/events", {
+      filter: mode,
+      q: searchQuery,
+      affiliation: props.filters.affiliation,
+      tag: props.filters.tag,
+      month: props.monthParam,
+    });
+
+  const emptyMessage = searchQuery
+    ? "No events match your search."
+    : dateLabel
+      ? `No events on ${dateLabel}.`
+      : filterMode === "upcoming"
+        ? "No upcoming events at the moment."
+        : filterMode === "past"
+          ? "No past events found."
+          : "No events listed yet.";
+
   return (
-    <HarbourShell title="Events | Silicon Harbour" active="events">
+    <HarbourShell
+      title="Tech Events in St. John's, NL | Silicon Harbour"
+      active="events"
+    >
       <div mix={[twoColGridStyles]}>
         <div mix={[mainColStyles]}>
           <div style="display:flex;flex-direction:column;gap:1rem">
             <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1rem">
               <div>
                 <h1 mix={[pageTitleStyles]}>Events</h1>
-                <p style="margin:0.25rem 0 0;color:var(--hui-muted);font-size:0.9375rem">
-                  Tech meetups and events in St. John&apos;s &amp; NL
+                <p style="margin:0.35rem 0 0;color:var(--hui-muted);font-size:0.95rem">
+                  Tech events in the community
                 </p>
               </div>
               <div style="display:flex;gap:1rem;font-size:0.875rem">
@@ -1929,46 +3906,100 @@ export function renderHarbourEventsPage(
 
             <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
               <a
-                href={buildQueryUrl("/events", {
-                  upcoming: true,
-                  affiliation: props.filters.affiliation,
-                })}
+                href={filterHref("upcoming")}
                 mix={[
                   chipLinkStyles,
-                  props.filters.upcoming ? chipActiveStyles : undefined,
+                  filterMode === "upcoming" && !dateFilter
+                    ? chipActiveStyles
+                    : undefined,
                 ]}
               >
                 Upcoming
               </a>
               <a
-                href={buildQueryUrl("/events", {
-                  affiliation: props.filters.affiliation,
-                })}
+                href={filterHref("past")}
                 mix={[
                   chipLinkStyles,
-                  !props.filters.upcoming ? chipActiveStyles : undefined,
+                  filterMode === "past" && !dateFilter
+                    ? chipActiveStyles
+                    : undefined,
+                ]}
+              >
+                Past
+              </a>
+              <a
+                href={filterHref("all")}
+                mix={[
+                  chipLinkStyles,
+                  filterMode === "all" && !dateFilter
+                    ? chipActiveStyles
+                    : undefined,
                 ]}
               >
                 All
               </a>
-              {props.partners.map((partner) => (
-                <a
-                  key={partner.entity_id}
-                  href={buildQueryUrl("/events", {
-                    upcoming: props.filters.upcoming,
-                    affiliation: partner.entity_slug,
-                  })}
-                  mix={[
-                    chipLinkStyles,
-                    props.filters.affiliation === partner.entity_slug
-                      ? chipActiveStyles
-                      : undefined,
-                  ]}
-                >
-                  {partner.entity_name}
-                </a>
-              ))}
+              {dateFilter && dateLabel ? (
+                <span mix={[chipLinkStyles, chipActiveStyles]}>
+                  <span>{dateLabel}</span>
+                  <a
+                    href={filterHref(filterMode)}
+                    title="Clear date filter"
+                    aria-label="Clear date filter"
+                    style="color:inherit;text-decoration:none;display:inline-flex;align-items:center;opacity:0.85"
+                  >
+                    ×
+                  </a>
+                </span>
+              ) : null}
             </div>
+
+            <form method="get" action="/events" mix={[searchBarStyles]}>
+              <input type="hidden" name="filter" value={filterMode} />
+              {dateFilter ? (
+                <input type="hidden" name="date" value={dateFilter} />
+              ) : null}
+              {props.monthParam ? (
+                <input type="hidden" name="month" value={props.monthParam} />
+              ) : null}
+              {props.filters.affiliation ? (
+                <input
+                  type="hidden"
+                  name="affiliation"
+                  value={props.filters.affiliation}
+                />
+              ) : null}
+              <Input
+                name="q"
+                value={searchQuery ?? ""}
+                placeholder="Search events..."
+                style="flex:1 1 16rem"
+              />
+              <Button type="submit" variant="primary">
+                Search
+              </Button>
+              {searchQuery ? (
+                <a
+                  href={buildQueryUrl("/events", {
+                    filter: filterMode,
+                    date: dateFilter,
+                    month: props.monthParam,
+                    affiliation: props.filters.affiliation,
+                  })}
+                  mix={[chipLinkStyles]}
+                >
+                  Clear
+                </a>
+              ) : null}
+            </form>
+
+            {searchQuery || dateLabel ? (
+              <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+                {props.events.length} event
+                {props.events.length === 1 ? "" : "s"}
+                {searchQuery ? ` matching "${searchQuery}"` : ""}
+                {dateLabel ? ` on ${dateLabel}` : ""}
+              </p>
+            ) : null}
           </div>
 
           {props.events.length > 0 ? (
@@ -1978,17 +4009,26 @@ export function renderHarbourEventsPage(
               ))}
             </div>
           ) : (
-            <div
-              mix={[cardOutlineStyles]}
-              style="padding:2.5rem;text-align:center"
-            >
-              <Text tone="muted">No events matched your filters.</Text>
-            </div>
+            <p style="margin:0;color:var(--hui-muted)">{emptyMessage}</p>
           )}
         </div>
 
         <aside mix={[sidebarStyles]}>
-          <MiniCalendar events={props.events} />
+          <div mix={[calendarBorderedWrapStyles]}>
+            <MiniCalendar
+              events={calendarEvents}
+              monthParam={
+                props.monthParam ??
+                (dateFilter ? dateFilter.slice(0, 7) : undefined)
+              }
+              basePath="/events"
+              alwaysFilterByDate
+              preserveParams={{
+                filter: filterMode,
+                q: searchQuery,
+              }}
+            />
+          </div>
         </aside>
       </div>
     </HarbourShell>
@@ -1997,7 +4037,9 @@ export function renderHarbourEventsPage(
 
 export interface HarbourDirectoryPageProps {
   entities: readonly EnrichedHarbourEntity[];
+  allEntities?: readonly EnrichedHarbourEntity[];
   partners: readonly EnrichedHarbourEntity[];
+  techCompanies?: Record<string, readonly EnrichedHarbourEntity[]>;
   filters: {
     kind?: string;
     affiliation?: string;
@@ -2008,253 +4050,913 @@ export interface HarbourDirectoryPageProps {
 export function renderHarbourDirectoryPage(
   props: HarbourDirectoryPageProps,
 ): RemixNode {
-  return (
-    <HarbourShell title="Directory | Silicon Harbour" active="directory">
-      <div style="display:flex;flex-direction:column;gap:1.5rem">
-        <div>
-          <h1 mix={[pageTitleStyles]}>Directory</h1>
-          <p style="margin:0.25rem 0 0;color:var(--hui-muted);font-size:0.9375rem">
-            {props.entities.length} entit
-            {props.entities.length === 1 ? "y" : "ies"} in the Newfoundland
-            &amp; Labrador tech community
-          </p>
-        </div>
+  const activeKind = props.filters.kind || "company";
+  const activeCat =
+    DIRECTORY_CATEGORIES.find((c) => c.kind === activeKind) ??
+    DIRECTORY_CATEGORIES[0]!;
+  const activeKindLabel = activeCat.label.toLowerCase();
+  const activeBasePath = `/directory/${activeCat.slug}`;
+  const lookup = buildEntityLookup(props.allEntities ?? props.entities);
 
-        <div style="display:flex;flex-direction:column;gap:0.75rem">
-          <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
-            {ENTITY_KINDS.map((k) => (
-              <a
-                key={k.value || "all"}
-                href={buildQueryUrl("/directory", {
-                  kind: k.value || undefined,
-                  affiliation: props.filters.affiliation,
-                  q: props.filters.q,
-                })}
-                mix={[
-                  chipLinkStyles,
-                  (props.filters.kind ?? "") === k.value
-                    ? chipActiveStyles
-                    : undefined,
-                ]}
-              >
-                {k.label}
-              </a>
-            ))}
+  return (
+    <HarbourShell
+      title={`${activeCat.label} | Silicon Harbour Directory`}
+      active="directory"
+    >
+      <div style="display:flex;flex-direction:column;gap:1.75rem">
+        <div style="display:flex;flex-direction:column;gap:1rem">
+          <div>
+            <h1 mix={[pageTitleStyles]}>Directory</h1>
+            <p style="margin:0.35rem 0 0;color:var(--hui-muted);font-size:0.95rem">
+              Companies, groups, people, and projects in the tech community
+            </p>
           </div>
 
-          {props.partners.length > 0 ? (
-            <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
-              <a
-                href={buildQueryUrl("/directory", {
-                  kind: props.filters.kind,
-                  q: props.filters.q,
-                })}
-                mix={[
-                  chipLinkStyles,
-                  !props.filters.affiliation ? chipActiveStyles : undefined,
-                ]}
-              >
-                All affiliations
-              </a>
-              {props.partners.map((partner) => (
+          <nav aria-label="Directory categories" mix={[directoryTabBarStyles]}>
+            {DIRECTORY_CATEGORIES.map((cat) => {
+              const isActive = activeKind === cat.kind;
+              return (
                 <a
-                  key={partner.entity_id}
-                  href={buildQueryUrl("/directory", {
-                    kind: props.filters.kind,
-                    affiliation: partner.entity_slug,
-                    q: props.filters.q,
-                  })}
+                  key={cat.slug}
+                  href={`/directory/${cat.slug}`}
+                  aria-current={isActive ? "page" : undefined}
                   mix={[
-                    chipLinkStyles,
-                    props.filters.affiliation === partner.entity_slug
-                      ? chipActiveStyles
-                      : undefined,
+                    directoryTabStyles,
+                    isActive ? directoryTabActiveStyles : undefined,
                   ]}
                 >
-                  {partner.entity_name}
+                  {cat.label}
                 </a>
-              ))}
-            </div>
-          ) : null}
-
-          <form method="get" action="/directory" mix={[searchBarStyles]}>
-            {props.filters.kind ? (
-              <input type="hidden" name="kind" value={props.filters.kind} />
-            ) : null}
-            {props.filters.affiliation ? (
-              <input
-                type="hidden"
-                name="affiliation"
-                value={props.filters.affiliation}
-              />
-            ) : null}
-            <Input
-              name="q"
-              value={props.filters.q ?? ""}
-              placeholder="Search companies, groups, people, projects..."
-              style="flex:1 1 16rem;max-width:28rem"
-            />
-            <Button type="submit" variant="primary">
-              Search
-            </Button>
-          </form>
+              );
+            })}
+          </nav>
         </div>
 
-        <section style="display:flex;flex-direction:column;gap:1rem">
-          <h2 mix={[sectionHeadingStyles]}>
-            Entities ({props.entities.length})
-          </h2>
-          {props.entities.length > 0 ? (
-            <div mix={[directoryGridStyles]}>
-              {props.entities.map((entity) => (
-                <a
-                  key={entity.entity_id}
-                  href={`/directory/${entity.entity_slug}`}
-                  mix={[cardOutlineStyles]}
-                  style="display:flex;gap:1rem;padding:1rem;text-decoration:none;color:var(--hui-ink);align-items:flex-start"
-                >
-                  <OrgLogo
-                    name={entity.entity_name}
-                    logo={entity.entity_logo_r2_key}
-                  />
-                  <div style="display:flex;flex-direction:column;gap:0.25rem;min-width:0;flex:1">
-                    <span style="font-weight:600;font-size:0.9375rem">
-                      {entity.entity_name}
-                    </span>
-                    {entity.entity_description ? (
-                      <span style="font-size:0.8125rem;color:var(--hui-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">
-                        {cleanWikiText(entity.entity_description)}
-                      </span>
-                    ) : null}
-                    <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:0.25rem">
-                      <span mix={[tagPillStyles]}>{entity.entity_kind}</span>
-                      {entity.affiliations.map((aff) => (
-                        <span key={aff} mix={[tagPillStyles]}>
-                          {aff}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+        {activeKind !== "technology" &&
+        (props.entities.length > 0 || Boolean(props.filters.q)) ? (
+          <div style="display:flex;flex-direction:column;gap:0.5rem">
+            <form method="get" action={activeBasePath} mix={[searchBarStyles]}>
+              {props.filters.affiliation ? (
+                <input
+                  type="hidden"
+                  name="affiliation"
+                  value={props.filters.affiliation}
+                />
+              ) : null}
+              <Input
+                name="q"
+                value={props.filters.q ?? ""}
+                placeholder={`Search ${activeKindLabel}...`}
+                style="flex:1 1 16rem"
+              />
+              <Button type="submit" variant="primary">
+                Search
+              </Button>
+              {props.filters.q ? (
+                <a href={activeBasePath} mix={[chipLinkStyles]}>
+                  Clear
                 </a>
-              ))}
+              ) : null}
+            </form>
+            {props.filters.q ? (
+              <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+                {props.entities.length} result
+                {props.entities.length === 1 ? "" : "s"} for &ldquo;
+                {props.filters.q}&rdquo;
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {activeKind === "technology" ? (
+          (() => {
+            const techCompanies = props.techCompanies ?? {};
+            const byCategory = new Map<string, EnrichedHarbourEntity[]>();
+            for (const entity of props.entities) {
+              const cat = entity.tags[0] || "specialized";
+              const list = byCategory.get(cat) ?? [];
+              list.push(entity);
+              byCategory.set(cat, list);
+            }
+            const categories = Array.from(byCategory.entries()).toSorted(
+              ([a], [b]) => {
+                const oa = TECH_CATEGORY_META[a]?.order ?? 50;
+                const ob = TECH_CATEGORY_META[b]?.order ?? 50;
+                return oa !== ob ? oa - ob : a.localeCompare(b);
+              },
+            );
+            return categories.length > 0 ? (
+              <div style="display:flex;flex-direction:column;gap:2rem">
+                <div style="display:flex;flex-direction:column;gap:0.35rem">
+                  <p style="margin:0;color:var(--hui-muted);font-size:0.95rem">
+                    Technologies used by companies in the local tech ecosystem.
+                    Click on a technology to see which companies use it.
+                  </p>
+                  <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+                    {props.entities.length} technologies tracked across{" "}
+                    {TECH_CATEGORY_ORDER.length} categories
+                  </p>
+                </div>
+                {categories.map(([cat, list]) => {
+                  const sortedTech = list.toSorted((a, b) => {
+                    const ca = techCompanies[a.entity_id]?.length ?? 0;
+                    const cb = techCompanies[b.entity_id]?.length ?? 0;
+                    return cb !== ca
+                      ? cb - ca
+                      : a.entity_name.localeCompare(b.entity_name);
+                  });
+                  const multiCompany = sortedTech.filter(
+                    (t) => (techCompanies[t.entity_id]?.length ?? 0) > 1,
+                  );
+                  const singleOrZero = sortedTech.filter(
+                    (t) => (techCompanies[t.entity_id]?.length ?? 0) <= 1,
+                  );
+                  return (
+                    <section
+                      key={cat}
+                      style="display:flex;flex-direction:column;gap:1rem"
+                    >
+                      <h2 style="margin:0;font-size:1.125rem;font-weight:600;border-bottom:1px solid var(--hui-border);padding-bottom:0.5rem">
+                        {formatTechCategory(cat)}
+                        <span style="margin-left:0.5rem;font-size:0.875rem;font-weight:400;color:var(--hui-muted)">
+                          ({list.length})
+                        </span>
+                      </h2>
+
+                      {multiCompany.length > 0 ? (
+                        <div mix={[techGridStyles]}>
+                          {multiCompany.map((tech) => {
+                            const users = techCompanies[tech.entity_id] ?? [];
+                            const techIcon = resolveImageSrc(
+                              tech.entity_logo_r2_key,
+                            );
+                            const logos = users
+                              .map((u) => ({
+                                id: u.entity_id,
+                                src: resolveImageSrc(u.entity_logo_r2_key),
+                              }))
+                              .filter((x) => Boolean(x.src))
+                              .slice(0, 3);
+                            return (
+                              <a
+                                key={tech.entity_id}
+                                href={entityDetailHref(tech)}
+                                mix={[techCardStyles]}
+                              >
+                                <div style="display:flex;align-items:center;gap:0.5rem;min-width:0">
+                                  {techIcon ? (
+                                    <img
+                                      src={techIcon}
+                                      alt=""
+                                      loading="lazy"
+                                      style="width:1.5rem;height:1.5rem;object-fit:contain;flex-shrink:0"
+                                    />
+                                  ) : (
+                                    <div mix={[techMonogramStyles]}>
+                                      {tech.entity_name.charAt(0).toUpperCase()}
+                                    </div>
+                                  )}
+                                  <span
+                                    mix={[truncateLineStyles]}
+                                    style="font-weight:500;font-size:0.9375rem"
+                                  >
+                                    {tech.entity_name}
+                                  </span>
+                                </div>
+                                <div style="display:flex;align-items:center;gap:0.5rem">
+                                  {logos.length > 0 ? (
+                                    <div style="display:flex;gap:0.25rem">
+                                      {logos.map((l) => (
+                                        <img
+                                          key={l.id}
+                                          src={l.src!}
+                                          alt=""
+                                          loading="lazy"
+                                          mix={[techMiniLogoStyles]}
+                                        />
+                                      ))}
+                                    </div>
+                                  ) : null}
+                                  <span style="font-size:0.75rem;color:var(--hui-muted)">
+                                    {users.length} companies
+                                  </span>
+                                </div>
+                              </a>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+
+                      {singleOrZero.length > 0 ? (
+                        <div style="display:flex;flex-wrap:wrap;gap:0.375rem;align-items:center">
+                          {singleOrZero.map((tech) => {
+                            const techIcon = resolveImageSrc(
+                              tech.entity_logo_r2_key,
+                            );
+                            return (
+                              <a
+                                key={tech.entity_id}
+                                href={entityDetailHref(tech)}
+                                mix={[techChipCompactStyles]}
+                              >
+                                {techIcon ? (
+                                  <img
+                                    src={techIcon}
+                                    alt=""
+                                    loading="lazy"
+                                    style="width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0"
+                                  />
+                                ) : (
+                                  <span style="width:0.875rem;height:0.875rem;display:inline-flex;align-items:center;justify-content:center;background:var(--hui-elevated);color:var(--hui-muted);font-size:0.55rem;font-weight:600">
+                                    {tech.entity_name.charAt(0).toUpperCase()}
+                                  </span>
+                                )}
+                                <span>{tech.entity_name}</span>
+                              </a>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                    </section>
+                  );
+                })}
+              </div>
+            ) : (
+              <p style="margin:0;color:var(--hui-muted)">
+                {activeCat.emptyLabel}
+              </p>
+            );
+          })()
+        ) : activeKind === "person" ? (
+          props.entities.length > 0 ? (
+            <div mix={[directoryGridStyles]}>
+              {props.entities.map((person) => {
+                const avatarSrc = resolveImageSrc(person.entity_logo_r2_key);
+                const subtitle = person.entity_description
+                  ? cleanWikiText(person.entity_description)
+                  : "";
+                return (
+                  <a
+                    key={person.entity_id}
+                    href={entityDetailHref(person)}
+                    mix={[personCardStyles]}
+                  >
+                    <div mix={[directoryLogoBoxStyles]}>
+                      {avatarSrc ? (
+                        <img
+                          src={avatarSrc}
+                          alt=""
+                          loading="lazy"
+                          mix={[avatarImgStyles]}
+                        />
+                      ) : (
+                        <div
+                          mix={[logoFallbackStyles]}
+                          style="font-size:1.5rem"
+                        >
+                          {person.entity_name.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:0.2rem;min-width:0;flex:1">
+                      <h2 style="margin:0;font-weight:600;font-size:1rem;line-height:1.3">
+                        {person.entity_name}
+                      </h2>
+                      {subtitle ? (
+                        <p
+                          mix={[truncateLineStyles]}
+                          style="margin:0;font-size:0.8125rem;color:var(--hui-muted)"
+                        >
+                          {subtitle}
+                        </p>
+                      ) : null}
+                    </div>
+                  </a>
+                );
+              })}
             </div>
           ) : (
-            <div
-              mix={[cardOutlineStyles]}
-              style="padding:2rem;text-align:center"
-            >
-              <Text tone="muted">No entities found.</Text>
-            </div>
-          )}
-        </section>
+            <p style="margin:0;color:var(--hui-muted)">
+              {props.filters.q
+                ? "No people match your search."
+                : activeCat.emptyLabel}
+            </p>
+          )
+        ) : props.entities.length > 0 ? (
+          <div mix={[directoryGridStyles]}>
+            {props.entities.map((entity) => {
+              const logoSrc = resolveImageSrc(entity.entity_logo_r2_key);
+              const excerpt = entity.entity_description
+                ? cleanWikiText(entity.entity_description)
+                : "";
+              const ownerSlug = entity.affiliations[0];
+              const ownerEntity = ownerSlug
+                ? lookupEntityRef(ownerSlug, lookup)
+                : undefined;
+
+              if (activeKind === "product" || activeKind === "project") {
+                return (
+                  <a
+                    key={entity.entity_id}
+                    href={entityDetailHref(entity)}
+                    mix={[eventCardLinkStyles]}
+                  >
+                    <div
+                      mix={[videoCoverWrapStyles]}
+                      style="display:flex;align-items:center;justify-content:center"
+                    >
+                      {logoSrc ? (
+                        <img
+                          src={logoSrc}
+                          alt=""
+                          loading="lazy"
+                          style="width:5rem;height:5rem;object-fit:contain"
+                        />
+                      ) : (
+                        <span style="font-size:2.25rem;font-weight:700;color:color-mix(in oklab, var(--hui-border) 90%, transparent)">
+                          {entity.entity_name.charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <div style="padding:1rem;display:flex;flex-direction:column;gap:0.35rem">
+                      <h2 style="margin:0;font-weight:600;font-size:1rem;line-height:1.3">
+                        {entity.entity_name}
+                      </h2>
+                      {ownerEntity && activeKind === "product" ? (
+                        <div style="font-size:0.75rem;color:var(--hui-muted)">
+                          by {ownerEntity.entity_name}
+                        </div>
+                      ) : null}
+                      {excerpt ? (
+                        <p
+                          mix={[clampTwoLinesStyles]}
+                          style="margin:0;font-size:0.8125rem;color:var(--hui-muted);line-height:1.4"
+                        >
+                          {excerpt}
+                        </p>
+                      ) : null}
+                    </div>
+                  </a>
+                );
+              }
+
+              return (
+                <a
+                  key={entity.entity_id}
+                  href={entityDetailHref(entity)}
+                  mix={[directoryCardStyles]}
+                >
+                  <div mix={[directoryLogoBoxStyles]}>
+                    {logoSrc ? (
+                      <img
+                        src={logoSrc}
+                        alt=""
+                        loading="lazy"
+                        mix={[logoImgStyles]}
+                      />
+                    ) : (
+                      <div mix={[logoFallbackStyles]} style="font-size:1.5rem">
+                        {entity.entity_name.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:0.25rem;min-width:0">
+                    <h2 style="margin:0;font-weight:600;font-size:1rem;line-height:1.3">
+                      {entity.entity_name}
+                    </h2>
+                    {excerpt ? (
+                      <p
+                        mix={[clampTwoLinesStyles]}
+                        style="margin:0;font-size:0.8125rem;color:var(--hui-muted);line-height:1.4"
+                      >
+                        {excerpt}
+                      </p>
+                    ) : null}
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        ) : (
+          <p style="margin:0;color:var(--hui-muted)">
+            {props.filters.q
+              ? `No ${activeKindLabel} match your search.`
+              : activeCat.emptyLabel}
+          </p>
+        )}
       </div>
     </HarbourShell>
   );
 }
 
-export function renderHarbourEntityDetailPage(props: {
+const PARTNER_DIRECTORY_META: Readonly<
+  Record<string, { label: string; url: string }>
+> = {
+  technl: {
+    label: "TechNL Directory",
+    url: "https://technl.ca/memberdirectory/",
+  },
+  genesis: {
+    label: "Genesis Centre",
+    url: "https://www.genesiscentre.ca/portfolio",
+  },
+  bounce: {
+    label: "Bounce Health Innovation",
+    url: "https://bounceinnovation.ca/companies/",
+  },
+};
+
+export interface HarbourEntityDetailPageProps {
   entity: EnrichedHarbourEntity;
+  allEntities?: readonly EnrichedHarbourEntity[];
   jobs: readonly EnrichedHarbourJob[];
   events: readonly EnrichedHarbourEvent[];
-}): RemixNode {
+  relatedCompanies?: readonly EnrichedHarbourEntity[];
+  relatedProjects?: readonly EnrichedHarbourEntity[];
+  companyTechnologies?: readonly EnrichedHarbourEntity[];
+  relatedPeople?: ReadonlyArray<{
+    person: EnrichedHarbourEntity;
+    role: string | null;
+  }>;
+}
+
+export function renderHarbourEntityDetailPage(
+  props: HarbourEntityDetailPageProps,
+): RemixNode {
+  const { entity } = props;
+  const lookup = buildEntityLookup(props.allEntities);
+  const websiteHref = normalizeExternalHref(entity.entity_website);
+  const isPerson = entity.entity_kind === "person";
+  const isTech = entity.entity_kind === "technology";
+  const isGroup = entity.entity_kind === "group";
+  const backCategory = KIND_TO_DIRECTORY_CATEGORY[entity.entity_kind];
+  const backHref = backCategory ? `/directory/${backCategory}` : "/directory";
+  const backLabel = isTech
+    ? "← Back to Technologies"
+    : backCategory
+      ? `← Back to ${DIRECTORY_CATEGORIES.find((c) => c.slug === backCategory)?.label ?? "Directory"}`
+      : "← Back to Directory";
+
+  // Group company technologies by category in production order
+  const techByCategory: Array<[string, EnrichedHarbourEntity[]]> = [];
+  if (props.companyTechnologies && props.companyTechnologies.length > 0) {
+    const grouped = new Map<string, EnrichedHarbourEntity[]>();
+    for (const tech of props.companyTechnologies) {
+      const cat = tech.tags[0] || "specialized";
+      const list = grouped.get(cat) ?? [];
+      list.push(tech);
+      grouped.set(cat, list);
+    }
+    techByCategory.push(
+      ...Array.from(grouped.entries())
+        .map(
+          ([cat, list]) =>
+            [
+              cat,
+              list.toSorted((a, b) =>
+                a.entity_name.localeCompare(b.entity_name),
+              ),
+            ] as [string, EnrichedHarbourEntity[]],
+        )
+        .toSorted(([a], [b]) => {
+          const oa = TECH_CATEGORY_META[a]?.order ?? 50;
+          const ob = TECH_CATEGORY_META[b]?.order ?? 50;
+          return oa !== ob ? oa - ob : a.localeCompare(b);
+        }),
+    );
+  }
+
+  // Resolve partner affiliation links uniformly from entity.affiliations
+  const affiliationLinks = entity.affiliations
+    .map((affSlug) => {
+      const known = PARTNER_DIRECTORY_META[affSlug];
+      if (known)
+        return {
+          slug: affSlug,
+          label: known.label,
+          href: known.url,
+          external: true,
+        };
+      const affEntity = lookupEntityRef(affSlug, lookup);
+      if (affEntity && affEntity.entity_kind === "partner") {
+        const ext = normalizeExternalHref(affEntity.entity_website);
+        return ext
+          ? {
+              slug: affSlug,
+              label: affEntity.entity_name,
+              href: ext,
+              external: true,
+            }
+          : {
+              slug: affSlug,
+              label: affEntity.entity_name,
+              href: entityDetailHref(affEntity),
+              external: false,
+            };
+      }
+      return null;
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  const relatedCompanies = props.relatedCompanies ?? [];
+  const relatedProjects = props.relatedProjects ?? [];
+  const relatedPeople = props.relatedPeople ?? [];
+
+  if (isTech) {
+    const techCat = entity.tags[0]
+      ? formatTechCategory(entity.tags[0])
+      : "Technology";
+    const techIcon = resolveImageSrc(entity.entity_logo_r2_key);
+    return (
+      <HarbourShell
+        title={`${entity.entity_name} | Silicon Harbour`}
+        active="directory"
+      >
+        <div style="max-width:56rem;margin:0 auto;display:flex;flex-direction:column;gap:2rem">
+          <div style="display:flex;align-items:flex-start;gap:1rem">
+            {techIcon ? (
+              <img
+                src={techIcon}
+                alt=""
+                style="width:4rem;height:4rem;object-fit:contain;flex-shrink:0"
+              />
+            ) : (
+              <div style="width:4rem;height:4rem;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--hui-selected-surface);color:var(--hui-muted);font-size:1.5rem;font-weight:600">
+                {entity.entity_name.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:0.2rem">
+              <h1 mix={[pageTitleStyles]} style="font-size:1.625rem">
+                {entity.entity_name}
+              </h1>
+              <p style="margin:0;color:var(--hui-muted);font-size:0.95rem">
+                {techCat}
+              </p>
+              {websiteHref ? (
+                <a
+                  href={websiteHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  mix={[footerLinkStyles]}
+                  style="font-size:0.875rem;align-self:flex-start;margin-top:0.15rem"
+                >
+                  Official Website →
+                </a>
+              ) : null}
+            </div>
+          </div>
+
+          {entity.entity_description
+            ? renderHarbourRichText(entity.entity_description, lookup)
+            : null}
+
+          {relatedCompanies.length > 0 ? (
+            <section style="display:flex;flex-direction:column;gap:1rem">
+              <h2 mix={[sectionHeadingStyles]}>
+                Companies using {entity.entity_name}
+                <span style="margin-left:0.5rem;font-size:0.875rem;font-weight:400;color:var(--hui-muted)">
+                  ({relatedCompanies.length})
+                </span>
+              </h2>
+              <div mix={[fourUpLogosStyles]}>
+                {relatedCompanies.map((company) => (
+                  <a
+                    key={company.entity_id}
+                    href={entityDetailHref(company)}
+                    mix={[logoTileLinkStyles]}
+                  >
+                    <OrgLogo
+                      name={company.entity_name}
+                      logo={company.entity_logo_r2_key}
+                    />
+                    <span style="font-size:0.875rem;text-align:center;line-height:1.3">
+                      {company.entity_name}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {relatedProjects.length > 0 ? (
+            <section style="display:flex;flex-direction:column;gap:1rem">
+              <h2 mix={[sectionHeadingStyles]}>
+                Projects using {entity.entity_name}
+                <span style="margin-left:0.5rem;font-size:0.875rem;font-weight:400;color:var(--hui-muted)">
+                  ({relatedProjects.length})
+                </span>
+              </h2>
+              <div mix={[fourUpLogosStyles]}>
+                {relatedProjects.map((project) => (
+                  <a
+                    key={project.entity_id}
+                    href={entityDetailHref(project)}
+                    mix={[logoTileLinkStyles]}
+                  >
+                    <OrgLogo
+                      name={project.entity_name}
+                      logo={project.entity_logo_r2_key}
+                    />
+                    <span style="font-size:0.875rem;text-align:center;line-height:1.3">
+                      {project.entity_name}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {relatedCompanies.length === 0 && relatedProjects.length === 0 ? (
+            <p style="margin:0;color:var(--hui-muted)">
+              No companies or projects are currently listed as using{" "}
+              {entity.entity_name}.
+            </p>
+          ) : null}
+
+          <div style="padding-top:1rem;border-top:1px solid var(--hui-border)">
+            <a href={backHref} mix={[footerLinkStyles]}>
+              {backLabel}
+            </a>
+          </div>
+        </div>
+      </HarbourShell>
+    );
+  }
+
+  const hasBacklinks =
+    props.events.length > 0 ||
+    relatedProjects.length > 0 ||
+    relatedPeople.length > 0 ||
+    relatedCompanies.length > 0;
+
   return (
     <HarbourShell
-      title={`${props.entity.entity_name} | Silicon Harbour`}
+      title={`${entity.entity_name} | Silicon Harbour`}
       active="directory"
     >
-      <div style="display:flex;flex-direction:column;gap:1.5rem">
+      <div style="max-width:56rem;margin:0 auto;display:flex;flex-direction:column;gap:1.75rem">
         <div>
           <a
-            href="/directory"
+            href={backHref}
             mix={[footerLinkStyles]}
             style="font-size:0.875rem"
           >
-            Back to Directory
+            {backLabel}
           </a>
         </div>
 
-        <div
-          mix={[cardStrongStyles]}
-          style="padding:1.5rem;display:flex;flex-wrap:wrap;gap:1.5rem;align-items:flex-start"
-        >
-          <OrgLogo
-            name={props.entity.entity_name}
-            logo={props.entity.entity_logo_r2_key}
-          />
-          <div style="flex:1;min-width:16rem;display:flex;flex-direction:column;gap:0.5rem">
-            <h1 mix={[pageTitleStyles]}>{props.entity.entity_name}</h1>
-            <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
-              <span mix={[tagPillStyles]}>{props.entity.entity_kind}</span>
-              {props.entity.affiliations.map((aff) => (
-                <a
-                  key={aff}
-                  href={`/directory?affiliation=${encodeURIComponent(aff)}`}
-                  mix={[tagPillStyles]}
-                >
-                  {aff}
-                </a>
-              ))}
+        <article style="display:flex;flex-direction:column;gap:1.5rem">
+          <div style="display:flex;align-items:flex-start;gap:1.25rem;flex-wrap:wrap">
+            <OrgLogo
+              name={entity.entity_name}
+              logo={entity.entity_logo_r2_key}
+              size={isPerson ? "avatar-lg" : "lg"}
+              cover={isPerson}
+            />
+            <div style="flex:1;min-width:14rem;display:flex;flex-direction:column;gap:0.4rem">
+              <h1 mix={[pageTitleStyles]}>{entity.entity_name}</h1>
+              {isPerson && websiteHref ? (
+                <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.875rem">
+                  <a
+                    href={websiteHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    mix={[footerLinkStyles]}
+                  >
+                    Website
+                  </a>
+                </div>
+              ) : null}
             </div>
-            {props.entity.entity_description ? (
-              <p style="margin:0.5rem 0 0;color:var(--hui-muted);max-width:48rem;white-space:pre-line">
-                {cleanWikiText(props.entity.entity_description)}
-              </p>
-            ) : null}
-            {normalizeExternalHref(props.entity.entity_website) ? (
-              <div style="margin-top:0.5rem">
+          </div>
+
+          {entity.entity_description
+            ? renderHarbourRichText(entity.entity_description, lookup)
+            : null}
+
+          {!isPerson && (websiteHref || affiliationLinks.length > 0) ? (
+            <div style="display:flex;flex-wrap:wrap;gap:0.75rem">
+              {websiteHref ? (
                 <a
-                  href={normalizeExternalHref(props.entity.entity_website)!}
+                  href={websiteHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  mix={[chipLinkStyles]}
+                  mix={[primaryCtaButtonStyles]}
                 >
-                  Visit website
+                  <span>{isGroup ? "Visit Group" : "Visit Website"}</span>
+                  <ExternalLinkIcon />
                 </a>
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        {props.jobs.length > 0 ? (
-          <section style="display:flex;flex-direction:column;gap:0.75rem">
-            <h2 mix={[sectionHeadingStyles]}>
-              Open Jobs ({props.jobs.length})
-            </h2>
-            <div mix={[cardStrongStyles]}>
-              {props.jobs.map((job, idx) => (
+              ) : null}
+              {affiliationLinks.map((aff) => (
                 <a
-                  key={job.job_id}
-                  href={job.job_url || "#"}
-                  target={job.job_url ? "_blank" : undefined}
-                  rel={job.job_url ? "noopener noreferrer" : undefined}
-                  mix={[
-                    jobRowLinkStyles,
-                    idx > 0 ? dividerRowStyles : undefined,
-                  ]}
+                  key={aff.slug}
+                  href={aff.href}
+                  target={aff.external ? "_blank" : undefined}
+                  rel={aff.external ? "noopener noreferrer" : undefined}
+                  mix={[secondaryCtaButtonStyles]}
                 >
-                  <div>
-                    <div style="font-weight:500">{job.job_title}</div>
-                    <div style="font-size:0.8125rem;color:var(--hui-muted)">
-                      Posted {formatShortDate(job.posted_at)}
-                    </div>
-                  </div>
-                  <WorkplaceBadge workplaceType={job.workplace_type} />
+                  <span>{aff.label}</span>
+                  {aff.external ? <ExternalLinkIcon /> : null}
                 </a>
               ))}
             </div>
-          </section>
-        ) : null}
+          ) : null}
 
-        {props.events.length > 0 ? (
-          <section style="display:flex;flex-direction:column;gap:0.75rem">
-            <h2 mix={[sectionHeadingStyles]}>Events ({props.events.length})</h2>
-            <div mix={[twoUpCardsStyles]}>
-              {props.events.map((ev) => (
-                <EventTile key={ev.event_id} event={ev} />
-              ))}
+          {/* Company Technologies Chips */}
+          {techByCategory.length > 0 ? (
+            <section style="border-top:1px solid var(--hui-border);padding-top:1.5rem;display:flex;flex-direction:column;gap:0.75rem">
+              <h2 mix={[sectionHeadingStyles]}>Technologies</h2>
+              <div style="display:flex;flex-wrap:wrap;gap:0.375rem;align-items:center">
+                {techByCategory.map(([cat, techs]) => (
+                  <span key={cat} mix={[techCategoryGroupChipStyles]}>
+                    <span style="color:var(--hui-muted);font-weight:500">
+                      {formatTechCategory(cat)}:
+                    </span>
+                    {techs.map((tech, idx) => (
+                      <span
+                        key={tech.entity_id}
+                        style="display:inline-flex;align-items:center"
+                      >
+                        <a
+                          href={entityDetailHref(tech)}
+                          style="color:var(--hui-ink);text-decoration:none"
+                        >
+                          {tech.entity_name}
+                        </a>
+                        {idx < techs.length - 1 ? (
+                          <span style="color:var(--hui-border);margin:0 0.25rem">
+                            /
+                          </span>
+                        ) : null}
+                      </span>
+                    ))}
+                  </span>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Open Positions */}
+          {props.jobs.length > 0 ? (
+            <section style="border-top:1px solid var(--hui-border);padding-top:1.5rem;display:flex;flex-direction:column;gap:0.75rem">
+              <h2 mix={[sectionHeadingStyles]}>
+                Open Positions ({props.jobs.length})
+              </h2>
+              <div style="display:flex;flex-direction:column;gap:0.5rem">
+                {props.jobs.map((job) => (
+                  <a
+                    key={job.job_id}
+                    href={job.job_url || "#"}
+                    target={job.job_url ? "_blank" : undefined}
+                    rel={job.job_url ? "noopener noreferrer" : undefined}
+                    mix={[cardStrongStyles, jobRowLinkStyles]}
+                    style="padding:0.85rem 1rem"
+                  >
+                    <div style="display:flex;flex-direction:column;gap:0.15rem;min-width:0">
+                      <span style="font-weight:500">{job.job_title}</span>
+                      <div style="display:flex;flex-wrap:wrap;gap:0.5rem;font-size:0.8125rem;color:var(--hui-muted)">
+                        {job.department ? <span>{job.department}</span> : null}
+                        <span>Posted {formatShortDate(job.posted_at)}</span>
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:0.5rem">
+                      <WorkplaceBadge workplaceType={job.workplace_type} />
+                      <span style="color:var(--hui-muted);display:inline-flex">
+                        <ExternalLinkIcon />
+                      </span>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Referenced By / Backlinks: Events, Projects, Companies, People */}
+          {hasBacklinks ? (
+            <div style="border-top:1px solid color-mix(in oklab, var(--hui-border) 55%, transparent);padding-top:1.5rem;display:flex;flex-direction:column;gap:1.5rem">
+              {props.events.length > 0 ? (
+                <section style="display:flex;flex-direction:column;gap:0.75rem">
+                  <h3 style="margin:0;font-size:0.875rem;font-weight:500;color:var(--hui-muted)">
+                    Events
+                  </h3>
+                  <div mix={[twoUpCardsStyles]}>
+                    {props.events.map((ev) => (
+                      <EventTile key={ev.event_id} event={ev} />
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
+              {relatedProjects.length > 0 ? (
+                <section style="display:flex;flex-direction:column;gap:0.75rem">
+                  <h3 style="margin:0;font-size:0.875rem;font-weight:500;color:var(--hui-muted)">
+                    Projects
+                  </h3>
+                  <div mix={[twoUpCardsStyles]}>
+                    {relatedProjects.map((proj) => (
+                      <a
+                        key={proj.entity_id}
+                        href={entityDetailHref(proj)}
+                        mix={[personCardStyles]}
+                        style="padding:0.75rem"
+                      >
+                        <OrgLogo
+                          name={proj.entity_name}
+                          logo={proj.entity_logo_r2_key}
+                          size="sm"
+                        />
+                        <span style="font-weight:500;font-size:0.9375rem">
+                          {proj.entity_name}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
+              {relatedCompanies.length > 0 ? (
+                <section style="display:flex;flex-direction:column;gap:0.75rem">
+                  <h3 style="margin:0;font-size:0.875rem;font-weight:500;color:var(--hui-muted)">
+                    Companies ({relatedCompanies.length})
+                  </h3>
+                  <div mix={[directoryGridStyles]}>
+                    {relatedCompanies.map((company) => (
+                      <a
+                        key={company.entity_id}
+                        href={entityDetailHref(company)}
+                        mix={[personCardStyles]}
+                        style="padding:0.75rem"
+                      >
+                        <OrgLogo
+                          name={company.entity_name}
+                          logo={company.entity_logo_r2_key}
+                          size="sm"
+                        />
+                        <span style="font-weight:500;font-size:0.9375rem">
+                          {company.entity_name}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
+              {relatedPeople.length > 0 ? (
+                <section style="display:flex;flex-direction:column;gap:0.75rem">
+                  <h3 style="margin:0;font-size:0.875rem;font-weight:500;color:var(--hui-muted)">
+                    People
+                  </h3>
+                  <div mix={[twoUpCardsStyles]}>
+                    {relatedPeople.map(({ person, role }) => {
+                      const avatarSrc = resolveImageSrc(
+                        person.entity_logo_r2_key,
+                      );
+                      return (
+                        <a
+                          key={person.entity_id}
+                          href={entityDetailHref(person)}
+                          mix={[personCardStyles]}
+                          style="padding:0.75rem"
+                        >
+                          <div style="width:2.5rem;height:2.5rem;flex-shrink:0;overflow:hidden;border-radius:9999px;background:var(--hui-selected-surface);display:flex;align-items:center;justify-content:center">
+                            {avatarSrc ? (
+                              <img
+                                src={avatarSrc}
+                                alt=""
+                                loading="lazy"
+                                mix={[avatarImgStyles]}
+                              />
+                            ) : (
+                              <span style="font-size:1rem;font-weight:600;color:var(--hui-muted)">
+                                {person.entity_name.charAt(0).toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+                          <div style="min-width:0;flex:1">
+                            <div
+                              mix={[truncateLineStyles]}
+                              style="font-weight:500;font-size:0.9375rem"
+                            >
+                              {person.entity_name}
+                            </div>
+                            {role ? (
+                              <div
+                                mix={[truncateLineStyles]}
+                                style="font-size:0.8125rem;color:var(--hui-muted)"
+                              >
+                                {role}
+                              </div>
+                            ) : null}
+                          </div>
+                        </a>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null}
             </div>
-          </section>
-        ) : null}
+          ) : null}
+        </article>
       </div>
     </HarbourShell>
   );
@@ -2262,65 +4964,185 @@ export function renderHarbourEntityDetailPage(props: {
 
 export function renderHarbourEventDetailPage(props: {
   event: EnrichedHarbourEvent;
+  allEntities?: readonly EnrichedHarbourEntity[];
 }): RemixNode {
-  const cover = resolveImageSrc(props.event.cover_r2_key);
+  const { event } = props;
+  const lookup = buildEntityLookup(props.allEntities);
+  const cover = resolveImageSrc(event.cover_r2_key);
+  const icon = resolveImageSrc(event.icon_r2_key);
+  const isRecurring = Boolean(event.recurrence_rule);
+  const recDesc = describeRecurrence(event.recurrence_rule);
+  const occurrences = isRecurring ? upcomingRecurringOccurrences(event, 4) : [];
+  const externalUrl = normalizeExternalHref(event.event_url);
+  const externalHost = externalUrl ? externalHostname(externalUrl) : null;
+
+  // Resolve comma-separated organizers (e.g. "techNL, Jack Harrhy") to directory links
+  const organizerTokens = (event.organizer_name ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((name, idx) => {
+      const matched =
+        lookupEntityRef(name, lookup) ??
+        (idx === 0 && event.organizer_slug
+          ? lookupEntityRef(event.organizer_slug, lookup)
+          : undefined);
+      return {
+        name: matched?.entity_name ?? name,
+        href: matched
+          ? entityDetailHref(matched)
+          : idx === 0 && event.organizer_slug
+            ? `/directory/${event.organizer_slug}`
+            : null,
+      };
+    });
+
   return (
     <HarbourShell
-      title={`${props.event.event_title} | Silicon Harbour`}
+      title={`${event.event_title} | Silicon Harbour`}
       active="events"
     >
       <div style="display:flex;flex-direction:column;gap:1.5rem">
-        <div>
-          <a href="/events" mix={[footerLinkStyles]} style="font-size:0.875rem">
-            Back to Events
-          </a>
-        </div>
-        <article
-          mix={[cardStrongStyles]}
-          style="overflow:hidden;max-width:48rem"
-        >
-          {cover ? (
-            <div mix={[eventCoverWrapStyles]}>
+        {cover ? (
+          <div style="max-width:56rem;width:100%;margin:0 auto">
+            <div mix={[bannerCoverWrapStyles]}>
               <img
                 src={cover}
-                alt={props.event.event_title}
+                alt={event.event_title}
                 mix={[eventCoverImgStyles]}
               />
-              <div mix={[eventCoverTintStyles]} />
             </div>
-          ) : null}
-          <div style="padding:1.5rem;display:flex;flex-direction:column;gap:0.75rem">
-            <h1 mix={[pageTitleStyles]}>{props.event.event_title}</h1>
-            <div style="display:flex;flex-wrap:wrap;gap:1rem;font-size:0.9375rem;color:var(--hui-muted)">
-              <span>{formatEventDateTime(props.event.starts_at)}</span>
-              {props.event.event_location ? (
-                <span>{props.event.event_location}</span>
+          </div>
+        ) : null}
+
+        <article
+          style={`max-width:60ch;width:100%;margin:${cover ? "-3rem auto 0" : "0 auto"};position:relative;z-index:2;display:flex;flex-direction:column;gap:1.5rem`}
+        >
+          <div
+            mix={[cardOutlineStyles]}
+            style="padding:1.25rem;display:flex;flex-direction:column;gap:1rem;background:var(--hui-surface)"
+          >
+            <div style="display:flex;align-items:flex-start;gap:1rem">
+              {icon ? (
+                <div style="width:5rem;height:5rem;flex-shrink:0;overflow:hidden">
+                  <img src={icon} alt="" mix={[avatarImgStyles]} />
+                </div>
               ) : null}
-              {props.event.organizer_name ? (
-                <a
-                  href={
-                    props.event.organizer_slug
-                      ? `/directory/${props.event.organizer_slug}`
-                      : "/directory"
-                  }
-                  mix={[footerLinkStyles]}
-                >
-                  {props.event.organizer_name}
-                </a>
-              ) : null}
+              <div style="flex:1;min-width:0">
+                <h1 mix={[pageTitleStyles]}>{event.event_title}</h1>
+                {organizerTokens.length > 0 ? (
+                  <p style="margin:0.35rem 0 0;color:var(--hui-muted);font-size:0.95rem">
+                    Organized by{" "}
+                    {organizerTokens.map((org, idx) => (
+                      <span key={`${org.name}-${idx}`}>
+                        {idx > 0 ? ", " : null}
+                        {org.href ? (
+                          <a href={org.href} mix={[inlineWikiLinkStyles]}>
+                            {org.name}
+                          </a>
+                        ) : (
+                          <span>{org.name}</span>
+                        )}
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
+                {event.tags.length > 0 ? (
+                  <div style="margin-top:0.5rem;display:flex;flex-wrap:wrap;gap:0.4rem">
+                    {event.tags.map((t) => (
+                      <span key={t} mix={[tagPillStyles]}>
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
             </div>
-            {props.event.event_url ? (
-              <div style="margin-top:0.5rem">
+
+            {isRecurring && recDesc ? (
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem">
+                <span style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.25rem 0.6rem;background:var(--hui-selected-surface);color:var(--hui-ink);font-size:0.875rem;font-weight:500">
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                  <span>Recurring Event</span>
+                </span>
+                <span style="font-size:0.9375rem">{recDesc}</span>
+              </div>
+            ) : null}
+
+            <div style="display:flex;gap:0.5rem;align-items:baseline;font-size:0.9375rem">
+              <span style="color:var(--hui-muted);flex-shrink:0">When:</span>
+              <div style="display:flex;flex-direction:column;gap:0.25rem">
+                {isRecurring ? (
+                  occurrences.length > 0 ? (
+                    <>
+                      {occurrences.slice(0, 3).map((occ) => (
+                        <div key={occ.dateKey} style="font-weight:600">
+                          {occ.fullLabel}
+                        </div>
+                      ))}
+                      {occurrences.length > 3 ? (
+                        <span style="color:var(--hui-muted)">…</span>
+                      ) : null}
+                    </>
+                  ) : (
+                    <span style="color:var(--hui-muted)">
+                      No upcoming dates scheduled
+                    </span>
+                  )
+                ) : (
+                  <div style="font-weight:600">
+                    {formatOneOffDetailWhen(event)}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {event.event_location ? (
+              <div style="display:flex;gap:0.5rem;align-items:baseline;font-size:0.9375rem">
+                <span style="color:var(--hui-muted);flex-shrink:0">Where:</span>
+                <span style="font-weight:600">{event.event_location}</span>
+              </div>
+            ) : null}
+
+            {externalUrl ? (
+              <div>
                 <a
-                  href={props.event.event_url}
+                  href={externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  mix={[chipLinkStyles, chipActiveStyles]}
+                  mix={[primaryCtaButtonStyles]}
                 >
-                  Event link
+                  <span>View event on {externalHost}</span>
+                  <ExternalLinkIcon />
                 </a>
               </div>
             ) : null}
+          </div>
+
+          {event.event_description
+            ? renderHarbourRichText(event.event_description, lookup)
+            : null}
+
+          <div>
+            <a
+              href="/events"
+              mix={[footerLinkStyles]}
+              style="font-size:0.875rem"
+            >
+              ← Back to Events
+            </a>
           </div>
         </article>
       </div>
@@ -2332,24 +5154,108 @@ export interface HarbourNewsPageProps {
   items: readonly EnrichedHarbourNews[];
   partners: readonly EnrichedHarbourEntity[];
   availableKinds?: readonly string[];
+  activeTab?: "all" | "links" | "articles";
   filters: {
     affiliation?: string;
     kind?: string;
     tag?: string;
+    q?: string;
+  };
+}
+
+function NewsMetaLine(
+  handle: Handle<{ item: EnrichedHarbourNews; showArticleBadge?: boolean }>,
+) {
+  return () => {
+    const { item, showArticleBadge } = handle.props;
+    const sourceLabel = resolveNewsSourceLabel(item);
+    const isArticle = item.news_kind === "article";
+    return (
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;font-size:0.8125rem;color:var(--hui-muted)">
+        {showArticleBadge && isArticle ? (
+          <span style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;font-weight:600">
+            Article
+          </span>
+        ) : null}
+        <span>{formatShortDate(item.published_at)}</span>
+        {sourceLabel ? (
+          <>
+            <span>·</span>
+            <span>{sourceLabel}</span>
+          </>
+        ) : null}
+        {item.news_kind && item.news_kind !== "link" && !isArticle ? (
+          <span mix={[tagPillStyles]}>{item.news_kind}</span>
+        ) : null}
+      </div>
+    );
   };
 }
 
 export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
+  const activeTab =
+    props.activeTab ??
+    (props.filters.kind === "link"
+      ? "links"
+      : props.filters.kind === "article"
+        ? "articles"
+        : "all");
+  const searchQuery = props.filters.q;
+  const tabBasePath =
+    activeTab === "links"
+      ? "/news/links"
+      : activeTab === "articles"
+        ? "/news/articles"
+        : "/news";
+
+  const useHeadlineLayout =
+    activeTab === "all" &&
+    !searchQuery &&
+    props.items.length > 0 &&
+    Boolean(resolveImageSrc(props.items[0]?.cover_r2_key));
+
+  const heroItem = useHeadlineLayout ? props.items[0]! : null;
+  const subHeroItems = useHeadlineLayout ? props.items.slice(1, 3) : [];
+  const listItems = useHeadlineLayout ? props.items.slice(3) : props.items;
+
+  const itemHref = (item: EnrichedHarbourNews) =>
+    normalizeExternalHref(item.news_url) ?? `/news/${item.news_slug}`;
+  const isExternalItem = (item: EnrichedHarbourNews) =>
+    Boolean(normalizeExternalHref(item.news_url));
+
   return (
-    <HarbourShell title="News | Silicon Harbour" active="news">
+    <HarbourShell
+      title="NL Tech News & Updates | Silicon Harbour"
+      active="news"
+    >
       <div style="display:flex;flex-direction:column;gap:1.5rem">
-        <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1rem">
-          <div>
-            <h1 mix={[pageTitleStyles]}>News</h1>
-            <p style="margin:0.25rem 0 0;color:var(--hui-muted);font-size:0.9375rem">
-              Announcements and stories from the Newfoundland and Labrador tech
-              community
-            </p>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem">
+            {[
+              { id: "all" as const, label: "All", href: "/news" },
+              { id: "links" as const, label: "Links", href: "/news/links" },
+              {
+                id: "articles" as const,
+                label: "Articles",
+                href: "/news/articles",
+              },
+            ].map((tab) => (
+              <a
+                key={tab.id}
+                href={tab.href}
+                mix={[
+                  chipLinkStyles,
+                  activeTab === tab.id ? chipActiveStyles : undefined,
+                ]}
+                style={
+                  activeTab === tab.id
+                    ? undefined
+                    : "border-color:transparent;background:transparent"
+                }
+              >
+                {tab.label}
+              </a>
+            ))}
           </div>
           <a
             href="/rss/news.xml"
@@ -2360,36 +5266,261 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
           </a>
         </div>
 
+        <form method="get" action={tabBasePath} mix={[searchBarStyles]}>
+          {props.filters.affiliation ? (
+            <input
+              type="hidden"
+              name="affiliation"
+              value={props.filters.affiliation}
+            />
+          ) : null}
+          <Input
+            name="q"
+            value={searchQuery ?? ""}
+            placeholder="Search news..."
+            style="flex:1 1 16rem"
+          />
+          <Button type="submit" variant="primary">
+            Search
+          </Button>
+          {searchQuery ? (
+            <a href={tabBasePath} mix={[chipLinkStyles]}>
+              Clear
+            </a>
+          ) : null}
+        </form>
+
+        {searchQuery ? (
+          <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+            {props.items.length} result{props.items.length === 1 ? "" : "s"} for
+            &ldquo;{searchQuery}&rdquo;
+          </p>
+        ) : null}
+
         {props.items.length > 0 ? (
-          <div style="display:flex;flex-direction:column;gap:0.75rem">
-            {props.items.map((item) => (
-              <a
-                key={item.news_id}
-                href={item.news_url || "#"}
-                target={item.news_url ? "_blank" : undefined}
-                rel={item.news_url ? "noopener noreferrer" : undefined}
-                mix={[cardOutlineStyles]}
-                style="padding:1rem;display:flex;flex-direction:column;gap:0.35rem;text-decoration:none;color:var(--hui-ink)"
+          <div style="display:flex;flex-direction:column;gap:1.5rem">
+            {heroItem ? (
+              <div style="display:flex;flex-direction:column;gap:1.5rem">
+                <a
+                  href={itemHref(heroItem)}
+                  target={isExternalItem(heroItem) ? "_blank" : undefined}
+                  rel={
+                    isExternalItem(heroItem) ? "noopener noreferrer" : undefined
+                  }
+                  style="display:flex;flex-direction:column;gap:0.75rem;text-decoration:none;color:var(--hui-ink)"
+                >
+                  {resolveImageSrc(heroItem.cover_r2_key) ? (
+                    <div mix={[videoCoverWrapStyles]}>
+                      <img
+                        src={resolveImageSrc(heroItem.cover_r2_key)!}
+                        alt=""
+                        loading="lazy"
+                        mix={[eventCoverImgStyles]}
+                      />
+                      <div mix={[eventCoverTintStyles]} />
+                    </div>
+                  ) : null}
+                  <div style="display:flex;flex-direction:column;gap:0.4rem">
+                    <h2 style="margin:0;font-size:1.75rem;font-weight:700;line-height:1.2">
+                      {heroItem.news_title}
+                    </h2>
+                    <NewsMetaLine
+                      item={heroItem}
+                      showArticleBadge={activeTab === "all"}
+                    />
+                    {heroItem.news_excerpt ? (
+                      <p
+                        mix={[clampThreeLinesStyles]}
+                        style="margin:0;font-size:0.95rem;color:var(--hui-ink);line-height:1.55"
+                      >
+                        {cleanWikiText(heroItem.news_excerpt)}
+                      </p>
+                    ) : null}
+                  </div>
+                </a>
+
+                {subHeroItems.length > 0 ? (
+                  <div mix={[newsHeroGridStyles]}>
+                    {subHeroItems.map((sub) => {
+                      const subCover = resolveImageSrc(sub.cover_r2_key);
+                      const ext = isExternalItem(sub);
+                      return (
+                        <a
+                          key={sub.news_id}
+                          href={itemHref(sub)}
+                          target={ext ? "_blank" : undefined}
+                          rel={ext ? "noopener noreferrer" : undefined}
+                          style="display:flex;flex-direction:column;gap:0.5rem;text-decoration:none;color:var(--hui-ink)"
+                        >
+                          {subCover ? (
+                            <div mix={[videoCoverWrapStyles]}>
+                              <img
+                                src={subCover}
+                                alt=""
+                                loading="lazy"
+                                mix={[eventCoverImgStyles]}
+                              />
+                              <div mix={[eventCoverTintStyles]} />
+                            </div>
+                          ) : null}
+                          <div style="display:flex;flex-direction:column;gap:0.25rem">
+                            <h3 style="margin:0;font-size:1.125rem;font-weight:600;line-height:1.3">
+                              {sub.news_title}
+                            </h3>
+                            <NewsMetaLine
+                              item={sub}
+                              showArticleBadge={activeTab === "all"}
+                            />
+                            {sub.news_excerpt ? (
+                              <p
+                                mix={[clampTwoLinesStyles]}
+                                style="margin:0;font-size:0.875rem;color:var(--hui-muted);line-height:1.45"
+                              >
+                                {cleanWikiText(sub.news_excerpt)}
+                              </p>
+                            ) : null}
+                          </div>
+                        </a>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {listItems.length > 0 ? (
+              <div
+                style={
+                  heroItem
+                    ? "border-top:1px solid var(--hui-border);padding-top:0.5rem"
+                    : undefined
+                }
               >
-                <div style="font-weight:600;font-size:1rem">
-                  {item.news_title}
-                </div>
-                <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.8125rem;color:var(--hui-muted)">
-                  <span>{formatShortDate(item.published_at)}</span>
-                  <span mix={[tagPillStyles]}>{item.news_kind}</span>
-                  {item.entity_name ? <span>{item.entity_name}</span> : null}
-                </div>
-              </a>
-            ))}
+                {listItems.map((item) => {
+                  const thumb = resolveImageSrc(item.cover_r2_key);
+                  const ext = isExternalItem(item);
+                  return (
+                    <a
+                      key={item.news_id}
+                      href={itemHref(item)}
+                      target={ext ? "_blank" : undefined}
+                      rel={ext ? "noopener noreferrer" : undefined}
+                      mix={[newsRowLinkStyles]}
+                    >
+                      {thumb ? (
+                        <div style="width:7rem;height:5rem;flex-shrink:0;position:relative;overflow:hidden;background:var(--hui-elevated)">
+                          <img
+                            src={thumb}
+                            alt=""
+                            loading="lazy"
+                            mix={[eventCoverImgStyles]}
+                          />
+                          <div mix={[eventCoverTintStyles]} />
+                        </div>
+                      ) : null}
+                      <div style="display:flex;flex-direction:column;gap:0.25rem;flex:1;min-width:0">
+                        <NewsMetaLine
+                          item={item}
+                          showArticleBadge={activeTab === "all"}
+                        />
+                        <h3 style="margin:0;font-weight:600;font-size:1rem;line-height:1.35">
+                          {item.news_title}
+                        </h3>
+                        {item.news_excerpt ? (
+                          <p
+                            mix={[clampTwoLinesStyles]}
+                            style="margin:0;font-size:0.875rem;color:var(--hui-muted);line-height:1.45"
+                          >
+                            {cleanWikiText(item.news_excerpt)}
+                          </p>
+                        ) : null}
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         ) : (
-          <div
-            mix={[cardOutlineStyles]}
-            style="padding:2.5rem;text-align:center"
-          >
-            <Text tone="muted">No news items yet.</Text>
-          </div>
+          <p style="margin:0;color:var(--hui-muted)">
+            {searchQuery ? "No news matches your search." : "No news yet."}
+          </p>
         )}
+      </div>
+    </HarbourShell>
+  );
+}
+
+export function renderHarbourNewsDetailPage(props: {
+  item: EnrichedHarbourNews;
+  allEntities?: readonly EnrichedHarbourEntity[];
+}): RemixNode {
+  const { item } = props;
+  const lookup = buildEntityLookup(props.allEntities);
+  const sourceLabel = resolveNewsSourceLabel(item);
+  const externalUrl = normalizeExternalHref(item.news_url);
+  const cover = resolveImageSrc(item.cover_r2_key);
+  const sourceEntity = item.entity_slug
+    ? lookupEntityRef(item.entity_slug, lookup)
+    : undefined;
+
+  return (
+    <HarbourShell title={`${item.news_title} | Silicon Harbour`} active="news">
+      <div style="max-width:60ch;margin:0 auto;display:flex;flex-direction:column;gap:1.5rem">
+        <article style="display:flex;flex-direction:column;gap:1.25rem">
+          {cover && item.news_kind === "article" ? (
+            <div mix={[videoCoverWrapStyles]}>
+              <img src={cover} alt="" mix={[eventCoverImgStyles]} />
+              <div mix={[eventCoverTintStyles]} />
+            </div>
+          ) : null}
+
+          <div style="display:flex;flex-direction:column;gap:0.45rem">
+            <h1 mix={[pageTitleStyles]}>{item.news_title}</h1>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;color:var(--hui-muted);font-size:0.9375rem">
+              {sourceLabel ? (
+                sourceEntity ? (
+                  <a
+                    href={entityDetailHref(sourceEntity)}
+                    mix={[inlineWikiLinkStyles]}
+                  >
+                    {sourceLabel}
+                  </a>
+                ) : (
+                  <span style="font-weight:500">{sourceLabel}</span>
+                )
+              ) : null}
+              {sourceLabel ? <span>·</span> : null}
+              <span>{formatLongDate(item.published_at)}</span>
+            </div>
+          </div>
+
+          {item.news_excerpt
+            ? renderHarbourRichText(item.news_excerpt, lookup)
+            : null}
+
+          {externalUrl ? (
+            <div>
+              <a
+                href={externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                mix={[primaryCtaButtonStyles]}
+              >
+                <span>
+                  Read on {sourceLabel ?? externalHostname(externalUrl)}
+                </span>
+                <ExternalLinkIcon />
+              </a>
+            </div>
+          ) : null}
+        </article>
+
+        <div style="padding-top:1rem;border-top:1px solid color-mix(in oklab, var(--hui-border) 55%, transparent)">
+          <a href="/news" mix={[footerLinkStyles]} style="font-size:0.875rem">
+            ← Back to News
+          </a>
+        </div>
       </div>
     </HarbourShell>
   );
@@ -2397,7 +5528,7 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
 
 export function renderHarbourAboutPage(): RemixNode {
   return (
-    <HarbourShell title="About | Silicon Harbour" active="about">
+    <HarbourShell title="About siliconharbour.dev" active="about">
       <div style="max-width:48rem;margin:0 auto;display:flex;flex-direction:column;gap:1.5rem">
         <div style="display:flex;flex-direction:column;gap:0.75rem">
           <h1 mix={[pageTitleStyles]}>About siliconharbour.dev</h1>
@@ -2427,8 +5558,8 @@ export function renderHarbourAboutPage(): RemixNode {
               jackharrhy.dev
             </a>{" "}
             or{" "}
-            <a href="mailto:hello@siliconharbour.dev" mix={[footerLinkStyles]}>
-              hello@siliconharbour.dev
+            <a href="mailto:admin@siliconharbour.dev" mix={[footerLinkStyles]}>
+              admin@siliconharbour.dev
             </a>
             .
           </p>
@@ -2501,7 +5632,7 @@ export function renderHarbourAboutPage(): RemixNode {
           </details>
         </section>
 
-        {/* Frequently Asked Questions — compact expandable sections */}
+        {/* Frequently Asked Questions */}
         <section style="display:flex;flex-direction:column;gap:0.75rem">
           <h2 mix={[sectionHeadingStyles]}>Frequently Asked Questions</h2>
 
@@ -2563,15 +5694,15 @@ export function renderHarbourAboutPage(): RemixNode {
               <p style="margin:0">
                 Email{" "}
                 <a
-                  href="mailto:hello@siliconharbour.dev"
+                  href="mailto:admin@siliconharbour.dev"
                   mix={[footerLinkStyles]}
                 >
-                  hello@siliconharbour.dev
+                  admin@siliconharbour.dev
                 </a>{" "}
                 with your company, event, or group details (name, description,
                 website, logo, links). We review submissions and reserve the
                 right to say no. If you ever want a listing removed, email us
-                and we&apos;ll take it down right away.
+                and we&apos;ll take it down promptly, no questions asked.
               </p>
             </div>
           </details>
@@ -2606,7 +5737,7 @@ export function renderHarbourAboutPage(): RemixNode {
                   GitHub
                 </a>
                 . Self-funded as a personal project with no ads or paid
-                listings, with room for small community sponsorships down the
+                listings, with room for light community sponsorships down the
                 road.
               </p>
             </div>
@@ -2621,8 +5752,7 @@ function FeedUrlCard(
   handle: Handle<{
     label?: string;
     url: string;
-    href: string;
-    action?: string;
+    href?: string;
   }>,
 ) {
   return () => {
@@ -2630,18 +5760,30 @@ function FeedUrlCard(
     return (
       <div mix={[urlCardStyles]}>
         {props.label ? (
-          <span style="font-size:0.8125rem;font-weight:600;color:var(--hui-ink);flex-shrink:0">
+          <span style="font-size:0.875rem;font-weight:500;color:var(--hui-ink);flex-shrink:0">
             {props.label}
           </span>
         ) : null}
         <code mix={[urlCodeStyles]}>{props.url}</code>
-        <a
-          href={props.href}
-          mix={[chipLinkStyles, chipActiveStyles]}
-          style="font-size:0.8125rem;padding:0.35rem 0.75rem"
-        >
-          {props.action ?? "Open"}
-        </a>
+        <div style="display:flex;align-items:center;gap:0.4rem;flex-shrink:0">
+          <button
+            type="button"
+            data-harbour-copy={props.url}
+            mix={[chipLinkStyles, chipActiveStyles]}
+            style="font-size:0.8125rem;padding:0.35rem 0.75rem"
+          >
+            Copy
+          </button>
+          {props.href ? (
+            <a
+              href={props.href}
+              mix={[chipLinkStyles]}
+              style="font-size:0.8125rem;padding:0.35rem 0.65rem"
+            >
+              Open
+            </a>
+          ) : null}
+        </div>
       </div>
     );
   };
@@ -2651,10 +5793,10 @@ export function renderHarbourStayConnectedPage(): RemixNode {
   const siteUrl = "https://siliconharbour.dev";
   return (
     <HarbourShell
-      title="Stay Connected | Silicon Harbour"
+      title="St. John's Tech Feeds and Updates | Silicon Harbour"
       active="stay-connected"
     >
-      <div style="max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1.25rem">
+      <div style="max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1.5rem">
         <div style="display:flex;flex-direction:column;gap:0.5rem">
           <h1 mix={[pageTitleStyles]}>Stay Connected</h1>
           <p style="margin:0;font-size:1.05rem;color:var(--hui-muted);line-height:1.6">
@@ -2674,11 +5816,7 @@ export function renderHarbourStayConnectedPage(): RemixNode {
             show up in your calendar app. It updates automatically, so you
             don&apos;t have to do anything once it&apos;s set up.
           </p>
-          <FeedUrlCard
-            url={`${siteUrl}/calendar.ics`}
-            href="/calendar.ics"
-            action="Open .ics"
-          />
+          <FeedUrlCard url={`${siteUrl}/calendar.ics`} href="/calendar.ics" />
           <p style="margin:0;font-size:0.875rem;color:var(--hui-muted);line-height:1.55">
             Need help? See instructions for{" "}
             <a
@@ -2714,7 +5852,7 @@ export function renderHarbourStayConnectedPage(): RemixNode {
         {/* RSS Feeds */}
         <section
           id="rss"
-          style="display:flex;flex-direction:column;gap:0.75rem"
+          style="display:flex;flex-direction:column;gap:0.85rem"
         >
           <h2 mix={[proseHeadingStyles]}>RSS Feeds</h2>
           <p style="margin:0;color:var(--hui-muted);line-height:1.6">
@@ -2732,14 +5870,19 @@ export function renderHarbourStayConnectedPage(): RemixNode {
           </p>
 
           <div style="display:flex;flex-direction:column;gap:0.4rem">
+            <h3 mix={[proseSubheadingStyles]}>All Updates</h3>
+            <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+              Everything from the site: events, news, jobs, and more.
+            </p>
+            <FeedUrlCard url={`${siteUrl}/feed.rss`} href="/feed.rss" />
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:0.4rem">
             <h3 mix={[proseSubheadingStyles]}>Events</h3>
             <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
               Just meetups, talks, and other tech events.
             </p>
-            <FeedUrlCard
-              url={`${siteUrl}/rss/events.xml`}
-              href="/rss/events.xml"
-            />
+            <FeedUrlCard url={`${siteUrl}/events.rss`} href="/rss/events.xml" />
           </div>
 
           <div style="display:flex;flex-direction:column;gap:0.4rem">
@@ -2747,7 +5890,7 @@ export function renderHarbourStayConnectedPage(): RemixNode {
             <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
               News and updates from the local community.
             </p>
-            <FeedUrlCard url={`${siteUrl}/rss/news.xml`} href="/rss/news.xml" />
+            <FeedUrlCard url={`${siteUrl}/news.rss`} href="/rss/news.xml" />
           </div>
 
           <div style="display:flex;flex-direction:column;gap:0.4rem">
@@ -2755,7 +5898,33 @@ export function renderHarbourStayConnectedPage(): RemixNode {
             <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
               Job postings from tech companies in NL.
             </p>
-            <FeedUrlCard url={`${siteUrl}/rss/jobs.xml`} href="/rss/jobs.xml" />
+            <FeedUrlCard url={`${siteUrl}/jobs.rss`} href="/rss/jobs.xml" />
+          </div>
+        </section>
+
+        {/* Newsletter */}
+        <section
+          id="newsletter"
+          style="display:flex;flex-direction:column;gap:0.75rem"
+        >
+          <h2 mix={[proseHeadingStyles]}>Newsletter</h2>
+          <div mix={[comingSoonBoxStyles]}>
+            <div style="font-size:0.875rem;color:var(--hui-muted)">
+              Coming soon
+            </div>
+          </div>
+        </section>
+
+        {/* Social Media */}
+        <section
+          id="social"
+          style="display:flex;flex-direction:column;gap:0.75rem"
+        >
+          <h2 mix={[proseHeadingStyles]}>Social Media</h2>
+          <div mix={[comingSoonBoxStyles]}>
+            <div style="font-size:0.875rem;color:var(--hui-muted)">
+              Coming soon
+            </div>
           </div>
         </section>
 
@@ -2781,59 +5950,385 @@ export function renderHarbourStayConnectedPage(): RemixNode {
             Add this to your MCP client config (Claude Desktop, OpenCode,
             Cursor, etc.):
           </p>
-          <FeedUrlCard
-            label="MCP endpoint"
-            url={`${siteUrl}/mcp`}
-            href="/mcp"
-            action="Inspect"
-          />
+          <FeedUrlCard label="MCP endpoint" url={`${siteUrl}/mcp`} />
           <p style="margin:0;font-size:0.875rem;color:var(--hui-muted);line-height:1.6">
-            Public search and read tools work without signing in. OAuth is
-            optional and unlocks administrative tools for authorized accounts.
-            You can also browse the{" "}
+            Public search and read tools work without signing in. See the{" "}
             <a href="/api" mix={[footerLinkStyles]}>
-              JSON API
+              API docs
             </a>{" "}
             or{" "}
             <a href="/llms.txt" mix={[footerLinkStyles]}>
               /llms.txt
             </a>{" "}
-            directory guide.
+            for full details including example queries.
+          </p>
+        </section>
+      </div>
+    </HarbourShell>
+  );
+}
+
+const API_ENDPOINTS_DOC: ReadonlyArray<{
+  path: string;
+  href?: string;
+  description: string;
+}> = [
+  {
+    path: "/api/entities",
+    href: "/api/entities",
+    description:
+      "List all directory entities (filter by kind, affiliation, tag, q, limit)",
+  },
+  {
+    path: "/api/entities/:slug",
+    description:
+      "Get entity profile, active jobs, upcoming events, and related entities",
+  },
+  {
+    path: "/api/companies",
+    href: "/api/companies",
+    description: "List companies",
+  },
+  { path: "/api/companies/:slug", description: "Get company" },
+  { path: "/api/events", href: "/api/events", description: "List events" },
+  { path: "/api/events/:slug", description: "Get event" },
+  { path: "/api/groups", href: "/api/groups", description: "List groups" },
+  { path: "/api/groups/:slug", description: "Get group" },
+  { path: "/api/jobs", href: "/api/jobs", description: "List published jobs" },
+  { path: "/api/jobs/:id", description: "Get job" },
+  {
+    path: "/api/education",
+    href: "/api/education",
+    description: "List education resources",
+  },
+  { path: "/api/education/:slug", description: "Get education resource" },
+  { path: "/api/news", href: "/api/news", description: "List news items" },
+  { path: "/api/news/:slug", description: "Get news item" },
+  { path: "/api/people", href: "/api/people", description: "List people" },
+  { path: "/api/people/:slug", description: "Get person" },
+  {
+    path: "/api/projects",
+    href: "/api/projects",
+    description: "List projects",
+  },
+  { path: "/api/projects/:slug", description: "Get project" },
+  {
+    path: "/api/products",
+    href: "/api/products",
+    description: "List products",
+  },
+  { path: "/api/products/:slug", description: "Get product" },
+  {
+    path: "/api/technologies",
+    href: "/api/technologies",
+    description: "List technologies",
+  },
+  {
+    path: "/api/technologies/:slug",
+    description: "Get technology and companies using it",
+  },
+  {
+    path: "/api/operations",
+    href: "/api/operations",
+    description: "Lean-verified HarbourOrb mutation catalog",
+  },
+];
+
+export interface HarbourMcpToolDoc {
+  name: string;
+  description: string;
+}
+
+export function renderHarbourApiPage(props: {
+  mcpTools: readonly HarbourMcpToolDoc[];
+}): RemixNode {
+  const mcpConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        siliconharbour: {
+          url: "https://siliconharbour.dev/mcp",
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+  const sampleResponseJson = JSON.stringify(
+    {
+      items: [{ entity_slug: "spellbook", entity_name: "Spellbook" }],
+      count: 1,
+    },
+    null,
+    2,
+  );
+
+  return (
+    <HarbourShell title="API | Silicon Harbour" active="api">
+      <div style="max-width:52rem;margin:0 auto;display:flex;flex-direction:column;gap:1.75rem">
+        <div style="display:flex;flex-direction:column;gap:0.5rem">
+          <h1 mix={[pageTitleStyles]}>API</h1>
+          <p style="margin:0;font-size:1.05rem;color:var(--hui-muted);line-height:1.6">
+            The JSON API provides read-only access to St. John&apos;s &amp;
+            Newfoundland and Labrador tech community data without authentication
+            and supports cross-origin (CORS) requests.
+          </p>
+        </div>
+
+        <section style="display:flex;flex-direction:column;gap:0.65rem">
+          <h2 mix={[proseHeadingStyles]}>Base URL</h2>
+          <FeedUrlCard url="https://siliconharbour.dev" />
+          <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+            Requesting{" "}
+            <code style="font-family:var(--hui-font-mono)">/api</code> with{" "}
+            <code style="font-family:var(--hui-font-mono)">
+              Accept: application/json
+            </code>{" "}
+            returns a machine-readable endpoint index. AI agents can also read{" "}
+            <a href="/llms.txt" mix={[footerLinkStyles]}>
+              /llms.txt
+            </a>
+            .
           </p>
         </section>
 
-        {/* Newsletter — Sneak Preview */}
-        <section
-          id="newsletter"
-          style="display:flex;flex-direction:column;gap:0.75rem"
-        >
-          <h2 mix={[proseHeadingStyles]}>Newsletter</h2>
-          <div mix={[comingSoonBoxStyles]}>
-            <div style="font-weight:600;font-size:0.9375rem;color:var(--hui-ink)">
-              Coming soon
-            </div>
-            <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
-              A hand-written digest of local tech news, upcoming events, and
-              open jobs in St. John&apos;s and across NL.
-            </p>
+        <section style="display:flex;flex-direction:column;gap:0.75rem">
+          <h2 mix={[proseHeadingStyles]}>Endpoints</h2>
+          <div style="overflow-x:auto">
+            <table mix={[apiTableStyles]}>
+              <thead>
+                <tr>
+                  <th>Endpoint</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                {API_ENDPOINTS_DOC.map((ep) => (
+                  <tr key={ep.path}>
+                    <td>
+                      {ep.href ? (
+                        <a href={ep.href} mix={[footerLinkStyles]}>
+                          <code style="font-family:var(--hui-font-mono);color:var(--hui-ink)">
+                            {ep.path}
+                          </code>
+                        </a>
+                      ) : (
+                        <code style="font-family:var(--hui-font-mono)">
+                          {ep.path}
+                        </code>
+                      )}
+                    </td>
+                    <td style="color:var(--hui-muted)">{ep.description}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
 
-        {/* Social Media — Sneak Preview */}
-        <section
-          id="social"
-          style="display:flex;flex-direction:column;gap:0.75rem"
-        >
-          <h2 mix={[proseHeadingStyles]}>Social Media</h2>
-          <div mix={[comingSoonBoxStyles]}>
-            <div style="font-weight:600;font-size:0.9375rem;color:var(--hui-ink)">
-              Coming soon
-            </div>
-            <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
-              Bluesky / ATProto &amp; community social feeds are on the way.
-            </p>
+        <section style="display:flex;flex-direction:column;gap:0.65rem">
+          <h2 mix={[proseHeadingStyles]}>
+            Query Parameters &amp; Response Shape
+          </h2>
+          <ul style="margin:0;padding-left:1.35rem;color:var(--hui-muted);font-size:0.9375rem;display:flex;flex-direction:column;gap:0.35rem">
+            <li>
+              <code style="font-family:var(--hui-font-mono);color:var(--hui-ink)">
+                q
+              </code>{" "}
+              - Substring search across names, titles, descriptions, or
+              departments
+            </li>
+            <li>
+              <code style="font-family:var(--hui-font-mono);color:var(--hui-ink)">
+                affiliation
+              </code>{" "}
+              - Filter by partner organization slug (e.g.{" "}
+              <code style="font-family:var(--hui-font-mono)">technl</code>,{" "}
+              <code style="font-family:var(--hui-font-mono)">genesis</code>,{" "}
+              <code style="font-family:var(--hui-font-mono)">bounce</code>)
+            </li>
+            <li>
+              <code style="font-family:var(--hui-font-mono);color:var(--hui-ink)">
+                upcoming
+              </code>{" "}
+              - On{" "}
+              <code style="font-family:var(--hui-font-mono)">/api/events</code>,
+              set <code style="font-family:var(--hui-font-mono)">true</code> for
+              upcoming and active recurring events
+            </li>
+            <li>
+              <code style="font-family:var(--hui-font-mono);color:var(--hui-ink)">
+                limit
+              </code>{" "}
+              - Max items returned (default 100, max 2000)
+            </li>
+          </ul>
+          <pre mix={[codePreStyles]}>
+            <code>{sampleResponseJson}</code>
+          </pre>
+        </section>
+
+        <section style="display:flex;flex-direction:column;gap:0.75rem">
+          <h2 mix={[proseHeadingStyles]}>MCP Server</h2>
+          <p style="margin:0;color:var(--hui-muted);line-height:1.6">
+            AI assistants and agents can connect to the{" "}
+            <a
+              href="https://modelcontextprotocol.io"
+              target="_blank"
+              rel="noopener noreferrer"
+              mix={[footerLinkStyles]}
+            >
+              MCP (Model Context Protocol)
+            </a>{" "}
+            server at <code style="font-family:var(--hui-font-mono)">/mcp</code>
+            .
+          </p>
+          <FeedUrlCard label="Endpoint" url="https://siliconharbour.dev/mcp" />
+
+          <h3 mix={[proseSubheadingStyles]}>Connect an MCP client</h3>
+          <pre mix={[codePreStyles]}>
+            <code>{mcpConfigJson}</code>
+          </pre>
+
+          <h3 mix={[proseSubheadingStyles]}>
+            Available Tools ({props.mcpTools.length})
+          </h3>
+          <div style="display:flex;flex-direction:column;gap:0.5rem">
+            {props.mcpTools.map((tool) => (
+              <div
+                key={tool.name}
+                mix={[cardOutlineStyles]}
+                style="padding:0.85rem 1rem;display:flex;flex-direction:column;gap:0.25rem"
+              >
+                <div style="display:flex;align-items:center;gap:0.5rem">
+                  <code style="font-family:var(--hui-font-mono);font-weight:600;font-size:0.875rem">
+                    {tool.name}
+                  </code>
+                  <span mix={[activeGreenPillStyles]}>Public</span>
+                </div>
+                <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+                  {tool.description}
+                </p>
+              </div>
+            ))}
           </div>
         </section>
+
+        <section style="display:flex;flex-direction:column;gap:0.65rem">
+          <h2 mix={[proseHeadingStyles]}>Feeds</h2>
+          <p style="margin:0;color:var(--hui-muted)">
+            RSS 2.0 feeds and an iCal calendar are also available. See{" "}
+            <a href="/stay-connected" mix={[footerLinkStyles]}>
+              Stay Connected
+            </a>{" "}
+            for details:
+          </p>
+          <ul style="margin:0;padding-left:1.35rem;color:var(--hui-muted);font-size:0.9375rem;display:flex;flex-direction:column;gap:0.35rem">
+            <li>
+              <a href="/feed.rss" mix={[footerLinkStyles]}>
+                <code style="font-family:var(--hui-font-mono)">/feed.rss</code>
+              </a>{" "}
+              - Combined RSS feed
+            </li>
+            <li>
+              <a href="/events.rss" mix={[footerLinkStyles]}>
+                <code style="font-family:var(--hui-font-mono)">
+                  /events.rss
+                </code>
+              </a>{" "}
+              (
+              <code style="font-family:var(--hui-font-mono)">
+                /rss/events.xml
+              </code>
+              ) - Events RSS feed
+            </li>
+            <li>
+              <a href="/news.rss" mix={[footerLinkStyles]}>
+                <code style="font-family:var(--hui-font-mono)">/news.rss</code>
+              </a>{" "}
+              (
+              <code style="font-family:var(--hui-font-mono)">
+                /rss/news.xml
+              </code>
+              ) - News RSS feed
+            </li>
+            <li>
+              <a href="/jobs.rss" mix={[footerLinkStyles]}>
+                <code style="font-family:var(--hui-font-mono)">/jobs.rss</code>
+              </a>{" "}
+              (
+              <code style="font-family:var(--hui-font-mono)">
+                /rss/jobs.xml
+              </code>
+              ) - Jobs RSS feed
+            </li>
+            <li>
+              <a href="/calendar.ics" mix={[footerLinkStyles]}>
+                <code style="font-family:var(--hui-font-mono)">
+                  /calendar.ics
+                </code>
+              </a>{" "}
+              - iCal calendar subscription
+            </li>
+          </ul>
+        </section>
+      </div>
+    </HarbourShell>
+  );
+}
+
+export interface HarbourSitemapSection {
+  title: string;
+  entries: ReadonlyArray<{ path: string; label?: string }>;
+}
+
+export function renderHarbourSitemapPage(props: {
+  sections: readonly HarbourSitemapSection[];
+}): RemixNode {
+  const total = props.sections.reduce((acc, s) => acc + s.entries.length, 0);
+  return (
+    <HarbourShell title="Sitemap | Silicon Harbour" active="sitemap">
+      <div style="max-width:56rem;margin:0 auto;display:flex;flex-direction:column;gap:2rem">
+        <div>
+          <h1 mix={[pageTitleStyles]} style="font-size:1.5rem">
+            Sitemap
+          </h1>
+          <p style="margin:0.25rem 0 0;font-size:0.875rem;color:var(--hui-muted)">
+            {total} URLs ·{" "}
+            <a href="/sitemap.xml" mix={[footerLinkStyles]}>
+              sitemap.xml
+            </a>
+          </p>
+        </div>
+
+        {props.sections.map((sec) =>
+          sec.entries.length > 0 ? (
+            <section
+              key={sec.title}
+              style="display:flex;flex-direction:column;gap:0.75rem"
+            >
+              <h2 style="margin:0;font-size:0.8125rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--hui-muted);padding-bottom:0.5rem;border-bottom:1px solid color-mix(in oklab, var(--hui-border) 45%, transparent)">
+                {sec.title}
+                <span style="margin-left:0.5rem;font-weight:400;text-transform:none;letter-spacing:normal">
+                  ({sec.entries.length})
+                </span>
+              </h2>
+              <ul style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(20rem,1fr));gap:0.25rem">
+                {sec.entries.map((entry) => (
+                  <li key={entry.path}>
+                    <a
+                      href={entry.path}
+                      style="display:flex;align-items:baseline;justify-content:space-between;gap:0.75rem;padding:0.25rem 0.5rem;font-size:0.875rem;color:var(--hui-ink);text-decoration:none"
+                      mix={[calendarCellClickableStyles]}
+                    >
+                      <span mix={[truncateLineStyles]}>{entry.path}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null,
+        )}
       </div>
     </HarbourShell>
   );

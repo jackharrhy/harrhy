@@ -1,7 +1,19 @@
 import { DurableObject } from "cloudflare:workers";
+import {
+  getImporter,
+  type FetchedJob,
+  type JobSourceType,
+} from "@harrhy/harbour-importers/jobs";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import { getOperatorDid, type HubEnv } from "../env.ts";
 import { runHubOrbOperationLog } from "../logging.ts";
+import {
+  computeFailureBackoff,
+  computeNextAlarmTimestamp,
+  pickNextDueSource,
+  type SchedulableImportSource,
+  type SourceBackoffState,
+} from "./harbour-scheduler.ts";
 import {
   createHarbourStore,
   type EnrichedHarbourEntity,
@@ -100,5 +112,216 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     payload: Record<string, unknown>,
   ): Promise<unknown> {
     return (await this.storePromise).mutate(opName, actorDid, payload);
+  }
+
+  private async loadBackoffs(): Promise<Map<string, SourceBackoffState>> {
+    const entries = await this.ctx.storage.list<SourceBackoffState>({
+      prefix: "harbour-sched:backoff:",
+    });
+    const map = new Map<string, SourceBackoffState>();
+    for (const [key, val] of entries) {
+      const sourceId = key.slice("harbour-sched:backoff:".length);
+      if (sourceId && val) map.set(sourceId, val);
+    }
+    return map;
+  }
+
+  private toSchedulableSources(
+    rows: readonly HarbourImportSourceRow[],
+  ): SchedulableImportSource[] {
+    return rows.map((r) => {
+      let cfg: { sourceIdentifier?: string; sourceUrl?: string } = {};
+      try {
+        cfg = JSON.parse(r.config_json) as {
+          sourceIdentifier?: string;
+          sourceUrl?: string;
+        };
+      } catch {
+        // Invalid JSON config
+      }
+      return {
+        source_id: r.source_id,
+        source_kind: r.adapter,
+        entity_id: r.entity_id,
+        source_identifier: cfg.sourceIdentifier ?? "",
+        source_url: cfg.sourceUrl ?? "",
+        enabled: r.enabled,
+        last_synced_at: r.last_run_at,
+      };
+    });
+  }
+
+  /**
+   * Ensures a Durable Object alarm is armed for staggered morning + daytime
+   * job scraping. Safe to call repeatedly; leaves an existing future alarm intact.
+   */
+  async ensureImportSchedule(): Promise<{ scheduledFor: number }> {
+    const existing = await this.ctx.storage.getAlarm();
+    const nowMs = Date.now();
+    if (existing !== null && existing > nowMs) {
+      return { scheduledFor: existing };
+    }
+    const store = await this.storePromise;
+    const sources = this.toSchedulableSources(store.queryImportSources());
+    const backoffs = await this.loadBackoffs();
+    const nextMs = computeNextAlarmTimestamp(sources, backoffs, nowMs);
+    await this.ctx.storage.setAlarm(nextMs);
+    return { scheduledFor: nextMs };
+  }
+
+  /**
+   * Executes one ATS import source immediately (used by both `alarm()` and
+   * manual `/manage` triggers), updating jobs and backoff state.
+   */
+  async runImportSourceNow(
+    sourceId: string,
+    actorDid?: string,
+  ): Promise<{
+    ok: boolean;
+    sourceId: string;
+    fetchedCount: number;
+    error?: string;
+  }> {
+    const store = await this.storePromise;
+    const source = store
+      .queryImportSources()
+      .find((s) => s.source_id === sourceId);
+    if (!source) {
+      return {
+        ok: false,
+        sourceId,
+        fetchedCount: 0,
+        error: "Import source not found",
+      };
+    }
+
+    let cfg: { sourceIdentifier?: string; sourceUrl?: string } = {};
+    try {
+      cfg = JSON.parse(source.config_json) as {
+        sourceIdentifier?: string;
+        sourceUrl?: string;
+      };
+    } catch {
+      // Fall back to empty config
+    }
+
+    const principal =
+      actorDid || getOperatorDid(this.env) || "system:harbour-alarm";
+    const nowMs = Date.now();
+    const backoffKey = `harbour-sched:backoff:${source.source_id}`;
+
+    try {
+      const importer = getImporter(source.adapter as JobSourceType);
+      const fetched: FetchedJob[] = await importer.fetchJobs({
+        id: source.source_id,
+        sourceType: source.adapter as JobSourceType,
+        sourceIdentifier: cfg.sourceIdentifier ?? "",
+        sourceUrl: cfg.sourceUrl ?? "",
+      });
+
+      const entityId = source.entity_id;
+      if (entityId) {
+        for (const job of fetched) {
+          const safeExt = job.externalId
+            .toLowerCase()
+            .replace(/[^a-z0-9-]+/g, "-")
+            .slice(0, 48);
+          const jobId = `job-${source.source_id.slice(0, 16)}-${safeExt}`;
+          await store.mutate("upsertJob", principal, {
+            job_id: jobId,
+            entity_id: entityId,
+            job_title: job.title,
+            job_url: job.url ?? null,
+            workplace_type: job.workplaceType ?? null,
+            department: job.department ?? null,
+            job_status: "published",
+            posted_at: job.postedAt ? job.postedAt.getTime() : nowMs,
+          });
+        }
+      }
+
+      await store.mutate("upsertImportSource", principal, {
+        source_id: source.source_id,
+        adapter: source.adapter,
+        entity_id: source.entity_id,
+        config_json: source.config_json,
+        enabled: source.enabled,
+        last_run_at: nowMs,
+        last_status: "success",
+        last_error: null,
+      });
+      await this.ctx.storage.delete(backoffKey);
+
+      return {
+        ok: true,
+        sourceId: source.source_id,
+        fetchedCount: fetched.length,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const prev = await this.ctx.storage.get<SourceBackoffState>(backoffKey);
+      const nextBackoff = computeFailureBackoff(prev, msg, nowMs);
+      await this.ctx.storage.put(backoffKey, nextBackoff);
+      await store
+        .mutate("upsertImportSource", principal, {
+          source_id: source.source_id,
+          adapter: source.adapter,
+          entity_id: source.entity_id,
+          config_json: source.config_json,
+          enabled: source.enabled,
+          last_run_at: nowMs,
+          last_status: "error",
+          last_error: msg.slice(0, 300),
+        })
+        .catch(() => {
+          // Non-fatal if store mutation fails
+        });
+      return {
+        ok: false,
+        sourceId: source.source_id,
+        fetchedCount: 0,
+        error: msg,
+      };
+    }
+  }
+
+  /**
+   * Cloudflare Durable Object alarm handler: runs at most ONE due ATS source
+   * per tick, then dynamically schedules the next alarm slot.
+   */
+  async alarm(): Promise<void> {
+    await runHubOrbOperationLog(
+      this.env,
+      (p) => this.ctx.waitUntil(p),
+      {
+        operation: "orb.harbour.alarm",
+        "orb.id": "harbour",
+        "orb.transport": "alarm",
+        "site.id": "siliconharbour",
+        "actor.did": "system:harbour-alarm",
+      },
+      async () => {
+        const store = await this.storePromise;
+        const nowMs = Date.now();
+        const sources = this.toSchedulableSources(store.queryImportSources());
+        const backoffs = await this.loadBackoffs();
+        const due = pickNextDueSource(sources, backoffs, nowMs);
+
+        if (due) {
+          await this.runImportSourceNow(due.source_id);
+        }
+
+        const updatedSources = this.toSchedulableSources(
+          store.queryImportSources(),
+        );
+        const updatedBackoffs = await this.loadBackoffs();
+        const nextMs = computeNextAlarmTimestamp(
+          updatedSources,
+          updatedBackoffs,
+          Date.now(),
+        );
+        await this.ctx.storage.setAlarm(nextMs);
+      },
+    );
   }
 }

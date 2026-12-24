@@ -65,15 +65,26 @@ import {
   resolveActivePortalTab,
 } from "../views/harbour-manage.tsx";
 import {
+  DIRECTORY_CATEGORIES,
+  DIRECTORY_CATEGORY_TO_KIND,
+  entityDetailHref,
+  eventOccursOnDateKey,
+  findPeopleReferencingEntity,
+  isEventPast,
+  isEventUpcoming,
   renderHarbourAboutPage,
+  renderHarbourApiPage,
   renderHarbourDirectoryPage,
   renderHarbourEntityDetailPage,
   renderHarbourEventDetailPage,
   renderHarbourEventsPage,
   renderHarbourHomePage,
   renderHarbourJobsPage,
+  renderHarbourNewsDetailPage,
   renderHarbourNewsPage,
+  renderHarbourSitemapPage,
   renderHarbourStayConnectedPage,
+  type HarbourEventsFilterMode,
 } from "../views/harbour.tsx";
 import { renderHtml } from "../views/html.ts";
 
@@ -81,6 +92,8 @@ export interface HarbourReadClient {
   queryEntities(
     filters?: HarbourEntityQuery,
   ): Promise<EnrichedHarbourEntity[]> | EnrichedHarbourEntity[];
+  queryEntityRelations?():
+    Promise<HarbourEntityRelationRow[]> | HarbourEntityRelationRow[];
   queryJobs(
     filters?: HarbourJobQuery,
   ): Promise<EnrichedHarbourJob[]> | EnrichedHarbourJob[];
@@ -97,11 +110,9 @@ export interface HarbourManageClient extends HarbourReadClient {
     actorDid: string,
   ): Promise<HarbourActorCapabilities> | HarbourActorCapabilities;
   queryImportSources():
-    | Promise<HarbourImportSourceRow[]>
-    | HarbourImportSourceRow[];
+    Promise<HarbourImportSourceRow[]> | HarbourImportSourceRow[];
   queryEntityRelations?():
-    | Promise<HarbourEntityRelationRow[]>
-    | HarbourEntityRelationRow[];
+    Promise<HarbourEntityRelationRow[]> | HarbourEntityRelationRow[];
   queryManageSnapshot?(
     actorDid: string,
   ): Promise<HarbourManageSnapshot> | HarbourManageSnapshot;
@@ -856,8 +867,7 @@ function createHarbourMcpHandler(
       server.setRequestHandler("tools/call", async (message) => {
         const name = message.params.name;
         const args = message.params.arguments as
-          | Record<string, unknown>
-          | undefined;
+          Record<string, unknown> | undefined;
 
         if (name === "search_harbour") {
           const q = optString(args, "q");
@@ -1182,26 +1192,52 @@ const harbourRoutes = route({
   events: get("/events"),
   eventDetail: get("/events/:slug"),
   directory: get("/directory"),
-  entityDetail: get("/directory/:slug"),
+  directorySlot: get("/directory/:slot"),
+  entityCategoryDetail: get("/directory/:category/:slug"),
   news: get("/news"),
+  newsLinks: get("/news/links"),
+  newsArticles: get("/news/articles"),
+  newsDetail: get("/news/:slug"),
   about: get("/about"),
   stayConnected: get("/stay-connected"),
+  sitemap: get("/sitemap"),
+  sitemapXml: get("/sitemap.xml"),
   calendarIcs: get("/calendar.ics"),
   llmsTxt: get("/llms.txt"),
   apiIndex: get("/api"),
   mcp: "/mcp",
   apiJobs: get("/api/jobs"),
+  apiJobDetail: get("/api/jobs/:id"),
   apiEntities: get("/api/entities"),
+  apiEntityDetail: get("/api/entities/:slug"),
   apiOrganizations: get("/api/organizations"),
   apiCompanies: get("/api/companies"),
+  apiCompanyDetail: get("/api/companies/:slug"),
+  apiGroups: get("/api/groups"),
+  apiGroupDetail: get("/api/groups/:slug"),
+  apiEducation: get("/api/education"),
+  apiEducationDetail: get("/api/education/:slug"),
   apiEvents: get("/api/events"),
+  apiEventDetail: get("/api/events/:slug"),
   apiNews: get("/api/news"),
+  apiNewsDetail: get("/api/news/:slug"),
   apiPeople: get("/api/people"),
+  apiPersonDetail: get("/api/people/:slug"),
   apiProjects: get("/api/projects"),
+  apiProjectDetail: get("/api/projects/:slug"),
+  apiProducts: get("/api/products"),
+  apiProductDetail: get("/api/products/:slug"),
+  apiTechnologies: get("/api/technologies"),
+  apiTechnologyDetail: get("/api/technologies/:slug"),
   apiOperations: get("/api/operations"),
+  rssAll: get("/rss/all.xml"),
   rssJobs: get("/rss/jobs.xml"),
   rssEvents: get("/rss/events.xml"),
   rssNews: get("/rss/news.xml"),
+  feedRss: get("/feed.rss"),
+  jobsRss: get("/jobs.rss"),
+  eventsRss: get("/events.rss"),
+  newsRss: get("/news.rss"),
 });
 
 function formatIcsDate(ms: number): string {
@@ -1211,11 +1247,21 @@ function formatIcsDate(ms: number): string {
     .replace(/\.\d{3}Z$/, "Z");
 }
 
+function escapeXml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 function isCorsRoute(pathname: string): boolean {
   return (
     pathname === "/api" ||
     pathname.startsWith("/api/") ||
     pathname.startsWith("/rss/") ||
+    pathname.endsWith(".rss") ||
     pathname === "/mcp"
   );
 }
@@ -1316,6 +1362,405 @@ export function createHarbourRouter(
       limit: parseLimit(sp.get("limit")),
     });
     return jsonResponse({ items, count: items.length });
+  }
+
+  async function entityDetailJsonResponse(
+    rawSlug: string | undefined,
+    expectedKind?: string,
+  ): Promise<Response> {
+    const slug = (rawSlug ?? "").trim().toLowerCase();
+    const [allEntities, relations] = await Promise.all([
+      client.queryEntities({ limit: 2000 }),
+      client.queryEntityRelations
+        ? client.queryEntityRelations()
+        : Promise.resolve([]),
+    ]);
+    const entity =
+      (expectedKind
+        ? allEntities.find(
+            (e) => e.entity_slug === slug && e.entity_kind === expectedKind,
+          )
+        : undefined) ?? allEntities.find((e) => e.entity_slug === slug);
+    if (!entity) {
+      return jsonResponse({ error: "Not found" }, 404);
+    }
+    const [jobs, events] = await Promise.all([
+      client.queryJobs({
+        entitySlug: entity.entity_slug,
+        status: "published",
+        limit: 100,
+      }),
+      client.queryEvents({
+        entitySlug: entity.entity_slug,
+        limit: 100,
+      }),
+    ]);
+    const entityById = new Map(allEntities.map((e) => [e.entity_id, e]));
+    const companies =
+      entity.entity_kind === "technology"
+        ? relations
+            .filter(
+              (r) =>
+                r.relation_kind === "uses_technology" &&
+                r.related_entity_id === entity.entity_id,
+            )
+            .map((r) => entityById.get(r.entity_id))
+            .filter((e): e is EnrichedHarbourEntity => Boolean(e))
+        : undefined;
+    return jsonResponse({
+      item: entity,
+      jobs,
+      events,
+      ...(companies ? { companies } : {}),
+    });
+  }
+
+  async function renderDirectoryForKind(
+    url: URL,
+    defaultKind = "company",
+  ): Promise<Response> {
+    const sp = url.searchParams;
+    const kind = sp.get("kind")?.trim().toLowerCase() || defaultKind;
+    const affiliation = resolveAffiliationParam(sp);
+    const q = sp.get("q")?.trim() || undefined;
+
+    const [entities, allEntities, partners, techRelations] = await Promise.all([
+      client.queryEntities({
+        kind,
+        affiliation,
+        q,
+        limit: 2000,
+      }),
+      client.queryEntities({ limit: 2000 }),
+      client.queryEntities({ kind: "partner", limit: 100 }),
+      kind === "technology" && client.queryEntityRelations
+        ? client.queryEntityRelations()
+        : Promise.resolve([]),
+    ]);
+
+    const techCompanies: Record<string, EnrichedHarbourEntity[]> = {};
+    if (kind === "technology" && techRelations.length > 0) {
+      const companyById = new Map(
+        allEntities
+          .filter((c) => c.entity_kind === "company")
+          .map((c) => [c.entity_id, c]),
+      );
+      for (const rel of techRelations) {
+        if (rel.relation_kind !== "uses_technology") continue;
+        const company = companyById.get(rel.entity_id);
+        if (!company) continue;
+        (techCompanies[rel.related_entity_id] ??= []).push(company);
+      }
+    }
+
+    return renderHtml(
+      renderHarbourDirectoryPage({
+        entities,
+        allEntities,
+        partners,
+        techCompanies,
+        filters: { kind, affiliation, q },
+      }),
+    );
+  }
+
+  async function renderEntityDetailForSlug(
+    rawSlug: string,
+    preferredKind?: string,
+  ): Promise<Response> {
+    const slug = rawSlug.trim().toLowerCase();
+    const [allEntities, relations, directJobs, allEvents] = await Promise.all([
+      client.queryEntities({ limit: 2000 }),
+      client.queryEntityRelations
+        ? client.queryEntityRelations()
+        : Promise.resolve([]),
+      client.queryJobs({
+        entitySlug: slug,
+        status: "published",
+        limit: 200,
+      }),
+      client.queryEvents({ limit: 500 }),
+    ]);
+
+    const entity =
+      (preferredKind
+        ? allEntities.find(
+            (e) => e.entity_slug === slug && e.entity_kind === preferredKind,
+          )
+        : undefined) ?? allEntities.find((e) => e.entity_slug === slug);
+    if (!entity) {
+      return new Response("Entity not found", { status: 404 });
+    }
+
+    const entityById = new Map(allEntities.map((e) => [e.entity_id, e]));
+
+    const companyTechnologies =
+      entity.entity_kind === "company"
+        ? relations
+            .filter(
+              (r) =>
+                r.relation_kind === "uses_technology" &&
+                r.entity_id === entity.entity_id,
+            )
+            .map((r) => entityById.get(r.related_entity_id))
+            .filter((e): e is EnrichedHarbourEntity => Boolean(e))
+        : [];
+
+    const relatedCompanies =
+      entity.entity_kind === "technology"
+        ? relations
+            .filter(
+              (r) =>
+                r.relation_kind === "uses_technology" &&
+                r.related_entity_id === entity.entity_id,
+            )
+            .map((r) => entityById.get(r.entity_id))
+            .filter(
+              (e): e is EnrichedHarbourEntity =>
+                e !== undefined && e.entity_kind === "company",
+            )
+            .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name))
+        : entity.entity_kind === "partner"
+          ? relations
+              .filter((r) => r.related_entity_id === entity.entity_id)
+              .map((r) => entityById.get(r.entity_id))
+              .filter(
+                (e): e is EnrichedHarbourEntity =>
+                  e !== undefined && e.entity_kind === "company",
+              )
+              .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name))
+          : [];
+
+    const relatedProjects =
+      entity.entity_kind === "technology"
+        ? relations
+            .filter(
+              (r) =>
+                r.relation_kind === "uses_technology" &&
+                r.related_entity_id === entity.entity_id,
+            )
+            .map((r) => entityById.get(r.entity_id))
+            .filter(
+              (e): e is EnrichedHarbourEntity =>
+                e !== undefined && e.entity_kind === "project",
+            )
+            .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name))
+        : relations
+            .filter(
+              (r) =>
+                r.relation_kind === "built_by" &&
+                r.related_entity_id === entity.entity_id,
+            )
+            .map((r) => entityById.get(r.entity_id))
+            .filter((e): e is EnrichedHarbourEntity => Boolean(e))
+            .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name));
+
+    const targetNameLower = entity.entity_name.toLowerCase();
+    const relatedEvents = allEvents.filter((ev) => {
+      if (ev.organizer_slug === entity.entity_slug) return true;
+      const orgTokens = (ev.organizer_name ?? "")
+        .split(",")
+        .map((t) => t.trim().toLowerCase());
+      return orgTokens.includes(targetNameLower);
+    });
+
+    const wikiPeople = findPeopleReferencingEntity(
+      allEntities,
+      entity.entity_id,
+    );
+    const wikiPersonIds = new Set(wikiPeople.map((p) => p.person.entity_id));
+    const relationPeople = relations
+      .filter(
+        (r) =>
+          r.related_entity_id === entity.entity_id &&
+          !wikiPersonIds.has(r.entity_id),
+      )
+      .map((r) => entityById.get(r.entity_id))
+      .filter(
+        (e): e is EnrichedHarbourEntity =>
+          e !== undefined && e.entity_kind === "person",
+      )
+      .map((person) => ({ person, role: null }));
+
+    const relatedPeople = [...wikiPeople, ...relationPeople].toSorted((a, b) =>
+      a.person.entity_name.localeCompare(b.person.entity_name),
+    );
+
+    const jobs =
+      entity.entity_slug === slug
+        ? directJobs
+        : await client.queryJobs({
+            entitySlug: entity.entity_slug,
+            status: "published",
+            limit: 200,
+          });
+
+    return renderHtml(
+      renderHarbourEntityDetailPage({
+        entity,
+        allEntities,
+        jobs,
+        events: relatedEvents,
+        relatedCompanies,
+        relatedProjects,
+        companyTechnologies,
+        relatedPeople,
+      }),
+    );
+  }
+
+  async function renderNewsListing(
+    url: URL,
+    tab: "all" | "links" | "articles",
+  ): Promise<Response> {
+    const sp = url.searchParams;
+    const kind =
+      tab === "links"
+        ? "link"
+        : tab === "articles"
+          ? "article"
+          : sp.get("kind")?.trim() || undefined;
+    const affiliation = resolveAffiliationParam(sp);
+    const tag = sp.get("tag")?.trim() || undefined;
+    const q = sp.get("q")?.trim() || undefined;
+
+    const [queriedItems, allNews, partners] = await Promise.all([
+      client.queryNews({
+        affiliation,
+        kind,
+        tag,
+        limit: 500,
+      }),
+      client.queryNews({ limit: 500 }),
+      client.queryEntities({ kind: "partner", limit: 100 }),
+    ]);
+
+    const needle = q?.toLowerCase();
+    const items = needle
+      ? queriedItems.filter(
+          (n) =>
+            n.news_title.toLowerCase().includes(needle) ||
+            (n.news_excerpt ?? "").toLowerCase().includes(needle) ||
+            (n.entity_name ?? "").toLowerCase().includes(needle),
+        )
+      : queriedItems;
+
+    const availableKinds = Array.from(
+      new Set(allNews.map((n) => n.news_kind).filter(Boolean)),
+    ).toSorted();
+    return renderHtml(
+      renderHarbourNewsPage({
+        items,
+        partners,
+        availableKinds,
+        activeTab: tab,
+        filters: { kind, affiliation, tag, q },
+      }),
+    );
+  }
+
+  async function buildAllRssResponse(url: URL): Promise<Response> {
+    const sp = url.searchParams;
+    const affiliation = resolveAffiliationParam(sp);
+    const limit = parseLimit(sp.get("limit")) ?? 100;
+    const [jobs, events, news] = await Promise.all([
+      client.queryJobs({ affiliation, status: "published", limit }),
+      client.queryEvents({ affiliation, limit }),
+      client.queryNews({ affiliation, limit }),
+    ]);
+    const combined = [
+      ...events.map((ev) => ({
+        sortAt: ev.starts_at,
+        item: {
+          title: `[Event] ${ev.event_title}`,
+          link: ev.event_url ?? `${url.origin}/events/${ev.event_slug}`,
+          guid: `harbour:event:${ev.event_id}`,
+          description: [ev.organizer_name, ev.event_location]
+            .filter(Boolean)
+            .join(" · "),
+          pubDate: toRssDate(ev.starts_at),
+          categories: ["event", ...ev.tags],
+        },
+      })),
+      ...news.map((n) => ({
+        sortAt: n.published_at,
+        item: {
+          title: n.news_title,
+          link: n.news_url ?? `${url.origin}/news/${n.news_slug}`,
+          guid: `harbour:news:${n.news_id}`,
+          description: n.news_excerpt ?? n.news_kind,
+          pubDate: toRssDate(n.published_at),
+          categories: ["news", n.news_kind, ...n.tags],
+        },
+      })),
+      ...jobs.map((job) => ({
+        sortAt: job.posted_at,
+        item: {
+          title: `[Job] ${job.job_title} - ${job.entity_name}`,
+          link: job.job_url ?? `${url.origin}/jobs`,
+          guid: `harbour:job:${job.job_id}`,
+          description: [job.entity_name, job.department, job.workplace_type]
+            .filter(Boolean)
+            .join(" · "),
+          pubDate: toRssDate(job.posted_at),
+          categories: ["job", ...job.affiliations, ...job.tags],
+        },
+      })),
+    ]
+      .toSorted((a, b) => b.sortAt - a.sortAt)
+      .slice(0, limit)
+      .map((x) => x.item);
+
+    return rssResponse(
+      renderRssXml(
+        {
+          title: "Silicon Harbour All Updates",
+          link: url.origin,
+          description:
+            "Events, news, and tech jobs in St. John's & Newfoundland and Labrador.",
+          selfUrl: url.href,
+        },
+        combined,
+      ),
+    );
+  }
+
+  async function buildSitemapSections() {
+    const [allEntities, allEvents, allNews] = await Promise.all([
+      client.queryEntities({ limit: 2000 }),
+      client.queryEvents({ limit: 500 }),
+      client.queryNews({ limit: 500 }),
+    ]);
+    const staticPages = [
+      { path: "/" },
+      { path: "/events" },
+      { path: "/directory" },
+      ...DIRECTORY_CATEGORIES.map((c) => ({ path: `/directory/${c.slug}` })),
+      { path: "/news" },
+      { path: "/news/links" },
+      { path: "/news/articles" },
+      { path: "/jobs" },
+      { path: "/stay-connected" },
+      { path: "/about" },
+      { path: "/api" },
+    ];
+    return [
+      { title: "Pages", entries: staticPages },
+      {
+        title: "Events",
+        entries: allEvents.map((ev) => ({ path: `/events/${ev.event_slug}` })),
+      },
+      ...DIRECTORY_CATEGORIES.map((cat) => ({
+        title: cat.label,
+        entries: allEntities
+          .filter((e) => e.entity_kind === cat.kind)
+          .map((e) => ({ path: entityDetailHref(e) })),
+      })),
+      {
+        title: "News",
+        entries: allNews.map((n) => ({ path: `/news/${n.news_slug}` })),
+      },
+    ];
   }
 
   router.map(harbourRoutes, {
@@ -1754,6 +2199,9 @@ export function createHarbourRouter(
             ),
           )
           .slice(0, 8);
+        const featuredProjects = allEntities
+          .filter((entity) => entity.entity_kind === "project")
+          .slice(0, 4);
         return renderHtml(
           renderHarbourHomePage({
             counts: {
@@ -1767,6 +2215,7 @@ export function createHarbourRouter(
             calendarEvents: allEvents,
             recentNews: recentNews.slice(0, 5),
             featuredCompanies,
+            featuredProjects,
             partners,
             monthParam: url.searchParams.get("month") ?? undefined,
           }),
@@ -1777,14 +2226,35 @@ export function createHarbourRouter(
         const sp = url.searchParams;
         const q = sp.get("q")?.trim() || undefined;
         const affiliation = resolveAffiliationParam(sp);
-        const entity =
-          sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined;
+        const rawCompany =
+          sp.get("company")?.trim() ||
+          sp.get("entity")?.trim() ||
+          sp.get("org")?.trim() ||
+          "";
+        const companySlugs = rawCompany
+          ? rawCompany
+              .split("|")
+              .map((s) => s.trim().toLowerCase())
+              .filter(Boolean)
+          : [];
         const tag = sp.get("tag")?.trim() || undefined;
+        const sort = sp.get("sort")?.trim() === "newest" ? "newest" : "grouped";
+        const showNonTechnical = sp.get("technical") === "false";
+        const ALL_WORKPLACES = ["remote", "hybrid", "onsite", "unknown"];
+        const rawWorkplace = sp.get("workplace")?.trim().toLowerCase() ?? "";
+        const parsedWorkplaces = rawWorkplace
+          ? rawWorkplace
+              .split("|")
+              .map((w) => (w === "unspecified" ? "unknown" : w.trim()))
+              .filter((w) => ALL_WORKPLACES.includes(w))
+          : [];
+        const selectedWorkplaces =
+          parsedWorkplaces.length > 0 ? parsedWorkplaces : ALL_WORKPLACES;
 
-        const [jobs, allEntities] = await Promise.all([
+        const [allPublishedJobs, jobsQueried, allEntities] = await Promise.all([
+          client.queryJobs({ status: "published", limit: 500 }),
           client.queryJobs({
             affiliation,
-            entitySlug: entity,
             tag,
             status: "published",
             q,
@@ -1792,6 +2262,38 @@ export function createHarbourRouter(
           }),
           client.queryEntities({ limit: 2000 }),
         ]);
+
+        const isNonTechnical = (job: (typeof allPublishedJobs)[number]) =>
+          job.tags.includes("non-technical");
+
+        const visiblePool = showNonTechnical
+          ? allPublishedJobs
+          : allPublishedJobs.filter((j) => !isNonTechnical(j));
+
+        const companyIdsWithJobs = new Set(visiblePool.map((j) => j.entity_id));
+        const companiesWithJobs = allEntities
+          .filter((e) => companyIdsWithJobs.has(e.entity_id))
+          .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name));
+
+        const companySet = new Set(companySlugs);
+        const workplaceSet = new Set(selectedWorkplaces);
+
+        const jobs = jobsQueried.filter((job) => {
+          if (!showNonTechnical && isNonTechnical(job)) return false;
+          if (
+            companySet.size > 0 &&
+            !companySet.has((job.entity_slug ?? "").toLowerCase())
+          ) {
+            return false;
+          }
+          const wt = (job.workplace_type ?? "").trim().toLowerCase();
+          const normWt =
+            wt === "remote" || wt === "hybrid" || wt === "onsite"
+              ? wt
+              : "unknown";
+          return workplaceSet.has(normWt);
+        });
+
         const partners = allEntities.filter(
           (item) =>
             normalizeHarbourEntityKind(item.entity_kind) === "organization",
@@ -1801,67 +2303,135 @@ export function createHarbourRouter(
             jobs,
             partners,
             entities: allEntities,
-            filters: { q, affiliation, entity, tag },
+            companiesWithJobs,
+            filters: {
+              q,
+              affiliation,
+              entity: companySlugs[0],
+              companySlugs,
+              tag,
+              sort,
+              showNonTechnical,
+              selectedWorkplaces,
+            },
           }),
         );
       },
 
       async events({ url }) {
         const sp = url.searchParams;
-        const upcoming = parseBoolParam(sp.get("upcoming"));
+        const rawFilter = sp.get("filter")?.trim().toLowerCase();
+        const upcomingBool = parseBoolParam(sp.get("upcoming"));
+        const rawDate = sp.get("date")?.trim();
+        const date =
+          rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : undefined;
+        const q = sp.get("q")?.trim() || undefined;
+        const monthParam = sp.get("month")?.trim() || undefined;
         const affiliation = resolveAffiliationParam(sp);
         const tag = sp.get("tag")?.trim() || undefined;
 
-        const [events, allEntities] = await Promise.all([
+        const filterMode: HarbourEventsFilterMode =
+          rawFilter === "past"
+            ? "past"
+            : rawFilter === "all"
+              ? "all"
+              : "upcoming";
+
+        const [allEvents, allEntities] = await Promise.all([
           client.queryEvents({
             affiliation,
             tag,
-            upcomingOnly: upcoming,
             limit: 500,
           }),
           client.queryEntities({ limit: 2000 }),
         ]);
+
+        const nowMs = Date.now();
+        let filteredEvents: EnrichedHarbourEvent[];
+        if (date) {
+          filteredEvents = allEvents.filter((ev) =>
+            eventOccursOnDateKey(ev, date),
+          );
+        } else if (filterMode === "past") {
+          filteredEvents = allEvents
+            .filter((ev) => isEventPast(ev, nowMs))
+            .toSorted((a, b) => b.starts_at - a.starts_at);
+        } else if (filterMode === "all") {
+          filteredEvents = allEvents;
+        } else {
+          filteredEvents = allEvents
+            .filter((ev) => isEventUpcoming(ev, nowMs))
+            .toSorted((a, b) => {
+              const ar = a.recurrence_rule ? 1 : 0;
+              const br = b.recurrence_rule ? 1 : 0;
+              if (ar !== br) return ar - br;
+              return a.starts_at - b.starts_at;
+            });
+        }
+
+        if (q) {
+          const needle = q.toLowerCase();
+          filteredEvents = filteredEvents.filter(
+            (ev) =>
+              ev.event_title.toLowerCase().includes(needle) ||
+              (ev.organizer_name ?? "").toLowerCase().includes(needle) ||
+              (ev.event_location ?? "").toLowerCase().includes(needle) ||
+              (ev.event_description ?? "").toLowerCase().includes(needle),
+          );
+        }
+
         const partners = allEntities.filter(
           (item) =>
             normalizeHarbourEntityKind(item.entity_kind) === "organization",
         );
         return renderHtml(
           renderHarbourEventsPage({
-            events,
+            events: filteredEvents,
+            calendarEvents: allEvents,
             partners,
-            filters: { upcoming, affiliation, tag },
+            monthParam,
+            filters: {
+              filter: filterMode,
+              upcoming: upcomingBool || filterMode === "upcoming",
+              date,
+              q,
+              affiliation,
+              tag,
+            },
           }),
         );
       },
 
       async eventDetail({ params }) {
         const slug = (params.slug ?? "").toLowerCase();
-        const events = await client.queryEvents({ limit: 500 });
+        const [events, allEntities] = await Promise.all([
+          client.queryEvents({ limit: 500 }),
+          client.queryEntities({ limit: 2000 }),
+        ]);
         const event = events.find((e) => e.event_slug === slug);
         if (!event) {
           return new Response("Event not found", { status: 404 });
         }
-        return renderHtml(renderHarbourEventDetailPage({ event }));
+        return renderHtml(renderHarbourEventDetailPage({ event, allEntities }));
       },
 
-      async entityDetail({ params }) {
-        const slug = (params.slug ?? "").toLowerCase();
-        const [entities, jobs, events] = await Promise.all([
-          client.queryEntities({ limit: 2000 }),
-          client.queryJobs({
-            entitySlug: slug,
-            status: "published",
-            limit: 200,
-          }),
-          client.queryEvents({ entitySlug: slug, limit: 100 }),
-        ]);
-        const entity = entities.find((e) => e.entity_slug === slug);
-        if (!entity) {
-          return new Response("Entity not found", { status: 404 });
+      directory({ url }) {
+        return renderDirectoryForKind(url, "company");
+      },
+
+      directorySlot({ url, params }) {
+        const slot = (params.slot ?? "").trim().toLowerCase();
+        const categoryKind = DIRECTORY_CATEGORY_TO_KIND[slot];
+        if (categoryKind) {
+          return renderDirectoryForKind(url, categoryKind);
         }
-        return renderHtml(
-          renderHarbourEntityDetailPage({ entity, jobs, events }),
-        );
+        return renderEntityDetailForSlug(slot);
+      },
+
+      entityCategoryDetail({ params }) {
+        const category = (params.category ?? "").trim().toLowerCase();
+        const preferredKind = DIRECTORY_CATEGORY_TO_KIND[category];
+        return renderEntityDetailForSlug(params.slug ?? "", preferredKind);
       },
 
       about() {
@@ -1870,6 +2440,33 @@ export function createHarbourRouter(
 
       stayConnected() {
         return renderHtml(renderHarbourStayConnectedPage());
+      },
+
+      async sitemap() {
+        const sections = await buildSitemapSections();
+        return renderHtml(renderHarbourSitemapPage({ sections }));
+      },
+
+      async sitemapXml({ url }) {
+        const sections = await buildSitemapSections();
+        const origin = url.origin;
+        const urls = sections.flatMap((sec) =>
+          sec.entries.map(
+            (entry) =>
+              `  <url><loc>${escapeXml(`${origin}${entry.path}`)}</loc></url>`,
+          ),
+        );
+        const xml = [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+          ...urls,
+          "</urlset>",
+        ].join("\n");
+        return new Response(xml, {
+          headers: {
+            "Content-Type": "application/xml; charset=utf-8",
+          },
+        });
       },
 
       async calendarIcs() {
@@ -1884,6 +2481,7 @@ export function createHarbourRouter(
             `UID:${ev.event_id}@siliconharbour.dev`,
             `DTSTART:${formatIcsDate(ev.starts_at)}`,
             `DTEND:${formatIcsDate(ev.ends_at ?? ev.starts_at + 3_600_000)}`,
+            ...(ev.recurrence_rule ? [`RRULE:${ev.recurrence_rule}`] : []),
             `SUMMARY:${ev.event_title.replace(/[\r\n]+/g, " ")}`,
             ...(ev.event_location
               ? [`LOCATION:${ev.event_location.replace(/[\r\n]+/g, " ")}`]
@@ -1909,78 +2507,70 @@ export function createHarbourRouter(
             "St. John's & Newfoundland and Labrador tech community directory.",
             "",
             "## Endpoints",
-            "- JSON API: /api, /api/entities, /api/jobs, /api/events, /api/news",
-            "- RSS 2.0: /rss/jobs.xml, /rss/events.xml, /rss/news.xml",
+            "- JSON API: /api, /api/entities, /api/companies, /api/groups, /api/people, /api/projects, /api/products, /api/education, /api/technologies, /api/jobs, /api/events, /api/news",
+            "- RSS 2.0: /feed.rss, /rss/jobs.xml, /rss/events.xml, /rss/news.xml",
             "- Calendar: /calendar.ics",
+            "- Sitemap: /sitemap, /sitemap.xml",
             "- MCP Server: /mcp",
           ].join("\n"),
           { headers: { "Content-Type": "text/plain; charset=utf-8" } },
         );
       },
 
-      async directory({ url }) {
-        const sp = url.searchParams;
-        const kind = sp.get("kind")?.trim() || undefined;
-        const affiliation = resolveAffiliationParam(sp);
-        const q = sp.get("q")?.trim() || undefined;
-
-        const [entities, partners] = await Promise.all([
-          client.queryEntities({
-            kind,
-            affiliation,
-            q,
-            limit: 2000,
-          }),
-          client.queryEntities({ kind: "partner", limit: 100 }),
-        ]);
-        return renderHtml(
-          renderHarbourDirectoryPage({
-            entities,
-            partners,
-            filters: { kind, affiliation, q },
-          }),
-        );
+      news({ url }) {
+        return renderNewsListing(url, "all");
       },
 
-      async news({ url }) {
-        const sp = url.searchParams;
-        const kind = sp.get("kind")?.trim() || undefined;
-        const affiliation = resolveAffiliationParam(sp);
-        const tag = sp.get("tag")?.trim() || undefined;
+      newsLinks({ url }) {
+        return renderNewsListing(url, "links");
+      },
 
-        const [items, allNews, partners] = await Promise.all([
-          client.queryNews({
-            affiliation,
-            kind,
-            tag,
-            limit: 500,
-          }),
+      newsArticles({ url }) {
+        return renderNewsListing(url, "articles");
+      },
+
+      async newsDetail({ params }) {
+        const slug = (params.slug ?? "").trim().toLowerCase();
+        const [allNews, allEntities] = await Promise.all([
           client.queryNews({ limit: 500 }),
-          client.queryEntities({ kind: "partner", limit: 100 }),
+          client.queryEntities({ limit: 2000 }),
         ]);
-        const availableKinds = Array.from(
-          new Set(allNews.map((n) => n.news_kind).filter(Boolean)),
-        ).toSorted();
-        return renderHtml(
-          renderHarbourNewsPage({
-            items,
-            partners,
-            availableKinds,
-            filters: { kind, affiliation, tag },
-          }),
-        );
+        const item = allNews.find((n) => n.news_slug === slug);
+        if (!item) {
+          return new Response("News item not found", { status: 404 });
+        }
+        return renderHtml(renderHarbourNewsDetailPage({ item, allEntities }));
       },
 
-      apiIndex() {
+      apiIndex({ request }) {
+        const accept = request.headers.get("Accept") ?? "";
+        if (accept.includes("text/html")) {
+          return renderHtml(
+            renderHarbourApiPage({
+              mcpTools: HARBOUR_MCP_TOOLS.map((t) => ({
+                name: t.name,
+                description: t.description ?? "",
+              })),
+            }),
+          );
+        }
         return jsonResponse({
           service: "siliconharbour",
           endpoints: {
             entities: harbourRoutes.apiEntities.href(),
+            companies: harbourRoutes.apiCompanies.href(),
+            groups: harbourRoutes.apiGroups.href(),
+            education: harbourRoutes.apiEducation.href(),
+            people: harbourRoutes.apiPeople.href(),
+            projects: harbourRoutes.apiProjects.href(),
+            products: harbourRoutes.apiProducts.href(),
+            technologies: harbourRoutes.apiTechnologies.href(),
             jobs: harbourRoutes.apiJobs.href(),
             events: harbourRoutes.apiEvents.href(),
             news: harbourRoutes.apiNews.href(),
             operations: harbourRoutes.apiOperations.href(),
             rss: [
+              harbourRoutes.feedRss.href(),
               harbourRoutes.rssJobs.href(),
               harbourRoutes.rssEvents.href(),
               harbourRoutes.rssNews.href(),
@@ -1999,7 +2589,10 @@ export function createHarbourRouter(
         const items = await client.queryJobs({
           affiliation: resolveAffiliationParam(sp),
           entitySlug:
-            sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
+            sp.get("entity")?.trim() ||
+            sp.get("company")?.trim() ||
+            sp.get("org")?.trim() ||
+            undefined,
           tag: sp.get("tag")?.trim() || undefined,
           // Public API strictly exposes published jobs so pending/hidden/rejected/blocked never leak.
           status: "published",
@@ -2009,8 +2602,25 @@ export function createHarbourRouter(
         return jsonResponse({ items, count: items.length });
       },
 
+      async apiJobDetail({ params }) {
+        const id = (params.id ?? "").trim();
+        const items = await client.queryJobs({
+          status: "published",
+          limit: 500,
+        });
+        const item = items.find(
+          (j) => j.job_id === id || j.job_id === `job-${id}`,
+        );
+        if (!item) return jsonResponse({ error: "Not found" }, 404);
+        return jsonResponse({ item });
+      },
+
       apiEntities({ url }) {
         return listEntitiesResponse(url);
+      },
+
+      apiEntityDetail({ params }) {
+        return entityDetailJsonResponse(params.slug);
       },
 
       apiOrganizations({ url }) {
@@ -2021,12 +2631,56 @@ export function createHarbourRouter(
         return listEntitiesResponse(url, "company");
       },
 
+      apiCompanyDetail({ params }) {
+        return entityDetailJsonResponse(params.slug, "company");
+      },
+
+      apiGroups({ url }) {
+        return listEntitiesResponse(url, "group");
+      },
+
+      apiGroupDetail({ params }) {
+        return entityDetailJsonResponse(params.slug, "group");
+      },
+
+      apiEducation({ url }) {
+        return listEntitiesResponse(url, "education");
+      },
+
+      apiEducationDetail({ params }) {
+        return entityDetailJsonResponse(params.slug, "education");
+      },
+
       apiPeople({ url }) {
         return listEntitiesResponse(url, "person");
       },
 
+      apiPersonDetail({ params }) {
+        return entityDetailJsonResponse(params.slug, "person");
+      },
+
       apiProjects({ url }) {
         return listEntitiesResponse(url, "project");
+      },
+
+      apiProjectDetail({ params }) {
+        return entityDetailJsonResponse(params.slug, "project");
+      },
+
+      apiProducts({ url }) {
+        return listEntitiesResponse(url, "product");
+      },
+
+      apiProductDetail({ params }) {
+        return entityDetailJsonResponse(params.slug, "product");
+      },
+
+      apiTechnologies({ url }) {
+        return listEntitiesResponse(url, "technology");
+      },
+
+      apiTechnologyDetail({ params }) {
+        return entityDetailJsonResponse(params.slug, "technology");
       },
 
       async apiEvents({ url }) {
@@ -2042,6 +2696,14 @@ export function createHarbourRouter(
         return jsonResponse({ items, count: items.length });
       },
 
+      async apiEventDetail({ params }) {
+        const slug = (params.slug ?? "").trim().toLowerCase();
+        const items = await client.queryEvents({ limit: 500 });
+        const item = items.find((e) => e.event_slug === slug);
+        if (!item) return jsonResponse({ error: "Not found" }, 404);
+        return jsonResponse({ item });
+      },
+
       async apiNews({ url }) {
         const sp = url.searchParams;
         const items = await client.queryNews({
@@ -2055,12 +2717,28 @@ export function createHarbourRouter(
         return jsonResponse({ items, count: items.length });
       },
 
+      async apiNewsDetail({ params }) {
+        const slug = (params.slug ?? "").trim().toLowerCase();
+        const items = await client.queryNews({ limit: 500 });
+        const item = items.find((n) => n.news_slug === slug);
+        if (!item) return jsonResponse({ error: "Not found" }, 404);
+        return jsonResponse({ item });
+      },
+
       apiOperations() {
         const operations = Object.values(HARBOUR_OPERATIONS);
         return jsonResponse({
           operations,
           count: operations.length,
         });
+      },
+
+      rssAll({ url }) {
+        return buildAllRssResponse(url);
+      },
+
+      feedRss({ url }) {
+        return buildAllRssResponse(url);
       },
 
       async rssJobs({ url }) {
@@ -2131,6 +2809,105 @@ export function createHarbourRouter(
       },
 
       async rssNews({ url }) {
+        const sp = url.searchParams;
+        const affiliation = resolveAffiliationParam(sp);
+        const items = await client.queryNews({
+          affiliation,
+          entitySlug:
+            sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
+          kind: sp.get("kind")?.trim() || undefined,
+          tag: sp.get("tag")?.trim() || undefined,
+          limit: parseLimit(sp.get("limit")) ?? 100,
+        });
+        return rssResponse(
+          renderRssXml(
+            {
+              title: "Silicon Harbour News",
+              link: `${url.origin}/news`,
+              description: "Tech community news in Newfoundland & Labrador.",
+              selfUrl: url.href,
+            },
+            items.map((n) => ({
+              title: n.news_title,
+              link: n.news_url ?? `${url.origin}/news/${n.news_slug}`,
+              guid: `harbour:news:${n.news_id}`,
+              description: [n.entity_name, n.news_kind]
+                .filter(Boolean)
+                .join(" · "),
+              pubDate: toRssDate(n.published_at),
+              categories: [n.news_kind, ...n.tags],
+            })),
+          ),
+        );
+      },
+
+      async jobsRss({ url }) {
+        const sp = url.searchParams;
+        const affiliation = resolveAffiliationParam(sp);
+        const items = await client.queryJobs({
+          affiliation,
+          entitySlug:
+            sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
+          tag: sp.get("tag")?.trim() || undefined,
+          status: "published",
+          limit: parseLimit(sp.get("limit")) ?? 100,
+        });
+        return rssResponse(
+          renderRssXml(
+            {
+              title: "Silicon Harbour Jobs",
+              link: `${url.origin}/jobs`,
+              description: "Active tech jobs in Newfoundland & Labrador.",
+              selfUrl: url.href,
+            },
+            items.map((job) => ({
+              title: `${job.job_title} - ${job.entity_name}`,
+              link: job.job_url ?? `${url.origin}/jobs`,
+              guid: `harbour:job:${job.job_id}`,
+              description: [job.entity_name, job.department, job.workplace_type]
+                .filter(Boolean)
+                .join(" · "),
+              pubDate: toRssDate(job.posted_at),
+              categories: [...job.affiliations, ...job.tags],
+            })),
+          ),
+        );
+      },
+
+      async eventsRss({ url }) {
+        const sp = url.searchParams;
+        const affiliation = resolveAffiliationParam(sp);
+        const items = await client.queryEvents({
+          affiliation,
+          entitySlug:
+            sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
+          tag: sp.get("tag")?.trim() || undefined,
+          upcomingOnly: parseBoolParam(sp.get("upcoming")),
+          limit: parseLimit(sp.get("limit")) ?? 100,
+        });
+        return rssResponse(
+          renderRssXml(
+            {
+              title: "Silicon Harbour Events",
+              link: `${url.origin}/events`,
+              description: "Tech community events in Newfoundland & Labrador.",
+              selfUrl: url.href,
+            },
+            items.map((ev) => ({
+              title: ev.event_title,
+              link: ev.event_url ?? `${url.origin}/events/${ev.event_slug}`,
+              guid: `harbour:event:${ev.event_id}`,
+              description: [ev.organizer_name, ev.event_location]
+                .filter(Boolean)
+                .join(" · "),
+              pubDate: toRssDate(ev.starts_at),
+              categories: ev.tags,
+            })),
+          ),
+        );
+      },
+
+      async newsRss({ url }) {
         const sp = url.searchParams;
         const affiliation = resolveAffiliationParam(sp);
         const items = await client.queryNews({
