@@ -997,6 +997,10 @@ export function siteThemeCssVars(
 }
 
 export const themeRoot = css({
+  boxSizing: "border-box",
+  "& *, & *::before, & *::after": {
+    boxSizing: "border-box",
+  },
   colorScheme: "var(--hui-color-scheme)",
   color: "var(--hui-ink)",
   backgroundColor: "var(--hui-canvas)",
