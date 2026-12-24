@@ -1339,7 +1339,7 @@ const newsSubHeroCardStyles = css({
 
 const newsRowLinkStyles = css({
   display: "flex",
-  alignItems: "stretch",
+  alignItems: "center",
   gap: space(3),
   padding: space(2.5),
   background: tokens.surface,
@@ -1356,6 +1356,7 @@ const newsRowLinkStyles = css({
   },
   "@media (max-width: 600px)": {
     flexDirection: "column",
+    alignItems: "stretch",
     gap: space(2),
   },
 });
@@ -1363,6 +1364,7 @@ const newsRowLinkStyles = css({
 const newsThumbWrapStyles = css({
   width: "10.5rem",
   height: "6.5rem",
+  boxSizing: "border-box",
   flexShrink: 0,
   position: "relative",
   overflow: "hidden",
@@ -1374,21 +1376,39 @@ const newsThumbWrapStyles = css({
   },
 });
 
+const newsEntityLogoTileStyles = css({
+  width: "10.5rem",
+  height: "6.5rem",
+  boxSizing: "border-box",
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "0.75rem 1rem",
+  background: "#ffffff",
+  border: `1px solid color-mix(in oklab, ${tokens.border} 60%, transparent)`,
+  "@media (max-width: 600px)": {
+    width: "100%",
+    height: "7.5rem",
+  },
+});
+
 const newsFallbackTileStyles = css({
   width: "10.5rem",
   height: "6.5rem",
+  boxSizing: "border-box",
   flexShrink: 0,
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
   justifyContent: "center",
-  gap: "0.4rem",
+  gap: "0.35rem",
   padding: "0.5rem",
   background: tokens.selectedSurface,
   border: `1px solid color-mix(in oklab, ${tokens.border} 60%, transparent)`,
   "@media (max-width: 600px)": {
     width: "100%",
-    height: "6rem",
+    height: "6.5rem",
   },
 });
 
@@ -5871,6 +5891,7 @@ export function renderHarbourEventDetailPage(props: {
 
 export interface HarbourNewsPageProps {
   items: readonly EnrichedHarbourNews[];
+  allEntities?: readonly EnrichedHarbourEntity[];
   availableKinds?: readonly string[];
   activeTab?: "all" | "links" | "articles";
   filters: {
@@ -5878,6 +5899,105 @@ export interface HarbourNewsPageProps {
     kind?: string;
     tag?: string;
     q?: string;
+  };
+}
+
+const GENERIC_NEWS_MATCH_WORDS = new Set([
+  "data",
+  "code",
+  "open",
+  "blue",
+  "north",
+  "ocean",
+  "focus",
+  "clear",
+  "smart",
+  "digital",
+  "local",
+  "modern",
+  "global",
+  "vision",
+  "energy",
+  "marine",
+  "mobile",
+  "health",
+  "clinic",
+  "bridge",
+  "bridges",
+  "harbour",
+  "canada",
+  "atlantic",
+  "memorial",
+  "tech",
+  "group",
+  "labs",
+]);
+
+function buildNewsEntityLogoMatcher(
+  allEntities?: readonly EnrichedHarbourEntity[],
+): (item: EnrichedHarbourNews) => { name: string; logo: string } | null {
+  if (!allEntities || allEntities.length === 0) return () => null;
+  const byId = new Map<string, { name: string; logo: string }>();
+  const matchers: Array<{
+    regex: RegExp;
+    name: string;
+    logo: string;
+    len: number;
+  }> = [];
+
+  for (const entity of allEntities) {
+    if (entity.entity_kind === "technology") continue;
+    const logo = resolveImageSrc(entity.entity_logo_r2_key);
+    if (!logo) continue;
+    byId.set(entity.entity_id, { name: entity.entity_name, logo });
+
+    const candidates = new Set<string>();
+    const rawName = entity.entity_name.trim();
+    if (rawName.length >= 3) candidates.add(rawName);
+    const stripped = rawName
+      .replace(
+        /\s+(?:Inc\.?|Ltd\.?|Corp\.?|Corporation|Research|Software|Technologies|Technology|Systems|Solutions|Canada|Health|Labs|Group|Smart Thermostats|Innovation)$/i,
+        "",
+      )
+      .trim();
+    if (
+      stripped.length >= 4 &&
+      stripped !== rawName &&
+      !GENERIC_NEWS_MATCH_WORDS.has(stripped.toLowerCase())
+    ) {
+      candidates.add(stripped);
+    }
+
+    for (const term of candidates) {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      matchers.push({
+        regex: new RegExp(`\\b${escaped}\\b`, "i"),
+        name: entity.entity_name,
+        logo,
+        len: term.length,
+      });
+    }
+  }
+  matchers.sort((a, b) => b.len - a.len);
+
+  return (item: EnrichedHarbourNews) => {
+    if (item.entity_id && byId.has(item.entity_id)) {
+      return byId.get(item.entity_id)!;
+    }
+    for (const m of matchers) {
+      if (m.regex.test(item.news_title)) {
+        return { name: m.name, logo: m.logo };
+      }
+    }
+    const excerpt = item.news_excerpt ?? "";
+    if (excerpt) {
+      for (const m of matchers) {
+        if (m.regex.test(excerpt)) {
+          return { name: m.name, logo: m.logo };
+        }
+      }
+    }
+    return null;
   };
 }
 
@@ -5950,6 +6070,8 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
   const listItems = useHeadlineLayout
     ? props.items.filter((it) => !featuredIds.has(it.news_id))
     : props.items;
+
+  const matchEntityLogo = buildNewsEntityLogoMatcher(props.allEntities);
 
   const itemHref = (item: EnrichedHarbourNews) =>
     normalizeExternalHref(item.news_url) ?? `/news/${item.news_slug}`;
@@ -6126,6 +6248,7 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
               <div style="display:flex;flex-direction:column;gap:0.75rem">
                 {listItems.map((item) => {
                   const thumb = resolveImageSrc(item.cover_r2_key);
+                  const mentionedEntity = thumb ? null : matchEntityLogo(item);
                   const sourceIcon = resolveNewsSourceIcon(item);
                   const sourceLabel = resolveNewsSourceLabel(item);
                   const ext = isExternalItem(item);
@@ -6147,6 +6270,18 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
                           />
                           <div mix={[eventCoverTintStyles]} />
                         </div>
+                      ) : mentionedEntity ? (
+                        <div
+                          mix={[newsEntityLogoTileStyles]}
+                          title={mentionedEntity.name}
+                        >
+                          <img
+                            src={mentionedEntity.logo}
+                            alt={mentionedEntity.name}
+                            loading="lazy"
+                            style="max-width:100%;max-height:100%;object-fit:contain"
+                          />
+                        </div>
                       ) : (
                         <div mix={[newsFallbackTileStyles]}>
                           {sourceIcon ? (
@@ -6154,7 +6289,7 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
                               src={sourceIcon}
                               alt=""
                               loading="lazy"
-                              style="width:2.1rem;height:2.1rem;object-fit:contain"
+                              style="width:2rem;height:2rem;object-fit:contain"
                             />
                           ) : null}
                           {sourceLabel ? (

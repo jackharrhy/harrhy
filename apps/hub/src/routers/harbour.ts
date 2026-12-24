@@ -1848,7 +1848,7 @@ export function createHarbourRouter(
     const tag = sp.get("tag")?.trim() || undefined;
     const q = sp.get("q")?.trim() || undefined;
 
-    const [queriedItems, allNews] = await Promise.all([
+    const [queriedItems, allNews, allEntities] = await Promise.all([
       client.queryNews({
         affiliation,
         kind,
@@ -1856,6 +1856,7 @@ export function createHarbourRouter(
         limit: 500,
       }),
       client.queryNews({ limit: 500 }),
+      client.queryEntities({ limit: 2000 }),
     ]);
 
     const needle = q?.toLowerCase();
@@ -1874,6 +1875,7 @@ export function createHarbourRouter(
     return renderHtml(
       renderHarbourNewsPage({
         items,
+        allEntities,
         availableKinds,
         activeTab: tab,
         filters: { kind, affiliation, tag, q },
