@@ -1664,6 +1664,8 @@ function HarbourJobsOverflowMenu(
         <div mix={overflowMenuPanelStyles}>
           <a
             href="/manage/export/jobs.csv?status=all"
+            download="siliconharbour-jobs.csv"
+            data-rmx-reload=""
             mix={overflowMenuItemStyles}
           >
             <span>Export Job Postings</span>
