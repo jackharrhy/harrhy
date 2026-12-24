@@ -1287,6 +1287,28 @@ const companyPickerMonogramStyles = css({
   border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
 });
 
+const newsHeroCardStyles = css({
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1.35fr) minmax(0, 1fr)",
+  gap: space(3),
+  padding: space(3),
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  textDecoration: "none",
+  color: tokens.ink,
+  transition: "border-color 140ms ease, background-color 140ms ease",
+  "&:hover": {
+    borderColor: tokens.accent,
+    background: tokens.selectedSurface,
+  },
+  "&:hover h2": {
+    color: tokens.accent,
+  },
+  "@media (max-width: 780px)": {
+    gridTemplateColumns: "minmax(0, 1fr)",
+  },
+});
+
 const newsHeroGridStyles = css({
   display: "grid",
   gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
@@ -1296,20 +1318,77 @@ const newsHeroGridStyles = css({
   },
 });
 
-const newsRowLinkStyles = css({
+const newsSubHeroCardStyles = css({
   display: "flex",
-  gap: space(2),
-  padding: `${space(2)} 0`,
+  flexDirection: "column",
+  gap: "0.75rem",
+  padding: space(2.5),
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
   textDecoration: "none",
   color: tokens.ink,
-  borderBottom: `1px solid color-mix(in oklab, ${tokens.border} 40%, transparent)`,
-  "&:last-child": {
-    borderBottom: "none",
+  transition: "border-color 140ms ease, background-color 140ms ease",
+  "&:hover": {
+    borderColor: tokens.accent,
+    background: tokens.selectedSurface,
   },
   "&:hover h3": {
-    textDecoration: "underline",
-    textDecorationColor: tokens.border,
-    textUnderlineOffset: "2px",
+    color: tokens.accent,
+  },
+});
+
+const newsRowLinkStyles = css({
+  display: "flex",
+  alignItems: "stretch",
+  gap: space(3),
+  padding: space(2.5),
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  textDecoration: "none",
+  color: tokens.ink,
+  transition: "border-color 140ms ease, background-color 140ms ease",
+  "&:hover": {
+    borderColor: tokens.accent,
+    background: tokens.selectedSurface,
+  },
+  "&:hover h3": {
+    color: tokens.accent,
+  },
+  "@media (max-width: 600px)": {
+    flexDirection: "column",
+    gap: space(2),
+  },
+});
+
+const newsThumbWrapStyles = css({
+  width: "10.5rem",
+  height: "6.5rem",
+  flexShrink: 0,
+  position: "relative",
+  overflow: "hidden",
+  background: tokens.elevated,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
+  "@media (max-width: 600px)": {
+    width: "100%",
+    height: "10rem",
+  },
+});
+
+const newsFallbackTileStyles = css({
+  width: "10.5rem",
+  height: "6.5rem",
+  flexShrink: 0,
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "0.4rem",
+  padding: "0.5rem",
+  background: tokens.selectedSurface,
+  border: `1px solid color-mix(in oklab, ${tokens.border} 60%, transparent)`,
+  "@media (max-width: 600px)": {
+    width: "100%",
+    height: "6rem",
   },
 });
 
@@ -1839,6 +1918,9 @@ function externalHostname(raw: string | null | undefined): string {
 const KNOWN_NEWS_DOMAINS: Readonly<Record<string, string>> = {
   "betakit.com": "BetaKit",
   "entrevestor.com": "Entrevestor",
+  "bounceinnovation.ca": "Bounce",
+  "technl.ca": "techNL",
+  "genesiscentre.ca": "Genesis",
   "cbc.ca": "CBC",
   "vocm.com": "VOCM",
   "ntv.ca": "NTV",
@@ -1850,6 +1932,28 @@ const KNOWN_NEWS_DOMAINS: Readonly<Record<string, string>> = {
   "techcrunch.com": "TechCrunch",
   "saltwire.com": "SaltWire",
 };
+
+const NEWS_SOURCE_ICONS: Readonly<Record<string, string>> = {
+  "betakit.com": "/news-icons/betakit.png",
+  "entrevestor.com": "/news-icons/entrevestor.png",
+  "bounceinnovation.ca": "/news-icons/bounce.png",
+  "technl.ca": "/news-icons/technl.png",
+  "genesiscentre.ca": "/news-icons/genesis.png",
+  "cbc.ca": "/news-icons/cbc.png",
+  "vocm.com": "/news-icons/vocm.png",
+  "ntv.ca": "/news-icons/ntv.png",
+  "gazette.mun.ca": "/news-icons/mun-gazette.png",
+};
+
+function resolveNewsSourceIcon(item: EnrichedHarbourNews): string | null {
+  if (!item.news_url) return "/siliconharbour.svg";
+  const host = externalHostname(item.news_url).toLowerCase();
+  if (NEWS_SOURCE_ICONS[host]) return NEWS_SOURCE_ICONS[host]!;
+  for (const [domain, icon] of Object.entries(NEWS_SOURCE_ICONS)) {
+    if (host.endsWith(`.${domain}`)) return icon;
+  }
+  return null;
+}
 
 function resolveNewsSourceLabel(item: EnrichedHarbourNews): string | null {
   if (item.entity_name) return item.entity_name;
@@ -5783,20 +5887,27 @@ function NewsMetaLine(
   return () => {
     const { item, showArticleBadge } = handle.props;
     const sourceLabel = resolveNewsSourceLabel(item);
+    const sourceIcon = resolveNewsSourceIcon(item);
     const isArticle = item.news_kind === "article";
     return (
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;font-size:0.8125rem;color:var(--hui-muted)">
-        {showArticleBadge && isArticle ? (
-          <span style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;font-weight:600">
-            Article
+        {sourceLabel ? (
+          <span style="display:inline-flex;align-items:center;gap:0.35rem;font-weight:600;color:var(--hui-ink)">
+            {sourceIcon ? (
+              <img
+                src={sourceIcon}
+                alt=""
+                loading="lazy"
+                style="width:1rem;height:1rem;object-fit:contain;flex-shrink:0"
+              />
+            ) : null}
+            <span>{sourceLabel}</span>
           </span>
         ) : null}
+        {sourceLabel ? <span>·</span> : null}
         <span>{formatShortDate(item.published_at)}</span>
-        {sourceLabel ? (
-          <>
-            <span>·</span>
-            <span>{sourceLabel}</span>
-          </>
+        {showArticleBadge && isArticle ? (
+          <span mix={[tagPillStyles]}>Article</span>
         ) : null}
         {item.news_kind && item.news_kind !== "link" && !isArticle ? (
           <span mix={[tagPillStyles]}>{item.news_kind}</span>
@@ -5822,15 +5933,23 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
         ? "/news/articles"
         : "/news";
 
+  // Feature up to 3 recent stories with real cover images at the top when unfiltered
+  const itemsWithCover = props.items.filter((it) =>
+    Boolean(resolveImageSrc(it.cover_r2_key)),
+  );
   const useHeadlineLayout =
-    activeTab === "all" &&
-    !searchQuery &&
-    props.items.length > 0 &&
-    Boolean(resolveImageSrc(props.items[0]?.cover_r2_key));
+    activeTab !== "articles" && !searchQuery && itemsWithCover.length >= 1;
 
-  const heroItem = useHeadlineLayout ? props.items[0]! : null;
-  const subHeroItems = useHeadlineLayout ? props.items.slice(1, 3) : [];
-  const listItems = useHeadlineLayout ? props.items.slice(3) : props.items;
+  const heroItem = useHeadlineLayout ? itemsWithCover[0]! : null;
+  const subHeroItems = useHeadlineLayout ? itemsWithCover.slice(1, 3) : [];
+  const featuredIds = new Set(
+    [heroItem, ...subHeroItems]
+      .filter((x): x is EnrichedHarbourNews => Boolean(x))
+      .map((x) => x.news_id),
+  );
+  const listItems = useHeadlineLayout
+    ? props.items.filter((it) => !featuredIds.has(it.news_id))
+    : props.items;
 
   const itemHref = (item: EnrichedHarbourNews) =>
     normalizeExternalHref(item.news_url) ?? `/news/${item.news_slug}`;
@@ -5843,8 +5962,16 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
       active="news"
     >
       <div style="display:flex;flex-direction:column;gap:1.5rem">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem">
+        <div style="display:flex;flex-direction:column;gap:0.35rem">
+          <h1 mix={[pageTitleStyles]}>News</h1>
+          <p style="margin:0;color:var(--hui-muted);font-size:0.95rem">
+            Local tech news, funding rounds, and community updates from
+            Newfoundland &amp; Labrador.
+          </p>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;border-bottom:1px solid var(--hui-border)">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.25rem">
             {[
               { id: "all" as const, label: "All", href: "/news" },
               { id: "links" as const, label: "Links", href: "/news/links" },
@@ -5858,14 +5985,9 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
                 key={tab.id}
                 href={tab.href}
                 mix={[
-                  chipLinkStyles,
-                  activeTab === tab.id ? chipActiveStyles : undefined,
+                  directoryTabStyles,
+                  activeTab === tab.id ? directoryTabActiveStyles : undefined,
                 ]}
-                style={
-                  activeTab === tab.id
-                    ? undefined
-                    : "border-color:transparent;background:transparent"
-                }
               >
                 {tab.label}
               </a>
@@ -5874,7 +5996,7 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
           <a
             href="/rss/news.xml"
             mix={[footerLinkStyles]}
-            style="font-size:0.875rem"
+            style="font-size:0.875rem;padding-bottom:0.5rem"
           >
             RSS feed
           </a>
@@ -5914,38 +6036,36 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
         {props.items.length > 0 ? (
           <div style="display:flex;flex-direction:column;gap:1.5rem">
             {heroItem ? (
-              <div style="display:flex;flex-direction:column;gap:1.5rem">
+              <div style="display:flex;flex-direction:column;gap:1.25rem">
                 <a
                   href={itemHref(heroItem)}
                   target={isExternalItem(heroItem) ? "_blank" : undefined}
                   rel={
                     isExternalItem(heroItem) ? "noopener noreferrer" : undefined
                   }
-                  style="display:flex;flex-direction:column;gap:0.75rem;text-decoration:none;color:var(--hui-ink)"
+                  mix={[newsHeroCardStyles]}
                 >
-                  {resolveImageSrc(heroItem.cover_r2_key) ? (
-                    <div mix={[videoCoverWrapStyles]}>
-                      <img
-                        src={resolveImageSrc(heroItem.cover_r2_key)!}
-                        alt=""
-                        loading="lazy"
-                        mix={[eventCoverImgStyles]}
-                      />
-                      <div mix={[eventCoverTintStyles]} />
-                    </div>
-                  ) : null}
-                  <div style="display:flex;flex-direction:column;gap:0.4rem">
-                    <h2 style="margin:0;font-size:1.75rem;font-weight:700;line-height:1.2">
-                      {heroItem.news_title}
-                    </h2>
+                  <div mix={[videoCoverWrapStyles]}>
+                    <img
+                      src={resolveImageSrc(heroItem.cover_r2_key)!}
+                      alt=""
+                      loading="lazy"
+                      mix={[eventCoverImgStyles]}
+                    />
+                    <div mix={[eventCoverTintStyles]} />
+                  </div>
+                  <div style="display:flex;flex-direction:column;justify-content:center;gap:0.65rem">
                     <NewsMetaLine
                       item={heroItem}
                       showArticleBadge={activeTab === "all"}
                     />
+                    <h2 style="margin:0;font-size:1.5rem;font-weight:700;line-height:1.25">
+                      {heroItem.news_title}
+                    </h2>
                     {heroItem.news_excerpt ? (
                       <p
                         mix={[clampThreeLinesStyles]}
-                        style="margin:0;font-size:0.95rem;color:var(--hui-ink);line-height:1.55"
+                        style="margin:0;font-size:0.95rem;color:var(--hui-muted);line-height:1.55"
                       >
                         {cleanWikiText(heroItem.news_excerpt)}
                       </p>
@@ -5964,7 +6084,7 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
                           href={itemHref(sub)}
                           target={ext ? "_blank" : undefined}
                           rel={ext ? "noopener noreferrer" : undefined}
-                          style="display:flex;flex-direction:column;gap:0.5rem;text-decoration:none;color:var(--hui-ink)"
+                          mix={[newsSubHeroCardStyles]}
                         >
                           {subCover ? (
                             <div mix={[videoCoverWrapStyles]}>
@@ -5977,14 +6097,14 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
                               <div mix={[eventCoverTintStyles]} />
                             </div>
                           ) : null}
-                          <div style="display:flex;flex-direction:column;gap:0.25rem">
-                            <h3 style="margin:0;font-size:1.125rem;font-weight:600;line-height:1.3">
-                              {sub.news_title}
-                            </h3>
+                          <div style="display:flex;flex-direction:column;gap:0.35rem">
                             <NewsMetaLine
                               item={sub}
                               showArticleBadge={activeTab === "all"}
                             />
+                            <h3 style="margin:0;font-size:1.125rem;font-weight:600;line-height:1.3">
+                              {sub.news_title}
+                            </h3>
                             {sub.news_excerpt ? (
                               <p
                                 mix={[clampTwoLinesStyles]}
@@ -6003,15 +6123,11 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
             ) : null}
 
             {listItems.length > 0 ? (
-              <div
-                style={
-                  heroItem
-                    ? "border-top:1px solid var(--hui-border);padding-top:0.5rem"
-                    : undefined
-                }
-              >
+              <div style="display:flex;flex-direction:column;gap:0.75rem">
                 {listItems.map((item) => {
                   const thumb = resolveImageSrc(item.cover_r2_key);
+                  const sourceIcon = resolveNewsSourceIcon(item);
+                  const sourceLabel = resolveNewsSourceLabel(item);
                   const ext = isExternalItem(item);
                   return (
                     <a
@@ -6022,7 +6138,7 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
                       mix={[newsRowLinkStyles]}
                     >
                       {thumb ? (
-                        <div style="width:7rem;height:5rem;flex-shrink:0;position:relative;overflow:hidden;background:var(--hui-elevated)">
+                        <div mix={[newsThumbWrapStyles]}>
                           <img
                             src={thumb}
                             alt=""
@@ -6031,13 +6147,29 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
                           />
                           <div mix={[eventCoverTintStyles]} />
                         </div>
-                      ) : null}
-                      <div style="display:flex;flex-direction:column;gap:0.25rem;flex:1;min-width:0">
+                      ) : (
+                        <div mix={[newsFallbackTileStyles]}>
+                          {sourceIcon ? (
+                            <img
+                              src={sourceIcon}
+                              alt=""
+                              loading="lazy"
+                              style="width:2.1rem;height:2.1rem;object-fit:contain"
+                            />
+                          ) : null}
+                          {sourceLabel ? (
+                            <span style="font-size:0.72rem;font-weight:600;color:var(--hui-muted);text-align:center;line-height:1.2">
+                              {sourceLabel}
+                            </span>
+                          ) : null}
+                        </div>
+                      )}
+                      <div style="display:flex;flex-direction:column;justify-content:center;gap:0.3rem;flex:1;min-width:0">
                         <NewsMetaLine
                           item={item}
                           showArticleBadge={activeTab === "all"}
                         />
-                        <h3 style="margin:0;font-weight:600;font-size:1rem;line-height:1.35">
+                        <h3 style="margin:0;font-weight:600;font-size:1.05rem;line-height:1.35">
                           {item.news_title}
                         </h3>
                         {item.news_excerpt ? (

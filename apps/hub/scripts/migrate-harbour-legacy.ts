@@ -1045,7 +1045,56 @@ async function main() {
     });
   }
 
-  // 9. News
+  // 9. News (auto-resolve og:image covers when missing)
+  const ogPatterns = [
+    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+    /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i,
+  ];
+  const resolvedNewsCovers = new Map<string, string | null>();
+  const newsToFetchOg = data.news.filter(
+    (n) => !n.coverImage && (n.externalUrl || n.url),
+  );
+  const ogQueue = [...newsToFetchOg];
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (ogQueue.length > 0) {
+        const item = ogQueue.pop()!;
+        const targetUrl = item.externalUrl ?? item.url;
+        if (!targetUrl) continue;
+        try {
+          const res = await fetch(targetUrl, {
+            headers: {
+              "User-Agent":
+                "Mozilla/5.0 (compatible; SiliconHarbourBot/1.0; +https://siliconharbour.dev)",
+            },
+            signal: AbortSignal.timeout(6000),
+          });
+          if (!res.ok) continue;
+          const html = (await res.text()).slice(0, 180_000);
+          for (const pat of ogPatterns) {
+            const m = pat.exec(html);
+            if (m?.[1]) {
+              const rawImg = m[1].trim().replaceAll("&amp;", "&");
+              const abs = rawImg.startsWith("//")
+                ? `https:${rawImg}`
+                : rawImg.startsWith("/")
+                  ? new URL(rawImg, targetUrl).toString()
+                  : rawImg;
+              if (abs.startsWith("http")) {
+                resolvedNewsCovers.set(item.slug, abs);
+                break;
+              }
+            }
+          }
+        } catch {
+          // Non-fatal; fallback tile renders publication icon
+        }
+      }
+    }),
+  );
+
   for (const n of data.news) {
     const slug = n.slug.trim().toLowerCase();
     const excerpt =
@@ -1057,7 +1106,10 @@ async function main() {
       news_title: n.title,
       news_excerpt: excerpt,
       news_url: n.externalUrl ?? n.url ?? null,
-      cover_r2_key: normalizeImageUrl(n.coverImage, imageBase),
+      cover_r2_key:
+        normalizeImageUrl(n.coverImage, imageBase) ??
+        resolvedNewsCovers.get(n.slug) ??
+        null,
       news_kind: n.type ?? "announcement",
       published_at: toTimestampMs(n.publishedAt ?? n.createdAt),
       news_status: "published",
