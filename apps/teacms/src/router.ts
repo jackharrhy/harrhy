@@ -67,6 +67,20 @@ export interface TeaCmsRouterDeps {
         contentType?: string;
         base64: string;
       }>;
+      refBoards?: Array<{
+        boardId?: string;
+        title: string;
+        canvas: unknown;
+        linkPreviews?: Array<{
+          url: string;
+          title: string;
+          description?: string;
+          imageUrl?: string | null;
+          videoUrl?: string | null;
+          siteName?: string;
+        }>;
+        replace?: boolean;
+      }>;
       entries?: Array<{
         rkey: string;
         path?: string;

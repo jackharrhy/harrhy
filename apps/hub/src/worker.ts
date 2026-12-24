@@ -287,6 +287,31 @@ function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         });
         imported += 1;
       }
+      const operatorSession = {
+        ...operatorActor,
+        accessJwt: "",
+        refreshJwt: "",
+        pdsUrl: "",
+        isLocal: false,
+      };
+      for (const board of body.refBoards ?? []) {
+        if (!board.title || !board.canvas) continue;
+        const rpc = await hub.plugins
+          .getClient(siteId, "ref")
+          .callRpc(operatorSession, "importCanvas", {
+            boardId: board.boardId,
+            title: board.title,
+            canvas: board.canvas,
+            linkPreviews: board.linkPreviews,
+            replace: board.replace ?? true,
+          });
+        if (!rpc.ok) {
+          throw new Error(
+            `Ref importCanvas failed for ${board.title}: ${rpc.error ?? rpc.status}`,
+          );
+        }
+        imported += 1;
+      }
       return { imported };
     },
     async renderEditorHtml(props) {
