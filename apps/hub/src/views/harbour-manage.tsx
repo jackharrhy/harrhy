@@ -6261,7 +6261,7 @@ export function renderHarbourManagePage(
       snapshot,
       memberDirectory,
       searchQuery,
-      channelFilter: statusFilter,
+      channelFilter: props.statusFilter,
       basePath,
       extraQueryParams,
       buildHref,
