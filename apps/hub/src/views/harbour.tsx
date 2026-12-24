@@ -3402,10 +3402,179 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
   );
 }
 
+const paginationNavStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "0.25rem",
+  marginTop: space(3),
+  paddingTop: space(2),
+});
+
+const paginationLinkStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  minWidth: "2.15rem",
+  height: "2.15rem",
+  padding: "0 0.65rem",
+  fontSize: "0.875rem",
+  fontWeight: 500,
+  color: tokens.ink,
+  textDecoration: "none",
+  border: "1px solid transparent",
+  transition: "background-color 120ms ease, color 120ms ease",
+  "&:hover": {
+    background: tokens.selectedSurface,
+    color: tokens.accent,
+  },
+});
+
+const paginationActiveStyles = css({
+  background: tokens.accent,
+  color: tokens.onAccent,
+  fontWeight: 600,
+  "&:hover": {
+    background: tokens.accent,
+    color: tokens.onAccent,
+  },
+});
+
+const paginationDisabledStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  height: "2.15rem",
+  padding: "0 0.65rem",
+  fontSize: "0.875rem",
+  color: "color-mix(in oklab, var(--hui-muted) 55%, transparent)",
+  cursor: "not-allowed",
+  userSelect: "none",
+});
+
+export interface HarbourPaginationInfo {
+  total: number;
+  limit: number;
+  offset: number;
+  basePath: string;
+  query?: Record<string, string | readonly string[] | undefined>;
+}
+
+function HarbourPagination(
+  handle: Handle<{ info?: HarbourPaginationInfo }>,
+) {
+  return () => {
+    const info = handle.props.info;
+    if (!info || info.total <= info.limit) return null;
+    const currentPage = Math.floor(info.offset / info.limit) + 1;
+    const totalPages = Math.ceil(info.total / info.limit);
+
+    const buildPageHref = (page: number) => {
+      const sp = new URLSearchParams();
+      if (info.query) {
+        for (const [k, v] of Object.entries(info.query)) {
+          if (v === undefined || v === "") continue;
+          if (Array.isArray(v)) {
+            for (const item of v) {
+              if (item) sp.append(k, item);
+            }
+          } else {
+            sp.set(k, v);
+          }
+        }
+      }
+      const newOffset = (page - 1) * info.limit;
+      if (newOffset > 0) sp.set("offset", String(newOffset));
+      const qs = sp.toString();
+      return qs ? `${info.basePath}?${qs}` : info.basePath;
+    };
+
+    let start = Math.max(1, currentPage - 2);
+    let end = Math.min(totalPages, currentPage + 2);
+    if (currentPage <= 3) end = Math.min(5, totalPages);
+    if (currentPage >= totalPages - 2) start = Math.max(1, totalPages - 4);
+    const pages: number[] = [];
+    for (let p = start; p <= end; p++) pages.push(p);
+
+    const hasPrev = currentPage > 1;
+    const hasNext = currentPage < totalPages;
+
+    return (
+      <nav mix={[paginationNavStyles]} aria-label="Pagination">
+        {hasPrev ? (
+          <a
+            href={buildPageHref(currentPage - 1)}
+            mix={[paginationLinkStyles]}
+            aria-label="Previous page"
+          >
+            ← Prev
+          </a>
+        ) : (
+          <span mix={[paginationDisabledStyles]}>← Prev</span>
+        )}
+
+        {pages[0]! > 1 ? (
+          <>
+            <a href={buildPageHref(1)} mix={[paginationLinkStyles]}>
+              1
+            </a>
+            {pages[0]! > 2 ? (
+              <span style="padding:0 0.35rem;font-size:0.875rem;color:var(--hui-muted)">
+                …
+              </span>
+            ) : null}
+          </>
+        ) : null}
+
+        {pages.map((p) => (
+          <a
+            key={p}
+            href={buildPageHref(p)}
+            aria-current={p === currentPage ? "page" : undefined}
+            mix={[
+              paginationLinkStyles,
+              p === currentPage ? paginationActiveStyles : undefined,
+            ]}
+          >
+            {p}
+          </a>
+        ))}
+
+        {pages[pages.length - 1]! < totalPages ? (
+          <>
+            {pages[pages.length - 1]! < totalPages - 1 ? (
+              <span style="padding:0 0.35rem;font-size:0.875rem;color:var(--hui-muted)">
+                …
+              </span>
+            ) : null}
+            <a href={buildPageHref(totalPages)} mix={[paginationLinkStyles]}>
+              {totalPages}
+            </a>
+          </>
+        ) : null}
+
+        {hasNext ? (
+          <a
+            href={buildPageHref(currentPage + 1)}
+            mix={[paginationLinkStyles]}
+            aria-label="Next page"
+          >
+            Next →
+          </a>
+        ) : (
+          <span mix={[paginationDisabledStyles]}>Next →</span>
+        )}
+      </nav>
+    );
+  };
+}
+
 export interface HarbourJobsPageProps {
   jobs: readonly EnrichedHarbourJob[];
   entities: readonly EnrichedHarbourEntity[];
   companiesWithJobs?: readonly EnrichedHarbourEntity[];
+  pagination?: HarbourPaginationInfo;
   filters: {
     q?: string;
     affiliation?: string;
@@ -3990,6 +4159,7 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
             No jobs match these filters.
           </p>
         )}
+        <HarbourPagination info={props.pagination} />
       </div>
     </HarbourShell>
   );
@@ -4455,6 +4625,7 @@ export interface HarbourEventsPageProps {
   events: readonly EnrichedHarbourEvent[];
   calendarEvents?: readonly EnrichedHarbourEvent[];
   monthParam?: string;
+  pagination?: HarbourPaginationInfo;
   filters: {
     filter?: HarbourEventsFilterMode;
     upcoming?: boolean;
@@ -4609,8 +4780,10 @@ export function renderHarbourEventsPage(
 
             {searchQuery || dateLabel ? (
               <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
-                {props.events.length} event
-                {props.events.length === 1 ? "" : "s"}
+                {props.pagination?.total ?? props.events.length} event
+                {(props.pagination?.total ?? props.events.length) === 1
+                  ? ""
+                  : "s"}
                 {searchQuery ? ` matching "${searchQuery}"` : ""}
                 {dateLabel ? ` on ${dateLabel}` : ""}
               </p>
@@ -4626,6 +4799,7 @@ export function renderHarbourEventsPage(
           ) : (
             <p style="margin:0;color:var(--hui-muted)">{emptyMessage}</p>
           )}
+          <HarbourPagination info={props.pagination} />
         </div>
 
         <aside mix={[sidebarStyles]}>
@@ -4654,6 +4828,7 @@ export interface HarbourDirectoryPageProps {
   entities: readonly EnrichedHarbourEntity[];
   allEntities?: readonly EnrichedHarbourEntity[];
   techCompanies?: Record<string, readonly EnrichedHarbourEntity[]>;
+  pagination?: HarbourPaginationInfo;
   filters: {
     kind?: string;
     affiliation?: string;
@@ -5063,6 +5238,7 @@ export function renderHarbourDirectoryPage(
               : activeCat.emptyLabel}
           </p>
         )}
+        <HarbourPagination info={props.pagination} />
       </div>
     </HarbourShell>
   );
@@ -5900,6 +6076,7 @@ export interface HarbourNewsPageProps {
   allEntities?: readonly EnrichedHarbourEntity[];
   availableKinds?: readonly string[];
   activeTab?: "all" | "links" | "articles";
+  pagination?: HarbourPaginationInfo;
   filters: {
     affiliation?: string;
     kind?: string;
@@ -6059,12 +6236,16 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
         ? "/news/articles"
         : "/news";
 
-  // Feature up to 3 recent stories with real cover images at the top when unfiltered
+  // Feature up to 3 recent stories with real cover images at the top on page 1 when unfiltered
   const itemsWithCover = props.items.filter((it) =>
     Boolean(resolveImageSrc(it.cover_r2_key)),
   );
+  const isFirstPage = (props.pagination?.offset ?? 0) === 0;
   const useHeadlineLayout =
-    activeTab !== "articles" && !searchQuery && itemsWithCover.length >= 1;
+    isFirstPage &&
+    activeTab !== "articles" &&
+    !searchQuery &&
+    itemsWithCover.length >= 1;
 
   const heroItem = useHeadlineLayout ? itemsWithCover[0]! : null;
   const subHeroItems = useHeadlineLayout ? itemsWithCover.slice(1, 3) : [];
@@ -6333,6 +6514,7 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
             {searchQuery ? "No news matches your search." : "No news yet."}
           </p>
         )}
+        <HarbourPagination info={props.pagination} />
       </div>
     </HarbourShell>
   );

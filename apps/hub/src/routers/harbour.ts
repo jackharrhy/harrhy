@@ -627,6 +627,54 @@ const FRIENDLY_OP_NOTICES: Record<string, string> = {
   revokeCapability: "Disabled site-wide access.",
 };
 
+function parsePaginationParams(
+  sp: URLSearchParams,
+  defaultLimit: number,
+  maxLimit: number,
+): { limit: number; offset: number } {
+  const rawLimit = sp.get("limit");
+  let limit = rawLimit ? Number.parseInt(rawLimit, 10) : defaultLimit;
+  if (!Number.isFinite(limit) || limit < 1) limit = defaultLimit;
+  if (limit > maxLimit) limit = maxLimit;
+
+  const rawOffset = sp.get("offset");
+  const rawPage = sp.get("page");
+  let offset = 0;
+  if (rawOffset !== null && rawOffset !== "") {
+    const parsed = Number.parseInt(rawOffset, 10);
+    if (Number.isFinite(parsed) && parsed > 0) offset = parsed;
+  } else if (rawPage !== null && rawPage !== "") {
+    const parsed = Number.parseInt(rawPage, 10);
+    if (Number.isFinite(parsed) && parsed > 1) offset = (parsed - 1) * limit;
+  }
+  return { limit, offset };
+}
+
+function paginateItems<T>(
+  all: readonly T[],
+  params: { limit: number; offset: number },
+): {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+} {
+  const total = all.length;
+  const clampedOffset =
+    params.offset >= total && total > 0
+      ? Math.max(0, Math.floor((total - 1) / params.limit) * params.limit)
+      : params.offset;
+  const items = all.slice(clampedOffset, clampedOffset + params.limit);
+  return {
+    items,
+    total,
+    limit: params.limit,
+    offset: clampedOffset,
+    hasMore: clampedOffset + items.length < total,
+  };
+}
+
 function parseLimit(raw: string | null): number | undefined {
   if (!raw) return undefined;
   const n = Number.parseInt(raw, 10);
@@ -1565,14 +1613,29 @@ export function createHarbourRouter(
     defaultKind?: string,
   ): Promise<Response> {
     const sp = url.searchParams;
-    const items = await client.queryEntities({
+    const page = parsePaginationParams(sp, 20, 100);
+    const all = await client.queryEntities({
       kind: sp.get("kind")?.trim() || defaultKind,
       affiliation: resolveAffiliationParam(sp),
       tag: sp.get("tag")?.trim() || undefined,
       q: sp.get("q")?.trim() || undefined,
-      limit: parseLimit(sp.get("limit")),
+      limit: 2000,
     });
-    return jsonResponse({ items, count: items.length });
+    const paged = paginateItems(all, page);
+    return jsonResponse({
+      items: paged.items,
+      count: paged.items.length,
+      total: paged.total,
+      limit: paged.limit,
+      offset: paged.offset,
+      hasMore: paged.hasMore,
+      pagination: {
+        total: paged.total,
+        limit: paged.limit,
+        offset: paged.offset,
+        hasMore: paged.hasMore,
+      },
+    });
   }
 
   async function entityDetailJsonResponse(
@@ -1663,11 +1726,42 @@ export function createHarbourRouter(
       }
     }
 
+    const dirBasePath =
+      kind === "company"
+        ? "/directory/companies"
+        : kind === "group"
+          ? "/directory/groups"
+          : kind === "education"
+            ? "/directory/education"
+            : kind === "person"
+              ? "/directory/people"
+              : kind === "product"
+                ? "/directory/products"
+                : kind === "project"
+                  ? "/directory/projects"
+                  : "/directory/technologies";
+    const paged =
+      kind === "technology"
+        ? null
+        : paginateItems(entities, parsePaginationParams(sp, 24, 100));
+
     return renderHtml(
       renderHarbourDirectoryPage({
-        entities,
+        entities: paged ? paged.items : entities,
         allEntities,
         techCompanies,
+        pagination: paged
+          ? {
+              total: paged.total,
+              limit: paged.limit,
+              offset: paged.offset,
+              basePath: dirBasePath,
+              query: {
+                q,
+                affiliation,
+              },
+            }
+          : undefined,
         filters: { kind, affiliation, q },
       }),
     );
@@ -1872,12 +1966,26 @@ export function createHarbourRouter(
     const availableKinds = Array.from(
       new Set(allNews.map((n) => n.news_kind).filter(Boolean)),
     ).toSorted();
+    const newsBasePath =
+      tab === "links"
+        ? "/news/links"
+        : tab === "articles"
+          ? "/news/articles"
+          : "/news";
+    const paged = paginateItems(items, parsePaginationParams(sp, 15, 60));
     return renderHtml(
       renderHarbourNewsPage({
-        items,
+        items: paged.items,
         allEntities,
         availableKinds,
         activeTab: tab,
+        pagination: {
+          total: paged.total,
+          limit: paged.limit,
+          offset: paged.offset,
+          basePath: newsBasePath,
+          query: { q, affiliation, tag },
+        },
         filters: { kind, affiliation, tag, q },
       }),
     );
@@ -2800,11 +2908,33 @@ export function createHarbourRouter(
           return workplaceSet.has(normWt);
         });
 
+        const pagedJobs = paginateItems(
+          jobs,
+          parsePaginationParams(sp, 25, 100),
+        );
         return renderHtml(
           renderHarbourJobsPage({
-            jobs,
+            jobs: pagedJobs.items,
             entities: allEntities,
             companiesWithJobs,
+            pagination: {
+              total: pagedJobs.total,
+              limit: pagedJobs.limit,
+              offset: pagedJobs.offset,
+              basePath: "/jobs",
+              query: {
+                q,
+                affiliation,
+                tag,
+                sort: sort !== "grouped" ? sort : undefined,
+                technical: showNonTechnical ? "false" : undefined,
+                company: companySlugs.length > 0 ? companySlugs : undefined,
+                workplace:
+                  sp.getAll("workplace").length > 0
+                    ? selectedWorkplaces
+                    : undefined,
+              },
+            },
             filters: {
               q,
               affiliation,
@@ -2999,11 +3129,29 @@ export function createHarbourRouter(
           );
         }
 
+        const pagedEvents = paginateItems(
+          filteredEvents,
+          parsePaginationParams(sp, 12, 60),
+        );
         return renderHtml(
           renderHarbourEventsPage({
-            events: filteredEvents,
+            events: pagedEvents.items,
             calendarEvents: allEvents,
             monthParam,
+            pagination: {
+              total: pagedEvents.total,
+              limit: pagedEvents.limit,
+              offset: pagedEvents.offset,
+              basePath: "/events",
+              query: {
+                filter: filterMode !== "upcoming" ? filterMode : undefined,
+                date,
+                month: monthParam,
+                q,
+                affiliation,
+                tag,
+              },
+            },
             filters: {
               filter: filterMode,
               upcoming: upcomingBool || filterMode === "upcoming",
@@ -3200,7 +3348,8 @@ export function createHarbourRouter(
 
       async apiJobs({ url }) {
         const sp = url.searchParams;
-        const rawItems = await client.queryJobs({
+        const page = parsePaginationParams(sp, 20, 100);
+        const rawAll = await client.queryJobs({
           affiliation: resolveAffiliationParam(sp),
           entitySlug:
             sp.get("entity")?.trim() ||
@@ -3216,13 +3365,27 @@ export function createHarbourRouter(
           // Public API strictly exposes published jobs so pending/hidden/rejected/blocked never leak.
           status: "published",
           q: sp.get("q")?.trim() || undefined,
-          limit: parseLimit(sp.get("limit")),
+          limit: 2000,
         });
-        const items = rawItems.map((j) => ({
+        const paged = paginateItems(rawAll, page);
+        const items = paged.items.map((j) => ({
           ...j,
           hosted_url: `/jobs/${encodeURIComponent(j.job_id)}`,
         }));
-        return jsonResponse({ items, count: items.length });
+        return jsonResponse({
+          items,
+          count: items.length,
+          total: paged.total,
+          limit: paged.limit,
+          offset: paged.offset,
+          hasMore: paged.hasMore,
+          pagination: {
+            total: paged.total,
+            limit: paged.limit,
+            offset: paged.offset,
+            hasMore: paged.hasMore,
+          },
+        });
       },
 
       async apiJobDetail({ params }) {
@@ -3308,15 +3471,30 @@ export function createHarbourRouter(
 
       async apiEvents({ url }) {
         const sp = url.searchParams;
-        const items = await client.queryEvents({
+        const page = parsePaginationParams(sp, 20, 100);
+        const all = await client.queryEvents({
           affiliation: resolveAffiliationParam(sp),
           entitySlug:
             sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
           tag: sp.get("tag")?.trim() || undefined,
           upcomingOnly: parseBoolParam(sp.get("upcoming")),
-          limit: parseLimit(sp.get("limit")),
+          limit: 2000,
         });
-        return jsonResponse({ items, count: items.length });
+        const paged = paginateItems(all, page);
+        return jsonResponse({
+          items: paged.items,
+          count: paged.items.length,
+          total: paged.total,
+          limit: paged.limit,
+          offset: paged.offset,
+          hasMore: paged.hasMore,
+          pagination: {
+            total: paged.total,
+            limit: paged.limit,
+            offset: paged.offset,
+            hasMore: paged.hasMore,
+          },
+        });
       },
 
       async apiEventDetail({ params }) {
@@ -3329,15 +3507,30 @@ export function createHarbourRouter(
 
       async apiNews({ url }) {
         const sp = url.searchParams;
-        const items = await client.queryNews({
+        const page = parsePaginationParams(sp, 20, 100);
+        const all = await client.queryNews({
           affiliation: resolveAffiliationParam(sp),
           entitySlug:
             sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
           kind: sp.get("kind")?.trim() || undefined,
           tag: sp.get("tag")?.trim() || undefined,
-          limit: parseLimit(sp.get("limit")),
+          limit: 2000,
         });
-        return jsonResponse({ items, count: items.length });
+        const paged = paginateItems(all, page);
+        return jsonResponse({
+          items: paged.items,
+          count: paged.items.length,
+          total: paged.total,
+          limit: paged.limit,
+          offset: paged.offset,
+          hasMore: paged.hasMore,
+          pagination: {
+            total: paged.total,
+            limit: paged.limit,
+            offset: paged.offset,
+            hasMore: paged.hasMore,
+          },
+        });
       },
 
       async apiNewsDetail({ params }) {
