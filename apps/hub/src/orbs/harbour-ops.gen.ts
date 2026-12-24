@@ -22,7 +22,7 @@ export const HARBOUR_OPERATIONS = {
   upsertEntity: {
     name: "upsertEntity",
     group: "Entities",
-    description: "Create or update a directory entity (company, group, education, partner, person, or project)",
+    description: "Create or update a directory entity (company, group, education, person, product, project, or technology)",
     kind: "upsert",
     table: "entities",
     pk: "entity_id",
@@ -228,7 +228,7 @@ export const HARBOUR_OPERATIONS = {
   grantCapability: {
     name: "grantCapability",
     group: "Governance & ReBAC",
-    description: "Grant a site-wide capability (e.g. manage_events) to a partner userset or DID",
+    description: "Grant a site-wide capability (e.g. manage_events) to an organization userset or DID",
     kind: "custom",
     guard: { objectType: "system", relation: "superadmin" },
     writes: ["orbit_tuples"],
@@ -238,7 +238,7 @@ export const HARBOUR_OPERATIONS = {
   revokeCapability: {
     name: "revokeCapability",
     group: "Governance & ReBAC",
-    description: "Revoke a site-wide capability from a partner userset or DID",
+    description: "Revoke a site-wide capability from an organization userset or DID",
     kind: "custom",
     guard: { objectType: "system", relation: "superadmin" },
     writes: ["orbit_tuples"],

@@ -612,8 +612,8 @@ function parseBoolParam(raw: string | null): boolean {
 }
 
 /**
- * Resolves `?affiliation=<slug>` uniformly for any partner entity (TechNL, Genesis, etc.).
- * Keeps `?technl=true` purely as an HTTP-edge alias so the store has zero partner special-casing.
+ * Resolves `?affiliation=<slug>` uniformly for any affiliated organization entity (TechNL, Genesis, etc.).
+ * Keeps `?technl=true` purely as an HTTP-edge alias so the store has zero organization special-casing.
  */
 function resolveAffiliationParam(sp: URLSearchParams): string | undefined {
   const explicit = sp.get("affiliation")?.trim();
@@ -628,7 +628,7 @@ const HARBOUR_MCP_TOOL_DEFS = [
   defineTool({
     name: "search_harbour",
     description:
-      "Search across all Silicon Harbour entities (companies, groups, education, partners, people, projects), jobs, events, and news in a single turn. Use this first when answering open-ended questions about the Newfoundland & Labrador tech scene.",
+      "Search across all Silicon Harbour entities (companies, groups, education, people, products, projects, technologies), jobs, events, and news in a single turn. Use this first when answering open-ended questions about the Newfoundland & Labrador tech scene.",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
     input: z.object({
       q: z
@@ -649,7 +649,7 @@ const HARBOUR_MCP_TOOL_DEFS = [
   defineTool({
     name: "get_entity",
     description:
-      "Get a complete profile for one Silicon Harbour directory entity (company, group, education, partner, person, or project) including its affiliations, active jobs, upcoming events, and related projects in one call.",
+      "Get a complete profile for one Silicon Harbour directory entity (company, group, education, person, product, project, or technology) including its active jobs, upcoming events, and related entities in one call.",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
     input: z.object({
       slug: z
@@ -675,13 +675,13 @@ const HARBOUR_MCP_TOOL_DEFS = [
   defineTool({
     name: "list_jobs",
     description:
-      "List active tech jobs in Newfoundland & Labrador from Silicon Harbour. Filter by partner affiliation slug (e.g. 'technl', 'genesis'), entity slug, tag, or search query.",
+      "List active tech jobs in Newfoundland & Labrador from Silicon Harbour. Filter by entity slug, tag, or search query.",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
     input: z.object({
       affiliation: z
         .string()
         .optional()
-        .describe("Partner entity slug (e.g. 'technl', 'genesis')"),
+        .describe("Related organization slug (optional)"),
       entity: z.string().optional().describe("Hiring entity slug"),
       tag: z.string().optional().describe("Tag slug"),
       q: z.string().optional().describe("Substring search query"),
@@ -692,14 +692,14 @@ const HARBOUR_MCP_TOOL_DEFS = [
   defineTool({
     name: "list_entities",
     description:
-      "List directory entities (companies, groups, education, partners, people, projects) in Silicon Harbour.",
+      "List directory entities (companies, groups, education, people, products, projects, technologies) in Silicon Harbour.",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
     input: z.object({
       kind: z.enum(HARBOUR_ENTITY_KINDS).optional(),
       affiliation: z
         .string()
         .optional()
-        .describe("Related/partner entity slug (e.g. 'technl', 'genesis')"),
+        .describe("Related organization slug (optional)"),
       tag: z.string().optional(),
       q: z.string().optional(),
       limit: z.number().int().min(1).max(500).optional(),
@@ -1424,7 +1424,7 @@ export function createHarbourRouter(
     const affiliation = resolveAffiliationParam(sp);
     const q = sp.get("q")?.trim() || undefined;
 
-    const [entities, allEntities, partners, techRelations] = await Promise.all([
+    const [entities, allEntities, techRelations] = await Promise.all([
       client.queryEntities({
         kind,
         affiliation,
@@ -1432,7 +1432,6 @@ export function createHarbourRouter(
         limit: 2000,
       }),
       client.queryEntities({ limit: 2000 }),
-      client.queryEntities({ kind: "partner", limit: 100 }),
       kind === "technology" && client.queryEntityRelations
         ? client.queryEntityRelations()
         : Promise.resolve([]),
@@ -1457,7 +1456,6 @@ export function createHarbourRouter(
       renderHarbourDirectoryPage({
         entities,
         allEntities,
-        partners,
         techCompanies,
         filters: { kind, affiliation, q },
       }),
@@ -1520,16 +1518,7 @@ export function createHarbourRouter(
                 e !== undefined && e.entity_kind === "company",
             )
             .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name))
-        : entity.entity_kind === "partner"
-          ? relations
-              .filter((r) => r.related_entity_id === entity.entity_id)
-              .map((r) => entityById.get(r.entity_id))
-              .filter(
-                (e): e is EnrichedHarbourEntity =>
-                  e !== undefined && e.entity_kind === "company",
-              )
-              .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name))
-          : [];
+        : [];
 
     const relatedProjects =
       entity.entity_kind === "technology"
@@ -1624,7 +1613,7 @@ export function createHarbourRouter(
     const tag = sp.get("tag")?.trim() || undefined;
     const q = sp.get("q")?.trim() || undefined;
 
-    const [queriedItems, allNews, partners] = await Promise.all([
+    const [queriedItems, allNews] = await Promise.all([
       client.queryNews({
         affiliation,
         kind,
@@ -1632,7 +1621,6 @@ export function createHarbourRouter(
         limit: 500,
       }),
       client.queryNews({ limit: 500 }),
-      client.queryEntities({ kind: "partner", limit: 100 }),
     ]);
 
     const needle = q?.toLowerCase();
@@ -1651,7 +1639,6 @@ export function createHarbourRouter(
     return renderHtml(
       renderHarbourNewsPage({
         items,
-        partners,
         availableKinds,
         activeTab: tab,
         filters: { kind, affiliation, tag, q },
@@ -1999,10 +1986,7 @@ export function createHarbourRouter(
             searchQuery: sp.get("q")?.trim() || undefined,
             editId: sp.get("edit")?.trim() || undefined,
             isNew: sp.get("new") === "1",
-            selectedEntityId:
-              sp.get("entity")?.trim() ||
-              sp.get("partner")?.trim() ||
-              undefined,
+            selectedEntityId: sp.get("entity")?.trim() || undefined,
             notice: flash.notice,
             error: flash.error,
             snapshot,
@@ -2090,7 +2074,7 @@ export function createHarbourRouter(
         const filter = formStr(form, "filter");
         const kind = formStr(form, "kind");
         const q = formStr(form, "q");
-        const entity = formStr(form, "entity") || formStr(form, "partner");
+        const entity = formStr(form, "entity");
         const rawReturnTo = formStr(form, "return_to");
         const returnPath =
           rawReturnTo.startsWith("/manage") && !rawReturnTo.includes("://")
@@ -2183,10 +2167,6 @@ export function createHarbourRouter(
             client.queryEvents({ limit: 500 }),
             client.queryNews({ limit: 100 }),
           ]);
-        const partners = allEntities.filter(
-          (entity) =>
-            normalizeHarbourEntityKind(entity.entity_kind) === "organization",
-        );
         const featuredCompanies = allEntities
           .filter(
             (entity) =>
@@ -2216,7 +2196,6 @@ export function createHarbourRouter(
             recentNews: recentNews.slice(0, 5),
             featuredCompanies,
             featuredProjects,
-            partners,
             monthParam: url.searchParams.get("month") ?? undefined,
           }),
         );
@@ -2294,14 +2273,9 @@ export function createHarbourRouter(
           return workplaceSet.has(normWt);
         });
 
-        const partners = allEntities.filter(
-          (item) =>
-            normalizeHarbourEntityKind(item.entity_kind) === "organization",
-        );
         return renderHtml(
           renderHarbourJobsPage({
             jobs,
-            partners,
             entities: allEntities,
             companiesWithJobs,
             filters: {
@@ -2380,15 +2354,10 @@ export function createHarbourRouter(
           );
         }
 
-        const partners = allEntities.filter(
-          (item) =>
-            normalizeHarbourEntityKind(item.entity_kind) === "organization",
-        );
         return renderHtml(
           renderHarbourEventsPage({
             events: filteredEvents,
             calendarEvents: allEvents,
-            partners,
             monthParam,
             filters: {
               filter: filterMode,

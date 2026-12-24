@@ -105,10 +105,7 @@ export function createUiShowcaseRouter() {
             kind: sp.get("kind")?.trim() || undefined,
             editId: sp.get("edit")?.trim() || undefined,
             isNew: sp.get("new") === "1",
-            entityId:
-              sp.get("entity")?.trim() ||
-              sp.get("partner")?.trim() ||
-              undefined,
+            entityId: sp.get("entity")?.trim() || undefined,
           }),
         );
       },

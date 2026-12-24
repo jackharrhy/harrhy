@@ -51,7 +51,6 @@ export const HARBOUR_ENTITY_KINDS = [
   "company",
   "group",
   "education",
-  "partner",
   "person",
   "product",
   "project",
@@ -240,8 +239,7 @@ function resolveAuditScopeEntityId(
   }
   const source = event.after ?? event.before;
   if (!source) return null;
-  const candidate =
-    source.entity_id ?? source.organizer_entity_id ?? source.partner_entity_id;
+  const candidate = source.entity_id ?? source.organizer_entity_id;
   return typeof candidate === "string" && candidate.length > 0
     ? candidate
     : null;

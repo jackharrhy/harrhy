@@ -69,7 +69,7 @@ private def renderEntityAccessPolicies : String :=
     , ""
     , "export function normalizeHarbourEntityKind(kind: string): HarbourEntityKind {"
     , "  const normalized = kind.trim().toLowerCase();"
-    , "  if (normalized === \"partner\" || normalized === \"organization\") return \"organization\";"
+    , "  if (normalized === \"organization\") return \"organization\";"
     , "  if (normalized === \"person\") return \"person\";"
     , "  if (normalized === \"group\") return \"group\";"
     , "  if (normalized === \"education\") return \"education\";"

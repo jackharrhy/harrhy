@@ -2968,7 +2968,6 @@ export interface HarbourHomeProps {
   recentNews: readonly EnrichedHarbourNews[];
   featuredCompanies: readonly EnrichedHarbourEntity[];
   featuredProjects?: readonly EnrichedHarbourEntity[];
-  partners: readonly EnrichedHarbourEntity[];
   monthParam?: string;
 }
 
@@ -3261,7 +3260,6 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
 
 export interface HarbourJobsPageProps {
   jobs: readonly EnrichedHarbourJob[];
-  partners: readonly EnrichedHarbourEntity[];
   entities: readonly EnrichedHarbourEntity[];
   companiesWithJobs?: readonly EnrichedHarbourEntity[];
   filters: {
@@ -3838,7 +3836,6 @@ export type HarbourEventsFilterMode = "upcoming" | "past" | "all";
 export interface HarbourEventsPageProps {
   events: readonly EnrichedHarbourEvent[];
   calendarEvents?: readonly EnrichedHarbourEvent[];
-  partners: readonly EnrichedHarbourEntity[];
   monthParam?: string;
   filters: {
     filter?: HarbourEventsFilterMode;
@@ -4038,7 +4035,6 @@ export function renderHarbourEventsPage(
 export interface HarbourDirectoryPageProps {
   entities: readonly EnrichedHarbourEntity[];
   allEntities?: readonly EnrichedHarbourEntity[];
-  partners: readonly EnrichedHarbourEntity[];
   techCompanies?: Record<string, readonly EnrichedHarbourEntity[]>;
   filters: {
     kind?: string;
@@ -4449,23 +4445,6 @@ export function renderHarbourDirectoryPage(
   );
 }
 
-const PARTNER_DIRECTORY_META: Readonly<
-  Record<string, { label: string; url: string }>
-> = {
-  technl: {
-    label: "TechNL Directory",
-    url: "https://technl.ca/memberdirectory/",
-  },
-  genesis: {
-    label: "Genesis Centre",
-    url: "https://www.genesiscentre.ca/portfolio",
-  },
-  bounce: {
-    label: "Bounce Health Innovation",
-    url: "https://bounceinnovation.ca/companies/",
-  },
-};
-
 export interface HarbourEntityDetailPageProps {
   entity: EnrichedHarbourEntity;
   allEntities?: readonly EnrichedHarbourEntity[];
@@ -4526,37 +4505,12 @@ export function renderHarbourEntityDetailPage(
     );
   }
 
-  // Resolve partner affiliation links uniformly from entity.affiliations
-  const affiliationLinks = entity.affiliations
-    .map((affSlug) => {
-      const known = PARTNER_DIRECTORY_META[affSlug];
-      if (known)
-        return {
-          slug: affSlug,
-          label: known.label,
-          href: known.url,
-          external: true,
-        };
-      const affEntity = lookupEntityRef(affSlug, lookup);
-      if (affEntity && affEntity.entity_kind === "partner") {
-        const ext = normalizeExternalHref(affEntity.entity_website);
-        return ext
-          ? {
-              slug: affSlug,
-              label: affEntity.entity_name,
-              href: ext,
-              external: true,
-            }
-          : {
-              slug: affSlug,
-              label: affEntity.entity_name,
-              href: entityDetailHref(affEntity),
-              external: false,
-            };
-      }
-      return null;
-    })
-    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  const affiliationLinks: Array<{
+    slug: string;
+    label: string;
+    href: string;
+    external: boolean;
+  }> = [];
 
   const relatedCompanies = props.relatedCompanies ?? [];
   const relatedProjects = props.relatedProjects ?? [];
@@ -5152,7 +5106,6 @@ export function renderHarbourEventDetailPage(props: {
 
 export interface HarbourNewsPageProps {
   items: readonly EnrichedHarbourNews[];
-  partners: readonly EnrichedHarbourEntity[];
   availableKinds?: readonly string[];
   activeTab?: "all" | "links" | "articles";
   filters: {
@@ -6027,11 +5980,6 @@ const API_ENDPOINTS_DOC: ReadonlyArray<{
     path: "/api/technologies/:slug",
     description: "Get technology and companies using it",
   },
-  {
-    path: "/api/operations",
-    href: "/api/operations",
-    description: "Lean-verified HarbourOrb mutation catalog",
-  },
 ];
 
 export interface HarbourMcpToolDoc {
@@ -6140,15 +6088,6 @@ export function renderHarbourApiPage(props: {
             </li>
             <li>
               <code style="font-family:var(--hui-font-mono);color:var(--hui-ink)">
-                affiliation
-              </code>{" "}
-              - Filter by partner organization slug (e.g.{" "}
-              <code style="font-family:var(--hui-font-mono)">technl</code>,{" "}
-              <code style="font-family:var(--hui-font-mono)">genesis</code>,{" "}
-              <code style="font-family:var(--hui-font-mono)">bounce</code>)
-            </li>
-            <li>
-              <code style="font-family:var(--hui-font-mono);color:var(--hui-ink)">
                 upcoming
               </code>{" "}
               - On{" "}
@@ -6195,21 +6134,21 @@ export function renderHarbourApiPage(props: {
           </h3>
           <div style="display:flex;flex-direction:column;gap:0.5rem">
             {props.mcpTools.map((tool) => (
-              <div
-                key={tool.name}
-                mix={[cardOutlineStyles]}
-                style="padding:0.85rem 1rem;display:flex;flex-direction:column;gap:0.25rem"
-              >
-                <div style="display:flex;align-items:center;gap:0.5rem">
-                  <code style="font-family:var(--hui-font-mono);font-weight:600;font-size:0.875rem">
-                    {tool.name}
-                  </code>
-                  <span mix={[activeGreenPillStyles]}>Public</span>
+              <details key={tool.name} mix={[detailsCardStyles]}>
+                <summary mix={[detailsSummaryStyles]}>
+                  <span style="display:inline-flex;align-items:center;gap:0.5rem">
+                    <code style="font-family:var(--hui-font-mono);font-weight:600;font-size:0.875rem">
+                      {tool.name}
+                    </code>
+                    <span mix={[activeGreenPillStyles]}>Public</span>
+                  </span>
+                </summary>
+                <div mix={[detailsBodyStyles]}>
+                  <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+                    {tool.description}
+                  </p>
                 </div>
-                <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
-                  {tool.description}
-                </p>
-              </div>
+              </details>
             ))}
           </div>
         </section>

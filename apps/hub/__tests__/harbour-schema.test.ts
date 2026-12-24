@@ -39,10 +39,10 @@ test("Lean-generated harbourSchema syncs all 13 BCNF tables cleanly into SQLite"
   db.insert(harbourEntities)
     .values([
       {
-        entity_id: "partner-technl",
+        entity_id: "org-technl",
         entity_slug: "technl",
         entity_name: "techNL",
-        entity_kind: "partner",
+        entity_kind: "organization",
         entity_created_at: now,
       },
       {
@@ -58,7 +58,7 @@ test("Lean-generated harbourSchema syncs all 13 BCNF tables cleanly into SQLite"
   db.insert(harbourEntityRelations)
     .values({
       entity_id: "company-colab",
-      related_entity_id: "partner-technl",
+      related_entity_id: "org-technl",
       relation_kind: "member",
       verified_at: now,
       verified_by: "did:plc:jack",

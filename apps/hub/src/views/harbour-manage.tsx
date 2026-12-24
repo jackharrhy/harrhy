@@ -127,13 +127,12 @@ html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 `;
 
 function normalizeTabKind(k: string): string {
-  return k === "partner" ? "organization" : k;
+  return k;
 }
 
 const ENTITY_KIND_LABELS: Record<string, string> = {
   company: "Company",
   organization: "Organization",
-  partner: "Organization",
   group: "Group",
   education: "Education",
   person: "Person",
@@ -319,9 +318,8 @@ export function resolveActiveManageTab(
   const allowed = getAllowedManageTabs(capabilities);
   if (allowed.length === 0) return "overview";
   const raw = requested?.trim().toLowerCase() ?? "overview";
-  const normalized = raw === "partners" ? "access" : raw;
-  if (allowed.includes(normalized as HarbourManageTab)) {
-    return normalized as HarbourManageTab;
+  if (allowed.includes(raw as HarbourManageTab)) {
+    return raw as HarbourManageTab;
   }
   return allowed[0]!;
 }
@@ -2535,7 +2533,7 @@ export function renderHarbourManagePage(
           subtitle={
             editingEntity
               ? `siliconharbour.dev/directory/${editingEntity.entity_slug}`
-              : "Add a company, group, school, person, project, or partner"
+              : "Add a company, group, school, person, product, project, or technology"
           }
           closeHref={buildHref({
             tab: "entities",

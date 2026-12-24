@@ -32,14 +32,14 @@ async function seedEcosystem(store: HarbourStore) {
     entity_id: "technl",
     entity_slug: "technl",
     entity_name: "TechNL",
-    entity_kind: "partner",
+    entity_kind: "organization",
     entity_website: "https://technl.ca",
   });
   await store.mutate("upsertEntity", JACK, {
     entity_id: "genesis",
     entity_slug: "genesis",
     entity_name: "Genesis",
-    entity_kind: "partner",
+    entity_kind: "organization",
     entity_website: "https://genesiscentre.ca",
   });
   await store.mutate("upsertEntity", JACK, {
@@ -1308,7 +1308,7 @@ test("Lean entity-kind access policy enforces affiliation non-escalation and per
   assert.equal(personPolicy.manageNews, false);
   assert.equal(personPolicy.manageTeam, false);
 
-  const orgPolicy = getHarbourEntityAccessPolicy("partner");
+  const orgPolicy = getHarbourEntityAccessPolicy("organization");
   assert.equal(orgPolicy.kind, "organization");
   assert.equal(orgPolicy.manageCompanies, true);
   assert.equal(orgPolicy.reviewMemberJobs, true);

@@ -543,60 +543,19 @@ async function main() {
     bootstrapSuperadminDids: [args.actorDid],
   });
 
-  // 1. Canonical partner entities (uniformly modeled as entity_kind='partner')
-  const partners = [
-    {
-      entity_id: "technl",
-      entity_slug: "technl",
-      entity_name: "techNL",
-      entity_website: "https://technl.ca",
-      entity_description:
-        "Industry association for Newfoundland and Labrador's technology sector.",
-    },
-    {
-      entity_id: "genesis",
-      entity_slug: "genesis",
-      entity_name: "Genesis",
-      entity_website: "https://www.genesiscentre.ca",
-      entity_description:
-        "Newfoundland and Labrador's innovation hub for technology startups.",
-    },
-    {
-      entity_id: "bounce",
-      entity_slug: "bounce",
-      entity_name: "Bounce Health Innovation",
-      entity_website: "https://www.bounceinnovation.ca",
-      entity_description:
-        "Health innovation hub accelerating medical technology in Newfoundland and Labrador.",
-    },
-  ];
   const entityIdBySlug = new Map<string, string>();
   const entityIdByNameLower = new Map<string, string>();
   const entityLogoByNameLower = new Map<string, string>();
-  const partnerSlugs = new Set<string>();
 
-  for (const partner of partners) {
-    await store.mutate("upsertEntity", args.actorDid, {
-      ...partner,
-      entity_kind: "partner",
-    });
-    entityIdBySlug.set(partner.entity_slug, partner.entity_id);
-    entityIdByNameLower.set(
-      partner.entity_name.toLowerCase(),
-      partner.entity_id,
-    );
-    partnerSlugs.add(partner.entity_slug);
-  }
-
-  // 2. Companies + partner relations
+  // 1. Companies
   for (const c of data.companies) {
     const slug = c.slug.trim().toLowerCase();
-    const entityId = entityIdBySlug.get(slug) ?? `company-${slug}`;
+    const entityId = `company-${slug}`;
     await store.mutate("upsertEntity", args.actorDid, {
       entity_id: entityId,
       entity_slug: slug,
       entity_name: c.name,
-      entity_kind: partnerSlugs.has(slug) ? "partner" : "company",
+      entity_kind: "company",
       entity_website: c.website ?? null,
       entity_description: c.description ?? null,
       entity_logo_r2_key: normalizeImageUrl(c.logo, imageBase),
@@ -606,28 +565,6 @@ async function main() {
     const companyKey = normalizeOrgKey(c.name);
     entityIdByNameLower.set(companyKey, entityId);
     if (logoUrl) entityLogoByNameLower.set(companyKey, logoUrl);
-
-    if (c.technl) {
-      await store.mutate("setEntityRelation", args.actorDid, {
-        entity_id: entityId,
-        related_entity_id: "technl",
-        relation_kind: "member",
-      });
-    }
-    if (c.genesis) {
-      await store.mutate("setEntityRelation", args.actorDid, {
-        entity_id: entityId,
-        related_entity_id: "genesis",
-        relation_kind: "member",
-      });
-    }
-    if (c.bounce) {
-      await store.mutate("setEntityRelation", args.actorDid, {
-        entity_id: entityId,
-        related_entity_id: "bounce",
-        relation_kind: "member",
-      });
-    }
   }
 
   // 3. Groups
