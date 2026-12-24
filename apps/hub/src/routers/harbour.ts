@@ -2644,21 +2644,71 @@ export function createHarbourRouter(
             client.queryEvents({ limit: 500 }),
             client.queryNews({ limit: 100 }),
           ]);
-        const featuredCompanies = allEntities
-          .filter(
-            (entity) =>
-              entity.entity_kind === "company" && entity.entity_logo_r2_key,
-          )
-          .concat(
-            allEntities.filter(
-              (entity) =>
-                entity.entity_kind === "company" && !entity.entity_logo_r2_key,
-            ),
-          )
+        const dailySeed = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "America/St_Johns",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date());
+        const hashDaily = (key: string): number => {
+          let h = 2166136261;
+          const s = `${dailySeed}:${key}`;
+          for (let i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+          }
+          return h >>> 0;
+        };
+        const shuffleDaily = <T,>(items: readonly T[], keyOf: (x: T) => string): T[] =>
+          items
+            .map((item) => ({ item, score: hashDaily(keyOf(item)) }))
+            .sort((a, b) => a.score - b.score)
+            .map((x) => x.item);
+
+        const companiesWithLogos = shuffleDaily(
+          allEntities.filter(
+            (e) => e.entity_kind === "company" && Boolean(e.entity_logo_r2_key),
+          ),
+          (e) => e.entity_id,
+        );
+        const companiesWithoutLogos = shuffleDaily(
+          allEntities.filter(
+            (e) => e.entity_kind === "company" && !e.entity_logo_r2_key,
+          ),
+          (e) => e.entity_id,
+        );
+        const featuredCompanies = companiesWithLogos
+          .concat(companiesWithoutLogos)
           .slice(0, 8);
-        const featuredProjects = allEntities
-          .filter((entity) => entity.entity_kind === "project")
-          .slice(0, 4);
+
+        const featuredProjects = shuffleDaily(
+          allEntities.filter((e) => e.entity_kind === "project"),
+          (e) => e.entity_id,
+        ).slice(0, 4);
+
+        const techJobs = allJobs.filter(
+          (j) => !j.tags.includes("non-technical"),
+        );
+        const jobPool = shuffleDaily(
+          techJobs.length >= 4 ? techJobs : allJobs,
+          (j) => j.job_id,
+        );
+        const spotlightJobs: typeof allJobs = [];
+        const seenCompanies = new Set<string>();
+        for (const job of jobPool) {
+          if (spotlightJobs.length >= 8) break;
+          if (!seenCompanies.has(job.entity_id)) {
+            seenCompanies.add(job.entity_id);
+            spotlightJobs.push(job);
+          }
+        }
+        for (const job of jobPool) {
+          if (spotlightJobs.length >= 8) break;
+          if (!spotlightJobs.includes(job)) {
+            spotlightJobs.push(job);
+          }
+        }
+
         return renderHtml(
           renderHarbourHomePage({
             counts: {
@@ -2667,7 +2717,7 @@ export function createHarbourRouter(
               upcomingEvents: upcomingEvents.length,
               news: recentNews.length,
             },
-            latestJobs: allJobs.slice(0, 8),
+            latestJobs: spotlightJobs,
             upcomingEvents: upcomingEvents.slice(0, 30),
             calendarEvents: allEvents,
             recentNews: recentNews.slice(0, 5),
