@@ -3110,12 +3110,14 @@ export interface HarbourHomeProps {
   upcomingEvents: readonly EnrichedHarbourEvent[];
   calendarEvents?: readonly EnrichedHarbourEvent[];
   recentNews: readonly EnrichedHarbourNews[];
+  allEntities?: readonly EnrichedHarbourEntity[];
   featuredCompanies: readonly EnrichedHarbourEntity[];
   featuredProjects?: readonly EnrichedHarbourEntity[];
   monthParam?: string;
 }
 
 export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
+  const matchNewsEntityLogo = buildNewsEntityLogoMatcher(props.allEntities);
   const nowMs = Date.now();
   const weekAheadMs = nowMs + 7 * 86_400_000;
   const oneOffUpcoming = props.upcomingEvents.filter(
@@ -3200,7 +3202,7 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
             </div>
           ) : null}
 
-          {/* Latest News — links to internal /news/:slug detail page just like production */}
+          {/* Latest News — uniform cards with publication iconography + cover/company logo */}
           {props.recentNews.length > 0 ? (
             <section style="display:flex;flex-direction:column;gap:1rem">
               <div mix={[sectionHeaderStyles]}>
@@ -3209,18 +3211,25 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                   View all
                 </a>
               </div>
-              <div style="display:flex;flex-direction:column;gap:1rem">
+              <div style="display:flex;flex-direction:column;gap:0.75rem">
                 {props.recentNews.slice(0, 3).map((item) => {
                   const thumb = resolveImageSrc(item.cover_r2_key);
+                  const mentionedEntity = thumb
+                    ? null
+                    : matchNewsEntityLogo(item);
+                  const sourceIcon = resolveNewsSourceIcon(item);
+                  const sourceLabel = resolveNewsSourceLabel(item);
+                  const extHref = normalizeExternalHref(item.news_url);
                   return (
                     <a
                       key={item.news_id}
-                      href={`/news/${item.news_slug}`}
-                      mix={[cardOutlineStyles]}
-                      style="display:flex;gap:1rem;padding:1rem;text-decoration:none;color:var(--hui-ink);align-items:flex-start"
+                      href={extHref ?? `/news/${item.news_slug}`}
+                      target={extHref ? "_blank" : undefined}
+                      rel={extHref ? "noopener noreferrer" : undefined}
+                      mix={[newsRowLinkStyles]}
                     >
                       {thumb ? (
-                        <div style="width:8rem;height:6rem;flex-shrink:0;position:relative;overflow:hidden;background:var(--hui-elevated)">
+                        <div mix={[newsThumbWrapStyles]}>
                           <img
                             src={thumb}
                             alt=""
@@ -3229,18 +3238,44 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
                           />
                           <div mix={[eventCoverTintStyles]} />
                         </div>
-                      ) : null}
-                      <div style="display:flex;flex-direction:column;gap:0.25rem;min-width:0">
-                        <h3 style="margin:0;font-weight:600;font-size:1rem;line-height:1.35">
+                      ) : mentionedEntity ? (
+                        <div
+                          mix={[newsEntityLogoTileStyles]}
+                          title={mentionedEntity.name}
+                        >
+                          <img
+                            src={mentionedEntity.logo}
+                            alt={mentionedEntity.name}
+                            loading="lazy"
+                            style="max-width:100%;max-height:100%;object-fit:contain"
+                          />
+                        </div>
+                      ) : (
+                        <div mix={[newsFallbackTileStyles]}>
+                          {sourceIcon ? (
+                            <img
+                              src={sourceIcon}
+                              alt=""
+                              loading="lazy"
+                              style="width:2rem;height:2rem;object-fit:contain"
+                            />
+                          ) : null}
+                          {sourceLabel ? (
+                            <span style="font-size:0.72rem;font-weight:600;color:var(--hui-muted);text-align:center;line-height:1.2">
+                              {sourceLabel}
+                            </span>
+                          ) : null}
+                        </div>
+                      )}
+                      <div style="display:flex;flex-direction:column;justify-content:center;gap:0.3rem;flex:1;min-width:0">
+                        <NewsMetaLine item={item} />
+                        <h3 style="margin:0;font-weight:600;font-size:1.05rem;line-height:1.35">
                           {item.news_title}
                         </h3>
-                        <div style="font-size:0.75rem;color:var(--hui-muted)">
-                          {formatLongDate(item.published_at)}
-                        </div>
                         {item.news_excerpt ? (
                           <p
                             mix={[clampTwoLinesStyles]}
-                            style="margin:0.15rem 0 0;font-size:0.875rem;color:var(--hui-muted);line-height:1.45"
+                            style="margin:0;font-size:0.875rem;color:var(--hui-muted);line-height:1.45"
                           >
                             {cleanWikiText(item.news_excerpt)}
                           </p>

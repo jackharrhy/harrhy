@@ -2829,6 +2829,7 @@ export function createHarbourRouter(
             upcomingEvents: upcomingEvents.slice(0, 30),
             calendarEvents: allEvents,
             recentNews: recentNews.slice(0, 5),
+            allEntities,
             featuredCompanies,
             featuredProjects,
             monthParam: url.searchParams.get("month") ?? undefined,
