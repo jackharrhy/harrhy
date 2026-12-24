@@ -110,7 +110,26 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function applyNodeStyle(el: HTMLElement, node: JsonCanvasNode): void {
-  const pos = nodeStyle(node);
+  let x = node.x;
+  let y = node.y;
+  let width = node.width;
+  let height = node.height;
+  if (node.type === "link") {
+    const img = el.querySelector<HTMLImageElement>(".hb-link-img");
+    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      const fit = Math.min(
+        width / img.naturalWidth,
+        height / img.naturalHeight,
+      );
+      const fittedW = img.naturalWidth * fit;
+      const fittedH = img.naturalHeight * fit;
+      x = node.x + (node.width - fittedW) / 2;
+      y = node.y + (node.height - fittedH) / 2;
+      width = fittedW;
+      height = fittedH;
+    }
+  }
+  const pos = nodeStyle({ x, y, width, height });
   el.style.left = pos.left;
   el.style.top = pos.top;
   el.style.width = pos.width;
@@ -244,6 +263,10 @@ export function mountInteractiveBoard(
         img.decoding = "async";
         img.referrerPolicy = "no-referrer";
         img.draggable = false;
+        img.addEventListener("load", () => {
+          const cur = nodes.get(node.id);
+          if (cur) applyNodeStyle(el, cur);
+        });
         images.load(img, preview.imageUrl);
         el.appendChild(img);
       } else {
@@ -923,6 +946,18 @@ export function mountInteractiveBoard(
   for (const img of Array.from(
     nodesLayer.querySelectorAll<HTMLImageElement>("img"),
   )) {
+    if (img.classList.contains("hb-link-img")) {
+      const nodeEl = img.closest<HTMLElement>("[data-node-id]");
+      const nodeId = nodeEl?.dataset.nodeId;
+      if (nodeEl && nodeId) {
+        const fitLinkNode = () => {
+          const cur = nodes.get(nodeId);
+          if (cur) applyNodeStyle(nodeEl, cur);
+        };
+        img.addEventListener("load", fitLinkNode, { signal });
+        if (img.complete && img.naturalWidth > 0) fitLinkNode();
+      }
+    }
     const src = img.getAttribute("src");
     if (src) images.load(img, src);
   }
