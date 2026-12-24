@@ -1,0 +1,9 @@
+[Unit]
+Description=Pull daily backup of bowring state to /mnt/stash
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=jack
+ExecStart=/usr/local/bin/bowring-backup

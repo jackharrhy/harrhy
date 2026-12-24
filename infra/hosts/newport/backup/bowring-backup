@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Daily pull backup of bowring (/var/lib/harrhy, /var/lib/pds, /etc/harrhy, /etc/pds)
+# over Tailscale onto Synology NAS (/mnt/stash/newport/bowring-backups).
+set -euo pipefail
+
+DEST="/mnt/stash/newport/bowring-backups"
+LATEST="${DEST}/latest"
+SNAP="${DEST}/snapshots/$(date -u +%Y-%m-%d)"
+SSH_OPTS="-o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+
+if ! mountpoint -q /mnt/stash/newport; then
+  echo "ERROR: /mnt/stash is not mounted" >&2
+  exit 1
+fi
+
+mkdir -p "${LATEST}/var-lib-harrhy" "${LATEST}/var-lib-pds" "${LATEST}/etc-harrhy" "${LATEST}/etc-pds" "${DEST}/snapshots"
+
+rsync -az --delete -e "ssh ${SSH_OPTS}" jack@bowring:/var/lib/harrhy/ "${LATEST}/var-lib-harrhy/"
+rsync -az --delete -e "ssh ${SSH_OPTS}" jack@bowring:/var/lib/pds/ "${LATEST}/var-lib-pds/"
+rsync -az --delete -e "ssh ${SSH_OPTS}" jack@bowring:/etc/harrhy/ "${LATEST}/etc-harrhy/"
+rsync -az --delete -e "ssh ${SSH_OPTS}" jack@bowring:/etc/pds/ "${LATEST}/etc-pds/"
+chmod 0700 "${LATEST}/etc-harrhy" "${LATEST}/etc-pds"
+
+# Daily hardlinked snapshot (14-day retention)
+if [ ! -d "${SNAP}" ]; then
+  cp -al "${LATEST}" "${SNAP}"
+fi
+find "${DEST}/snapshots" -maxdepth 1 -mindepth 1 -type d -mtime +14 -exec rm -rf {} +
+
+du -sh "${LATEST}"
+echo "bowring backup complete -> ${SNAP}"

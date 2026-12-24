@@ -1,0 +1,812 @@
+x-media-auth: &media-auth
+  image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+  restart: unless-stopped
+  networks: [web]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 128m
+  pids_limit: 64
+  environment: &media-auth-environment
+    OAUTH2_PROXY_PROVIDER: oidc
+    OAUTH2_PROXY_OIDC_ISSUER_URL: https://auth.jackharrhy.dev
+    OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+    OAUTH2_PROXY_UPSTREAMS: static://202
+    OAUTH2_PROXY_REVERSE_PROXY: "true"
+    OAUTH2_PROXY_SCOPE: openid email profile
+    # The signed immutable subject is the allowlist, not an email or global role.
+    OAUTH2_PROXY_OIDC_GROUPS_CLAIM: sub
+    OAUTH2_PROXY_CODE_CHALLENGE_METHOD: S256
+    OAUTH2_PROXY_INSECURE_OIDC_SKIP_NONCE: "false"
+    OAUTH2_PROXY_COOKIE_NAME: __Host-media_admin
+    OAUTH2_PROXY_COOKIE_SECURE: "true"
+    OAUTH2_PROXY_COOKIE_HTTPONLY: "true"
+    OAUTH2_PROXY_COOKIE_SAMESITE: lax
+    OAUTH2_PROXY_COOKIE_EXPIRE: 1h
+    OAUTH2_PROXY_COOKIE_REFRESH: 0s
+    OAUTH2_PROXY_EMAIL_DOMAINS: "*"
+    OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+    OAUTH2_PROXY_PASS_ACCESS_TOKEN: "false"
+    OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER: "false"
+    OAUTH2_PROXY_PASS_USER_HEADERS: "false"
+    OAUTH2_PROXY_REQUEST_LOGGING: "false"
+    OAUTH2_PROXY_AUTH_LOGGING: "false"
+    OAUTH2_PROXY_SILENCE_PING_LOGGING: "true"
+
+services:
+  wonder-site:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: [nginx, -g, "daemon off;"]
+    networks: [web]
+    ports: ["127.0.0.1:18810:8080"]
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    volumes:
+      - ./wonder/nginx.conf:/etc/nginx/nginx.conf:ro
+      - /mnt/terrabud/websites/pi-wonder:/srv/site:ro
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:8080/]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  adguardhome:
+    image: adguard/adguardhome:latest
+    restart: unless-stopped
+    init: true
+    networks: [dns]
+    ports:
+      - "192.168.2.30:53:5353/udp"
+      - "192.168.2.30:53:5353/tcp"
+      - "127.0.0.1:11300:3000"
+    user: "1000:1000"
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m,mode=1777"]
+    command: ["--no-check-update", "--web-addr", "0.0.0.0:3000", "-c", "/opt/adguardhome/conf/AdGuardHome.yaml", "-w", "/opt/adguardhome/work"]
+    volumes:
+      - type: bind
+        source: ../common/backup-retention.sh
+        target: /opt/infra-backup-retention.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - /mnt/terrabud/docker-data/newport/adguardhome/conf:/opt/adguardhome/conf
+      - /mnt/terrabud/docker-data/newport/adguardhome/work:/opt/adguardhome/work
+      - ./adguardhome/backup.sh:/infra/backup.sh:ro
+      - type: bind
+        source: /mnt/terrabud/docker-data/newport/adguardhome/backups
+        target: /backups
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/login.html"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    cpus: 0.5
+    mem_limit: 256m
+    pids_limit: 128
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=true"
+      - "com.centurylinklabs.watchtower.lifecycle.pre-check=/bin/sh -c '/bin/sh /infra/backup.sh daily || exit 75'"
+      - "com.centurylinklabs.watchtower.lifecycle.pre-update=/bin/sh -c '/bin/sh /infra/backup.sh || exit 75'"
+      - "com.centurylinklabs.watchtower.lifecycle.pre-check-timeout=3"
+      - "com.centurylinklabs.watchtower.lifecycle.pre-update-timeout=3"
+
+  8ballworld:
+    image: ghcr.io/jackharrhy/pool:latest
+    restart: unless-stopped
+    init: true
+    networks: [web]
+    stop_grace_period: 30s
+    ports:
+      # Optional loopback diagnostics; Traefik uses the container network.
+      - "127.0.0.1:5189:3188"
+    environment:
+      PUBLIC_ORIGIN: https://8ball.jackharrhy.dev
+    volumes:
+      - /mnt/terrabud/docker-data/newport/8ballworld:/app/data
+    pids_limit: 128
+    mem_limit: 512m
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=newport_web"
+      - "traefik.http.services.8ballworld.loadbalancer.server.port=3188"
+      - "traefik.http.routers.8ballworld.rule=Host(`8ball.jackharrhy.dev`)"
+      - "traefik.http.routers.8ballworld.entrypoints=web"
+      - "traefik.http.routers.8ballworld.service=8ballworld"
+      - "com.centurylinklabs.watchtower.enable=true"
+      - "com.centurylinklabs.watchtower.lifecycle.pre-update=/bin/sh -c 'bun /app/dist/server/pre-update.js || exit 75'"
+
+  executor:
+    image: local/executor:20736e40-sso
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    networks: [web]
+    stop_grace_period: 30s
+    ports:
+      - "127.0.0.1:4400:4400"
+    environment:
+      BETTER_AUTH_URL: https://executor.jackharrhy.dev
+      EXECUTOR_OAUTH_CLIENT_METADATA_URL: https://executor.jackharrhy.dev/oauth/client-metadata.json
+      EXECUTOR_DISABLE_ANALYTICS: "1"
+      # Owner-approved personal-instance egress: all authenticated authored apps
+      # can reach private services. This does not change public SSO-only ingress.
+      EXECUTOR_APPS_ALLOW_PRIVATE_FETCH: "true"
+      SSO_DISCOVERY_URL: https://auth.jackharrhy.dev/.well-known/openid-configuration
+      SSO_ALLOWED_DOMAINS: jackharrhy.com
+      SSO_ONLY: "true"
+    env_file:
+      - .runtime-secrets/executor-sso.env
+    volumes:
+      - /mnt/terrabud/docker-data/newport/executor/data:/app/data
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=newport_web"
+      - "traefik.http.services.executor.loadbalancer.server.port=4400"
+      - "traefik.http.routers.executor.rule=Host(`executor.jackharrhy.dev`)"
+      - "traefik.http.routers.executor.entrypoints=web"
+      - "com.centurylinklabs.watchtower.enable=false"
+
+  traefik:
+    image: traefik:v3
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - "--log.level=INFO"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--providers.file.watch=true"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.asdefault=true"
+      # Trust X-Forwarded-* from mug's tailnet IP only (not the full
+      # tailnet CGNAT range, which would trust other peers) plus the
+      # docker bridge gateway range. Per-entrypoint, so websecure stays
+      # untrusted (public-facing).
+      - "--entrypoints.web.forwardedheaders.trustedips=100.124.6.111/32,172.16.0.0/12"
+      # Keep public forwarded HTTPS on LAN; p2's listener is Tailnet-only.
+      - "--entrypoints.websecure.address=192.168.2.30:443"
+      - "--entrypoints.websecure.asdefault=true"
+      - "--entrypoints.pitailnet.address=100.123.66.70:443"
+      # Entrypoint-level http→https redirect at low priority so existing
+      # `web`-only services (mug-proxied) keep working; public :80 hits
+      # fall through to this redirect.
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
+      - "--entrypoints.web.http.redirections.entrypoint.priority=10"
+      # Existing public sites retain HTTP-01. Private p2 uses DNS-01, without
+      # exposing an HTTP challenge or application route to the Internet.
+      - "--certificatesresolvers.newporthttp.acme.email=me@jackharrhy.com"
+      - "--certificatesresolvers.newporthttp.acme.httpchallenge=true"
+      - "--certificatesresolvers.newporthttp.acme.httpchallenge.entrypoint=web"
+      - "--certificatesresolvers.newporthttp.acme.storage=/letsencrypt/acme-http.json"
+      - "--certificatesresolvers.newportdns.acme.email=me@jackharrhy.com"
+      - "--certificatesresolvers.newportdns.acme.dnschallenge=true"
+      - "--certificatesresolvers.newportdns.acme.dnschallenge.provider=digitalocean"
+      - "--certificatesresolvers.newportdns.acme.storage=/letsencrypt/acme-dns.json"
+      - "--api.dashboard=true"
+      - "--api.insecure=true"
+      - "--entrypoints.traefik.address=127.0.0.1:18081"
+    env_file:
+      - ./.runtime-secrets/traefik.env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - ./volumes/traefik_letsencrypt_data:/letsencrypt
+
+  watchtower:
+    image: ghcr.io/nicholas-fedor/watchtower:1.24.1
+    restart: unless-stopped
+    environment:
+      DOCKER_CONFIG: /config
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_LIFECYCLE_HOOKS: "true"
+      WATCHTOWER_SCHEDULE: "0 */10 * * * *"
+      WATCHTOWER_ROLLING_RESTART: "true"
+      # Compose startup ordering is not a legacy Docker runtime link.
+      WATCHTOWER_USE_COMPOSE_DEPENDS_ON: "false"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /home/jack/.docker:/config:ro
+    env_file:
+      - ./.runtime-secrets/watchtower.env
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+
+  cado:
+    image: ghcr.io/jackharrhy/cado-search:latest
+    restart: unless-stopped
+    user: root
+    networks: [web]
+    volumes:
+      - /mnt/terrabud/docker-data/newport/cado:/data
+    environment:
+      - CADO_PUBLIC_BASE_URL=https://cado.jackharrhy.dev
+    labels:
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.cado.loadbalancer.server.port=8000"
+      - "traefik.http.routers.cado.rule=Host(`cado.jackharrhy.dev`)"
+      - "traefik.http.routers.cado.entrypoints=web"
+
+  4orm:
+    image: ghcr.io/jackharrhy/4orm:main
+    restart: unless-stopped
+    networks: [web]
+    env_file:
+      - ./.runtime-secrets/4orm.env
+    environment:
+      - FOURM_ENV=production
+      - SITE_URL=https://4orm.harrhy.xyz
+      - OIDC_ISSUER=https://auth.jackharrhy.dev
+      - OIDC_CLIENT_ID=396747761673830403
+      - OIDC_REDIRECT_URI=https://4orm.harrhy.xyz/auth/callback
+      - CENTRAL_AUTH_ENROLLMENT_KEY_FILE=/run/secrets/enrollment.json
+      - OIDC_PROJECT_ID=396747759928999939
+      - OIDC_ORGANIZATION_ID=396722364273983491
+      - OIDC_CLI_CLIENT_ID=398729205979873283
+      - OIDC_API_CREDENTIALS_FILE=/run/secrets/fourm-api.json
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    volumes:
+      - /mnt/terrabud/docker-data/newport/4orm_data:/app/data
+      - /mnt/terrabud/docker-data/newport/4orm_uploads:/app/uploads
+      - /mnt/terrabud/docker-data/newport/4orm_backups:/app/backups
+      - ./jack-auth/.runtime-secrets/fourm-enrollment-key.json:/run/secrets/enrollment.json:ro
+      - ./.runtime-secrets/fourm-api.json:/run/secrets/fourm-api.json:ro
+    labels:
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.4orm.loadbalancer.server.port=8000"
+      - "traefik.http.routers.4orm.rule=Host(`4orm.harrhy.xyz`)"
+      - "traefik.http.routers.4orm.entrypoints=web"
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  adam_eats:
+    image: ghcr.io/jackharrhy/adam__eats:main
+    restart: unless-stopped
+    networks: [web]
+    environment:
+      - EMDASH_SITE_URL=https://adam-eats.jackharrhy.dev
+    env_file:
+      - ./.runtime-secrets/adam_eats.env
+    volumes:
+      - ./volumes/adam_eats:/app/data
+    labels:
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.adam_eats.loadbalancer.server.port=4321"
+      - "traefik.http.routers.adam_eats.rule=Host(`adam-eats.jackharrhy.dev`)"
+      - "traefik.http.routers.adam_eats.entrypoints=web"
+
+  artbin:
+    image: ghcr.io/jackharrhy/artbin:latest
+    restart: unless-stopped
+    networks: [web]
+    env_file:
+      - ./.runtime-secrets/artbin-central-auth.env
+      - ./.runtime-secrets/artbin-support.env
+    environment:
+      - ARTBIN_URL=https://artbin.jackharrhy.dev
+      - HARRHY_ARTBIN_BROWSER_ORIGIN=https://artbin.harrhy.xyz
+    volumes:
+      - /mnt/terrabud/docker-data/newport/artbin_tea_data/data:/app/apps/artbin/data
+      - /mnt/terrabud/docker-data/newport/artbin_tea_data/uploads:/app/apps/artbin/public/uploads
+      - /mnt/terrabud/docker-data/newport/artbin_tea_data/tmp:/app/apps/artbin/tmp/uploads
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.artbin.loadbalancer.server.port=3000"
+      - "traefik.http.routers.artbin.rule=Host(`artbin.jackharrhy.dev`) || Host(`artbin.harrhy.xyz`)"
+      - "traefik.http.routers.artbin.entrypoints=web"
+
+  footbag-web:
+    image: footbag-web:latest
+    env_file: [.runtime-secrets/footbag.env]
+    pull_policy: never
+    restart: unless-stopped
+    networks: [web]
+    environment:
+      TELEMETRY_DB_PATH: "/data/telemetry.db"
+      GEOIP_DB_PATH: "/data/dbip-city-lite.mmdb"
+      FOOTBAG_SUPERVISOR_URL: "http://footbag-hub:7770"
+    volumes:
+      - type: bind
+        source: /mnt/terrabud/docker-data/newport/footbag/releases
+        target: /usr/share/nginx/html/releases
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /mnt/terrabud/docker-data/newport/footbag/data
+        target: /data
+        bind:
+          create_host_path: false
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=newport_web"
+      - "traefik.http.routers.footbag.rule=Host(`footbag.harrhy.xyz`)"
+      - "traefik.http.routers.footbag.entrypoints=websecure"
+      - "traefik.http.routers.footbag.tls.certresolver=newporthttp"
+      - "traefik.http.routers.footbag.service=footbag"
+      - "traefik.http.services.footbag.loadbalancer.server.port=80"
+      - "com.centurylinklabs.watchtower.enable=false"
+
+  footbag-hub:
+    image: footbag-hub:latest
+    env_file: [.runtime-secrets/footbag.env]
+    pull_policy: never
+    restart: unless-stopped
+    networks: [web]
+    environment:
+      FOOTBAG_PORT: "7777"
+      FOOTBAG_TELEMETRY_URL: "http://footbag-web/api/telemetry"
+    ports:
+      - "192.168.2.30:7777:7777/udp"
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+
+  world:
+    image: ghcr.io/jackharrhy/world:latest
+    restart: unless-stopped
+    environment:
+      CELLD_VAR_HARRHY_WORLD_ORIGIN: https://world.harrhy.xyz
+    volumes:
+      - /mnt/terrabud/docker-data/newport/world_celld:/app/.celld
+    ports:
+      - "127.0.0.1:22141:44100"
+    stop_grace_period: 90s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+
+  maps-ui:
+    image: ghcr.io/jackharrhy/worldview:latest
+    restart: unless-stopped
+    networks: [web, maps_backend]
+    environment:
+      - CELLD_VAR_MAPS_SERVICE_ORIGIN=http://maps-service:8792
+      - CELLD_VAR_MAPS_COLLABORATION_ORIGIN=http://maps-collaboration:44100
+      - CELLD_TRUST_FORWARDED_HEADERS=1
+    volumes:
+      - /mnt/terrabud/docker-data/newport/maps_ui_celld:/app/.celld
+    ports:
+      - "127.0.0.1:8790:8790"
+    pids_limit: 128
+    mem_limit: 1g
+    cpus: 2
+    stop_grace_period: 90s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.maps-ui.loadbalancer.server.port=8790"
+      - "traefik.http.routers.maps-ui.rule=Host(`worldview.harrhy.xyz`)"
+      - "traefik.http.routers.maps-ui.entrypoints=web"
+      - "traefik.http.routers.maps-ui.middlewares=maps-public-origin"
+      - "traefik.http.middlewares.maps-public-origin.headers.customrequestheaders.X-Forwarded-Host=worldview.harrhy.xyz"
+      - "traefik.http.middlewares.maps-public-origin.headers.customrequestheaders.X-Forwarded-Proto=https"
+
+  maps-service:
+    image: ghcr.io/jackharrhy/worldview-service:latest
+    restart: unless-stopped
+    stop_grace_period: 90s
+    networks: [web, maps_backend]
+    env_file:
+      - ./.runtime-secrets/maps-ticket.env
+      - ./.runtime-secrets/maps-artbin-auth.env
+      - ./.runtime-secrets/maps-central-auth.env
+    environment:
+      - HARRHY_MAPS_URL=https://worldview.harrhy.xyz
+      - HARRHY_MAPS_COLLABORATION_URL=http://maps-collaboration:44100
+      - HARRHY_MAPS_ARTBIN_URL=https://artbin.jackharrhy.dev
+      - AUTH_ISSUER=https://auth.jackharrhy.dev
+      - HARRHY_MAPS_QUAKE_COMPILER_URL=http://maps-compiler:8788
+      - HARRHY_MAPS_GOWER_COMPILER_URL=http://maps-gower-compiler:8788
+    volumes:
+      - /mnt/terrabud/docker-data/newport/maps_service_tea:/app/data
+    pids_limit: 128
+    mem_limit: 2g
+    cpus: 2
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  maps-collaboration:
+    image: ghcr.io/jackharrhy/worldview-collaboration:latest
+    restart: unless-stopped
+    networks: [maps_backend]
+    environment:
+      - CELLD_VARS_FILE=/run/secrets/maps-ticket.env
+    volumes:
+      - /mnt/terrabud/docker-data/newport/maps_collaboration_tea_v2:/app/.celld
+      - ./.runtime-secrets/maps-ticket.env:/run/secrets/maps-ticket.env:ro
+    pids_limit: 128
+    mem_limit: 1g
+    cpus: 1
+    stop_grace_period: 90s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  maps-compiler:
+    image: ghcr.io/jackharrhy/worldview-compiler:latest
+    restart: unless-stopped
+    networks: [maps_backend]
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    environment:
+      - HARRHY_MAPS_COMPILER_ORIGINS=https://worldview.harrhy.xyz
+      - HARRHY_MAPS_COMPILER_MAX_CONCURRENT=1
+      - HARRHY_MAPS_COMPILER_THREADS=2
+      - HARRHY_MAPS_COMPILER_TIMEOUT_MS=60000
+      - HARRHY_MAPS_COMPILER_MAX_REQUEST_BYTES=188743680
+      - HARRHY_MAPS_COMPILER_MAX_MAP_BYTES=2097152
+      - HARRHY_MAPS_COMPILER_MAX_ASSET_BASE64_BYTES=180355072
+      - HARRHY_MAPS_COMPILER_MAX_ARTIFACT_BYTES=67108864
+      - ERICW_QBSP=/opt/ericw-tools/qbsp
+      - ERICW_VIS=/opt/ericw-tools/vis
+      - ERICW_LIGHT=/opt/ericw-tools/light
+    volumes:
+      - /home/jack/.local/lib/ericw-tools/2.0.0-alpha11:/opt/ericw-tools:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 2g
+    cpus: 2
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  maps-gower-compiler:
+    image: ghcr.io/jackharrhy/worldview-compiler:latest
+    restart: unless-stopped
+    networks: [maps_backend]
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    environment:
+      - HARRHY_MAPS_GAME_PROFILE=gower
+      - HARRHY_MAPS_COMPILER_ORIGINS=https://worldview.harrhy.xyz
+      - HARRHY_MAPS_COMPILER_MAX_CONCURRENT=1
+      - HARRHY_MAPS_COMPILER_THREADS=6
+      - HARRHY_MAPS_COMPILER_TIMEOUT_MS=1800000
+      - HARRHY_MAPS_COMPILER_MAX_REQUEST_BYTES=188743680
+      - HARRHY_MAPS_COMPILER_MAX_MAP_BYTES=2097152
+      - HARRHY_MAPS_COMPILER_MAX_ASSETS=64
+      - HARRHY_MAPS_COMPILER_MAX_ASSET_BASE64_BYTES=180355072
+      - HARRHY_MAPS_COMPILER_MAX_ARTIFACT_BYTES=67108864
+      - ERICW_QBSP=/opt/ericw-tools/qbsp
+      - ERICW_VIS=/opt/ericw-tools/vis
+      - ERICW_LIGHT=/opt/ericw-tools/light
+    volumes:
+      - /home/jack/.local/lib/ericw-tools/2.0.0-alpha11:/opt/ericw-tools:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 4g
+    cpus: 6
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  ref-celld:
+    image: ghcr.io/jackharrhy/ref:latest
+    restart: unless-stopped
+    networks: [web]
+    ports:
+      - "127.0.0.1:8794:8080"
+    environment:
+      - CELLD_VARS_FILE=/run/secrets/ref.env
+      - CELLD_VAR_HARRHY_REF_ALTERNATE_BROWSER_ORIGIN=https://ref.harrhy.xyz
+      - CELLD_TRUST_FORWARDED_HEADERS=1
+    volumes:
+      - /mnt/terrabud/docker-data/newport/ref_celld_tea:/app/.celld
+      - ./.runtime-secrets/ref.env:/run/secrets/ref.env:ro
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1
+    stop_grace_period: 90s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.ref-celld.loadbalancer.server.port=8080"
+      - "traefik.http.routers.ref-celld.rule=Host(`ref.jackharrhy.dev`)"
+      - "traefik.http.routers.ref-celld.entrypoints=web"
+      - "traefik.http.routers.ref-celld.service=ref-celld"
+      # Mug terminates TLS; Celld needs the browser origin for WebSocket checks.
+      - "traefik.http.routers.ref-celld.middlewares=ref-public-origin"
+      - "traefik.http.middlewares.ref-public-origin.headers.customrequestheaders.X-Forwarded-Host=ref.jackharrhy.dev"
+      - "traefik.http.middlewares.ref-public-origin.headers.customrequestheaders.X-Forwarded-Proto=https"
+      - "traefik.http.routers.ref-alternate.rule=Host(`ref.harrhy.xyz`)"
+      - "traefik.http.routers.ref-alternate.entrypoints=web"
+      - "traefik.http.routers.ref-alternate.service=ref-celld"
+      - "traefik.http.routers.ref-alternate.middlewares=ref-alternate-origin"
+      - "traefik.http.middlewares.ref-alternate-origin.headers.customrequestheaders.X-Forwarded-Host=ref.harrhy.xyz"
+      - "traefik.http.middlewares.ref-alternate-origin.headers.customrequestheaders.X-Forwarded-Proto=https"
+
+  marky:
+    image: ghcr.io/jackharrhy/marky:latest
+    restart: unless-stopped
+    networks: [web]
+    env_file:
+      - ./.runtime-secrets/marky-central-auth.env
+    environment:
+      - MARKY_AUTH=central
+      - MARKY_BASE_URL=https://md.jackharrhy.dev
+      - MARKY_CONTENT_DIR=/app/data/content
+      - MARKY_SESSION_DIR=/app/data/sessions
+    volumes:
+      - /mnt/terrabud/docker-data/newport/marky_tea:/app/data
+    pids_limit: 128
+    mem_limit: 512m
+    labels:
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.marky.loadbalancer.server.port=44100"
+      - "traefik.http.routers.marky.rule=Host(`md.jackharrhy.dev`)"
+      - "traefik.http.routers.marky.entrypoints=web"
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  rotund_org:
+    image: ghcr.io/jackharrhy/rotund:latest
+    restart: unless-stopped
+    networks: [web]
+    env_file: [.runtime-secrets/rotund-portal.env]
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 128
+    labels:
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.rotund.loadbalancer.server.port=80"
+      - "traefik.http.routers.rotund.rule=Host(`rotund.org`)"
+      - "traefik.http.routers.rotund.entrypoints=web"
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  stickertrade:
+    image: ghcr.io/fogo-sh/stickertrade:latest
+    restart: unless-stopped
+    networks: [web]
+    env_file:
+      - ./.runtime-secrets/stickertrade.env
+    volumes:
+      - ./volumes/stickertrade_db:/app/db
+      - ./volumes/stickertrade_uploads:/app/tmp/uploads
+      - ./volumes/stickertrade_sessions:/app/tmp/sessions
+    labels:
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.stickertrade.loadbalancer.server.port=44100"
+      - "traefik.http.routers.stickertrade.rule=Host(`stickertrade.ca`)"
+      - "traefik.http.routers.stickertrade.entrypoints=web"
+
+  miniflux:
+    image: ghcr.io/miniflux/miniflux:latest
+    restart: unless-stopped
+    depends_on: [miniflux_db]
+    networks: [web, miniflux]
+    env_file:
+      - ./.runtime-secrets/miniflux.env
+    labels:
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.miniflux.loadbalancer.server.port=8080"
+      - "traefik.http.routers.miniflux.rule=Host(`miniflux.jackharrhy.dev`)"
+      - "traefik.http.routers.miniflux.entrypoints=web"
+
+  miniflux_db:
+    image: postgres:19.0@sha256:d2c8a7d3d224a9c0335bf9f69ae6ad0b9aa7d88c4b64bab89f0f261332f6d4de
+    restart: unless-stopped
+    networks: [miniflux]
+    volumes:
+      - ./volumes/miniflux_db19:/var/lib/postgresql
+    env_file:
+      - ./.runtime-secrets/miniflux_db.env
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+
+
+  bar:
+    image: ghcr.io/jackharrhy/bar:main
+    restart: unless-stopped
+    networks: [web]
+    labels:
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.middlewares.bar-strip-prefix.stripprefix.prefixes=/bar"
+      - "traefik.http.services.bar.loadbalancer.server.port=8080"
+      - "traefik.http.routers.bar.rule=(Host(`jackharrhy.dev`) && PathPrefix(`/bar`))"
+      - "traefik.http.routers.bar.middlewares=bar-strip-prefix@docker"
+      - "traefik.http.routers.bar.entrypoints=web"
+
+  duaas:
+    image: ghcr.io/jackharrhy/duaas:main
+    restart: unless-stopped
+    networks: [web]
+    labels:
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.middlewares.duaas-strip-prefix.stripprefix.prefixes=/urandom"
+      - "traefik.http.services.duaas.loadbalancer.server.port=8000"
+      - "traefik.http.routers.duaas.rule=(Host(`jackharrhy.dev`) && PathPrefix(`/urandom`))"
+      - "traefik.http.routers.duaas.middlewares=duaas-strip-prefix@docker"
+      - "traefik.http.routers.duaas.entrypoints=web"
+
+  phapbot:
+    image: ghcr.io/jackharrhy/phapbot:latest
+    restart: unless-stopped
+    env_file:
+      - ./.runtime-secrets/phapbot.env
+
+  incydecy:
+    image: ghcr.io/jackharrhy/incydecy:main
+    restart: unless-stopped
+    env_file:
+      - ./.runtime-secrets/incydecy.env
+    volumes:
+      - ./volumes/incydecy:/app/data
+
+  steve:
+    image: ghcr.io/jackharrhy/letters-to-steve:latest
+    restart: unless-stopped
+    networks: [web]
+    env_file:
+      - ./.runtime-secrets/steve.env
+    environment:
+      - DATABASE_PATH=/app/data/letters.sqlite
+      - UPLOAD_DIRECTORY=/app/data/uploads
+      - TRUST_PROXY=true
+    volumes:
+      - /mnt/terrabud/docker-data/newport/steve_tea_data:/app/data
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.steve.loadbalancer.server.port=44110"
+      - "traefik.http.routers.steve.rule=Host(`steve-letter-writ.ing`)"
+      - "traefik.http.routers.steve.entrypoints=web"
+
+  notscared_site:
+    image: ghcr.io/jackharrhy/notscared-site:main
+    restart: unless-stopped
+    networks: [web]
+    labels:
+      - "traefik.docker.network=newport_web"
+      - "traefik.enable=true"
+      - "traefik.http.services.notscared_site.loadbalancer.server.port=3000"
+      - "traefik.http.routers.notscared_site.rule=Host(`notsca.red`)"
+      - "traefik.http.routers.notscared_site.entrypoints=web"
+
+  lore:
+    image: ghcr.io/epicgames/lore/loreserver:0.11.0@sha256:62a6ae27091e6a525e3c078d48f81969e8b7dbedab7d4f736cacc5bb575bbae1
+    restart: unless-stopped
+    user: "1000:1000"
+    ports:
+      - "100.123.66.70:41337:41337/tcp"
+      - "127.0.0.1:41339:41339/tcp"
+    networks: [web]
+    volumes:
+      - /mnt/terrabud/docker-data/newport/lore:/data
+      - ./lore/local.toml:/etc/lore/config/local.toml:ro
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=false"
+
+  stackcoin:
+    image: ghcr.io/stackcoin/stackcoin:main
+    restart: unless-stopped
+    env_file:
+    - ./.runtime-secrets/stackcoin.env
+    volumes:
+    - /mnt/terrabud/docker-data/newport/stackcoin:/data
+    networks:
+    - web
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -fsS
+      - http://localhost:80/health
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    labels:
+    - com.centurylinklabs.watchtower.enable=true
+    - traefik.docker.network=newport_web
+    - traefik.enable=true
+    - traefik.http.services.stackcoin.loadbalancer.server.port=80
+    - traefik.http.routers.stackcoin.rule=Host(`stackcoin.world`)
+    - traefik.http.routers.stackcoin.entrypoints=web
+
+  luckypot:
+    image: ghcr.io/stackcoin/luckypot:main
+    restart: unless-stopped
+    networks:
+    - web
+    env_file:
+    - ./.runtime-secrets/luckypot.env
+    environment:
+    - LUCKYPOT_DB_PATH=/app/data/luckypot.db
+    volumes:
+    - /mnt/terrabud/docker-data/newport/luckypot:/app/data
+    depends_on:
+      stackcoin:
+        condition: service_healthy
+    labels:
+    - com.centurylinklabs.watchtower.enable=true
+    - traefik.enable=false
+
+  burger:
+    image: ghcr.io/jackharrhy/burger:latest
+    restart: unless-stopped
+    networks:
+    - web
+    environment:
+    - NODE_ENV=production
+    - DB_PATH=/app/data/burger.db
+    - AUTH_ISSUER=https://auth.jackharrhy.dev
+    - AUTH_CLIENT_ID=398737918404919299
+    - AUTH_PROJECT_ID=398737915301068803
+    - BURGER_URL=https://big.burger.beauty
+    volumes:
+    - /mnt/terrabud/docker-data/newport/burger_data:/app/data
+    labels:
+    - com.centurylinklabs.watchtower.enable=true
+    - traefik.docker.network=newport_web
+    - traefik.enable=true
+    - traefik.http.services.burger.loadbalancer.server.port=5000
+    - traefik.http.routers.burger.rule=Host(`big.burger.beauty`)
+    - traefik.http.routers.burger.entrypoints=web
+
+networks:
+  slskd_disconnected:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.34.0/29
+  dns:
+  navidrome_backend:
+    ipam:
+      config:
+        - subnet: 172.30.33.0/29
+          gateway: 172.30.33.1
+  jack_auth_backend:
+    internal: true
+  web:
+  maps_backend:
+    internal: true
+
+  miniflux:
+  sluggers_super_draft:

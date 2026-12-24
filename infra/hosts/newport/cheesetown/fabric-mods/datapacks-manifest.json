@@ -1,0 +1,139 @@
+{
+  "minecraft": "26.3",
+  "bundle": {
+    "source_url": "https://vanillatweaks.net/download/VanillaTweaks_d243327_UNZIP_ME.zip",
+    "path": "/mnt/terrabud/builds/cheesetown-26.3/datapacks/VanillaTweaks_d243327_UNZIP_ME.zip",
+    "sha256": "0c7ce6b1af051d89f8be8d5f2787505d3f1f525fd7e1b85b11b17493cf685178"
+  },
+  "artifacts": [
+    {
+      "filename": "more mob heads v2.20.1 (MC 26.3).zip",
+      "path": "/mnt/terrabud/builds/cheesetown-26.3/datapacks/more mob heads v2.20.1 (MC 26.3).zip",
+      "size": 267736,
+      "sha256": "0d393660372f81fa7a885e5e22632a8ecf0921aa26239e14ce064eb354c14e84",
+      "source_url": "https://vanillatweaks.net/download/VanillaTweaks_d243327_UNZIP_ME.zip",
+      "source_picker": "https://vanillatweaks.net/picker/datapacks/",
+      "minecraft": "26.3",
+      "pack_metadata": [
+        [
+          "pack.mcmeta",
+          {
+            "pack": {
+              "description": [
+                {
+                  "text": "More Mob Heads",
+                  "color": "gold"
+                },
+                {
+                  "text": "\nvanillatweaks.net",
+                  "color": "yellow"
+                }
+              ],
+              "min_format": [
+                121,
+                0
+              ],
+              "max_format": [
+                121,
+                0
+              ]
+            },
+            "overlays": {
+              "entries": [
+                {
+                  "directory": "overlay_107_1",
+                  "min_format": [
+                    121,
+                    0
+                  ],
+                  "max_format": [
+                    121,
+                    0
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      ],
+      "publisher_hashes": null,
+      "verification": "Downloaded from official HTTPS picker-generated Minecraft26.3 bundle; archive CRC and local SHA-256 verified. No publisher checksum supplied."
+    },
+    {
+      "filename": "player head drops v1.1.18 (MC 26.3).zip",
+      "path": "/mnt/terrabud/builds/cheesetown-26.3/datapacks/player head drops v1.1.18 (MC 26.3).zip",
+      "size": 6547,
+      "sha256": "b616fa81c642238996fef71adce2ab09df68b9a3c28980f2e978f2c6b7ac25d6",
+      "source_url": "https://vanillatweaks.net/download/VanillaTweaks_d243327_UNZIP_ME.zip",
+      "source_picker": "https://vanillatweaks.net/picker/datapacks/",
+      "minecraft": "26.3",
+      "pack_metadata": [
+        [
+          "pack.mcmeta",
+          {
+            "pack": {
+              "description": [
+                {
+                  "text": "Player Head Drops",
+                  "color": "gold"
+                },
+                {
+                  "text": "\nvanillatweaks.net",
+                  "color": "yellow"
+                }
+              ],
+              "min_format": [
+                121,
+                0
+              ],
+              "max_format": [
+                121,
+                0
+              ]
+            }
+          }
+        ]
+      ],
+      "publisher_hashes": null,
+      "verification": "Downloaded from official HTTPS picker-generated Minecraft26.3 bundle; archive CRC and local SHA-256 verified. No publisher checksum supplied."
+    },
+    {
+      "filename": "wandering trades v1.7.18 (MC 26.3).zip",
+      "path": "/mnt/terrabud/builds/cheesetown-26.3/datapacks/wandering trades v1.7.18 (MC 26.3).zip",
+      "size": 29476,
+      "sha256": "7c931000269ce9d7b716f8f142eed2e3e99966960141e1d236bf11a2af8533d5",
+      "source_url": "https://vanillatweaks.net/download/VanillaTweaks_d243327_UNZIP_ME.zip",
+      "source_picker": "https://vanillatweaks.net/picker/datapacks/",
+      "minecraft": "26.3",
+      "pack_metadata": [
+        [
+          "pack.mcmeta",
+          {
+            "pack": {
+              "description": [
+                {
+                  "text": "Wandering Trades \u2500 Blocks Only Edition",
+                  "color": "gold"
+                },
+                {
+                  "text": "\nvanillatweaks.net",
+                  "color": "yellow"
+                }
+              ],
+              "min_format": [
+                121,
+                0
+              ],
+              "max_format": [
+                121,
+                0
+              ]
+            }
+          }
+        ]
+      ],
+      "publisher_hashes": null,
+      "verification": "Downloaded from official HTTPS picker-generated Minecraft26.3 bundle; archive CRC and local SHA-256 verified. No publisher checksum supplied."
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+hash-format = "sha256"
+
+[[files]]
+file = "config/DistantHorizons.toml"
+hash = "de204cbf54db60f4be21ae76d7b872db6f9515325a16394c6b2d3d61d0338be4"
+
+[[files]]
+file = "config/sound_physics_remastered/soundphysics.properties"
+hash = "8e6ee1cb3bfa681390e6ed18c0b50d39b56ef217c392bdfe1a9c2513681a5433"
+
+[[files]]
+file = "mods/appleskin.pw.toml"
+hash = "52f41740bb50576745e55456b44819dda3144e80e05c63f1cf6eb0422871a389"
+metafile = true
+
+[[files]]
+file = "mods/cloth-config.pw.toml"
+hash = "9fd4c6ae870da1d7c4cb5a7b5fe9ba678e0911ebb748cdcadb6a7ff1660dc9af"
+metafile = true
+
+[[files]]
+file = "mods/distanthorizons.pw.toml"
+hash = "dd8049b57c04c865f57236f30a96330b8fb5a679b93e7021e3a1a0357f356144"
+metafile = true
+
+[[files]]
+file = "mods/entityculling.pw.toml"
+hash = "329986d18817ea102ef450303978a1fdac8ecd90b03ffd7dd2ac2ce5cb129b62"
+metafile = true
+
+[[files]]
+file = "mods/fabric-api.pw.toml"
+hash = "fe910d1d8b8c1d08dce1626b834bb6ba2a0da305f1886600bda370766ff0a7c1"
+metafile = true
+
+[[files]]
+file = "mods/fabric-language-kotlin.pw.toml"
+hash = "cb0efdaa767095cbb5353fcf1f7a39e1167f536d8dc1b1a8e1298b453f2e47d0"
+metafile = true
+
+[[files]]
+file = "mods/immediatelyfast.pw.toml"
+hash = "82eaa6ed6921e4e6480ece6485b32358ee01ca1735aab6679e4cdf36f32d0b7e"
+metafile = true
+
+[[files]]
+file = "mods/iris.pw.toml"
+hash = "e2bb4db06004aec3d3548d9875a36f5b70588166fa2cf761bcc47be7ddfe94ab"
+metafile = true
+
+[[files]]
+file = "mods/modmenu.pw.toml"
+hash = "e9c29abe302a07c972411207900c0f3c0a565f83a124002a4e60dfcdba20ccf9"
+metafile = true
+
+[[files]]
+file = "mods/mouse-tweaks.pw.toml"
+hash = "e9b58d6764a0b3d1322e86d671fa141c8c003dd18213df1c6da06aa89eecbfed"
+metafile = true
+
+[[files]]
+file = "mods/placeholder-api.pw.toml"
+hash = "5e7c86d36109f177c330068dbb22168d3d95520caac116d172ada60fc25ccb21"
+metafile = true
+
+[[files]]
+file = "mods/shulkerboxtooltip.pw.toml"
+hash = "3fe9bb10ff76d9a5a06eda7e4d4528020ff52d5c61da687031518e45aad7716a"
+metafile = true
+
+[[files]]
+file = "mods/simple-voice-chat.pw.toml"
+hash = "4ee816f1769041daa0b78fdc57aba4c0f0817687172a999b998e9c0e9c709f0d"
+metafile = true
+
+[[files]]
+file = "mods/sodium.pw.toml"
+hash = "bb4973c272697eed8d5d556420659b04c4f9c146c16b19c6162269e45c78f652"
+metafile = true
+
+[[files]]
+file = "mods/sound-physics-remastered.pw.toml"
+hash = "061f99789bb79f51935c81ff9c17aa1e886ccbace8e6d5239e55c456e4306139"
+metafile = true
+
+[[files]]
+file = "mods/yacl.pw.toml"
+hash = "dbb0398ff890b7af7fa89acb5c1e957bd1e719f1ec91026fc0f09223ad504368"
+metafile = true
+
+[[files]]
+file = "mods/zoomify.pw.toml"
+hash = "a1c717ab22b3f842dac4b3eea32d41655851759902e6540d8615313642e430eb"
+metafile = true

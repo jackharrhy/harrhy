@@ -1,0 +1,104 @@
+http:
+  routers:
+    slskd:
+      rule: Host(`slskd.rotund.org`)
+      entryPoints: [web]
+      service: slskd
+      middlewares: [slskd-auth@docker]
+    pi:
+      rule: Host(`pi.jackharrhy.dev`)
+      entryPoints: [pitailnet]
+      service: pi
+      middlewares: [pi-proxy-marker]
+      tls:
+        certResolver: newportdns
+        domains:
+          - main: pi.jackharrhy.dev
+            sans: ['*.pi.jackharrhy.dev']
+    wonder-site:
+      rule: Host(`wonder.pi.jackharrhy.dev`)
+      entryPoints: [pitailnet]
+      service: wonder-site
+      tls: {}
+    sluggers-old:
+      rule: Host(`sluggers-old.pi.jackharrhy.dev`)
+      entryPoints: [pitailnet]
+      service: sluggers-old
+      tls: {}
+    private-hosting-atlas:
+      rule: Host(`atlas.pi.jackharrhy.dev`)
+      entryPoints: [pitailnet]
+      service: private-hosting-auth
+      tls: {}
+    private-hosting-go-demo:
+      rule: Host(`go-demo.pi.jackharrhy.dev`)
+      entryPoints: [pitailnet]
+      service: private-hosting-auth
+      tls: {}
+    browse-mcp:
+      rule: Host(`browse.pi.jackharrhy.dev`) && Path(`/mcp`)
+      entryPoints: [pitailnet]
+      service: browse-mcp
+      tls: {}
+    world-public-origin:
+      rule: Host(`world.harrhy.xyz`) && ClientIP(`100.124.6.111/32`) && (Method(`GET`) || Method(`HEAD`)) && (Path(`/`) || Path(`/healthz`) || Path(`/maps/hall.bsp`) || Path(`/world.css`) || Path(`/room`) || PathRegexp(`^/(assets|textures|billboard|audio)/[A-Za-z0-9_.-]+$`))
+      entryPoints: [web]
+      service: world-public
+    direct-wan-guard:
+      rule: '!Host(`cheesetown.rocks`) && !Host(`jellyfin.rotund.org`) && !Host(`footbag.harrhy.xyz`) && !(ClientIP(`127.0.0.0/8`) || ClientIP(`10.0.0.0/8`) || ClientIP(`172.16.0.0/12`)
+        || ClientIP(`192.168.0.0/16`) || ClientIP(`100.64.0.0/10`) || ClientIP(`::1/128`) || ClientIP(`fc00::/7`))'
+      entryPoints: [web]
+      priority: 1000000
+      service: noop@internal
+  services:
+    world-public:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://127.0.0.1:22141
+    private-hosting-auth:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://127.0.0.1:21980
+    sluggers-old:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://127.0.0.1:18951
+    slskd:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://172.30.34.2:5030
+    browse-mcp:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://127.0.0.1:19989
+    wonder-site:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://127.0.0.1:18810
+    pi:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://127.0.0.1:8788
+  middlewares:
+    pi-proxy-marker:
+      headers:
+        customRequestHeaders:
+          X-P2-Proxy-Secret: '1'
+    cheesetown-app-path:
+      chain:
+        middlewares: [cheesetown-app-slash, cheesetown-app-strip-prefix]
+    cheesetown-app-slash:
+      redirectRegex:
+        regex: ^(https?://[^/]+/(map|item-sorter|storefront))(\?.*)?$
+        replacement: ${1}/${3}
+        permanent: true
+    cheesetown-app-strip-prefix:
+      stripPrefix:
+        prefixes: [/map, /item-sorter, /storefront]

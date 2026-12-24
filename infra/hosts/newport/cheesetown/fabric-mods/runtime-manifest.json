@@ -1,0 +1,115 @@
+{
+  "minecraft": "26.3",
+  "fabric_loader": "0.20.1",
+  "fabric_launcher": "1.1.2",
+  "mods": [
+    {
+      "project": "fabric-api",
+      "version": "0.165.0+26.3",
+      "version_id": "EQKgpeKu",
+      "release_type": "release",
+      "source_url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/EQKgpeKu/fabric-api-0.165.0%2B26.3.jar",
+      "filename": "fabric-api-0.165.0+26.3.jar",
+      "sha256": "18442e2ad466d6ef41c37dbb4cb68495e6ca6658b1f1ee9be76143d155ef2c88"
+    },
+    {
+      "project": "distanthorizons",
+      "version": "3.3.4-26.3",
+      "version_id": "TGgEbP9A",
+      "release_type": "release",
+      "source_url": "https://cdn.modrinth.com/data/uCdwusMi/versions/TGgEbP9A/DistantHorizons-3.3.4-26.3-fabric-neoforge.jar",
+      "filename": "DistantHorizons-3.3.4-26.3-fabric-neoforge.jar",
+      "sha256": "ba3e5c85a765a109219831df99b99ef5cfcdee05b2dfa6796116993bd48d3947"
+    },
+    {
+      "project": "simple-voice-chat",
+      "version": "fabric-2.6.26+26.3",
+      "version_id": "cZm965sW",
+      "release_type": "beta",
+      "source_url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/cZm965sW/voicechat-fabric-2.6.26%2B26.3.jar",
+      "filename": "voicechat-fabric-2.6.26+26.3.jar",
+      "sha256": "d3644597c6d9e6c578ca239815d9c7966c7c463155d1073b05ca8d4af8cdedd0"
+    },
+    {
+      "project": "appleskin",
+      "version": "3.0.10+mc26.3",
+      "version_id": "PHjDtQay",
+      "release_type": "release",
+      "source_url": "https://cdn.modrinth.com/data/EsAfCjCV/versions/PHjDtQay/appleskin-fabric-mc26.3-3.0.10.jar",
+      "filename": "appleskin-fabric-mc26.3-3.0.10.jar",
+      "sha256": "cb05087c39f0d860611aa1fae7cf63560214d1b71378a7c903c18dc370b5c3ce"
+    },
+    {
+      "project": "bluemap",
+      "version": "5.29-fabric",
+      "version_id": "SX74rxzP",
+      "release_type": "release",
+      "source_url": "https://cdn.modrinth.com/data/swbUV1cr/versions/SX74rxzP/bluemap-5.29-fabric.jar",
+      "filename": "bluemap-5.29-fabric.jar",
+      "sha256": "47aade220d75e307342176ca4abc83493a55276f2084835e7ca6880c640c0430"
+    },
+    {
+      "project": "luckperms",
+      "version": "v5.5.85-fabric",
+      "version_id": "DzQPkkXY",
+      "release_type": "release",
+      "source_url": "https://cdn.modrinth.com/data/Vebnzrzj/versions/DzQPkkXY/LuckPerms-Fabric-5.5.85.jar",
+      "filename": "LuckPerms-Fabric-5.5.85.jar",
+      "sha256": "18598fcb95a83f6723d8bc68a905500ed5ecac92e9909ce1f25409cdebe2df49"
+    },
+    {
+      "project": "lithium",
+      "version": "mc26.3-0.26.2-fabric",
+      "version_id": "xS0Q8LSi",
+      "release_type": "release",
+      "source_url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/xS0Q8LSi/lithium-fabric-0.26.2%2Bmc26.3.jar",
+      "filename": "lithium-fabric-0.26.2+mc26.3.jar",
+      "sha256": "0be5b17ef9f6e9244cd07b24b227553a73aec0cf93158cf28099f3094c167f1b"
+    },
+    {
+      "project": "audioplayer",
+      "version": "fabric-2.5.1+26.3",
+      "version_id": "p6mjD7hC",
+      "release_type": "release",
+      "source_url": "https://cdn.modrinth.com/data/SRlzjEBS/versions/p6mjD7hC/audioplayer-fabric-2.5.1%2B26.3.jar",
+      "filename": "audioplayer-fabric-2.5.1+26.3.jar",
+      "sha256": "85d9da2354919fad25cd9fd2532cb7cfe62bd4bbe44ee0051ce6e80dc4430367"
+    },
+    {
+      "project": "image2map",
+      "version": "0.15.0+26.3",
+      "version_id": "RLSKXT7Y",
+      "release_type": "release",
+      "source_url": "https://cdn.modrinth.com/data/13RpG7dA/versions/RLSKXT7Y/image2map-0.15.0%2B26.3.jar",
+      "filename": "image2map-0.15.0+26.3.jar",
+      "sha256": "4b581c472236d260f536f8eab74bf7597e1701b6929f77dc3874d800e828059a"
+    },
+    {
+      "project": "takeaseat",
+      "version": "1.1.2+26.3",
+      "version_id": "n7pmJHSe",
+      "release_type": "release",
+      "source_url": "https://cdn.modrinth.com/data/VLMe7pfI/versions/n7pmJHSe/takeaseat-1.1.2%2B26.3.jar",
+      "filename": "takeaseat-1.1.2+26.3.jar",
+      "sha256": "31a75c112dd223e9317073b4869b3f019cba38d882a4fa1fa2c05f3a6b9e8f1c"
+    },
+    {
+      "project": "storefront",
+      "repository": "https://github.com/jackharrhy/Storefront",
+      "branch": "fix/fabric-minecraft-26.3",
+      "commit": "e6fc76730969bdf5898e0ffb3c21c0bc4421e55a",
+      "filename": "storefront-fabric-2.0-SNAPSHOT.jar",
+      "sha256": "1180b10d18f2a0bcef0a64479a9b2cb956a4895a36b270f0468f68c082a7ab74",
+      "pull_request": "https://github.com/jackharrhy/Storefront/pull/30"
+    },
+    {
+      "project": "itemsorter",
+      "repository": "https://github.com/jackharrhy/ItemSorter",
+      "branch": "chore/fabric-26.3",
+      "commit": "09ccee625576bf5808f0fde63ec2596bad732f86",
+      "filename": "ItemSorter-Fabric-26.3.jar",
+      "sha256": "3d6c273c59bf207250fadffe34153516ab9d79420f2051e6dbbc8e79c39ef66a",
+      "pull_request": "https://github.com/jackharrhy/ItemSorter/pull/1"
+    }
+  ]
+}
