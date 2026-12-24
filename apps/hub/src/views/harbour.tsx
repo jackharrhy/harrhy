@@ -3402,6 +3402,47 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
   );
 }
 
+const techChipSplitWrapStyles = css({
+  display: "inline-flex",
+  alignItems: "stretch",
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  fontSize: "0.75rem",
+  lineHeight: 1.2,
+  transition: "border-color 120ms ease",
+  "&:hover": {
+    borderColor: tokens.accent,
+  },
+});
+
+const techChipMainLinkStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.3rem",
+  padding: "0.25rem 0.48rem",
+  color: tokens.ink,
+  textDecoration: "none",
+  "&:hover": {
+    background: tokens.selectedSurface,
+    color: tokens.accent,
+  },
+});
+
+const techChipSourceBtnStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "0 0.36rem",
+  borderLeft: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
+  color: tokens.muted,
+  textDecoration: "none",
+  transition: "background-color 120ms ease, color 120ms ease",
+  "&:hover": {
+    background: tokens.selectedSurface,
+    color: tokens.accent,
+  },
+});
+
 const paginationTopBarStyles = css({
   display: "flex",
   flexWrap: "wrap",
@@ -5723,6 +5764,84 @@ export function renderHarbourEntityDetailPage(
                             const techIcon =
                               resolveImageSrc(tech.entity_logo_r2_key) ??
                               getBundledTechIconSrc(tech.entity_slug);
+                            const sourceJobHref = normalizeExternalHref(
+                              ev?.evidence?.jobUrl,
+                            );
+                            const sourceBtnTitle = ev?.evidence?.jobTitle
+                              ? `View source job: "${ev.evidence.jobTitle}"`
+                              : "View source job posting";
+                            const iconEl = techIcon ? (
+                              <img
+                                src={techIcon}
+                                alt=""
+                                loading="lazy"
+                                style={
+                                  fadeChip
+                                    ? "width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0;filter:grayscale(1)"
+                                    : "width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0"
+                                }
+                              />
+                            ) : null;
+                            const ageEl =
+                              !allTechsStale && age ? (
+                                <span style="font-size:0.68rem;color:var(--hui-muted);font-variant-numeric:tabular-nums">
+                                  {age}
+                                </span>
+                              ) : null;
+
+                            if (sourceJobHref) {
+                              return (
+                                <span
+                                  key={tech.entity_id}
+                                  mix={[techChipSplitWrapStyles]}
+                                  style={
+                                    fadeChip
+                                      ? "opacity:0.52;border-style:dashed"
+                                      : undefined
+                                  }
+                                >
+                                  <a
+                                    href={entityDetailHref(tech)}
+                                    title={tooltip}
+                                    mix={[techChipMainLinkStyles]}
+                                    style={
+                                      fadeChip
+                                        ? "color:var(--hui-muted)"
+                                        : undefined
+                                    }
+                                  >
+                                    {iconEl}
+                                    <span>{tech.entity_name}</span>
+                                    {ageEl}
+                                  </a>
+                                  <a
+                                    href={sourceJobHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={sourceBtnTitle}
+                                    aria-label={`${sourceBtnTitle} (${tech.entity_name})`}
+                                    mix={[techChipSourceBtnStyles]}
+                                  >
+                                    <svg
+                                      width="12"
+                                      height="12"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="2"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      aria-hidden="true"
+                                    >
+                                      <circle cx="12" cy="12" r="10" />
+                                      <path d="M12 16v-4" />
+                                      <path d="M12 8h.01" />
+                                    </svg>
+                                  </a>
+                                </span>
+                              );
+                            }
+
                             return (
                               <a
                                 key={tech.entity_id}
@@ -5735,24 +5854,9 @@ export function renderHarbourEntityDetailPage(
                                     : undefined
                                 }
                               >
-                                {techIcon ? (
-                                  <img
-                                    src={techIcon}
-                                    alt=""
-                                    loading="lazy"
-                                    style={
-                                      fadeChip
-                                        ? "width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0;filter:grayscale(1)"
-                                        : "width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0"
-                                    }
-                                  />
-                                ) : null}
+                                {iconEl}
                                 <span>{tech.entity_name}</span>
-                                {!allTechsStale && age ? (
-                                  <span style="font-size:0.68rem;color:var(--hui-muted);font-variant-numeric:tabular-nums">
-                                    {age}
-                                  </span>
-                                ) : null}
+                                {ageEl}
                               </a>
                             );
                           })}
