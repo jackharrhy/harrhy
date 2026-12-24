@@ -3402,6 +3402,15 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
   );
 }
 
+const paginationTopBarStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "0.75rem",
+  padding: "0.35rem 0",
+});
+
 const paginationNavStyles = css({
   display: "flex",
   flexWrap: "wrap",
@@ -3410,6 +3419,13 @@ const paginationNavStyles = css({
   gap: "0.25rem",
   marginTop: space(3),
   paddingTop: space(2),
+});
+
+const paginationNavInlineStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: "0.2rem",
 });
 
 const paginationLinkStyles = css({
@@ -3462,13 +3478,19 @@ export interface HarbourPaginationInfo {
 }
 
 function HarbourPagination(
-  handle: Handle<{ info?: HarbourPaginationInfo }>,
+  handle: Handle<{
+    info?: HarbourPaginationInfo;
+    placement?: "top" | "bottom";
+  }>,
 ) {
   return () => {
     const info = handle.props.info;
+    const placement = handle.props.placement ?? "bottom";
     if (!info || info.total <= info.limit) return null;
     const currentPage = Math.floor(info.offset / info.limit) + 1;
     const totalPages = Math.ceil(info.total / info.limit);
+    const rangeStart = info.offset + 1;
+    const rangeEnd = Math.min(info.offset + info.limit, info.total);
 
     const buildPageHref = (page: number) => {
       const sp = new URLSearchParams();
@@ -3500,8 +3522,13 @@ function HarbourPagination(
     const hasPrev = currentPage > 1;
     const hasNext = currentPage < totalPages;
 
-    return (
-      <nav mix={[paginationNavStyles]} aria-label="Pagination">
+    const controls = (
+      <nav
+        mix={[
+          placement === "top" ? paginationNavInlineStyles : paginationNavStyles,
+        ]}
+        aria-label="Pagination"
+      >
         {hasPrev ? (
           <a
             href={buildPageHref(currentPage - 1)}
@@ -3567,6 +3594,20 @@ function HarbourPagination(
         )}
       </nav>
     );
+
+    if (placement === "top") {
+      return (
+        <div mix={[paginationTopBarStyles]}>
+          <span style="font-size:0.8125rem;color:var(--hui-muted);font-variant-numeric:tabular-nums">
+            Page {currentPage} of {totalPages} · Showing {rangeStart}–{rangeEnd}{" "}
+            of {info.total}
+          </span>
+          {controls}
+        </div>
+      );
+    }
+
+    return controls;
   };
 }
 
@@ -3989,11 +4030,14 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
 
           {hasActiveFilter || sortMode === "newest" ? (
             <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
-              {props.jobs.length} result{props.jobs.length === 1 ? "" : "s"}
+              {props.pagination?.total ?? props.jobs.length} result
+              {(props.pagination?.total ?? props.jobs.length) === 1 ? "" : "s"}
               {props.filters.q ? ` for "${props.filters.q}"` : ""}
             </p>
           ) : null}
         </div>
+
+        <HarbourPagination info={props.pagination} placement="top" />
 
         {/* Company-grouped or newest-first Job Cards */}
         {sortMode === "newest" && sortedNewestJobs.length > 0 ? (
@@ -4790,6 +4834,8 @@ export function renderHarbourEventsPage(
             ) : null}
           </div>
 
+          <HarbourPagination info={props.pagination} placement="top" />
+
           {props.events.length > 0 ? (
             <div mix={[twoUpCardsStyles]}>
               {props.events.map((ev) => (
@@ -4916,6 +4962,8 @@ export function renderHarbourDirectoryPage(
             ) : null}
           </div>
         ) : null}
+
+        <HarbourPagination info={props.pagination} placement="top" />
 
         {activeKind === "technology" ? (
           (() => {
@@ -6341,6 +6389,8 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
             &ldquo;{searchQuery}&rdquo;
           </p>
         ) : null}
+
+        <HarbourPagination info={props.pagination} placement="top" />
 
         {props.items.length > 0 ? (
           <div style="display:flex;flex-direction:column;gap:1.5rem">
