@@ -37,16 +37,16 @@ Verify every zone file before switching A/AAAA records to `bowring` (`51.222.138
 - [x] **`jackharrhy.com`** — 301 redirect web → `harrhy.xyz` (**do NOT touch Fastmail MX / SPF / DKIM / DMARC records!**) *(Wave 1 flipped to `bowring`)*
 - [ ] **`siliconharbour.dev`** — Point to `bowring` (Hub `HarbourOrb`); preserve email/Nightmail records
 - [x] **`andrewgossecomposer.com`** — Point `@` + `www` to `bowring` (Hub TeaCMS); preserves `google-site-verification` TXT *(flipped to `bowring`)*
-- [ ] **`rotund.org`** — Retire media subdomains (`jellyfin`, `seerr`, `sonarr`, `radarr`, `prowlarr`, `qbittorrent`, `cleanuparr`, `slskd`, `music`); keep `@` proxied to `newport` until absorbed
-- [ ] **Kept `newport`-proxied domains** (re-point A/AAAA from `mug` → `bowring`, Caddy proxies over Tailscale):
-  - [ ] `stackcoin.world` *(future migration target)*
-  - [ ] `burger.beauty` (`big.burger.beauty`)
-  - [ ] `notsca.red`
-  - [ ] `steve-letter-writ.ing` *(future Hub TeaCMS plugin)*
-  - [ ] `stickertrade.ca` *(future Hub absorption)*
+- [x] **`rotund.org`** — Retire media subdomains (`jellyfin`, `seerr`, `sonarr`, `radarr`, `prowlarr`, `qbittorrent`, `cleanuparr`, `slskd`, `music`); keep `@` proxied to `newport` until absorbed *(Wave 3 flipped to `bowring`, `jellyfin`/`slskd` deleted)*
+- [x] **Kept `newport`-proxied domains** *(Wave 3 flipped `mug` → `bowring`, Caddy proxies over Tailscale)*:
+  - [x] `stackcoin.world` *(future migration target)*
+  - [x] `burger.beauty` (`big.burger.beauty`)
+  - [x] `notsca.red`
+  - [x] `steve-letter-writ.ing` *(future Hub TeaCMS plugin)*
+  - [x] `stickertrade.ca` *(future Hub absorption)*
 - [ ] **Other zones to verify** (check if still pointing at `mug`, `newport`, or external):
   - [ ] `cheesetown.rocks`
-  - [ ] `compscibois.com`
+  - [x] `compscibois.com` *(Wave 3 flipped to `bowring`)*
   - [ ] `tracks.lat`
 
 ---
