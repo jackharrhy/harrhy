@@ -11,7 +11,7 @@ import {
   type SitePluginDefinition,
 } from "@harrhy/teacms/plugins";
 import { createAuthRouter } from "./routers/auth.ts";
-import { handleFourmRequest } from "./routers/fourm.ts";
+import { handleFourmRequest } from "./routers/fourm.tsx";
 import { createEdgeRouter } from "./routers/edge.ts";
 import { createGardenRouter } from "./routers/garden.ts";
 import { handleHarbourRequest } from "./routers/harbour.ts";
@@ -737,6 +737,17 @@ async function dispatchHostApp(
 
   if (target.app === "fourm") {
     log.set({ "site.id": "fourm" });
+    if (
+      routedRequest.method === "GET" &&
+      (url.pathname.startsWith("/static/") || url.pathname === "/sw.js")
+    ) {
+      const assetUrl = new URL(url.toString());
+      assetUrl.pathname =
+        url.pathname === "/sw.js"
+          ? "/fourm/static/sw.js"
+          : `/fourm${url.pathname}`;
+      return hub.media.fetchStaticAsset(new Request(assetUrl, routedRequest));
+    }
     const fourmRes = await handleFourmRequest(routedRequest, hub.env, (req) =>
       hub.auth.readSession(req),
     );
@@ -747,7 +758,7 @@ async function dispatchHostApp(
       "fourm",
       hub,
       log,
-      { optOut: url.pathname.startsWith("/settings") },
+      { optOut: url.pathname.startsWith("/settings") || url.pathname.startsWith("/admin") },
     );
   }
 

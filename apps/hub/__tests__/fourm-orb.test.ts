@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createFourmStore } from "../src/orbs/fourm-store.ts";
 
 describe("FourmOrb store", () => {
-  it("imports members with ATProto DIDs and supports profile, forum, chat, and guestbook", async () => {
+  it("imports members with ATProto DIDs and supports full 4orm parity operations", async () => {
     const db = new DatabaseSync(":memory:");
     const store = await createFourmStore(db, {
       operatorDid: "did:plc:jackowner",
@@ -48,6 +48,18 @@ describe("FourmOrb store", () => {
             updated_at: "2026-01-01 00:00:00",
           },
         ],
+        profile_cards: [
+          {
+            user_id: 1,
+            headline: "Jack's Corner",
+            content: "<p>hi</p>",
+            content_format: "html",
+            accent_color: "#00ffff",
+            border_style: "outset",
+            card_css: "",
+            updated_at: "2026-01-01 00:00:00",
+          },
+        ],
       },
       true,
     );
@@ -57,26 +69,26 @@ describe("FourmOrb store", () => {
     const member = store.resolveMemberByDid("did:plc:jackowner");
     assert.equal(member?.username, "jack");
 
-    const profile1 = store.getPublicProfile("jack", true);
-    assert.equal(profile1.totalViews, 1);
-    const profile2 = store.getPublicProfile("jack", true);
-    assert.equal(profile2.totalViews, 2);
+    const home = store.home();
+    assert.equal(home.cards.length, 1);
+    assert.equal(home.cards[0]?.headline, "Jack's Corner");
 
-    const { threadId } = store.createForumThread("did:plc:jackowner", {
+    assert.equal(store.counter("jack", true).total_views, 1);
+    assert.equal(store.counter("jack", true).total_views, 2);
+
+    const { threadId } = store.createThread("did:plc:jackowner", {
       title: "Welcome to Orbified 4orm",
       content: "[b]First post[/b]",
     });
-    store.replyForumThread("did:plc:jackowner", threadId, {
-      content: "Second post",
-    });
-    const thread = store.getForumThread(threadId);
-    assert.equal(thread.posts.length, 2);
-    assert.equal(thread.thread.reply_count, 1);
+    store.reply("did:plc:jackowner", threadId, { content: "Second post" });
+    const t = store.thread(threadId);
+    assert.equal(t.posts.length, 2);
+    assert.equal(t.thread.reply_count, 1);
 
     store.postChatMessage("did:plc:jackowner", "hello chat");
     assert.equal(store.listChatMessages().length, 1);
 
-    store.postGuestbook("did:plc:jackowner", "jack", "nice page!");
-    assert.equal(store.getPublicProfile("jack", false).guestbook.length, 1);
+    store.signGuestbook("did:plc:jackowner", "jack", "nice page!");
+    assert.equal(store.guestbook("jack").entries.length, 1);
   });
 });
