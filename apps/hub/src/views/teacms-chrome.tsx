@@ -606,12 +606,17 @@ const cmsFolderDetailsStyles = css({
     alignItems: "center",
     gap: "0.35rem",
     height: "1.65rem",
+    minWidth: 0,
     padding: "0 0.4rem",
     borderRadius: "4px",
     cursor: "pointer",
     color: tokens.ink,
     fontSize: "0.8125rem",
     fontWeight: 500,
+    overflow: "hidden",
+  },
+  "& > summary svg": {
+    flexShrink: 0,
   },
   "& > summary::-webkit-details-marker": {
     display: "none",
@@ -1056,7 +1061,7 @@ export function renderTeaCmsSidebar(props: {
                         data-asset-folder-group={dir}
                         mix={cmsFolderDetailsStyles}
                       >
-                        <summary>
+                        <summary title={dir}>
                           <span
                             data-asset-folder={dir}
                             style={{
@@ -1065,6 +1070,7 @@ export function renderTeaCmsSidebar(props: {
                               gap: "0.35rem",
                               flex: 1,
                               minWidth: 0,
+                              overflow: "hidden",
                             }}
                           >
                             <svg
@@ -1073,6 +1079,7 @@ export function renderTeaCmsSidebar(props: {
                               viewBox="0 0 16 16"
                               fill="none"
                               aria-hidden="true"
+                              style={{ flexShrink: 0 }}
                             >
                               <path
                                 d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z"
@@ -1080,8 +1087,23 @@ export function renderTeaCmsSidebar(props: {
                                 strokeWidth="1.2"
                               />
                             </svg>
-                            <span>{dir}</span>
-                            <span mix={cmsFileExtStyles}>({list.length})</span>
+                            <span
+                              style={{
+                                flex: 1,
+                                minWidth: 0,
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {dir}
+                            </span>
+                            <span
+                              mix={cmsFolderCountStyles}
+                              style={{ flexShrink: 0 }}
+                            >
+                              {list.length}
+                            </span>
                           </span>
                         </summary>
                         <div mix={cmsFolderChildrenStyles}>
@@ -1093,6 +1115,7 @@ export function renderTeaCmsSidebar(props: {
                               <button
                                 key={asset.name}
                                 type="button"
+                                title={asset.name}
                                 data-asset-file-btn={asset.name}
                                 data-asset-search={asset.name.toLowerCase()}
                                 mix={cmsFileLinkStyles}
@@ -1106,8 +1129,11 @@ export function renderTeaCmsSidebar(props: {
                               >
                                 <span
                                   style={{
+                                    flex: 1,
+                                    minWidth: 0,
                                     overflow: "hidden",
                                     textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
                                   }}
                                 >
                                   {base}
@@ -1123,6 +1149,7 @@ export function renderTeaCmsSidebar(props: {
                     <button
                       key={asset.name}
                       type="button"
+                      title={asset.name}
                       data-asset-file-btn={asset.name}
                       data-asset-search={asset.name.toLowerCase()}
                       mix={cmsFileLinkStyles}
@@ -1136,8 +1163,11 @@ export function renderTeaCmsSidebar(props: {
                     >
                       <span
                         style={{
+                          flex: 1,
+                          minWidth: 0,
                           overflow: "hidden",
                           textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
                         }}
                       >
                         {asset.name}
