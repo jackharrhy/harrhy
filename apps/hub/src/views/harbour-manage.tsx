@@ -1570,6 +1570,126 @@ function renderAuditActivitySection(params: {
   );
 }
 
+const overflowMenuWrapStyles = css({
+  position: "relative",
+  display: "inline-block",
+  "& > summary": {
+    listStyle: "none",
+  },
+  "& > summary::-webkit-details-marker": {
+    display: "none",
+  },
+});
+
+const overflowMenuBtnStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  height: "var(--hui-control-height)",
+  width: "var(--hui-control-height)",
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  color: tokens.ink,
+  cursor: "pointer",
+  transition: "border-color 120ms ease, background-color 120ms ease",
+  "&:hover": {
+    borderColor: "var(--sh-line-hover)",
+    background: "var(--sh-tint)",
+    color: "var(--sh-heading)",
+  },
+});
+
+const overflowMenuPanelStyles = css({
+  position: "absolute",
+  top: "calc(100% + 4px)",
+  right: 0,
+  minWidth: "13rem",
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  boxShadow: "0 8px 24px rgba(15, 23, 42, 0.1)",
+  zIndex: 40,
+  display: "flex",
+  flexDirection: "column",
+  padding: "0.25rem 0",
+});
+
+const overflowMenuItemStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "0.5rem",
+  padding: "0.5rem 0.8rem",
+  fontSize: "0.82rem",
+  fontWeight: 500,
+  color: tokens.ink,
+  textDecoration: "none",
+  whiteSpace: "nowrap",
+  "&:hover": {
+    background: "var(--sh-tint)",
+    color: "var(--sh-heading)",
+  },
+});
+
+function HarbourJobsOverflowMenu(
+  handle: Handle<{ portalSlug?: string }>,
+) {
+  return () => {
+    const portalSlug = handle.props.portalSlug;
+    const submitHref = portalSlug
+      ? `/jobs/submit?via=${encodeURIComponent(portalSlug)}`
+      : "/jobs/submit";
+    return (
+      <details mix={overflowMenuWrapStyles}>
+        <summary
+          mix={overflowMenuBtnStyles}
+          aria-label="More job actions"
+          title="Export & submission links"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="4" y1="6" x2="20" y2="6" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="18" x2="20" y2="18" />
+          </svg>
+        </summary>
+        <div mix={overflowMenuPanelStyles}>
+          <a
+            href="/manage/export/jobs.csv?status=all"
+            mix={overflowMenuItemStyles}
+          >
+            <span>Export History (CSV)</span>
+          </a>
+          <a
+            href="/manage/export/jobs.json?status=all"
+            mix={overflowMenuItemStyles}
+          >
+            <span>Export History (JSON)</span>
+          </a>
+          <div style="height:1px;background:var(--hui-border);margin:0.25rem 0" />
+          <a
+            href={submitHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            mix={overflowMenuItemStyles}
+          >
+            <span>Public Submit Form</span>
+            <span style="color:var(--hui-muted);font-size:0.75rem">↗</span>
+          </a>
+        </div>
+      </details>
+    );
+  };
+}
+
 const manageTechGridStyles = css({
   display: "grid",
   gridTemplateColumns: "repeat(auto-fill, minmax(12.5rem, 1fr))",
@@ -2832,20 +2952,7 @@ function renderEntityPortalPage(
             count: countsByStatus.get(st) ?? 0,
           }))}
           rightSlot={
-            <>
-              <ButtonLink
-                href="/manage/export/jobs.csv?status=all"
-                variant="secondary"
-              >
-                Export History (CSV)
-              </ButtonLink>
-              <ButtonLink
-                href={`/jobs/submit?via=${encodeURIComponent(portalEntity.entity_slug)}`}
-                variant="secondary"
-              >
-                Public Submit Form
-              </ButtonLink>
-            </>
+            <HarbourJobsOverflowMenu portalSlug={portalEntity.entity_slug} />
           }
           createHref={
             scopedEntities.length > 0
@@ -4413,19 +4520,7 @@ export function renderHarbourManagePage(
             active: jobStatusFilter === st,
             count: countsByStatus.get(st) ?? 0,
           }))}
-          rightSlot={
-            <>
-              <ButtonLink
-                href="/manage/export/jobs.csv?status=all"
-                variant="secondary"
-              >
-                Export History (CSV)
-              </ButtonLink>
-              <ButtonLink href="/jobs/submit" variant="secondary">
-                Public Submit Form
-              </ButtonLink>
-            </>
-          }
+          rightSlot={<HarbourJobsOverflowMenu />}
           createHref={
             snapshot.entities.length > 0
               ? buildHref({ tab: "jobs", status: jobStatusFilter, new: "1" })
