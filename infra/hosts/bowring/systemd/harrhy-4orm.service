@@ -1,0 +1,21 @@
+[Unit]
+Description=Harrhy 4orm (workerd)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jack
+WorkingDirectory=/srv/harrhy/4orm/current
+RuntimeDirectory=harrhy-4orm
+RuntimeDirectoryMode=0700
+ExecStart=/usr/local/bin/harrhy-run 4orm 4240
+TimeoutStopSec=3s
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/harrhy/4orm
+
+[Install]
+WantedBy=multi-user.target

@@ -61,6 +61,22 @@ jobs:
             fs.writeFileSync("apps/telemetry/dist/harrhy_telemetry/wrangler.json", JSON.stringify(cfg, null, 2));
           '
 
+      - name: Build & bundle @harrhy/4orm
+        run: |
+          pnpm --filter @harrhy/4orm build
+          pnpm --filter @harrhy/4orm exec wrangler deploy --dry-run --outdir dist/harrhy_4orm
+          node -e '
+            const fs = require("fs");
+            const raw = fs.readFileSync("apps/4orm/wrangler.jsonc", "utf8")
+              .replace(/,\s*([}\]])/g, "$1");
+            const cfg = JSON.parse(raw);
+            cfg.main = "worker.js";
+            cfg.no_bundle = true;
+            cfg.assets = { directory: "../client", binding: "ASSETS", run_worker_first: true };
+            delete cfg.$schema;
+            fs.writeFileSync("apps/4orm/dist/harrhy_4orm/wrangler.json", JSON.stringify(cfg, null, 2));
+          '
+
       - name: Connect to Tailscale (ephemeral tag:ci)
         uses: tailscale/github-action@v3
         with:
@@ -83,7 +99,7 @@ jobs:
             sudo install -m 0755 /tmp/harrhy-run /usr/local/bin/harrhy-run
             sudo install -m 0644 /tmp/bowring-systemd/*.service /etc/systemd/system/
             sudo systemctl daemon-reload
-            sudo systemctl enable harrhy-hub.service harrhy-telemetry.service harrhy-pds.service
+            sudo systemctl enable harrhy-hub.service harrhy-telemetry.service harrhy-4orm.service harrhy-pds.service
             sudo systemctl reload caddy
             rm -rf /tmp/bowring.Caddyfile /tmp/harrhy-deploy /tmp/harrhy-run /tmp/bowring-systemd
           REMOTE
@@ -93,7 +109,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           SSH_OPTS="-o StrictHostKeyChecking=accept-new"
-          for app in hub telemetry; do
+          for app in hub telemetry 4orm; do
             ssh $SSH_OPTS jack@bowring "mkdir -p /srv/harrhy/${app}/releases/${SHA}/dist"
             rsync -az --delete --exclude='.dev.vars' -e "ssh $SSH_OPTS" \
               "apps/${app}/dist/" \
