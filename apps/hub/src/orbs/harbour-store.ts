@@ -541,16 +541,25 @@ const harbourOrb = defineOrb({
           entity_id: string;
           related_entity_id: string;
           relation_kind: string;
+          verified_at?: number | null;
+          evidence_json?: string | null;
         },
       ): void {
         const actorDid = String(ctx.principal);
         const now = Date.now();
+        const verifiedAt =
+          typeof input.verified_at === "number" &&
+          Number.isFinite(input.verified_at)
+            ? input.verified_at
+            : now;
+        const evidenceJson = strOrNull(input.evidence_json);
         const row = {
           entity_id: input.entity_id,
           related_entity_id: input.related_entity_id,
           relation_kind: input.relation_kind,
-          verified_at: now,
+          verified_at: verifiedAt,
           verified_by: actorDid,
+          evidence_json: evidenceJson,
         };
         ctx.db
           .insert(harbourEntityRelations)
@@ -561,7 +570,11 @@ const harbourOrb = defineOrb({
               harbourEntityRelations.related_entity_id,
               harbourEntityRelations.relation_kind,
             ],
-            set: { verified_at: now, verified_by: actorDid },
+            set: {
+              verified_at: verifiedAt,
+              verified_by: actorDid,
+              evidence_json: evidenceJson,
+            },
           })
           .run();
         const relatedEntity = ctx.db
@@ -1199,8 +1212,9 @@ export async function createHarbourStore(
     const relations = db.select().from(harbourEntityRelations).all();
     const affSlugsByEntityId = new Map<string, string[]>();
     for (const r of relations) {
+      if (r.relation_kind === "uses_technology") continue;
       const target = entityById.get(r.related_entity_id);
-      if (!target) continue;
+      if (!target || target.entity_kind === "technology") continue;
       const list = affSlugsByEntityId.get(r.entity_id) ?? [];
       if (!list.includes(target.entity_slug)) list.push(target.entity_slug);
       affSlugsByEntityId.set(r.entity_id, list);

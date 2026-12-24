@@ -696,6 +696,7 @@ erDiagram
         TEXT relation_kind PK
         INTEGER verified_at
         TEXT verified_by
+        TEXT evidence_json
     }
     JOBS {
         TEXT job_id PK
@@ -832,6 +833,7 @@ erDiagram
 | `relation_kind` | `TEXT` | PK | — |
 | `verified_at` | `INTEGER` | nullable | — |
 | `verified_by` | `TEXT` | nullable | — |
+| `evidence_json` | `TEXT` | nullable | — |
 
 #### `jobs` (PK: `job_id`)
 

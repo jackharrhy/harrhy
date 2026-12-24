@@ -15,7 +15,56 @@ import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createNodeSqlStorage } from "@harrhy/orbit";
+import type { HarbourTechEvidence } from "../src/lib/harbour-tech-icons.ts";
+import {
+  buildJobTechEvidenceJson,
+  scanJobForTechnologies,
+  shouldUpdateTechEvidence,
+  type ExistingTechRelation,
+} from "../src/lib/harbour-tech-scanner.ts";
 import { createHarbourStore } from "../src/orbs/harbour-store.ts";
+
+const PRUNED_LEGACY_TECH_SLUGS = new Set([
+  "akka",
+  "cats",
+  "cats-effect",
+  "doobie",
+  "scalacheck",
+  "zio",
+  "fsharp",
+  "ocaml",
+  "erlang",
+]);
+
+const CANONICAL_EXTRA_TECHNOLOGIES: ReadonlyArray<{
+  slug: string;
+  name: string;
+  category: string;
+  website: string;
+}> = [
+  { slug: "swift", name: "Swift", category: "language", website: "https://www.swift.org" },
+  { slug: "bash", name: "Bash", category: "language", website: "https://www.gnu.org/software/bash/" },
+  { slug: "powershell", name: "PowerShell", category: "language", website: "https://learn.microsoft.com/powershell/" },
+  { slug: "vite", name: "Vite", category: "frontend", website: "https://vite.dev" },
+  { slug: "playwright", name: "Playwright", category: "frontend", website: "https://playwright.dev" },
+  { slug: "cypress", name: "Cypress", category: "frontend", website: "https://www.cypress.io" },
+  { slug: "nestjs", name: "NestJS", category: "backend", website: "https://nestjs.com" },
+  { slug: "linux", name: "Linux", category: "cloud", website: "https://www.kernel.org" },
+  { slug: "github-actions", name: "GitHub Actions", category: "cloud", website: "https://github.com/features/actions" },
+  { slug: "gitlab", name: "GitLab CI", category: "cloud", website: "https://about.gitlab.com" },
+  { slug: "jenkins", name: "Jenkins", category: "cloud", website: "https://www.jenkins.io" },
+  { slug: "mssql", name: "SQL Server", category: "database", website: "https://www.microsoft.com/sql-server" },
+  { slug: "snowflake", name: "Snowflake", category: "database", website: "https://www.snowflake.com" },
+  { slug: "dynamodb", name: "DynamoDB", category: "database", website: "https://aws.amazon.com/dynamodb/" },
+  { slug: "power-bi", name: "Power BI", category: "data-science", website: "https://powerbi.microsoft.com" },
+  { slug: "airflow", name: "Apache Airflow", category: "data-science", website: "https://airflow.apache.org" },
+  { slug: "dbt", name: "dbt", category: "data-science", website: "https://www.getdbt.com" },
+  { slug: "hugging-face", name: "Hugging Face", category: "llm", website: "https://huggingface.co" },
+  { slug: "langchain", name: "LangChain", category: "llm", website: "https://www.langchain.com" },
+  { slug: "threejs", name: "Three.js", category: "games-and-graphics", website: "https://threejs.org" },
+  { slug: "hubspot", name: "HubSpot", category: "platform", website: "https://www.hubspot.com" },
+  { slug: "sap", name: "SAP", category: "platform", website: "https://www.sap.com" },
+];
 
 interface CliArgs {
   apiBase: string | null;
@@ -79,6 +128,22 @@ interface LegacyTechnology {
   companySlugs?: string[];
 }
 
+interface LegacyTechAssignment {
+  companySlug: string;
+  techSlug: string;
+  verifiedAtMs: number | null;
+  evidence: HarbourTechEvidence;
+}
+
+interface LegacyJobForScan {
+  id: number;
+  companySlug: string;
+  title: string;
+  url: string | null;
+  descriptionText: string;
+  postedAtMs: number;
+}
+
 interface LegacyJob {
   id?: number;
   slug?: string;
@@ -86,6 +151,7 @@ interface LegacyJob {
   companyName?: string | null;
   companySlug?: string | null;
   url?: string | null;
+  descriptionText?: string | null;
   workplaceType?: string | null;
   department?: string | null;
   isTechnical?: boolean | number | null;
@@ -322,13 +388,47 @@ function loadFromLegacySqlite(dbPath: string, imageBase: string) {
     const jobs = db
       .prepare(
         `SELECT j.id, j.slug, j.title, c.name as companyName, c.slug as companySlug,
-                j.url, j.workplace_type as workplaceType, j.department,
+                j.url, j.description_text as descriptionText,
+                j.workplace_type as workplaceType, j.department,
                 j.is_technical as isTechnical,
                 j.posted_at as postedAt, j.created_at as createdAt
          FROM jobs j LEFT JOIN companies c ON c.id = j.company_id
          WHERE j.status = 'active'`,
       )
       .all() as unknown as LegacyJob[];
+
+    let scanJobs: LegacyJobForScan[] = [];
+    try {
+      const rawScan = db
+        .prepare(
+          `SELECT j.id, c.slug as companySlug, j.title, j.url,
+                  j.description_text as descriptionText,
+                  COALESCE(j.posted_at, j.first_seen_at, j.created_at) as ts
+           FROM jobs j
+           JOIN companies c ON c.id = j.company_id
+           WHERE j.description_text IS NOT NULL AND length(j.description_text) > 50
+             AND j.status IN ('active', 'removed')
+           ORDER BY ts DESC`,
+        )
+        .all() as Array<{
+        id: number;
+        companySlug: string;
+        title: string;
+        url: string | null;
+        descriptionText: string;
+        ts: string | number | null;
+      }>;
+      scanJobs = rawScan.map((r) => ({
+        id: r.id,
+        companySlug: r.companySlug.trim().toLowerCase(),
+        title: r.title,
+        url: r.url,
+        descriptionText: r.descriptionText,
+        postedAtMs: toTimestampMs(r.ts),
+      }));
+    } catch {
+      scanJobs = [];
+    }
 
     const rawEvents = db
       .prepare(
@@ -402,6 +502,72 @@ function loadFromLegacySqlite(dbPath: string, imageBase: string) {
       technologies = [];
     }
 
+    let techAssignments: LegacyTechAssignment[] = [];
+    try {
+      const rawAssignments = db
+        .prepare(
+          `SELECT
+              c.slug as companySlug,
+              t.slug as techSlug,
+              a.source as assignSource,
+              a.last_verified as assignVerified,
+              a.created_at as assignCreatedAt,
+              (SELECT e.source_type FROM technology_evidence e WHERE e.technology_assignment_id = a.id ORDER BY e.job_id IS NOT NULL DESC, e.created_at DESC LIMIT 1) as evSourceType,
+              (SELECT e.last_verified FROM technology_evidence e WHERE e.technology_assignment_id = a.id ORDER BY e.job_id IS NOT NULL DESC, e.created_at DESC LIMIT 1) as evVerified,
+              (SELECT j.title FROM technology_evidence e LEFT JOIN jobs j ON j.id = e.job_id WHERE e.technology_assignment_id = a.id AND e.job_id IS NOT NULL ORDER BY e.created_at DESC LIMIT 1) as jobTitle,
+              (SELECT j.url FROM technology_evidence e LEFT JOIN jobs j ON j.id = e.job_id WHERE e.technology_assignment_id = a.id AND e.job_id IS NOT NULL ORDER BY e.created_at DESC LIMIT 1) as jobUrl
+           FROM technology_assignments a
+           JOIN technologies t ON t.id = a.technology_id
+           JOIN companies c ON c.id = a.content_id AND a.content_type = 'company'`,
+        )
+        .all() as Array<{
+        companySlug: string;
+        techSlug: string;
+        assignSource: string | null;
+        assignVerified: string | null;
+        assignCreatedAt: number | null;
+        evSourceType: string | null;
+        evVerified: string | null;
+        jobTitle: string | null;
+        jobUrl: string | null;
+      }>;
+      techAssignments = rawAssignments.map((r) => {
+        const verStr = r.evVerified || r.assignVerified;
+        const parsedVer = verStr ? Date.parse(verStr.length === 7 ? `${verStr}-01` : verStr.length === 4 ? `${verStr}-01-01` : verStr) : NaN;
+        const verifiedAtMs = Number.isFinite(parsedVer)
+          ? parsedVer
+          : r.assignCreatedAt
+            ? toTimestampMs(r.assignCreatedAt)
+            : null;
+        const srcType: HarbourTechEvidence["sourceType"] =
+          r.evSourceType === "job_posting" ||
+          r.evSourceType === "survey" ||
+          r.evSourceType === "manual"
+            ? r.evSourceType
+            : r.assignSource === "Job Postings"
+              ? "job_posting"
+              : r.assignSource?.includes("Survey")
+                ? "survey"
+                : "manual";
+        return {
+          companySlug: r.companySlug.trim().toLowerCase(),
+          techSlug: r.techSlug.trim().toLowerCase(),
+          verifiedAtMs,
+          evidence: {
+            sourceType: srcType,
+            sourceLabel:
+              r.assignSource ||
+              (srcType === "job_posting" ? "Job Postings" : "Manual"),
+            jobTitle: r.jobTitle ?? null,
+            jobUrl: r.jobUrl ?? null,
+            verifiedLabel: verStr ?? null,
+          },
+        };
+      });
+    } catch {
+      techAssignments = [];
+    }
+
     return {
       companies: companies.map((c) => ({
         ...c,
@@ -424,6 +590,8 @@ function loadFromLegacySqlite(dbPath: string, imageBase: string) {
         ...t,
         icon: normalizeImageUrl(t.icon, imageBase),
       })),
+      techAssignments,
+      scanJobs,
       jobs,
       events,
       news,
@@ -514,6 +682,8 @@ async function loadFromApi(apiBase: string) {
     people,
     projects,
     technologies,
+    techAssignments: [] as LegacyTechAssignment[],
+    scanJobs: [] as LegacyJobForScan[],
     jobs,
     events,
     news,
@@ -652,8 +822,34 @@ async function main() {
     }
   }
 
-  // 6b. Technologies (unified as entity_kind='technology')
-  for (const t of data.technologies) {
+  // 6b. Technologies (unified as entity_kind='technology', pruning unused Scala/FP clutter + seeding canonical extras)
+  const assignedTechSlugs = new Set(data.techAssignments.map((a) => a.techSlug));
+  const mergedTechnologies: LegacyTechnology[] = [
+    ...data.technologies.filter((t) => {
+      const slug = t.slug.trim().toLowerCase();
+      if (!PRUNED_LEGACY_TECH_SLUGS.has(slug)) return true;
+      return (t.companySlugs?.length ?? 0) > 0 || assignedTechSlugs.has(slug);
+    }),
+  ];
+  const seenTechSlugs = new Set(
+    mergedTechnologies.map((t) => t.slug.trim().toLowerCase()),
+  );
+  for (const extra of CANONICAL_EXTRA_TECHNOLOGIES) {
+    if (!seenTechSlugs.has(extra.slug)) {
+      mergedTechnologies.push({
+        slug: extra.slug,
+        name: extra.name,
+        category: extra.category,
+        website: extra.website,
+      });
+      seenTechSlugs.add(extra.slug);
+    }
+  }
+
+  const techEntityIdBySlug = new Map<string, string>();
+  const existingTechRelByKey = new Map<string, ExistingTechRelation>();
+
+  for (const t of mergedTechnologies) {
     const slug = t.slug.trim().toLowerCase();
     const finalSlug = entityIdBySlug.has(slug) ? `${slug}-tech` : slug;
     const entityId = `tech-${slug}`;
@@ -684,6 +880,73 @@ async function main() {
       }
     }
     entityIdBySlug.set(finalSlug, entityId);
+    techEntityIdBySlug.set(slug, entityId);
+  }
+
+  // Apply preserved technology_assignments + technology_evidence from legacy SQLite
+  for (const assign of data.techAssignments) {
+    const companyEntityId = entityIdBySlug.get(assign.companySlug);
+    const techEntityId = techEntityIdBySlug.get(assign.techSlug);
+    if (!companyEntityId || !techEntityId) continue;
+    const evidenceJson = JSON.stringify(assign.evidence);
+    await store.mutate("setEntityRelation", args.actorDid, {
+      entity_id: companyEntityId,
+      related_entity_id: techEntityId,
+      relation_kind: "uses_technology",
+      verified_at: assign.verifiedAtMs,
+      evidence_json: evidenceJson,
+    });
+    existingTechRelByKey.set(`${companyEntityId}:${techEntityId}`, {
+      entity_id: companyEntityId,
+      related_entity_id: techEntityId,
+      verified_at: assign.verifiedAtMs,
+      evidence_json: evidenceJson,
+    });
+  }
+
+  // Scan all indexed job descriptions to discover missing links and refresh stale evidence
+  let scannedTechLinks = 0;
+  if (data.scanJobs.length > 0) {
+    const scannableTechs = mergedTechnologies
+      .map((t) => {
+        const slug = t.slug.trim().toLowerCase();
+        const id = techEntityIdBySlug.get(slug);
+        return id ? { entity_id: id, entity_slug: slug, entity_name: t.name } : null;
+      })
+      .filter((t): t is NonNullable<typeof t> => Boolean(t));
+    for (const job of data.scanJobs) {
+      const companyEntityId = entityIdBySlug.get(job.companySlug);
+      if (!companyEntityId) continue;
+      const scannable = {
+        job_id: `legacy-job-${job.id}`,
+        entity_id: companyEntityId,
+        job_title: job.title,
+        job_description: job.descriptionText,
+        job_url: job.url,
+        posted_at: job.postedAtMs,
+      };
+      const matches = scanJobForTechnologies(scannable, scannableTechs);
+      for (const m of matches) {
+        const key = `${companyEntityId}:${m.technologyId}`;
+        const prev = existingTechRelByKey.get(key);
+        if (!shouldUpdateTechEvidence(prev, job.postedAtMs)) continue;
+        const evidenceJson = buildJobTechEvidenceJson(scannable);
+        await store.mutate("setEntityRelation", args.actorDid, {
+          entity_id: companyEntityId,
+          related_entity_id: m.technologyId,
+          relation_kind: "uses_technology",
+          verified_at: job.postedAtMs,
+          evidence_json: evidenceJson,
+        });
+        existingTechRelByKey.set(key, {
+          entity_id: companyEntityId,
+          related_entity_id: m.technologyId,
+          verified_at: job.postedAtMs,
+          evidence_json: evidenceJson,
+        });
+        scannedTechLinks += 1;
+      }
+    }
   }
 
   // 7. Jobs
@@ -716,6 +979,7 @@ async function main() {
       entity_id: entityId,
       job_title: j.title,
       job_url: j.url ?? null,
+      job_description: j.descriptionText ?? null,
       workplace_type: j.workplaceType ?? null,
       department: j.department ?? null,
       job_status: "published",
@@ -802,7 +1066,7 @@ async function main() {
 
   rawDb.close();
   console.log(
-    `Migration complete into ${args.targetPath} (${jobsMigrated} jobs, ${data.companies.length} companies, ${data.events.length} events, ${data.news.length} news, ${data.people.length} people).`,
+    `Migration complete into ${args.targetPath} (${jobsMigrated} jobs, ${data.companies.length} companies, ${mergedTechnologies.length} technologies, ${scannedTechLinks} scanned tech links, ${data.events.length} events, ${data.news.length} news, ${data.people.length} people).`,
   );
 }
 

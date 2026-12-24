@@ -20,6 +20,7 @@ const harbourEntityRelations = sqliteTable(
   relation_kind: text("relation_kind").notNull(),
   verified_at: integer("verified_at"),
   verified_by: text("verified_by"),
+  evidence_json: text("evidence_json"),
   },
   (table) => [
     primaryKey({ columns: [table.entity_id, table.related_entity_id, table.relation_kind] }),

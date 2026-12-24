@@ -2,6 +2,14 @@ import { Button, Input, Text } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/spacing";
 import { harbourTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
+import {
+  formatCompactAge,
+  formatRelativeAge,
+  formatTechEvidenceTooltip,
+  getBundledTechIconSrc,
+  isTechEvidenceStale,
+  type HarbourTechEvidence,
+} from "../lib/harbour-tech-icons.ts";
 import { HARBOUR_FORMAL_STATS } from "../orbs/harbour-diagrams.gen.ts";
 import {
   HARBOUR_ER_SVG,
@@ -4612,8 +4620,13 @@ export function renderHarbourDirectoryPage(
         {activeKind === "technology" ? (
           (() => {
             const techCompanies = props.techCompanies ?? {};
+            const activeTechs = props.entities.filter(
+              (entity) => (techCompanies[entity.entity_id]?.length ?? 0) > 0,
+            );
+            const displayTechs =
+              activeTechs.length > 0 ? activeTechs : props.entities;
             const byCategory = new Map<string, EnrichedHarbourEntity[]>();
-            for (const entity of props.entities) {
+            for (const entity of displayTechs) {
               const cat = entity.tags[0] || "specialized";
               const list = byCategory.get(cat) ?? [];
               list.push(entity);
@@ -4634,8 +4647,8 @@ export function renderHarbourDirectoryPage(
                     Click on a technology to see which companies use it.
                   </p>
                   <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
-                    {props.entities.length} technologies tracked across{" "}
-                    {TECH_CATEGORY_ORDER.length} categories
+                    {displayTechs.length} technologies tracked across{" "}
+                    {categories.length} categories
                   </p>
                 </div>
                 {categories.map(([cat, list]) => {
@@ -4668,9 +4681,9 @@ export function renderHarbourDirectoryPage(
                         <div mix={[techGridStyles]}>
                           {multiCompany.map((tech) => {
                             const users = techCompanies[tech.entity_id] ?? [];
-                            const techIcon = resolveImageSrc(
-                              tech.entity_logo_r2_key,
-                            );
+                            const techIcon =
+                              resolveImageSrc(tech.entity_logo_r2_key) ??
+                              getBundledTechIconSrc(tech.entity_slug);
                             const logos = users
                               .map((u) => ({
                                 id: u.entity_id,
@@ -4731,9 +4744,9 @@ export function renderHarbourDirectoryPage(
                       {singleOrZero.length > 0 ? (
                         <div style="display:flex;flex-wrap:wrap;gap:0.375rem;align-items:center">
                           {singleOrZero.map((tech) => {
-                            const techIcon = resolveImageSrc(
-                              tech.entity_logo_r2_key,
-                            );
+                            const techIcon =
+                              resolveImageSrc(tech.entity_logo_r2_key) ??
+                              getBundledTechIconSrc(tech.entity_slug);
                             return (
                               <a
                                 key={tech.entity_id}
@@ -4938,6 +4951,10 @@ export interface HarbourEntityDetailPageProps {
   relatedCompanies?: readonly EnrichedHarbourEntity[];
   relatedProjects?: readonly EnrichedHarbourEntity[];
   companyTechnologies?: readonly EnrichedHarbourEntity[];
+  techEvidenceById?: Record<
+    string,
+    { verified_at: number | null; evidence: HarbourTechEvidence | null }
+  >;
   relatedPeople?: ReadonlyArray<{
     person: EnrichedHarbourEntity;
     role: string | null;
@@ -5001,11 +5018,45 @@ export function renderHarbourEntityDetailPage(
   const relatedProjects = props.relatedProjects ?? [];
   const relatedPeople = props.relatedPeople ?? [];
 
+  const techEvidenceById = props.techEvidenceById ?? {};
+  const nowMs = Date.now();
+
   if (isTech) {
     const techCat = entity.tags[0]
       ? formatTechCategory(entity.tags[0])
       : "Technology";
-    const techIcon = resolveImageSrc(entity.entity_logo_r2_key);
+    const techIcon =
+      resolveImageSrc(entity.entity_logo_r2_key) ??
+      getBundledTechIconSrc(entity.entity_slug);
+    const sortedCompanies = relatedCompanies.toSorted((a, b) => {
+      const staleA = isTechEvidenceStale(
+        techEvidenceById[a.entity_id]?.verified_at,
+        nowMs,
+      );
+      const staleB = isTechEvidenceStale(
+        techEvidenceById[b.entity_id]?.verified_at,
+        nowMs,
+      );
+      if (staleA !== staleB) return staleA ? 1 : -1;
+      return a.entity_name.localeCompare(b.entity_name);
+    });
+    const staleCompanies = sortedCompanies.filter((c) =>
+      isTechEvidenceStale(techEvidenceById[c.entity_id]?.verified_at, nowMs),
+    );
+    const hasStaleCompany = staleCompanies.length > 0;
+    const allCompaniesStale =
+      sortedCompanies.length > 0 &&
+      staleCompanies.length === sortedCompanies.length;
+    const newestStaleCompanyTs = allCompaniesStale
+      ? Math.max(
+          ...sortedCompanies.map(
+            (c) => techEvidenceById[c.entity_id]?.verified_at ?? 0,
+          ),
+        )
+      : null;
+    const allCompaniesAgeLabel = newestStaleCompanyTs
+      ? formatRelativeAge(newestStaleCompanyTs, nowMs)
+      : null;
     return (
       <HarbourShell
         title={`${entity.entity_name} | Silicon Harbour`}
@@ -5049,30 +5100,69 @@ export function renderHarbourEntityDetailPage(
             ? renderHarbourRichText(entity.entity_description, lookup)
             : null}
 
-          {relatedCompanies.length > 0 ? (
-            <section style="display:flex;flex-direction:column;gap:1rem">
-              <h2 mix={[sectionHeadingStyles]}>
-                Companies using {entity.entity_name}
-                <span style="margin-left:0.5rem;font-size:0.875rem;font-weight:400;color:var(--hui-muted)">
-                  ({relatedCompanies.length})
-                </span>
-              </h2>
+          {sortedCompanies.length > 0 ? (
+            <section style="display:flex;flex-direction:column;gap:0.75rem">
+              <div>
+                <h2 mix={[sectionHeadingStyles]}>
+                  Companies using {entity.entity_name}
+                  <span style="margin-left:0.5rem;font-size:0.875rem;font-weight:400;color:var(--hui-muted)">
+                    ({sortedCompanies.length})
+                  </span>
+                </h2>
+                {allCompaniesStale ? (
+                  <p style="margin:0.25rem 0 0;font-size:0.8rem;color:var(--hui-muted)">
+                    All of these were last verified{" "}
+                    {allCompaniesAgeLabel ?? "over 2 years ago"} and may be
+                    outdated. Hover any company for its source.
+                  </p>
+                ) : hasStaleCompany ? (
+                  <p style="margin:0.25rem 0 0;font-size:0.8rem;color:var(--hui-muted)">
+                    Hover a company to see its source job and last verified date.
+                    Faded entries were last verified over 2 years ago.
+                  </p>
+                ) : null}
+              </div>
               <div mix={[fourUpLogosStyles]}>
-                {relatedCompanies.map((company) => (
-                  <a
-                    key={company.entity_id}
-                    href={entityDetailHref(company)}
-                    mix={[logoTileLinkStyles]}
-                  >
-                    <OrgLogo
-                      name={company.entity_name}
-                      logo={company.entity_logo_r2_key}
-                    />
-                    <span style="font-size:0.875rem;text-align:center;line-height:1.3">
-                      {company.entity_name}
-                    </span>
-                  </a>
-                ))}
+                {sortedCompanies.map((company) => {
+                  const ev = techEvidenceById[company.entity_id];
+                  const stale =
+                    !allCompaniesStale &&
+                    isTechEvidenceStale(ev?.verified_at, nowMs);
+                  const age = formatCompactAge(ev?.verified_at, nowMs);
+                  const tooltip = formatTechEvidenceTooltip(
+                    ev?.verified_at,
+                    ev?.evidence,
+                    nowMs,
+                  );
+                  return (
+                    <a
+                      key={company.entity_id}
+                      href={entityDetailHref(company)}
+                      title={tooltip}
+                      mix={[logoTileLinkStyles]}
+                      style={
+                        stale
+                          ? "opacity:0.52;filter:grayscale(0.8);border-style:dashed"
+                          : undefined
+                      }
+                    >
+                      <OrgLogo
+                        name={company.entity_name}
+                        logo={company.entity_logo_r2_key}
+                      />
+                      <span style="font-size:0.875rem;text-align:center;line-height:1.3">
+                        {company.entity_name}
+                      </span>
+                      {age ? (
+                        <span style="font-size:0.7rem;color:var(--hui-muted);line-height:1">
+                          {ev?.evidence?.sourceType === "job_posting"
+                            ? `Job · ${age} ago`
+                            : `${age} ago`}
+                        </span>
+                      ) : null}
+                    </a>
+                  );
+                })}
               </div>
             </section>
           ) : null}
@@ -5203,36 +5293,127 @@ export function renderHarbourEntityDetailPage(
 
           {/* Company Technologies Chips */}
           {techByCategory.length > 0 ? (
-            <section style="border-top:1px solid var(--hui-border);padding-top:1.5rem;display:flex;flex-direction:column;gap:0.75rem">
-              <h2 mix={[sectionHeadingStyles]}>Technologies</h2>
-              <div style="display:flex;flex-wrap:wrap;gap:0.375rem;align-items:center">
-                {techByCategory.map(([cat, techs]) => (
-                  <span key={cat} mix={[techCategoryGroupChipStyles]}>
-                    <span style="color:var(--hui-muted);font-weight:500">
-                      {formatTechCategory(cat)}:
-                    </span>
-                    {techs.map((tech, idx) => (
-                      <span
-                        key={tech.entity_id}
-                        style="display:inline-flex;align-items:center"
-                      >
-                        <a
-                          href={entityDetailHref(tech)}
-                          style="color:var(--hui-ink);text-decoration:none"
+            (() => {
+              const allCompanyTechs = techByCategory.flatMap(([, t]) => t);
+              const staleTechs = allCompanyTechs.filter((t) =>
+                isTechEvidenceStale(
+                  techEvidenceById[t.entity_id]?.verified_at,
+                  nowMs,
+                ),
+              );
+              const hasAnyStale = staleTechs.length > 0;
+              const allTechsStale =
+                allCompanyTechs.length > 0 &&
+                staleTechs.length === allCompanyTechs.length;
+              const newestStaleTs = allTechsStale
+                ? Math.max(
+                    ...allCompanyTechs.map(
+                      (t) => techEvidenceById[t.entity_id]?.verified_at ?? 0,
+                    ),
+                  )
+                : null;
+              const allTechsAgeLabel = newestStaleTs
+                ? formatRelativeAge(newestStaleTs, nowMs)
+                : null;
+              return (
+                <section style="border-top:1px solid var(--hui-border);padding-top:1.5rem;display:flex;flex-direction:column;gap:0.85rem">
+                  <div>
+                    <h2 mix={[sectionHeadingStyles]}>Technologies</h2>
+                    {allTechsStale ? (
+                      <p style="margin:0.25rem 0 0;font-size:0.82rem;color:var(--hui-muted)">
+                        These were all last verified{" "}
+                        {allTechsAgeLabel ?? "over 2 years ago"} and may be
+                        outdated. Hover any technology for its source.
+                      </p>
+                    ) : (
+                      <p style="margin:0.2rem 0 0;font-size:0.8rem;color:var(--hui-muted)">
+                        Hover a technology to see which job or source it came
+                        from.
+                        {hasAnyStale
+                          ? " Faded entries were last verified over 2 years ago."
+                          : ""}
+                      </p>
+                    )}
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:0.65rem">
+                    {techByCategory.map(([cat, techs]) => {
+                      const ordered = techs.toSorted((a, b) => {
+                        const sa = isTechEvidenceStale(
+                          techEvidenceById[a.entity_id]?.verified_at,
+                          nowMs,
+                        );
+                        const sb = isTechEvidenceStale(
+                          techEvidenceById[b.entity_id]?.verified_at,
+                          nowMs,
+                        );
+                        if (sa !== sb) return sa ? 1 : -1;
+                        return a.entity_name.localeCompare(b.entity_name);
+                      });
+                      return (
+                        <div
+                          key={cat}
+                          style="display:flex;flex-wrap:wrap;align-items:center;gap:0.375rem"
                         >
-                          {tech.entity_name}
-                        </a>
-                        {idx < techs.length - 1 ? (
-                          <span style="color:var(--hui-border);margin:0 0.25rem">
-                            /
+                          <span style="font-size:0.78rem;font-weight:600;color:var(--hui-muted);min-width:7.25rem">
+                            {formatTechCategory(cat)}
                           </span>
-                        ) : null}
-                      </span>
-                    ))}
-                  </span>
-                ))}
-              </div>
-            </section>
+                          {ordered.map((tech) => {
+                            const ev = techEvidenceById[tech.entity_id];
+                            const fadeChip =
+                              !allTechsStale &&
+                              isTechEvidenceStale(ev?.verified_at, nowMs);
+                            const age = formatCompactAge(
+                              ev?.verified_at,
+                              nowMs,
+                            );
+                            const tooltip = formatTechEvidenceTooltip(
+                              ev?.verified_at,
+                              ev?.evidence,
+                              nowMs,
+                            );
+                            const techIcon =
+                              resolveImageSrc(tech.entity_logo_r2_key) ??
+                              getBundledTechIconSrc(tech.entity_slug);
+                            return (
+                              <a
+                                key={tech.entity_id}
+                                href={entityDetailHref(tech)}
+                                title={tooltip}
+                                mix={[techChipCompactStyles]}
+                                style={
+                                  fadeChip
+                                    ? "opacity:0.52;border-style:dashed;color:var(--hui-muted)"
+                                    : undefined
+                                }
+                              >
+                                {techIcon ? (
+                                  <img
+                                    src={techIcon}
+                                    alt=""
+                                    loading="lazy"
+                                    style={
+                                      fadeChip
+                                        ? "width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0;filter:grayscale(1)"
+                                        : "width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0"
+                                    }
+                                  />
+                                ) : null}
+                                <span>{tech.entity_name}</span>
+                                {!allTechsStale && age ? (
+                                  <span style="font-size:0.68rem;color:var(--hui-muted);font-variant-numeric:tabular-nums">
+                                    {age}
+                                  </span>
+                                ) : null}
+                              </a>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })()
           ) : null}
 
           {/* Open Positions */}

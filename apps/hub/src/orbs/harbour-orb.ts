@@ -15,6 +15,11 @@ import {
   type SourceBackoffState,
 } from "./harbour-scheduler.ts";
 import {
+  buildJobTechEvidenceJson,
+  scanJobForTechnologies,
+  shouldUpdateTechEvidence,
+} from "../lib/harbour-tech-scanner.ts";
+import {
   createHarbourStore,
   type EnrichedHarbourEntity,
   type EnrichedHarbourEvent,
@@ -233,22 +238,73 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
 
       const entityId = source.entity_id;
       if (entityId) {
+        const allTechs = store.queryEntities({
+          kind: "technology",
+          limit: 500,
+        });
+        const existingRelByKey = new Map(
+          store
+            .queryEntityRelations()
+            .filter(
+              (r) =>
+                r.entity_id === entityId &&
+                r.relation_kind === "uses_technology",
+            )
+            .map((r) => [r.related_entity_id, r]),
+        );
+
         for (const job of fetched) {
           const safeExt = job.externalId
             .toLowerCase()
             .replace(/[^a-z0-9-]+/g, "-")
             .slice(0, 48);
           const jobId = `job-${source.source_id.slice(0, 16)}-${safeExt}`;
+          const postedAtMs = job.postedAt ? job.postedAt.getTime() : nowMs;
           await store.mutate("upsertJob", principal, {
             job_id: jobId,
             entity_id: entityId,
             job_title: job.title,
             job_url: job.url ?? null,
+            job_description: job.descriptionText ?? null,
+            job_location: job.location ?? null,
             workplace_type: job.workplaceType ?? null,
             department: job.department ?? null,
             job_status: "published",
-            posted_at: job.postedAt ? job.postedAt.getTime() : nowMs,
+            posted_at: postedAtMs,
           });
+
+          // Automatically extract and refresh company technology evidence from the job description
+          if (allTechs.length > 0 && job.descriptionText) {
+            const scannable = {
+              job_id: jobId,
+              entity_id: entityId,
+              job_title: job.title,
+              job_description: job.descriptionText,
+              job_url: job.url ?? null,
+              posted_at: postedAtMs,
+            };
+            const matches = scanJobForTechnologies(scannable, allTechs);
+            for (const match of matches) {
+              const existing = existingRelByKey.get(match.technologyId);
+              if (!shouldUpdateTechEvidence(existing, postedAtMs)) continue;
+              const evidenceJson = buildJobTechEvidenceJson(scannable);
+              await store.mutate("setEntityRelation", principal, {
+                entity_id: entityId,
+                related_entity_id: match.technologyId,
+                relation_kind: "uses_technology",
+                verified_at: postedAtMs,
+                evidence_json: evidenceJson,
+              });
+              existingRelByKey.set(match.technologyId, {
+                entity_id: entityId,
+                related_entity_id: match.technologyId,
+                relation_kind: "uses_technology",
+                verified_at: postedAtMs,
+                verified_by: principal,
+                evidence_json: evidenceJson,
+              });
+            }
+          }
         }
       }
 

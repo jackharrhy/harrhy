@@ -271,6 +271,7 @@ const FIXTURE_HARBOUR_RELATIONS = [
     relation_kind: "member",
     verified_at: FIXTURE_NOW - 86_400_000 * 20,
     verified_by: "member-jack",
+    evidence_json: null,
   },
   {
     entity_id: "company-colab",
@@ -278,6 +279,7 @@ const FIXTURE_HARBOUR_RELATIONS = [
     relation_kind: "member",
     verified_at: FIXTURE_NOW - 86_400_000 * 20,
     verified_by: "member-jack",
+    evidence_json: null,
   },
   {
     entity_id: "company-spellbook",
@@ -285,6 +287,7 @@ const FIXTURE_HARBOUR_RELATIONS = [
     relation_kind: "member",
     verified_at: FIXTURE_NOW - 86_400_000 * 15,
     verified_by: "member-alice",
+    evidence_json: null,
   },
   {
     entity_id: "company-mysa",
@@ -292,6 +295,7 @@ const FIXTURE_HARBOUR_RELATIONS = [
     relation_kind: "member",
     verified_at: FIXTURE_NOW - 86_400_000 * 15,
     verified_by: "member-jack",
+    evidence_json: null,
   },
 ];
 

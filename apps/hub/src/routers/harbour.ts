@@ -37,6 +37,10 @@ import {
   getSessionSecret,
   type HubEnv,
 } from "../env.ts";
+import {
+  parseTechEvidence,
+  type HarbourTechEvidence,
+} from "../lib/harbour-tech-icons.ts";
 import { fetchSiteAnalyticsFromTelemetry } from "../telemetry-enrichment.ts";
 import { sanitizeAssetPath } from "../site-adapter.ts";
 import type { HarbourJobState } from "../orbs/harbour-job.machine.gen.ts";
@@ -1699,6 +1703,11 @@ export function createHarbourRouter(
 
     const entityById = new Map(allEntities.map((e) => [e.entity_id, e]));
 
+    const techEvidenceById: Record<
+      string,
+      { verified_at: number | null; evidence: HarbourTechEvidence | null }
+    > = {};
+
     const companyTechnologies =
       entity.entity_kind === "company"
         ? relations
@@ -1707,7 +1716,16 @@ export function createHarbourRouter(
                 r.relation_kind === "uses_technology" &&
                 r.entity_id === entity.entity_id,
             )
-            .map((r) => entityById.get(r.related_entity_id))
+            .map((r) => {
+              const target = entityById.get(r.related_entity_id);
+              if (target) {
+                techEvidenceById[target.entity_id] = {
+                  verified_at: r.verified_at ?? null,
+                  evidence: parseTechEvidence(r.evidence_json),
+                };
+              }
+              return target;
+            })
             .filter((e): e is EnrichedHarbourEntity => Boolean(e))
         : [];
 
@@ -1719,7 +1737,16 @@ export function createHarbourRouter(
                 r.relation_kind === "uses_technology" &&
                 r.related_entity_id === entity.entity_id,
             )
-            .map((r) => entityById.get(r.entity_id))
+            .map((r) => {
+              const target = entityById.get(r.entity_id);
+              if (target && target.entity_kind === "company") {
+                techEvidenceById[target.entity_id] = {
+                  verified_at: r.verified_at ?? null,
+                  evidence: parseTechEvidence(r.evidence_json),
+                };
+              }
+              return target;
+            })
             .filter(
               (e): e is EnrichedHarbourEntity =>
                 e !== undefined && e.entity_kind === "company",
@@ -1800,6 +1827,7 @@ export function createHarbourRouter(
         relatedCompanies,
         relatedProjects,
         companyTechnologies,
+        techEvidenceById,
         relatedPeople,
       }),
     );

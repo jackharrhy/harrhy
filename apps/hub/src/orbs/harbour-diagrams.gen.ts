@@ -26,6 +26,7 @@ export const HARBOUR_ER_MERMAID = `erDiagram
         TEXT relation_kind PK
         INTEGER verified_at
         TEXT verified_by
+        TEXT evidence_json
     }
     JOBS {
         TEXT job_id PK

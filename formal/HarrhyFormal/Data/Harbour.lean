@@ -29,6 +29,7 @@ def tableSpecs : List TableSpec :=
         , { name := "relation_kind", sqlType := .text }
         , { name := "verified_at", sqlType := .integer, notNull := false }
         , { name := "verified_by", sqlType := .text, notNull := false }
+        , { name := "evidence_json", sqlType := .text, notNull := false }
         ]
       pk := ["entity_id", "related_entity_id", "relation_kind"] }
   , { name := "jobs"

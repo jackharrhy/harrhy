@@ -924,6 +924,9 @@ window.addEventListener(
   { capture: true },
 );
 
+let isLiveSearchNav = false;
+let liveSearchTimer: number | null = null;
+
 // Start Remix 3.4 client runtime with canonical View Transition frame commits
 run({
   async loadModule(moduleUrl, exportName) {
@@ -944,6 +947,7 @@ run({
   resolveFrame(src, options) {
     const navigationType = options?.navigationType;
     const animate =
+      !isLiveSearchNav &&
       !options?.target &&
       navigationType !== undefined &&
       navigationType !== "reload";
@@ -1048,6 +1052,59 @@ function syncEntityKindForm(form: HTMLFormElement, kind: string): void {
     if (descLabel) descLabel.textContent = ph.descLabel;
   }
 }
+
+document.addEventListener("input", (event) => {
+  const target = event.target;
+  if (
+    !(target instanceof HTMLInputElement) ||
+    !target.hasAttribute("data-harbour-live-search") ||
+    !target.form
+  ) {
+    return;
+  }
+  const form = target.form;
+  if (liveSearchTimer !== null) {
+    window.clearTimeout(liveSearchTimer);
+  }
+  liveSearchTimer = window.setTimeout(() => {
+    liveSearchTimer = null;
+    const action = form.getAttribute("action") || window.location.pathname;
+    const url = new URL(action, window.location.origin);
+    const fd = new FormData(form);
+    for (const [k, v] of fd.entries()) {
+      const s = String(v).trim();
+      if (s) url.searchParams.set(k, s);
+    }
+    const nextHref = `${url.pathname}${url.search}`;
+    const currentHref = `${window.location.pathname}${window.location.search}`;
+    if (nextHref === currentHref) return;
+    const selStart = target.selectionStart;
+    const selEnd = target.selectionEnd;
+    const latestVal = target.value;
+    isLiveSearchNav = true;
+    void Promise.resolve(navigate(nextHref))
+      .catch(() => {})
+      .finally(() => {
+        isLiveSearchNav = false;
+        const fresh = document.querySelector<HTMLInputElement>(
+          "input[data-harbour-live-search]",
+        );
+        if (fresh) {
+          fresh.focus({ preventScroll: true });
+          if (fresh.value !== latestVal) {
+            fresh.value = latestVal;
+          }
+          if (selStart !== null && selEnd !== null) {
+            try {
+              fresh.setSelectionRange(selStart, selEnd);
+            } catch {
+              // Ignore if input type does not support selection range
+            }
+          }
+        }
+      });
+  }, 220);
+});
 
 document.addEventListener("change", (event) => {
   const target = event.target;
