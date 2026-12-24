@@ -17,6 +17,7 @@ export interface TeaCmsRouterDeps {
   getLocalDomain(): string;
   getSessionSecret(): string;
   isDevLocalPds(): boolean;
+  verifyAdminImportBearer?(request: Request): boolean;
   isOperator(session: PdsSession): boolean;
   canAccessSite(session: PdsSession, siteId: SiteId): Promise<boolean>;
   getAccessibleSiteIds(session: PdsSession): Promise<SiteId[]> | SiteId[];
@@ -168,6 +169,7 @@ const cmsRoutes = route({
   apiPreview: post("/api/site/preview"),
   apiDevImport: post("/api/dev/import"),
   apiDevImportSite: post("/api/dev/import-site"),
+  apiAdminImportSite: post("/api/admin/import-site"),
   siteRoot: get("/:site"),
   siteAssets: get("/:site/assets"),
   sitePluginTabGet: get("/:site/plugins/:pluginId/:tabId"),
@@ -510,6 +512,37 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
           deps,
           deps.knownSiteIds[1] ?? deps.knownSiteIds[0],
         );
+        if (!siteId) return new Response("Unknown site", { status: 404 });
+        const { imported } = await deps.devImportSite(siteId, body);
+        return Response.json({ ok: true, site: siteId, imported });
+      },
+
+      async apiAdminImportSite({ request }) {
+        if (!deps.verifyAdminImportBearer?.(request)) {
+          return new Response("Unauthorized", { status: 401 });
+        }
+        const body = (await request.json()) as {
+          site?: string;
+          replace?: boolean;
+          replaceAssets?: boolean;
+          chrome?: unknown;
+          assets?: Array<{
+            name: string;
+            contentType?: string;
+            base64: string;
+          }>;
+          entries?: Array<{
+            rkey: string;
+            path?: string;
+            title: string;
+            subtitle?: string;
+            ogImage?: string;
+            customLayout?: string;
+            content: string;
+            createdAt?: string;
+          }>;
+        };
+        const siteId = resolveKnownSiteId(body.site, deps);
         if (!siteId) return new Response("Unknown site", { status: 404 });
         const { imported } = await deps.devImportSite(siteId, body);
         return Response.json({ ok: true, site: siteId, imported });

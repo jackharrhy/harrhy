@@ -1,3 +1,4 @@
+import { timingSafeEqualString } from "./legacy-password.ts";
 import { currentLog } from "@harrhy/logger";
 import {
   createPublicSiteRouter,
@@ -127,6 +128,15 @@ function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
     getLocalDomain: () => hub.config.localDomain,
     getSessionSecret: () => reveal(hub.secrets.sessionSecret),
     isDevLocalPds: () => hub.config.isDevLocalPds,
+    verifyAdminImportBearer(request) {
+      const expected = hub.env.ORBIT_PDS_ADMIN_PASSWORD?.trim();
+      if (!expected) return false;
+      const auth = request.headers.get("Authorization") ?? "";
+      const provided = auth.startsWith("Bearer ")
+        ? auth.slice("Bearer ".length).trim()
+        : "";
+      return Boolean(provided && timingSafeEqualString(provided, expected));
+    },
     isOperator: (session) =>
       Boolean(hub.config.operatorDid && session.did === hub.config.operatorDid),
     canAccessSite: (session, siteId) => {
