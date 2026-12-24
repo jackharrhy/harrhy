@@ -787,7 +787,15 @@ async function dispatchHostApp(
     listGardenNotes: async () =>
       (await hub.sites.getViews("jack")).pages.map(sitePageRowToGardenNote),
     canViewPrivate: (session) => hub.sites.canAccess(session, "jack"),
-    renderGardenPageHtml: (p) => renderHtml(renderGardenPage(p)),
+    renderGardenPageHtml: async (p) => {
+      const res = await renderHtml(renderGardenPage(p));
+      const plugins = await hub.plugins.getEnabled("jack");
+      if (pageNeedsCrossOriginIsolation(p.note.content, plugins)) {
+        res.headers.set("Cross-Origin-Opener-Policy", "same-origin");
+        res.headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+      }
+      return res;
+    },
     renderGardenNotFoundHtml: (p) => renderHtml(renderGardenNotFound(p), 404),
     renderRssXml: (notes, source, origin) =>
       renderRssFeed(notes, source, origin),

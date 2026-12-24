@@ -15,6 +15,7 @@ import {
   type GardenNote,
 } from "../shared/garden.ts";
 import { extractRelMeLinks, renderMarkdown } from "../shared/markdown.tsx";
+import { renderPublicPluginComponent } from "../plugins/registry.tsx";
 
 const gardenShellStyles = css({
   containerType: "inline-size",
@@ -494,7 +495,7 @@ function renderGardenComponent(
     }
 
     default:
-      return null;
+      return renderPublicPluginComponent(name, props, { routeId: "" });
   }
 }
 

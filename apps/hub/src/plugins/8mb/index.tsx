@@ -1,6 +1,4 @@
 import { defineSitePlugin } from "@harrhy/teacms/plugins";
-import { renderHtml } from "../../views/html.ts";
-import { renderEightMbPublic } from "./ssr.tsx";
 
 export const eightMbPlugin = defineSitePlugin({
   id: "8mb",
@@ -20,18 +18,6 @@ export const eightMbPlugin = defineSitePlugin({
       },
     },
   ],
-  cms: {
-    tabs: [
-      {
-        id: "tool",
-        label: "8mb",
-        slot: "main",
-        async render() {
-          return renderHtml(renderEightMbPublic({ targetMb: "8" }));
-        },
-      },
-    ],
-  },
   public: {
     async handleRequest({ subpath, getRuntimeAsset }) {
       const clean = subpath.replace(/^\/+/, "");
