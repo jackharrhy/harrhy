@@ -1666,13 +1666,8 @@ function HarbourJobsOverflowMenu(
             href="/manage/export/jobs.csv?status=all"
             mix={overflowMenuItemStyles}
           >
-            <span>Export History (CSV)</span>
-          </a>
-          <a
-            href="/manage/export/jobs.json?status=all"
-            mix={overflowMenuItemStyles}
-          >
-            <span>Export History (JSON)</span>
+            <span>Export Job Postings</span>
+            <span style="color:var(--hui-muted);font-size:0.72rem">CSV</span>
           </a>
           <div style="height:1px;background:var(--hui-border);margin:0.25rem 0" />
           <a
