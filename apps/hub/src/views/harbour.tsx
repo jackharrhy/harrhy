@@ -1,7 +1,7 @@
 import { Button, Input, Text } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/spacing";
 import { harbourTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
-import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
+import { css, type Handle, type RemixNode } from "remix/component";
 import {
   formatCompactAge,
   formatRelativeAge,
@@ -10,11 +10,6 @@ import {
   isTechEvidenceStale,
   type HarbourTechEvidence,
 } from "../lib/harbour-tech-icons.ts";
-import { HARBOUR_FORMAL_STATS } from "../orbs/harbour-diagrams.gen.ts";
-import {
-  HARBOUR_ER_SVG,
-  HARBOUR_JOB_MACHINE_SVG,
-} from "../orbs/harbour-diagrams-svg.gen.ts";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,
@@ -6146,223 +6141,219 @@ export function renderHarbourNewsDetailPage(props: {
 }
 
 export function renderHarbourAboutPage(): RemixNode {
+  const h2Style =
+    "margin:1.75rem 0 0.5rem;font-size:1.35rem;font-weight:700;color:var(--hui-ink);letter-spacing:-0.015em";
+  const h3Style =
+    "margin:1.35rem 0 0.4rem;font-size:1.05rem;font-weight:600;color:var(--hui-ink)";
+  const pStyle =
+    "margin:0 0 0.9rem;font-size:0.975rem;color:var(--hui-ink);line-height:1.68";
+
   return (
     <HarbourShell title="About siliconharbour.dev" active="about">
-      <div style="max-width:48rem;margin:0 auto;display:flex;flex-direction:column;gap:1.5rem">
-        <div style="display:flex;flex-direction:column;gap:0.75rem">
-          <h1 mix={[pageTitleStyles]}>About siliconharbour.dev</h1>
-          <p style="margin:0;font-size:1.05rem;color:var(--hui-muted);line-height:1.6">
-            A community directory for the tech scene in St. John&apos;s,
-            Newfoundland &amp; Labrador. Local events, companies, groups, open
-            jobs, and news in one place.
-          </p>
-          <p style="margin:0;font-size:0.9375rem;color:var(--hui-muted);line-height:1.6">
-            Created by{" "}
-            <a
-              href="https://jackharrhy.dev/"
-              target="_blank"
-              rel="noopener noreferrer"
-              mix={[footerLinkStyles]}
-            >
-              Jack Harrhy
-            </a>
-            . Want to add an event, suggest a correction, or remove a listing?
-            Reach out via{" "}
-            <a
-              href="https://jackharrhy.dev/"
-              target="_blank"
-              rel="noopener noreferrer"
-              mix={[footerLinkStyles]}
-            >
-              jackharrhy.dev
-            </a>{" "}
-            or{" "}
-            <a href="mailto:admin@siliconharbour.dev" mix={[footerLinkStyles]}>
-              admin@siliconharbour.dev
-            </a>
-            .
-          </p>
-        </div>
+      <article style="max-width:44rem;margin:0 auto">
+        <h1 mix={[pageTitleStyles]} style="margin-bottom:1rem">
+          About siliconharbour.dev
+        </h1>
 
-        {/* AI Usage & Formal Verification — expandable with inline Lean-generated Mermaid SVGs */}
-        <section style="display:flex;flex-direction:column;gap:0.75rem">
-          <details open mix={[detailsCardStyles]}>
-            <summary mix={[detailsSummaryStyles]}>
-              AI Usage &amp; Lean 4 Formalization
-            </summary>
-            <div mix={[detailsBodyStyles]}>
-              <p style="margin:0">
-                <strong style="color:var(--hui-ink)">The old site:</strong>{" "}
-                Originally built with OpenCode and Claude Opus 4.5. CRUD is
-                solved, so AI handled the boilerplate while community copy and
-                listings stayed human-written.
-              </p>
-              <p style="margin:0">
-                <strong style="color:var(--hui-ink)">The new site:</strong>{" "}
-                Still built with AI help, backed by machine-checked proofs in
-                Lean 4 (zero <code style="font-size:0.85em">sorry</code>s).
-                Everything runs inside a single Cloudflare SQLite Durable Object
-                (<code style="font-size:0.85em">HarbourOrb</code>), with its{" "}
-                {HARBOUR_FORMAL_STATS.tableCount}-table BCNF schema (
-                {HARBOUR_FORMAL_STATS.relationCount} typed relations),
-                mini-Zanzibar ReBAC permissions,{" "}
-                {HARBOUR_FORMAL_STATS.mutationCount} audited mutations, and{" "}
-                {HARBOUR_FORMAL_STATS.jobStateCount}-state job moderation
-                machine all verified in Lean. Drizzle schemas, runtime guards,
-                and the diagrams below are generated straight from those
-                definitions.
-              </p>
+        <p style={pStyle}>
+          siliconharbour.dev is a community directory for the tech scene in St.
+          John&apos;s, Newfoundland and Labrador.
+        </p>
+        <p style={pStyle}>
+          Our goal is to make it easier for people to discover and connect with
+          the local technology community. Whether you&apos;re looking for events
+          to attend, companies to work for, meetup groups to join, or just want
+          to learn more about what&apos;s happening, this site aims to be a
+          helpful resource.
+        </p>
 
-              <details open mix={[detailsCardStyles]}>
-                <summary mix={[detailsSummaryStyles]}>
-                  Job Moderation State Machine (
-                  {HARBOUR_FORMAL_STATS.jobStateCount} states ·{" "}
-                  {HARBOUR_FORMAL_STATS.jobTransitionCount} transitions)
-                </summary>
-                <div mix={[detailsBodyStyles]}>
-                  <div
-                    mix={[diagramFrameStyles, diagramFitSvgStyles]}
-                    innerHTML={unsafeHTML(HARBOUR_JOB_MACHINE_SVG)}
-                  />
-                </div>
-              </details>
+        <h2 style={h2Style}>Get Involved</h2>
+        <p style={pStyle}>
+          If you&apos;d like to add an event, suggest a correction, or
+          contribute in any way, please get in touch with the site&apos;s
+          creator,{" "}
+          <a
+            href="https://jackharrhy.dev/"
+            target="_blank"
+            rel="noopener noreferrer"
+            mix={[footerLinkStyles]}
+          >
+            Jack Harrhy
+          </a>
+          .
+        </p>
 
-              <details mix={[detailsCardStyles]}>
-                <summary mix={[detailsSummaryStyles]}>
-                  Database ER Diagram ({HARBOUR_FORMAL_STATS.tableCount} BCNF
-                  tables · {HARBOUR_FORMAL_STATS.relationCount} relations)
-                </summary>
-                <div mix={[detailsBodyStyles]}>
-                  <p style="margin:0;font-size:0.8125rem">
-                    Generated from{" "}
-                    <code style="font-size:0.9em">
-                      formal/HarrhyFormal/Data/Harbour.lean
-                    </code>
-                    . Scroll horizontally to inspect all{" "}
-                    {HARBOUR_FORMAL_STATS.tableCount} tables.
-                  </p>
-                  <div
-                    mix={[diagramFrameStyles]}
-                    innerHTML={unsafeHTML(HARBOUR_ER_SVG)}
-                  />
-                </div>
-              </details>
-            </div>
-          </details>
-        </section>
+        <h2 style={h2Style}>Contact</h2>
+        <p style={pStyle}>
+          For questions, suggestions, or to request / remove a listing, email us
+          at:{" "}
+          <a href="mailto:admin@siliconharbour.dev" mix={[footerLinkStyles]}>
+            admin@siliconharbour.dev
+          </a>
+        </p>
 
-        {/* Frequently Asked Questions */}
-        <section style="display:flex;flex-direction:column;gap:0.75rem">
-          <h2 mix={[sectionHeadingStyles]}>Frequently Asked Questions</h2>
+        <hr style="border:none;border-top:1px solid var(--hui-border);margin:2rem 0" />
 
-          <details mix={[detailsCardStyles]}>
-            <summary mix={[detailsSummaryStyles]}>Who is this for?</summary>
-            <div mix={[detailsBodyStyles]}>
-              <p style="margin:0">
-                Mostly developers and builders: software engineers, web devs,
-                data scientists, DevOps folks, and designers who code. Anyone in
-                the local tech scene is welcome, though the focus leans toward
-                building software over pitching decks.
-              </p>
-            </div>
-          </details>
+        <h2 style={h2Style}>Frequently Asked Questions</h2>
 
-          <details mix={[detailsCardStyles]}>
-            <summary mix={[detailsSummaryStyles]}>Why does this exist?</summary>
-            <div mix={[detailsBodyStyles]}>
-              <p style="margin:0">
-                Local events and jobs are scattered across Meetup, LinkedIn,
-                Discord, and company career pages. Silicon Harbour pulls them
-                into one place, along with{" "}
-                <a href="/stay-connected" mix={[footerLinkStyles]}>
-                  calendar, RSS, JSON API, and MCP feeds
-                </a>
-                , so you don&apos;t have to be chronically online to know
-                what&apos;s on the go.
-              </p>
-            </div>
-          </details>
+        <h3 style={h3Style}>Who is this for?</h3>
+        <p style={pStyle}>
+          This site is primarily for <strong>developers and builders</strong> -
+          people who write code, ship products, and make things. Software
+          engineers, web developers, data scientists, DevOps folks, designers
+          who code, and anyone else who spends their days solving technical
+          problems.
+        </p>
+        <p style={pStyle}>
+          It&apos;s less focused on the startup/founder ecosystem, enterprise
+          companies, or students just getting started. Those folks are welcome
+          here, but the focus is more on building software than pitching to
+          investors or learning the basics.
+        </p>
 
-          <details mix={[detailsCardStyles]}>
-            <summary mix={[detailsSummaryStyles]}>
-              Who built this &amp; how is it maintained?
-            </summary>
-            <div mix={[detailsBodyStyles]}>
-              <p style="margin:0">
-                Launched by{" "}
-                <a
-                  href="https://jackharrhy.dev/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  mix={[footerLinkStyles]}
-                >
-                  Jack Harrhy
-                </a>{" "}
-                with the long-term goal of low-maintenance community moderation
-                (delegated per-org editors and trusted moderators backed by
-                Zanzibar ReBAC) rather than a single forever-BDFL.
-              </p>
-            </div>
-          </details>
+        <h3 style={h3Style}>Why does this exist?</h3>
+        <p style={pStyle}>
+          There&apos;s a lot happening in the Newfoundland &amp; Labrador tech
+          scene, but it can be hard to &apos;be in the know&apos;.
+        </p>
+        <p style={pStyle}>
+          Events are scattered across Meetup, LinkedIn, Discord, etc. New people
+          moving to the area, or even people who have been here for a while but
+          aren&apos;t as &apos;online&apos;, have no easy way to discover
+          what&apos;s on the go.
+        </p>
+        <p style={pStyle}>
+          This site aims to be that central hub - a single place to discover
+          events, companies, groups, and people in our local tech community.
+        </p>
 
-          <details mix={[detailsCardStyles]}>
-            <summary mix={[detailsSummaryStyles]}>
-              How can I add or remove a listing?
-            </summary>
-            <div mix={[detailsBodyStyles]}>
-              <p style="margin:0">
-                Email{" "}
-                <a
-                  href="mailto:admin@siliconharbour.dev"
-                  mix={[footerLinkStyles]}
-                >
-                  admin@siliconharbour.dev
-                </a>{" "}
-                with your company, event, or group details (name, description,
-                website, logo, links). We review submissions and reserve the
-                right to say no. If you ever want a listing removed, email us
-                and we&apos;ll take it down promptly, no questions asked.
-              </p>
-            </div>
-          </details>
+        <h3 style={h3Style}>Who built this?</h3>
+        <p style={pStyle}>
+          This site was created by{" "}
+          <a
+            href="https://jackharrhy.dev/"
+            target="_blank"
+            rel="noopener noreferrer"
+            mix={[footerLinkStyles]}
+          >
+            Jack Harrhy
+          </a>
+          , a software developer based in St. John&apos;s.
+        </p>
+        <p style={pStyle}>
+          While I&apos;m the creator of this site, the goal isn&apos;t for me to
+          be the forever{" "}
+          <a
+            href="https://en.wikipedia.org/wiki/Benevolent_dictator_for_life"
+            target="_blank"
+            rel="noopener noreferrer"
+            mix={[footerLinkStyles]}
+          >
+            BDFL
+          </a>
+          , but I do think I&apos;m well suited to launch it!
+        </p>
 
-          <details mix={[detailsCardStyles]}>
-            <summary mix={[detailsSummaryStyles]}>
-              Is this affiliated with TechNL, Genesis, or another organization?
-            </summary>
-            <div mix={[detailsBodyStyles]}>
-              <p style="margin:0">
-                No, this is an independent community project. We track
-                affiliations with local organizations like TechNL, Genesis, and
-                Bounce with attribution, but we&apos;re not officially
-                affiliated with any of them.
-              </p>
-            </div>
-          </details>
+        <h3 style={h3Style}>Will this always be kept up to date?</h3>
+        <p style={pStyle}>
+          That&apos;s the goal! The site is designed to be low-maintenance.
+          It&apos;s actually built as a full web application rather than just a
+          collection of markdown files or a WordPress site.
+        </p>
+        <p style={pStyle}>
+          There&apos;s a bit of a bus factor on the site as it currently stands,
+          but if it can function more like Wikipedia eventually, with some level
+          of moderation / trusted admins, that should be less of an issue.
+        </p>
 
-          <details mix={[detailsCardStyles]}>
-            <summary mix={[detailsSummaryStyles]}>
-              Is it open source &amp; how is it funded?
-            </summary>
-            <div mix={[detailsBodyStyles]}>
-              <p style="margin:0">
-                Open source on{" "}
-                <a
-                  href="https://github.com/jackharrhy/harrhy"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  mix={[footerLinkStyles]}
-                >
-                  GitHub
-                </a>
-                . Self-funded as a personal project with no ads or paid
-                listings, with room for light community sponsorships down the
-                road.
-              </p>
-            </div>
-          </details>
-        </section>
-      </div>
+        <h3 style={h3Style}>How can I add my company/event/group?</h3>
+        <p style={pStyle}>
+          Email us at{" "}
+          <a href="mailto:admin@siliconharbour.dev" mix={[footerLinkStyles]}>
+            admin@siliconharbour.dev
+          </a>{" "}
+          with the details you&apos;d like listed. Include as much information
+          as possible: name, description, website, logo, and any relevant links.
+        </p>
+        <p style={pStyle}>
+          We do reserve the right to say <em>no</em>, as the intent is for the
+          content to be of high quality. See if you can maybe find some PMF
+          before submitting your B2B SaaS ChatGPT wrapper.
+        </p>
+
+        <h3 style={h3Style}>How can I remove my listing?</h3>
+        <p style={pStyle}>
+          Email us at{" "}
+          <a href="mailto:admin@siliconharbour.dev" mix={[footerLinkStyles]}>
+            admin@siliconharbour.dev
+          </a>{" "}
+          and we&apos;ll remove it promptly. No questions asked - we respect
+          your privacy and preferences.
+        </p>
+
+        <h3 style={h3Style}>
+          Is this affiliated with TechNL, Genesis, or any other organization?
+        </h3>
+        <p style={pStyle}>
+          No, this is an independent community project. While we reference
+          companies and such from directories like TechNL and Genesis Centre
+          (with appropriate attribution), we&apos;re not officially affiliated
+          with any organization.
+        </p>
+
+        <h3 style={h3Style}>Is the site open source?</h3>
+        <p style={pStyle}>
+          Yes! The source code is available on{" "}
+          <a
+            href="https://github.com/jackharrhy/harrhy"
+            target="_blank"
+            rel="noopener noreferrer"
+            mix={[footerLinkStyles]}
+          >
+            GitHub
+          </a>
+          . Contributions, bug reports, and feature suggestions are welcome.
+        </p>
+
+        <h3 style={h3Style}>How is this funded?</h3>
+        <p style={pStyle}>
+          Currently, this is a personal project with minimal hosting costs.
+          There are no ads, sponsorships, or paid listings.
+        </p>
+        <p style={pStyle}>
+          I think opening this up to having a <em>light</em> sponsorship system
+          for curated relevant ads on the website, and inclusions in
+          newsletters, is in the future of this website.
+        </p>
+        <p style={pStyle}>
+          If you&apos;re part of a company that would be interested in this sort
+          of thing in the future, reach out!
+        </p>
+
+        <h3 style={h3Style}>Is this site vibe-coded?</h3>
+        <p style={pStyle}>
+          By the{" "}
+          <a
+            href="https://x.com/karpathy/status/1886192184808149383?lang=en"
+            target="_blank"
+            rel="noopener noreferrer"
+            mix={[footerLinkStyles]}
+          >
+            Andrej Karpathy
+          </a>{" "}
+          definition, <em>I don&apos;t think so</em>, but since it&apos;s mostly
+          just a CRUD application, and I didn&apos;t want to spend a ton of time
+          on it, or a ton of time maintaining it, AI coding tools were indeed
+          used to help build it, in the hands of someone who could have built it
+          without those tools, because it&apos;s 2026 and CRUD is solved.
+        </p>
+        <p style={pStyle}>
+          The goal is for any textual copy / information / etc. on this website
+          to however not at all be AI generated, this is the part I hope will
+          take the longest amount of time, curating content, ensuring quality
+          and quantity!
+        </p>
+      </article>
     </HarbourShell>
   );
 }
