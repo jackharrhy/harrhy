@@ -66,6 +66,7 @@ const fourmRoutes = route({
   guestbook: get("/u/:username/guestbook"),
   signGuestbook: post("/u/:username/guestbook"),
   deleteGuestbook: post("/u/:username/guestbook/:id/delete"),
+  universe: get("/guestbook-universe"),
   counter: get("/u/:username/counter"),
   status: get("/u/:username/status"),
   player: get("/u/:username/player"),
@@ -377,6 +378,29 @@ export async function handleFourmRequest(
         return Response.redirect(
           `${url.origin}/u/${encodeURIComponent(params.username)}/guestbook`,
           303,
+        );
+      },
+
+      async universe({ request }) {
+        const [members, viewer] = await Promise.all([
+          callOrb("members", []),
+          resolveViewer(request),
+        ]);
+        return renderDoc(
+          "Guestbooks",
+          viewer,
+          <>
+            <h1>Guestbooks</h1>
+            <ul>
+              {members.map((m) => (
+                <li>
+                  <a href={`/u/${m.username}/guestbook`}>
+                    {m.display_name || m.username}'s guestbook
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </>,
         );
       },
 

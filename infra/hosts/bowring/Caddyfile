@@ -19,7 +19,7 @@
 # -----------------------------------------------------------------------------
 {$SITE_PREFIX}harrhy.xyz,
 {$SITE_PREFIX}plow.harrhy.xyz,
-{$SITE_PREFIX}4orm-next.harrhy.xyz,
+{$SITE_PREFIX}4orm.harrhy.xyz,
 {$SITE_PREFIX}teacms.harrhy.xyz,
 {$SITE_PREFIX}auth.harrhy.xyz,
 {$SITE_PREFIX}andrew.harrhy.xyz,
@@ -116,7 +116,6 @@
 {$SITE_PREFIX}cleanuparr.rotund.org,
 {$SITE_PREFIX}slskd.rotund.org,
 {$SITE_PREFIX}worldview.harrhy.xyz,
-{$SITE_PREFIX}4orm.harrhy.xyz,
 {$SITE_PREFIX}artbin.harrhy.xyz,
 {$SITE_PREFIX}artbin.jackharrhy.dev,
 {$SITE_PREFIX}ref.harrhy.xyz,

@@ -18,7 +18,8 @@ Every surface must pass **functionality**, **UI/admin polish**, and **Jack's exp
 | **Luke Site** | `luke.harrhy.xyz` (`luke.jackharrhy.dev` → 301) | Live on `bowring` (7 pages + chrome + 3/3 media assets + 3 YouTube + 3 SoundCloud embeds verified) | Live on `bowring` | [x] |
 | **TeaCMS Operator** | `teacms.harrhy.xyz` (`teacms.jackharrhy.dev` → 301) | Landed in Hub | Review multi-site admin UX and backup/export flow | [ ] |
 | **Ref (JSON Canvas 1.0)** | Hub / TeaCMS plugin (`ref.harrhy.xyz`) | 4 boards (86 nodes, 66 link previews, 76 R2 blobs) imported into `teacms.harrhy.xyz/jack/plugins/ref/boards` | Eyeball imported boards in TeaCMS, then switch `ref.harrhy.xyz` off `newport` & retire `ref-celld` | [ ] |
-| **Auth / Spaces** | `auth.harrhy.xyz` | Hub `AUTH_STORE` + invisible `*.harrhy.xyz` ATProto PDS | Verify existing users/partners migrate smoothly without breaking logins; confirm zero remaining dependencies on ZITADEL (`auth.jackharrhy.dev`) | [ ] |
+| **Auth / Spaces** | `auth.harrhy.xyz` | Hub `AUTH_STORE` + native `pds.harrhy.xyz` (62/62 ZITADEL users migrated) | `4orm.harrhy.xyz` migrated to `FourmOrb` + `auth.harrhy.xyz`; ZITADEL only remains for `rotund.org` & `*arr` admin UIs | [x] |
+| **4orm Community** | `4orm.harrhy.xyz` | Lean-verified `FourmOrb` + `FOURM_BUCKET` R2 inside `@harrhy/hub` | Live on `bowring` with full UI/CSS/widget parity (62 members, 21 pages, 22 threads, 131 posts, 91 chat, 147 uploads) | [x] |
 | **Home-Cooked RSS** *(optional for cutover)* | `harrhy.xyz` (Hub plugin/route) | Not built yet | Build in Hub if retiring `miniflux` before cutover (otherwise keep `miniflux` proxied to `newport` temporarily) | [ ] |
 
 ### B. Telemetry (`@harrhy/telemetry` on `workerd` `:4220`)

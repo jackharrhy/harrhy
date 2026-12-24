@@ -876,14 +876,34 @@ export async function createFourmStore(
       .select()
       .from(fourmForumPosts)
       .orderBy(desc(fourmForumPosts.created_at), desc(fourmForumPosts.id))
-      .limit(30)
+      .limit(100)
       .all()
-      .map((p) => ({
-        ...p,
-        thread_title: threadsById.get(p.thread_id) ?? "",
-        username: usersById.get(p.author_id)?.username ?? "member",
-        display_name: usersById.get(p.author_id)?.display_name ?? "Member",
-      }));
+      .map((p) => {
+        const u = usersById.get(p.author_id);
+        return {
+          ...p,
+          thread_title: threadsById.get(p.thread_id) ?? "",
+          username: u?.username ?? "member",
+          display_name: u?.display_name ?? "Member",
+          author_username: u?.username ?? "member",
+          author_display_name: u?.display_name ?? u?.username ?? "Member",
+        };
+      });
+  }
+
+  function members() {
+    return db
+      .select({
+        id: fourmUsers.id,
+        username: fourmUsers.username,
+        display_name: fourmUsers.display_name,
+        status_text: fourmUsers.status_text,
+        status_emoji: fourmUsers.status_emoji,
+      })
+      .from(fourmUsers)
+      .where(eq(fourmUsers.is_disabled, 0))
+      .orderBy(asc(fourmUsers.username))
+      .all();
   }
 
   function settingsSnapshot(actorDid: string) {
@@ -1189,6 +1209,7 @@ export async function createFourmStore(
     lineage,
     feed,
     forumFeed,
+    members,
     settingsSnapshot,
     updateProfile,
     saveCard,
