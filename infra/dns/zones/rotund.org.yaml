@@ -15,3 +15,7 @@
   value: 51.222.138.167
 - type: AAAA
   value: 2607:5300:205:200::c7e2
+jellyfin:
+  ttl: 300
+  type: CNAME
+  value: home.jackharrhy.dev.
