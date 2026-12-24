@@ -27,9 +27,9 @@ const SAMPLE_TECHS: ScannableTechnology[] = [
 test("scanJobForTechnologies matches real stack without false positives on ambiguous English words", () => {
   const proseOnly = scanJobForTechnologies(
     {
-      job_title: "Office Coordinator",
+      job_title: "Enterprise Customer Success Manager",
       job_description:
-        "You will go to the front desk, organize C-suite calendars, and avoid rusty filing cabinets.",
+        "You will go to the front desk, partner with C-suite and C-level executives after our Series C, coordinate with C-CORE stakeholders, and avoid rusty filing cabinets.",
     },
     SAMPLE_TECHS,
   );

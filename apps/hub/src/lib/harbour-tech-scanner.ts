@@ -48,8 +48,12 @@ const SLUG_PATTERNS: Record<string, readonly RegExp[]> = {
   java: [/\bjava\b(?!\s*script)/i],
   cpp: [/(?<![A-Za-z0-9_])c\+\+(?![A-Za-z0-9_])/i],
   "c-lang": [
-    /(?:experience|proficient|proficiency|languages?|skills?|coding|programming|embedded|using|with)\b[^.\n]{0,45}(?<![A-Za-z0-9_#/+])C(?![A-Za-z0-9_#/+])/,
-    /(?<![A-Za-z0-9_])C\/C\+\+(?![A-Za-z0-9_])/,
+    /(?<![A-Za-z0-9_/-])C\/C\+\+(?![A-Za-z0-9_])/,
+    /\bEmbedded\s+C\b/i,
+    /\bANSI\s+C\b/,
+    /\bC\s+programming(?:\s+language)?\b/i,
+    /(?:C\+\+|Assembly|RTOS|FreeRTOS|firmware)\s*(?:,|\/|\band\b|\bor\b)\s*(?<![A-Za-z0-9_#/-])C(?![A-Za-z0-9_#+/-])/,
+    /(?<![A-Za-z0-9_#/-])C(?![A-Za-z0-9_#+/-])\s*(?:,|\/|\band\b|\bor\b)\s*(?:C\+\+|Assembly|RTOS|FreeRTOS)/,
   ],
   csharp: [/(?<![A-Za-z0-9_])c#(?![A-Za-z0-9_])/i, /\bcsharp\b/i],
   go: [
