@@ -17,7 +17,7 @@ Every surface must pass **functionality**, **UI/admin polish**, and **Jack's exp
 | **Andrew Gosse Site** | `andrewgossecomposer.com`, `andrew.harrhy.xyz` | Live on `bowring` (22 pages + chrome + 74/74 media assets + 17 YouTube embeds verified) | `andrewgossecomposer.com` DNS flipped to `bowring` | [x] |
 | **Luke Site** | `luke.harrhy.xyz` (`luke.jackharrhy.dev` → 301) | Live on `bowring` (7 pages + chrome + 3/3 media assets + 3 YouTube + 3 SoundCloud embeds verified) | Live on `bowring` | [x] |
 | **TeaCMS Operator** | `teacms.harrhy.xyz` (`teacms.jackharrhy.dev` → 301) | Landed in Hub | Review multi-site admin UX and backup/export flow | [ ] |
-| **Ref (JSON Canvas 1.0)** | Hub / TeaCMS plugin (`ref.harrhy.xyz`) | Landed in Hub (`#459`–`#463`) + `.tar` importer | Import existing `newport` Ref canvases into Hub R2; retire legacy `ref-celld` on `newport` | [ ] |
+| **Ref (JSON Canvas 1.0)** | Hub / TeaCMS plugin (`ref.harrhy.xyz`) | 4 boards (86 nodes, 66 link previews, 76 R2 blobs) imported into `teacms.harrhy.xyz/jack/plugins/ref/boards` | Eyeball imported boards in TeaCMS, then switch `ref.harrhy.xyz` off `newport` & retire `ref-celld` | [ ] |
 | **Auth / Spaces** | `auth.harrhy.xyz` | Hub `AUTH_STORE` + invisible `*.harrhy.xyz` ATProto PDS | Verify existing users/partners migrate smoothly without breaking logins; confirm zero remaining dependencies on ZITADEL (`auth.jackharrhy.dev`) | [ ] |
 | **Home-Cooked RSS** *(optional for cutover)* | `harrhy.xyz` (Hub plugin/route) | Not built yet | Build in Hub if retiring `miniflux` before cutover (otherwise keep `miniflux` proxied to `newport` temporarily) | [ ] |
 
@@ -60,9 +60,9 @@ Verify every zone file before switching A/AAAA records to `bowring` (`51.222.138
 | `volumes/teacms` + `volumes/teacms_backups` | 17 MB + 114 MB | Migrated Andrew (22 pages + 74 assets) & Luke (7 pages + 3 assets) into Hub `SiteOrb` + R2; archive old backups to `stash` before destroying `mug` | [x] |
 | `volumes/andrewsite_strapi_uploads` + `andrewsite_tea_data` | 30 MB + 16 MB | Media migrated to `ANDREW_MEDIA_BUCKET` R2 (74/74 assets live on `bowring`); archive raw copy to `stash` before destroying `mug` | [x] |
 | `volumes/garden-content` | 1.5 MB | All 124 public Garden pages + 241 assets live on `harrhy.xyz` | [x] |
-| `volumes/plow` | 3.0 GB | Decide: archive historical plow data to `stash` NAS / `PLOW_BUCKET` R2, or start fresh on `bowring` | [ ] |
-| `volumes/radio_celld_tea` | 4.4 GB | Retired — archive to `stash` NAS (or confirm safe to drop) | [ ] |
-| `~/backups` + `volumes/lists_tea_backups` + misc old volumes (`burger_radio_assets`, `sluggers_super_draft`, `stackcoin`, `stickertrade`, `dunce_data`, etc.) | ~200 MB | Take one final cold tarball of `mug:~/backups` + `mug:~/infra/hosts/mug/volumes` onto `stash` NAS before destroying `mug` | [ ] |
+| `volumes/plow` | 3.0 GB | Archived to `/mnt/stash/newport/mug-archive/2026-12-24/` | [x] |
+| `volumes/radio_celld_tea` | 4.4 GB | Retired — archived to `/mnt/stash/newport/mug-archive/2026-12-24/` | [x] |
+| `~/backups` + `volumes/lists_tea_backups` + misc old volumes (`burger_radio_assets`, `sluggers_super_draft`, `stackcoin`, `stickertrade`, `dunce_data`, etc.) | ~200 MB | Archived 8.2 GB (`backups/` + `volumes/`) to `/mnt/stash/newport/mug-archive/2026-12-24/` | [x] |
 
 ### B. Ongoing Backups on `bowring` (New Canonical Backup Plan)
 - [x] **DO SQLite state (`/var/lib/harrhy/hub` + `/var/lib/harrhy/telemetry` + `/var/lib/pds` + `/etc/harrhy` + `/etc/pds`):** Daily `bowring-backup.timer` (`04:15 UTC`) on `newport` pulling 14-day hardlinked rsync snapshots over Tailscale to `/mnt/stash/newport/bowring-backups/` (verified `465M` initial snapshot)
@@ -83,7 +83,7 @@ Verify every zone file before switching A/AAAA records to `bowring` (`51.222.138
 - [x] Test real `@harrhy/hub` + `@harrhy/telemetry` deploy on `bowring` (CI deploys in 35s; Caddyfile installed; Wave 1 HTTPS + redirects + `newport` proxy verified live)
 
 ### B. `newport` (Home Server Cleanup)
-- [ ] Install & verify **`nexxeln/torrential`** (Tailscale-only)
+- [x] Install & verify **`nexxeln/torrential`** (Tailscale-only, `http://newport.hedgehog-python.ts.net:47919`, systemd user service with linger enabled; Jellyfin untouched)
 - [ ] Deploy trimmed `hosts/newport/compose.yml` (removes 14 Jellyfin/`*arr`/music containers, ZITADEL `jack-auth-*`, 7 `oauth2-proxy` sidecars, `beszel-agent`)
 - [ ] Retire `ref-celld` on `newport` once Ref canvases are imported into Hub
 - [ ] Future waves: progressively absorb `artbin`, `marky`, `sluggers`, `steve`, `stickertrade`, `rotund`, `miniflux`, and `stackcoin` — deleting each domain from `hosts/bowring/Caddyfile` as it moves
