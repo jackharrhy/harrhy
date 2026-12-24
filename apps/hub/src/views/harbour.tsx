@@ -2386,6 +2386,7 @@ function HarbourShell(
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title>{props.title}</title>
+          <style>{"*, *::before, *::after { box-sizing: border-box; }"}</style>
           <link rel="icon" href="/siliconharbour.svg" type="image/svg+xml" />
           <link
             rel="alternate"
@@ -4531,7 +4532,7 @@ export function renderHarbourJobSubmitPage(
               <select
                 id="submit-entity-id"
                 name="entity_id"
-                style="height:var(--hui-control-height);padding:0 0.75rem;font-size:0.9rem;border:1px solid var(--hui-control-border);border-radius:0;background:var(--hui-surface);color:var(--hui-ink)"
+                style="width:100%;height:var(--hui-control-height);padding:0 0.75rem;font-size:0.9rem;border:1px solid var(--hui-control-border);border-radius:0;background:var(--hui-surface);color:var(--hui-ink)"
               >
                 <option value="">Select an existing company</option>
                 {companiesSorted.map((c) => (
@@ -4618,7 +4619,7 @@ export function renderHarbourJobSubmitPage(
                 <select
                   id="submit-workplace"
                   name="workplace_type"
-                  style="height:var(--hui-control-height);padding:0 0.75rem;font-size:0.9rem;border:1px solid var(--hui-control-border);border-radius:0;background:var(--hui-surface);color:var(--hui-ink)"
+                  style="width:100%;height:var(--hui-control-height);padding:0 0.75rem;font-size:0.9rem;border:1px solid var(--hui-control-border);border-radius:0;background:var(--hui-surface);color:var(--hui-ink)"
                 >
                   <option value="" selected={!v.workplace_type}>
                     Unspecified
