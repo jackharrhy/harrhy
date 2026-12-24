@@ -4,6 +4,7 @@ import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Telemetry
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Plow
+import HarrhyFormal.Data.Fourm
 
 /-!
 # Harrhy Distributed Topology, Explicit Orb → Table Ownership & Cross-SQLite References
@@ -29,9 +30,11 @@ def harrhyNodes : List ServiceNode :=
   , { id := "do:PlowPowerOrbObject", label := "PlowPowerOrb (Power Outages + History)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowTransitOrbObject", label := "PlowTransitOrb (Metrobus Positions + History)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowClosuresOrbObject", label := "PlowClosuresOrb (School Closures + Town Notices)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
+  , { id := "do:FourmOrbObject", label := "FourmOrb (4orm Community Forum, Profiles, Chat)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "r2:site_media", label := "R2 Media Buckets (per-site + Harbour PDFs)", tier := .storage }
   , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
   , { id := "r2:plow_archives", label := "R2 Plow Archives (Positions, Camera + Radar Frames)", tier := .storage }
+  , { id := "r2:fourm_media", label := "R2 4orm Member Uploads", tier := .storage }
   , { id := "atproto:pds", label := "ATProto PDS & Spaces (DIDs + Public/Private Records)", tier := .external }
   , { id := "ext:nightmail", label := "nightmail.dev (Magic Links & Newsletters)", tier := .external }
   , { id := "ext:plow_avl", label := "Municipal & Provincial Plow AVL Feeds", tier := .external }
@@ -60,6 +63,7 @@ def orbTableOwnership : List (String × List TableSpec) :=
   , ("do:PlowPowerOrbObject", Plow.powerTableSpecs)
   , ("do:PlowClosuresOrbObject", Plow.closuresTableSpecs)
   , ("do:PlowTransitOrbObject", Plow.transitTableSpecs)
+  , ("do:FourmOrbObject", Fourm.tableSpecs ++ Orbit.tableSpecs)
   ]
 
 def harrhyEdges : List ServiceEdge :=
@@ -103,6 +107,8 @@ def harrhyEdges : List ServiceEdge :=
   , { fromId := "do:PlowTransitOrbObject", toId := "ext:metrobus", protocol := "http", label := "FleetView & GTFS polling" }
   , { fromId := "do:PlowTransitOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON bus position archives" }
   , { fromId := "do:PlowOrbObject", toId := "do:PlowTransitOrbObject", protocol := "do_rpc", label := "Watchdog arms the transit poller" }
+  , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
+  , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }
   , { fromId := "telemetry", toId := "do:TelemetryOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "do:TelemetryOrbObject", toId := "r2:telemetry_archives", protocol := "r2", label := "Hourly gzipped NDJSON archival" }
   ]
@@ -156,6 +162,10 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "ext:nightmail", toDetail := "Nightmail campaign id", note := "Campaign delivered by Nightmail" }
   , { fromOrb := "do:PlowOrbObject", fromTable := "orbit_tuples", fromCol := "subject_id"
       toNodeId := "atproto:pds", toDetail := "ATProto DID (when subject_type='did')", note := "Plow owner & delegate identity" }
+  , { fromOrb := "do:FourmOrbObject", fromTable := "fourm_users", fromCol := "did"
+      toNodeId := "atproto:pds", toDetail := "ATProto DID (did:plc:...)", note := "4orm member identity via auth.harrhy.xyz" }
+  , { fromOrb := "do:FourmOrbObject", fromTable := "fourm_media", fromCol := "storage_path"
+      toNodeId := "r2:fourm_media", toDetail := "R2 object key", note := "Uploaded 4orm member media asset" }
   ]
 
 end HarrhyFormal.Data.Topology

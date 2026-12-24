@@ -83,6 +83,8 @@ def main (args : List String) : IO Unit := do
           Codegen.Drt.emitDrtVectorsTs)
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-diagrams.gen.ts",
           Codegen.Topology.emitHarbourDiagramsTs)
+      , (s!"{repoRoot}/apps/hub/src/orbs/fourm-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Fourm" "fourmSchema" Data.Fourm.tableSpecs (exportIndividual := true))
       ]
     for (path, content) in outputs do
       IO.FS.writeFile path content
@@ -100,7 +102,8 @@ def main (args : List String) : IO Unit := do
       Data.Plow.streetsTableSpecs.length +
       Data.Plow.powerTableSpecs.length +
       Data.Plow.closuresTableSpecs.length +
-      Data.Plow.transitTableSpecs.length
+      Data.Plow.transitTableSpecs.length +
+      Data.Fourm.tableSpecs.length
     let totalRels :=
       Data.Orbit.relations.length +
       Data.TeaCMS.relations.length +
@@ -113,7 +116,8 @@ def main (args : List String) : IO Unit := do
       Data.Plow.streetsRelations.length +
       Data.Plow.powerRelations.length +
       Data.Plow.closuresRelations.length +
-      Data.Plow.transitRelations.length
+      Data.Plow.transitRelations.length +
+      Data.Fourm.relations.length
     IO.println "=== Harrhy Formal Verification Report (Pure Lean 4 Core — Zero Mathlib) ==="
     IO.println s!"Tables verified (non-vacuous BCNF): {totalTables}"
     IO.println s!"Intra-Orb relationships verified (SqlType + superkey FKs): {totalRels}"

@@ -2,11 +2,7 @@
 // Do not hand-edit — edit the Lean 4 state machine and run `mise run formal`.
 
 export type PlowSubscriberState = "pending" | "confirmed" | "unsubscribed";
-export type PlowSubscriberEvent =
-  | "confirm"
-  | "import_consent"
-  | "unsubscribe"
-  | "resubscribe";
+export type PlowSubscriberEvent = "confirm" | "import_consent" | "unsubscribe" | "resubscribe";
 
 export const PLOWSUBSCRIBER_INITIAL_STATE: PlowSubscriberState = "pending";
 

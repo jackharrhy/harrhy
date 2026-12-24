@@ -11,6 +11,7 @@ import {
   type SitePluginDefinition,
 } from "@harrhy/teacms/plugins";
 import { createAuthRouter } from "./routers/auth.ts";
+import { handleFourmRequest } from "./routers/fourm.ts";
 import { createEdgeRouter } from "./routers/edge.ts";
 import { createGardenRouter } from "./routers/garden.ts";
 import { handleHarbourRequest } from "./routers/harbour.ts";
@@ -50,6 +51,7 @@ import {
   type SiteChrome,
 } from "./shared/sites.ts";
 import { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
+import { FourmOrbObject } from "./orbs/fourm-orb.ts";
 import { HarbourOrbObject } from "./orbs/harbour-orb.ts";
 import {
   PlowCameraOrbObject,
@@ -81,6 +83,7 @@ import {
 
 export {
   AuthStoreOrbObject,
+  FourmOrbObject,
   HarbourOrbObject,
   PlowCameraOrbObject,
   PlowOrbObject,
@@ -729,6 +732,22 @@ async function dispatchHostApp(
         optOut:
           url.pathname === "/manage" || url.pathname.startsWith("/manage/"),
       },
+    );
+  }
+
+  if (target.app === "fourm") {
+    log.set({ "site.id": "fourm" });
+    const fourmRes = await handleFourmRequest(routedRequest, hub.env, (req) =>
+      hub.auth.readSession(req),
+    );
+    return finalizePublicHtmlResponse(
+      routedRequest,
+      url,
+      fourmRes,
+      "fourm",
+      hub,
+      log,
+      { optOut: url.pathname.startsWith("/settings") },
     );
   }
 

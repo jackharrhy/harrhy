@@ -25,6 +25,10 @@
       "binding": "PLOW_BUCKET",
       "bucket_name": "harrhy-plow",
     },
+    {
+      "binding": "FOURM_BUCKET",
+      "bucket_name": "harrhy-fourm",
+    },
   ],
   "durable_objects": {
     "bindings": [
@@ -75,6 +79,10 @@
       {
         "name": "PLOW_TRANSIT_ORBS",
         "class_name": "PlowTransitOrbObject",
+      },
+      {
+        "name": "FOURM_ORBS",
+        "class_name": "FourmOrbObject",
       },
     ],
   },
@@ -127,6 +135,10 @@
     {
       "tag": "v10",
       "new_sqlite_classes": ["PlowTransitOrbObject"],
+    },
+    {
+      "tag": "v11",
+      "new_sqlite_classes": ["FourmOrbObject"],
     },
   ],
 }

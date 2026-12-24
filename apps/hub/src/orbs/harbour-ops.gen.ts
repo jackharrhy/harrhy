@@ -22,8 +22,7 @@ export const HARBOUR_OPERATIONS = {
   upsertEntity: {
     name: "upsertEntity",
     group: "Entities",
-    description:
-      "Create or update a directory entity (company, group, education, partner, person, or project)",
+    description: "Create or update a directory entity (company, group, education, partner, person, or project)",
     kind: "upsert",
     table: "entities",
     pk: "entity_id",
@@ -49,8 +48,7 @@ export const HARBOUR_OPERATIONS = {
   setEntityRelation: {
     name: "setEntityRelation",
     group: "Entities",
-    description:
-      "Link two directory entities (e.g. member, alumni, sponsor, founder, built_by, parent)",
+    description: "Link two directory entities (e.g. member, alumni, sponsor, founder, built_by, parent)",
     kind: "custom",
     scopeCol: "related_entity_id",
     guard: { objectType: "entity", relation: "manage_entities" },
@@ -72,8 +70,7 @@ export const HARBOUR_OPERATIONS = {
   upsertJob: {
     name: "upsertJob",
     group: "Jobs",
-    description:
-      "Create or update a job posting (including manual R2 PDF intake)",
+    description: "Create or update a job posting (including manual R2 PDF intake)",
     kind: "upsert",
     table: "jobs",
     pk: "job_id",
@@ -87,8 +84,7 @@ export const HARBOUR_OPERATIONS = {
   moderateJob: {
     name: "moderateJob",
     group: "Jobs",
-    description:
-      "Transition a job status via the verified HarbourJob state machine",
+    description: "Transition a job status via the verified HarbourJob state machine",
     kind: "custom",
     scopeCol: "job_id",
     guard: { objectType: "job", relation: "moderate" },
@@ -200,26 +196,17 @@ export const HARBOUR_OPERATIONS = {
   recordImportRun: {
     name: "recordImportRun",
     group: "Ingestion",
-    description:
-      "Apply an importer batch respecting HarbourJob no-resurrection",
+    description: "Apply an importer batch respecting HarbourJob no-resurrection",
     kind: "custom",
     guard: { objectType: "system", relation: "manage_imports" },
-    writes: [
-      "import_sources",
-      "imported_records",
-      "jobs",
-      "events",
-      "news_items",
-      "orbit_tuples",
-    ],
+    writes: ["import_sources", "imported_records", "jobs", "events", "news_items", "orbit_tuples"],
     invalidates: ["imports", "jobs", "events", "news"],
     audits: true,
   },
   grantRole: {
     name: "grantRole",
     group: "Governance & ReBAC",
-    description:
-      "Delegate a Zanzibar role tuple (entity#admin can grant entity#moderator)",
+    description: "Delegate a Zanzibar role tuple (entity#admin can grant entity#moderator)",
     kind: "custom",
     scopeCol: "entity_id",
     guard: { objectType: "entity", relation: "can_grant_moderator" },
@@ -241,8 +228,7 @@ export const HARBOUR_OPERATIONS = {
   grantCapability: {
     name: "grantCapability",
     group: "Governance & ReBAC",
-    description:
-      "Grant a site-wide capability (e.g. manage_events) to a partner userset or DID",
+    description: "Grant a site-wide capability (e.g. manage_events) to a partner userset or DID",
     kind: "custom",
     guard: { objectType: "system", relation: "superadmin" },
     writes: ["orbit_tuples"],

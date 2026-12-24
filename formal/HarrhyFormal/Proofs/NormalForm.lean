@@ -4,6 +4,7 @@ import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Telemetry
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Plow
+import HarrhyFormal.Data.Fourm
 
 /-!
 # Normal Form Meta-Theorems & Monorepo Schema Proofs (Pure Lean 4 Core)
@@ -126,6 +127,8 @@ theorem plow_closures_tables_bcnf : Data.Plow.closuresTableSpecs.all isBCNF = tr
 
 theorem plow_transit_tables_bcnf : Data.Plow.transitTableSpecs.all isBCNF = true := by decide
 
+theorem fourm_tables_bcnf : Data.Fourm.tableSpecs.all isBCNF = true := by decide
+
 -- All intra-Orb relationships across all 4 domains pass column existence, SqlType match, and superkey target checks
 theorem orbit_rels_valid : Data.Orbit.relations.all (tableRelValid Data.Orbit.tableSpecs) = true := by decide
 theorem teacms_rels_valid : Data.TeaCMS.relations.all (tableRelValid Data.TeaCMS.allTableSpecs) = true := by decide
@@ -133,5 +136,6 @@ theorem telemetry_rels_valid : Data.Telemetry.relations.all (tableRelValid Data.
 theorem harbour_fks_valid : Data.Harbour.relations.all (tableRelValid Data.Harbour.tableSpecs) = true := by decide
 theorem plow_source_rels_valid : Data.Plow.sourceRelations.all (tableRelValid Data.Plow.sourceTableSpecs) = true := by decide
 theorem plow_camera_rels_valid : Data.Plow.cameraRelations.all (tableRelValid Data.Plow.cameraTableSpecs) = true := by decide
+theorem fourm_rels_valid : Data.Fourm.relations.all (tableRelValid Data.Fourm.tableSpecs) = true := by decide
 
 end HarrhyFormal.Proofs.NormalForm

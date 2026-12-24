@@ -6,8 +6,7 @@ export const PLOW_OPERATIONS = {
   ingestLiveSnapshot: {
     name: "ingestLiveSnapshot",
     group: "Live",
-    description:
-      "Replace one source's vehicles on the live board (PlowSourceOrb alarm push)",
+    description: "Replace one source's vehicles on the live board (PlowSourceOrb alarm push)",
     kind: "custom",
     guard: { objectType: "system", relation: "ingest_live" },
     writes: ["plow_live_vehicles", "plow_live_vehicles"],
@@ -17,8 +16,7 @@ export const PLOW_OPERATIONS = {
   subscribe: {
     name: "subscribe",
     group: "Subscribers",
-    description:
-      "Public double opt-in signup: create or re-request a pending subscription",
+    description: "Public double opt-in signup: create or re-request a pending subscription",
     kind: "custom",
     guard: { objectType: "system", relation: "manage_subscribers" },
     writes: ["plow_subscribers"],
@@ -28,8 +26,7 @@ export const PLOW_OPERATIONS = {
   confirmSubscription: {
     name: "confirmSubscription",
     group: "Subscribers",
-    description:
-      "Public confirmation link: pending subscriber becomes confirmed",
+    description: "Public confirmation link: pending subscriber becomes confirmed",
     kind: "custom",
     guard: { objectType: "system", relation: "manage_subscribers" },
     writes: ["plow_subscribers"],
@@ -49,8 +46,7 @@ export const PLOW_OPERATIONS = {
   importSubscribers: {
     name: "importSubscribers",
     group: "Subscribers",
-    description:
-      "Import subscribers who consented on the legacy where-the-plow signup form",
+    description: "Import subscribers who consented on the legacy where-the-plow signup form",
     kind: "custom",
     guard: { objectType: "system", relation: "manage_subscribers" },
     writes: ["plow_subscribers"],
@@ -72,8 +68,7 @@ export const PLOW_OPERATIONS = {
   draftCampaign: {
     name: "draftCampaign",
     group: "Campaigns",
-    description:
-      "Create or edit a draft email campaign to confirmed subscribers",
+    description: "Create or edit a draft email campaign to confirmed subscribers",
     kind: "upsert",
     table: "plow_campaigns",
     pk: "campaign_id",
@@ -86,8 +81,7 @@ export const PLOW_OPERATIONS = {
   sendCampaign: {
     name: "sendCampaign",
     group: "Campaigns",
-    description:
-      "Send a draft campaign through Nightmail via the verified PlowCampaign machine",
+    description: "Send a draft campaign through Nightmail via the verified PlowCampaign machine",
     kind: "custom",
     guard: { objectType: "system", relation: "send_campaigns" },
     writes: ["plow_campaigns"],
@@ -97,8 +91,7 @@ export const PLOW_OPERATIONS = {
   grantPlowRole: {
     name: "grantPlowRole",
     group: "Access",
-    description:
-      "Delegate subscriber management or campaign sending to another DID",
+    description: "Delegate subscriber management or campaign sending to another DID",
     kind: "custom",
     guard: { objectType: "system", relation: "superadmin" },
     writes: ["orbit_tuples"],

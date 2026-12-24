@@ -18,6 +18,7 @@ import {
 } from "@harrhy/atproto";
 import type { SiteId } from "@harrhy/teacms";
 import type { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
+import type { FourmOrbObject } from "./orbs/fourm-orb.ts";
 import type { HarbourOrbObject } from "./orbs/harbour-orb.ts";
 import type { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import type {
@@ -46,11 +47,14 @@ export interface HubEnv {
   PLOW_POWER_ORBS: DurableObjectNamespace<PlowPowerOrbObject>;
   PLOW_CLOSURES_ORBS: DurableObjectNamespace<PlowClosuresOrbObject>;
   PLOW_TRANSIT_ORBS: DurableObjectNamespace<PlowTransitOrbObject>;
+  FOURM_ORBS: DurableObjectNamespace<FourmOrbObject>;
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;
   LUKE_MEDIA_BUCKET: R2Bucket;
   /** Daily gzipped NDJSON plow position archives. */
   PLOW_BUCKET?: R2Bucket;
+  /** 4orm community member media uploads. */
+  FOURM_BUCKET?: R2Bucket;
   ASSETS: Fetcher;
   NODE_ENV?: string;
   BASE_URL?: string;
@@ -79,6 +83,7 @@ export interface HubEnv {
 export type HostTarget =
   | { app: "auth" }
   | { app: "cms" }
+  | { app: "fourm" }
   | { app: "garden" }
   | { app: "harbour" }
   | { app: "plow" }
@@ -250,6 +255,13 @@ export function resolveHostTarget(url: URL): HostTarget {
   if (host === "plow.localhost" || host.startsWith("plow.")) {
     return { app: "plow" };
   }
+  if (
+    host === "4orm.localhost" ||
+    host.startsWith("4orm.") ||
+    host.startsWith("4orm-next.")
+  ) {
+    return { app: "fourm" };
+  }
   if (host.startsWith("luke.") || host === "luke.jackharrhy.dev") {
     return { app: "site", siteId: "luke" };
   }
@@ -309,6 +321,12 @@ export function getHarbourOrbStub(
 
 export function getPlowOrbStub(env: HubEnv): DurableObjectStub<PlowOrbObject> {
   return env.PLOW_ORBS.get(env.PLOW_ORBS.idFromName("plow"));
+}
+
+export function getFourmOrbStub(
+  env: HubEnv,
+): DurableObjectStub<FourmOrbObject> {
+  return env.FOURM_ORBS.get(env.FOURM_ORBS.idFromName("fourm"));
 }
 
 export function getPlowSourceStub(
