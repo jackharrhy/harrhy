@@ -98,6 +98,17 @@
 	redir https://luke.harrhy.xyz{uri} 301
 }
 
+{$SITE_PREFIX}ref.harrhy.xyz,
+{$SITE_PREFIX}ref.jackharrhy.dev {
+	@board path_regexp board ^/boards?/([0-9a-fA-F-]+)
+	handle @board {
+		redir https://teacms.harrhy.xyz/jack/plugins/ref/boards?board={re.board.1} 301
+	}
+	handle {
+		redir https://teacms.harrhy.xyz/jack/plugins/ref/boards 301
+	}
+}
+
 # -----------------------------------------------------------------------------
 # 4. Proxied Public Apps on newport (over Tailscale)
 #    Delete any domain here as soon as @harrhy/hub absorbs it.
@@ -118,8 +129,6 @@
 {$SITE_PREFIX}worldview.harrhy.xyz,
 {$SITE_PREFIX}artbin.harrhy.xyz,
 {$SITE_PREFIX}artbin.jackharrhy.dev,
-{$SITE_PREFIX}ref.harrhy.xyz,
-{$SITE_PREFIX}ref.jackharrhy.dev,
 {$SITE_PREFIX}md.jackharrhy.dev,
 {$SITE_PREFIX}miniflux.jackharrhy.dev,
 {$SITE_PREFIX}lil-slug-crew.jackharrhy.dev,
