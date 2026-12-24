@@ -1013,12 +1013,6 @@ const ENTITY_KIND_PLACEHOLDERS: Record<
     website: "https://spellbook.legal",
     descLabel: "Description",
   },
-  organization: {
-    name: "techNL",
-    slug: "technl",
-    website: "https://technl.ca",
-    descLabel: "About",
-  },
   group: {
     name: "CTSNL",
     slug: "ctsnl",

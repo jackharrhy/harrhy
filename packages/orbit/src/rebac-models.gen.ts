@@ -29,7 +29,7 @@ export const HARBOUR_REBAC_MODEL: RebacModel = {
   },
 };
 
-export type HarbourEntityKind = "person" | "group" | "company" | "education" | "organization";
+export type HarbourEntityKind = "person" | "group" | "company" | "education";
 
 export interface HarbourEntityAccessPolicy {
   kind: HarbourEntityKind;
@@ -81,8 +81,8 @@ export const HARBOUR_ENTITY_ACCESS_POLICIES: Record<HarbourEntityKind, HarbourEn
     manageEvents: true,
     manageNews: false,
     manageAffiliations: true,
-    manageCompanies: false,
-    reviewMemberJobs: false,
+    manageCompanies: true,
+    reviewMemberJobs: true,
     manageTeam: true,
   },
   education: {
@@ -98,24 +98,10 @@ export const HARBOUR_ENTITY_ACCESS_POLICIES: Record<HarbourEntityKind, HarbourEn
     reviewMemberJobs: false,
     manageTeam: true,
   },
-  organization: {
-    kind: "organization",
-    label: "Organization",
-    editSelf: true,
-    directPublish: true,
-    manageJobs: false,
-    manageEvents: false,
-    manageNews: false,
-    manageAffiliations: false,
-    manageCompanies: true,
-    reviewMemberJobs: true,
-    manageTeam: true,
-  },
 };
 
 export function normalizeHarbourEntityKind(kind: string): HarbourEntityKind {
   const normalized = kind.trim().toLowerCase();
-  if (normalized === "organization") return "organization";
   if (normalized === "person") return "person";
   if (normalized === "group") return "group";
   if (normalized === "education") return "education";

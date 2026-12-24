@@ -533,7 +533,6 @@ function normalizeTabKind(k: string): string {
 
 const ENTITY_KIND_LABELS: Record<string, string> = {
   company: "Company",
-  organization: "Organization",
   group: "Group",
   education: "Education",
   person: "Person",
@@ -595,7 +594,6 @@ const ENTITY_KIND_TABS: ReadonlyArray<readonly [string, string]> = [
   ["product", "Products"],
   ["project", "Projects"],
   ["technology", "Technologies"],
-  ["organization", "Organizations"],
 ];
 
 const MODERATION_ACTIONS: ReadonlyArray<{
@@ -1147,6 +1145,43 @@ const harbourSearchFormStyles = css({
   flexWrap: "nowrap",
 });
 
+const underlineTabBarStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: "0.2rem",
+  borderBottom: `1px solid ${tokens.border}`,
+});
+
+const underlineTabStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.4rem",
+  padding: "0.52rem 0.85rem",
+  fontSize: "0.875rem",
+  fontWeight: 500,
+  textDecoration: "none",
+  whiteSpace: "nowrap",
+  color: tokens.muted,
+  boxShadow: "inset 0 -2px 0 transparent",
+  transition: "color 120ms ease, box-shadow 120ms ease",
+  "&:hover": {
+    color: tokens.ink,
+  },
+  "&[data-active='true']": {
+    color: "var(--sh-heading)",
+    fontWeight: 600,
+    boxShadow: `inset 0 -2px 0 ${tokens.accent}`,
+  },
+});
+
+const underlineTabCountStyles = css({
+  fontSize: "0.75rem",
+  fontWeight: 500,
+  fontVariantNumeric: "tabular-nums",
+  color: tokens.muted,
+});
+
 function HarbourPageHeader(
   handle: Handle<{
     title: string;
@@ -1166,7 +1201,6 @@ function HarbourPageHeader(
     const p = handle.props;
     const hasPills = Boolean(p.pills && p.pills.length > 0);
     const inlineSearchInTopRow = !hasPills && Boolean(p.searchAction);
-    const hasControlsRow = hasPills;
     const hasTopRight = Boolean(
       inlineSearchInTopRow || p.rightSlot || p.createHref,
     );
@@ -1176,6 +1210,7 @@ function HarbourPageHeader(
         method="get"
         action={p.searchAction}
         mix={harbourSearchFormStyles}
+        style={hasPills ? "width:100%" : undefined}
       >
         {Object.entries(p.hiddenFields ?? {}).map(([k, v]) =>
           v ? <input key={k} type="hidden" name={k} value={v} /> : null,
@@ -1184,14 +1219,18 @@ function HarbourPageHeader(
           name="q"
           value={p.searchQuery ?? ""}
           placeholder={p.searchPlaceholder ?? "Search..."}
-          style="width:15rem;min-width:10.5rem;min-height:2.15rem;height:2.15rem;padding:0.28rem 0.65rem;font-size:0.82rem"
+          style={
+            hasPills
+              ? "flex:1 1 16rem;min-height:2.25rem;height:2.25rem;padding:0.32rem 0.7rem;font-size:0.86rem"
+              : "width:15rem;min-width:10.5rem;min-height:2.15rem;height:2.15rem;padding:0.28rem 0.65rem;font-size:0.82rem"
+          }
         />
         <Button
           type="submit"
-          variant="secondary"
-          style="min-height:2.15rem;height:2.15rem;padding:0 0.8rem;font-size:0.8rem"
+          variant={hasPills ? "primary" : "secondary"}
+          style="min-height:2.25rem;height:2.25rem;padding:0 0.9rem;font-size:0.82rem"
         >
-          Filter
+          Search
         </Button>
       </form>
     ) : null;
@@ -1221,38 +1260,39 @@ function HarbourPageHeader(
           )}
         </div>
 
-        {hasControlsRow && (
-          <div mix={controlsRowStyles}>
-            <div mix={filterPillListStyles}>
-              {p.pills!.map((pill) => (
-                <a
-                  key={pill.label}
-                  href={pill.href}
-                  data-active={pill.active ? "true" : undefined}
-                  aria-current={pill.active ? "true" : undefined}
-                  mix={harbourFilterPillStyles}
-                >
-                  <span>{pill.label}</span>
-                  {pill.count !== undefined && (
-                    <span
-                      data-zero={pill.count === 0 ? "true" : undefined}
-                      mix={harbourFilterCountStyles}
-                    >
-                      {pill.count}
-                    </span>
-                  )}
-                </a>
-              ))}
-            </div>
+        {hasPills && (
+          <nav aria-label={`${p.title} categories`} mix={underlineTabBarStyles}>
+            {p.pills!.map((pill) => (
+              <a
+                key={pill.label}
+                href={pill.href}
+                data-active={pill.active ? "true" : undefined}
+                aria-current={pill.active ? "page" : undefined}
+                mix={underlineTabStyles}
+              >
+                <span>{pill.label}</span>
+                {pill.count !== undefined && pill.count > 0 && (
+                  <span mix={underlineTabCountStyles}>{pill.count}</span>
+                )}
+              </a>
+            ))}
+          </nav>
+        )}
+
+        {hasPills && searchFormNode ? (
+          <div style="display:flex;align-items:center;gap:0.5rem">
             {searchFormNode}
           </div>
-        )}
+        ) : null}
       </div>
     );
   };
 }
 
 const brandLinkStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.5rem",
   color: tokens.ink,
   textDecoration: "none",
   fontFamily: tokens.font.display,
@@ -3284,7 +3324,12 @@ function renderEntityPortalPage(
         topLeft: (
           <>
             <a href={buildHref({ tab: "jobs" })} mix={brandLinkStyles}>
-              Silicon Harbour
+              <img
+                src="/siliconharbour.svg"
+                alt=""
+                style="height:1.35rem;width:auto;display:block"
+              />
+              <span>siliconharbour.dev</span>
             </a>
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>{portalEntity.entity_name}</span>
@@ -4089,8 +4134,8 @@ export function renderHarbourManagePage(
         .filter(
           (e) =>
             e.entity_kind === "company" ||
-            e.entity_kind === "organization" ||
-            e.entity_kind === "group",
+            e.entity_kind === "group" ||
+            e.entity_kind === "education",
         )
         .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name));
       const kindPlaceholders: Record<
@@ -4126,12 +4171,6 @@ export function renderHarbourManagePage(
           slug: "spellbook",
           website: "https://spellbook.legal",
           descLabel: "Description",
-        },
-        organization: {
-          name: "techNL",
-          slug: "technl",
-          website: "https://technl.ca",
-          descLabel: "About",
         },
         group: {
           name: "CTSNL",
@@ -5453,7 +5492,6 @@ export function renderHarbourManagePage(
       countsByKind.set(k, (countsByKind.get(k) ?? 0) + 1);
     }
     const accessKinds: ReadonlyArray<readonly [string, string]> = [
-      ["organization", "Organizations"],
       ["company", "Companies"],
       ["group", "Groups"],
       ["education", "Education"],
@@ -5462,8 +5500,7 @@ export function renderHarbourManagePage(
     const selectedEntity = selectedEntityId
       ? entityById.get(selectedEntityId)
       : undefined;
-    const defaultAccessKind =
-      (countsByKind.get("organization") ?? 0) > 0 ? "organization" : "company";
+    const defaultAccessKind = "company";
     const activeAccessKind = entityKindFilter
       ? normalizeTabKind(entityKindFilter)
       : selectedEntity
@@ -5752,7 +5789,12 @@ export function renderHarbourManagePage(
         topLeft: (
           <>
             <a href={buildHref({ tab: "overview" })} mix={brandLinkStyles}>
-              Silicon Harbour
+              <img
+                src="/siliconharbour.svg"
+                alt=""
+                style="height:1.35rem;width:auto;display:block"
+              />
+              <span>siliconharbour.dev</span>
             </a>
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>Manage</span>
@@ -5808,7 +5850,12 @@ export function renderHarbourManageForbidden(props: {
         topLeft: (
           <>
             <a href="/" mix={brandLinkStyles}>
-              Silicon Harbour
+              <img
+                src="/siliconharbour.svg"
+                alt=""
+                style="height:1.35rem;width:auto;display:block"
+              />
+              <span>siliconharbour.dev</span>
             </a>
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>Manage</span>

@@ -1828,6 +1828,5 @@ Granting access to an entity implies a fixed capability profile determined by it
 |---|---|---|---|---|---|---|---|---|---|
 | `person` (Person) | Yes | Yes | No | Yes | No | Yes | No | No | No |
 | `group` (Group) | Yes | Yes | No | Yes | No | No | No | No | Yes |
-| `company` (Company) | Yes | Yes | Yes | Yes | No | Yes | No | No | Yes |
+| `company` (Company) | Yes | Yes | Yes | Yes | No | Yes | Yes | Yes | Yes |
 | `education` (Education) | Yes | Yes | Yes | Yes | No | Yes | No | No | Yes |
-| `organization` (Organization) | Yes | Yes | No | No | No | No | Yes | Yes | Yes |

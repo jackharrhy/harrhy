@@ -32,14 +32,14 @@ async function seedEcosystem(store: HarbourStore) {
     entity_id: "technl",
     entity_slug: "technl",
     entity_name: "TechNL",
-    entity_kind: "organization",
+    entity_kind: "company",
     entity_website: "https://technl.ca",
   });
   await store.mutate("upsertEntity", JACK, {
     entity_id: "genesis",
     entity_slug: "genesis",
     entity_name: "Genesis",
-    entity_kind: "organization",
+    entity_kind: "company",
     entity_website: "https://genesiscentre.ca",
   });
   await store.mutate("upsertEntity", JACK, {
@@ -1037,7 +1037,8 @@ test("Silicon Harbour /manage workbench enforces auth bounce, ReBAC tab tighteni
   assert.ok(aliceMembersHtml.includes("TechNL Member Companies"));
   assert.ok(aliceMembersHtml.includes("Profile"));
   assert.ok(aliceMembersHtml.includes("Team"));
-  assert.ok(!aliceMembersHtml.includes("Events"));
+  assert.ok(!aliceMembersHtml.includes("News"));
+  assert.ok(!aliceMembersHtml.includes("Imports"));
   assert.ok(!aliceMembersHtml.includes("Analytics"));
 
   const aliceGenesisPortalRes = await aliceRouter.fetch(
@@ -1308,12 +1309,12 @@ test("Lean entity-kind access policy enforces affiliation non-escalation and per
   assert.equal(personPolicy.manageNews, false);
   assert.equal(personPolicy.manageTeam, false);
 
-  const orgPolicy = getHarbourEntityAccessPolicy("organization");
-  assert.equal(orgPolicy.kind, "organization");
-  assert.equal(orgPolicy.manageCompanies, true);
-  assert.equal(orgPolicy.reviewMemberJobs, true);
-  assert.equal(orgPolicy.manageTeam, true);
-  assert.equal(orgPolicy.manageNews, false);
+  const companyPolicy = getHarbourEntityAccessPolicy("company");
+  assert.equal(companyPolicy.kind, "company");
+  assert.equal(companyPolicy.manageCompanies, true);
+  assert.equal(companyPolicy.reviewMemberJobs, true);
+  assert.equal(companyPolicy.manageTeam, true);
+  assert.equal(companyPolicy.manageNews, false);
 
   const store = await setupStore();
   await seedEcosystem(store);

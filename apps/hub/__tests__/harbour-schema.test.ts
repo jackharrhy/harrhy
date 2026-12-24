@@ -42,7 +42,7 @@ test("Lean-generated harbourSchema syncs all 13 BCNF tables cleanly into SQLite"
         entity_id: "org-technl",
         entity_slug: "technl",
         entity_name: "techNL",
-        entity_kind: "organization",
+        entity_kind: "company",
         entity_created_at: now,
       },
       {

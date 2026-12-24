@@ -248,11 +248,11 @@ theorem harbour_all_kinds_direct_publish :
     ∀ p ∈ Data.Harbour.entityAccessPolicies, p.editSelf = true ∧ p.directPublish = true := by
   decide
 
-/-- Only Organization entities (e.g. techNL) manage member companies and review member jobs. -/
-theorem harbour_only_organization_manages_companies :
+/-- Only Company entities (e.g. techNL, Genesis) manage member companies and review member jobs. -/
+theorem harbour_only_company_manages_companies :
     ∀ p ∈ Data.Harbour.entityAccessPolicies,
-      (p.manageCompanies = true ↔ p.kind = .organization) ∧
-      (p.reviewMemberJobs = true ↔ p.kind = .organization) := by
+      (p.manageCompanies = true ↔ p.kind = .company) ∧
+      (p.reviewMemberJobs = true ↔ p.kind = .company) := by
   decide
 
 /-- Person access never grants job management, company management, or team delegation. -/

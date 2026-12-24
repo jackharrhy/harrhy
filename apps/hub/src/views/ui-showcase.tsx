@@ -169,7 +169,7 @@ const FIXTURE_ENTITIES = [
     id: "technl",
     slug: "technl",
     name: "techNL",
-    kind: "organization",
+    kind: "company",
     website: "https://technl.ca",
     description: "Industry association for NL's technology sector.",
     affiliations: [] as string[],
@@ -179,7 +179,7 @@ const FIXTURE_ENTITIES = [
     id: "genesis",
     slug: "genesis",
     name: "Genesis",
-    kind: "organization",
+    kind: "company",
     website: "https://genesiscentre.ca",
     description: "NL innovation hub for technology startups.",
     affiliations: [] as string[],
@@ -684,7 +684,7 @@ export function renderUiPrimitivesPage(props: {
             <Heading level={2}>Badges &amp; Progress</Heading>
             <Inline>
               <Badge>company</Badge>
-              <Badge>organization</Badge>
+              <Badge>group</Badge>
               <Badge>person</Badge>
               <Badge>project</Badge>
               <Badge>technl</Badge>

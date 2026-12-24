@@ -21,7 +21,7 @@ async function seedFixture() {
     entity_id: "technl",
     entity_slug: "technl",
     entity_name: "TechNL",
-    entity_kind: "organization",
+    entity_kind: "company",
   });
   await store.mutate("upsertEntity", OWNER, {
     entity_id: "company-spellbook",

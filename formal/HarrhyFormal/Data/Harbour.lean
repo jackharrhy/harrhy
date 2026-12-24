@@ -212,7 +212,6 @@ inductive EntityKind where
   | group
   | company
   | education
-  | organization
   deriving Repr, DecidableEq, BEq
 
 /-- Fixed capability profile implied by granting a user access to an entity of a given kind. -/
@@ -246,18 +245,13 @@ def entityAccessPolicies : List EntityAccessPolicy :=
   , { kind := .company, slug := "company", label := "Company"
     , editSelf := true, directPublish := true
     , manageJobs := true, manageEvents := true, manageNews := false
-    , manageAffiliations := true, manageCompanies := false
-    , reviewMemberJobs := false, manageTeam := true }
+    , manageAffiliations := true, manageCompanies := true
+    , reviewMemberJobs := true, manageTeam := true }
   , { kind := .education, slug := "education", label := "Education"
     , editSelf := true, directPublish := true
     , manageJobs := true, manageEvents := true, manageNews := false
     , manageAffiliations := true, manageCompanies := false
     , reviewMemberJobs := false, manageTeam := true }
-  , { kind := .organization, slug := "organization", label := "Organization"
-    , editSelf := true, directPublish := true
-    , manageJobs := false, manageEvents := false, manageNews := false
-    , manageAffiliations := false, manageCompanies := true
-    , reviewMemberJobs := true, manageTeam := true }
   ]
 
 end HarrhyFormal.Data.Harbour
