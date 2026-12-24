@@ -30,6 +30,7 @@ const eightMbTheme = themeStyles(
 const eightMbHostStyles = css({
   colorScheme: "light dark",
   width: "100%",
+  minHeight: "100dvh",
   "& .workspace": {
     margin: "0 auto",
   },

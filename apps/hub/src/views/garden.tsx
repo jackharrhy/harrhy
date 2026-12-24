@@ -589,6 +589,24 @@ export function renderGardenPage(props: {
       renderGardenComponent(name, compProps, allNotes, isHome, origin),
   });
 
+  if (
+    note.customLayout === "fullpage" ||
+    note.customLayout === "standalone" ||
+    note.customLayout === "bare"
+  ) {
+    return (
+      <html lang="en">
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <title>{`${displayName} · Jack Harrhy`}</title>
+          {note.subtitle && <meta name="description" content={note.subtitle} />}
+        </head>
+        <body style={{ margin: 0, minHeight: "100dvh" }}>{body}</body>
+      </html>
+    );
+  }
+
   return (
     <GardenDocument
       title={isHome ? undefined : displayName}
