@@ -9,9 +9,8 @@ SHA="${2:-}"
 case "$APP" in
   hub)       PORT=4200; UNIT="harrhy-hub.service" ;;
   telemetry) PORT=4220; UNIT="harrhy-telemetry.service" ;;
-  4orm)      PORT=4240; UNIT="harrhy-4orm.service" ;;
   *)
-    echo "Usage: $0 <hub|telemetry|4orm> <release_sha>" >&2
+    echo "Usage: $0 <hub|telemetry> <release_sha>" >&2
     exit 1
     ;;
 esac
@@ -43,7 +42,6 @@ sudo systemctl restart "$UNIT"
 OK=0
 for _ in $(seq 1 30); do
   if curl -fsS --max-time 1 "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1 \
-     || curl -fsS --max-time 1 "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1 \
      || curl -sS --max-time 1 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/" | grep -qE '^[234]'; then
     OK=1
     break

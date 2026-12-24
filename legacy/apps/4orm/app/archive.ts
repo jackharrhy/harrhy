@@ -1,20 +1,11 @@
 import { sourceMediaMetadata, mediaContentType } from "./media-headers.ts";
-import { bearer, timingSafeEqual } from "./auth.ts";
+import { bearer } from "./auth.ts";
 import { CommunityError } from "./data/community.ts";
 import type { Row } from "./data/community.ts";
 import type { Bindings, Runtime } from "./runtime.ts";
 import { hash, runtime } from "./runtime.ts";
 
 async function archiveRestoreAuthority(request: Request, env: Bindings) {
-  const configured = env.ARCHIVE_RESTORE_TOKEN?.trim();
-  const header = request.headers.get("Authorization") ?? "";
-  if (
-    configured &&
-    header.startsWith("Bearer ") &&
-    (await timingSafeEqual(header.slice(7).trim(), configured))
-  ) {
-    return;
-  }
   const principal = await bearer(request, env, "archive-restore");
   if (!principal.roles.has("admin"))
     throw new CommunityError(403, "Explicit archive admin grant required");

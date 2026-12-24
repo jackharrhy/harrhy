@@ -19,6 +19,11 @@ import { createRouter, createController } from "remix/router";
 import { get, post, put, del, route } from "remix/routes";
 import { renderToString } from "remix/component/server";
 import type { RemixNode } from "remix/component";
+import {
+  PROJECT_ROLES_SCOPE,
+  projectAudienceScope,
+  roleScope,
+} from "@harrhy/identity";
 import { CommunityError } from "./data/community.ts";
 import type { Row } from "./data/community.ts";
 import type { Bindings, Runtime, Viewer } from "./runtime.ts";
@@ -57,7 +62,6 @@ const routes = route({
   login: get("/auth/start"),
   loginAlias: get("/login"),
   callback: get("/auth/callback"),
-  bounceCallback: get("/_auth/callback"),
   logout: post("/logout"),
   profile: get("/u/:username"),
   exportSite: get("/u/:username/export"),
@@ -378,11 +382,6 @@ export function createAppRouter(
           return redirect("/auth/start");
         },
         callback({ request }) {
-          return finishLogin(request, env, store, (id) =>
-            background(delivery(id, env, store)),
-          );
-        },
-        bounceCallback({ request }) {
           return finishLogin(request, env, store, (id) =>
             background(delivery(id, env, store)),
           );
@@ -763,7 +762,22 @@ export function createAppRouter(
         config() {
           return Response.json({
             issuer: env.AUTH_ISSUER,
-            auth_mode: "atproto-bounce",
+            client_id: env.AUTH_CLI_CLIENT_ID ?? env.AUTH_CLIENT_ID,
+            project_id: env.AUTH_PROJECT_ID,
+            scopes: [
+              "openid",
+              "profile",
+              "offline_access",
+              projectAudienceScope(env.AUTH_PROJECT_ID),
+              PROJECT_ROLES_SCOPE,
+              ...[
+                "member",
+                "pages-read",
+                "pages-write",
+                "media-read",
+                "media-write",
+              ].map(roleScope),
+            ],
           });
         },
         async me({ request }) {

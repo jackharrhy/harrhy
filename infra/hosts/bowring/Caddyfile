@@ -58,17 +58,6 @@
 }
 
 # -----------------------------------------------------------------------------
-# 2b. 4orm (@harrhy/4orm on workerd — staging until cutover from newport)
-# -----------------------------------------------------------------------------
-{$SITE_PREFIX}4orm-next.harrhy.xyz {
-	respond /api/archive* 404
-	reverse_proxy 127.0.0.1:4240 {
-		lb_try_duration 3s
-		lb_try_interval 100ms
-	}
-}
-
-# -----------------------------------------------------------------------------
 # 3. Harrhyification 301 Redirects (legacy domains -> harrhy.xyz)
 # -----------------------------------------------------------------------------
 {$SITE_PREFIX}jackharrhy.dev {
