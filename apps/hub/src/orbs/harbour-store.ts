@@ -1877,17 +1877,37 @@ export async function createHarbourStore(
     };
   }
 
-  function mutate(
+  async function mutate(
     opName: string,
     actorDid: string,
     payload: Record<string, unknown>,
   ): Promise<unknown> {
     if (!(opName in HARBOUR_OPERATIONS)) {
-      return Promise.reject(
-        new Error(`Unknown HarbourOrb operation: ${opName}`),
-      );
+      throw new Error(`Unknown HarbourOrb operation: ${opName}`);
     }
-    return runtime.callMethod(actorDid, opName, payload);
+    const auditReason = strOrNull(payload.audit_reason);
+    const result = await runtime.callMethod(actorDid, opName, payload);
+    if (auditReason) {
+      const latest = db
+        .select({ audit_id: harbourAuditLog.audit_id, reason: harbourAuditLog.reason })
+        .from(harbourAuditLog)
+        .where(
+          and(
+            eq(harbourAuditLog.actor_did, actorDid),
+            eq(harbourAuditLog.action, opName),
+          ),
+        )
+        .orderBy(desc(harbourAuditLog.created_at))
+        .limit(1)
+        .get();
+      if (latest && !latest.reason) {
+        db.update(harbourAuditLog)
+          .set({ reason: auditReason })
+          .where(eq(harbourAuditLog.audit_id, latest.audit_id))
+          .run();
+      }
+    }
+    return result;
   }
 
   function queryViewAsAccounts(actorDid: string): {

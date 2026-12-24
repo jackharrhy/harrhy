@@ -818,9 +818,126 @@ const HARBOUR_MCP_TOOL_DEFS = [
       intent: mcpIntentField,
     }),
   }),
+  defineTool({
+    name: "list_pending_jobs",
+    description:
+      "List job postings awaiting moderation review in your organization scope (e.g. techNL moderators or site admins). Requires authentication.",
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      limit: z.number().int().min(1).max(100).optional(),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
+    name: "moderate_job",
+    description:
+      "Approve, hide, reject, or block a job posting in your scope. Recorded with the MCP channel in the shared Activity log. Requires moderator or admin authentication.",
+    input: z.object({
+      job_id: z.string().describe("Job ID to moderate"),
+      event: z
+        .enum(["approve", "hide", "unhide", "reject", "block"])
+        .describe("Moderation action to apply"),
+      reason: z
+        .string()
+        .optional()
+        .describe("Optional note recorded in the Activity log"),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
+    name: "upsert_job",
+    description:
+      "Create or update a job posting for a company in your scope. Recorded with the MCP channel in the shared Activity log. Requires moderator or admin authentication.",
+    input: z.object({
+      job_id: z.string().optional().describe("Existing job ID to update"),
+      entity_id: z.string().describe("Hiring company entity_id"),
+      job_title: z.string().describe("Role title"),
+      job_url: z.string().optional().describe("External application URL"),
+      job_description: z.string().optional().describe("Role description"),
+      job_location: z.string().optional().describe("Location"),
+      workplace_type: z
+        .enum(["remote", "hybrid", "onsite"])
+        .optional()
+        .describe("Workplace type"),
+      department: z.string().optional().describe("Department or team"),
+      reason: z.string().optional().describe("Optional audit log note"),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
+    name: "upsert_entity",
+    description:
+      "Create or update a directory listing (company, group, education, person, product, project, or technology) in your scope. Recorded with the MCP channel in the Activity log. Requires editor or admin authentication.",
+    input: z.object({
+      entity_id: z.string().optional(),
+      entity_slug: z.string().describe("URL slug"),
+      entity_name: z.string().describe("Display name"),
+      entity_kind: z.enum(HARBOUR_ENTITY_KINDS),
+      entity_website: z.string().optional(),
+      entity_description: z.string().optional(),
+      reason: z.string().optional().describe("Optional audit log note"),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
+    name: "upsert_event",
+    description:
+      "Create or update a community event in your scope. Recorded with the MCP channel in the Activity log. Requires editor or admin authentication.",
+    input: z.object({
+      event_id: z.string().optional(),
+      event_slug: z.string().describe("URL slug"),
+      event_title: z.string().describe("Event title"),
+      organizer_name: z.string().optional(),
+      event_location: z.string().optional(),
+      event_url: z.string().optional(),
+      event_description: z.string().optional(),
+      starts_at: z.number().describe("Start timestamp (epoch ms)"),
+      ends_at: z.number().optional(),
+      reason: z.string().optional().describe("Optional audit log note"),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
+    name: "upsert_news",
+    description:
+      "Create or update a news link or article in your scope. Recorded with the MCP channel in the Activity log. Requires editor or admin authentication.",
+    input: z.object({
+      news_id: z.string().optional(),
+      news_slug: z.string().describe("URL slug"),
+      news_title: z.string().describe("Headline"),
+      news_excerpt: z.string().optional(),
+      news_url: z.string().optional(),
+      news_kind: z.enum(["link", "article", "announcement"]).optional(),
+      reason: z.string().optional().describe("Optional audit log note"),
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
+    name: "list_audit_log",
+    description:
+      "Inspect recent moderation and editing activity in your scope (including Web, MCP, Scraper, and Public actions). Requires moderator or admin authentication.",
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      limit: z.number().int().min(1).max(100).optional(),
+      intent: mcpIntentField,
+    }),
+  }),
 ] as const;
 
+const HARBOUR_MCP_AUTH_TOOL_NAMES = new Set<string>([
+  "list_pending_jobs",
+  "moderate_job",
+  "upsert_job",
+  "upsert_entity",
+  "upsert_event",
+  "upsert_news",
+  "list_audit_log",
+]);
+
 const HARBOUR_MCP_TOOLS = HARBOUR_MCP_TOOL_DEFS.map((d) => d.descriptor);
+const HARBOUR_MCP_PUBLIC_TOOLS = HARBOUR_MCP_TOOLS.filter(
+  (t) => !HARBOUR_MCP_AUTH_TOOL_NAMES.has(t.name),
+);
 
 function isoDate(ms: number | null | undefined): string | undefined {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) {
@@ -928,8 +1045,9 @@ function optBoolean(
 }
 
 function createHarbourMcpHandler(
-  client: HarbourReadClient,
+  client: HarbourReadClient | HarbourManageClient,
   onTelemetry?: (event: McpTelemetryEvent) => void,
+  actorDid?: string | null,
 ) {
   return createNativeHandler(
     () => {
@@ -938,7 +1056,7 @@ function createHarbourMcpHandler(
         { capabilities: { tools: {} } },
       );
       server.setRequestHandler("tools/list", () => ({
-        tools: HARBOUR_MCP_TOOLS,
+        tools: actorDid ? HARBOUR_MCP_TOOLS : HARBOUR_MCP_PUBLIC_TOOLS,
       }));
       server.setRequestHandler("tools/call", async (message) => {
         const name = message.params.name;
@@ -1221,6 +1339,170 @@ function createHarbourMcpHandler(
               emptyHint =
                 "No news items matched these filters. Try list_news({ limit: 20 }) without filters.";
               nextSteps = ["list_news({ limit: 20 })"];
+            }
+            break;
+          }
+          case "list_pending_jobs":
+          case "moderate_job":
+          case "upsert_job":
+          case "upsert_entity":
+          case "upsert_event":
+          case "upsert_news":
+          case "list_audit_log": {
+            if (!actorDid) {
+              return mcpJsonResult(
+                {
+                  error:
+                    "Authentication required. Sign in to siliconharbour.dev with a moderator or admin account to use this tool.",
+                },
+                true,
+              );
+            }
+            if (!isManageClient(client)) {
+              return mcpJsonResult(
+                { error: "Management mutations are not enabled on this server." },
+                true,
+              );
+            }
+            const mcpReason = (raw?: string) =>
+              raw?.trim() ? `[mcp] ${raw.trim()}` : "[mcp]";
+            try {
+              if (name === "list_pending_jobs") {
+                const snap = await client.loadManageSnapshot(actorDid);
+                const lim = Math.min(optNumber(args, "limit") ?? 50, 100);
+                const pending = snap.jobs
+                  .filter((j) => j.job_status === "pending")
+                  .slice(0, lim)
+                  .map(serializeJobForMcp);
+                return mcpJsonResult({ items: pending, count: pending.length });
+              }
+              if (name === "list_audit_log") {
+                const snap = await client.loadManageSnapshot(actorDid);
+                const lim = Math.min(optNumber(args, "limit") ?? 50, 100);
+                const rows = snap.auditLog.slice(0, lim);
+                return mcpJsonResult({ items: rows, count: rows.length });
+              }
+              if (name === "moderate_job") {
+                const jobId = optString(args, "job_id");
+                const ev = optString(args, "event");
+                if (!jobId || !ev) {
+                  return mcpJsonResult(
+                    { error: "moderate_job requires job_id and event" },
+                    true,
+                  );
+                }
+                const res = await client.mutate("moderateJob", actorDid, {
+                  job_id: jobId,
+                  event: ev,
+                  reason: mcpReason(optString(args, "reason")),
+                });
+                return mcpJsonResult({ ok: true, channel: "mcp", result: res });
+              }
+              if (name === "upsert_job") {
+                const entityId = optString(args, "entity_id");
+                const jobTitle = optString(args, "job_title");
+                if (!entityId || !jobTitle) {
+                  return mcpJsonResult(
+                    { error: "upsert_job requires entity_id and job_title" },
+                    true,
+                  );
+                }
+                const res = await client.mutate("upsertJob", actorDid, {
+                  job_id: optString(args, "job_id") || undefined,
+                  entity_id: entityId,
+                  job_title: jobTitle,
+                  job_url: optString(args, "job_url") ?? null,
+                  job_description: optString(args, "job_description") ?? null,
+                  job_location: optString(args, "job_location") ?? null,
+                  workplace_type: optString(args, "workplace_type") ?? null,
+                  department: optString(args, "department") ?? null,
+                  audit_reason: mcpReason(optString(args, "reason")),
+                });
+                return mcpJsonResult({ ok: true, channel: "mcp", result: res });
+              }
+              if (name === "upsert_entity") {
+                const slug = optString(args, "entity_slug");
+                const entityName = optString(args, "entity_name");
+                const kind = optString(args, "entity_kind");
+                if (!slug || !entityName || !kind) {
+                  return mcpJsonResult(
+                    {
+                      error:
+                        "upsert_entity requires entity_slug, entity_name, and entity_kind",
+                    },
+                    true,
+                  );
+                }
+                const res = await client.mutate("upsertEntity", actorDid, {
+                  entity_id: optString(args, "entity_id") || undefined,
+                  entity_slug: slug,
+                  entity_name: entityName,
+                  entity_kind: kind,
+                  entity_website: optString(args, "entity_website") ?? null,
+                  entity_description:
+                    optString(args, "entity_description") ?? null,
+                  audit_reason: mcpReason(optString(args, "reason")),
+                });
+                return mcpJsonResult({ ok: true, channel: "mcp", result: res });
+              }
+              if (name === "upsert_event") {
+                const slug = optString(args, "event_slug");
+                const title = optString(args, "event_title");
+                const startsAt = optNumber(args, "starts_at");
+                if (!slug || !title || !startsAt) {
+                  return mcpJsonResult(
+                    {
+                      error:
+                        "upsert_event requires event_slug, event_title, and starts_at",
+                    },
+                    true,
+                  );
+                }
+                const res = await client.mutate("upsertEvent", actorDid, {
+                  event_id: optString(args, "event_id") || undefined,
+                  event_slug: slug,
+                  event_title: title,
+                  organizer_name: optString(args, "organizer_name") ?? null,
+                  event_location: optString(args, "event_location") ?? null,
+                  event_url: optString(args, "event_url") ?? null,
+                  event_description:
+                    optString(args, "event_description") ?? null,
+                  starts_at: startsAt,
+                  ends_at: optNumber(args, "ends_at") ?? null,
+                  audit_reason: mcpReason(optString(args, "reason")),
+                });
+                return mcpJsonResult({ ok: true, channel: "mcp", result: res });
+              }
+              if (name === "upsert_news") {
+                const slug = optString(args, "news_slug");
+                const title = optString(args, "news_title");
+                if (!slug || !title) {
+                  return mcpJsonResult(
+                    { error: "upsert_news requires news_slug and news_title" },
+                    true,
+                  );
+                }
+                const res = await client.mutate("upsertNewsItem", actorDid, {
+                  news_id: optString(args, "news_id") || undefined,
+                  news_slug: slug,
+                  news_title: title,
+                  news_excerpt: optString(args, "news_excerpt") ?? null,
+                  news_url: optString(args, "news_url") ?? null,
+                  news_kind: optString(args, "news_kind") ?? "link",
+                  audit_reason: mcpReason(optString(args, "reason")),
+                });
+                return mcpJsonResult({ ok: true, channel: "mcp", result: res });
+              }
+            } catch (err) {
+              return mcpJsonResult(
+                {
+                  error:
+                    err instanceof Error
+                      ? err.message
+                      : "MCP operation failed",
+                },
+                true,
+              );
             }
             break;
           }
@@ -3313,6 +3595,9 @@ export function createHarbourRouter(
               mcpTools: HARBOUR_MCP_TOOLS.map((t) => ({
                 name: t.name,
                 description: t.description ?? "",
+                access: HARBOUR_MCP_AUTH_TOOL_NAMES.has(t.name)
+                  ? ("authenticated" as const)
+                  : ("public" as const),
               })),
             }),
           );
@@ -3343,7 +3628,16 @@ export function createHarbourRouter(
         });
       },
 
-      mcp({ request }) {
+      async mcp({ request }) {
+        const session = auth ? await auth.getSession(request) : null;
+        if (session?.did) {
+          const authedHandler = createHarbourMcpHandler(
+            client,
+            options?.onMcpTelemetry,
+            session.did,
+          );
+          return authedHandler.fetch(request);
+        }
         return mcpHandler.fetch(request);
       },
 

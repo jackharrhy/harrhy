@@ -764,12 +764,168 @@ function formatAuditTargetLabel(
   return trimmed;
 }
 
+type AuditChannel = "mcp" | "web" | "scraper" | "public";
+
+function detectAuditChannel(row: {
+  actor_did: string;
+  action: string;
+  reason?: string | null;
+}): AuditChannel {
+  const reason = (row.reason ?? "").trim().toLowerCase();
+  if (reason.startsWith("[mcp]") || row.actor_did.includes(":mcp")) {
+    return "mcp";
+  }
+  if (
+    row.action === "submitPublicJob" ||
+    row.actor_did.startsWith("public:")
+  ) {
+    return "public";
+  }
+  if (row.actor_did.startsWith("system:")) {
+    return "scraper";
+  }
+  return "web";
+}
+
+function formatAuditChannelMeta(channel: AuditChannel): {
+  label: string;
+  tone: "purple" | "green" | "default";
+} {
+  if (channel === "mcp") return { label: "MCP", tone: "purple" };
+  if (channel === "public") return { label: "Public", tone: "green" };
+  if (channel === "scraper") return { label: "Scraper", tone: "default" };
+  return { label: "Web", tone: "default" };
+}
+
+function resolveAuditTargetLinks(
+  row: { entity_kind: string; entity_id: string },
+  snapshot: HarbourManageSnapshot,
+  buildHref: (params: Record<string, string | undefined>) => string,
+): { editHref?: string; publicHref?: string } {
+  const id = row.entity_id.trim();
+  const kind = row.entity_kind.trim().toLowerCase();
+
+  if (kind === "job") {
+    const job = snapshot.jobs.find((j) => j.job_id === id);
+    if (job) {
+      return {
+        editHref: buildHref({
+          tab: "jobs",
+          status: job.job_status,
+          edit: job.job_id,
+        }),
+        publicHref:
+          job.job_status === "published"
+            ? `/jobs/${encodeURIComponent(job.job_id)}`
+            : undefined,
+      };
+    }
+    return {};
+  }
+
+  if (kind === "entity" || kind === "relation") {
+    const targetId = kind === "relation" ? (id.split(":")[0] ?? id) : id;
+    const ent = snapshot.entities.find((e) => e.entity_id === targetId);
+    if (ent) {
+      const cat =
+        ent.entity_kind === "company"
+          ? "companies"
+          : ent.entity_kind === "group"
+            ? "groups"
+            : ent.entity_kind === "education"
+              ? "education"
+              : ent.entity_kind === "person"
+                ? "people"
+                : ent.entity_kind === "product"
+                  ? "products"
+                  : ent.entity_kind === "project"
+                    ? "projects"
+                    : "technologies";
+      return {
+        editHref: buildHref({
+          tab: "entities",
+          kind: ent.entity_kind,
+          edit: ent.entity_id,
+        }),
+        publicHref: `/directory/${cat}/${encodeURIComponent(ent.entity_slug)}`,
+      };
+    }
+    return {};
+  }
+
+  if (kind === "event") {
+    const ev = snapshot.events.find((e) => e.event_id === id);
+    if (ev) {
+      return {
+        editHref: buildHref({ tab: "events", edit: ev.event_id }),
+        publicHref: `/events/${encodeURIComponent(ev.event_slug)}`,
+      };
+    }
+    return {};
+  }
+
+  if (kind === "news") {
+    const item = snapshot.news.find((n) => n.news_id === id);
+    if (item) {
+      return {
+        editHref: buildHref({ tab: "news", edit: item.news_id }),
+        publicHref:
+          item.news_url || `/news/${encodeURIComponent(item.news_slug)}`,
+      };
+    }
+    return {};
+  }
+
+  return {};
+}
+
+function extractAuditChanges(
+  beforeJson: string | null | undefined,
+  afterJson: string | null | undefined,
+): Array<{ field: string; before?: string; after?: string }> {
+  const parseObj = (raw: string | null | undefined): Record<string, unknown> => {
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  };
+  const before = parseObj(beforeJson);
+  const after = parseObj(afterJson);
+  const keys = Array.from(
+    new Set([...Object.keys(before), ...Object.keys(after)]),
+  ).filter((k) => !k.endsWith("_at") && k !== "verified_by");
+  const fmt = (v: unknown): string | undefined => {
+    if (v === undefined || v === null || v === "") return undefined;
+    if (typeof v === "string") {
+      return v.length > 90 ? `${v.slice(0, 87)}...` : v;
+    }
+    const s = JSON.stringify(v);
+    return s.length > 90 ? `${s.slice(0, 87)}...` : s;
+  };
+  const changes: Array<{ field: string; before?: string; after?: string }> = [];
+  for (const key of keys) {
+    const b = fmt(before[key]);
+    const a = fmt(after[key]);
+    if (b === a) continue;
+    changes.push({ field: key, before: b, after: a });
+    if (changes.length >= 8) break;
+  }
+  return changes;
+}
+
 function sanitizeAuditReason(
   reason: string | null | undefined,
   memberDirectory?: Record<string, { name: string; contact: string }>,
 ): string {
-  if (!reason) return "-";
-  return reason.replace(
+  if (!reason) return "";
+  const cleaned = reason.replace(/^\[mcp\]\s*/i, "").trim();
+  if (!cleaned) return "";
+  return cleaned.replace(
     /did:(?:plc|web):[^\s,;)]+/gi,
     (did) => formatAccountLabel(did, memberDirectory).primary,
   );
@@ -1149,6 +1305,270 @@ const harbourSearchFormStyles = css({
   gap: "0.4rem",
   flexWrap: "nowrap",
 });
+
+const auditRowStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.55rem",
+  padding: "0.85rem 1.05rem",
+  borderBottom: `1px solid ${tokens.border}`,
+  "&:last-child": {
+    borderBottom: "none",
+  },
+});
+
+const auditDetailsToggleStyles = css({
+  fontSize: "0.75rem",
+  color: tokens.muted,
+  cursor: "pointer",
+  userSelect: "none",
+  "&:hover": {
+    color: "var(--sh-heading)",
+  },
+});
+
+const auditDiffBoxStyles = css({
+  marginTop: "0.5rem",
+  padding: "0.65rem 0.8rem",
+  background: "var(--sh-tint)",
+  border: `1px solid ${tokens.border}`,
+  fontSize: "0.78rem",
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.4rem",
+});
+
+function renderAuditActivitySection(params: {
+  snapshot: HarbourManageSnapshot;
+  memberDirectory?: Record<string, { name: string; contact: string }>;
+  searchQuery?: string;
+  channelFilter?: string;
+  basePath: string;
+  extraQueryParams?: Record<string, string | undefined>;
+  buildHref: (params: Record<string, string | undefined>) => string;
+  description: string;
+}): RemixNode {
+  const {
+    snapshot,
+    memberDirectory,
+    searchQuery,
+    channelFilter,
+    basePath,
+    extraQueryParams,
+    buildHref,
+    description,
+  } = params;
+  const activeChannel =
+    channelFilter === "mcp" ||
+    channelFilter === "web" ||
+    channelFilter === "scraper" ||
+    channelFilter === "public"
+      ? channelFilter
+      : "all";
+
+  const countsByChannel = new Map<string, number>([
+    ["all", snapshot.auditLog.length],
+    ["mcp", 0],
+    ["web", 0],
+    ["scraper", 0],
+    ["public", 0],
+  ]);
+  for (const row of snapshot.auditLog) {
+    const ch = detectAuditChannel(row);
+    countsByChannel.set(ch, (countsByChannel.get(ch) ?? 0) + 1);
+  }
+
+  const needle = searchQuery?.trim().toLowerCase() ?? "";
+  const filteredRows = snapshot.auditLog.filter((row) => {
+    const ch = detectAuditChannel(row);
+    if (activeChannel !== "all" && ch !== activeChannel) return false;
+    if (!needle) return true;
+    const actor = formatAccountLabel(row.actor_did, memberDirectory).primary;
+    const target = formatAuditTargetLabel(
+      row.entity_id,
+      snapshot,
+      memberDirectory,
+    );
+    const reason = sanitizeAuditReason(row.reason, memberDirectory);
+    const actionLabel = AUDIT_ACTION_LABELS[row.action] ?? row.action;
+    return (
+      actor.toLowerCase().includes(needle) ||
+      target.toLowerCase().includes(needle) ||
+      reason.toLowerCase().includes(needle) ||
+      actionLabel.toLowerCase().includes(needle) ||
+      ch.includes(needle)
+    );
+  });
+
+  const channelTabs: ReadonlyArray<[string, string]> = [
+    ["all", "All"],
+    ["mcp", "MCP"],
+    ["web", "Web"],
+    ["scraper", "Scraper"],
+    ["public", "Public"],
+  ];
+
+  return (
+    <>
+      <HarbourPageHeader
+        title="Activity"
+        count={filteredRows.length}
+        description={description}
+        searchAction={basePath}
+        searchQuery={searchQuery}
+        searchPlaceholder="Search activity..."
+        hiddenFields={{
+          ...extraQueryParams,
+          tab: "audit",
+          status: activeChannel !== "all" ? activeChannel : undefined,
+        }}
+        pills={channelTabs.map(([ch, label]) => ({
+          label,
+          href: buildHref({
+            tab: "audit",
+            status: ch === "all" ? undefined : ch,
+            q: searchQuery,
+          }),
+          active: activeChannel === ch,
+          count: countsByChannel.get(ch) ?? 0,
+        }))}
+      />
+      <div mix={listCardStyles}>
+        {filteredRows.length === 0 ? (
+          <div mix={emptyStateStyles}>
+            <Text tone="muted">No matching activity entries.</Text>
+          </div>
+        ) : (
+          filteredRows.slice(0, 100).map((row) => {
+            const channel = detectAuditChannel(row);
+            const chMeta = formatAuditChannelMeta(channel);
+            const actor = formatAccountLabel(row.actor_did, memberDirectory);
+            const targetLabel = formatAuditTargetLabel(
+              row.entity_id,
+              snapshot,
+              memberDirectory,
+            );
+            const links = resolveAuditTargetLinks(row, snapshot, buildHref);
+            const reasonText = sanitizeAuditReason(row.reason, memberDirectory);
+            const changes = extractAuditChanges(
+              row.before_json,
+              row.after_json,
+            );
+
+            return (
+              <div key={row.audit_id} mix={auditRowStyles}>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.65rem">
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;min-width:0">
+                    <HarbourBadge tone={auditActionBadgeTone(row.action)}>
+                      {AUDIT_ACTION_LABELS[row.action] ?? row.action}
+                    </HarbourBadge>
+                    <HarbourBadge tone={chMeta.tone}>
+                      {chMeta.label}
+                    </HarbourBadge>
+                    <span
+                      style="font-size:0.86rem;font-weight:600;color:var(--hui-ink)"
+                      title={
+                        actor.secondary
+                          ? `${actor.primary} (${actor.secondary})`
+                          : actor.primary
+                      }
+                    >
+                      {actor.primary}
+                    </span>
+                    <span style="font-size:0.84rem;color:var(--hui-muted)">
+                      on
+                    </span>
+                    {links.editHref ? (
+                      <a
+                        href={links.editHref}
+                        style="font-size:0.86rem;font-weight:600;color:var(--sh-heading);text-decoration:none"
+                      >
+                        {targetLabel}
+                      </a>
+                    ) : (
+                      <span style="font-size:0.86rem;font-weight:500;color:var(--hui-ink)">
+                        {targetLabel}
+                      </span>
+                    )}
+                    {links.publicHref ? (
+                      <a
+                        href={links.publicHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style="font-size:0.75rem;color:var(--hui-muted);text-decoration:none"
+                        title="Open live page"
+                      >
+                        View ↗
+                      </a>
+                    ) : null}
+                  </div>
+                  <span
+                    style="font-size:0.78rem;color:var(--hui-muted);white-space:nowrap;font-variant-numeric:tabular-nums"
+                    title={new Date(row.created_at).toISOString()}
+                  >
+                    {formatDateTime(row.created_at)}
+                  </span>
+                </div>
+
+                {reasonText ? (
+                  <div style="font-size:0.81rem;color:var(--hui-muted)">
+                    {reasonText}
+                  </div>
+                ) : null}
+
+                <details>
+                  <summary mix={auditDetailsToggleStyles}>
+                    Inspect details
+                    {changes.length > 0
+                      ? ` (${changes.length} field${changes.length === 1 ? "" : "s"} changed)`
+                      : ""}
+                  </summary>
+                  <div mix={auditDiffBoxStyles}>
+                    {changes.length > 0 ? (
+                      <div style="display:flex;flex-direction:column;gap:0.25rem">
+                        {changes.map((c) => (
+                          <div
+                            key={c.field}
+                            style="font-family:var(--hui-font-mono);font-size:0.74rem;line-height:1.45"
+                          >
+                            <span style="font-weight:600;color:var(--hui-ink)">
+                              {c.field}
+                            </span>
+                            :{" "}
+                            {c.before !== undefined ? (
+                              <>
+                                <span style="color:var(--hui-muted);text-decoration:line-through">
+                                  {c.before}
+                                </span>{" "}
+                                →{" "}
+                              </>
+                            ) : null}
+                            <span style="color:var(--sh-heading)">
+                              {c.after ?? "(cleared)"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div style="color:var(--hui-muted)">
+                        No field diff recorded.
+                      </div>
+                    )}
+                    <div style="display:flex;flex-wrap:wrap;gap:0.85rem;padding-top:0.35rem;border-top:1px solid var(--hui-border);font-family:var(--hui-font-mono);font-size:0.71rem;color:var(--hui-muted)">
+                      <span>Actor ID: {row.actor_did}</span>
+                      <span>Target ID: {row.entity_id}</span>
+                      <span>Channel: {chMeta.label}</span>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </>
+  );
+}
 
 const manageTechGridStyles = css({
   display: "grid",
@@ -3295,66 +3715,17 @@ function renderEntityPortalPage(
       </>
     );
   } else if (activeTab === "audit") {
-    mainBody = (
-      <>
-        <HarbourPageHeader
-          title="Activity"
-          count={snapshot.auditLog.length}
-          description="Shared audit log of moderation, edits, and submissions."
-        />
-        {snapshot.auditLog.length === 0 ? (
-          <div mix={listCardStyles}>
-            <div mix={emptyStateStyles}>
-              <Text tone="muted">No recent activity yet.</Text>
-            </div>
-          </div>
-        ) : (
-          <div mix={tableCardStyles}>
-            <table mix={harbourTableStyles}>
-              <thead>
-                <tr>
-                  <th scope="col">When</th>
-                  <th scope="col">Action</th>
-                  <th scope="col">Person</th>
-                  <th scope="col">Item</th>
-                  <th scope="col">Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {snapshot.auditLog.slice(0, 100).map((row) => (
-                  <tr key={row.audit_id}>
-                    <td style="color:var(--hui-muted);white-space:nowrap">
-                      {formatDateTime(row.created_at)}
-                    </td>
-                    <td>
-                      <HarbourBadge tone={auditActionBadgeTone(row.action)}>
-                        {AUDIT_ACTION_LABELS[row.action] ?? row.action}
-                      </HarbourBadge>
-                    </td>
-                    <td style="font-weight:500">
-                      {
-                        formatAccountLabel(row.actor_did, memberDirectory)
-                          .primary
-                      }
-                    </td>
-                    <td style="color:var(--hui-muted)">
-                      {formatAuditTargetLabel(
-                        row.entity_id,
-                        snapshot,
-                        memberDirectory,
-                      )}
-                    </td>
-                    <td style="color:var(--hui-muted)">
-                      {sanitizeAuditReason(row.reason, memberDirectory)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </>
-    );
+    mainBody = renderAuditActivitySection({
+      snapshot,
+      memberDirectory,
+      searchQuery,
+      channelFilter: props.statusFilter,
+      basePath,
+      extraQueryParams,
+      buildHref,
+      description:
+        "Shared audit log of moderation, edits, MCP actions, and submissions.",
+    });
   }
 
   return (
@@ -5886,62 +6257,17 @@ export function renderHarbourManagePage(
   // TAB: ACTIVITY (Scoped Audit Log)
   // ===========================================================================
   else {
-    mainBody = (
-      <>
-        <HarbourPageHeader
-          title="Activity"
-          count={snapshot.auditLog.length}
-          description="Recent changes and review decisions in your workspace."
-        />
-        {snapshot.auditLog.length === 0 ? (
-          <div mix={listCardStyles}>
-            <div mix={emptyStateStyles}>
-              <Text tone="muted">No recent activity yet.</Text>
-            </div>
-          </div>
-        ) : (
-          <div mix={tableCardStyles}>
-            <table mix={harbourTableStyles}>
-              <thead>
-                <tr>
-                  <th scope="col">When</th>
-                  <th scope="col">Action</th>
-                  <th scope="col">Person</th>
-                  <th scope="col">Item</th>
-                </tr>
-              </thead>
-              <tbody>
-                {snapshot.auditLog.slice(0, 100).map((row) => (
-                  <tr key={row.audit_id}>
-                    <td style="color:var(--hui-muted);white-space:nowrap">
-                      {formatDateTime(row.created_at)}
-                    </td>
-                    <td>
-                      <HarbourBadge tone={auditActionBadgeTone(row.action)}>
-                        {AUDIT_ACTION_LABELS[row.action] ?? row.action}
-                      </HarbourBadge>
-                    </td>
-                    <td style="font-weight:500">
-                      {
-                        formatAccountLabel(row.actor_did, memberDirectory)
-                          .primary
-                      }
-                    </td>
-                    <td style="color:var(--hui-muted)">
-                      {formatAuditTargetLabel(
-                        row.entity_id,
-                        snapshot,
-                        memberDirectory,
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </>
-    );
+    mainBody = renderAuditActivitySection({
+      snapshot,
+      memberDirectory,
+      searchQuery,
+      channelFilter: statusFilter,
+      basePath,
+      extraQueryParams,
+      buildHref,
+      description:
+        "Recent changes, MCP actions, and review decisions in your workspace.",
+    });
   }
 
   const displayUser =

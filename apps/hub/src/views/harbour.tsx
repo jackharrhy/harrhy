@@ -7286,6 +7286,7 @@ const API_ENDPOINTS_DOC: ReadonlyArray<{
 export interface HarbourMcpToolDoc {
   name: string;
   description: string;
+  access?: "public" | "authenticated";
 }
 
 export function renderHarbourApiPage(props: {
@@ -7307,10 +7308,18 @@ export function renderHarbourApiPage(props: {
     {
       items: [{ entity_slug: "spellbook", entity_name: "Spellbook" }],
       count: 1,
+      total: 178,
+      limit: 20,
+      offset: 0,
+      hasMore: true,
+      pagination: { total: 178, limit: 20, offset: 0, hasMore: true },
     },
     null,
     2,
   );
+
+  const publicTools = props.mcpTools.filter((t) => t.access !== "authenticated");
+  const authedTools = props.mcpTools.filter((t) => t.access === "authenticated");
 
   return (
     <HarbourShell title="API | Silicon Harbour" active="api">
@@ -7400,7 +7409,17 @@ export function renderHarbourApiPage(props: {
               <code style="font-family:var(--hui-font-mono);color:var(--hui-ink)">
                 limit
               </code>{" "}
-              - Max items returned (default 100, max 2000)
+              - Max items returned per page (default 20, max 100)
+            </li>
+            <li>
+              <code style="font-family:var(--hui-font-mono);color:var(--hui-ink)">
+                offset
+              </code>{" "}
+              /{" "}
+              <code style="font-family:var(--hui-font-mono);color:var(--hui-ink)">
+                page
+              </code>{" "}
+              - Pagination offset or 1-based page number
             </li>
           </ul>
           <pre mix={[codePreStyles]}>
@@ -7421,7 +7440,12 @@ export function renderHarbourApiPage(props: {
               MCP (Model Context Protocol)
             </a>{" "}
             server at <code style="font-family:var(--hui-font-mono)">/mcp</code>
-            .
+            . Read-only directory tools are open to everyone. Organization
+            moderators (such as techNL) and site admins can also connect with
+            their signed-in account to review jobs and manage scoped listings
+            over MCP, with every action tagged{" "}
+            <strong style="color:var(--hui-ink)">MCP</strong> in the shared
+            Activity log.
           </p>
           <FeedUrlCard label="Endpoint" url="https://siliconharbour.dev/mcp" />
 
@@ -7431,10 +7455,10 @@ export function renderHarbourApiPage(props: {
           </pre>
 
           <h3 mix={[proseSubheadingStyles]}>
-            Available Tools ({props.mcpTools.length})
+            Public Tools ({publicTools.length})
           </h3>
           <div style="display:flex;flex-direction:column;gap:0.5rem">
-            {props.mcpTools.map((tool) => (
+            {publicTools.map((tool) => (
               <details key={tool.name} mix={[detailsCardStyles]}>
                 <summary mix={[detailsSummaryStyles]}>
                   <span style="display:inline-flex;align-items:center;gap:0.5rem">
@@ -7452,6 +7476,40 @@ export function renderHarbourApiPage(props: {
               </details>
             ))}
           </div>
+
+          {authedTools.length > 0 ? (
+            <>
+              <h3 mix={[proseSubheadingStyles]}>
+                Moderator &amp; Admin Tools ({authedTools.length})
+              </h3>
+              <p style="margin:0;font-size:0.875rem;color:var(--hui-muted);line-height:1.5">
+                Available when authenticated as an organization moderator or
+                site admin. Access is scoped to your organization&apos;s
+                permissions and every write is recorded in the Activity log.
+              </p>
+              <div style="display:flex;flex-direction:column;gap:0.5rem">
+                {authedTools.map((tool) => (
+                  <details key={tool.name} mix={[detailsCardStyles]}>
+                    <summary mix={[detailsSummaryStyles]}>
+                      <span style="display:inline-flex;align-items:center;gap:0.5rem">
+                        <code style="font-family:var(--hui-font-mono);font-weight:600;font-size:0.875rem">
+                          {tool.name}
+                        </code>
+                        <span mix={[onsitePillStyles]}>
+                          Moderator / Admin
+                        </span>
+                      </span>
+                    </summary>
+                    <div mix={[detailsBodyStyles]}>
+                      <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+                        {tool.description}
+                      </p>
+                    </div>
+                  </details>
+                ))}
+              </div>
+            </>
+          ) : null}
         </section>
 
         <section style="display:flex;flex-direction:column;gap:0.65rem">
