@@ -327,7 +327,7 @@ function renderInline(
 ): RemixNode[] {
   const nodes: RemixNode[] = [];
   const pattern =
-    /(`[^`]+`|!\[\[[^\]]+\]\]|!\[[^\]]*\]\([^)]+\)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<span\s+style="([^"]+)"\s*>([\s\S]*?)<\/span>|<em\s*>([\s\S]*?)<\/em>|<strong\s*>([\s\S]*?)<\/strong>|<a\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>|<br\s*\/?>|<i\s+class="([^"]+)"\s*>\s*<\/i>|~~[^~\n]+~~|\*\*[^*]+\*\*|\*[^*\n]+\*|(?<![a-zA-Z0-9])_[^_\n]+_(?![a-zA-Z0-9])|https?:\/\/[^\s<>"')]+)/gi;
+    /(`[^`]+`|!\[\[[^\]]+\]\]|!\[[^\]]*\]\([^)]+\)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|<span\s+style="([^"]+)"\s*>([\s\S]*?)<\/span>|<em\s*>([\s\S]*?)<\/em>|<strong\s*>([\s\S]*?)<\/strong>|<a\s+([^>]+)>([\s\S]*?)<\/a>|<br\s*\/?>|<i\s+class="([^"]+)"\s*>\s*<\/i>|~~[^~\n]+~~|\*\*[^*]+\*\*|\*[^*\n]+\*|(?<![a-zA-Z0-9])_[^_\n]+_(?![a-zA-Z0-9])|https?:\/\/[^\s<>"')]+)/gi;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let idx = 0;
@@ -409,7 +409,9 @@ function renderInline(
         </strong>,
       );
     } else if (/^<a\s/i.test(token)) {
-      const href = match[6] ?? "";
+      const attrs = match[6] ?? "";
+      const href = /\bhref="([^"]+)"/i.exec(attrs)?.[1] ?? "";
+      const rawClass = /\bclass="([a-zA-Z0-9 _-]+)"/i.exec(attrs)?.[1];
       const inner = match[7] ?? "";
       if (href && isSafeHref(href)) {
         const external =
@@ -418,6 +420,7 @@ function renderInline(
           <a
             key={key}
             href={href}
+            class={rawClass}
             target={external ? "_blank" : undefined}
             rel={external ? "noopener noreferrer" : undefined}
           >
@@ -510,7 +513,17 @@ function parseComponentBlock(lines: string[]): {
   return { name, props };
 }
 
-function renderTrustedHtmlLine(line: string, key: string): RemixNode | null {
+const SAFE_HTML_DIV_CLASSES = new Set([
+  "download-links",
+  "works-links",
+  "works-end",
+]);
+
+function renderTrustedHtmlLine(
+  line: string,
+  key: string,
+  options: MarkdownRenderOptions,
+): RemixNode | null {
   const trimmed = line.trim();
 
   // <link href="..." rel="me"> (already hoisted to <head>, emit nothing in body)
@@ -518,9 +531,26 @@ function renderTrustedHtmlLine(line: string, key: string): RemixNode | null {
     return null;
   }
 
-  // Trusted Spotify embed <iframe>
+  // Trusted <iframe> embeds (YouTube & Spotify)
   if (/^<iframe\b[^>]*><\/iframe>$/i.test(trimmed)) {
     const src = /\bsrc=["']([^"']+)["']/i.exec(trimmed)?.[1] ?? "";
+    const ytEmbed = extractYouTubeEmbedUrl(src);
+    if (ytEmbed) {
+      const title =
+        /\btitle=["']([^"']+)["']/i.exec(trimmed)?.[1] ?? "YouTube video";
+      return (
+        <div key={key} mix={youtubeEmbedWrapStyles}>
+          <iframe
+            src={ytEmbed}
+            title={title}
+            loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
+        </div>
+      );
+    }
     if (src.startsWith("https://open.spotify.com/embed/")) {
       const rawH = Number.parseInt(
         /\bheight=["'](\d+)["']/i.exec(trimmed)?.[1] ?? "152",
@@ -539,6 +569,21 @@ function renderTrustedHtmlLine(line: string, key: string): RemixNode | null {
             allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
             allowFullScreen
           />
+        </div>
+      );
+    }
+  }
+
+  // Trusted single-line <div class="download-links|works-links|works-end">...</div>
+  const divMatch = /^<div\s+class=["']([a-zA-Z0-9 _-]+)["']\s*>([\s\S]*?)<\/div>$/i.exec(
+    trimmed,
+  );
+  if (divMatch) {
+    const cls = divMatch[1]!.trim();
+    if (SAFE_HTML_DIV_CLASSES.has(cls)) {
+      return (
+        <div key={key} class={cls}>
+          {renderInline(divMatch[2] ?? "", `${key}-div`, options)}
         </div>
       );
     }
@@ -644,13 +689,14 @@ export function renderMarkdown(
       continue;
     }
 
-    // Trusted single-line HTML (e.g. Gossip's Web badge, <link rel="me">, Spotify iframe)
+    // Trusted single-line HTML (e.g. Gossip's Web badge, <link rel="me">, YouTube/Spotify iframe, Luke action-link divs)
     if (
       line.trim().startsWith("<a ") ||
       line.trim().startsWith("<link ") ||
-      line.trim().startsWith("<iframe ")
+      line.trim().startsWith("<iframe ") ||
+      line.trim().startsWith("<div ")
     ) {
-      const htmlNode = renderTrustedHtmlLine(line, `b-${blockKey}`);
+      const htmlNode = renderTrustedHtmlLine(line, `b-${blockKey}`, options);
       if (htmlNode !== undefined) {
         if (htmlNode !== null) {
           blocks.push(htmlNode);
@@ -675,8 +721,8 @@ export function renderMarkdown(
       continue;
     }
 
-    // Horizontal rule
-    if (/^\s*(?:---|\*\*\*|___)\s*$/.test(line)) {
+    // Horizontal rule (markdown or <hr /> HTML)
+    if (/^\s*(?:---|\*\*\*|___|<hr\s*\/?>)\s*$/i.test(line)) {
       blocks.push(<hr key={`b-${blockKey++}`} />);
       i += 1;
       continue;
@@ -791,21 +837,24 @@ export function renderMarkdown(
       continue;
     }
 
-    // Paragraph
+    // Paragraph (always consume at least the current line so the outer loop
+    // is guaranteed to make progress even on unrecognized HTML or fences)
     const paraLines: string[] = [];
     while (
       i < lines.length &&
-      lines[i]!.trim() !== "" &&
-      !/^\s*```/.test(lines[i]!) &&
-      !lines[i]!.trimStart().startsWith(">") &&
-      !lines[i]!.trim().startsWith("<a ") &&
-      !lines[i]!.trim().startsWith("<link ") &&
-      !lines[i]!.trim().startsWith("<iframe ") &&
-      !/^(#{1,4})\s+/.test(lines[i]!) &&
-      !/^\s*[-*]\s+/.test(lines[i]!) &&
-      !/^\s*\d+\.\s+/.test(lines[i]!) &&
-      !/^\s*!\[[^\]]*\]\([^)]+\)\s*$/.test(lines[i]!) &&
-      !/^\s*(?:---|\*\*\*|___)\s*$/.test(lines[i]!)
+      (paraLines.length === 0 ||
+        (lines[i]!.trim() !== "" &&
+          !/^\s*```/.test(lines[i]!) &&
+          !lines[i]!.trimStart().startsWith(">") &&
+          !lines[i]!.trim().startsWith("<a ") &&
+          !lines[i]!.trim().startsWith("<link ") &&
+          !lines[i]!.trim().startsWith("<iframe ") &&
+          !lines[i]!.trim().startsWith("<div ") &&
+          !/^(#{1,4})\s+/.test(lines[i]!) &&
+          !/^\s*[-*]\s+/.test(lines[i]!) &&
+          !/^\s*\d+\.\s+/.test(lines[i]!) &&
+          !/^\s*!\[[^\]]*\]\([^)]+\)\s*$/.test(lines[i]!) &&
+          !/^\s*(?:---|\*\*\*|___|<hr\s*\/?>)\s*$/i.test(lines[i]!)))
     ) {
       paraLines.push(lines[i]!);
       i += 1;

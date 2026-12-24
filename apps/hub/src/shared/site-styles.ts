@@ -310,6 +310,13 @@ export const lukeSiteStyles = css({
   "& .page-works h2": { fontSize: "29px", marginBottom: "28px" },
   "& .page-works p:has(> em:only-child)": { marginLeft: "36px" },
   "& .page-about h2, & .page-about h3": { textAlign: "center" },
+  "& .download-links, & .works-links, & .works-end": {
+    display: "flex",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: space(2),
+    margin: `${space(4)} 0`,
+  },
   "& .outline-link": {
     display: "inline-block",
     border: "1px solid var(--text)",
