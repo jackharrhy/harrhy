@@ -765,11 +765,17 @@ const onsitePillStyles = css({
 const calendarBoxStyles = css({
   background: tokens.surface,
   padding: space(2),
+  width: "100%",
+  maxWidth: "23rem",
+  boxSizing: "border-box",
 });
 
 const calendarBorderedWrapStyles = css({
   border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
   background: tokens.surface,
+  width: "100%",
+  maxWidth: "23rem",
+  boxSizing: "border-box",
 });
 
 const calendarHeaderGridStyles = css({
