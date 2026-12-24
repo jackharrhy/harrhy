@@ -16,9 +16,23 @@ export interface PdsRecordResult {
   rkey: string;
 }
 
+export class AtprotoAuthExpiredError extends Error {
+  constructor(message = "ATProto session token has expired") {
+    super(message);
+    this.name = "AtprotoAuthExpiredError";
+  }
+}
+
+export interface PdsSessionTokens {
+  accessJwt: string;
+  refreshJwt: string;
+}
+
 export interface PdsClientOptions {
   pdsUrl: string;
   accessJwt?: string;
+  refreshJwt?: string;
+  onSessionRefresh?: (tokens: PdsSessionTokens) => Promise<void> | void;
   fetchImpl?: typeof fetch;
 }
 
@@ -145,16 +159,100 @@ export async function resolvePdsEndpoint(
   return { pdsUrl, handle: extractHandleFromDidDoc(doc) };
 }
 
+function isExpiredTokenResponse(status: number, bodyText: string): boolean {
+  if (status !== 400 && status !== 401) return false;
+  try {
+    const parsed = JSON.parse(bodyText) as { error?: unknown };
+    if (
+      parsed.error === "ExpiredToken" ||
+      parsed.error === "InvalidToken"
+    ) {
+      return true;
+    }
+  } catch {
+    // Fall back to substring check for non-JSON error payloads.
+  }
+  return bodyText.includes("ExpiredToken");
+}
+
 export class AtprotoPdsClient {
   private readonly baseUrl: string;
-  private readonly accessJwt?: string;
+  private accessJwt?: string;
+  private refreshJwt?: string;
+  private readonly onSessionRefresh?: (
+    tokens: PdsSessionTokens,
+  ) => Promise<void> | void;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: PdsClientOptions) {
     this.baseUrl = normalizeUrl(options.pdsUrl);
     this.accessJwt = options.accessJwt;
+    this.refreshJwt = options.refreshJwt;
+    this.onSessionRefresh = options.onSessionRefresh;
     this.fetchImpl =
       options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  }
+
+  async refreshSession(refreshJwt = this.refreshJwt): Promise<PdsSessionTokens> {
+    if (!refreshJwt) {
+      throw new AtprotoAuthExpiredError("Missing refresh token");
+    }
+    const res = await this.fetchImpl(
+      `${this.baseUrl}/xrpc/com.atproto.server.refreshSession`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${refreshJwt}` },
+      },
+    );
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      if (isExpiredTokenResponse(res.status, text)) {
+        throw new AtprotoAuthExpiredError(
+          `refreshSession failed (${res.status}): ${text || res.statusText}`,
+        );
+      }
+      throw new Error(
+        `refreshSession failed (${res.status}): ${text || res.statusText}`,
+      );
+    }
+    const body = (await res.json()) as {
+      accessJwt: string;
+      refreshJwt: string;
+    };
+    const tokens: PdsSessionTokens = {
+      accessJwt: body.accessJwt,
+      refreshJwt: body.refreshJwt,
+    };
+    this.accessJwt = tokens.accessJwt;
+    this.refreshJwt = tokens.refreshJwt;
+    await this.onSessionRefresh?.(tokens);
+    return tokens;
+  }
+
+  private async fetchWithAutoRefresh(
+    url: string,
+    init: RequestInit,
+  ): Promise<Response> {
+    const first = await this.fetchImpl(url, {
+      ...init,
+      headers: this.headers(init.headers as Record<string, string> | undefined),
+    });
+    if (first.ok) return first;
+
+    const clonedText = await first.clone().text().catch(() => "");
+    if (!isExpiredTokenResponse(first.status, clonedText)) {
+      return first;
+    }
+    if (!this.refreshJwt) {
+      throw new AtprotoAuthExpiredError(
+        `ATProto token expired (${first.status}): ${clonedText}`,
+      );
+    }
+    await this.refreshSession();
+    return this.fetchImpl(url, {
+      ...init,
+      headers: this.headers(init.headers as Record<string, string> | undefined),
+    });
   }
 
   private headers(extra?: Record<string, string>): Record<string, string> {
@@ -257,11 +355,11 @@ export class AtprotoPdsClient {
   ): Promise<PdsRecordResult> {
     const chosenRkey =
       rkey ?? `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`;
-    const res = await this.fetchImpl(
+    const res = await this.fetchWithAutoRefresh(
       `${this.baseUrl}/xrpc/com.atproto.repo.putRecord`,
       {
         method: "POST",
-        headers: this.headers({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           repo,
           collection,
@@ -272,6 +370,11 @@ export class AtprotoPdsClient {
     );
     if (!res.ok) {
       const text = await res.text().catch(() => "");
+      if (isExpiredTokenResponse(res.status, text)) {
+        throw new AtprotoAuthExpiredError(
+          `putRecord failed (${res.status}): ${text}`,
+        );
+      }
       throw new Error(`putRecord failed (${res.status}): ${text}`);
     }
     const body = (await res.json()) as { uri: string; cid: string };
@@ -283,16 +386,21 @@ export class AtprotoPdsClient {
     collection: string,
     rkey: string,
   ): Promise<void> {
-    const res = await this.fetchImpl(
+    const res = await this.fetchWithAutoRefresh(
       `${this.baseUrl}/xrpc/com.atproto.repo.deleteRecord`,
       {
         method: "POST",
-        headers: this.headers({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ repo, collection, rkey }),
       },
     );
     if (!res.ok && res.status !== 404) {
       const text = await res.text().catch(() => "");
+      if (isExpiredTokenResponse(res.status, text)) {
+        throw new AtprotoAuthExpiredError(
+          `deleteRecord failed (${res.status}): ${text}`,
+        );
+      }
       throw new Error(`deleteRecord failed (${res.status}): ${text}`);
     }
   }

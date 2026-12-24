@@ -450,3 +450,128 @@ test("Hub logging correlates traceparent, warns on ATProto sync failures, and sh
     globalThis.fetch = originalFetch;
   }
 });
+
+test("SiteOrb sync auto-refreshes expired PDS tokens via AuthStore and sanitizes unrecoverable warnings with a trace ref", async () => {
+  const originalFetch = globalThis.fetch;
+  const kvStore = new Map<string, string>();
+  const fakeAuthStore = {
+    idFromName: () => "singleton",
+    get: () => ({
+      kvGet: async (k: string) => kvStore.get(k) ?? null,
+      kvPut: async (k: string, v: string) => {
+        kvStore.set(k, v);
+      },
+      kvDel: async (k: string) => {
+        kvStore.delete(k);
+      },
+    }),
+  };
+
+  let failRefresh = false;
+  globalThis.fetch = (async (input, init) => {
+    const url = String(input);
+    const auth = new Headers(init?.headers).get("Authorization");
+    if (url.endsWith("/xrpc/com.atproto.repo.putRecord")) {
+      if (auth === "Bearer fresh-access-jwt") {
+        return Response.json({
+          uri: "at://did:plc:jack/com.whtwnd.blog.entry/home",
+          cid: "bafyok",
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          error: "ExpiredToken",
+          message: "Token has expired",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/xrpc/com.atproto.server.refreshSession")) {
+      if (failRefresh) {
+        return new Response(
+          JSON.stringify({
+            error: "ExpiredToken",
+            message: "Token has expired",
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return Response.json({
+        accessJwt: "fresh-access-jwt",
+        refreshJwt: "fresh-refresh-jwt",
+      });
+    }
+    return Response.json({ ok: true });
+  }) as typeof fetch;
+
+  try {
+    const env = {
+      ORBIT_PDS_URL: "https://pds.harrhy.xyz",
+      AUTH_STORE: fakeAuthStore,
+    } as unknown as HubEnv;
+
+    const session = {
+      did: "did:plc:jack",
+      handle: "jack.harrhy.xyz",
+      accessJwt: "expired-access-jwt",
+      refreshJwt: "valid-refresh-jwt",
+      pdsUrl: "https://pds.harrhy.xyz",
+      isLocal: true,
+      authMode: "password" as const,
+    };
+
+    // 1. Expired accessJwt transparently refreshes, persists rotated tokens, and publishes cleanly.
+    const sync = createSiteOrbSyncAdapter(env, session, "https://auth.harrhy.xyz");
+    const okRes = await sync.mirrorPageSave!({
+      siteId: "jack",
+      rkey: "home",
+      path: "home",
+      title: "Home",
+      subtitle: "",
+      content: "hello",
+      visibility: "public",
+      theme: "jack",
+      createdAt: "2026-12-24T00:00:00.000Z",
+    });
+    assert.equal(okRes.warning, undefined);
+    assert.equal(
+      okRes.publishedUri,
+      "at://did:plc:jack/com.whtwnd.blog.entry/home",
+    );
+    const persisted = JSON.parse(
+      kvStore.get("pds-session-tokens:did:plc:jack") ?? "{}",
+    ) as { accessJwt?: string; refreshJwt?: string };
+    assert.equal(persisted.accessJwt, "fresh-access-jwt");
+    assert.equal(persisted.refreshJwt, "fresh-refresh-jwt");
+
+    // 2. When refresh also fails, warning is sanitized with trace ref and never leaks raw JSON.
+    kvStore.clear();
+    failRefresh = true;
+    const traceId = "99992f3577b34da6a3ce929d0e0e4736";
+    const req = new Request("https://teacms.harrhy.xyz/jack/edit/home", {
+      headers: { traceparent: `00-${traceId}-00f067aa0ba902b7-01` },
+    });
+    await runHubRequestLog(req, env, () => {}, async () => {
+      const failRes = await sync.mirrorPageSave!({
+        siteId: "jack",
+        rkey: "home",
+        path: "home",
+        title: "Home",
+        subtitle: "",
+        content: "hello",
+        visibility: "public",
+        theme: "jack",
+        createdAt: "2026-12-24T00:00:00.000Z",
+      });
+      assert.ok(failRes.warning);
+      assert.match(failRes.warning, new RegExp(`Ref: ${traceId}`));
+      assert.doesNotMatch(
+        failRes.warning,
+        /putRecord|ExpiredToken|Token has expired|\{/,
+      );
+      return new Response("ok", { status: 200 });
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { P256Keypair } from "@atproto/crypto";
 import {
+  AtprotoAuthExpiredError,
+  AtprotoPdsClient,
   BLOG_ENTRY_COLLECTION,
   SITE_PAGE_COLLECTION,
   SITE_SPACE_TYPE,
@@ -408,5 +410,105 @@ test("ensureSiteAtprotoSpace matches exact space URI instead of skey suffix", as
       c.path.startsWith("/xrpc/com.atproto.space.createSpace"),
     ),
     "must create space when only suffix-colliding skey 'other-jack' exists",
+  );
+});
+
+test("AtprotoPdsClient auto-refreshes expired accessJwt on ExpiredToken and retries putRecord", async () => {
+  const calls: Array<{ url: string; auth: string | null }> = [];
+  let refreshedTokens: { accessJwt: string; refreshJwt: string } | null = null;
+  let putAttempts = 0;
+
+  const client = new AtprotoPdsClient({
+    pdsUrl: "https://pds.harrhy.xyz",
+    accessJwt: "expired-access-jwt",
+    refreshJwt: "valid-refresh-jwt",
+    onSessionRefresh: (tokens) => {
+      refreshedTokens = tokens;
+    },
+    fetchImpl: (async (input, init) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      calls.push({ url, auth: headers.get("Authorization") });
+
+      if (url.endsWith("/xrpc/com.atproto.repo.putRecord")) {
+        putAttempts += 1;
+        if (putAttempts === 1) {
+          return new Response(
+            JSON.stringify({
+              error: "ExpiredToken",
+              message: "Token has expired",
+            }),
+            { status: 400, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return Response.json({
+          uri: "at://did:plc:jack/com.whtwnd.blog.entry/home",
+          cid: "bafyfresh",
+        });
+      }
+
+      if (url.endsWith("/xrpc/com.atproto.server.refreshSession")) {
+        assert.equal(headers.get("Authorization"), "Bearer valid-refresh-jwt");
+        return Response.json({
+          accessJwt: "fresh-access-jwt",
+          refreshJwt: "fresh-refresh-jwt",
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch,
+  });
+
+  const result = await client.putRecord(
+    "did:plc:jack",
+    BLOG_ENTRY_COLLECTION,
+    { title: "Hello" },
+    "home",
+  );
+  assert.equal(result.uri, "at://did:plc:jack/com.whtwnd.blog.entry/home");
+  assert.deepEqual(refreshedTokens, {
+    accessJwt: "fresh-access-jwt",
+    refreshJwt: "fresh-refresh-jwt",
+  });
+  assert.deepEqual(calls, [
+    {
+      url: "https://pds.harrhy.xyz/xrpc/com.atproto.repo.putRecord",
+      auth: "Bearer expired-access-jwt",
+    },
+    {
+      url: "https://pds.harrhy.xyz/xrpc/com.atproto.server.refreshSession",
+      auth: "Bearer valid-refresh-jwt",
+    },
+    {
+      url: "https://pds.harrhy.xyz/xrpc/com.atproto.repo.putRecord",
+      auth: "Bearer fresh-access-jwt",
+    },
+  ]);
+});
+
+test("AtprotoPdsClient throws AtprotoAuthExpiredError when refreshSession also expires", async () => {
+  const client = new AtprotoPdsClient({
+    pdsUrl: "https://pds.harrhy.xyz",
+    accessJwt: "expired-access-jwt",
+    refreshJwt: "expired-refresh-jwt",
+    fetchImpl: (async () =>
+      new Response(
+        JSON.stringify({
+          error: "ExpiredToken",
+          message: "Token has expired",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      )) as typeof fetch,
+  });
+
+  await assert.rejects(
+    () =>
+      client.putRecord(
+        "did:plc:jack",
+        BLOG_ENTRY_COLLECTION,
+        { title: "Hello" },
+        "home",
+      ),
+    (err: unknown) => err instanceof AtprotoAuthExpiredError,
   );
 });

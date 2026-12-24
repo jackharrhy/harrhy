@@ -484,10 +484,42 @@ export async function resolveSiteAtprotoSync(
     });
   }
 
-  if (env.ORBIT_PDS_URL && session.accessJwt) {
+  if (env.ORBIT_PDS_URL && (session.accessJwt || session.refreshJwt)) {
+    const tokenKey = `pds-session-tokens:${session.did}`;
+    const authKv = env.AUTH_STORE ? createAuthStoreKv(env) : null;
+    let accessJwt = session.accessJwt;
+    let refreshJwt = session.refreshJwt;
+    if (authKv) {
+      try {
+        const storedRaw = await authKv.get(tokenKey);
+        if (storedRaw) {
+          const stored = JSON.parse(storedRaw) as {
+            accessJwt?: string;
+            refreshJwt?: string;
+          };
+          if (stored.accessJwt) accessJwt = stored.accessJwt;
+          if (stored.refreshJwt) refreshJwt = stored.refreshJwt;
+        }
+      } catch {
+        // Fall back to tokens in the session cookie.
+      }
+    }
     const client = new AtprotoPdsClient({
       pdsUrl: session.pdsUrl || env.ORBIT_PDS_URL,
-      accessJwt: session.accessJwt,
+      accessJwt,
+      refreshJwt,
+      onSessionRefresh: authKv
+        ? async (tokens) => {
+            await authKv.put(
+              tokenKey,
+              JSON.stringify({
+                accessJwt: tokens.accessJwt,
+                refreshJwt: tokens.refreshJwt,
+                updatedAt: Date.now(),
+              }),
+            );
+          }
+        : undefined,
     });
     return {
       async putPublicPage(input) {

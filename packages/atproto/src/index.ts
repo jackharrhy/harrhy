@@ -35,6 +35,7 @@ export {
   type StateStore,
 } from "./oauth.ts";
 export {
+  AtprotoAuthExpiredError,
   AtprotoPdsClient,
   displayHandle,
   extractAtprotoSigningDidKey,
@@ -47,6 +48,7 @@ export {
   type PdsClientOptions,
   type PdsRecordResult,
   type PdsSession,
+  type PdsSessionTokens,
 } from "./pds.ts";
 export {
   DEFAULT_SESSION_TTL_SECONDS,

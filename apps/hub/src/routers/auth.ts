@@ -153,6 +153,29 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       "actor.did": nextSession.did,
       "auth.mode": nextSession.authMode ?? "password",
     });
+    if (
+      nextSession.authMode === "password" &&
+      nextSession.accessJwt &&
+      nextSession.refreshJwt
+    ) {
+      const kv = deps.getAuthKv?.();
+      if (kv) {
+        await kv
+          .put(
+            `pds-session-tokens:${nextSession.did}`,
+            JSON.stringify({
+              accessJwt: nextSession.accessJwt,
+              refreshJwt: nextSession.refreshJwt,
+              updatedAt: Date.now(),
+            }),
+          )
+          .catch((err) => {
+            warnCurrentLog("auth.persist_pds_tokens_failed", err, {
+              "actor.did": nextSession.did,
+            });
+          });
+      }
+    }
     const secret = deps.getSessionSecret();
     const sealed = await sealSession(nextSession, secret);
     const cookieDomain = deps.getCookieDomain(url);

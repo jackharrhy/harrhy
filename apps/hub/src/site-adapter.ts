@@ -1,4 +1,4 @@
-import type { PdsSession } from "@harrhy/atproto";
+import { AtprotoAuthExpiredError, type PdsSession } from "@harrhy/atproto";
 import { sanitizeAssetPath, type SiteId } from "@harrhy/teacms";
 import { parseSiteThemeTokens, type SiteThemeTokens } from "@harrhy/ui/theme";
 import type {
@@ -21,7 +21,7 @@ import {
 } from "./env.ts";
 import { currentLog } from "@harrhy/logger";
 import {
-  scrubErrorContext,
+  formatUserErrorWithRef,
   spanCurrentLog,
   warnCurrentLog,
 } from "./logging.ts";
@@ -250,14 +250,20 @@ export function createSiteOrbSyncAdapter(
         };
       } catch (err) {
         log?.set({ "atproto.sync.status": "warning" });
-        const scrubbed = scrubErrorContext(err);
         warnCurrentLog("atproto.sync_save_failed", err, {
           "site.id": input.siteId,
           "page.rkey": input.rkey,
           "page.visibility": input.visibility,
         });
+        if (err instanceof AtprotoAuthExpiredError) {
+          return {
+            warning: formatUserErrorWithRef(
+              "ATProto session expired — saved locally; sign in again to sync",
+            ),
+          };
+        }
         return {
-          warning: `ATProto sync failed (${scrubbed["error.message"]})`,
+          warning: formatUserErrorWithRef("ATProto sync failed — saved locally"),
         };
       }
     },
@@ -272,13 +278,21 @@ export function createSiteOrbSyncAdapter(
         }
       } catch (err) {
         log?.set({ "atproto.sync.delete_status": "warning" });
-        const scrubbed = scrubErrorContext(err);
         warnCurrentLog("atproto.sync_delete_failed", err, {
           "site.id": input.siteId,
           "page.rkey": input.rkey,
         });
+        if (err instanceof AtprotoAuthExpiredError) {
+          return {
+            warning: formatUserErrorWithRef(
+              "ATProto session expired — deleted locally; sign in again to sync",
+            ),
+          };
+        }
         return {
-          warning: `ATProto space delete failed (${scrubbed["error.message"]})`,
+          warning: formatUserErrorWithRef(
+            "ATProto space delete failed — deleted locally",
+          ),
         };
       }
     },
