@@ -1,4 +1,4 @@
-import { Button, Inline } from "@harrhy/ui/native";
+import { Button } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 
@@ -7,12 +7,12 @@ export type HarbourPreviewMode = "company" | "person" | "event" | "news";
 
 const cropperWrapStyles = css({
   border: `1px solid ${tokens.border}`,
-  borderRadius: "6px",
-  background: tokens.canvas,
-  padding: "0.65rem 0.8rem",
+  borderRadius: "0px",
+  background: "var(--sh-soft, var(--hui-canvas))",
+  padding: "0.75rem 0.9rem",
   display: "flex",
   flexDirection: "column",
-  gap: "0.6rem",
+  gap: "0.65rem",
 });
 
 const compactRowStyles = css({
@@ -26,7 +26,7 @@ const compactRowStyles = css({
 const expandedGridStyles = css({
   display: "grid",
   gridTemplateColumns: "auto minmax(0, 1fr)",
-  gap: "0.9rem",
+  gap: "0.95rem",
   alignItems: "center",
   "@media (max-width: 36rem)": {
     gridTemplateColumns: "1fr",
@@ -35,17 +35,17 @@ const expandedGridStyles = css({
 
 const canvasStageStyles = css({
   position: "relative",
-  borderRadius: "6px",
+  borderRadius: "0px",
   border: `1px solid ${tokens.border}`,
   overflow: "hidden",
   cursor: "grab",
   userSelect: "none",
   touchAction: "none",
   backgroundImage:
-    "linear-gradient(45deg, #e7e5e0 25%, transparent 25%), linear-gradient(-45deg, #e7e5e0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e7e5e0 75%), linear-gradient(-45deg, transparent 75%, #e7e5e0 75%)",
+    "linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)",
   backgroundSize: "12px 12px",
   backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0",
-  backgroundColor: "#f7f6f3",
+  backgroundColor: "#f8fafc",
   "&:active": {
     cursor: "grabbing",
   },
@@ -55,16 +55,21 @@ const chipBtnStyles = css({
   appearance: "none",
   border: `1px solid ${tokens.border}`,
   background: tokens.surface,
-  color: tokens.ink,
-  borderRadius: "4px",
-  padding: "0.2rem 0.5rem",
-  fontSize: "0.74rem",
+  color: "var(--sh-heading, var(--hui-ink))",
+  borderRadius: "0px",
+  padding: "0.26rem 0.58rem",
+  fontSize: "0.76rem",
+  fontWeight: 600,
   fontFamily: tokens.font.ui,
   cursor: "pointer",
+  transition: "background-color 120ms ease, border-color 120ms ease",
+  "&:hover": {
+    background: "var(--sh-tint, var(--hui-hover-surface))",
+  },
   "&[data-active='true']": {
-    background: tokens.ink,
-    color: tokens.surface,
-    borderColor: tokens.ink,
+    background: "var(--sh-primary, var(--hui-accent))",
+    color: "#ffffff",
+    borderColor: "var(--sh-primary, var(--hui-accent))",
   },
 });
 
@@ -114,44 +119,43 @@ export function HarbourImageField(
           />
         )}
 
-        {/* Collapsed View: ONE logo/image + simple actions */}
         <div
           mix={compactRowStyles}
           data-crop-compact="1"
           style={p.defaultOpen ? "display:none" : undefined}
         >
-          <div style="display:flex;align-items:center;gap:0.75rem;min-width:0">
+          <div style="display:flex;align-items:center;gap:1rem;min-width:0">
             <span
               data-crop-current-thumb="1"
-              style={`width:${isWide ? "5.2rem" : "3.25rem"};height:${isWide ? "2.95rem" : "3.25rem"};border-radius:${isPerson ? "999px" : "6px"};border:1px solid var(--hui-border);background:#fff;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0`}
+              style={`width:${isWide ? "9rem" : "5.5rem"};height:${isWide ? "5.05rem" : "5.5rem"};border-radius:0px;border:1px solid var(--hui-border);background:#fff;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0`}
             >
               {p.currentUrl ? (
                 <img
                   src={p.currentUrl}
                   alt={p.previewTitle}
-                  style={`width:100%;height:100%;object-fit:${isWide || isPerson ? "cover" : "contain"};padding:${isWide || isPerson ? "0" : "3px"};display:block`}
+                  style={`width:100%;height:100%;object-fit:${isWide || isPerson ? "cover" : "contain"};padding:${isWide || isPerson ? "0" : "6px"};display:block`}
                 />
               ) : (
-                <span style="font-size:0.7rem;font-family:var(--hui-font-mono);color:var(--hui-muted)">
+                <span style="font-size:1.1rem;font-weight:600;color:var(--sh-heading,var(--hui-muted))">
                   {(p.previewTitle || "SH").slice(0, 2).toUpperCase()}
                 </span>
               )}
             </span>
             <div style="min-width:0">
-              <div style="font-size:0.82rem;font-weight:600">
-                {p.label ?? (isWide ? "Cover Image" : "Image")}
+              <div style="font-size:0.82rem;font-weight:600;color:var(--sh-heading,var(--hui-ink))">
+                {p.label ?? (isWide ? "Cover Image" : "Logo / Image")}
               </div>
               <div
                 data-crop-status="1"
-                style="font-size:0.74rem;color:var(--hui-muted)"
+                style="font-size:0.75rem;color:var(--hui-muted)"
               >
                 {p.currentUrl ? "Drop a file or crop" : "Drop a file to upload"}
               </div>
             </div>
           </div>
 
-          <Inline>
-            <label style="display:inline-flex;align-items:center;padding:0.28rem 0.6rem;border-radius:4px;border:1px solid var(--hui-border);background:var(--hui-surface);color:var(--hui-ink);font-size:0.78rem;font-weight:500;cursor:pointer">
+          <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap">
+            <label style="display:inline-flex;align-items:center;padding:0.28rem 0.65rem;border:1px solid var(--hui-border);background:var(--hui-surface);color:var(--sh-heading,var(--hui-ink));font-size:0.78rem;font-weight:600;cursor:pointer">
               <span>Upload</span>
               <input
                 type="file"
@@ -165,7 +169,7 @@ export function HarbourImageField(
                 type="button"
                 mix={chipBtnStyles}
                 data-crop-open="1"
-                style="padding:0.28rem 0.6rem;font-size:0.78rem"
+                style="padding:0.28rem 0.65rem;font-size:0.78rem"
               >
                 Crop
               </button>
@@ -175,15 +179,14 @@ export function HarbourImageField(
                 type="button"
                 mix={chipBtnStyles}
                 data-crop-clear="1"
-                style="padding:0.28rem 0.5rem;font-size:0.76rem;color:var(--hui-muted)"
+                style="padding:0.28rem 0.55rem;font-size:0.76rem;color:var(--hui-muted);border-color:transparent;background:transparent"
               >
                 Remove
               </button>
             )}
-          </Inline>
+          </div>
         </div>
 
-        {/* Expanded View: replaces the thumbnail with ONE interactive canvas + KISS controls */}
         <div
           mix={expandedGridStyles}
           data-crop-workspace="1"
@@ -191,7 +194,7 @@ export function HarbourImageField(
         >
           <div
             mix={canvasStageStyles}
-            style={`width:${stageW}px;height:${stageH}px;border-radius:${isPerson ? "999px" : "6px"}`}
+            style={`width:${stageW}px;height:${stageH}px`}
           >
             <canvas
               data-crop-canvas="1"
@@ -203,7 +206,9 @@ export function HarbourImageField(
 
           <div style="display:flex;flex-direction:column;gap:0.55rem;min-width:0">
             <div style="display:flex;align-items:center;gap:0.5rem">
-              <span style="font-size:0.74rem;color:var(--hui-muted)">Zoom</span>
+              <span style="font-size:0.75rem;font-weight:500;color:var(--hui-muted)">
+                Zoom
+              </span>
               <input
                 type="range"
                 min="0.35"
@@ -211,7 +216,7 @@ export function HarbourImageField(
                 step="0.02"
                 value="1"
                 data-crop-zoom="1"
-                style="flex:1;accent-color:var(--hui-ink)"
+                style="flex:1;accent-color:var(--hui-accent)"
               />
             </div>
 
@@ -243,7 +248,7 @@ export function HarbourImageField(
               <Button type="button" variant="primary" data-crop-upload="1">
                 {p.replaceKey ? "Save Image" : "Apply"}
               </Button>
-              <label style="display:inline-flex;align-items:center;padding:0.28rem 0.55rem;border-radius:4px;border:1px solid var(--hui-border);background:var(--hui-surface);color:var(--hui-ink);font-size:0.76rem;cursor:pointer">
+              <label style="display:inline-flex;align-items:center;padding:0.32rem 0.65rem;border:1px solid var(--hui-border);background:var(--hui-surface);color:var(--sh-heading,var(--hui-ink));font-size:0.76rem;font-weight:600;cursor:pointer">
                 <span>Replace…</span>
                 <input
                   type="file"
@@ -257,14 +262,14 @@ export function HarbourImageField(
                   type="button"
                   mix={chipBtnStyles}
                   data-crop-cancel="1"
-                  style="padding:0.28rem 0.55rem;font-size:0.76rem;color:var(--hui-muted)"
+                  style="padding:0.32rem 0.55rem;font-size:0.76rem;color:var(--hui-muted);border-color:transparent;background:transparent"
                 >
                   Done
                 </button>
               )}
               <span
                 data-crop-upload-msg="1"
-                style="font-size:0.72rem;color:var(--hui-muted)"
+                style="font-size:0.74rem;color:var(--hui-muted)"
               />
             </div>
           </div>

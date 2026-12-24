@@ -27,8 +27,10 @@ import {
   type HarbourEventQuery,
   type HarbourImportSourceRow,
   type HarbourJobQuery,
+  type HarbourJobRow,
   type HarbourManageSnapshot,
   type HarbourNewsQuery,
+  type HarbourPublicJobSubmission,
   type HarbourStore,
 } from "./harbour-store.ts";
 
@@ -106,12 +108,22 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     return (await this.storePromise).queryManageSnapshot(actorDid);
   }
 
+  async queryViewAsAccounts(actorDid: string) {
+    return (await this.storePromise).queryViewAsAccounts(actorDid);
+  }
+
   async mutate(
     opName: string,
     actorDid: string,
     payload: Record<string, unknown>,
   ): Promise<unknown> {
     return (await this.storePromise).mutate(opName, actorDid, payload);
+  }
+
+  async submitPublicJob(
+    input: HarbourPublicJobSubmission,
+  ): Promise<{ job: HarbourJobRow; entityCreated: boolean }> {
+    return (await this.storePromise).submitPublicJob(input);
   }
 
   private async loadBackoffs(): Promise<Map<string, SourceBackoffState>> {

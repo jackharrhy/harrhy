@@ -130,6 +130,7 @@ export interface EnrichedHarbourJob extends HarbourJobRow {
   entity_name: string;
   entity_logo_r2_key: string | null;
   affiliations: string[];
+  entity_tags: string[];
   tags: string[];
 }
 
@@ -158,10 +159,30 @@ export interface HarbourEntityQuery {
 export interface HarbourJobQuery {
   affiliation?: string;
   entitySlug?: string;
+  entityTag?: string;
   tag?: string;
+  /** When true, includes technical roles at any company plus all roles from companies tagged `tech-company`. */
+  techBoard?: boolean;
   status?: HarbourJobState | "all";
   q?: string;
   limit?: number;
+}
+
+export interface HarbourPublicJobSubmission {
+  entity_id?: string | null;
+  company_name?: string | null;
+  company_website?: string | null;
+  job_title: string;
+  job_url?: string | null;
+  job_description?: string | null;
+  job_location?: string | null;
+  apply_instructions?: string | null;
+  workplace_type?: string | null;
+  department?: string | null;
+  is_non_technical?: boolean;
+  submitter_contact?: string | null;
+  via?: string | null;
+  actor_did?: string | null;
 }
 
 export interface HarbourEventQuery {
@@ -354,6 +375,9 @@ const harbourOrb = defineOrb({
           entity_id: entityId,
           job_title: input.job_title,
           job_url: strOrNull(input.job_url),
+          job_description: strOrNull(input.job_description),
+          job_location: strOrNull(input.job_location),
+          apply_instructions: strOrNull(input.apply_instructions),
           workplace_type: strOrNull(input.workplace_type),
           department: strOrNull(input.department),
           pdf_r2_key: strOrNull(input.pdf_r2_key),
@@ -897,6 +921,9 @@ const harbourOrb = defineOrb({
                 entity_id: item.entity_id,
                 job_title: item.job_title.trim(),
                 job_url: item.job_url ?? null,
+                job_description: null,
+                job_location: null,
+                apply_instructions: null,
                 workplace_type: item.workplace_type ?? null,
                 department: item.department ?? null,
                 pdf_r2_key: null,
@@ -1231,10 +1258,19 @@ export async function createHarbourStore(
       list.push(r.tag_slug);
       tagsByJob.set(r.job_id, list);
     }
+    const entityTagRows = db.select().from(harbourEntityTags).all();
+    const tagsByEntity = new Map<string, string[]>();
+    for (const r of entityTagRows) {
+      const list = tagsByEntity.get(r.entity_id) ?? [];
+      list.push(r.tag_slug);
+      tagsByEntity.set(r.entity_id, list);
+    }
     const wantStatus = filters.status?.trim() || "published";
     const wantAff = filters.affiliation?.trim().toLowerCase();
     const wantEntitySlug = filters.entitySlug?.trim().toLowerCase();
+    const wantEntityTag = filters.entityTag?.trim().toLowerCase();
     const wantTag = filters.tag?.trim().toLowerCase();
+    const wantTechBoard = Boolean(filters.techBoard);
     const limit = clampLimit(filters.limit);
 
     const rows =
@@ -1260,18 +1296,27 @@ export async function createHarbourStore(
           entity_name: entity?.entity_name ?? "",
           entity_logo_r2_key: entity?.entity_logo_r2_key ?? null,
           affiliations: affSlugsByEntityId.get(j.entity_id) ?? [],
+          entity_tags: tagsByEntity.get(j.entity_id) ?? [],
           tags: tagsByJob.get(j.job_id) ?? [],
         };
       })
       .filter((j) => {
         if (wantAff && !j.affiliations.includes(wantAff)) return false;
         if (wantEntitySlug && j.entity_slug !== wantEntitySlug) return false;
+        if (wantEntityTag && !j.entity_tags.includes(wantEntityTag)) return false;
         if (wantTag && !j.tags.includes(wantTag)) return false;
+        if (wantTechBoard) {
+          const isTechnicalRole = !j.tags.includes("non-technical");
+          const isTechCompany = j.entity_tags.includes("tech-company");
+          if (!isTechnicalRole && !isTechCompany) return false;
+        }
         return matchesSearch(filters.q, [
           j.job_title,
           j.entity_name,
           j.department,
           j.workplace_type,
+          j.job_location,
+          j.job_description,
         ]);
       })
       .slice(0, limit);
@@ -1404,13 +1449,16 @@ export async function createHarbourStore(
       "system",
       SYSTEM_ID,
     );
+    const hasSharedAuditAccess =
+      isSuperadmin ||
+      rebac.check("did", params.actorDid, "manage_jobs", "system", SYSTEM_ID);
     const rows = db
       .select()
       .from(harbourAuditLog)
       .orderBy(desc(harbourAuditLog.created_at))
-      .limit(isSuperadmin ? limit : limit * 4)
+      .limit(hasSharedAuditAccess ? limit : limit * 4)
       .all();
-    if (isSuperadmin) return rows.slice(0, limit);
+    if (hasSharedAuditAccess) return rows.slice(0, limit);
     return rows
       .filter(
         (r) =>
@@ -1424,6 +1472,200 @@ export async function createHarbourStore(
           ),
       )
       .slice(0, limit);
+  }
+
+  function validateOptionalHttpUrl(
+    raw: string | null | undefined,
+    label: string,
+  ): string | null {
+    const val = strOrNull(raw);
+    if (!val) return null;
+    if (val.length > 2000) {
+      throw new Error(`${label} is too long.`);
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(val);
+    } catch {
+      throw new Error(`${label} must be a valid http(s) URL.`);
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error(`${label} must start with http:// or https://.`);
+    }
+    return parsed.toString();
+  }
+
+  function submitPublicJob(
+    input: HarbourPublicJobSubmission,
+  ): { job: HarbourJobRow; entityCreated: boolean } {
+    const title = trimStr(input.job_title);
+    if (!title) {
+      throw new Error("Job title is required.");
+    }
+    if (title.length > 200) {
+      throw new Error("Job title must be 200 characters or fewer.");
+    }
+    const jobUrl = validateOptionalHttpUrl(input.job_url, "Application URL");
+    const companyWebsite = validateOptionalHttpUrl(
+      input.company_website,
+      "Company website",
+    );
+    const jobDescription = strOrNull(input.job_description);
+    if (jobDescription && jobDescription.length > 20_000) {
+      throw new Error("Job description must be 20,000 characters or fewer.");
+    }
+    const applyInstructions = strOrNull(input.apply_instructions);
+    if (applyInstructions && applyInstructions.length > 2000) {
+      throw new Error("Apply instructions must be 2,000 characters or fewer.");
+    }
+    const jobLocation = strOrNull(input.job_location);
+    if (jobLocation && jobLocation.length > 120) {
+      throw new Error("Location must be 120 characters or fewer.");
+    }
+    const department = strOrNull(input.department);
+    if (department && department.length > 120) {
+      throw new Error("Department must be 120 characters or fewer.");
+    }
+    if (!jobUrl && !applyInstructions && !jobDescription) {
+      throw new Error(
+        "Provide either an application URL, apply instructions/email, or a job description.",
+      );
+    }
+
+    const now = Date.now();
+    const actorDid = trimStr(input.actor_did) || "public:web";
+    let entityId = trimStr(input.entity_id);
+    let entityCreated = false;
+
+    if (entityId) {
+      const existingEntity = db
+        .select()
+        .from(harbourEntities)
+        .where(eq(harbourEntities.entity_id, entityId))
+        .get();
+      if (!existingEntity) {
+        throw new Error(`Company not found: ${entityId}`);
+      }
+    } else {
+      const companyName = trimStr(input.company_name);
+      if (!companyName) {
+        throw new Error("Select an existing company or enter a company name.");
+      }
+      if (companyName.length > 120) {
+        throw new Error("Company name must be 120 characters or fewer.");
+      }
+      const baseSlug =
+        companyName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || "company";
+      const existingBySlug = db
+        .select()
+        .from(harbourEntities)
+        .where(eq(harbourEntities.entity_slug, baseSlug))
+        .get();
+      if (existingBySlug) {
+        entityId = existingBySlug.entity_id;
+      } else {
+        entityId = `company-${baseSlug}`;
+        db.insert(harbourEntities)
+          .values({
+            entity_id: entityId,
+            entity_slug: baseSlug,
+            entity_name: companyName,
+            entity_kind: "company",
+            entity_website: companyWebsite,
+            entity_description: null,
+            entity_logo_r2_key: null,
+            entity_created_at: now,
+          })
+          .run();
+        rebac.grant(
+          {
+            objectType: "entity",
+            objectId: entityId,
+            relation: "system",
+            subjectType: "system",
+            subjectId: SYSTEM_ID,
+          },
+          actorDid,
+        );
+        entityCreated = true;
+      }
+    }
+
+    const jobId = crypto.randomUUID();
+    const jobRow: HarbourJobRow = {
+      job_id: jobId,
+      entity_id: entityId,
+      job_title: title,
+      job_url: jobUrl,
+      job_description: jobDescription,
+      job_location: jobLocation,
+      apply_instructions: applyInstructions,
+      workplace_type: strOrNull(input.workplace_type),
+      department,
+      pdf_r2_key: null,
+      job_status: "pending",
+      posted_at: now,
+      expires_at: null,
+      archived_at: null,
+    };
+
+    db.insert(harbourJobs).values(jobRow).run();
+    rebac.grant(
+      {
+        objectType: "job",
+        objectId: jobId,
+        relation: "entity",
+        subjectType: "entity",
+        subjectId: entityId,
+      },
+      actorDid,
+    );
+    rebac.grant(
+      {
+        objectType: "job",
+        objectId: jobId,
+        relation: "system",
+        subjectType: "system",
+        subjectId: SYSTEM_ID,
+      },
+      actorDid,
+    );
+
+    if (input.is_non_technical) {
+      db.insert(harbourTags)
+        .values({ tag_slug: "non-technical", tag_label: "non-technical" })
+        .onConflictDoNothing()
+        .run();
+      db.insert(harbourJobTags)
+        .values({ job_id: jobId, tag_slug: "non-technical" })
+        .onConflictDoNothing()
+        .run();
+    }
+
+    const reasonParts: string[] = [];
+    if (trimStr(input.via)) reasonParts.push(`via:${trimStr(input.via)}`);
+    if (trimStr(input.submitter_contact)) {
+      reasonParts.push(`contact:${trimStr(input.submitter_contact)}`);
+    }
+    writeHarbourAudit(db, {
+      actorDid,
+      action: "submitPublicJob",
+      entityKind: "job",
+      entityId: jobId,
+      scopeEntityId: entityId,
+      reason: reasonParts.length > 0 ? reasonParts.join(" · ") : null,
+      after: {
+        job_title: jobRow.job_title,
+        entity_id: entityId,
+        job_status: "pending",
+        entity_created: entityCreated,
+      },
+    });
+
+    return { job: jobRow, entityCreated };
   }
 
   function getActorCapabilities(actorDid: string): HarbourActorCapabilities {
@@ -1530,9 +1772,13 @@ export async function createHarbourStore(
     const entities = capabilities.canManageEntities
       ? allEntities
       : allEntities.filter((e) => managedSet.has(e.entity_id));
-    const publicCompanies = allEntities.filter(
-      (e) => e.entity_kind === "company",
-    );
+    const needsCompanyList =
+      capabilities.isSuperadmin ||
+      capabilities.canManageEntities ||
+      capabilities.adminEntityIds.length > 0;
+    const publicCompanies = needsCompanyList
+      ? allEntities.filter((e) => e.entity_kind === "company")
+      : [];
 
     const allRelations = queryEntityRelations();
     const relations = capabilities.canManageEntities
@@ -1547,21 +1793,22 @@ export async function createHarbourStore(
       ? allJobs
       : allJobs.filter((job) => managedSet.has(job.entity_id));
 
-    const allEvents = queryEvents({ limit: 500 });
-    const events = capabilities.canManageEvents
-      ? allEvents
-      : allEvents.filter(
-          (ev) =>
-            ev.organizer_entity_id !== null &&
-            managedSet.has(ev.organizer_entity_id),
-        );
+    const needsEvents =
+      capabilities.canManageEvents ||
+      entities.some((e) => getHarbourEntityAccessPolicy(e.entity_kind).manageEvents);
+    const events = needsEvents
+      ? capabilities.canManageEvents
+        ? queryEvents({ limit: 500 })
+        : queryEvents({ limit: 500 }).filter(
+            (ev) =>
+              ev.organizer_entity_id !== null &&
+              managedSet.has(ev.organizer_entity_id),
+          )
+      : [];
 
-    const allNews = queryNews({ limit: 500 });
     const news = capabilities.canManageNews
-      ? allNews
-      : allNews.filter(
-          (n) => n.entity_id !== null && managedSet.has(n.entity_id),
-        );
+      ? queryNews({ limit: 500 })
+      : [];
 
     const importSources = capabilities.canManageImports
       ? queryImportSources()
@@ -1629,10 +1876,76 @@ export async function createHarbourStore(
     return runtime.callMethod(actorDid, opName, payload);
   }
 
+  function queryViewAsAccounts(actorDid: string): {
+    roleTuples: HarbourRoleTuple[];
+    capabilityTuples: HarbourCapabilityTuple[];
+    entityNames: Record<string, { name: string; slug: string }>;
+  } {
+    const isSuperadmin = rebac.check(
+      "did",
+      actorDid,
+      "superadmin",
+      "system",
+      SYSTEM_ID,
+    );
+    if (!isSuperadmin) {
+      return { roleTuples: [], capabilityTuples: [], entityNames: {} };
+    }
+    const allTuples = db.select().from(orbitRebacSchema.orbitTuples).all();
+    const roleTuples: HarbourRoleTuple[] = allTuples
+      .filter(
+        (t) =>
+          t.object_type === "entity" &&
+          t.subject_type === "did" &&
+          (t.relation === "admin" || t.relation === "moderator"),
+      )
+      .map((t) => ({
+        entity_id: t.object_id,
+        relation: t.relation as "admin" | "moderator",
+        subject_did: t.subject_id,
+      }));
+    const capabilityTuples: HarbourCapabilityTuple[] = allTuples
+      .filter(
+        (t) =>
+          t.object_type === "system" &&
+          t.object_id === SYSTEM_ID &&
+          isCapability(t.relation) &&
+          t.subject_type === "did",
+      )
+      .map((t) => ({
+        capability: t.relation as HarbourCapability,
+        subject_type: "did",
+        subject_id: t.subject_id,
+        subject_relation: t.subject_relation || null,
+      }));
+    const neededEntityIds = new Set(roleTuples.map((r) => r.entity_id));
+    const entityNames: Record<string, { name: string; slug: string }> = {};
+    if (neededEntityIds.size > 0) {
+      const rows = db
+        .select({
+          entity_id: harbourEntities.entity_id,
+          entity_name: harbourEntities.entity_name,
+          entity_slug: harbourEntities.entity_slug,
+        })
+        .from(harbourEntities)
+        .all();
+      for (const row of rows) {
+        if (neededEntityIds.has(row.entity_id)) {
+          entityNames[row.entity_id] = {
+            name: row.entity_name,
+            slug: row.entity_slug,
+          };
+        }
+      }
+    }
+    return { roleTuples, capabilityTuples, entityNames };
+  }
+
   return {
     runtime,
     rebac,
     mutate,
+    submitPublicJob,
     queryEntities,
     queryEntityRelations,
     queryJobs,
@@ -1642,6 +1955,7 @@ export async function createHarbourStore(
     getActorCapabilities,
     queryImportSources,
     queryManageSnapshot,
+    queryViewAsAccounts,
   };
 }
 

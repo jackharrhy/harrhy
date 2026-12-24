@@ -1818,6 +1818,8 @@ function normalizeExternalHref(raw: string | null | undefined): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  // Reject non-HTTP(S) schemes such as javascript:, data:, vbscript:
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return null;
   return `https://${trimmed}`;
 }
 
@@ -2116,19 +2118,28 @@ function renderInlineRichSegments(
       }
     } else if (match[2] !== undefined && match[3] !== undefined) {
       const label = match[2];
-      const href = match[3];
-      const isInternal = href.startsWith("/");
-      nodes.push(
-        <a
-          key={key}
-          href={href}
-          target={isInternal ? undefined : "_blank"}
-          rel={isInternal ? undefined : "noopener noreferrer"}
-          mix={[inlineWikiLinkStyles]}
-        >
-          {label}
-        </a>,
-      );
+      const rawHref = match[3].trim();
+      const isInternal = rawHref.startsWith("/") && !rawHref.startsWith("//");
+      const safeHref = isInternal
+        ? rawHref
+        : rawHref.startsWith("mailto:")
+          ? rawHref
+          : normalizeExternalHref(rawHref);
+      if (safeHref) {
+        nodes.push(
+          <a
+            key={key}
+            href={safeHref}
+            target={isInternal ? undefined : "_blank"}
+            rel={isInternal ? undefined : "noopener noreferrer"}
+            mix={[inlineWikiLinkStyles]}
+          >
+            {label}
+          </a>,
+        );
+      } else {
+        nodes.push(label);
+      }
     } else if (match[4] !== undefined) {
       nodes.push(<strong key={key}>{match[4]}</strong>);
     } else if (match[5] !== undefined) {
@@ -2154,7 +2165,7 @@ function renderInlineRichSegments(
 
 function renderHarbourRichText(
   raw: string | null | undefined,
-  lookup: EntityLookupMap,
+  lookup: EntityLookupMap = new Map(),
 ): RemixNode {
   if (!raw || !raw.trim()) return null;
   const blocks = raw
@@ -3419,9 +3430,22 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
               {companyGroups.length === 1 ? "y" : "ies"})
             </p>
           </div>
-          <a href={rssHref} mix={[footerLinkStyles]} style="font-size:0.875rem">
-            RSS feed
-          </a>
+          <div style="display:flex;align-items:center;gap:1rem">
+            <a
+              href="/jobs/submit"
+              mix={[chipLinkStyles, chipActiveStyles]}
+              style="font-size:0.875rem;padding:0.4rem 0.85rem"
+            >
+              Post a Job
+            </a>
+            <a
+              href={rssHref}
+              mix={[footerLinkStyles]}
+              style="font-size:0.875rem"
+            >
+              RSS feed
+            </a>
+          </div>
         </div>
 
         {/* Filters: Search, Company multi-select with logos, Sort, Technical toggle, Workplace multi-select */}
@@ -3682,7 +3706,7 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
               return (
                 <a
                   key={job.job_id}
-                  href={job.job_url || "#"}
+                  href={job.job_url || `/jobs/${encodeURIComponent(job.job_id)}`}
                   target={job.job_url ? "_blank" : undefined}
                   rel={job.job_url ? "noopener noreferrer" : undefined}
                   mix={[
@@ -3706,6 +3730,7 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
                       {job.job_title}
                     </h3>
                     <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.875rem;color:var(--hui-muted)">
+                      {job.job_location ? <span>{job.job_location}</span> : null}
                       {job.department ? <span>{job.department}</span> : null}
                       <span>Posted {formatShortDate(job.posted_at)}</span>
                     </div>
@@ -3782,7 +3807,10 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
                     {group.jobs.map((job, idx) => (
                       <a
                         key={job.job_id}
-                        href={job.job_url || "#"}
+                        href={
+                          job.job_url ||
+                          `/jobs/${encodeURIComponent(job.job_id)}`
+                        }
                         target={job.job_url ? "_blank" : undefined}
                         rel={job.job_url ? "noopener noreferrer" : undefined}
                         mix={[
@@ -3795,6 +3823,9 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
                             {job.job_title}
                           </h3>
                           <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.875rem;color:var(--hui-muted)">
+                            {job.job_location ? (
+                              <span>{job.job_location}</span>
+                            ) : null}
                             {job.department ? (
                               <span>{job.department}</span>
                             ) : null}
@@ -3825,6 +3856,460 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
           <p style="margin:0;color:var(--hui-muted)">
             No jobs match these filters.
           </p>
+        )}
+      </div>
+    </HarbourShell>
+  );
+}
+
+export interface HarbourJobDetailPageProps {
+  job: EnrichedHarbourJob;
+  company?: EnrichedHarbourEntity | null;
+}
+
+export function renderHarbourJobDetailPage(
+  props: HarbourJobDetailPageProps,
+): RemixNode {
+  const { job, company } = props;
+  const companyName = job.entity_name || company?.entity_name || "Employer";
+  const companySlug = job.entity_slug || company?.entity_slug || "";
+  const companyHref = companySlug
+    ? entityDetailHref({
+        entity_kind: company?.entity_kind || "company",
+        entity_slug: companySlug,
+      })
+    : "/directory/companies";
+  const externalApplyHref = normalizeExternalHref(job.job_url);
+  const rawApply = job.apply_instructions?.trim() ?? "";
+  const isEmailApply = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawApply);
+
+  return (
+    <HarbourShell
+      title={`${job.job_title} at ${companyName} | Silicon Harbour`}
+      active="jobs"
+    >
+      <div style="display:flex;flex-direction:column;gap:1.5rem;max-width:46rem">
+        <a
+          href="/jobs"
+          mix={[footerLinkStyles]}
+          style="font-size:0.875rem;align-self:flex-start"
+        >
+          ← Back to Jobs
+        </a>
+
+        <div mix={[cardStrongStyles]} style="padding:1.5rem">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin-bottom:1.25rem">
+            <a href={companyHref} style="text-decoration:none;flex-shrink:0">
+              <OrgLogo
+                name={companyName}
+                logo={
+                  job.entity_logo_r2_key ??
+                  company?.entity_logo_r2_key ??
+                  null
+                }
+                bordered
+              />
+            </a>
+            <div style="flex:1;min-width:0">
+              <h1 style="margin:0;font-size:1.5rem;line-height:1.25;font-weight:700">
+                {job.job_title}
+              </h1>
+              <div style="margin-top:0.25rem;display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;font-size:0.9rem;color:var(--hui-muted)">
+                <a
+                  href={companyHref}
+                  style="color:var(--hui-accent);text-decoration:none;font-weight:500"
+                >
+                  {companyName}
+                </a>
+                {job.job_location ? <span>· {job.job_location}</span> : null}
+                {job.department ? <span>· {job.department}</span> : null}
+                <span>· Posted {formatShortDate(job.posted_at)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-bottom:1.25rem">
+            <WorkplaceBadge workplaceType={job.workplace_type} />
+            {job.affiliations.map((aff) => (
+              <span key={aff} mix={[tagPillStyles]}>
+                {aff} member
+              </span>
+            ))}
+            {job.tags.map((t) => (
+              <span key={t} mix={[tagPillStyles]}>
+                {t}
+              </span>
+            ))}
+          </div>
+
+          {job.job_description ? (
+            <div style="margin-bottom:1.5rem">
+              {renderHarbourRichText(job.job_description)}
+            </div>
+          ) : null}
+
+          <div style="display:flex;flex-direction:column;gap:0.75rem;padding-top:1rem;border-top:1px solid var(--hui-border)">
+            {externalApplyHref ? (
+              <div>
+                <a
+                  href={externalApplyHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  mix={[chipLinkStyles, chipActiveStyles]}
+                  style="display:inline-flex;padding:0.55rem 1.1rem;font-size:0.925rem"
+                >
+                  Apply on {companyName} →
+                </a>
+              </div>
+            ) : null}
+            {rawApply ? (
+              <div style="display:flex;flex-direction:column;gap:0.35rem">
+                <div style="font-size:0.8rem;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--hui-muted)">
+                  How to Apply
+                </div>
+                {isEmailApply ? (
+                  <a
+                    href={`mailto:${rawApply}?subject=${encodeURIComponent(job.job_title)}`}
+                    style="color:var(--hui-accent);font-weight:500"
+                  >
+                    Email {rawApply}
+                  </a>
+                ) : (
+                  <p style="margin:0;white-space:pre-wrap;font-size:0.925rem;line-height:1.55">
+                    {rawApply}
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </HarbourShell>
+  );
+}
+
+export interface HarbourJobSubmitPageProps {
+  companies: readonly EnrichedHarbourEntity[];
+  via?: string;
+  submitted?: boolean;
+  submittedTitle?: string;
+  error?: string | null;
+  values?: Record<string, string>;
+}
+
+export function renderHarbourJobSubmitPage(
+  props: HarbourJobSubmitPageProps,
+): RemixNode {
+  const v = props.values ?? {};
+  const companiesSorted = [...props.companies].toSorted((a, b) =>
+    a.entity_name.localeCompare(b.entity_name),
+  );
+
+  return (
+    <HarbourShell title="Post a Job | Silicon Harbour" active="jobs">
+      <div style="display:flex;flex-direction:column;gap:1.5rem;max-width:44rem">
+        <div>
+          <a
+            href="/jobs"
+            mix={[footerLinkStyles]}
+            style="font-size:0.875rem;display:inline-block;margin-bottom:0.5rem"
+          >
+            ← Back to Jobs
+          </a>
+          <h1 mix={[pageTitleStyles]}>Post a Job</h1>
+          <p style="margin:0.4rem 0 0;color:var(--hui-muted);font-size:0.95rem;line-height:1.55">
+            Submit a job posting to Silicon Harbour. Don’t have an external job
+            page? Leave the application URL blank and include a description and
+            email/apply instructions, and we'll host a dedicated posting page for
+            you. All submissions are reviewed by a moderator before going live.
+          </p>
+        </div>
+
+        {props.submitted ? (
+          <div
+            mix={[cardStrongStyles]}
+            style="padding:1.5rem;display:flex;flex-direction:column;gap:0.75rem"
+          >
+            <h2 style="margin:0;font-size:1.15rem;font-weight:600">
+              Job submitted for review
+            </h2>
+            <p style="margin:0;color:var(--hui-muted);font-size:0.925rem;line-height:1.55">
+              {props.submittedTitle ? (
+                <>
+                  <strong>{props.submittedTitle}</strong> has been added to the
+                  moderation queue.
+                </>
+              ) : (
+                "Your job posting has been added to the moderation queue."
+              )}{" "}
+              Once approved, it will appear on Silicon Harbour and connected
+              community job boards.
+            </p>
+            <div style="display:flex;gap:0.75rem;margin-top:0.25rem">
+              <a
+                href="/jobs"
+                mix={[chipLinkStyles, chipActiveStyles]}
+                style="padding:0.45rem 0.9rem"
+              >
+                Browse Jobs
+              </a>
+              <a
+                href={
+                  props.via
+                    ? `/jobs/submit?via=${encodeURIComponent(props.via)}`
+                    : "/jobs/submit"
+                }
+                mix={[chipLinkStyles]}
+                style="padding:0.45rem 0.9rem"
+              >
+                Submit another job
+              </a>
+            </div>
+          </div>
+        ) : (
+          <form
+            method="post"
+            action="/jobs/submit"
+            mix={[cardStrongStyles]}
+            style="padding:1.5rem;display:flex;flex-direction:column;gap:1.1rem"
+          >
+            {props.via ? (
+              <input type="hidden" name="via" value={props.via} />
+            ) : null}
+            {/* Honeypot */}
+            <div
+              aria-hidden="true"
+              style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"
+            >
+              <label>
+                Leave blank
+                <input
+                  type="text"
+                  name="website_confirm"
+                  tabIndex={-1}
+                  autoComplete="off"
+                />
+              </label>
+            </div>
+
+            {props.error ? (
+              <div style="padding:0.75rem 1rem;border:1px solid #c94a4a;background:#fef2f2;color:#991b1b;font-size:0.875rem">
+                {props.error}
+              </div>
+            ) : null}
+
+            <div style="display:flex;flex-direction:column;gap:0.35rem">
+              <label
+                for="submit-entity-id"
+                style="font-size:0.85rem;font-weight:600"
+              >
+                Company
+              </label>
+              <select
+                id="submit-entity-id"
+                name="entity_id"
+                style="height:var(--hui-control-height);padding:0 0.75rem;font-size:0.9rem;border:1px solid var(--hui-control-border);border-radius:0;background:var(--hui-surface);color:var(--hui-ink)"
+              >
+                <option value="">Select an existing company</option>
+                {companiesSorted.map((c) => (
+                  <option
+                    key={c.entity_id}
+                    value={c.entity_id}
+                    selected={v.entity_id === c.entity_id}
+                  >
+                    {c.entity_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:0.85rem">
+              <div style="display:flex;flex-direction:column;gap:0.35rem">
+                <label
+                  for="submit-company-name"
+                  style="font-size:0.85rem;font-weight:600"
+                >
+                  Or new company name
+                </label>
+                <Input
+                  id="submit-company-name"
+                  name="company_name"
+                  value={v.company_name ?? ""}
+                  placeholder="If not listed above"
+                />
+              </div>
+              <div style="display:flex;flex-direction:column;gap:0.35rem">
+                <label
+                  for="submit-company-website"
+                  style="font-size:0.85rem;font-weight:600"
+                >
+                  Company website (optional)
+                </label>
+                <Input
+                  id="submit-company-website"
+                  name="company_website"
+                  value={v.company_website ?? ""}
+                  placeholder="https://example.com"
+                />
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:0.35rem">
+              <label
+                for="submit-job-title"
+                style="font-size:0.85rem;font-weight:600"
+              >
+                Job Title *
+              </label>
+              <Input
+                id="submit-job-title"
+                name="job_title"
+                required
+                value={v.job_title ?? ""}
+                placeholder="e.g. Senior Full-Stack Developer"
+              />
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:0.85rem">
+              <div style="display:flex;flex-direction:column;gap:0.35rem">
+                <label
+                  for="submit-location"
+                  style="font-size:0.85rem;font-weight:600"
+                >
+                  Location
+                </label>
+                <Input
+                  id="submit-location"
+                  name="job_location"
+                  value={v.job_location ?? ""}
+                  placeholder="St. John's, NL"
+                />
+              </div>
+              <div style="display:flex;flex-direction:column;gap:0.35rem">
+                <label
+                  for="submit-workplace"
+                  style="font-size:0.85rem;font-weight:600"
+                >
+                  Workplace
+                </label>
+                <select
+                  id="submit-workplace"
+                  name="workplace_type"
+                  style="height:var(--hui-control-height);padding:0 0.75rem;font-size:0.9rem;border:1px solid var(--hui-control-border);border-radius:0;background:var(--hui-surface);color:var(--hui-ink)"
+                >
+                  <option value="" selected={!v.workplace_type}>
+                    Unspecified
+                  </option>
+                  <option value="onsite" selected={v.workplace_type === "onsite"}>
+                    On-site
+                  </option>
+                  <option value="hybrid" selected={v.workplace_type === "hybrid"}>
+                    Hybrid
+                  </option>
+                  <option value="remote" selected={v.workplace_type === "remote"}>
+                    Remote
+                  </option>
+                </select>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:0.35rem">
+                <label
+                  for="submit-department"
+                  style="font-size:0.85rem;font-weight:600"
+                >
+                  Department (optional)
+                </label>
+                <Input
+                  id="submit-department"
+                  name="department"
+                  value={v.department ?? ""}
+                  placeholder="e.g. Engineering, Sales"
+                />
+              </div>
+            </div>
+
+            <label style="display:inline-flex;align-items:center;gap:0.5rem;font-size:0.875rem;cursor:pointer">
+              <input
+                type="checkbox"
+                name="is_non_technical"
+                value="1"
+                checked={v.is_non_technical === "1"}
+              />
+              <span>
+                This is a non-technical role (e.g. Sales, Marketing, Operations,
+                HR)
+              </span>
+            </label>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:0.85rem">
+              <div style="display:flex;flex-direction:column;gap:0.35rem">
+                <label
+                  for="submit-job-url"
+                  style="font-size:0.85rem;font-weight:600"
+                >
+                  Application URL (optional)
+                </label>
+                <Input
+                  id="submit-job-url"
+                  name="job_url"
+                  value={v.job_url ?? ""}
+                  placeholder="https://company.com/careers/role"
+                />
+              </div>
+              <div style="display:flex;flex-direction:column;gap:0.35rem">
+                <label
+                  for="submit-apply"
+                  style="font-size:0.85rem;font-weight:600"
+                >
+                  Apply email or instructions (if no URL)
+                </label>
+                <Input
+                  id="submit-apply"
+                  name="apply_instructions"
+                  value={v.apply_instructions ?? ""}
+                  placeholder="careers@company.com"
+                />
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:0.35rem">
+              <label
+                for="submit-description"
+                style="font-size:0.85rem;font-weight:600"
+              >
+                Job Description (Markdown supported)
+              </label>
+              <textarea
+                id="submit-description"
+                name="job_description"
+                rows={7}
+                placeholder="Role overview, responsibilities, qualifications, compensation..."
+                style="padding:0.65rem 0.75rem;font-size:0.9rem;font-family:inherit;border:1px solid var(--hui-control-border);background:var(--hui-surface);color:var(--hui-ink);resize:vertical"
+              >
+                {v.job_description ?? ""}
+              </textarea>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:0.35rem">
+              <label
+                for="submit-contact"
+                style="font-size:0.85rem;font-weight:600"
+              >
+                Your contact email (optional, only visible to moderators)
+              </label>
+              <Input
+                id="submit-contact"
+                name="submitter_contact"
+                value={v.submitter_contact ?? ""}
+                placeholder="you@company.com"
+              />
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:0.75rem;padding-top:0.25rem">
+              <Button type="submit" variant="primary">
+                Submit Job for Review
+              </Button>
+            </div>
+          </form>
         )}
       </div>
     </HarbourShell>

@@ -702,6 +702,9 @@ erDiagram
         TEXT entity_id
         TEXT job_title
         TEXT job_url
+        TEXT job_description
+        TEXT job_location
+        TEXT apply_instructions
         TEXT workplace_type
         TEXT department
         TEXT pdf_r2_key
@@ -838,6 +841,9 @@ erDiagram
 | `entity_id` | `TEXT` | NOT NULL | — |
 | `job_title` | `TEXT` | NOT NULL | — |
 | `job_url` | `TEXT` | nullable | — |
+| `job_description` | `TEXT` | nullable | — |
+| `job_location` | `TEXT` | nullable | — |
+| `apply_instructions` | `TEXT` | nullable | — |
 | `workplace_type` | `TEXT` | nullable | — |
 | `department` | `TEXT` | nullable | — |
 | `pdf_r2_key` | `TEXT` | nullable | — |

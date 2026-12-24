@@ -1361,3 +1361,464 @@ test("Lean entity-kind access policy enforces affiliation non-escalation and per
     OrbAuthError,
   );
 });
+
+test("Public job submission (no URL), hosted /jobs/:id, techBoard company-tag filter, shared audit log, and CSV export", async () => {
+  const store = await setupStore();
+  await seedEcosystem(store);
+
+  // Tag CoLab as a tech-company; leave Indie untagged (non-tech employer)
+  await store.mutate("setEntityTags", JACK, {
+    entityKind: "entity",
+    entityId: "colab",
+    scopeEntityId: "colab",
+    tagSlugs: ["tech-company"],
+  });
+
+  // Grant techNL moderators site-wide manage_jobs so they can review all jobs & view shared audit log
+  await store.mutate("grantRole", JACK, {
+    entity_id: "technl",
+    relation: "moderator",
+    subject_did: BOB,
+  });
+  await store.mutate("grantCapability", JACK, {
+    capability: "manage_jobs",
+    subject_type: "entity",
+    subject_id: "technl",
+    subject_relation: "moderator",
+  });
+
+  // Seed a non-technical job at CoLab (tech-company) and a non-technical + technical job at Indie (non-tech employer)
+  await store.mutate("upsertJob", JACK, {
+    job_id: "job-colab-sales",
+    entity_id: "colab",
+    job_title: "Account Executive",
+    job_url: "https://colabsoftware.com/jobs/ae",
+    job_status: "published",
+  });
+  await store.mutate("setEntityTags", JACK, {
+    entityKind: "job",
+    entityId: "job-colab-sales",
+    scopeEntityId: "colab",
+    tagSlugs: ["non-technical"],
+  });
+
+  await store.mutate("upsertJob", JACK, {
+    job_id: "job-indie-hr",
+    entity_id: "indie",
+    job_title: "HR Coordinator",
+    job_url: "https://indie.example/jobs/hr",
+    job_status: "published",
+  });
+  await store.mutate("setEntityTags", JACK, {
+    entityKind: "job",
+    entityId: "job-indie-hr",
+    scopeEntityId: "indie",
+    tagSlugs: ["non-technical"],
+  });
+
+  await store.mutate("upsertJob", JACK, {
+    job_id: "job-indie-swe",
+    entity_id: "indie",
+    job_title: "Software Developer",
+    job_url: "https://indie.example/jobs/swe",
+    job_status: "published",
+  });
+
+  const router = createHarbourRouter(store, {
+    getAuthOrigin: () => "https://auth.harrhy.xyz",
+    async getSession(req) {
+      const did = req.headers.get("x-test-did");
+      return did ? { did, handle: "bob.technl.ca", pdsUrl: "https://pds.harrhy.xyz" } : null;
+    },
+    getSessionSecret: () => "test-secret",
+  });
+
+  // 1. Public submission with NO external URL (hosted job)
+  const form = new FormData();
+  form.set("entity_id", "colab");
+  form.set("job_title", "Staff Rust Engineer");
+  form.set("job_location", "St. John's, NL");
+  form.set("workplace_type", "hybrid");
+  form.set("apply_instructions", "jobs@colabsoftware.com");
+  form.set("job_description", "Build fast CAD review tools in **Rust**.");
+  form.set("via", "technl");
+
+  const submitRes = await router.fetch(
+    new Request("https://siliconharbour.dev/jobs/submit", {
+      method: "POST",
+      body: form,
+    }),
+  );
+  assert.equal(submitRes.status, 200);
+  const submitHtml = await submitRes.text();
+  assert.ok(submitHtml.includes("Job submitted for review"));
+  assert.ok(submitHtml.includes("Staff Rust Engineer"));
+
+  // Pending job must NOT appear on public /api/jobs yet
+  const beforeApproveRes = await router.fetch(
+    new Request("https://siliconharbour.dev/api/jobs"),
+  );
+  const beforeApprove = (await beforeApproveRes.json()) as {
+    items: Array<{ job_id: string; job_title: string }>;
+  };
+  assert.equal(
+    beforeApprove.items.some((j) => j.job_title === "Staff Rust Engineer"),
+    false,
+  );
+
+  // Moderator BOB approves the pending job
+  const pendingJobs = store.queryJobs({ status: "pending" });
+  const submittedJob = pendingJobs.find(
+    (j) => j.job_title === "Staff Rust Engineer",
+  );
+  assert.ok(submittedJob);
+  await store.mutate("moderateJob", BOB, {
+    job_id: submittedJob!.job_id,
+    event: "approve",
+  });
+
+  // Now hosted detail page /jobs/:id renders Markdown + mailto link
+  const detailRes = await router.fetch(
+    new Request(`https://siliconharbour.dev/jobs/${submittedJob!.job_id}`),
+  );
+  assert.equal(detailRes.status, 200);
+  const detailHtml = await detailRes.text();
+  assert.ok(detailHtml.includes("Staff Rust Engineer"));
+  assert.ok(detailHtml.includes("<strong>Rust</strong>"));
+  assert.ok(detailHtml.includes("mailto:jobs@colabsoftware.com"));
+
+  // 2. techBoard=true filter: includes all roles at tech-company + software roles at non-tech employers, excludes non-tech roles at non-tech employers
+  const techBoardRes = await router.fetch(
+    new Request("https://siliconharbour.dev/api/jobs?techBoard=true"),
+  );
+  assert.equal(techBoardRes.status, 200);
+  const techBoardData = (await techBoardRes.json()) as {
+    items: Array<{
+      job_id: string;
+      job_title: string;
+      affiliations: string[];
+      entity_tags: string[];
+      hosted_url: string;
+    }>;
+  };
+  const titles = new Set(techBoardData.items.map((j) => j.job_title));
+  assert.ok(titles.has("Staff Rust Engineer"));
+  assert.ok(titles.has("Account Executive")); // non-technical at tech-company -> included
+  assert.ok(titles.has("Software Developer")); // technical at non-tech employer -> included
+  assert.equal(titles.has("HR Coordinator"), false); // non-technical at non-tech employer -> excluded
+
+  // 3. Shared audit log visible to site-wide manage_jobs moderator BOB
+  const bobAudit = store.queryAuditLog({ actorDid: BOB });
+  assert.ok(bobAudit.some((r) => r.action === "submitPublicJob"));
+  assert.ok(bobAudit.some((r) => r.entity_id === "job-indie-swe"));
+
+  // 4. CSV export gated by auth and includes affiliations + company_tags + job_tags
+  const csvRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/export/jobs.csv?status=all", {
+      headers: { "x-test-did": BOB },
+    }),
+  );
+  assert.equal(csvRes.status, 200);
+  assert.ok(csvRes.headers.get("content-type")?.includes("text/csv"));
+  const csv = await csvRes.text();
+  assert.ok(csv.includes("job_id,title,company,company_slug,affiliations,company_tags,job_tags"));
+  assert.ok(csv.includes("Staff Rust Engineer"));
+  assert.ok(csv.includes("tech-company"));
+  assert.ok(csv.includes("technl"));
+});
+
+test("Hardening: public job submit validation, honeypot, XSS sanitization, unpublished 404, CSV formula neutralization, and portal audit/export scoping", async () => {
+  const store = await setupStore();
+  await seedEcosystem(store);
+
+  // ALICE is admin of techNL (scoped to techNL + CoLab ONLY, no site-wide manage_jobs)
+  await store.mutate("grantRole", JACK, {
+    entity_id: "technl",
+    relation: "admin",
+    subject_did: ALICE,
+  });
+
+  // Seed jobs across CoLab (techNL member) and Verafin (Genesis member)
+  await store.mutate("upsertJob", JACK, {
+    job_id: "job-colab-formula",
+    entity_id: "colab",
+    job_title: "=CMD|' /C calc'!A0",
+    job_url: "https://colabsoftware.com/jobs/1",
+    job_status: "published",
+  });
+  await store.mutate("upsertJob", JACK, {
+    job_id: "job-verafin-secret",
+    entity_id: "verafin",
+    job_title: "Principal Security Engineer",
+    job_url: "https://verafin.com/jobs/sec",
+    job_status: "published",
+  });
+
+  const router = createHarbourRouter(store, {
+    getAuthOrigin: () => "https://auth.harrhy.xyz",
+    async getSession(req) {
+      const did = req.headers.get("x-test-did");
+      return did
+        ? { did, handle: `${did}.harrhy.xyz`, pdsUrl: "https://pds.harrhy.xyz" }
+        : null;
+    },
+    getSessionSecret: () => "test-secret",
+  });
+
+  // 1. Reject javascript: URL injection
+  const xssForm = new FormData();
+  xssForm.set("entity_id", "colab");
+  xssForm.set("job_title", "Bad Link Role");
+  xssForm.set("job_url", "javascript:alert(1)");
+  const xssRes = await router.fetch(
+    new Request("https://siliconharbour.dev/jobs/submit", {
+      method: "POST",
+      body: xssForm,
+    }),
+  );
+  assert.equal(xssRes.status, 400);
+  assert.ok((await xssRes.text()).includes("http:// or https://"));
+
+  // 2. Reject missing apply method / description
+  const emptyApplyForm = new FormData();
+  emptyApplyForm.set("entity_id", "colab");
+  emptyApplyForm.set("job_title", "No Apply Role");
+  const emptyApplyRes = await router.fetch(
+    new Request("https://siliconharbour.dev/jobs/submit", {
+      method: "POST",
+      body: emptyApplyForm,
+    }),
+  );
+  assert.equal(emptyApplyRes.status, 400);
+
+  // 3. Reject oversized title (>200 chars)
+  const longForm = new FormData();
+  longForm.set("entity_id", "colab");
+  longForm.set("job_title", "A".repeat(205));
+  longForm.set("apply_instructions", "jobs@colab.example");
+  const longRes = await router.fetch(
+    new Request("https://siliconharbour.dev/jobs/submit", {
+      method: "POST",
+      body: longForm,
+    }),
+  );
+  assert.equal(longRes.status, 400);
+
+  // 4. Honeypot silently drops spam without creating DB rows
+  const spamForm = new FormData();
+  spamForm.set("company_name", "SpamCo International");
+  spamForm.set("job_title", "Free Crypto Manager");
+  spamForm.set("apply_instructions", "spam@evil.example");
+  spamForm.set("website_confirm", "http://bot-filled-this.example");
+  const spamRes = await router.fetch(
+    new Request("https://siliconharbour.dev/jobs/submit", {
+      method: "POST",
+      body: spamForm,
+    }),
+  );
+  assert.equal(spamRes.status, 200);
+  assert.equal(
+    store.queryEntities({ q: "SpamCo" }).length,
+    0,
+  );
+  assert.equal(
+    store.queryJobs({ status: "all", q: "Free Crypto" }).length,
+    0,
+  );
+
+  // 5. New company creation + second submission reuses slug cleanly
+  const newCoForm1 = new FormData();
+  newCoForm1.set("company_name", "Signal Hill Labs");
+  newCoForm1.set("company_website", "https://signalhill.example");
+  newCoForm1.set("job_title", "Founding Engineer");
+  newCoForm1.set("apply_instructions", "founders@signalhill.example");
+  newCoForm1.set(
+    "job_description",
+    "Join [[Signal Hill Labs]]! <script>alert(1)</script> [click](javascript:void0)",
+  );
+  const newCoRes1 = await router.fetch(
+    new Request("https://siliconharbour.dev/jobs/submit", {
+      method: "POST",
+      body: newCoForm1,
+    }),
+  );
+  assert.equal(newCoRes1.status, 200);
+
+  const newCoForm2 = new FormData();
+  newCoForm2.set("company_name", "Signal Hill Labs");
+  newCoForm2.set("job_title", "Product Designer");
+  newCoForm2.set("apply_instructions", "founders@signalhill.example");
+  const newCoRes2 = await router.fetch(
+    new Request("https://siliconharbour.dev/jobs/submit", {
+      method: "POST",
+      body: newCoForm2,
+    }),
+  );
+  assert.equal(newCoRes2.status, 200);
+
+  const pendingSignalJobs = store.queryJobs({
+    status: "pending",
+    entitySlug: "signal-hill-labs",
+  });
+  assert.equal(pendingSignalJobs.length, 2);
+
+  // 6. Pending job MUST 404 on /jobs/:id and /api/jobs/:id
+  const foundingJob = pendingSignalJobs.find(
+    (j) => j.job_title === "Founding Engineer",
+  )!;
+  const unpubHtmlRes = await router.fetch(
+    new Request(`https://siliconharbour.dev/jobs/${foundingJob.job_id}`),
+  );
+  assert.equal(unpubHtmlRes.status, 404);
+  const unpubApiRes = await router.fetch(
+    new Request(`https://siliconharbour.dev/api/jobs/${foundingJob.job_id}`),
+  );
+  assert.equal(unpubApiRes.status, 404);
+
+  // Approve and verify XSS sanitization on hosted /jobs/:id
+  await store.mutate("moderateJob", JACK, {
+    job_id: foundingJob.job_id,
+    event: "approve",
+  });
+  const pubHtmlRes = await router.fetch(
+    new Request(`https://siliconharbour.dev/jobs/${foundingJob.job_id}`),
+  );
+  assert.equal(pubHtmlRes.status, 200);
+  const pubHtml = await pubHtmlRes.text();
+  assert.equal(pubHtml.includes("<script>alert(1)</script>"), false);
+  assert.equal(pubHtml.includes('href="javascript:'), false);
+  assert.ok(pubHtml.includes("Signal Hill Labs"));
+
+  // 7. CSV/JSON export auth, scoping, and formula neutralization
+  const unauthCsv = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/export/jobs.csv"),
+  );
+  assert.equal(unauthCsv.status, 303);
+
+  const randomCsv = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/export/jobs.csv", {
+      headers: { "x-test-did": RANDOM },
+    }),
+  );
+  assert.equal(randomCsv.status, 403);
+
+  // ALICE (scoped to techNL/CoLab) sees CoLab's job with formula neutralized, NEVER Verafin's
+  const aliceCsvRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/export/jobs.csv?status=all", {
+      headers: { "x-test-did": ALICE },
+    }),
+  );
+  assert.equal(aliceCsvRes.status, 200);
+  const aliceCsv = await aliceCsvRes.text();
+  assert.ok(aliceCsv.includes("'=CMD|' /C calc'!A0"));
+  assert.equal(aliceCsv.includes("Principal Security Engineer"), false);
+
+  // JSON export respects status filter
+  const jackJsonRes = await router.fetch(
+    new Request(
+      "https://siliconharbour.dev/manage/export/jobs.json?status=pending",
+      { headers: { "x-test-did": JACK } },
+    ),
+  );
+  assert.equal(jackJsonRes.status, 200);
+  const jackJson = (await jackJsonRes.json()) as {
+    items: Array<{ job_title: string; job_status: string }>;
+  };
+  assert.ok(jackJson.items.every((j) => j.job_status === "pending"));
+  assert.ok(jackJson.items.some((j) => j.job_title === "Product Designer"));
+
+  // 8. Portal /manage/technl?tab=audit renders 200 for ALICE and 403 for RANDOM
+  const auditRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/technl?tab=audit", {
+      headers: { "x-test-did": ALICE },
+    }),
+  );
+  assert.equal(auditRes.status, 200);
+  const auditHtml = await auditRes.text();
+  assert.ok(auditHtml.includes("Shared audit log"));
+
+  const randomPortalRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/technl?tab=audit", {
+      headers: { "x-test-did": RANDOM },
+    }),
+  );
+  assert.equal(randomPortalRes.status, 403);
+
+  // 9. Superadmin "View as" account switcher: JACK switches to ALICE (techNL Admin)
+  const nonAdminSwitch = new FormData();
+  nonAdminSwitch.set("as_did", JACK);
+  const nonAdminSwitchRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/view-as", {
+      method: "POST",
+      headers: { "x-test-did": ALICE },
+      body: nonAdminSwitch,
+    }),
+  );
+  assert.equal(nonAdminSwitchRes.status, 403);
+
+  const switchForm = new FormData();
+  switchForm.set("as_did", ALICE);
+  const switchRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/view-as", {
+      method: "POST",
+      headers: { "x-test-did": JACK },
+      body: switchForm,
+    }),
+  );
+  assert.equal(switchRes.status, 303);
+  const viewAsCookie = switchRes.headers.get("set-cookie");
+  assert.ok(viewAsCookie && viewAsCookie.includes("__harbour_view_as="));
+
+  // Visiting /manage as JACK with ALICE's view-as cookie redirects to /manage/technl
+  const manageAsAlice = await router.fetch(
+    new Request("https://siliconharbour.dev/manage", {
+      headers: {
+        "x-test-did": JACK,
+        cookie: viewAsCookie!.split(";")[0]!,
+      },
+    }),
+  );
+  assert.equal(manageAsAlice.status, 302);
+  assert.ok(manageAsAlice.headers.get("location")?.endsWith("/manage/technl"));
+
+  // Visiting /manage/technl with view-as cookie shows preview banner & switcher
+  const portalAsAlice = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/technl", {
+      headers: {
+        "x-test-did": JACK,
+        cookie: viewAsCookie!.split(";")[0]!,
+      },
+    }),
+  );
+  assert.equal(portalAsAlice.status, 200);
+  const portalAsAliceHtml = await portalAsAlice.text();
+  assert.ok(portalAsAliceHtml.includes("Preview · Exit"));
+  assert.ok(portalAsAliceHtml.includes("View as"));
+  const visibleText = portalAsAliceHtml
+    .replace(/<style[\s\S]*?<\/style>/g, " ")
+    .replace(/<script[\s\S]*?<\/script>/g, " ")
+    .replace(/<[^>]+>/g, " ");
+  assert.equal(visibleText.includes("did:plc:"), false);
+
+  // Mutations are blocked while in View-as preview mode
+  const blockedActionForm = new FormData();
+  blockedActionForm.set("op", "moderateJob");
+  blockedActionForm.set("job_id", "job-colab-formula");
+  blockedActionForm.set("event", "hide");
+  blockedActionForm.set("return_to", "/manage/technl");
+  const blockedActionRes = await router.fetch(
+    new Request("https://siliconharbour.dev/manage/action", {
+      method: "POST",
+      headers: {
+        "x-test-did": JACK,
+        cookie: viewAsCookie!.split(";")[0]!,
+      },
+      body: blockedActionForm,
+    }),
+  );
+  assert.equal(blockedActionRes.status, 303);
+  const stillPublished = store
+    .queryJobs({ status: "published" })
+    .find((j) => j.job_id === "job-colab-formula");
+  assert.ok(stillPublished);
+});

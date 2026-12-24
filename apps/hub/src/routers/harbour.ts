@@ -55,10 +55,13 @@ import {
   type HarbourEventQuery,
   type HarbourImportSourceRow,
   type HarbourJobQuery,
+  type HarbourJobRow,
   type HarbourManageSnapshot,
   type HarbourNewsQuery,
+  type HarbourPublicJobSubmission,
 } from "../orbs/harbour-store.ts";
 import {
+  formatAccountLabel,
   renderHarbourManageForbidden,
   renderHarbourManagePage,
   resolveActiveManageTab,
@@ -79,7 +82,9 @@ import {
   renderHarbourEventDetailPage,
   renderHarbourEventsPage,
   renderHarbourHomePage,
+  renderHarbourJobDetailPage,
   renderHarbourJobsPage,
+  renderHarbourJobSubmitPage,
   renderHarbourNewsDetailPage,
   renderHarbourNewsPage,
   renderHarbourSitemapPage,
@@ -103,6 +108,11 @@ export interface HarbourReadClient {
   queryNews(
     filters?: HarbourNewsQuery,
   ): Promise<EnrichedHarbourNews[]> | EnrichedHarbourNews[];
+  submitPublicJob?(
+    input: HarbourPublicJobSubmission,
+  ):
+    | Promise<{ job: HarbourJobRow; entityCreated: boolean }>
+    | { job: HarbourJobRow; entityCreated: boolean };
 }
 
 export interface HarbourManageClient extends HarbourReadClient {
@@ -116,6 +126,17 @@ export interface HarbourManageClient extends HarbourReadClient {
   queryManageSnapshot?(
     actorDid: string,
   ): Promise<HarbourManageSnapshot> | HarbourManageSnapshot;
+  queryViewAsAccounts?(actorDid: string):
+    | Promise<{
+        roleTuples: HarbourManageSnapshot["roleTuples"];
+        capabilityTuples: HarbourManageSnapshot["capabilityTuples"];
+        entityNames: Record<string, { name: string; slug: string }>;
+      }>
+    | {
+        roleTuples: HarbourManageSnapshot["roleTuples"];
+        capabilityTuples: HarbourManageSnapshot["capabilityTuples"];
+        entityNames: Record<string, { name: string; slug: string }>;
+      };
   queryAuditLog(params: {
     actorDid: string;
     limit?: number;
@@ -339,6 +360,9 @@ function buildManagePayload(
         entity_id,
         job_title,
         job_url: formOptStr(form, "job_url"),
+        job_description: formOptStr(form, "job_description"),
+        job_location: formOptStr(form, "job_location"),
+        apply_instructions: formOptStr(form, "apply_instructions"),
         workplace_type: formOptStr(form, "workplace_type"),
         department: formOptStr(form, "department"),
         job_status: status || undefined,
@@ -1184,11 +1208,17 @@ const harbourRoutes = route({
   mediaAsset: get("/media/*"),
   manage: get("/manage"),
   manageAction: post("/manage/action"),
+  manageViewAs: post("/manage/view-as"),
   manageUpload: post("/manage/upload"),
   manageImageProxy: get("/manage/image-proxy"),
+  manageExportJobsCsv: get("/manage/export/jobs.csv"),
+  manageExportJobsJson: get("/manage/export/jobs.json"),
   managePortal: get("/manage/:slug"),
   home: get("/"),
   jobs: get("/jobs"),
+  jobSubmit: get("/jobs/submit"),
+  jobSubmitPost: post("/jobs/submit"),
+  jobDetail: get("/jobs/:id"),
   events: get("/events"),
   eventDetail: get("/events/:slug"),
   directory: get("/directory"),
@@ -1256,6 +1286,61 @@ function escapeXml(raw: string): string {
     .replace(/'/g, "&apos;");
 }
 
+function escapeCsvCell(value: unknown): string {
+  let s = value == null ? "" : String(value);
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
+  if (/[",\r\n]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function buildJobsCsv(jobs: readonly EnrichedHarbourJob[]): string {
+  const headers = [
+    "job_id",
+    "title",
+    "company",
+    "company_slug",
+    "affiliations",
+    "company_tags",
+    "job_tags",
+    "status",
+    "workplace",
+    "location",
+    "department",
+    "url",
+    "posted_at",
+    "archived_at",
+  ];
+  const lines = [headers.join(",")];
+  for (const job of jobs) {
+    lines.push(
+      [
+        job.job_id,
+        job.job_title,
+        job.entity_name,
+        job.entity_slug,
+        job.affiliations.join(";"),
+        job.entity_tags.join(";"),
+        job.tags.join(";"),
+        job.job_status,
+        job.workplace_type ?? "",
+        job.job_location ?? "",
+        job.department ?? "",
+        job.job_url ?? `${HARBOUR_PUBLIC_ORIGIN}/jobs/${encodeURIComponent(job.job_id)}`,
+        job.posted_at ? new Date(job.posted_at).toISOString() : "",
+        job.archived_at ? new Date(job.archived_at).toISOString() : "",
+      ]
+        .map(escapeCsvCell)
+        .join(","),
+    );
+  }
+  return `${lines.join("\r\n")}\r\n`;
+}
+
 function isCorsRoute(pathname: string): boolean {
   return (
     pathname === "/api" ||
@@ -1294,6 +1379,128 @@ export function createHarbourRouter(
       sameSite: "Lax",
       path: "/manage",
     });
+  }
+
+  function getViewAsCookie() {
+    return createCookie("__harbour_view_as", {
+      secrets: [auth?.getSessionSecret() ?? "harbour-view-as"],
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/manage",
+      maxAge: 3600,
+    });
+  }
+
+  async function readViewAsDid(request: Request): Promise<string | null> {
+    const cookieHeader = request.headers.get("cookie");
+    if (!cookieHeader) return null;
+    try {
+      const parsed = await getViewAsCookie().parse(cookieHeader);
+      if (typeof parsed === "string" && parsed.trim()) {
+        return parsed.trim();
+      }
+    } catch {
+      // Ignore tampered or expired view-as cookie
+    }
+    return null;
+  }
+
+  function buildMemberDirectory(
+    session: { did: string; handle?: string },
+  ): Record<string, { name: string; contact: string }> {
+    const dir: Record<string, { name: string; contact: string }> = {};
+    if (session.handle) {
+      dir[session.did] = {
+        name: formatAccountLabel(session.handle).primary,
+        contact: session.handle.startsWith("@")
+          ? session.handle
+          : `@${session.handle}`,
+      };
+    }
+    return dir;
+  }
+
+  function buildViewAsState(
+    accounts: {
+      roleTuples: HarbourManageSnapshot["roleTuples"];
+      capabilityTuples: HarbourManageSnapshot["capabilityTuples"];
+      entityNames: Record<string, { name: string; slug: string }>;
+    },
+    selfDid: string,
+    activeDid: string | null,
+    returnTo: string,
+    memberDirectory?: Record<string, { name: string; contact: string }>,
+  ): {
+    activeDid: string | null;
+    activeLabel: string | null;
+    returnTo: string;
+    options: Array<{ did: string; label: string; portalSlug?: string }>;
+  } {
+    const rolesByDid = new Map<string, string[]>();
+    const portalByDid = new Map<string, string>();
+    for (const r of accounts.roleTuples) {
+      if (r.subject_did === selfDid) continue;
+      const ent = accounts.entityNames[r.entity_id];
+      const entName = ent?.name ?? r.entity_id;
+      const roleLabel = r.relation === "admin" ? "Admin" : "Mod";
+      const list = rolesByDid.get(r.subject_did) ?? [];
+      list.push(`${entName} ${roleLabel}`);
+      rolesByDid.set(r.subject_did, list);
+      if (ent?.slug && !portalByDid.has(r.subject_did)) {
+        portalByDid.set(r.subject_did, ent.slug);
+      }
+    }
+    for (const c of accounts.capabilityTuples) {
+      if (c.subject_type !== "did" || c.subject_id === selfDid) continue;
+      const list = rolesByDid.get(c.subject_id) ?? [];
+      if (!list.includes(c.capability)) list.push(c.capability);
+      rolesByDid.set(c.subject_id, list);
+    }
+    if (activeDid && activeDid !== selfDid && !rolesByDid.has(activeDid)) {
+      rolesByDid.set(activeDid, ["Member"]);
+    }
+    const options = Array.from(rolesByDid.entries())
+      .map(([did, roles]) => {
+        const displayName = formatAccountLabel(did, memberDirectory).primary;
+        return {
+          did,
+          label: `${displayName} (${roles.slice(0, 2).join(", ")})`,
+          portalSlug: portalByDid.get(did),
+        };
+      })
+      .toSorted((a, b) => a.label.localeCompare(b.label));
+    const activeOpt = activeDid
+      ? options.find((o) => o.did === activeDid)
+      : undefined;
+    return {
+      activeDid: activeDid && activeDid !== selfDid ? activeDid : null,
+      activeLabel:
+        activeOpt?.label ??
+        (activeDid
+          ? formatAccountLabel(activeDid, memberDirectory).primary
+          : null),
+      returnTo,
+      options,
+    };
+  }
+
+  async function loadViewAsAccountsForSuperadmin(
+    manageClient: HarbourManageClient,
+    actorDid: string,
+  ) {
+    if (manageClient.queryViewAsAccounts) {
+      return await manageClient.queryViewAsAccounts(actorDid);
+    }
+    const fallback = await loadManageSnapshot(manageClient, actorDid);
+    const entityNames: Record<string, { name: string; slug: string }> = {};
+    for (const e of fallback.entities) {
+      entityNames[e.entity_id] = { name: e.entity_name, slug: e.entity_slug };
+    }
+    return {
+      roleTuples: fallback.roleTuples,
+      capabilityTuples: fallback.capabilityTuples,
+      entityNames,
+    };
   }
 
   async function readAndConsumeFlash(request: Request): Promise<{
@@ -1897,7 +2104,30 @@ export function createHarbourRouter(
         if (!session) {
           return redirectToAuthBounce(auth.getAuthOrigin(url), url.toString());
         }
-        const snapshot = await loadManageSnapshot(client, session.did);
+        const realCaps = await client.getActorCapabilities(session.did);
+        const requestedAsDid = realCaps.isSuperadmin
+          ? await readViewAsDid(request)
+          : null;
+        const effectiveDid =
+          requestedAsDid && requestedAsDid !== session.did
+            ? requestedAsDid
+            : session.did;
+        const memberDirectory = buildMemberDirectory(session);
+        const [snapshot, viewAsAccounts] = await Promise.all([
+          loadManageSnapshot(client, effectiveDid),
+          realCaps.isSuperadmin
+            ? loadViewAsAccountsForSuperadmin(client, session.did)
+            : Promise.resolve(null),
+        ]);
+        const viewAs = viewAsAccounts
+          ? buildViewAsState(
+              viewAsAccounts,
+              session.did,
+              requestedAsDid,
+              `${url.pathname}${url.search}`,
+              memberDirectory,
+            )
+          : undefined;
         const hasAnyAccess =
           snapshot.capabilities.isSuperadmin ||
           snapshot.capabilities.systemCapabilities.length > 0 ||
@@ -1905,8 +2135,9 @@ export function createHarbourRouter(
         if (!hasAnyAccess) {
           return renderHtml(
             renderHarbourManageForbidden({
-              actorDid: session.did,
-              actorHandle: session.handle,
+              actorDid: effectiveDid,
+              actorHandle:
+                effectiveDid === session.did ? session.handle : undefined,
             }),
             403,
           );
@@ -1977,8 +2208,9 @@ export function createHarbourRouter(
         }
         const htmlRes = await renderHtml(
           renderHarbourManagePage({
-            actorDid: session.did,
-            actorHandle: session.handle,
+            actorDid: effectiveDid,
+            actorHandle:
+              effectiveDid === session.did ? session.handle : undefined,
             activeTab,
             jobStatusFilter,
             entityKindFilter: sp.get("kind")?.trim() || undefined,
@@ -1992,9 +2224,134 @@ export function createHarbourRouter(
             snapshot,
             analytics,
             mediaAssets,
+            memberDirectory,
+            viewAs,
           }),
         );
         return withFlashHeaders(htmlRes, flash.setCookie);
+      },
+
+      async manageViewAs({ request, url }) {
+        if (!auth || !isManageClient(client)) {
+          return new Response("Manage workbench not configured", {
+            status: 404,
+          });
+        }
+        const session = await auth.getSession(request);
+        if (!session) {
+          return redirectToAuthBounce(
+            auth.getAuthOrigin(url),
+            new URL("/manage", url.origin).href,
+          );
+        }
+        const realCaps = await client.getActorCapabilities(session.did);
+        if (!realCaps.isSuperadmin) {
+          return new Response("Forbidden", { status: 403 });
+        }
+        const form = await request.formData();
+        const asDid = formStr(form, "as_did");
+        const rawReturnTo = formStr(form, "return_to");
+        const safeReturnTo =
+          rawReturnTo.startsWith("/manage") && !rawReturnTo.includes("://")
+            ? rawReturnTo
+            : "/manage";
+        const cookie = getViewAsCookie();
+        const setCookie = asDid
+          ? await cookie.serialize(asDid)
+          : await cookie.serialize("", { maxAge: 0 });
+        const targetLocation = asDid ? "/manage" : safeReturnTo;
+        return new Response(null, {
+          status: 303,
+          headers: {
+            Location: targetLocation,
+            "Set-Cookie": setCookie,
+            "Cache-Control": "no-store",
+          },
+        });
+      },
+
+      async manageExportJobsCsv({ request, url }) {
+        if (!auth || !isManageClient(client)) {
+          return new Response("Manage workbench not configured", {
+            status: 404,
+          });
+        }
+        const session = await auth.getSession(request);
+        if (!session) {
+          return redirectToAuthBounce(auth.getAuthOrigin(url), url.toString());
+        }
+        const snapshot = await loadManageSnapshot(client, session.did);
+        const hasAccess =
+          snapshot.capabilities.isSuperadmin ||
+          snapshot.capabilities.canManageJobs ||
+          snapshot.capabilities.managedEntityIds.length > 0;
+        if (!hasAccess) {
+          return new Response("Forbidden", { status: 403 });
+        }
+        const sp = url.searchParams;
+        const statusParam = sp.get("status")?.trim().toLowerCase() || "all";
+        const affParam = resolveAffiliationParam(sp);
+        const fromMs = sp.get("from") ? Date.parse(sp.get("from")!) : NaN;
+        const toMs = sp.get("to") ? Date.parse(sp.get("to")!) : NaN;
+        const filtered = snapshot.jobs.filter((j) => {
+          if (statusParam !== "all" && j.job_status !== statusParam) return false;
+          if (affParam && !j.affiliations.includes(affParam)) return false;
+          if (!Number.isNaN(fromMs) && j.posted_at < fromMs) return false;
+          if (!Number.isNaN(toMs) && j.posted_at > toMs + 86_400_000) return false;
+          return true;
+        });
+        const csv = buildJobsCsv(filtered);
+        const dateStamp = new Date().toISOString().slice(0, 10);
+        return new Response(csv, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": `attachment; filename="silicon-harbour-jobs-${dateStamp}.csv"`,
+            "Cache-Control": "no-store",
+          },
+        });
+      },
+
+      async manageExportJobsJson({ request, url }) {
+        if (!auth || !isManageClient(client)) {
+          return new Response("Manage workbench not configured", {
+            status: 404,
+          });
+        }
+        const session = await auth.getSession(request);
+        if (!session) {
+          return redirectToAuthBounce(auth.getAuthOrigin(url), url.toString());
+        }
+        const snapshot = await loadManageSnapshot(client, session.did);
+        const hasAccess =
+          snapshot.capabilities.isSuperadmin ||
+          snapshot.capabilities.canManageJobs ||
+          snapshot.capabilities.managedEntityIds.length > 0;
+        if (!hasAccess) {
+          return new Response("Forbidden", { status: 403 });
+        }
+        const sp = url.searchParams;
+        const statusParam = sp.get("status")?.trim().toLowerCase() || "all";
+        const affParam = resolveAffiliationParam(sp);
+        const fromMs = sp.get("from") ? Date.parse(sp.get("from")!) : NaN;
+        const toMs = sp.get("to") ? Date.parse(sp.get("to")!) : NaN;
+        const filtered = snapshot.jobs.filter((j) => {
+          if (statusParam !== "all" && j.job_status !== statusParam) return false;
+          if (affParam && !j.affiliations.includes(affParam)) return false;
+          if (!Number.isNaN(fromMs) && j.posted_at < fromMs) return false;
+          if (!Number.isNaN(toMs) && j.posted_at > toMs + 86_400_000) return false;
+          return true;
+        });
+        return new Response(
+          JSON.stringify({ items: filtered, count: filtered.length }, null, 2),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+            },
+          },
+        );
       },
 
       async managePortal({ request, url, params }) {
@@ -2007,7 +2364,30 @@ export function createHarbourRouter(
         if (!session) {
           return redirectToAuthBounce(auth.getAuthOrigin(url), url.toString());
         }
-        const snapshot = await loadManageSnapshot(client, session.did);
+        const realCaps = await client.getActorCapabilities(session.did);
+        const requestedAsDid = realCaps.isSuperadmin
+          ? await readViewAsDid(request)
+          : null;
+        const effectiveDid =
+          requestedAsDid && requestedAsDid !== session.did
+            ? requestedAsDid
+            : session.did;
+        const memberDirectory = buildMemberDirectory(session);
+        const [snapshot, viewAsAccounts] = await Promise.all([
+          loadManageSnapshot(client, effectiveDid),
+          realCaps.isSuperadmin
+            ? loadViewAsAccountsForSuperadmin(client, session.did)
+            : Promise.resolve(null),
+        ]);
+        const viewAs = viewAsAccounts
+          ? buildViewAsState(
+              viewAsAccounts,
+              session.did,
+              requestedAsDid,
+              `${url.pathname}${url.search}`,
+              memberDirectory,
+            )
+          : undefined;
         const slug = (params.slug ?? "").trim().toLowerCase();
         const portalEntity = snapshot.entities.find(
           (e) => e.entity_slug === slug,
@@ -2021,8 +2401,9 @@ export function createHarbourRouter(
         if (!portalEntity || !canAccessPortal) {
           return renderHtml(
             renderHarbourManageForbidden({
-              actorDid: session.did,
-              actorHandle: session.handle,
+              actorDid: effectiveDid,
+              actorHandle:
+                effectiveDid === session.did ? session.handle : undefined,
             }),
             403,
           );
@@ -2037,8 +2418,9 @@ export function createHarbourRouter(
         const jobStatusFilter = parseJobStatusFilter(sp.get("status"));
         const htmlRes = await renderHtml(
           renderHarbourManagePage({
-            actorDid: session.did,
-            actorHandle: session.handle,
+            actorDid: effectiveDid,
+            actorHandle:
+              effectiveDid === session.did ? session.handle : undefined,
             activeTab,
             portalEntity,
             jobStatusFilter,
@@ -2049,6 +2431,8 @@ export function createHarbourRouter(
             notice: flash.notice,
             error: flash.error,
             snapshot,
+            memberDirectory,
+            viewAs,
           }),
         );
         return withFlashHeaders(htmlRes, flash.setCookie);
@@ -2080,6 +2464,15 @@ export function createHarbourRouter(
           rawReturnTo.startsWith("/manage") && !rawReturnTo.includes("://")
             ? rawReturnTo
             : "/manage";
+        const activeViewAs = await readViewAsDid(request);
+        if (activeViewAs && activeViewAs !== session.did) {
+          const realCaps = await client.getActorCapabilities(session.did);
+          if (realCaps.isSuperadmin) {
+            return redirectWithFlash(returnPath, {
+              error: "Exit 'View as' preview mode to make changes.",
+            });
+          }
+        }
         if (op === "deleteMediaAsset" || op === "pruneUnusedMedia") {
           const capabilities = await client.getActorCapabilities(session.did);
           if (!capabilities.canManageEntities && !capabilities.isSuperadmin) {
@@ -2126,9 +2519,11 @@ export function createHarbourRouter(
                 : `Pruned ${unused.length} unused ${unused.length === 1 ? "image" : "images"}.`,
           });
         }
+        let payload: Record<string, unknown>;
+        let mutateResult: unknown;
         try {
-          const payload = buildManagePayload(op, form);
-          await client.mutate(op, session.did, payload);
+          payload = buildManagePayload(op, form);
+          mutateResult = await client.mutate(op, session.did, payload);
         } catch (err) {
           if (isAuthError(err)) {
             return new Response(err.message, {
@@ -2144,13 +2539,65 @@ export function createHarbourRouter(
           }
           throw err;
         }
+        let redirectKind = kind;
+        if (op === "upsertEntity") {
+          const savedKind = String(payload.entity_kind || kind || "company");
+          redirectKind = savedKind;
+          const savedId =
+            (mutateResult &&
+            typeof mutateResult === "object" &&
+            "entity_id" in mutateResult
+              ? String((mutateResult as { entity_id: unknown }).entity_id)
+              : null) ??
+            (payload.entity_id ? String(payload.entity_id) : null) ??
+            `${savedKind}-${String(payload.entity_slug)}`;
+          if (formStr(form, "entity_tags_submitted") === "1") {
+            const rawCsv = formStr(form, "entity_tags_csv");
+            const tagSlugs = rawCsv
+              .split(",")
+              .map((s) => s.trim().toLowerCase())
+              .filter(Boolean);
+            if (
+              savedKind === "company" &&
+              formStr(form, "is_tech_company") === "1" &&
+              !tagSlugs.includes("tech-company")
+            ) {
+              tagSlugs.push("tech-company");
+            }
+            const techCat = formStr(form, "tech_category").toLowerCase();
+            if (
+              savedKind === "technology" &&
+              techCat &&
+              !tagSlugs.includes(techCat)
+            ) {
+              tagSlugs.push(techCat);
+            }
+            await client.mutate("setEntityTags", session.did, {
+              entityKind: "entity",
+              entityId: savedId,
+              scopeEntityId: savedId,
+              tagSlugs,
+            });
+          }
+          const builtBy = formStr(form, "built_by_entity_id");
+          if (
+            (savedKind === "project" || savedKind === "product") &&
+            builtBy
+          ) {
+            await client.mutate("setEntityRelation", session.did, {
+              entity_id: savedId,
+              related_entity_id: builtBy,
+              relation_kind: "built_by",
+            });
+          }
+        }
         const redirectUrl = new URL(returnPath, url.origin);
         redirectUrl.searchParams.set("tab", tab);
         if (tab === "jobs" && status) {
           redirectUrl.searchParams.set("status", status);
         }
         if (filter) redirectUrl.searchParams.set("filter", filter);
-        if (kind) redirectUrl.searchParams.set("kind", kind);
+        if (redirectKind) redirectUrl.searchParams.set("kind", redirectKind);
         if (q) redirectUrl.searchParams.set("q", q);
         if (entity) redirectUrl.searchParams.set("entity", entity);
         return redirectWithFlash(redirectUrl.toString(), {
@@ -2290,6 +2737,124 @@ export function createHarbourRouter(
             },
           }),
         );
+      },
+
+      async jobSubmit({ url }) {
+        const companies = await client.queryEntities({
+          kind: "company",
+          limit: 2000,
+        });
+        const via = url.searchParams.get("via")?.trim() || undefined;
+        return renderHtml(
+          renderHarbourJobSubmitPage({
+            companies,
+            via,
+          }),
+        );
+      },
+
+      async jobSubmitPost({ request }) {
+        const form = await request.formData();
+        const companies = await client.queryEntities({
+          kind: "company",
+          limit: 2000,
+        });
+        const via = formOptStr(form, "via") ?? undefined;
+        // Honeypot check: pretend success without storing spam
+        if (formStr(form, "website_confirm")) {
+          return renderHtml(
+            renderHarbourJobSubmitPage({
+              companies,
+              via,
+              submitted: true,
+            }),
+          );
+        }
+
+        const values: Record<string, string> = {
+          entity_id: formStr(form, "entity_id"),
+          company_name: formStr(form, "company_name"),
+          company_website: formStr(form, "company_website"),
+          job_title: formStr(form, "job_title"),
+          job_location: formStr(form, "job_location"),
+          workplace_type: formStr(form, "workplace_type"),
+          department: formStr(form, "department"),
+          is_non_technical: formStr(form, "is_non_technical"),
+          job_url: formStr(form, "job_url"),
+          apply_instructions: formStr(form, "apply_instructions"),
+          job_description: formStr(form, "job_description"),
+          submitter_contact: formStr(form, "submitter_contact"),
+        };
+
+        if (!client.submitPublicJob) {
+          return renderHtml(
+            renderHarbourJobSubmitPage({
+              companies,
+              via,
+              values,
+              error: "Job submissions are not enabled on this instance.",
+            }),
+            503,
+          );
+        }
+
+        const session = auth ? await auth.getSession(request) : null;
+        try {
+          const { job } = await client.submitPublicJob({
+            entity_id: values.entity_id || null,
+            company_name: values.company_name || null,
+            company_website: values.company_website || null,
+            job_title: values.job_title,
+            job_url: values.job_url || null,
+            job_description: values.job_description || null,
+            job_location: values.job_location || null,
+            apply_instructions: values.apply_instructions || null,
+            workplace_type: values.workplace_type || null,
+            department: values.department || null,
+            is_non_technical: values.is_non_technical === "1",
+            submitter_contact: values.submitter_contact || null,
+            via: via ?? null,
+            actor_did: session?.did ?? null,
+          });
+          return renderHtml(
+            renderHarbourJobSubmitPage({
+              companies,
+              via,
+              submitted: true,
+              submittedTitle: job.job_title,
+            }),
+          );
+        } catch (err) {
+          return renderHtml(
+            renderHarbourJobSubmitPage({
+              companies,
+              via,
+              values,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : "Could not submit job posting.",
+            }),
+            400,
+          );
+        }
+      },
+
+      async jobDetail({ params }) {
+        const id = (params.id ?? "").trim();
+        const [jobs, entities] = await Promise.all([
+          client.queryJobs({ status: "published", limit: 1000 }),
+          client.queryEntities({ limit: 2000 }),
+        ]);
+        const job = jobs.find(
+          (j) => j.job_id === id || j.job_id === `job-${id}`,
+        );
+        if (!job) {
+          return new Response("Job not found", { status: 404 });
+        }
+        const company =
+          entities.find((e) => e.entity_id === job.entity_id) ?? null;
+        return renderHtml(renderHarbourJobDetailPage({ job, company }));
       },
 
       async events({ url }) {
@@ -2555,19 +3120,28 @@ export function createHarbourRouter(
 
       async apiJobs({ url }) {
         const sp = url.searchParams;
-        const items = await client.queryJobs({
+        const rawItems = await client.queryJobs({
           affiliation: resolveAffiliationParam(sp),
           entitySlug:
             sp.get("entity")?.trim() ||
             sp.get("company")?.trim() ||
             sp.get("org")?.trim() ||
             undefined,
+          entityTag:
+            sp.get("entityTag")?.trim() ||
+            sp.get("companyTag")?.trim() ||
+            undefined,
           tag: sp.get("tag")?.trim() || undefined,
+          techBoard: parseBoolParam(sp.get("techBoard")),
           // Public API strictly exposes published jobs so pending/hidden/rejected/blocked never leak.
           status: "published",
           q: sp.get("q")?.trim() || undefined,
           limit: parseLimit(sp.get("limit")),
         });
+        const items = rawItems.map((j) => ({
+          ...j,
+          hosted_url: `/jobs/${encodeURIComponent(j.job_id)}`,
+        }));
         return jsonResponse({ items, count: items.length });
       },
 

@@ -40,7 +40,7 @@ test("Hub UI Showcase routes ui.* host and renders real @harrhy/ui stories & pro
   assert.equal(harbourDash.status, 200);
   const dashHtml = await harbourDash.text();
   assert.ok(dashHtml.includes("Jobs Waiting for Review"));
-  assert.ok(dashHtml.includes("Jump to Section"));
+  assert.ok(dashHtml.includes("Sections"));
   assert.equal(dashHtml.includes("did:plc:"), false);
   assert.equal(dashHtml.includes("entity#admin"), false);
 

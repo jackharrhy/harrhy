@@ -38,6 +38,9 @@ def tableSpecs : List TableSpec :=
         , { name := "entity_id", sqlType := .text }
         , { name := "job_title", sqlType := .text }
         , { name := "job_url", sqlType := .text, notNull := false }
+        , { name := "job_description", sqlType := .text, notNull := false }
+        , { name := "job_location", sqlType := .text, notNull := false }
+        , { name := "apply_instructions", sqlType := .text, notNull := false }
         , { name := "workplace_type", sqlType := .text, notNull := false }
         , { name := "department", sqlType := .text, notNull := false }
         , { name := "pdf_r2_key", sqlType := .text, notNull := false }

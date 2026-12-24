@@ -806,6 +806,7 @@ export function mountProseEditor(options: {
   componentRenderers?: Record<string, ProseComponentRenderer>;
   collaboration?: ProseCollaborationOptions;
   onPickAsset?: (callback: (url: string, name: string) => void) => void;
+  onWikilinkClick?: (target: string, label: string) => void;
   onChange: (markdown: string) => void;
   onSave?: () => void;
 }): ProseEditorHandle {
@@ -864,9 +865,19 @@ export function mountProseEditor(options: {
         const link = target?.closest<HTMLAnchorElement>(
           'a[data-prose-wikilink="true"]',
         );
-        if (link && link.href) {
-          window.location.href = link.href;
-          return true;
+        if (link) {
+          event.preventDefault();
+          if (options.onWikilinkClick) {
+            options.onWikilinkClick(
+              link.dataset.target || link.textContent || "",
+              link.dataset.label || link.textContent || "",
+            );
+            return true;
+          }
+          if (link.href) {
+            window.location.href = link.href;
+            return true;
+          }
         }
         return false;
       },

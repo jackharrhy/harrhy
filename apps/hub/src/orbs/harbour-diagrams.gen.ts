@@ -32,6 +32,9 @@ export const HARBOUR_ER_MERMAID = `erDiagram
         TEXT entity_id
         TEXT job_title
         TEXT job_url
+        TEXT job_description
+        TEXT job_location
+        TEXT apply_instructions
         TEXT workplace_type
         TEXT department
         TEXT pdf_r2_key

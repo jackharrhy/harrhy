@@ -4,6 +4,290 @@ import {
   run,
   type NavigationEvent,
 } from "remix/component";
+import { mountProseEditor, type ProseEditorHandle } from "@harrhy/prose";
+
+interface WikiEntityOption {
+  entity_id: string;
+  entity_slug: string;
+  entity_name: string;
+  entity_kind: string;
+}
+
+let cachedWikiEntities: Promise<WikiEntityOption[]> | null = null;
+
+function loadWikiEntities(): Promise<WikiEntityOption[]> {
+  if (!cachedWikiEntities) {
+    cachedWikiEntities = fetch("/api/entities?limit=1000")
+      .then((res) => (res.ok ? res.json() : { items: [] }))
+      .then((data: { items?: WikiEntityOption[] }) =>
+        Array.isArray(data.items) ? data.items : [],
+      )
+      .catch(() => []);
+  }
+  return cachedWikiEntities;
+}
+
+function initProseRoot(root: HTMLElement): void {
+  if (root.dataset.proseBound === "1") return;
+  root.dataset.proseBound = "1";
+
+  const mountEl = root.querySelector<HTMLElement>("[data-prose-mount]");
+  const textarea = root.querySelector<HTMLTextAreaElement>("[data-prose-input]");
+  const popover = root.querySelector<HTMLElement>("[data-wiki-popover]");
+  const resultsEl = root.querySelector<HTMLElement>("[data-wiki-results]");
+  if (!mountEl || !textarea) return;
+
+  // Portal the popover to document.body so dialog transforms/overflow never offset or clip it
+  if (popover && popover.parentElement !== document.body) {
+    document.body.appendChild(popover);
+  }
+
+  // Hide the raw fallback textarea once TipTap mounts
+  textarea.style.display = "none";
+
+  let pendingBracketChars = 0;
+  let activeIndex = 0;
+  let currentMatches: WikiEntityOption[] = [];
+
+  const handle: ProseEditorHandle = mountProseEditor({
+    parent: mountEl,
+    initialMarkdown: textarea.value ?? "",
+    siteId: "harbour",
+    placeholder: root.dataset.placeholder || "Write a description.",
+    onChange(markdown) {
+      textarea.value = markdown;
+    },
+    onWikilinkClick(target) {
+      if (!target) return;
+      void navigate(
+        `/manage?tab=entities&q=${encodeURIComponent(target)}`,
+      );
+    },
+  });
+
+  function isPopoverOpen(): boolean {
+    return Boolean(popover && popover.style.display !== "none");
+  }
+
+  function closePopover(): void {
+    if (!popover) return;
+    popover.style.display = "none";
+    pendingBracketChars = 0;
+  }
+
+  // Clean up portaled popover if this editor's dialog is closed/unmounted
+  const cleanupObserver = new MutationObserver(() => {
+    if (!document.body.contains(root)) {
+      closePopover();
+      popover?.remove();
+      cleanupObserver.disconnect();
+    }
+  });
+  cleanupObserver.observe(document.body, { childList: true, subtree: true });
+
+  const wikiToggleBtn = root.querySelector<HTMLButtonElement>(
+    '[data-prose-cmd="wikilink"]',
+  );
+  document.addEventListener(
+    "mousedown",
+    (e) => {
+      if (!isPopoverOpen()) return;
+      const t = e.target as Node | null;
+      if (!t) return;
+      if (popover?.contains(t) || wikiToggleBtn?.contains(t) || mountEl.contains(t)) {
+        return;
+      }
+      closePopover();
+    },
+    true,
+  );
+
+  function insertSelected(item: WikiEntityOption): void {
+    const ed = handle.editor;
+    if (pendingBracketChars > 0) {
+      const { from } = ed.state.selection;
+      const deleteFrom = Math.max(0, from - pendingBracketChars);
+      ed.chain().focus().deleteRange({ from: deleteFrom, to: from }).run();
+    }
+    handle.insertWikilink(item.entity_name, item.entity_name);
+    ed.chain().focus().insertContent(" ").run();
+    closePopover();
+  }
+
+  function renderResults(): void {
+    if (!resultsEl) return;
+    resultsEl.innerHTML = "";
+    if (currentMatches.length === 0) {
+      const empty = document.createElement("div");
+      empty.style.padding = "0.45rem 0.6rem";
+      empty.style.fontSize = "0.78rem";
+      empty.style.color = "var(--hui-muted)";
+      empty.textContent = "No matching listings";
+      resultsEl.appendChild(empty);
+      return;
+    }
+    currentMatches.forEach((item, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sh-wiki-item";
+      if (idx === activeIndex) btn.dataset.active = "true";
+      const nameSpan = document.createElement("span");
+      nameSpan.style.overflow = "hidden";
+      nameSpan.style.textOverflow = "ellipsis";
+      nameSpan.style.whiteSpace = "nowrap";
+      nameSpan.textContent = item.entity_name;
+      const kindSpan = document.createElement("span");
+      kindSpan.className = "sh-wiki-kind";
+      kindSpan.textContent = item.entity_kind;
+      btn.appendChild(nameSpan);
+      btn.appendChild(kindSpan);
+      btn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        insertSelected(item);
+      });
+      resultsEl.appendChild(btn);
+    });
+  }
+
+  async function updateMatches(query: string): Promise<void> {
+    const all = await loadWikiEntities();
+    const q = query.trim().toLowerCase();
+    currentMatches = (
+      q
+        ? all.filter(
+            (e) =>
+              e.entity_name.toLowerCase().includes(q) ||
+              e.entity_slug.toLowerCase().includes(q),
+          )
+        : all
+    ).slice(0, 6);
+    activeIndex = 0;
+    renderResults();
+    positionPopoverAtCaret();
+  }
+
+  function positionPopoverAtCaret(): void {
+    if (!popover) return;
+    try {
+      const { from } = handle.editor.state.selection;
+      const coords = handle.editor.view.coordsAtPos(from);
+      const popWidth = popover.offsetWidth || 272;
+      const left = Math.max(
+        12,
+        Math.min(coords.left, window.innerWidth - popWidth - 12),
+      );
+      // Always open downwards directly below the caret line
+      const top = Math.round(coords.bottom + 6);
+      popover.style.left = `${Math.round(left)}px`;
+      popover.style.top = `${top}px`;
+      if (resultsEl) {
+        const available = Math.max(84, Math.min(184, window.innerHeight - top - 12));
+        resultsEl.style.maxHeight = `${available}px`;
+      }
+    } catch {
+      popover.style.left = "16px";
+      popover.style.top = "64px";
+    }
+  }
+
+  function openPopover(initialQuery: string, bracketChars: number): void {
+    if (!popover) return;
+    pendingBracketChars = bracketChars;
+    popover.style.display = "flex";
+    positionPopoverAtCaret();
+    void updateMatches(initialQuery);
+  }
+
+  // Live `[[` autocomplete while typing in TipTap (never eats or steals focus)
+  handle.editor.on("update", () => {
+    const { from } = handle.editor.state.selection;
+    const textBefore = handle.editor.state.doc.textBetween(
+      Math.max(0, from - 40),
+      from,
+      "\n",
+    );
+    const match = /\[\[([^\[\]\n]*)$/.exec(textBefore);
+    if (match) {
+      openPopover(match[1] ?? "", match[0].length);
+    } else if (isPopoverOpen()) {
+      closePopover();
+    }
+  });
+
+  handle.editor.on("blur", () => {
+    setTimeout(() => {
+      if (!popover?.contains(document.activeElement)) {
+        closePopover();
+      }
+    }, 120);
+  });
+
+  // Keyboard navigation directly from TipTap while inline autocomplete is open
+  mountEl.addEventListener(
+    "keydown",
+    (e) => {
+      if (!isPopoverOpen()) return;
+      if (e.key === "ArrowDown" && currentMatches.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        activeIndex = (activeIndex + 1) % currentMatches.length;
+        renderResults();
+      } else if (e.key === "ArrowUp" && currentMatches.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        activeIndex =
+          (activeIndex - 1 + currentMatches.length) % currentMatches.length;
+        renderResults();
+      } else if (
+        (e.key === "Enter" || e.key === "Tab") &&
+        currentMatches[activeIndex]
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        insertSelected(currentMatches[activeIndex]!);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        closePopover();
+      }
+    },
+    true,
+  );
+
+  // Toolbar commands
+  for (const btn of root.querySelectorAll<HTMLButtonElement>("[data-prose-cmd]")) {
+    btn.addEventListener("click", () => {
+      const cmd = btn.dataset.proseCmd;
+      switch (cmd) {
+        case "bold":
+          handle.toggleBold();
+          break;
+        case "italic":
+          handle.toggleItalic();
+          break;
+        case "code":
+          handle.toggleCode();
+          break;
+        case "link": {
+          const url = window.prompt("Link URL", "https://");
+          if (url) handle.insertLink(url);
+          break;
+        }
+        case "wikilink":
+          if (isPopoverOpen()) {
+            closePopover();
+          } else {
+            handle.editor.chain().focus().insertContent("[[").run();
+          }
+          break;
+      }
+    });
+  }
+}
 
 function initCropperRoot(root: HTMLElement): void {
   if (root.dataset.cropBound === "1") return;
@@ -274,11 +558,285 @@ function initCropperRoot(root: HTMLElement): void {
   });
 }
 
+interface TagSuggestion {
+  slug: string;
+  count: number;
+}
+
+function initTagRoot(root: HTMLElement): void {
+  if (root.dataset.tagsBound === "1") return;
+  root.dataset.tagsBound = "1";
+
+  const chipsEl = root.querySelector<HTMLElement>("[data-tag-chips]");
+  const entryInput = root.querySelector<HTMLInputElement>("[data-tag-entry]");
+  const hiddenInput = root.querySelector<HTMLInputElement>("[data-tag-hidden]");
+  const popover = root.querySelector<HTMLElement>("[data-tag-popover]");
+  const resultsEl = root.querySelector<HTMLElement>("[data-tag-results]");
+  if (!chipsEl || !entryInput || !hiddenInput || !popover || !resultsEl) return;
+
+  if (popover.parentElement !== document.body) {
+    document.body.appendChild(popover);
+  }
+
+  let tagsByKind: Record<string, TagSuggestion[]> = {};
+  try {
+    tagsByKind = JSON.parse(root.dataset.tagsByKind || "{}") as Record<
+      string,
+      TagSuggestion[]
+    >;
+  } catch {
+    tagsByKind = {};
+  }
+
+  let selected: string[] = hiddenInput.value
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  let activeIndex = 0;
+  let currentOptions: Array<{ slug: string; count?: number; isNew?: boolean }> =
+    [];
+
+  function getActiveKind(): string {
+    const form = root.closest("form");
+    const kindSelect = form?.querySelector<HTMLSelectElement>(
+      "[data-entity-kind-select]",
+    );
+    return kindSelect?.value || root.dataset.initialKind || "company";
+  }
+
+  function syncHidden(): void {
+    hiddenInput.value = selected.join(", ");
+  }
+
+  function renderChips(): void {
+    chipsEl.innerHTML = "";
+    for (const tag of selected) {
+      const chip = document.createElement("span");
+      chip.className = "sh-tag-chip";
+      const label = document.createElement("span");
+      label.textContent = tag;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "sh-tag-chip-rm";
+      rm.setAttribute("aria-label", `Remove ${tag}`);
+      rm.textContent = "×";
+      rm.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        selected = selected.filter((t) => t !== tag);
+        syncHidden();
+        renderChips();
+        if (isOpen()) renderDropdown();
+      });
+      chip.appendChild(label);
+      chip.appendChild(rm);
+      chipsEl.appendChild(chip);
+    }
+  }
+
+  function isOpen(): boolean {
+    return popover.style.display !== "none";
+  }
+
+  function close(): void {
+    popover.style.display = "none";
+  }
+
+  function positionBelow(): void {
+    const rect = root.getBoundingClientRect();
+    const width = Math.max(240, Math.min(rect.width, window.innerWidth - 24));
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+    const top = Math.round(rect.bottom + 4);
+    popover.style.width = `${Math.round(width)}px`;
+    popover.style.left = `${Math.round(left)}px`;
+    popover.style.top = `${top}px`;
+    const available = Math.max(84, Math.min(200, window.innerHeight - top - 12));
+    resultsEl.style.maxHeight = `${available}px`;
+  }
+
+  function addTag(raw: string): void {
+    const clean = raw
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-|-$/g, "");
+    if (!clean) return;
+    if (!selected.includes(clean)) {
+      selected.push(clean);
+      syncHidden();
+      renderChips();
+    }
+    entryInput.value = "";
+    renderDropdown();
+  }
+
+  function renderDropdown(): void {
+    const kind = getActiveKind();
+    const pool = tagsByKind[kind] ?? [];
+    const q = entryInput.value.trim().toLowerCase();
+    const filtered = pool.filter(
+      (item) =>
+        !selected.includes(item.slug) &&
+        (!q || item.slug.includes(q)),
+    );
+    const options: Array<{ slug: string; count?: number; isNew?: boolean }> =
+      filtered.slice(0, 12).map((item) => ({
+        slug: item.slug,
+        count: item.count,
+      }));
+    const cleanQ = q
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-|-$/g, "");
+    if (
+      cleanQ &&
+      !selected.includes(cleanQ) &&
+      !options.some((o) => o.slug === cleanQ)
+    ) {
+      options.push({ slug: cleanQ, isNew: true });
+    }
+    currentOptions = options;
+    activeIndex = 0;
+
+    resultsEl.innerHTML = "";
+    if (options.length === 0) {
+      const empty = document.createElement("div");
+      empty.style.padding = "0.45rem 0.6rem";
+      empty.style.fontSize = "0.78rem";
+      empty.style.color = "var(--hui-muted)";
+      empty.textContent = q
+        ? "Tag already added"
+        : `No existing ${kind} tags yet. Type to create one.`;
+      resultsEl.appendChild(empty);
+    } else {
+      options.forEach((opt, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sh-wiki-item";
+        if (idx === activeIndex) btn.dataset.active = "true";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = opt.isNew ? `+ Create "${opt.slug}"` : opt.slug;
+        btn.appendChild(nameSpan);
+        if (typeof opt.count === "number") {
+          const countSpan = document.createElement("span");
+          countSpan.className = "sh-wiki-kind";
+          countSpan.textContent = String(opt.count);
+          btn.appendChild(countSpan);
+        }
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          addTag(opt.slug);
+          entryInput.focus();
+        });
+        resultsEl.appendChild(btn);
+      });
+    }
+    positionBelow();
+  }
+
+  function open(): void {
+    popover.style.display = "flex";
+    renderDropdown();
+  }
+
+  root.addEventListener("click", (e) => {
+    if (e.target === root || e.target === chipsEl) {
+      entryInput.focus();
+    }
+  });
+  entryInput.addEventListener("focus", () => open());
+  entryInput.addEventListener("input", () => {
+    if (!isOpen()) open();
+    else renderDropdown();
+  });
+  entryInput.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" && currentOptions.length > 0) {
+      e.preventDefault();
+      if (!isOpen()) open();
+      activeIndex = (activeIndex + 1) % currentOptions.length;
+      const items = resultsEl.querySelectorAll<HTMLElement>(".sh-wiki-item");
+      items.forEach((el, i) => {
+        el.dataset.active = i === activeIndex ? "true" : "false";
+      });
+    } else if (e.key === "ArrowUp" && currentOptions.length > 0) {
+      e.preventDefault();
+      activeIndex =
+        (activeIndex - 1 + currentOptions.length) % currentOptions.length;
+      const items = resultsEl.querySelectorAll<HTMLElement>(".sh-wiki-item");
+      items.forEach((el, i) => {
+        el.dataset.active = i === activeIndex ? "true" : "false";
+      });
+    } else if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      e.stopPropagation();
+      const chosen = currentOptions[activeIndex];
+      if (chosen) addTag(chosen.slug);
+      else if (entryInput.value.trim()) addTag(entryInput.value);
+    } else if (
+      e.key === "Backspace" &&
+      !entryInput.value &&
+      selected.length > 0
+    ) {
+      selected = selected.slice(0, -1);
+      syncHidden();
+      renderChips();
+      if (isOpen()) renderDropdown();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    }
+  });
+  entryInput.addEventListener("blur", () => {
+    setTimeout(() => {
+      if (!popover.contains(document.activeElement)) close();
+    }, 120);
+  });
+
+  document.addEventListener(
+    "mousedown",
+    (e) => {
+      if (!isOpen()) return;
+      const t = e.target as Node | null;
+      if (!t || root.contains(t) || popover.contains(t)) return;
+      close();
+    },
+    true,
+  );
+
+  // Refresh suggestions if the Type select changes while open
+  const form = root.closest("form");
+  const kindSelect = form?.querySelector<HTMLSelectElement>(
+    "[data-entity-kind-select]",
+  );
+  kindSelect?.addEventListener("change", () => {
+    if (isOpen()) renderDropdown();
+  });
+
+  const cleanupObserver = new MutationObserver(() => {
+    if (!document.body.contains(root)) {
+      close();
+      popover.remove();
+      cleanupObserver.disconnect();
+    }
+  });
+  cleanupObserver.observe(document.body, { childList: true, subtree: true });
+
+  renderChips();
+}
+
 function hydrateManageDom(): void {
   for (const el of document.querySelectorAll<HTMLElement>(
     "[data-harbour-cropper]",
   )) {
     initCropperRoot(el);
+  }
+  for (const el of document.querySelectorAll<HTMLElement>(
+    "[data-harbour-prose]",
+  )) {
+    initProseRoot(el);
+  }
+  for (const el of document.querySelectorAll<HTMLElement>(
+    "[data-harbour-tags]",
+  )) {
+    initTagRoot(el);
   }
 }
 
@@ -419,6 +977,100 @@ run({
       },
     });
   },
+});
+
+const ENTITY_KIND_PLACEHOLDERS: Record<
+  string,
+  { name: string; slug: string; website: string; descLabel: string }
+> = {
+  company: {
+    name: "CoLab Software",
+    slug: "colab",
+    website: "https://colabsoftware.com",
+    descLabel: "Description",
+  },
+  person: {
+    name: "Jane Doe",
+    slug: "jane-doe",
+    website: "https://janedoe.dev",
+    descLabel: "Bio",
+  },
+  technology: {
+    name: "TypeScript",
+    slug: "typescript",
+    website: "https://www.typescriptlang.org",
+    descLabel: "Description",
+  },
+  project: {
+    name: "Silicon Harbour",
+    slug: "silicon-harbour",
+    website: "https://siliconharbour.dev",
+    descLabel: "Description",
+  },
+  product: {
+    name: "Spellbook",
+    slug: "spellbook",
+    website: "https://spellbook.legal",
+    descLabel: "Description",
+  },
+  organization: {
+    name: "techNL",
+    slug: "technl",
+    website: "https://technl.ca",
+    descLabel: "About",
+  },
+  group: {
+    name: "CTSNL",
+    slug: "ctsnl",
+    website: "https://ctsnl.ca",
+    descLabel: "About",
+  },
+  education: {
+    name: "Memorial University",
+    slug: "mun",
+    website: "https://mun.ca",
+    descLabel: "About",
+  },
+};
+
+function syncEntityKindForm(form: HTMLFormElement, kind: string): void {
+  const sections = form.querySelectorAll<HTMLElement>("[data-show-for-kinds]");
+  for (const section of sections) {
+    const allowed = (section.dataset.showForKinds || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    section.style.display = allowed.includes(kind) ? "" : "none";
+  }
+  const ph = ENTITY_KIND_PLACEHOLDERS[kind] ?? ENTITY_KIND_PLACEHOLDERS.company;
+  if (ph) {
+    const nameInput = form.querySelector<HTMLInputElement>("#e-name");
+    const slugInput = form.querySelector<HTMLInputElement>("#e-slug");
+    const webInput = form.querySelector<HTMLInputElement>("#e-website");
+    const descLabel = form.querySelector<HTMLLabelElement>('label[for="e-desc"]');
+    if (nameInput) nameInput.placeholder = ph.name;
+    if (slugInput) slugInput.placeholder = ph.slug;
+    if (webInput) webInput.placeholder = ph.website;
+    if (descLabel) descLabel.textContent = ph.descLabel;
+  }
+}
+
+document.addEventListener("change", (event) => {
+  const target = event.target;
+  if (
+    target instanceof HTMLSelectElement &&
+    target.hasAttribute("data-harbour-autosubmit")
+  ) {
+    target.form?.submit();
+    return;
+  }
+  if (
+    target instanceof HTMLSelectElement &&
+    target.hasAttribute("data-entity-kind-select") &&
+    target.form
+  ) {
+    syncEntityKindForm(target.form, target.value);
+  }
 });
 
 hydrateManageDom();
