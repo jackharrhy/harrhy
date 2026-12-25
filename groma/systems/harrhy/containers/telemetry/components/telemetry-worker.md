@@ -15,8 +15,9 @@ groma:
     - scanner: typescript
       file: apps/infra/src/otlp.ts
     - scanner: typescript
-      file: apps/infra/src/colos.ts
-      symbol: resolveColoCoords
+      file: apps/infra/src/geo.ts
+    - scanner: typescript
+      file: apps/infra/src/mmdb.ts
     - scanner: typescript
       file: apps/infra/src/topology-spec.gen.ts
   technology: Cloudflare Workers / workerd, Remix 3

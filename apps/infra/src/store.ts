@@ -959,6 +959,12 @@ export function createTelemetryStore<TPrincipal = unknown>(
   async function maintainGeo(): Promise<{ month: string; placed: number }> {
     await runtime.ensureMigrated();
     const now = Date.now();
+    // Flush alarms can come seconds apart while a backlog drains; the
+    // backfill scans events, so it runs at most every 10 minutes.
+    if (!geoDbDue(now) && now - getMetaInt("geo_upkeep_at", 0) < 10 * 60_000) {
+      return { month: getMetaStr("geo_db_month"), placed: 0 };
+    }
+    setMeta("geo_upkeep_at", now);
     if (options?.geoBucket && geoDbDue(now)) {
       setMeta("geo_db_attempt_at", now);
       const month = await downloadGeoDb(options.geoBucket, now);
