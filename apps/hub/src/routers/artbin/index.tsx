@@ -97,6 +97,7 @@ const artbinRoutes = route({
   file: form("/file/*path"),
   media: get("/media/:fileId/*filename"),
   wadTexture: get("/api/wad-texture/:fileId/:textureName"),
+  walkability: get("/api/walkability/:fileId"),
   api: route("/api", {
     lucky: post("/lucky"),
     assets: get("/assets"),
@@ -946,10 +947,21 @@ export function createArtbinRouter(
               })
             : [detail.file];
           let headerBytes: Uint8Array | undefined;
+          let walkabilityUrl: string | undefined;
           if (bucket) {
-            const headObj = await bucket.get(detail.file.path);
+            const walkabilityPath = detail.file.path.replace(
+              /\.bsp$/i,
+              ".tea-maps-walkability.json",
+            );
+            const [headObj, walkObj] = await Promise.all([
+              bucket.get(detail.file.path),
+              bucket.get(walkabilityPath),
+            ]);
             if (headObj) {
               headerBytes = await readBucketObjectBytes(headObj);
+            }
+            if (walkObj) {
+              walkabilityUrl = `/api/walkability/${encodeURIComponent(detail.file.id)}`;
             }
           }
           const resolved = resolveBspViewerAssets(
@@ -960,6 +972,7 @@ export function createArtbinRouter(
           bspViewerProps = {
             bspUrl: mediaFileHref(detail.file),
             wadUrls: resolved.wadUrls,
+            walkabilityUrl,
             paletteUrl: resolved.paletteUrl,
             format: resolved.format,
             gameAssets: resolved.gameAssetUrls,
@@ -1197,6 +1210,31 @@ export function createArtbinRouter(
     }
     const zipFilename = `${detail.folder.slug.split("/").pop() || "artbin"}.zip`;
     return createStreamingZipResponse(generateEntries(), zipFilename);
+  });
+
+  router.map(artbinRoutes.walkability, async ({ params }) => {
+    if (!bucket) {
+      return new Response("Media storage not configured", { status: 503 });
+    }
+    const detail = await client.getFile({ id: params.fileId });
+    if (!detail) {
+      return new Response("Map not found", { status: 404 });
+    }
+    const walkabilityPath = detail.file.path.replace(
+      /\.bsp$/i,
+      ".tea-maps-walkability.json",
+    );
+    const obj = await bucket.get(walkabilityPath);
+    if (!obj) {
+      return new Response("Walkability navmesh not found", { status: 404 });
+    }
+    return new Response(obj.body as BodyInit | null, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=86400",
+      },
+    });
   });
 
   router.map(artbinRoutes.wadTexture, async ({ params }) => {
