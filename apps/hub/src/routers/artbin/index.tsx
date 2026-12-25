@@ -28,6 +28,7 @@ import {
 import type {
   ArtbinFileDetail,
   ArtbinFileListResult,
+  ArtbinFileRow,
   ArtbinFileWithTags,
   ArtbinFolderDetail,
   ArtbinFolderWithCounts,
@@ -44,7 +45,10 @@ import type {
   GetArtbinFolderInput,
   ListArtbinFilesInput,
   ListArtbinFoldersInput,
+  ListArtbinFolderTreeFilesInput,
   LuckyArtbinInput,
+  MoveArtbinFolderInput,
+  MoveArtbinFolderResult,
   RegisterArtbinFileInput,
   TagArtbinFileInput,
   TagArtbinFileResult,
@@ -54,13 +58,32 @@ import type {
   UpdateArtbinFolderInput,
 } from "../../orbs/artbin/store.ts";
 import {
+  createStreamingZipResponse,
+  type ZipEntry,
+} from "../../orbs/artbin/zip.ts";
+import {
+  getModelFormat,
+  resolveBspViewerAssets,
+  resolveModelViewerAssets,
+} from "../../orbs/artbin/bsp.ts";
+import {
+  decodeGameTexturePng,
+  extractWadTexturePng,
+  inspectWadBuffer,
+} from "../../orbs/artbin/wad.ts";
+import type { BspViewerProps } from "../../client/artbin/bsp-viewer.tsx";
+import type { ModelViewerProps } from "../../client/artbin/model-viewer.tsx";
+import {
   ArtbinErrorPage,
   ArtbinFilePage,
   ArtbinFolderPage,
   ArtbinFoldersPage,
   fileHref,
   folderHref,
+  mediaFileHref,
+  wadTextureHref,
   type ArtbinViewer,
+  type ArtbinWadTexturePreview,
   type BrowseViewMode,
 } from "../../views/artbin/index.ts";
 import { renderHtml, shortUsername } from "../../views/html.ts";
@@ -70,8 +93,10 @@ const artbinRoutes = route({
   folders: form("/folders"),
   folder: form("/folder/*path"),
   folderPreview: get("/folder-preview/*path"),
+  folderDownload: get("/folder-download/*path"),
   file: form("/file/*path"),
   media: get("/media/:fileId/*filename"),
+  wadTexture: get("/api/wad-texture/:fileId/:textureName"),
   api: route("/api", {
     lucky: post("/lucky"),
     assets: get("/assets"),
@@ -96,6 +121,9 @@ export interface ArtbinClient {
     input: GetArtbinFolderInput,
   ): MaybePromise<ArtbinFolderDetail | null>;
   listFiles(input?: ListArtbinFilesInput): MaybePromise<ArtbinFileListResult>;
+  listFolderTreeFiles?(
+    input: ListArtbinFolderTreeFilesInput,
+  ): MaybePromise<ArtbinFileRow[]>;
   getFile(input: GetArtbinFileInput): MaybePromise<ArtbinFileDetail | null>;
   listTags(): MaybePromise<ArtbinTagWithCount[]>;
   stats(): MaybePromise<ArtbinStats>;
@@ -108,6 +136,10 @@ export interface ArtbinClient {
     input: UpdateArtbinFolderInput,
     actorDid?: string | null,
   ): MaybePromise<ArtbinFolderWithCounts>;
+  moveFolder?(
+    input: MoveArtbinFolderInput,
+    actorDid?: string | null,
+  ): MaybePromise<MoveArtbinFolderResult>;
   deleteFolder(
     input: DeleteArtbinFolderInput,
     actorDid?: string | null,
@@ -136,6 +168,20 @@ export interface ArtbinClient {
     input: UntagArtbinFileInput,
     actorDid?: string | null,
   ): MaybePromise<UntagArtbinFileResult>;
+}
+
+async function readBucketObjectBytes(obj: {
+  body: ReadableStream | Uint8Array | ArrayBuffer | string | null;
+  arrayBuffer?: () => Promise<ArrayBuffer>;
+}): Promise<Uint8Array> {
+  if (typeof obj.arrayBuffer === "function") {
+    return new Uint8Array(await obj.arrayBuffer());
+  }
+  if (obj.body === null) return new Uint8Array(0);
+  if (obj.body instanceof Uint8Array) return obj.body;
+  if (obj.body instanceof ArrayBuffer) return new Uint8Array(obj.body);
+  if (typeof obj.body === "string") return new TextEncoder().encode(obj.body);
+  return new Uint8Array(await new Response(obj.body).arrayBuffer());
 }
 
 export interface ArtbinBucketLike {
@@ -671,12 +717,16 @@ export function createArtbinRouter(
         if (!detail) {
           return renderError(request, url, 404, "Folder not found.");
         }
+        const allFolders = viewer?.isOperator
+          ? await client.listFolders({ includeAll: true })
+          : [];
         return renderHtml(
           <ArtbinFolderPage
             viewer={viewer}
             requestUrl={url}
             authOrigin={getAuthOriginFn(url)}
             detail={detail}
+            allFolders={allFolders}
             notice={url.searchParams.get("notice")}
             error={url.searchParams.get("error")}
           />,
@@ -706,6 +756,42 @@ export function createArtbinRouter(
           formStr(formData, "action") || formStr(formData, "_action");
 
         try {
+          if (intent === "move-folder") {
+            if (!client.moveFolder) {
+              return redirect(
+                withQueryMessage(currentHref, {
+                  error: "Folder move is not supported",
+                }),
+                303,
+              );
+            }
+            const rawTarget = formStr(formData, "targetParentId");
+            const moved = await client.moveFolder(
+              {
+                id: detail.folder.id,
+                targetParentId: rawTarget || null,
+              },
+              auth.actorDid,
+            );
+            if (bucket && moved.renames.length > 0) {
+              for (const rename of moved.renames) {
+                const existing = await bucket.get(rename.from);
+                if (!existing) continue;
+                const bytes = await readBucketObjectBytes(existing);
+                await bucket.put(rename.to, bytes, {
+                  httpMetadata: existing.httpMetadata,
+                });
+                await bucket.delete(rename.from);
+              }
+            }
+            return redirect(
+              withQueryMessage(folderHref(moved.folder.slug), {
+                notice: `Moved folder to "${moved.folder.slug}".`,
+              }),
+              303,
+            );
+          }
+
           if (intent === "create-folder") {
             const name = formStr(formData, "name");
             const description = formStr(formData, "description") || null;
@@ -835,12 +921,93 @@ export function createArtbinRouter(
         if (!detail) {
           return renderError(request, url, 404, "File not found.");
         }
+
+        let bspViewerProps: BspViewerProps | null = null;
+        let modelViewerProps: ModelViewerProps | null = null;
+        let wadTextures: ArtbinWadTexturePreview[] | undefined;
+
+        const lowerName = detail.file.name.toLowerCase();
+        const isBsp = detail.file.kind === "map" && lowerName.endsWith(".bsp");
+        const modelFormat =
+          detail.file.kind === "model"
+            ? getModelFormat(detail.file.name)
+            : null;
+        const isWad = lowerName.endsWith(".wad");
+
+        if (isBsp) {
+          const rootFolderId =
+            detail.breadcrumbs[0]?.id ??
+            detail.folder?.id ??
+            detail.file.folder_id;
+          const treeFiles = client.listFolderTreeFiles
+            ? await client.listFolderTreeFiles({
+                folderId: rootFolderId,
+                limit: 5000,
+              })
+            : [detail.file];
+          let headerBytes: Uint8Array | undefined;
+          if (bucket) {
+            const headObj = await bucket.get(detail.file.path);
+            if (headObj) {
+              headerBytes = await readBucketObjectBytes(headObj);
+            }
+          }
+          const resolved = resolveBspViewerAssets(
+            detail.file,
+            treeFiles,
+            headerBytes,
+          );
+          bspViewerProps = {
+            bspUrl: mediaFileHref(detail.file),
+            wadUrls: resolved.wadUrls,
+            paletteUrl: resolved.paletteUrl,
+            format: resolved.format,
+            gameAssets: resolved.gameAssetUrls,
+            skybox: resolved.skyboxUrls,
+            sprites: resolved.spriteUrls,
+            sounds: resolved.soundUrls,
+          };
+        } else if (modelFormat) {
+          const folderFiles = client.listFolderTreeFiles
+            ? await client.listFolderTreeFiles({
+                folderId: detail.file.folder_id,
+                limit: 1000,
+              })
+            : [detail.file];
+          const resolved = resolveModelViewerAssets(detail.file, folderFiles);
+          if (resolved.format) {
+            modelViewerProps = {
+              modelUrl: mediaFileHref(detail.file),
+              format: resolved.format,
+              mtlUrl: resolved.mtlUrl,
+              textureUrl: resolved.textureUrl,
+              textures: resolved.availableTextures,
+              animUrls: resolved.animUrls,
+            };
+          }
+        } else if (isWad && bucket) {
+          const wadObj = await bucket.get(detail.file.path);
+          if (wadObj) {
+            const wadBytes = await readBucketObjectBytes(wadObj);
+            const inspected = inspectWadBuffer(wadBytes);
+            wadTextures = inspected.textures.map((t) => ({
+              name: t.name,
+              width: t.width,
+              height: t.height,
+              url: wadTextureHref(detail.file.id, t.name),
+            }));
+          }
+        }
+
         return renderHtml(
           <ArtbinFilePage
             viewer={viewer}
             requestUrl={url}
             authOrigin={getAuthOriginFn(url)}
             detail={detail}
+            bspViewerProps={bspViewerProps}
+            modelViewerProps={modelViewerProps}
+            wadTextures={wadTextures}
             notice={url.searchParams.get("notice")}
             error={url.searchParams.get("error")}
           />,
@@ -993,6 +1160,78 @@ export function createArtbinRouter(
     );
   });
 
+  router.map(artbinRoutes.folderDownload, async ({ params }) => {
+    if (!bucket) {
+      return new Response("Media storage not configured", { status: 503 });
+    }
+    const slug = decodeWildcardPath(params.path);
+    if (!slug) {
+      return new Response("Folder not found", { status: 404 });
+    }
+    const detail = await client.getFolder({ slug });
+    if (!detail) {
+      return new Response("Folder not found", { status: 404 });
+    }
+    const treeFiles = client.listFolderTreeFiles
+      ? await client.listFolderTreeFiles({
+          folderId: detail.folder.id,
+          limit: 2000,
+        })
+      : detail.files;
+    const prefix = `${detail.folder.slug}/`;
+    const activeBucket = bucket;
+    async function* generateEntries(): AsyncGenerator<ZipEntry> {
+      for (const f of treeFiles) {
+        const obj = await activeBucket.get(f.path);
+        if (!obj) continue;
+        const bytes = await readBucketObjectBytes(obj);
+        const relName = f.path.startsWith(prefix)
+          ? f.path.slice(prefix.length)
+          : f.name;
+        yield {
+          name: relName,
+          bytes,
+          modifiedAt: new Date(f.created_at),
+        };
+      }
+    }
+    const zipFilename = `${detail.folder.slug.split("/").pop() || "artbin"}.zip`;
+    return createStreamingZipResponse(generateEntries(), zipFilename);
+  });
+
+  router.map(artbinRoutes.wadTexture, async ({ params }) => {
+    if (!bucket) {
+      return new Response("Media storage not configured", { status: 503 });
+    }
+    const detail = await client.getFile({ id: params.fileId });
+    if (!detail) {
+      return new Response("WAD file not found", { status: 404 });
+    }
+    const obj = await bucket.get(detail.file.path);
+    if (!obj) {
+      return new Response("WAD object not found", { status: 404 });
+    }
+    const wadBytes = await readBucketObjectBytes(obj);
+    const textureName = decodeURIComponent(params.textureName);
+    const png = await extractWadTexturePng(wadBytes, textureName);
+    if (!png) {
+      return new Response("WAD texture not found", { status: 404 });
+    }
+    return new Response(
+      png.png.buffer.slice(
+        png.png.byteOffset,
+        png.png.byteOffset + png.png.byteLength,
+      ) as ArrayBuffer,
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "image/png",
+          "Cache-Control": "public, max-age=86400",
+        },
+      },
+    );
+  });
+
   router.map(artbinRoutes.media, async ({ request, url, params }) => {
     if (!bucket) {
       return new Response("Media storage not configured", { status: 503 });
@@ -1003,6 +1242,7 @@ export function createArtbinRouter(
     }
 
     const wantPreview = url.searchParams.get("preview") === "1";
+    const wantDecode = url.searchParams.get("decode") === "1";
     let obj = null;
     let servedPreview = false;
 
@@ -1017,6 +1257,26 @@ export function createArtbinRouter(
     }
     if (!obj) {
       return new Response("Media object not found", { status: 404 });
+    }
+
+    if (wantDecode && !servedPreview) {
+      const rawBytes = await readBucketObjectBytes(obj);
+      const decoded = await decodeGameTexturePng(rawBytes, detail.file.name);
+      if (decoded) {
+        return new Response(
+          decoded.png.buffer.slice(
+            decoded.png.byteOffset,
+            decoded.png.byteOffset + decoded.png.byteLength,
+          ) as ArrayBuffer,
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "image/png",
+              "Cache-Control": "public, max-age=31536000, immutable",
+            },
+          },
+        );
+      }
     }
 
     const headers = new Headers();

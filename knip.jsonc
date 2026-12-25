@@ -6,6 +6,7 @@
     "apps/hub": {
       "entry": [
         // Keep in step with rollupOptions.input in apps/hub/vite.config.ts.
+        "src/client/artbin-client.tsx",
         "src/client/auth-doodle-client.ts",
         "src/client/fourm/app.ts",
         "src/client/fourm/codemirror.ts",
@@ -28,6 +29,9 @@
     },
     "packages/orbit": {
       "entry": ["__tests__/mcp-binding.types.ts"],
+    },
+    "apps/cli": {
+      "ignoreBinaries": ["7z"],
     },
     "apps/infra": {
       // `wrangler dev` runs through dev-reload.mjs, which knip can't follow.

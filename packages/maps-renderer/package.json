@@ -63,7 +63,7 @@
     "typegpu": "0.12.10",
     "wgpu-matrix": "^3.4.2",
     "zod": "^4.6.7",
-    "@harrhy/schmovement": "0.1.0"
+    "@harrhy/schmovement": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

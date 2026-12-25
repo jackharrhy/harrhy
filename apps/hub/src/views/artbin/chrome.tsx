@@ -78,6 +78,22 @@ export function folderPreviewHref(slug: string): string {
   return `/folder-preview/${encodePathSegments(slug)}`;
 }
 
+export function folderDownloadHref(slug: string): string {
+  return `/folder-download/${encodePathSegments(slug)}`;
+}
+
+export function wadTextureHref(fileId: string, textureName: string): string {
+  return `/api/wad-texture/${encodeURIComponent(fileId)}/${encodeURIComponent(textureName)}`;
+}
+
+export function isDecodedGameTexture(
+  file: Pick<ArtbinFileRow, "name" | "has_preview">,
+): boolean {
+  if (file.has_preview) return false;
+  const lower = file.name.toLowerCase();
+  return lower.endsWith(".tga") || lower.endsWith(".wal");
+}
+
 export function fileHref(path: string): string {
   return `/file/${encodePathSegments(path)}`;
 }
@@ -193,6 +209,7 @@ export function ArtbinDocument(handle: Handle<ArtbinDocumentProps>) {
         <body>
           {children}
           <script type="module" src="/assets/harbour-client.js" />
+          <script type="module" src="/assets/artbin-client.js" />
         </body>
       </html>
     );
@@ -428,6 +445,87 @@ function renderMediaCardContents(props: MediaCardProps) {
         {props.footer}
       </div>
     </>
+  );
+}
+
+const folderCollageGridStyle = css({
+  display: "grid",
+  gap: "1px",
+  gridTemplateColumns: "1fr 1fr",
+  gridTemplateRows: "1fr 1fr",
+  height: "100%",
+  width: "100%",
+  background: theme.color.borderLight,
+});
+
+const folderCollageCellStyle = css({
+  background: theme.color.hover,
+  height: "100%",
+  overflow: "hidden",
+  width: "100%",
+});
+
+const folderCollageImgStyle = css({
+  display: "block",
+  height: "100%",
+  objectFit: "cover",
+  width: "100%",
+});
+
+export interface FolderCollagePreviewProps {
+  files: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly kind: string;
+    readonly has_preview: number;
+  }>;
+}
+
+export function FolderCollagePreview(
+  handle: Handle<FolderCollagePreviewProps>,
+) {
+  return () => {
+    const items = handle.props.files.slice(0, 4);
+    return (
+      <div mix={folderCollageGridStyle}>
+        {items.map((item) => {
+          const base = mediaFileHref(item, {
+            preview: Boolean(item.has_preview),
+          });
+          const src = isDecodedGameTexture(item) ? `${base}?decode=1` : base;
+          return (
+            <div key={item.id} mix={folderCollageCellStyle}>
+              <img
+                src={src}
+                alt=""
+                loading="lazy"
+                mix={[
+                  folderCollageImgStyle,
+                  item.kind === "texture" ? pixelatedImageStyle : undefined,
+                ]}
+              />
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+}
+
+export interface ArtbinIslandProps {
+  name: "bsp-viewer" | "model-viewer" | "infinite-files";
+  props: Record<string, unknown>;
+}
+
+const islandHostStyle = css({ width: "100%" });
+
+export function ArtbinIsland(handle: Handle<ArtbinIslandProps>) {
+  return () => (
+    <div
+      data-artbin-island={handle.props.name}
+      data-props={JSON.stringify(handle.props.props)}
+      mix={islandHostStyle}
+    />
   );
 }
 

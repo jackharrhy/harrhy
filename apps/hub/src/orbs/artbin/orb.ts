@@ -10,6 +10,7 @@ import {
   createArtbinStore,
   type ArtbinFileDetail,
   type ArtbinFileListResult,
+  type ArtbinFileRow,
   type ArtbinFileWithTags,
   type ArtbinFolderDetail,
   type ArtbinFolderWithCounts,
@@ -27,7 +28,10 @@ import {
   type GetArtbinFolderInput,
   type ListArtbinFilesInput,
   type ListArtbinFoldersInput,
+  type ListArtbinFolderTreeFilesInput,
   type LuckyArtbinInput,
+  type MoveArtbinFolderInput,
+  type MoveArtbinFolderResult,
   type RegisterArtbinFileInput,
   type TagArtbinFileInput,
   type TagArtbinFileResult,
@@ -91,6 +95,14 @@ export class ArtbinOrbObject extends DurableObject<HubEnv> {
     return this.runLogged("listFiles", null, (s) => s.listFiles(input));
   }
 
+  listFolderTreeFiles(
+    input: ListArtbinFolderTreeFilesInput,
+  ): Promise<ArtbinFileRow[]> {
+    return this.runLogged("listFolderTreeFiles", null, (s) =>
+      s.listFolderTreeFiles(input),
+    );
+  }
+
   getFile(input: GetArtbinFileInput): Promise<ArtbinFileDetail | null> {
     return this.runLogged("getFile", null, (s) => s.getFile(input));
   }
@@ -122,6 +134,15 @@ export class ArtbinOrbObject extends DurableObject<HubEnv> {
   ): Promise<ArtbinFolderWithCounts> {
     return this.runLogged("updateFolder", actorDid ?? null, (s) =>
       s.updateFolder(input, actorDid),
+    );
+  }
+
+  moveFolder(
+    input: MoveArtbinFolderInput,
+    actorDid?: string | null,
+  ): Promise<MoveArtbinFolderResult> {
+    return this.runLogged("moveFolder", actorDid ?? null, (s) =>
+      s.moveFolder(input, actorDid),
     );
   }
 

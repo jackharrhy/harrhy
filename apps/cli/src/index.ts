@@ -1,3 +1,4 @@
+import { runArtbin } from "./artbin/index.ts";
 import { runLogin, runLogout, runWhoami } from "./commands/auth.ts";
 import { runFire } from "./commands/fire.ts";
 import { runInfra } from "./commands/infra.ts";
@@ -46,6 +47,13 @@ const STATIC_CLI_COMMANDS: readonly CliCommandDef[] = [
     summary: "Clear local CLI session",
     visibility: "authenticated",
     run: runLogout,
+  },
+  {
+    name: "artbin",
+    usage: "artbin <subcommand>",
+    summary: "Artbin archive: bulk upload, archive extract & site scrapers",
+    visibility: "operator",
+    run: (rest) => runArtbin(rest, activeDispatchCtx),
   },
   {
     name: "fire",
