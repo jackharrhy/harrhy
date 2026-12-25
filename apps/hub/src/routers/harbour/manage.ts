@@ -471,6 +471,7 @@ export function createManageActions(
           analytics,
           mediaAssets,
           memberDirectory,
+          requestUrl: url,
           viewAs,
         }),
       );

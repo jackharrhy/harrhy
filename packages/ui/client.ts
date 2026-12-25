@@ -51,12 +51,15 @@ const STUDIO_SIDEBAR_BACKDROP_SELECTOR =
 const STUDIO_SIDEBAR_SELECTOR = "[data-studio-sidebar], #studio-sidebar";
 const STUDIO_WORKSPACE_GRID_SELECTOR = "[data-workspace-grid]";
 const STUDIO_DIALOG_BACKDROP_SELECTOR = "[data-studio-dialog-backdrop]";
+const STUDIO_DOMAIN_SWITCHER_OPEN_SELECTOR =
+  "details[data-hui-domain-switcher][open]";
 
 const boundSearchableSelectRoots = new WeakMap<EnhancementRoot, () => void>();
 const boundCopyButtonRoots = new WeakMap<EnhancementRoot, () => void>();
 const boundAutoSubmitRoots = new WeakMap<EnhancementRoot, () => void>();
 const boundTagComboboxRoots = new WeakMap<EnhancementRoot, () => void>();
 const boundStudioChromeRoots = new WeakMap<EnhancementRoot, () => void>();
+const boundDomainSwitcherRoots = new WeakMap<EnhancementRoot, () => void>();
 
 function resolveRoot(root?: EnhancementRoot): EnhancementRoot | undefined {
   if (root) return root;
@@ -1071,6 +1074,64 @@ function navigateStudioDialogClose(
 }
 
 /**
+ * Enhances `<StudioDomainSwitcher>` (`details[data-hui-domain-switcher]`) elements
+ * with outside-click and Escape dismissal.
+ */
+export function bindDomainSwitcher(root?: EnhancementRoot): () => void {
+  const targetRoot = resolveRoot(root);
+  if (!targetRoot) return () => {};
+
+  const existing = boundDomainSwitcherRoots.get(targetRoot);
+  if (existing) return existing;
+
+  const ownerDoc = getOwnerDocument(targetRoot);
+  const controller = new AbortController();
+  const { signal } = controller;
+
+  const closeOpen = (except?: Node | null): number => {
+    let closed = 0;
+    for (const details of queryAllWithin<HTMLDetailsElement>(
+      targetRoot,
+      STUDIO_DOMAIN_SWITCHER_OPEN_SELECTOR,
+    )) {
+      if (except && (details === except || details.contains(except))) continue;
+      details.open = false;
+      closed += 1;
+    }
+    return closed;
+  };
+
+  targetRoot.addEventListener(
+    "click",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      closeOpen(target);
+    },
+    { signal },
+  );
+
+  (ownerDoc ?? targetRoot).addEventListener(
+    "keydown",
+    (event) => {
+      const keyEvent = event as KeyboardEvent;
+      if (keyEvent.key !== "Escape" || keyEvent.defaultPrevented) return;
+      if (closeOpen() > 0) {
+        keyEvent.stopImmediatePropagation();
+      }
+    },
+    { signal },
+  );
+
+  const dispose = () => {
+    controller.abort();
+    boundDomainSwitcherRoots.delete(targetRoot);
+  };
+  boundDomainSwitcherRoots.set(targetRoot, dispose);
+  return dispose;
+}
+
+/**
  * Enhances `@harrhy/ui/studio` shell & dialog chrome via delegated events:
  * desktop sidebar collapse, mobile sidebar drawer toggle & backdrop dismissal,
  * `StudioEditorDialog` backdrop click & Escape dismissal, and `a[data-vt-hero]` view-transition hints.
@@ -1085,6 +1146,7 @@ export function bindStudioChrome(root?: EnhancementRoot): () => void {
   const ownerDoc = getOwnerDocument(targetRoot);
   const controller = new AbortController();
   const { signal } = controller;
+  const disposeDomainSwitcher = bindDomainSwitcher(targetRoot);
 
   targetRoot.addEventListener(
     "click",
@@ -1189,6 +1251,7 @@ export function bindStudioChrome(root?: EnhancementRoot): () => void {
   );
 
   const dispose = () => {
+    disposeDomainSwitcher();
     controller.abort();
     boundStudioChromeRoots.delete(targetRoot);
   };

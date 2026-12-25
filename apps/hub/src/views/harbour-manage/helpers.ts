@@ -71,6 +71,8 @@ export interface HarbourManagePageProps {
   liveSiteHref?: string;
   /** Optional display-name lookup for portal members (used in preview/prototype mode). */
   memberDirectory?: Record<string, { name: string; contact: string }>;
+  /** Incoming request URL used for the top-left domain switcher. */
+  requestUrl?: URL;
   /** Superadmin-only live "View as" account switcher state. */
   viewAs?: {
     activeDid: string | null;

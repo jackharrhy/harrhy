@@ -9,11 +9,11 @@ import {
   Stack,
 } from "@harrhy/ui/native";
 import {
-  renderStudioShell,
   STUDIO_VIEW_TRANSITION_CSS,
   studioBodyStyles,
   studioFooterLinkStyles,
   StudioMainPane,
+  StudioShell,
   studioSidebarFooterRowStyles,
   StudioSidebarNav,
   studioTopCrumbStyles,
@@ -28,6 +28,7 @@ import {
   tokens,
 } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
+import { DomainSwitcher } from "../domain-switcher.tsx";
 import type { ListWithCounts } from "../../orbs/lists/store.ts";
 import type {
   PlowCapabilities,
@@ -338,6 +339,7 @@ export interface PlowManagePageProps {
   readonly actor: string;
   readonly actorDid?: string;
   readonly accountLabels?: Record<string, string>;
+  readonly requestUrl?: URL;
   readonly activeTab: PlowManageTab;
   readonly listsOrigin: string;
   readonly plowList: ListWithCounts | null;
@@ -835,17 +837,20 @@ export function renderPlowManagePage(props: PlowManagePageProps): RemixNode {
 
   return (
     <PlowManageDocument title={`Manage · ${SITE_TITLE}`}>
-      {renderStudioShell({
-        topLeft: (
+      <StudioShell
+        topLeft={
           <>
-            <a href={plowRoutes.manage.href()} mix={studioBrandLinkStyles}>
-              Where the Plow
-            </a>
+            <DomainSwitcher
+              currentId="hub:plow"
+              requestUrl={props.requestUrl}
+              enabled={caps.isSuperadmin}
+              homeHref={plowRoutes.manage.href()}
+            />
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>Manage</span>
           </>
-        ),
-        topRight: (
+        }
+        topRight={
           <div style="display:flex;align-items:center;gap:0.45rem">
             <a
               href={plowRoutes.home.href()}
@@ -858,8 +863,8 @@ export function renderPlowManagePage(props: PlowManagePageProps): RemixNode {
               {props.actor}
             </span>
           </div>
-        ),
-        sidebar: (
+        }
+        sidebar={
           <StudioSidebarNav
             sections={navSections}
             footer={
@@ -877,8 +882,8 @@ export function renderPlowManagePage(props: PlowManagePageProps): RemixNode {
               </div>
             }
           />
-        ),
-        main: (
+        }
+        main={
           <StudioMainPane>
             {props.notice ? (
               <Notice tone="success">{props.notice}</Notice>
@@ -886,8 +891,8 @@ export function renderPlowManagePage(props: PlowManagePageProps): RemixNode {
             {props.error ? <Notice tone="danger">{props.error}</Notice> : null}
             {tabContent}
           </StudioMainPane>
-        ),
-      })}
+        }
+      />
     </PlowManageDocument>
   );
 }
@@ -898,18 +903,18 @@ export function renderPlowManageForbidden(props: {
 }): RemixNode {
   return (
     <PlowManageDocument title={`Access Denied · ${SITE_TITLE}`}>
-      {renderStudioShell({
-        hideSidebar: true,
-        topLeft: (
+      <StudioShell
+        hideSidebar
+        topLeft={
           <>
             <a href={plowRoutes.home.href()} mix={studioBrandLinkStyles}>
-              Where the Plow
+              plow.harrhy.xyz
             </a>
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>Manage</span>
           </>
-        ),
-        topRight: (
+        }
+        topRight={
           <a
             href={plowRoutes.home.href()}
             data-rmx-document
@@ -917,8 +922,8 @@ export function renderPlowManageForbidden(props: {
           >
             View Map ↗
           </a>
-        ),
-        main: (
+        }
+        main={
           <StudioMainPane maxWidth="36rem">
             <div mix={studioCardStyles}>
               <h1 mix={pageTitleStyles}>Access denied</h1>
@@ -933,8 +938,8 @@ export function renderPlowManageForbidden(props: {
               </div>
             </div>
           </StudioMainPane>
-        ),
-      })}
+        }
+      />
     </PlowManageDocument>
   );
 }

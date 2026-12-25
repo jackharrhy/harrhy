@@ -1,6 +1,8 @@
+import { studioTopSlashStyles } from "@harrhy/ui/studio";
 import { tokens } from "@harrhy/ui/theme";
-import { css } from "remix/component";
+import { css, type Handle } from "remix/component";
 import type { SiteKit } from "../../shared/sites.ts";
+import { DomainSwitcher } from "../domain-switcher.tsx";
 import { cmsMobileMenuBtnStyles } from "./styles.ts";
 
 export * from "./styles.ts";
@@ -139,6 +141,51 @@ export function renderTeaCmsSidebarToggle(ariaLabel: string) {
       </svg>
     </button>
   );
+}
+
+export function TeaCmsDomainSwitcher(
+  handle: Handle<{
+    origin?: string;
+    authOrigin?: string;
+    isOperator?: boolean;
+  }>,
+) {
+  return () => {
+    const { origin, authOrigin, isOperator } = handle.props;
+    const requestUrl = (() => {
+      if (origin) {
+        try {
+          return new URL(origin);
+        } catch {
+          // fall through
+        }
+      }
+      if (authOrigin) {
+        try {
+          const parsed = new URL(authOrigin);
+          if (parsed.hostname.startsWith("auth.")) {
+            parsed.hostname = `teacms.${parsed.hostname.slice("auth.".length)}`;
+          }
+          return parsed;
+        } catch {
+          // fall through
+        }
+      }
+      return undefined;
+    })();
+
+    return (
+      <>
+        <DomainSwitcher
+          currentId="app:cms"
+          requestUrl={requestUrl}
+          enabled={Boolean(isOperator)}
+          homeHref="/"
+        />
+        <span mix={studioTopSlashStyles}>/</span>
+      </>
+    );
+  };
 }
 
 export function renderTeaCmsSiteTrigger(

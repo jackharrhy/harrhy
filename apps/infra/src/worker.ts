@@ -648,6 +648,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
           renderTelemetryShell({
             title: "System | Infra",
             view: "system",
+            requestUrl: url,
             windowId,
             stats,
             budget,
@@ -709,6 +710,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
             title: `${entry.label} | Infra`,
             view: "orbs",
             crumb: entry.label.toLowerCase(),
+            requestUrl: url,
             windowId,
             stats,
             budget,
@@ -745,6 +747,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
             title: `${spec.name} | Infra`,
             view: "host",
             crumb: spec.name,
+            requestUrl: url,
             windowId,
             stats,
             budget,
@@ -798,6 +801,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
           renderTelemetryShell({
             title: "Stream | Infra",
             view: "stream",
+            requestUrl: url,
             windowId,
             stats,
             budget,
@@ -829,6 +833,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
           renderTelemetryShell({
             title: "Traces | Infra",
             view: "traces",
+            requestUrl: url,
             windowId,
             stats,
             budget,
@@ -851,6 +856,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
             title: `Trace ${traceId.slice(0, 12)} | Infra`,
             view: "traces",
             crumb: `traces / ${traceId.slice(0, 12)}`,
+            requestUrl: url,
             windowId,
             stats,
             budget,
@@ -874,6 +880,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
           renderTelemetryShell({
             title: "Analytics | Infra",
             view: "analytics",
+            requestUrl: url,
             crumb:
               siteId === "all"
                 ? "analytics / all sites"
@@ -903,6 +910,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
           renderTelemetryShell({
             title: "Map & Globe | Infra",
             view: "map",
+            requestUrl: url,
             windowId,
             stats,
             budget,
@@ -928,6 +936,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
           renderTelemetryShell({
             title: "Budget & Gears | Infra",
             view: "budget",
+            requestUrl: url,
             windowId,
             stats,
             budget,
@@ -949,6 +958,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
           renderTelemetryShell({
             title: "Archives | Infra",
             view: "archives",
+            requestUrl: url,
             windowId,
             stats,
             budget,

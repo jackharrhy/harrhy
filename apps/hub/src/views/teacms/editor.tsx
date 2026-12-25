@@ -20,6 +20,7 @@ import type { SiteStorageStats } from "../../site-adapter.ts";
 import { compactGraphiteTheme, type PageUser } from "../html.ts";
 import { renderSitePreviewNode } from "../standalone-site.tsx";
 import {
+  TeaCmsDomainSwitcher,
   renderTeaCmsSidebarToggle,
   renderTeaCmsSiteTrigger,
   type TeaCmsPageInspectorItem,
@@ -226,6 +227,7 @@ const cmsPreviewInnerStyles = css({
 
 export function renderTeaCmsEditor(props: {
   user: PageUser;
+  isOperator?: boolean;
   localDomain: string;
   site: SiteKit;
   sites: SiteKit[];
@@ -288,6 +290,11 @@ export function renderTeaCmsEditor(props: {
         <header mix={cmsTopBarStyles}>
           <div mix={cmsTopGroupStyles}>
             {renderTeaCmsSidebarToggle("Toggle files sidebar")}
+            <TeaCmsDomainSwitcher
+              origin={origin}
+              authOrigin={props.authOrigin}
+              isOperator={props.isOperator}
+            />
             {renderTeaCmsSiteTrigger(site, sites)}
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>

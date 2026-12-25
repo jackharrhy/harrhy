@@ -1,15 +1,16 @@
 import { getHarbourEntityAccessPolicy } from "@harrhy/orbit/rebac";
 import { ButtonLink, Notice } from "@harrhy/ui/native";
 import {
-  renderStudioShell,
   studioFooterLinkStyles,
   StudioMainPane,
+  StudioShell,
   studioSidebarFooterRowStyles,
   StudioSidebarNav,
   studioTopCrumbStyles,
   studioTopSlashStyles,
 } from "@harrhy/ui/studio";
 import type { RemixNode } from "remix/component";
+import { DomainSwitcher } from "../../domain-switcher.tsx";
 import type { EnrichedHarbourEntity } from "../../../orbs/harbour/store/index.ts";
 import {
   formatAccountLabel,
@@ -218,39 +219,46 @@ export function renderEntityPortalPage(
 
   return (
     <ManageDocument title={`${portalEntity.entity_name} | Silicon Harbour`}>
-      {renderStudioShell({
-        topLeft: (
+      <StudioShell
+        topLeft={
           <>
-            <a href={buildHref({ tab: "jobs" })} mix={brandLinkStyles}>
-              <img
-                src="/siliconharbour.svg"
-                alt=""
-                style="height:1.35rem;width:auto;display:block"
-              />
-              <span>siliconharbour.dev</span>
-            </a>
+            <DomainSwitcher
+              currentId="hub:siliconharbour"
+              requestUrl={props.requestUrl}
+              enabled={capabilities.isSuperadmin || Boolean(props.viewAs)}
+              homeHref={buildHref({ tab: "jobs" })}
+              icon={
+                <img
+                  src="/siliconharbour.svg"
+                  alt=""
+                  style="height:1.2rem;width:auto;display:block"
+                />
+              }
+            />
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>{portalEntity.entity_name}</span>
           </>
-        ),
-        topRight: topRightSlot ?? (
-          <div mix={topRightBarStyles}>
-            {renderViewAsSwitcher(props.viewAs)}
-            {capabilities.isSuperadmin && (
-              <ButtonLink
-                href={adminBasePath}
-                variant="quiet"
-                style="min-height:1.85rem;padding:0.2rem 0.55rem;font-size:0.78rem"
-              >
-                Back to Admin
-              </ButtonLink>
-            )}
-            <HarbourBadge tone="default">
-              {isPortalAdmin ? "Admin" : "Moderator"}
-            </HarbourBadge>
-          </div>
-        ),
-        sidebar: (
+        }
+        topRight={
+          topRightSlot ?? (
+            <div mix={topRightBarStyles}>
+              {renderViewAsSwitcher(props.viewAs)}
+              {capabilities.isSuperadmin && (
+                <ButtonLink
+                  href={adminBasePath}
+                  variant="quiet"
+                  style="min-height:1.85rem;padding:0.2rem 0.55rem;font-size:0.78rem"
+                >
+                  Back to Admin
+                </ButtonLink>
+              )}
+              <HarbourBadge tone="default">
+                {isPortalAdmin ? "Admin" : "Moderator"}
+              </HarbourBadge>
+            </div>
+          )
+        }
+        sidebar={
           <StudioSidebarNav
             sections={navSections}
             footer={
@@ -270,15 +278,15 @@ export function renderEntityPortalPage(
               </div>
             }
           />
-        ),
-        main: (
+        }
+        main={
           <StudioMainPane dialog={editorDialog}>
             {notice && <Notice tone="success">{notice}</Notice>}
             {error && <Notice tone="danger">{error}</Notice>}
             {mainBody}
           </StudioMainPane>
-        ),
-      })}
+        }
+      />
     </ManageDocument>
   );
 }

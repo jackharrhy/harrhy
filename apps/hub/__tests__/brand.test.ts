@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { renderToString } from "remix/component/server";
 import { BRANDS, SITE_BRAND_IDS } from "../src/brand.gen.ts";
 import {
   brandHref,
   brandIdFor,
   brandOrigin,
+  buildDomainSwitcherItems,
   serveBrandIcon,
 } from "../src/brand.ts";
 import { KNOWN_SITE_IDS } from "../src/shared/sites.ts";
+import { DomainSwitcher } from "../src/views/domain-switcher.tsx";
 
 test("every brand has an emoji and a #rrggbb colour", () => {
   for (const [id, b] of Object.entries(BRANDS)) {
@@ -79,4 +82,43 @@ test("brandOrigin and brandHref derive prod and local dev URLs from Lean Brand",
     brandHref("hub:plow", devUrl, { manage: true }),
     "http://plow.localhost:4200/manage",
   );
+});
+
+test("DomainSwitcher renders current domain and Lean Brand switcher menu when enabled", async () => {
+  const prodUrl = new URL("https://plow.harrhy.xyz/manage");
+  const items = buildDomainSwitcherItems(prodUrl, { currentId: "hub:plow" });
+  assert.ok(items.length >= 8);
+  assert.equal(items.find((i) => i.id === "hub:plow")?.current, true);
+  assert.equal(
+    items.find((i) => i.id === "infra")?.href,
+    "https://infra.harrhy.xyz",
+  );
+
+  const enabledHtml = await renderToString(
+    DomainSwitcher({
+      props: {
+        currentId: "hub:plow",
+        requestUrl: prodUrl,
+        enabled: true,
+        homeHref: "/manage",
+      },
+    } as never)(),
+  );
+  assert.match(enabledHtml, /data-hui-domain-switcher/);
+  assert.match(enabledHtml, /plow\.harrhy\.xyz/);
+  assert.match(enabledHtml, /https:\/\/infra\.harrhy\.xyz/);
+  assert.match(enabledHtml, /https:\/\/lists\.harrhy\.xyz\/manage/);
+
+  const disabledHtml = await renderToString(
+    DomainSwitcher({
+      props: {
+        currentId: "hub:plow",
+        requestUrl: prodUrl,
+        enabled: false,
+        homeHref: "/manage",
+      },
+    } as never)(),
+  );
+  assert.doesNotMatch(disabledHtml, /data-hui-domain-switcher/);
+  assert.match(disabledHtml, /plow\.harrhy\.xyz/);
 });

@@ -262,6 +262,7 @@ export function createPortalActions(
           error: flash.error,
           snapshot,
           memberDirectory,
+          requestUrl: url,
           viewAs,
         }),
       );

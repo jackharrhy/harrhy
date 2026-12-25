@@ -264,6 +264,7 @@ export function renderHarbourManagePage(
     capabilities,
     displayUser,
     liveSiteHref,
+    requestUrl: props.requestUrl,
     viewAs: props.viewAs,
     topRightSlot,
     notice,

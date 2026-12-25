@@ -1,10 +1,10 @@
 import { Button, ButtonLink, Input, Notice, Textarea } from "@harrhy/ui/native";
 import {
-  renderStudioShell,
   STUDIO_VIEW_TRANSITION_CSS,
   studioBodyStyles,
   studioFooterLinkStyles,
   StudioMainPane,
+  StudioShell,
   studioSidebarFooterRowStyles,
   StudioSidebarNav,
   studioTopCrumbStyles,
@@ -13,6 +13,7 @@ import {
 } from "@harrhy/ui/studio";
 import { themeRoot, themeStyles } from "@harrhy/ui/theme";
 import type { Handle, RemixNode } from "remix/component";
+import { DomainSwitcher } from "../domain-switcher.tsx";
 import type {
   EnrichedHarbourEntity,
   HarbourActorCapabilities,
@@ -537,6 +538,7 @@ export function renderManageStudioFrame(params: {
   capabilities: HarbourActorCapabilities;
   displayUser: string;
   liveSiteHref: string;
+  requestUrl?: URL;
   viewAs?: HarbourManagePageProps["viewAs"];
   topRightSlot?: RemixNode;
   notice?: string | null;
@@ -550,6 +552,7 @@ export function renderManageStudioFrame(params: {
     capabilities,
     displayUser,
     liveSiteHref,
+    requestUrl,
     viewAs,
     topRightSlot,
     notice,
@@ -560,30 +563,37 @@ export function renderManageStudioFrame(params: {
 
   return (
     <ManageDocument title="Manage | Silicon Harbour">
-      {renderStudioShell({
-        topLeft: (
+      <StudioShell
+        topLeft={
           <>
-            <a href={homeHref} mix={brandLinkStyles}>
-              <img
-                src="/siliconharbour.svg"
-                alt=""
-                style="height:1.35rem;width:auto;display:block"
-              />
-              <span>siliconharbour.dev</span>
-            </a>
+            <DomainSwitcher
+              currentId="hub:siliconharbour"
+              requestUrl={requestUrl}
+              enabled={capabilities.isSuperadmin || Boolean(viewAs)}
+              homeHref={homeHref}
+              icon={
+                <img
+                  src="/siliconharbour.svg"
+                  alt=""
+                  style="height:1.2rem;width:auto;display:block"
+                />
+              }
+            />
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>Manage</span>
           </>
-        ),
-        topRight: topRightSlot ?? (
-          <div mix={topRightBarStyles}>
-            {renderViewAsSwitcher(viewAs)}
-            <HarbourBadge tone="default">
-              {formatRoleLabel(capabilities)}
-            </HarbourBadge>
-          </div>
-        ),
-        sidebar: (
+        }
+        topRight={
+          topRightSlot ?? (
+            <div mix={topRightBarStyles}>
+              {renderViewAsSwitcher(viewAs)}
+              <HarbourBadge tone="default">
+                {formatRoleLabel(capabilities)}
+              </HarbourBadge>
+            </div>
+          )
+        }
+        sidebar={
           <StudioSidebarNav
             sections={navSections}
             footer={
@@ -601,15 +611,15 @@ export function renderManageStudioFrame(params: {
               </div>
             }
           />
-        ),
-        main: (
+        }
+        main={
           <StudioMainPane dialog={editorDialog ?? null}>
             {notice && <Notice tone="success">{notice}</Notice>}
             {error && <Notice tone="danger">{error}</Notice>}
             {mainBody}
           </StudioMainPane>
-        ),
-      })}
+        }
+      />
     </ManageDocument>
   );
 }
@@ -620,9 +630,9 @@ export function renderHarbourManageForbidden(props: {
 }): RemixNode {
   return (
     <ManageDocument title="Access Denied | Silicon Harbour">
-      {renderStudioShell({
-        hideSidebar: true,
-        topLeft: (
+      <StudioShell
+        hideSidebar
+        topLeft={
           <>
             <a href="/" mix={brandLinkStyles}>
               <img
@@ -635,8 +645,8 @@ export function renderHarbourManageForbidden(props: {
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>Manage</span>
           </>
-        ),
-        main: (
+        }
+        main={
           <StudioMainPane maxWidth="38rem">
             <div mix={formCardStyles}>
               <h1 mix={pageHeadingStyles}>Access Denied</h1>
@@ -654,8 +664,8 @@ export function renderHarbourManageForbidden(props: {
               </div>
             </div>
           </StudioMainPane>
-        ),
-      })}
+        }
+      />
     </ManageDocument>
   );
 }

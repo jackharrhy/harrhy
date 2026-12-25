@@ -71,6 +71,251 @@ export const studioTopCrumbStyles = css({
   whiteSpace: "nowrap",
 });
 
+export interface StudioDomainItem {
+  id: string;
+  domain: string;
+  label: string;
+  href: string;
+  emoji?: string;
+  color?: string;
+  current?: boolean;
+}
+
+export interface StudioDomainSwitcherProps {
+  /** The domain the user is currently on (e.g. `infra.harrhy.xyz`, `plow.harrhy.xyz`). */
+  currentDomain: string;
+  /** Fallback link href when no multi-domain menu is shown. Defaults to `/`. */
+  homeHref?: string;
+  /** Optional leading icon/mark shown before the domain text. */
+  icon?: RemixNode;
+  /** Domains available to switch to. Renders a dropdown when 2+ items are present. */
+  items?: readonly StudioDomainItem[];
+}
+
+const studioDomainLinkStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.4rem",
+  padding: "0.18rem 0.35rem",
+  borderRadius: "4px",
+  color: tokens.ink,
+  textDecoration: "none",
+  fontFamily: tokens.font.display,
+  fontWeight: 650,
+  fontSize: "0.85rem",
+  letterSpacing: "-0.015em",
+  lineHeight: 1.2,
+  whiteSpace: "nowrap",
+  "&:hover": {
+    background: tokens.canvas,
+  },
+});
+
+const studioDomainDetailsStyles = css({
+  position: "relative",
+  display: "inline-flex",
+  alignItems: "center",
+  flexShrink: 0,
+  "&[open] > summary": {
+    background: tokens.canvas,
+    boxShadow: `inset 0 0 0 1px ${tokens.border}`,
+  },
+  "&[open] > summary svg[data-domain-chevron]": {
+    transform: "rotate(180deg)",
+  },
+});
+
+const studioDomainSummaryStyles = css({
+  listStyle: "none",
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.35rem",
+  padding: "0.2rem 0.42rem",
+  borderRadius: "4px",
+  color: tokens.ink,
+  fontFamily: tokens.font.display,
+  fontWeight: 650,
+  fontSize: "0.85rem",
+  letterSpacing: "-0.015em",
+  lineHeight: 1.2,
+  whiteSpace: "nowrap",
+  cursor: "pointer",
+  userSelect: "none",
+  "&::-webkit-details-marker": {
+    display: "none",
+  },
+  "&:hover": {
+    background: tokens.canvas,
+  },
+});
+
+const studioDomainChevronStyles = css({
+  color: tokens.muted,
+  flexShrink: 0,
+  transition: "transform 120ms ease",
+});
+
+const studioDomainMenuStyles = css({
+  position: "absolute",
+  top: "calc(100% + 0.32rem)",
+  left: 0,
+  zIndex: 80,
+  minWidth: "15.5rem",
+  maxWidth: "min(20rem, calc(100vw - 1.5rem))",
+  maxHeight: "min(26rem, calc(100dvh - 4rem))",
+  overflowY: "auto",
+  padding: "0.28rem",
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "6px",
+  boxShadow: "0 10px 28px rgb(0 0 0 / 0.14)",
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.1rem",
+});
+
+const studioDomainItemStyles = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "0.55rem",
+  padding: "0.38rem 0.48rem",
+  borderRadius: "4px",
+  color: tokens.ink,
+  textDecoration: "none",
+  "&:hover": {
+    background: tokens.canvas,
+  },
+  "&[aria-current='page']": {
+    background: tokens.canvas,
+  },
+});
+
+const studioDomainTileStyles = css({
+  width: "1.45rem",
+  height: "1.45rem",
+  borderRadius: "4px",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  fontSize: "0.8rem",
+  lineHeight: 1,
+  flexShrink: 0,
+  background: tokens.canvas,
+  border: "1px solid rgb(0 0 0 / 0.08)",
+});
+
+const studioDomainTextStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  minWidth: 0,
+  flex: 1,
+  gap: "0.06rem",
+});
+
+const studioDomainHostStyles = css({
+  fontFamily: tokens.font.mono,
+  fontSize: "0.77rem",
+  fontWeight: 600,
+  lineHeight: 1.2,
+  color: tokens.ink,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
+
+const studioDomainLabelStyles = css({
+  fontFamily: tokens.font.ui,
+  fontSize: "0.69rem",
+  lineHeight: 1.2,
+  color: tokens.muted,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
+
+const studioDomainCheckStyles = css({
+  color: tokens.muted,
+  fontSize: "0.75rem",
+  fontWeight: 600,
+  flexShrink: 0,
+});
+
+export function StudioDomainSwitcher(
+  handle: Handle<StudioDomainSwitcherProps>,
+) {
+  return () => {
+    const props = handle.props;
+    const items = props.items ?? [];
+    if (items.length <= 1) {
+      return (
+        <a href={props.homeHref ?? "/"} mix={studioDomainLinkStyles}>
+          {props.icon}
+          <span>{props.currentDomain}</span>
+        </a>
+      );
+    }
+    return (
+      <details data-hui-domain-switcher="" mix={studioDomainDetailsStyles}>
+        <summary
+          aria-label={`Switch domain (current: ${props.currentDomain})`}
+          mix={studioDomainSummaryStyles}
+        >
+          {props.icon}
+          <span>{props.currentDomain}</span>
+          <svg
+            data-domain-chevron=""
+            width="11"
+            height="11"
+            viewBox="0 0 12 12"
+            fill="none"
+            aria-hidden="true"
+            mix={studioDomainChevronStyles}
+          >
+            <path
+              d="M3 4.5 6 7.5 9 4.5"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </summary>
+        <div role="menu" aria-label="Switch domain" mix={studioDomainMenuStyles}>
+          {items.map((item) => (
+            <a
+              key={item.id}
+              role="menuitem"
+              href={item.href}
+              data-rmx-document=""
+              aria-current={item.current ? "page" : undefined}
+              mix={studioDomainItemStyles}
+            >
+              {item.emoji ? (
+                <span
+                  aria-hidden="true"
+                  mix={studioDomainTileStyles}
+                  style={item.color ? `background:${item.color}` : undefined}
+                >
+                  {item.emoji}
+                </span>
+              ) : null}
+              <span mix={studioDomainTextStyles}>
+                <span mix={studioDomainHostStyles}>{item.domain}</span>
+                <span mix={studioDomainLabelStyles}>{item.label}</span>
+              </span>
+              {item.current ? (
+                <span aria-hidden="true" mix={studioDomainCheckStyles}>
+                  ✓
+                </span>
+              ) : null}
+            </a>
+          ))}
+        </div>
+      </details>
+    );
+  };
+}
+
 const studioWorkspaceGridStyles = css({
   flex: 1,
   minHeight: 0,
@@ -173,67 +418,74 @@ export interface StudioShellProps {
   sidebarToggleLabel?: string;
 }
 
-export function renderStudioShell(props: StudioShellProps) {
-  const toggleId = props.sidebarToggleId ?? "studio-sidebar-toggle";
-  const backdropId = props.sidebarBackdropId ?? "studio-sidebar-backdrop";
-  const toggleLabel = props.sidebarToggleLabel ?? "Toggle sidebar";
-  return (
-    <>
-      <header mix={studioTopBarStyles}>
-        <div mix={studioTopGroupStyles}>
-          {!props.hideSidebar && (
-            <button
-              id={toggleId}
-              type="button"
-              data-studio-sidebar-toggle=""
-              aria-label={toggleLabel}
-              title={toggleLabel}
-              mix={studioIconBtnStyles}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="none"
-                aria-hidden="true"
+export function StudioShell(handle: Handle<StudioShellProps>) {
+  return () => {
+    const props = handle.props;
+    const toggleId = props.sidebarToggleId ?? "studio-sidebar-toggle";
+    const backdropId = props.sidebarBackdropId ?? "studio-sidebar-backdrop";
+    const toggleLabel = props.sidebarToggleLabel ?? "Toggle sidebar";
+    return (
+      <>
+        <header mix={studioTopBarStyles}>
+          <div mix={studioTopGroupStyles}>
+            {!props.hideSidebar && (
+              <button
+                id={toggleId}
+                type="button"
+                data-studio-sidebar-toggle=""
+                aria-label={toggleLabel}
+                title={toggleLabel}
+                mix={studioIconBtnStyles}
               >
-                <path
-                  d="M2.5 3.5h11v9h-11v-9ZM6 3.5v9"
-                  stroke="currentColor"
-                  strokeWidth="1.35"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2.5 3.5h11v9h-11v-9ZM6 3.5v9"
+                    stroke="currentColor"
+                    strokeWidth="1.35"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            )}
+            {props.topLeft}
+          </div>
+          {props.topRight && (
+            <div mix={studioTopGroupStyles}>{props.topRight}</div>
           )}
-          {props.topLeft}
-        </div>
-        {props.topRight && (
-          <div mix={studioTopGroupStyles}>{props.topRight}</div>
-        )}
-      </header>
+        </header>
 
-      <div
-        id={props.workspaceId}
-        data-workspace-grid="true"
-        data-sidebar-collapsed={props.hideSidebar ? "true" : undefined}
-        {...props.workspaceAttrs}
-        mix={studioWorkspaceGridStyles}
-      >
-        {!props.hideSidebar && (
-          <div
-            id={backdropId}
-            data-studio-sidebar-backdrop=""
-            data-open="false"
-            mix={studioSidebarBackdropStyles}
-          />
-        )}
-        {!props.hideSidebar && props.sidebar}
-        {props.main}
-      </div>
-    </>
-  );
+        <div
+          id={props.workspaceId}
+          data-workspace-grid="true"
+          data-sidebar-collapsed={props.hideSidebar ? "true" : undefined}
+          {...props.workspaceAttrs}
+          mix={studioWorkspaceGridStyles}
+        >
+          {!props.hideSidebar && (
+            <div
+              id={backdropId}
+              data-studio-sidebar-backdrop=""
+              data-open="false"
+              mix={studioSidebarBackdropStyles}
+            />
+          )}
+          {!props.hideSidebar && props.sidebar}
+          {props.main}
+        </div>
+      </>
+    );
+  };
+}
+
+export function renderStudioShell(props: StudioShellProps) {
+  return <StudioShell {...props} />;
 }
 
 // =============================================================================

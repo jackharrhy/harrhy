@@ -12,11 +12,11 @@ import {
 } from "@harrhy/ui/native";
 import { checkboxLabelStyles } from "@harrhy/ui/recipes";
 import {
-  renderStudioShell,
   STUDIO_VIEW_TRANSITION_CSS,
   studioBodyStyles,
   studioFooterLinkStyles,
   StudioMainPane,
+  StudioShell,
   studioSidebarFooterRowStyles,
   StudioSidebarNav,
   studioTopCrumbStyles,
@@ -26,6 +26,7 @@ import {
 import { cleanTheme, themeRoot, themeStyles } from "@harrhy/ui/theme";
 import type { Handle, RemixNode } from "remix/component";
 import { campaignBodyToBlockHtml } from "../../orbs/lists/nightmail.ts";
+import { DomainSwitcher } from "../domain-switcher.tsx";
 import type {
   EnrichedListSubscription,
   ListsCapabilities,
@@ -1504,12 +1505,15 @@ export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
 
   return (
     <ListsManageDocument title="Manage · lists.harrhy.xyz">
-      {renderStudioShell({
-        topLeft: (
+      <StudioShell
+        topLeft={
           <>
-            <a href="/manage" mix={studioBrandLinkStyles}>
-              lists.harrhy.xyz
-            </a>
+            <DomainSwitcher
+              currentId="hub:lists"
+              requestUrl={props.origin}
+              enabled={caps.isSuperadmin}
+              homeHref="/manage"
+            />
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>Manage</span>
             {snapshot.lists.length > 1 ? (
@@ -1543,8 +1547,8 @@ export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
               </form>
             ) : null}
           </>
-        ),
-        topRight: (
+        }
+        topRight={
           <div style="display:flex;align-items:center;gap:0.45rem">
             <StatusPill
               status={snapshot.outbox ? "outbox" : "live"}
@@ -1552,8 +1556,8 @@ export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
             />
             <Badge>{caps.isSuperadmin ? "Superadmin" : "Manager"}</Badge>
           </div>
-        ),
-        sidebar: (
+        }
+        sidebar={
           <StudioSidebarNav
             sections={navSections}
             footer={
@@ -1567,8 +1571,8 @@ export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
               </div>
             }
           />
-        ),
-        main: (
+        }
+        main={
           <StudioMainPane>
             {props.notice ? (
               <Notice tone="success">{props.notice}</Notice>
@@ -1576,8 +1580,8 @@ export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
             {props.error ? <Notice tone="danger">{props.error}</Notice> : null}
             {tabContent}
           </StudioMainPane>
-        ),
-      })}
+        }
+      />
     </ListsManageDocument>
   );
 }
@@ -1588,9 +1592,9 @@ export function renderListsManageForbidden(props: {
 }): RemixNode {
   return (
     <ListsManageDocument title="Access Denied · lists.harrhy.xyz">
-      {renderStudioShell({
-        hideSidebar: true,
-        topLeft: (
+      <StudioShell
+        hideSidebar
+        topLeft={
           <>
             <a href="/" mix={studioBrandLinkStyles}>
               lists.harrhy.xyz
@@ -1598,8 +1602,8 @@ export function renderListsManageForbidden(props: {
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>Manage</span>
           </>
-        ),
-        main: (
+        }
+        main={
           <StudioMainPane maxWidth="36rem">
             <div mix={studioCardStyles}>
               <h1 mix={pageTitleStyles}>Access denied</h1>
@@ -1614,8 +1618,8 @@ export function renderListsManageForbidden(props: {
               </div>
             </div>
           </StudioMainPane>
-        ),
-      })}
+        }
+      />
     </ListsManageDocument>
   );
 }

@@ -138,6 +138,7 @@ export function createManageActions(
           actor: gate.session.handle,
           actorDid: gate.session.did,
           accountLabels,
+          requestUrl: url,
           activeTab,
           listsOrigin: resolveListsOrigin(url),
           plowList,

@@ -1,6 +1,6 @@
 import type { SitePluginAdminSlot } from "@harrhy/teacms/plugins";
 import {
-  renderStudioShell,
+  StudioShell,
   studioTopCrumbStyles,
   studioTopSlashStyles,
 } from "@harrhy/ui/studio";
@@ -11,6 +11,7 @@ import type { SiteKit } from "../../shared/sites.ts";
 import type { SiteStorageStats } from "../../site-adapter.ts";
 import { compactGraphiteTheme, type PageUser } from "../html.ts";
 import {
+  TeaCmsDomainSwitcher,
   renderTeaCmsSiteTrigger,
   type TeaCmsPluginTabItem,
 } from "./chrome.tsx";
@@ -23,7 +24,9 @@ import {
 
 export function renderTeaCmsPluginPage(props: {
   user: PageUser;
+  isOperator?: boolean;
   localDomain: string;
+  origin?: string;
   site: SiteKit;
   sites: SiteKit[];
   allNotes: GardenNote[];
@@ -47,27 +50,32 @@ export function renderTeaCmsPluginPage(props: {
         <script type="module" src="/assets/site-editor-client.js" />
       </head>
       <body mix={[themeStyles(compactGraphiteTheme), themeRoot, cmsBodyStyles]}>
-        {renderStudioShell({
-          workspaceId: "site-plugin-root",
-          workspaceAttrs: { "data-site": site.id },
-          hideSidebar: collapseSidebar,
-          sidebarToggleId: "cms-sidebar-toggle",
-          sidebarBackdropId: "cms-sidebar-backdrop",
-          topLeft: (
+        <StudioShell
+          workspaceId="site-plugin-root"
+          workspaceAttrs={{ "data-site": site.id }}
+          hideSidebar={collapseSidebar}
+          sidebarToggleId="cms-sidebar-toggle"
+          sidebarBackdropId="cms-sidebar-backdrop"
+          topLeft={
             <>
+              <TeaCmsDomainSwitcher
+                origin={props.origin}
+                authOrigin={props.authOrigin}
+                isOperator={props.isOperator}
+              />
               {renderTeaCmsSiteTrigger(site, sites)}
               <span mix={studioTopSlashStyles}>/</span>
               <span id="cms-plugin-crumb" mix={studioTopCrumbStyles}>
                 {pluginLabel.toLowerCase()}
               </span>
             </>
-          ),
-          topRight: (
+          }
+          topRight={
             <a href={`/${site.id}`} mix={cmsTopLinkStyles}>
               Back to Pages
             </a>
-          ),
-          sidebar: renderTeaCmsSidebar({
+          }
+          sidebar={renderTeaCmsSidebar({
             user: props.user,
             localDomain: props.localDomain,
             site,
@@ -79,8 +87,8 @@ export function renderTeaCmsPluginPage(props: {
             sitePublicOrigin: props.sitePublicOrigin,
             authOrigin: props.authOrigin,
             pluginTabs: props.pluginTabs,
-          }),
-          main: (
+          })}
+          main={
             <main
               id="cms-plugin-frame"
               data-plugin-slot={slot}
@@ -92,8 +100,8 @@ export function renderTeaCmsPluginPage(props: {
               }
               innerHTML={unsafeHTML(props.fragmentHtml)}
             />
-          ),
-        })}
+          }
+        />
       </body>
     </html>
   );

@@ -1,3 +1,4 @@
+import { bindDomainSwitcher } from "@harrhy/ui/client";
 import { isMobileViewport } from "./helpers.ts";
 
 export function initSiteEditorSidebar(): void {
@@ -29,6 +30,8 @@ export function initSiteEditorSidebar(): void {
       }
     });
   }
+
+  bindDomainSwitcher(document);
 
   // Instant filter over SSR nested folder tree
   const filterInput = document.getElementById(

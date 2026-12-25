@@ -275,6 +275,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       return renderHtml(
         renderTeaCmsEditor({
           user: props.user,
+          isOperator: deps.isOperator(props.user),
           localDomain: props.localDomain,
           site: getSiteKit(props.siteId),
           sites: props.siteIds.map(getSiteKit),
@@ -464,7 +465,9 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       const res = await renderHtml(
         renderTeaCmsPluginPage({
           user: { did: props.session.did, handle: props.session.handle },
+          isOperator: deps.isOperator(props.session),
           localDomain: props.localDomain,
+          origin: props.url.origin,
           site: getSiteKit(props.siteId),
           sites: props.siteIds.map(getSiteKit),
           allNotes,

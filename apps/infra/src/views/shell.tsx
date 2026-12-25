@@ -1,15 +1,16 @@
 import { EDGE_HOST } from "../hosts.gen.ts";
 import { Badge, Button, Notice, Panel, Stack } from "@harrhy/ui/native";
 import {
-  renderStudioShell,
   studioBodyStyles,
   studioFooterLinkStyles,
+  StudioShell,
   studioSidebarFooterRowStyles,
   studioSidebarFooterStyles,
   studioSidebarStyles,
   studioTopCrumbStyles,
   studioTopSlashStyles,
 } from "@harrhy/ui/studio";
+import { DomainSwitcher } from "./domain-switcher.tsx";
 import {
   composeTheme,
   densityOverrides,
@@ -396,6 +397,7 @@ export interface TelemetryShellProps {
   title: string;
   view: TelemetryViewId;
   crumb?: string;
+  requestUrl?: URL;
   windowId: TelemetryWindowId;
   stats: TelemetryStatsSnapshot;
   budget: TelemetryBudgetSnapshot;
@@ -690,20 +692,22 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
         data-telemetry-view={view}
         data-telemetry-window={windowId}
       >
-        {renderStudioShell({
-          workspaceId: "telemetry-workspace",
-          topLeft: (
+        <StudioShell
+          workspaceId="telemetry-workspace"
+          topLeft={
             <>
-              <a href="/" mix={brandLinkStyles}>
-                Infra
-              </a>
+              <DomainSwitcher
+                currentId="infra"
+                requestUrl={props.requestUrl}
+                homeHref="/"
+              />
               <span mix={studioTopSlashStyles}>/</span>
               <span mix={studioTopCrumbStyles}>
                 {props.crumb ?? VIEW_LABELS[view].toLowerCase()}
               </span>
             </>
-          ),
-          topRight: (
+          }
+          topRight={
             <>
               <span
                 id="telemetry-live-pill"
@@ -731,10 +735,10 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
                 <span>{formatBytes(budget.databaseSizeBytes)}</span>
               </a>
             </>
-          ),
-          sidebar,
-          main,
-        })}
+          }
+          sidebar={sidebar}
+          main={main}
+        />
       </body>
     </html>
   );

@@ -7,6 +7,7 @@ import {
 import { attachViewport } from "@harrhy/board/viewport";
 import { connectOrbSignals } from "@harrhy/orbit/client";
 import { effect } from "@harrhy/orbit/signal";
+import { bindDomainSwitcher } from "@harrhy/ui/client";
 import createGlobe, { type Arc, type Marker } from "cobe";
 import { BRANDS } from "../brand.gen.ts";
 import type { TelemetryEventRow } from "../otlp.ts";
@@ -188,6 +189,7 @@ function initSidebar(): void {
   });
 
   backdrop.addEventListener("click", () => setDrawer(false));
+  bindDomainSwitcher(document);
 }
 
 // 2. Slide-over event / span inspector

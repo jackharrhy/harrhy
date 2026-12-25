@@ -1,4 +1,5 @@
 import { brandTileSvg } from "@harrhy/ui/brand-tile";
+import type { StudioDomainItem } from "@harrhy/ui/studio";
 import {
   BRANDS,
   SITE_BRANDS,
@@ -67,6 +68,68 @@ export function brandHref(
     options?.path ??
     (options?.manage ? (SITE_BRANDS[id].managePath ?? "") : "");
   return path ? `${origin}${path.startsWith("/") ? path : `/${path}`}` : origin;
+}
+
+export const DOMAIN_SWITCHER_BRAND_IDS: readonly SiteBrandId[] = [
+  "infra",
+  "app:cms",
+  "hub:lists",
+  "hub:plow",
+  "hub:siliconharbour",
+  "hub:fourm",
+  "app:ui",
+  "app:auth",
+  "hub:jack",
+  "hub:andrew",
+  "hub:luke",
+];
+
+export function brandDomain(
+  id: SiteBrandId,
+  requestUrl: URL,
+  baseDomain = "harrhy.xyz",
+): string {
+  return new URL(brandOrigin(id, requestUrl, baseDomain)).hostname;
+}
+
+export function currentDomainLabel(
+  requestUrl: URL,
+  fallbackId?: SiteBrandId,
+  baseDomain = "harrhy.xyz",
+): string {
+  const host = requestUrl.hostname.trim().toLowerCase();
+  if (host) return host;
+  return fallbackId ? brandDomain(fallbackId, requestUrl, baseDomain) : baseDomain;
+}
+
+export function buildDomainSwitcherItems(
+  requestUrl: URL,
+  options?: {
+    currentId?: SiteBrandId;
+    ids?: readonly SiteBrandId[];
+    baseDomain?: string;
+  },
+): StudioDomainItem[] {
+  const ids = options?.ids ?? DOMAIN_SWITCHER_BRAND_IDS;
+  const activeHost = requestUrl.hostname.trim().toLowerCase();
+  return ids.map((id) => {
+    const brand = SITE_BRANDS[id];
+    const domain = brandDomain(id, requestUrl, options?.baseDomain);
+    const href = brandHref(id, requestUrl, {
+      manage: true,
+      baseDomain: options?.baseDomain,
+    });
+    return {
+      id,
+      domain,
+      label: brand.label,
+      href,
+      emoji: brand.emoji,
+      color: brand.color,
+      current:
+        options?.currentId === id || domain.toLowerCase() === activeHost,
+    };
+  });
 }
 
 /** `hub:plow` → `hub-plow`, the file name of its generated PNGs. */

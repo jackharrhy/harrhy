@@ -11,6 +11,7 @@ import {
   renderTeaCmsAssetGallery,
 } from "./asset-gallery.tsx";
 import {
+  TeaCmsDomainSwitcher,
   renderTeaCmsSidebarToggle,
   renderTeaCmsSiteTrigger,
   type TeaCmsPluginTabItem,
@@ -175,6 +176,7 @@ export function renderTeaCmsAssets(props: {
   user: PageUser;
   isOperator: boolean;
   localDomain: string;
+  origin?: string;
   site: SiteKit;
   sites: SiteKit[];
   allNotes: GardenNote[];
@@ -212,6 +214,11 @@ export function renderTeaCmsAssets(props: {
         <header mix={cmsTopBarStyles}>
           <div mix={cmsTopGroupStyles}>
             {renderTeaCmsSidebarToggle("Toggle navigation sidebar")}
+            <TeaCmsDomainSwitcher
+              origin={props.origin}
+              authOrigin={props.authOrigin}
+              isOperator={isOperator}
+            />
             {renderTeaCmsSiteTrigger(site, sites, "/assets")}
             <span mix={studioTopSlashStyles}>/</span>
             <span id="cms-assets-crumb" mix={studioTopCrumbStyles}>
