@@ -533,3 +533,192 @@ export function renderCliAuthorizePage(props: {
     </AuthDocument>
   );
 }
+
+export interface AuthServiceItem {
+  name: string;
+  description: string;
+  href: string;
+  badge?: string;
+}
+
+const accountHeaderStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "12px",
+  marginBottom: "6px",
+});
+
+const accountHandleStyles = css({
+  fontSize: "22px",
+  lineHeight: 1.2,
+  letterSpacing: "-0.025em",
+  fontWeight: 600,
+  margin: 0,
+  wordBreak: "break-word",
+});
+
+const accountSubtitleStyles = css({
+  margin: "0 0 22px",
+  color: "#59636c",
+  fontSize: "13px",
+  lineHeight: 1.5,
+  "@media (prefers-color-scheme: dark)": {
+    color: "#a4afb8",
+  },
+});
+
+const accountBadgeStyles = css({
+  flexShrink: 0,
+  display: "inline-flex",
+  alignItems: "center",
+  padding: "2px 8px",
+  borderRadius: "999px",
+  fontSize: "11px",
+  fontWeight: 600,
+  letterSpacing: "0.02em",
+  background: "#eef2f6",
+  color: "#2c3640",
+  border: "1px solid #d7dfe6",
+  "@media (prefers-color-scheme: dark)": {
+    background: "#262d33",
+    color: "#d4dde6",
+    borderColor: "#3b474f",
+  },
+});
+
+const serviceListStyles = css({
+  display: "grid",
+  gap: "10px",
+});
+
+const serviceCardStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "12px",
+  padding: "13px 14px",
+  borderRadius: "8px",
+  border: "1px solid #dfe5ea",
+  background: "#fafbfc",
+  color: "inherit",
+  textDecoration: "none",
+  transition: "border-color 120ms ease, background-color 120ms ease",
+  "&:hover": {
+    borderColor: "#8fa0ae",
+    background: "#ffffff",
+  },
+  "&:focus-visible": {
+    outline: "2px solid #3675be",
+    outlineOffset: "2px",
+  },
+  "@media (prefers-color-scheme: dark)": {
+    borderColor: "#343f47",
+    background: "#22272b",
+    "&:hover": {
+      borderColor: "#657582",
+      background: "#282e33",
+    },
+  },
+});
+
+const serviceInfoStyles = css({
+  minWidth: 0,
+  display: "grid",
+  gap: "2px",
+});
+
+const serviceTitleRowStyles = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  flexWrap: "wrap",
+});
+
+const serviceNameStyles = css({
+  fontWeight: 600,
+  fontSize: "14px",
+  lineHeight: 1.3,
+});
+
+const serviceDescStyles = css({
+  fontSize: "12.5px",
+  lineHeight: 1.4,
+  color: "#59636c",
+  "@media (prefers-color-scheme: dark)": {
+    color: "#9aa6b0",
+  },
+});
+
+const serviceArrowStyles = css({
+  flexShrink: 0,
+  color: "#7b8792",
+  fontSize: "15px",
+  "@media (prefers-color-scheme: dark)": {
+    color: "#8a96a0",
+  },
+});
+
+const accountFooterStyles = css({
+  marginTop: "22px",
+  paddingTop: "16px",
+  borderTop: "1px solid #e6ebf0",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "12px",
+  "@media (prefers-color-scheme: dark)": {
+    borderTopColor: "#333d45",
+  },
+});
+
+export function renderAccountHomePage(props: {
+  handle: string;
+  did: string;
+  isOperator: boolean;
+  services: readonly AuthServiceItem[];
+}) {
+  return (
+    <AuthDocument title="auth">
+      <div mix={accountHeaderStyles}>
+        <h1 mix={accountHandleStyles}>@{props.handle}</h1>
+        {props.isOperator && <span mix={accountBadgeStyles}>Operator</span>}
+      </div>
+      <p mix={accountSubtitleStyles}>
+        Signed in. Choose a workspace or service below.
+      </p>
+      {props.services.length > 0 ? (
+        <div mix={serviceListStyles}>
+          {props.services.map((svc) => (
+            <a key={svc.href} href={svc.href} mix={serviceCardStyles}>
+              <div mix={serviceInfoStyles}>
+                <div mix={serviceTitleRowStyles}>
+                  <span mix={serviceNameStyles}>{svc.name}</span>
+                  {svc.badge && (
+                    <span mix={accountBadgeStyles}>{svc.badge}</span>
+                  )}
+                </div>
+                <span mix={serviceDescStyles}>{svc.description}</span>
+              </div>
+              <span aria-hidden="true" mix={serviceArrowStyles}>
+                →
+              </span>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p mix={accountSubtitleStyles}>
+          No workspace grants are linked to this account yet.
+        </p>
+      )}
+      <div mix={accountFooterStyles}>
+        <span mix={devLabelStyles}>harrhy.xyz auth</span>
+        <form method="post" action="/logout">
+          <button type="submit" mix={secondaryButtonStyles}>
+            Sign out
+          </button>
+        </form>
+      </div>
+    </AuthDocument>
+  );
+}

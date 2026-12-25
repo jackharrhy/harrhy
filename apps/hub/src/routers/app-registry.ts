@@ -1,14 +1,24 @@
 import { createPublicSiteRouter, createTeaCmsRouter } from "@harrhy/teacms";
 import { pageNeedsCrossOriginIsolation } from "@harrhy/teacms/plugins";
 import { reveal, type HubContext } from "../context.ts";
-import type { HostTarget } from "../env.ts";
+import {
+  getHarbourOrbStub,
+  getPlowOrbStub,
+  type HostTarget,
+} from "../env.ts";
 import { buildNoteIndex, renderRssFeed } from "../shared/garden.ts";
-import { parseHubSiteId, type HubSiteId } from "../shared/sites.ts";
+import {
+  KNOWN_SITE_IDS,
+  parseHubSiteId,
+  type HubSiteId,
+} from "../shared/sites.ts";
 import { sitePageRowToGardenNote } from "../site-adapter.ts";
 import {
+  renderAccountHomePage,
   renderClaimPage,
   renderCliAuthorizePage,
   renderLoginPage,
+  type AuthServiceItem,
 } from "../views/auth.tsx";
 import { renderGardenNotFound, renderGardenPage } from "../views/garden.tsx";
 import { renderHtml } from "../views/html.ts";
@@ -46,6 +56,7 @@ export interface HubAppModule {
 
 const authApp: HubAppModule = {
   id: "auth",
+  resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: false,
   handle({ request, hub }) {
     return createAuthRouter({
@@ -53,7 +64,7 @@ const authApp: HubAppModule = {
       getLocalDomain: () => hub.config.localDomain,
       getSessionSecret: () => reveal(hub.secrets.sessionSecret),
       getCookieDomain: (u) => hub.auth.getCookieDomain(u),
-      getDefaultAfterLoginUrl: (u) => hub.auth.buildSubdomainOrigin(u, "cms"),
+      getDefaultAfterLoginUrl: (u) => `${u.origin}/`,
       isAllowedBounceOrigin: (origin, u) =>
         hub.auth.isAllowedBounceOrigin(origin, u),
       isDevLocalPds: () => hub.config.isDevLocalPds,
@@ -66,6 +77,111 @@ const authApp: HubAppModule = {
       renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
       renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
       renderCliAuthorizeHtml: (p) => renderHtml(renderCliAuthorizePage(p)),
+      async renderAccountHomeHtml({ session, url }) {
+        const isOperator = Boolean(
+          hub.config.operatorDid && session.did === hub.config.operatorDid,
+        );
+        const isLocal = url.hostname.endsWith(".localhost");
+        const services: AuthServiceItem[] = [];
+
+        const [siteChecks, harbourCaps, plowCaps] = await Promise.all([
+          Promise.all(
+            KNOWN_SITE_IDS.map(async (siteId) => ({
+              siteId,
+              allowed:
+                isOperator || (await hub.sites.canAccess(session, siteId)),
+            })),
+          ),
+          getHarbourOrbStub(hub.env)
+            .getActorCapabilities(session.did)
+            .catch(() => null),
+          getPlowOrbStub(hub.env)
+            .capabilities(session.did)
+            .catch(() => null),
+        ]);
+
+        const accessibleSites = siteChecks
+          .filter((s) => s.allowed)
+          .map((s) => s.siteId);
+        if (accessibleSites.length > 0) {
+          services.push({
+            name: "TeaCMS",
+            description: `Manage sites: ${accessibleSites.join(", ")}`,
+            href: hub.auth.buildSubdomainOrigin(url, "teacms"),
+            badge: isOperator ? "Operator" : "Editor",
+          });
+        }
+
+        const hasHarbourAccess =
+          isOperator ||
+          Boolean(
+            harbourCaps &&
+              (harbourCaps.isSuperadmin ||
+                harbourCaps.canManageJobs ||
+                harbourCaps.canManageEntities ||
+                harbourCaps.canManageEvents ||
+                harbourCaps.canManageNews ||
+                harbourCaps.managedEntityIds.length > 0),
+          );
+        if (hasHarbourAccess) {
+          const harbourOrigin = isLocal
+            ? `${url.protocol}//siliconharbour.localhost${url.port ? `:${url.port}` : ""}`
+            : "https://siliconharbour.dev";
+          services.push({
+            name: "Silicon Harbour",
+            description: "Directory, jobs, events, and moderation portal",
+            href: `${harbourOrigin}/manage`,
+            badge:
+              isOperator || harbourCaps?.isSuperadmin
+                ? "Admin"
+                : harbourCaps?.canManageJobs
+                  ? "Moderator"
+                  : "Portal",
+          });
+        }
+
+        const hasPlowAccess =
+          isOperator ||
+          Boolean(
+            plowCaps &&
+              (plowCaps.isSuperadmin ||
+                plowCaps.manageSubscribers ||
+                plowCaps.sendCampaigns),
+          );
+        if (hasPlowAccess) {
+          services.push({
+            name: "Where the Plow",
+            description: "Feeds, campaigns, subscribers, and live operations",
+            href: `${hub.auth.buildSubdomainOrigin(url, "plow")}/manage`,
+            badge: "Admin",
+          });
+        }
+
+        services.push({
+          name: "4orm",
+          description: "Community forum, member pages, and chat",
+          href: hub.auth.buildSubdomainOrigin(url, "4orm"),
+          badge: isOperator ? "Admin" : "Member",
+        });
+
+        if (isOperator) {
+          services.push({
+            name: "Telemetry",
+            description: "Traces, logs, and site analytics",
+            href: hub.auth.buildSubdomainOrigin(url, "telemetry"),
+            badge: "Operator",
+          });
+        }
+
+        return renderHtml(
+          renderAccountHomePage({
+            handle: session.handle,
+            did: session.did,
+            isOperator,
+            services,
+          }),
+        );
+      },
       getAuthKv: () => hub.auth.getKv(),
       getManagingAppDid: () => hub.config.managingAppDid,
       getSpaceHostDid: () => hub.config.spaceHostDid,

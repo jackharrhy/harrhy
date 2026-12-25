@@ -85,6 +85,10 @@ export interface AuthRouterDeps {
     port: number;
     state: string;
   }): Promise<Response>;
+  renderAccountHomeHtml?(props: {
+    session: PdsSession;
+    url: URL;
+  }): Promise<Response>;
   getAuthKv?(): AsyncKvAdapter;
   getManagingAppDid?(): string | undefined;
   getSpaceHostDid?(): string | undefined;
@@ -232,7 +236,11 @@ export function createAuthRouter(deps: AuthRouterDeps) {
 
   router.map(authRoutes, {
     actions: {
-      home({ url }) {
+      async home({ request, url }) {
+        const session = await deps.getSession(request);
+        if (session && deps.renderAccountHomeHtml) {
+          return deps.renderAccountHomeHtml({ session, url });
+        }
         return Response.redirect(`${url.origin}/login`, 303);
       },
 
@@ -240,12 +248,19 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         return Response.json(buildOAuthClientMetadata(url.origin));
       },
 
-      async loginForm({ url }) {
+      async loginForm({ request, url }) {
+        const rawNext = url.searchParams.get("next");
         const next = sanitizeNext(
-          url.searchParams.get("next"),
+          rawNext,
           deps.getDefaultAfterLoginUrl(url),
           url,
         );
+        if (!rawNext && deps.renderAccountHomeHtml) {
+          const session = await deps.getSession(request);
+          if (session) {
+            return Response.redirect(`${url.origin}/`, 303);
+          }
+        }
         return deps.renderLoginHtml({
           localDomain: deps.getLocalDomain(),
           next,
