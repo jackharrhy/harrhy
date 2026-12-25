@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { highlightCode, highlightCodeHtml } from "../highlight.ts";
-import { rehypeHighlight } from "../rehype-highlight.ts";
+import { highlightCode, highlightCodeHtml } from "../src/highlight.ts";
+import { rehypeHighlight } from "../src/rehype-highlight.ts";
 
 test("Highlights preserves exact UTF-16 source and line endings in both themes", () => {
   for (const theme of ["github-light", "github-dark"]) {

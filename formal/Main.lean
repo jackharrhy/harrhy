@@ -16,7 +16,7 @@ def main (args : List String) : IO Unit := do
           Codegen.Drizzle.emitDrizzleModule "Orbit" "orbitRebacSchema" Data.Orbit.tableSpecs (exportIndividual := true))
       , (s!"{repoRoot}/packages/orbit/src/rebac-models.gen.ts",
           Codegen.Zanzibar.emitRebacModelsTs)
-      , (s!"{repoRoot}/apps/teacms/src/site-schema.gen.ts",
+      , (s!"{repoRoot}/packages/teacms/src/site-schema.gen.ts",
           Codegen.Drizzle.emitDrizzleModule "TeaCMS" "siteSchema" Data.TeaCMS.siteTableSpecs
             (exportIndividual := true)
             (extraImports := ["import type { OrbRole } from \"@harrhy/orbit\";"]))
@@ -91,13 +91,13 @@ def main (args : List String) : IO Unit := do
           Codegen.Topology.emitTelemetryTopologySpecTs)
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-job.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.harbourJobMachine)
-      , (s!"{repoRoot}/apps/teacms/src/page-visibility.machine.gen.ts",
+      , (s!"{repoRoot}/packages/teacms/src/page-visibility.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.teacmsPageMachine)
       , (s!"{repoRoot}/apps/infra/src/gear.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.telemetryGearMachine)
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-ops.gen.ts",
           Codegen.Operations.emitHarbourOpsTs)
-      , (s!"{repoRoot}/apps/teacms/src/site-ops.gen.ts",
+      , (s!"{repoRoot}/packages/teacms/src/site-ops.gen.ts",
           Codegen.Operations.emitTeaCmsOpsTs)
       , (s!"{repoRoot}/packages/orbit/src/drt-vectors.gen.ts",
           Codegen.Drt.emitDrtVectorsTs)

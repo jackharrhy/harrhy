@@ -1,15 +1,15 @@
 {
-  "name": "@harrhy/board",
+  "name": "@harrhy/canvas",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": {
-    "./viewport": "./viewport.ts",
-    "./geometry": "./geometry.ts",
-    "./json-canvas": "./json-canvas.ts",
-    "./images": "./images.ts",
-    "./canvas": "./canvas.tsx",
-    "./interactive": "./interactive.ts"
+    "./viewport": "./src/viewport.ts",
+    "./geometry": "./src/geometry.ts",
+    "./json-canvas": "./src/json-canvas.ts",
+    "./images": "./src/images.ts",
+    "./canvas": "./src/canvas.tsx",
+    "./interactive": "./src/interactive.ts"
   },
   "dependencies": {
     "remix": "3.4.0"

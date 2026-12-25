@@ -3,8 +3,8 @@ import {
   nodeStyle,
   type Box,
   type Point,
-} from "@harrhy/board/geometry";
-import { attachViewport } from "@harrhy/board/viewport";
+} from "@harrhy/canvas/geometry";
+import { attachViewport } from "@harrhy/canvas/viewport";
 import { connectOrbSignals } from "@harrhy/orbit/client";
 import { effect } from "@harrhy/orbit/signal";
 import { bindDomainSwitcher } from "@harrhy/ui/client";
@@ -505,7 +505,7 @@ function initGlobe(): {
   };
 }
 
-// 5. Live Infrastructure Topology Board powered by @harrhy/board
+// 5. Live Infrastructure Topology Board powered by @harrhy/canvas
 function initTopology(): {
   refresh: () => Promise<void>;
   flashPulse: (pulse: TelemetryGeoPulse) => void;
@@ -923,7 +923,7 @@ function initTopology(): {
     }
   }
 
-  // Background drag-to-pan (standard @harrhy/board pattern)
+  // Background drag-to-pan (standard @harrhy/canvas pattern)
   let pan: ReturnType<typeof camera.startPan> | undefined;
   let panMoved = false;
   let panStartX = 0;

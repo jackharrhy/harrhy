@@ -122,7 +122,7 @@ def emitTopologyMarkdown : String :=
         String.intercalate "\n" crossRows
     , s!"## 3. All {allTables.length} BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)"
     , renderDomainSection "Orbit ReBAC (`packages/orbit`)" Data.Orbit.tableSpecs Data.Orbit.relations
-    , renderDomainSection "TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`)" Data.TeaCMS.allTableSpecs Data.TeaCMS.relations
+    , renderDomainSection "TeaCMS & Hub Plugins (`packages/teacms`, `apps/hub`)" Data.TeaCMS.allTableSpecs Data.TeaCMS.relations
     , renderDomainSection "Telemetry (`apps/infra`)" Data.Telemetry.tableSpecs Data.Telemetry.relations
     , renderDomainSection "Harbour (`apps/hub`)" Data.Harbour.tableSpecs Data.Harbour.relations
     , renderDomainSection "Where the Plow: PlowOrb (`apps/hub`)" Data.Plow.tableSpecs Data.Plow.relations

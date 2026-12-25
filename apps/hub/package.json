@@ -31,7 +31,7 @@
     "@deck.gl/mapbox": "9.4.1",
     "@ffmpeg/ffmpeg": "0.12.15",
     "@harrhy/atproto": "workspace:*",
-    "@harrhy/board": "workspace:*",
+    "@harrhy/canvas": "workspace:*",
     "@harrhy/harbour-importers": "workspace:*",
     "@harrhy/logger": "workspace:*",
     "@harrhy/orbit": "workspace:*",

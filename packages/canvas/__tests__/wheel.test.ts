@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { wheelNavigation } from "../wheel.ts";
+import { wheelNavigation } from "../src/wheel.ts";
 
 const viewport = { width: 800, height: 600 };
 const wheel = {

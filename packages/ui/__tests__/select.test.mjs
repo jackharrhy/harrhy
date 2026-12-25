@@ -3,8 +3,8 @@ import test from "node:test";
 import "remix/node-tsx";
 import { createElement as h } from "remix/component";
 import { renderToString } from "remix/component/server";
-const { Field } = await import("../components.tsx");
-const { Select } = await import("../interactive.ts");
+const { Field } = await import("../src/components.tsx");
+const { Select } = await import("../src/interactive.ts");
 
 const options = [
   { value: "a", label: "Alpha" },

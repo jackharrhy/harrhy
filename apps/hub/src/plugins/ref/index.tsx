@@ -1,11 +1,11 @@
 import { css, unsafeHTML } from "remix/component";
-import { BoardCanvas } from "@harrhy/board/canvas";
+import { BoardCanvas } from "@harrhy/canvas/canvas";
 import {
   parseJsonCanvas,
   serializeBoardToJsonCanvas,
   type BoardLinkPreview,
   type JsonCanvasDocument,
-} from "@harrhy/board/json-canvas";
+} from "@harrhy/canvas/json-canvas";
 import {
   defineSitePlugin,
   type SitePluginAdminContext,

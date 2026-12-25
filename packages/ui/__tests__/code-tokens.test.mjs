@@ -3,7 +3,7 @@ import test from "node:test";
 import "remix/node-tsx";
 import { createElement as h } from "remix/component";
 import { renderToString } from "remix/component/server";
-const { CodeDiff } = await import("../code.tsx");
+const { CodeDiff } = await import("../src/code.tsx");
 
 test("diff row tokens share exact-source validation, escaped text and restricted styles", async () => {
   const html = await renderToString(

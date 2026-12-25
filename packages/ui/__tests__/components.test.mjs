@@ -4,9 +4,9 @@ import "remix/node-tsx";
 import { createElement as h } from "remix/component";
 import { renderToString } from "remix/component/server";
 const { Button, ButtonLink, Field, Input, Textarea, Range } =
-  await import("../components.tsx");
+  await import("../src/components.tsx");
 const { Dialog, Tabs, TabList, Tab, TabPanel } =
-  await import("../interactive.ts");
+  await import("../src/interactive.ts");
 const {
   composeTheme,
   extendTheme,
@@ -15,7 +15,7 @@ const {
   brutalistTheme,
   space,
   themeStyles,
-} = await import("../theme.ts");
+} = await import("../src/theme.ts");
 
 test("native actions keep native form and navigation contracts without a client boundary", async () => {
   const html = await renderToString(

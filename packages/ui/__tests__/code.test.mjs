@@ -3,7 +3,7 @@ import test from "node:test";
 import "remix/node-tsx";
 import { createElement as h } from "remix/component";
 import { renderToString } from "remix/component/server";
-const { CodeBlock, CodeDiff } = await import("../code.tsx");
+const { CodeBlock, CodeDiff } = await import("../src/code.tsx");
 
 test("CodeBlock is escaped, complete native SSR with named keyboard scrolling", async () => {
   const source = '<script>alert("unsafe")</script>\n\tconst emoji = "🦊";\n';

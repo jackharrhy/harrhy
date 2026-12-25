@@ -16,7 +16,7 @@ test("actual workerd executes the optional adapter using precompiled WASM withou
           rehypeHighlight()(tree);
           return Response.json({source,tokens:highlightCode(source,{language:'tsx'}),html:highlightCodeHtml(source,{language:'tsx'}),tree});
         }};`,
-      resolveDir: fileURLToPath(new URL("../", import.meta.url)),
+      resolveDir: fileURLToPath(new URL("../src/", import.meta.url)),
       sourcefile: "highlight-worker.mjs",
     },
     bundle: true,

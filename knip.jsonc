@@ -9,15 +9,6 @@
         "scripts/migration/__tests__/*.test.mjs",
       ],
     },
-    "apps/ui": {
-      // The browser adapter resolves Remix's own runner, not a second copy.
-      "ignoreDependencies": ["@remix-run/test"],
-      "entry": [
-        "app/public/entry.ts",
-        "__tests__/*.test.e2e.ts",
-        "__tests__/*.test.browser.tsx",
-      ],
-    },
     "apps/board": {
       "ignoreBinaries": ["swift"],
     },

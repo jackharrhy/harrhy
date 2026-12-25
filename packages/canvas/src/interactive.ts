@@ -174,7 +174,7 @@ export function mountInteractiveBoard(
   );
 
   if (!world || !nodesLayer || !edgesSvg) {
-    throw new Error("@harrhy/board: missing required [data-board-*] elements");
+    throw new Error("@harrhy/canvas: missing required [data-board-*] elements");
   }
 
   const abort = new AbortController();

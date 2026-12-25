@@ -238,7 +238,7 @@ Indexes: `idx_orbit_audit_scope` (scope_type, scope_id, created_at); `idx_orbit_
 | `after_json`  | `TEXT`    | nullable    | —       |
 | `created_at`  | `INTEGER` | NOT NULL    | —       |
 
-### TeaCMS & Hub Plugins (`apps/teacms`, `apps/hub`) (10 tables — BCNF verified)
+### TeaCMS & Hub Plugins (`packages/teacms`, `apps/hub`) (10 tables — BCNF verified)
 
 ```mermaid
 erDiagram

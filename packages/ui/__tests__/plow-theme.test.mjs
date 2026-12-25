@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanTheme, plowTheme } from "../theme.ts";
+import { cleanTheme, plowTheme } from "../src/theme.ts";
 
 test("plowTheme is a square-cornered light theme layered on cleanTheme", () => {
   assert.equal(plowTheme.colorScheme, "light");

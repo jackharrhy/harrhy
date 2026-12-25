@@ -22,9 +22,9 @@ const {
   CollapsibleContent,
   Heading,
   Text,
-} = await import("../parts.tsx");
+} = await import("../src/parts.tsx");
 const { Accordion, AccordionItem, AccordionTrigger, AccordionContent } =
-  await import("../disclosures.tsx");
+  await import("../src/disclosures.tsx");
 
 test("native progress normalizes finite values and preserves unknown totals", async () => {
   for (const [value, max, expected] of [

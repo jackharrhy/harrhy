@@ -60,8 +60,6 @@ jobs:
           cache: true
       - run: pnpm install --frozen-lockfile --config.enable-global-virtual-store=false
       - run: pnpm run ci:preflight
-      - if: needs.select.outputs.browser == 'true'
-        run: pnpm --filter @harrhy/ui-app exec playwright install --only-shell chromium
       - env:
           SELECTED_CHECKS: ${{ needs.select.outputs.selected }}
         run: node scripts/ci/run-checks.mjs

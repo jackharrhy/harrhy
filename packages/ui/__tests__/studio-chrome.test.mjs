@@ -4,8 +4,8 @@ import "remix/node-tsx";
 import { createElement as h } from "remix/component";
 import { renderToString } from "remix/component/server";
 
-const studio = await import("../studio.tsx");
-const client = await import("../client.ts");
+const studio = await import("../src/studio.tsx");
+const client = await import("../src/client.ts");
 
 function matchesSimpleSelector(el, single) {
   const sel = single.trim();

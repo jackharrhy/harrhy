@@ -7,7 +7,7 @@ import {
   uiActionStyles,
   uiPrimaryActionStyles,
   uiSecondaryActionStyles,
-} from "../styles.ts";
+} from "../src/styles.ts";
 test("standalone primary actions preserve the existing Auth contract", async () => {
   const html = await renderToString(
     createElement("a", { mix: uiPrimaryActionStyles }, "Sign in"),

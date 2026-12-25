@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "remix/node-tsx";
-const { sluggersTheme, space } = await import("../theme.ts");
+const { sluggersTheme, space } = await import("../src/theme.ts");
 
 function luminance(hex) {
   const values = hex.match(/[0-9a-f]{2}/gi).map((part) => {

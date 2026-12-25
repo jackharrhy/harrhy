@@ -4,7 +4,7 @@ import {
   parseJsonCanvas,
   sanitizeCanvasColor,
   serializeBoardToJsonCanvas,
-} from "@harrhy/board/json-canvas";
+} from "@harrhy/canvas/json-canvas";
 import {
   refBoards,
   refEdges,

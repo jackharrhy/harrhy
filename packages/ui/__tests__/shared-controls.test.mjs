@@ -4,9 +4,9 @@ import "remix/node-tsx";
 import { createElement as h } from "remix/component";
 import { renderToString } from "remix/component/server";
 
-const directCombobox = await import("../combobox.tsx");
-const directCopyButton = await import("../copy-button.tsx");
-const directPagination = await import("../pagination.tsx");
+const directCombobox = await import("../src/combobox.tsx");
+const directCopyButton = await import("../src/copy-button.tsx");
+const directPagination = await import("../src/pagination.tsx");
 const {
   Field,
   SearchableSelect,
@@ -15,9 +15,9 @@ const {
   CopyButton,
   Pagination,
   createOffsetPageHrefBuilder,
-} = await import("../components.tsx");
-const interactive = await import("../interactive.ts");
-const client = await import("../client.ts");
+} = await import("../src/components.tsx");
+const interactive = await import("../src/interactive.ts");
+const client = await import("../src/client.ts");
 
 const companyOptions = [
   {

@@ -5,7 +5,7 @@ import {
   parseJsonCanvas,
   resolveCanvasColorCss,
   serializeBoardToJsonCanvas,
-} from "@harrhy/board/json-canvas";
+} from "@harrhy/canvas/json-canvas";
 import { OrbRuntime } from "@harrhy/orbit";
 import {
   RefOrb,

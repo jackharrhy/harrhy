@@ -4,7 +4,7 @@ import "remix/node-tsx";
 import { jsx } from "remix/component/jsx-runtime";
 import { renderToStream } from "remix/component/server";
 const { BaseballField, BaseballScoreboard, baseballDiamond } =
-  await import("../baseball.tsx");
+  await import("../src/baseball.tsx");
 const html = (component, props) =>
   new Response(renderToStream(jsx(component, props))).text();
 

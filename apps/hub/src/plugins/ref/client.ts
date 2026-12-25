@@ -1,12 +1,12 @@
 import {
   mountInteractiveBoard,
   type InteractiveBoardHandle,
-} from "@harrhy/board/interactive";
+} from "@harrhy/canvas/interactive";
 import type {
   BoardLinkPreview,
   JsonCanvasDocument,
   JsonCanvasNode,
-} from "@harrhy/board/json-canvas";
+} from "@harrhy/canvas/json-canvas";
 
 interface RefBootPayload {
   boardId: string;

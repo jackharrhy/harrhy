@@ -1,4 +1,4 @@
-import type { ButtonProps } from "../components.tsx";
+import type { ButtonProps } from "../src/components.tsx";
 const action = async (_details: { signal: AbortSignal }) => {};
 const onError = (_error: unknown) => {};
 const nativeSubmit: ButtonProps = {

@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@harrhy/atproto": "workspace:*",
-    "@harrhy/board": "workspace:*",
+    "@harrhy/canvas": "workspace:*",
     "@harrhy/host": "workspace:*",
     "@harrhy/logger": "workspace:*",
     "@harrhy/orbit": "workspace:*",

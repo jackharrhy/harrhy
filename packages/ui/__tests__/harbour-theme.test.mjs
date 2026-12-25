@@ -9,7 +9,7 @@ import {
   siteThemeCssVars,
   themeRoot,
   themeStyles,
-} from "../theme.ts";
+} from "../src/theme.ts";
 
 test("SiteThemeTokens parses safely, rejects unsafe colors, and emits canonical CSS vars", () => {
   const parsed = parseSiteThemeTokens(
