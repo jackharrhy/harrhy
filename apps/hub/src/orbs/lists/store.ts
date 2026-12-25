@@ -2,9 +2,14 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import {
   defineOrb,
   OrbAuthError,
+  orbMethod,
+  orbQuery,
   OrbRuntime,
+  OrbValidationError,
   z,
   type OrbAroundCallInfo,
+  type OrbInvokePrincipal,
+  type OrbManifest,
   type OrbStorageInput,
 } from "@harrhy/orbit";
 import { orbitTuples, type RebacModel } from "@harrhy/orbit/rebac";
@@ -257,13 +262,286 @@ function buildTokenUrl(baseUrl: string, path: string, token: string): string {
   return url.toString();
 }
 
+function wrapListsRpcError<T>(fn: () => Promise<T> | T): Promise<T> {
+  return Promise.resolve()
+    .then(fn)
+    .catch((err: unknown) => {
+      if (err instanceof ListsError) {
+        if (err.status === 401 || err.status === 403) {
+          throw new OrbAuthError(err.message);
+        }
+        if (err.status === 400) {
+          throw new OrbValidationError([{ message: err.message }]);
+        }
+      }
+      throw err;
+    });
+}
+
+interface ListsRpcDelegate {
+  listLists: (opts?: { publicOnly?: boolean }) => ListWithCounts[];
+  getList: (listId: string) => ListWithCounts | null;
+  capabilities: (actorDid: string) => ListsCapabilities;
+  manageSnapshot: (actorDid: string, listId?: string) => ListsManageSnapshot;
+  upsertList: (
+    actorDid: string,
+    input: UpsertListInput,
+  ) => Promise<ListWithCounts>;
+  requireManageSubscribers: (actorDid: string, listId: string) => void;
+  subscribe: (listId: string, input: SubscribeInput) => Promise<unknown>;
+  deleteSubscription: (
+    actorDid: string,
+    subscriptionId: string,
+  ) => Promise<unknown>;
+  draftCampaign: (
+    actorDid: string,
+    input: DraftCampaignInput,
+  ) => ListCampaignRow;
+  sendCampaign: (
+    actorDid: string,
+    input: SendCampaignInput,
+  ) => Promise<unknown>;
+  syncAllToNightmail: (
+    actorDid: string,
+    onlyListId?: string | null,
+  ) => Promise<unknown>;
+  grantAccess: (actorDid: string, input: GrantListsAccessInput) => unknown;
+  revokeAccess: (actorDid: string, input: RevokeListsAccessInput) => unknown;
+}
+
 const ListsOrb = defineOrb({
   id: "harrhy.lists",
   schema: listsSchema,
   rebac: LISTS_REBAC_MODEL,
   systemId: LISTS_SYSTEM_ID,
   views: {},
-  methods: {},
+  queries: {
+    listLists: orbQuery(
+      z.object({
+        publicOnly: z
+          .boolean()
+          .optional()
+          .describe("Only return lists with public signup enabled"),
+      }),
+      (ctx, input) => (ctx.env as ListsRpcDelegate).listLists(input),
+      { public: true, description: "List mailing lists with subscriber counts" },
+    ),
+    getList: orbQuery(
+      z.object({
+        listId: z.string().min(1).describe("Mailing list slug ID"),
+      }),
+      (ctx, input) => (ctx.env as ListsRpcDelegate).getList(input.listId),
+      { public: true, description: "Get a mailing list by ID" },
+    ),
+    capabilities: orbQuery(
+      z.object({
+        actorDid: z
+          .string()
+          .optional()
+          .describe("Actor DID (defaults to authenticated caller)"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as OrbInvokePrincipal | null;
+        return (ctx.env as ListsRpcDelegate).capabilities(
+          input.actorDid ?? principal?.did ?? "",
+        );
+      },
+      { description: "Inspect mailing list capabilities for an actor DID" },
+    ),
+    manageSnapshot: orbQuery(
+      z.object({
+        listId: z.string().optional().describe("Optional list ID filter"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as OrbInvokePrincipal | null;
+        const actorDid = principal?.did?.trim() ?? "";
+        if (!actorDid) {
+          throw new OrbAuthError("Authentication required");
+        }
+        return wrapListsRpcError(() =>
+          (ctx.env as ListsRpcDelegate).manageSnapshot(actorDid, input.listId),
+        );
+      },
+      {
+        description:
+          "Read management snapshot for lists, subscribers, and campaigns",
+      },
+    ),
+  },
+  methods: {
+    upsertList: orbMethod(
+      z.object({
+        listId: slugSchema.describe("Lowercase alphanumeric list slug"),
+        name: z.string().trim().min(1).describe("Display name of the list"),
+        description: z.string().nullish().describe("List description"),
+        fromEmail: emailSchema.describe("Sender email address"),
+        fromName: z.string().trim().min(1).describe("Sender display name"),
+        nightmailListId: z
+          .string()
+          .nullish()
+          .describe("Nightmail remote list ID"),
+        defaultConsentSource: z
+          .string()
+          .nullish()
+          .describe("Default consent evidence text"),
+        publicSignup: z
+          .boolean()
+          .optional()
+          .describe("Whether public double opt-in signup is enabled"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as OrbInvokePrincipal;
+        return wrapListsRpcError(() =>
+          (ctx.env as ListsRpcDelegate).upsertList(principal.did, input),
+        );
+      },
+      { description: "Create or update a mailing list definition (superadmin)" },
+    ),
+    subscribe: orbMethod(
+      z.object({
+        listId: z.string().trim().min(1).describe("Target list slug"),
+        email: emailSchema.describe("Subscriber email address"),
+        name: z.string().nullish().describe("Subscriber display name"),
+        consentSource: z.string().nullish().describe("Consent source description"),
+        note: z.string().nullish().describe("Optional subscriber note"),
+        confirmBaseUrl: z
+          .string()
+          .url()
+          .optional()
+          .describe("Base URL for confirmation/unsubscribe links"),
+        skipConfirmation: z
+          .boolean()
+          .optional()
+          .describe("Confirm immediately without sending opt-in email"),
+        forceResubscribe: z
+          .boolean()
+          .optional()
+          .describe(
+            "Override a prior unsubscribed state when skipConfirmation is true",
+          ),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as OrbInvokePrincipal;
+        const delegate = ctx.env as ListsRpcDelegate;
+        if (input.skipConfirmation) {
+          delegate.requireManageSubscribers(
+            principal.did,
+            input.listId.trim().toLowerCase(),
+          );
+        }
+        return wrapListsRpcError(() =>
+          delegate.subscribe(input.listId, {
+            email: input.email,
+            name: input.name,
+            consentSource: input.consentSource,
+            note: input.note,
+            confirmBaseUrl: input.confirmBaseUrl ?? "https://lists.harrhy.xyz",
+            skipConfirmation: input.skipConfirmation,
+            forceResubscribe: input.forceResubscribe,
+          }),
+        );
+      },
+      { description: "Subscribe an email address to a mailing list" },
+    ),
+    deleteSubscription: orbMethod(
+      z.object({
+        subscriptionId: z.string().trim().min(1).describe("Subscription UUID"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as OrbInvokePrincipal;
+        return wrapListsRpcError(() =>
+          (ctx.env as ListsRpcDelegate).deleteSubscription(
+            principal.did,
+            input.subscriptionId,
+          ),
+        );
+      },
+      { description: "Delete a subscription record" },
+    ),
+    draftCampaign: orbMethod(
+      z.object({
+        campaignId: z.string().nullish().describe("Existing draft campaign ID"),
+        listId: z.string().trim().min(1).describe("Target list slug"),
+        subject: z.string().trim().min(1).describe("Email subject line"),
+        body: z.string().trim().min(1).describe("Markdown/plain campaign body"),
+        consentSource: z.string().nullish().describe("Consent source note"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as OrbInvokePrincipal;
+        return wrapListsRpcError(() =>
+          (ctx.env as ListsRpcDelegate).draftCampaign(principal.did, input),
+        );
+      },
+      { description: "Create or update a draft email campaign" },
+    ),
+    sendCampaign: orbMethod(
+      z.object({
+        campaignId: z.string().trim().min(1).describe("Draft campaign ID to send"),
+        consentSource: z.string().nullish().describe("Consent source override"),
+        confirmSend: z.boolean().describe("Must be true to confirm sending"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as OrbInvokePrincipal;
+        return wrapListsRpcError(() =>
+          (ctx.env as ListsRpcDelegate).sendCampaign(principal.did, input),
+        );
+      },
+      { description: "Send a drafted campaign to confirmed subscribers" },
+    ),
+    syncAllToNightmail: orbMethod(
+      z.object({
+        listId: z.string().nullish().describe("Optional single list ID to sync"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as OrbInvokePrincipal;
+        return wrapListsRpcError(() =>
+          (ctx.env as ListsRpcDelegate).syncAllToNightmail(
+            principal.did,
+            input.listId,
+          ),
+        );
+      },
+      { description: "Sync confirmed subscriptions to Nightmail" },
+    ),
+    grantAccess: orbMethod(
+      z.object({
+        subjectDid: didSchema.describe("Target ATProto DID"),
+        relation: z
+          .enum(["manage_subscribers", "send_campaigns"])
+          .describe("Permission relation to grant"),
+        listId: z
+          .string()
+          .nullish()
+          .describe("Optional list ID scope (omit for global)"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as OrbInvokePrincipal;
+        return wrapListsRpcError(() =>
+          (ctx.env as ListsRpcDelegate).grantAccess(principal.did, input),
+        );
+      },
+      { description: "Grant mailing list management or campaign access" },
+    ),
+    revokeAccess: orbMethod(
+      z.object({
+        subjectDid: didSchema.describe("Target ATProto DID"),
+        relation: z
+          .enum(["manage_subscribers", "send_campaigns"])
+          .describe("Permission relation to revoke"),
+        listId: z
+          .string()
+          .nullish()
+          .describe("Optional list ID scope (omit for global)"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as OrbInvokePrincipal;
+        return wrapListsRpcError(() =>
+          (ctx.env as ListsRpcDelegate).revokeAccess(principal.did, input),
+        );
+      },
+      { description: "Revoke mailing list management or campaign access" },
+    ),
+  },
 });
 
 function attachCounts(
@@ -1832,10 +2110,40 @@ export async function createListsStore(
     };
   }
 
+  const rpcDelegate: ListsRpcDelegate = {
+    listLists,
+    getList,
+    capabilities,
+    manageSnapshot,
+    upsertList,
+    requireManageSubscribers,
+    subscribe,
+    deleteSubscription,
+    draftCampaign,
+    sendCampaign,
+    syncAllToNightmail,
+    grantAccess,
+    revokeAccess,
+  };
+
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return runtime.invoke(op, input, principal, rpcDelegate);
+  }
+
   return {
     runtime,
     rebac,
     mailer,
+    describe,
+    invoke,
     listLists,
     getList,
     upsertList,

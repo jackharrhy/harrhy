@@ -7,6 +7,8 @@ import {
   runOrbRpcEnvelope,
   type DurableSqlStorage,
   type JsonValue,
+  type OrbInvokePrincipal,
+  type OrbManifest,
   type OrbPeer,
   type OrbRole,
 } from "@harrhy/orbit";
@@ -197,6 +199,37 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
         this.buildSiteEnv(siteId, options?.session, options?.authOrigin),
       ),
     );
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return this.runtime.describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    const cleanDid =
+      principal && typeof principal.did === "string"
+        ? principal.did.trim()
+        : "";
+    if (!cleanDid) {
+      return this.runtime.invoke(op, input, principal);
+    }
+    const member = await this.resolveMember(cleanDid);
+    const operatorDid = getOperatorDid(this.env);
+    const sitePrincipal: OrbInvokePrincipal & SiteOrbPrincipal = {
+      ...principal!,
+      did: cleanDid,
+      handle: principal?.handle ?? member?.handle ?? "",
+      role: (member?.role ?? ("" as OrbRole)) as OrbRole,
+      isOperator: Boolean(operatorDid && cleanDid === operatorDid),
+    };
+    const env = this.siteIdHint
+      ? this.buildSiteEnv(this.siteIdHint)
+      : undefined;
+    return this.runtime.invoke(op, input, sitePrincipal, env);
   }
 
   async fetch(request: Request): Promise<Response> {

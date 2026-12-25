@@ -4,7 +4,11 @@ import {
   type FetchedJob,
   type JobSourceType,
 } from "@harrhy/harbour-importers/jobs";
-import type { DurableSqlStorage } from "@harrhy/orbit";
+import type {
+  DurableSqlStorage,
+  OrbInvokePrincipal,
+  OrbManifest,
+} from "@harrhy/orbit";
 import { getOperatorDid, type HubEnv } from "../../env.ts";
 import { runHubOrbOperationLog } from "../../logging.ts";
 import {
@@ -48,8 +52,12 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     const operatorDid = getOperatorDid(env);
     this.storePromise = createHarbourStore(sql, {
       bootstrapSuperadminDids: operatorDid ? [operatorDid] : [],
-      aroundCall: (info, next) =>
-        runHubOrbOperationLog(
+      aroundCall: (info, next) => {
+        const actorDid =
+          typeof info.principal === "string"
+            ? info.principal
+            : (info.principal as { did?: string } | null)?.did;
+        return runHubOrbOperationLog(
           this.env,
           (p) => this.ctx.waitUntil(p),
           {
@@ -57,10 +65,11 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
             op: info.method,
             "orb.transport": info.via,
             "site.id": "siliconharbour",
-            "actor.did": info.principal,
+            ...(actorDid ? { "actor.did": actorDid } : {}),
           },
           next,
-        ),
+        );
+      },
     });
   }
 
@@ -129,6 +138,18 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     input: HarbourPublicJobSubmission,
   ): Promise<{ job: HarbourJobRow; entityCreated: boolean }> {
     return (await this.storePromise).submitPublicJob(input);
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return (await this.storePromise).describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return (await this.storePromise).invoke(op, input, principal);
   }
 
   private async loadBackoffs(): Promise<Map<string, SourceBackoffState>> {

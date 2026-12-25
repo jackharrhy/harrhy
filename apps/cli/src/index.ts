@@ -1,5 +1,6 @@
 import { runFire } from "./commands/fire.ts";
 import { runLogin, runLogout, runWhoami } from "./commands/auth.ts";
+import { runOrb, type OrbIo } from "./commands/orb.ts";
 import { runStatus } from "./commands/status.ts";
 import { runInfra } from "./commands/infra.ts";
 import { loadConfig, type HarrhyAuthConfig } from "./config.ts";
@@ -9,6 +10,12 @@ import {
   resolveCliContext,
   type CliCommandDef,
 } from "./registry.ts";
+
+let activeDispatchCtx: { cfg: HarrhyAuthConfig; io: OrbIo } | undefined;
+
+function invokeOrb(argv: string[]): Promise<number> {
+  return runOrb(argv, activeDispatchCtx);
+}
 
 export const CLI_COMMANDS: readonly CliCommandDef[] = [
   {
@@ -55,6 +62,49 @@ export const CLI_COMMANDS: readonly CliCommandDef[] = [
     visibility: "operator",
     run: runInfra,
   },
+  {
+    name: "orb",
+    aliases: ["orbs"],
+    usage: "orb <subcommand>",
+    summary: "Inspect Durable Object Orbs and invoke schema-driven operations",
+    visibility: "operator",
+    run: (rest) => invokeOrb(rest),
+  },
+  {
+    name: "harbour",
+    usage: "harbour <op>",
+    summary: "HarbourOrb operations (`harrhy harbour --help`)",
+    visibility: "operator",
+    run: (rest) => invokeOrb(["harbour", ...rest]),
+  },
+  {
+    name: "lists",
+    usage: "lists <op>",
+    summary: "ListsOrb operations (`harrhy lists --help`)",
+    visibility: "operator",
+    run: (rest) => invokeOrb(["lists", ...rest]),
+  },
+  {
+    name: "plow",
+    usage: "plow <op>",
+    summary: "PlowOrb operations (`harrhy plow --help`)",
+    visibility: "operator",
+    run: (rest) => invokeOrb(["plow", ...rest]),
+  },
+  {
+    name: "teacms",
+    usage: "teacms <op>",
+    summary: "SiteOrb / TeaCMS operations (`harrhy teacms --help`)",
+    visibility: "operator",
+    run: (rest) => invokeOrb(["teacms", ...rest]),
+  },
+  {
+    name: "fourm",
+    usage: "fourm <op>",
+    summary: "FourmOrb operations (`harrhy fourm --help`)",
+    visibility: "operator",
+    run: (rest) => invokeOrb(["fourm", ...rest]),
+  },
 ];
 
 export async function dispatchCli(
@@ -81,7 +131,13 @@ export async function dispatchCli(
     return 2;
   }
 
-  return matched.run(rest);
+  const prevCtx = activeDispatchCtx;
+  activeDispatchCtx = { cfg, io };
+  try {
+    return await matched.run(rest);
+  } finally {
+    activeDispatchCtx = prevCtx;
+  }
 }
 
 const isEntrypoint =

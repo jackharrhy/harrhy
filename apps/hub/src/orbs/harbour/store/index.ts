@@ -1,5 +1,14 @@
-import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
+import {
+  defineOrb,
+  orbQuery,
+  OrbRuntime,
+  z,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbStorageInput,
+} from "@harrhy/orbit";
 import { HARBOUR_REBAC_MODEL } from "@harrhy/orbit/rebac";
+import type { HarbourJobState } from "../../harbour-job.machine.gen.ts";
 import {
   HARBOUR_OPERATIONS,
   type HarbourOperationName,
@@ -51,6 +60,80 @@ const harbourOrb = defineOrb({
     upsertImportSource: upsertImportSourceHook,
   },
   views: harbourOrbViews,
+  queries: {
+    listEntities: orbQuery(
+      z.object({
+        kind: z.string().optional().describe("Entity kind filter"),
+        affiliation: z.string().optional().describe("Affiliation slug filter"),
+        tag: z.string().optional().describe("Tag slug filter"),
+        q: z.string().optional().describe("Substring search query"),
+        limit: z.number().int().min(1).max(500).optional().describe("Max rows"),
+      }),
+      (ctx, input) => createHarbourQueries(ctx.db, ctx.rebac!).queryEntities(input),
+      { public: true, description: "Query Silicon Harbour directory entities" },
+    ),
+    listJobs: orbQuery(
+      z.object({
+        entitySlug: z.string().optional().describe("Company slug filter"),
+        affiliation: z.string().optional().describe("Affiliation slug filter"),
+        tag: z.string().optional().describe("Job tag slug filter"),
+        techBoard: z.boolean().optional().describe("Filter to tech board roles"),
+        status: z
+          .enum(["pending", "published", "hidden", "blocked", "all"])
+          .optional()
+          .describe("Job moderation status filter"),
+        q: z.string().optional().describe("Substring search query"),
+        limit: z.number().int().min(1).max(500).optional().describe("Max rows"),
+      }),
+      (ctx, input) =>
+        createHarbourQueries(ctx.db, ctx.rebac!).queryJobs({
+          ...input,
+          status: input.status as HarbourJobState | "all" | undefined,
+        }),
+      { public: true, description: "Query Silicon Harbour job postings" },
+    ),
+    listEvents: orbQuery(
+      z.object({
+        entitySlug: z.string().optional().describe("Organizer slug filter"),
+        affiliation: z.string().optional().describe("Affiliation slug filter"),
+        tag: z.string().optional().describe("Tag slug filter"),
+        upcomingOnly: z.boolean().optional().describe("Only future events"),
+        limit: z.number().int().min(1).max(500).optional().describe("Max rows"),
+      }),
+      (ctx, input) => createHarbourQueries(ctx.db, ctx.rebac!).queryEvents(input),
+      { public: true, description: "Query Silicon Harbour community events" },
+    ),
+    listNews: orbQuery(
+      z.object({
+        entitySlug: z.string().optional().describe("Entity slug filter"),
+        affiliation: z.string().optional().describe("Affiliation slug filter"),
+        kind: z.string().optional().describe("News kind filter"),
+        tag: z.string().optional().describe("Tag slug filter"),
+        limit: z.number().int().min(1).max(500).optional().describe("Max rows"),
+      }),
+      (ctx, input) => createHarbourQueries(ctx.db, ctx.rebac!).queryNews(input),
+      { public: true, description: "Query Silicon Harbour news items" },
+    ),
+    listImportSources: orbQuery(
+      z.object({}),
+      (ctx) => createHarbourQueries(ctx.db, ctx.rebac!).queryImportSources(),
+      { description: "List configured ATS job import sources" },
+    ),
+    getCapabilities: orbQuery(
+      z.object({
+        actorDid: z.string().optional().describe("Target DID (defaults to caller)"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as { did?: string } | string | null;
+        const fallbackDid =
+          typeof principal === "string" ? principal : (principal?.did ?? "");
+        return createHarbourQueries(ctx.db, ctx.rebac!).getActorCapabilities(
+          input.actorDid ?? fallbackDid,
+        );
+      },
+      { description: "Inspect ReBAC capabilities for an actor DID" },
+    ),
+  },
   methods: {
     ...harbourMutationMethods,
     recordImportRun: recordImportRunMethod,
@@ -90,9 +173,32 @@ export async function createHarbourStore(
       runtime.callMethod(actorDid, opName, payload),
   });
 
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    const normalized =
+      principal && typeof principal.did === "string"
+        ? {
+            ...principal,
+            toString() {
+              return principal.did.trim();
+            },
+          }
+        : principal;
+    return runtime.invoke(op, input, normalized);
+  }
+
   return {
     runtime,
     rebac,
+    describe,
+    invoke,
     ...mutations,
     ...queries,
   };

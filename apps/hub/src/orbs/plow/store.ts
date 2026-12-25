@@ -3,10 +3,13 @@ import {
   createOrbMethod,
   defineOrb,
   OrbAuthError,
+  orbQuery,
   OrbRuntime,
   z,
   type OrbAroundCallInfo,
   type OrbContext,
+  type OrbInvokePrincipal,
+  type OrbManifest,
   type OrbOperationHook,
   type OrbStorageInput,
 } from "@harrhy/orbit";
@@ -281,6 +284,51 @@ const PlowOrb = defineOrb({
           ),
         )
         .all(),
+  },
+  queries: {
+    listLiveVehicles: orbQuery(
+      z.object({
+        sourceId: z.string().optional().describe("Optional upstream source ID filter"),
+      }),
+      (ctx, input) => {
+        const rows = ctx.db
+          .select()
+          .from(plowLiveVehicles)
+          .orderBy(
+            asc(plowLiveVehicles.source_id),
+            asc(plowLiveVehicles.vehicle_id),
+          )
+          .all();
+        return input.sourceId
+          ? rows.filter((r) => r.source_id === input.sourceId)
+          : rows;
+      },
+      { public: true, description: "List live snowplow vehicle positions" },
+    ),
+    getCapabilities: orbQuery(
+      z.object({
+        did: z.string().optional().describe("Target DID (defaults to caller)"),
+      }),
+      (ctx, input) => {
+        const principal = ctx.principal as PlowPrincipal | null;
+        const did = input.did ?? principal?.did ?? null;
+        if (!did || !ctx.rebac) {
+          return {
+            isSuperadmin: false,
+            manageSubscribers: false,
+            sendCampaigns: false,
+          };
+        }
+        const check = (rel: string) =>
+          ctx.rebac!.check("did", did, rel, "system", PLOW_SYSTEM_ID);
+        return {
+          isSuperadmin: check("superadmin"),
+          manageSubscribers: check("manage_subscribers"),
+          sendCampaigns: check("send_campaigns"),
+        };
+      },
+      { description: "Inspect Plow ReBAC capabilities for a DID" },
+    ),
   },
   methods: {
     ingestLiveSnapshot: plowMethod(
@@ -714,10 +762,10 @@ export async function createPlowStore(
     waitUntil: options.waitUntil,
     authorize: (principal: PlowPrincipal, action) => {
       if (action.kind === "connect") return true;
-      if (action.kind === "view")
-        return action.name === "live" || principal.did !== null;
-      if (action.kind === "method")
-        return action.isPublic || principal.did !== null;
+      const hasDid = Boolean(principal?.did);
+      if (action.kind === "view") return action.name === "live" || hasDid;
+      if (action.kind === "query") return action.isPublic || hasDid;
+      if (action.kind === "method") return action.isPublic || hasDid;
       return false;
     },
   });
@@ -806,8 +854,28 @@ export async function createPlowStore(
     };
   }
 
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+    env?: PlowOrbEnv,
+  ): Promise<unknown> {
+    return runtime.invoke(
+      op,
+      input,
+      principal,
+      env ? { ...env, confirmationLog } : undefined,
+    );
+  }
+
   return {
     runtime,
+    describe,
+    invoke,
     capabilities,
     manageSnapshot,
     readLive: () => runtime.readView("live") as Promise<PlowLiveVehicleRow[]>,

@@ -9,6 +9,7 @@
     "./http": "./src/http.ts",
     "./mcp": "./src/mcp.ts",
     "./rebac": "./src/rebac.ts",
+    "./rpc": "./src/rpc.ts",
     "./signal": "./src/signal.ts",
     "./watch": "./src/watch.ts",
     "./channel": "./src/channel.ts",

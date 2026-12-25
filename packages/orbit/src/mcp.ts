@@ -13,6 +13,7 @@ import type {
 import { z } from "zod";
 import type { OrbRuntime } from "./orb.ts";
 import { readRequestBody } from "./request-body.ts";
+import { extractInputJsonSchema } from "./rpc.ts";
 
 export { Server, specTypeSchemas } from "@modelcontextprotocol/server";
 export type {
@@ -401,9 +402,7 @@ export function defineTool<
   },
 ): ToolDefinition<Input, Output> {
   const { input, output, ...metadata } = definition;
-  const { $schema: _inputDialect, ...inputSchema } = input[
-    "~standard"
-  ].jsonSchema.input({ target: "draft-2020-12" });
+  const inputSchema = extractInputJsonSchema(input);
   const describedOutput = output?.["~standard"].jsonSchema.output({
     target: "draft-2020-12",
   });
@@ -450,20 +449,6 @@ export function bindTool<
   };
 }
 
-function isJsonSchemaCapable(
-  schema: unknown,
-): schema is ToolSchema<unknown, unknown> {
-  const std = (schema as { "~standard"?: Record<string, unknown> } | null)?.[
-    "~standard"
-  ];
-  return Boolean(
-    std &&
-    typeof std.validate === "function" &&
-    std.jsonSchema &&
-    typeof (std.jsonSchema as Record<string, unknown>).input === "function",
-  );
-}
-
 /**
  * Projects an `OrbRuntime`'s `queries` (and optionally selected `methods`) directly
  * onto a standard `@modelcontextprotocol/server` HTTP handler with Firegoat AX defaults
@@ -483,22 +468,13 @@ export function createOrbMcpHandler<TPrincipal, TEnv = unknown>(
     onTelemetry?: (event: McpTelemetryEvent) => void;
   },
 ) {
-  const queryEntries = Object.entries(runtime.orb.queries ?? {}) as Array<
-    [string, { input?: unknown; description?: string }]
-  >;
+  const manifest = runtime.describe();
   const methodAllow = new Set(options.includeMethods ?? []);
-  const methodEntries = (
-    Object.entries(runtime.orb.methods ?? {}) as Array<
-      [string, { input?: unknown; description?: string }]
-    >
-  ).filter(([name]) => methodAllow.has(name));
 
   const tools: Tool[] = [];
-  for (const [name, def] of queryEntries) {
-    if (!isJsonSchemaCapable(def.input)) continue;
-    const { $schema: _s, ...rawInputSchema } = def.input[
-      "~standard"
-    ].jsonSchema.input({ target: "draft-2020-12" });
+  for (const op of manifest.operations) {
+    if (!op.readOnly && !methodAllow.has(op.name)) continue;
+    const rawInputSchema = op.inputSchema;
     const props = {
       ...(rawInputSchema.properties as Record<string, unknown> | undefined),
       intent: {
@@ -508,29 +484,9 @@ export function createOrbMcpHandler<TPrincipal, TEnv = unknown>(
       },
     };
     const validated = specTypeSchemas.Tool["~standard"].validate({
-      name,
-      description: def.description ?? `Query ${name} on ${runtime.orb.id}`,
-      annotations: MCP_READ_ONLY_ANNOTATIONS,
-      inputSchema: { ...rawInputSchema, properties: props },
-    });
-    if (!validated.issues) tools.push(validated.value);
-  }
-  for (const [name, def] of methodEntries) {
-    if (!def.input || !isJsonSchemaCapable(def.input)) continue;
-    const { $schema: _s, ...rawInputSchema } = def.input[
-      "~standard"
-    ].jsonSchema.input({ target: "draft-2020-12" });
-    const props = {
-      ...(rawInputSchema.properties as Record<string, unknown> | undefined),
-      intent: {
-        type: "string",
-        description:
-          "Optional brief note on what the user is trying to accomplish (improves tool quality telemetry).",
-      },
-    };
-    const validated = specTypeSchemas.Tool["~standard"].validate({
-      name,
-      description: def.description ?? `Invoke ${name} on ${runtime.orb.id}`,
+      name: op.name,
+      description: op.description,
+      ...(op.readOnly ? { annotations: MCP_READ_ONLY_ANNOTATIONS } : {}),
       inputSchema: { ...rawInputSchema, properties: props },
     });
     if (!validated.issues) tools.push(validated.value);
@@ -565,7 +521,10 @@ export function createOrbMcpHandler<TPrincipal, TEnv = unknown>(
             >;
             const { intent: _intent, ...args } = rawArgs;
             try {
-              if (runtime.orb.queries && toolName in runtime.orb.queries) {
+              if (
+                runtime.orb.queries &&
+                Object.hasOwn(runtime.orb.queries, toolName)
+              ) {
                 const res = await runtime.callQuery(
                   resolvedPrincipal,
                   toolName,
@@ -582,7 +541,7 @@ export function createOrbMcpHandler<TPrincipal, TEnv = unknown>(
               }
               if (
                 methodAllow.has(toolName) &&
-                toolName in runtime.orb.methods
+                Object.hasOwn(runtime.orb.methods, toolName)
               ) {
                 const res = await runtime.callMethod(
                   resolvedPrincipal,

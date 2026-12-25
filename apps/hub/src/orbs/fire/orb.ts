@@ -1,5 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
-import type { DurableSqlStorage } from "@harrhy/orbit";
+import type {
+  DurableSqlStorage,
+  OrbInvokePrincipal,
+  OrbManifest,
+} from "@harrhy/orbit";
 import type { HubEnv } from "../../env.ts";
 import type {
   FireBanInput,
@@ -99,5 +103,17 @@ export class FireOrbObject extends DurableObject<HubEnv> {
 
   async status(days?: number) {
     return (await this.armed()).status(days);
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return (await this.storePromise).describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return (await this.storePromise).invoke(op, input, principal);
   }
 }

@@ -1,5 +1,15 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
-import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
+import {
+  defineOrb,
+  orbMethod,
+  orbQuery,
+  OrbRuntime,
+  OrbValidationError,
+  z,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbStorageInput,
+} from "@harrhy/orbit";
 import { FIRE_FEEDS, RESERVED_ALLOW, type FireFeed } from "../../fire/feeds.ts";
 import { ipKey, parseCidr, parseIp } from "../../fire/ip.ts";
 import {
@@ -35,13 +45,6 @@ const DEFAULT_MODES: Record<FireLayer, FireMode> = {
   feeds: "log",
   tripwire: "log",
 };
-
-const FireOrb = defineOrb({
-  id: "harrhy.fire",
-  schema: fireSchema,
-  views: {},
-  methods: {},
-});
 
 type FireFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -96,7 +99,117 @@ export async function createFireStore(
 ) {
   const clock = options.now ?? Date.now;
   const feeds = options.feeds ?? FIRE_FEEDS;
-  const runtime = new OrbRuntime(storage, FireOrb, { pollIntervalMs: 0 });
+  const fireOrb = defineOrb({
+    id: "harrhy.fire",
+    schema: fireSchema,
+    views: {},
+    queries: {
+      status: orbQuery(
+        z.object({
+          days: z.number().int().min(1).max(90).optional().describe("Lookback days"),
+        }),
+        (_ctx, input) => status(input.days ?? 7),
+        { description: "Read firewall modes, feed health, allow list, and hit counts" },
+      ),
+      check: orbQuery(
+        z.object({
+          ip: z.string().trim().min(1).describe("IPv4 or IPv6 address to check"),
+        }),
+        (_ctx, input) => {
+          if (!parseIp(input.ip.trim())) {
+            throw new OrbValidationError([
+              { message: `Not an IP address: ${input.ip}` },
+            ]);
+          }
+          return check(input.ip);
+        },
+        { description: "Check whether an IP matches allow rules, bans, or blocklist feeds" },
+      ),
+      listBans: orbQuery(
+        z.object({
+          limit: z.number().int().min(1).max(1000).optional().describe("Max active bans"),
+        }),
+        (_ctx, input) => listBans(input.limit ?? 100),
+        { description: "List active tripwire and manual IP bans" },
+      ),
+    },
+    methods: {
+      ban: orbMethod(
+        z.object({
+          ip: z.string().trim().min(1).describe("IPv4 or IPv6 address to ban"),
+          reason: z.string().trim().min(1).max(64).describe("Ban reason"),
+          ttlMs: z.number().int().min(60_000).describe("Ban TTL in milliseconds"),
+          path: z.string().optional().describe("Request path that triggered ban"),
+          userAgent: z.string().optional().describe("User-Agent string"),
+        }),
+        (_ctx, input) => {
+          if (!parseIp(input.ip)) {
+            throw new OrbValidationError([
+              { message: `Not an IP address: ${input.ip}` },
+            ]);
+          }
+          return ban(input);
+        },
+        { description: "Ban an IP address for a bounded TTL" },
+      ),
+      unban: orbMethod(
+        z.object({
+          ip: z.string().trim().min(1).describe("IPv4 or IPv6 address to unban"),
+        }),
+        (_ctx, input) => {
+          if (!parseIp(input.ip)) {
+            throw new OrbValidationError([
+              { message: `Not an IP address: ${input.ip}` },
+            ]);
+          }
+          return { unbanned: unban(input.ip) };
+        },
+        { description: "Remove an active ban on an IP address" },
+      ),
+      allow: orbMethod(
+        z.object({
+          cidr: z.string().trim().min(1).describe("CIDR range or single IP address"),
+          note: z.string().max(200).optional().describe("Optional operator note"),
+        }),
+        (_ctx, input) => {
+          if (!parseCidr(input.cidr.trim())) {
+            throw new OrbValidationError([
+              { message: `Not a CIDR or address: ${input.cidr}` },
+            ]);
+          }
+          allow(input.cidr, input.note);
+          return { ok: true, cidr: input.cidr.trim() };
+        },
+        { description: "Add a CIDR or IP address to the firewall allow list" },
+      ),
+      disallow: orbMethod(
+        z.object({
+          cidr: z.string().trim().min(1).describe("CIDR range or IP address to remove"),
+        }),
+        (_ctx, input) => ({ removed: disallow(input.cidr) }),
+        { description: "Remove a CIDR or IP address from the firewall allow list" },
+      ),
+      setMode: orbMethod(
+        z.object({
+          layer: z.enum(FIRE_LAYERS).describe("Firewall layer (feeds or tripwire)"),
+          mode: z.enum(FIRE_MODES).describe("Enforcement mode (off, log, or block)"),
+        }),
+        (_ctx, input) => {
+          setMode(input.layer, input.mode);
+          return { layer: input.layer, mode: input.mode };
+        },
+        { description: "Set enforcement mode for a firewall layer" },
+      ),
+      refreshFeeds: orbMethod(
+        z.object({
+          force: z.boolean().optional().describe("Force refresh even if recently fetched"),
+        }),
+        (_ctx, input) => refreshFeeds(input.force ?? true),
+        { description: "Refresh external blocklist feeds" },
+      ),
+    },
+  });
+  const runtime = new OrbRuntime(storage, fireOrb, { pollIntervalMs: 0 });
   await runtime.ensureMigrated();
   const db = runtime.db;
 
@@ -502,7 +615,22 @@ export async function createFireStore(
     };
   }
 
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return runtime.invoke(op, input, principal);
+  }
+
   return {
+    runtime,
+    describe,
+    invoke,
     snapshot,
     refreshFeeds,
     prune,

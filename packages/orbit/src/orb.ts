@@ -29,6 +29,13 @@ import {
   type RebacStore,
 } from "./rebac.ts";
 import {
+  extractInputJsonSchema,
+  OrbUnknownOperationError,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbOperationDescriptor,
+} from "./rpc.ts";
+import {
   OrbAuthError,
   type JsonValue,
   type OrbBinarySink,
@@ -147,6 +154,14 @@ export async function runOrbRpcEnvelope<T>(
         status: 400,
         error: err.message,
         code: "locked_column",
+      };
+    }
+    if (err instanceof OrbUnknownOperationError) {
+      return {
+        ok: false,
+        status: 404,
+        error: err.message,
+        code: "unknown_operation",
       };
     }
     const message = err instanceof Error ? err.message : String(err);
@@ -811,6 +826,95 @@ export class OrbRuntime<
     };
   }
 
+  /**
+   * Returns a canonical manifest of every declared query, method, and Lean-compiled
+   * operation on this Orb, including Draft 2020-12 JSON Schemas for inputs.
+   */
+  describe(): OrbManifest {
+    const operations: OrbOperationDescriptor[] = [];
+
+    if (this.orb.queries) {
+      for (const [name, def] of Object.entries(this.orb.queries)) {
+        operations.push({
+          name,
+          kind: "query",
+          readOnly: true,
+          description: def.description ?? `Query ${name} on ${this.orb.id}`,
+          inputSchema: extractInputJsonSchema(def.input),
+        });
+      }
+    }
+
+    const declaredOps = this.orb.operations;
+    for (const [name, def] of Object.entries(this.orb.methods)) {
+      const opSpec =
+        declaredOps && Object.hasOwn(declaredOps, name)
+          ? declaredOps[name]
+          : undefined;
+      operations.push({
+        name,
+        kind: opSpec ? "operation" : "method",
+        readOnly: false,
+        description:
+          opSpec?.description ??
+          def.description ??
+          `Invoke ${name} on ${this.orb.id}`,
+        ...(opSpec?.group !== undefined ? { group: opSpec.group } : {}),
+        inputSchema: extractInputJsonSchema(def.input),
+      });
+    }
+
+    return {
+      id: this.orb.id,
+      operations,
+    };
+  }
+
+  /**
+   * Canonical operation dispatcher for UI, MCP, CLI, and HTTP RPC callers.
+   *
+   * - Strictly allowlists `op` via `Object.hasOwn` against `queries` and `methods`
+   *   (rejecting prototype properties like `constructor`, `__proto__`, `toString`).
+   * - Default-denies all mutations unless `principal` carries a non-empty `did`.
+   */
+  async invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+    env?: TEnv,
+  ): Promise<unknown> {
+    if (typeof op !== "string") {
+      throw new OrbUnknownOperationError(String(op));
+    }
+    const queries = this.orb.queries;
+    const isQuery = Boolean(queries && Object.hasOwn(queries, op));
+    const isMethod = Object.hasOwn(this.orb.methods, op);
+
+    if (!isQuery && !isMethod) {
+      throw new OrbUnknownOperationError(op);
+    }
+
+    if (isQuery) {
+      return this.callQuery(principal as TPrincipal, op, input, env);
+    }
+
+    if (
+      !principal ||
+      typeof principal.did !== "string" ||
+      !principal.did.trim()
+    ) {
+      throw new OrbAuthError("Authentication required for Orb mutation");
+    }
+
+    const trimmedDid = principal.did.trim();
+    const normalizedPrincipal =
+      trimmedDid === principal.did
+        ? principal
+        : { ...principal, did: trimmedDid };
+
+    return this.callMethod(normalizedPrincipal as TPrincipal, op, input, env);
+  }
+
   async callQuery<K extends Extract<keyof TQueries, string>>(
     principal: TPrincipal,
     queryName: K,
@@ -829,7 +933,10 @@ export class OrbRuntime<
     rawArg: unknown,
     env?: TEnv,
   ): Promise<unknown> {
-    const def = this.orb.queries?.[queryName];
+    const def =
+      this.orb.queries && Object.hasOwn(this.orb.queries, queryName)
+        ? this.orb.queries[queryName]
+        : undefined;
     if (!def) throw new Error(`Unknown query: ${queryName}`);
     const isPublic = Boolean(def.public);
 
@@ -887,7 +994,9 @@ export class OrbRuntime<
     env: TEnv | undefined,
     via: OrbCallTransport,
   ): Promise<unknown> {
-    const def = this.orb.methods[methodName];
+    const def = Object.hasOwn(this.orb.methods, methodName)
+      ? this.orb.methods[methodName]
+      : undefined;
     if (!def) throw new Error(`Unknown method: ${methodName}`);
     const isPublic = Boolean(def.public);
 

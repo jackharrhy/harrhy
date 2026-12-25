@@ -1,5 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
-import type { DurableSqlStorage } from "@harrhy/orbit";
+import type {
+  DurableSqlStorage,
+  OrbInvokePrincipal,
+  OrbManifest,
+} from "@harrhy/orbit";
 import {
   getOperatorDid,
   getPlowOrbStub,
@@ -79,7 +83,7 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
                   op: info.method,
                   "orb.transport": info.via,
                   "site.id": "plow",
-                  ...(info.principal.did
+                  ...(info.principal?.did
                     ? { "actor.did": info.principal.did }
                     : {}),
                 },
@@ -152,6 +156,23 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
     return "messages" in this.mailer
       ? (this.mailer as { messages: readonly PlowOutboxMessage[] }).messages
       : null;
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return (await this.storePromise).describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return (await this.storePromise).invoke(
+      op,
+      input,
+      principal,
+      this.orbEnv({ origin: "https://plow.harrhy.xyz" }),
+    );
   }
 
   /** Idempotent: arms the watchdog (and therefore every source poller) if it isn't running. */

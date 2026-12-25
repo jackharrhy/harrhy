@@ -1,5 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
-import type { DurableSqlStorage } from "@harrhy/orbit";
+import type {
+  DurableSqlStorage,
+  OrbInvokePrincipal,
+  OrbManifest,
+} from "@harrhy/orbit";
 import { getOperatorDid, type HubEnv } from "../../env.ts";
 import { runHubOrbOperationLog } from "../../logging.ts";
 import {
@@ -59,5 +63,38 @@ export class FourmOrbObject extends DurableObject<HubEnv> {
         error: err instanceof Error ? err.message : "Internal error",
       };
     }
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return runHubOrbOperationLog(
+      this.env,
+      (p) => this.ctx.waitUntil(p),
+      {
+        orb: "do:FourmOrbObject",
+        op: "describeOrb",
+        "orb.transport": "do_rpc",
+        "site.id": "fourm",
+      },
+      async () => (await this.storePromise).describeOrb(),
+    );
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return runHubOrbOperationLog(
+      this.env,
+      (p) => this.ctx.waitUntil(p),
+      {
+        orb: "do:FourmOrbObject",
+        op,
+        "orb.transport": "do_rpc",
+        "site.id": "fourm",
+        ...(principal?.did ? { "actor.did": principal.did } : {}),
+      },
+      async () => (await this.storePromise).invokeOrb(op, input, principal),
+    );
   }
 }

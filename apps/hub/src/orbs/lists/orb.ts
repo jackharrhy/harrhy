@@ -1,5 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
-import type { DurableSqlStorage } from "@harrhy/orbit";
+import type {
+  DurableSqlStorage,
+  OrbInvokePrincipal,
+  OrbManifest,
+} from "@harrhy/orbit";
 import { getOperatorDid, type HubEnv } from "../../env.ts";
 import { runHubOrbOperationLog } from "../../logging.ts";
 import {
@@ -171,5 +175,19 @@ export class ListsOrbObject extends DurableObject<HubEnv> {
 
   devOutbox(): Promise<ListsOutboxMessage[] | null> {
     return this.runLogged("devOutbox", null, (s) => s.devOutbox());
+  }
+
+  describeOrb(): Promise<OrbManifest> {
+    return this.runLogged("describeOrb", null, (s) => s.describe());
+  }
+
+  invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return this.runLogged("invokeOrb", principal?.did ?? null, (s) =>
+      s.invoke(op, input, principal),
+    );
   }
 }

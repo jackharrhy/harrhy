@@ -56,6 +56,13 @@ export {
   type OrbOperationKind,
   type OrbOperationSpec,
 } from "./orb-ops.ts";
+export {
+  extractInputJsonSchema,
+  OrbUnknownOperationError,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbOperationDescriptor,
+} from "./rpc.ts";
 export { DurableObjectKVStore, type OrbitKVStore } from "./store.ts";
 export {
   hasRole,
