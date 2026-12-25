@@ -13,7 +13,6 @@ Harrhy is consolidating into one cohesive personal platform that is **easy to se
 - **`infra.harrhy.xyz` (`apps/infra`):** Standalone meta OTLP collector, trace waterfall explorer, privacy-first analytics, live edge globe + Lean-driven topology map, and per-source ingestion budget control.
 - **`ui.harrhy.xyz` (`apps/hub` + `@harrhy/ui`):** One design system worn across the whole platform.
 - **`formal/` (`HarrhyFormal`, Pure Lean 4 Core):** Zero-Mathlib formal specifications, machine-checked proofs, and codegen (`mise run formal`) for all 31 Drizzle SQLite tables, Zanzibar ReBAC models, domain state machines, distributed topology (`formal/TOPOLOGY.md`), and Orb mutation catalogs.
-- **`apps/board` (`@harrhy/board-app`):** Zero-dependency local Rust CLI + macOS SwiftUI agent status HUD.
 
 ```mermaid
 flowchart LR

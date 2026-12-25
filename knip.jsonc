@@ -9,9 +9,6 @@
         "scripts/migration/__tests__/*.test.mjs",
       ],
     },
-    "apps/board": {
-      "ignoreBinaries": ["swift"],
-    },
     "apps/hub": {
       "entry": [
         // Keep in step with rollupOptions.input in apps/hub/vite.config.ts.
