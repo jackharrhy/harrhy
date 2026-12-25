@@ -42,7 +42,6 @@ export const HOSTS: readonly HostSpec[] = [
     units: [],
     proxiedHosts: [
       "worldview.harrhy.xyz",
-      "artbin.harrhy.xyz",
       "footbag.harrhy.xyz",
       "stackcoin.world",
       "big.burger.beauty",
@@ -57,7 +56,6 @@ export const HOSTS: readonly HostSpec[] = [
       "qbittorrent.rotund.org",
       "cleanuparr.rotund.org",
       "slskd.rotund.org",
-      "artbin.jackharrhy.dev",
       "md.jackharrhy.dev",
       "miniflux.jackharrhy.dev",
       "lil-slug-crew.jackharrhy.dev",

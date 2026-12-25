@@ -28,11 +28,11 @@ def newport : HostSpec :=
     role := "Side apps not yet absorbed into the hub, game servers"
     tailnetAddr := some newportAddr
     proxiedHosts :=
-      [ "worldview.harrhy.xyz", "artbin.harrhy.xyz", "footbag.harrhy.xyz"
+      [ "worldview.harrhy.xyz", "footbag.harrhy.xyz"
       , "stackcoin.world", "big.burger.beauty", "notsca.red", "steve-letter-writ.ing"
       , "stickertrade.ca", "rotund.org", "seerr.rotund.org", "radarr.rotund.org"
       , "sonarr.rotund.org", "prowlarr.rotund.org", "qbittorrent.rotund.org"
-      , "cleanuparr.rotund.org", "slskd.rotund.org", "artbin.jackharrhy.dev"
+      , "cleanuparr.rotund.org", "slskd.rotund.org"
       , "md.jackharrhy.dev", "miniflux.jackharrhy.dev", "lil-slug-crew.jackharrhy.dev"
       , "8ball.jackharrhy.dev", "cado.jackharrhy.dev", "adam-eats.jackharrhy.dev"
       , "executor.jackharrhy.dev", "lore.jackharrhy.dev", "auth.jackharrhy.dev" ] }
