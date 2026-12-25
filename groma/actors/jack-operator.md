@@ -14,4 +14,4 @@ Owns harrhy.xyz, writes in TeaCMS, monitors Telemetry ingestion gears, and deleg
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
 | [Jack (Operator)](jack-operator.md "jack-operator") | [Hub Worker (apps/hub)](../systems/harrhy/containers/hub/container.md "hub") | Authors content and administers platform | HTTPS, Cap'n Web |
-| [Jack (Operator)](jack-operator.md "jack-operator") | [Telemetry Worker (apps/telemetry)](../systems/harrhy/containers/telemetry/container.md "telemetry") | Inspects traces, analytics, and gears | HTTPS, Cap'n Web |
+| [Jack (Operator)](jack-operator.md "jack-operator") | [Telemetry Worker (apps/infra)](../systems/harrhy/containers/telemetry/container.md "telemetry") | Inspects traces, analytics, and gears | HTTPS, Cap'n Web |

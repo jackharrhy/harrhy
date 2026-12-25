@@ -19,7 +19,7 @@ export interface CanonicalTopologyEdge {
 export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   { id: "edge", label: "Cloudflare / Caddy Edge", tier: "edge" },
   { id: "hub", label: "Hub Worker (TeaCMS + Harbour + Auth)", tier: "app" },
-  { id: "telemetry", label: "Telemetry Worker (OTLP + Studio)", tier: "app" },
+  { id: "infra", label: "Infra (OTLP, traces, Orb inspector)", tier: "app" },
   {
     id: "r2:site_media",
     label: "R2 Media Buckets (per-site + Harbour PDFs)",
@@ -101,7 +101,7 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     label: "HarbourOrb (Silicon Harbour)",
     tier: "orb",
   },
-  { id: "do:TelemetryOrbObject", label: "TelemetryOrb", tier: "orb" },
+  { id: "do:InfraOrbObject", label: "InfraOrb", tier: "orb" },
   {
     id: "do:PlowOrbObject",
     label: "PlowOrb (Live Board, Subscribers, Campaigns)",
@@ -168,9 +168,9 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
   },
   {
     from: "edge",
-    to: "telemetry",
+    to: "infra",
     protocol: "http",
-    label: "Studio UI, OTLP /v1/logs, Cap'n Web WS",
+    label: "Infra UI, OTLP /v1/logs, Cap'n Web WS",
   },
   {
     from: "hub",
@@ -228,7 +228,7 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
   },
   {
     from: "hub",
-    to: "telemetry",
+    to: "infra",
     protocol: "otlp",
     label: "Wide-event OTLP logs & spans",
   },
@@ -413,13 +413,19 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     label: "4orm member media uploads",
   },
   {
-    from: "telemetry",
-    to: "do:TelemetryOrbObject",
+    from: "infra",
+    to: "do:InfraOrbObject",
     protocol: "do_rpc",
     label: "Hot SQLite ingest, rollups, policies",
   },
   {
-    from: "do:TelemetryOrbObject",
+    from: "infra",
+    to: "hub",
+    protocol: "inspect",
+    label: "Read-only Orb inspection (untraced, operator only)",
+  },
+  {
+    from: "do:InfraOrbObject",
     to: "r2:telemetry_archives",
     protocol: "r2",
     label: "Hourly gzipped NDJSON archival",

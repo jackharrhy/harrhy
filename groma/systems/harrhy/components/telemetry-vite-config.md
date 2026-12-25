@@ -7,5 +7,5 @@ groma:
   parent: harrhy
   code:
     - scanner: typescript
-      file: apps/telemetry/vite.config.ts
+      file: apps/infra/vite.config.ts
 ---

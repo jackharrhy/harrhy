@@ -40,25 +40,25 @@ jobs:
             fs.writeFileSync(p, JSON.stringify(out, null, 2) + "\n");
           '
 
-      - name: Build & bundle @harrhy/telemetry
+      - name: Build & bundle @harrhy/infra
         run: |
-          pnpm --filter @harrhy/telemetry build
-          mkdir -p apps/telemetry/dist/harrhy_telemetry
-          pnpm --filter @harrhy/telemetry exec esbuild src/worker.ts \
+          pnpm --filter @harrhy/infra build
+          mkdir -p apps/infra/dist/harrhy_infra
+          pnpm --filter @harrhy/infra exec esbuild src/worker.ts \
             --bundle --format=esm --platform=neutral --target=es2022 \
             --main-fields=module,main --conditions=workerd,worker,browser \
             --external:cloudflare:* --external:node:* \
-            --outfile=dist/harrhy_telemetry/index.js
+            --outfile=dist/harrhy_infra/index.js
           node -e '
             const fs = require("fs");
-            const raw = fs.readFileSync("apps/telemetry/wrangler.jsonc", "utf8")
+            const raw = fs.readFileSync("apps/infra/wrangler.jsonc", "utf8")
               .replace(/,\s*([}\]])/g, "$1");
             const cfg = JSON.parse(raw);
             cfg.main = "index.js";
             cfg.no_bundle = true;
             cfg.assets = { directory: "../client", binding: "ASSETS" };
             delete cfg.$schema;
-            fs.writeFileSync("apps/telemetry/dist/harrhy_telemetry/wrangler.json", JSON.stringify(cfg, null, 2));
+            fs.writeFileSync("apps/infra/dist/harrhy_infra/wrangler.json", JSON.stringify(cfg, null, 2));
           '
 
       - name: Connect to Tailscale (ephemeral tag:ci)
@@ -74,6 +74,7 @@ jobs:
           rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/Caddyfile jack@bowring:/tmp/bowring.Caddyfile
           rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/harrhy-deploy jack@bowring:/tmp/harrhy-deploy
           rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/harrhy-run jack@bowring:/tmp/harrhy-run
+          rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/migrate-telemetry-to-infra jack@bowring:/tmp/migrate-telemetry-to-infra
           rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/systemd/ jack@bowring:/tmp/bowring-systemd/
           ssh $SSH_OPTS jack@bowring 'bash -s' <<'REMOTE'
             set -euo pipefail
@@ -82,10 +83,11 @@ jobs:
             sudo install -m 0755 /tmp/harrhy-deploy /usr/local/bin/harrhy-deploy
             sudo install -m 0755 /tmp/harrhy-run /usr/local/bin/harrhy-run
             sudo install -m 0644 /tmp/bowring-systemd/*.service /etc/systemd/system/
+            bash /tmp/migrate-telemetry-to-infra
             sudo systemctl daemon-reload
-            sudo systemctl enable harrhy-hub.service harrhy-telemetry.service harrhy-pds.service
+            sudo systemctl enable harrhy-hub.service harrhy-infra.service harrhy-pds.service
             sudo systemctl reload caddy
-            rm -rf /tmp/bowring.Caddyfile /tmp/harrhy-deploy /tmp/harrhy-run /tmp/bowring-systemd
+            rm -rf /tmp/bowring.Caddyfile /tmp/harrhy-deploy /tmp/harrhy-run /tmp/bowring-systemd /tmp/migrate-telemetry-to-infra
           REMOTE
 
       - name: Push bundles and atomically activate on bowring
@@ -93,7 +95,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           SSH_OPTS="-o StrictHostKeyChecking=accept-new"
-          for app in hub telemetry; do
+          for app in hub infra; do
             ssh $SSH_OPTS jack@bowring "mkdir -p /srv/harrhy/${app}/releases/${SHA}/dist"
             rsync -az --delete --exclude='.dev.vars' -e "ssh $SSH_OPTS" \
               "apps/${app}/dist/" \

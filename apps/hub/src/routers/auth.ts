@@ -641,7 +641,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         }
         const operatorDid = deps.getOperatorDid?.();
         const isOperator = Boolean(operatorDid && session.did === operatorDid);
-        const capabilities = isOperator ? ["operator", "telemetry"] : [];
+        const capabilities = isOperator ? ["operator"] : [];
         return Response.json({
           authenticated: true,
           did: session.did,

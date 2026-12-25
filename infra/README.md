@@ -1,6 +1,6 @@
 # infra (v2 — `bowring` + `newport`)
 
-Minimal, Docker-free public ingress on **`bowring`** (OVH VPS: Caddy + `workerd` systemd units for `@harrhy/hub` and `@harrhy/telemetry`) paired with a trimmed **`newport`** home server over Tailscale.
+Minimal, Docker-free public ingress on **`bowring`** (OVH VPS: Caddy + `workerd` systemd units for `@harrhy/hub` and `@harrhy/infra`) paired with a trimmed **`newport`** home server over Tailscale.
 
 > Everything from v1 (`mug`, Traefik edge, ZITADEL, Jellyfin/`*arr`, AWS SES, 45KB `cli.py`) lives safely in git history on `main`.
 

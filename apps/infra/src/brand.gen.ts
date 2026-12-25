@@ -19,7 +19,7 @@ export const SITE_BRAND_IDS = [
   "app:auth",
   "app:cms",
   "app:ui",
-  "telemetry",
+  "infra",
 ] as const;
 
 export const BRANDS: Readonly<Record<string, Brand>> = {
@@ -45,8 +45,8 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
   "app:auth": { label: "Auth (sign in)", emoji: "🔑", color: "#7f8793" },
   "app:cms": { label: "TeaCMS", emoji: "🫖", color: "#767755" },
   "app:ui": { label: "UI showcase", emoji: "🧩", color: "#dcb9c8" },
-  telemetry: {
-    label: "Telemetry Worker (OTLP + Studio)",
+  infra: {
+    label: "Infra (OTLP, traces, Orb inspector)",
     emoji: "📡",
     color: "#5c8a8c",
   },
@@ -114,11 +114,7 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     color: "#7f8793",
   },
   "do:HarbourOrbObject": { label: "HarbourOrb", emoji: "⛵", color: "#a3c4d1" },
-  "do:TelemetryOrbObject": {
-    label: "TelemetryOrb",
-    emoji: "🔭",
-    color: "#527e78",
-  },
+  "do:InfraOrbObject": { label: "InfraOrb", emoji: "🔭", color: "#527e78" },
   "do:PlowOrbObject": { label: "PlowOrb", emoji: "❄️", color: "#5b748e" },
   "do:PlowSourceOrbObject": {
     label: "PlowSourceOrb",

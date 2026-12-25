@@ -38,8 +38,8 @@ if ! command -v workerd >/dev/null 2>&1; then
 fi
 
 # 4. Release + persistent state directories (DO SQLite lives in /var/lib/harrhy)
-sudo mkdir -p /srv/harrhy/hub/releases /srv/harrhy/telemetry/releases \
-              /var/lib/harrhy/hub /var/lib/harrhy/telemetry /etc/harrhy
+sudo mkdir -p /srv/harrhy/hub/releases /srv/harrhy/infra/releases \
+              /var/lib/harrhy/hub /var/lib/harrhy/infra /etc/harrhy
 sudo chown -R jack:jack /srv/harrhy /var/lib/harrhy
 
 # 5. Tailscale

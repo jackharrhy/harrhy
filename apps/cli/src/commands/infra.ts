@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { getTelemetryToken, getTelemetryUrl, loadConfig } from "../config.ts";
+import { getInfraUrl, getSessionToken, loadConfig } from "../config.ts";
 import {
   parseDurationMs,
   printJson,
@@ -13,14 +13,12 @@ async function telFetch(
   init?: RequestInit,
 ): Promise<{ ok: boolean; status: number; data: unknown }> {
   const cfg = loadConfig();
-  const token = getTelemetryToken(cfg);
+  const token = getSessionToken(cfg);
   if (!token) {
-    process.stderr.write(
-      "Missing telemetry token. Run `harrhy login --telemetry-token <token>` or set HARRHY_TELEMETRY_TOKEN.\n",
-    );
+    process.stderr.write("Not signed in. Run `harrhy login`.\n");
     process.exit(3);
   }
-  const base = getTelemetryUrl(cfg);
+  const base = getInfraUrl(cfg);
   const headers = new Headers(init?.headers);
   headers.set("Authorization", `Bearer ${token}`);
   const res = await fetch(`${base}${path}`, {
@@ -76,10 +74,10 @@ function renderEventsTable(events: TelemetryEventRow[]): void {
   );
 }
 
-export async function runTel(argv: string[]): Promise<number> {
+export async function runInfra(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
   if (!sub || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: harrhy tel <command> [options]
+    process.stdout.write(`Usage: harrhy infra <command> [options]
 
 Commands:
   errors   [--since 1h] [--limit 25] [--json]       Recent error/degraded events
@@ -167,7 +165,7 @@ Commands:
     });
     const traceId = positionals[0]?.trim();
     if (!traceId) {
-      process.stderr.write("Usage: harrhy tel trace <trace_id>\n");
+      process.stderr.write("Usage: harrhy infra trace <trace_id>\n");
       return 2;
     }
     const res = await telFetch(`/api/traces/${encodeURIComponent(traceId)}`);
@@ -236,7 +234,7 @@ Commands:
     const [service, gear] = positionals;
     if (!service || !gear) {
       process.stderr.write(
-        "Usage: harrhy tel gear <service> <sneeze|cruise|eco|shed>\n",
+        "Usage: harrhy infra gear <service> <sneeze|cruise|eco|shed>\n",
       );
       return 2;
     }

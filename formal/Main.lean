@@ -26,7 +26,7 @@ def main (args : List String) : IO Unit := do
           Codegen.Drizzle.emitDrizzleModule "TeaCMS" "guestbookSchema" [Data.TeaCMS.guestbookEntriesSpec] (exportIndividual := true))
       , (s!"{repoRoot}/apps/hub/src/plugins/ref/schema.gen.ts",
           Codegen.Drizzle.emitDrizzleModule "TeaCMS" "refSchema" Data.TeaCMS.refTableSpecs (exportIndividual := true))
-      , (s!"{repoRoot}/apps/telemetry/src/schema.gen.ts",
+      , (s!"{repoRoot}/apps/infra/src/schema.gen.ts",
           Codegen.Drizzle.emitDrizzleModule "Telemetry" "telemetrySchema" Data.Telemetry.tableSpecs (exportIndividual := true))
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-schema.gen.ts",
           Codegen.Drizzle.emitDrizzleModule "Harbour" "harbourSchema" Data.Harbour.tableSpecs (exportIndividual := false))
@@ -76,17 +76,17 @@ def main (args : List String) : IO Unit := do
           Codegen.StateMachine.emitTypeScript Data.Machines.plowCampaignMachine)
       , (s!"{repoRoot}/apps/hub/src/orb-bindings.gen.ts", Codegen.Orbs.emitBindings)
       , (s!"{repoRoot}/apps/hub/src/brand.gen.ts", Codegen.Brand.emitBrandTs)
-      , (s!"{repoRoot}/apps/telemetry/src/brand.gen.ts", Codegen.Brand.emitBrandTs)
+      , (s!"{repoRoot}/apps/infra/src/brand.gen.ts", Codegen.Brand.emitBrandTs)
       , (s!"{repoRoot}/apps/hub/src/orbs/orb-specs.gen.ts", Codegen.Orbs.emitSpecs)
       , (s!"{repoRoot}/formal/TOPOLOGY.md",
           Codegen.Topology.emitTopologyMarkdown)
-      , (s!"{repoRoot}/apps/telemetry/src/topology-spec.gen.ts",
+      , (s!"{repoRoot}/apps/infra/src/topology-spec.gen.ts",
           Codegen.Topology.emitTelemetryTopologySpecTs)
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-job.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.harbourJobMachine)
       , (s!"{repoRoot}/apps/teacms/src/page-visibility.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.teacmsPageMachine)
-      , (s!"{repoRoot}/apps/telemetry/src/gear.machine.gen.ts",
+      , (s!"{repoRoot}/apps/infra/src/gear.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.telemetryGearMachine)
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-ops.gen.ts",
           Codegen.Operations.emitHarbourOpsTs)

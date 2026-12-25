@@ -5,7 +5,7 @@
 #   CADDY_GLOBAL_OPTS  (default: empty = auto-HTTPS; set "auto_https off" for testbed)
 #   SITE_PREFIX        (default: empty = auto-HTTPS; set "http://" for testbed)
 #   HUB_UPSTREAM       (default: 127.0.0.1:4200)
-#   TELEMETRY_UPSTREAM (default: 127.0.0.1:4220)
+#   INFRA_UPSTREAM     (default: 127.0.0.1:4220)
 #   NEWPORT_ORIGIN     (default: 100.123.66.70:80)
 # =============================================================================
 
@@ -27,12 +27,17 @@
 		}
 	}
 
-	@telemetry host telemetry.harrhy.xyz
-	handle @telemetry {
-		reverse_proxy {$TELEMETRY_UPSTREAM:127.0.0.1:4220} {
+	@infra host infra.harrhy.xyz
+	handle @infra {
+		reverse_proxy {$INFRA_UPSTREAM:127.0.0.1:4220} {
 			lb_try_duration 3s
 			lb_try_interval 100ms
 		}
+	}
+
+	@telemetry_redir host telemetry.harrhy.xyz
+	handle @telemetry_redir {
+		redir https://infra.harrhy.xyz{uri} 301
 	}
 
 	@apex_redir host jack.harrhy.xyz www.harrhy.xyz hub.harrhy.xyz
@@ -162,7 +167,8 @@
 		4orm 4orm.harrhy.xyz
 		4orm-next 4orm.harrhy.xyz
 		ui ui.harrhy.xyz
-		telemetry telemetry.harrhy.xyz
+		telemetry infra.harrhy.xyz
+		infra infra.harrhy.xyz
 		worldview worldview.harrhy.xyz
 		footbag footbag.harrhy.xyz
 		burger big.burger.beauty

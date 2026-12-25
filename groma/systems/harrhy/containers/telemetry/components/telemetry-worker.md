@@ -7,18 +7,18 @@ groma:
   parent: telemetry
   code:
     - scanner: typescript
-      file: apps/telemetry/src/worker.ts
+      file: apps/infra/src/worker.ts
     - scanner: typescript
-      file: apps/telemetry/src/env.ts
+      file: apps/infra/src/env.ts
     - scanner: typescript
-      file: apps/telemetry/src/auth.ts
+      file: apps/infra/src/auth.ts
     - scanner: typescript
-      file: apps/telemetry/src/otlp.ts
+      file: apps/infra/src/otlp.ts
     - scanner: typescript
-      file: apps/telemetry/src/colos.ts
+      file: apps/infra/src/colos.ts
       symbol: resolveColoCoords
     - scanner: typescript
-      file: apps/telemetry/src/topology-spec.gen.ts
+      file: apps/infra/src/topology-spec.gen.ts
   technology: Cloudflare Workers / workerd, Remix 3
 description: OTLP HTTP ingest, auth verification, topology API, and Telemetry Studio router.
 ---

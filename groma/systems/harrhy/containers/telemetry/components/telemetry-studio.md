@@ -7,26 +7,26 @@ groma:
   parent: telemetry
   code:
     - scanner: typescript
-      file: apps/telemetry/src/views/shell.tsx
+      file: apps/infra/src/views/shell.tsx
     - scanner: typescript
-      file: apps/telemetry/src/client/telemetry-client.ts
+      file: apps/infra/src/client/telemetry-client.ts
     - scanner: typescript
-      file: apps/telemetry/src/views/analytics.tsx
+      file: apps/infra/src/views/analytics.tsx
       symbol: renderTelemetryAnalyticsView
     - scanner: typescript
-      file: apps/telemetry/src/views/archives.tsx
+      file: apps/infra/src/views/archives.tsx
       symbol: renderTelemetryArchivesView
     - scanner: typescript
-      file: apps/telemetry/src/views/budget.tsx
+      file: apps/infra/src/views/budget.tsx
       symbol: renderTelemetryBudgetView
     - scanner: typescript
-      file: apps/telemetry/src/views/map-globe.tsx
+      file: apps/infra/src/views/map-globe.tsx
       symbol: renderTelemetryMapGlobeView
     - scanner: typescript
-      file: apps/telemetry/src/views/stream.tsx
+      file: apps/infra/src/views/stream.tsx
       symbol: renderTelemetryStreamView
     - scanner: typescript
-      file: apps/telemetry/src/views/traces.tsx
+      file: apps/infra/src/views/traces.tsx
   technology: Remix 3, @harrhy/ui, Canvas/Globe
 description: Trace waterfall, live stream, edge globe, analytics, budget gears, and archives UI.
 ---

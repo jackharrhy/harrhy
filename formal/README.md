@@ -11,7 +11,7 @@ Pure **Lean 4.36.0 Core** (zero Mathlib, ~2s cold builds) single source of truth
   - `Drizzle.lean` → all 6 Drizzle `*.gen.ts` modules (31 tables)
   - `Zanzibar.lean` → `packages/orbit/src/rebac-models.gen.ts`
   - `StateMachine.lean` → `harbour-job`, `page-visibility`, `gear` `*.machine.gen.ts`
-  - `Topology.lean` → `formal/TOPOLOGY.md` (100% derived ER diagrams) + `apps/telemetry/src/topology-spec.gen.ts`
+  - `Topology.lean` → `formal/TOPOLOGY.md` (100% derived ER diagrams) + `apps/infra/src/topology-spec.gen.ts`
 
 ## Usage
 

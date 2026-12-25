@@ -1,8 +1,4 @@
-import {
-  getSessionToken,
-  getTelemetryToken,
-  type HarrhyAuthConfig,
-} from "./config.ts";
+import { getSessionToken, type HarrhyAuthConfig } from "./config.ts";
 
 type CommandVisibility = "public" | "authenticated" | "operator";
 
@@ -18,22 +14,18 @@ export interface CliCommandDef {
 export interface CliContext {
   readonly isAuthenticated: boolean;
   readonly isOperator: boolean;
-  readonly hasTelemetryAccess: boolean;
 }
 
 export function resolveCliContext(cfg: HarrhyAuthConfig): CliContext {
   const isAuthenticated = Boolean(getSessionToken(cfg));
   const caps = new Set(cfg.capabilities ?? []);
   const isOperator = caps.has("operator");
-  const hasTelemetryAccess =
-    isOperator || caps.has("telemetry") || Boolean(getTelemetryToken(cfg));
-  return { isAuthenticated, isOperator, hasTelemetryAccess };
+  return { isAuthenticated, isOperator };
 }
 
 function isCommandVisible(cmd: CliCommandDef, ctx: CliContext): boolean {
   if (cmd.visibility === "public") return true;
   if (cmd.visibility === "authenticated") return ctx.isAuthenticated;
-  if (cmd.name === "tel") return ctx.hasTelemetryAccess;
   return ctx.isOperator;
 }
 

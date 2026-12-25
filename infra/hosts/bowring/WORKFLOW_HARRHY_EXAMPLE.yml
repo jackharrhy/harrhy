@@ -1,5 +1,5 @@
 # Drop into ~/repos/personal/harrhy/.github/workflows/deploy-bowring.yml when ready.
-# Builds @harrhy/hub and @harrhy/telemetry on GitHub Actions and pushes only the
+# Builds @harrhy/hub and @harrhy/infra on GitHub Actions and pushes only the
 # compiled bundles to bowring over ephemeral Tailscale SSH (zero git/Node on VPS).
 name: Deploy Harrhy to bowring
 
@@ -22,7 +22,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @harrhy/hub build
-      - run: pnpm --filter @harrhy/telemetry build
+      - run: pnpm --filter @harrhy/infra build
 
       - name: Connect to Tailscale (ephemeral tag:ci)
         uses: tailscale/github-action@v3

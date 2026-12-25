@@ -37,7 +37,7 @@ def siteBrands : List Brand :=
   , b "app:auth" "Auth (sign in)" "🔑" "#7f8793"
   , b "app:cms" "TeaCMS" "🫖" "#767755"
   , b "app:ui" "UI showcase" "🧩" "#dcb9c8"
-  , b "telemetry" "Telemetry Worker (OTLP + Studio)" "📡" "#5c8a8c"
+  , b "infra" "Infra (OTLP, traces, Orb inspector)" "📡" "#5c8a8c"
   ]
 
 /-- Everything else on the system graph. -/
@@ -66,7 +66,7 @@ def nodeBrands : List Brand :=
   , b "do:RefBoardOrbObject" "RefBoardOrb" "📌" "#dcc7ab"
   , b "do:AuthStoreOrbObject" "AuthStoreOrb" "🔐" "#7f8793"
   , b "do:HarbourOrbObject" "HarbourOrb" "⛵" "#a3c4d1"
-  , b "do:TelemetryOrbObject" "TelemetryOrb" "🔭" "#527e78"
+  , b "do:InfraOrbObject" "InfraOrb" "🔭" "#527e78"
   , b "do:PlowOrbObject" "PlowOrb" "❄️" "#5b748e"
   , b "do:PlowSourceOrbObject" "PlowSourceOrb" "🚜" "#cdc4a4"
   , b "do:CameraOrbObject" "CameraOrb" "🦉" "#acc5b0"

@@ -11,12 +11,12 @@ Reach for proven standards and primitives from the world rather than inventing b
 - **Durable Objects, Orbs & Drizzle (`@harrhy/orbit`):** Durable state lives in Cloudflare SQLite Durable Objects (`workerd`) accessed exclusively through `drizzle-orm/durable-sqlite` (`syncDrizzleSchema` + `createOrbDrizzle`). Zero raw SQL and zero `remix/data-table`. First-party browser reads, mutations, and realtime subscriptions use authenticated, resource-scoped Cap’n Web (`defineOrb`, `OrbRuntime`, `connectOrb`, `@harrhy/orbit/watch`, `@harrhy/orbit/channel`) after the Remix document load. Keep native HTTP for documents, auth redirects, public JSON/RSS feeds, and file transfers.
 - **Authorization (`@harrhy/orbit/rebac`):** Embedded mini-Zanzibar ReBAC with Lean-proven models (`HARBOUR_REBAC_MODEL`, `TEACMS_REBAC_MODEL`) and append-only `audit_log` tables. Model partner/org hierarchies uniformly via relational affiliations rather than special-cased flags.
 - **MCP (`@harrhy/mcp`):** Expose MCP tools over Streamable HTTP via `createNativeHandler` + `Server` (`@modelcontextprotocol/server`), backed by the same query layer that feeds JSON APIs and RSS feeds.
-- **Observability (`@harrhy/logger` + `apps/telemetry`):** Emit structured OTLP wide events per request/job; `apps/telemetry` ingests spans/metrics and renders the Lean-generated topology map.
+- **Observability (`@harrhy/logger` + `apps/infra`):** Emit structured OTLP wide events per request/job; `apps/infra` ingests spans/metrics and renders the Lean-generated topology map.
 
 ## Active apps today
 
 - **`apps/hub` + `apps/teacms`:** Unified `workerd` front door dispatching by `Host` across Remix 3 sub-routers: Garden (`jackharrhy.com`), TeaCMS (`teacms.harrhy.xyz`, multiplayer editor + plugins + standalone client sites), Auth (`auth.harrhy.xyz`, ATProto OAuth & Spaces), Silicon Harbour (`siliconharbour.dev`, `HarbourOrbObject` + JSON API + RSS 2.0 + `@harrhy/mcp`), and Where the Plow (`plow.harrhy.xyz`, per-feed `PlowSourceOrbObject` pollers + `PlowOrbObject` live board, subscribers, and Nightmail campaigns).
-- **`apps/telemetry`:** Standalone `workerd` OTLP collector, trace waterfall explorer, privacy-first site analytics, and live topology dashboard backed by `TelemetryOrbObject`.
+- **`apps/infra`:** Standalone `workerd` OTLP collector, trace waterfall explorer, privacy-first site analytics, and live topology dashboard backed by `InfraOrbObject`.
 - **`apps/ui` + `packages/ui`:** Shared design system and component showcase.
 - **`apps/board` + `packages/board`:** Local Rust CLI and macOS SwiftUI agent status HUD.
 

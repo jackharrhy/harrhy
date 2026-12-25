@@ -34,7 +34,7 @@ PY
 pkill -f "[m]ock-upstream.py" || true
 pkill -x caddy || true
 nohup python3 /usr/local/bin/mock-upstream.py harrhy-hub 4200 >/tmp/hub.log 2>&1 &
-nohup python3 /usr/local/bin/mock-upstream.py harrhy-telemetry 4220 >/tmp/tel.log 2>&1 &
+nohup python3 /usr/local/bin/mock-upstream.py harrhy-infra 4220 >/tmp/tel.log 2>&1 &
 sleep 1
 
 export SITE_PREFIX="http://"
@@ -78,7 +78,7 @@ check_body  "teacms.harrhy.xyz"       "/admin"   "harrhy-hub"
 check_body  "auth.harrhy.xyz"         "/login"   "harrhy-hub"
 check_body  "siliconharbour.dev"      "/jobs"    "harrhy-hub"
 check_body  "andrewgossecomposer.com" "/"        "harrhy-hub"
-check_body  "telemetry.harrhy.xyz"    "/traces"  "harrhy-telemetry"
+check_body  "infra.harrhy.xyz"    "/traces"  "harrhy-infra"
 check_redir "jackharrhy.dev"          "/posts"   "https://harrhy.xyz/posts"
 check_redir "jackharrhy.com"          "/about"   "https://harrhy.xyz/about"
 check_redir "plow.jackharrhy.dev"     "/map"     "https://plow.harrhy.xyz/map"

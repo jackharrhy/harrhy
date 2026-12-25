@@ -13,7 +13,7 @@ const ENDPOINTS: ReadonlyArray<{ name: string; url: string }> = [
   { name: "garden", url: "https://harrhy.xyz/healthz" },
   { name: "auth", url: "https://auth.harrhy.xyz/login" },
   { name: "pds", url: "https://pds.harrhy.xyz/xrpc/_health" },
-  { name: "telemetry", url: "https://telemetry.harrhy.xyz/healthz" },
+  { name: "infra", url: "https://infra.harrhy.xyz/healthz" },
   { name: "plow", url: "https://plow.harrhy.xyz/" },
   { name: "teacms", url: "https://teacms.harrhy.xyz/" },
 ];

@@ -35,13 +35,19 @@ def reaches (nodes : List ServiceNode) (edges : List ServiceEdge) (src dst : Str
   let firstHops := (edges.filter (·.fromId == src)).map (·.toId)
   reachesAux edges (nodes.length + 1) firstHops.eraseDups dst
 
-/-- Transitive zero-feedback-loop check: neither `telemetry` nor `do:TelemetryOrbObject`
-    can reach `hub` or `edge` in ANY number of hops. -/
+/-- Edges that carry no telemetry back: the hub serves `inspect` calls without
+    emitting events, so they can't feed the collector. -/
+def tracedEdges (edges : List ServiceEdge) : List ServiceEdge :=
+  edges.filter (·.protocol != "inspect")
+
+/-- Transitive zero-feedback-loop check: over traced edges, neither `infra` nor
+    `do:InfraOrbObject` can reach `hub` or `edge` in ANY number of hops. -/
 def noTelemetryFeedbackLoop (nodes : List ServiceNode) (edges : List ServiceEdge) : Bool :=
-  !reaches nodes edges "telemetry" "hub" &&
-  !reaches nodes edges "telemetry" "edge" &&
-  !reaches nodes edges "do:TelemetryOrbObject" "hub" &&
-  !reaches nodes edges "do:TelemetryOrbObject" "edge"
+  let traced := tracedEdges edges
+  !reaches nodes traced "infra" "hub" &&
+  !reaches nodes traced "infra" "edge" &&
+  !reaches nodes traced "do:InfraOrbObject" "hub" &&
+  !reaches nodes traced "do:InfraOrbObject" "edge"
 
 /-- Ownership-aware cross-SQLite reference check:
     - `fromOrb` must own `fromTable` in `ownership`.

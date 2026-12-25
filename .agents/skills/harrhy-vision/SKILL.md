@@ -10,7 +10,7 @@ Harrhy is consolidating into one cohesive personal platform that is **easy to se
 ## Active core
 
 - **`harrhy.xyz` (`apps/hub` + `apps/teacms`):** The unified front door (`jackharrhy.com`, `jackharrhy.dev`, client/partner sites, and Silicon Harbour). Dogfoods TeaCMS for multiplayer editing, Hub-owned invisible `*.harrhy.xyz` ATProto PDS/Spaces accounts, `HarbourOrb` for Silicon Harbour, `PlowOrb` + per-feed `PlowSourceOrb`s for Where the Plow (`plow.harrhy.xyz`), and Nightmail API for email/newsletters (no AWS SES/SQS/S3 stack or ZITADEL).
-- **`telemetry.harrhy.xyz` (`apps/telemetry`):** Standalone meta OTLP collector, trace waterfall explorer, privacy-first analytics, live edge globe + Lean-driven topology map, and per-source ingestion budget control.
+- **`infra.harrhy.xyz` (`apps/infra`):** Standalone meta OTLP collector, trace waterfall explorer, privacy-first analytics, live edge globe + Lean-driven topology map, and per-source ingestion budget control.
 - **`ui.harrhy.xyz` (`apps/ui` + `@harrhy/ui`):** One design system worn across the whole platform.
 - **`formal/` (`HarrhyFormal`, Pure Lean 4 Core):** Zero-Mathlib formal specifications, machine-checked proofs, and codegen (`mise run formal`) for all 31 Drizzle SQLite tables, Zanzibar ReBAC models, domain state machines, distributed topology (`formal/TOPOLOGY.md`), and Orb mutation catalogs.
 - **`apps/board` (`@harrhy/board-app`):** Zero-dependency local Rust CLI + macOS SwiftUI agent status HUD.
@@ -19,7 +19,7 @@ Harrhy is consolidating into one cohesive personal platform that is **easy to se
 flowchart LR
   Formal["formal/ (Lean 4 -> Drizzle, ReBAC, Machines, Ops, Topology)"]
   Hub["harrhy.xyz (Hub + TeaCMS + HarbourOrb)"]
-  Tel["telemetry.harrhy.xyz (Telemetry)"]
+  Tel["infra.harrhy.xyz (Telemetry)"]
   UI["ui.harrhy.xyz (@harrhy/ui)"]
   Mail["nightmail.dev (Email & Newsletters)"]
 
@@ -47,7 +47,7 @@ Reach for proven, battle-tested architecture from the world instead of inventing
 | Realtime & browser RPC | `@harrhy/orbit` over Cap'n Web (`defineOrb`/`OrbRuntime`/`connectOrb`) | Ad-hoc WebSocket protocols |
 | Permissions & auditing | Embedded mini-Zanzibar ReBAC (`@harrhy/orbit/rebac`) + append-only `audit_log` | Hardcoded role checks or partner-specific booleans |
 | MCP servers | `@harrhy/mcp` (`createNativeHandler` + `Server`) | Hand-rolled JSON-RPC endpoints |
-| Observability | `@harrhy/logger` OTLP wide events -> `apps/telemetry` | Scattered `console.log` telemetry |
+| Observability | `@harrhy/logger` OTLP wide events -> `apps/infra` | Scattered `console.log` telemetry |
 
 ## Hard guardrails
 

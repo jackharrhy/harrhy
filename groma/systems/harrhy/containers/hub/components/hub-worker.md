@@ -26,5 +26,5 @@ Dispatches requests through hub-edge-router first, then routes by Host to Auth, 
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [apps/hub/src/worker.ts](../../../../../../apps/hub/src/worker.ts) | [apps/telemetry/src/worker.ts](../../../../../../apps/telemetry/src/worker.ts) | Ships OTLP wide events | OTLP/JSON HTTP |
+| [apps/hub/src/worker.ts](../../../../../../apps/hub/src/worker.ts) | [apps/infra/src/worker.ts](../../../../../../apps/infra/src/worker.ts) | Ships OTLP wide events | OTLP/JSON HTTP |
 | [apps/hub/src/worker.ts](../../../../../../apps/hub/src/worker.ts) | [Cloudflare R2](../../../../../externals/cloudflare-r2.md "cloudflare-r2") | Stores and serves per-site media and WASM | Cloudflare R2 API |

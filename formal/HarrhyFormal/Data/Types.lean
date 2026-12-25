@@ -160,7 +160,7 @@ inductive OrbInstancing where
 
 inductive OrbWorker where
   | hub
-  | telemetry
+  | infra
   deriving DecidableEq, Repr, BEq
 
 /-- One recurring job of a scheduled Orb (`runSchedule`). `minIntervalMs` is the slowest

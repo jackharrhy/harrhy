@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 64 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 50 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 64 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 51 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -11,7 +11,7 @@ flowchart LR
   end
   subgraph Workers
     hub["Hub Worker (TeaCMS + Harbour + Auth)"]
-    telemetry["Telemetry Worker (OTLP + Studio)"]
+    infra["Infra (OTLP, traces, Orb inspector)"]
   end
   subgraph Durable_Object_Orbs
     do_SiteOrbObject["SiteOrb (TeaCMS)"]
@@ -20,7 +20,7 @@ flowchart LR
     do_RefBoardOrbObject["RefBoardOrb (Reference Boards, Link Previews)"]
     do_AuthStoreOrbObject["AuthStoreOrb (OAuth + Magic Links)"]
     do_HarbourOrbObject["HarbourOrb (Silicon Harbour)"]
-    do_TelemetryOrbObject["TelemetryOrb"]
+    do_InfraOrbObject["InfraOrb"]
     do_PlowOrbObject["PlowOrb (Live Board, Subscribers, Campaigns)"]
     do_PlowSourceOrbObject["PlowSourceOrb (AVL Poller + Positions)"]
     do_CameraOrbObject["CameraOrb (Cameras, Frames, Plow Sightings)"]
@@ -53,7 +53,7 @@ flowchart LR
     ext_stjohns_gis["City of St. John's GIS (Street Priority, Snow Removal)"]
   end
   edge -->|"http: SSR, API, RSS, MCP, Cap'n Web WS"| hub
-  edge -->|"http: Studio UI, OTLP /v1/logs, Cap'n Web WS"| telemetry
+  edge -->|"http: Infra UI, OTLP /v1/logs, Cap'n Web WS"| infra
   hub -->|"do_rpc: TeaCMS pages, assets, members"| do_SiteOrbObject
   hub -->|"do_rpc: Contact submissions"| do_ContactFormOrbObject
   hub -->|"do_rpc: Reference boards & link previews"| do_RefBoardOrbObject
@@ -63,7 +63,7 @@ flowchart LR
   hub -->|"r2: Site uploads, logos, job PDFs, covers"| r2_site_media
   hub -->|"atproto: OAuth, public blog sync, Spaces mirror"| atproto_pds
   hub -->|"nightmail: Transactional magic-link emails"| ext_nightmail
-  hub -->|"otlp: Wide-event OTLP logs & spans"| telemetry
+  hub -->|"otlp: Wide-event OTLP logs & spans"| infra
   hub -->|"do_rpc: Live board WS, subscribers, campaigns"| do_PlowOrbObject
   hub -->|"do_rpc: Coverage & source health queries"| do_PlowSourceOrbObject
   do_PlowSourceOrbObject -->|"http: Alarm-driven AVL polling"| ext_plow_avl
@@ -94,8 +94,9 @@ flowchart LR
   do_TransitOrbObject -->|"r2: Daily gzipped NDJSON bus position archives"| r2_plow_archives
   hub -->|"do_rpc: Members, profiles, pages, forum, chat, invites"| do_FourmOrbObject
   hub -->|"r2: 4orm member media uploads"| r2_fourm_media
-  telemetry -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_TelemetryOrbObject
-  do_TelemetryOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
+  infra -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_InfraOrbObject
+  infra -->|"inspect: Read-only Orb inspection (untraced, operator only)"| hub
+  do_InfraOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_CameraOrbObject
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_WeatherOrbObject
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_StreetsOrbObject
@@ -110,21 +111,21 @@ Each Durable Object Orb owns its own isolated SQLite database. Every reference b
 
 ```mermaid
 flowchart LR
-  do_TelemetryOrbObject -.->|"telemetry_events.site_id"| do_SiteOrbObject
-  do_TelemetryOrbObject -.->|"analytics_hourly.site_id"| do_SiteOrbObject
-  do_TelemetryOrbObject -.->|"analytics_daily_totals.site_id"| do_SiteOrbObject
+  do_InfraOrbObject -.->|"telemetry_events.site_id"| do_SiteOrbObject
+  do_InfraOrbObject -.->|"analytics_hourly.site_id"| do_SiteOrbObject
+  do_InfraOrbObject -.->|"analytics_daily_totals.site_id"| do_SiteOrbObject
   do_SiteOrbObject -.->|"site_members.did"| atproto_pds
   do_SiteOrbObject -.->|"site_pages.published_uri"| atproto_pds
   do_SiteOrbObject -.->|"site_pages.space_uri"| atproto_pds
   do_HarbourOrbObject -.->|"orbit_tuples.subject_id"| atproto_pds
   do_HarbourOrbObject -.->|"audit_log.actor_did"| atproto_pds
   do_HarbourOrbObject -.->|"entity_relations.verified_by"| atproto_pds
-  do_TelemetryOrbObject -.->|"telemetry_events.actor_did"| atproto_pds
+  do_InfraOrbObject -.->|"telemetry_events.actor_did"| atproto_pds
   do_SiteOrbObject -.->|"site_assets.r2_key"| r2_site_media
   do_HarbourOrbObject -.->|"entities.entity_logo_r2_key"| r2_site_media
   do_HarbourOrbObject -.->|"jobs.pdf_r2_key"| r2_site_media
   do_HarbourOrbObject -.->|"events.cover_r2_key"| r2_site_media
-  do_TelemetryOrbObject -.->|"telemetry_archives.key"| r2_telemetry_archives
+  do_InfraOrbObject -.->|"telemetry_archives.key"| r2_telemetry_archives
   do_PlowSourceOrbObject -.->|"plow_archives.r2_key"| r2_plow_archives
   do_CameraOrbObject -.->|"camera_frames.r2_key"| r2_plow_archives
   do_WeatherOrbObject -.->|"weather_frames.r2_key"| r2_plow_archives
@@ -140,21 +141,21 @@ flowchart LR
 
 | Source Orb               | Table.Column                            | Target Node              | Target Reference                      | Purpose                                             |
 | ------------------------ | --------------------------------------- | ------------------------ | ------------------------------------- | --------------------------------------------------- |
-| `do:TelemetryOrbObject`  | `telemetry_events.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Links wide events to a TeaCMS site                  |
-| `do:TelemetryOrbObject`  | `analytics_hourly.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Hourly pageview/vital rollup per site               |
-| `do:TelemetryOrbObject`  | `analytics_daily_totals.site_id`        | `do:SiteOrbObject`       | DO instance key (siteId)              | Daily unique visitor totals per site                |
+| `do:InfraOrbObject`      | `telemetry_events.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Links wide events to a TeaCMS site                  |
+| `do:InfraOrbObject`      | `analytics_hourly.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Hourly pageview/vital rollup per site               |
+| `do:InfraOrbObject`      | `analytics_daily_totals.site_id`        | `do:SiteOrbObject`       | DO instance key (siteId)              | Daily unique visitor totals per site                |
 | `do:SiteOrbObject`       | `site_members.did`                      | `atproto:pds`            | ATProto DID (did:plc:...)             | Site RBAC member identity                           |
 | `do:SiteOrbObject`       | `site_pages.published_uri`              | `atproto:pds`            | at:// public record URI               | Mirrored public blog entry                          |
 | `do:SiteOrbObject`       | `site_pages.space_uri`                  | `atproto:pds`            | ATProto Space private record URI      | Mirrored private draft                              |
 | `do:HarbourOrbObject`    | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity                    |
 | `do:HarbourOrbObject`    | `audit_log.actor_did`                   | `atproto:pds`            | ATProto DID                           | Moderation & mutation actor trail                   |
 | `do:HarbourOrbObject`    | `entity_relations.verified_by`          | `atproto:pds`            | ATProto DID                           | Who verified an entity relation                     |
-| `do:TelemetryOrbObject`  | `telemetry_events.actor_did`            | `atproto:pds`            | ATProto DID                           | Request actor correlation in traces                 |
+| `do:InfraOrbObject`      | `telemetry_events.actor_did`            | `atproto:pds`            | ATProto DID                           | Request actor correlation in traces                 |
 | `do:SiteOrbObject`       | `site_assets.r2_key`                    | `r2:site_media`          | R2 object key                         | Uploaded TeaCMS site asset                          |
 | `do:HarbourOrbObject`    | `entities.entity_logo_r2_key`           | `r2:site_media`          | R2 object key                         | Entity logo or avatar image                         |
 | `do:HarbourOrbObject`    | `jobs.pdf_r2_key`                       | `r2:site_media`          | R2 object key                         | Manually uploaded job description PDF               |
 | `do:HarbourOrbObject`    | `events.cover_r2_key`                   | `r2:site_media`          | R2 object key                         | Event cover image                                   |
-| `do:TelemetryOrbObject`  | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key               | Archived wide-event batch                           |
+| `do:InfraOrbObject`      | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key               | Archived wide-event batch                           |
 | `do:PlowSourceOrbObject` | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
 | `do:CameraOrbObject`     | `camera_frames.r2_key`                  | `r2:plow_archives`       | R2 JPEG object key                    | Archived camera frame                               |
 | `do:WeatherOrbObject`    | `weather_frames.r2_key`                 | `r2:plow_archives`       | R2 PNG object key                     | Archived radar frame                                |
@@ -469,7 +470,7 @@ Indexes: `idx_ref_edges_board` (board_id)
 | `site_name`   | `TEXT`    | NOT NULL    | `""`    |
 | `fetched_at`  | `INTEGER` | NOT NULL    | —       |
 
-### Telemetry (`apps/telemetry`) (7 tables — BCNF verified)
+### Telemetry (`apps/infra`) (7 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1793,7 +1794,7 @@ stateDiagram-v2
 
 ### Telemetry Gear Shift & Auto-Brake
 
-- **Owning Orb:** `do:TelemetryOrbObject`
+- **Owning Orb:** `do:InfraOrbObject`
 - **Governs:** `source_policies`
 - **Initial State:** `sneeze`
 

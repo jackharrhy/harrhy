@@ -18,7 +18,7 @@ namespace HarrhyFormal.Data.Topology
 def baseNodes : List ServiceNode :=
   [ { id := "edge", label := "Cloudflare / Caddy Edge", tier := .edge }
   , { id := "hub", label := "Hub Worker (TeaCMS + Harbour + Auth)", tier := .app }
-  , { id := "telemetry", label := "Telemetry Worker (OTLP + Studio)", tier := .app }
+  , { id := "infra", label := "Infra (OTLP, traces, Orb inspector)", tier := .app }
   , { id := "r2:site_media", label := "R2 Media Buckets (per-site + Harbour PDFs)", tier := .storage }
   , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
   , { id := "r2:plow_archives", label := "R2 Plow Archives (Positions, Camera + Radar Frames)", tier := .storage }
@@ -43,7 +43,7 @@ def orbTableOwnership : List (String × List TableSpec) :=
 
 def baseEdges : List ServiceEdge :=
   [ { fromId := "edge", toId := "hub", protocol := "http", label := "SSR, API, RSS, MCP, Cap'n Web WS" }
-  , { fromId := "edge", toId := "telemetry", protocol := "http", label := "Studio UI, OTLP /v1/logs, Cap'n Web WS" }
+  , { fromId := "edge", toId := "infra", protocol := "http", label := "Infra UI, OTLP /v1/logs, Cap'n Web WS" }
   , { fromId := "hub", toId := "do:SiteOrbObject", protocol := "do_rpc", label := "TeaCMS pages, assets, members" }
   , { fromId := "hub", toId := "do:ContactFormOrbObject", protocol := "do_rpc", label := "Contact submissions" }
   , { fromId := "hub", toId := "do:RefBoardOrbObject", protocol := "do_rpc", label := "Reference boards & link previews" }
@@ -53,7 +53,7 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "r2:site_media", protocol := "r2", label := "Site uploads, logos, job PDFs, covers" }
   , { fromId := "hub", toId := "atproto:pds", protocol := "atproto", label := "OAuth, public blog sync, Spaces mirror" }
   , { fromId := "hub", toId := "ext:nightmail", protocol := "nightmail", label := "Transactional magic-link emails" }
-  , { fromId := "hub", toId := "telemetry", protocol := "otlp", label := "Wide-event OTLP logs & spans" }
+  , { fromId := "hub", toId := "infra", protocol := "otlp", label := "Wide-event OTLP logs & spans" }
   , { fromId := "hub", toId := "do:PlowOrbObject", protocol := "do_rpc", label := "Live board WS, subscribers, campaigns" }
   , { fromId := "hub", toId := "do:PlowSourceOrbObject", protocol := "do_rpc", label := "Coverage & source health queries" }
   , { fromId := "do:PlowSourceOrbObject", toId := "ext:plow_avl", protocol := "http", label := "Alarm-driven AVL polling" }
@@ -84,8 +84,9 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "do:TransitOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON bus position archives" }
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
   , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }
-  , { fromId := "telemetry", toId := "do:TelemetryOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
-  , { fromId := "do:TelemetryOrbObject", toId := "r2:telemetry_archives", protocol := "r2", label := "Hourly gzipped NDJSON archival" }
+  , { fromId := "infra", toId := "do:InfraOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
+  , { fromId := "infra", toId := "hub", protocol := "inspect", label := "Read-only Orb inspection (untraced, operator only)" }
+  , { fromId := "do:InfraOrbObject", toId := "r2:telemetry_archives", protocol := "r2", label := "Hourly gzipped NDJSON archival" }
   ]
 
 def orbNode (o : OrbSpec) : ServiceNode :=
@@ -101,11 +102,11 @@ def watchdogEdges : List ServiceEdge :=
 def harrhyEdges : List ServiceEdge := baseEdges ++ watchdogEdges
 
 def harrhyCrossDbRefs : List CrossDbRef :=
-  [ { fromOrb := "do:TelemetryOrbObject", fromTable := "telemetry_events", fromCol := "site_id"
+  [ { fromOrb := "do:InfraOrbObject", fromTable := "telemetry_events", fromCol := "site_id"
       toNodeId := "do:SiteOrbObject", toDetail := "DO instance key (siteId)", note := "Links wide events to a TeaCMS site" }
-  , { fromOrb := "do:TelemetryOrbObject", fromTable := "analytics_hourly", fromCol := "site_id"
+  , { fromOrb := "do:InfraOrbObject", fromTable := "analytics_hourly", fromCol := "site_id"
       toNodeId := "do:SiteOrbObject", toDetail := "DO instance key (siteId)", note := "Hourly pageview/vital rollup per site" }
-  , { fromOrb := "do:TelemetryOrbObject", fromTable := "analytics_daily_totals", fromCol := "site_id"
+  , { fromOrb := "do:InfraOrbObject", fromTable := "analytics_daily_totals", fromCol := "site_id"
       toNodeId := "do:SiteOrbObject", toDetail := "DO instance key (siteId)", note := "Daily unique visitor totals per site" }
   , { fromOrb := "do:SiteOrbObject", fromTable := "site_members", fromCol := "did"
       toNodeId := "atproto:pds", toDetail := "ATProto DID (did:plc:...)", note := "Site RBAC member identity" }
@@ -119,7 +120,7 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Moderation & mutation actor trail" }
   , { fromOrb := "do:HarbourOrbObject", fromTable := "entity_relations", fromCol := "verified_by"
       toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Who verified an entity relation" }
-  , { fromOrb := "do:TelemetryOrbObject", fromTable := "telemetry_events", fromCol := "actor_did"
+  , { fromOrb := "do:InfraOrbObject", fromTable := "telemetry_events", fromCol := "actor_did"
       toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Request actor correlation in traces" }
   , { fromOrb := "do:SiteOrbObject", fromTable := "site_assets", fromCol := "r2_key"
       toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Uploaded TeaCMS site asset" }
@@ -129,7 +130,7 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Manually uploaded job description PDF" }
   , { fromOrb := "do:HarbourOrbObject", fromTable := "events", fromCol := "cover_r2_key"
       toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Event cover image" }
-  , { fromOrb := "do:TelemetryOrbObject", fromTable := "telemetry_archives", fromCol := "key"
+  , { fromOrb := "do:InfraOrbObject", fromTable := "telemetry_archives", fromCol := "key"
       toNodeId := "r2:telemetry_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived wide-event batch" }
   , { fromOrb := "do:PlowSourceOrbObject", fromTable := "plow_archives", fromCol := "r2_key"
       toNodeId := "r2:plow_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived day of plow positions" }

@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "harrhy-telemetry",
+  "name": "harrhy-infra",
   "main": "src/worker.ts",
   "compatibility_date": "2026-04-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -17,8 +17,8 @@
   "durable_objects": {
     "bindings": [
       {
-        "name": "TELEMETRY_ORBS",
-        "class_name": "TelemetryOrbObject",
+        "name": "INFRA_ORBS",
+        "class_name": "InfraOrbObject",
       },
     ],
   },
@@ -26,6 +26,12 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["TelemetryOrbObject"],
+    },
+    {
+      "tag": "v2",
+      "renamed_classes": [
+        { "from": "TelemetryOrbObject", "to": "InfraOrbObject" },
+      ],
     },
   ],
 }

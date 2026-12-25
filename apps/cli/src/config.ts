@@ -14,12 +14,11 @@ export interface HarrhyAuthConfig {
   did?: string;
   capabilities?: string[];
   authUrl?: string;
-  telemetryUrl?: string;
-  telemetryToken?: string;
+  infraUrl?: string;
 }
 
 const DEFAULT_AUTH_URL = "https://auth.harrhy.xyz";
-const DEFAULT_TELEMETRY_URL = "https://telemetry.harrhy.xyz";
+const DEFAULT_INFRA_URL = "https://infra.harrhy.xyz";
 
 export function configPath(): string {
   const base =
@@ -55,23 +54,14 @@ export function getAuthUrl(cfg: HarrhyAuthConfig): string {
   ).replace(/\/+$/, "");
 }
 
-export function getTelemetryUrl(cfg: HarrhyAuthConfig): string {
+export function getInfraUrl(cfg: HarrhyAuthConfig): string {
   return (
-    process.env.HARRHY_TELEMETRY_URL?.trim() ||
-    cfg.telemetryUrl?.trim() ||
-    DEFAULT_TELEMETRY_URL
+    process.env.HARRHY_INFRA_URL?.trim() ||
+    cfg.infraUrl?.trim() ||
+    DEFAULT_INFRA_URL
   ).replace(/\/+$/, "");
 }
 
 export function getSessionToken(cfg: HarrhyAuthConfig): string | undefined {
   return process.env.HARRHY_TOKEN?.trim() || cfg.token?.trim() || undefined;
-}
-
-export function getTelemetryToken(cfg: HarrhyAuthConfig): string | undefined {
-  return (
-    process.env.HARRHY_TELEMETRY_TOKEN?.trim() ||
-    process.env.TELEMETRY_TOKEN?.trim() ||
-    cfg.telemetryToken?.trim() ||
-    undefined
-  );
 }

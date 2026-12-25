@@ -17,4 +17,4 @@ Defines and machine-checks all 31 BCNF SQLite tables, universal Zanzibar ReBAC t
 | --- | --- | --- | --- |
 | [Lean 4 Formal Specs](lean-4-formal-specs.md "lean-4-formal-specs") | [apps/hub/src/orbs/harbour-orb.ts](../../../../../../apps/hub/src/orbs/harbour-orb.ts) | Generates Drizzle schema, ops, and machine | mise run formal |
 | [Lean 4 Formal Specs](lean-4-formal-specs.md "lean-4-formal-specs") | [packages/orbit/src/rebac.ts](../../../../../../packages/orbit/src/rebac.ts) | Generates proven Zanzibar ReBAC models | mise run formal |
-| [Lean 4 Formal Specs](lean-4-formal-specs.md "lean-4-formal-specs") | [apps/telemetry/src/orb.ts](../../../../../../apps/telemetry/src/orb.ts) | Generates schema, gear machine, and topology | mise run formal |
+| [Lean 4 Formal Specs](lean-4-formal-specs.md "lean-4-formal-specs") | [apps/infra/src/orb.ts](../../../../../../apps/infra/src/orb.ts) | Generates schema, gear machine, and topology | mise run formal |

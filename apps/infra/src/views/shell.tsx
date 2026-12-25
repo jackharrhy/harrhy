@@ -1,12 +1,4 @@
-import {
-  Badge,
-  Button,
-  Input,
-  Notice,
-  Panel,
-  Stack,
-  Text,
-} from "@harrhy/ui/native";
+import { Badge, Button, Notice, Panel, Stack } from "@harrhy/ui/native";
 import {
   renderStudioShell,
   studioBodyStyles,
@@ -587,7 +579,7 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
               color: tokens.muted,
             })}
           >
-            telemetry.harrhy.xyz
+            infra.harrhy.xyz
           </span>
           <form method="post" action="/logout" mix={css({ margin: 0 })}>
             <button
@@ -727,15 +719,14 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
   );
 }
 
-export function renderTelemetryUnlockPage(props: {
-  error?: string;
-}): RemixNode {
+/** Shown when the visitor is signed in but isn't allowed in, or sign-in is unset. */
+export function renderInfraDeniedPage(props: { message: string }): RemixNode {
   return (
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>Unlock | Telemetry</title>
+        <title>Infra</title>
       </head>
       <body
         mix={[
@@ -755,26 +746,13 @@ export function renderTelemetryUnlockPage(props: {
       >
         <div mix={css({ width: "min(26rem, 100%)" })}>
           <Panel>
-            <form method="post" action="/auth">
-              <Stack>
-                <h1 mix={css({ margin: 0, fontSize: "1.25rem" })}>Telemetry</h1>
-                <Text tone="muted">
-                  Enter <code>TELEMETRY_TOKEN</code> to view telemetry.
-                </Text>
-                {props.error && <Notice tone="danger">{props.error}</Notice>}
-                <label htmlFor="telemetry-token">Bearer token</label>
-                <Input
-                  id="telemetry-token"
-                  name="token"
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                />
-                <Button type="submit" variant="primary">
-                  Unlock
-                </Button>
-              </Stack>
-            </form>
+            <Stack>
+              <h1 mix={css({ margin: 0, fontSize: "1.25rem" })}>Infra</h1>
+              <Notice tone="danger">{props.message}</Notice>
+              <form method="post" action="/logout">
+                <Button type="submit">Switch account</Button>
+              </form>
+            </Stack>
           </Panel>
         </div>
       </body>

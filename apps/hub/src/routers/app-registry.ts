@@ -200,9 +200,9 @@ const authApp: HubAppModule = {
 
         if (isOperator) {
           services.push({
-            name: "Telemetry",
-            description: "Traces, logs, and site analytics",
-            href: hub.auth.buildSubdomainOrigin(url, "telemetry"),
+            name: "Infra",
+            description: "Orbs, traces, logs and site analytics",
+            href: hub.auth.buildSubdomainOrigin(url, "infra"),
             badge: "Operator",
           });
         }

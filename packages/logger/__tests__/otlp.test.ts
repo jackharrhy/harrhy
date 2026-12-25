@@ -102,7 +102,7 @@ test("createOtlpSink ships events non-blockingly via waitUntil and never breaks 
   const pending: Promise<unknown>[] = [];
 
   const sink = createOtlpSink({
-    url: "https://telemetry.harrhy.xyz/v1/logs",
+    url: "https://infra.harrhy.xyz/v1/logs",
     token: "secret-ingest-tok",
     alsoWriteJson: false,
     waitUntil: (p) => pending.push(p),
@@ -134,7 +134,7 @@ test("createOtlpSink ships events non-blockingly via waitUntil and never breaks 
   assert.equal(res.status, 200);
   await Promise.all(pending);
   assert.equal(deliveries.length, 1);
-  assert.equal(deliveries[0]!.url, "https://telemetry.harrhy.xyz/v1/logs");
+  assert.equal(deliveries[0]!.url, "https://infra.harrhy.xyz/v1/logs");
   assert.equal(deliveries[0]!.auth, "Bearer secret-ingest-tok");
   assert.equal(
     deliveries[0]!.body.resourceLogs[0]!.scopeLogs[0]!.logRecords[0]!.body
@@ -144,7 +144,7 @@ test("createOtlpSink ships events non-blockingly via waitUntil and never breaks 
 
   // Batching + failing fetch never affects application result
   const shipper = createOtlpShipper({
-    url: "https://telemetry.harrhy.xyz/v1/logs",
+    url: "https://infra.harrhy.xyz/v1/logs",
     alsoWriteJson: false,
     maxBatchSize: 2,
     fetchImpl: async () => {
@@ -163,7 +163,7 @@ test("createOtlpSink ships events non-blockingly via waitUntil and never breaks 
 test("log.span emits nested child spans in the same OTLP batch and shipper applies Gear Shift policy feedback", async () => {
   const deliveries: OtlpExportLogsRequest[] = [];
   const pending: Promise<unknown>[] = [];
-  const url = "https://telemetry.harrhy.xyz/v1/logs?test=gear-feedback";
+  const url = "https://infra.harrhy.xyz/v1/logs?test=gear-feedback";
 
   const sink = createOtlpSink({
     url,

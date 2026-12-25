@@ -3,16 +3,16 @@ import { BRANDS } from "./brand.gen.ts";
 import type { TelemetryGear } from "@harrhy/logger/otlp";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
+import { handleAuthBounceCallback } from "@harrhy/atproto";
 import {
-  buildTelemetryAuthCookie,
-  buildTelemetryClearCookie,
-  checkTelemetryToken,
-  deriveTelemetryCookieValue,
-  verifyTelemetryRequest,
+  authOrigin,
+  verifyIngest,
+  verifyOperator,
+  type OperatorCheck,
 } from "./auth.ts";
-import { getTelemetryOrbStub, type TelemetryEnv } from "./env.ts";
+import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
 import { createTelemetryMcpHandler } from "./mcp.ts";
-import { TelemetryOrbObject } from "./orb.ts";
+import { InfraOrbObject } from "./orb.ts";
 import { parseOtlpLogsPayload } from "./otlp.ts";
 import { renderTelemetryAnalyticsView } from "./views/analytics.tsx";
 import { renderTelemetryArchivesView } from "./views/archives.tsx";
@@ -22,7 +22,7 @@ import {
   parseWindowId,
   renderTelemetryHtml,
   renderTelemetryShell,
-  renderTelemetryUnlockPage,
+  renderInfraDeniedPage,
   WINDOW_MS,
 } from "./views/shell.tsx";
 import { renderTelemetryStreamView } from "./views/stream.tsx";
@@ -31,7 +31,7 @@ import {
   renderTelemetryTraceWaterfallView,
 } from "./views/traces.tsx";
 
-export { TelemetryOrbObject };
+export { InfraOrbObject };
 
 const telemetryRoutes = route({
   healthz: get("/healthz"),
@@ -50,7 +50,7 @@ const telemetryRoutes = route({
   apiArchives: get("/api/archives"),
   apiArchiveObject: get("/api/archives/object"),
   apiFlush: post("/api/flush"),
-  auth: post("/auth"),
+  authCallback: get("/_auth/callback"),
   logout: post("/logout"),
   tracesIndex: get("/traces"),
   tracePage: get("/traces/:traceId"),
@@ -61,8 +61,18 @@ const telemetryRoutes = route({
   home: get("/"),
 });
 
-function unauthorizedJson(status: 401 | 503, reason: string): Response {
+function deniedJson(
+  reason: Exclude<OperatorCheck, { ok: true }>["reason"] | "token",
+): Response {
+  const status =
+    reason === "forbidden" ? 403 : reason === "misconfigured" ? 503 : 401;
   return Response.json({ error: reason }, { status });
+}
+
+/** Ingest token (hub exporter) or a signed-in operator. */
+async function verifyMachineOrOperator(request: Request, env: TelemetryEnv) {
+  if (verifyIngest(request, env)) return { ok: true } as const;
+  return verifyOperator(request, env);
 }
 
 function parseGear(raw: unknown): TelemetryGear | null {
@@ -302,33 +312,36 @@ function buildSimulatedBurst() {
 function createTelemetryRouter(env: TelemetryEnv) {
   const router = createRouter();
   const isDev =
-    env.TELEMETRY_DEV_ALLOW_UNAUTH === "1" &&
+    env.INFRA_DEV_ALLOW_UNAUTH === "1" &&
     env.NODE_ENV?.trim().toLowerCase() !== "production";
 
   async function requireUiAuth(request: Request) {
-    const auth = await verifyTelemetryRequest(request, env, {
-      allowCookie: true,
-    });
-    if (!auth.ok) {
-      if (auth.status === 503) {
-        return {
-          ok: false as const,
-          response: await renderTelemetryHtml(
-            renderTelemetryUnlockPage({ error: auth.reason }),
-            503,
-          ),
-        };
-      }
+    const auth = await verifyOperator(request, env);
+    if (auth.ok) return { ok: true as const };
+    if (auth.reason === "signin") {
+      const bounce = new URL("/bounce", authOrigin(new URL(request.url), env));
+      bounce.searchParams.set("next", request.url);
       return {
         ok: false as const,
-        response: await renderTelemetryHtml(renderTelemetryUnlockPage({}), 401),
+        response: Response.redirect(bounce.toString(), 303),
       };
     }
-    return { ok: true as const };
+    return {
+      ok: false as const,
+      response: await renderTelemetryHtml(
+        renderInfraDeniedPage({
+          message:
+            auth.reason === "forbidden"
+              ? "Infra is for the operator only. You're signed in as someone else."
+              : "Sign-in isn't configured on this server (session secret or owner DID missing).",
+        }),
+        auth.reason === "forbidden" ? 403 : 503,
+      ),
+    };
   }
 
   async function loadShellData() {
-    const stub = getTelemetryOrbStub(env);
+    const stub = getInfraOrbStub(env);
     const [stats, budget, policies] = await Promise.all([
       stub.getStats(),
       stub.getBudget(),
@@ -340,26 +353,23 @@ function createTelemetryRouter(env: TelemetryEnv) {
   router.map(telemetryRoutes, {
     actions: {
       healthz() {
-        return Response.json({ ok: true, service: "telemetry" });
+        return Response.json({ ok: true, service: "infra" });
       },
 
       async ws({ request }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
-        return getTelemetryOrbStub(env).fetch(request);
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
+        return getInfraOrbStub(env).fetch(request);
       },
 
       async mcp({ request }) {
-        const auth = await verifyTelemetryRequest(request, env);
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        const auth = await verifyMachineOrOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
         return createTelemetryMcpHandler(env).fetch(request);
       },
 
       async ingestLogs({ request }) {
-        const auth = await verifyTelemetryRequest(request, env);
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        if (!verifyIngest(request, env)) return deniedJson("token");
         let body: unknown;
         try {
           body = await request.json();
@@ -370,7 +380,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
           );
         }
         const events = parseOtlpLogsPayload(body);
-        const res = await getTelemetryOrbStub(env).ingestEvents(events);
+        const res = await getInfraOrbStub(env).ingestEvents(events);
         return Response.json({
           ok: true,
           accepted: res.accepted,
@@ -379,19 +389,15 @@ function createTelemetryRouter(env: TelemetryEnv) {
       },
 
       async getPolicy({ request }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
-        const policies = await getTelemetryOrbStub(env).getPoliciesMap();
+        const auth = await verifyMachineOrOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
+        const policies = await getInfraOrbStub(env).getPoliciesMap();
         return Response.json({ policies });
       },
 
       async apiEvents({ request, url }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
         const rawLimit = Number(url.searchParams.get("limit") ?? "100");
         const since = Number(url.searchParams.get("since") ?? "");
         const until = Number(url.searchParams.get("until") ?? "");
@@ -406,28 +412,25 @@ function createTelemetryRouter(env: TelemetryEnv) {
           q: url.searchParams.get("q") ?? undefined,
           limit: Number.isFinite(rawLimit) ? rawLimit : 100,
         };
-        const events = await getTelemetryOrbStub(env).queryEvents(filters);
+        const events = await getInfraOrbStub(env).queryEvents(filters);
         return Response.json({ events });
       },
 
       async apiTrace({ request, params }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
         const traceId = decodeURIComponent(params.traceId ?? "");
-        const detail = await getTelemetryOrbStub(env).getTrace(traceId);
+        const detail = await getInfraOrbStub(env).getTrace(traceId);
         return Response.json(detail);
       },
 
       async apiAnalytics({ request, url }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        // The hub reads site analytics with the ingest token.
+        const auth = await verifyMachineOrOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
         const siteId = url.searchParams.get("site") ?? "all";
         const rawDays = Number(url.searchParams.get("days") ?? "14");
-        const data = await getTelemetryOrbStub(env).getAnalytics({
+        const data = await getInfraOrbStub(env).getAnalytics({
           siteId,
           days: Number.isFinite(rawDays) ? rawDays : 14,
         });
@@ -435,43 +438,35 @@ function createTelemetryRouter(env: TelemetryEnv) {
       },
 
       async apiTopology({ request, url }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
         const win = parseWindowId(url.searchParams.get("window"));
-        const topo = await getTelemetryOrbStub(env).getTopology({
+        const topo = await getInfraOrbStub(env).getTopology({
           sinceMs: Date.now() - WINDOW_MS[win],
         });
         return Response.json(topo);
       },
 
       async apiPulses({ request, url }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
         const rawLimit = Number(url.searchParams.get("limit") ?? "60");
-        const pulses = await getTelemetryOrbStub(env).getRecentGeoPulses(
+        const pulses = await getInfraOrbStub(env).getRecentGeoPulses(
           Number.isFinite(rawLimit) ? rawLimit : 60,
         );
         return Response.json({ pulses });
       },
 
       async apiBudget({ request }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
-        const budget = await getTelemetryOrbStub(env).getBudget();
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
+        const budget = await getInfraOrbStub(env).getBudget();
         return Response.json(budget);
       },
 
       async apiPolicy({ request, url }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
         const isJson = (request.headers.get("Content-Type") ?? "").includes(
           "application/json",
         );
@@ -507,7 +502,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
             { status: 400 },
           );
         }
-        const policy = await getTelemetryOrbStub(env).setSourcePolicy({
+        const policy = await getInfraOrbStub(env).setSourcePolicy({
           service: service.trim(),
           gear,
           sampleAssetRate,
@@ -530,32 +525,26 @@ function createTelemetryRouter(env: TelemetryEnv) {
             { status: 403 },
           );
         }
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
         const burst = buildSimulatedBurst();
-        const res = await getTelemetryOrbStub(env).ingestEvents(burst);
+        const res = await getInfraOrbStub(env).ingestEvents(burst);
         return Response.json({ ok: true, accepted: res.accepted });
       },
 
       async apiArchives({ request, url }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
         const rawLimit = Number(url.searchParams.get("limit") ?? "50");
-        const archives = await getTelemetryOrbStub(env).listArchives(
+        const archives = await getInfraOrbStub(env).listArchives(
           Number.isFinite(rawLimit) ? rawLimit : 50,
         );
         return Response.json({ archives });
       },
 
       async apiArchiveObject({ request, url }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
         const key = (url.searchParams.get("key") ?? "").replace(/^\/+/, "");
         if (!key || key.includes("..") || !key.startsWith("logs/")) {
           return new Response("Invalid archive key", { status: 400 });
@@ -577,11 +566,9 @@ function createTelemetryRouter(env: TelemetryEnv) {
       },
 
       async apiFlush({ request, url }) {
-        const auth = await verifyTelemetryRequest(request, env, {
-          allowCookie: true,
-        });
-        if (!auth.ok) return unauthorizedJson(auth.status, auth.reason);
-        const result = await getTelemetryOrbStub(env).flushToR2();
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
+        const result = await getInfraOrbStub(env).flushToR2();
         const accept = request.headers.get("Accept") ?? "";
         if (accept.includes("text/html")) {
           const msg = result.key
@@ -595,42 +582,16 @@ function createTelemetryRouter(env: TelemetryEnv) {
         return Response.json({ ok: true, ...result });
       },
 
-      async auth({ request, url }) {
-        const expected = env.TELEMETRY_TOKEN?.trim();
-        if (!expected) {
-          return renderTelemetryHtml(
-            renderTelemetryUnlockPage({
-              error: "TELEMETRY_TOKEN is not configured on this worker.",
-            }),
-            503,
-          );
-        }
-        const form = await request.formData();
-        const provided = String(form.get("token") ?? "").trim();
-        if (!checkTelemetryToken(provided, expected)) {
-          return renderTelemetryHtml(
-            renderTelemetryUnlockPage({ error: "Invalid token." }),
-            401,
-          );
-        }
-        const cookieVal = await deriveTelemetryCookieValue(expected);
-        return new Response(null, {
-          status: 303,
-          headers: {
-            Location: `${url.origin}/`,
-            "Set-Cookie": buildTelemetryAuthCookie(cookieVal, url.origin),
-          },
+      authCallback({ url }) {
+        const secret = env.ORBIT_SESSION_SECRET?.trim();
+        if (!secret) return deniedJson("misconfigured");
+        return handleAuthBounceCallback(url, secret, {
+          domain: env.ORBIT_HANDLE_DOMAIN?.trim() || undefined,
         });
       },
 
       logout({ url }) {
-        return new Response(null, {
-          status: 303,
-          headers: {
-            Location: `${url.origin}/`,
-            "Set-Cookie": buildTelemetryClearCookie(url.origin),
-          },
-        });
+        return Response.redirect(`${authOrigin(url, env)}/`, 303);
       },
 
       async home({ request, url }) {
@@ -862,20 +823,17 @@ export default {
           : null;
     if (iconSize && env.ASSETS) {
       const png = await env.ASSETS.fetch(
-        new Request(new URL(`/brand/telemetry-${iconSize}.png`, url), request),
+        new Request(new URL(`/brand/infra-${iconSize}.png`, url), request),
       );
       if (png.ok) return png;
     }
     if (iconSize || url.pathname === "/favicon.svg") {
-      return new Response(
-        BRANDS.telemetry ? brandTileSvg(BRANDS.telemetry) : "",
-        {
-          headers: {
-            "Content-Type": "image/svg+xml; charset=utf-8",
-            "Cache-Control": "public, max-age=86400",
-          },
+      return new Response(BRANDS.infra ? brandTileSvg(BRANDS.infra) : "", {
+        headers: {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Cache-Control": "public, max-age=86400",
         },
-      );
+      });
     }
     const routedRequest =
       url.href !== request.url &&

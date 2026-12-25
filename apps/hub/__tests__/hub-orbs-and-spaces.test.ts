@@ -384,7 +384,7 @@ test("Hub logging correlates traceparent, warns on ATProto sync failures, and sh
 
   try {
     const env = {
-      TELEMETRY_OTLP_URL: "https://telemetry.harrhy.xyz/v1/logs",
+      TELEMETRY_OTLP_URL: "https://infra.harrhy.xyz/v1/logs",
       TELEMETRY_TOKEN: "secret-telemetry-token",
       ORBIT_PDS_URL: "https://pds.harrhy.xyz",
     } as HubEnv;

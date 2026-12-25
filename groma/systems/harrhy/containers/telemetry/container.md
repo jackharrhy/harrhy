@@ -1,6 +1,6 @@
 ---
 type: C4 Container
-title: Telemetry Worker (apps/telemetry)
+title: Telemetry Worker (apps/infra)
 status: draft
 groma:
   id: telemetry
@@ -9,4 +9,4 @@ groma:
 description: Standalone OTLP collector, trace waterfall, analytics, budget gears, and topology map.
 ---
 
-Standalone workerd OTLP collector, trace waterfall, privacy-first analytics, budget gears, and topology map (apps/telemetry).
+Standalone workerd OTLP collector, trace waterfall, privacy-first analytics, budget gears, and topology map (apps/infra).

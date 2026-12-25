@@ -243,7 +243,7 @@ function renderTrafficChart(series: AnalyticsSummaryData["series"]): RemixNode {
 
 /**
  * Shared KPI strip, traffic chart, and 6-panel breakdown grid used by both
- * `apps/telemetry` and Orb Studio Analytics tabs (TeaCMS & Silicon Harbour).
+ * `apps/infra` and Orb Studio Analytics tabs (TeaCMS & Silicon Harbour).
  */
 export function renderAnalyticsBody(data: AnalyticsSummaryData): RemixNode {
   return (

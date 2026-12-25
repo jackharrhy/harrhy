@@ -1,7 +1,7 @@
 import { runFire } from "./commands/fire.ts";
 import { runLogin, runLogout, runWhoami } from "./commands/auth.ts";
 import { runStatus } from "./commands/status.ts";
-import { runTel } from "./commands/tel.ts";
+import { runInfra } from "./commands/infra.ts";
 import { loadConfig, type HarrhyAuthConfig } from "./config.ts";
 import {
   findVisibleCommand,
@@ -48,12 +48,12 @@ export const CLI_COMMANDS: readonly CliCommandDef[] = [
     run: runFire,
   },
   {
-    name: "tel",
-    aliases: ["telemetry"],
-    usage: "tel <subcommand>",
-    summary: "Query Telemetry events, errors, traces, analytics & budget",
+    name: "infra",
+    aliases: ["tel"],
+    usage: "infra <subcommand>",
+    summary: "Query infra: events, errors, traces, analytics & budget",
     visibility: "operator",
-    run: runTel,
+    run: runInfra,
   },
 ];
 
@@ -93,7 +93,7 @@ const isEntrypoint =
 
 /**
  * Exit once stdout has flushed. process.exit() right after a large write to a
- * pipe drops whatever the pipe hadn't taken yet (e.g. `harrhy tel events --json
+ * pipe drops whatever the pipe hadn't taken yet (e.g. `harrhy infra events --json
  * | jq` cut off at 64 KB); an empty write's callback runs after earlier writes.
  */
 function exitAfterFlush(code: number): void {

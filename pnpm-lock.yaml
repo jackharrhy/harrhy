@@ -371,23 +371,11 @@ importers:
         specifier: ^4.171.0
         version: 4.171.0(@cloudflare/workers-types@5.20261202.1)(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0)
 
-  apps/teacms:
+  apps/infra:
     dependencies:
       '@harrhy/atproto':
         specifier: workspace:*
         version: link:../../packages/atproto
-      '@harrhy/orbit':
-        specifier: workspace:*
-        version: link:../../packages/orbit
-      drizzle-orm:
-        specifier: 0.45.4
-        version: 0.45.4(@cloudflare/workers-types@5.20261202.1)(pg@8.16.3)
-      remix:
-        specifier: 3.4.0
-        version: 3.4.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
-
-  apps/telemetry:
-    dependencies:
       '@harrhy/board':
         specifier: workspace:*
         version: link:../../packages/board
@@ -425,6 +413,21 @@ importers:
       wrangler:
         specifier: ^4.171.0
         version: 4.171.0(@cloudflare/workers-types@5.20261202.1)(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0)
+
+  apps/teacms:
+    dependencies:
+      '@harrhy/atproto':
+        specifier: workspace:*
+        version: link:../../packages/atproto
+      '@harrhy/orbit':
+        specifier: workspace:*
+        version: link:../../packages/orbit
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261202.1)(pg@8.16.3)
+      remix:
+        specifier: 3.4.0
+        version: 3.4.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
 
   apps/ui:
     dependencies:

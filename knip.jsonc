@@ -47,7 +47,7 @@
     "packages/orbit": {
       "entry": ["__tests__/mcp-binding.types.ts"],
     },
-    "apps/telemetry": {
+    "apps/infra": {
       // `wrangler dev` runs through dev-reload.mjs, which knip can't follow.
       "ignoreDependencies": ["wrangler"],
     },

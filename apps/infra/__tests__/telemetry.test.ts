@@ -4,11 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { createLogger } from "@harrhy/logger";
 import { createOtlpShipper, recordToOtlpExport } from "@harrhy/logger/otlp";
 import { OrbRuntime } from "@harrhy/orbit";
-import {
-  buildTelemetryAuthCookie,
-  deriveTelemetryCookieValue,
-  verifyTelemetryRequest,
-} from "../src/auth.ts";
+import { sealSession } from "@harrhy/atproto";
+import { verifyIngest, verifyOperator } from "../src/auth.ts";
 import { createTelemetryStore, TelemetryOrb } from "../src/store.ts";
 import { parseOtlpLogsPayload } from "../src/otlp.ts";
 
@@ -82,7 +79,7 @@ test("TelemetryOrb store ingests OTLP wide events, queries traces, and flushes N
   });
 
   const shipper = createOtlpShipper({
-    url: "https://telemetry.harrhy.xyz/v1/logs",
+    url: "https://infra.harrhy.xyz/v1/logs",
     alsoWriteJson: false,
     fetchImpl: async (_url, init) => {
       const parsed = JSON.parse(String(init?.body ?? "{}")) as unknown;
@@ -336,44 +333,64 @@ test("TelemetryOrb tracks GoatCounter analytics rollups, Web Vitals, topology, B
   assert.equal(budget.policies[0]?.gear, "eco");
 });
 
-test("verifyTelemetryRequest fails closed when TELEMETRY_TOKEN is missing unless dev override is enabled", async () => {
-  const noConfig = await verifyTelemetryRequest(
-    new Request("https://telemetry.harrhy.xyz/v1/logs", { method: "POST" }),
-    {},
+const sealed = (did: string) =>
+  sealSession(
+    {
+      did,
+      handle: "x",
+      accessJwt: "",
+      refreshJwt: "",
+      pdsUrl: "",
+      isLocal: true,
+    },
+    "s".repeat(32),
   );
-  assert.equal(noConfig.ok, false);
-  if (!noConfig.ok) assert.equal(noConfig.status, 503);
 
-  const badBearer = await verifyTelemetryRequest(
-    new Request("https://telemetry.harrhy.xyz/v1/logs", {
-      method: "POST",
-      headers: { Authorization: "Bearer wrong" },
-    }),
-    { TELEMETRY_TOKEN: "top-secret" },
+test("ingest needs the shared token; people need an operator session", async () => {
+  const url = "https://infra.harrhy.xyz/";
+  const tokenReq = (token: string) =>
+    new Request(url, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(verifyIngest(tokenReq("x"), {} as never), false);
+  assert.equal(
+    verifyIngest(tokenReq("wrong"), { TELEMETRY_TOKEN: "t" } as never),
+    false,
   );
-  assert.equal(badBearer.ok, false);
-  if (!badBearer.ok) assert.equal(badBearer.status, 401);
+  assert.equal(
+    verifyIngest(tokenReq("t"), { TELEMETRY_TOKEN: "t" } as never),
+    true,
+  );
 
-  const goodBearer = await verifyTelemetryRequest(
-    new Request("https://telemetry.harrhy.xyz/v1/logs", {
-      method: "POST",
-      headers: { Authorization: "Bearer top-secret" },
-    }),
-    { TELEMETRY_TOKEN: "top-secret" },
-  );
-  assert.deepEqual(goodBearer, { ok: true, mode: "bearer" });
+  const env = {
+    ORBIT_SESSION_SECRET: "s".repeat(32),
+    ORBIT_HUB_OWNER_DID: "did:plc:owner",
+  } as never;
+  const cookie = async (did: string) =>
+    new Request(url, {
+      headers: {
+        Cookie: `harrhy_session=${encodeURIComponent(await sealed(did))}`,
+      },
+    });
 
-  const cookieVal = await deriveTelemetryCookieValue("top-secret");
-  const cookieHeader = buildTelemetryAuthCookie(
-    cookieVal,
-    "https://telemetry.harrhy.xyz",
-  ).split(";")[0]!;
-  const goodCookie = await verifyTelemetryRequest(
-    new Request("https://telemetry.harrhy.xyz/", {
-      headers: { Cookie: cookieHeader },
-    }),
-    { TELEMETRY_TOKEN: "top-secret" },
-    { allowCookie: true },
+  assert.deepEqual(await verifyOperator(new Request(url), env), {
+    ok: false,
+    reason: "signin",
+  });
+  assert.deepEqual(await verifyOperator(await cookie("did:plc:other"), env), {
+    ok: false,
+    reason: "forbidden",
+  });
+  assert.deepEqual(await verifyOperator(await cookie("did:plc:owner"), env), {
+    ok: true,
+  });
+  assert.deepEqual(
+    await verifyOperator(tokenReq(await sealed("did:plc:owner")), env),
+    { ok: true },
   );
-  assert.deepEqual(goodCookie, { ok: true, mode: "cookie" });
+  assert.deepEqual(
+    await verifyOperator(await cookie("did:plc:owner"), {} as never),
+    {
+      ok: false,
+      reason: "misconfigured",
+    },
+  );
 });

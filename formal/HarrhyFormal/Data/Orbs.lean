@@ -61,8 +61,8 @@ def allOrbs : List OrbSpec :=
       tables := Harbour.tableSpecs ++ Orbit.tableSpecs
       relations := Harbour.relations ++ Orbit.relations
       schedule := .custom }
-  , { nodeId := "do:TelemetryOrbObject", label := "TelemetryOrb"
-      className := "TelemetryOrbObject", binding := "TELEMETRY_ORBS", worker := .telemetry
+  , { nodeId := "do:InfraOrbObject", label := "InfraOrb"
+      className := "InfraOrbObject", binding := "INFRA_ORBS", worker := .infra
       tsModule := "./orb.ts", instancing := .custom, sqliteScope := "singleton DO SQLite"
       tables := Telemetry.tableSpecs, relations := Telemetry.relations
       schedule := .custom }

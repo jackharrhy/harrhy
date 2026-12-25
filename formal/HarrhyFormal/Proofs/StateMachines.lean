@@ -56,7 +56,7 @@ structure HotEvent where
   ts : Nat
   deriving DecidableEq
 
-/-- Models BOTH pruning branches in `apps/telemetry/src/store.ts` (age cutoff AND overSoftCap),
+/-- Models BOTH pruning branches in `apps/infra/src/store.ts` (age cutoff AND overSoftCap),
     both gated by `ev.rowid ≤ lastArchivedRowid`. -/
 def pruneHotEvents (cutoffTs lastArchivedRowid : Nat) (overSoftCap : Bool) (events : List HotEvent) : List HotEvent :=
   events.filter fun ev =>

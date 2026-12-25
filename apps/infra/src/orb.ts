@@ -20,7 +20,7 @@ import {
   type TelemetryTraceDetail,
 } from "./store.ts";
 
-export class TelemetryOrbObject extends DurableObject<TelemetryEnv> {
+export class InfraOrbObject extends DurableObject<TelemetryEnv> {
   private readonly runtime: OrbRuntime<
     typeof TelemetryOrb.schema,
     typeof TelemetryOrb.views,
@@ -41,7 +41,7 @@ export class TelemetryOrbObject extends DurableObject<TelemetryEnv> {
     );
     this.store = createTelemetryStore(this.runtime, {
       bucket: env.TELEMETRY_BUCKET,
-      defaultGear: env.TELEMETRY_DEV_ALLOW_UNAUTH === "1" ? "sneeze" : "cruise",
+      defaultGear: env.INFRA_DEV_ALLOW_UNAUTH === "1" ? "sneeze" : "cruise",
       getDatabaseSize: () => ctx.storage.sql.databaseSize,
       scheduleAlarm: async (whenMs) => {
         const current = await ctx.storage.getAlarm();

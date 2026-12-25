@@ -27,7 +27,6 @@ export async function runLogin(argv: string[]): Promise<number> {
   const { values } = parseArgs({
     args: argv,
     options: {
-      "telemetry-token": { type: "string" },
       "no-open": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
     },
@@ -35,17 +34,6 @@ export async function runLogin(argv: string[]): Promise<number> {
   });
 
   const cfg = loadConfig();
-
-  if (values["telemetry-token"]) {
-    cfg.telemetryToken = values["telemetry-token"].trim();
-    saveConfig(cfg);
-    if (wantsJson(values.json)) {
-      printJson({ ok: true, saved: "telemetryToken", path: configPath() });
-    } else {
-      process.stdout.write(`Saved telemetry token to ${configPath()}\n`);
-    }
-    return 0;
-  }
 
   const state = randomBytes(16).toString("hex");
   const authUrl = getAuthUrl(cfg);

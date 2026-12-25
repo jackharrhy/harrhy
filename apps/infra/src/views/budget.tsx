@@ -104,7 +104,7 @@ export function renderTelemetryBudgetView(props: {
   );
   const knownServices = new Set(budget.policies.map((p) => p.service));
   const canonicalAppServices = CANONICAL_TOPOLOGY_NODES.filter(
-    (node) => node.tier === "app" && node.id !== "telemetry",
+    (node) => node.tier === "app" && node.id !== "infra",
   ).map((node) => node.id);
   const policies = [
     ...budget.policies,
@@ -222,7 +222,7 @@ export function renderTelemetryBudgetView(props: {
         <strong mix={css({ fontSize: "0.88rem" })}>Source Policies</strong>
         <Text tone="muted">
           Changes update <code>source_policies</code> in{" "}
-          <code>TelemetryOrbObject</code> and return to each app on its next{" "}
+          <code>InfraOrbObject</code> and return to each app on its next{" "}
           <code>POST /v1/logs</code> response, with no redeploy needed.
         </Text>
 

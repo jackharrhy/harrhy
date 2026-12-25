@@ -15,7 +15,7 @@ open HarrhyFormal.Semantics.Topology
 /-- Every runtime edge connects valid, distinct declared nodes. -/
 theorem system_edges_valid : edgesValid harrhyNodes harrhyEdges = true := by decide
 
-/-- Transitive proof: neither `telemetry` nor `do:TelemetryOrbObject` can reach
+/-- Transitive proof: over traced edges, neither `infra` nor `do:InfraOrbObject` can reach
     `hub` or `edge` in ANY number of hops. -/
 theorem system_no_telemetry_loop : noTelemetryFeedbackLoop harrhyNodes harrhyEdges = true := by
   decide

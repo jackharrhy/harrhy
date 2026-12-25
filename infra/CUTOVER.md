@@ -23,11 +23,11 @@ Every surface must pass **functionality**, **UI/admin polish**, and **Jack's exp
 | **4orm Community**                           | `4orm.harrhy.xyz`                                   | Lean-verified `FourmOrb` + `FOURM_BUCKET` R2 inside `@harrhy/hub`                                            | Live on `bowring` with full UI/CSS/widget parity (62 members, 21 pages, 22 threads, 131 posts, 91 chat, 147 uploads)                                                | [x]   |
 | **Home-Cooked RSS** _(optional for cutover)_ | `harrhy.xyz` (Hub plugin/route)                     | Not built yet                                                                                                | Build in Hub if retiring `miniflux` before cutover (otherwise keep `miniflux` proxied to `newport` temporarily)                                                     | [ ]   |
 
-### B. Telemetry (`@harrhy/telemetry` on `workerd` `:4220`)
+### B. Telemetry (`@harrhy/infra` on `workerd` `:4220`)
 
-- [ ] Review `telemetry.harrhy.xyz` UI, OTLP ingestion from Hub, and retention/budget limits
+- [ ] Review `infra.harrhy.xyz` UI, OTLP ingestion from Hub, and retention/budget limits
 - [ ] Confirm `beszel.jackharrhy.dev` can be fully retired (no alert gaps)
-- [ ] **Stamp of approval:** `@harrhy/telemetry` ready for prod
+- [ ] **Stamp of approval:** `@harrhy/infra` ready for prod
 
 ---
 
@@ -86,7 +86,7 @@ Verify every zone file before switching A/AAAA records to `bowring` (`51.222.138
 - [x] Verify Tailscale SSH from Mac & close public port 22 (`sudo ufw delete allow 22/tcp`)
 - [x] Populate `/etc/harrhy/hub.env` and `/etc/harrhy/telemetry.env` (11/11 Hub vars + `TELEMETRY_TOKEN`; injected into tmpfs `wrangler.json` via `harrhy-run`)
 - [x] Copy `hosts/bowring/WORKFLOW_HARRHY_EXAMPLE.yml` into `harrhy/.github/workflows/deploy-bowring.yml` (merged in `harrhy#475`)
-- [x] Test real `@harrhy/hub` + `@harrhy/telemetry` deploy on `bowring` (CI deploys in 35s; Caddyfile installed; Wave 1 HTTPS + redirects + `newport` proxy verified live)
+- [x] Test real `@harrhy/hub` + `@harrhy/infra` deploy on `bowring` (CI deploys in 35s; Caddyfile installed; Wave 1 HTTPS + redirects + `newport` proxy verified live)
 
 ### B. `newport` (Home Server Cleanup)
 

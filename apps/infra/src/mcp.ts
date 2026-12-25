@@ -7,7 +7,7 @@ import {
   mcpJsonResult,
   Server,
 } from "@harrhy/orbit/mcp";
-import { getTelemetryOrbStub, type TelemetryEnv } from "./env.ts";
+import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
 
 const WINDOW_MS: Record<"15m" | "1h" | "6h" | "24h" | "7d", number> = {
   "15m": 15 * 60_000,
@@ -21,7 +21,7 @@ const TELEMETRY_MCP_TOOLS = [
   defineTool({
     name: "query_events",
     description:
-      "Query recent OTLP wide events from @harrhy/telemetry (filter by service, outcome, site, traceId, text query, or time window).",
+      "Query recent OTLP wide events from @harrhy/infra (filter by service, outcome, site, traceId, text query, or time window).",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
     input: z.object({
       service: z.string().optional().describe("Service name, e.g. 'hub'"),
@@ -119,7 +119,7 @@ const TELEMETRY_MCP_TOOLS = [
 ] as const;
 
 export function createTelemetryMcpHandler(env: TelemetryEnv) {
-  const stub = () => getTelemetryOrbStub(env);
+  const stub = () => getInfraOrbStub(env);
 
   return createNativeHandler(
     () => {

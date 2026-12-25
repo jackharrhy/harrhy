@@ -1,6 +1,6 @@
-# `@harrhy/telemetry`
+# `@harrhy/infra`
 
-Standalone **Telemetry** (`telemetry.harrhy.xyz`) — Harrhy's meta observability, distributed tracing, and privacy-first web analytics studio running on a Cloudflare Worker with Durable Object SQLite (`TelemetryOrbObject` via `@harrhy/orbit`) and hourly gzipped R2 NDJSON archival (`TELEMETRY_BUCKET`).
+Standalone **Telemetry** (`infra.harrhy.xyz`) — Harrhy's meta observability, distributed tracing, and privacy-first web analytics studio running on a Cloudflare Worker with Durable Object SQLite (`InfraOrbObject` via `@harrhy/orbit`) and hourly gzipped R2 NDJSON archival (`TELEMETRY_BUCKET`).
 
 ## Views & Features
 
@@ -22,6 +22,6 @@ Standalone **Telemetry** (`telemetry.harrhy.xyz`) — Harrhy's meta observabilit
 ## Development & checks
 
 ```sh
-pnpm run telemetry:check
-pnpm --filter @harrhy/telemetry run dev
+pnpm run infra:check
+pnpm --filter @harrhy/infra run dev
 ```

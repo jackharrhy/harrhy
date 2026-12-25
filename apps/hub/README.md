@@ -20,7 +20,7 @@ Thin `Host`-dispatching Cloudflare Worker / `workerd` public hub composing Remix
 
 - `GET /xrpc/com.atproto.managedspace.checkAccess` — `managedspace` access oracle backed by `SiteOrbObject` via DO RPC
 - `POST /xrpc/com.atproto.space.confirmRegistration` & `POST /xrpc/com.atproto.space.notifySpaceUpdate` — verified Space write notification webhooks
-- Optional `TELEMETRY_OTLP_URL` + `TELEMETRY_TOKEN` — ships OTLP/JSON wide events and traceparent spans to [`@harrhy/telemetry`](../telemetry/README.md)
+- Optional `TELEMETRY_OTLP_URL` + `TELEMETRY_TOKEN` — ships OTLP/JSON wide events and traceparent spans to [`@harrhy/infra`](../telemetry/README.md)
 
 ## Development & checks
 

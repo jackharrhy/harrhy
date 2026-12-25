@@ -24,4 +24,4 @@ Shared infinite-canvas geometry and wheel/zoom helpers.
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [packages/board/viewport.ts](../../../../../../packages/board/viewport.ts) | [apps/telemetry/src/client/telemetry-client.ts](../../../../../../apps/telemetry/src/client/telemetry-client.ts) | Invokes supplied callback: onView | typescript |
+| [packages/board/viewport.ts](../../../../../../packages/board/viewport.ts) | [apps/infra/src/client/telemetry-client.ts](../../../../../../apps/infra/src/client/telemetry-client.ts) | Invokes supplied callback: onView | typescript |

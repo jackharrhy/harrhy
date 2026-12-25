@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# One-time move of the telemetry app to its new name, infra. Idempotent: does
+# nothing once /var/lib/harrhy/telemetry is gone. Delete after it has run.
+set -euo pipefail
+
+OLD_DATA=/var/lib/harrhy/telemetry
+NEW_DATA=/var/lib/harrhy/infra
+[ -d "$OLD_DATA" ] || exit 0
+
+echo "==> Moving telemetry to infra"
+sudo systemctl stop harrhy-telemetry.service || true
+sudo systemctl disable harrhy-telemetry.service || true
+sudo rm -f /etc/systemd/system/harrhy-telemetry.service
+
+# Keep a copy until infra is confirmed healthy on the moved data.
+sudo cp -a "$OLD_DATA" /var/lib/harrhy/telemetry.pre-infra-backup
+
+sudo mv "$OLD_DATA" "$NEW_DATA"
+# workerd names Durable Object storage <worker name>-<original class name>.
+sudo mv "$NEW_DATA/harrhy-telemetry-TelemetryOrbObject" \
+        "$NEW_DATA/harrhy-infra-TelemetryOrbObject"
+
+if [ -d /srv/harrhy/telemetry ] && [ ! -d /srv/harrhy/infra ]; then
+  prev="$(basename "$(readlink -f /srv/harrhy/telemetry/current)")"
+  sudo mv /srv/harrhy/telemetry /srv/harrhy/infra
+  ln -sfn "/srv/harrhy/infra/releases/${prev}" /srv/harrhy/infra/current
+fi
+
+if [ -f /etc/harrhy/telemetry.env ]; then
+  sudo mv /etc/harrhy/telemetry.env /etc/harrhy/infra.env
+fi
+# Infra signs people in with the hub's session, so it needs the same secret,
+# owner DID and domain. Copied on the box; never leaves it.
+for key in ORBIT_SESSION_SECRET ORBIT_HUB_OWNER_DID ORBIT_HANDLE_DOMAIN; do
+  if ! sudo grep -q "^${key}=" /etc/harrhy/infra.env; then
+    sudo grep "^${key}=" /etc/harrhy/hub.env | sudo tee -a /etc/harrhy/infra.env >/dev/null
+  fi
+done
+sudo chmod 600 /etc/harrhy/infra.env
+echo "==> Done"
