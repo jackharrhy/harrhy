@@ -1,11 +1,26 @@
 import { DurableObject } from "cloudflare:workers";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import type { HubEnv } from "../../env.ts";
-import { runHubOrbOperationLog } from "../../logging.ts";
+import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createPlowPowerStore, type PlowPowerStore } from "./power-store.ts";
 
-/** Newfoundland Power's map updates every few minutes. */
-const POWER_POLL_MS = 2 * 60_000;
+const schedule = defineSchedule<"PlowPowerOrbObject", PlowPowerStore>({
+  className: "PlowPowerOrbObject",
+  orbId: "plow_power",
+  jobs: {
+    async poll({ store, log }) {
+      const r = await store.poll();
+      log.set({
+        "plow.power_outages": r.outages,
+        "plow.power_customers": r.customers,
+        "plow.power_areas": r.areas,
+        ...(r.syncedAreas === null
+          ? {}
+          : { "plow.power_areas_synced": r.syncedAreas }),
+      });
+    },
+  },
+});
 
 /** Singleton: Newfoundland Power outages and the history their own map doesn't keep. */
 export class PlowPowerOrbObject extends DurableObject<HubEnv> {
@@ -19,11 +34,17 @@ export class PlowPowerOrbObject extends DurableObject<HubEnv> {
     );
   }
 
-  /** Idempotent: arms the polling alarm. */
+  /** Idempotent: arms the alarm. */
   async start(): Promise<void> {
-    if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(Date.now());
-    }
+    await armAlarm(this.ctx.storage);
+  }
+
+  async alarm(): Promise<void> {
+    await runSchedule(schedule, {
+      ctx: this.ctx,
+      env: this.env,
+      store: await this.storePromise,
+    });
   }
 
   async snapshot() {
@@ -36,33 +57,5 @@ export class PlowPowerOrbObject extends DurableObject<HubEnv> {
 
   async areaHistory(key: string) {
     return (await this.storePromise).areaHistory(key);
-  }
-
-  async alarm(): Promise<void> {
-    const store = await this.storePromise;
-    try {
-      await runHubOrbOperationLog(
-        this.env,
-        (p) => this.ctx.waitUntil(p),
-        { operation: "orb.plow_power.poll", "orb.id": "plow_power" },
-        async (log) => {
-          try {
-            const r = await store.poll();
-            log.set({
-              "plow.power_outages": r.outages,
-              "plow.power_customers": r.customers,
-              "plow.power_areas": r.areas,
-              ...(r.syncedAreas === null
-                ? {}
-                : { "plow.power_areas_synced": r.syncedAreas }),
-            });
-          } catch (err) {
-            log.warn("plow.power_poll", { error: String(err) });
-          }
-        },
-      );
-    } finally {
-      await this.ctx.storage.setAlarm(Date.now() + POWER_POLL_MS);
-    }
   }
 }

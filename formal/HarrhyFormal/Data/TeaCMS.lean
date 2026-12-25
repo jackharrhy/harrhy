@@ -163,11 +163,14 @@ def siteTableSpecs : List TableSpec :=
 def allTableSpecs : List TableSpec :=
   siteTableSpecs ++ [contactSubmissionsSpec, guestbookEntriesSpec] ++ refTableSpecs
 
-def relations : List TableRelSpec :=
+def siteRelations : List TableRelSpec :=
   [ { fromTable := "site_pages", fromCol := "og_image"
       toTable := "site_assets", toCol := "name"
       label := "embeds_media_asset", cardinality := .manyToMany, enforcedFk := false }
-  , { fromTable := "ref_nodes", fromCol := "board_id"
+  ]
+
+def refRelations : List TableRelSpec :=
+  [ { fromTable := "ref_nodes", fromCol := "board_id"
       toTable := "ref_boards", toCol := "id"
       label := "on_board" }
   , { fromTable := "ref_edges", fromCol := "board_id"
@@ -180,6 +183,8 @@ def relations : List TableRelSpec :=
       toTable := "ref_nodes", toCol := "id"
       label := "to" }
   ]
+
+def relations : List TableRelSpec := siteRelations ++ refRelations
 
 /-- Canonical TeaCMS ReBAC model (emitted directly to `packages/orbit/src/rebac-models.gen.ts`). -/
 def teacmsModel : ModelSpec :=

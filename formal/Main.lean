@@ -68,6 +68,8 @@ def main (args : List String) : IO Unit := do
           Codegen.StateMachine.emitTypeScript Data.Machines.plowSubscriberMachine)
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-campaign.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.plowCampaignMachine)
+      , (s!"{repoRoot}/apps/hub/src/orb-bindings.gen.ts", Codegen.Orbs.emitBindings)
+      , (s!"{repoRoot}/apps/hub/src/orbs/orb-specs.gen.ts", Codegen.Orbs.emitSpecs)
       , (s!"{repoRoot}/formal/TOPOLOGY.md",
           Codegen.Topology.emitTopologyMarkdown)
       , (s!"{repoRoot}/apps/telemetry/src/topology-spec.gen.ts",
@@ -95,39 +97,14 @@ def main (args : List String) : IO Unit := do
       IO.FS.writeFile path content
       IO.println s!"Emitted {path}"
   | _ =>
-    let totalTables :=
-      Data.Orbit.tableSpecs.length +
-      Data.TeaCMS.allTableSpecs.length +
-      Data.Telemetry.tableSpecs.length +
-      Data.Harbour.tableSpecs.length +
-      Data.Plow.tableSpecs.length +
-      Data.Plow.sourceTableSpecs.length +
-      Data.Plow.cameraTableSpecs.length +
-      Data.Plow.weatherTableSpecs.length +
-      Data.Plow.streetsTableSpecs.length +
-      Data.Plow.powerTableSpecs.length +
-      Data.Plow.closuresTableSpecs.length +
-      Data.Plow.transitTableSpecs.length +
-      Data.Fourm.tableSpecs.length +
-      Data.Fire.tableSpecs.length
-    let totalRels :=
-      Data.Orbit.relations.length +
-      Data.TeaCMS.relations.length +
-      Data.Telemetry.relations.length +
-      Data.Harbour.relations.length +
-      Data.Plow.relations.length +
-      Data.Plow.sourceRelations.length +
-      Data.Plow.cameraRelations.length +
-      Data.Plow.weatherRelations.length +
-      Data.Plow.streetsRelations.length +
-      Data.Plow.powerRelations.length +
-      Data.Plow.closuresRelations.length +
-      Data.Plow.transitRelations.length +
-      Data.Fourm.relations.length +
-      Data.Fire.relations.length
+    let orbTables := Data.Orbs.allOrbs.foldl
+      (fun acc o => acc ++ (o.tables.map (·.name)).filter (fun n => !acc.contains n)) []
+    let totalTables := orbTables.length
+    let totalRels := (Data.Orbs.allOrbs.map (·.relations.length)).foldl (· + ·) 0
     IO.println "=== Harrhy Formal Verification Report (Pure Lean 4 Core — Zero Mathlib) ==="
     IO.println s!"Tables verified (non-vacuous BCNF): {totalTables}"
     IO.println s!"Intra-Orb relationships verified (SqlType + superkey FKs): {totalRels}"
+    IO.println s!"Orbs declared: {Data.Orbs.allOrbs.length} ({Data.Orbs.scheduledOrbs.length} scheduled, {Data.Orbs.watchdogOrbs.length} watchdog-armed); bindings, stubs & job cadences generated"
     IO.println s!"System topology verified: {Data.Topology.harrhyNodes.length} nodes, {Data.Topology.harrhyEdges.length} edges, {Data.Topology.harrhyCrossDbRefs.length} ownership-checked cross-DB refs (transitive zero-telemetry-loop)"
     IO.println s!"Universal Zanzibar ReBAC proofs (∀ tuples): derives_monotone, harbour_no_superadmin_escalation, harbour_can_grant_moderator_iff_admin, teacms_plugin_viewer_cannot_edit_site"
     IO.println s!"Domain state machines verified: {Data.Machines.allMachines.length} (plus universal prune_never_deletes_unarchived)"

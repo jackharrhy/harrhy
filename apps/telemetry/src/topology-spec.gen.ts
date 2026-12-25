@@ -20,70 +20,6 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   { id: "edge", label: "Cloudflare / Caddy Edge", tier: "edge" },
   { id: "hub", label: "Hub Worker (TeaCMS + Harbour + Auth)", tier: "app" },
   { id: "telemetry", label: "Telemetry Worker (OTLP + Studio)", tier: "app" },
-  { id: "do:SiteOrbObject", label: "SiteOrb (TeaCMS)", tier: "orb" },
-  { id: "do:ContactFormOrbObject", label: "ContactFormOrb", tier: "orb" },
-  { id: "do:GuestbookOrbObject", label: "GuestbookOrb", tier: "orb" },
-  {
-    id: "do:HarbourOrbObject",
-    label: "HarbourOrb (Silicon Harbour)",
-    tier: "orb",
-  },
-  {
-    id: "do:AuthStoreOrbObject",
-    label: "AuthStoreOrb (OAuth + Magic Links)",
-    tier: "orb",
-  },
-  { id: "do:TelemetryOrbObject", label: "TelemetryOrb", tier: "orb" },
-  {
-    id: "do:PlowOrbObject",
-    label: "PlowOrb (Live Board, Subscribers, Campaigns)",
-    tier: "orb",
-  },
-  {
-    id: "do:PlowSourceOrbObject",
-    label: "PlowSourceOrb (AVL Poller + Positions)",
-    tier: "orb",
-  },
-  {
-    id: "do:PlowCameraOrbObject",
-    label: "PlowCameraOrb (Cameras, Frames, Plow Sightings)",
-    tier: "orb",
-  },
-  {
-    id: "do:PlowWeatherOrbObject",
-    label: "PlowWeatherOrb (Radar Frames, Warnings, Observations)",
-    tier: "orb",
-  },
-  {
-    id: "do:PlowStreetsOrbObject",
-    label: "PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)",
-    tier: "orb",
-  },
-  {
-    id: "do:FireOrbObject",
-    label: "FireOrb (Blocklists, Tripwire Bans, Allow List)",
-    tier: "orb",
-  },
-  {
-    id: "do:PlowPowerOrbObject",
-    label: "PlowPowerOrb (Power Outages + History)",
-    tier: "orb",
-  },
-  {
-    id: "do:PlowTransitOrbObject",
-    label: "PlowTransitOrb (Metrobus Positions + History)",
-    tier: "orb",
-  },
-  {
-    id: "do:PlowClosuresOrbObject",
-    label: "PlowClosuresOrb (School Closures + Town Notices)",
-    tier: "orb",
-  },
-  {
-    id: "do:FourmOrbObject",
-    label: "FourmOrb (4orm Community Forum, Profiles, Chat)",
-    tier: "orb",
-  },
   {
     id: "r2:site_media",
     label: "R2 Media Buckets (per-site + Harbour PDFs)",
@@ -147,6 +83,80 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     label: "City of St. John's GIS (Street Priority, Snow Removal)",
     tier: "external",
   },
+  { id: "do:SiteOrbObject", label: "SiteOrb (TeaCMS)", tier: "orb" },
+  { id: "do:ContactFormOrbObject", label: "ContactFormOrb", tier: "orb" },
+  { id: "do:GuestbookOrbObject", label: "GuestbookOrb", tier: "orb" },
+  {
+    id: "do:RefBoardOrbObject",
+    label: "RefBoardOrb (Reference Boards, Link Previews)",
+    tier: "orb",
+  },
+  {
+    id: "do:AuthStoreOrbObject",
+    label: "AuthStoreOrb (OAuth + Magic Links)",
+    tier: "orb",
+  },
+  {
+    id: "do:HarbourOrbObject",
+    label: "HarbourOrb (Silicon Harbour)",
+    tier: "orb",
+  },
+  { id: "do:TelemetryOrbObject", label: "TelemetryOrb", tier: "orb" },
+  {
+    id: "do:PlowOrbObject",
+    label: "PlowOrb (Live Board, Subscribers, Campaigns)",
+    tier: "orb",
+  },
+  {
+    id: "do:PlowSourceOrbObject",
+    label: "PlowSourceOrb (AVL Poller + Positions)",
+    tier: "orb",
+  },
+  {
+    id: "do:PlowCameraOrbObject",
+    label: "PlowCameraOrb (Cameras, Frames, Plow Sightings)",
+    tier: "orb",
+  },
+  {
+    id: "do:PlowWeatherOrbObject",
+    label: "PlowWeatherOrb (Radar Frames, Warnings, Observations)",
+    tier: "orb",
+  },
+  {
+    id: "do:PlowStreetsOrbObject",
+    label: "PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)",
+    tier: "orb",
+  },
+  {
+    id: "do:PlowPowerOrbObject",
+    label: "PlowPowerOrb (Power Outages + History)",
+    tier: "orb",
+  },
+  {
+    id: "do:PlowClosuresOrbObject",
+    label: "PlowClosuresOrb (School Closures + Town Notices)",
+    tier: "orb",
+  },
+  {
+    id: "do:PlowTransitOrbObject",
+    label: "PlowTransitOrb (Metrobus Positions + History)",
+    tier: "orb",
+  },
+  {
+    id: "do:FourmOrbObject",
+    label: "FourmOrb (4orm Community Forum, Profiles, Chat)",
+    tier: "orb",
+  },
+  {
+    id: "do:ListsOrbObject",
+    label: "ListsOrb (Mailing Lists, Subscriptions, Campaigns)",
+    tier: "orb",
+  },
+  {
+    id: "do:FireOrbObject",
+    label: "FireOrb (Blocklists, Tripwire Bans, Allow List)",
+    tier: "orb",
+  },
 ];
 
 export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
@@ -173,6 +183,12 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "do:ContactFormOrbObject",
     protocol: "do_rpc",
     label: "Contact submissions",
+  },
+  {
+    from: "hub",
+    to: "do:RefBoardOrbObject",
+    protocol: "do_rpc",
+    label: "Reference boards & link previews",
   },
   {
     from: "hub",
@@ -301,12 +317,6 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     label: "Radar frame archive",
   },
   {
-    from: "do:PlowOrbObject",
-    to: "do:PlowWeatherOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms the weather poller",
-  },
-  {
     from: "hub",
     to: "do:PlowStreetsOrbObject",
     protocol: "do_rpc",
@@ -325,10 +335,16 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     label: "Reads St. John's plow trails",
   },
   {
-    from: "do:PlowOrbObject",
-    to: "do:PlowStreetsOrbObject",
+    from: "hub",
+    to: "do:ListsOrbObject",
     protocol: "do_rpc",
-    label: "Watchdog arms the streets matcher",
+    label: "Lists, double opt-in subscriptions, campaigns",
+  },
+  {
+    from: "do:ListsOrbObject",
+    to: "ext:nightmail",
+    protocol: "nightmail",
+    label: "Confirmations & campaign sends",
   },
   {
     from: "hub",
@@ -355,12 +371,6 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     label: "Outage & area polling",
   },
   {
-    from: "do:PlowOrbObject",
-    to: "do:PlowPowerOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms the power poller",
-  },
-  {
     from: "hub",
     to: "do:PlowClosuresOrbObject",
     protocol: "do_rpc",
@@ -371,12 +381,6 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "ext:closures",
     protocol: "http",
     label: "School status & news feed polling",
-  },
-  {
-    from: "do:PlowOrbObject",
-    to: "do:PlowClosuresOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms the closures poller",
   },
   {
     from: "hub",
@@ -395,12 +399,6 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "r2:plow_archives",
     protocol: "r2",
     label: "Daily gzipped NDJSON bus position archives",
-  },
-  {
-    from: "do:PlowOrbObject",
-    to: "do:PlowTransitOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms the transit poller",
   },
   {
     from: "hub",
@@ -425,5 +423,41 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "r2:telemetry_archives",
     protocol: "r2",
     label: "Hourly gzipped NDJSON archival",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowCameraOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowWeatherOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowStreetsOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowPowerOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowClosuresOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+  },
+  {
+    from: "do:PlowOrbObject",
+    to: "do:PlowTransitOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
   },
 ];

@@ -1,3 +1,4 @@
+import { getAuthStoreStub } from "./orb-bindings.gen.ts";
 import {
   readSessionFromRequest,
   type OAuthClient,
@@ -258,7 +259,7 @@ export function createHubContext(env: HubEnv): HubContext {
       isAllowedBounceOrigin: (origin, url) =>
         isAllowedBounceOrigin(env, origin, url),
       async createDevSession(handle, password) {
-        const store = env.AUTH_STORE.getByName("default");
+        const store = getAuthStoreStub(env);
         const res = await store.devPdsSession(handle, password);
         if (!res.ok) {
           throw new Error(res.error);

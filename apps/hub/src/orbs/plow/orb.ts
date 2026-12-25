@@ -2,17 +2,12 @@ import { DurableObject } from "cloudflare:workers";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import {
   getOperatorDid,
-  getPlowCameraStub,
   getPlowOrbStub,
-  getPlowClosuresStub,
-  getPlowPowerStub,
   getPlowSourceStub,
-  getPlowStreetsStub,
-  getPlowTransitStub,
-  getPlowWeatherStub,
   type HubEnv,
 } from "../../env.ts";
 import { runHubOrbOperationLog } from "../../logging.ts";
+import { armWatchdogOrbs } from "../../orb-bindings.gen.ts";
 import type { PlowBbox, PlowTrail } from "../../plow/coverage.ts";
 import {
   createNightmailMailer,
@@ -170,31 +165,15 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
   }
 
   async alarm(): Promise<void> {
-    await Promise.all([
-      ...PLOW_SOURCES.map((s) =>
-        getPlowSourceStub(this.env, s.id)
-          .start(s.id)
-          .catch(() => undefined),
-      ),
-      getPlowCameraStub(this.env)
-        .start()
-        .catch(() => undefined),
-      getPlowWeatherStub(this.env)
-        .start()
-        .catch(() => undefined),
-      getPlowStreetsStub(this.env)
-        .start()
-        .catch(() => undefined),
-      getPlowPowerStub(this.env)
-        .start()
-        .catch(() => undefined),
-      getPlowClosuresStub(this.env)
-        .start()
-        .catch(() => undefined),
-      getPlowTransitStub(this.env)
-        .start()
-        .catch(() => undefined),
-    ]);
+    // Keyed per source, so armed here; the singletons come from the Orb specs.
+    await Promise.all(
+      [
+        ...PLOW_SOURCES.map((s) =>
+          getPlowSourceStub(this.env, s.id).start(s.id),
+        ),
+        ...armWatchdogOrbs(this.env),
+      ].map((p) => p.catch(() => undefined)),
+    );
     await this.ctx.storage.setAlarm(Date.now() + WATCHDOG_INTERVAL_MS);
   }
 

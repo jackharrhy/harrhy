@@ -141,4 +141,80 @@ structure CrossDbRef where
   note : String
   deriving DecidableEq, Repr, BEq
 
+/-! ## Orb specs
+
+One `OrbSpec` per Durable Object Orb is the single place an Orb is declared.
+Topology nodes, table ownership, BCNF coverage, the hub's DO bindings and
+stub getters, the PlowOrb watchdog list, and every scheduled Orb's job
+intervals all derive from `Orbs.allOrbs`. -/
+
+/-- How callers address instances of an Orb class. -/
+inductive OrbInstancing where
+  /-- Exactly one instance, `getByName name`. -/
+  | singleton (name : String)
+  /-- One per key, `getByName (keyPrefix ++ key)`. -/
+  | keyed (keyPrefix : String) (keyParam : String)
+  /-- Addressed by code that owns its own naming (per site, per plugin). -/
+  | custom
+  deriving DecidableEq, Repr, BEq
+
+inductive OrbWorker where
+  | hub
+  | telemetry
+  deriving DecidableEq, Repr, BEq
+
+/-- One recurring job of a scheduled Orb (`runSchedule`). `minIntervalMs` is the slowest
+    cadence the upstream asks for (e.g. Spamhaus: at most hourly). -/
+structure JobSpec where
+  name : String
+  everyMs : Nat
+  calls : Option String := none
+  minIntervalMs : Nat := 0
+  deriving DecidableEq, Repr, BEq
+
+inductive OrbSchedule where
+  /-- No alarm. -/
+  | none
+  /-- Hand-written `alarm()` (dynamic cadence, keyed state); not run by `runSchedule`. -/
+  | custom
+  /-- Run by `runSchedule`: ticks at the fastest job, runs each job when due. -/
+  | jobs (list : List JobSpec)
+  deriving DecidableEq, Repr, BEq
+
+structure OrbSpec where
+  /-- Topology node id, `do:<Name>`. -/
+  nodeId : String
+  label : String
+  /-- The TS class implementing it (several nodes may share one, e.g. plugins). -/
+  className : String
+  /-- Wrangler `durable_objects` binding. -/
+  binding : String
+  worker : OrbWorker := .hub
+  /-- Module exporting `className`, relative to the worker's `src/`. -/
+  tsModule : String
+  instancing : OrbInstancing
+  /-- Generated stub getter name, when instancing is singleton or keyed. -/
+  stubFn : Option String := none
+  sqliteScope : String
+  tables : List TableSpec := []
+  relations : List TableRelSpec := []
+  schedule : OrbSchedule := .none
+  /-- Armed by `PlowOrb`'s watchdog alarm (calls `start()`). -/
+  watchdog : Bool := false
+  deriving Repr, BEq
+
+def OrbSpec.jobs (o : OrbSpec) : List JobSpec :=
+  match o.schedule with
+  | .jobs l => l
+  | _ => []
+
+def OrbSpec.isScheduled (o : OrbSpec) : Bool :=
+  match o.schedule with
+  | .jobs _ => true
+  | _ => false
+
+/-- The alarm cadence of a scheduled Orb: its fastest job. -/
+def OrbSpec.tickMs (o : OrbSpec) : Nat :=
+  o.jobs.foldl (fun acc j => if acc == 0 || j.everyMs < acc then j.everyMs else acc) 0
+
 end HarrhyFormal.Data

@@ -6,6 +6,7 @@ import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Fire
+import HarrhyFormal.Data.Orbs
 
 /-!
 # Harrhy Distributed Topology, Explicit Orb → Table Ownership & Cross-SQLite References
@@ -13,26 +14,11 @@ import HarrhyFormal.Data.Fire
 
 namespace HarrhyFormal.Data.Topology
 
-def harrhyNodes : List ServiceNode :=
+/-- Non-Orb nodes; Orb nodes come from `Orbs.allOrbs`. -/
+def baseNodes : List ServiceNode :=
   [ { id := "edge", label := "Cloudflare / Caddy Edge", tier := .edge }
   , { id := "hub", label := "Hub Worker (TeaCMS + Harbour + Auth)", tier := .app }
   , { id := "telemetry", label := "Telemetry Worker (OTLP + Studio)", tier := .app }
-  , { id := "do:SiteOrbObject", label := "SiteOrb (TeaCMS)", tier := .orb, sqliteScope := some "per-site DO SQLite" }
-  , { id := "do:ContactFormOrbObject", label := "ContactFormOrb", tier := .orb, sqliteScope := some "per-site plugin DO SQLite" }
-  , { id := "do:GuestbookOrbObject", label := "GuestbookOrb", tier := .orb, sqliteScope := some "per-site plugin DO SQLite" }
-  , { id := "do:HarbourOrbObject", label := "HarbourOrb (Silicon Harbour)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:AuthStoreOrbObject", label := "AuthStoreOrb (OAuth + Magic Links)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:TelemetryOrbObject", label := "TelemetryOrb", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:PlowOrbObject", label := "PlowOrb (Live Board, Subscribers, Campaigns)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:PlowSourceOrbObject", label := "PlowSourceOrb (AVL Poller + Positions)", tier := .orb, sqliteScope := some "per-source DO SQLite" }
-  , { id := "do:PlowCameraOrbObject", label := "PlowCameraOrb (Cameras, Frames, Plow Sightings)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:PlowWeatherOrbObject", label := "PlowWeatherOrb (Radar Frames, Warnings, Observations)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:PlowStreetsOrbObject", label := "PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:FireOrbObject", label := "FireOrb (Blocklists, Tripwire Bans, Allow List)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:PlowPowerOrbObject", label := "PlowPowerOrb (Power Outages + History)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:PlowTransitOrbObject", label := "PlowTransitOrb (Metrobus Positions + History)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:PlowClosuresOrbObject", label := "PlowClosuresOrb (School Closures + Town Notices)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
-  , { id := "do:FourmOrbObject", label := "FourmOrb (4orm Community Forum, Profiles, Chat)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "r2:site_media", label := "R2 Media Buckets (per-site + Harbour PDFs)", tier := .storage }
   , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
   , { id := "r2:plow_archives", label := "R2 Plow Archives (Positions, Camera + Radar Frames)", tier := .storage }
@@ -53,28 +39,14 @@ def harrhyNodes : List ServiceNode :=
 /-- Explicit mapping of which Durable Object Orb owns which SQLite tables.
     Used by `Semantics/Topology.lean` so `crossDbRefsValid` actually verifies ownership! -/
 def orbTableOwnership : List (String × List TableSpec) :=
-  [ ("do:SiteOrbObject", TeaCMS.siteTableSpecs)
-  , ("do:ContactFormOrbObject", [TeaCMS.contactSubmissionsSpec])
-  , ("do:GuestbookOrbObject", [TeaCMS.guestbookEntriesSpec])
-  , ("do:HarbourOrbObject", Harbour.tableSpecs ++ Orbit.tableSpecs)
-  , ("do:TelemetryOrbObject", Telemetry.tableSpecs)
-  , ("do:PlowOrbObject", Plow.tableSpecs ++ Orbit.tableSpecs)
-  , ("do:PlowSourceOrbObject", Plow.sourceTableSpecs)
-  , ("do:PlowCameraOrbObject", Plow.cameraTableSpecs)
-  , ("do:PlowWeatherOrbObject", Plow.weatherTableSpecs)
-  , ("do:PlowStreetsOrbObject", Plow.streetsTableSpecs)
-  , ("do:PlowPowerOrbObject", Plow.powerTableSpecs)
-  , ("do:PlowClosuresOrbObject", Plow.closuresTableSpecs)
-  , ("do:PlowTransitOrbObject", Plow.transitTableSpecs)
-  , ("do:FourmOrbObject", Fourm.tableSpecs ++ Orbit.tableSpecs)
-  , ("do:FireOrbObject", Fire.tableSpecs)
-  ]
+  Orbs.allOrbs.map fun o => (o.nodeId, o.tables)
 
-def harrhyEdges : List ServiceEdge :=
+def baseEdges : List ServiceEdge :=
   [ { fromId := "edge", toId := "hub", protocol := "http", label := "SSR, API, RSS, MCP, Cap'n Web WS" }
   , { fromId := "edge", toId := "telemetry", protocol := "http", label := "Studio UI, OTLP /v1/logs, Cap'n Web WS" }
   , { fromId := "hub", toId := "do:SiteOrbObject", protocol := "do_rpc", label := "TeaCMS pages, assets, members" }
   , { fromId := "hub", toId := "do:ContactFormOrbObject", protocol := "do_rpc", label := "Contact submissions" }
+  , { fromId := "hub", toId := "do:RefBoardOrbObject", protocol := "do_rpc", label := "Reference boards & link previews" }
   , { fromId := "hub", toId := "do:GuestbookOrbObject", protocol := "do_rpc", label := "Guestbook entries" }
   , { fromId := "hub", toId := "do:HarbourOrbObject", protocol := "do_rpc", label := "Jobs, entities, events, news, ReBAC, audit" }
   , { fromId := "hub", toId := "do:AuthStoreOrbObject", protocol := "do_rpc", label := "Sessions, invite magic links, DID map" }
@@ -96,28 +68,37 @@ def harrhyEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "do:PlowWeatherOrbObject", protocol := "do_rpc", label := "Radar frames, warnings, conditions" }
   , { fromId := "do:PlowWeatherOrbObject", toId := "ext:eccc", protocol := "http", label := "Radar WMS, alerts & SWOB polling" }
   , { fromId := "do:PlowWeatherOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Radar frame archive" }
-  , { fromId := "do:PlowOrbObject", toId := "do:PlowWeatherOrbObject", protocol := "do_rpc", label := "Watchdog arms the weather poller" }
   , { fromId := "hub", toId := "do:PlowStreetsOrbObject", protocol := "do_rpc", label := "Street priority, time since plowed, snow removal" }
   , { fromId := "do:PlowStreetsOrbObject", toId := "ext:stjohns_gis", protocol := "http", label := "Street layer & snow-removal polling" }
   , { fromId := "do:PlowStreetsOrbObject", toId := "do:PlowSourceOrbObject", protocol := "do_rpc", label := "Reads St. John's plow trails" }
-  , { fromId := "do:PlowOrbObject", toId := "do:PlowStreetsOrbObject", protocol := "do_rpc", label := "Watchdog arms the streets matcher" }
+  , { fromId := "hub", toId := "do:ListsOrbObject", protocol := "do_rpc", label := "Lists, double opt-in subscriptions, campaigns" }
+  , { fromId := "do:ListsOrbObject", toId := "ext:nightmail", protocol := "nightmail", label := "Confirmations & campaign sends" }
   , { fromId := "hub", toId := "do:FireOrbObject", protocol := "do_rpc", label := "Firewall table refresh, hit counts & tripwire bans" }
   , { fromId := "do:FireOrbObject", toId := "ext:blocklists", protocol := "http", label := "Blocklist feed fetch" }
   , { fromId := "hub", toId := "do:PlowPowerOrbObject", protocol := "do_rpc", label := "Current outages & outage history" }
   , { fromId := "do:PlowPowerOrbObject", toId := "ext:nlpower", protocol := "http", label := "Outage & area polling" }
-  , { fromId := "do:PlowOrbObject", toId := "do:PlowPowerOrbObject", protocol := "do_rpc", label := "Watchdog arms the power poller" }
   , { fromId := "hub", toId := "do:PlowClosuresOrbObject", protocol := "do_rpc", label := "Closures & notices" }
   , { fromId := "do:PlowClosuresOrbObject", toId := "ext:closures", protocol := "http", label := "School status & news feed polling" }
-  , { fromId := "do:PlowOrbObject", toId := "do:PlowClosuresOrbObject", protocol := "do_rpc", label := "Watchdog arms the closures poller" }
   , { fromId := "hub", toId := "do:PlowTransitOrbObject", protocol := "do_rpc", label := "Live buses, routes & lateness" }
   , { fromId := "do:PlowTransitOrbObject", toId := "ext:metrobus", protocol := "http", label := "FleetView & GTFS polling" }
   , { fromId := "do:PlowTransitOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON bus position archives" }
-  , { fromId := "do:PlowOrbObject", toId := "do:PlowTransitOrbObject", protocol := "do_rpc", label := "Watchdog arms the transit poller" }
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
   , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }
   , { fromId := "telemetry", toId := "do:TelemetryOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "do:TelemetryOrbObject", toId := "r2:telemetry_archives", protocol := "r2", label := "Hourly gzipped NDJSON archival" }
   ]
+
+def orbNode (o : OrbSpec) : ServiceNode :=
+  { id := o.nodeId, label := o.label, tier := .orb, sqliteScope := some o.sqliteScope }
+
+def harrhyNodes : List ServiceNode := baseNodes ++ Orbs.allOrbs.map orbNode
+
+/-- `PlowOrb`'s watchdog alarm calls `start()` on each of these. -/
+def watchdogEdges : List ServiceEdge :=
+  Orbs.watchdogOrbs.map fun o =>
+    { fromId := "do:PlowOrbObject", toId := o.nodeId, protocol := "do_rpc", label := "Watchdog arms its alarm" }
+
+def harrhyEdges : List ServiceEdge := baseEdges ++ watchdogEdges
 
 def harrhyCrossDbRefs : List CrossDbRef :=
   [ { fromOrb := "do:TelemetryOrbObject", fromTable := "telemetry_events", fromCol := "site_id"

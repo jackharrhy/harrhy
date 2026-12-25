@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 64 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 46 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 64 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 50 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -17,19 +17,21 @@ flowchart LR
     do_SiteOrbObject["SiteOrb (TeaCMS)"]
     do_ContactFormOrbObject["ContactFormOrb"]
     do_GuestbookOrbObject["GuestbookOrb"]
-    do_HarbourOrbObject["HarbourOrb (Silicon Harbour)"]
+    do_RefBoardOrbObject["RefBoardOrb (Reference Boards, Link Previews)"]
     do_AuthStoreOrbObject["AuthStoreOrb (OAuth + Magic Links)"]
+    do_HarbourOrbObject["HarbourOrb (Silicon Harbour)"]
     do_TelemetryOrbObject["TelemetryOrb"]
     do_PlowOrbObject["PlowOrb (Live Board, Subscribers, Campaigns)"]
     do_PlowSourceOrbObject["PlowSourceOrb (AVL Poller + Positions)"]
     do_PlowCameraOrbObject["PlowCameraOrb (Cameras, Frames, Plow Sightings)"]
     do_PlowWeatherOrbObject["PlowWeatherOrb (Radar Frames, Warnings, Observations)"]
     do_PlowStreetsOrbObject["PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)"]
-    do_FireOrbObject["FireOrb (Blocklists, Tripwire Bans, Allow List)"]
     do_PlowPowerOrbObject["PlowPowerOrb (Power Outages + History)"]
-    do_PlowTransitOrbObject["PlowTransitOrb (Metrobus Positions + History)"]
     do_PlowClosuresOrbObject["PlowClosuresOrb (School Closures + Town Notices)"]
+    do_PlowTransitOrbObject["PlowTransitOrb (Metrobus Positions + History)"]
     do_FourmOrbObject["FourmOrb (4orm Community Forum, Profiles, Chat)"]
+    do_ListsOrbObject["ListsOrb (Mailing Lists, Subscriptions, Campaigns)"]
+    do_FireOrbObject["FireOrb (Blocklists, Tripwire Bans, Allow List)"]
   end
   subgraph Object_Storage
     r2_site_media["R2 Media Buckets (per-site + Harbour PDFs)"]
@@ -54,6 +56,7 @@ flowchart LR
   edge -->|"http: Studio UI, OTLP /v1/logs, Cap'n Web WS"| telemetry
   hub -->|"do_rpc: TeaCMS pages, assets, members"| do_SiteOrbObject
   hub -->|"do_rpc: Contact submissions"| do_ContactFormOrbObject
+  hub -->|"do_rpc: Reference boards & link previews"| do_RefBoardOrbObject
   hub -->|"do_rpc: Guestbook entries"| do_GuestbookOrbObject
   hub -->|"do_rpc: Jobs, entities, events, news, ReBAC, audit"| do_HarbourOrbObject
   hub -->|"do_rpc: Sessions, invite magic links, DID map"| do_AuthStoreOrbObject
@@ -75,27 +78,30 @@ flowchart LR
   hub -->|"do_rpc: Radar frames, warnings, conditions"| do_PlowWeatherOrbObject
   do_PlowWeatherOrbObject -->|"http: Radar WMS, alerts & SWOB polling"| ext_eccc
   do_PlowWeatherOrbObject -->|"r2: Radar frame archive"| r2_plow_archives
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms the weather poller"| do_PlowWeatherOrbObject
   hub -->|"do_rpc: Street priority, time since plowed, snow removal"| do_PlowStreetsOrbObject
   do_PlowStreetsOrbObject -->|"http: Street layer & snow-removal polling"| ext_stjohns_gis
   do_PlowStreetsOrbObject -->|"do_rpc: Reads St. John's plow trails"| do_PlowSourceOrbObject
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms the streets matcher"| do_PlowStreetsOrbObject
+  hub -->|"do_rpc: Lists, double opt-in subscriptions, campaigns"| do_ListsOrbObject
+  do_ListsOrbObject -->|"nightmail: Confirmations & campaign sends"| ext_nightmail
   hub -->|"do_rpc: Firewall table refresh, hit counts & tripwire bans"| do_FireOrbObject
   do_FireOrbObject -->|"http: Blocklist feed fetch"| ext_blocklists
   hub -->|"do_rpc: Current outages & outage history"| do_PlowPowerOrbObject
   do_PlowPowerOrbObject -->|"http: Outage & area polling"| ext_nlpower
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms the power poller"| do_PlowPowerOrbObject
   hub -->|"do_rpc: Closures & notices"| do_PlowClosuresOrbObject
   do_PlowClosuresOrbObject -->|"http: School status & news feed polling"| ext_closures
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms the closures poller"| do_PlowClosuresOrbObject
   hub -->|"do_rpc: Live buses, routes & lateness"| do_PlowTransitOrbObject
   do_PlowTransitOrbObject -->|"http: FleetView & GTFS polling"| ext_metrobus
   do_PlowTransitOrbObject -->|"r2: Daily gzipped NDJSON bus position archives"| r2_plow_archives
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms the transit poller"| do_PlowTransitOrbObject
   hub -->|"do_rpc: Members, profiles, pages, forum, chat, invites"| do_FourmOrbObject
   hub -->|"r2: 4orm member media uploads"| r2_fourm_media
   telemetry -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_TelemetryOrbObject
   do_TelemetryOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowCameraOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowWeatherOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowStreetsOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowPowerOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowClosuresOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowTransitOrbObject
 ```
 
 ## 2. Cross-SQLite & Cross-Boundary Logical Foreign Keys

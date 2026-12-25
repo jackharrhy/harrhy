@@ -17,41 +17,10 @@ import {
   type SiteAtprotoSync,
 } from "@harrhy/atproto";
 import type { SiteId } from "@harrhy/teacms";
-import type { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
-import type { FourmOrbObject } from "./orbs/fourm/index.ts";
-import type { HarbourOrbObject } from "./orbs/harbour/index.ts";
-import type { FireOrbObject } from "./orbs/fire/index.ts";
-import type { ListsOrbObject } from "./orbs/lists/index.ts";
-import type { PluginOrbObject } from "./orbs/plugin-orb.ts";
-import type {
-  PlowCameraOrbObject,
-  PlowClosuresOrbObject,
-  PlowOrbObject,
-  PlowPowerOrbObject,
-  PlowSourceOrbObject,
-  PlowStreetsOrbObject,
-  PlowTransitOrbObject,
-  PlowWeatherOrbObject,
-} from "./orbs/plow/index.ts";
-import type { SiteOrbObject } from "./orbs/site-orb.ts";
 import { getSiteKit, KNOWN_SITE_IDS } from "./shared/sites.ts";
+import { getAuthStoreStub, type HubOrbBindings } from "./orb-bindings.gen.ts";
 
-export interface HubEnv {
-  SITE_ORBS: DurableObjectNamespace<SiteOrbObject>;
-  PLUGIN_ORBS: DurableObjectNamespace<PluginOrbObject>;
-  AUTH_STORE: DurableObjectNamespace<AuthStoreOrbObject>;
-  HARBOUR_ORBS: DurableObjectNamespace<HarbourOrbObject>;
-  PLOW_ORBS: DurableObjectNamespace<PlowOrbObject>;
-  PLOW_SOURCE_ORBS: DurableObjectNamespace<PlowSourceOrbObject>;
-  PLOW_CAMERA_ORBS: DurableObjectNamespace<PlowCameraOrbObject>;
-  PLOW_WEATHER_ORBS: DurableObjectNamespace<PlowWeatherOrbObject>;
-  PLOW_STREETS_ORBS: DurableObjectNamespace<PlowStreetsOrbObject>;
-  PLOW_POWER_ORBS: DurableObjectNamespace<PlowPowerOrbObject>;
-  PLOW_CLOSURES_ORBS: DurableObjectNamespace<PlowClosuresOrbObject>;
-  PLOW_TRANSIT_ORBS: DurableObjectNamespace<PlowTransitOrbObject>;
-  FOURM_ORBS: DurableObjectNamespace<FourmOrbObject>;
-  LISTS_ORBS: DurableObjectNamespace<ListsOrbObject>;
-  FIRE_ORBS: DurableObjectNamespace<FireOrbObject>;
+export interface HubEnv extends HubOrbBindings {
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;
   LUKE_MEDIA_BUCKET: R2Bucket;
@@ -320,73 +289,8 @@ export function plowLegacyRedirect(url: URL): Response | null {
   );
 }
 
-export function getHarbourOrbStub(
-  env: HubEnv,
-): DurableObjectStub<HarbourOrbObject> {
-  return env.HARBOUR_ORBS.getByName("singleton");
-}
-
-export function getPlowOrbStub(env: HubEnv): DurableObjectStub<PlowOrbObject> {
-  return env.PLOW_ORBS.getByName("plow");
-}
-
-export function getFourmOrbStub(
-  env: HubEnv,
-): DurableObjectStub<FourmOrbObject> {
-  return env.FOURM_ORBS.getByName("fourm");
-}
-
-export function getListsOrbStub(
-  env: HubEnv,
-): DurableObjectStub<ListsOrbObject> {
-  return env.LISTS_ORBS.getByName("lists");
-}
-
-export function getPlowSourceStub(
-  env: HubEnv,
-  sourceId: string,
-): DurableObjectStub<PlowSourceOrbObject> {
-  return env.PLOW_SOURCE_ORBS.getByName(`source:${sourceId}`);
-}
-
-export function getPlowCameraStub(
-  env: HubEnv,
-): DurableObjectStub<PlowCameraOrbObject> {
-  return env.PLOW_CAMERA_ORBS.getByName("cameras");
-}
-
-export function getPlowWeatherStub(
-  env: HubEnv,
-): DurableObjectStub<PlowWeatherOrbObject> {
-  return env.PLOW_WEATHER_ORBS.getByName("weather");
-}
-
-export function getPlowStreetsStub(
-  env: HubEnv,
-): DurableObjectStub<PlowStreetsOrbObject> {
-  return env.PLOW_STREETS_ORBS.getByName("streets");
-}
-
-export function getPlowPowerStub(
-  env: HubEnv,
-): DurableObjectStub<PlowPowerOrbObject> {
-  return env.PLOW_POWER_ORBS.getByName("power");
-}
-
-export function getPlowClosuresStub(
-  env: HubEnv,
-): DurableObjectStub<PlowClosuresOrbObject> {
-  return env.PLOW_CLOSURES_ORBS.getByName("closures");
-}
-
-export function getPlowTransitStub(
-  env: HubEnv,
-): DurableObjectStub<PlowTransitOrbObject> {
-  return env.PLOW_TRANSIT_ORBS.getByName("metrobus");
-}
-
 export function createAuthStoreKv(env: HubEnv): AsyncKvAdapter {
-  const store = env.AUTH_STORE.getByName("default");
+  const store = getAuthStoreStub(env);
   return {
     get: (key) => store.kvGet(key),
     put: (key, value) => store.kvPut(key, value),
@@ -424,7 +328,7 @@ export async function resolveSiteAtprotoSync(
   authOrigin: string,
 ): Promise<SiteAtprotoSync | null> {
   if (isDevLocalPds(env)) {
-    const store = env.AUTH_STORE.getByName("default");
+    const store = getAuthStoreStub(env);
     return {
       async putPublicPage(input) {
         const collection = input.collection ?? BLOG_ENTRY_COLLECTION;
@@ -553,6 +457,17 @@ export async function resolveSiteAtprotoSync(
   return null;
 }
 
-export function getFireOrbStub(env: HubEnv): DurableObjectStub<FireOrbObject> {
-  return env.FIRE_ORBS.getByName("fire");
-}
+export {
+  getFireOrbStub,
+  getFourmOrbStub,
+  getHarbourOrbStub,
+  getListsOrbStub,
+  getPlowCameraStub,
+  getPlowClosuresStub,
+  getPlowOrbStub,
+  getPlowPowerStub,
+  getPlowSourceStub,
+  getPlowStreetsStub,
+  getPlowTransitStub,
+  getPlowWeatherStub,
+} from "./orb-bindings.gen.ts";

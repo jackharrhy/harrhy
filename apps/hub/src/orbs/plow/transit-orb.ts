@@ -1,20 +1,41 @@
 import { DurableObject } from "cloudflare:workers";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import type { HubEnv } from "../../env.ts";
-import { runHubOrbOperationLog } from "../../logging.ts";
+import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import {
   createPlowTransitStore,
   type PlowTransitStore,
 } from "./transit-store.ts";
 
-/** FleetView updates every 15 seconds or so. */
-const POLL_MS = 20_000;
-const ROUTES_MS = 24 * 60 * 60_000;
-const ARCHIVE_MS = 6 * 60 * 60_000;
+type Store = PlowTransitStore;
+
+const schedule = defineSchedule<"PlowTransitOrbObject", Store>({
+  className: "PlowTransitOrbObject",
+  orbId: "plow_transit",
+  jobs: {
+    async poll({ store, log }) {
+      const r = await store.poll();
+      log.set({
+        "plow.buses": r.buses,
+        "plow.bus_positions_stored": r.stored,
+      });
+    },
+    async routes({ store, log }) {
+      log.set({ "plow.bus_routes": (await store.syncRoutes()).routes });
+    },
+    async archive({ store, log }) {
+      log.set({
+        "plow.bus_days_archived": (await store.archiveExpiredDays()).length,
+      });
+    },
+  },
+  // Route outlines missing (fresh object, failed first sync): fetch them now.
+  forceDue: (job, store) => job === "routes" && !store.hasRoutes(),
+});
 
 /** Singleton: Metrobus buses now, their route outlines, and every bus position kept long term. */
 export class PlowTransitOrbObject extends DurableObject<HubEnv> {
-  private readonly storePromise: Promise<PlowTransitStore>;
+  private readonly storePromise: Promise<Store>;
 
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
@@ -26,9 +47,15 @@ export class PlowTransitOrbObject extends DurableObject<HubEnv> {
 
   /** Idempotent: arms the alarm. */
   async start(): Promise<void> {
-    if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(Date.now());
-    }
+    await armAlarm(this.ctx.storage);
+  }
+
+  async alarm(): Promise<void> {
+    await runSchedule(schedule, {
+      ctx: this.ctx,
+      env: this.env,
+      store: await this.storePromise,
+    });
   }
 
   async live() {
@@ -41,56 +68,5 @@ export class PlowTransitOrbObject extends DurableObject<HubEnv> {
 
   async lateness(days: number) {
     return (await this.storePromise).lateness(days);
-  }
-
-  /** Runs `task` when `key` last ran at least `every` ago. */
-  private async due(key: string, every: number, task: () => Promise<void>) {
-    const now = Date.now();
-    if (now - ((await this.ctx.storage.get<number>(key)) ?? 0) < every) return;
-    await task();
-    await this.ctx.storage.put(key, now);
-  }
-
-  async alarm(): Promise<void> {
-    const store = await this.storePromise;
-    try {
-      if (!store.hasRoutes()) await this.ctx.storage.delete("routes_at");
-      await runHubOrbOperationLog(
-        this.env,
-        (p) => this.ctx.waitUntil(p),
-        { operation: "orb.plow_transit.poll", "orb.id": "plow_transit" },
-        async (log) => {
-          const run = async (name: string, task: () => Promise<void>) => {
-            try {
-              await task();
-            } catch (err) {
-              log.warn(`plow.transit_${name}`, { error: String(err) });
-            }
-          };
-          await run("poll", async () => {
-            const r = await store.poll();
-            log.set({
-              "plow.buses": r.buses,
-              "plow.bus_positions_stored": r.stored,
-            });
-          });
-          await run("routes", () =>
-            this.due("routes_at", ROUTES_MS, async () => {
-              log.set({ "plow.bus_routes": (await store.syncRoutes()).routes });
-            }),
-          );
-          await run("archive", () =>
-            this.due("archived_at", ARCHIVE_MS, async () => {
-              log.set({
-                "plow.bus_days_archived": (await store.archiveExpiredDays())
-                  .length,
-              });
-            }),
-          );
-        },
-      );
-    } finally {
-      await this.ctx.storage.setAlarm(Date.now() + POLL_MS);
-    }
   }
 }

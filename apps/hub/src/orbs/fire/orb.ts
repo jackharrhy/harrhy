@@ -7,11 +7,25 @@ import type {
   FireMode,
   FireReport,
 } from "../../fire/snapshot.ts";
-import { runHubOrbOperationLog } from "../../logging.ts";
+import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createFireStore, type FireStore } from "./store.ts";
 
-/** Prunes expired bans; feeds refresh hourly inside the same tick. */
-const FIRE_TICK_MS = 5 * 60_000;
+const schedule = defineSchedule<"FireOrbObject", FireStore>({
+  className: "FireOrbObject",
+  orbId: "fire",
+  jobs: {
+    prune({ store }) {
+      store.prune();
+    },
+    async feeds({ store, log }) {
+      for (const f of await store.refreshFeeds()) {
+        log.set({ [`fire.feed.${f.id}`]: f.entries });
+        if (f.error)
+          log.warn("fire.feed_error", { feed: f.id, error: f.error });
+      }
+    },
+  },
+});
 
 /** Singleton: the hub's firewall rules. Workers cache its snapshot; it's never on the request path. */
 export class FireOrbObject extends DurableObject<HubEnv> {
@@ -25,10 +39,21 @@ export class FireOrbObject extends DurableObject<HubEnv> {
     );
   }
 
+  /** Idempotent: arms the alarm. */
+  async start(): Promise<void> {
+    await armAlarm(this.ctx.storage);
+  }
+
+  async alarm(): Promise<void> {
+    await runSchedule(schedule, {
+      ctx: this.ctx,
+      env: this.env,
+      store: await this.storePromise,
+    });
+  }
+
   private async armed(): Promise<FireStore> {
-    if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(Date.now());
-    }
+    await armAlarm(this.ctx.storage);
     return this.storePromise;
   }
 
@@ -75,27 +100,5 @@ export class FireOrbObject extends DurableObject<HubEnv> {
 
   async status(days?: number) {
     return (await this.armed()).status(days);
-  }
-
-  async alarm(): Promise<void> {
-    const store = await this.storePromise;
-    try {
-      await runHubOrbOperationLog(
-        this.env,
-        (p) => this.ctx.waitUntil(p),
-        { operation: "orb.fire.tick", "orb.id": "fire" },
-        async (log) => {
-          store.prune();
-          const feeds = await store.refreshFeeds();
-          for (const f of feeds) {
-            log.set({ [`fire.feed.${f.id}`]: f.entries });
-            if (f.error)
-              log.warn("fire.feed_error", { feed: f.id, error: f.error });
-          }
-        },
-      );
-    } finally {
-      await this.ctx.storage.setAlarm(Date.now() + FIRE_TICK_MS);
-    }
   }
 }

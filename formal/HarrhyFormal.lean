@@ -7,6 +7,7 @@ import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.Fire
+import HarrhyFormal.Data.Orbs
 import HarrhyFormal.Data.Machines
 import HarrhyFormal.Data.Topology
 import HarrhyFormal.Data.Operations
@@ -19,11 +20,13 @@ import HarrhyFormal.Proofs.NormalForm
 import HarrhyFormal.Proofs.Zanzibar
 import HarrhyFormal.Proofs.StateMachines
 import HarrhyFormal.Proofs.System
+import HarrhyFormal.Proofs.Orbs
 import HarrhyFormal.Proofs.Operations
 import HarrhyFormal.Codegen.ReflectTs
 import HarrhyFormal.Codegen.Drizzle
 import HarrhyFormal.Codegen.Zanzibar
 import HarrhyFormal.Codegen.StateMachine
 import HarrhyFormal.Codegen.Topology
+import HarrhyFormal.Codegen.Orbs
 import HarrhyFormal.Codegen.Operations
 import HarrhyFormal.Codegen.Drt
