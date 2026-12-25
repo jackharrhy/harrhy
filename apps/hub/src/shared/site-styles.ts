@@ -189,6 +189,7 @@ export const lukeSiteStyles = css({
   colorScheme: "dark",
   "--surface": "var(--site-canvas, #0b080f)",
   "--text": "var(--site-ink, #eee9f0)",
+  "--markdown-ink": "var(--text)",
   "--muted": "#c9c3ce",
   "--line": "var(--site-border, #77717c)",
   "--section": "var(--site-surface, #171123)",

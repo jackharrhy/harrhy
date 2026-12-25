@@ -58,7 +58,8 @@ function highlightSnippet(
 }
 
 const markdownRootStyles = css({
-  color: "#100f0f",
+  // Dark sites set --markdown-ink; style layers stop them overriding `color`.
+  color: "var(--markdown-ink, #100f0f)",
   fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
   "& > *:first-child": {
     marginTop: 0,

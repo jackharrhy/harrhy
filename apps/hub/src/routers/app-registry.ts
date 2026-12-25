@@ -1,3 +1,4 @@
+import { renderPlowMessagePage } from "../views/plow/shell.tsx";
 import { renderHarbourErrorPage } from "../views/harbour/error.tsx";
 import { createPublicSiteRouter, createTeaCmsRouter } from "@harrhy/teacms";
 import { pageNeedsCrossOriginIsolation } from "@harrhy/teacms/plugins";
@@ -21,13 +22,14 @@ import {
   renderCliAuthorizePage,
   renderLoginPage,
   type AuthServiceItem,
+  renderAuthErrorPage,
 } from "../views/auth.tsx";
 import { renderGardenNotFound, renderGardenPage } from "../views/garden.tsx";
 import { renderHtml } from "../views/html.ts";
 import { renderNowPlayingFragment } from "../views/now-playing.tsx";
 import { createAuthRouter } from "./auth.ts";
 import { handleFireApi } from "./fire.ts";
-import { handleFourmRequest } from "./fourm/index.ts";
+import { handleFourmRequest, renderFourmErrorPage } from "./fourm/index.ts";
 import { createGardenRouter } from "./garden.ts";
 import { handleHarbourRequest } from "./harbour/index.ts";
 import { handleListsRequest } from "./lists/index.ts";
@@ -67,6 +69,7 @@ const authApp: HubAppModule = {
   id: "auth",
   resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: false,
+  renderError: (status) => renderHtml(renderAuthErrorPage(status), status),
   handle({ request, url: requestUrl, hub }) {
     if (
       requestUrl.pathname === "/api/fire" ||
@@ -263,6 +266,21 @@ const plowApp: HubAppModule = {
   resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: true,
   telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
+  renderError: (status) =>
+    renderHtml(
+      renderPlowMessagePage(
+        status === 404
+          ? {
+              title: "Page not found",
+              body: "There's nothing at this address. The map is the place to be.",
+            }
+          : {
+              title: "Something went wrong",
+              body: "The tracker hit an error loading this page. Try again in a moment.",
+            },
+      ),
+      status,
+    ),
   handle({ request, hub }) {
     return handlePlowRequest(request, hub.env, (req) =>
       hub.auth.readSession(req),
@@ -296,6 +314,8 @@ const fourmApp: HubAppModule = {
           : null,
   telemetry: true,
   telemetryOptOut: (p) => p.startsWith("/settings") || p.startsWith("/admin"),
+  renderError: (status, { request, hub }) =>
+    renderFourmErrorPage(request, hub.env, status),
   handle({ request, hub }) {
     return handleFourmRequest(request, hub.env, (req) =>
       hub.auth.readSession(req),

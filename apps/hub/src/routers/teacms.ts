@@ -331,7 +331,24 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         (props.routeId === "home"
           ? (index.byRouteId.get("about") ?? allNotes[0])
           : undefined);
-      if (!matched) return { status: 404 };
+      if (!matched) {
+        const visible = allNotes.filter((n) => n.visibility !== "private");
+        const res = await renderHtml(
+          renderStandaloneSitePage({
+            site: getSiteKit(props.siteId),
+            path: props.routeId,
+            title: "Page not found",
+            content:
+              "# Page not found\n\nNothing lives at this address. It may have moved, or the link has a typo.\n\n[Back to the home page](/)",
+            allNotes: props.canViewPrivate ? allNotes : visible,
+            chrome: props.chrome as SiteChrome | undefined,
+            themeTokens: await hub.sites.getThemeTokens(props.siteId),
+            linkBase: "",
+          }),
+          404,
+        );
+        return { status: 404, response: res };
+      }
       if (matched.visibility === "private" && !props.canViewPrivate) {
         return { status: 403, needsAuth: true };
       }

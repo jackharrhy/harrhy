@@ -520,6 +520,24 @@ function Chat(handle: Handle<{ messages: Row[]; member: Member | null }>) {
   );
 }
 
+/** Body of 4orm's 404 and 500 pages. */
+export function renderFourmErrorBody(status: 404 | 500): RemixNode {
+  return (
+    <section class="panel">
+      <h1>{status === 404 ? "page not found" : "something broke"}</h1>
+      <p>
+        {status === 404
+          ? "nothing lives at this address. maybe it got deleted, or the link has a typo."
+          : "4orm hit an error loading this page. give it a moment and try again."}
+      </p>
+      <p>
+        <a href="/">home</a> · <a href="/forum">forum</a> ·{" "}
+        <a href="/chat">chat</a>
+      </p>
+    </section>
+  );
+}
+
 export function renderFourmDocument(props: {
   title: string;
   member: Member | null;

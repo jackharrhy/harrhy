@@ -330,6 +330,25 @@ function AuthDocument(
   };
 }
 
+/** auth's own 404 and 500 pages, on the doodle backdrop. */
+export function renderAuthErrorPage(status: 404 | 500) {
+  return (
+    <AuthDocument title={status === 404 ? "not found · auth" : "error · auth"}>
+      <h1 class="login-title" mix={titleStyles}>
+        {status === 404 ? "not found" : "something broke"}
+      </h1>
+      <p>
+        {status === 404
+          ? "There's nothing at this address."
+          : "auth hit an error. Try again in a moment."}
+      </p>
+      <p>
+        <a href="/">Go to your account</a>
+      </p>
+    </AuthDocument>
+  );
+}
+
 export function renderLoginPage(props: {
   localDomain: string;
   error?: string;
