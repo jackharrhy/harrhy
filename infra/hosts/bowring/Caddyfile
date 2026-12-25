@@ -11,19 +11,83 @@
 
 {
 	email me@jackharrhy.com
+	acme_dns digitalocean {env.DO_AUTH_TOKEN}
 	{$CADDY_GLOBAL_OPTS}
 }
 
 # -----------------------------------------------------------------------------
-# 1. Core Harrhy Platform (@harrhy/hub on workerd)
+# 1. Wildcard *.harrhy.xyz (single DNS-01 wildcard cert — hides subdomains from CT logs)
+# -----------------------------------------------------------------------------
+{$SITE_PREFIX}*.harrhy.xyz {
+	@pds host pds.harrhy.xyz
+	handle @pds {
+		reverse_proxy 127.0.0.1:2583 {
+			lb_try_duration 3s
+			lb_try_interval 100ms
+		}
+	}
+
+	@telemetry host telemetry.harrhy.xyz
+	handle @telemetry {
+		reverse_proxy {$TELEMETRY_UPSTREAM:127.0.0.1:4220} {
+			lb_try_duration 3s
+			lb_try_interval 100ms
+		}
+	}
+
+	@jack_redir host jack.harrhy.xyz
+	handle @jack_redir {
+		redir https://harrhy.xyz{uri} 301
+	}
+
+	@cms_redir host cms.harrhy.xyz
+	handle @cms_redir {
+		redir https://teacms.harrhy.xyz{uri} 301
+	}
+
+	@ref host ref.harrhy.xyz
+	handle @ref {
+		@ref_board path_regexp board ^/boards?/([0-9a-fA-F-]+)
+		handle @ref_board {
+			redir https://teacms.harrhy.xyz/jack/plugins/ref/boards?board={re.board.1} 301
+		}
+		handle {
+			redir https://teacms.harrhy.xyz/jack/plugins/ref/boards 301
+		}
+	}
+
+	@newport host worldview.harrhy.xyz artbin.harrhy.xyz footbag.harrhy.xyz
+	handle @newport {
+		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
+	}
+
+	@hub host plow.harrhy.xyz 4orm.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz andrew.harrhy.xyz luke.harrhy.xyz
+	handle @hub {
+		respond /api/dev/* 404
+		respond /api/admin/* 404
+		handle /.well-known/atproto-did {
+			reverse_proxy 127.0.0.1:2583
+		}
+		reverse_proxy {$HUB_UPSTREAM:127.0.0.1:4200} {
+			lb_try_duration 3s
+			lb_try_interval 100ms
+		}
+	}
+
+	# ATProto handle resolution for any *.harrhy.xyz handle
+	handle /.well-known/atproto-did {
+		reverse_proxy 127.0.0.1:2583
+	}
+
+	handle {
+		respond 404
+	}
+}
+
+# -----------------------------------------------------------------------------
+# 2. Apex & Custom-Domain Hub Sites (@harrhy/hub on workerd)
 # -----------------------------------------------------------------------------
 {$SITE_PREFIX}harrhy.xyz,
-{$SITE_PREFIX}plow.harrhy.xyz,
-{$SITE_PREFIX}4orm.harrhy.xyz,
-{$SITE_PREFIX}teacms.harrhy.xyz,
-{$SITE_PREFIX}auth.harrhy.xyz,
-{$SITE_PREFIX}andrew.harrhy.xyz,
-{$SITE_PREFIX}luke.harrhy.xyz,
 {$SITE_PREFIX}siliconharbour.dev,
 {$SITE_PREFIX}andrewgossecomposer.com,
 {$SITE_PREFIX}www.andrewgossecomposer.com {
@@ -33,26 +97,6 @@
 		reverse_proxy 127.0.0.1:2583
 	}
 	reverse_proxy {$HUB_UPSTREAM:127.0.0.1:4200} {
-		lb_try_duration 3s
-		lb_try_interval 100ms
-	}
-}
-
-# -----------------------------------------------------------------------------
-# 1b. Self-Hosted ATProto PDS (pds.harrhy.xyz — *.harrhy.xyz accounts)
-# -----------------------------------------------------------------------------
-{$SITE_PREFIX}pds.harrhy.xyz {
-	reverse_proxy 127.0.0.1:2583 {
-		lb_try_duration 3s
-		lb_try_interval 100ms
-	}
-}
-
-# -----------------------------------------------------------------------------
-# 2. Telemetry (@harrhy/telemetry on workerd)
-# -----------------------------------------------------------------------------
-{$SITE_PREFIX}telemetry.harrhy.xyz {
-	reverse_proxy {$TELEMETRY_UPSTREAM:127.0.0.1:4220} {
 		lb_try_duration 3s
 		lb_try_interval 100ms
 	}
@@ -76,7 +120,6 @@
 
 {$SITE_PREFIX}www.jackharrhy.dev,
 {$SITE_PREFIX}jackharrhy.com,
-{$SITE_PREFIX}jack.harrhy.xyz,
 {$SITE_PREFIX}jack.arthur.harrhy.xyz,
 {$SITE_PREFIX}jack.is.harrhy.xyz {
 	redir https://harrhy.xyz{uri} 301
@@ -98,7 +141,6 @@
 	redir https://luke.harrhy.xyz{uri} 301
 }
 
-{$SITE_PREFIX}ref.harrhy.xyz,
 {$SITE_PREFIX}ref.jackharrhy.dev {
 	@board path_regexp board ^/boards?/([0-9a-fA-F-]+)
 	handle @board {
@@ -126,8 +168,6 @@
 {$SITE_PREFIX}qbittorrent.rotund.org,
 {$SITE_PREFIX}cleanuparr.rotund.org,
 {$SITE_PREFIX}slskd.rotund.org,
-{$SITE_PREFIX}worldview.harrhy.xyz,
-{$SITE_PREFIX}artbin.harrhy.xyz,
 {$SITE_PREFIX}artbin.jackharrhy.dev,
 {$SITE_PREFIX}md.jackharrhy.dev,
 {$SITE_PREFIX}miniflux.jackharrhy.dev,
@@ -136,7 +176,6 @@
 {$SITE_PREFIX}cado.jackharrhy.dev,
 {$SITE_PREFIX}adam-eats.jackharrhy.dev,
 {$SITE_PREFIX}executor.jackharrhy.dev,
-{$SITE_PREFIX}footbag.harrhy.xyz,
 {$SITE_PREFIX}lore.jackharrhy.dev {
 	reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
 }

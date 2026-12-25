@@ -21,6 +21,7 @@ if ! command -v caddy >/dev/null 2>&1; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
   sudo apt-get update
   sudo apt-get install -y caddy
+  sudo caddy add-package github.com/caddy-dns/digitalocean
 fi
 
 # 3. Standalone workerd binary (/usr/local/bin/workerd — no Node/pnpm needed on VPS)
