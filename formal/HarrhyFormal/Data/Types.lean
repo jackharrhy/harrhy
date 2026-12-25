@@ -223,6 +223,8 @@ structure OrbSpec where
   telemetryId : String
   /-- For plugin Orbs: the hub plugin id that owns its instances. -/
   pluginId : Option String := none
+  /-- Whether this Orb exposes `describeOrb()` / `invokeOrb()` RPC operations. -/
+  callable : Bool := true
   deriving Repr, BEq
 
 def OrbSpec.jobs (o : OrbSpec) : List JobSpec :=

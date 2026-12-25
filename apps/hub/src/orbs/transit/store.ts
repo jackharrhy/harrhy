@@ -4,7 +4,16 @@ import {
   type FeedFetch,
 } from "../../feeds/fetch.ts";
 import { and, asc, gte, lt, notInArray } from "drizzle-orm";
-import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
+import {
+  defineOrb,
+  orbMethod,
+  orbQuery,
+  OrbRuntime,
+  z,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbStorageInput,
+} from "@harrhy/orbit";
 import {
   daysInRange,
   gzipNdjson,
@@ -44,13 +53,6 @@ const POLL_ROW_MS = 60_000;
 const LATENESS_MAX_DAYS = 400;
 const MIN_ROUTES = 5;
 
-const TransitOrb = defineOrb({
-  id: "harrhy.transit",
-  schema: transitSchema,
-  views: {},
-  methods: {},
-});
-
 export const transitArchiveKey = (day: string) =>
   `plow/transit/metrobus/${day}.ndjson.gz`;
 
@@ -58,6 +60,7 @@ export interface TransitStoreOptions {
   readonly fetchFn: FeedFetch;
   readonly bucket?: ArchiveBucket;
   readonly now?: () => number;
+  readonly operatorDid?: string | null;
 }
 
 export interface TransitLive {
@@ -109,8 +112,68 @@ export async function createTransitStore(
   options: TransitStoreOptions,
 ) {
   const clock = options.now ?? Date.now;
-  const runtime = new OrbRuntime(storage, TransitOrb, {
+  const transitOrb = defineOrb({
+    id: "harrhy.transit",
+    schema: transitSchema,
+    views: {},
+    queries: {
+      live: orbQuery(
+        z.object({}),
+        () => live,
+        { description: "Read live Metrobus vehicle positions and route notices" },
+      ),
+      routes: orbQuery(
+        z.object({}),
+        () => routes(),
+        { description: "Read Metrobus GTFS route shapes GeoJSON" },
+      ),
+      lateness: orbQuery(
+        z.object({
+          days: z
+            .number()
+            .int()
+            .min(1)
+            .max(LATENESS_MAX_DAYS)
+            .optional()
+            .describe("Lookback days (1-400, default 7)"),
+        }),
+        (_ctx, input) => lateness(input.days ?? 7),
+        { description: "Read Metrobus on-time and lateness history" },
+      ),
+    },
+    methods: {
+      poll: orbMethod(
+        z.object({}),
+        () => poll(),
+        { description: "Poll Metrobus FleetView vehicles and route status" },
+      ),
+      syncRoutes: orbMethod(
+        z.object({}),
+        () => syncRoutes(),
+        { description: "Sync Metrobus GTFS route shapes" },
+      ),
+      archiveExpiredDays: orbMethod(
+        z.object({}),
+        () => archiveExpiredDays(),
+        {
+          description:
+            "Archive hot bus positions older than retention window to R2",
+        },
+      ),
+    },
+  });
+  const runtime = new OrbRuntime(storage, transitOrb, {
     pollIntervalMs: 0,
+    authorize:
+      options.operatorDid !== undefined
+        ? (principal: OrbInvokePrincipal | null, action) =>
+            action.kind !== "method" ||
+            Boolean(
+              options.operatorDid &&
+                principal?.did &&
+                principal.did === options.operatorDid,
+            )
+        : undefined,
   });
   await runtime.ensureMigrated();
   const db = runtime.db;
@@ -383,8 +446,22 @@ export async function createTransitStore(
     return archived;
   }
 
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return runtime.invoke(op, input, principal);
+  }
+
   return {
     runtime,
+    describe,
+    invoke,
     poll,
     syncRoutes,
     hasRoutes,

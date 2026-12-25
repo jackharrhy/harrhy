@@ -1,6 +1,15 @@
 import { FEED_USER_AGENT, type FeedFetch } from "../../feeds/fetch.ts";
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
-import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
+import {
+  defineOrb,
+  orbMethod,
+  orbQuery,
+  OrbRuntime,
+  z,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbStorageInput,
+} from "@harrhy/orbit";
 import {
   affectedAreasUrl,
   areasUrl,
@@ -31,16 +40,10 @@ const SQL_BATCH = 90;
 /** Newfoundland Power's island has ~700 areas; fewer means a bad read. */
 const MIN_AREAS = 100;
 
-const PowerOrb = defineOrb({
-  id: "harrhy.power",
-  schema: powerSchema,
-  views: {},
-  methods: {},
-});
-
 export interface PowerStoreOptions {
   readonly fetchFn: FeedFetch;
   readonly now?: () => number;
+  readonly operatorDid?: string | null;
 }
 
 type OutageRow = typeof powerOutages.$inferSelect;
@@ -115,7 +118,75 @@ export async function createPowerStore(
   options: PowerStoreOptions,
 ) {
   const clock = options.now ?? Date.now;
-  const runtime = new OrbRuntime(storage, PowerOrb, { pollIntervalMs: 0 });
+  const powerOrb = defineOrb({
+    id: "harrhy.power",
+    schema: powerSchema,
+    views: {},
+    queries: {
+      snapshot: orbQuery(
+        z.object({}),
+        () => snapshot(),
+        {
+          description:
+            "Read current Newfoundland Power outages and recently affected areas",
+        },
+      ),
+      history: orbQuery(
+        z.object({
+          days: z
+            .number()
+            .int()
+            .min(1)
+            .max(HISTORY_MAX_DAYS)
+            .optional()
+            .describe("Lookback days (1-90, default 7)"),
+        }),
+        (_ctx, input) => history(input.days ?? 7),
+        {
+          description:
+            "Read outage poll series and outages over lookback window",
+        },
+      ),
+      areaHistory: orbQuery(
+        z.object({
+          key: z.string().trim().min(1).describe("Power outage area key"),
+        }),
+        (_ctx, input) => areaHistory(input.key),
+        {
+          description:
+            "List outage intervals for a specific area over the past year",
+        },
+      ),
+    },
+    methods: {
+      poll: orbMethod(
+        z.object({}),
+        () => poll(),
+        {
+          description:
+            "Poll Newfoundland Power unplanned/planned outages and affected areas",
+        },
+      ),
+      syncAreas: orbMethod(
+        z.object({}),
+        () => syncAreas(),
+        { description: "Sync Newfoundland Power outage area polygons" },
+      ),
+    },
+  });
+  const runtime = new OrbRuntime(storage, powerOrb, {
+    pollIntervalMs: 0,
+    authorize:
+      options.operatorDid !== undefined
+        ? (principal: OrbInvokePrincipal | null, action) =>
+            action.kind !== "method" ||
+            Boolean(
+              options.operatorDid &&
+                principal?.did &&
+                principal.did === options.operatorDid,
+            )
+        : undefined,
+  });
   await runtime.ensureMigrated();
   const db = runtime.db;
   const headers = { "User-Agent": FEED_USER_AGENT };
@@ -415,7 +486,28 @@ export async function createPowerStore(
       .all();
   }
 
-  return { runtime, poll, syncAreas, snapshot, history, areaHistory };
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return runtime.invoke(op, input, principal);
+  }
+
+  return {
+    runtime,
+    describe,
+    invoke,
+    poll,
+    syncAreas,
+    snapshot,
+    history,
+    areaHistory,
+  };
 }
 
 export type PowerStore = Awaited<ReturnType<typeof createPowerStore>>;

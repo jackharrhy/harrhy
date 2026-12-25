@@ -12,22 +12,69 @@ export interface Brand {
 
 /** Sites and apps that get favicons and typed cross-app links, keyed `hub:<site.id>`, `app:<id>`, or `infra`. */
 export const SITE_BRAND_IDS = [
+  "infra",
+  "app:cms",
+  "hub:lists",
+  "hub:plow",
+  "hub:siliconharbour",
+  "hub:fourm",
+  "app:ui",
+  "app:auth",
   "hub:jack",
   "hub:andrew",
   "hub:luke",
-  "hub:plow",
-  "hub:fourm",
-  "hub:lists",
-  "hub:siliconharbour",
-  "app:auth",
-  "app:cms",
-  "app:ui",
-  "infra",
 ] as const;
 
 export type SiteBrandId = (typeof SITE_BRAND_IDS)[number];
 
 export const BRANDS: Readonly<Record<string, Brand>> = {
+  infra: { label: "Infra", emoji: "📡", color: "#5c8a8c", subdomain: "infra" },
+  "app:cms": {
+    label: "TeaCMS",
+    emoji: "🫖",
+    color: "#767755",
+    subdomain: "teacms",
+  },
+  "hub:lists": {
+    label: "Lists",
+    emoji: "🕊️",
+    color: "#7986a2",
+    subdomain: "lists",
+    managePath: "/manage",
+  },
+  "hub:plow": {
+    label: "Where the Plow",
+    emoji: "🌨️",
+    color: "#627e96",
+    subdomain: "plow",
+    managePath: "/manage",
+  },
+  "hub:siliconharbour": {
+    label: "Silicon Harbour",
+    emoji: "⛵",
+    color: "#a3c4d1",
+    subdomain: "siliconharbour",
+    customDomain: "siliconharbour.dev",
+    managePath: "/manage",
+  },
+  "hub:fourm": {
+    label: "4orm",
+    emoji: "💬",
+    color: "#638e99",
+    subdomain: "4orm",
+  },
+  "app:ui": {
+    label: "UI showcase",
+    emoji: "🧩",
+    color: "#dcb9c8",
+    subdomain: "ui",
+  },
+  "app:auth": {
+    label: "Auth",
+    emoji: "🔑",
+    color: "#7f8793",
+    subdomain: "auth",
+  },
   "hub:jack": {
     label: "harrhy.xyz (Jack's garden)",
     emoji: "🍵",
@@ -46,53 +93,6 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     color: "#b79ab4",
     subdomain: "luke",
   },
-  "hub:plow": {
-    label: "Where the Plow",
-    emoji: "🌨️",
-    color: "#627e96",
-    subdomain: "plow",
-    managePath: "/manage",
-  },
-  "hub:fourm": {
-    label: "4orm",
-    emoji: "💬",
-    color: "#638e99",
-    subdomain: "4orm",
-  },
-  "hub:lists": {
-    label: "Lists",
-    emoji: "🕊️",
-    color: "#7986a2",
-    subdomain: "lists",
-    managePath: "/manage",
-  },
-  "hub:siliconharbour": {
-    label: "Silicon Harbour",
-    emoji: "⛵",
-    color: "#a3c4d1",
-    subdomain: "siliconharbour",
-    customDomain: "siliconharbour.dev",
-    managePath: "/manage",
-  },
-  "app:auth": {
-    label: "Auth",
-    emoji: "🔑",
-    color: "#7f8793",
-    subdomain: "auth",
-  },
-  "app:cms": {
-    label: "TeaCMS",
-    emoji: "🫖",
-    color: "#767755",
-    subdomain: "teacms",
-  },
-  "app:ui": {
-    label: "UI showcase",
-    emoji: "🧩",
-    color: "#dcb9c8",
-    subdomain: "ui",
-  },
-  infra: { label: "Infra", emoji: "📡", color: "#5c8a8c", subdomain: "infra" },
   edge: { label: "Caddy on bowring", emoji: "🛡️", color: "#bbc5d1" },
   "host:newport": {
     label: "newport (home server)",
@@ -186,6 +186,53 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
 };
 
 export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
+  infra: { label: "Infra", emoji: "📡", color: "#5c8a8c", subdomain: "infra" },
+  "app:cms": {
+    label: "TeaCMS",
+    emoji: "🫖",
+    color: "#767755",
+    subdomain: "teacms",
+  },
+  "hub:lists": {
+    label: "Lists",
+    emoji: "🕊️",
+    color: "#7986a2",
+    subdomain: "lists",
+    managePath: "/manage",
+  },
+  "hub:plow": {
+    label: "Where the Plow",
+    emoji: "🌨️",
+    color: "#627e96",
+    subdomain: "plow",
+    managePath: "/manage",
+  },
+  "hub:siliconharbour": {
+    label: "Silicon Harbour",
+    emoji: "⛵",
+    color: "#a3c4d1",
+    subdomain: "siliconharbour",
+    customDomain: "siliconharbour.dev",
+    managePath: "/manage",
+  },
+  "hub:fourm": {
+    label: "4orm",
+    emoji: "💬",
+    color: "#638e99",
+    subdomain: "4orm",
+  },
+  "app:ui": {
+    label: "UI showcase",
+    emoji: "🧩",
+    color: "#dcb9c8",
+    subdomain: "ui",
+  },
+  "app:auth": {
+    label: "Auth",
+    emoji: "🔑",
+    color: "#7f8793",
+    subdomain: "auth",
+  },
   "hub:jack": {
     label: "harrhy.xyz (Jack's garden)",
     emoji: "🍵",
@@ -204,51 +251,4 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     color: "#b79ab4",
     subdomain: "luke",
   },
-  "hub:plow": {
-    label: "Where the Plow",
-    emoji: "🌨️",
-    color: "#627e96",
-    subdomain: "plow",
-    managePath: "/manage",
-  },
-  "hub:fourm": {
-    label: "4orm",
-    emoji: "💬",
-    color: "#638e99",
-    subdomain: "4orm",
-  },
-  "hub:lists": {
-    label: "Lists",
-    emoji: "🕊️",
-    color: "#7986a2",
-    subdomain: "lists",
-    managePath: "/manage",
-  },
-  "hub:siliconharbour": {
-    label: "Silicon Harbour",
-    emoji: "⛵",
-    color: "#a3c4d1",
-    subdomain: "siliconharbour",
-    customDomain: "siliconharbour.dev",
-    managePath: "/manage",
-  },
-  "app:auth": {
-    label: "Auth",
-    emoji: "🔑",
-    color: "#7f8793",
-    subdomain: "auth",
-  },
-  "app:cms": {
-    label: "TeaCMS",
-    emoji: "🫖",
-    color: "#767755",
-    subdomain: "teacms",
-  },
-  "app:ui": {
-    label: "UI showcase",
-    emoji: "🧩",
-    color: "#dcb9c8",
-    subdomain: "ui",
-  },
-  infra: { label: "Infra", emoji: "📡", color: "#5c8a8c", subdomain: "infra" },
 };

@@ -1,6 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
-import type { DurableSqlStorage } from "@harrhy/orbit";
-import type { HubEnv } from "../../env.ts";
+import type {
+  DurableSqlStorage,
+  OrbInvokePrincipal,
+  OrbManifest,
+} from "@harrhy/orbit";
+import { getOperatorDid, type HubEnv } from "../../env.ts";
 import type { WeatherForecast } from "../../feeds/weather.ts";
 import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createWeatherStore, type WeatherStore } from "./store.ts";
@@ -46,6 +50,9 @@ export class WeatherOrbObject extends DurableObject<HubEnv> {
     this.storePromise = createWeatherStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
       bucket: env.PLOW_BUCKET,
+      operatorDid: getOperatorDid(env),
+      readForecast: () => this.forecast(),
+      writeForecast: (f) => this.ctx.storage.put("forecast", f),
     });
   }
 
@@ -71,5 +78,17 @@ export class WeatherOrbObject extends DurableObject<HubEnv> {
   /** The latest wind grid and snowfall forecast, or null before the first fetch. */
   async forecast(): Promise<WeatherForecast | null> {
     return (await this.ctx.storage.get<WeatherForecast>("forecast")) ?? null;
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return (await this.storePromise).describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return (await this.storePromise).invoke(op, input, principal);
   }
 }

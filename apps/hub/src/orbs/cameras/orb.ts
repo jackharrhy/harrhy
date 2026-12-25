@@ -1,6 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
-import type { DurableSqlStorage } from "@harrhy/orbit";
-import { getPlowOrbStub, type HubEnv } from "../../env.ts";
+import type {
+  DurableSqlStorage,
+  OrbInvokePrincipal,
+  OrbManifest,
+} from "@harrhy/orbit";
+import { getOperatorDid, getPlowOrbStub, type HubEnv } from "../../env.ts";
 import { runHubOrbOperationLog } from "../../logging.ts";
 import { depotAt, getPlowSource } from "../../plow/sources.ts";
 import {
@@ -31,6 +35,7 @@ export class CameraOrbObject extends DurableObject<HubEnv> {
       fetchFn: (input, init) => fetch(input, init),
       bucket: env.PLOW_BUCKET,
       nl511Key: env.NL511_API_KEY?.trim() || undefined,
+      operatorDid: getOperatorDid(env),
       readLive: async () =>
         (await getPlowOrbStub(this.env).readLive()).map((v) => ({
           ...v,
@@ -64,6 +69,18 @@ export class CameraOrbObject extends DurableObject<HubEnv> {
     return feed
       ? resolveNtvStream(feed, (input, init) => fetch(input, init))
       : null;
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return (await this.storePromise).describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return (await this.storePromise).invoke(op, input, principal);
   }
 
   async alarm(): Promise<void> {

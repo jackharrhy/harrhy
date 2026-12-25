@@ -23,22 +23,14 @@ import { resolveOperatorFromBearer } from "./operator.ts";
  * events straight back into infra.
  */
 
-const CALLABLE_ORB_CLASSES = new Set([
-  "HarbourOrbObject",
-  "ListsOrbObject",
-  "PlowOrbObject",
-  "FourmOrbObject",
-  "FireOrbObject",
-  "SiteOrbObject",
-]);
-
 interface OrbApiStub {
   inspect(q: InspectQuery): Promise<unknown>;
-  describeOrb?(): Promise<OrbManifest>;
+  describeOrb?(instance?: string): Promise<OrbManifest>;
   invokeOrb?(
     op: string,
     input: unknown,
     principal: OrbInvokePrincipal | null,
+    instance?: string,
   ): Promise<unknown>;
 }
 
@@ -177,7 +169,7 @@ export async function handleOrbsApi(
       hubOrbs.map(async (o) => ({
         nodeId: o.nodeId,
         instances: await instancesOf(o, hub),
-        callable: CALLABLE_ORB_CLASSES.has(o.className),
+        callable: o.callable,
       })),
     );
     return Response.json({ orbs: out });
@@ -243,7 +235,7 @@ export async function handleOrbsApi(
       );
     }
     try {
-      return Response.json(await stub.describeOrb());
+      return Response.json(await stub.describeOrb(canonicalInstance));
     } catch (error) {
       if (isMissingRpcMethodError(error, "describeOrb")) {
         return Response.json(
@@ -278,11 +270,16 @@ export async function handleOrbsApi(
       );
     }
     try {
-      const result = await stub.invokeOrb(arg, input, {
-        did: auth.session.did,
-        handle: auth.session.handle,
-        channel: "cli",
-      });
+      const result = await stub.invokeOrb(
+        arg,
+        input,
+        {
+          did: auth.session.did,
+          handle: auth.session.handle,
+          channel: "cli",
+        },
+        canonicalInstance,
+      );
       return Response.json({ ok: true, result });
     } catch (error) {
       if (isMissingRpcMethodError(error, "invokeOrb")) {

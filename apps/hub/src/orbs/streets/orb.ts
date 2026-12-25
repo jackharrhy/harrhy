@@ -1,6 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
-import type { DurableSqlStorage } from "@harrhy/orbit";
-import { getPlowSourceStub, type HubEnv } from "../../env.ts";
+import type {
+  DurableSqlStorage,
+  OrbInvokePrincipal,
+  OrbManifest,
+} from "@harrhy/orbit";
+import { getOperatorDid, getPlowSourceStub, type HubEnv } from "../../env.ts";
 import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createStreetsStore, type StreetsStore } from "./store.ts";
 
@@ -47,6 +51,7 @@ export class StreetsOrbObject extends DurableObject<HubEnv> {
     const sql = ctx.storage.sql as unknown as DurableSqlStorage;
     this.storePromise = createStreetsStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
+      operatorDid: getOperatorDid(env),
       readTrails: (since, until) =>
         getPlowSourceStub(env, STREETS_SOURCE).coverage(STREETS_SOURCE, {
           since,
@@ -82,5 +87,17 @@ export class StreetsOrbObject extends DurableObject<HubEnv> {
 
   async snowRemoval() {
     return (await this.storePromise).snowRemoval();
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return (await this.storePromise).describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return (await this.storePromise).invoke(op, input, principal);
   }
 }

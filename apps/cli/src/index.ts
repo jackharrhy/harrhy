@@ -1,9 +1,10 @@
-import { runFire } from "./commands/fire.ts";
 import { runLogin, runLogout, runWhoami } from "./commands/auth.ts";
+import { runFire } from "./commands/fire.ts";
+import { runInfra } from "./commands/infra.ts";
 import { runOrb, type OrbIo } from "./commands/orb.ts";
 import { runStatus } from "./commands/status.ts";
-import { runInfra } from "./commands/infra.ts";
 import { loadConfig, type HarrhyAuthConfig } from "./config.ts";
+import { ORB_CATALOG } from "./orb-catalog.gen.ts";
 import {
   findVisibleCommand,
   renderHelp,
@@ -17,7 +18,7 @@ function invokeOrb(argv: string[]): Promise<number> {
   return runOrb(argv, activeDispatchCtx);
 }
 
-export const CLI_COMMANDS: readonly CliCommandDef[] = [
+const STATIC_CLI_COMMANDS: readonly CliCommandDef[] = [
   {
     name: "status",
     usage: "status",
@@ -70,41 +71,49 @@ export const CLI_COMMANDS: readonly CliCommandDef[] = [
     visibility: "operator",
     run: (rest) => invokeOrb(rest),
   },
-  {
-    name: "harbour",
-    usage: "harbour <op>",
-    summary: "HarbourOrb operations (`harrhy harbour --help`)",
-    visibility: "operator",
-    run: (rest) => invokeOrb(["harbour", ...rest]),
+];
+
+const RESERVED_COMMAND_NAMES = new Set(
+  STATIC_CLI_COMMANDS.flatMap((c) => [c.name, ...(c.aliases ?? [])]),
+);
+
+const CATALOG_ORB_COMMANDS: readonly CliCommandDef[] = ORB_CATALOG.flatMap(
+  (orb): CliCommandDef[] => {
+    if (orb.worker !== "hub" || !orb.callable) return [];
+    if (orb.telemetryId === "site") {
+      return [
+        {
+          name: "teacms",
+          aliases: ["site"],
+          usage: "teacms <op>",
+          summary: `${orb.label} operations (\`harrhy teacms --help\`)`,
+          visibility: "operator",
+          run: (rest) => invokeOrb([orb.telemetryId, ...rest]),
+        },
+      ];
+    }
+    if (
+      orb.instancing.kind !== "singleton" ||
+      RESERVED_COMMAND_NAMES.has(orb.telemetryId)
+    ) {
+      return [];
+    }
+    const cmdName = orb.telemetryId;
+    return [
+      {
+        name: cmdName,
+        usage: `${cmdName} <op>`,
+        summary: `${orb.label} operations (\`harrhy ${cmdName} --help\`)`,
+        visibility: "operator",
+        run: (rest) => invokeOrb([cmdName, ...rest]),
+      },
+    ];
   },
-  {
-    name: "lists",
-    usage: "lists <op>",
-    summary: "ListsOrb operations (`harrhy lists --help`)",
-    visibility: "operator",
-    run: (rest) => invokeOrb(["lists", ...rest]),
-  },
-  {
-    name: "plow",
-    usage: "plow <op>",
-    summary: "PlowOrb operations (`harrhy plow --help`)",
-    visibility: "operator",
-    run: (rest) => invokeOrb(["plow", ...rest]),
-  },
-  {
-    name: "teacms",
-    usage: "teacms <op>",
-    summary: "SiteOrb / TeaCMS operations (`harrhy teacms --help`)",
-    visibility: "operator",
-    run: (rest) => invokeOrb(["teacms", ...rest]),
-  },
-  {
-    name: "fourm",
-    usage: "fourm <op>",
-    summary: "FourmOrb operations (`harrhy fourm --help`)",
-    visibility: "operator",
-    run: (rest) => invokeOrb(["fourm", ...rest]),
-  },
+);
+
+export const CLI_COMMANDS: readonly CliCommandDef[] = [
+  ...STATIC_CLI_COMMANDS,
+  ...CATALOG_ORB_COMMANDS,
 ];
 
 export async function dispatchCli(

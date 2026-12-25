@@ -38,19 +38,19 @@ def site
     (managePath : Option String := none) : Brand :=
   { id, label, emoji, color, subdomain, customDomain, managePath }
 
-/-- Sites and apps served by the hub (and the infra studio): these get favicons and typed URLs. -/
+/-- Sites and apps served by the hub (and the infra studio): these get favicons, typed URLs, and switcher order. -/
 def siteBrands : List Brand :=
-  [ site "hub:jack" "harrhy.xyz (Jack's garden)" "🍵" "#698977"
+  [ site "infra" "Infra" "📡" "#5c8a8c" (subdomain := some "infra")
+  , site "app:cms" "TeaCMS" "🫖" "#767755" (subdomain := some "teacms")
+  , site "hub:lists" "Lists" "🕊️" "#7986a2" (subdomain := some "lists") (managePath := some "/manage")
+  , site "hub:plow" "Where the Plow" "🌨️" "#627e96" (subdomain := some "plow") (managePath := some "/manage")
+  , site "hub:siliconharbour" "Silicon Harbour" "⛵" "#a3c4d1" (subdomain := some "siliconharbour") (customDomain := some "siliconharbour.dev") (managePath := some "/manage")
+  , site "hub:fourm" "4orm" "💬" "#638e99" (subdomain := some "4orm")
+  , site "app:ui" "UI showcase" "🧩" "#dcb9c8" (subdomain := some "ui")
+  , site "app:auth" "Auth" "🔑" "#7f8793" (subdomain := some "auth")
+  , site "hub:jack" "harrhy.xyz (Jack's garden)" "🍵" "#698977"
   , site "hub:andrew" "Andrew Gosse, composer" "🎻" "#c2b8d7" (subdomain := some "andrew") (customDomain := some "andrewgossecomposer.com")
   , site "hub:luke" "Luke Blackmore" "🎨" "#b79ab4" (subdomain := some "luke")
-  , site "hub:plow" "Where the Plow" "🌨️" "#627e96" (subdomain := some "plow") (managePath := some "/manage")
-  , site "hub:fourm" "4orm" "💬" "#638e99" (subdomain := some "4orm")
-  , site "hub:lists" "Lists" "🕊️" "#7986a2" (subdomain := some "lists") (managePath := some "/manage")
-  , site "hub:siliconharbour" "Silicon Harbour" "⛵" "#a3c4d1" (subdomain := some "siliconharbour") (customDomain := some "siliconharbour.dev") (managePath := some "/manage")
-  , site "app:auth" "Auth" "🔑" "#7f8793" (subdomain := some "auth")
-  , site "app:cms" "TeaCMS" "🫖" "#767755" (subdomain := some "teacms")
-  , site "app:ui" "UI showcase" "🧩" "#dcb9c8" (subdomain := some "ui")
-  , site "infra" "Infra" "📡" "#5c8a8c" (subdomain := some "infra")
   ]
 
 /-- Everything else on the system graph. -/

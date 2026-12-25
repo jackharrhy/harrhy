@@ -1,6 +1,15 @@
 import { FEED_USER_AGENT, type FeedFetch } from "../../feeds/fetch.ts";
 import { and, desc, eq, gte, lt, max, sql } from "drizzle-orm";
-import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
+import {
+  defineOrb,
+  orbMethod,
+  orbQuery,
+  OrbRuntime,
+  z,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbStorageInput,
+} from "@harrhy/orbit";
 import type { PlowTrail } from "../../plow/coverage.ts";
 import {
   clearsStreets,
@@ -42,18 +51,12 @@ const NOTICE_LOOKAHEAD_MS = 7 * 24 * 60 * 60_000;
 /** The priority layer has ~4,400 segments; fewer than this means a bad sync. */
 const MIN_SEGMENTS = 1000;
 
-const StreetsOrb = defineOrb({
-  id: "harrhy.streets",
-  schema: streetsSchema,
-  views: {},
-  methods: {},
-});
-
 export interface StreetsStoreOptions {
   readonly fetchFn: FeedFetch;
   /** St. John's plow trails over a window, from its source DO. */
   readonly readTrails: (since: number, until: number) => Promise<Trail[]>;
   readonly now?: () => number;
+  readonly operatorDid?: string | null;
 }
 
 /** Plain arrays: DO RPC types don't keep tuples. */
@@ -115,8 +118,89 @@ export async function createStreetsStore(
   options: StreetsStoreOptions,
 ) {
   const clock = options.now ?? Date.now;
-  const runtime = new OrbRuntime(storage, StreetsOrb, {
+  const streetsOrb = defineOrb({
+    id: "harrhy.streets",
+    schema: streetsSchema,
+    views: {},
+    queries: {
+      streets: orbQuery(
+        z.object({}),
+        () => streets(),
+        {
+          description:
+            "Read St. John's street segments GeoJSON with clearing priorities",
+        },
+      ),
+      passes: orbQuery(
+        z.object({}),
+        () => passes(),
+        {
+          description:
+            "Read latest plow pass timestamp per street segment over the past 7 days",
+        },
+      ),
+      segmentPasses: orbQuery(
+        z.object({
+          segmentId: z.number().int().describe("Street segment ID"),
+        }),
+        (_ctx, input) => segmentPasses(input.segmentId),
+        {
+          description:
+            "List plow pass timestamps for a single street segment over the past 7 days",
+        },
+      ),
+      snowRemoval: orbQuery(
+        z.object({}),
+        () => snowRemoval(),
+        {
+          description:
+            "Read active and upcoming St. John's snow-removal notices",
+        },
+      ),
+    },
+    methods: {
+      syncStreets: orbMethod(
+        z.object({}),
+        () => syncStreets(),
+        { description: "Sync St. John's street priority segments from GIS" },
+      ),
+      matchPasses: orbMethod(
+        z.object({
+          since: z
+            .number()
+            .int()
+            .min(0)
+            .nullable()
+            .optional()
+            .describe("Cursor epoch ms to match plow trails from"),
+        }),
+        (_ctx, input) => matchPasses(input.since ?? null),
+        { description: "Match St. John's plow trails against street segments" },
+      ),
+      pollSnowRemoval: orbMethod(
+        z.object({}),
+        () => pollSnowRemoval(),
+        { description: "Poll St. John's snow-removal notices feed" },
+      ),
+      prunePasses: orbMethod(
+        z.object({}),
+        () => prunePasses(),
+        { description: "Prune street pass rows older than retention window" },
+      ),
+    },
+  });
+  const runtime = new OrbRuntime(storage, streetsOrb, {
     pollIntervalMs: 0,
+    authorize:
+      options.operatorDid !== undefined
+        ? (principal: OrbInvokePrincipal | null, action) =>
+            action.kind !== "method" ||
+            Boolean(
+              options.operatorDid &&
+                principal?.did &&
+                principal.did === options.operatorDid,
+            )
+        : undefined,
   });
   await runtime.ensureMigrated();
   const db = runtime.db;
@@ -427,8 +511,22 @@ export async function createStreetsStore(
     };
   }
 
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return runtime.invoke(op, input, principal);
+  }
+
   return {
     runtime,
+    describe,
+    invoke,
     syncStreets,
     hasStreets,
     matchPasses,

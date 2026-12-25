@@ -1,6 +1,15 @@
 import { FEED_USER_AGENT, type FeedFetch } from "../../feeds/fetch.ts";
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
-import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
+import {
+  defineOrb,
+  orbMethod,
+  orbQuery,
+  OrbRuntime,
+  z,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbStorageInput,
+} from "@harrhy/orbit";
 import {
   isStormNotice,
   NEWS_FEEDS,
@@ -22,16 +31,14 @@ const NOTICES_MAX = 12;
 const FEED_MAX_AGE_MS = 30 * 24 * 60 * 60_000;
 const HISTORY_MAX_DAYS = 400;
 
-const ClosuresOrb = defineOrb({
-  id: "harrhy.closures",
-  schema: closuresSchema,
-  views: {},
-  methods: {},
-});
-
 export interface ClosuresStoreOptions {
   readonly fetchFn: FeedFetch;
   readonly now?: () => number;
+  readonly operatorDid?: string | null;
+  readonly readChecked?: () => Promise<{
+    schools: number | null;
+    notices: number | null;
+  }>;
 }
 
 interface SchoolView {
@@ -77,8 +84,67 @@ export async function createClosuresStore(
   options: ClosuresStoreOptions,
 ) {
   const clock = options.now ?? Date.now;
-  const runtime = new OrbRuntime(storage, ClosuresOrb, {
+  const resolveChecked = async () =>
+    options.readChecked
+      ? await options.readChecked()
+      : { schools: null, notices: null };
+  const closuresOrb = defineOrb({
+    id: "harrhy.closures",
+    schema: closuresSchema,
+    views: {},
+    queries: {
+      snapshot: orbQuery(
+        z.object({}),
+        async () => snapshot(await resolveChecked()),
+        {
+          description:
+            "Read active NL school closures and recent town storm notices",
+        },
+      ),
+      notices: orbQuery(
+        z.object({}),
+        async () => snapshot(await resolveChecked()).notices,
+        { description: "Read recent storm notices from municipal feeds" },
+      ),
+      schoolHistory: orbQuery(
+        z.object({
+          days: z
+            .number()
+            .int()
+            .min(1)
+            .max(HISTORY_MAX_DAYS)
+            .optional()
+            .describe("Lookback days (1-400, default 30)"),
+        }),
+        (_ctx, input) => schoolHistory(input.days ?? 30),
+        { description: "List school closures over lookback window" },
+      ),
+    },
+    methods: {
+      pollSchools: orbMethod(
+        z.object({}),
+        () => pollSchools(),
+        { description: "Poll NL Schools closure status table" },
+      ),
+      pollNotices: orbMethod(
+        z.object({}),
+        () => pollNotices(),
+        { description: "Poll municipal RSS/Atom feeds for storm notices" },
+      ),
+    },
+  });
+  const runtime = new OrbRuntime(storage, closuresOrb, {
     pollIntervalMs: 0,
+    authorize:
+      options.operatorDid !== undefined
+        ? (principal: OrbInvokePrincipal | null, action) =>
+            action.kind !== "method" ||
+            Boolean(
+              options.operatorDid &&
+                principal?.did &&
+                principal.did === options.operatorDid,
+            )
+        : undefined,
   });
   await runtime.ensureMigrated();
   const db = runtime.db;
@@ -270,7 +336,27 @@ export async function createClosuresStore(
       .map(schoolView);
   }
 
-  return { runtime, pollSchools, pollNotices, snapshot, schoolHistory };
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return runtime.invoke(op, input, principal);
+  }
+
+  return {
+    runtime,
+    describe,
+    invoke,
+    pollSchools,
+    pollNotices,
+    snapshot,
+    schoolHistory,
+  };
 }
 
 export type ClosuresStore = Awaited<ReturnType<typeof createClosuresStore>>;

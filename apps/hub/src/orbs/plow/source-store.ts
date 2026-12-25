@@ -1,6 +1,15 @@
 import { type ArchiveBucket, type FeedFetch } from "../../feeds/fetch.ts";
 import { and, asc, eq, gte, inArray, lt, lte } from "drizzle-orm";
-import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
+import {
+  defineOrb,
+  orbMethod,
+  orbQuery,
+  OrbRuntime,
+  z,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbStorageInput,
+} from "@harrhy/orbit";
 import {
   archiveKey,
   buildTrails,
@@ -50,16 +59,6 @@ const SQL_PARAM_BATCH = 90;
 export type PlowSourceStateRow = typeof plowSourceState.$inferSelect;
 export type PlowArchiveRow = typeof plowArchives.$inferSelect;
 
-const PlowSourceOrb = defineOrb({
-  id: "harrhy.plow.source",
-  schema: plowSourceSchema,
-  views: {
-    state: (db): PlowSourceStateRow[] =>
-      db.select().from(plowSourceState).all(),
-  },
-  methods: {},
-});
-
 /** Minimal R2 surface (also satisfied by in-memory test doubles). */
 export interface PlowPollResult {
   readonly ok: boolean;
@@ -75,6 +74,7 @@ export interface PlowSourceStoreOptions {
   readonly fetchFn: FeedFetch;
   readonly now?: () => number;
   readonly bucket?: ArchiveBucket;
+  readonly operatorDid?: string | null;
   readonly pushLive?: (
     sourceId: string,
     readings: PlowReading[],
@@ -100,7 +100,81 @@ export async function createPlowSourceStore(
 ) {
   const { source } = options;
   const clock = options.now ?? Date.now;
-  const runtime = new OrbRuntime(storage, PlowSourceOrb, { pollIntervalMs: 0 });
+  const plowSourceOrb = defineOrb({
+    id: "harrhy.plow.source",
+    schema: plowSourceSchema,
+    views: {
+      state: (db): PlowSourceStateRow[] =>
+        db.select().from(plowSourceState).all(),
+    },
+    queries: {
+      stats: orbQuery(
+        z.object({}),
+        () => stats(),
+        { description: "Read source poller health state and archived R2 days" },
+      ),
+      state: orbQuery(
+        z.object({}),
+        () => readState(),
+        { description: "Read current poller health state for this AVL source" },
+      ),
+      coverage: orbQuery(
+        z.object({
+          since: z.number().int().min(0).describe("Start epoch ms"),
+          until: z
+            .number()
+            .int()
+            .min(0)
+            .optional()
+            .describe("End epoch ms (defaults to now)"),
+          bbox: z
+            .object({
+              west: z.number(),
+              south: z.number(),
+              east: z.number(),
+              north: z.number(),
+            })
+            .optional()
+            .describe("Optional bounding box filter"),
+        }),
+        (_ctx, input) =>
+          coverage({
+            since: input.since,
+            until: input.until ?? clock(),
+            bbox: input.bbox,
+          }),
+        { description: "Read plow coverage trails over a time window" },
+      ),
+    },
+    methods: {
+      poll: orbMethod(
+        z.object({}),
+        () => poll(),
+        { description: "Poll upstream AVL feed once and push live vehicles" },
+      ),
+      archiveExpiredDays: orbMethod(
+        z.object({}),
+        () => archiveExpiredDays(),
+        {
+          description:
+            "Archive hot positions older than retention window to R2",
+        },
+      ),
+    },
+  });
+  const runtime = new OrbRuntime(storage, plowSourceOrb, {
+    pollIntervalMs: 0,
+    authorize:
+      options.operatorDid !== undefined
+        ? (principal: OrbInvokePrincipal | null, action) =>
+            action.kind !== "method" ||
+            Boolean(
+              options.operatorDid &&
+                principal?.did &&
+                principal.did === options.operatorDid,
+            )
+        : undefined,
+  });
   await runtime.ensureMigrated();
   const db = runtime.db;
   /** Last stored coordinate per vehicle, so parked trucks don't add a row every poll. */
@@ -408,7 +482,11 @@ export async function createPlowSourceStore(
     return buildTrails(source.id, onRoad, vehicles);
   }
 
-  function stats() {
+  function stats(): {
+    sourceId: string;
+    state: PlowSourceStateRow;
+    archives: PlowArchiveRow[];
+  } {
     const state = readState();
     const archives = db
       .select()
@@ -418,8 +496,22 @@ export async function createPlowSourceStore(
     return { sourceId: source.id, state, archives };
   }
 
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return runtime.invoke(op, input, principal);
+  }
+
   return {
     runtime,
+    describe,
+    invoke,
     poll,
     nextPollAt,
     archiveExpiredDays,

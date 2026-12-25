@@ -23,6 +23,7 @@ export interface OrbCatalogEntry {
   readonly sqliteScope: string;
   readonly telemetryId: string;
   readonly pluginId: string | null;
+  readonly callable: boolean;
   readonly schedule: "none" | "custom" | "jobs";
   readonly tables: readonly {
     readonly name: string;
@@ -46,6 +47,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "per-site DO SQLite",
     telemetryId: "site",
     pluginId: null,
+    callable: true,
     schedule: "none",
     tables: [
       {
@@ -105,6 +107,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "per-site plugin DO SQLite",
     telemetryId: "plugin.contact-form",
     pluginId: "contact-form",
+    callable: true,
     schedule: "none",
     tables: [
       {
@@ -132,6 +135,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "per-site plugin DO SQLite",
     telemetryId: "plugin.guestbook",
     pluginId: "guestbook",
+    callable: true,
     schedule: "none",
     tables: [
       {
@@ -158,6 +162,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "per-site plugin DO SQLite",
     telemetryId: "plugin.ref",
     pluginId: "ref",
+    callable: true,
     schedule: "none",
     tables: [
       {
@@ -231,6 +236,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO KV",
     telemetryId: "auth",
     pluginId: null,
+    callable: false,
     schedule: "none",
     tables: [],
     jobs: [],
@@ -245,6 +251,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "harbour",
     pluginId: null,
+    callable: true,
     schedule: "custom",
     tables: [
       {
@@ -441,6 +448,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "infra",
     pluginId: null,
+    callable: true,
     schedule: "custom",
     tables: [
       {
@@ -590,6 +598,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "plow",
     pluginId: null,
+    callable: true,
     schedule: "custom",
     tables: [
       {
@@ -684,6 +693,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "per-source DO SQLite",
     telemetryId: "plow_source",
     pluginId: null,
+    callable: true,
     schedule: "custom",
     tables: [
       {
@@ -741,6 +751,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "cameras",
     pluginId: null,
+    callable: true,
     schedule: "custom",
     tables: [
       {
@@ -798,6 +809,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "weather",
     pluginId: null,
+    callable: true,
     schedule: "jobs",
     tables: [
       {
@@ -862,6 +874,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "streets",
     pluginId: null,
+    callable: true,
     schedule: "jobs",
     tables: [
       {
@@ -922,6 +935,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "power",
     pluginId: null,
+    callable: true,
     schedule: "jobs",
     tables: [
       {
@@ -985,6 +999,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "closures",
     pluginId: null,
+    callable: true,
     schedule: "jobs",
     tables: [
       {
@@ -1027,6 +1042,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "transit",
     pluginId: null,
+    callable: true,
     schedule: "jobs",
     tables: [
       {
@@ -1090,6 +1106,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "fourm",
     pluginId: null,
+    callable: true,
     schedule: "none",
     tables: [
       {
@@ -1316,6 +1333,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "lists",
     pluginId: null,
+    callable: true,
     schedule: "none",
     tables: [
       {
@@ -1405,6 +1423,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     sqliteScope: "singleton DO SQLite",
     telemetryId: "fire",
     pluginId: null,
+    callable: true,
     schedule: "jobs",
     tables: [
       {

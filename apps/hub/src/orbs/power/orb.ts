@@ -1,6 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
-import type { DurableSqlStorage } from "@harrhy/orbit";
-import type { HubEnv } from "../../env.ts";
+import type {
+  DurableSqlStorage,
+  OrbInvokePrincipal,
+  OrbManifest,
+} from "@harrhy/orbit";
+import { getOperatorDid, type HubEnv } from "../../env.ts";
 import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createPowerStore, type PowerStore } from "./store.ts";
 
@@ -30,6 +34,7 @@ export class PowerOrbObject extends DurableObject<HubEnv> {
     const sql = ctx.storage.sql as unknown as DurableSqlStorage;
     this.storePromise = createPowerStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
+      operatorDid: getOperatorDid(env),
     });
   }
 
@@ -56,5 +61,17 @@ export class PowerOrbObject extends DurableObject<HubEnv> {
 
   async areaHistory(key: string) {
     return (await this.storePromise).areaHistory(key);
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return (await this.storePromise).describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return (await this.storePromise).invoke(op, input, principal);
   }
 }

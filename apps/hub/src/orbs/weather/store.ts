@@ -1,6 +1,15 @@
 import { FEED_USER_AGENT, type FeedFetch } from "../../feeds/fetch.ts";
 import { and, asc, desc, eq, gte, lt, max, sql } from "drizzle-orm";
-import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
+import {
+  defineOrb,
+  orbMethod,
+  orbQuery,
+  OrbRuntime,
+  z,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbStorageInput,
+} from "@harrhy/orbit";
 import {
   alertsUrl,
   mergeConditions,
@@ -49,13 +58,7 @@ const ALERT_GONE_MS = 20 * 60_000;
 const CONDITIONS_MAX_AGE_MS = 3 * 60 * 60_000;
 const PRUNE_BATCH = 1000;
 const PNG = [0x89, 0x50, 0x4e, 0x47];
-
-const WeatherOrb = defineOrb({
-  id: "harrhy.weather",
-  schema: weatherSchema,
-  views: {},
-  methods: {},
-});
+const DEFAULT_FRAME_BASE = "/api/weather/radar/";
 
 interface WeatherBucket {
   put(
@@ -70,6 +73,9 @@ export interface WeatherStoreOptions {
   readonly fetchFn: FeedFetch;
   readonly now?: () => number;
   readonly bucket?: WeatherBucket;
+  readonly operatorDid?: string | null;
+  readonly readForecast?: () => Promise<WeatherForecast | null>;
+  readonly writeForecast?: (forecast: WeatherForecast) => Promise<void>;
 }
 
 export interface WeatherSnapshot {
@@ -97,8 +103,84 @@ export async function createWeatherStore(
   options: WeatherStoreOptions,
 ) {
   const clock = options.now ?? Date.now;
-  const runtime = new OrbRuntime(storage, WeatherOrb, {
+  let latestForecast: WeatherForecast | null = null;
+  const weatherOrb = defineOrb({
+    id: "harrhy.weather",
+    schema: weatherSchema,
+    views: {},
+    queries: {
+      snapshot: orbQuery(
+        z.object({
+          frameBase: z
+            .string()
+            .optional()
+            .describe("URL prefix for radar frame keys"),
+        }),
+        (_ctx, input) => snapshot(input.frameBase ?? DEFAULT_FRAME_BASE),
+        {
+          description:
+            "Read active radar frames, ECCC weather alerts, and merged station conditions",
+        },
+      ),
+      alerts: orbQuery(
+        z.object({}),
+        () => snapshot(DEFAULT_FRAME_BASE).alerts,
+        { description: "List active ECCC weather alerts" },
+      ),
+      forecast: orbQuery(
+        z.object({}),
+        async () =>
+          options.readForecast ? await options.readForecast() : latestForecast,
+        {
+          description: "Read cached HRDPS wind grid and snowfall forecast",
+        },
+      ),
+    },
+    methods: {
+      pollAlerts: orbMethod(
+        z.object({}),
+        () => pollAlerts(),
+        { description: "Poll ECCC weather alerts feed" },
+      ),
+      pollObservations: orbMethod(
+        z.object({}),
+        () => pollObservations(),
+        { description: "Poll ECCC weather station observations" },
+      ),
+      pollRadar: orbMethod(
+        z.object({}),
+        () => pollRadar(),
+        { description: "Poll GeoMet radar frames into R2 and SQLite" },
+      ),
+      pollForecast: orbMethod(
+        z.object({}),
+        async () => {
+          const f = await pollForecast();
+          latestForecast = f;
+          await options.writeForecast?.(f);
+          return f;
+        },
+        { description: "Poll HRDPS wind grid and snowfall forecast" },
+      ),
+      pruneFrames: orbMethod(
+        z.object({}),
+        () => pruneFrames(),
+        { description: "Prune expired radar frames from R2 and SQLite" },
+      ),
+    },
+  });
+  const runtime = new OrbRuntime(storage, weatherOrb, {
     pollIntervalMs: 0,
+    authorize:
+      options.operatorDid !== undefined
+        ? (principal: OrbInvokePrincipal | null, action) =>
+            action.kind !== "method" ||
+            Boolean(
+              options.operatorDid &&
+                principal?.did &&
+                principal.did === options.operatorDid,
+            )
+        : undefined,
   });
   await runtime.ensureMigrated();
   const db = runtime.db;
@@ -360,8 +442,22 @@ export async function createWeatherStore(
     };
   }
 
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return runtime.invoke(op, input, principal);
+  }
+
   return {
     runtime,
+    describe,
+    invoke,
     pollForecast,
     pollRadar,
     pollAlerts,

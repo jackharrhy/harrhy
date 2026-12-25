@@ -1,6 +1,7 @@
 import { brandTileSvg, createBrandUrlHelpers } from "@harrhy/ui/brand-tile";
 import {
   BRANDS,
+  SITE_BRAND_IDS,
   SITE_BRANDS,
   type Brand,
   type SiteBrandId,
@@ -26,27 +27,13 @@ function brandFor(id: string): Brand | null {
   return BRANDS[id] ?? null;
 }
 
-export const DOMAIN_SWITCHER_BRAND_IDS: readonly SiteBrandId[] = [
-  "infra",
-  "app:cms",
-  "hub:lists",
-  "hub:plow",
-  "hub:siliconharbour",
-  "hub:fourm",
-  "app:ui",
-  "app:auth",
-  "hub:jack",
-  "hub:andrew",
-  "hub:luke",
-];
-
 export const {
   brandOrigin,
   brandHref,
   brandDomain,
   currentDomainLabel,
   buildDomainSwitcherItems,
-} = createBrandUrlHelpers(SITE_BRANDS, DOMAIN_SWITCHER_BRAND_IDS);
+} = createBrandUrlHelpers(SITE_BRANDS, SITE_BRAND_IDS);
 
 /** `hub:plow` → `hub-plow`, the file name of its generated PNGs. */
 const brandSlug = (id: string) => id.replace(/[^a-z0-9]+/gi, "-");

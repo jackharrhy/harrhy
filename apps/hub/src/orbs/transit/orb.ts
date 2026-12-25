@@ -1,6 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
-import type { DurableSqlStorage } from "@harrhy/orbit";
-import type { HubEnv } from "../../env.ts";
+import type {
+  DurableSqlStorage,
+  OrbInvokePrincipal,
+  OrbManifest,
+} from "@harrhy/orbit";
+import { getOperatorDid, type HubEnv } from "../../env.ts";
 import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createTransitStore, type TransitStore } from "./store.ts";
 
@@ -39,6 +43,7 @@ export class TransitOrbObject extends DurableObject<HubEnv> {
     this.storePromise = createTransitStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
       bucket: env.PLOW_BUCKET,
+      operatorDid: getOperatorDid(env),
     });
   }
 
@@ -65,5 +70,17 @@ export class TransitOrbObject extends DurableObject<HubEnv> {
 
   async lateness(days: number) {
     return (await this.storePromise).lateness(days);
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return (await this.storePromise).describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return (await this.storePromise).invoke(op, input, principal);
   }
 }

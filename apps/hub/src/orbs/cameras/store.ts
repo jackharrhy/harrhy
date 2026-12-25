@@ -12,7 +12,16 @@ import {
   max,
   sql,
 } from "drizzle-orm";
-import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
+import {
+  defineOrb,
+  orbMethod,
+  orbQuery,
+  OrbRuntime,
+  z,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+  type OrbStorageInput,
+} from "@harrhy/orbit";
 import {
   ARCHIVE_INTERVAL_MS,
   ARCHIVE_THIN_AFTER_MS,
@@ -56,15 +65,6 @@ export type CameraRow = typeof cameras.$inferSelect;
 export type CameraFrameRow = typeof cameraFrames.$inferSelect;
 export type CameraSightingRow = typeof cameraSightings.$inferSelect;
 
-const CameraOrb = defineOrb({
-  id: "harrhy.cameras",
-  schema: cameraSchema,
-  views: {
-    cameras: (db): CameraRow[] => db.select().from(cameras).all(),
-  },
-  methods: {},
-});
-
 export interface CameraBucket {
   put(
     key: string,
@@ -84,6 +84,7 @@ export interface CameraStoreOptions {
   readonly nl511Key?: string;
   /** Cameras with fixed places; the City of St. John's unless a test says otherwise. */
   readonly cityCameras?: readonly CameraRecord[];
+  readonly operatorDid?: string | null;
 }
 
 function step(state: CameraState, event: CameraEvent): CameraState {
@@ -95,7 +96,108 @@ export async function createCameraStore(
   options: CameraStoreOptions,
 ) {
   const clock = options.now ?? Date.now;
-  const runtime = new OrbRuntime(storage, CameraOrb, { pollIntervalMs: 0 });
+  const cameraOrb = defineOrb({
+    id: "harrhy.cameras",
+    schema: cameraSchema,
+    views: {
+      cameras: (db): CameraRow[] => db.select().from(cameras).all(),
+    },
+    queries: {
+      listCameras: orbQuery(
+        z.object({}),
+        () => listCameras(),
+        {
+          description:
+            "List highway, city, and NTV cameras with recent plow sighting timestamps",
+        },
+      ),
+      cameraDetail: orbQuery(
+        z.object({
+          cameraId: z
+            .string()
+            .trim()
+            .min(1)
+            .describe("Camera ID (e.g. nl511:123:0)"),
+          since: z
+            .number()
+            .int()
+            .min(0)
+            .optional()
+            .describe("Epoch ms floor for archived frames (defaults to 24h ago)"),
+        }),
+        (_ctx, input) =>
+          cameraDetail(input.cameraId, input.since ?? clock() - 86_400_000),
+        {
+          description:
+            "Read a camera with its archived frames and recent plow sightings",
+        },
+      ),
+      recentSightings: orbQuery(
+        z.object({
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(100)
+            .optional()
+            .describe("Max sightings to return (1-100, default 30)"),
+        }),
+        (_ctx, input) => recentSightings(input.limit ?? 30),
+        { description: "List recent plow sightings captured near cameras" },
+      ),
+      status: orbQuery(
+        z.object({}),
+        () => ({ cameraCount: cameraCount() }),
+        { description: "Read camera registry count" },
+      ),
+    },
+    methods: {
+      syncRegistry: orbMethod(
+        z.object({}),
+        () => syncRegistry(),
+        {
+          description:
+            "Sync camera registry from 511 NL, City of St. John's, and NTV",
+        },
+      ),
+      pollFrames: orbMethod(
+        z.object({}),
+        () => pollFrames(),
+        {
+          description:
+            "Poll due cameras for updated frames and plow sightings",
+        },
+      ),
+      pruneFrames: orbMethod(
+        z.object({
+          from: z
+            .number()
+            .int()
+            .min(0)
+            .optional()
+            .describe("Cursor epoch ms to prune forward from (default 0)"),
+        }),
+        (_ctx, input) => pruneFrames(input.from ?? 0),
+        {
+          description:
+            "Thin quiet archived camera frames older than retention cutoff",
+        },
+      ),
+    },
+  });
+  const runtime = new OrbRuntime(storage, cameraOrb, {
+    pollIntervalMs: 0,
+    authorize:
+      options.operatorDid !== undefined
+        ? (principal: OrbInvokePrincipal | null, action) =>
+            action.kind !== "method" ||
+            Boolean(
+              options.operatorDid &&
+                principal?.did &&
+                principal.did === options.operatorDid,
+            )
+        : undefined,
+  });
   await runtime.ensureMigrated();
   const db = runtime.db;
   const headers = { "User-Agent": FEED_USER_AGENT };
@@ -397,7 +499,7 @@ export async function createCameraStore(
     };
   }
 
-  function listCameras() {
+  function listCameras(): (CameraRow & { last_sighting_at: number | null })[] {
     const now = clock();
     const cams = db
       .select()
@@ -431,7 +533,14 @@ export async function createCameraStore(
   }
 
   /** The camera, its newest 500 frames since `since` (oldest first), and a week of sightings. */
-  function cameraDetail(cameraId: string, since: number) {
+  function cameraDetail(
+    cameraId: string,
+    since: number,
+  ): {
+    camera: CameraRow;
+    frames: CameraFrameRow[];
+    sightings: CameraSightingRow[];
+  } | null {
     const camera = getCamera(cameraId);
     if (!camera) return null;
     const frames = db
@@ -462,7 +571,10 @@ export async function createCameraStore(
     return { camera, frames, sightings };
   }
 
-  function recentSightings(limit = 30) {
+  function recentSightings(limit = 30): (CameraSightingRow & {
+    camera_name: string;
+    frame_key: string | null;
+  })[] {
     const rows = db
       .select()
       .from(cameraSightings)
@@ -504,8 +616,22 @@ export async function createCameraStore(
     return db.select({ n: count() }).from(cameras).get()?.n ?? 0;
   }
 
+  function describe(): OrbManifest {
+    return runtime.describe();
+  }
+
+  function invoke(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    return runtime.invoke(op, input, principal);
+  }
+
   return {
     runtime,
+    describe,
+    invoke,
     syncRegistry,
     pollFrames,
     pruneFrames,

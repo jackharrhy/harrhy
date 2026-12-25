@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import {
@@ -10,6 +11,7 @@ import {
 import {
   createNodeSqlStorage,
   hasRole,
+  OrbAuthError,
   OrbRuntime,
   type DurableSqlStorage,
   type OrbInvokePrincipal,
@@ -19,14 +21,41 @@ import { inspectStorage, type InspectQuery } from "@harrhy/orbit/inspect";
 import { SiteOrb, type SiteOrbPrincipal } from "@harrhy/teacms/site-orb";
 import { createHubContext } from "../src/context.ts";
 import type { HubEnv } from "../src/env.ts";
+import { createCameraStore } from "../src/orbs/cameras/store.ts";
+import { createClosuresStore } from "../src/orbs/closures/store.ts";
 import { createFireStore } from "../src/orbs/fire/store.ts";
 import { createFourmStore } from "../src/orbs/fourm/store/index.ts";
 import { createHarbourStore } from "../src/orbs/harbour/store/index.ts";
 import { createListsOutboxMailer } from "../src/orbs/lists/nightmail.ts";
 import { createListsStore } from "../src/orbs/lists/store.ts";
+import { ORB_CATALOG } from "../src/orbs/orb-catalog.gen.ts";
+import { createPlowSourceStore } from "../src/orbs/plow/source-store.ts";
 import { createPlowStore } from "../src/orbs/plow/store.ts";
+import { createPowerStore } from "../src/orbs/power/store.ts";
+import { createStreetsStore } from "../src/orbs/streets/store.ts";
+import { createTransitStore } from "../src/orbs/transit/store.ts";
+import { createWeatherStore } from "../src/orbs/weather/store.ts";
 import { createOutboxMailer } from "../src/plow/nightmail.ts";
+import { getPlowSource } from "../src/plow/sources.ts";
 import { handleOrbsApi } from "../src/routers/orbs-api.ts";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "cloudflare:workers") {
+      return {
+        shortCircuit: true,
+        url:
+          "data:text/javascript," +
+          encodeURIComponent(
+            "export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }",
+          ),
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const hubWorkerExportsPromise = import("../src/worker.ts");
 
 const SESSION_SECRET = "hub-orbs-rpc-security-test-secret-32b!!";
 const OPERATOR_DID = "did:plc:jackoperator";
@@ -127,6 +156,96 @@ async function createOrbsSecurityHarness(options?: {
   });
   await siteRuntime.ensureMigrated();
 
+  const noopFetch = async () => new Response("{}", { status: 200 });
+
+  const cameraSql = createNodeSqlStorage(new DatabaseSync(":memory:"));
+  const cameraStore = await createCameraStore(cameraSql, {
+    fetchFn: noopFetch,
+    cityCameras: [],
+    operatorDid: configuredOperatorDid ?? null,
+  });
+
+  const weatherSql = createNodeSqlStorage(new DatabaseSync(":memory:"));
+  const weatherStore = await createWeatherStore(weatherSql, {
+    fetchFn: noopFetch,
+    operatorDid: configuredOperatorDid ?? null,
+  });
+
+  const streetsSql = createNodeSqlStorage(new DatabaseSync(":memory:"));
+  const streetsStore = await createStreetsStore(streetsSql, {
+    fetchFn: noopFetch,
+    readTrails: async () => [],
+    operatorDid: configuredOperatorDid ?? null,
+  });
+
+  const powerSql = createNodeSqlStorage(new DatabaseSync(":memory:"));
+  const powerStore = await createPowerStore(powerSql, {
+    fetchFn: noopFetch,
+    operatorDid: configuredOperatorDid ?? null,
+  });
+
+  const closuresSql = createNodeSqlStorage(new DatabaseSync(":memory:"));
+  const closuresStore = await createClosuresStore(closuresSql, {
+    fetchFn: noopFetch,
+    operatorDid: configuredOperatorDid ?? null,
+  });
+
+  const transitSql = createNodeSqlStorage(new DatabaseSync(":memory:"));
+  const transitStore = await createTransitStore(transitSql, {
+    fetchFn: noopFetch,
+    operatorDid: configuredOperatorDid ?? null,
+  });
+
+  const { PluginOrbObject, PlowSourceOrbObject } =
+    await hubWorkerExportsPromise;
+
+  function makeDoState(name: string, sql: DurableSqlStorage) {
+    const kv = new Map<string, unknown>();
+    let alarm: number | null = null;
+    return {
+      id: {
+        name,
+        toString: () => name,
+        equals: (other: { toString(): string }) => other.toString() === name,
+      },
+      waitUntil: () => {},
+      storage: {
+        sql,
+        async get(keyOrKeys: string | string[]) {
+          if (Array.isArray(keyOrKeys)) {
+            const out = new Map<string, unknown>();
+            for (const k of keyOrKeys) {
+              if (kv.has(k)) out.set(k, kv.get(k));
+            }
+            return out;
+          }
+          return kv.get(keyOrKeys);
+        },
+        async put(
+          keyOrEntries: string | Record<string, unknown>,
+          value?: unknown,
+        ) {
+          if (typeof keyOrEntries === "string") {
+            kv.set(keyOrEntries, value);
+          } else {
+            for (const [k, v] of Object.entries(keyOrEntries)) {
+              kv.set(k, v);
+            }
+          }
+        },
+        async list() {
+          return new Map(kv);
+        },
+        async getAlarm() {
+          return alarm;
+        },
+        async setAlarm(ts: number) {
+          alarm = ts;
+        },
+      },
+    } as unknown as DurableObjectState;
+  }
+
   const requestedInstances = new Map<string, string[]>();
   function recordGetByName(binding: string, name: string): void {
     const list = requestedInstances.get(binding) ?? [];
@@ -219,6 +338,10 @@ async function createOrbsSecurityHarness(options?: {
       settings: await siteRuntime.readView("settings"),
       members: await siteRuntime.readView("members"),
     }),
+    getMember: async (_siteId: string, did: string) => {
+      const members = await siteRuntime.readView("members");
+      return members.find((m) => m.did === did) ?? null;
+    },
     inspect: (q: InspectQuery) =>
       inspectStorage(makeInspectableState(siteSql), q),
     describeOrb: () => Promise.resolve(siteRuntime.describe()),
@@ -246,6 +369,72 @@ async function createOrbsSecurityHarness(options?: {
     },
   };
 
+  const cameraStub = {
+    inspect: (q: InspectQuery) =>
+      inspectStorage(makeInspectableState(cameraSql), q),
+    describeOrb: () => Promise.resolve(cameraStore.describe()),
+    invokeOrb: (
+      op: string,
+      input: unknown,
+      principal: OrbInvokePrincipal | null,
+    ) => cameraStore.invoke(op, input, principal),
+  };
+
+  const weatherStub = {
+    inspect: (q: InspectQuery) =>
+      inspectStorage(makeInspectableState(weatherSql), q),
+    describeOrb: () => Promise.resolve(weatherStore.describe()),
+    invokeOrb: (
+      op: string,
+      input: unknown,
+      principal: OrbInvokePrincipal | null,
+    ) => weatherStore.invoke(op, input, principal),
+  };
+
+  const streetsStub = {
+    inspect: (q: InspectQuery) =>
+      inspectStorage(makeInspectableState(streetsSql), q),
+    describeOrb: () => Promise.resolve(streetsStore.describe()),
+    invokeOrb: (
+      op: string,
+      input: unknown,
+      principal: OrbInvokePrincipal | null,
+    ) => streetsStore.invoke(op, input, principal),
+  };
+
+  const powerStub = {
+    inspect: (q: InspectQuery) =>
+      inspectStorage(makeInspectableState(powerSql), q),
+    describeOrb: () => Promise.resolve(powerStore.describe()),
+    invokeOrb: (
+      op: string,
+      input: unknown,
+      principal: OrbInvokePrincipal | null,
+    ) => powerStore.invoke(op, input, principal),
+  };
+
+  const closuresStub = {
+    inspect: (q: InspectQuery) =>
+      inspectStorage(makeInspectableState(closuresSql), q),
+    describeOrb: () => Promise.resolve(closuresStore.describe()),
+    invokeOrb: (
+      op: string,
+      input: unknown,
+      principal: OrbInvokePrincipal | null,
+    ) => closuresStore.invoke(op, input, principal),
+  };
+
+  const transitStub = {
+    inspect: (q: InspectQuery) =>
+      inspectStorage(makeInspectableState(transitSql), q),
+    describeOrb: () => Promise.resolve(transitStore.describe()),
+    invokeOrb: (
+      op: string,
+      input: unknown,
+      principal: OrbInvokePrincipal | null,
+    ) => transitStore.invoke(op, input, principal),
+  };
+
   const authStoreSql = createNodeSqlStorage(new DatabaseSync(":memory:"));
   const inspectOnlyAuthStub = {
     inspect: (q: InspectQuery) =>
@@ -264,8 +453,32 @@ async function createOrbsSecurityHarness(options?: {
     FIRE_ORBS: makeNamespace("FIRE_ORBS", () => fireStub),
     FOURM_ORBS: makeNamespace("FOURM_ORBS", () => fourmStub),
     SITE_ORBS: makeNamespace("SITE_ORBS", () => siteStub),
+    CAMERA_ORBS: makeNamespace("CAMERA_ORBS", () => cameraStub),
+    WEATHER_ORBS: makeNamespace("WEATHER_ORBS", () => weatherStub),
+    STREETS_ORBS: makeNamespace("STREETS_ORBS", () => streetsStub),
+    POWER_ORBS: makeNamespace("POWER_ORBS", () => powerStub),
+    CLOSURES_ORBS: makeNamespace("CLOSURES_ORBS", () => closuresStub),
+    TRANSIT_ORBS: makeNamespace("TRANSIT_ORBS", () => transitStub),
     AUTH_STORE: makeNamespace("AUTH_STORE", () => inspectOnlyAuthStub),
   } as unknown as HubEnv;
+
+  (env as unknown as Record<string, unknown>).PLOW_SOURCE_ORBS = makeNamespace(
+    "PLOW_SOURCE_ORBS",
+    (name) =>
+      new PlowSourceOrbObject(
+        makeDoState(name, createNodeSqlStorage(new DatabaseSync(":memory:"))),
+        env,
+      ),
+  );
+
+  (env as unknown as Record<string, unknown>).PLUGIN_ORBS = makeNamespace(
+    "PLUGIN_ORBS",
+    (name) =>
+      new PluginOrbObject(
+        makeDoState(name, createNodeSqlStorage(new DatabaseSync(":memory:"))),
+        env,
+      ),
+  );
 
   async function send(path: string, init?: RequestInit): Promise<Response> {
     const url = new URL(path, "https://auth.harrhy.xyz");
@@ -282,6 +495,12 @@ async function createOrbsSecurityHarness(options?: {
     fireStore,
     fourmStore,
     siteRuntime,
+    cameraStore,
+    weatherStore,
+    streetsStore,
+    powerStore,
+    closuresStore,
+    transitStore,
     requestedInstances,
     send,
   };
@@ -759,14 +978,25 @@ test("authenticated operator lists Orbs, inspects ops manifests, and invokes rea
   assert.ok(Array.isArray(listBody.orbs));
 
   const byNode = new Map(listBody.orbs.map((o) => [o.nodeId, o]));
-  assert.equal(byNode.get("do:ListsOrbObject")?.callable, true);
+  for (const catalogEntry of ORB_CATALOG.filter((o) => o.worker === "hub")) {
+    assert.equal(
+      byNode.get(catalogEntry.nodeId)?.callable,
+      catalogEntry.callable,
+      `Expected GET /api/orbs callable flag for ${catalogEntry.nodeId} to match Lean ORB_CATALOG (${catalogEntry.callable})`,
+    );
+  }
   assert.deepEqual(byNode.get("do:ListsOrbObject")?.instances, ["lists"]);
-  assert.equal(byNode.get("do:HarbourOrbObject")?.callable, true);
   assert.deepEqual(byNode.get("do:HarbourOrbObject")?.instances, ["singleton"]);
-  assert.equal(byNode.get("do:PlowOrbObject")?.callable, true);
-  assert.equal(byNode.get("do:FireOrbObject")?.callable, true);
-  assert.equal(byNode.get("do:FourmOrbObject")?.callable, true);
-  assert.equal(byNode.get("do:SiteOrbObject")?.callable, true);
+  assert.equal(byNode.get("do:CameraOrbObject")?.callable, true);
+  assert.equal(byNode.get("do:WeatherOrbObject")?.callable, true);
+  assert.equal(byNode.get("do:StreetsOrbObject")?.callable, true);
+  assert.equal(byNode.get("do:PowerOrbObject")?.callable, true);
+  assert.equal(byNode.get("do:ClosuresOrbObject")?.callable, true);
+  assert.equal(byNode.get("do:TransitOrbObject")?.callable, true);
+  assert.equal(byNode.get("do:PlowSourceOrbObject")?.callable, true);
+  assert.equal(byNode.get("do:ContactFormOrbObject")?.callable, true);
+  assert.equal(byNode.get("do:GuestbookOrbObject")?.callable, true);
+  assert.equal(byNode.get("do:RefBoardOrbObject")?.callable, true);
   assert.equal(byNode.get("do:AuthStoreOrbObject")?.callable, false);
 
   // 2. GET /api/orbs/do:ListsOrbObject/lists:default/ops -> 200 manifest
@@ -945,4 +1175,308 @@ test("authenticated operator lists Orbs, inspects ops manifests, and invokes rea
   };
   assert.equal(siteSaveBody.ok, true);
   assert.equal(siteSaveBody.result.path, "rpc-test");
+
+  // 6. End-to-end ops + invoke across all newly wired Hub Orbs & PluginOrbObject
+  const innerChecks: Array<{
+    nodeId: string;
+    instance: string;
+    expectedId: string;
+    queryOp: string;
+    queryBody?: Record<string, unknown>;
+  }> = [
+    {
+      nodeId: "do:CameraOrbObject",
+      instance: "cameras:default",
+      expectedId: "harrhy.cameras",
+      queryOp: "listCameras",
+    },
+    {
+      nodeId: "do:WeatherOrbObject",
+      instance: "weather:default",
+      expectedId: "harrhy.weather",
+      queryOp: "snapshot",
+    },
+    {
+      nodeId: "do:StreetsOrbObject",
+      instance: "streets:default",
+      expectedId: "harrhy.streets",
+      queryOp: "passes",
+    },
+    {
+      nodeId: "do:PowerOrbObject",
+      instance: "power:default",
+      expectedId: "harrhy.power",
+      queryOp: "snapshot",
+    },
+    {
+      nodeId: "do:ClosuresOrbObject",
+      instance: "closures:default",
+      expectedId: "harrhy.closures",
+      queryOp: "snapshot",
+    },
+    {
+      nodeId: "do:TransitOrbObject",
+      instance: "transit:default",
+      expectedId: "harrhy.transit",
+      queryOp: "live",
+    },
+    {
+      nodeId: "do:PlowSourceOrbObject",
+      instance: "source:st_johns",
+      expectedId: "harrhy.plow.source",
+      queryOp: "stats",
+    },
+    {
+      nodeId: "do:ContactFormOrbObject",
+      instance: "site:andrew:plugin:contact-form",
+      expectedId: "harrhy.teacms.plugin.contact-form",
+      queryOp: "submissions",
+    },
+    {
+      nodeId: "do:GuestbookOrbObject",
+      instance: "site:andrew:plugin:guestbook",
+      expectedId: "harrhy.teacms.plugin.guestbook",
+      queryOp: "entries",
+    },
+    {
+      nodeId: "do:RefBoardOrbObject",
+      instance: "site:jack:plugin:ref",
+      expectedId: "harrhy.teacms.plugin.ref",
+      queryOp: "boards",
+    },
+  ];
+
+  for (const check of innerChecks) {
+    const opsRes = await send(
+      `/api/orbs/${encodeURIComponent(check.nodeId)}/${encodeURIComponent(check.instance)}/ops`,
+      { headers: operatorHeaders },
+    );
+    assert.equal(
+      opsRes.status,
+      200,
+      `Expected 200 on /ops for ${check.nodeId}/${check.instance}, got ${opsRes.status}`,
+    );
+    const manifest = (await opsRes.json()) as {
+      id: string;
+      operations: Array<{ name: string; kind: string; readOnly: boolean }>;
+    };
+    assert.equal(manifest.id, check.expectedId);
+    assert.ok(
+      manifest.operations.some((o) => o.name === check.queryOp && o.readOnly),
+      `Expected readOnly query ${check.queryOp} in ${check.nodeId} manifest`,
+    );
+    assert.ok(
+      manifest.operations.some((o) => !o.readOnly),
+      `Expected at least one mutating method in ${check.nodeId} manifest`,
+    );
+
+    const callRes = await send(
+      `/api/orbs/${encodeURIComponent(check.nodeId)}/${encodeURIComponent(check.instance)}/call/${encodeURIComponent(check.queryOp)}`,
+      {
+        method: "POST",
+        headers: operatorHeaders,
+        body: JSON.stringify(check.queryBody ?? {}),
+      },
+    );
+    assert.equal(
+      callRes.status,
+      200,
+      `Expected 200 calling ${check.queryOp} on ${check.nodeId}, got ${callRes.status}`,
+    );
+    const callBody = (await callRes.json()) as { ok: boolean };
+    assert.equal(callBody.ok, true);
+  }
+
+  // Mutate + query round-trip on PluginOrbObject (RefBoardOrb on site:jack)
+  const createBoardRes = await send(
+    "/api/orbs/do:RefBoardOrbObject/site:jack:plugin:ref/call/createBoard",
+    {
+      method: "POST",
+      headers: operatorHeaders,
+      body: JSON.stringify({ id: "ops-board", title: "Operator Board" }),
+    },
+  );
+  assert.equal(createBoardRes.status, 200);
+  const boardsRes = await send(
+    "/api/orbs/do:RefBoardOrbObject/site:jack:plugin:ref/call/boards",
+    { method: "POST", headers: operatorHeaders, body: "{}" },
+  );
+  assert.equal(boardsRes.status, 200);
+  const boardsBody = (await boardsRes.json()) as {
+    ok: boolean;
+    result: Array<{ id: string; title: string }>;
+  };
+  assert.equal(boardsBody.result.length, 1);
+  assert.equal(boardsBody.result[0]?.title, "Operator Board");
+
+  // Non-enabled plugin site combination -> 404 without spawning DO
+  const disabledPluginRes = await send(
+    "/api/orbs/do:GuestbookOrbObject/site:jack:plugin:guestbook/ops",
+    { headers: operatorHeaders },
+  );
+  assert.equal(disabledPluginRes.status, 404);
+  assert.equal(
+    (requestedInstances.get("PLUGIN_ORBS") ?? []).includes(
+      "site:jack:plugin:guestbook",
+    ),
+    false,
+  );
+});
+
+test("Lean ORB_CATALOG callable flag has exact 1:1 prototype parity with Hub Durable Object classes", async () => {
+  const workerExports = (await hubWorkerExportsPromise) as unknown as Record<
+    string,
+    { prototype?: Record<string, unknown> } | undefined
+  >;
+  const hubCatalog = ORB_CATALOG.filter((o) => o.worker === "hub");
+  assert.ok(hubCatalog.length > 0);
+
+  for (const entry of hubCatalog) {
+    const doClass = workerExports[entry.className];
+    assert.equal(
+      typeof doClass,
+      "function",
+      `Expected Hub worker.ts to export DO class ${entry.className} for ${entry.nodeId}`,
+    );
+    const proto = doClass!.prototype ?? {};
+    if (entry.callable) {
+      assert.equal(
+        typeof proto.describeOrb,
+        "function",
+        `Expected ${entry.className} (${entry.nodeId}, callable=true) to implement describeOrb() on its prototype`,
+      );
+      assert.equal(
+        typeof proto.invokeOrb,
+        "function",
+        `Expected ${entry.className} (${entry.nodeId}, callable=true) to implement invokeOrb() on its prototype`,
+      );
+    } else {
+      assert.equal(
+        proto.describeOrb,
+        undefined,
+        `Expected ${entry.className} (${entry.nodeId}, callable=false) NOT to implement describeOrb()`,
+      );
+      assert.equal(
+        proto.invokeOrb,
+        undefined,
+        `Expected ${entry.className} (${entry.nodeId}, callable=false) NOT to implement invokeOrb()`,
+      );
+    }
+  }
+});
+
+test("inner Hub Orb stores and PluginOrbObject enforce operator gating on direct invoke() mutations", async () => {
+  const {
+    cameraStore,
+    weatherStore,
+    streetsStore,
+    powerStore,
+    closuresStore,
+    transitStore,
+    env,
+  } = await createOrbsSecurityHarness();
+
+  const plowSourceStore = await createPlowSourceStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      source: getPlowSource("st_johns")!,
+      fetchFn: async () => new Response("{}", { status: 200 }),
+      operatorDid: OPERATOR_DID,
+    },
+  );
+
+  const guardedMutations: Array<{
+    label: string;
+    invoke: (
+      op: string,
+      input: unknown,
+      principal: OrbInvokePrincipal | null,
+    ) => Promise<unknown>;
+    op: string;
+    input?: Record<string, unknown>;
+  }> = [
+    {
+      label: "CameraOrb",
+      invoke: cameraStore.invoke,
+      op: "pruneFrames",
+    },
+    {
+      label: "WeatherOrb",
+      invoke: weatherStore.invoke,
+      op: "pruneFrames",
+    },
+    {
+      label: "StreetsOrb",
+      invoke: streetsStore.invoke,
+      op: "prunePasses",
+    },
+    {
+      label: "PowerOrb",
+      invoke: powerStore.invoke,
+      op: "poll",
+    },
+    {
+      label: "ClosuresOrb",
+      invoke: closuresStore.invoke,
+      op: "pollNotices",
+    },
+    {
+      label: "TransitOrb",
+      invoke: transitStore.invoke,
+      op: "archiveExpiredDays",
+    },
+    {
+      label: "PlowSourceOrb",
+      invoke: plowSourceStore.invoke,
+      op: "archiveExpiredDays",
+    },
+  ];
+
+  for (const item of guardedMutations) {
+    await assert.rejects(
+      () => item.invoke(item.op, item.input ?? {}, null),
+      OrbAuthError,
+      `Expected ${item.label}.${item.op} to reject unauthenticated principal`,
+    );
+    await assert.rejects(
+      () =>
+        item.invoke(item.op, item.input ?? {}, {
+          did: ATTACKER_DID,
+          handle: "mallory",
+        }),
+      OrbAuthError,
+      `Expected ${item.label}.${item.op} to reject non-operator principal`,
+    );
+  }
+
+  const refPluginStub = env.PLUGIN_ORBS.getByName("site:jack:plugin:ref") as unknown as {
+    invokeOrb(
+      op: string,
+      input: unknown,
+      principal: OrbInvokePrincipal | null,
+    ): Promise<unknown>;
+  };
+  await assert.rejects(
+    () =>
+      refPluginStub.invokeOrb("createBoard", { title: "Hijack" }, null),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () =>
+      refPluginStub.invokeOrb(
+        "createBoard",
+        { title: "Hijack" },
+        { did: ATTACKER_DID, handle: "mallory" },
+      ),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () =>
+      refPluginStub.invokeOrb(
+        "boards",
+        {},
+        { did: ATTACKER_DID, handle: "mallory" },
+      ),
+    OrbAuthError,
+  );
 });

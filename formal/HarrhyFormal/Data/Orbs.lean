@@ -53,7 +53,7 @@ def allOrbs : List OrbSpec :=
   , { nodeId := "do:AuthStoreOrbObject", telemetryId := "auth", label := "AuthStoreOrb (OAuth + Magic Links)"
       className := "AuthStoreOrbObject", binding := "AUTH_STORE", tsModule := "./orbs/auth-store-orb.ts"
       instancing := .singleton "default", stubFn := some "getAuthStoreStub"
-      sqliteScope := "singleton DO KV" }
+      sqliteScope := "singleton DO KV", callable := false }
   , { nodeId := "do:HarbourOrbObject", telemetryId := "harbour", label := "HarbourOrb (Silicon Harbour)"
       className := "HarbourOrbObject", binding := "HARBOUR_ORBS", tsModule := "./orbs/harbour/index.ts"
       instancing := .singleton "singleton", stubFn := some "getHarbourOrbStub"

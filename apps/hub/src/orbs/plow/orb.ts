@@ -215,6 +215,11 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
   }
 }
 
+function parsePlowSourceHint(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  return raw.startsWith("source:") ? raw.slice("source:".length) : raw;
+}
+
 /** One per upstream feed (`source:<id>`): alarm-driven poller, hot positions, R2 archives. */
 export class PlowSourceOrbObject extends DurableObject<HubEnv> {
   private storePromise: Promise<PlowSourceStore> | null = null;
@@ -222,7 +227,9 @@ export class PlowSourceOrbObject extends DurableObject<HubEnv> {
   private async store(requestedId?: string): Promise<PlowSourceStore> {
     if (!this.storePromise) {
       const id =
-        (await this.ctx.storage.get<string>("source_id")) ?? requestedId;
+        (await this.ctx.storage.get<string>("source_id")) ??
+        parsePlowSourceHint(requestedId) ??
+        parsePlowSourceHint(this.ctx.id?.name);
       const source = id ? getPlowSource(id) : undefined;
       if (!source) throw new Error(`Unknown plow source: ${id ?? "(unset)"}`);
       this.storePromise = createPlowSourceStore(
@@ -231,6 +238,7 @@ export class PlowSourceOrbObject extends DurableObject<HubEnv> {
           source,
           fetchFn: (input, init) => fetch(input, init),
           bucket: this.env.PLOW_BUCKET,
+          operatorDid: getOperatorDid(this.env),
           pushLive: (sourceId, readings) =>
             getPlowOrbStub(this.env).ingestLive(sourceId, readings, Date.now()),
         },
@@ -259,6 +267,19 @@ export class PlowSourceOrbObject extends DurableObject<HubEnv> {
 
   async stats(sourceId: string) {
     return (await this.store(sourceId)).stats();
+  }
+
+  async describeOrb(instance?: string): Promise<OrbManifest> {
+    return (await this.store(instance)).describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+    instance?: string,
+  ): Promise<unknown> {
+    return (await this.store(instance)).invoke(op, input, principal);
   }
 
   async alarm(): Promise<void> {

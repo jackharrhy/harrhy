@@ -80,6 +80,7 @@ def main (args : List String) : IO Unit := do
       , (s!"{repoRoot}/apps/hub/src/orbs/orb-specs.gen.ts", Codegen.Orbs.emitSpecs)
       , (s!"{repoRoot}/apps/hub/src/orbs/orb-catalog.gen.ts", Codegen.Orbs.emitCatalog)
       , (s!"{repoRoot}/apps/infra/src/orb-catalog.gen.ts", Codegen.Orbs.emitCatalog)
+      , (s!"{repoRoot}/apps/cli/src/orb-catalog.gen.ts", Codegen.Orbs.emitCatalog)
       , (s!"{repoRoot}/formal/TOPOLOGY.md",
           Codegen.Topology.emitTopologyMarkdown)
       , (s!"{repoRoot}/apps/hub/src/topology-ids.gen.ts", Codegen.Topology.emitTopologyIdsTs)

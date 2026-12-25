@@ -6,6 +6,7 @@ import {
   type HarrhyAuthConfig,
 } from "../config.ts";
 import { truncate, wantsJson } from "../format.ts";
+import { ORB_CATALOG, type OrbCatalogEntry } from "../orb-catalog.gen.ts";
 
 export interface OrbIo {
   stdout: (text: string) => void;
@@ -17,44 +18,17 @@ const DEFAULT_IO: OrbIo = {
   stderr: (t) => process.stderr.write(t),
 };
 
-export interface KnownOrbSpec {
-  readonly nodeId: string;
-  readonly defaultInstance: string;
-  readonly aliases: readonly string[];
+function topLevelCommandForCatalogOrb(entry: OrbCatalogEntry): string | null {
+  if (entry.worker !== "hub" || !entry.callable) return null;
+  if (entry.telemetryId === "fire") return null;
+  if (entry.telemetryId === "site") return "teacms";
+  if (entry.instancing.kind === "singleton") return entry.telemetryId;
+  return null;
 }
 
-export const KNOWN_ORBS: readonly KnownOrbSpec[] = [
-  {
-    nodeId: "do:HarbourOrbObject",
-    defaultInstance: "harbour:default",
-    aliases: ["harbour"],
-  },
-  {
-    nodeId: "do:ListsOrbObject",
-    defaultInstance: "lists:default",
-    aliases: ["lists"],
-  },
-  {
-    nodeId: "do:PlowOrbObject",
-    defaultInstance: "plow:default",
-    aliases: ["plow"],
-  },
-  {
-    nodeId: "do:FireOrbObject",
-    defaultInstance: "fire:default",
-    aliases: ["fire"],
-  },
-  {
-    nodeId: "do:FourmOrbObject",
-    defaultInstance: "fourm:default",
-    aliases: ["fourm"],
-  },
-  {
-    nodeId: "do:SiteOrbObject",
-    defaultInstance: "site:jack",
-    aliases: ["teacms", "site"],
-  },
-];
+const SHORTHAND_COMMANDS = ORB_CATALOG.map(topLevelCommandForCatalogOrb).filter(
+  (name): name is string => name !== null,
+);
 
 interface OrbListEntry {
   nodeId: string;
@@ -103,7 +77,7 @@ Commands:
 Shorthands:
   harrhy orb <orb> --help            Show operations & typed flags for <orb>
   harrhy orb <orb> <op> [--flags]    Invoke <op> on <orb>
-  harrhy <harbour|lists|plow|teacms|fourm> <op> [--flags]
+  harrhy <${SHORTHAND_COMMANDS.join("|")}> <op> [--flags]
 `;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -406,44 +380,61 @@ export function parseArgsForSchema(
   return result;
 }
 
-function findKnownOrb(input: string): KnownOrbSpec | undefined {
+export function resolveCatalogOrb(input: string): OrbCatalogEntry | undefined {
   const q = input.trim().toLowerCase();
-  return KNOWN_ORBS.find(
-    (o) => o.nodeId.toLowerCase() === q || o.aliases.includes(q),
-  );
-}
+  if (!q) return undefined;
 
-function matchDynamicOrb(
-  input: string,
-  orbs: readonly OrbListEntry[],
-): OrbListEntry | undefined {
-  const q = input.trim().toLowerCase();
+  if (q === "teacms") {
+    return ORB_CATALOG.find((o) => o.telemetryId === "site");
+  }
+
+  const exact =
+    ORB_CATALOG.find((o) => o.telemetryId.toLowerCase() === q) ??
+    ORB_CATALOG.find(
+      (o) => o.pluginId !== null && o.pluginId.toLowerCase() === q,
+    ) ??
+    ORB_CATALOG.find((o) => o.nodeId.toLowerCase() === q) ??
+    ORB_CATALOG.find(
+      (o) => o.nodeId.replace(/^do:/i, "").toLowerCase() === q,
+    ) ??
+    ORB_CATALOG.find((o) => o.className.toLowerCase() === q);
+  if (exact) return exact;
+
   const qNorm = normalizeKey(q);
+  if (!qNorm) return undefined;
 
-  const exactNode = orbs.find((o) => o.nodeId.toLowerCase() === q);
-  if (exactNode) return exactNode;
-
-  const exactShort = orbs.find((o) => {
-    const cls = o.nodeId.replace(/^do:/i, "");
-    const short = cls.replace(/OrbObject$/i, "").replace(/Orb$/i, "");
+  const normalized = ORB_CATALOG.find((o) => {
+    if (normalizeKey(o.telemetryId) === qNorm) return true;
+    if (o.pluginId !== null && normalizeKey(o.pluginId) === qNorm) return true;
+    const bareNode = o.nodeId.replace(/^do:/i, "");
+    const withOrb = bareNode.replace(/Object$/i, "");
+    const stem = bareNode.replace(/OrbObject$/i, "").replace(/Orb$/i, "");
     return (
-      cls.toLowerCase() === q ||
-      short.toLowerCase() === q ||
-      normalizeKey(short) === qNorm
+      withOrb.toLowerCase() === q ||
+      normalizeKey(withOrb) === qNorm ||
+      stem.toLowerCase() === q ||
+      normalizeKey(stem) === qNorm
     );
   });
-  if (exactShort) return exactShort;
+  if (normalized) return normalized;
 
-  return orbs.find((o) => {
-    const nid = o.nodeId.toLowerCase();
-    const cls = o.nodeId.replace(/^do:/i, "");
-    const short = cls.replace(/OrbObject$/i, "").replace(/Orb$/i, "");
-    return (
-      nid.startsWith(q) ||
-      cls.toLowerCase().startsWith(q) ||
-      normalizeKey(short).startsWith(qNorm)
-    );
-  });
+  if (q.length >= 3) {
+    const prefixMatches = ORB_CATALOG.filter((o) => {
+      const bareNode = o.nodeId.replace(/^do:/i, "");
+      const stem = bareNode.replace(/OrbObject$/i, "").replace(/Orb$/i, "");
+      return (
+        o.telemetryId.toLowerCase().startsWith(q) ||
+        (o.pluginId !== null && o.pluginId.toLowerCase().startsWith(q)) ||
+        o.nodeId.toLowerCase().startsWith(q) ||
+        bareNode.toLowerCase().startsWith(q) ||
+        o.className.toLowerCase().startsWith(q) ||
+        normalizeKey(stem).startsWith(qNorm)
+      );
+    });
+    if (prefixMatches.length === 1) return prefixMatches[0];
+  }
+
+  return undefined;
 }
 
 async function orbFetch(
@@ -517,15 +508,18 @@ async function resolveOrbTarget(
   orbInput: string,
   explicitInstance?: string,
 ): Promise<{ nodeId: string; instance: string } | { exitCode: number }> {
-  const known = findKnownOrb(orbInput);
-  if (known) {
-    return {
-      nodeId: known.nodeId,
-      instance: explicitInstance ?? known.defaultInstance,
-    };
+  const entry = resolveCatalogOrb(orbInput);
+  if (!entry) {
+    io.stderr(`Unknown orb: ${orbInput}\n`);
+    return { exitCode: 2 };
   }
-  if (orbInput.startsWith("do:") && explicitInstance) {
-    return { nodeId: orbInput, instance: explicitInstance };
+
+  if (explicitInstance) {
+    return { nodeId: entry.nodeId, instance: explicitInstance };
+  }
+
+  if (entry.instancing.kind === "singleton") {
+    return { nodeId: entry.nodeId, instance: entry.instancing.name };
   }
 
   const res = await orbFetch(cfg, io, "/api/orbs");
@@ -540,14 +534,17 @@ async function resolveOrbTarget(
   }
 
   const orbs = normalizeOrbList(res.data);
-  const matched = matchDynamicOrb(orbInput, orbs);
-  if (!matched) {
-    io.stderr(`Unknown orb: ${orbInput}\n`);
+  const live = orbs.find((o) => o.nodeId === entry.nodeId);
+  const firstInstance = live?.instances[0];
+  if (!firstInstance) {
+    io.stderr(
+      `No live instances found for ${entry.nodeId}; specify --instance <inst>.\n`,
+    );
     return { exitCode: 2 };
   }
   return {
-    nodeId: matched.nodeId,
-    instance: explicitInstance ?? matched.instances[0] ?? "default",
+    nodeId: entry.nodeId,
+    instance: firstInstance,
   };
 }
 
@@ -627,8 +624,13 @@ function renderOrbOpsHelp(
   opsData: OrbOpsResponse,
   filterOp?: string,
 ): string {
-  const known = findKnownOrb(orbLabel);
-  const invokePrefix = known ? `harrhy ${known.aliases[0]}` : `harrhy orb ${orbLabel}`;
+  const entry =
+    resolveCatalogOrb(orbLabel) ??
+    ORB_CATALOG.find((o) => o.nodeId === nodeId);
+  const shorthand = entry ? topLevelCommandForCatalogOrb(entry) : null;
+  const invokePrefix = shorthand
+    ? `harrhy ${shorthand}`
+    : `harrhy orb ${orbLabel}`;
   const operations = (opsData.operations ?? []).filter((op) =>
     filterOp ? op.name === filterOp : true,
   );
