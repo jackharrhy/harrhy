@@ -196,44 +196,54 @@ const pageStyles = css({
   "& a": { color: tokens.accent },
 });
 
-export function renderPlowMessagePage(props: {
-  title: string;
-  body: string;
-}): RemixNode {
-  return (
-    <PlowShell title={`${props.title} · ${SITE_TITLE}`}>
-      <main mix={[pageStyles]}>
-        <Panel>
-          <h1>{props.title}</h1>
-          <p>{props.body}</p>
-          <p>
-            <a href={plowRoutes.home.href()}>Back to the map</a>
-          </p>
-        </Panel>
-      </main>
-    </PlowShell>
-  );
+export function PlowMessagePage(
+  handle: Handle<{
+    title: string;
+    body: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <PlowShell title={`${props.title} · ${SITE_TITLE}`}>
+        <main mix={[pageStyles]}>
+          <Panel>
+            <h1>{props.title}</h1>
+            <p>{props.body}</p>
+            <p>
+              <a href={plowRoutes.home.href()}>Back to the map</a>
+            </p>
+          </Panel>
+        </main>
+      </PlowShell>
+    );
+  };
 }
 
 /** A real button (not a bare GET link) so email scanners can't unsubscribe people. */
-export function renderPlowUnsubscribePage(props: {
-  token: string;
-  listName?: string | null;
-}): RemixNode {
-  return (
-    <PlowShell title={`Unsubscribe · ${SITE_TITLE}`}>
-      <main mix={[pageStyles]}>
-        <Panel>
-          <h1>Unsubscribe</h1>
-          <p>Stop all email from {props.listName ?? "Where the Plow"}?</p>
-          <form method="post" action={plowRoutes.unsubscribeAction.href()}>
-            <input type="hidden" name="token" value={props.token} />
-            <Button type="submit" variant="danger">
-              Unsubscribe
-            </Button>
-          </form>
-        </Panel>
-      </main>
-    </PlowShell>
-  );
+export function PlowUnsubscribePage(
+  handle: Handle<{
+    token: string;
+    listName?: string | null;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <PlowShell title={`Unsubscribe · ${SITE_TITLE}`}>
+        <main mix={[pageStyles]}>
+          <Panel>
+            <h1>Unsubscribe</h1>
+            <p>Stop all email from {props.listName ?? "Where the Plow"}?</p>
+            <form method="post" action={plowRoutes.unsubscribeAction.href()}>
+              <input type="hidden" name="token" value={props.token} />
+              <Button type="submit" variant="danger">
+                Unsubscribe
+              </Button>
+            </form>
+          </Panel>
+        </main>
+      </PlowShell>
+    );
+  };
 }

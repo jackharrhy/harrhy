@@ -1,14 +1,14 @@
 export {
-  renderPlowMessagePage,
-  renderPlowUnsubscribePage,
+  PlowMessagePage,
+  PlowUnsubscribePage,
   type PlowPublicSource,
 } from "./shell.tsx";
-export { renderPlowMapPage } from "./map.tsx";
+export { PlowMapPage } from "./map.tsx";
 export {
-  renderPlowManageForbidden,
-  renderPlowManagePage,
+  PlowManageForbidden,
+  PlowManagePage,
   resolvePlowManageTab,
   type PlowManageTab,
 } from "./manage.tsx";
-export { renderPlowApiPage } from "./api-docs.tsx";
-export { renderPlowReplayPage } from "./replay.tsx";
+export { PlowApiPage } from "./api-docs.tsx";
+export { PlowReplayPage } from "./replay.tsx";

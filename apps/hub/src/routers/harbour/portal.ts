@@ -1,12 +1,13 @@
 import type { PdsSession } from "@harrhy/atproto";
 import { redirectToAuthBounce } from "@harrhy/orbit/http";
+import { createElement } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   HarbourManageSnapshot,
 } from "../../orbs/harbour/store/index.ts";
 import {
-  renderHarbourManageForbidden,
-  renderHarbourManagePage,
+  HarbourManageForbidden,
+  HarbourManagePage,
   resolveActivePortalTab,
 } from "../../views/harbour-manage.tsx";
 import { renderHtml } from "../../views/html.ts";
@@ -229,7 +230,7 @@ export function createPortalActions(
       const portalEntity = resolvePortalEntityForActor(snapshot, params.slug);
       if (!portalEntity) {
         return renderHtml(
-          renderHarbourManageForbidden({
+          createElement(HarbourManageForbidden, {
             actorDid: effectiveDid,
             actorHandle:
               effectiveDid === session.did ? session.handle : undefined,
@@ -247,7 +248,7 @@ export function createPortalActions(
       );
       const jobStatusFilter = parseJobStatusFilter(sp.get("status"));
       const htmlRes = await renderHtml(
-        renderHarbourManagePage({
+        createElement(HarbourManagePage, {
           actorDid: effectiveDid,
           actorHandle:
             effectiveDid === session.did ? session.handle : undefined,

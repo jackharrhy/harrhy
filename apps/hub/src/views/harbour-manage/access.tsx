@@ -7,7 +7,7 @@ import {
   Input,
   Text,
 } from "@harrhy/ui/native";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { HarbourManageSnapshot } from "../../orbs/harbour/store/index.ts";
 import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
 import {
@@ -39,25 +39,28 @@ const ACCESS_KINDS: ReadonlyArray<readonly [string, string]> = [
   ["person", "People"],
 ];
 
-export function renderAccessTab(params: {
-  snapshot: HarbourManageSnapshot;
-  entityKindFilter?: string;
-  selectedEntityId?: string;
-  actionPath: string;
-  portalHrefForEntity: (slug: string) => string;
-  memberDirectory?: Record<string, { name: string; contact: string }>;
-  buildHref: HarbourHrefBuilder;
-}): RemixNode {
-  const {
-    snapshot,
-    entityKindFilter,
-    selectedEntityId,
-    actionPath,
-    portalHrefForEntity,
-    memberDirectory,
-    buildHref,
-  } = params;
-  const { capabilities } = snapshot;
+export function AccessTab(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    entityKindFilter?: string;
+    selectedEntityId?: string;
+    actionPath: string;
+    portalHrefForEntity: (slug: string) => string;
+    memberDirectory?: Record<string, { name: string; contact: string }>;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      entityKindFilter,
+      selectedEntityId,
+      actionPath,
+      portalHrefForEntity,
+      memberDirectory,
+      buildHref,
+    } = handle.props;
+    const { capabilities } = snapshot;
 
   const entityById = new Map(snapshot.entities.map((e) => [e.entity_id, e]));
   const sortedGrants = snapshot.roleTuples.toSorted((a, b) => {
@@ -256,5 +259,6 @@ export function renderAccessTab(params: {
         )}
       </div>
     </>
-  );
+    );
+  };
 }

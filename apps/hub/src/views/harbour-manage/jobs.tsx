@@ -1,6 +1,6 @@
 import { Button, ButtonLink, Field, Input, Text } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
-import type { Handle, RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import {
   transitionHarbourJob,
   type HarbourJobState,
@@ -19,7 +19,6 @@ import {
   resolveImageSrc,
   workplaceBadgeTone,
   type HarbourHrefBuilder,
-  type HarbourTabRenderResult,
 } from "./helpers.ts";
 import {
   HarbourBadge,
@@ -99,33 +98,36 @@ export function HarbourJobsOverflowMenu(
   };
 }
 
-export function renderJobRow(options: {
-  job: EnrichedHarbourJob;
-  actionPath: string;
-  returnTo?: string;
-  tab: "jobs" | "overview";
-  statusFilter?: HarbourJobState;
-  editHref?: string;
-  showStatusBadge: boolean;
-  formatAffLabel: (slug: string) => string;
-}): RemixNode {
-  const {
-    job,
-    actionPath,
-    returnTo,
-    tab,
-    statusFilter,
-    editHref,
-    showStatusBadge,
-    formatAffLabel,
-  } = options;
-  const status = job.job_status as HarbourJobState;
-  const availableActions = MODERATION_ACTIONS.filter((a) =>
-    Boolean(transitionHarbourJob(status, a.event)),
-  );
+export function JobRow(
+  handle: Handle<{
+    job: EnrichedHarbourJob;
+    actionPath: string;
+    returnTo?: string;
+    tab: "jobs" | "overview";
+    statusFilter?: HarbourJobState;
+    editHref?: string;
+    showStatusBadge: boolean;
+    formatAffLabel: (slug: string) => string;
+  }>,
+) {
+  return () => {
+    const {
+      job,
+      actionPath,
+      returnTo,
+      tab,
+      statusFilter,
+      editHref,
+      showStatusBadge,
+      formatAffLabel,
+    } = handle.props;
+    const status = job.job_status as HarbourJobState;
+    const availableActions = MODERATION_ACTIONS.filter((a) =>
+      Boolean(transitionHarbourJob(status, a.event)),
+    );
 
-  return (
-    <div key={job.job_id} data-vt-row="1" mix={flatRowStyles}>
+    return (
+      <div data-vt-row="1" mix={flatRowStyles}>
       <div style="display:flex;align-items:flex-start;gap:0.85rem;min-width:0;flex:1">
         <div style="margin-top:0.08rem;flex-shrink:0">
           <RecordThumb
@@ -213,63 +215,44 @@ export function renderJobRow(options: {
         )}
       </div>
     </div>
-  );
+    );
+  };
 }
 
-export function renderJobsTab(params: {
-  snapshot: HarbourManageSnapshot;
-  jobStatusFilter: HarbourJobState;
-  searchQuery?: string;
-  editId?: string;
-  isNew?: boolean;
-  basePath: string;
-  actionPath: string;
-  extraQueryParams?: Record<string, string>;
-  buildHref: HarbourHrefBuilder;
-  formatAffLabel: (slug: string) => string;
-}): HarbourTabRenderResult {
-  const {
-    snapshot,
-    jobStatusFilter,
-    searchQuery,
-    editId,
-    isNew,
-    basePath,
-    actionPath,
-    extraQueryParams,
-    buildHref,
-    formatAffLabel,
-  } = params;
+export function JobEditorDialog(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    jobStatusFilter: HarbourJobState;
+    searchQuery?: string;
+    editId?: string;
+    isNew?: boolean;
+    actionPath: string;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      jobStatusFilter,
+      searchQuery,
+      editId,
+      isNew,
+      actionPath,
+      buildHref,
+    } = handle.props;
 
-  const countsByStatus = new Map<string, number>();
-  for (const j of snapshot.jobs) {
-    countsByStatus.set(
-      j.job_status,
-      (countsByStatus.get(j.job_status) ?? 0) + 1,
-    );
-  }
-  const needle = searchQuery?.trim().toLowerCase() ?? "";
-  const filteredJobs = snapshot.jobs.filter((j) => {
-    if (j.job_status !== jobStatusFilter) return false;
-    if (!needle) return true;
+    const editingJob = editId
+      ? snapshot.jobs.find((j) => j.job_id === editId)
+      : undefined;
+    if ((!editingJob && !isNew) || snapshot.entities.length === 0) return null;
+
+    const closeJobsHref = buildHref({
+      tab: "jobs",
+      status: jobStatusFilter,
+      q: searchQuery,
+    });
+
     return (
-      j.job_title.toLowerCase().includes(needle) ||
-      j.entity_name.toLowerCase().includes(needle) ||
-      (j.department ?? "").toLowerCase().includes(needle)
-    );
-  });
-  const editingJob = editId
-    ? snapshot.jobs.find((j) => j.job_id === editId)
-    : undefined;
-  const closeJobsHref = buildHref({
-    tab: "jobs",
-    status: jobStatusFilter,
-    q: searchQuery,
-  });
-
-  let editorDialog: RemixNode = null;
-  if ((editingJob || isNew) && snapshot.entities.length > 0) {
-    editorDialog = (
       <StudioEditorDialog
         title={editingJob ? `Edit ${editingJob.job_title}` : "Post a Job"}
         subtitle={
@@ -382,67 +365,110 @@ export function renderJobsTab(params: {
         </form>
       </StudioEditorDialog>
     );
-  }
+  };
+}
 
-  const mainBody = (
-    <>
-      <HarbourPageHeader
-        title="Job Review"
-        count={filteredJobs.length}
-        description="Review newly submitted and imported job postings before they appear on Silicon Harbour."
-        searchAction={basePath}
-        searchQuery={searchQuery}
-        searchPlaceholder="Search jobs or companies..."
-        hiddenFields={{
-          ...extraQueryParams,
-          tab: "jobs",
-          status: jobStatusFilter,
-        }}
-        pills={JOB_STATUSES.map((st) => ({
-          label: JOB_STATUS_LABELS[st],
-          href: buildHref({ tab: "jobs", status: st, q: searchQuery }),
-          active: jobStatusFilter === st,
-          count: countsByStatus.get(st) ?? 0,
-        }))}
-        rightSlot={<HarbourJobsOverflowMenu />}
-        createHref={
-          snapshot.entities.length > 0
-            ? buildHref({ tab: "jobs", status: jobStatusFilter, new: "1" })
-            : undefined
-        }
-        createLabel="+ Post Job"
-      />
+export function JobsTab(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    jobStatusFilter: HarbourJobState;
+    searchQuery?: string;
+    basePath: string;
+    actionPath: string;
+    extraQueryParams?: Record<string, string>;
+    buildHref: HarbourHrefBuilder;
+    formatAffLabel: (slug: string) => string;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      jobStatusFilter,
+      searchQuery,
+      basePath,
+      actionPath,
+      extraQueryParams,
+      buildHref,
+      formatAffLabel,
+    } = handle.props;
 
-      <div mix={listCardStyles}>
-        {filteredJobs.length === 0 ? (
-          <div mix={emptyStateStyles}>
-            <Text tone="muted">
-              {jobStatusFilter === "pending" && !needle
-                ? "All caught up. No job postings are waiting for review."
-                : "No job postings match these filters."}
-            </Text>
-          </div>
-        ) : (
-          filteredJobs.slice(0, 100).map((job) =>
-            renderJobRow({
-              job,
-              actionPath,
-              tab: "jobs",
-              statusFilter: jobStatusFilter,
-              editHref: buildHref({
-                tab: "jobs",
-                status: jobStatusFilter,
-                q: searchQuery,
-                edit: job.job_id,
-              }),
-              showStatusBadge: true,
-              formatAffLabel,
-            }),
-          )
-        )}
-      </div>
-    </>
-  );
+    const countsByStatus = new Map<string, number>();
+    for (const j of snapshot.jobs) {
+      countsByStatus.set(
+        j.job_status,
+        (countsByStatus.get(j.job_status) ?? 0) + 1,
+      );
+    }
+    const needle = searchQuery?.trim().toLowerCase() ?? "";
+    const filteredJobs = snapshot.jobs.filter((j) => {
+      if (j.job_status !== jobStatusFilter) return false;
+      if (!needle) return true;
+      return (
+        j.job_title.toLowerCase().includes(needle) ||
+        j.entity_name.toLowerCase().includes(needle) ||
+        (j.department ?? "").toLowerCase().includes(needle)
+      );
+    });
 
-  return { mainBody, editorDialog };
+    return (
+      <>
+        <HarbourPageHeader
+          title="Job Review"
+          count={filteredJobs.length}
+          description="Review newly submitted and imported job postings before they appear on Silicon Harbour."
+          searchAction={basePath}
+          searchQuery={searchQuery}
+          searchPlaceholder="Search jobs or companies..."
+          hiddenFields={{
+            ...extraQueryParams,
+            tab: "jobs",
+            status: jobStatusFilter,
+          }}
+          pills={JOB_STATUSES.map((st) => ({
+            label: JOB_STATUS_LABELS[st],
+            href: buildHref({ tab: "jobs", status: st, q: searchQuery }),
+            active: jobStatusFilter === st,
+            count: countsByStatus.get(st) ?? 0,
+          }))}
+          rightSlot={<HarbourJobsOverflowMenu />}
+          createHref={
+            snapshot.entities.length > 0
+              ? buildHref({ tab: "jobs", status: jobStatusFilter, new: "1" })
+              : undefined
+          }
+          createLabel="+ Post Job"
+        />
+
+        <div mix={listCardStyles}>
+          {filteredJobs.length === 0 ? (
+            <div mix={emptyStateStyles}>
+              <Text tone="muted">
+                {jobStatusFilter === "pending" && !needle
+                  ? "All caught up. No job postings are waiting for review."
+                  : "No job postings match these filters."}
+              </Text>
+            </div>
+          ) : (
+            filteredJobs.slice(0, 100).map((job) => (
+              <JobRow
+                key={job.job_id}
+                job={job}
+                actionPath={actionPath}
+                tab="jobs"
+                statusFilter={jobStatusFilter}
+                editHref={buildHref({
+                  tab: "jobs",
+                  status: jobStatusFilter,
+                  q: searchQuery,
+                  edit: job.job_id,
+                })}
+                showStatusBadge={true}
+                formatAffLabel={formatAffLabel}
+              />
+            ))
+          )}
+        </div>
+      </>
+    );
+  };
 }

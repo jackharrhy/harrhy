@@ -35,7 +35,8 @@ import {
   createSiteOrbSyncAdapter,
   serveR2SiteAsset,
 } from "../src/site-adapter.ts";
-import { renderClaimPage, renderLoginPage } from "../src/views/auth.tsx";
+import { createElement } from "remix/component";
+import { ClaimPage, LoginPage } from "../src/views/auth.tsx";
 import { renderHtml } from "../src/views/html.ts";
 
 test("SiteOrb persists public published_uri, private ATProto space_uri, and site_members with RBAC", async () => {
@@ -321,8 +322,8 @@ test("Auth router rejects untrusted /bounce origins and serves Spaces-scoped OAu
     createDevSession: async (): Promise<PdsSession> => {
       throw new Error("unused");
     },
-    renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
-    renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
+    renderLoginHtml: (p) => renderHtml(createElement(LoginPage, p)),
+    renderClaimHtml: (p) => renderHtml(createElement(ClaimPage, p)),
   });
 
   const evilBounce = await router.fetch(

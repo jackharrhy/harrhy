@@ -1,6 +1,7 @@
 import type { PdsSession } from "@harrhy/atproto";
 import { redirectToAuthBounce } from "@harrhy/orbit/http";
 import type { RemixNode } from "remix/component";
+import { renderToString } from "remix/component/server";
 import type { Action, RequestContext } from "remix/router";
 import { get, post, put, route } from "remix/routes";
 import type { HubEnv } from "../../env.ts";
@@ -11,7 +12,7 @@ import {
   type FourmStore,
   type FourmUserRow,
 } from "../../orbs/fourm/store/index.ts";
-import { renderFourmDocument } from "../../views/fourm.tsx";
+import { FourmDocument, FourmErrorBody } from "../../views/fourm.tsx";
 
 export const fourmRoutes = route({
   home: get("/"),
@@ -208,13 +209,16 @@ export function createFourmRouterContext(
   ): Promise<Response> {
     const resolvedBanner =
       banner !== undefined ? banner : await callOrb("getBanner", []);
-    const rendered = await renderFourmDocument({
-      title,
-      member: viewer,
-      banner: resolvedBanner,
-      html: rawHtml,
-      body,
-    });
+    const rendered = await renderToString(
+      <FourmDocument
+        title={title}
+        member={viewer}
+        banner={resolvedBanner}
+        html={rawHtml}
+      >
+        {body}
+      </FourmDocument>,
+    );
     return htmlResponse(rendered);
   }
 
@@ -230,4 +234,22 @@ export function createFourmRouterContext(
     getCookieDomain,
     bucket: deps.bucket,
   };
+}
+
+/** 4orm's own 404/500 page, in the 4orm shell with the viewer's nav. */
+export async function renderFourmError(
+  ctx: FourmRouterContext,
+  request: Request,
+  status: 404 | 500,
+): Promise<Response> {
+  const viewer =
+    status === 404 ? await ctx.resolveViewer(request).catch(() => null) : null;
+  const page = await ctx.renderDoc(
+    status === 404 ? "not found - 4orm" : "error - 4orm",
+    viewer,
+    <FourmErrorBody status={status} />,
+    undefined,
+    status === 404 ? undefined : null,
+  );
+  return new Response(page.body, { status, headers: page.headers });
 }

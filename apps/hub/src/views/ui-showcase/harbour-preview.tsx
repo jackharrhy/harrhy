@@ -1,5 +1,5 @@
 import { StudioSegmentedControl } from "@harrhy/ui/studio";
-import type { RemixNode } from "remix/component";
+import type { Handle, RemixNode } from "remix/component";
 import type { HarbourJobState } from "../../orbs/harbour-job.machine.gen.ts";
 import type {
   HarbourActorCapabilities,
@@ -7,7 +7,7 @@ import type {
   HarbourManageSnapshot,
 } from "../../orbs/harbour/store/index.ts";
 import {
-  renderHarbourManagePage,
+  HarbourManagePage,
   resolveActiveManageTab,
   resolveActivePortalTab,
 } from "../harbour-manage.tsx";
@@ -187,7 +187,7 @@ const roleHref = (nextRole: HarbourProtoRole) => {
   return `/prototypes/harbour-manage?${sp.toString()}`;
 };
 
-export function renderHarbourManagePrototype(props: {
+export interface HarbourManagePrototypeProps {
   role: HarbourProtoRole;
   tab?: string;
   jobStatusFilter?: HarbourJobState;
@@ -197,90 +197,103 @@ export function renderHarbourManagePrototype(props: {
   editId?: string;
   isNew?: boolean;
   entityId?: string;
-}): RemixNode {
-  const snapshot = buildHarbourPrototypeSnapshot(props.role);
-  const isPortalRole =
-    props.role === "technl-admin" || props.role === "technl-mod";
-  const portalEntity = isPortalRole
-    ? snapshot.entities.find((e) => e.entity_id === "technl")
-    : undefined;
-  const activeTab = portalEntity
-    ? resolveActivePortalTab(props.tab, portalEntity, snapshot)
-    : resolveActiveManageTab(props.tab, snapshot.capabilities);
+}
 
-  const roleSwitcher = (
-    <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
-      <span style="font-size:0.7rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
-        View as
-      </span>
-      <StudioSegmentedControl
-        options={(
-          [
-            ["superadmin", "Admin"],
-            ["technl-admin", "techNL Portal"],
-            ["technl-mod", "techNL Mod"],
-            ["technl-coadmin", "Co-Admin"],
-          ] as const
-        ).map(([id, label]) => ({
-          label,
-          href: roleHref(id),
-          active: props.role === id,
-        }))}
+export function HarbourManagePrototype(
+  handle: Handle<HarbourManagePrototypeProps>,
+) {
+  return () => {
+    const props = handle.props;
+    const snapshot = buildHarbourPrototypeSnapshot(props.role);
+    const isPortalRole =
+      props.role === "technl-admin" || props.role === "technl-mod";
+    const portalEntity = isPortalRole
+      ? snapshot.entities.find((e) => e.entity_id === "technl")
+      : undefined;
+    const activeTab = portalEntity
+      ? resolveActivePortalTab(props.tab, portalEntity, snapshot)
+      : resolveActiveManageTab(props.tab, snapshot.capabilities);
+
+    const roleSwitcher = (
+      <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
+        <span style="font-size:0.7rem;color:var(--hui-muted);font-family:var(--hui-font-mono)">
+          View as
+        </span>
+        <StudioSegmentedControl
+          options={(
+            [
+              ["superadmin", "Admin"],
+              ["technl-admin", "techNL Portal"],
+              ["technl-mod", "techNL Mod"],
+              ["technl-coadmin", "Co-Admin"],
+            ] as const
+          ).map(([id, label]) => ({
+            label,
+            href: roleHref(id),
+            active: props.role === id,
+          }))}
+        />
+      </div>
+    );
+
+    const actorDid =
+      props.role === "superadmin"
+        ? "member-jack"
+        : props.role === "technl-mod"
+          ? "member-bob"
+          : "member-alice";
+
+    return (
+      <HarbourManagePage
+        actorDid={actorDid}
+        actorHandle={FIXTURE_MEMBER_DIRECTORY[actorDid]?.name}
+        activeTab={activeTab}
+        portalEntity={portalEntity}
+        jobStatusFilter={props.jobStatusFilter ?? "pending"}
+        memberFilter={props.memberFilter ?? "members"}
+        entityKindFilter={props.kind}
+        searchQuery={props.q}
+        editId={props.editId}
+        isNew={props.isNew}
+        selectedEntityId={props.entityId}
+        snapshot={snapshot}
+        analytics={
+          snapshot.capabilities.canReadAnalytics ? SAMPLE_ANALYTICS : null
+        }
+        basePath="/prototypes/harbour-manage"
+        adminBasePath="/prototypes/harbour-manage?role=superadmin"
+        actionPath="/prototypes/harbour-manage"
+        portalHrefForEntity={() =>
+          "/prototypes/harbour-manage?role=technl-admin"
+        }
+        extraQueryParams={{ role: props.role }}
+        topRightSlot={roleSwitcher}
+        extraNavSections={[
+          {
+            title: "@harrhy/ui",
+            items: [
+              {
+                id: "back-primitives",
+                label: "Component Library",
+                href: "/primitives/buttons?theme=graphite",
+              },
+              {
+                id: "proto-teacms",
+                label: "TeaCMS Preview",
+                href: "/prototypes/teacms",
+              },
+              {
+                id: "proto-telemetry",
+                label: "Telemetry Preview",
+                href: "/prototypes/telemetry",
+              },
+            ],
+          },
+        ]}
+        footerLabel="Preview mode"
+        liveSiteHref="http://siliconharbour.localhost:4200/"
+        memberDirectory={FIXTURE_MEMBER_DIRECTORY}
       />
-    </div>
-  );
-
-  const actorDid =
-    props.role === "superadmin"
-      ? "member-jack"
-      : props.role === "technl-mod"
-        ? "member-bob"
-        : "member-alice";
-
-  return renderHarbourManagePage({
-    actorDid,
-    actorHandle: FIXTURE_MEMBER_DIRECTORY[actorDid]?.name,
-    activeTab,
-    portalEntity,
-    jobStatusFilter: props.jobStatusFilter ?? "pending",
-    memberFilter: props.memberFilter ?? "members",
-    entityKindFilter: props.kind,
-    searchQuery: props.q,
-    editId: props.editId,
-    isNew: props.isNew,
-    selectedEntityId: props.entityId,
-    snapshot,
-    analytics: snapshot.capabilities.canReadAnalytics ? SAMPLE_ANALYTICS : null,
-    basePath: "/prototypes/harbour-manage",
-    adminBasePath: "/prototypes/harbour-manage?role=superadmin",
-    actionPath: "/prototypes/harbour-manage",
-    portalHrefForEntity: () => "/prototypes/harbour-manage?role=technl-admin",
-    extraQueryParams: { role: props.role },
-    topRightSlot: roleSwitcher,
-    extraNavSections: [
-      {
-        title: "@harrhy/ui",
-        items: [
-          {
-            id: "back-primitives",
-            label: "Component Library",
-            href: "/primitives/buttons?theme=graphite",
-          },
-          {
-            id: "proto-teacms",
-            label: "TeaCMS Preview",
-            href: "/prototypes/teacms",
-          },
-          {
-            id: "proto-telemetry",
-            label: "Telemetry Preview",
-            href: "/prototypes/telemetry",
-          },
-        ],
-      },
-    ],
-    footerLabel: "Preview mode",
-    liveSiteHref: "http://siliconharbour.localhost:4200/",
-    memberDirectory: FIXTURE_MEMBER_DIRECTORY,
-  });
+    );
+  };
 }

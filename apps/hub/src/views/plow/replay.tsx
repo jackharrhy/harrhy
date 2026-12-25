@@ -1,7 +1,7 @@
 import { Button, Input, Stack } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 import { plowRoutes } from "../../plow/routes.ts";
 import {
   compactStyles,
@@ -166,8 +166,8 @@ const fieldRowStyles = css({
 
 const progressStyles = css({ width: "100%", accentColor: tokens.accent });
 
-export function renderPlowReplayPage(): RemixNode {
-  return (
+export function PlowReplayPage(_handle: Handle) {
+  return () => (
     <PlowShell title={`Replay studio · ${SITE_TITLE}`}>
       <div mix={[studioStyles]}>
         <section mix={[stageStyles]} aria-label="Replay preview">

@@ -1,7 +1,8 @@
-import { renderPlowMessagePage } from "../views/plow/shell.tsx";
-import { renderHarbourErrorPage } from "../views/harbour/error.tsx";
+import { PlowMessagePage } from "../views/plow/shell.tsx";
+import { HarbourErrorPage } from "../views/harbour/error.tsx";
 import { createPublicSiteRouter, createTeaCmsRouter } from "@harrhy/teacms";
 import { pageNeedsCrossOriginIsolation } from "@harrhy/teacms/plugins";
+import { createElement } from "remix/component";
 import { brandHref, siteBrand, type SiteBrandId } from "../brand.ts";
 import { reveal, type HubContext } from "../context.ts";
 import {
@@ -18,14 +19,14 @@ import {
 } from "../shared/sites.ts";
 import { sitePageRowToGardenNote } from "../site-adapter.ts";
 import {
-  renderAccountHomePage,
-  renderClaimPage,
-  renderCliAuthorizePage,
-  renderLoginPage,
+  AccountHomePage,
+  AuthErrorPage,
+  ClaimPage,
+  CliAuthorizePage,
+  LoginPage,
   type AuthServiceItem,
-  renderAuthErrorPage,
 } from "../views/auth.tsx";
-import { renderGardenNotFound, renderGardenPage } from "../views/garden.tsx";
+import { GardenNotFound, GardenPage } from "../views/garden.tsx";
 import { renderHtml } from "../views/html.ts";
 import { renderNowPlayingFragment } from "../views/now-playing.tsx";
 import { createAuthRouter } from "./auth.ts";
@@ -70,7 +71,8 @@ const authApp: HubAppModule = {
   id: "auth",
   resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: false,
-  renderError: (status) => renderHtml(renderAuthErrorPage(status), status),
+  renderError: (status) =>
+    renderHtml(createElement(AuthErrorPage, { status }), status),
   handle({ request, url: requestUrl, hub }) {
     if (
       requestUrl.pathname === "/api/fire" ||
@@ -93,9 +95,10 @@ const authApp: HubAppModule = {
       createOAuthClient: (origin) => hub.auth.createOAuthClient(origin),
       createDevSession: (handle, password) =>
         hub.auth.createDevSession(handle, password),
-      renderLoginHtml: (p) => renderHtml(renderLoginPage(p)),
-      renderClaimHtml: (p) => renderHtml(renderClaimPage(p)),
-      renderCliAuthorizeHtml: (p) => renderHtml(renderCliAuthorizePage(p)),
+      renderLoginHtml: (p) => renderHtml(createElement(LoginPage, p)),
+      renderClaimHtml: (p) => renderHtml(createElement(ClaimPage, p)),
+      renderCliAuthorizeHtml: (p) =>
+        renderHtml(createElement(CliAuthorizePage, p)),
       async renderAccountHomeHtml({ session, url }) {
         const isOperator = Boolean(
           hub.config.operatorDid && session.did === hub.config.operatorDid,
@@ -217,7 +220,7 @@ const authApp: HubAppModule = {
         }
 
         return renderHtml(
-          renderAccountHomePage({
+          createElement(AccountHomePage, {
             handle: session.handle,
             did: session.did,
             isOperator,
@@ -261,7 +264,8 @@ const harbourApp: HubAppModule = {
     p === "/siliconharbour.svg" || p.startsWith("/assets/") ? p : null,
   telemetry: true,
   telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
-  renderError: (status) => renderHtml(renderHarbourErrorPage(status), status),
+  renderError: (status) =>
+    renderHtml(createElement(HarbourErrorPage, { status }), status),
   handle({ request, hub }) {
     return handleHarbourRequest(request, hub.env, (req) =>
       hub.auth.readSession(req),
@@ -277,7 +281,8 @@ const plowApp: HubAppModule = {
   telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
   renderError: (status) =>
     renderHtml(
-      renderPlowMessagePage(
+      createElement(
+        PlowMessagePage,
         status === 404
           ? {
               title: "Page not found",
@@ -359,7 +364,7 @@ const gardenApp: HubAppModule = {
         (await hub.sites.getViews("jack")).pages.map(sitePageRowToGardenNote),
       canViewPrivate: (session) => hub.sites.canAccess(session, "jack"),
       renderGardenPageHtml: async (p) => {
-        const res = await renderHtml(renderGardenPage(p));
+        const res = await renderHtml(createElement(GardenPage, p));
         const plugins = await hub.plugins.getEnabled("jack");
         if (pageNeedsCrossOriginIsolation(p.note.content, plugins)) {
           res.headers.set("Cross-Origin-Opener-Policy", "same-origin");
@@ -367,7 +372,8 @@ const gardenApp: HubAppModule = {
         }
         return res;
       },
-      renderGardenNotFoundHtml: (p) => renderHtml(renderGardenNotFound(p), 404),
+      renderGardenNotFoundHtml: (p) =>
+        renderHtml(createElement(GardenNotFound, p), 404),
       renderRssXml: (notes, source, origin) =>
         renderRssFeed(notes, source, origin),
       renderNowPlayingFragment,

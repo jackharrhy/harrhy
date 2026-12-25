@@ -1,10 +1,11 @@
 import { handleAuthBounceCallback } from "@harrhy/atproto";
 import { jsonResponse, redirectToAuthBounce } from "@harrhy/orbit/http";
 import type { AnalyticsSummaryData } from "@harrhy/ui/analytics";
+import { createElement } from "remix/component";
 import { HARBOUR_CAPABILITIES } from "../../orbs/harbour/store/index.ts";
 import {
-  renderHarbourManageForbidden,
-  renderHarbourManagePage,
+  HarbourManageForbidden,
+  HarbourManagePage,
   resolveActiveManageTab,
 } from "../../views/harbour-manage.tsx";
 import { renderHtml } from "../../views/html.ts";
@@ -404,7 +405,7 @@ export function createManageActions(
         snapshot.capabilities.managedEntityIds.length > 0;
       if (!hasAnyAccess) {
         return renderHtml(
-          renderHarbourManageForbidden({
+          createElement(HarbourManageForbidden, {
             actorDid: effectiveDid,
             actorHandle:
               effectiveDid === session.did ? session.handle : undefined,
@@ -453,7 +454,7 @@ export function createManageActions(
         }
       }
       const htmlRes = await renderHtml(
-        renderHarbourManagePage({
+        createElement(HarbourManagePage, {
           actorDid: effectiveDid,
           actorHandle:
             effectiveDid === session.did ? session.handle : undefined,

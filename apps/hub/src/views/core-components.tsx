@@ -1,4 +1,4 @@
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 import { parseYouTubeInput } from "../shared/sites.ts";
 
 const embedBoxStyles = css({
@@ -20,65 +20,73 @@ const embedBoxStyles = css({
   },
 });
 
-export function renderCoreMediaComponent(
-  name: string,
-  props: Record<string, string>,
-): RemixNode | null {
-  if (name === "YouTube") {
-    const yt = parseYouTubeInput(props.id || props.url);
-    if (!yt) return null;
-    const startSec = props.start ? Number(props.start) : yt.start;
-    const embedSrc =
-      startSec && Number.isFinite(startSec) && startSec > 0
-        ? `https://www.youtube-nocookie.com/embed/${yt.id}?start=${Math.floor(startSec)}`
-        : yt.embedUrl;
-    const customTitle =
-      props.title && props.title.trim().toLowerCase() !== "youtube video player"
-        ? props.title
-        : "";
-    return (
-      <figure mix={embedBoxStyles}>
-        {customTitle && <div className="embed-title">{customTitle}</div>}
-        <iframe
-          src={embedSrc}
-          title={customTitle || "YouTube video"}
-          loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-          style={{ aspectRatio: "16 / 9", height: "auto" }}
-        />
-        {props.credit && (
-          <figcaption className="embed-credit">{props.credit}</figcaption>
-        )}
-      </figure>
-    );
-  }
-
-  if (name === "AudioEmbed") {
-    const url = props.url ?? "";
-    if (!url) return null;
-    const yt = parseYouTubeInput(url);
-    if (yt) {
-      return renderCoreMediaComponent("YouTube", {
-        id: yt.id,
-        start: yt.start ? String(yt.start) : "",
-        title: props.title ?? "",
-        credit: props.credit ?? "",
-      });
+export function CoreMediaComponent(
+  handle: Handle<{ name: string; props: Record<string, string> }>,
+) {
+  return () => {
+    const { name, props } = handle.props;
+    if (name === "YouTube") {
+      const yt = parseYouTubeInput(props.id || props.url);
+      if (!yt) return null;
+      const startSec = props.start ? Number(props.start) : yt.start;
+      const embedSrc =
+        startSec && Number.isFinite(startSec) && startSec > 0
+          ? `https://www.youtube-nocookie.com/embed/${yt.id}?start=${Math.floor(startSec)}`
+          : yt.embedUrl;
+      const customTitle =
+        props.title &&
+        props.title.trim().toLowerCase() !== "youtube video player"
+          ? props.title
+          : "";
+      return (
+        <figure mix={embedBoxStyles}>
+          {customTitle && <div className="embed-title">{customTitle}</div>}
+          <iframe
+            src={embedSrc}
+            title={customTitle || "YouTube video"}
+            loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+            style={{ aspectRatio: "16 / 9", height: "auto" }}
+          />
+          {props.credit && (
+            <figcaption className="embed-credit">{props.credit}</figcaption>
+          )}
+        </figure>
+      );
     }
-    return (
-      <div mix={embedBoxStyles}>
-        {props.title && <div className="embed-title">{props.title}</div>}
-        <iframe
-          src={url}
-          title={props.title || "Embedded media"}
-          loading="lazy"
-          allow="autoplay; encrypted-media; fullscreen"
-        />
-        {props.credit && <div className="embed-credit">{props.credit}</div>}
-      </div>
-    );
-  }
 
-  return null;
+    if (name === "AudioEmbed") {
+      const url = props.url ?? "";
+      if (!url) return null;
+      const yt = parseYouTubeInput(url);
+      if (yt) {
+        return (
+          <CoreMediaComponent
+            name="YouTube"
+            props={{
+              id: yt.id,
+              start: yt.start ? String(yt.start) : "",
+              title: props.title ?? "",
+              credit: props.credit ?? "",
+            }}
+          />
+        );
+      }
+      return (
+        <div mix={embedBoxStyles}>
+          {props.title && <div className="embed-title">{props.title}</div>}
+          <iframe
+            src={url}
+            title={props.title || "Embedded media"}
+            loading="lazy"
+            allow="autoplay; encrypted-media; fullscreen"
+          />
+          {props.credit && <div className="embed-credit">{props.credit}</div>}
+        </div>
+      );
+    }
+
+    return null;
+  };
 }

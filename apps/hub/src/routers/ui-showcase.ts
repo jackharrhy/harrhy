@@ -1,13 +1,14 @@
+import { createElement } from "remix/component";
 import { createRouter } from "remix/router";
 import { get, route } from "remix/routes";
 import type { HarbourJobState } from "../orbs/harbour-job.machine.gen.ts";
 import { renderHtml } from "../views/html.ts";
 import {
-  renderHarbourManagePrototype,
-  renderTeaCmsPrototype,
-  renderTelemetryPrototype,
-  renderUiPrimitivesPage,
+  HarbourManagePrototype,
   SHOWCASE_THEMES,
+  TeaCmsPrototype,
+  TelemetryPrototype,
+  UiPrimitivesPage,
   type HarbourProtoRole,
   type PrimitiveStoryId,
   type ShowcaseThemeId,
@@ -75,7 +76,7 @@ export function createUiShowcaseRouter() {
           ? (raw as PrimitiveStoryId)
           : "buttons";
         const themeId = parseThemeId(url.searchParams.get("theme"));
-        return renderHtml(renderUiPrimitivesPage({ story, themeId }));
+        return renderHtml(createElement(UiPrimitivesPage, { story, themeId }));
       },
 
       harbourManage({ url }) {
@@ -96,7 +97,7 @@ export function createUiShowcaseRouter() {
             ? rawFilter
             : "members";
         return renderHtml(
-          renderHarbourManagePrototype({
+          createElement(HarbourManagePrototype, {
             role,
             tab: sp.get("tab") ?? undefined,
             jobStatusFilter,
@@ -111,11 +112,11 @@ export function createUiShowcaseRouter() {
       },
 
       teacms() {
-        return renderHtml(renderTeaCmsPrototype());
+        return renderHtml(createElement(TeaCmsPrototype, {}));
       },
 
       telemetry() {
-        return renderHtml(renderTelemetryPrototype());
+        return renderHtml(createElement(TelemetryPrototype, {}));
       },
     },
   });

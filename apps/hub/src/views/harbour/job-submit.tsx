@@ -1,5 +1,5 @@
 import { Button, Input, Textarea } from "@harrhy/ui/native";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import {
   HarbourSearchableSelect,
   type HarbourSelectOption,
@@ -24,10 +24,10 @@ export interface HarbourJobSubmitPageProps {
   values?: Record<string, string>;
 }
 
-export function renderHarbourJobSubmitPage(
-  props: HarbourJobSubmitPageProps,
-): RemixNode {
-  const v = props.values ?? {};
+export function HarbourJobSubmitPage(handle: Handle<HarbourJobSubmitPageProps>) {
+  return () => {
+    const props = handle.props;
+    const v = props.values ?? {};
   const companiesSorted = [...props.companies].toSorted((a, b) =>
     a.entity_name.localeCompare(b.entity_name),
   );
@@ -352,5 +352,6 @@ export function renderHarbourJobSubmitPage(
         )}
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }

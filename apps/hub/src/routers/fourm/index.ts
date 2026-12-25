@@ -8,37 +8,19 @@ import {
   type HubEnv,
 } from "../../env.ts";
 import { FourmError } from "../../orbs/fourm/store/index.ts";
-import { createAdminActions } from "./admin.ts";
-import { createForumActions } from "./forum.ts";
+import { createAdminActions } from "./admin.tsx";
+import { createForumActions } from "./forum.tsx";
 import {
   createFourmRouterContext,
   fourmRoutes,
+  renderFourmError,
   type FourmClient,
   type FourmRouterDeps,
-} from "./helpers.ts";
-import { createPublicActions } from "./public.ts";
-import { createSettingsActions } from "./settings.ts";
-import { createSocialActions } from "./social.ts";
+} from "./helpers.tsx";
+import { createPublicActions } from "./public.tsx";
+import { createSettingsActions } from "./settings.tsx";
+import { createSocialActions } from "./social.tsx";
 import { wantsHtml } from "../../error-page.ts";
-import { renderFourmErrorBody } from "../../views/fourm/views.tsx";
-
-/** 4orm's own 404/500 page, in the 4orm shell with the viewer's nav. */
-async function renderFourmError(
-  ctx: ReturnType<typeof createFourmRouterContext>,
-  request: Request,
-  status: 404 | 500,
-): Promise<Response> {
-  const viewer =
-    status === 404 ? await ctx.resolveViewer(request).catch(() => null) : null;
-  const page = await ctx.renderDoc(
-    status === 404 ? "not found - 4orm" : "error - 4orm",
-    viewer,
-    renderFourmErrorBody(status),
-    undefined,
-    status === 404 ? undefined : null,
-  );
-  return new Response(page.body, { status, headers: page.headers });
-}
 
 function createFourmRouter(client: FourmClient, deps?: FourmRouterDeps) {
   const ctx = createFourmRouterContext(client, deps);

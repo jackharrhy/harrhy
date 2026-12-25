@@ -1,4 +1,4 @@
-import type { Handle, RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import { HarbourCopyButton } from "../../client/harbour-islands.tsx";
 import { HarbourShell } from "./shell.tsx";
 import {
@@ -21,8 +21,9 @@ import {
   urlCodeStyles,
 } from "./styles.ts";
 
-export function renderHarbourAboutPage(): RemixNode {
-  const h2Style =
+export function HarbourAboutPage() {
+  return () => {
+    const h2Style =
     "margin:1.75rem 0 0.5rem;font-size:1.35rem;font-weight:700;color:var(--hui-ink);letter-spacing:-0.015em";
   const h3Style =
     "margin:1.35rem 0 0.4rem;font-size:1.05rem;font-weight:600;color:var(--hui-ink)";
@@ -236,7 +237,8 @@ export function renderHarbourAboutPage(): RemixNode {
         </p>
       </article>
     </HarbourShell>
-  );
+    );
+  };
 }
 
 function FeedUrlCard(
@@ -278,8 +280,9 @@ function FeedUrlCard(
   };
 }
 
-export function renderHarbourStayConnectedPage(): RemixNode {
-  const siteUrl = "https://siliconharbour.dev";
+export function HarbourStayConnectedPage() {
+  return () => {
+    const siteUrl = "https://siliconharbour.dev";
   return (
     <HarbourShell
       title="St. John's Tech Feeds and Updates | Silicon Harbour"
@@ -454,7 +457,8 @@ export function renderHarbourStayConnectedPage(): RemixNode {
         </section>
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }
 
 const API_ENDPOINTS_DOC: ReadonlyArray<{
@@ -524,10 +528,14 @@ export interface HarbourMcpToolDoc {
   access?: "public" | "authenticated";
 }
 
-export function renderHarbourApiPage(props: {
-  mcpTools: readonly HarbourMcpToolDoc[];
-}): RemixNode {
-  const mcpConfigJson = JSON.stringify(
+export function HarbourApiPage(
+  handle: Handle<{
+    mcpTools: readonly HarbourMcpToolDoc[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const mcpConfigJson = JSON.stringify(
     {
       mcpServers: {
         siliconharbour: {
@@ -808,7 +816,8 @@ export function renderHarbourApiPage(props: {
         </section>
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }
 
 export interface HarbourSitemapSection {
@@ -816,10 +825,14 @@ export interface HarbourSitemapSection {
   entries: ReadonlyArray<{ path: string; label?: string }>;
 }
 
-export function renderHarbourSitemapPage(props: {
-  sections: readonly HarbourSitemapSection[];
-}): RemixNode {
-  const total = props.sections.reduce((acc, s) => acc + s.entries.length, 0);
+export function HarbourSitemapPage(
+  handle: Handle<{
+    sections: readonly HarbourSitemapSection[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const total = props.sections.reduce((acc, s) => acc + s.entries.length, 0);
   return (
     <HarbourShell title="Sitemap | Silicon Harbour" active="sitemap">
       <div style="max-width:56rem;margin:0 auto;display:flex;flex-direction:column;gap:2rem">
@@ -865,5 +878,6 @@ export function renderHarbourSitemapPage(props: {
         )}
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }

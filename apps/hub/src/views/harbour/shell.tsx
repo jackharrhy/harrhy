@@ -261,136 +261,150 @@ export function WorkplaceBadge(
   };
 }
 
-function renderInlineRichSegments(
-  text: string,
-  lookup: EntityLookupMap,
-  keyPrefix: string,
-): RemixNode[] {
-  const nodes: RemixNode[] = [];
-  const tokenRe =
-    /\[\[([^\]]+)\]\]|\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)|\*\*([^*]+)\*\*|`([^`]+)`|\*([^*]+)\*/g;
-  let lastIdx = 0;
-  let match: RegExpExecArray | null;
-  let seq = 0;
+function InlineRichSegments(
+  handle: Handle<{
+    text: string;
+    lookup: EntityLookupMap;
+    keyPrefix: string;
+  }>,
+) {
+  return () => {
+    const { text, lookup, keyPrefix } = handle.props;
+    const nodes: RemixNode[] = [];
+    const tokenRe =
+      /\[\[([^\]]+)\]\]|\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)|\*\*([^*]+)\*\*|`([^`]+)`|\*([^*]+)\*/g;
+    let lastIdx = 0;
+    let match: RegExpExecArray | null;
+    let seq = 0;
 
-  while ((match = tokenRe.exec(text)) !== null) {
-    if (match.index > lastIdx) {
-      nodes.push(text.slice(lastIdx, match.index));
-    }
-    const key = `${keyPrefix}-${seq++}`;
-    if (match[1] !== undefined) {
-      const parsed = parseWikiBracketContent(match[1], lookup);
-      const linkNode = parsed.targetEntity ? (
-        <a
-          key={`${key}-link`}
-          href={entityDetailHref(parsed.targetEntity)}
-          mix={[inlineWikiLinkStyles]}
-        >
-          {parsed.targetEntity.entity_name}
-        </a>
-      ) : (
-        <strong key={`${key}-strong`}>{parsed.targetText}</strong>
-      );
-      if (parsed.role && parsed.prep) {
-        nodes.push(`${parsed.role} ${parsed.prep} `, linkNode);
-      } else {
-        nodes.push(linkNode);
+    while ((match = tokenRe.exec(text)) !== null) {
+      if (match.index > lastIdx) {
+        nodes.push(text.slice(lastIdx, match.index));
       }
-    } else if (match[2] !== undefined && match[3] !== undefined) {
-      const label = match[2];
-      const rawHref = match[3].trim();
-      const isInternal = rawHref.startsWith("/") && !rawHref.startsWith("//");
-      const safeHref = isInternal
-        ? rawHref
-        : rawHref.startsWith("mailto:")
-          ? rawHref
-          : normalizeExternalHref(rawHref);
-      if (safeHref) {
-        nodes.push(
+      const key = `${keyPrefix}-${seq++}`;
+      if (match[1] !== undefined) {
+        const parsed = parseWikiBracketContent(match[1], lookup);
+        const linkNode = parsed.targetEntity ? (
           <a
-            key={key}
-            href={safeHref}
-            target={isInternal ? undefined : "_blank"}
-            rel={isInternal ? undefined : "noopener noreferrer"}
+            key={`${key}-link`}
+            href={entityDetailHref(parsed.targetEntity)}
             mix={[inlineWikiLinkStyles]}
           >
-            {label}
-          </a>,
+            {parsed.targetEntity.entity_name}
+          </a>
+        ) : (
+          <strong key={`${key}-strong`}>{parsed.targetText}</strong>
         );
-      } else {
-        nodes.push(label);
+        if (parsed.role && parsed.prep) {
+          nodes.push(`${parsed.role} ${parsed.prep} `, linkNode);
+        } else {
+          nodes.push(linkNode);
+        }
+      } else if (match[2] !== undefined && match[3] !== undefined) {
+        const label = match[2];
+        const rawHref = match[3].trim();
+        const isInternal = rawHref.startsWith("/") && !rawHref.startsWith("//");
+        const safeHref = isInternal
+          ? rawHref
+          : rawHref.startsWith("mailto:")
+            ? rawHref
+            : normalizeExternalHref(rawHref);
+        if (safeHref) {
+          nodes.push(
+            <a
+              key={key}
+              href={safeHref}
+              target={isInternal ? undefined : "_blank"}
+              rel={isInternal ? undefined : "noopener noreferrer"}
+              mix={[inlineWikiLinkStyles]}
+            >
+              {label}
+            </a>,
+          );
+        } else {
+          nodes.push(label);
+        }
+      } else if (match[4] !== undefined) {
+        nodes.push(<strong key={key}>{match[4]}</strong>);
+      } else if (match[5] !== undefined) {
+        nodes.push(
+          <code
+            key={key}
+            style="font-family:var(--hui-font-mono);font-size:0.875em;background:var(--hui-elevated);padding:0.1rem 0.35rem"
+          >
+            {match[5]}
+          </code>,
+        );
+      } else if (match[6] !== undefined) {
+        nodes.push(<em key={key}>{match[6]}</em>);
       }
-    } else if (match[4] !== undefined) {
-      nodes.push(<strong key={key}>{match[4]}</strong>);
-    } else if (match[5] !== undefined) {
-      nodes.push(
-        <code
-          key={key}
-          style="font-family:var(--hui-font-mono);font-size:0.875em;background:var(--hui-elevated);padding:0.1rem 0.35rem"
-        >
-          {match[5]}
-        </code>,
-      );
-    } else if (match[6] !== undefined) {
-      nodes.push(<em key={key}>{match[6]}</em>);
+      lastIdx = match.index + match[0].length;
     }
-    lastIdx = match.index + match[0].length;
-  }
 
-  if (lastIdx < text.length) {
-    nodes.push(text.slice(lastIdx));
-  }
-  return nodes;
+    if (lastIdx < text.length) {
+      nodes.push(text.slice(lastIdx));
+    }
+    return <>{nodes}</>;
+  };
 }
 
-export function renderHarbourRichText(
-  raw: string | null | undefined,
-  lookup: EntityLookupMap = new Map(),
-): RemixNode {
-  if (!raw || !raw.trim()) return null;
-  const blocks = raw
-    .replace(/\r\n/g, "\n")
-    .trim()
-    .split(/\n{2,}/);
+export function HarbourRichText(
+  handle: Handle<{
+    raw: string | null | undefined;
+    lookup?: EntityLookupMap;
+  }>,
+) {
+  return () => {
+    const { raw, lookup = new Map() } = handle.props;
+    if (!raw || !raw.trim()) return null;
+    const blocks = raw
+      .replace(/\r\n/g, "\n")
+      .trim()
+      .split(/\n{2,}/);
 
-  return (
-    <div mix={[proseContainerStyles]}>
-      {blocks.map((block, bIdx) => {
-        const lines = block
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean);
-        if (lines.length === 0) return null;
-        const allBullets = lines.every((l) => /^[-*]\s+/.test(l));
-        if (allBullets) {
+    return (
+      <div mix={[proseContainerStyles]}>
+        {blocks.map((block, bIdx) => {
+          const lines = block
+            .split("\n")
+            .map((l) => l.trim())
+            .filter(Boolean);
+          if (lines.length === 0) return null;
+          const allBullets = lines.every((l) => /^[-*]\s+/.test(l));
+          if (allBullets) {
+            return (
+              <ul
+                key={`b-${bIdx}`}
+                style="margin:0;padding-left:1.35rem;display:flex;flex-direction:column;gap:0.35rem"
+              >
+                {lines.map((line, lIdx) => (
+                  <li key={`li-${lIdx}`}>
+                    <InlineRichSegments
+                      text={line.replace(/^[-*]\s+/, "")}
+                      lookup={lookup}
+                      keyPrefix={`b${bIdx}-l${lIdx}`}
+                    />
+                  </li>
+                ))}
+              </ul>
+            );
+          }
           return (
-            <ul
-              key={`b-${bIdx}`}
-              style="margin:0;padding-left:1.35rem;display:flex;flex-direction:column;gap:0.35rem"
-            >
+            <p key={`b-${bIdx}`} style="margin:0;white-space:pre-line">
               {lines.map((line, lIdx) => (
-                <li key={`li-${lIdx}`}>
-                  {renderInlineRichSegments(
-                    line.replace(/^[-*]\s+/, ""),
-                    lookup,
-                    `b${bIdx}-l${lIdx}`,
-                  )}
-                </li>
+                <span key={`ln-${lIdx}`}>
+                  {lIdx > 0 ? "\n" : null}
+                  <InlineRichSegments
+                    text={line}
+                    lookup={lookup}
+                    keyPrefix={`b${bIdx}-l${lIdx}`}
+                  />
+                </span>
               ))}
-            </ul>
+            </p>
           );
-        }
-        return (
-          <p key={`b-${bIdx}`} style="margin:0;white-space:pre-line">
-            {lines.map((line, lIdx) => (
-              <span key={`ln-${lIdx}`}>
-                {lIdx > 0 ? "\n" : null}
-                {renderInlineRichSegments(line, lookup, `b${bIdx}-l${lIdx}`)}
-              </span>
-            ))}
-          </p>
-        );
-      })}
-    </div>
-  );
+        })}
+      </div>
+    );
+  };
 }

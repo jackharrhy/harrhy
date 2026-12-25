@@ -1,14 +1,15 @@
 import { hostSampleSchema, type HostSnapshot } from "./host.ts";
 import { HOSTS } from "./hosts.gen.ts";
-import { renderHostView } from "./views/host.tsx";
+import { HostView } from "./views/host.tsx";
 import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
 import { inspectOrb, listInstances } from "./hub-inspect.ts";
 import { ORB_CATALOG } from "./orb-catalog.gen.ts";
-import { renderOrbView } from "./views/orb.tsx";
-import { renderSystemView } from "./views/system.tsx";
+import { OrbView } from "./views/orb.tsx";
+import { SystemView } from "./views/system.tsx";
 import { brandTileSvg } from "@harrhy/ui/brand-tile";
 import { BRANDS } from "./brand.gen.ts";
 import type { TelemetryGear } from "@harrhy/logger/otlp";
+import { createElement } from "remix/component";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
 import { handleAuthBounceCallback } from "@harrhy/atproto/session";
@@ -22,21 +23,21 @@ import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
 import { createTelemetryMcpHandler } from "./mcp.ts";
 import { InfraOrbObject } from "./orb.ts";
 import { parseOtlpLogsPayload } from "./otlp.ts";
-import { renderTelemetryAnalyticsView } from "./views/analytics.tsx";
-import { renderTelemetryArchivesView } from "./views/archives.tsx";
-import { renderTelemetryBudgetView } from "./views/budget.tsx";
-import { renderTelemetryMapGlobeView } from "./views/map-globe.tsx";
+import { TelemetryAnalyticsView } from "./views/analytics.tsx";
+import { TelemetryArchivesView } from "./views/archives.tsx";
+import { TelemetryBudgetView } from "./views/budget.tsx";
+import { TelemetryMapGlobeView } from "./views/map-globe.tsx";
 import {
+  InfraDeniedPage,
   parseWindowId,
   renderTelemetryHtml,
-  renderTelemetryShell,
-  renderInfraDeniedPage,
+  TelemetryShell,
   WINDOW_MS,
 } from "./views/shell.tsx";
-import { renderTelemetryStreamView } from "./views/stream.tsx";
+import { TelemetryStreamView } from "./views/stream.tsx";
 import {
-  renderTelemetryTracesIndexView,
-  renderTelemetryTraceWaterfallView,
+  TelemetryTracesIndexView,
+  TelemetryTraceWaterfallView,
 } from "./views/traces.tsx";
 
 export { InfraOrbObject };
@@ -342,7 +343,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
     return {
       ok: false as const,
       response: await renderTelemetryHtml(
-        renderInfraDeniedPage({
+        createElement(InfraDeniedPage, {
           message:
             auth.reason === "forbidden"
               ? "Infra is for the operator only. You're signed in as someone else."
@@ -645,17 +646,20 @@ function createTelemetryRouter(env: TelemetryEnv) {
           sinceMs: Date.now() - WINDOW_MS[windowId],
         });
         return renderTelemetryHtml(
-          renderTelemetryShell({
-            title: "System | Infra",
-            view: "system",
-            requestUrl: url,
-            windowId,
-            stats,
-            budget,
-            policies,
-            devMode: isDev,
-            children: renderSystemView({ system }),
-          }),
+          createElement(
+            TelemetryShell,
+            {
+              title: "System | Infra",
+              view: "system",
+              requestUrl: url,
+              windowId,
+              stats,
+              budget,
+              policies,
+              devMode: isDev,
+            },
+            createElement(SystemView, { system }),
+          ),
         );
       },
 
@@ -706,17 +710,20 @@ function createTelemetryRouter(env: TelemetryEnv) {
         ]);
 
         return renderTelemetryHtml(
-          renderTelemetryShell({
-            title: `${entry.label} | Infra`,
-            view: "orbs",
-            crumb: entry.label.toLowerCase(),
-            requestUrl: url,
-            windowId,
-            stats,
-            budget,
-            policies,
-            devMode: isDev,
-            children: renderOrbView({
+          createElement(
+            TelemetryShell,
+            {
+              title: `${entry.label} | Infra`,
+              view: "orbs",
+              crumb: entry.label.toLowerCase(),
+              requestUrl: url,
+              windowId,
+              stats,
+              budget,
+              policies,
+              devMode: isDev,
+            },
+            createElement(OrbView, {
               entry,
               node: system.nodes.find((n) => n.id === entry.nodeId) ?? null,
               instances,
@@ -727,7 +734,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
               events,
               windowId,
             }),
-          }),
+          ),
         );
       },
 
@@ -743,18 +750,21 @@ function createTelemetryRouter(env: TelemetryEnv) {
           Date.now() - WINDOW_MS[windowId],
         );
         return renderTelemetryHtml(
-          renderTelemetryShell({
-            title: `${spec.name} | Infra`,
-            view: "host",
-            crumb: spec.name,
-            requestUrl: url,
-            windowId,
-            stats,
-            budget,
-            policies,
-            devMode: isDev,
-            children: renderHostView({ spec, snapshot, peers: HOSTS }),
-          }),
+          createElement(
+            TelemetryShell,
+            {
+              title: `${spec.name} | Infra`,
+              view: "host",
+              crumb: spec.name,
+              requestUrl: url,
+              windowId,
+              stats,
+              budget,
+              policies,
+              devMode: isDev,
+            },
+            createElement(HostView, { spec, snapshot, peers: HOSTS }),
+          ),
         );
       },
 
@@ -798,17 +808,20 @@ function createTelemetryRouter(env: TelemetryEnv) {
         ]);
 
         return renderTelemetryHtml(
-          renderTelemetryShell({
-            title: "Stream | Infra",
-            view: "stream",
-            requestUrl: url,
-            windowId,
-            stats,
-            budget,
-            policies,
-            devMode: isDev,
-            flash: url.searchParams.get("flash") ?? undefined,
-            children: renderTelemetryStreamView({
+          createElement(
+            TelemetryShell,
+            {
+              title: "Stream | Infra",
+              view: "stream",
+              requestUrl: url,
+              windowId,
+              stats,
+              budget,
+              policies,
+              devMode: isDev,
+              flash: url.searchParams.get("flash") ?? undefined,
+            },
+            createElement(TelemetryStreamView, {
               events,
               stats,
               histogram,
@@ -816,7 +829,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
               windowId,
               filters,
             }),
-          }),
+          ),
         );
       },
 
@@ -830,17 +843,20 @@ function createTelemetryRouter(env: TelemetryEnv) {
           limit: 250,
         });
         return renderTelemetryHtml(
-          renderTelemetryShell({
-            title: "Traces | Infra",
-            view: "traces",
-            requestUrl: url,
-            windowId,
-            stats,
-            budget,
-            policies,
-            devMode: isDev,
-            children: renderTelemetryTracesIndexView({ events }),
-          }),
+          createElement(
+            TelemetryShell,
+            {
+              title: "Traces | Infra",
+              view: "traces",
+              requestUrl: url,
+              windowId,
+              stats,
+              budget,
+              policies,
+              devMode: isDev,
+            },
+            createElement(TelemetryTracesIndexView, { events }),
+          ),
         );
       },
 
@@ -852,18 +868,21 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const { stub, stats, budget, policies } = await loadShellData();
         const detail = await stub.getTrace(traceId);
         return renderTelemetryHtml(
-          renderTelemetryShell({
-            title: `Trace ${traceId.slice(0, 12)} | Infra`,
-            view: "traces",
-            crumb: `traces / ${traceId.slice(0, 12)}`,
-            requestUrl: url,
-            windowId,
-            stats,
-            budget,
-            policies,
-            devMode: isDev,
-            children: renderTelemetryTraceWaterfallView({ detail }),
-          }),
+          createElement(
+            TelemetryShell,
+            {
+              title: `Trace ${traceId.slice(0, 12)} | Infra`,
+              view: "traces",
+              crumb: `traces / ${traceId.slice(0, 12)}`,
+              requestUrl: url,
+              windowId,
+              stats,
+              budget,
+              policies,
+              devMode: isDev,
+            },
+            createElement(TelemetryTraceWaterfallView, { detail }),
+          ),
         );
       },
 
@@ -877,21 +896,24 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const { stub, stats, budget, policies } = await loadShellData();
         const analytics = await stub.getAnalytics({ siteId, days });
         return renderTelemetryHtml(
-          renderTelemetryShell({
-            title: "Analytics | Infra",
-            view: "analytics",
-            requestUrl: url,
-            crumb:
-              siteId === "all"
-                ? "analytics / all sites"
-                : `analytics / ${siteId}`,
-            windowId,
-            stats,
-            budget,
-            policies,
-            devMode: isDev,
-            children: renderTelemetryAnalyticsView({ analytics }),
-          }),
+          createElement(
+            TelemetryShell,
+            {
+              title: "Analytics | Infra",
+              view: "analytics",
+              requestUrl: url,
+              crumb:
+                siteId === "all"
+                  ? "analytics / all sites"
+                  : `analytics / ${siteId}`,
+              windowId,
+              stats,
+              budget,
+              policies,
+              devMode: isDev,
+            },
+            createElement(TelemetryAnalyticsView, { analytics }),
+          ),
         );
       },
 
@@ -907,23 +929,26 @@ function createTelemetryRouter(env: TelemetryEnv) {
           stub.getVisitorPlaces(sinceMs),
         ]);
         return renderTelemetryHtml(
-          renderTelemetryShell({
-            title: "Map & Globe | Infra",
-            view: "map",
-            requestUrl: url,
-            windowId,
-            stats,
-            budget,
-            policies,
-            devMode: isDev,
-            children: renderTelemetryMapGlobeView({
+          createElement(
+            TelemetryShell,
+            {
+              title: "Map & Globe | Infra",
+              view: "map",
+              requestUrl: url,
+              windowId,
+              stats,
+              budget,
+              policies,
+              devMode: isDev,
+            },
+            createElement(TelemetryMapGlobeView, {
               topology,
               pulses,
               places,
               windowLabel: windowId,
               devMode: isDev,
             }),
-          }),
+          ),
         );
       },
 
@@ -933,18 +958,21 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const windowId = parseWindowId(url.searchParams.get("window"));
         const { stats, budget, policies } = await loadShellData();
         return renderTelemetryHtml(
-          renderTelemetryShell({
-            title: "Budget & Gears | Infra",
-            view: "budget",
-            requestUrl: url,
-            windowId,
-            stats,
-            budget,
-            policies,
-            devMode: isDev,
-            flash: url.searchParams.get("flash") ?? undefined,
-            children: renderTelemetryBudgetView({ budget }),
-          }),
+          createElement(
+            TelemetryShell,
+            {
+              title: "Budget & Gears | Infra",
+              view: "budget",
+              requestUrl: url,
+              windowId,
+              stats,
+              budget,
+              policies,
+              devMode: isDev,
+              flash: url.searchParams.get("flash") ?? undefined,
+            },
+            createElement(TelemetryBudgetView, { budget }),
+          ),
         );
       },
 
@@ -955,18 +983,21 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const { stub, stats, budget, policies } = await loadShellData();
         const archives = await stub.listArchives(50);
         return renderTelemetryHtml(
-          renderTelemetryShell({
-            title: "Archives | Infra",
-            view: "archives",
-            requestUrl: url,
-            windowId,
-            stats,
-            budget,
-            policies,
-            devMode: isDev,
-            flash: url.searchParams.get("flash") ?? undefined,
-            children: renderTelemetryArchivesView({ archives, stats }),
-          }),
+          createElement(
+            TelemetryShell,
+            {
+              title: "Archives | Infra",
+              view: "archives",
+              requestUrl: url,
+              windowId,
+              stats,
+              budget,
+              policies,
+              devMode: isDev,
+              flash: url.searchParams.get("flash") ?? undefined,
+            },
+            createElement(TelemetryArchivesView, { archives, stats }),
+          ),
         );
       },
     },

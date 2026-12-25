@@ -1,5 +1,5 @@
 import { Button, Input } from "@harrhy/ui/native";
-import type { Handle, RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,
@@ -33,8 +33,8 @@ import {
 import {
   ExternalLinkIcon,
   HarbourPaginationBar,
+  HarbourRichText,
   HarbourShell,
-  renderHarbourRichText,
   type HarbourPaginationInfo,
 } from "./shell.tsx";
 import {
@@ -610,10 +610,10 @@ export interface HarbourEventsPageProps {
   };
 }
 
-export function renderHarbourEventsPage(
-  props: HarbourEventsPageProps,
-): RemixNode {
-  const filterMode: HarbourEventsFilterMode =
+export function HarbourEventsPage(handle: Handle<HarbourEventsPageProps>) {
+  return () => {
+    const props = handle.props;
+    const filterMode: HarbourEventsFilterMode =
     props.filters.filter ?? (props.filters.upcoming ? "upcoming" : "upcoming");
   const dateFilter = props.filters.date;
   const dateLabel = dateFilter ? formatDateKeyLong(dateFilter) : null;
@@ -797,14 +797,19 @@ export function renderHarbourEventsPage(
         </aside>
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }
 
-export function renderHarbourEventDetailPage(props: {
-  event: EnrichedHarbourEvent;
-  allEntities?: readonly EnrichedHarbourEntity[];
-}): RemixNode {
-  const { event } = props;
+export function HarbourEventDetailPage(
+  handle: Handle<{
+    event: EnrichedHarbourEvent;
+    allEntities?: readonly EnrichedHarbourEntity[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const { event } = props;
   const lookup = buildEntityLookup(props.allEntities);
   const cover = resolveImageSrc(event.cover_r2_key);
   const icon = resolveImageSrc(event.icon_r2_key);
@@ -969,9 +974,9 @@ export function renderHarbourEventDetailPage(props: {
             ) : null}
           </div>
 
-          {event.event_description
-            ? renderHarbourRichText(event.event_description, lookup)
-            : null}
+          {event.event_description ? (
+            <HarbourRichText raw={event.event_description} lookup={lookup} />
+          ) : null}
 
           <div>
             <a
@@ -985,5 +990,6 @@ export function renderHarbourEventDetailPage(props: {
         </article>
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }

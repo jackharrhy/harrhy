@@ -9,7 +9,7 @@ import {
 import { checkboxLabelStyles } from "@harrhy/ui/recipes";
 import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
-import { css, unsafeHTML, type RemixNode } from "remix/component";
+import { css, unsafeHTML, type Handle, type RemixNode } from "remix/component";
 import {
   PLOW_CHANGELOG,
   parseChangelog,
@@ -580,17 +580,21 @@ function changelogDialog(): RemixNode {
   );
 }
 
-export function renderPlowMapPage(props: {
-  sources: readonly PlowPublicSource[];
-  live: unknown;
-  signup: string | null;
-}): RemixNode {
-  const boot = bootJson({
-    sources: props.sources,
-    live: props.live,
-    types: PLOW_TYPE_COLORS,
-  });
-  return (
+export function PlowMapPage(
+  handle: Handle<{
+    sources: readonly PlowPublicSource[];
+    live: unknown;
+    signup: string | null;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const boot = bootJson({
+      sources: props.sources,
+      live: props.live,
+      types: PLOW_TYPE_COLORS,
+    });
+    return (
     <PlowShell title={`${SITE_TITLE} · Newfoundland snowplow tracker`}>
       <div mix={[mapFrameStyles]}>
         <div
@@ -665,4 +669,5 @@ export function renderPlowMapPage(props: {
       <script type="module" src="/assets/plow-client.js" />
     </PlowShell>
   );
+  };
 }

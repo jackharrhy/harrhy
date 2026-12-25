@@ -4,7 +4,7 @@ import {
   themeRoot,
   themeStyles,
 } from "@harrhy/ui/theme";
-import { css, unsafeHTML, type RemixNode } from "remix/component";
+import { css, unsafeHTML, type Handle } from "remix/component";
 import { legacyStyles } from "./styles.ts";
 import { EIGHT_MB_WORKSPACE_HTML } from "./workspace-html.ts";
 
@@ -36,16 +36,21 @@ const eightMbHostStyles = css({
   },
 });
 
-export function renderEightMbPublic(props: Record<string, string>): RemixNode {
-  const defaultTargetMb = props.targetMb || "8";
-  return (
-    <div
-      className="eightmb-plugin-root"
-      data-default-target-mb={defaultTargetMb}
-      mix={[eightMbTheme, themeRoot, ...legacyStyles, eightMbHostStyles]}
-    >
-      <div innerHTML={unsafeHTML(EIGHT_MB_WORKSPACE_HTML)} />
-      <script type="module" src="/assets/eightmb-client.js" />
-    </div>
-  );
+export function EightMbPublic(
+  handle: Handle<{ props: Record<string, string> }>,
+) {
+  return () => {
+    const { props } = handle.props;
+    const defaultTargetMb = props.targetMb || "8";
+    return (
+      <div
+        className="eightmb-plugin-root"
+        data-default-target-mb={defaultTargetMb}
+        mix={[eightMbTheme, themeRoot, ...legacyStyles, eightMbHostStyles]}
+      >
+        <div innerHTML={unsafeHTML(EIGHT_MB_WORKSPACE_HTML)} />
+        <script type="module" src="/assets/eightmb-client.js" />
+      </div>
+    );
+  };
 }

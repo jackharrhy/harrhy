@@ -1,7 +1,7 @@
-import { renderAnalyticsBody } from "@harrhy/ui/analytics";
+import { AnalyticsBody } from "@harrhy/ui/analytics";
 import { Badge, Inline, Stack } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 import type { TelemetryAnalyticsSnapshot } from "../store.ts";
 
 const pillRowStyles = css({
@@ -29,57 +29,59 @@ const pillStyles = css({
   },
 });
 
-export function renderTelemetryAnalyticsView(props: {
-  analytics: TelemetryAnalyticsSnapshot;
-}): RemixNode {
-  const { analytics } = props;
-  const allSites = Array.from(new Set(["all", ...analytics.sites]));
+export function TelemetryAnalyticsView(
+  handle: Handle<{ analytics: TelemetryAnalyticsSnapshot }>,
+) {
+  return () => {
+    const { analytics } = handle.props;
+    const allSites = Array.from(new Set(["all", ...analytics.sites]));
 
-  return (
-    <Stack mix={css({ gap: "0.9rem" })}>
-      <Inline
-        mix={css({
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "0.5rem",
-        })}
-      >
-        <div mix={pillRowStyles}>
-          {allSites.map((s) => (
-            <a
-              key={s}
-              href={`/analytics?site=${encodeURIComponent(s)}&days=${analytics.days}`}
-              data-active={analytics.siteId === s ? "true" : "false"}
-              mix={pillStyles}
-            >
-              {s === "all" ? "All Sites" : s}
-            </a>
-          ))}
-          <Badge>Cookie-free · Daily salted hashes</Badge>
-        </div>
+    return (
+      <Stack mix={css({ gap: "0.9rem" })}>
+        <Inline
+          mix={css({
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "0.5rem",
+          })}
+        >
+          <div mix={pillRowStyles}>
+            {allSites.map((s) => (
+              <a
+                key={s}
+                href={`/analytics?site=${encodeURIComponent(s)}&days=${analytics.days}`}
+                data-active={analytics.siteId === s ? "true" : "false"}
+                mix={pillStyles}
+              >
+                {s === "all" ? "All Sites" : s}
+              </a>
+            ))}
+            <Badge>Cookie-free · Daily salted hashes</Badge>
+          </div>
 
-        <div mix={pillRowStyles}>
-          {[
-            { d: 1, label: "24h" },
-            { d: 7, label: "7d" },
-            { d: 14, label: "14d" },
-            { d: 30, label: "30d" },
-            { d: 90, label: "90d" },
-          ].map((r) => (
-            <a
-              key={r.d}
-              href={`/analytics?site=${encodeURIComponent(analytics.siteId)}&days=${r.d}`}
-              data-active={analytics.days === r.d ? "true" : "false"}
-              mix={pillStyles}
-            >
-              {r.label}
-            </a>
-          ))}
-        </div>
-      </Inline>
+          <div mix={pillRowStyles}>
+            {[
+              { d: 1, label: "24h" },
+              { d: 7, label: "7d" },
+              { d: 14, label: "14d" },
+              { d: 30, label: "30d" },
+              { d: 90, label: "90d" },
+            ].map((r) => (
+              <a
+                key={r.d}
+                href={`/analytics?site=${encodeURIComponent(analytics.siteId)}&days=${r.d}`}
+                data-active={analytics.days === r.d ? "true" : "false"}
+                mix={pillStyles}
+              >
+                {r.label}
+              </a>
+            ))}
+          </div>
+        </Inline>
 
-      {renderAnalyticsBody(analytics)}
-    </Stack>
-  );
+        <AnalyticsBody data={analytics} />
+      </Stack>
+    );
+  };
 }

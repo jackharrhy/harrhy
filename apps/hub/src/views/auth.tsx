@@ -331,190 +331,211 @@ function AuthDocument(
 }
 
 /** auth's own 404 and 500 pages, on the doodle backdrop. */
-export function renderAuthErrorPage(status: 404 | 500) {
-  return (
-    <AuthDocument title={status === 404 ? "not found · auth" : "error · auth"}>
-      <h1 class="login-title" mix={titleStyles}>
-        {status === 404 ? "not found" : "something broke"}
-      </h1>
-      <p>
-        {status === 404
-          ? "There's nothing at this address."
-          : "auth hit an error. Try again in a moment."}
-      </p>
-      <p>
-        <a href="/">Go to your account</a>
-      </p>
-    </AuthDocument>
-  );
+export function AuthErrorPage(handle: Handle<{ status: 404 | 500 }>) {
+  return () => {
+    const { status } = handle.props;
+    return (
+      <AuthDocument
+        title={status === 404 ? "not found · auth" : "error · auth"}
+      >
+        <h1 class="login-title" mix={titleStyles}>
+          {status === 404 ? "not found" : "something broke"}
+        </h1>
+        <p>
+          {status === 404
+            ? "There's nothing at this address."
+            : "auth hit an error. Try again in a moment."}
+        </p>
+        <p>
+          <a href="/">Go to your account</a>
+        </p>
+      </AuthDocument>
+    );
+  };
 }
 
-export function renderLoginPage(props: {
-  localDomain: string;
-  error?: string;
-  next?: string;
-  devLocalPds: boolean;
-}) {
-  return (
-    <AuthDocument title="auth">
-      <h1 class="login-title" mix={titleStyles}>
-        auth
-      </h1>
-      {props.error && (
-        <div role="alert" mix={errorNoticeStyles}>
-          {props.error}
-        </div>
-      )}
-      <form method="post" action="/login" mix={formStackStyles}>
-        <input type="hidden" name="next" value={props.next ?? "/"} />
-        <label mix={fieldLabelStyles}>
-          Username
-          <input
-            name="username"
-            autoComplete="username"
-            required
-            autoFocus
-            maxLength={250}
-            autoCapitalize="none"
-            spellCheck={false}
-            mix={inputStyles}
-          />
-        </label>
-        <label mix={fieldLabelStyles}>
-          Password
-          <input
-            type="password"
-            name="password"
-            autoComplete="current-password"
-            maxLength={1000}
-            mix={inputStyles}
-          />
-        </label>
-        <button type="submit" mix={primaryButtonStyles}>
-          Sign in
-        </button>
-      </form>
-      <div mix={footerRowStyles}>
-        <a href="/claim" mix={textLinkStyles}>
-          Have an invite code?
-        </a>
-      </div>
-      {!props.devLocalPds && (
-        <details mix={altDisclosureStyles}>
-          <summary mix={altSummaryStyles}>
-            Sign in with an external handle
-          </summary>
-          <div mix={altFormWrapStyles}>
-            <form method="post" action="/oauth/login" mix={formStackStyles}>
-              <input type="hidden" name="next" value={props.next ?? "/"} />
-              <label mix={fieldLabelStyles}>
-                Handle
-                <input
-                  name="handle"
-                  placeholder="you.bsky.social"
-                  required
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  mix={inputStyles}
-                />
-              </label>
-              <button type="submit" mix={primaryButtonStyles}>
-                Continue
-              </button>
-            </form>
+export function LoginPage(
+  handle: Handle<{
+    localDomain: string;
+    error?: string;
+    next?: string;
+    devLocalPds: boolean;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <AuthDocument title="auth">
+        <h1 class="login-title" mix={titleStyles}>
+          auth
+        </h1>
+        {props.error && (
+          <div role="alert" mix={errorNoticeStyles}>
+            {props.error}
           </div>
-        </details>
-      )}
-      {props.devLocalPds && (
-        <div mix={devBarStyles}>
-          <span mix={devLabelStyles}>Dev quick sign-in</span>
-          <div mix={devButtonRowStyles}>
-            {(["jack", "andrew", "luke", "alice"] as const).map((username) => (
-              <form key={username} method="post" action="/login">
+        )}
+        <form method="post" action="/login" mix={formStackStyles}>
+          <input type="hidden" name="next" value={props.next ?? "/"} />
+          <label mix={fieldLabelStyles}>
+            Username
+            <input
+              name="username"
+              autoComplete="username"
+              required
+              autoFocus
+              maxLength={250}
+              autoCapitalize="none"
+              spellCheck={false}
+              mix={inputStyles}
+            />
+          </label>
+          <label mix={fieldLabelStyles}>
+            Password
+            <input
+              type="password"
+              name="password"
+              autoComplete="current-password"
+              maxLength={1000}
+              mix={inputStyles}
+            />
+          </label>
+          <button type="submit" mix={primaryButtonStyles}>
+            Sign in
+          </button>
+        </form>
+        <div mix={footerRowStyles}>
+          <a href="/claim" mix={textLinkStyles}>
+            Have an invite code?
+          </a>
+        </div>
+        {!props.devLocalPds && (
+          <details mix={altDisclosureStyles}>
+            <summary mix={altSummaryStyles}>
+              Sign in with an external handle
+            </summary>
+            <div mix={altFormWrapStyles}>
+              <form method="post" action="/oauth/login" mix={formStackStyles}>
                 <input type="hidden" name="next" value={props.next ?? "/"} />
-                <input type="hidden" name="username" value={username} />
-                <input type="hidden" name="password" value="orbit" />
-                <button type="submit" mix={secondaryButtonStyles}>
-                  {username}
+                <label mix={fieldLabelStyles}>
+                  Handle
+                  <input
+                    name="handle"
+                    placeholder="you.bsky.social"
+                    required
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    mix={inputStyles}
+                  />
+                </label>
+                <button type="submit" mix={primaryButtonStyles}>
+                  Continue
                 </button>
               </form>
-            ))}
+            </div>
+          </details>
+        )}
+        {props.devLocalPds && (
+          <div mix={devBarStyles}>
+            <span mix={devLabelStyles}>Dev quick sign-in</span>
+            <div mix={devButtonRowStyles}>
+              {(["jack", "andrew", "luke", "alice"] as const).map(
+                (username) => (
+                  <form key={username} method="post" action="/login">
+                    <input
+                      type="hidden"
+                      name="next"
+                      value={props.next ?? "/"}
+                    />
+                    <input type="hidden" name="username" value={username} />
+                    <input type="hidden" name="password" value="orbit" />
+                    <button type="submit" mix={secondaryButtonStyles}>
+                      {username}
+                    </button>
+                  </form>
+                ),
+              )}
+            </div>
           </div>
-        </div>
-      )}
-    </AuthDocument>
-  );
+        )}
+      </AuthDocument>
+    );
+  };
 }
 
-export function renderClaimPage(props: {
-  localDomain: string;
-  error?: string;
-}) {
-  return (
-    <AuthDocument title="Claim account | auth">
-      <h1 class="login-title" mix={titleStyles}>
-        Claim account
-      </h1>
-      {props.error && (
-        <div role="alert" mix={errorNoticeStyles}>
-          {props.error}
+export function ClaimPage(
+  handle: Handle<{
+    localDomain: string;
+    error?: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <AuthDocument title="Claim account | auth">
+        <h1 class="login-title" mix={titleStyles}>
+          Claim account
+        </h1>
+        {props.error && (
+          <div role="alert" mix={errorNoticeStyles}>
+            {props.error}
+          </div>
+        )}
+        <form method="post" action="/claim" mix={formStackStyles}>
+          <label mix={fieldLabelStyles}>
+            Invite code
+            <input
+              name="inviteCode"
+              required
+              autoFocus
+              autoCapitalize="none"
+              spellCheck={false}
+              mix={inputStyles}
+            />
+          </label>
+          <label mix={fieldLabelStyles}>
+            Username
+            <input
+              name="username"
+              required
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              mix={inputStyles}
+            />
+          </label>
+          <label mix={fieldLabelStyles}>
+            Email
+            <input
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              mix={inputStyles}
+            />
+          </label>
+          <label mix={fieldLabelStyles}>
+            Password
+            <input
+              name="password"
+              type="password"
+              required
+              autoComplete="new-password"
+              mix={inputStyles}
+            />
+          </label>
+          <button type="submit" mix={primaryButtonStyles}>
+            Create account
+          </button>
+        </form>
+        <div mix={footerRowStyles}>
+          <a href="/login" mix={textLinkStyles}>
+            Back to sign in
+          </a>
         </div>
-      )}
-      <form method="post" action="/claim" mix={formStackStyles}>
-        <label mix={fieldLabelStyles}>
-          Invite code
-          <input
-            name="inviteCode"
-            required
-            autoFocus
-            autoCapitalize="none"
-            spellCheck={false}
-            mix={inputStyles}
-          />
-        </label>
-        <label mix={fieldLabelStyles}>
-          Username
-          <input
-            name="username"
-            required
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            mix={inputStyles}
-          />
-        </label>
-        <label mix={fieldLabelStyles}>
-          Email
-          <input
-            name="email"
-            type="email"
-            required
-            autoComplete="email"
-            mix={inputStyles}
-          />
-        </label>
-        <label mix={fieldLabelStyles}>
-          Password
-          <input
-            name="password"
-            type="password"
-            required
-            autoComplete="new-password"
-            mix={inputStyles}
-          />
-        </label>
-        <button type="submit" mix={primaryButtonStyles}>
-          Create account
-        </button>
-      </form>
-      <div mix={footerRowStyles}>
-        <a href="/login" mix={textLinkStyles}>
-          Back to sign in
-        </a>
-      </div>
-    </AuthDocument>
-  );
+      </AuthDocument>
+    );
+  };
 }
 
 const cliMetaStyles = css({
@@ -527,30 +548,35 @@ const cliMetaStyles = css({
   },
 });
 
-export function renderCliAuthorizePage(props: {
-  handle: string;
-  did: string;
-  port: number;
-  state: string;
-}) {
-  return (
-    <AuthDocument title="Authorize CLI | auth">
-      <h1 class="login-title" mix={titleStyles}>
-        Authorize CLI
-      </h1>
-      <p mix={cliMetaStyles}>
-        Sign in to the <code>harrhy</code> CLI on this device as{" "}
-        <strong>{props.handle}</strong>?
-      </p>
-      <form method="post" action="/cli/login" mix={formStackStyles}>
-        <input type="hidden" name="port" value={String(props.port)} />
-        <input type="hidden" name="state" value={props.state} />
-        <button type="submit" mix={primaryButtonStyles}>
+export function CliAuthorizePage(
+  handle: Handle<{
+    handle: string;
+    did: string;
+    port: number;
+    state: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <AuthDocument title="Authorize CLI | auth">
+        <h1 class="login-title" mix={titleStyles}>
           Authorize CLI
-        </button>
-      </form>
-    </AuthDocument>
-  );
+        </h1>
+        <p mix={cliMetaStyles}>
+          Sign in to the <code>harrhy</code> CLI on this device as{" "}
+          <strong>{props.handle}</strong>?
+        </p>
+        <form method="post" action="/cli/login" mix={formStackStyles}>
+          <input type="hidden" name="port" value={String(props.port)} />
+          <input type="hidden" name="state" value={props.state} />
+          <button type="submit" mix={primaryButtonStyles}>
+            Authorize CLI
+          </button>
+        </form>
+      </AuthDocument>
+    );
+  };
 }
 
 export interface AuthServiceItem {
@@ -705,66 +731,71 @@ const accountFooterStyles = css({
   },
 });
 
-export function renderAccountHomePage(props: {
-  handle: string;
-  did: string;
-  isOperator: boolean;
-  services: readonly AuthServiceItem[];
-}) {
-  return (
-    <AuthDocument title="auth">
-      <div mix={accountHeaderStyles}>
-        <h1 mix={accountHandleStyles}>@{props.handle}</h1>
-        {props.isOperator && <span mix={accountBadgeStyles}>Operator</span>}
-      </div>
-      <p mix={accountSubtitleStyles}>
-        Signed in. Choose a workspace or service below.
-      </p>
-      {props.services.length > 0 ? (
-        <div mix={serviceListStyles}>
-          {props.services.map((svc) => (
-            <a key={svc.href} href={svc.href} mix={serviceCardStyles}>
-              <div style="display:flex;align-items:center;gap:12px;min-width:0">
-                {svc.emoji ? (
-                  <span
-                    aria-hidden="true"
-                    mix={serviceTileStyles}
-                    style={
-                      svc.color ? `background:${svc.color}` : undefined
-                    }
-                  >
-                    {svc.emoji}
-                  </span>
-                ) : null}
-                <div mix={serviceInfoStyles}>
-                  <div mix={serviceTitleRowStyles}>
-                    <span mix={serviceNameStyles}>{svc.name}</span>
-                    {svc.badge && (
-                      <span mix={accountBadgeStyles}>{svc.badge}</span>
-                    )}
-                  </div>
-                  <span mix={serviceDescStyles}>{svc.description}</span>
-                </div>
-              </div>
-              <span aria-hidden="true" mix={serviceArrowStyles}>
-                →
-              </span>
-            </a>
-          ))}
+export function AccountHomePage(
+  handle: Handle<{
+    handle: string;
+    did: string;
+    isOperator: boolean;
+    services: readonly AuthServiceItem[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <AuthDocument title="auth">
+        <div mix={accountHeaderStyles}>
+          <h1 mix={accountHandleStyles}>@{props.handle}</h1>
+          {props.isOperator && <span mix={accountBadgeStyles}>Operator</span>}
         </div>
-      ) : (
         <p mix={accountSubtitleStyles}>
-          No workspace grants are linked to this account yet.
+          Signed in. Choose a workspace or service below.
         </p>
-      )}
-      <div mix={accountFooterStyles}>
-        <span mix={devLabelStyles}>harrhy.xyz auth</span>
-        <form method="post" action="/logout">
-          <button type="submit" mix={secondaryButtonStyles}>
-            Sign out
-          </button>
-        </form>
-      </div>
-    </AuthDocument>
-  );
+        {props.services.length > 0 ? (
+          <div mix={serviceListStyles}>
+            {props.services.map((svc) => (
+              <a key={svc.href} href={svc.href} mix={serviceCardStyles}>
+                <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                  {svc.emoji ? (
+                    <span
+                      aria-hidden="true"
+                      mix={serviceTileStyles}
+                      style={
+                        svc.color ? `background:${svc.color}` : undefined
+                      }
+                    >
+                      {svc.emoji}
+                    </span>
+                  ) : null}
+                  <div mix={serviceInfoStyles}>
+                    <div mix={serviceTitleRowStyles}>
+                      <span mix={serviceNameStyles}>{svc.name}</span>
+                      {svc.badge && (
+                        <span mix={accountBadgeStyles}>{svc.badge}</span>
+                      )}
+                    </div>
+                    <span mix={serviceDescStyles}>{svc.description}</span>
+                  </div>
+                </div>
+                <span aria-hidden="true" mix={serviceArrowStyles}>
+                  →
+                </span>
+              </a>
+            ))}
+          </div>
+        ) : (
+          <p mix={accountSubtitleStyles}>
+            No workspace grants are linked to this account yet.
+          </p>
+        )}
+        <div mix={accountFooterStyles}>
+          <span mix={devLabelStyles}>harrhy.xyz auth</span>
+          <form method="post" action="/logout">
+            <button type="submit" mix={secondaryButtonStyles}>
+              Sign out
+            </button>
+          </form>
+        </div>
+      </AuthDocument>
+    );
+  };
 }

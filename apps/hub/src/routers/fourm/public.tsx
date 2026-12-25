@@ -10,17 +10,17 @@ import { wantsJSON } from "../../fourm/http.ts";
 import { inviteTree } from "../../fourm/lineage.ts";
 import { homeJSON } from "../../fourm/view-json.ts";
 import {
+  Home,
+  LineageTree,
   pageBody,
   profileBody,
   rawMemberPage,
-  renderHome,
-  renderLineageTree,
 } from "../../views/fourm.tsx";
 import {
   htmlResponse,
   type FourmActions,
   type FourmRouterContext,
-} from "./helpers.ts";
+} from "./helpers.tsx";
 
 export function createPublicActions(
   ctx: FourmRouterContext,
@@ -64,7 +64,7 @@ export function createPublicActions(
       return renderDoc(
         "4orm · home",
         viewer,
-        renderHome({ cards: data.cards, recent: data.recent }),
+        <Home cards={data.cards} recent={data.recent} />,
         undefined,
         banner,
       );
@@ -195,7 +195,7 @@ export function createPublicActions(
       return renderDoc(
         "lineage · 4orm",
         viewer,
-        renderLineageTree(inviteTree(rows)),
+        <LineageTree nodes={inviteTree(rows)} />,
       );
     },
 

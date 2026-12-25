@@ -2,13 +2,13 @@ import { GEO_ATTRIBUTION } from "../geo.ts";
 import { EDGE_HOST, HOSTS } from "../hosts.gen.ts";
 import { Badge, Inline, Stack, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
-import { css, type RemixNode, unsafeHTML } from "remix/component";
+import { css, type Handle, unsafeHTML } from "remix/component";
 import type {
   TelemetryGeoPulse,
   TelemetryTopologySnapshot,
   VisitorPlace,
 } from "../store.ts";
-import { expandablePaneStyles, renderPaneExpandButton } from "./shell.tsx";
+import { expandablePaneStyles, PaneExpandButton } from "./shell.tsx";
 
 const mapGridStyles = css({
   display: "grid",
@@ -196,129 +196,134 @@ const tallPaneStyles = css({
   minHeight: "calc(100dvh - 7.5rem)",
 });
 
-/** The draggable topology canvas, driven by the client's `initTopology`. */
-export function renderTopologyPane(props: {
+export interface TopologyPaneProps {
   topology: { nodes: unknown[]; edges: unknown[] };
   title: string;
   subtitle: string;
   tall?: boolean;
-}): RemixNode {
-  return (
-    <section
-      data-pane="topology"
-      data-expanded="false"
-      mix={[
-        topoCardStyles,
-        expandablePaneStyles,
-        props.tall ? tallPaneStyles : null,
-      ]}
-    >
-      <div mix={topoHeaderStyles}>
-        <div>
-          <strong mix={css({ fontSize: "0.86rem" })}>{props.title}</strong>
-          <div
-            mix={css({
-              fontFamily: tokens.font.mono,
-              fontSize: "0.7rem",
-              color: tokens.muted,
-            })}
-          >
-            {props.subtitle}
-          </div>
-        </div>
-        <div mix={topoToolbarStyles}>
-          <Badge>
-            <span id="telemetry-topo-counts">
-              {`${props.topology.nodes.length} nodes · ${props.topology.edges.length} edges`}
-            </span>
-          </Badge>
-          <div
-            mix={topoControlGroupStyles}
-            role="group"
-            aria-label="Topology canvas controls"
-          >
-            <button
-              type="button"
-              id="telemetry-topo-fit"
-              mix={topoToolBtnStyles}
-              title="Fit topology to view (0)"
-            >
-              Fit
-            </button>
-            <button
-              type="button"
-              id="telemetry-topo-zoom-out"
-              mix={topoToolBtnStyles}
-              aria-label="Zoom out"
-              title="Zoom out (-)"
-            >
-              −
-            </button>
-            <span id="telemetry-topo-zoom-pct" mix={topoZoomLabelStyles}>
-              100%
-            </span>
-            <button
-              type="button"
-              id="telemetry-topo-zoom-in"
-              mix={topoToolBtnStyles}
-              aria-label="Zoom in"
-              title="Zoom in (+)"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              id="telemetry-topo-reset"
-              mix={topoToolBtnStyles}
-              title="Reset dragged node layout"
-            >
-              Reset
-            </button>
-          </div>
-          {renderPaneExpandButton("topology", props.title, "light")}
-        </div>
-      </div>
+}
 
-      <div
-        id="telemetry-topology-viewport"
-        role="region"
-        aria-label="Interactive infrastructure topology canvas"
-        tabIndex={0}
-        mix={topoViewportStyles}
+/** The draggable topology canvas, driven by the client's `initTopology`. */
+export function TopologyPane(handle: Handle<TopologyPaneProps>) {
+  return () => {
+    const { topology, title, subtitle, tall } = handle.props;
+    return (
+      <section
+        data-pane="topology"
+        data-expanded="false"
+        mix={[
+          topoCardStyles,
+          expandablePaneStyles,
+          tall ? tallPaneStyles : null,
+        ]}
       >
-        <div id="telemetry-topology-world" mix={topoWorldStyles}>
-          <div id="telemetry-topology-tiers" mix={topoLayerStyles} />
-          <svg
-            id="telemetry-topology-edges"
-            width="1"
-            height="1"
-            aria-hidden="true"
-            mix={topoEdgesSvgStyles}
-          />
-          <div id="telemetry-topology-nodes" mix={topoLayerStyles} />
+        <div mix={topoHeaderStyles}>
+          <div>
+            <strong mix={css({ fontSize: "0.86rem" })}>{title}</strong>
+            <div
+              mix={css({
+                fontFamily: tokens.font.mono,
+                fontSize: "0.7rem",
+                color: tokens.muted,
+              })}
+            >
+              {subtitle}
+            </div>
+          </div>
+          <div mix={topoToolbarStyles}>
+            <Badge>
+              <span id="telemetry-topo-counts">
+                {`${topology.nodes.length} nodes · ${topology.edges.length} edges`}
+              </span>
+            </Badge>
+            <div
+              mix={topoControlGroupStyles}
+              role="group"
+              aria-label="Topology canvas controls"
+            >
+              <button
+                type="button"
+                id="telemetry-topo-fit"
+                mix={topoToolBtnStyles}
+                title="Fit topology to view (0)"
+              >
+                Fit
+              </button>
+              <button
+                type="button"
+                id="telemetry-topo-zoom-out"
+                mix={topoToolBtnStyles}
+                aria-label="Zoom out"
+                title="Zoom out (-)"
+              >
+                −
+              </button>
+              <span id="telemetry-topo-zoom-pct" mix={topoZoomLabelStyles}>
+                100%
+              </span>
+              <button
+                type="button"
+                id="telemetry-topo-zoom-in"
+                mix={topoToolBtnStyles}
+                aria-label="Zoom in"
+                title="Zoom in (+)"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                id="telemetry-topo-reset"
+                mix={topoToolBtnStyles}
+                title="Reset dragged node layout"
+              >
+                Reset
+              </button>
+            </div>
+            <PaneExpandButton paneId="topology" label={title} tone="light" />
+          </div>
         </div>
-        <div mix={topoHintStyles}>
-          Drag canvas to pan · Scroll / pinch to zoom · Drag any node ·
-          Double-click to fit
+
+        <div
+          id="telemetry-topology-viewport"
+          role="region"
+          aria-label="Interactive infrastructure topology canvas"
+          tabIndex={0}
+          mix={topoViewportStyles}
+        >
+          <div id="telemetry-topology-world" mix={topoWorldStyles}>
+            <div id="telemetry-topology-tiers" mix={topoLayerStyles} />
+            <svg
+              id="telemetry-topology-edges"
+              width="1"
+              height="1"
+              aria-hidden="true"
+              mix={topoEdgesSvgStyles}
+            />
+            <div id="telemetry-topology-nodes" mix={topoLayerStyles} />
+          </div>
+          <div mix={topoHintStyles}>
+            Drag canvas to pan · Scroll / pinch to zoom · Drag any node ·
+            Double-click to fit
+          </div>
         </div>
-      </div>
 
-      {props.topology.nodes.length === 0 && (
-        <Text tone="muted">
-          No traced requests yet. Browse a site or click{" "}
-          <strong>Simulate</strong> in the sidebar.
-        </Text>
-      )}
-
-      <script
-        id="telemetry-initial-topology"
-        type="application/json"
-        innerHTML={unsafeHTML(
-          JSON.stringify(props.topology).replaceAll("<", "\\u003c"),
+        {topology.nodes.length === 0 && (
+          <Text tone="muted">
+            No traced requests yet. Browse a site or click{" "}
+            <strong>Simulate</strong> in the sidebar.
+          </Text>
         )}
-      />
-    </section>
-  );
+
+        <script
+          id="telemetry-initial-topology"
+          type="application/json"
+          innerHTML={unsafeHTML(
+            JSON.stringify(topology).replaceAll("<", "\\u003c"),
+          )}
+        />
+      </section>
+    );
+  };
 }
 
 const placeRowStyles = css({
@@ -337,168 +342,172 @@ const placeRowStyles = css({
 const placeName = (p: VisitorPlace) =>
   [p.city, p.country].filter(Boolean).join(", ") || "Unknown";
 
-export function renderTelemetryMapGlobeView(props: {
+export interface TelemetryMapGlobeViewProps {
   topology: TelemetryTopologySnapshot;
   pulses: TelemetryGeoPulse[];
   places: VisitorPlace[];
   windowLabel: string;
   devMode?: boolean;
-}): RemixNode {
-  const edge = HOSTS.find((h) => h.name === EDGE_HOST)?.coords ?? null;
-  const visitors = props.places.reduce((n, p) => n + p.visitors, 0);
-  return (
-    <Stack mix={css({ gap: "0.9rem" })}>
-      <Inline
-        mix={css({
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "0.5rem",
-        })}
-      >
-        <Inline mix={css({ alignItems: "center", gap: "0.5rem" })}>
-          <strong mix={css({ fontSize: "0.95rem" })}>
-            Traffic Globe & Topology
-          </strong>
-          <Badge>Live WebGL · Cap&apos;n Web</Badge>
-        </Inline>
+}
+
+export function TelemetryMapGlobeView(
+  handle: Handle<TelemetryMapGlobeViewProps>,
+) {
+  return () => {
+    const { topology, pulses, places, windowLabel } = handle.props;
+    const edge = HOSTS.find((h) => h.name === EDGE_HOST)?.coords ?? null;
+    const visitors = places.reduce((n, p) => n + p.visitors, 0);
+    return (
+      <Stack mix={css({ gap: "0.9rem" })}>
         <Inline
           mix={css({
-            gap: "0.75rem",
-            fontFamily: tokens.font.mono,
-            fontSize: "0.7rem",
-            color: tokens.muted,
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "0.5rem",
           })}
         >
-          <span>
-            <span style={{ color: "#10b981" }}>●</span> pageview
-          </span>
-          <span>
-            <span style={{ color: "#3b82f6" }}>●</span> rpc / edit
-          </span>
-          <span>
-            <span style={{ color: "#f59e0b" }}>●</span> degraded
-          </span>
-          <span>
-            <span style={{ color: "#ef4444" }}>●</span> error
-          </span>
-        </Inline>
-      </Inline>
-
-      <div mix={mapGridStyles}>
-        <section
-          data-pane="globe"
-          data-expanded="false"
-          mix={[globeCardStyles, expandablePaneStyles]}
-        >
+          <Inline mix={css({ alignItems: "center", gap: "0.5rem" })}>
+            <strong mix={css({ fontSize: "0.95rem" })}>
+              Traffic Globe & Topology
+            </strong>
+            <Badge>Live WebGL · Cap&apos;n Web</Badge>
+          </Inline>
           <Inline
             mix={css({
-              justifyContent: "space-between",
-              alignItems: "flex-start",
-              gap: "0.5rem",
+              gap: "0.75rem",
+              fontFamily: tokens.font.mono,
+              fontSize: "0.7rem",
+              color: tokens.muted,
             })}
           >
-            <div>
-              <strong mix={css({ fontSize: "0.86rem", color: "#f4f2ed" })}>
-                Visitors
-              </strong>
-              <div
-                mix={css({
-                  fontFamily: tokens.font.mono,
-                  fontSize: "0.7rem",
-                  color: "#9aa2b1",
-                })}
-              >
-                {`Where requests to ${EDGE_HOST} came from, last ${props.windowLabel} · drag to spin`}
+            <span>
+              <span style={{ color: "#10b981" }}>●</span> pageview
+            </span>
+            <span>
+              <span style={{ color: "#3b82f6" }}>●</span> rpc / edit
+            </span>
+            <span>
+              <span style={{ color: "#f59e0b" }}>●</span> degraded
+            </span>
+            <span>
+              <span style={{ color: "#ef4444" }}>●</span> error
+            </span>
+          </Inline>
+        </Inline>
+
+        <div mix={mapGridStyles}>
+          <section
+            data-pane="globe"
+            data-expanded="false"
+            mix={[globeCardStyles, expandablePaneStyles]}
+          >
+            <Inline
+              mix={css({
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: "0.5rem",
+              })}
+            >
+              <div>
+                <strong mix={css({ fontSize: "0.86rem", color: "#f4f2ed" })}>
+                  Visitors
+                </strong>
+                <div
+                  mix={css({
+                    fontFamily: tokens.font.mono,
+                    fontSize: "0.7rem",
+                    color: "#9aa2b1",
+                  })}
+                >
+                  {`Where requests to ${EDGE_HOST} came from, last ${windowLabel} · drag to spin`}
+                </div>
+              </div>
+              <Inline mix={css({ alignItems: "center", gap: "0.45rem" })}>
+                <span
+                  id="telemetry-globe-counter"
+                  mix={css({
+                    fontFamily: tokens.font.mono,
+                    fontSize: "0.72rem",
+                    color: "#93c5fd",
+                  })}
+                >
+                  {`${visitors} IPs · ${places.length} places`}
+                </span>
+                <PaneExpandButton paneId="globe" label="Visitors" tone="dark" />
+              </Inline>
+            </Inline>
+
+            <div id="telemetry-globe-stage" mix={globeStageStyles}>
+              <div mix={globeCanvasWrapStyles}>
+                <canvas
+                  id="telemetry-globe"
+                  width={640}
+                  height={640}
+                  mix={globeCanvasStyles}
+                  aria-label="Live global traffic 3D globe"
+                />
               </div>
             </div>
-            <Inline mix={css({ alignItems: "center", gap: "0.45rem" })}>
-              <span
-                id="telemetry-globe-counter"
-                mix={css({
-                  fontFamily: tokens.font.mono,
-                  fontSize: "0.72rem",
-                  color: "#93c5fd",
-                })}
-              >
-                {`${visitors} IPs · ${props.places.length} places`}
-              </span>
-              {renderPaneExpandButton("globe", "Visitors", "dark")}
-            </Inline>
-          </Inline>
 
-          <div id="telemetry-globe-stage" mix={globeStageStyles}>
-            <div mix={globeCanvasWrapStyles}>
-              <canvas
-                id="telemetry-globe"
-                width={640}
-                height={640}
-                mix={globeCanvasStyles}
-                aria-label="Live global traffic 3D globe"
-              />
-            </div>
-          </div>
+            <div
+              id="telemetry-globe-callouts"
+              mix={calloutListStyles}
+              aria-live="polite"
+            />
 
-          <div
-            id="telemetry-globe-callouts"
-            mix={calloutListStyles}
-            aria-live="polite"
-          />
-
-          {props.places.length > 0 && (
-            <div mix={placeRowStyles}>
-              <span>Place</span>
-              <span>IPs</span>
-              <span>Requests</span>
-              {props.places
-                .slice(0, 8)
-                .flatMap((p) => [
-                  <span key={`${p.lat},${p.lng}:n`}>{placeName(p)}</span>,
-                  <span key={`${p.lat},${p.lng}:v`}>{p.visitors}</span>,
-                  <span key={`${p.lat},${p.lng}:r`}>{p.requests}</span>,
-                ])}
-            </div>
-          )}
-
-          <a
-            href={GEO_ATTRIBUTION.href}
-            mix={css({
-              fontFamily: tokens.font.mono,
-              fontSize: "0.65rem",
-              color: "#6b7280",
-              textDecoration: "none",
-              alignSelf: "flex-end",
-            })}
-          >
-            {GEO_ATTRIBUTION.text}
-          </a>
-
-          <script
-            id="telemetry-initial-places"
-            type="application/json"
-            innerHTML={unsafeHTML(
-              JSON.stringify({ edge, places: props.places }).replaceAll(
-                "<",
-                "\\u003c",
-              ),
+            {places.length > 0 && (
+              <div mix={placeRowStyles}>
+                <span>Place</span>
+                <span>IPs</span>
+                <span>Requests</span>
+                {places
+                  .slice(0, 8)
+                  .flatMap((p) => [
+                    <span key={`${p.lat},${p.lng}:n`}>{placeName(p)}</span>,
+                    <span key={`${p.lat},${p.lng}:v`}>{p.visitors}</span>,
+                    <span key={`${p.lat},${p.lng}:r`}>{p.requests}</span>,
+                  ])}
+              </div>
             )}
-          />
 
-          <script
-            id="telemetry-initial-pulses"
-            type="application/json"
-            innerHTML={unsafeHTML(
-              JSON.stringify(props.pulses).replaceAll("<", "\\u003c"),
-            )}
-          />
-        </section>
+            <a
+              href={GEO_ATTRIBUTION.href}
+              mix={css({
+                fontFamily: tokens.font.mono,
+                fontSize: "0.65rem",
+                color: "#6b7280",
+                textDecoration: "none",
+                alignSelf: "flex-end",
+              })}
+            >
+              {GEO_ATTRIBUTION.text}
+            </a>
 
-        {renderTopologyPane({
-          topology: props.topology,
-          title: "Infrastructure Topology Map",
-          subtitle: "OTLP span graph · drag nodes to move, scroll to zoom",
-        })}
-      </div>
-    </Stack>
-  );
+            <script
+              id="telemetry-initial-places"
+              type="application/json"
+              innerHTML={unsafeHTML(
+                JSON.stringify({ edge, places }).replaceAll("<", "\\u003c"),
+              )}
+            />
+
+            <script
+              id="telemetry-initial-pulses"
+              type="application/json"
+              innerHTML={unsafeHTML(
+                JSON.stringify(pulses).replaceAll("<", "\\u003c"),
+              )}
+            />
+          </section>
+
+          <TopologyPane
+            topology={topology}
+            title="Infrastructure Topology Map"
+            subtitle="OTLP span graph · drag nodes to move, scroll to zoom"
+          />
+        </div>
+      </Stack>
+    );
+  };
 }

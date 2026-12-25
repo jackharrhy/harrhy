@@ -8,7 +8,7 @@ import {
   type TagComboboxSuggestion,
 } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import {
   formatTechCategory,
   getBundledTechIconSrc,
@@ -28,7 +28,6 @@ import {
   TECH_CATEGORY_OPTIONS,
   TECH_CATEGORY_SLUGS,
   type HarbourHrefBuilder,
-  type HarbourTabRenderResult,
 } from "./helpers.ts";
 import {
   HarbourBadge,
@@ -99,64 +98,45 @@ const KIND_PLACEHOLDERS: Record<
   },
 };
 
-export function renderEntitiesTab(params: {
-  snapshot: HarbourManageSnapshot;
-  isAnyAdmin: boolean;
-  entityKindFilter?: string;
-  searchQuery?: string;
-  editId?: string;
-  isNew?: boolean;
-  basePath: string;
-  actionPath: string;
-  extraQueryParams?: Record<string, string>;
-  buildHref: HarbourHrefBuilder;
-  formatAffLabel: (slug: string) => string;
-}): HarbourTabRenderResult {
-  const {
-    snapshot,
-    isAnyAdmin,
-    entityKindFilter,
-    searchQuery,
-    editId,
-    isNew,
-    basePath,
-    actionPath,
-    extraQueryParams,
-    buildHref,
-    formatAffLabel,
-  } = params;
-  const { capabilities } = snapshot;
+export function EntityEditorDialog(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    isAnyAdmin: boolean;
+    entityKindFilter?: string;
+    searchQuery?: string;
+    editId?: string;
+    isNew?: boolean;
+    actionPath: string;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      isAnyAdmin,
+      entityKindFilter,
+      searchQuery,
+      editId,
+      isNew,
+      actionPath,
+      buildHref,
+    } = handle.props;
+    const { capabilities } = snapshot;
 
-  const canEditAny = capabilities.canManageEntities || isAnyAdmin;
-  const activeKind = normalizeTabKind(entityKindFilter || "company");
-  const countsByKind = new Map<string, number>();
-  for (const e of snapshot.entities) {
-    const k = normalizeTabKind(e.entity_kind);
-    countsByKind.set(k, (countsByKind.get(k) ?? 0) + 1);
-  }
-  const needle = searchQuery?.trim().toLowerCase() ?? "";
-  const filteredEntities = snapshot.entities.filter((e) => {
-    if (normalizeTabKind(e.entity_kind) !== activeKind) return false;
-    if (!needle) return true;
-    return (
-      e.entity_name.toLowerCase().includes(needle) ||
-      e.entity_slug.toLowerCase().includes(needle) ||
-      (e.entity_description ?? "").toLowerCase().includes(needle)
-    );
-  });
-  const editingEntity =
-    canEditAny && editId
-      ? snapshot.entities.find((e) => e.entity_id === editId)
-      : undefined;
-  const showNew = capabilities.canManageEntities && Boolean(isNew);
-  const closeEntitiesHref = buildHref({
-    tab: "entities",
-    kind: activeKind,
-    q: searchQuery,
-  });
+    const canEditAny = capabilities.canManageEntities || isAnyAdmin;
+    const activeKind = normalizeTabKind(entityKindFilter || "company");
+    const editingEntity =
+      canEditAny && editId
+        ? snapshot.entities.find((e) => e.entity_id === editId)
+        : undefined;
+    const showNew = capabilities.canManageEntities && Boolean(isNew);
+    if (!editingEntity && !showNew) return null;
 
-  let editorDialog: RemixNode = null;
-  if (editingEntity || showNew) {
+    const closeEntitiesHref = buildHref({
+      tab: "entities",
+      kind: activeKind,
+      q: searchQuery,
+    });
     const initialKind = editingEntity?.entity_kind ?? activeKind;
     const existingTags = editingEntity?.tags ?? [];
     const isTechCompany = existingTags.includes("tech-company");
@@ -206,7 +186,7 @@ export function renderEntitiesTab(params: {
       .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name));
     const ph = KIND_PLACEHOLDERS[initialKind] ?? KIND_PLACEHOLDERS.company!;
 
-    editorDialog = (
+    return (
       <StudioEditorDialog
         title={
           editingEntity
@@ -430,88 +410,136 @@ export function renderEntitiesTab(params: {
         )}
       </StudioEditorDialog>
     );
-  }
-
-  const mainBody = (
-    <>
-      <HarbourPageHeader
-        title="Directory Listings"
-        count={filteredEntities.length}
-        description={
-          capabilities.canManageEntities
-            ? "Companies, groups, schools, people, and projects."
-            : "Listings in your organization."
-        }
-        searchAction={basePath}
-        searchQuery={searchQuery}
-        searchPlaceholder="Search listings..."
-        hiddenFields={{
-          ...extraQueryParams,
-          tab: "entities",
-          kind: activeKind,
-        }}
-        pills={ENTITY_KIND_TABS.map(([k, label]) => ({
-          label,
-          href: buildHref({
-            tab: "entities",
-            kind: k,
-            q: searchQuery,
-          }),
-          active: activeKind === k,
-          count: countsByKind.get(k) ?? 0,
-        }))}
-        createHref={
-          capabilities.canManageEntities
-            ? buildHref({
-                tab: "entities",
-                kind: activeKind,
-                q: searchQuery,
-                new: "1",
-              })
-            : undefined
-        }
-        createLabel={`+ New ${formatEntityKind(activeKind)}`}
-      />
-
-      {activeKind === "technology"
-        ? renderTechnologyGrid({
-            snapshot,
-            filteredEntities,
-            activeKind,
-            searchQuery,
-            canEditAny,
-            buildHref,
-          })
-        : renderEntityList({
-            filteredEntities,
-            activeKind,
-            searchQuery,
-            canEditAny,
-            buildHref,
-            formatAffLabel,
-          })}
-    </>
-  );
-
-  return { mainBody, editorDialog };
+  };
 }
 
-function renderTechnologyGrid(params: {
-  snapshot: HarbourManageSnapshot;
-  filteredEntities: readonly EnrichedHarbourEntity[];
-  activeKind: string;
-  searchQuery?: string;
-  canEditAny: boolean;
-  buildHref: HarbourHrefBuilder;
-}): RemixNode {
-  const {
-    snapshot,
-    filteredEntities,
-    activeKind,
-    searchQuery,
-    canEditAny,
-    buildHref,
-  } = params;
+export function EntitiesTab(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    isAnyAdmin: boolean;
+    entityKindFilter?: string;
+    searchQuery?: string;
+    basePath: string;
+    extraQueryParams?: Record<string, string>;
+    buildHref: HarbourHrefBuilder;
+    formatAffLabel: (slug: string) => string;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      isAnyAdmin,
+      entityKindFilter,
+      searchQuery,
+      basePath,
+      extraQueryParams,
+      buildHref,
+      formatAffLabel,
+    } = handle.props;
+    const { capabilities } = snapshot;
+
+    const canEditAny = capabilities.canManageEntities || isAnyAdmin;
+    const activeKind = normalizeTabKind(entityKindFilter || "company");
+    const countsByKind = new Map<string, number>();
+    for (const e of snapshot.entities) {
+      const k = normalizeTabKind(e.entity_kind);
+      countsByKind.set(k, (countsByKind.get(k) ?? 0) + 1);
+    }
+    const needle = searchQuery?.trim().toLowerCase() ?? "";
+    const filteredEntities = snapshot.entities.filter((e) => {
+      if (normalizeTabKind(e.entity_kind) !== activeKind) return false;
+      if (!needle) return true;
+      return (
+        e.entity_name.toLowerCase().includes(needle) ||
+        e.entity_slug.toLowerCase().includes(needle) ||
+        (e.entity_description ?? "").toLowerCase().includes(needle)
+      );
+    });
+
+    return (
+      <>
+        <HarbourPageHeader
+          title="Directory Listings"
+          count={filteredEntities.length}
+          description={
+            capabilities.canManageEntities
+              ? "Companies, groups, schools, people, and projects."
+              : "Listings in your organization."
+          }
+          searchAction={basePath}
+          searchQuery={searchQuery}
+          searchPlaceholder="Search listings..."
+          hiddenFields={{
+            ...extraQueryParams,
+            tab: "entities",
+            kind: activeKind,
+          }}
+          pills={ENTITY_KIND_TABS.map(([k, label]) => ({
+            label,
+            href: buildHref({
+              tab: "entities",
+              kind: k,
+              q: searchQuery,
+            }),
+            active: activeKind === k,
+            count: countsByKind.get(k) ?? 0,
+          }))}
+          createHref={
+            capabilities.canManageEntities
+              ? buildHref({
+                  tab: "entities",
+                  kind: activeKind,
+                  q: searchQuery,
+                  new: "1",
+                })
+              : undefined
+          }
+          createLabel={`+ New ${formatEntityKind(activeKind)}`}
+        />
+
+        {activeKind === "technology" ? (
+          <TechnologyGrid
+            snapshot={snapshot}
+            filteredEntities={filteredEntities}
+            activeKind={activeKind}
+            searchQuery={searchQuery}
+            canEditAny={canEditAny}
+            buildHref={buildHref}
+          />
+        ) : (
+          <EntityList
+            filteredEntities={filteredEntities}
+            activeKind={activeKind}
+            searchQuery={searchQuery}
+            canEditAny={canEditAny}
+            buildHref={buildHref}
+            formatAffLabel={formatAffLabel}
+          />
+        )}
+      </>
+    );
+  };
+}
+
+function TechnologyGrid(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    filteredEntities: readonly EnrichedHarbourEntity[];
+    activeKind: string;
+    searchQuery?: string;
+    canEditAny: boolean;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      filteredEntities,
+      activeKind,
+      searchQuery,
+      canEditAny,
+      buildHref,
+    } = handle.props;
 
   const techUsageCount = new Map<string, number>();
   for (const rel of snapshot.relations) {
@@ -625,25 +653,29 @@ function renderTechnologyGrid(params: {
         );
       })}
     </div>
-  );
+    );
+  };
 }
 
-function renderEntityList(params: {
-  filteredEntities: readonly EnrichedHarbourEntity[];
-  activeKind: string;
-  searchQuery?: string;
-  canEditAny: boolean;
-  buildHref: HarbourHrefBuilder;
-  formatAffLabel: (slug: string) => string;
-}): RemixNode {
-  const {
-    filteredEntities,
-    activeKind,
-    searchQuery,
-    canEditAny,
-    buildHref,
-    formatAffLabel,
-  } = params;
+function EntityList(
+  handle: Handle<{
+    filteredEntities: readonly EnrichedHarbourEntity[];
+    activeKind: string;
+    searchQuery?: string;
+    canEditAny: boolean;
+    buildHref: HarbourHrefBuilder;
+    formatAffLabel: (slug: string) => string;
+  }>,
+) {
+  return () => {
+    const {
+      filteredEntities,
+      activeKind,
+      searchQuery,
+      canEditAny,
+      buildHref,
+      formatAffLabel,
+    } = handle.props;
 
   return (
     <div mix={listCardStyles}>
@@ -721,5 +753,6 @@ function renderEntityList(params: {
         })
       )}
     </div>
-  );
+    );
+  };
 }

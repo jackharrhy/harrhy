@@ -4,11 +4,11 @@ import { postContent } from "../../fourm/rendering.ts";
 import { forumJSON, threadJSON } from "../../fourm/view-json.ts";
 import { FourmError } from "../../orbs/fourm/store/index.ts";
 import {
-  renderForum,
-  renderForumEditor,
+  Forum,
+  ForumEditor,
   renderThreadHtml,
 } from "../../views/fourm.tsx";
-import type { FourmActions, FourmRouterContext } from "./helpers.ts";
+import type { FourmActions, FourmRouterContext } from "./helpers.tsx";
 
 export function createForumActions(
   ctx: FourmRouterContext,
@@ -52,12 +52,12 @@ export function createForumActions(
       return renderDoc(
         "forum · 4orm",
         viewer,
-        renderForum({
-          threads: data.threads,
-          member: viewer,
-          page: data.page,
-          total_pages: data.total_pages,
-        }),
+        <Forum
+          threads={data.threads}
+          member={viewer}
+          page={data.page}
+          total_pages={data.total_pages}
+        />,
       );
     },
 
@@ -72,7 +72,7 @@ export function createForumActions(
       return renderDoc(
         "new thread · 4orm",
         viewer,
-        renderForumEditor({ media: snap.media }),
+        <ForumEditor media={snap.media} />,
       );
     },
 

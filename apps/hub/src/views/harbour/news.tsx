@@ -1,5 +1,5 @@
 import { Button, Input } from "@harrhy/ui/native";
-import type { Handle, RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourNews,
@@ -21,8 +21,8 @@ import {
 import {
   ExternalLinkIcon,
   HarbourPaginationBar,
+  HarbourRichText,
   HarbourShell,
-  renderHarbourRichText,
   type HarbourPaginationInfo,
 } from "./shell.tsx";
 import {
@@ -104,8 +104,10 @@ const itemHref = (item: EnrichedHarbourNews) =>
 const isExternalItem = (item: EnrichedHarbourNews) =>
   Boolean(normalizeExternalHref(item.news_url));
 
-export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
-  const activeTab =
+export function HarbourNewsPage(handle: Handle<HarbourNewsPageProps>) {
+  return () => {
+    const props = handle.props;
+    const activeTab =
     props.activeTab ??
     (props.filters.kind === "link"
       ? "links"
@@ -398,14 +400,19 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
         <HarbourPaginationBar info={props.pagination} />
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }
 
-export function renderHarbourNewsDetailPage(props: {
-  item: EnrichedHarbourNews;
-  allEntities?: readonly EnrichedHarbourEntity[];
-}): RemixNode {
-  const { item } = props;
+export function HarbourNewsDetailPage(
+  handle: Handle<{
+    item: EnrichedHarbourNews;
+    allEntities?: readonly EnrichedHarbourEntity[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const { item } = props;
   const lookup = buildEntityLookup(props.allEntities);
   const sourceLabel = resolveNewsSourceLabel(item);
   const externalUrl = normalizeExternalHref(item.news_url);
@@ -445,9 +452,9 @@ export function renderHarbourNewsDetailPage(props: {
             </div>
           </div>
 
-          {item.news_excerpt
-            ? renderHarbourRichText(item.news_excerpt, lookup)
-            : null}
+          {item.news_excerpt ? (
+            <HarbourRichText raw={item.news_excerpt} lookup={lookup} />
+          ) : null}
 
           {externalUrl ? (
             <div>
@@ -473,5 +480,6 @@ export function renderHarbourNewsDetailPage(props: {
         </div>
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }

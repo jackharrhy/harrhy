@@ -1,7 +1,7 @@
 import { chatStyle } from "../../fourm/chat-style.ts";
 import { LocalTime } from "./time.tsx";
 import { unsafeHTML } from "remix/component";
-import type { Handle, RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { Row } from "../../fourm/types.ts";
 import { content, postContent } from "../../fourm/rendering.ts";
 
@@ -28,7 +28,7 @@ ${card.card_css ?? ""}</style></head><body>
 ${content(String(card.content ?? ""), String(card.content_format))}
 </body></html>`;
 }
-function Home(handle: Handle<{ cards: Row[]; recent: Row[] }>) {
+export function Home(handle: Handle<{ cards: Row[]; recent: Row[] }>) {
   const style = chatStyle();
   return () => (
     <>
@@ -83,8 +83,4 @@ function Home(handle: Handle<{ cards: Row[]; recent: Row[] }>) {
       </div>
     </>
   );
-}
-
-export function renderHome(props: { cards: Row[]; recent: Row[] }): RemixNode {
-  return <Home cards={props.cards} recent={props.recent} />;
 }

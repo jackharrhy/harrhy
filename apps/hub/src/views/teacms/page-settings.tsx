@@ -1,7 +1,7 @@
 import { Inline, Stack } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import type { SitePluginComponentSpec } from "@harrhy/teacms/plugins";
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 import type { GardenNote } from "../../shared/garden.ts";
 import type { SiteKit } from "../../shared/sites.ts";
 import type { TeaCmsPageInspectorItem } from "./chrome.tsx";
@@ -251,19 +251,23 @@ const cmsAssetGridStyles = css({
   },
 });
 
-export function renderTeaCmsPageSettings(props: {
-  site: SiteKit;
-  routeId: string;
-  title: string;
-  subtitle: string;
-  note?: GardenNote;
-  pageInspectors?: TeaCmsPageInspectorItem[];
-  pluginComponents?: SitePluginComponentSpec[];
-}): RemixNode {
-  const { site, routeId, title, subtitle, note } = props;
-  const isObsidian = site.features.obsidianSync;
+export function TeaCmsPageSettings(
+  handle: Handle<{
+    site: SiteKit;
+    routeId: string;
+    title: string;
+    subtitle: string;
+    note?: GardenNote;
+    pageInspectors?: TeaCmsPageInspectorItem[];
+    pluginComponents?: SitePluginComponentSpec[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const { site, routeId, title, subtitle, note } = props;
+    const isObsidian = site.features.obsidianSync;
 
-  return (
+    return (
     <>
       <div mix={cmsPropsStripStyles}>
         <input
@@ -464,14 +468,19 @@ export function renderTeaCmsPageSettings(props: {
         </select>
       </div>
     </>
-  );
+    );
+  };
 }
 
-export function renderTeaCmsEditorDialogs(props: {
-  routeId: string;
-  liveUrl: string;
-}): RemixNode {
-  return (
+export function TeaCmsEditorDialogs(
+  handle: Handle<{
+    routeId: string;
+    liveUrl: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
     <>
       <dialog id="asset-picker-dialog" mix={cmsAssetDialogStyles}>
         <div mix={cmsSidebarToolbarStyles}>
@@ -598,5 +607,6 @@ export function renderTeaCmsEditorDialogs(props: {
         </Inline>
       </dialog>
     </>
-  );
+    );
+  };
 }

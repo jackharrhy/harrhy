@@ -1,4 +1,4 @@
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 import { resolveRisoImageLayout } from "../../shared/component-layout.ts";
 
 const risoFigureStyles = css({
@@ -146,107 +146,110 @@ function parseLayerStyle(raw?: string): Record<string, string> | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-export function renderRisoImagePublic(
-  props: Record<string, string>,
-): RemixNode | null {
-  const {
-    src,
-    alt,
-    width,
-    risoInk,
-    adornment,
-    label,
-    caption,
-    rotate,
-    borderCss,
-    align,
-    stickers,
-    adornments,
-  } = resolveRisoImageLayout(props);
-  const stickerMeta: Record<string, { glyph: string; cls: string }> = {
-    "tape-strip": { glyph: "", cls: "sticker-tape" },
-    star: { glyph: "✦", cls: "sticker-stamp" },
-    note: { glyph: "♪", cls: "sticker-stamp" },
-    seal: { glyph: "✿", cls: "sticker-seal" },
-    heart: { glyph: "♥", cls: "sticker-heart" },
-  };
-  if (!src) return null;
-  const imgStyle: Record<string, string> = {};
-  if (width) imgStyle.width = `${width}px`;
-  if (borderCss) {
-    imgStyle.border = borderCss;
-    imgStyle.boxSizing = "border-box";
-  }
-  const frameStyle =
-    rotate !== 0 ? { transform: `rotate(${rotate}deg)` } : undefined;
-  const figureStyle =
-    align === "center"
-      ? { marginInline: "auto", alignItems: "center" }
-      : undefined;
-  return (
-    <figure mix={risoFigureStyles} style={figureStyle}>
-      <div
-        className="riso-frame"
-        data-adornment={adornment || undefined}
-        data-riso={risoInk || undefined}
-        style={frameStyle}
-      >
-        <img
-          src={src}
-          alt={alt}
-          loading="lazy"
-          style={Object.keys(imgStyle).length > 0 ? imgStyle : undefined}
-        />
-        {adornments.map((layer, idx) => (
+export function RisoImagePublic(
+  handle: Handle<{ props: Record<string, string> }>,
+) {
+  return () => {
+    const { props } = handle.props;
+    const {
+      src,
+      alt,
+      width,
+      risoInk,
+      adornment,
+      label,
+      caption,
+      rotate,
+      borderCss,
+      align,
+      stickers,
+      adornments,
+    } = resolveRisoImageLayout(props);
+    const stickerMeta: Record<string, { glyph: string; cls: string }> = {
+      "tape-strip": { glyph: "", cls: "sticker-tape" },
+      star: { glyph: "✦", cls: "sticker-stamp" },
+      note: { glyph: "♪", cls: "sticker-stamp" },
+      seal: { glyph: "✿", cls: "sticker-seal" },
+      heart: { glyph: "♥", cls: "sticker-heart" },
+    };
+    if (!src) return null;
+    const imgStyle: Record<string, string> = {};
+    if (width) imgStyle.width = `${width}px`;
+    if (borderCss) {
+      imgStyle.border = borderCss;
+      imgStyle.boxSizing = "border-box";
+    }
+    const frameStyle =
+      rotate !== 0 ? { transform: `rotate(${rotate}deg)` } : undefined;
+    const figureStyle =
+      align === "center"
+        ? { marginInline: "auto", alignItems: "center" }
+        : undefined;
+    return (
+      <figure mix={risoFigureStyles} style={figureStyle}>
+        <div
+          className="riso-frame"
+          data-adornment={adornment || undefined}
+          data-riso={risoInk || undefined}
+          style={frameStyle}
+        >
           <img
-            key={`adorn-${idx}`}
-            src={layer.src}
-            alt=""
-            className="riso-placed-adornment-img"
-            style={parseLayerStyle(layer.style)}
-            aria-hidden="true"
+            src={src}
+            alt={alt}
+            loading="lazy"
+            style={Object.keys(imgStyle).length > 0 ? imgStyle : undefined}
           />
-        ))}
-        {stickers.map((st) => {
-          if (st.imgSrc) {
+          {adornments.map((layer, idx) => (
+            <img
+              key={`adorn-${idx}`}
+              src={layer.src}
+              alt=""
+              className="riso-placed-adornment-img"
+              style={parseLayerStyle(layer.style)}
+              aria-hidden="true"
+            />
+          ))}
+          {stickers.map((st) => {
+            if (st.imgSrc) {
+              return (
+                <img
+                  key={st.id}
+                  src={st.imgSrc}
+                  alt=""
+                  className="riso-placed-sticker riso-placed-tape-png"
+                  style={{
+                    left: `${st.x}%`,
+                    top: `${st.y}%`,
+                    transform: `translate(-50%, -50%) rotate(${st.rot ?? 0}deg)`,
+                    filter: st.filter,
+                  }}
+                  aria-hidden="true"
+                />
+              );
+            }
+            const meta = stickerMeta[st.kind] ?? {
+              glyph: "✦",
+              cls: "sticker-stamp",
+            };
             return (
-              <img
+              <span
                 key={st.id}
-                src={st.imgSrc}
-                alt=""
-                className="riso-placed-sticker riso-placed-tape-png"
+                className={`riso-placed-sticker ${meta.cls}`}
                 style={{
                   left: `${st.x}%`,
                   top: `${st.y}%`,
                   transform: `translate(-50%, -50%) rotate(${st.rot ?? 0}deg)`,
-                  filter: st.filter,
                 }}
                 aria-hidden="true"
-              />
+              >
+                {meta.glyph}
+              </span>
             );
-          }
-          const meta = stickerMeta[st.kind] ?? {
-            glyph: "✦",
-            cls: "sticker-stamp",
-          };
-          return (
-            <span
-              key={st.id}
-              className={`riso-placed-sticker ${meta.cls}`}
-              style={{
-                left: `${st.x}%`,
-                top: `${st.y}%`,
-                transform: `translate(-50%, -50%) rotate(${st.rot ?? 0}deg)`,
-              }}
-              aria-hidden="true"
-            >
-              {meta.glyph}
-            </span>
-          );
-        })}
-        {label && <span className="riso-corner-label">{label}</span>}
-      </div>
-      {caption && <figcaption>{caption}</figcaption>}
-    </figure>
-  );
+          })}
+          {label && <span className="riso-corner-label">{label}</span>}
+        </div>
+        {caption && <figcaption>{caption}</figcaption>}
+      </figure>
+    );
+  };
 }

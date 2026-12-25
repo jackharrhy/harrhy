@@ -484,10 +484,6 @@ export function StudioShell(handle: Handle<StudioShellProps>) {
   };
 }
 
-export function renderStudioShell(props: StudioShellProps) {
-  return <StudioShell {...props} />;
-}
-
 // =============================================================================
 // Studio Sidebar Navigation & Reusable Orb CRUD Primitives
 // =============================================================================

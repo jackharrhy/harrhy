@@ -1,6 +1,7 @@
 import type { HarbourEntityAccessPolicy } from "@harrhy/orbit/rebac";
 import { Button, ButtonLink, Field, Input, Text } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
+import type { Handle } from "remix/component";
 import type { HarbourJobState } from "../../../orbs/harbour-job.machine.gen.ts";
 import type {
   EnrichedHarbourEntity,
@@ -12,9 +13,8 @@ import {
   JOB_STATUS_LABELS,
   resolveImageSrc,
   type HarbourHrefBuilder,
-  type HarbourTabRenderResult,
 } from "../helpers.ts";
-import { HarbourJobsOverflowMenu, renderJobRow } from "../jobs.tsx";
+import { HarbourJobsOverflowMenu, JobRow } from "../jobs.tsx";
 import {
   HarbourPageHeader,
   HarbourRichEditor,
@@ -28,65 +28,46 @@ import {
   listCardStyles,
 } from "../styles.ts";
 
-export function renderPortalJobsTab(params: {
-  portalEntity: EnrichedHarbourEntity;
-  policy: HarbourEntityAccessPolicy;
-  scopedEntities: readonly EnrichedHarbourEntity[];
-  portalJobs: readonly EnrichedHarbourJob[];
-  jobStatusFilter: HarbourJobState;
-  searchQuery?: string;
-  editId?: string;
-  isNew?: boolean;
-  basePath: string;
-  actionPath: string;
-  extraQueryParams?: Record<string, string>;
-  buildHref: HarbourHrefBuilder;
-  formatAffLabel: (slug: string) => string;
-}): HarbourTabRenderResult {
-  const {
-    portalEntity,
-    policy,
-    scopedEntities,
-    portalJobs,
-    jobStatusFilter,
-    searchQuery,
-    editId,
-    isNew,
-    basePath,
-    actionPath,
-    extraQueryParams,
-    buildHref,
-    formatAffLabel,
-  } = params;
+export function PortalJobEditorDialog(
+  handle: Handle<{
+    portalEntity: EnrichedHarbourEntity;
+    scopedEntities: readonly EnrichedHarbourEntity[];
+    portalJobs: readonly EnrichedHarbourJob[];
+    jobStatusFilter: HarbourJobState;
+    searchQuery?: string;
+    editId?: string;
+    isNew?: boolean;
+    basePath: string;
+    actionPath: string;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const {
+      portalEntity,
+      scopedEntities,
+      portalJobs,
+      jobStatusFilter,
+      searchQuery,
+      editId,
+      isNew,
+      basePath,
+      actionPath,
+      buildHref,
+    } = handle.props;
 
-  const countsByStatus = new Map<string, number>();
-  for (const job of portalJobs) {
-    countsByStatus.set(
-      job.job_status,
-      (countsByStatus.get(job.job_status) ?? 0) + 1,
-    );
-  }
-  const needle = searchQuery?.trim().toLowerCase() ?? "";
-  const filteredJobs = portalJobs.filter((j) => {
-    if (j.job_status !== jobStatusFilter) return false;
-    if (!needle) return true;
+    const editingJob = editId
+      ? portalJobs.find((j) => j.job_id === editId)
+      : undefined;
+    if ((!editingJob && !isNew) || scopedEntities.length === 0) return null;
+
+    const closeJobsHref = buildHref({
+      tab: "jobs",
+      status: jobStatusFilter,
+      q: searchQuery,
+    });
+
     return (
-      j.job_title.toLowerCase().includes(needle) ||
-      j.entity_name.toLowerCase().includes(needle) ||
-      (j.department ?? "").toLowerCase().includes(needle)
-    );
-  });
-  const editingJob = editId
-    ? portalJobs.find((j) => j.job_id === editId)
-    : undefined;
-  const closeJobsHref = buildHref({
-    tab: "jobs",
-    status: jobStatusFilter,
-    q: searchQuery,
-  });
-
-  const editorDialog =
-    (editingJob || isNew) && scopedEntities.length > 0 ? (
       <StudioEditorDialog
         title={editingJob ? `Edit ${editingJob.job_title}` : "Post a Job"}
         subtitle={
@@ -188,74 +169,124 @@ export function renderPortalJobsTab(params: {
           </div>
         </form>
       </StudioEditorDialog>
-    ) : null;
+    );
+  };
+}
 
-  const mainBody = (
-    <>
-      <HarbourPageHeader
-        title={
-          policy.reviewMemberJobs
-            ? "Review Queue"
-            : `${portalEntity.entity_name} Jobs`
-        }
-        count={filteredJobs.length}
-        description={`Job postings for ${portalEntity.entity_name}${policy.manageCompanies ? " and member companies" : ""}.`}
-        searchAction={basePath}
-        searchQuery={searchQuery}
-        searchPlaceholder="Search jobs or companies..."
-        hiddenFields={{
-          ...extraQueryParams,
-          tab: "jobs",
-          status: jobStatusFilter,
-        }}
-        pills={JOB_STATUSES.map((st) => ({
-          label: JOB_STATUS_LABELS[st],
-          href: buildHref({ tab: "jobs", status: st, q: searchQuery }),
-          active: jobStatusFilter === st,
-          count: countsByStatus.get(st) ?? 0,
-        }))}
-        rightSlot={
-          <HarbourJobsOverflowMenu portalSlug={portalEntity.entity_slug} />
-        }
-        createHref={
-          scopedEntities.length > 0
-            ? buildHref({ tab: "jobs", status: jobStatusFilter, new: "1" })
-            : undefined
-        }
-        createLabel="+ Post Job"
-      />
+export function PortalJobsTab(
+  handle: Handle<{
+    portalEntity: EnrichedHarbourEntity;
+    policy: HarbourEntityAccessPolicy;
+    scopedEntities: readonly EnrichedHarbourEntity[];
+    portalJobs: readonly EnrichedHarbourJob[];
+    jobStatusFilter: HarbourJobState;
+    searchQuery?: string;
+    basePath: string;
+    actionPath: string;
+    extraQueryParams?: Record<string, string>;
+    buildHref: HarbourHrefBuilder;
+    formatAffLabel: (slug: string) => string;
+  }>,
+) {
+  return () => {
+    const {
+      portalEntity,
+      policy,
+      scopedEntities,
+      portalJobs,
+      jobStatusFilter,
+      searchQuery,
+      basePath,
+      actionPath,
+      extraQueryParams,
+      buildHref,
+      formatAffLabel,
+    } = handle.props;
 
-      <div mix={listCardStyles}>
-        {filteredJobs.length === 0 ? (
-          <div mix={emptyStateStyles}>
-            <Text tone="muted">
-              {jobStatusFilter === "pending" && !needle
-                ? "All caught up. No job postings are waiting for review."
-                : "No job postings match these filters."}
-            </Text>
-          </div>
-        ) : (
-          filteredJobs.slice(0, 100).map((job) =>
-            renderJobRow({
-              job,
-              actionPath,
-              returnTo: basePath,
-              tab: "jobs",
-              statusFilter: jobStatusFilter,
-              editHref: buildHref({
-                tab: "jobs",
-                status: jobStatusFilter,
-                q: searchQuery,
-                edit: job.job_id,
-              }),
-              showStatusBadge: true,
-              formatAffLabel,
-            }),
-          )
-        )}
-      </div>
-    </>
-  );
+    const countsByStatus = new Map<string, number>();
+    for (const job of portalJobs) {
+      countsByStatus.set(
+        job.job_status,
+        (countsByStatus.get(job.job_status) ?? 0) + 1,
+      );
+    }
+    const needle = searchQuery?.trim().toLowerCase() ?? "";
+    const filteredJobs = portalJobs.filter((j) => {
+      if (j.job_status !== jobStatusFilter) return false;
+      if (!needle) return true;
+      return (
+        j.job_title.toLowerCase().includes(needle) ||
+        j.entity_name.toLowerCase().includes(needle) ||
+        (j.department ?? "").toLowerCase().includes(needle)
+      );
+    });
 
-  return { mainBody, editorDialog };
+    return (
+      <>
+        <HarbourPageHeader
+          title={
+            policy.reviewMemberJobs
+              ? "Review Queue"
+              : `${portalEntity.entity_name} Jobs`
+          }
+          count={filteredJobs.length}
+          description={`Job postings for ${portalEntity.entity_name}${policy.manageCompanies ? " and member companies" : ""}.`}
+          searchAction={basePath}
+          searchQuery={searchQuery}
+          searchPlaceholder="Search jobs or companies..."
+          hiddenFields={{
+            ...extraQueryParams,
+            tab: "jobs",
+            status: jobStatusFilter,
+          }}
+          pills={JOB_STATUSES.map((st) => ({
+            label: JOB_STATUS_LABELS[st],
+            href: buildHref({ tab: "jobs", status: st, q: searchQuery }),
+            active: jobStatusFilter === st,
+            count: countsByStatus.get(st) ?? 0,
+          }))}
+          rightSlot={
+            <HarbourJobsOverflowMenu portalSlug={portalEntity.entity_slug} />
+          }
+          createHref={
+            scopedEntities.length > 0
+              ? buildHref({ tab: "jobs", status: jobStatusFilter, new: "1" })
+              : undefined
+          }
+          createLabel="+ Post Job"
+        />
+
+        <div mix={listCardStyles}>
+          {filteredJobs.length === 0 ? (
+            <div mix={emptyStateStyles}>
+              <Text tone="muted">
+                {jobStatusFilter === "pending" && !needle
+                  ? "All caught up. No job postings are waiting for review."
+                  : "No job postings match these filters."}
+              </Text>
+            </div>
+          ) : (
+            filteredJobs.slice(0, 100).map((job) => (
+              <JobRow
+                key={job.job_id}
+                job={job}
+                actionPath={actionPath}
+                returnTo={basePath}
+                tab="jobs"
+                statusFilter={jobStatusFilter}
+                editHref={buildHref({
+                  tab: "jobs",
+                  status: jobStatusFilter,
+                  q: searchQuery,
+                  edit: job.job_id,
+                })}
+                showStatusBadge={true}
+                formatAffLabel={formatAffLabel}
+              />
+            ))
+          )}
+        </div>
+      </>
+    );
+  };
 }

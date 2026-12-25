@@ -18,7 +18,7 @@ const shellCanvas = css({
 // Keep the source banner element intact: saved banner CSS can target its children.
 const bannerAttributes: Record<string, string> = { role: "status" };
 
-function Document(
+export function FourmDocument(
   handle: Handle<{
     title: string;
     vapidKey?: string;
@@ -101,7 +101,7 @@ function Document(
     </html>
   );
 }
-function Forum(
+export function Forum(
   handle: Handle<{
     threads: Row[];
     member: Member | null;
@@ -475,7 +475,7 @@ function Thread(handle: Handle<ThreadProps>) {
     );
   };
 }
-function Chat(handle: Handle<{ messages: Row[]; member: Member | null }>) {
+export function Chat(handle: Handle<{ messages: Row[]; member: Member | null }>) {
   return () => (
     <>
       <div class="chat-room" hx-ext="sse" sse-connect="/chat/stream">
@@ -521,56 +521,24 @@ function Chat(handle: Handle<{ messages: Row[]; member: Member | null }>) {
 }
 
 /** Body of 4orm's 404 and 500 pages. */
-export function renderFourmErrorBody(status: 404 | 500): RemixNode {
-  return (
-    <section class="panel">
-      <h1>{status === 404 ? "page not found" : "something broke"}</h1>
-      <p>
-        {status === 404
-          ? "nothing lives at this address. maybe it got deleted, or the link has a typo."
-          : "4orm hit an error loading this page. give it a moment and try again."}
-      </p>
-      <p>
-        <a href="/">home</a> · <a href="/forum">forum</a> ·{" "}
-        <a href="/chat">chat</a>
-      </p>
-    </section>
-  );
-}
-
-export function renderFourmDocument(props: {
-  title: string;
-  member: Member | null;
-  banner?: Row | null;
-  html?: string;
-  body?: RemixNode;
-}): Promise<string> {
-  return renderToString(
-    <Document
-      title={props.title}
-      member={props.member}
-      banner={props.banner}
-      html={props.html}
-    >
-      {props.body}
-    </Document>,
-  );
-}
-
-export function renderForum(props: {
-  threads: Row[];
-  member: Member | null;
-  page: number;
-  total_pages: number;
-}): RemixNode {
-  return (
-    <Forum
-      threads={props.threads}
-      member={props.member}
-      page={props.page}
-      total_pages={props.total_pages}
-    />
-  );
+export function FourmErrorBody(handle: Handle<{ status: 404 | 500 }>) {
+  return () => {
+    const { status } = handle.props;
+    return (
+      <section class="panel">
+        <h1>{status === 404 ? "page not found" : "something broke"}</h1>
+        <p>
+          {status === 404
+            ? "nothing lives at this address. maybe it got deleted, or the link has a typo."
+            : "4orm hit an error loading this page. give it a moment and try again."}
+        </p>
+        <p>
+          <a href="/">home</a> · <a href="/forum">forum</a> ·{" "}
+          <a href="/chat">chat</a>
+        </p>
+      </section>
+    );
+  };
 }
 
 export async function renderThreadHtml(props: ThreadProps): Promise<string> {
@@ -579,11 +547,4 @@ export async function renderThreadHtml(props: ThreadProps): Promise<string> {
     String(props.thread.custom_html ?? "") +
     (await renderToString(<Thread {...props} />))
   );
-}
-
-export function renderChat(props: {
-  messages: Row[];
-  member: Member | null;
-}): RemixNode {
-  return <Chat messages={props.messages} member={props.member} />;
 }

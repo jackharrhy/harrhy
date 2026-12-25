@@ -21,11 +21,12 @@ import type {
   SubscribeInput,
   UpsertListInput,
 } from "../../orbs/lists/store.ts";
+import { createElement } from "remix/component";
 import { renderHtml } from "../../views/html.ts";
-import { renderListsMessagePage } from "../../views/lists/index.ts";
+import { ListsMessagePage } from "../../views/lists/index.ts";
 import { createApiActions } from "./api.ts";
-import { createManageActions } from "./manage.ts";
-import { createPublicActions } from "./public.ts";
+import { createManageActions } from "./manage.tsx";
+import { createPublicActions } from "./public.tsx";
 
 export const listsRoutes = route({
   home: get("/"),
@@ -169,7 +170,7 @@ export function createListsRouter(
   const router = createRouter({
     defaultHandler: () =>
       renderHtml(
-        renderListsMessagePage({
+        createElement(ListsMessagePage, {
           title: "Page not found",
           body: "That page does not exist on lists.harrhy.xyz.",
         }),

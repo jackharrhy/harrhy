@@ -8,14 +8,14 @@ import {
   Text,
 } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 import { BRANDS } from "../brand.gen.ts";
 import type { InspectResult } from "../hub-inspect.ts";
 import type { OrbCatalogEntry } from "../orb-catalog.gen.ts";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type { SystemNode } from "../system.ts";
 import { formatBytes, formatIsoShort } from "./shell.tsx";
-import { renderEventsTable, tableStyles } from "./stream.tsx";
+import { EventsTable, tableStyles } from "./stream.tsx";
 
 const PAGE = 50;
 
@@ -83,150 +83,24 @@ function orbHref(
   return `/orbs/${encodeURIComponent(entry.nodeId)}?${qs}`;
 }
 
-function renderError(error: string): RemixNode {
-  return <Text tone="muted">{`Couldn't read this Orb: ${error}`}</Text>;
-}
-
-function renderSchedule(
-  entry: OrbCatalogEntry,
-  summary: OrbSummary | null,
-): RemixNode {
-  if (entry.schedule === "none") return null;
-  const kv = new Map(summary?.kv.map((e) => [e.key, e.value]) ?? []);
-  return (
-    <Panel>
-      <Stack mix={css({ gap: "0.5rem" })}>
-        <Inline mix={css({ justifyContent: "space-between" })}>
-          <strong>Schedule</strong>
-          <span
-            mix={css({
-              fontFamily: tokens.font.mono,
-              fontSize: "0.72rem",
-              color: tokens.muted,
-            })}
-          >
-            {summary?.alarmAt
-              ? `next alarm ${formatIsoShort(summary.alarmAt)} (${ago(summary.alarmAt)})`
-              : "no alarm set"}
-          </span>
-        </Inline>
-        {entry.jobs.length === 0 ? (
-          <Text tone="muted">Runs its own alarm loop.</Text>
-        ) : (
-          <table mix={tableStyles}>
-            <thead>
-              <tr>
-                <th>Job</th>
-                <th>Every</th>
-                <th>Calls</th>
-                <th>Last success</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entry.jobs.map((j) => {
-                const at = kv.get(`${j.name}_at`);
-                return (
-                  <tr key={j.name}>
-                    <td>{j.name}</td>
-                    <td>{every(j.everyMs)}</td>
-                    <td>{j.calls ?? "-"}</td>
-                    <td
-                      title={typeof at === "number" ? formatIsoShort(at) : ""}
-                    >
-                      {ago(typeof at === "number" ? at : null)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </Stack>
-    </Panel>
+function OrbError(handle: Handle<{ error: string }>) {
+  return () => (
+    <Text tone="muted">{`Couldn't read this Orb: ${handle.props.error}`}</Text>
   );
 }
 
-function renderTables(
-  entry: OrbCatalogEntry,
-  instance: string,
-  summary: OrbSummary,
-  selected: string | null,
-): RemixNode {
-  const declared = new Set(entry.tables.map((t) => t.name));
-  return (
-    <Panel>
-      <Stack mix={css({ gap: "0.5rem" })}>
-        <Inline mix={css({ justifyContent: "space-between" })}>
-          <strong>Data</strong>
-          <span
-            mix={css({
-              fontFamily: tokens.font.mono,
-              fontSize: "0.72rem",
-              color: tokens.muted,
-            })}
-          >
-            {formatBytes(summary.sizeBytes)}
-          </span>
-        </Inline>
-        <table mix={tableStyles}>
-          <thead>
-            <tr>
-              <th>Table</th>
-              <th>Rows</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {summary.tables.map((t) => (
-              <tr
-                key={t.name}
-                data-active={selected === t.name ? "true" : "false"}
-              >
-                <td>
-                  <a href={orbHref(entry, instance, { table: t.name })}>
-                    {t.name}
-                  </a>
-                </td>
-                <td>{t.rows.toLocaleString("en-CA")}</td>
-                <td>{declared.has(t.name) ? null : <Badge>internal</Badge>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {summary.kv.length > 0 && (
-          <>
-            <strong mix={css({ fontSize: "0.8rem" })}>Key-value</strong>
-            <dl mix={metaStyles}>
-              {summary.kv.map((e) => (
-                <>
-                  <dt key={`k${e.key}`}>{e.key}</dt>
-                  <dd key={`v${e.key}`}>{cellText(e.value)}</dd>
-                </>
-              ))}
-            </dl>
-          </>
-        )}
-      </Stack>
-    </Panel>
-  );
-}
-
-function renderRows(
-  entry: OrbCatalogEntry,
-  instance: string,
-  rows: InspectResult<TableRows>,
-): RemixNode {
-  if (!rows.ok) return <Panel>{renderError(rows.error)}</Panel>;
-  const r = rows.data;
-  const last = Math.min(r.offset + r.rows.length, r.total);
-  return (
-    <Panel>
-      <Stack mix={css({ gap: "0.5rem" })}>
-        <Inline
-          mix={css({ justifyContent: "space-between", alignItems: "center" })}
-        >
-          <strong>{r.table}</strong>
-          <Inline mix={css({ gap: "0.4rem", alignItems: "center" })}>
+function OrbSchedule(
+  handle: Handle<{ entry: OrbCatalogEntry; summary: OrbSummary | null }>,
+) {
+  return () => {
+    const { entry, summary } = handle.props;
+    if (entry.schedule === "none") return null;
+    const kv = new Map(summary?.kv.map((e) => [e.key, e.value]) ?? []);
+    return (
+      <Panel>
+        <Stack mix={css({ gap: "0.5rem" })}>
+          <Inline mix={css({ justifyContent: "space-between" })}>
+            <strong>Schedule</strong>
             <span
               mix={css({
                 fontFamily: tokens.font.mono,
@@ -234,62 +108,212 @@ function renderRows(
                 color: tokens.muted,
               })}
             >
-              {r.total === 0
-                ? "empty"
-                : `${r.offset + 1}–${last} of ${r.total.toLocaleString("en-CA")} · newest first`}
+              {summary?.alarmAt
+                ? `next alarm ${formatIsoShort(summary.alarmAt)} (${ago(summary.alarmAt)})`
+                : "no alarm set"}
             </span>
-            {r.offset > 0 && (
-              <ButtonLink
-                variant="quiet"
-                href={orbHref(entry, instance, {
-                  table: r.table,
-                  offset: String(Math.max(0, r.offset - PAGE)),
-                })}
-              >
-                Newer
-              </ButtonLink>
-            )}
-            {last < r.total && (
-              <ButtonLink
-                variant="quiet"
-                href={orbHref(entry, instance, {
-                  table: r.table,
-                  offset: String(r.offset + PAGE),
-                })}
-              >
-                Older
-              </ButtonLink>
-            )}
           </Inline>
-        </Inline>
-        <div mix={scrollStyles}>
+          {entry.jobs.length === 0 ? (
+            <Text tone="muted">Runs its own alarm loop.</Text>
+          ) : (
+            <table mix={tableStyles}>
+              <thead>
+                <tr>
+                  <th>Job</th>
+                  <th>Every</th>
+                  <th>Calls</th>
+                  <th>Last success</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entry.jobs.map((j) => {
+                  const at = kv.get(`${j.name}_at`);
+                  return (
+                    <tr key={j.name}>
+                      <td>{j.name}</td>
+                      <td>{every(j.everyMs)}</td>
+                      <td>{j.calls ?? "-"}</td>
+                      <td
+                        title={
+                          typeof at === "number" ? formatIsoShort(at) : ""
+                        }
+                      >
+                        {ago(typeof at === "number" ? at : null)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </Stack>
+      </Panel>
+    );
+  };
+}
+
+function OrbTables(
+  handle: Handle<{
+    entry: OrbCatalogEntry;
+    instance: string;
+    summary: OrbSummary;
+    selected: string | null;
+  }>,
+) {
+  return () => {
+    const { entry, instance, summary, selected } = handle.props;
+    const declared = new Set(entry.tables.map((t) => t.name));
+    return (
+      <Panel>
+        <Stack mix={css({ gap: "0.5rem" })}>
+          <Inline mix={css({ justifyContent: "space-between" })}>
+            <strong>Data</strong>
+            <span
+              mix={css({
+                fontFamily: tokens.font.mono,
+                fontSize: "0.72rem",
+                color: tokens.muted,
+              })}
+            >
+              {formatBytes(summary.sizeBytes)}
+            </span>
+          </Inline>
           <table mix={tableStyles}>
             <thead>
               <tr>
-                {r.columns.map((c) => (
-                  <th key={c}>{c}</th>
-                ))}
+                <th>Table</th>
+                <th>Rows</th>
+                <th />
               </tr>
             </thead>
             <tbody>
-              {r.rows.map((row, i) => (
-                <tr key={i}>
-                  {row.map((v, j) => (
-                    <td key={j} mix={cellStyles} title={cellText(v)}>
-                      {cellText(v)}
-                    </td>
-                  ))}
+              {summary.tables.map((t) => (
+                <tr
+                  key={t.name}
+                  data-active={selected === t.name ? "true" : "false"}
+                >
+                  <td>
+                    <a href={orbHref(entry, instance, { table: t.name })}>
+                      {t.name}
+                    </a>
+                  </td>
+                  <td>{t.rows.toLocaleString("en-CA")}</td>
+                  <td>
+                    {declared.has(t.name) ? null : <Badge>internal</Badge>}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      </Stack>
-    </Panel>
-  );
+          {summary.kv.length > 0 && (
+            <>
+              <strong mix={css({ fontSize: "0.8rem" })}>Key-value</strong>
+              <dl mix={metaStyles}>
+                {summary.kv.map((e) => (
+                  <>
+                    <dt key={`k${e.key}`}>{e.key}</dt>
+                    <dd key={`v${e.key}`}>{cellText(e.value)}</dd>
+                  </>
+                ))}
+              </dl>
+            </>
+          )}
+        </Stack>
+      </Panel>
+    );
+  };
 }
 
-export function renderOrbView(props: {
+function OrbRows(
+  handle: Handle<{
+    entry: OrbCatalogEntry;
+    instance: string;
+    rows: InspectResult<TableRows>;
+  }>,
+) {
+  return () => {
+    const { entry, instance, rows } = handle.props;
+    if (!rows.ok) {
+      return (
+        <Panel>
+          <OrbError error={rows.error} />
+        </Panel>
+      );
+    }
+    const r = rows.data;
+    const last = Math.min(r.offset + r.rows.length, r.total);
+    return (
+      <Panel>
+        <Stack mix={css({ gap: "0.5rem" })}>
+          <Inline
+            mix={css({ justifyContent: "space-between", alignItems: "center" })}
+          >
+            <strong>{r.table}</strong>
+            <Inline mix={css({ gap: "0.4rem", alignItems: "center" })}>
+              <span
+                mix={css({
+                  fontFamily: tokens.font.mono,
+                  fontSize: "0.72rem",
+                  color: tokens.muted,
+                })}
+              >
+                {r.total === 0
+                  ? "empty"
+                  : `${r.offset + 1}–${last} of ${r.total.toLocaleString("en-CA")} · newest first`}
+              </span>
+              {r.offset > 0 && (
+                <ButtonLink
+                  variant="quiet"
+                  href={orbHref(entry, instance, {
+                    table: r.table,
+                    offset: String(Math.max(0, r.offset - PAGE)),
+                  })}
+                >
+                  Newer
+                </ButtonLink>
+              )}
+              {last < r.total && (
+                <ButtonLink
+                  variant="quiet"
+                  href={orbHref(entry, instance, {
+                    table: r.table,
+                    offset: String(r.offset + PAGE),
+                  })}
+                >
+                  Older
+                </ButtonLink>
+              )}
+            </Inline>
+          </Inline>
+          <div mix={scrollStyles}>
+            <table mix={tableStyles}>
+              <thead>
+                <tr>
+                  {r.columns.map((c) => (
+                    <th key={c}>{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {r.rows.map((row, i) => (
+                  <tr key={i}>
+                    {row.map((v, j) => (
+                      <td key={j} mix={cellStyles} title={cellText(v)}>
+                        {cellText(v)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Stack>
+      </Panel>
+    );
+  };
+}
+
+export interface OrbViewProps {
   entry: OrbCatalogEntry;
   node: SystemNode | null;
   instances: InspectResult<string[]>;
@@ -299,49 +323,53 @@ export function renderOrbView(props: {
   selectedTable: string | null;
   events: TelemetryEventRow[];
   windowId: string;
-}): RemixNode {
-  const { entry, node, instance } = props;
-  const brand = BRANDS[entry.nodeId];
-  const summary = props.summary?.ok ? props.summary.data : null;
-  return (
-    <Stack mix={css({ gap: "0.9rem" })}>
-      <Inline
-        mix={css({ alignItems: "center", gap: "0.6rem", flexWrap: "wrap" })}
-      >
-        <span mix={css({ fontSize: "1.6rem" })}>{brand?.emoji ?? "🔮"}</span>
-        <strong mix={css({ fontSize: "1.1rem" })}>{entry.label}</strong>
-        <Badge>{entry.worker}</Badge>
-        {node && (
-          <span
-            mix={css({
-              fontFamily: tokens.font.mono,
-              fontSize: "0.74rem",
-              color: tokens.muted,
-            })}
-          >
-            {node.requests === 0
-              ? `idle in the last ${props.windowId}`
-              : `${node.requests} events · ${node.errors} errors · p95 ${node.p95Ms}ms in the last ${props.windowId}`}
-          </span>
-        )}
-      </Inline>
+}
 
-      <div mix={gridStyles}>
-        <Panel>
-          <dl mix={metaStyles}>
-            <dt>class</dt>
-            <dd>{entry.className}</dd>
-            <dt>binding</dt>
-            <dd>{entry.binding}</dd>
-            <dt>instances</dt>
-            <dd>{instancing(entry)}</dd>
-            <dt>storage</dt>
-            <dd>{entry.sqliteScope}</dd>
-            <dt>telemetry</dt>
-            <dd>{entry.telemetryId ? `orb.${entry.telemetryId}.*` : "-"}</dd>
-          </dl>
-          {props.instances.ok
-            ? props.instances.data.length > 1 && (
+export function OrbView(handle: Handle<OrbViewProps>) {
+  return () => {
+    const props = handle.props;
+    const { entry, node, instance } = props;
+    const brand = BRANDS[entry.nodeId];
+    const summary = props.summary?.ok ? props.summary.data : null;
+    return (
+      <Stack mix={css({ gap: "0.9rem" })}>
+        <Inline
+          mix={css({ alignItems: "center", gap: "0.6rem", flexWrap: "wrap" })}
+        >
+          <span mix={css({ fontSize: "1.6rem" })}>{brand?.emoji ?? "🔮"}</span>
+          <strong mix={css({ fontSize: "1.1rem" })}>{entry.label}</strong>
+          <Badge>{entry.worker}</Badge>
+          {node && (
+            <span
+              mix={css({
+                fontFamily: tokens.font.mono,
+                fontSize: "0.74rem",
+                color: tokens.muted,
+              })}
+            >
+              {node.requests === 0
+                ? `idle in the last ${props.windowId}`
+                : `${node.requests} events · ${node.errors} errors · p95 ${node.p95Ms}ms in the last ${props.windowId}`}
+            </span>
+          )}
+        </Inline>
+
+        <div mix={gridStyles}>
+          <Panel>
+            <dl mix={metaStyles}>
+              <dt>class</dt>
+              <dd>{entry.className}</dd>
+              <dt>binding</dt>
+              <dd>{entry.binding}</dd>
+              <dt>instances</dt>
+              <dd>{instancing(entry)}</dd>
+              <dt>storage</dt>
+              <dd>{entry.sqliteScope}</dd>
+              <dt>telemetry</dt>
+              <dd>{entry.telemetryId ? `orb.${entry.telemetryId}.*` : "-"}</dd>
+            </dl>
+            {props.instances.ok ? (
+              props.instances.data.length > 1 && (
                 <Inline
                   mix={css({
                     gap: "0.35rem",
@@ -360,33 +388,45 @@ export function renderOrbView(props: {
                   ))}
                 </Inline>
               )
-            : renderError(props.instances.error)}
-        </Panel>
-        {renderSchedule(entry, summary)}
-      </div>
-
-      {props.summary && !props.summary.ok && (
-        <Panel>{renderError(props.summary.error)}</Panel>
-      )}
-      {summary && instance && (
-        <div mix={gridStyles}>
-          {renderTables(entry, instance, summary, props.selectedTable)}
+            ) : (
+              <OrbError error={props.instances.error} />
+            )}
+          </Panel>
+          <OrbSchedule entry={entry} summary={summary} />
         </div>
-      )}
-      {props.rows && instance && renderRows(entry, instance, props.rows)}
 
-      <Panel>
-        <Stack mix={css({ gap: "0.5rem" })}>
-          <strong>{`Recent events (${props.events.length})`}</strong>
-          {props.events.length === 0 ? (
-            <Text tone="muted">
-              Nothing logged for this Orb in this window.
-            </Text>
-          ) : (
-            renderEventsTable(props.events)
-          )}
-        </Stack>
-      </Panel>
-    </Stack>
-  );
+        {props.summary && !props.summary.ok && (
+          <Panel>
+            <OrbError error={props.summary.error} />
+          </Panel>
+        )}
+        {summary && instance && (
+          <div mix={gridStyles}>
+            <OrbTables
+              entry={entry}
+              instance={instance}
+              summary={summary}
+              selected={props.selectedTable}
+            />
+          </div>
+        )}
+        {props.rows && instance && (
+          <OrbRows entry={entry} instance={instance} rows={props.rows} />
+        )}
+
+        <Panel>
+          <Stack mix={css({ gap: "0.5rem" })}>
+            <strong>{`Recent events (${props.events.length})`}</strong>
+            {props.events.length === 0 ? (
+              <Text tone="muted">
+                Nothing logged for this Orb in this window.
+              </Text>
+            ) : (
+              <EventsTable events={props.events} />
+            )}
+          </Stack>
+        </Panel>
+      </Stack>
+    );
+  };
 }

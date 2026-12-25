@@ -1,4 +1,4 @@
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 import { renderToString } from "remix/component/server";
 import { siteThemeCssVars, type SiteThemeTokens } from "@harrhy/ui/theme";
 import { getNoteRouteId, type GardenNote } from "../shared/garden.ts";
@@ -15,244 +15,260 @@ import {
   type SiteKit,
 } from "../shared/sites.ts";
 import {
-  renderPublicPluginComponent,
+  PublicPluginComponent,
   type GuestbookEntryRow,
 } from "../plugins/registry.tsx";
-import { renderGardenPreviewNode } from "./garden.tsx";
+import { GardenPreview } from "./garden.tsx";
 
-export function renderSitePreviewNode(props: {
-  site: SiteKit;
-  path: string;
-  title: string;
-  subtitle?: string;
-  content: string;
-  allNotes: GardenNote[];
-  chrome?: SiteChrome;
-  themeTokens?: SiteThemeTokens;
-  linkBase?: string;
-  origin: string;
-  searchParams?: URLSearchParams;
-  guestbookEntries?: GuestbookEntryRow[];
-}): RemixNode {
-  if (props.site.id === "jack") {
-    return renderGardenPreviewNode(props);
-  }
-  const markdown = ensureMarkdownContent(props.content);
-  const routeId = props.path.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
-  const linkBase = props.linkBase ?? `/${props.site.id}/edit`;
-  const renderedBody = renderMarkdown(markdown, {
-    renderComponent: (name, componentProps) =>
-      renderPublicPluginComponent(name, componentProps, {
-        routeId,
-        searchParams: props.searchParams,
-        guestbookEntries: props.guestbookEntries,
-      }),
-  });
-  const pageHref = (slug: string) => {
-    const clean = slug.replace(/^\/+|\/+$/g, "");
-    if (!clean || clean === "home") {
-      return linkBase.startsWith("/preview/") ? linkBase : `${linkBase}/home`;
+export function SitePreview(
+  handle: Handle<{
+    site: SiteKit;
+    path: string;
+    title: string;
+    subtitle?: string;
+    content: string;
+    allNotes: GardenNote[];
+    chrome?: SiteChrome;
+    themeTokens?: SiteThemeTokens;
+    linkBase?: string;
+    origin: string;
+    searchParams?: URLSearchParams;
+    guestbookEntries?: GuestbookEntryRow[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    if (props.site.id === "jack") {
+      return <GardenPreview {...props} />;
     }
-    return `${linkBase}/${clean}`;
-  };
+    const markdown = ensureMarkdownContent(props.content);
+    const routeId =
+      props.path.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
+    const linkBase = props.linkBase ?? `/${props.site.id}/edit`;
+    const renderedBody = renderMarkdown(markdown, {
+      renderComponent: (name, componentProps) => (
+        <PublicPluginComponent
+          name={name}
+          props={componentProps}
+          ctx={{
+            routeId,
+            searchParams: props.searchParams,
+            guestbookEntries: props.guestbookEntries,
+          }}
+        />
+      ),
+    });
+    const pageHref = (slug: string) => {
+      const clean = slug.replace(/^\/+|\/+$/g, "");
+      if (!clean || clean === "home") {
+        return linkBase.startsWith("/preview/") ? linkBase : `${linkBase}/home`;
+      }
+      return `${linkBase}/${clean}`;
+    };
 
-  if (props.site.id === "andrew") {
+    if (props.site.id === "andrew") {
+      const chrome = props.chrome;
+      const categories =
+        chrome?.categories && chrome.categories.length > 0
+          ? chrome.categories
+          : [
+              {
+                title: "Pages",
+                items: props.allNotes.map((n) => ({
+                  text: n.title,
+                  slug: getNoteRouteId(n),
+                })),
+              },
+            ];
+
+      return (
+        <div mix={[andrewSiteStyles, adornmentStyles, risoStyles]}>
+          <div className="site-layout">
+            <nav className="site-sidebar" aria-label="Main navigation">
+              <a
+                href={pageHref("home")}
+                aria-label="Andrew Gosse Composer homepage"
+              >
+                {chrome?.portraitUrl ? (
+                  <img
+                    className="site-portrait"
+                    src={chrome.portraitUrl}
+                    alt="Andrew Gosse portrait"
+                  />
+                ) : (
+                  <strong>Andrew Gosse</strong>
+                )}
+              </a>
+              <details className="site-menu" open>
+                <summary>Menu</summary>
+                <div>
+                  {categories.map((cat, cIdx) => (
+                    <section key={`${cat.title}-${cIdx}`}>
+                      <h2
+                        style={
+                          cat.backgroundImageUrl
+                            ? {
+                                backgroundImage: `url(${cat.backgroundImageUrl})`,
+                              }
+                            : undefined
+                        }
+                      >
+                        {cat.title}
+                      </h2>
+                      <ul>
+                        {cat.items.map((item) => {
+                          const slug = item.slug || "home";
+                          return (
+                            <li key={`${cIdx}-${slug}`}>
+                              <a
+                                href={pageHref(slug)}
+                                aria-current={
+                                  routeId === slug ? "page" : undefined
+                                }
+                              >
+                                {item.text}
+                              </a>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  ))}
+                  <a className="contact-link" href={pageHref("contact")}>
+                    Contact Me
+                  </a>
+                  {chrome?.socialLinks && chrome.socialLinks.length > 0 && (
+                    <div className="social-links">
+                      {chrome.socialLinks.map((link) => (
+                        <a
+                          key={link.url}
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {link.service}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </details>
+            </nav>
+            <main className="site-content">
+              <article className="prose">{renderedBody}</article>
+            </main>
+          </div>
+        </div>
+      );
+    }
+
+    // Luke Blackmore 1-to-1 dark composer site
     const chrome = props.chrome;
-    const categories =
-      chrome?.categories && chrome.categories.length > 0
-        ? chrome.categories
-        : [
-            {
-              title: "Pages",
-              items: props.allNotes.map((n) => ({
-                text: n.title,
-                slug: getNoteRouteId(n),
-              })),
-            },
-          ];
+    const isHome = routeId === "home";
+    const navItems =
+      chrome?.categories?.[0]?.items && chrome.categories[0].items.length > 0
+        ? chrome.categories[0].items
+        : props.allNotes.map((n) => ({
+            text: getNoteRouteId(n),
+            slug: getNoteRouteId(n),
+          }));
+    const socials = chrome?.socialLinks ?? [];
+    const email = chrome?.footerEmail ?? "luke.blackmore.composer@gmail.com";
 
     return (
-      <div mix={[andrewSiteStyles, adornmentStyles, risoStyles]}>
-        <div className="site-layout">
-          <nav className="site-sidebar" aria-label="Main navigation">
-            <a
-              href={pageHref("home")}
-              aria-label="Andrew Gosse Composer homepage"
-            >
-              {chrome?.portraitUrl ? (
-                <img
-                  className="site-portrait"
-                  src={chrome.portraitUrl}
-                  alt="Andrew Gosse portrait"
-                />
-              ) : (
-                <strong>Andrew Gosse</strong>
-              )}
+      <div mix={lukeSiteStyles}>
+        <div
+          className={isHome ? "home-stage" : "page-stage"}
+          style={
+            isHome && chrome?.homeBackgroundUrl
+              ? { backgroundImage: `url(${chrome.homeBackgroundUrl})` }
+              : undefined
+          }
+        >
+          <header className="site-header">
+            <a className="site-title" href={pageHref("home")}>
+              luke blackmore | composer
             </a>
-            <details className="site-menu" open>
-              <summary>Menu</summary>
-              <div>
-                {categories.map((cat, cIdx) => (
-                  <section key={`${cat.title}-${cIdx}`}>
-                    <h2
-                      style={
-                        cat.backgroundImageUrl
-                          ? {
-                              backgroundImage: `url(${cat.backgroundImageUrl})`,
-                            }
-                          : undefined
-                      }
+            {socials.length > 0 && (
+              <div className="header-socials">
+                <div className="social-links">
+                  {socials.map((s) => (
+                    <a
+                      key={s.url}
+                      href={s.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={s.service}
                     >
-                      {cat.title}
-                    </h2>
-                    <ul>
-                      {cat.items.map((item) => {
-                        const slug = item.slug || "home";
-                        return (
-                          <li key={`${cIdx}-${slug}`}>
-                            <a
-                              href={pageHref(slug)}
-                              aria-current={
-                                routeId === slug ? "page" : undefined
-                              }
-                            >
-                              {item.text}
-                            </a>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                ))}
-                <a className="contact-link" href={pageHref("contact")}>
-                  Contact Me
-                </a>
-                {chrome?.socialLinks && chrome.socialLinks.length > 0 && (
-                  <div className="social-links">
-                    {chrome.socialLinks.map((link) => (
-                      <a
-                        key={link.url}
-                        href={link.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {link.service}
-                      </a>
-                    ))}
-                  </div>
-                )}
+                      {s.iconUrl ? (
+                        <img
+                          src={s.iconUrl}
+                          alt={s.service}
+                          width={22}
+                          height={22}
+                        />
+                      ) : (
+                        s.service
+                      )}
+                    </a>
+                  ))}
+                </div>
               </div>
+            )}
+            <details className="site-menu" open>
+              <summary aria-label="Toggle navigation">
+                <span className="menu-label">Menu</span>
+              </summary>
+              <nav aria-label="Main navigation">
+                {navItems.map((item) => {
+                  const slug = item.slug || "home";
+                  return (
+                    <a
+                      key={slug}
+                      href={pageHref(slug)}
+                      aria-current={routeId === slug ? "page" : undefined}
+                    >
+                      {item.text}
+                    </a>
+                  );
+                })}
+              </nav>
             </details>
-          </nav>
-          <main className="site-content">
+          </header>
+          <main id="content" className={`site-content page-${routeId}`}>
             <article className="prose">{renderedBody}</article>
           </main>
         </div>
-      </div>
-    );
-  }
-
-  // Luke Blackmore 1-to-1 dark composer site
-  const chrome = props.chrome;
-  const isHome = routeId === "home";
-  const navItems =
-    chrome?.categories?.[0]?.items && chrome.categories[0].items.length > 0
-      ? chrome.categories[0].items
-      : props.allNotes.map((n) => ({
-          text: getNoteRouteId(n),
-          slug: getNoteRouteId(n),
-        }));
-  const socials = chrome?.socialLinks ?? [];
-  const email = chrome?.footerEmail ?? "luke.blackmore.composer@gmail.com";
-
-  return (
-    <div mix={lukeSiteStyles}>
-      <div
-        className={isHome ? "home-stage" : "page-stage"}
-        style={
-          isHome && chrome?.homeBackgroundUrl
-            ? { backgroundImage: `url(${chrome.homeBackgroundUrl})` }
-            : undefined
-        }
-      >
-        <header className="site-header">
-          <a className="site-title" href={pageHref("home")}>
-            luke blackmore | composer
-          </a>
+        <footer className="site-footer">
           {socials.length > 0 && (
-            <div className="header-socials">
-              <div className="social-links">
-                {socials.map((s) => (
-                  <a
-                    key={s.url}
-                    href={s.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={s.service}
-                  >
-                    {s.iconUrl ? (
-                      <img
-                        src={s.iconUrl}
-                        alt={s.service}
-                        width={22}
-                        height={22}
-                      />
-                    ) : (
-                      s.service
-                    )}
-                  </a>
-                ))}
-              </div>
+            <div className="social-links">
+              {socials.map((s) => (
+                <a
+                  key={`foot-${s.url}`}
+                  href={s.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={s.service}
+                >
+                  {s.iconUrl ? (
+                    <img
+                      src={s.iconUrl}
+                      alt={s.service}
+                      width={22}
+                      height={22}
+                    />
+                  ) : (
+                    s.service
+                  )}
+                </a>
+              ))}
             </div>
           )}
-          <details className="site-menu" open>
-            <summary aria-label="Toggle navigation">
-              <span className="menu-label">Menu</span>
-            </summary>
-            <nav aria-label="Main navigation">
-              {navItems.map((item) => {
-                const slug = item.slug || "home";
-                return (
-                  <a
-                    key={slug}
-                    href={pageHref(slug)}
-                    aria-current={routeId === slug ? "page" : undefined}
-                  >
-                    {item.text}
-                  </a>
-                );
-              })}
-            </nav>
-          </details>
-        </header>
-        <main id="content" className={`site-content page-${routeId}`}>
-          <article className="prose">{renderedBody}</article>
-        </main>
+          <a href={`mailto:${email}`}>{email}</a>
+        </footer>
       </div>
-      <footer className="site-footer">
-        {socials.length > 0 && (
-          <div className="social-links">
-            {socials.map((s) => (
-              <a
-                key={`foot-${s.url}`}
-                href={s.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={s.service}
-              >
-                {s.iconUrl ? (
-                  <img src={s.iconUrl} alt={s.service} width={22} height={22} />
-                ) : (
-                  s.service
-                )}
-              </a>
-            ))}
-          </div>
-        )}
-        <a href={`mailto:${email}`}>{email}</a>
-      </footer>
-    </div>
-  );
+    );
+  };
 }
 
 export async function renderSitePreviewHtml(props: {
@@ -266,71 +282,75 @@ export async function renderSitePreviewHtml(props: {
   themeTokens?: SiteThemeTokens;
   origin: string;
 }): Promise<string> {
-  return await renderToString(renderSitePreviewNode(props));
+  return await renderToString(<SitePreview {...props} />);
 }
 
-export function renderStandaloneSitePage(props: {
-  site: SiteKit;
-  path: string;
-  title: string;
-  content: string;
-  allNotes: GardenNote[];
-  chrome?: SiteChrome;
-  themeTokens?: SiteThemeTokens;
-  linkBase: string;
-  searchParams?: URLSearchParams;
-  guestbookEntries?: GuestbookEntryRow[];
-}) {
-  const {
-    site,
-    path,
-    title,
-    content,
-    allNotes,
-    chrome,
-    themeTokens,
-    linkBase,
-    searchParams,
-    guestbookEntries,
-  } = props;
-  const themeVars = themeTokens ? siteThemeCssVars(themeTokens) : {};
-  const bodyStyle = Object.keys(themeVars).length > 0 ? themeVars : undefined;
-  return (
-    <html lang="en">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>{`${title} | ${site.name}`}</title>
-        {site.id === "luke" && (
-          <link
-            rel="stylesheet"
-            href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..600;1,400..600&display=swap"
+export function StandaloneSitePage(
+  handle: Handle<{
+    site: SiteKit;
+    path: string;
+    title: string;
+    content: string;
+    allNotes: GardenNote[];
+    chrome?: SiteChrome;
+    themeTokens?: SiteThemeTokens;
+    linkBase: string;
+    searchParams?: URLSearchParams;
+    guestbookEntries?: GuestbookEntryRow[];
+  }>,
+) {
+  return () => {
+    const {
+      site,
+      path,
+      title,
+      content,
+      allNotes,
+      chrome,
+      themeTokens,
+      linkBase,
+      searchParams,
+      guestbookEntries,
+    } = handle.props;
+    const themeVars = themeTokens ? siteThemeCssVars(themeTokens) : {};
+    const bodyStyle = Object.keys(themeVars).length > 0 ? themeVars : undefined;
+    return (
+      <html lang="en">
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <title>{`${title} | ${site.name}`}</title>
+          {site.id === "luke" && (
+            <link
+              rel="stylesheet"
+              href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..600;1,400..600&display=swap"
+            />
+          )}
+        </head>
+        <body
+          style={bodyStyle}
+          mix={css({
+            margin: 0,
+            minHeight: "100dvh",
+            background: `var(--site-canvas, ${site.background})`,
+            color: `var(--site-ink, ${site.ink})`,
+          })}
+        >
+          <SitePreview
+            site={site}
+            path={path}
+            title={title}
+            content={content}
+            allNotes={allNotes}
+            chrome={chrome}
+            themeTokens={themeTokens}
+            linkBase={linkBase}
+            origin=""
+            searchParams={searchParams}
+            guestbookEntries={guestbookEntries}
           />
-        )}
-      </head>
-      <body
-        style={bodyStyle}
-        mix={css({
-          margin: 0,
-          minHeight: "100dvh",
-          background: `var(--site-canvas, ${site.background})`,
-          color: `var(--site-ink, ${site.ink})`,
-        })}
-      >
-        {renderSitePreviewNode({
-          site,
-          path,
-          title,
-          content,
-          allNotes,
-          chrome,
-          themeTokens,
-          linkBase,
-          origin: "",
-          searchParams,
-          guestbookEntries,
-        })}
-      </body>
-    </html>
-  );
+        </body>
+      </html>
+    );
+  };
 }

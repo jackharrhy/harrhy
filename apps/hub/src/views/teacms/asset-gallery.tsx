@@ -1,5 +1,5 @@
 import { tokens } from "@harrhy/ui/theme";
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 
 export const cmsAssetFilterBtnStyles = css({
   padding: "0.24rem 0.6rem",
@@ -114,8 +114,8 @@ const cmsAssetGallerySidebarStyles = css({
   },
 });
 
-export function renderTeaCmsAssetGallery(): RemixNode {
-  return (
+export function TeaCmsAssetGallery(_handle: Handle) {
+  return () => (
     <div
       id="assets-gallery-stage"
       role="dialog"

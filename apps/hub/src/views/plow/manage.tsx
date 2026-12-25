@@ -349,17 +349,21 @@ export interface PlowManagePageProps {
   readonly error: string | null;
 }
 
-function renderMailingListCard(props: {
-  listsOrigin: string;
-  plowList: ListWithCounts | null;
-  compact?: boolean;
-}): RemixNode {
-  const manageListUrl = `${props.listsOrigin}/manage?list=plow`;
-  const campaignsUrl = `${props.listsOrigin}/manage?tab=campaigns&list=plow`;
-  const publicListUrl = `${props.listsOrigin}/plow`;
-  const { plowList } = props;
+function MailingListCard(
+  handle: Handle<{
+    listsOrigin: string;
+    plowList: ListWithCounts | null;
+    compact?: boolean;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const manageListUrl = `${props.listsOrigin}/manage?list=plow`;
+    const campaignsUrl = `${props.listsOrigin}/manage?tab=campaigns&list=plow`;
+    const publicListUrl = `${props.listsOrigin}/plow`;
+    const { plowList } = props;
 
-  return (
+    return (
     <div mix={studioCardStyles}>
       <div mix={studioCardHeaderStyles}>
         <div>
@@ -431,10 +435,13 @@ function renderMailingListCard(props: {
       ) : null}
     </div>
   );
+  };
 }
 
-function renderFeedsTab(props: PlowManagePageProps): RemixNode {
-  let healthyCount = 0;
+function FeedsTab(handle: Handle<PlowManagePageProps>) {
+  return () => {
+    const props = handle.props;
+    let healthyCount = 0;
   let unhealthyCount = 0;
   let totalVehicles = 0;
   for (const s of props.sources) {
@@ -525,17 +532,19 @@ function renderFeedsTab(props: PlowManagePageProps): RemixNode {
         </table>
       </div>
 
-      {renderMailingListCard({
-        listsOrigin: props.listsOrigin,
-        plowList: props.plowList,
-        compact: true,
-      })}
+      <MailingListCard
+        listsOrigin={props.listsOrigin}
+        plowList={props.plowList}
+        compact
+      />
     </>
   );
+  };
 }
 
-function renderMailingListTab(props: PlowManagePageProps): RemixNode {
-  const { plowList, listsOrigin } = props;
+function MailingListTab(handle: Handle<PlowManagePageProps>) {
+  return () => {
+    const { plowList, listsOrigin } = handle.props;
 
   return (
     <>
@@ -569,17 +578,20 @@ function renderMailingListTab(props: PlowManagePageProps): RemixNode {
         </div>
       ) : null}
 
-      {renderMailingListCard({
-        listsOrigin,
-        plowList,
-        compact: false,
-      })}
+      <MailingListCard
+        listsOrigin={listsOrigin}
+        plowList={plowList}
+        compact={false}
+      />
     </>
   );
+  };
 }
 
-function renderAccessTab(props: PlowManagePageProps): RemixNode {
-  const tuples = props.snapshot.access;
+function AccessTab(handle: Handle<PlowManagePageProps>) {
+  return () => {
+    const props = handle.props;
+    const tuples = props.snapshot.access;
 
   return (
     <>
@@ -704,10 +716,13 @@ function renderAccessTab(props: PlowManagePageProps): RemixNode {
       </div>
     </>
   );
+  };
 }
 
-function renderAuditTab(props: PlowManagePageProps): RemixNode {
-  const entries = props.snapshot.audit;
+function AuditTab(handle: Handle<PlowManagePageProps>) {
+  return () => {
+    const props = handle.props;
+    const entries = props.snapshot.audit;
 
   return (
     <>
@@ -770,10 +785,13 @@ function renderAuditTab(props: PlowManagePageProps): RemixNode {
       )}
     </>
   );
+  };
 }
 
-export function renderPlowManagePage(props: PlowManagePageProps): RemixNode {
-  const { snapshot, activeTab } = props;
+export function PlowManagePage(handle: Handle<PlowManagePageProps>) {
+  return () => {
+    const props = handle.props;
+    const { snapshot, activeTab } = props;
   const caps = snapshot.capabilities;
 
   const navSections: StudioNavSection[] = [
@@ -822,16 +840,16 @@ export function renderPlowManagePage(props: PlowManagePageProps): RemixNode {
   let tabContent: RemixNode;
   switch (activeTab) {
     case "mailing-list":
-      tabContent = renderMailingListTab(props);
+      tabContent = <MailingListTab {...props} />;
       break;
     case "access":
-      tabContent = renderAccessTab(props);
+      tabContent = <AccessTab {...props} />;
       break;
     case "audit":
-      tabContent = renderAuditTab(props);
+      tabContent = <AuditTab {...props} />;
       break;
     default:
-      tabContent = renderFeedsTab(props);
+      tabContent = <FeedsTab {...props} />;
       break;
   }
 
@@ -895,51 +913,57 @@ export function renderPlowManagePage(props: PlowManagePageProps): RemixNode {
       />
     </PlowManageDocument>
   );
+  };
 }
 
-export function renderPlowManageForbidden(props: {
-  actorDid: string;
-  actorHandle?: string;
-}): RemixNode {
-  return (
-    <PlowManageDocument title={`Access Denied · ${SITE_TITLE}`}>
-      <StudioShell
-        hideSidebar
-        topLeft={
-          <>
-            <a href={plowRoutes.home.href()} mix={studioBrandLinkStyles}>
-              plow.harrhy.xyz
+export function PlowManageForbidden(
+  handle: Handle<{
+    actorDid: string;
+    actorHandle?: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <PlowManageDocument title={`Access Denied · ${SITE_TITLE}`}>
+        <StudioShell
+          hideSidebar
+          topLeft={
+            <>
+              <a href={plowRoutes.home.href()} mix={studioBrandLinkStyles}>
+                plow.harrhy.xyz
+              </a>
+              <span mix={studioTopSlashStyles}>/</span>
+              <span mix={studioTopCrumbStyles}>Manage</span>
+            </>
+          }
+          topRight={
+            <a
+              href={plowRoutes.home.href()}
+              data-rmx-document
+              mix={topMapLinkStyles}
+            >
+              View Map ↗
             </a>
-            <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>Manage</span>
-          </>
-        }
-        topRight={
-          <a
-            href={plowRoutes.home.href()}
-            data-rmx-document
-            mix={topMapLinkStyles}
-          >
-            View Map ↗
-          </a>
-        }
-        main={
-          <StudioMainPane maxWidth="36rem">
-            <div mix={studioCardStyles}>
-              <h1 mix={pageTitleStyles}>Access denied</h1>
-              <Notice tone="danger">
-                Signed in as {props.actorHandle ?? props.actorDid}, which does
-                not have permission to manage Where the Plow.
-              </Notice>
-              <div>
-                <ButtonLink href={plowRoutes.home.href()} variant="secondary">
-                  Back to the map
-                </ButtonLink>
+          }
+          main={
+            <StudioMainPane maxWidth="36rem">
+              <div mix={studioCardStyles}>
+                <h1 mix={pageTitleStyles}>Access denied</h1>
+                <Notice tone="danger">
+                  Signed in as {props.actorHandle ?? props.actorDid}, which does
+                  not have permission to manage Where the Plow.
+                </Notice>
+                <div>
+                  <ButtonLink href={plowRoutes.home.href()} variant="secondary">
+                    Back to the map
+                  </ButtonLink>
+                </div>
               </div>
-            </div>
-          </StudioMainPane>
-        }
-      />
-    </PlowManageDocument>
-  );
+            </StudioMainPane>
+          }
+        />
+      </PlowManageDocument>
+    );
+  };
 }

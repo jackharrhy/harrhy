@@ -1,5 +1,5 @@
 import { Button, Input } from "@harrhy/ui/native";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourJob,
@@ -24,9 +24,9 @@ import {
 } from "./helpers.ts";
 import {
   HarbourPaginationBar,
+  HarbourRichText,
   HarbourShell,
   OrgLogo,
-  renderHarbourRichText,
   WorkplaceBadge,
   type HarbourPaginationInfo,
 } from "./shell.tsx";
@@ -71,8 +71,10 @@ const WORKPLACE_FILTERS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "unknown", label: "Unspecified" },
 ];
 
-export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
-  const entityById = new Map(props.entities.map((e) => [e.entity_id, e]));
+export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
+  return () => {
+    const props = handle.props;
+    const entityById = new Map(props.entities.map((e) => [e.entity_id, e]));
   const grouped = new Map<
     string,
     {
@@ -654,7 +656,8 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
         <HarbourPaginationBar info={props.pagination} />
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }
 
 export interface HarbourJobDetailPageProps {
@@ -662,10 +665,11 @@ export interface HarbourJobDetailPageProps {
   company?: EnrichedHarbourEntity | null;
 }
 
-export function renderHarbourJobDetailPage(
-  props: HarbourJobDetailPageProps,
-): RemixNode {
-  const { job, company } = props;
+export function HarbourJobDetailPage(
+  handle: Handle<HarbourJobDetailPageProps>,
+) {
+  return () => {
+    const { job, company } = handle.props;
   const companyName = job.entity_name || company?.entity_name || "Employer";
   const companySlug = job.entity_slug || company?.entity_slug || "";
   const companyHref = companySlug
@@ -737,7 +741,7 @@ export function renderHarbourJobDetailPage(
 
           {job.job_description ? (
             <div style="margin-bottom:1.5rem">
-              {renderHarbourRichText(job.job_description)}
+              <HarbourRichText raw={job.job_description} />
             </div>
           ) : null}
 
@@ -778,5 +782,6 @@ export function renderHarbourJobDetailPage(
         </div>
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }

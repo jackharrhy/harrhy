@@ -1,7 +1,7 @@
 import type { HarbourEntityAccessPolicy } from "@harrhy/orbit/rebac";
 import { Button, ButtonLink, Field, Input, Text } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   HarbourEntityRelationRow,
@@ -14,7 +14,6 @@ import {
   resolveImageSrc,
   truncateText,
   type HarbourHrefBuilder,
-  type HarbourTabRenderResult,
 } from "../helpers.ts";
 import {
   HarbourBadge,
@@ -37,22 +36,25 @@ import {
   sectionHeadingStyles,
 } from "../styles.ts";
 
-export function renderPortalAffiliationsTab(params: {
-  portalEntity: EnrichedHarbourEntity;
-  policy: HarbourEntityAccessPolicy;
-  snapshot: HarbourManageSnapshot;
-  portalAffiliations: readonly HarbourEntityRelationRow[];
-  basePath: string;
-  actionPath: string;
-}): RemixNode {
-  const {
-    portalEntity,
-    policy,
-    snapshot,
-    portalAffiliations,
-    basePath,
-    actionPath,
-  } = params;
+export function PortalAffiliationsTab(
+  handle: Handle<{
+    portalEntity: EnrichedHarbourEntity;
+    policy: HarbourEntityAccessPolicy;
+    snapshot: HarbourManageSnapshot;
+    portalAffiliations: readonly HarbourEntityRelationRow[];
+    basePath: string;
+    actionPath: string;
+  }>,
+) {
+  return () => {
+    const {
+      portalEntity,
+      policy,
+      snapshot,
+      portalAffiliations,
+      basePath,
+      actionPath,
+    } = handle.props;
 
   const entityById = new Map(snapshot.entities.map((e) => [e.entity_id, e]));
   const linkableTargets = snapshot.entities.filter(
@@ -208,76 +210,52 @@ export function renderPortalAffiliationsTab(params: {
         )}
       </div>
     </>
-  );
+    );
+  };
 }
 
-export function renderPortalMembersTab(params: {
-  portalEntity: EnrichedHarbourEntity;
-  snapshot: HarbourManageSnapshot;
-  memberIds: ReadonlySet<string>;
-  memberFilter: "members" | "non-members" | "all";
-  searchQuery?: string;
-  editId?: string;
-  basePath: string;
-  actionPath: string;
-  extraQueryParams?: Record<string, string>;
-  buildHref: HarbourHrefBuilder;
-}): HarbourTabRenderResult {
-  const {
-    portalEntity,
-    snapshot,
-    memberIds,
-    memberFilter,
-    searchQuery,
-    editId,
-    basePath,
-    actionPath,
-    extraQueryParams,
-    buildHref,
-  } = params;
+export function PortalMemberEditorDialog(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    memberIds: ReadonlySet<string>;
+    memberFilter: "members" | "non-members" | "all";
+    searchQuery?: string;
+    editId?: string;
+    basePath: string;
+    actionPath: string;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      memberIds,
+      memberFilter,
+      searchQuery,
+      editId,
+      basePath,
+      actionPath,
+      buildHref,
+    } = handle.props;
 
-  const needle = searchQuery?.trim().toLowerCase() ?? "";
-  const allCompanies =
-    snapshot.publicCompanies.length > 0
-      ? snapshot.publicCompanies
-      : snapshot.entities.filter((e) => e.entity_kind === "company");
-  const searchMatched = allCompanies.filter(
-    (c) =>
-      !needle ||
-      c.entity_name.toLowerCase().includes(needle) ||
-      (c.entity_description ?? "").toLowerCase().includes(needle),
-  );
-  const memberCount = searchMatched.filter((c) =>
-    memberIds.has(c.entity_id),
-  ).length;
-  const nonMemberCount = searchMatched.length - memberCount;
+    const allCompanies =
+      snapshot.publicCompanies.length > 0
+        ? snapshot.publicCompanies
+        : snapshot.entities.filter((e) => e.entity_kind === "company");
+    const editingMember =
+      editId && memberIds.has(editId)
+        ? allCompanies.find((c) => c.entity_id === editId)
+        : undefined;
+    if (!editingMember) return null;
 
-  const filteredCompanies = searchMatched
-    .filter((c) => {
-      const isMem = memberIds.has(c.entity_id);
-      if (memberFilter === "members") return isMem;
-      if (memberFilter === "non-members") return !isMem;
-      return true;
-    })
-    .toSorted((a, b) => {
-      const aMem = memberIds.has(a.entity_id) ? 0 : 1;
-      const bMem = memberIds.has(b.entity_id) ? 0 : 1;
-      if (aMem !== bMem) return aMem - bMem;
-      return a.entity_name.localeCompare(b.entity_name);
+    const closeMembersHref = buildHref({
+      tab: "members",
+      filter: memberFilter,
+      q: searchQuery,
     });
 
-  const editingMember =
-    editId && memberIds.has(editId)
-      ? allCompanies.find((c) => c.entity_id === editId)
-      : undefined;
-  const closeMembersHref = buildHref({
-    tab: "members",
-    filter: memberFilter,
-    q: searchQuery,
-  });
-
-  const editorDialog = editingMember ? (
-    <StudioEditorDialog
+    return (
+      <StudioEditorDialog
       title={`Edit ${editingMember.entity_name}`}
       subtitle={`siliconharbour.dev/directory/${editingMember.entity_slug}`}
       closeHref={closeMembersHref}
@@ -347,11 +325,69 @@ export function renderPortalMembersTab(params: {
           </div>
         </div>
       </form>
-    </StudioEditorDialog>
-  ) : null;
+      </StudioEditorDialog>
+    );
+  };
+}
 
-  const mainBody = (
-    <>
+export function PortalMembersTab(
+  handle: Handle<{
+    portalEntity: EnrichedHarbourEntity;
+    snapshot: HarbourManageSnapshot;
+    memberIds: ReadonlySet<string>;
+    memberFilter: "members" | "non-members" | "all";
+    searchQuery?: string;
+    basePath: string;
+    actionPath: string;
+    extraQueryParams?: Record<string, string>;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const {
+      portalEntity,
+      snapshot,
+      memberIds,
+      memberFilter,
+      searchQuery,
+      basePath,
+      actionPath,
+      extraQueryParams,
+      buildHref,
+    } = handle.props;
+
+    const needle = searchQuery?.trim().toLowerCase() ?? "";
+    const allCompanies =
+      snapshot.publicCompanies.length > 0
+        ? snapshot.publicCompanies
+        : snapshot.entities.filter((e) => e.entity_kind === "company");
+    const searchMatched = allCompanies.filter(
+      (c) =>
+        !needle ||
+        c.entity_name.toLowerCase().includes(needle) ||
+        (c.entity_description ?? "").toLowerCase().includes(needle),
+    );
+    const memberCount = searchMatched.filter((c) =>
+      memberIds.has(c.entity_id),
+    ).length;
+    const nonMemberCount = searchMatched.length - memberCount;
+
+    const filteredCompanies = searchMatched
+      .filter((c) => {
+        const isMem = memberIds.has(c.entity_id);
+        if (memberFilter === "members") return isMem;
+        if (memberFilter === "non-members") return !isMem;
+        return true;
+      })
+      .toSorted((a, b) => {
+        const aMem = memberIds.has(a.entity_id) ? 0 : 1;
+        const bMem = memberIds.has(b.entity_id) ? 0 : 1;
+        if (aMem !== bMem) return aMem - bMem;
+        return a.entity_name.localeCompare(b.entity_name);
+      });
+
+    return (
+      <>
       <HarbourPageHeader
         title={`${portalEntity.entity_name} Member Companies`}
         count={filteredCompanies.length}
@@ -508,7 +544,6 @@ export function renderPortalMembersTab(params: {
         )}
       </div>
     </>
-  );
-
-  return { mainBody, editorDialog };
+    );
+  };
 }

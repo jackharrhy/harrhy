@@ -86,11 +86,6 @@ export type HarbourHrefBuilder = (
   overrides: Record<string, string | undefined>,
 ) => string;
 
-export interface HarbourTabRenderResult {
-  mainBody: RemixNode;
-  editorDialog?: RemixNode;
-}
-
 export function normalizeTabKind(k: string): string {
   return k;
 }

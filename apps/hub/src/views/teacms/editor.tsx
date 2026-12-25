@@ -9,7 +9,7 @@ import {
   tokens,
   type SiteThemeTokens,
 } from "@harrhy/ui/theme";
-import { css, unsafeHTML } from "remix/component";
+import { css, unsafeHTML, type Handle } from "remix/component";
 import type { GardenNote } from "../../shared/garden.ts";
 import {
   ensureMarkdownContent,
@@ -18,19 +18,19 @@ import {
 } from "../../shared/sites.ts";
 import type { SiteStorageStats } from "../../site-adapter.ts";
 import { compactGraphiteTheme, type PageUser } from "../html.ts";
-import { renderSitePreviewNode } from "../standalone-site.tsx";
+import { SitePreview } from "../standalone-site.tsx";
 import {
   TeaCmsDomainSwitcher,
-  renderTeaCmsSidebarToggle,
-  renderTeaCmsSiteTrigger,
+  TeaCmsSidebarToggle,
+  TeaCmsSiteTrigger,
   type TeaCmsPageInspectorItem,
   type TeaCmsPluginTabItem,
 } from "./chrome.tsx";
 import {
-  renderTeaCmsEditorDialogs,
-  renderTeaCmsPageSettings,
+  TeaCmsEditorDialogs,
+  TeaCmsPageSettings,
 } from "./page-settings.tsx";
-import { renderTeaCmsSidebar } from "./sidebar.tsx";
+import { TeaCmsSidebar } from "./sidebar.tsx";
 import {
   cmsBodyStyles,
   cmsSaveBtnStyles,
@@ -40,7 +40,7 @@ import {
   cmsTopGroupStyles,
   cmsWorkspaceGridStyles,
 } from "./styles.ts";
-import { renderTeaCmsVibeControls } from "./vibe-panel.tsx";
+import { TeaCmsVibeControls } from "./vibe-panel.tsx";
 
 const cmsSegmentedStyles = css({
   display: "inline-flex",
@@ -225,36 +225,40 @@ const cmsPreviewInnerStyles = css({
   },
 });
 
-export function renderTeaCmsEditor(props: {
-  user: PageUser;
-  isOperator?: boolean;
-  localDomain: string;
-  site: SiteKit;
-  sites: SiteKit[];
-  routeId: string;
-  note?: GardenNote;
-  allNotes: GardenNote[];
-  stats: SiteStorageStats;
-  chrome?: SiteChrome;
-  themeTokens?: SiteThemeTokens;
-  origin: string;
-  sitePublicOrigin?: string;
-  authOrigin?: string;
-  pluginTabs?: TeaCmsPluginTabItem[];
-  pluginComponents?: SitePluginComponentSpec[];
-  pageInspectors?: TeaCmsPageInspectorItem[];
-}) {
-  const {
-    site,
-    sites,
-    note,
-    routeId,
-    allNotes,
-    stats,
-    chrome,
-    themeTokens,
-    origin,
-  } = props;
+export function TeaCmsEditor(
+  handle: Handle<{
+    user: PageUser;
+    isOperator?: boolean;
+    localDomain: string;
+    site: SiteKit;
+    sites: SiteKit[];
+    routeId: string;
+    note?: GardenNote;
+    allNotes: GardenNote[];
+    stats: SiteStorageStats;
+    chrome?: SiteChrome;
+    themeTokens?: SiteThemeTokens;
+    origin: string;
+    sitePublicOrigin?: string;
+    authOrigin?: string;
+    pluginTabs?: TeaCmsPluginTabItem[];
+    pluginComponents?: SitePluginComponentSpec[];
+    pageInspectors?: TeaCmsPageInspectorItem[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const {
+      site,
+      sites,
+      note,
+      routeId,
+      allNotes,
+      stats,
+      chrome,
+      themeTokens,
+      origin,
+    } = props;
   const previewThemeVars = themeTokens ? siteThemeCssVars(themeTokens) : {};
   const isObsidian = site.features.obsidianSync;
   const isHome = routeId === "home";
@@ -289,13 +293,13 @@ export function renderTeaCmsEditor(props: {
       <body mix={[themeStyles(compactGraphiteTheme), themeRoot, cmsBodyStyles]}>
         <header mix={cmsTopBarStyles}>
           <div mix={cmsTopGroupStyles}>
-            {renderTeaCmsSidebarToggle("Toggle files sidebar")}
+            <TeaCmsSidebarToggle ariaLabel="Toggle files sidebar" />
             <TeaCmsDomainSwitcher
               origin={origin}
               authOrigin={props.authOrigin}
               isOperator={props.isOperator}
             />
-            {renderTeaCmsSiteTrigger(site, sites)}
+            <TeaCmsSiteTrigger site={site} sites={sites} />
             <span mix={studioTopSlashStyles}>/</span>
             <span mix={studioTopCrumbStyles}>
               {isObsidian ? `${routeId.replaceAll("/", " / ")}.md` : routeId}
@@ -347,32 +351,32 @@ export function renderTeaCmsEditor(props: {
             data-open="false"
             mix={cmsSidebarBackdropStyles}
           />
-          {renderTeaCmsSidebar({
-            user: props.user,
-            localDomain: props.localDomain,
-            site,
-            sites,
-            activeTab: "pages",
-            routeId,
-            note,
-            allNotes,
-            stats,
-            sitePublicOrigin: props.sitePublicOrigin,
-            authOrigin: props.authOrigin,
-            pluginTabs: props.pluginTabs,
-          })}
+          <TeaCmsSidebar
+            user={props.user}
+            localDomain={props.localDomain}
+            site={site}
+            sites={sites}
+            activeTab="pages"
+            routeId={routeId}
+            note={note}
+            allNotes={allNotes}
+            stats={stats}
+            sitePublicOrigin={props.sitePublicOrigin}
+            authOrigin={props.authOrigin}
+            pluginTabs={props.pluginTabs}
+          />
 
           <div id="cms-panes" data-view="split" mix={cmsPanesStyles}>
             <section data-editor-pane="true" mix={cmsEditorPaneStyles}>
-              {renderTeaCmsPageSettings({
-                site,
-                routeId,
-                title,
-                subtitle,
-                note,
-                pageInspectors: props.pageInspectors,
-                pluginComponents: props.pluginComponents,
-              })}
+              <TeaCmsPageSettings
+                site={site}
+                routeId={routeId}
+                title={title}
+                subtitle={subtitle}
+                note={note}
+                pageInspectors={props.pageInspectors}
+                pluginComponents={props.pluginComponents}
+              />
               <textarea
                 id="page-content"
                 hidden
@@ -426,26 +430,27 @@ export function renderTeaCmsEditor(props: {
                     : css({ minHeight: "100%", paddingBottom: "4rem" })
                 }
               >
-                {renderSitePreviewNode({
-                  site,
-                  path: routeId,
-                  title,
-                  subtitle,
-                  content,
-                  allNotes,
-                  chrome,
-                  themeTokens,
-                  origin,
-                })}
+                <SitePreview
+                  site={site}
+                  path={routeId}
+                  title={title}
+                  subtitle={subtitle}
+                  content={content}
+                  allNotes={allNotes}
+                  chrome={chrome}
+                  themeTokens={themeTokens}
+                  origin={origin}
+                />
               </div>
 
-              {renderTeaCmsVibeControls(themeTokens)}
+              <TeaCmsVibeControls themeTokens={themeTokens} />
             </section>
           </div>
         </div>
 
-        {renderTeaCmsEditorDialogs({ routeId, liveUrl })}
+        <TeaCmsEditorDialogs routeId={routeId} liveUrl={liveUrl} />
       </body>
     </html>
-  );
+    );
+  };
 }

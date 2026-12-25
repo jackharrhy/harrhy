@@ -332,24 +332,26 @@ function EndpointSection(
   };
 }
 
-export function renderPlowApiPage(props: { origin: string }): RemixNode {
-  const mcpConfig = JSON.stringify(
-    {
-      mcpServers: {
-        "where-the-plow": {
-          url: new URL(plowRoutes.mcp.href(), props.origin).href,
+export function PlowApiPage(handle: Handle<{ origin: string }>) {
+  return () => {
+    const props = handle.props;
+    const mcpConfig = JSON.stringify(
+      {
+        mcpServers: {
+          "where-the-plow": {
+            url: new URL(plowRoutes.mcp.href(), props.origin).href,
+          },
         },
       },
-    },
-    null,
-    2,
-  );
-  const errorSample = JSON.stringify(
-    { error: "hours must be between 1 and 168" },
-    null,
-    2,
-  );
-  return (
+      null,
+      2,
+    );
+    const errorSample = JSON.stringify(
+      { error: "hours must be between 1 and 168" },
+      null,
+      2,
+    );
+    return (
     <PlowShell title={`API reference · ${SITE_TITLE}`}>
       <div mix={[docsRootStyles]}>
         <header mix={[docsTopStyles]}>
@@ -492,4 +494,5 @@ export function renderPlowApiPage(props: { origin: string }): RemixNode {
       </div>
     </PlowShell>
   );
+  };
 }

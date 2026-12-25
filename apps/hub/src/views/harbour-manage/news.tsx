@@ -1,6 +1,6 @@
 import { Button, ButtonLink, Field, Input, Text } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { HarbourManageSnapshot } from "../../orbs/harbour/store/index.ts";
 import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
 import { HarbourImageField } from "../harbour/media-cropper.tsx";
@@ -8,7 +8,6 @@ import {
   formatShortDate,
   resolveImageSrc,
   type HarbourHrefBuilder,
-  type HarbourTabRenderResult,
 } from "./helpers.ts";
 import { HarbourPageHeader, RecordThumb } from "./shell.tsx";
 import {
@@ -22,43 +21,29 @@ import {
   tableCardStyles,
 } from "./styles.ts";
 
-export function renderNewsTab(params: {
-  snapshot: HarbourManageSnapshot;
-  searchQuery?: string;
-  editId?: string;
-  isNew?: boolean;
-  basePath: string;
-  actionPath: string;
-  extraQueryParams?: Record<string, string>;
-  buildHref: HarbourHrefBuilder;
-}): HarbourTabRenderResult {
-  const {
-    snapshot,
-    searchQuery,
-    editId,
-    isNew,
-    basePath,
-    actionPath,
-    extraQueryParams,
-    buildHref,
-  } = params;
-  const { capabilities } = snapshot;
+export function NewsEditorDialog(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    searchQuery?: string;
+    editId?: string;
+    isNew?: boolean;
+    actionPath: string;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const { snapshot, searchQuery, editId, isNew, actionPath, buildHref } =
+      handle.props;
+    const { capabilities } = snapshot;
 
-  const needle = searchQuery?.trim().toLowerCase() ?? "";
-  const filteredNews = snapshot.news.filter(
-    (n) =>
-      !needle ||
-      n.news_title.toLowerCase().includes(needle) ||
-      (n.entity_name ?? "").toLowerCase().includes(needle),
-  );
-  const editingNews = editId
-    ? snapshot.news.find((n) => n.news_id === editId)
-    : undefined;
-  const closeNewsHref = buildHref({ tab: "news", q: searchQuery });
+    const editingNews = editId
+      ? snapshot.news.find((n) => n.news_id === editId)
+      : undefined;
+    if (!editingNews && !isNew) return null;
 
-  let editorDialog: RemixNode = null;
-  if (editingNews || isNew) {
-    editorDialog = (
+    const closeNewsHref = buildHref({ tab: "news", q: searchQuery });
+
+    return (
       <StudioEditorDialog
         title={editingNews ? `Edit ${editingNews.news_title}` : "New Story"}
         closeHref={closeNewsHref}
@@ -151,10 +136,32 @@ export function renderNewsTab(params: {
         )}
       </StudioEditorDialog>
     );
-  }
+  };
+}
 
-  const mainBody = (
-    <>
+export function NewsTab(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    searchQuery?: string;
+    basePath: string;
+    extraQueryParams?: Record<string, string>;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const { snapshot, searchQuery, basePath, extraQueryParams, buildHref } =
+      handle.props;
+
+    const needle = searchQuery?.trim().toLowerCase() ?? "";
+    const filteredNews = snapshot.news.filter(
+      (n) =>
+        !needle ||
+        n.news_title.toLowerCase().includes(needle) ||
+        (n.entity_name ?? "").toLowerCase().includes(needle),
+    );
+
+    return (
+      <>
       <HarbourPageHeader
         title="News"
         count={filteredNews.length}
@@ -227,7 +234,6 @@ export function renderNewsTab(params: {
         </div>
       )}
     </>
-  );
-
-  return { mainBody, editorDialog };
+    );
+  };
 }

@@ -4,9 +4,9 @@ export {
   type PrimitiveStoryId,
   type ShowcaseThemeId,
 } from "./fixtures.ts";
-export { renderHarbourManagePrototype } from "./harbour-preview.tsx";
+export { HarbourManagePrototype } from "./harbour-preview.tsx";
 export {
-  renderTeaCmsPrototype,
-  renderTelemetryPrototype,
-  renderUiPrimitivesPage,
+  TeaCmsPrototype,
+  TelemetryPrototype,
+  UiPrimitivesPage,
 } from "./stories.tsx";

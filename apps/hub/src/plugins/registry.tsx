@@ -1,4 +1,4 @@
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { OrbDefinition, OrbMethodDef, OrbViewsMap } from "@harrhy/orbit";
 import type { SiteId } from "@harrhy/teacms";
 import type {
@@ -7,20 +7,20 @@ import type {
 } from "@harrhy/teacms/plugins";
 import type { HubEnv } from "../env.ts";
 import { spanCurrentLog } from "../logging.ts";
-import { renderCoreMediaComponent } from "../views/core-components.tsx";
+import { CoreMediaComponent } from "../views/core-components.tsx";
 import { eightMbPlugin } from "./8mb/index.tsx";
-import { renderEightMbPublic } from "./8mb/ssr.tsx";
+import { EightMbPublic } from "./8mb/ssr.tsx";
 import { analyticsPlugin } from "./analytics/index.tsx";
 import { contactFormPlugin } from "./contact-form/index.tsx";
 import { ContactFormOrb } from "./contact-form/orb.ts";
-import { renderContactFormPublic } from "./contact-form/ssr.tsx";
+import { ContactFormPublic } from "./contact-form/ssr.tsx";
 import { guestbookPlugin } from "./guestbook/index.tsx";
 import { GuestbookOrb, type GuestbookEntryRow } from "./guestbook/orb.ts";
-import { renderGuestbookPublic } from "./guestbook/ssr.tsx";
+import { GuestbookPublic } from "./guestbook/ssr.tsx";
 import { refPlugin } from "./ref/index.tsx";
 import { RefOrb } from "./ref/orb.ts";
 import { andrewRisoPlugin } from "./riso/index.tsx";
-import { renderRisoImagePublic } from "./riso/ssr.tsx";
+import { RisoImagePublic } from "./riso/ssr.tsx";
 
 export type { GuestbookEntryRow };
 
@@ -60,18 +60,28 @@ export interface PublicPluginRenderContext {
   guestbookEntries?: GuestbookEntryRow[];
 }
 
-export function renderPublicPluginComponent(
-  name: string,
-  props: Record<string, string>,
-  ctx: PublicPluginRenderContext,
-): RemixNode | null {
-  const core = renderCoreMediaComponent(name, props);
-  if (core !== null) return core;
-  if (name === "RisoImage") return renderRisoImagePublic(props);
-  if (name === "ContactForm") return renderContactFormPublic(props, ctx);
-  if (name === "Guestbook") return renderGuestbookPublic(props, ctx);
-  if (name === "EightMb") return renderEightMbPublic(props);
-  return null;
+export function PublicPluginComponent(
+  handle: Handle<{
+    name: string;
+    props: Record<string, string>;
+    ctx: PublicPluginRenderContext;
+  }>,
+) {
+  return () => {
+    const { name, props, ctx } = handle.props;
+    if (name === "YouTube" || name === "AudioEmbed") {
+      return <CoreMediaComponent name={name} props={props} />;
+    }
+    if (name === "RisoImage") return <RisoImagePublic props={props} />;
+    if (name === "ContactForm") {
+      return <ContactFormPublic props={props} ctx={ctx} />;
+    }
+    if (name === "Guestbook") {
+      return <GuestbookPublic props={props} ctx={ctx} />;
+    }
+    if (name === "EightMb") return <EightMbPublic props={props} />;
+    return null;
+  };
 }
 
 export function createPluginOrbClient(

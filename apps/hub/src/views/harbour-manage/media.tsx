@@ -1,6 +1,6 @@
 import { Button, ButtonLink, Heading, Text } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { HarbourManageSnapshot } from "../../orbs/harbour/store/index.ts";
 import type { HarbourMediaAsset } from "../../routers/harbour.ts";
 import { HarbourImageField } from "../harbour/media-cropper.tsx";
@@ -8,7 +8,6 @@ import {
   formatEntityKind,
   formatShortDate,
   type HarbourHrefBuilder,
-  type HarbourTabRenderResult,
 } from "./helpers.ts";
 import { HarbourBadge, HarbourPageHeader } from "./shell.tsx";
 import {
@@ -24,29 +23,10 @@ import {
   sectionHeadingStyles,
 } from "./styles.ts";
 
-export function renderMediaTab(params: {
-  snapshot: HarbourManageSnapshot;
-  mediaAssets: readonly HarbourMediaAsset[];
-  mediaFilter: string;
-  searchQuery?: string;
-  editId?: string;
-  basePath: string;
-  actionPath: string;
-  extraQueryParams?: Record<string, string>;
-  buildHref: HarbourHrefBuilder;
-}): HarbourTabRenderResult {
-  const {
-    snapshot,
-    mediaAssets,
-    mediaFilter,
-    searchQuery,
-    editId,
-    basePath,
-    actionPath,
-    extraQueryParams,
-    buildHref,
-  } = params;
-
+function buildMediaUsageMap(
+  snapshot: HarbourManageSnapshot,
+  buildHref: HarbourHrefBuilder,
+) {
   const usageByUrl = new Map<
     string,
     Array<{ kind: string; label: string; href: string }>
@@ -91,37 +71,39 @@ export function renderMediaTab(params: {
       href: buildHref({ tab: "news", edit: n.news_id }),
     });
   }
+  return usageByUrl;
+}
 
-  const needle = searchQuery?.trim().toLowerCase() ?? "";
-  const searchMatched = mediaAssets.filter((a) => {
-    if (!needle) return true;
-    const used = usageByUrl.get(a.url) ?? [];
-    return (
-      a.key.toLowerCase().includes(needle) ||
-      used.some((u) => u.label.toLowerCase().includes(needle))
-    );
-  });
+export function MediaEditorDialog(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    mediaAssets: readonly HarbourMediaAsset[];
+    mediaFilter: string;
+    searchQuery?: string;
+    editId?: string;
+    actionPath: string;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      mediaAssets,
+      mediaFilter,
+      searchQuery,
+      editId,
+      actionPath,
+      buildHref,
+    } = handle.props;
 
-  const inUseCount = searchMatched.filter(
-    (a) => (usageByUrl.get(a.url)?.length ?? 0) > 0,
-  ).length;
-  const unusedCount = searchMatched.length - inUseCount;
-  const activeMediaFilter =
-    mediaFilter === "used" || mediaFilter === "unused" ? mediaFilter : "all";
+    const editingAsset = editId
+      ? mediaAssets.find((a) => a.key === editId || a.url === editId)
+      : undefined;
+    if (!editingAsset) return null;
 
-  const filteredAssets = searchMatched.filter((a) => {
-    const used = (usageByUrl.get(a.url)?.length ?? 0) > 0;
-    if (activeMediaFilter === "used") return used;
-    if (activeMediaFilter === "unused") return !used;
-    return true;
-  });
-
-  const editingAsset = editId
-    ? mediaAssets.find((a) => a.key === editId || a.url === editId)
-    : undefined;
-
-  let editorDialog: RemixNode = null;
-  if (editingAsset) {
+    const usageByUrl = buildMediaUsageMap(snapshot, buildHref);
+    const activeMediaFilter =
+      mediaFilter === "used" || mediaFilter === "unused" ? mediaFilter : "all";
     const usedBy = usageByUrl.get(editingAsset.url) ?? [];
     const isWideAsset =
       editingAsset.key.includes("/events/") ||
@@ -129,7 +111,7 @@ export function renderMediaTab(params: {
     const fileName = editingAsset.key.split("/").pop() ?? editingAsset.key;
     const sizeKb = Math.max(1, Math.round(editingAsset.size / 1024));
 
-    editorDialog = (
+    return (
       <StudioEditorDialog
         title={fileName}
         subtitle={`${sizeKb} KB · ${formatShortDate(editingAsset.uploadedAt)}`}
@@ -223,10 +205,60 @@ export function renderMediaTab(params: {
         </div>
       </StudioEditorDialog>
     );
-  }
+  };
+}
 
-  const mainBody = (
-    <>
+export function MediaTab(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    mediaAssets: readonly HarbourMediaAsset[];
+    mediaFilter: string;
+    searchQuery?: string;
+    basePath: string;
+    actionPath: string;
+    extraQueryParams?: Record<string, string>;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      mediaAssets,
+      mediaFilter,
+      searchQuery,
+      basePath,
+      actionPath,
+      extraQueryParams,
+      buildHref,
+    } = handle.props;
+
+    const usageByUrl = buildMediaUsageMap(snapshot, buildHref);
+    const needle = searchQuery?.trim().toLowerCase() ?? "";
+    const searchMatched = mediaAssets.filter((a) => {
+      if (!needle) return true;
+      const used = usageByUrl.get(a.url) ?? [];
+      return (
+        a.key.toLowerCase().includes(needle) ||
+        used.some((u) => u.label.toLowerCase().includes(needle))
+      );
+    });
+
+    const inUseCount = searchMatched.filter(
+      (a) => (usageByUrl.get(a.url)?.length ?? 0) > 0,
+    ).length;
+    const unusedCount = searchMatched.length - inUseCount;
+    const activeMediaFilter =
+      mediaFilter === "used" || mediaFilter === "unused" ? mediaFilter : "all";
+
+    const filteredAssets = searchMatched.filter((a) => {
+      const used = (usageByUrl.get(a.url)?.length ?? 0) > 0;
+      if (activeMediaFilter === "used") return used;
+      if (activeMediaFilter === "unused") return !used;
+      return true;
+    });
+
+    return (
+      <>
       <HarbourPageHeader
         title="Media Library"
         count={filteredAssets.length}
@@ -338,7 +370,6 @@ export function renderMediaTab(params: {
         </div>
       )}
     </>
-  );
-
-  return { mainBody, editorDialog };
+    );
+  };
 }

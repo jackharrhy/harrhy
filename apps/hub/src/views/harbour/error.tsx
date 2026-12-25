@@ -1,4 +1,4 @@
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import { HarbourShell } from "./shell.tsx";
 import { chipLinkStyles, pageTitleStyles } from "./styles.ts";
 
@@ -20,32 +20,39 @@ const LINKS = [
   ["/news", "News"],
 ] as const;
 
+export interface HarbourErrorPageProps {
+  status: 404 | 500;
+}
+
 /** Silicon Harbour's own 404 and 500 pages, inside the site shell. */
-export function renderHarbourErrorPage(status: 404 | 500): RemixNode {
-  const copy = COPY[status];
-  return (
-    <HarbourShell title={`${copy.title} · siliconharbour.dev`}>
-      <article style="max-width:36rem;margin:3rem auto;text-align:center">
-        <p style="margin:0;font:600 0.8rem ui-monospace,monospace;letter-spacing:0.08em;color:var(--hui-muted)">
-          {status}
-        </p>
-        <h1 mix={[pageTitleStyles]} style="margin:0.25rem 0 0.75rem">
-          {copy.title}
-        </h1>
-        <p style="margin:0 0 1.5rem;color:var(--hui-ink);line-height:1.6">
-          {copy.body}
-        </p>
-        <nav style="display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap">
-          <a href="/" mix={[chipLinkStyles]}>
-            Home
-          </a>
-          {LINKS.map(([href, label]) => (
-            <a key={href} href={href} mix={[chipLinkStyles]}>
-              {label}
+export function HarbourErrorPage(handle: Handle<HarbourErrorPageProps>) {
+  return () => {
+    const { status } = handle.props;
+    const copy = COPY[status];
+    return (
+      <HarbourShell title={`${copy.title} · siliconharbour.dev`}>
+        <article style="max-width:36rem;margin:3rem auto;text-align:center">
+          <p style="margin:0;font:600 0.8rem ui-monospace,monospace;letter-spacing:0.08em;color:var(--hui-muted)">
+            {status}
+          </p>
+          <h1 mix={[pageTitleStyles]} style="margin:0.25rem 0 0.75rem">
+            {copy.title}
+          </h1>
+          <p style="margin:0 0 1.5rem;color:var(--hui-ink);line-height:1.6">
+            {copy.body}
+          </p>
+          <nav style="display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap">
+            <a href="/" mix={[chipLinkStyles]}>
+              Home
             </a>
-          ))}
-        </nav>
-      </article>
-    </HarbourShell>
-  );
+            {LINKS.map(([href, label]) => (
+              <a key={href} href={href} mix={[chipLinkStyles]}>
+                {label}
+              </a>
+            ))}
+          </nav>
+        </article>
+      </HarbourShell>
+    );
+  };
 }

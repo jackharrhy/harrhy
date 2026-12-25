@@ -1,5 +1,5 @@
 import { Button, Input } from "@harrhy/ui/native";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import {
   formatCompactAge,
   formatRelativeAge,
@@ -30,9 +30,9 @@ import {
 import {
   ExternalLinkIcon,
   HarbourPaginationBar,
+  HarbourRichText,
   HarbourShell,
   OrgLogo,
-  renderHarbourRichText,
   WorkplaceBadge,
   type HarbourPaginationInfo,
 } from "./shell.tsx";
@@ -85,10 +85,12 @@ export interface HarbourDirectoryPageProps {
   };
 }
 
-export function renderHarbourDirectoryPage(
-  props: HarbourDirectoryPageProps,
-): RemixNode {
-  const activeKind = props.filters.kind || "company";
+export function HarbourDirectoryPage(
+  handle: Handle<HarbourDirectoryPageProps>,
+) {
+  return () => {
+    const props = handle.props;
+    const activeKind = props.filters.kind || "company";
   const activeCat =
     DIRECTORY_CATEGORIES.find((c) => c.kind === activeKind) ??
     DIRECTORY_CATEGORIES[0]!;
@@ -492,7 +494,8 @@ export function renderHarbourDirectoryPage(
         <HarbourPaginationBar info={props.pagination} />
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }
 
 export interface HarbourEntityDetailPageProps {
@@ -513,10 +516,12 @@ export interface HarbourEntityDetailPageProps {
   }>;
 }
 
-export function renderHarbourEntityDetailPage(
-  props: HarbourEntityDetailPageProps,
-): RemixNode {
-  const { entity } = props;
+export function HarbourEntityDetailPage(
+  handle: Handle<HarbourEntityDetailPageProps>,
+) {
+  return () => {
+    const props = handle.props;
+    const { entity } = props;
   const lookup = buildEntityLookup(props.allEntities);
   const websiteHref = normalizeExternalHref(entity.entity_website);
   const isPerson = entity.entity_kind === "person";
@@ -648,9 +653,9 @@ export function renderHarbourEntityDetailPage(
             </div>
           </div>
 
-          {entity.entity_description
-            ? renderHarbourRichText(entity.entity_description, lookup)
-            : null}
+          {entity.entity_description ? (
+            <HarbourRichText raw={entity.entity_description} lookup={lookup} />
+          ) : null}
 
           {sortedCompanies.length > 0 ? (
             <section style="display:flex;flex-direction:column;gap:0.75rem">
@@ -811,9 +816,9 @@ export function renderHarbourEntityDetailPage(
             </div>
           </div>
 
-          {entity.entity_description
-            ? renderHarbourRichText(entity.entity_description, lookup)
-            : null}
+          {entity.entity_description ? (
+            <HarbourRichText raw={entity.entity_description} lookup={lookup} />
+          ) : null}
 
           {!isPerson && (websiteHref || affiliationLinks.length > 0) ? (
             <div style="display:flex;flex-wrap:wrap;gap:0.75rem">
@@ -1194,5 +1199,6 @@ export function renderHarbourEntityDetailPage(
         </article>
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }

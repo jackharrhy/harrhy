@@ -3,7 +3,7 @@ import {
   ListsError,
   type ImportSubscriptionsInput,
 } from "../../orbs/lists/store.ts";
-import { timingSafeEqualString } from "../fourm/helpers.ts";
+import { timingSafeEqualString } from "../fourm/helpers.tsx";
 import type { ListsActions, ListsClient, ListsRouterOptions } from "./index.ts";
 
 function verifyListsAdminBearer(

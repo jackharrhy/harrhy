@@ -186,8 +186,9 @@ function filterSubscriptions(
   });
 }
 
-function renderOverviewTab(props: ListsManagePageProps): RemixNode {
-  const { snapshot, selectedListId, origin } = props;
+function OverviewTab(handle: Handle<ListsManagePageProps>) {
+  return () => {
+    const { snapshot, selectedListId, origin } = handle.props;
   const scopedLists = selectedListId
     ? snapshot.lists.filter((l) => l.list_id === selectedListId)
     : snapshot.lists;
@@ -332,13 +333,15 @@ function renderOverviewTab(props: ListsManagePageProps): RemixNode {
         </div>
       </div>
 
-      {snapshot.outbox ? renderOutboxPanel(snapshot.outbox) : null}
+      {snapshot.outbox ? <OutboxPanel outbox={snapshot.outbox} /> : null}
     </>
   );
+  };
 }
 
-function renderListsTab(props: ListsManagePageProps): RemixNode {
-  const { snapshot, editListId } = props;
+function ListsTab(handle: Handle<ListsManagePageProps>) {
+  return () => {
+    const { snapshot, editListId } = handle.props;
   const editing = editListId
     ? (snapshot.lists.find((l) => l.list_id === editListId) ?? null)
     : null;
@@ -554,6 +557,7 @@ function renderListsTab(props: ListsManagePageProps): RemixNode {
       ) : null}
     </>
   );
+  };
 }
 
 interface LogicalSubscriber {
@@ -637,8 +641,9 @@ function groupLogicalSubscribers(
   return result.toSorted((a, b) => b.firstJoinedAt - a.firstJoinedAt);
 }
 
-function renderSubscribersTab(props: ListsManagePageProps): RemixNode {
-  const { snapshot, selectedListId, stateFilter, searchQuery } = props;
+function SubscribersTab(handle: Handle<ListsManagePageProps>) {
+  return () => {
+    const { snapshot, selectedListId, stateFilter, searchQuery } = handle.props;
   const listNamesById = new Map(snapshot.lists.map((l) => [l.list_id, l.name]));
 
   const allLogical = groupLogicalSubscribers(snapshot.subscriptions);
@@ -898,45 +903,50 @@ function renderSubscribersTab(props: ListsManagePageProps): RemixNode {
       )}
     </>
   );
+  };
 }
 
-function renderOutboxPanel(
-  outbox: NonNullable<ListsManageSnapshot["outbox"]>,
-): RemixNode {
-  return (
-    <div mix={studioCardStyles}>
-      <div mix={studioCardHeaderStyles}>
-        <h2 mix={sectionTitleStyles}>
-          Dev Outbox ({outbox.length} captured, Nightmail API key not set)
-        </h2>
-      </div>
-      {outbox.length === 0 ? (
-        <p style="margin:0;color:var(--hui-muted);font-size:0.84rem">
-          No messages captured yet.
-        </p>
-      ) : (
-        <div style="display:flex;flex-direction:column;gap:0.5rem">
-          {[...outbox]
-            .toReversed()
-            .slice(0, 25)
-            .map((msg, idx) => (
-              <details key={`${msg.at}-${idx}`} mix={outboxItemStyles}>
-                <summary>
-                  [{msg.kind}] {msg.listId ? `(${msg.listId}) ` : ""}
-                  {msg.to ?? ""} {msg.subject ? `· ${msg.subject}` : ""} ·{" "}
-                  {formatUtcTimestamp(msg.at)}
-                </summary>
-                <pre>{msg.body}</pre>
-              </details>
-            ))}
+function OutboxPanel(
+  handle: Handle<{ outbox: NonNullable<ListsManageSnapshot["outbox"]> }>,
+) {
+  return () => {
+    const { outbox } = handle.props;
+    return (
+      <div mix={studioCardStyles}>
+        <div mix={studioCardHeaderStyles}>
+          <h2 mix={sectionTitleStyles}>
+            Dev Outbox ({outbox.length} captured, Nightmail API key not set)
+          </h2>
         </div>
-      )}
-    </div>
-  );
+        {outbox.length === 0 ? (
+          <p style="margin:0;color:var(--hui-muted);font-size:0.84rem">
+            No messages captured yet.
+          </p>
+        ) : (
+          <div style="display:flex;flex-direction:column;gap:0.5rem">
+            {[...outbox]
+              .toReversed()
+              .slice(0, 25)
+              .map((msg, idx) => (
+                <details key={`${msg.at}-${idx}`} mix={outboxItemStyles}>
+                  <summary>
+                    [{msg.kind}] {msg.listId ? `(${msg.listId}) ` : ""}
+                    {msg.to ?? ""} {msg.subject ? `· ${msg.subject}` : ""} ·{" "}
+                    {formatUtcTimestamp(msg.at)}
+                  </summary>
+                  <pre>{msg.body}</pre>
+                </details>
+              ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 }
 
-function renderCampaignsTab(props: ListsManagePageProps): RemixNode {
-  const { snapshot, selectedListId } = props;
+function CampaignsTab(handle: Handle<ListsManagePageProps>) {
+  return () => {
+    const { snapshot, selectedListId } = handle.props;
   const sendableSet = new Set(snapshot.sendableListIds);
   const sendableLists = snapshot.lists.filter((l) =>
     sendableSet.has(l.list_id),
@@ -1167,13 +1177,16 @@ function renderCampaignsTab(props: ListsManagePageProps): RemixNode {
         )}
       </div>
 
-      {snapshot.outbox ? renderOutboxPanel(snapshot.outbox) : null}
+      {snapshot.outbox ? <OutboxPanel outbox={snapshot.outbox} /> : null}
     </>
   );
+  };
 }
 
-function renderAccessTab(props: ListsManagePageProps): RemixNode {
-  const { snapshot } = props;
+function AccessTab(handle: Handle<ListsManagePageProps>) {
+  return () => {
+    const props = handle.props;
+    const { snapshot } = props;
   const grantableTuples = snapshot.access;
 
   return (
@@ -1329,10 +1342,13 @@ function renderAccessTab(props: ListsManagePageProps): RemixNode {
       </div>
     </>
   );
+  };
 }
 
-function renderAuditTab(props: ListsManagePageProps): RemixNode {
-  const { snapshot } = props;
+function AuditTab(handle: Handle<ListsManagePageProps>) {
+  return () => {
+    const props = handle.props;
+    const { snapshot } = props;
   return (
     <>
       <div mix={pageHeaderStyles}>
@@ -1409,10 +1425,13 @@ function renderAuditTab(props: ListsManagePageProps): RemixNode {
       )}
     </>
   );
+  };
 }
 
-export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
-  const { snapshot, activeTab, selectedListId } = props;
+export function ListsManagePage(handle: Handle<ListsManagePageProps>) {
+  return () => {
+    const props = handle.props;
+    const { snapshot, activeTab, selectedListId } = props;
   const caps = snapshot.capabilities;
 
   const uniqueConfirmedSubscribers = new Set(
@@ -1484,22 +1503,22 @@ export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
   let tabContent: RemixNode;
   switch (activeTab) {
     case "lists":
-      tabContent = renderListsTab(props);
+      tabContent = <ListsTab {...props} />;
       break;
     case "subscribers":
-      tabContent = renderSubscribersTab(props);
+      tabContent = <SubscribersTab {...props} />;
       break;
     case "campaigns":
-      tabContent = renderCampaignsTab(props);
+      tabContent = <CampaignsTab {...props} />;
       break;
     case "access":
-      tabContent = renderAccessTab(props);
+      tabContent = <AccessTab {...props} />;
       break;
     case "audit":
-      tabContent = renderAuditTab(props);
+      tabContent = <AuditTab {...props} />;
       break;
     default:
-      tabContent = renderOverviewTab(props);
+      tabContent = <OverviewTab {...props} />;
       break;
   }
 
@@ -1584,42 +1603,48 @@ export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
       />
     </ListsManageDocument>
   );
+  };
 }
 
-export function renderListsManageForbidden(props: {
-  actorDid: string;
-  actorHandle?: string;
-}): RemixNode {
-  return (
-    <ListsManageDocument title="Access Denied · lists.harrhy.xyz">
-      <StudioShell
-        hideSidebar
-        topLeft={
-          <>
-            <a href="/" mix={studioBrandLinkStyles}>
-              lists.harrhy.xyz
-            </a>
-            <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>Manage</span>
-          </>
-        }
-        main={
-          <StudioMainPane maxWidth="36rem">
-            <div mix={studioCardStyles}>
-              <h1 mix={pageTitleStyles}>Access denied</h1>
-              <Notice tone="danger">
-                Account {props.actorHandle ?? props.actorDid} does not have
-                permission to manage mailing lists on lists.harrhy.xyz.
-              </Notice>
-              <div>
-                <ButtonLink href="/" variant="secondary">
-                  Back to mailing lists
-                </ButtonLink>
+export function ListsManageForbidden(
+  handle: Handle<{
+    actorDid: string;
+    actorHandle?: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <ListsManageDocument title="Access Denied · lists.harrhy.xyz">
+        <StudioShell
+          hideSidebar
+          topLeft={
+            <>
+              <a href="/" mix={studioBrandLinkStyles}>
+                lists.harrhy.xyz
+              </a>
+              <span mix={studioTopSlashStyles}>/</span>
+              <span mix={studioTopCrumbStyles}>Manage</span>
+            </>
+          }
+          main={
+            <StudioMainPane maxWidth="36rem">
+              <div mix={studioCardStyles}>
+                <h1 mix={pageTitleStyles}>Access denied</h1>
+                <Notice tone="danger">
+                  Account {props.actorHandle ?? props.actorDid} does not have
+                  permission to manage mailing lists on lists.harrhy.xyz.
+                </Notice>
+                <div>
+                  <ButtonLink href="/" variant="secondary">
+                    Back to mailing lists
+                  </ButtonLink>
+                </div>
               </div>
-            </div>
-          </StudioMainPane>
-        }
-      />
-    </ListsManageDocument>
-  );
+            </StudioMainPane>
+          }
+        />
+      </ListsManageDocument>
+    );
+  };
 }

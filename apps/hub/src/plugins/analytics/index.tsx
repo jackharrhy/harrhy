@@ -1,4 +1,4 @@
-import { renderAnalyticsBody } from "@harrhy/ui/analytics";
+import { AnalyticsBody } from "@harrhy/ui/analytics";
 import { Badge, Inline, Notice, Stack } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { defineSitePlugin } from "@harrhy/teacms/plugins";
@@ -86,7 +86,7 @@ export const analyticsPlugin = defineSitePlugin({
                   views and Web Vitals into Telemetry.
                 </Notice>
               ) : (
-                renderAnalyticsBody(data)
+                <AnalyticsBody data={data} />
               )}
             </Stack>,
           );

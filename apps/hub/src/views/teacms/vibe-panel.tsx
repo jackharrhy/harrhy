@@ -5,12 +5,14 @@ import {
   tokens,
   type SiteThemeTokens,
 } from "@harrhy/ui/theme";
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 
-export function renderTeaCmsVibeControls(
-  themeTokens?: SiteThemeTokens,
-): RemixNode {
-  return (
+export function TeaCmsVibeControls(
+  handle: Handle<{ themeTokens?: SiteThemeTokens }>,
+) {
+  return () => {
+    const { themeTokens } = handle.props;
+    return (
     <>
       <div
         data-vibe-panel="true"
@@ -355,5 +357,6 @@ export function renderTeaCmsVibeControls(
         ))}
       </div>
     </>
-  );
+    );
+  };
 }

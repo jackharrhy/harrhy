@@ -5,16 +5,16 @@ import { statusDocument, statusJSON } from "../../fourm/status-widget.ts";
 import { guestbookJSON } from "../../fourm/view-json.ts";
 import { webringDocument, webringJSON } from "../../fourm/webring-widget.ts";
 import {
+  Chat,
   guestbookDocument,
-  renderChat,
+  GuestbookUniverse,
   renderGuestbookEntriesHtml,
-  renderGuestbookUniverse,
 } from "../../views/fourm.tsx";
 import {
   htmlResponse,
   type FourmActions,
   type FourmRouterContext,
-} from "./helpers.ts";
+} from "./helpers.tsx";
 
 export function createSocialActions(
   ctx: FourmRouterContext,
@@ -101,7 +101,11 @@ export function createSocialActions(
         callOrb("members", []),
         resolveViewer(request),
       ]);
-      return renderDoc("Guestbooks", viewer, renderGuestbookUniverse(members));
+      return renderDoc(
+        "Guestbooks",
+        viewer,
+        <GuestbookUniverse members={members} />,
+      );
     },
 
     async counter({ request, params }) {
@@ -158,7 +162,7 @@ export function createSocialActions(
       return renderDoc(
         "chat · 4orm",
         viewer,
-        renderChat({ messages, member: viewer }),
+        <Chat messages={messages} member={viewer} />,
       );
     },
 

@@ -1,4 +1,4 @@
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,
@@ -63,8 +63,10 @@ export interface HarbourHomeProps {
   monthParam?: string;
 }
 
-export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
-  const matchNewsEntityLogo = buildNewsEntityLogoMatcher(props.allEntities);
+export function HarbourHomePage(handle: Handle<HarbourHomeProps>) {
+  return () => {
+    const props = handle.props;
+    const matchNewsEntityLogo = buildNewsEntityLogoMatcher(props.allEntities);
   const nowMs = Date.now();
   const weekAheadMs = nowMs + 7 * 86_400_000;
   const oneOffUpcoming = props.upcomingEvents.filter(
@@ -381,5 +383,6 @@ export function renderHarbourHomePage(props: HarbourHomeProps): RemixNode {
         </aside>
       </div>
     </HarbourShell>
-  );
+    );
+  };
 }

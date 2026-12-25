@@ -1,6 +1,6 @@
 import type { FourmImportSnapshot } from "../../orbs/fourm/store/index.ts";
-import { renderAdminPage } from "../../views/fourm.tsx";
-import type { FourmActions, FourmRouterContext } from "./helpers.ts";
+import { AdminPage } from "../../views/fourm.tsx";
+import type { FourmActions, FourmRouterContext } from "./helpers.tsx";
 
 export function createAdminActions(
   ctx: FourmRouterContext,
@@ -27,7 +27,7 @@ export function createAdminActions(
       return renderDoc(
         "admin · 4orm",
         viewer,
-        renderAdminPage({ banner, users, storage: [] }),
+        <AdminPage banner={banner} users={users} storage={[]} />,
         undefined,
         banner,
       );

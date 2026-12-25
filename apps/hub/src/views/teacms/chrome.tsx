@@ -111,36 +111,39 @@ const cmsSiteMenuStyles = css({
   },
 });
 
-export function renderTeaCmsSidebarToggle(ariaLabel: string) {
-  return (
-    <button
-      id="cms-sidebar-toggle"
-      type="button"
-      aria-label={ariaLabel}
-      title="Toggle sidebar"
-      aria-expanded="true"
-      mix={cmsMobileMenuBtnStyles}
-    >
-      <svg
-        width="15"
-        height="15"
-        viewBox="0 0 16 16"
-        fill="none"
-        aria-hidden="true"
+export function TeaCmsSidebarToggle(handle: Handle<{ ariaLabel: string }>) {
+  return () => {
+    const { ariaLabel } = handle.props;
+    return (
+      <button
+        id="cms-sidebar-toggle"
+        type="button"
+        aria-label={ariaLabel}
+        title="Toggle sidebar"
+        aria-expanded="true"
+        mix={cmsMobileMenuBtnStyles}
       >
-        <rect
-          x="2"
-          y="2.5"
-          width="12"
-          height="11"
-          rx="1.5"
-          stroke="currentColor"
-          strokeWidth="1.3"
-        />
-        <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
-      </svg>
-    </button>
-  );
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 16 16"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect
+            x="2"
+            y="2.5"
+            width="12"
+            height="11"
+            rx="1.5"
+            stroke="currentColor"
+            strokeWidth="1.3"
+          />
+          <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+      </button>
+    );
+  };
 }
 
 export function TeaCmsDomainSwitcher(
@@ -188,44 +191,49 @@ export function TeaCmsDomainSwitcher(
   };
 }
 
-export function renderTeaCmsSiteTrigger(
-  site: SiteKit,
-  sites: SiteKit[],
-  hrefSuffix = "",
+export function TeaCmsSiteTrigger(
+  handle: Handle<{
+    site: SiteKit;
+    sites: SiteKit[];
+    hrefSuffix?: string;
+  }>,
 ) {
-  return (
-    <span mix={cmsTopSiteWrapStyles}>
-      {sites.length > 1 ? (
-        <>
-          <button
-            id="cms-site-trigger"
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded="false"
-            aria-controls="cms-site-menu"
-            mix={cmsSecretSiteTriggerStyles}
-          >
+  return () => {
+    const { site, sites, hrefSuffix = "" } = handle.props;
+    return (
+      <span mix={cmsTopSiteWrapStyles}>
+        {sites.length > 1 ? (
+          <>
+            <button
+              id="cms-site-trigger"
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="cms-site-menu"
+              mix={cmsSecretSiteTriggerStyles}
+            >
+              {site.domain}
+            </button>
+            <div id="cms-site-menu" role="menu" hidden mix={cmsSiteMenuStyles}>
+              {sites.map((s) => (
+                <a
+                  key={s.id}
+                  role="menuitem"
+                  href={`/${s.id}${hrefSuffix}`}
+                  aria-current={s.id === site.id ? "true" : undefined}
+                >
+                  <span>{s.domain}</span>
+                  {s.id === site.id && <span aria-hidden="true">✓</span>}
+                </a>
+              ))}
+            </div>
+          </>
+        ) : (
+          <a href={`/${site.id}`} mix={cmsBrandStyles}>
             {site.domain}
-          </button>
-          <div id="cms-site-menu" role="menu" hidden mix={cmsSiteMenuStyles}>
-            {sites.map((s) => (
-              <a
-                key={s.id}
-                role="menuitem"
-                href={`/${s.id}${hrefSuffix}`}
-                aria-current={s.id === site.id ? "true" : undefined}
-              >
-                <span>{s.domain}</span>
-                {s.id === site.id && <span aria-hidden="true">✓</span>}
-              </a>
-            ))}
-          </div>
-        </>
-      ) : (
-        <a href={`/${site.id}`} mix={cmsBrandStyles}>
-          {site.domain}
-        </a>
-      )}
-    </span>
-  );
+          </a>
+        )}
+      </span>
+    );
+  };
 }

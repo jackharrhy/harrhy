@@ -9,8 +9,8 @@ import {
 } from "../../shared/account-labels.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
-  renderListsManageForbidden,
-  renderListsManagePage,
+  ListsManageForbidden,
+  ListsManagePage,
   resolveListsManageTab,
   resolveSubscriberStateFilter,
   type ListsManageTab,
@@ -78,10 +78,10 @@ export function createManageActions(
       const caps = await client.capabilities(session.did);
       if (!caps.canManageAny) {
         return renderHtml(
-          renderListsManageForbidden({
-            actorDid: session.did,
-            actorHandle: session.handle,
-          }),
+          <ListsManageForbidden
+            actorDid={session.did}
+            actorHandle={session.handle}
+          />,
           403,
         );
       }
@@ -98,10 +98,10 @@ export function createManageActions(
       } catch (err) {
         if (isAuthError(err)) {
           return renderHtml(
-            renderListsManageForbidden({
-              actorDid: session.did,
-              actorHandle: session.handle,
-            }),
+            <ListsManageForbidden
+              actorDid={session.did}
+              actorHandle={session.handle}
+            />,
             403,
           );
         }
@@ -130,20 +130,20 @@ export function createManageActions(
       });
 
       return renderHtml(
-        renderListsManagePage({
-          actorDid: session.did,
-          actorHandle: session.handle,
-          accountLabels,
-          origin: url.origin,
-          activeTab,
-          selectedListId,
-          stateFilter,
-          searchQuery,
-          editListId,
-          snapshot,
-          notice: url.searchParams.get("notice"),
-          error: url.searchParams.get("error"),
-        }),
+        <ListsManagePage
+          actorDid={session.did}
+          actorHandle={session.handle}
+          accountLabels={accountLabels}
+          origin={url.origin}
+          activeTab={activeTab}
+          selectedListId={selectedListId}
+          stateFilter={stateFilter}
+          searchQuery={searchQuery}
+          editListId={editListId}
+          snapshot={snapshot}
+          notice={url.searchParams.get("notice")}
+          error={url.searchParams.get("error")}
+        />,
       );
     },
 

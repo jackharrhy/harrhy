@@ -1,6 +1,6 @@
-import type { Handle, RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { LineageNode } from "../../fourm/lineage.ts";
-function LineageTree(handle: Handle<{ nodes: LineageNode[] }>) {
+export function LineageTree(handle: Handle<{ nodes: LineageNode[] }>) {
   return () => (
     <ul class="tree">
       {handle.props.nodes.map((node) => (
@@ -12,8 +12,4 @@ function LineageTree(handle: Handle<{ nodes: LineageNode[] }>) {
       ))}
     </ul>
   );
-}
-
-export function renderLineageTree(nodes: LineageNode[]): RemixNode {
-  return <LineageTree nodes={nodes} />;
 }

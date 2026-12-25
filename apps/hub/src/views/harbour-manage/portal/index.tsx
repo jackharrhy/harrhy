@@ -9,7 +9,7 @@ import {
   studioTopCrumbStyles,
   studioTopSlashStyles,
 } from "@harrhy/ui/studio";
-import type { RemixNode } from "remix/component";
+import type { Handle, RemixNode } from "remix/component";
 import { DomainSwitcher } from "../../domain-switcher.tsx";
 import type { EnrichedHarbourEntity } from "../../../orbs/harbour/store/index.ts";
 import {
@@ -19,29 +19,31 @@ import {
   resolveActivePortalTab,
   type HarbourManagePageProps,
 } from "../helpers.ts";
+import { HarbourBadge, ManageDocument, ViewAsSwitcher } from "../shell.tsx";
+import { topRightBarStyles } from "../styles.ts";
 import {
-  HarbourBadge,
-  ManageDocument,
-  renderViewAsSwitcher,
-} from "../shell.tsx";
-import { brandLinkStyles, topRightBarStyles } from "../styles.ts";
-import {
-  renderPortalAffiliationsTab,
-  renderPortalMembersTab,
+  PortalAffiliationsTab,
+  PortalMemberEditorDialog,
+  PortalMembersTab,
 } from "./affiliations.tsx";
-import { renderPortalAuditTab } from "./audit.tsx";
-import { renderPortalJobsTab } from "./jobs.tsx";
+import { PortalAuditTab } from "./audit.tsx";
+import { PortalJobEditorDialog, PortalJobsTab } from "./jobs.tsx";
 import {
   buildPortalNavSections,
-  renderPortalEventsTab,
-  renderPortalProfileTab,
+  PortalEventEditorDialog,
+  PortalEventsTab,
+  PortalProfileTab,
 } from "./overview.tsx";
-import { renderPortalTeamTab } from "./team.tsx";
+import { PortalTeamTab } from "./team.tsx";
 
-export function renderEntityPortalPage(
-  props: HarbourManagePageProps,
-  portalEntity: EnrichedHarbourEntity,
-): RemixNode {
+export function EntityPortalPage(
+  handle: Handle<
+    HarbourManagePageProps & { portalEntity: EnrichedHarbourEntity }
+  >,
+) {
+  return () => {
+    const props = handle.props;
+    const { portalEntity } = props;
   const {
     actorDid,
     actorHandle,
@@ -137,84 +139,122 @@ export function renderEntityPortalPage(
   let editorDialog: RemixNode = null;
 
   if (activeTab === "jobs") {
-    const res = renderPortalJobsTab({
-      portalEntity,
-      policy,
-      scopedEntities,
-      portalJobs,
-      jobStatusFilter,
-      searchQuery,
-      editId,
-      isNew,
-      basePath,
-      actionPath,
-      extraQueryParams,
-      buildHref,
-      formatAffLabel,
-    });
-    mainBody = res.mainBody;
-    editorDialog = res.editorDialog ?? null;
+    mainBody = (
+      <PortalJobsTab
+        portalEntity={portalEntity}
+        policy={policy}
+        scopedEntities={scopedEntities}
+        portalJobs={portalJobs}
+        jobStatusFilter={jobStatusFilter}
+        searchQuery={searchQuery}
+        basePath={basePath}
+        actionPath={actionPath}
+        extraQueryParams={extraQueryParams}
+        buildHref={buildHref}
+        formatAffLabel={formatAffLabel}
+      />
+    );
+    editorDialog = (
+      <PortalJobEditorDialog
+        portalEntity={portalEntity}
+        scopedEntities={scopedEntities}
+        portalJobs={portalJobs}
+        jobStatusFilter={jobStatusFilter}
+        searchQuery={searchQuery}
+        editId={editId}
+        isNew={isNew}
+        basePath={basePath}
+        actionPath={actionPath}
+        buildHref={buildHref}
+      />
+    );
   } else if (activeTab === "events") {
-    const res = renderPortalEventsTab({
-      portalEntity,
-      portalEvents,
-      editId,
-      isNew,
-      basePath,
-      actionPath,
-      buildHref,
-    });
-    mainBody = res.mainBody;
-    editorDialog = res.editorDialog ?? null;
+    mainBody = (
+      <PortalEventsTab
+        portalEntity={portalEntity}
+        portalEvents={portalEvents}
+        buildHref={buildHref}
+      />
+    );
+    editorDialog = (
+      <PortalEventEditorDialog
+        portalEntity={portalEntity}
+        portalEvents={portalEvents}
+        editId={editId}
+        isNew={isNew}
+        basePath={basePath}
+        actionPath={actionPath}
+        buildHref={buildHref}
+      />
+    );
   } else if (activeTab === "affiliations") {
-    mainBody = renderPortalAffiliationsTab({
-      portalEntity,
-      policy,
-      snapshot,
-      portalAffiliations,
-      basePath,
-      actionPath,
-    });
+    mainBody = (
+      <PortalAffiliationsTab
+        portalEntity={portalEntity}
+        policy={policy}
+        snapshot={snapshot}
+        portalAffiliations={portalAffiliations}
+        basePath={basePath}
+        actionPath={actionPath}
+      />
+    );
   } else if (activeTab === "members") {
-    const res = renderPortalMembersTab({
-      portalEntity,
-      snapshot,
-      memberIds,
-      memberFilter,
-      searchQuery,
-      editId,
-      basePath,
-      actionPath,
-      extraQueryParams,
-      buildHref,
-    });
-    mainBody = res.mainBody;
-    editorDialog = res.editorDialog ?? null;
+    mainBody = (
+      <PortalMembersTab
+        portalEntity={portalEntity}
+        snapshot={snapshot}
+        memberIds={memberIds}
+        memberFilter={memberFilter}
+        searchQuery={searchQuery}
+        basePath={basePath}
+        actionPath={actionPath}
+        extraQueryParams={extraQueryParams}
+        buildHref={buildHref}
+      />
+    );
+    editorDialog = (
+      <PortalMemberEditorDialog
+        snapshot={snapshot}
+        memberIds={memberIds}
+        memberFilter={memberFilter}
+        searchQuery={searchQuery}
+        editId={editId}
+        basePath={basePath}
+        actionPath={actionPath}
+        buildHref={buildHref}
+      />
+    );
   } else if (activeTab === "profile") {
-    mainBody = renderPortalProfileTab({
-      portalEntity,
-      basePath,
-      actionPath,
-    });
+    mainBody = (
+      <PortalProfileTab
+        portalEntity={portalEntity}
+        basePath={basePath}
+        actionPath={actionPath}
+      />
+    );
   } else if (activeTab === "team") {
-    mainBody = renderPortalTeamTab({
-      portalEntity,
-      capabilities,
-      teamRows,
-      memberDirectory,
-      basePath,
-      actionPath,
-    });
+    mainBody = (
+      <PortalTeamTab
+        portalEntity={portalEntity}
+        capabilities={capabilities}
+        teamRows={teamRows}
+        memberDirectory={memberDirectory}
+        basePath={basePath}
+        actionPath={actionPath}
+      />
+    );
   } else if (activeTab === "audit") {
-    mainBody = renderPortalAuditTab({
-      snapshot,
-      memberDirectory,
-      searchQuery,
-      channelFilter: props.statusFilter,
-      basePath,
-      extraQueryParams,
-      buildHref,
-    });
+    mainBody = (
+      <PortalAuditTab
+        snapshot={snapshot}
+        memberDirectory={memberDirectory}
+        searchQuery={searchQuery}
+        channelFilter={props.statusFilter}
+        basePath={basePath}
+        extraQueryParams={extraQueryParams}
+        buildHref={buildHref}
+      />
+    );
   }
 
   return (
@@ -242,7 +282,7 @@ export function renderEntityPortalPage(
         topRight={
           topRightSlot ?? (
             <div mix={topRightBarStyles}>
-              {renderViewAsSwitcher(props.viewAs)}
+              <ViewAsSwitcher viewAs={props.viewAs} />
               {capabilities.isSuperadmin && (
                 <ButtonLink
                   href={adminBasePath}
@@ -288,5 +328,6 @@ export function renderEntityPortalPage(
         }
       />
     </ManageDocument>
-  );
+    );
+  };
 }

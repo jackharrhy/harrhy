@@ -3,10 +3,10 @@ import { warnCurrentLog } from "../../logging.ts";
 import { ListsError } from "../../orbs/lists/store.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
-  renderListsDirectoryPage,
-  renderListsMessagePage,
-  renderListSubscribePage,
-  renderListsUnsubscribePage,
+  ListsDirectoryPage,
+  ListsMessagePage,
+  ListSubscribePage,
+  ListsUnsubscribePage,
   type ListMathChallenge,
 } from "../../views/lists/index.ts";
 import type { ListsActions, ListsAuthDeps, ListsClient } from "./index.ts";
@@ -148,11 +148,11 @@ export function createPublicActions(
         resolvePublicViewer(client, auth, request),
       ]);
       return renderHtml(
-        renderListsDirectoryPage({
-          lists,
-          actorHandle: viewer.actorHandle,
-          canManage: viewer.canManage,
-        }),
+        <ListsDirectoryPage
+          lists={lists}
+          actorHandle={viewer.actorHandle}
+          canManage={viewer.canManage}
+        />,
       );
     },
 
@@ -166,24 +166,24 @@ export function createPublicActions(
       ]);
       if (!list || list.public_signup === 0) {
         return renderHtml(
-          renderListsMessagePage({
-            title: "List not found",
-            body: "That mailing list does not exist or is not open for public signups.",
-            backHref: "/",
-            backLabel: "All lists",
-          }),
+          <ListsMessagePage
+            title="List not found"
+            body="That mailing list does not exist or is not open for public signups."
+            backHref="/"
+            backLabel="All lists"
+          />,
           404,
         );
       }
       return renderHtml(
-        renderListSubscribePage({
-          list,
-          challenge,
-          subscribed: url.searchParams.get("subscribed") === "1",
-          error: url.searchParams.get("error"),
-          actorHandle: viewer.actorHandle,
-          canManage: viewer.canManage,
-        }),
+        <ListSubscribePage
+          list={list}
+          challenge={challenge}
+          subscribed={url.searchParams.get("subscribed") === "1"}
+          error={url.searchParams.get("error")}
+          actorHandle={viewer.actorHandle}
+          canManage={viewer.canManage}
+        />,
       );
     },
 
@@ -196,10 +196,10 @@ export function createPublicActions(
           return jsonResponse({ error: "List not found" }, 404, "no-store");
         }
         return renderHtml(
-          renderListsMessagePage({
-            title: "List not found",
-            body: "That mailing list does not exist or is not open for public signups.",
-          }),
+          <ListsMessagePage
+            title="List not found"
+            body="That mailing list does not exist or is not open for public signups."
+          />,
           404,
         );
       }
@@ -210,11 +210,11 @@ export function createPublicActions(
           return jsonResponse({ error: "Invalid form data" }, 400, "no-store");
         }
         return renderHtml(
-          renderListSubscribePage({
-            list,
-            challenge: await createMathChallenge(challengeSecret),
-            error: "Could not read form submission. Try again.",
-          }),
+          <ListSubscribePage
+            list={list}
+            challenge={await createMathChallenge(challengeSecret)}
+            error="Could not read form submission. Try again."
+          />,
           400,
         );
       }
@@ -229,11 +229,11 @@ export function createPublicActions(
           return jsonResponse({ status: "check_email" }, 200, "no-store");
         }
         return renderHtml(
-          renderListSubscribePage({
-            list,
-            challenge: await createMathChallenge(challengeSecret),
-            subscribed: true,
-          }),
+          <ListSubscribePage
+            list={list}
+            challenge={await createMathChallenge(challengeSecret)}
+            subscribed
+          />,
         );
       }
 
@@ -262,15 +262,15 @@ export function createPublicActions(
           createMathChallenge(challengeSecret),
         ]);
         return renderHtml(
-          renderListSubscribePage({
-            list,
-            challenge,
-            email,
-            name: name ?? "",
-            error: message,
-            actorHandle: viewer.actorHandle,
-            canManage: viewer.canManage,
-          }),
+          <ListSubscribePage
+            list={list}
+            challenge={challenge}
+            email={email}
+            name={name ?? ""}
+            error={message}
+            actorHandle={viewer.actorHandle}
+            canManage={viewer.canManage}
+          />,
           400,
         );
       }
@@ -289,13 +289,13 @@ export function createPublicActions(
           createMathChallenge(challengeSecret),
         ]);
         return renderHtml(
-          renderListSubscribePage({
-            list,
-            challenge,
-            subscribed: true,
-            actorHandle: viewer.actorHandle,
-            canManage: viewer.canManage,
-          }),
+          <ListSubscribePage
+            list={list}
+            challenge={challenge}
+            subscribed
+            actorHandle={viewer.actorHandle}
+            canManage={viewer.canManage}
+          />,
         );
       } catch (err) {
         const status = err instanceof ListsError ? err.status : 400;
@@ -311,15 +311,15 @@ export function createPublicActions(
           createMathChallenge(challengeSecret),
         ]);
         return renderHtml(
-          renderListSubscribePage({
-            list,
-            challenge,
-            email,
-            name: name ?? "",
-            error: message,
-            actorHandle: viewer.actorHandle,
-            canManage: viewer.canManage,
-          }),
+          <ListSubscribePage
+            list={list}
+            challenge={challenge}
+            email={email}
+            name={name ?? ""}
+            error={message}
+            actorHandle={viewer.actorHandle}
+            canManage={viewer.canManage}
+          />,
           status,
         );
       }
@@ -332,21 +332,21 @@ export function createPublicActions(
         : { status: "invalid" as const };
       if (result.status === "confirmed") {
         return renderHtml(
-          renderListsMessagePage({
-            title: "Subscription confirmed",
-            body: `You are now subscribed to ${result.listName}.`,
-            backHref: `/${result.listId}`,
-            backLabel: `Back to ${result.listName}`,
-          }),
+          <ListsMessagePage
+            title="Subscription confirmed"
+            body={`You are now subscribed to ${result.listName}.`}
+            backHref={`/${result.listId}`}
+            backLabel={`Back to ${result.listName}`}
+          />,
         );
       }
       return renderHtml(
-        renderListsMessagePage({
-          title: "Invalid or expired link",
-          body: "That confirmation link is no longer valid. Submit your email again to receive a fresh link.",
-          backHref: "/",
-          backLabel: "All mailing lists",
-        }),
+        <ListsMessagePage
+          title="Invalid or expired link"
+          body="That confirmation link is no longer valid. Submit your email again to receive a fresh link."
+          backHref="/"
+          backLabel="All mailing lists"
+        />,
         400,
       );
     },
@@ -355,10 +355,10 @@ export function createPublicActions(
       const token = (url.searchParams.get("token") ?? "").trim();
       const preview = token ? await client.getUnsubscribePreview(token) : null;
       return renderHtml(
-        renderListsUnsubscribePage({
-          token,
-          listName: preview?.listName ?? null,
-        }),
+        <ListsUnsubscribePage
+          token={token}
+          listName={preview?.listName ?? null}
+        />,
       );
     },
 
@@ -372,21 +372,21 @@ export function createPublicActions(
         : { status: "invalid" as const };
       if (result.status === "unsubscribed") {
         return renderHtml(
-          renderListsMessagePage({
-            title: "Unsubscribed",
-            body: `You have been unsubscribed from ${result.listName} and will not receive further mail from this list.`,
-            backHref: "/",
-            backLabel: "All mailing lists",
-          }),
+          <ListsMessagePage
+            title="Unsubscribed"
+            body={`You have been unsubscribed from ${result.listName} and will not receive further mail from this list.`}
+            backHref="/"
+            backLabel="All mailing lists"
+          />,
         );
       }
       return renderHtml(
-        renderListsMessagePage({
-          title: "Invalid unsubscribe link",
-          body: "That unsubscribe link is no longer valid. Reply to any email if you need manual removal.",
-          backHref: "/",
-          backLabel: "All mailing lists",
-        }),
+        <ListsMessagePage
+          title="Invalid unsubscribe link"
+          body="That unsubscribe link is no longer valid. Reply to any email if you need manual removal."
+          backHref="/"
+          backLabel="All mailing lists"
+        />,
         400,
       );
     },

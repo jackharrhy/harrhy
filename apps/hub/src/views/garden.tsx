@@ -15,7 +15,7 @@ import {
   type GardenNote,
 } from "../shared/garden.ts";
 import { extractRelMeLinks, renderMarkdown } from "../shared/markdown.tsx";
-import { renderPublicPluginComponent } from "../plugins/registry.tsx";
+import { PublicPluginComponent } from "../plugins/registry.tsx";
 
 const gardenShellStyles = css({
   containerType: "inline-size",
@@ -347,156 +347,168 @@ function encodeAssetSrc(raw: string): string {
     .join("/")}`;
 }
 
-function renderGardenComponent(
-  name: string,
-  props: Record<string, string>,
-  notes: GardenNote[],
-  isHome: boolean,
-  origin: string,
-): RemixNode {
-  switch (name) {
-    case "Mug":
-      return <MugView home={isHome} />;
+function GardenComponent(
+  handle: Handle<{
+    name: string;
+    props: Record<string, string>;
+    notes: GardenNote[];
+    isHome: boolean;
+    origin: string;
+  }>,
+) {
+  return () => {
+    const { name, props, notes, isHome, origin } = handle.props;
+    switch (name) {
+      case "Mug":
+        return <MugView home={isHome} />;
 
-    case "NowPlaying":
-      return <div data-now-playing="true" mix={nowPlayingSlotStyles} />;
+      case "NowPlaying":
+        return <div data-now-playing="true" mix={nowPlayingSlotStyles} />;
 
-    case "Letterbird":
-      return (
-        <div mix={css({ margin: `${space(3)} 0` })}>
-          <iframe
-            src="https://letterbird.co/jackharrhy"
-            mix={css({ width: "100%", height: "400px", border: 0 })}
-            title="Contact form"
-          />
-        </div>
-      );
-
-    case "Project": {
-      const variant = props.variant ?? "default";
-      const external =
-        props.link?.startsWith("http://") || props.link?.startsWith("https://");
-      return (
-        <a
-          href={props.link ?? "#"}
-          target={external ? "_blank" : undefined}
-          rel={external ? "noopener noreferrer" : undefined}
-          mix={[
-            projectCardBaseStyles,
-            css({
-              display: variant === "block" ? "flex" : "inline-flex",
-              fontSize: variant === "small" ? "0.84rem" : "1rem",
-            }),
-          ]}
-        >
-          {props.image && (
-            <img src={encodeAssetSrc(props.image)} alt="" loading="lazy" />
-          )}
-          {props.name && <p mix={projectNameStyles}>{props.name}</p>}
-          {props.description && (
-            <p mix={projectDescStyles}>{props.description}</p>
-          )}
-          {props.date && <p mix={projectDateStyles}>{props.date}</p>}
-        </a>
-      );
-    }
-
-    case "Feed": {
-      const source = props.source ?? "linkblog";
-      const limit = Number(props.limit) || undefined;
-      const items = getFeedPosts(notes, source).slice(0, limit);
-      return (
-        <ul>
-          {items.map((item) => {
-            const id = getNoteRouteId(item);
-            return (
-              <li key={item.uri}>
-                <p>
-                  <a href={getNoteUrl(item)}>{deslugifyFeedId(id)}</a>
-                  {item.subtitle && <> {item.subtitle}</>}
-                </p>
-              </li>
-            );
-          })}
-        </ul>
-      );
-    }
-
-    case "FeedTree": {
-      const source = props.source ?? "linkblog";
-      const tree = getFeedTree(notes, source);
-      const years = Object.entries(tree).toSorted((a, b) =>
-        b[0].localeCompare(a[0]),
-      );
-      return (
-        <div>
-          <a
-            href={`${origin}/${source}/rss.xml`}
-            aria-label="RSS feed"
-            mix={rssIconLinkStyles}
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 11a9 9 0 0 1 9 9" />
-              <path d="M4 4a16 16 0 0 1 16 16" />
-              <circle cx="5" cy="19" r="1" fill="currentColor" />
-            </svg>
-          </a>
-          <div mix={feedTreeRootStyles}>
-            {years.map(([year, months]) => (
-              <details key={year} open>
-                <summary mix={feedTreeYearSummaryStyles}>{year}</summary>
-                <div mix={feedTreeYearBodyStyles}>
-                  {Object.entries(months)
-                    .toSorted((a, b) => b[0].localeCompare(a[0]))
-                    .map(([month, days]) => (
-                      <details
-                        key={`${year}-${month}`}
-                        open
-                        mix={feedTreeMonthStyles}
-                      >
-                        <summary>{month}</summary>
-                        <ul>
-                          {Object.entries(days)
-                            .toSorted((a, b) => b[0].localeCompare(a[0]))
-                            .map(([day, post]) => (
-                              <li key={post.uri} mix={feedTreeItemStyles}>
-                                <a
-                                  href={getNoteUrl(post)}
-                                  mix={feedTreeLinkStyles}
-                                >
-                                  <span mix={feedTreeDayStyles}>{day}</span>
-                                  {post.subtitle && (
-                                    <span mix={feedTreeDescStyles}>
-                                      {post.subtitle}
-                                    </span>
-                                  )}
-                                </a>
-                              </li>
-                            ))}
-                        </ul>
-                      </details>
-                    ))}
-                </div>
-              </details>
-            ))}
+      case "Letterbird":
+        return (
+          <div mix={css({ margin: `${space(3)} 0` })}>
+            <iframe
+              src="https://letterbird.co/jackharrhy"
+              mix={css({ width: "100%", height: "400px", border: 0 })}
+              title="Contact form"
+            />
           </div>
-        </div>
-      );
-    }
+        );
 
-    default:
-      return renderPublicPluginComponent(name, props, { routeId: "" });
-  }
+      case "Project": {
+        const variant = props.variant ?? "default";
+        const external =
+          props.link?.startsWith("http://") ||
+          props.link?.startsWith("https://");
+        return (
+          <a
+            href={props.link ?? "#"}
+            target={external ? "_blank" : undefined}
+            rel={external ? "noopener noreferrer" : undefined}
+            mix={[
+              projectCardBaseStyles,
+              css({
+                display: variant === "block" ? "flex" : "inline-flex",
+                fontSize: variant === "small" ? "0.84rem" : "1rem",
+              }),
+            ]}
+          >
+            {props.image && (
+              <img src={encodeAssetSrc(props.image)} alt="" loading="lazy" />
+            )}
+            {props.name && <p mix={projectNameStyles}>{props.name}</p>}
+            {props.description && (
+              <p mix={projectDescStyles}>{props.description}</p>
+            )}
+            {props.date && <p mix={projectDateStyles}>{props.date}</p>}
+          </a>
+        );
+      }
+
+      case "Feed": {
+        const source = props.source ?? "linkblog";
+        const limit = Number(props.limit) || undefined;
+        const items = getFeedPosts(notes, source).slice(0, limit);
+        return (
+          <ul>
+            {items.map((item) => {
+              const id = getNoteRouteId(item);
+              return (
+                <li key={item.uri}>
+                  <p>
+                    <a href={getNoteUrl(item)}>{deslugifyFeedId(id)}</a>
+                    {item.subtitle && <> {item.subtitle}</>}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        );
+      }
+
+      case "FeedTree": {
+        const source = props.source ?? "linkblog";
+        const tree = getFeedTree(notes, source);
+        const years = Object.entries(tree).toSorted((a, b) =>
+          b[0].localeCompare(a[0]),
+        );
+        return (
+          <div>
+            <a
+              href={`${origin}/${source}/rss.xml`}
+              aria-label="RSS feed"
+              mix={rssIconLinkStyles}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 11a9 9 0 0 1 9 9" />
+                <path d="M4 4a16 16 0 0 1 16 16" />
+                <circle cx="5" cy="19" r="1" fill="currentColor" />
+              </svg>
+            </a>
+            <div mix={feedTreeRootStyles}>
+              {years.map(([year, months]) => (
+                <details key={year} open>
+                  <summary mix={feedTreeYearSummaryStyles}>{year}</summary>
+                  <div mix={feedTreeYearBodyStyles}>
+                    {Object.entries(months)
+                      .toSorted((a, b) => b[0].localeCompare(a[0]))
+                      .map(([month, days]) => (
+                        <details
+                          key={`${year}-${month}`}
+                          open
+                          mix={feedTreeMonthStyles}
+                        >
+                          <summary>{month}</summary>
+                          <ul>
+                            {Object.entries(days)
+                              .toSorted((a, b) => b[0].localeCompare(a[0]))
+                              .map(([day, post]) => (
+                                <li key={post.uri} mix={feedTreeItemStyles}>
+                                  <a
+                                    href={getNoteUrl(post)}
+                                    mix={feedTreeLinkStyles}
+                                  >
+                                    <span mix={feedTreeDayStyles}>{day}</span>
+                                    {post.subtitle && (
+                                      <span mix={feedTreeDescStyles}>
+                                        {post.subtitle}
+                                      </span>
+                                    )}
+                                  </a>
+                                </li>
+                              ))}
+                          </ul>
+                        </details>
+                      ))}
+                  </div>
+                </details>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      default:
+        return (
+          <PublicPluginComponent
+            name={name}
+            props={props}
+            ctx={{ routeId: "" }}
+          />
+        );
+    }
+  };
 }
 
 function GardenDocument(
@@ -565,59 +577,183 @@ function GardenDocument(
   };
 }
 
-export function renderGardenPage(props: {
-  note: GardenNote;
-  allNotes: GardenNote[];
-  origin: string;
-}) {
-  const { note, allNotes, origin } = props;
-  const routeId = getNoteRouteId(note);
-  const isHome = routeId === "home";
-  const displayName = getDisplayName(note);
-  const index = buildNoteIndex(allNotes);
-  const breadcrumbs = getBreadcrumbs(
-    note,
-    displayName,
-    new Set(index.byRouteId.keys()),
-  );
-  const renderedTitle = getRenderedTitle(note, displayName);
-  const relMeLinks = extractRelMeLinks(note.content);
-
-  const body = renderMarkdown(note.content, {
-    resolveLink: (target) => index.resolveLink(target),
-    renderComponent: (name, compProps) =>
-      renderGardenComponent(name, compProps, allNotes, isHome, origin),
-  });
-
-  if (
-    note.customLayout === "fullpage" ||
-    note.customLayout === "standalone" ||
-    note.customLayout === "bare"
-  ) {
-    return (
-      <html lang="en">
-        <head>
-          <meta charSet="utf-8" />
-          <meta name="viewport" content="width=device-width,initial-scale=1" />
-          <title>{`${displayName} · Jack Harrhy`}</title>
-          {note.subtitle && <meta name="description" content={note.subtitle} />}
-        </head>
-        <body style={{ margin: 0, minHeight: "100dvh" }}>{body}</body>
-      </html>
+export function GardenPage(
+  handle: Handle<{
+    note: GardenNote;
+    allNotes: GardenNote[];
+    origin: string;
+  }>,
+) {
+  return () => {
+    const { note, allNotes, origin } = handle.props;
+    const routeId = getNoteRouteId(note);
+    const isHome = routeId === "home";
+    const displayName = getDisplayName(note);
+    const index = buildNoteIndex(allNotes);
+    const breadcrumbs = getBreadcrumbs(
+      note,
+      displayName,
+      new Set(index.byRouteId.keys()),
     );
-  }
+    const renderedTitle = getRenderedTitle(note, displayName);
+    const relMeLinks = extractRelMeLinks(note.content);
 
-  return (
-    <GardenDocument
-      title={isHome ? undefined : displayName}
-      description={note.subtitle}
-      origin={origin}
-      relMeLinks={relMeLinks}
-      noFooter={isHome}
-    >
-      {!isHome && (
-        <>
-          {breadcrumbs.length > 0 && (
+    const body = renderMarkdown(note.content, {
+      resolveLink: (target) => index.resolveLink(target),
+      renderComponent: (name, compProps) => (
+        <GardenComponent
+          name={name}
+          props={compProps}
+          notes={allNotes}
+          isHome={isHome}
+          origin={origin}
+        />
+      ),
+    });
+
+    if (
+      note.customLayout === "fullpage" ||
+      note.customLayout === "standalone" ||
+      note.customLayout === "bare"
+    ) {
+      return (
+        <html lang="en">
+          <head>
+            <meta charSet="utf-8" />
+            <meta
+              name="viewport"
+              content="width=device-width,initial-scale=1"
+            />
+            <title>{`${displayName} · Jack Harrhy`}</title>
+            {note.subtitle && (
+              <meta name="description" content={note.subtitle} />
+            )}
+          </head>
+          <body style={{ margin: 0, minHeight: "100dvh" }}>{body}</body>
+        </html>
+      );
+    }
+
+    return (
+      <GardenDocument
+        title={isHome ? undefined : displayName}
+        description={note.subtitle}
+        origin={origin}
+        relMeLinks={relMeLinks}
+        noFooter={isHome}
+      >
+        {!isHome && (
+          <>
+            {breadcrumbs.length > 0 && (
+              <div mix={breadcrumbStyles}>
+                {breadcrumbs.map((crumb, idx) => (
+                  <span key={`${crumb.name}-${idx}`}>
+                    {crumb.path ? (
+                      <a href={crumb.path}>{crumb.name}</a>
+                    ) : (
+                      <span>{crumb.name}</span>
+                    )}
+                    {idx < breadcrumbs.length - 1 && (
+                      <span mix={breadcrumbSepStyles}>/</span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+            <h1 mix={pageTitleStyles}>{renderedTitle}</h1>
+          </>
+        )}
+        {!isHome &&
+          note.subtitle &&
+          !shouldIncludeTitleInBreadcrumbs(routeId) && (
+            <p mix={pageSubtitleStyles}>{note.subtitle}</p>
+          )}
+        {body}
+      </GardenDocument>
+    );
+  };
+}
+
+export function GardenNotFound(
+  handle: Handle<{
+    allNotes: GardenNote[];
+    origin: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const index = buildNoteIndex(props.allNotes);
+    const custom404 = index.byRouteId.get("404");
+    if (custom404) {
+      return (
+        <GardenPage
+          note={custom404}
+          allNotes={props.allNotes}
+          origin={props.origin}
+        />
+      );
+    }
+    return (
+      <GardenDocument title="Not Found" origin={props.origin}>
+        <h1 mix={pageTitleStyles}>Not Found</h1>
+        <p>
+          Nothing at this path. <a href="/">Back home</a>.
+        </p>
+      </GardenDocument>
+    );
+  };
+}
+
+export function GardenPreview(
+  handle: Handle<{
+    path: string;
+    title: string;
+    subtitle?: string;
+    content: string;
+    allNotes: GardenNote[];
+    origin: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const index = buildNoteIndex(props.allNotes);
+    const routeId =
+      props.path.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
+    const isHome = routeId === "home";
+    const syntheticNote: GardenNote = {
+      uri: `preview://${routeId}`,
+      cid: "preview",
+      rkey: routeId.replace(/\//g, "-"),
+      path: routeId,
+      title: props.title || routeId,
+      subtitle: props.subtitle || undefined,
+      content: props.content,
+      createdAt: new Date().toISOString(),
+      visibility: "public",
+    };
+    const displayName = getDisplayName(syntheticNote);
+    const breadcrumbs = getBreadcrumbs(
+      syntheticNote,
+      displayName,
+      new Set([...index.byRouteId.keys(), routeId]),
+    );
+    const renderedTitle = getRenderedTitle(syntheticNote, displayName);
+
+    return (
+      <>
+        <header mix={previewHeaderStyles}>
+          <span mix={previewHeaderBrandStyles}>
+            {!isHome && <MugView home={false} />}
+            <a href="/">Jack Harrhy</a>
+          </span>
+          <nav aria-label="Preview navigation" mix={gardenNavLinksStyles}>
+            <a href="/about">About</a>
+            <a href="/projects">Projects</a>
+            <a href="/now">Now</a>
+          </nav>
+        </header>
+        <div mix={css({ flex: 1 })}>
+          {!isHome && breadcrumbs.length > 0 && (
             <div mix={breadcrumbStyles}>
               {breadcrumbs.map((crumb, idx) => (
                 <span key={`${crumb.name}-${idx}`}>
@@ -633,127 +769,33 @@ export function renderGardenPage(props: {
               ))}
             </div>
           )}
-          <h1 mix={pageTitleStyles}>{renderedTitle}</h1>
-        </>
-      )}
-      {!isHome &&
-        note.subtitle &&
-        !shouldIncludeTitleInBreadcrumbs(routeId) && (
-          <p mix={pageSubtitleStyles}>{note.subtitle}</p>
-        )}
-      {body}
-    </GardenDocument>
-  );
-}
-
-export function renderGardenNotFound(props: {
-  allNotes: GardenNote[];
-  origin: string;
-}) {
-  const index = buildNoteIndex(props.allNotes);
-  const custom404 = index.byRouteId.get("404");
-  if (custom404) {
-    return renderGardenPage({
-      note: custom404,
-      allNotes: props.allNotes,
-      origin: props.origin,
-    });
-  }
-  return (
-    <GardenDocument title="Not Found" origin={props.origin}>
-      <h1 mix={pageTitleStyles}>Not Found</h1>
-      <p>
-        Nothing at this path. <a href="/">Back home</a>.
-      </p>
-    </GardenDocument>
-  );
-}
-
-export function renderGardenPreviewNode(props: {
-  path: string;
-  title: string;
-  subtitle?: string;
-  content: string;
-  allNotes: GardenNote[];
-  origin: string;
-}): RemixNode {
-  const index = buildNoteIndex(props.allNotes);
-  const routeId = props.path.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
-  const isHome = routeId === "home";
-  const syntheticNote: GardenNote = {
-    uri: `preview://${routeId}`,
-    cid: "preview",
-    rkey: routeId.replace(/\//g, "-"),
-    path: routeId,
-    title: props.title || routeId,
-    subtitle: props.subtitle || undefined,
-    content: props.content,
-    createdAt: new Date().toISOString(),
-    visibility: "public",
-  };
-  const displayName = getDisplayName(syntheticNote);
-  const breadcrumbs = getBreadcrumbs(
-    syntheticNote,
-    displayName,
-    new Set([...index.byRouteId.keys(), routeId]),
-  );
-  const renderedTitle = getRenderedTitle(syntheticNote, displayName);
-
-  return (
-    <>
-      <header mix={previewHeaderStyles}>
-        <span mix={previewHeaderBrandStyles}>
-          {!isHome && <MugView home={false} />}
-          <a href="/">Jack Harrhy</a>
-        </span>
-        <nav aria-label="Preview navigation" mix={gardenNavLinksStyles}>
-          <a href="/about">About</a>
-          <a href="/projects">Projects</a>
-          <a href="/now">Now</a>
-        </nav>
-      </header>
-      <div mix={css({ flex: 1 })}>
-        {!isHome && breadcrumbs.length > 0 && (
-          <div mix={breadcrumbStyles}>
-            {breadcrumbs.map((crumb, idx) => (
-              <span key={`${crumb.name}-${idx}`}>
-                {crumb.path ? (
-                  <a href={crumb.path}>{crumb.name}</a>
-                ) : (
-                  <span>{crumb.name}</span>
-                )}
-                {idx < breadcrumbs.length - 1 && (
-                  <span mix={breadcrumbSepStyles}>/</span>
-                )}
-              </span>
-            ))}
-          </div>
-        )}
-        {!isHome && renderedTitle && (
-          <h1 mix={pageTitleStyles}>{renderedTitle}</h1>
-        )}
-        {!isHome &&
-          props.subtitle &&
-          !shouldIncludeTitleInBreadcrumbs(routeId) && (
-            <p mix={pageSubtitleStyles}>{props.subtitle}</p>
+          {!isHome && renderedTitle && (
+            <h1 mix={pageTitleStyles}>{renderedTitle}</h1>
           )}
-        {renderMarkdown(props.content, {
-          resolveLink: (target) => index.resolveLink(target),
-          renderComponent: (name, compProps) =>
-            renderGardenComponent(
-              name,
-              compProps,
-              props.allNotes,
-              isHome,
-              props.origin,
+          {!isHome &&
+            props.subtitle &&
+            !shouldIncludeTitleInBreadcrumbs(routeId) && (
+              <p mix={pageSubtitleStyles}>{props.subtitle}</p>
+            )}
+          {renderMarkdown(props.content, {
+            resolveLink: (target) => index.resolveLink(target),
+            renderComponent: (name, compProps) => (
+              <GardenComponent
+                name={name}
+                props={compProps}
+                notes={props.allNotes}
+                isHome={isHome}
+                origin={props.origin}
+              />
             ),
-        })}
-      </div>
-      {!isHome && (
-        <footer mix={previewFooterStyles}>
-          <span>Made with 🫖</span>
-        </footer>
-      )}
-    </>
-  );
+          })}
+        </div>
+        {!isHome && (
+          <footer mix={previewFooterStyles}>
+            <span>Made with 🫖</span>
+          </footer>
+        )}
+      </>
+    );
+  };
 }

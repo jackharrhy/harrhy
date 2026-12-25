@@ -9,7 +9,7 @@ import {
   type HubEnv,
 } from "../../env.ts";
 import { plowRoutes } from "../../plow/routes.ts";
-import { createApiActions } from "./api.ts";
+import { createApiActions } from "./api.tsx";
 import {
   createDurablePlowClient,
   type PlowAuthDeps,
@@ -17,9 +17,9 @@ import {
   type PlowListsClient,
 } from "./client.ts";
 import { isPublicApiPath, resolveCoverageWindow } from "./helpers.ts";
-import { createManageActions } from "./manage.ts";
+import { createManageActions } from "./manage.tsx";
 import { createPlowMcpHandler } from "./mcp.ts";
-import { createPublicActions } from "./public.ts";
+import { createPublicActions } from "./public.tsx";
 
 export {
   resolveCoverageWindow,

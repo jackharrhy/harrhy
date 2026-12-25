@@ -1,13 +1,13 @@
 import type { AnalyticsSummaryData } from "@harrhy/ui/analytics";
 import { Heading } from "@harrhy/ui/native";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourJob,
   HarbourManageSnapshot,
 } from "../../orbs/harbour/store/index.ts";
 import type { HarbourHrefBuilder, HarbourManageTab } from "./helpers.ts";
-import { renderJobRow } from "./jobs.tsx";
+import { JobRow } from "./jobs.tsx";
 import {
   kpiLabelStyles,
   kpiStripStyles,
@@ -20,29 +20,32 @@ import {
   sectionTileStyles,
 } from "./styles.ts";
 
-export function renderOverviewTab(params: {
-  snapshot: HarbourManageSnapshot;
-  pendingJobs: readonly EnrichedHarbourJob[];
-  publishedJobs: readonly EnrichedHarbourJob[];
-  activeAccessEntities: readonly EnrichedHarbourEntity[];
-  allowedSet: ReadonlySet<HarbourManageTab>;
-  analytics?: AnalyticsSummaryData | null;
-  actionPath: string;
-  buildHref: HarbourHrefBuilder;
-  formatAffLabel: (slug: string) => string;
-}): RemixNode {
-  const {
-    snapshot,
-    pendingJobs,
-    publishedJobs,
-    activeAccessEntities,
-    allowedSet,
-    analytics,
-    actionPath,
-    buildHref,
-    formatAffLabel,
-  } = params;
-  const { capabilities } = snapshot;
+export function OverviewTab(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    pendingJobs: readonly EnrichedHarbourJob[];
+    publishedJobs: readonly EnrichedHarbourJob[];
+    activeAccessEntities: readonly EnrichedHarbourEntity[];
+    allowedSet: ReadonlySet<HarbourManageTab>;
+    analytics?: AnalyticsSummaryData | null;
+    actionPath: string;
+    buildHref: HarbourHrefBuilder;
+    formatAffLabel: (slug: string) => string;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      pendingJobs,
+      publishedJobs,
+      activeAccessEntities,
+      allowedSet,
+      analytics,
+      actionPath,
+      buildHref,
+      formatAffLabel,
+    } = handle.props;
+    const { capabilities } = snapshot;
 
   const failingImports = snapshot.importSources.filter(
     (s) => s.enabled === 1 && s.last_status === "error",
@@ -215,15 +218,16 @@ export function renderOverviewTab(params: {
           </p>
         ) : (
           <div style="background:#fff;border:1px solid #fde68a;overflow:hidden">
-            {pendingJobs.slice(0, 8).map((job) =>
-              renderJobRow({
-                job,
-                actionPath,
-                tab: "overview",
-                showStatusBadge: false,
-                formatAffLabel,
-              }),
-            )}
+            {pendingJobs.slice(0, 8).map((job) => (
+              <JobRow
+                key={job.job_id}
+                job={job}
+                actionPath={actionPath}
+                tab="overview"
+                showStatusBadge={false}
+                formatAffLabel={formatAffLabel}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -262,5 +266,6 @@ export function renderOverviewTab(params: {
         </div>
       </div>
     </>
-  );
+    );
+  };
 }

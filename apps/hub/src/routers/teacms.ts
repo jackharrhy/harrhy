@@ -4,6 +4,7 @@ import {
   pageNeedsCrossOriginIsolation,
   type SitePluginDefinition,
 } from "@harrhy/teacms/plugins";
+import { createElement } from "remix/component";
 import { reveal, type HubContext } from "../context.ts";
 import { timingSafeEqualString } from "../legacy-password.ts";
 import { warnCurrentLog } from "../logging.ts";
@@ -25,12 +26,12 @@ import { fetchSiteAnalyticsFromTelemetry } from "../telemetry-enrichment.ts";
 import { renderHtml } from "../views/html.ts";
 import {
   renderSitePreviewHtml,
-  renderStandaloneSitePage,
+  StandaloneSitePage,
 } from "../views/standalone-site.tsx";
-import { renderTeaCmsAssets } from "../views/teacms-assets.tsx";
+import { TeaCmsAssets } from "../views/teacms-assets.tsx";
 import type { TeaCmsPluginTabItem } from "../views/teacms-chrome.tsx";
-import { renderTeaCmsEditor } from "../views/teacms-editor.tsx";
-import { renderTeaCmsPluginPage } from "../views/teacms-plugins.tsx";
+import { TeaCmsEditor } from "../views/teacms-editor.tsx";
+import { TeaCmsPluginPage } from "../views/teacms-plugins.tsx";
 
 async function loadPluginTabItems(
   hub: HubContext,
@@ -273,9 +274,12 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           }),
         }));
       return renderHtml(
-        renderTeaCmsEditor({
+        createElement(TeaCmsEditor, {
           user: props.user,
-          isOperator: deps.isOperator(props.user),
+          isOperator: Boolean(
+            hub.config.operatorDid &&
+              props.user.did === hub.config.operatorDid,
+          ),
           localDomain: props.localDomain,
           site: getSiteKit(props.siteId),
           sites: props.siteIds.map(getSiteKit),
@@ -298,7 +302,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       const plugins = await hub.plugins.getEnabled(props.siteId);
       const pluginTabs = await loadPluginTabItems(hub, props.siteId, plugins);
       return renderHtml(
-        renderTeaCmsAssets({
+        createElement(TeaCmsAssets, {
           user: props.user,
           isOperator: props.isOperator,
           localDomain: props.localDomain,
@@ -335,7 +339,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       if (!matched) {
         const visible = allNotes.filter((n) => n.visibility !== "private");
         const res = await renderHtml(
-          renderStandaloneSitePage({
+          createElement(StandaloneSitePage, {
             site: getSiteKit(props.siteId),
             path: props.routeId,
             title: "Page not found",
@@ -368,7 +372,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         guestbookEntries = (gbViews.entries as GuestbookEntryRow[]) ?? [];
       }
       const res = await renderHtml(
-        renderStandaloneSitePage({
+        createElement(StandaloneSitePage, {
           site: getSiteKit(props.siteId),
           path: matched.path ?? props.routeId,
           title: matched.title,
@@ -463,7 +467,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       ]);
       const allNotes = siteViews.pages.map(sitePageRowToGardenNote);
       const res = await renderHtml(
-        renderTeaCmsPluginPage({
+        createElement(TeaCmsPluginPage, {
           user: { did: props.session.did, handle: props.session.handle },
           isOperator: deps.isOperator(props.session),
           localDomain: props.localDomain,

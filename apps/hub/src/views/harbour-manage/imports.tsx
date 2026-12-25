@@ -7,14 +7,13 @@ import {
   Textarea,
 } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { HarbourManageSnapshot } from "../../orbs/harbour/store/index.ts";
 import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
 import {
   formatDateTime,
   resolveImageSrc,
   type HarbourHrefBuilder,
-  type HarbourTabRenderResult,
 } from "./helpers.ts";
 import { HarbourBadge, HarbourPageHeader } from "./shell.tsx";
 import {
@@ -29,23 +28,26 @@ import {
   type HarbourBadgeTone,
 } from "./styles.ts";
 
-export function renderImportsTab(params: {
-  snapshot: HarbourManageSnapshot;
-  editId?: string;
-  isNew?: boolean;
-  actionPath: string;
-  buildHref: HarbourHrefBuilder;
-}): HarbourTabRenderResult {
-  const { snapshot, editId, isNew, actionPath, buildHref } = params;
+export function ImportSourceEditorDialog(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    editId?: string;
+    isNew?: boolean;
+    actionPath: string;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const { snapshot, editId, isNew, actionPath, buildHref } = handle.props;
 
-  const editingSource = editId
-    ? snapshot.importSources.find((s) => s.source_id === editId)
-    : undefined;
-  const closeImportsHref = buildHref({ tab: "imports" });
+    const editingSource = editId
+      ? snapshot.importSources.find((s) => s.source_id === editId)
+      : undefined;
+    if (!editingSource && !isNew) return null;
 
-  let editorDialog: RemixNode = null;
-  if (editingSource || isNew) {
-    editorDialog = (
+    const closeImportsHref = buildHref({ tab: "imports" });
+
+    return (
       <StudioEditorDialog
         title={
           editingSource
@@ -112,10 +114,20 @@ export function renderImportsTab(params: {
         </form>
       </StudioEditorDialog>
     );
-  }
+  };
+}
 
-  const mainBody = (
-    <>
+export function ImportsTab(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const { snapshot, buildHref } = handle.props;
+
+    return (
+      <>
       <HarbourPageHeader
         title="Automated Imports"
         count={snapshot.importSources.length}
@@ -199,7 +211,6 @@ export function renderImportsTab(params: {
         </div>
       )}
     </>
-  );
-
-  return { mainBody, editorDialog };
+    );
+  };
 }

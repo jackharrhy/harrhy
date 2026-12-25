@@ -230,64 +230,69 @@ export function RecordThumb(
   };
 }
 
-export function renderViewAsSwitcher(
-  viewAs: HarbourManagePageProps["viewAs"],
-): RemixNode {
-  if (!viewAs) return null;
-  return (
-    <div style="display:inline-flex;align-items:center;gap:0.45rem">
-      <form
-        method="post"
-        action="/manage/view-as"
-        style="display:inline-flex;align-items:center;gap:0.4rem;margin:0"
-      >
-        <input type="hidden" name="return_to" value={viewAs.returnTo} />
-        <label
-          for="harbour-view-as"
-          style="font-size:0.74rem;color:var(--hui-muted);white-space:nowrap"
+export function ViewAsSwitcher(
+  handle: Handle<{
+    viewAs: HarbourManagePageProps["viewAs"];
+  }>,
+) {
+  return () => {
+    const { viewAs } = handle.props;
+    if (!viewAs) return null;
+    return (
+      <div style="display:inline-flex;align-items:center;gap:0.45rem">
+        <form
+          method="post"
+          action="/manage/view-as"
+          style="display:inline-flex;align-items:center;gap:0.4rem;margin:0"
         >
-          View as
-        </label>
-        <select
-          id="harbour-view-as"
-          name="as_did"
-          data-harbour-autosubmit=""
-          style="padding:0.26rem 0.55rem;line-height:1.25;font-size:0.78rem;border:1px solid var(--hui-control-border);background:var(--hui-surface);color:var(--hui-ink);max-width:17rem;cursor:pointer"
-        >
-          <option value="" selected={!viewAs.activeDid}>
-            Yourself (Superadmin)
-          </option>
-          {viewAs.options.map((opt) => (
-            <option
-              key={opt.did}
-              value={opt.did}
-              selected={viewAs.activeDid === opt.did}
-            >
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <noscript>
-          <Button type="submit" variant="secondary">
-            Switch
-          </Button>
-        </noscript>
-      </form>
-      {viewAs.activeDid ? (
-        <form method="post" action="/manage/view-as" mix={inlineFormStyles}>
-          <input type="hidden" name="as_did" value="" />
-          <input type="hidden" name="return_to" value="/manage" />
-          <button
-            type="submit"
-            title="Previewing in read-only mode. Click to exit."
-            style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.22rem 0.55rem;font-size:0.74rem;font-weight:600;border:1px solid var(--hui-accent);background:var(--hui-elevated);color:var(--hui-accent);cursor:pointer;line-height:1.25"
+          <input type="hidden" name="return_to" value={viewAs.returnTo} />
+          <label
+            for="harbour-view-as"
+            style="font-size:0.74rem;color:var(--hui-muted);white-space:nowrap"
           >
-            Preview · Exit
-          </button>
+            View as
+          </label>
+          <select
+            id="harbour-view-as"
+            name="as_did"
+            data-harbour-autosubmit=""
+            style="padding:0.26rem 0.55rem;line-height:1.25;font-size:0.78rem;border:1px solid var(--hui-control-border);background:var(--hui-surface);color:var(--hui-ink);max-width:17rem;cursor:pointer"
+          >
+            <option value="" selected={!viewAs.activeDid}>
+              Yourself (Superadmin)
+            </option>
+            {viewAs.options.map((opt) => (
+              <option
+                key={opt.did}
+                value={opt.did}
+                selected={viewAs.activeDid === opt.did}
+              >
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <noscript>
+            <Button type="submit" variant="secondary">
+              Switch
+            </Button>
+          </noscript>
         </form>
-      ) : null}
-    </div>
-  );
+        {viewAs.activeDid ? (
+          <form method="post" action="/manage/view-as" mix={inlineFormStyles}>
+            <input type="hidden" name="as_did" value="" />
+            <input type="hidden" name="return_to" value="/manage" />
+            <button
+              type="submit"
+              title="Previewing in read-only mode. Click to exit."
+              style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.22rem 0.55rem;font-size:0.74rem;font-weight:600;border:1px solid var(--hui-accent);background:var(--hui-elevated);color:var(--hui-accent);cursor:pointer;line-height:1.25"
+            >
+              Preview · Exit
+            </button>
+          </form>
+        ) : null}
+      </div>
+    );
+  };
 }
 
 export function HarbourRichEditor(
@@ -532,140 +537,147 @@ export function buildManageNavSections(params: {
   ];
 }
 
-export function renderManageStudioFrame(params: {
-  homeHref: string;
-  navSections: readonly StudioNavSection[];
-  capabilities: HarbourActorCapabilities;
-  displayUser: string;
-  liveSiteHref: string;
-  requestUrl?: URL;
-  viewAs?: HarbourManagePageProps["viewAs"];
-  topRightSlot?: RemixNode;
-  notice?: string | null;
-  error?: string | null;
-  editorDialog?: RemixNode;
-  mainBody: RemixNode;
-}): RemixNode {
-  const {
-    homeHref,
-    navSections,
-    capabilities,
-    displayUser,
-    liveSiteHref,
-    requestUrl,
-    viewAs,
-    topRightSlot,
-    notice,
-    error,
-    editorDialog,
-    mainBody,
-  } = params;
+export function ManageStudioFrame(
+  handle: Handle<{
+    homeHref: string;
+    navSections: readonly StudioNavSection[];
+    capabilities: HarbourActorCapabilities;
+    displayUser: string;
+    liveSiteHref: string;
+    requestUrl?: URL;
+    viewAs?: HarbourManagePageProps["viewAs"];
+    topRightSlot?: RemixNode;
+    notice?: string | null;
+    error?: string | null;
+    editorDialog?: RemixNode;
+    children: RemixNode;
+  }>,
+) {
+  return () => {
+    const {
+      homeHref,
+      navSections,
+      capabilities,
+      displayUser,
+      liveSiteHref,
+      requestUrl,
+      viewAs,
+      topRightSlot,
+      notice,
+      error,
+      editorDialog,
+      children,
+    } = handle.props;
 
-  return (
-    <ManageDocument title="Manage | Silicon Harbour">
-      <StudioShell
-        topLeft={
-          <>
-            <DomainSwitcher
-              currentId="hub:siliconharbour"
-              requestUrl={requestUrl}
-              enabled={capabilities.isSuperadmin || Boolean(viewAs)}
-              homeHref={homeHref}
-              icon={
+    return (
+      <ManageDocument title="Manage | Silicon Harbour">
+        <StudioShell
+          topLeft={
+            <>
+              <DomainSwitcher
+                currentId="hub:siliconharbour"
+                requestUrl={requestUrl}
+                enabled={capabilities.isSuperadmin || Boolean(viewAs)}
+                homeHref={homeHref}
+                icon={
+                  <img
+                    src="/siliconharbour.svg"
+                    alt=""
+                    style="height:1.2rem;width:auto;display:block"
+                  />
+                }
+              />
+              <span mix={studioTopSlashStyles}>/</span>
+              <span mix={studioTopCrumbStyles}>Manage</span>
+            </>
+          }
+          topRight={
+            topRightSlot ?? (
+              <div mix={topRightBarStyles}>
+                <ViewAsSwitcher viewAs={viewAs} />
+                <HarbourBadge tone="default">
+                  {formatRoleLabel(capabilities)}
+                </HarbourBadge>
+              </div>
+            )
+          }
+          sidebar={
+            <StudioSidebarNav
+              sections={navSections}
+              footer={
+                <div mix={studioSidebarFooterRowStyles}>
+                  <span style="font-size:0.74rem;color:var(--hui-muted)">
+                    {displayUser}
+                  </span>
+                  <a
+                    href={liveSiteHref}
+                    data-rmx-document
+                    mix={studioFooterLinkStyles}
+                  >
+                    Live site
+                  </a>
+                </div>
+              }
+            />
+          }
+          main={
+            <StudioMainPane dialog={editorDialog ?? null}>
+              {notice && <Notice tone="success">{notice}</Notice>}
+              {error && <Notice tone="danger">{error}</Notice>}
+              {children}
+            </StudioMainPane>
+          }
+        />
+      </ManageDocument>
+    );
+  };
+}
+
+export function HarbourManageForbidden(
+  handle: Handle<{
+    actorDid: string;
+    actorHandle?: string;
+  }>,
+) {
+  return () => {
+    const { actorDid, actorHandle } = handle.props;
+    return (
+      <ManageDocument title="Access Denied | Silicon Harbour">
+        <StudioShell
+          hideSidebar
+          topLeft={
+            <>
+              <a href="/" mix={brandLinkStyles}>
                 <img
                   src="/siliconharbour.svg"
                   alt=""
-                  style="height:1.2rem;width:auto;display:block"
+                  style="height:1.35rem;width:auto;display:block"
                 />
-              }
-            />
-            <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>Manage</span>
-          </>
-        }
-        topRight={
-          topRightSlot ?? (
-            <div mix={topRightBarStyles}>
-              {renderViewAsSwitcher(viewAs)}
-              <HarbourBadge tone="default">
-                {formatRoleLabel(capabilities)}
-              </HarbourBadge>
-            </div>
-          )
-        }
-        sidebar={
-          <StudioSidebarNav
-            sections={navSections}
-            footer={
-              <div mix={studioSidebarFooterRowStyles}>
-                <span style="font-size:0.74rem;color:var(--hui-muted)">
-                  {displayUser}
-                </span>
-                <a
-                  href={liveSiteHref}
-                  data-rmx-document
-                  mix={studioFooterLinkStyles}
-                >
-                  Live site
-                </a>
+                <span>siliconharbour.dev</span>
+              </a>
+              <span mix={studioTopSlashStyles}>/</span>
+              <span mix={studioTopCrumbStyles}>Manage</span>
+            </>
+          }
+          main={
+            <StudioMainPane maxWidth="38rem">
+              <div mix={formCardStyles}>
+                <h1 mix={pageHeadingStyles}>Access Denied</h1>
+                <Notice tone="danger">
+                  You don&apos;t have permission to access Silicon Harbour
+                  Manage with this account (
+                  {actorHandle ?? formatAccountLabel(actorDid).primary}).
+                </Notice>
+                <div>
+                  <ButtonLink href="/" variant="secondary">
+                    Back to Silicon Harbour
+                  </ButtonLink>
+                </div>
               </div>
-            }
-          />
-        }
-        main={
-          <StudioMainPane dialog={editorDialog ?? null}>
-            {notice && <Notice tone="success">{notice}</Notice>}
-            {error && <Notice tone="danger">{error}</Notice>}
-            {mainBody}
-          </StudioMainPane>
-        }
-      />
-    </ManageDocument>
-  );
-}
-
-export function renderHarbourManageForbidden(props: {
-  actorDid: string;
-  actorHandle?: string;
-}): RemixNode {
-  return (
-    <ManageDocument title="Access Denied | Silicon Harbour">
-      <StudioShell
-        hideSidebar
-        topLeft={
-          <>
-            <a href="/" mix={brandLinkStyles}>
-              <img
-                src="/siliconharbour.svg"
-                alt=""
-                style="height:1.35rem;width:auto;display:block"
-              />
-              <span>siliconharbour.dev</span>
-            </a>
-            <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>Manage</span>
-          </>
-        }
-        main={
-          <StudioMainPane maxWidth="38rem">
-            <div mix={formCardStyles}>
-              <h1 mix={pageHeadingStyles}>Access Denied</h1>
-              <Notice tone="danger">
-                You don&apos;t have permission to access Silicon Harbour Manage
-                with this account (
-                {props.actorHandle ??
-                  formatAccountLabel(props.actorDid).primary}
-                ).
-              </Notice>
-              <div>
-                <ButtonLink href="/" variant="secondary">
-                  Back to Silicon Harbour
-                </ButtonLink>
-              </div>
-            </div>
-          </StudioMainPane>
-        }
-      />
-    </ManageDocument>
-  );
+            </StudioMainPane>
+          }
+        />
+      </ManageDocument>
+    );
+  };
 }

@@ -1,5 +1,5 @@
 import { Button, Field, Input, Text } from "@harrhy/ui/native";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   HarbourActorCapabilities,
@@ -19,22 +19,25 @@ import {
   SELECT_STYLE,
 } from "../styles.ts";
 
-export function renderPortalTeamTab(params: {
-  portalEntity: EnrichedHarbourEntity;
-  capabilities: HarbourActorCapabilities;
-  teamRows: HarbourManageSnapshot["roleTuples"];
-  memberDirectory?: Record<string, { name: string; contact: string }>;
-  basePath: string;
-  actionPath: string;
-}): RemixNode {
-  const {
-    portalEntity,
-    capabilities,
-    teamRows,
-    memberDirectory,
-    basePath,
-    actionPath,
-  } = params;
+export function PortalTeamTab(
+  handle: Handle<{
+    portalEntity: EnrichedHarbourEntity;
+    capabilities: HarbourActorCapabilities;
+    teamRows: HarbourManageSnapshot["roleTuples"];
+    memberDirectory?: Record<string, { name: string; contact: string }>;
+    basePath: string;
+    actionPath: string;
+  }>,
+) {
+  return () => {
+    const {
+      portalEntity,
+      capabilities,
+      teamRows,
+      memberDirectory,
+      basePath,
+      actionPath,
+    } = handle.props;
 
   return (
     <>
@@ -156,5 +159,6 @@ export function renderPortalTeamTab(params: {
         )}
       </div>
     </>
-  );
+    );
+  };
 }

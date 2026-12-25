@@ -5,7 +5,7 @@ import {
   studioSidebarStyles,
 } from "@harrhy/ui/studio";
 import { tokens } from "@harrhy/ui/theme";
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 import {
   buildFileTree,
   folderContainsRoute,
@@ -218,279 +218,167 @@ const cmsDeleteBtnStyles = css({
   },
 });
 
-function renderTreeNodes(
-  nodes: TreeNode[],
-  activeRouteId: string,
-  siteId: string,
-  showExt: boolean,
-): RemixNode[] {
-  return nodes.map((node) => {
-    if (node.kind === "folder") {
-      const isOpen = folderContainsRoute(node.path, activeRouteId);
-      return (
-        <details
-          key={`dir:${node.path}`}
-          data-tree-folder={node.path}
-          open={isOpen}
-          mix={cmsFolderDetailsStyles}
-        >
-          <summary>
-            <svg
-              data-chevron="true"
-              width="12"
-              height="12"
-              viewBox="0 0 12 12"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M4.25 2.5L7.75 6L4.25 9.5"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M2 4.25C2 3.56 2.56 3 3.25 3H6.1c.33 0 .64.13.88.36l.77.78c.16.16.38.25.6.25h4.4c.69 0 1.25.56 1.25 1.25v6.11c0 .69-.56 1.25-1.25 1.25h-9.5C2.56 13 2 12.44 2 11.75V4.25Z"
-                stroke="currentColor"
-                strokeWidth="1.25"
-              />
-            </svg>
-            {node.indexNote ? (
-              <a
-                href={`/${siteId}/edit/${node.indexNote.routeId}`}
-                data-tree-file={node.indexNote.routeId}
-                data-tree-rkey={node.indexNote.rkey}
-                data-tree-search={`${node.indexNote.routeId} ${node.indexNote.title} ${node.indexNote.subtitle ?? ""}`.toLowerCase()}
-                aria-current={
-                  node.indexNote.routeId === activeRouteId ? "page" : undefined
-                }
-                mix={cmsFolderIndexLinkStyles}
-              >
-                {node.name}
-              </a>
-            ) : (
-              <span>{node.name}</span>
-            )}
-            <span mix={cmsFolderCountStyles}>{node.fileCount}</span>
-          </summary>
-          <div mix={cmsFolderChildrenStyles}>
-            {renderTreeNodes(node.children, activeRouteId, siteId, showExt)}
-          </div>
-        </details>
-      );
-    }
-
-    const stem = node.name.replace(/\.md$/i, "");
-    const searchKey =
-      `${node.routeId} ${node.title} ${node.subtitle ?? ""}`.toLowerCase();
+function TreeNodes(
+  handle: Handle<{
+    nodes: TreeNode[];
+    activeRouteId: string;
+    siteId: string;
+    showExt: boolean;
+  }>,
+) {
+  return () => {
+    const { nodes, activeRouteId, siteId, showExt } = handle.props;
     return (
-      <a
-        key={`file:${node.routeId}`}
-        href={`/${siteId}/edit/${node.routeId}`}
-        data-tree-file={node.routeId}
-        data-tree-rkey={node.rkey}
-        data-tree-search={searchKey}
-        aria-current={node.routeId === activeRouteId ? "page" : undefined}
-        mix={cmsFileLinkStyles}
-      >
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
-          mix={css({ color: tokens.muted, flexShrink: 0 })}
-        >
-          <path
-            d="M4 2.5h5.2L12.5 5.8V13.5H4V2.5Z"
-            stroke="currentColor"
-            strokeWidth="1.25"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M9 2.5V6h3.5"
-            stroke="currentColor"
-            strokeWidth="1.25"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <span>
-          {showExt ? (
-            <>
-              {stem}
-              <span mix={cmsFileExtStyles}>.md</span>
-            </>
-          ) : (
-            node.title || stem
-          )}
-        </span>
-      </a>
+      <>
+        {nodes.map((node) => {
+          if (node.kind === "folder") {
+            const isOpen = folderContainsRoute(node.path, activeRouteId);
+            return (
+              <details
+                key={`dir:${node.path}`}
+                data-tree-folder={node.path}
+                open={isOpen}
+                mix={cmsFolderDetailsStyles}
+              >
+                <summary>
+                  <svg
+                    data-chevron="true"
+                    width="12"
+                    height="12"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4.25 2.5L7.75 6L4.25 9.5"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M2 4.25C2 3.56 2.56 3 3.25 3H6.1c.33 0 .64.13.88.36l.77.78c.16.16.38.25.6.25h4.4c.69 0 1.25.56 1.25 1.25v6.11c0 .69-.56 1.25-1.25 1.25h-9.5C2.56 13 2 12.44 2 11.75V4.25Z"
+                      stroke="currentColor"
+                      strokeWidth="1.25"
+                    />
+                  </svg>
+                  {node.indexNote ? (
+                    <a
+                      href={`/${siteId}/edit/${node.indexNote.routeId}`}
+                      data-tree-file={node.indexNote.routeId}
+                      data-tree-rkey={node.indexNote.rkey}
+                      data-tree-search={`${node.indexNote.routeId} ${node.indexNote.title} ${node.indexNote.subtitle ?? ""}`.toLowerCase()}
+                      aria-current={
+                        node.indexNote.routeId === activeRouteId
+                          ? "page"
+                          : undefined
+                      }
+                      mix={cmsFolderIndexLinkStyles}
+                    >
+                      {node.name}
+                    </a>
+                  ) : (
+                    <span>{node.name}</span>
+                  )}
+                  <span mix={cmsFolderCountStyles}>{node.fileCount}</span>
+                </summary>
+                <div mix={cmsFolderChildrenStyles}>
+                  <TreeNodes
+                    nodes={node.children}
+                    activeRouteId={activeRouteId}
+                    siteId={siteId}
+                    showExt={showExt}
+                  />
+                </div>
+              </details>
+            );
+          }
+
+          const stem = node.name.replace(/\.md$/i, "");
+          const searchKey =
+            `${node.routeId} ${node.title} ${node.subtitle ?? ""}`.toLowerCase();
+          return (
+            <a
+              key={`file:${node.routeId}`}
+              href={`/${siteId}/edit/${node.routeId}`}
+              data-tree-file={node.routeId}
+              data-tree-rkey={node.rkey}
+              data-tree-search={searchKey}
+              aria-current={node.routeId === activeRouteId ? "page" : undefined}
+              mix={cmsFileLinkStyles}
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+                mix={css({ color: tokens.muted, flexShrink: 0 })}
+              >
+                <path
+                  d="M4 2.5h5.2L12.5 5.8V13.5H4V2.5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.25"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M9 2.5V6h3.5"
+                  stroke="currentColor"
+                  strokeWidth="1.25"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>
+                {showExt ? (
+                  <>
+                    {stem}
+                    <span mix={cmsFileExtStyles}>.md</span>
+                  </>
+                ) : (
+                  node.title || stem
+                )}
+              </span>
+            </a>
+          );
+        })}
+      </>
     );
-  });
+  };
 }
 
-function renderAssetSidebarTree(stats: SiteStorageStats): RemixNode {
-  const folders = new Map<string, typeof stats.assets>();
-  const rootFiles: typeof stats.assets = [];
-  for (const asset of stats.assets) {
-    const slash = asset.name.lastIndexOf("/");
-    if (slash > 0) {
-      const dir = asset.name.slice(0, slash);
-      const list = folders.get(dir) ?? [];
-      list.push(asset);
-      folders.set(dir, list);
-    } else {
-      rootFiles.push(asset);
-    }
-  }
-  const sortedFolders = [...folders.keys()].toSorted((a, b) =>
-    a.localeCompare(b),
-  );
-  return (
-    <>
-      <button
-        type="button"
-        data-asset-folder=""
-        aria-current="true"
-        mix={cmsFileLinkStyles}
-        style={{
-          width: "100%",
-          border: "none",
-          background: "transparent",
-          textAlign: "left",
-          cursor: "pointer",
-        }}
-      >
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
-        >
-          <rect
-            x="2"
-            y="2.5"
-            width="12"
-            height="11"
-            rx="1.5"
-            stroke="currentColor"
-            strokeWidth="1.2"
-          />
-          <circle cx="5.5" cy="6" r="1.2" fill="currentColor" />
-          <path
-            d="M3.5 11.5l3-3 2 2 2.5-2.5 1.5 1.5"
-            stroke="currentColor"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <span>All files ({stats.assetCount})</span>
-      </button>
-      {sortedFolders.map((dir) => {
+function AssetSidebarTree(handle: Handle<{ stats: SiteStorageStats }>) {
+  return () => {
+    const { stats } = handle.props;
+    const folders = new Map<string, typeof stats.assets>();
+    const rootFiles: typeof stats.assets = [];
+    for (const asset of stats.assets) {
+      const slash = asset.name.lastIndexOf("/");
+      if (slash > 0) {
+        const dir = asset.name.slice(0, slash);
         const list = folders.get(dir) ?? [];
-        return (
-          <details
-            key={dir}
-            data-asset-folder-group={dir}
-            mix={cmsFolderDetailsStyles}
-          >
-            <summary title={dir}>
-              <span
-                data-asset-folder={dir}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.35rem",
-                  flex: 1,
-                  minWidth: 0,
-                  overflow: "hidden",
-                }}
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
-                  style={{ flexShrink: 0 }}
-                >
-                  <path
-                    d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z"
-                    stroke="currentColor"
-                    strokeWidth="1.2"
-                  />
-                </svg>
-                <span
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {dir}
-                </span>
-                <span mix={cmsFolderCountStyles} style={{ flexShrink: 0 }}>
-                  {list.length}
-                </span>
-              </span>
-            </summary>
-            <div mix={cmsFolderChildrenStyles}>
-              {list.map((asset) => {
-                const base = asset.name.slice(asset.name.lastIndexOf("/") + 1);
-                return (
-                  <button
-                    key={asset.name}
-                    type="button"
-                    title={asset.name}
-                    data-asset-file-btn={asset.name}
-                    data-asset-search={asset.name.toLowerCase()}
-                    mix={cmsFileLinkStyles}
-                    style={{
-                      width: "100%",
-                      border: "none",
-                      background: "transparent",
-                      textAlign: "left",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <span
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {base}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </details>
-        );
-      })}
-      {rootFiles.map((asset) => (
+        list.push(asset);
+        folders.set(dir, list);
+      } else {
+        rootFiles.push(asset);
+      }
+    }
+    const sortedFolders = [...folders.keys()].toSorted((a, b) =>
+      a.localeCompare(b),
+    );
+    return (
+      <>
         <button
-          key={asset.name}
           type="button"
-          title={asset.name}
-          data-asset-file-btn={asset.name}
-          data-asset-search={asset.name.toLowerCase()}
+          data-asset-folder=""
+          aria-current="true"
           mix={cmsFileLinkStyles}
           style={{
             width: "100%",
@@ -500,40 +388,177 @@ function renderAssetSidebarTree(stats: SiteStorageStats): RemixNode {
             cursor: "pointer",
           }}
         >
-          <span
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect
+              x="2"
+              y="2.5"
+              width="12"
+              height="11"
+              rx="1.5"
+              stroke="currentColor"
+              strokeWidth="1.2"
+            />
+            <circle cx="5.5" cy="6" r="1.2" fill="currentColor" />
+            <path
+              d="M3.5 11.5l3-3 2 2 2.5-2.5 1.5 1.5"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>All files ({stats.assetCount})</span>
+        </button>
+        {sortedFolders.map((dir) => {
+          const list = folders.get(dir) ?? [];
+          return (
+            <details
+              key={dir}
+              data-asset-folder-group={dir}
+              mix={cmsFolderDetailsStyles}
+            >
+              <summary title={dir}>
+                <span
+                  data-asset-folder={dir}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.35rem",
+                    flex: 1,
+                    minWidth: 0,
+                    overflow: "hidden",
+                  }}
+                >
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                    style={{ flexShrink: 0 }}
+                  >
+                    <path
+                      d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                    />
+                  </svg>
+                  <span
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {dir}
+                  </span>
+                  <span mix={cmsFolderCountStyles} style={{ flexShrink: 0 }}>
+                    {list.length}
+                  </span>
+                </span>
+              </summary>
+              <div mix={cmsFolderChildrenStyles}>
+                {list.map((asset) => {
+                  const base = asset.name.slice(
+                    asset.name.lastIndexOf("/") + 1,
+                  );
+                  return (
+                    <button
+                      key={asset.name}
+                      type="button"
+                      title={asset.name}
+                      data-asset-file-btn={asset.name}
+                      data-asset-search={asset.name.toLowerCase()}
+                      mix={cmsFileLinkStyles}
+                      style={{
+                        width: "100%",
+                        border: "none",
+                        background: "transparent",
+                        textAlign: "left",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <span
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {base}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </details>
+          );
+        })}
+        {rootFiles.map((asset) => (
+          <button
+            key={asset.name}
+            type="button"
+            title={asset.name}
+            data-asset-file-btn={asset.name}
+            data-asset-search={asset.name.toLowerCase()}
+            mix={cmsFileLinkStyles}
             style={{
-              flex: 1,
-              minWidth: 0,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
+              width: "100%",
+              border: "none",
+              background: "transparent",
+              textAlign: "left",
+              cursor: "pointer",
             }}
           >
-            {asset.name}
-          </span>
-        </button>
-      ))}
-    </>
-  );
+            <span
+              style={{
+                flex: 1,
+                minWidth: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {asset.name}
+            </span>
+          </button>
+        ))}
+      </>
+    );
+  };
 }
 
-export function renderTeaCmsSidebar(props: {
-  user: PageUser;
-  localDomain: string;
-  site: SiteKit;
-  sites: SiteKit[];
-  activeTab: "pages" | "assets" | "plugin";
-  activePluginKey?: string;
-  routeId?: string;
-  note?: GardenNote;
-  allNotes: GardenNote[];
-  stats: SiteStorageStats;
-  sitePublicOrigin?: string;
-  authOrigin?: string;
-  pluginTabs?: TeaCmsPluginTabItem[];
-}) {
-  const { site, activeTab, activePluginKey, routeId, note, allNotes, stats } =
-    props;
+export function TeaCmsSidebar(
+  handle: Handle<{
+    user: PageUser;
+    localDomain: string;
+    site: SiteKit;
+    sites: SiteKit[];
+    activeTab: "pages" | "assets" | "plugin";
+    activePluginKey?: string;
+    routeId?: string;
+    note?: GardenNote;
+    allNotes: GardenNote[];
+    stats: SiteStorageStats;
+    sitePublicOrigin?: string;
+    authOrigin?: string;
+    pluginTabs?: TeaCmsPluginTabItem[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const { site, activeTab, activePluginKey, routeId, note, allNotes, stats } =
+      props;
   const tree = buildFileTree(allNotes);
   const showExt = site.features.obsidianSync;
   const pct = Math.min(
@@ -658,7 +683,12 @@ export function renderTeaCmsSidebar(props: {
           </form>
 
           <nav id="cms-file-tree" mix={cmsTreeScrollStyles}>
-            {renderTreeNodes(tree, routeId ?? "", site.id, showExt)}
+            <TreeNodes
+              nodes={tree}
+              activeRouteId={routeId ?? ""}
+              siteId={site.id}
+              showExt={showExt}
+            />
           </nav>
         </>
       )}
@@ -675,7 +705,7 @@ export function renderTeaCmsSidebar(props: {
             />
           </div>
           <nav id="cms-asset-tree" mix={cmsTreeScrollStyles}>
-            {renderAssetSidebarTree(stats)}
+            <AssetSidebarTree stats={stats} />
           </nav>
         </>
       )}
@@ -752,5 +782,6 @@ export function renderTeaCmsSidebar(props: {
         </div>
       </div>
     </aside>
-  );
+    );
+  };
 }

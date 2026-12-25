@@ -1,22 +1,22 @@
 import { Badge, Inline, Notice, Panel, Stack, Text } from "@harrhy/ui/native";
 import { studioTopCrumbStyles, studioTopSlashStyles } from "@harrhy/ui/studio";
 import { themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
-import { css, unsafeHTML } from "remix/component";
+import { css, unsafeHTML, type Handle } from "remix/component";
 import { getNoteRouteId, type GardenNote } from "../../shared/garden.ts";
 import { formatBytes, type SiteKit } from "../../shared/sites.ts";
 import type { SiteStorageStats } from "../../site-adapter.ts";
 import { compactGraphiteTheme, type PageUser } from "../html.ts";
 import {
   cmsAssetFilterBtnStyles,
-  renderTeaCmsAssetGallery,
+  TeaCmsAssetGallery,
 } from "./asset-gallery.tsx";
 import {
   TeaCmsDomainSwitcher,
-  renderTeaCmsSidebarToggle,
-  renderTeaCmsSiteTrigger,
+  TeaCmsSidebarToggle,
+  TeaCmsSiteTrigger,
   type TeaCmsPluginTabItem,
 } from "./chrome.tsx";
-import { renderTeaCmsSidebar } from "./sidebar.tsx";
+import { TeaCmsSidebar } from "./sidebar.tsx";
 import {
   cmsAssetsMainStyles,
   cmsBodyStyles,
@@ -172,20 +172,24 @@ function buildAssetUsageMap(
   return usageByName;
 }
 
-export function renderTeaCmsAssets(props: {
-  user: PageUser;
-  isOperator: boolean;
-  localDomain: string;
-  origin?: string;
-  site: SiteKit;
-  sites: SiteKit[];
-  allNotes: GardenNote[];
-  stats: SiteStorageStats;
-  sitePublicOrigin?: string;
-  authOrigin?: string;
-  pluginTabs?: TeaCmsPluginTabItem[];
-}) {
-  const { site, sites, allNotes, stats, isOperator } = props;
+export function TeaCmsAssets(
+  handle: Handle<{
+    user: PageUser;
+    isOperator: boolean;
+    localDomain: string;
+    origin?: string;
+    site: SiteKit;
+    sites: SiteKit[];
+    allNotes: GardenNote[];
+    stats: SiteStorageStats;
+    sitePublicOrigin?: string;
+    authOrigin?: string;
+    pluginTabs?: TeaCmsPluginTabItem[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const { site, sites, allNotes, stats, isOperator } = props;
   const usageByName = buildAssetUsageMap(site.id, allNotes, stats.assets);
   const orphanCount = stats.assets.filter(
     (a) => (usageByName.get(a.name)?.length ?? 0) === 0,
@@ -213,13 +217,13 @@ export function renderTeaCmsAssets(props: {
       <body mix={[themeStyles(compactGraphiteTheme), themeRoot, cmsBodyStyles]}>
         <header mix={cmsTopBarStyles}>
           <div mix={cmsTopGroupStyles}>
-            {renderTeaCmsSidebarToggle("Toggle navigation sidebar")}
+            <TeaCmsSidebarToggle ariaLabel="Toggle navigation sidebar" />
             <TeaCmsDomainSwitcher
               origin={props.origin}
               authOrigin={props.authOrigin}
               isOperator={isOperator}
             />
-            {renderTeaCmsSiteTrigger(site, sites, "/assets")}
+            <TeaCmsSiteTrigger site={site} sites={sites} hrefSuffix="/assets" />
             <span mix={studioTopSlashStyles}>/</span>
             <span id="cms-assets-crumb" mix={studioTopCrumbStyles}>
               assets
@@ -243,18 +247,18 @@ export function renderTeaCmsAssets(props: {
             data-open="false"
             mix={cmsSidebarBackdropStyles}
           />
-          {renderTeaCmsSidebar({
-            user: props.user,
-            localDomain: props.localDomain,
-            site,
-            sites,
-            activeTab: "assets",
-            allNotes,
-            stats,
-            sitePublicOrigin: props.sitePublicOrigin,
-            authOrigin: props.authOrigin,
-            pluginTabs: props.pluginTabs,
-          })}
+          <TeaCmsSidebar
+            user={props.user}
+            localDomain={props.localDomain}
+            site={site}
+            sites={sites}
+            activeTab="assets"
+            allNotes={allNotes}
+            stats={stats}
+            sitePublicOrigin={props.sitePublicOrigin}
+            authOrigin={props.authOrigin}
+            pluginTabs={props.pluginTabs}
+          />
 
           <div mix={cmsAssetPaneShellStyles}>
             <main mix={[cmsAssetsMainStyles, css({ flex: 1, minHeight: 0 })]}>
@@ -514,10 +518,11 @@ export function renderTeaCmsAssets(props: {
               )}
             </main>
 
-            {renderTeaCmsAssetGallery()}
+            <TeaCmsAssetGallery />
           </div>
         </div>
       </body>
     </html>
-  );
+    );
+  };
 }

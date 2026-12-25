@@ -1,7 +1,7 @@
 import type { HarbourEntityAccessPolicy } from "@harrhy/orbit/rebac";
 import { Button, ButtonLink, Field, Input, Text } from "@harrhy/ui/native";
 import { StudioEditorDialog, type StudioNavSection } from "@harrhy/ui/studio";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,
@@ -12,7 +12,6 @@ import {
   toDatetimeLocalValue,
   type HarbourHrefBuilder,
   type HarbourPortalTab,
-  type HarbourTabRenderResult,
 } from "../helpers.ts";
 import {
   HarbourPageHeader,
@@ -131,15 +130,18 @@ export function buildPortalNavSections(params: {
   ];
 }
 
-export function renderPortalProfileTab(params: {
-  portalEntity: EnrichedHarbourEntity;
-  basePath: string;
-  actionPath: string;
-}): RemixNode {
-  const { portalEntity, basePath, actionPath } = params;
+export function PortalProfileTab(
+  handle: Handle<{
+    portalEntity: EnrichedHarbourEntity;
+    basePath: string;
+    actionPath: string;
+  }>,
+) {
+  return () => {
+    const { portalEntity, basePath, actionPath } = handle.props;
 
-  return (
-    <>
+    return (
+      <>
       <HarbourPageHeader
         title={`${portalEntity.entity_name} Profile`}
         description={`Update how ${portalEntity.entity_name} appears on Silicon Harbour.`}
@@ -211,35 +213,40 @@ export function renderPortalProfileTab(params: {
         </form>
       </div>
     </>
-  );
+    );
+  };
 }
 
-export function renderPortalEventsTab(params: {
-  portalEntity: EnrichedHarbourEntity;
-  portalEvents: readonly EnrichedHarbourEvent[];
-  editId?: string;
-  isNew?: boolean;
-  basePath: string;
-  actionPath: string;
-  buildHref: HarbourHrefBuilder;
-}): HarbourTabRenderResult {
-  const {
-    portalEntity,
-    portalEvents,
-    editId,
-    isNew,
-    basePath,
-    actionPath,
-    buildHref,
-  } = params;
+export function PortalEventEditorDialog(
+  handle: Handle<{
+    portalEntity: EnrichedHarbourEntity;
+    portalEvents: readonly EnrichedHarbourEvent[];
+    editId?: string;
+    isNew?: boolean;
+    basePath: string;
+    actionPath: string;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const {
+      portalEntity,
+      portalEvents,
+      editId,
+      isNew,
+      basePath,
+      actionPath,
+      buildHref,
+    } = handle.props;
 
-  const editingEvent = editId
-    ? portalEvents.find((ev) => ev.event_id === editId)
-    : undefined;
-  const closeEventsHref = buildHref({ tab: "events" });
+    const editingEvent = editId
+      ? portalEvents.find((ev) => ev.event_id === editId)
+      : undefined;
+    if (!editingEvent && !isNew) return null;
 
-  const editorDialog =
-    editingEvent || isNew ? (
+    const closeEventsHref = buildHref({ tab: "events" });
+
+    return (
       <StudioEditorDialog
         title={
           editingEvent ? `Edit ${editingEvent.event_title}` : "Post an Event"
@@ -344,10 +351,22 @@ export function renderPortalEventsTab(params: {
           </div>
         </form>
       </StudioEditorDialog>
-    ) : null;
+    );
+  };
+}
 
-  const mainBody = (
-    <>
+export function PortalEventsTab(
+  handle: Handle<{
+    portalEntity: EnrichedHarbourEntity;
+    portalEvents: readonly EnrichedHarbourEvent[];
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => {
+    const { portalEntity, portalEvents, buildHref } = handle.props;
+
+    return (
+      <>
       <HarbourPageHeader
         title={`${portalEntity.entity_name} Events`}
         count={portalEvents.length}
@@ -417,7 +436,6 @@ export function renderPortalEventsTab(params: {
         </div>
       )}
     </>
-  );
-
-  return { mainBody, editorDialog };
+    );
+  };
 }

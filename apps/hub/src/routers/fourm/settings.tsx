@@ -1,7 +1,7 @@
 import { wantsJSON } from "../../fourm/http.ts";
 import { settingsJSON } from "../../fourm/view-json.ts";
-import { renderSettings } from "../../views/fourm.tsx";
-import type { FourmActions, FourmRouterContext } from "./helpers.ts";
+import { Settings } from "../../views/fourm.tsx";
+import type { FourmActions, FourmRouterContext } from "./helpers.tsx";
 
 export function createSettingsActions(
   ctx: FourmRouterContext,
@@ -37,14 +37,14 @@ export function createSettingsActions(
       return renderDoc(
         "settings · 4orm",
         viewer,
-        renderSettings({
-          profile: snap.profile,
-          pages: snap.pages,
-          card: snap.card,
-          media: snap.media,
-          tracks: snap.tracks,
-          invites: snap.invites,
-        }),
+        <Settings
+          profile={snap.profile}
+          pages={snap.pages}
+          card={snap.card}
+          media={snap.media}
+          tracks={snap.tracks}
+          invites={snap.invites}
+        />,
       );
     },
 

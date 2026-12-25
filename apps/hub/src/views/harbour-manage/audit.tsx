@@ -1,5 +1,5 @@
 import { Text } from "@harrhy/ui/native";
-import type { RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { HarbourManageSnapshot } from "../../orbs/harbour/store/index.ts";
 import {
   AUDIT_ACTION_LABELS,
@@ -31,26 +31,29 @@ const CHANNEL_TABS: ReadonlyArray<readonly [string, string]> = [
   ["public", "Public"],
 ];
 
-export function renderAuditActivitySection(params: {
-  snapshot: HarbourManageSnapshot;
-  memberDirectory?: Record<string, { name: string; contact: string }>;
-  searchQuery?: string;
-  channelFilter?: string;
-  basePath: string;
-  extraQueryParams?: Record<string, string | undefined>;
-  buildHref: HarbourHrefBuilder;
-  description: string;
-}): RemixNode {
-  const {
-    snapshot,
-    memberDirectory,
-    searchQuery,
-    channelFilter,
-    basePath,
-    extraQueryParams,
-    buildHref,
-    description,
-  } = params;
+export function AuditActivitySection(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    memberDirectory?: Record<string, { name: string; contact: string }>;
+    searchQuery?: string;
+    channelFilter?: string;
+    basePath: string;
+    extraQueryParams?: Record<string, string | undefined>;
+    buildHref: HarbourHrefBuilder;
+    description: string;
+  }>,
+) {
+  return () => {
+    const {
+      snapshot,
+      memberDirectory,
+      searchQuery,
+      channelFilter,
+      basePath,
+      extraQueryParams,
+      buildHref,
+      description,
+    } = handle.props;
   const activeChannel =
     channelFilter === "mcp" ||
     channelFilter === "web" ||
@@ -252,21 +255,25 @@ export function renderAuditActivitySection(params: {
         )}
       </div>
     </>
-  );
+    );
+  };
 }
 
-export function renderAuditTab(params: {
-  snapshot: HarbourManageSnapshot;
-  memberDirectory?: Record<string, { name: string; contact: string }>;
-  searchQuery?: string;
-  channelFilter?: string;
-  basePath: string;
-  extraQueryParams?: Record<string, string | undefined>;
-  buildHref: HarbourHrefBuilder;
-}): RemixNode {
-  return renderAuditActivitySection({
-    ...params,
-    description:
-      "Recent changes, MCP actions, and review decisions in your workspace.",
-  });
+export function AuditTab(
+  handle: Handle<{
+    snapshot: HarbourManageSnapshot;
+    memberDirectory?: Record<string, { name: string; contact: string }>;
+    searchQuery?: string;
+    channelFilter?: string;
+    basePath: string;
+    extraQueryParams?: Record<string, string | undefined>;
+    buildHref: HarbourHrefBuilder;
+  }>,
+) {
+  return () => (
+    <AuditActivitySection
+      {...handle.props}
+      description="Recent changes, MCP actions, and review decisions in your workspace."
+    />
+  );
 }

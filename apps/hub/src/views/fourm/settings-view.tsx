@@ -368,7 +368,7 @@ function InvitesSettings(
     </>
   );
 }
-function Settings(
+export function Settings(
   handle: Handle<{
     profile: Row;
     pages: Row[];
@@ -882,17 +882,4 @@ function Settings(
       <script type="module" src="/assets/fourm-codemirror.js" />
     </>
   );
-}
-
-export function renderSettings(props: {
-  profile: Row;
-  pages: Row[];
-  card: Row;
-  media: Row[];
-  tracks: Row[];
-  invites: ReturnType<Community["invites"]>;
-  newInvite?: string;
-  error?: string;
-}): RemixNode {
-  return <Settings {...props} />;
 }

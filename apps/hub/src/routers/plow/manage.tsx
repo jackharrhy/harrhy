@@ -12,8 +12,8 @@ import {
 } from "../../shared/account-labels.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
-  renderPlowManageForbidden,
-  renderPlowManagePage,
+  PlowManageForbidden,
+  PlowManagePage,
   resolvePlowManageTab,
   type PlowManageTab,
 } from "../../views/plow/index.ts";
@@ -80,10 +80,10 @@ async function requireManager(
   if (!caps.isSuperadmin && !caps.manageSubscribers && !caps.sendCampaigns) {
     return {
       response: await renderHtml(
-        renderPlowManageForbidden({
-          actorDid: session.did,
-          actorHandle: session.handle,
-        }),
+        <PlowManageForbidden
+          actorDid={session.did}
+          actorHandle={session.handle}
+        />,
         403,
       ),
     };
@@ -134,19 +134,19 @@ export function createManageActions(
         snapshot.capabilities,
       );
       return renderHtml(
-        renderPlowManagePage({
-          actor: gate.session.handle,
-          actorDid: gate.session.did,
-          accountLabels,
-          requestUrl: url,
-          activeTab,
-          listsOrigin: resolveListsOrigin(url),
-          plowList,
-          snapshot,
-          sources,
-          notice: url.searchParams.get("notice"),
-          error: url.searchParams.get("error"),
-        }),
+        <PlowManagePage
+          actor={gate.session.handle}
+          actorDid={gate.session.did}
+          accountLabels={accountLabels}
+          requestUrl={url}
+          activeTab={activeTab}
+          listsOrigin={resolveListsOrigin(url)}
+          plowList={plowList}
+          snapshot={snapshot}
+          sources={sources}
+          notice={url.searchParams.get("notice")}
+          error={url.searchParams.get("error")}
+        />,
       );
     },
 

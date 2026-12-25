@@ -1,4 +1,4 @@
-import type { Handle, RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { Row } from "../../fourm/types.ts";
 import { AdminBanner } from "./admin-banner.tsx";
 import { humanBytes } from "./media-view.tsx";
@@ -195,15 +195,20 @@ function AdminUsers(handle: Handle<{ users: Row[]; storage: Row[] }>) {
   );
 }
 
-export function renderAdminPage(props: {
-  banner: Row | null;
-  users: Row[];
-  storage?: Row[];
-}): RemixNode {
-  return (
-    <>
-      <AdminBanner banner={props.banner ?? {}} />
-      <AdminUsers users={props.users} storage={props.storage ?? []} />
-    </>
-  );
+export function AdminPage(
+  handle: Handle<{
+    banner: Row | null;
+    users: Row[];
+    storage?: Row[];
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <>
+        <AdminBanner banner={props.banner ?? {}} />
+        <AdminUsers users={props.users} storage={props.storage ?? []} />
+      </>
+    );
+  };
 }

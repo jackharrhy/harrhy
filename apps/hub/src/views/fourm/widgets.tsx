@@ -1,7 +1,7 @@
 import { renderToString } from "remix/component/server";
 import { LocalTime } from "./time.tsx";
 import { unsafeHTML } from "remix/component";
-import type { Handle, RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { Member, Row } from "../../fourm/types.ts";
 
 const guestbookStyles =
@@ -127,12 +127,12 @@ export function renderGuestbookEntriesHtml(props: {
   );
 }
 
-export function renderGuestbookUniverse(members: Row[]): RemixNode {
-  return (
+export function GuestbookUniverse(handle: Handle<{ members: Row[] }>) {
+  return () => (
     <>
       <h1>Guestbooks</h1>
       <ul>
-        {members.map((m) => (
+        {handle.props.members.map((m) => (
           <li>
             <a href={`/u/${m.username}/guestbook`}>
               {m.display_name || m.username}'s guestbook

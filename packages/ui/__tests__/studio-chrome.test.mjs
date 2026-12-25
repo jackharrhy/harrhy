@@ -287,7 +287,7 @@ test("studio module removes inline script string exports and renders semantic da
   assert.equal("STUDIO_SIDEBAR_TOGGLE_SCRIPT" in studio, false);
 
   const html = await renderToString(
-    studio.renderStudioShell({
+    h(studio.StudioShell, {
       topLeft: h("span", {}, "Studio"),
       sidebar: h(studio.StudioSidebarNav, {
         sections: [

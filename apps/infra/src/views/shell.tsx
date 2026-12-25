@@ -19,7 +19,7 @@ import {
   themeStyles,
   tokens,
 } from "@harrhy/ui/theme";
-import { css, type RemixNode } from "remix/component";
+import { css, type Handle, type RemixNode } from "remix/component";
 import { renderToString } from "remix/component/server";
 import type {
   SourcePolicyRow,
@@ -94,14 +94,17 @@ function gearShortLabel(gear: string): string {
   return gear.toUpperCase();
 }
 
-export function renderOutcomeBadge(outcome: string) {
-  const toneStyle =
-    outcome === "error"
-      ? { background: "#fde8e8", color: "#9b1c1c" }
-      : outcome === "degraded"
-        ? { background: "#fef3c7", color: "#92400e" }
-        : { background: "#e6f4ea", color: "#137333" };
-  return <Badge mix={css(toneStyle)}>{outcome || "ok"}</Badge>;
+export function OutcomeBadge(handle: Handle<{ outcome: string }>) {
+  return () => {
+    const { outcome } = handle.props;
+    const toneStyle =
+      outcome === "error"
+        ? { background: "#fde8e8", color: "#9b1c1c" }
+        : outcome === "degraded"
+          ? { background: "#fef3c7", color: "#92400e" }
+          : { background: "#e6f4ea", color: "#137333" };
+    return <Badge mix={css(toneStyle)}>{outcome || "ok"}</Badge>;
+  };
 }
 
 const brandLinkStyles = css({
@@ -329,26 +332,29 @@ const paneExpandBtnDarkStyles = css({
   },
 });
 
-export function renderPaneExpandButton(
-  paneId: string,
-  label: string,
-  tone: "light" | "dark" = "light",
-): RemixNode {
-  return (
-    <button
-      type="button"
-      data-pane-expand={paneId}
-      aria-expanded="false"
-      aria-label={`Expand ${label} to full view`}
-      title="Expand to full view (Esc to exit)"
-      mix={tone === "dark" ? paneExpandBtnDarkStyles : paneExpandBtnLightStyles}
-    >
-      <span data-expand-icon="true" aria-hidden="true">
-        ⤢
-      </span>
-      <span data-expand-label="true">Expand</span>
-    </button>
-  );
+export function PaneExpandButton(
+  handle: Handle<{ paneId: string; label: string; tone?: "light" | "dark" }>,
+) {
+  return () => {
+    const { paneId, label, tone = "light" } = handle.props;
+    return (
+      <button
+        type="button"
+        data-pane-expand={paneId}
+        aria-expanded="false"
+        aria-label={`Expand ${label} to full view`}
+        title="Expand to full view (Esc to exit)"
+        mix={
+          tone === "dark" ? paneExpandBtnDarkStyles : paneExpandBtnLightStyles
+        }
+      >
+        <span data-expand-icon="true" aria-hidden="true">
+          ⤢
+        </span>
+        <span data-expand-label="true">Expand</span>
+      </button>
+    );
+  };
 }
 
 const inspectorHeadStyles = css({
@@ -431,358 +437,369 @@ const VIEW_LABELS: Record<TelemetryViewId, string> = {
   archives: "Archives",
 };
 
-export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
-  const { view, windowId, stats, budget, policies } = props;
-  const primaryPolicy =
-    policies.find((p) => p.service === "hub") ?? policies[0];
-  const primaryGear = primaryPolicy
-    ? gearShortLabel(primaryPolicy.gear)
-    : "1·SNZ";
-  const baseRoute = VIEW_ROUTES[view];
+export function TelemetryShell(handle: Handle<TelemetryShellProps>) {
+  return () => {
+    const props = handle.props;
+    const { view, windowId, stats, budget, policies } = props;
+    const primaryPolicy =
+      policies.find((p) => p.service === "hub") ?? policies[0];
+    const primaryGear = primaryPolicy
+      ? gearShortLabel(primaryPolicy.gear)
+      : "1·SNZ";
+    const baseRoute = VIEW_ROUTES[view];
 
-  const sidebar = (
-    <aside id="telemetry-sidebar" data-open="false" mix={studioSidebarStyles}>
-      <div mix={railScrollStyles}>
-        <div>
-          <div mix={railSectionTitleStyles}>Views</div>
-          {(
-            [
-              ["system", "System", null],
-              ["host", `Host (${EDGE_HOST})`, null],
-              ["stream", "Stream", String(stats.totalBuffered)],
-              ["traces", "Traces", null],
-              ["analytics", "Analytics", null],
-              ["map", "Map & Globe", "Live"],
-              ["budget", "Budget & Gears", primaryGear],
-              ["archives", "Archives (R2)", String(stats.archiveCount)],
-            ] as const
-          ).map(([id, label, badge]) => (
+    const sidebar = (
+      <aside id="telemetry-sidebar" data-open="false" mix={studioSidebarStyles}>
+        <div mix={railScrollStyles}>
+          <div>
+            <div mix={railSectionTitleStyles}>Views</div>
+            {(
+              [
+                ["system", "System", null],
+                ["host", `Host (${EDGE_HOST})`, null],
+                ["stream", "Stream", String(stats.totalBuffered)],
+                ["traces", "Traces", null],
+                ["analytics", "Analytics", null],
+                ["map", "Map & Globe", "Live"],
+                ["budget", "Budget & Gears", primaryGear],
+                ["archives", "Archives (R2)", String(stats.archiveCount)],
+              ] as const
+            ).map(([id, label, badge]) => (
+              <a
+                key={id}
+                href={`${VIEW_ROUTES[id]}?window=${windowId}`}
+                data-active={
+                  view === id || (view === "orbs" && id === "system")
+                    ? "true"
+                    : "false"
+                }
+                mix={railLinkStyles}
+              >
+                <span>{label}</span>
+                {badge !== null && <span mix={railBadgeStyles}>{badge}</span>}
+              </a>
+            ))}
+          </div>
+
+          <div>
+            <div mix={railSectionTitleStyles}>Sources</div>
+            {policies.length === 0 ? (
+              <div
+                mix={css({
+                  padding: "0.2rem 0.5rem",
+                  fontSize: "0.75rem",
+                  color: tokens.muted,
+                })}
+              >
+                No sources yet
+              </div>
+            ) : (
+              policies.map((p) => (
+                <a
+                  key={p.service}
+                  href={`/stream?service=${encodeURIComponent(p.service)}&window=${windowId}`}
+                  mix={railLinkStyles}
+                >
+                  <span mix={css({ fontFamily: tokens.font.mono })}>
+                    {p.service}
+                  </span>
+                  <span
+                    data-source-gear={p.service}
+                    mix={railBadgeStyles}
+                    title={`Gear: ${p.gear}`}
+                  >
+                    {gearShortLabel(p.gear)}
+                  </span>
+                </a>
+              ))
+            )}
+          </div>
+
+          <div>
+            <div mix={railSectionTitleStyles}>Sites</div>
+            {stats.sites.length === 0 ? (
+              <div
+                mix={css({
+                  padding: "0.2rem 0.5rem",
+                  fontSize: "0.75rem",
+                  color: tokens.muted,
+                })}
+              >
+                No sites yet
+              </div>
+            ) : (
+              stats.sites.map((site) => (
+                <a
+                  key={site}
+                  href={`/analytics?site=${encodeURIComponent(site)}&days=14`}
+                  mix={railLinkStyles}
+                >
+                  <span mix={css({ fontFamily: tokens.font.mono })}>
+                    {site}
+                  </span>
+                  <span mix={railBadgeStyles}>site</span>
+                </a>
+              ))
+            )}
+          </div>
+
+          <div>
+            <div mix={railSectionTitleStyles}>Quick Lenses</div>
             <a
-              key={id}
-              href={`${VIEW_ROUTES[id]}?window=${windowId}`}
-              data-active={
-                view === id || (view === "orbs" && id === "system")
-                  ? "true"
-                  : "false"
-              }
+              href={`/stream?outcome=error&window=${windowId}`}
               mix={railLinkStyles}
             >
-              <span>{label}</span>
-              {badge !== null && <span mix={railBadgeStyles}>{badge}</span>}
+              <span>Errors (5xx)</span>
+              <span
+                mix={[
+                  railBadgeStyles,
+                  stats.errorCount > 0
+                    ? css({
+                        background: "#fde8e8",
+                        color: "#9b1c1c",
+                        borderColor: "#f5bcbc",
+                      })
+                    : css({}),
+                ]}
+              >
+                {stats.errorCount}
+              </span>
             </a>
-          ))}
-        </div>
-
-        <div>
-          <div mix={railSectionTitleStyles}>Sources</div>
-          {policies.length === 0 ? (
-            <div
-              mix={css({
-                padding: "0.2rem 0.5rem",
-                fontSize: "0.75rem",
-                color: tokens.muted,
-              })}
+            <a
+              href={`/stream?outcome=degraded&window=${windowId}`}
+              mix={railLinkStyles}
             >
-              No sources yet
-            </div>
-          ) : (
-            policies.map((p) => (
-              <a
-                key={p.service}
-                href={`/stream?service=${encodeURIComponent(p.service)}&window=${windowId}`}
-                mix={railLinkStyles}
-              >
-                <span mix={css({ fontFamily: tokens.font.mono })}>
-                  {p.service}
-                </span>
-                <span
-                  data-source-gear={p.service}
-                  mix={railBadgeStyles}
-                  title={`Gear: ${p.gear}`}
-                >
-                  {gearShortLabel(p.gear)}
-                </span>
-              </a>
-            ))
-          )}
-        </div>
-
-        <div>
-          <div mix={railSectionTitleStyles}>Sites</div>
-          {stats.sites.length === 0 ? (
-            <div
-              mix={css({
-                padding: "0.2rem 0.5rem",
-                fontSize: "0.75rem",
-                color: tokens.muted,
-              })}
+              <span>Degraded (4xx)</span>
+              <span mix={railBadgeStyles}>{stats.degradedCount}</span>
+            </a>
+            <a
+              href={`/stream?kind=pageview&window=${windowId}`}
+              mix={railLinkStyles}
             >
-              No sites yet
-            </div>
-          ) : (
-            stats.sites.map((site) => (
-              <a
-                key={site}
-                href={`/analytics?site=${encodeURIComponent(site)}&days=14`}
-                mix={railLinkStyles}
-              >
-                <span mix={css({ fontFamily: tokens.font.mono })}>{site}</span>
-                <span mix={railBadgeStyles}>site</span>
-              </a>
-            ))
-          )}
+              <span>Page Views</span>
+            </a>
+            <a
+              href={`/stream?kind=vitals&window=${windowId}`}
+              mix={railLinkStyles}
+            >
+              <span>Web Vitals</span>
+            </a>
+            <a
+              href={`/stream?kind=span&window=${windowId}`}
+              mix={railLinkStyles}
+            >
+              <span>Child Spans</span>
+            </a>
+          </div>
         </div>
 
-        <div>
-          <div mix={railSectionTitleStyles}>Quick Lenses</div>
-          <a
-            href={`/stream?outcome=error&window=${windowId}`}
-            mix={railLinkStyles}
-          >
-            <span>Errors (5xx)</span>
+        <div mix={studioSidebarFooterStyles}>
+          <div mix={studioSidebarFooterRowStyles}>
+            <form method="post" action="/api/flush">
+              <button type="submit" mix={flushBtnStyles}>
+                Flush to R2 ({stats.unarchivedCount})
+              </button>
+            </form>
+            {props.devMode && (
+              <button
+                id="telemetry-simulate-btn"
+                type="button"
+                mix={flushBtnStyles}
+                title="Send a test burst of sample events"
+              >
+                Simulate
+              </button>
+            )}
+          </div>
+          <div mix={studioSidebarFooterRowStyles}>
             <span
-              mix={[
-                railBadgeStyles,
-                stats.errorCount > 0
-                  ? css({
-                      background: "#fde8e8",
-                      color: "#9b1c1c",
-                      borderColor: "#f5bcbc",
-                    })
-                  : css({}),
-              ]}
+              mix={css({
+                fontFamily: tokens.font.mono,
+                fontSize: "0.7rem",
+                color: tokens.muted,
+              })}
             >
-              {stats.errorCount}
+              infra.harrhy.xyz
             </span>
-          </a>
-          <a
-            href={`/stream?outcome=degraded&window=${windowId}`}
-            mix={railLinkStyles}
-          >
-            <span>Degraded (4xx)</span>
-            <span mix={railBadgeStyles}>{stats.degradedCount}</span>
-          </a>
-          <a
-            href={`/stream?kind=pageview&window=${windowId}`}
-            mix={railLinkStyles}
-          >
-            <span>Page Views</span>
-          </a>
-          <a
-            href={`/stream?kind=vitals&window=${windowId}`}
-            mix={railLinkStyles}
-          >
-            <span>Web Vitals</span>
-          </a>
-          <a href={`/stream?kind=span&window=${windowId}`} mix={railLinkStyles}>
-            <span>Child Spans</span>
-          </a>
+            <form method="post" action="/logout" mix={css({ margin: 0 })}>
+              <button
+                type="submit"
+                mix={[
+                  studioFooterLinkStyles,
+                  css({
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    cursor: "pointer",
+                  }),
+                ]}
+              >
+                Sign out
+              </button>
+            </form>
+          </div>
         </div>
-      </div>
+      </aside>
+    );
 
-      <div mix={studioSidebarFooterStyles}>
-        <div mix={studioSidebarFooterRowStyles}>
-          <form method="post" action="/api/flush">
-            <button type="submit" mix={flushBtnStyles}>
-              Flush to R2 ({stats.unarchivedCount})
-            </button>
-          </form>
-          {props.devMode && (
+    const main = (
+      <main mix={mainWorkspaceStyles}>
+        <div mix={mainScrollStyles}>
+          {props.flash && (
+            <div mix={css({ marginBottom: "0.85rem" })}>
+              <Notice tone="neutral">{props.flash}</Notice>
+            </div>
+          )}
+          {props.children}
+        </div>
+
+        <div
+          id="telemetry-pane-backdrop"
+          data-open="false"
+          aria-hidden="true"
+          mix={paneBackdropStyles}
+        />
+
+        <aside
+          id="telemetry-inspector"
+          data-open="false"
+          aria-label="Event & span inspector"
+          mix={inspectorDrawerStyles}
+        >
+          <div mix={inspectorHeadStyles}>
+            <strong
+              id="telemetry-inspector-title"
+              mix={css({
+                fontFamily: tokens.font.mono,
+                fontSize: "0.8rem",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              })}
+            >
+              Inspector
+            </strong>
             <button
-              id="telemetry-simulate-btn"
+              id="telemetry-inspector-close"
               type="button"
               mix={flushBtnStyles}
-              title="Send a test burst of sample events"
             >
-              Simulate
+              Close (Esc)
             </button>
-          )}
-        </div>
-        <div mix={studioSidebarFooterRowStyles}>
-          <span
-            mix={css({
-              fontFamily: tokens.font.mono,
-              fontSize: "0.7rem",
-              color: tokens.muted,
-            })}
-          >
-            infra.harrhy.xyz
-          </span>
-          <form method="post" action="/logout" mix={css({ margin: 0 })}>
-            <button
-              type="submit"
-              mix={[
-                studioFooterLinkStyles,
-                css({
-                  background: "none",
-                  border: "none",
-                  padding: 0,
-                  cursor: "pointer",
-                }),
-              ]}
-            >
-              Sign out
-            </button>
-          </form>
-        </div>
-      </div>
-    </aside>
-  );
-
-  const main = (
-    <main mix={mainWorkspaceStyles}>
-      <div mix={mainScrollStyles}>
-        {props.flash && (
-          <div mix={css({ marginBottom: "0.85rem" })}>
-            <Notice tone="neutral">{props.flash}</Notice>
           </div>
-        )}
-        {props.children}
-      </div>
+          <div id="telemetry-inspector-body" mix={inspectorBodyStyles} />
+        </aside>
+      </main>
+    );
 
-      <div
-        id="telemetry-pane-backdrop"
-        data-open="false"
-        aria-hidden="true"
-        mix={paneBackdropStyles}
-      />
-
-      <aside
-        id="telemetry-inspector"
-        data-open="false"
-        aria-label="Event & span inspector"
-        mix={inspectorDrawerStyles}
-      >
-        <div mix={inspectorHeadStyles}>
-          <strong
-            id="telemetry-inspector-title"
-            mix={css({
-              fontFamily: tokens.font.mono,
-              fontSize: "0.8rem",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            })}
-          >
-            Inspector
-          </strong>
-          <button
-            id="telemetry-inspector-close"
-            type="button"
-            mix={flushBtnStyles}
-          >
-            Close (Esc)
-          </button>
-        </div>
-        <div id="telemetry-inspector-body" mix={inspectorBodyStyles} />
-      </aside>
-    </main>
-  );
-
-  return (
-    <html lang="en">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>{props.title}</title>
-        <script type="module" src="/assets/telemetry-client.js" />
-      </head>
-      <body
-        mix={[themeStyles(compactTheme), themeRoot, studioBodyStyles]}
-        data-telemetry-view={view}
-        data-telemetry-window={windowId}
-      >
-        <StudioShell
-          workspaceId="telemetry-workspace"
-          topLeft={
-            <>
-              <DomainSwitcher
-                currentId="infra"
-                requestUrl={props.requestUrl}
-                homeHref="/"
-              />
-              <span mix={studioTopSlashStyles}>/</span>
-              <span mix={studioTopCrumbStyles}>
-                {props.crumb ?? VIEW_LABELS[view].toLowerCase()}
-              </span>
-            </>
-          }
-          topRight={
-            <>
-              <span
-                id="telemetry-live-pill"
-                data-live="false"
-                mix={livePillStyles}
-              >
-                <span mix={liveDotStyles} />
-                <span id="telemetry-live-text">Connecting…</span>
-              </span>
-              <div mix={windowGroupStyles} aria-label="Time window">
-                {(["15m", "1h", "24h", "7d", "14d"] as const).map((w) => (
-                  <a
-                    key={w}
-                    href={`${baseRoute}?window=${w}`}
-                    data-active={windowId === w ? "true" : "false"}
-                    mix={windowBtnStyles}
-                  >
-                    {w}
-                  </a>
-                ))}
-              </div>
-              <a href="/budget" mix={budgetPillStyles} title="Budget & Gears">
-                <span>{primaryGear}</span>
-                <span mix={css({ color: tokens.muted })}>·</span>
-                <span>{formatBytes(budget.databaseSizeBytes)}</span>
-              </a>
-            </>
-          }
-          sidebar={sidebar}
-          main={main}
-        />
-      </body>
-    </html>
-  );
+    return (
+      <html lang="en">
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <title>{props.title}</title>
+          <script type="module" src="/assets/telemetry-client.js" />
+        </head>
+        <body
+          mix={[themeStyles(compactTheme), themeRoot, studioBodyStyles]}
+          data-telemetry-view={view}
+          data-telemetry-window={windowId}
+        >
+          <StudioShell
+            workspaceId="telemetry-workspace"
+            topLeft={
+              <>
+                <DomainSwitcher
+                  currentId="infra"
+                  requestUrl={props.requestUrl}
+                  homeHref="/"
+                />
+                <span mix={studioTopSlashStyles}>/</span>
+                <span mix={studioTopCrumbStyles}>
+                  {props.crumb ?? VIEW_LABELS[view].toLowerCase()}
+                </span>
+              </>
+            }
+            topRight={
+              <>
+                <span
+                  id="telemetry-live-pill"
+                  data-live="false"
+                  mix={livePillStyles}
+                >
+                  <span mix={liveDotStyles} />
+                  <span id="telemetry-live-text">Connecting…</span>
+                </span>
+                <div mix={windowGroupStyles} aria-label="Time window">
+                  {(["15m", "1h", "24h", "7d", "14d"] as const).map((w) => (
+                    <a
+                      key={w}
+                      href={`${baseRoute}?window=${w}`}
+                      data-active={windowId === w ? "true" : "false"}
+                      mix={windowBtnStyles}
+                    >
+                      {w}
+                    </a>
+                  ))}
+                </div>
+                <a href="/budget" mix={budgetPillStyles} title="Budget & Gears">
+                  <span>{primaryGear}</span>
+                  <span mix={css({ color: tokens.muted })}>·</span>
+                  <span>{formatBytes(budget.databaseSizeBytes)}</span>
+                </a>
+              </>
+            }
+            sidebar={sidebar}
+            main={main}
+          />
+        </body>
+      </html>
+    );
+  };
 }
 
 /** Shown when the visitor is signed in but isn't allowed in, or sign-in is unset. */
-export function renderInfraDeniedPage(props: { message: string }): RemixNode {
-  return (
-    <html lang="en">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>Infra</title>
-      </head>
-      <body
-        mix={[
-          themeStyles(compactTheme),
-          themeRoot,
-          css({
-            margin: 0,
-            minHeight: "100dvh",
-            display: "grid",
-            placeItems: "center",
-            padding: "1.5rem",
-            background: tokens.canvas,
-            color: tokens.ink,
-            fontFamily: tokens.font.ui,
-          }),
-        ]}
-      >
-        <div mix={css({ width: "min(26rem, 100%)" })}>
-          <Panel>
-            <Stack>
-              <h1 mix={css({ margin: 0, fontSize: "1.25rem" })}>Infra</h1>
-              <Notice tone="danger">{props.message}</Notice>
-              <form method="post" action="/logout">
-                <Button type="submit">Switch account</Button>
-              </form>
-            </Stack>
-          </Panel>
-        </div>
-      </body>
-    </html>
-  );
+export function InfraDeniedPage(handle: Handle<{ message: string }>) {
+  return () => {
+    const { message } = handle.props;
+    return (
+      <html lang="en">
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <title>Infra</title>
+        </head>
+        <body
+          mix={[
+            themeStyles(compactTheme),
+            themeRoot,
+            css({
+              margin: 0,
+              minHeight: "100dvh",
+              display: "grid",
+              placeItems: "center",
+              padding: "1.5rem",
+              background: tokens.canvas,
+              color: tokens.ink,
+              fontFamily: tokens.font.ui,
+            }),
+          ]}
+        >
+          <div mix={css({ width: "min(26rem, 100%)" })}>
+            <Panel>
+              <Stack>
+                <h1 mix={css({ margin: 0, fontSize: "1.25rem" })}>Infra</h1>
+                <Notice tone="danger">{message}</Notice>
+                <form method="post" action="/logout">
+                  <Button type="submit">Switch account</Button>
+                </form>
+              </Stack>
+            </Panel>
+          </div>
+        </body>
+      </html>
+    );
+  };
 }
 
 export async function renderTelemetryHtml(

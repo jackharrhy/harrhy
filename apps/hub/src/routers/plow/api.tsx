@@ -12,7 +12,7 @@ import {
   radarTileSourceUrl,
 } from "../../feeds/weather.ts";
 import { renderHtml } from "../../views/html.ts";
-import { renderPlowApiPage } from "../../views/plow/index.ts";
+import { PlowApiPage } from "../../views/plow/index.ts";
 import type { PlowActions, PlowClient } from "./client.ts";
 import {
   cachedJson,
@@ -71,7 +71,7 @@ export function createApiActions(
       // Browsers get the docs page; scripts asking for JSON keep the index.
       const accept = request.headers.get("Accept") ?? "";
       if (accept.includes("text/html"))
-        return renderHtml(renderPlowApiPage({ origin: PLOW_ORIGIN }));
+        return renderHtml(<PlowApiPage origin={PLOW_ORIGIN} />);
       return jsonResponse({
         name: "Where the Plow",
         endpoints: {

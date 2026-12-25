@@ -8,10 +8,10 @@ import { plowLlmsTxt } from "../../plow/api-docs.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
-  renderPlowMapPage,
-  renderPlowMessagePage,
-  renderPlowReplayPage,
-  renderPlowUnsubscribePage,
+  PlowMapPage,
+  PlowMessagePage,
+  PlowReplayPage,
+  PlowUnsubscribePage,
 } from "../../views/plow/index.ts";
 import type { PlowActions, PlowClient, PlowListsClient } from "./client.ts";
 import {
@@ -63,16 +63,16 @@ export function createPublicActions(
         client.readLive(),
       ]);
       return renderHtml(
-        renderPlowMapPage({
-          sources,
-          live: liveFeatureCollection(live),
-          signup: url.searchParams.get("signup"),
-        }),
+        <PlowMapPage
+          sources={sources}
+          live={liveFeatureCollection(live)}
+          signup={url.searchParams.get("signup")}
+        />,
       );
     },
 
     replay() {
-      return renderHtml(renderPlowReplayPage());
+      return renderHtml(<PlowReplayPage />);
     },
 
     live({ request }) {
@@ -95,10 +95,10 @@ export function createPublicActions(
             303,
           );
         return renderHtml(
-          renderPlowMessagePage({
-            title: "That didn't work",
-            body: "Double-check your email address and try again.",
-          }),
+          <PlowMessagePage
+            title="That didn't work"
+            body="Double-check your email address and try again."
+          />,
           httpStatus,
         );
       };
@@ -190,16 +190,16 @@ export function createPublicActions(
         }
       }
       return renderHtml(
-        renderPlowMessagePage(
-          status === "confirmed"
-            ? {
-                title: "You're on the list",
-                body: "Thanks for confirming! You'll hear from Where the Plow when street alerts and new features are ready.",
-              }
-            : {
-                title: "Link expired",
-                body: "That confirmation link isn't valid anymore. Sign up again from the map to get a fresh one.",
-              },
+        status === "confirmed" ? (
+          <PlowMessagePage
+            title="You're on the list"
+            body="Thanks for confirming! You'll hear from Where the Plow when street alerts and new features are ready."
+          />
+        ) : (
+          <PlowMessagePage
+            title="Link expired"
+            body="That confirmation link isn't valid anymore. Sign up again from the map to get a fresh one."
+          />
         ),
         status === "confirmed" ? 200 : 400,
       );
@@ -214,10 +214,10 @@ export function createPublicActions(
             )
           : null;
       return renderHtml(
-        renderPlowUnsubscribePage({
-          token,
-          listName: preview?.listName ?? null,
-        }),
+        <PlowUnsubscribePage
+          token={token}
+          listName={preview?.listName ?? null}
+        />,
       );
     },
 
@@ -250,16 +250,16 @@ export function createPublicActions(
         }
       }
       return renderHtml(
-        renderPlowMessagePage(
-          status === "unsubscribed"
-            ? {
-                title: "Unsubscribed",
-                body: `You won't get any more email from ${listName ?? "Where the Plow"}.`,
-              }
-            : {
-                title: "Link expired",
-                body: "That unsubscribe link isn't valid. Reply to any email and we'll remove you by hand.",
-              },
+        status === "unsubscribed" ? (
+          <PlowMessagePage
+            title="Unsubscribed"
+            body={`You won't get any more email from ${listName ?? "Where the Plow"}.`}
+          />
+        ) : (
+          <PlowMessagePage
+            title="Link expired"
+            body="That unsubscribe link isn't valid. Reply to any email and we'll remove you by hand."
+          />
         ),
         status === "unsubscribed" ? 200 : 400,
       );
