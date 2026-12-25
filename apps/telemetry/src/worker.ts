@@ -1,3 +1,5 @@
+import { brandTileSvg } from "@harrhy/ui/brand-tile";
+import { BRANDS } from "./brand.gen.ts";
 import type { TelemetryGear } from "@harrhy/logger/otlp";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
@@ -851,6 +853,29 @@ export default {
     }
     if (url.pathname.startsWith("/assets/") && env.ASSETS) {
       return env.ASSETS.fetch(request);
+    }
+    const iconSize =
+      url.pathname === "/favicon.ico" || url.pathname === "/favicon.png"
+        ? 64
+        : url.pathname.startsWith("/apple-touch-icon")
+          ? 180
+          : null;
+    if (iconSize && env.ASSETS) {
+      const png = await env.ASSETS.fetch(
+        new Request(new URL(`/brand/telemetry-${iconSize}.png`, url), request),
+      );
+      if (png.ok) return png;
+    }
+    if (iconSize || url.pathname === "/favicon.svg") {
+      return new Response(
+        BRANDS.telemetry ? brandTileSvg(BRANDS.telemetry) : "",
+        {
+          headers: {
+            "Content-Type": "image/svg+xml; charset=utf-8",
+            "Cache-Control": "public, max-age=86400",
+          },
+        },
+      );
     }
     const routedRequest =
       url.href !== request.url &&

@@ -8,6 +8,7 @@ import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.Fire
 import HarrhyFormal.Data.Orbs
+import HarrhyFormal.Data.Brand
 import HarrhyFormal.Data.Machines
 import HarrhyFormal.Data.Topology
 import HarrhyFormal.Data.Operations
@@ -28,5 +29,6 @@ import HarrhyFormal.Codegen.Zanzibar
 import HarrhyFormal.Codegen.StateMachine
 import HarrhyFormal.Codegen.Topology
 import HarrhyFormal.Codegen.Orbs
+import HarrhyFormal.Codegen.Brand
 import HarrhyFormal.Codegen.Operations
 import HarrhyFormal.Codegen.Drt

@@ -8,6 +8,7 @@ import { attachViewport } from "@harrhy/board/viewport";
 import { connectOrbSignals } from "@harrhy/orbit/client";
 import { effect } from "@harrhy/orbit/signal";
 import createGlobe, { type Arc, type Marker } from "cobe";
+import { BRANDS } from "../brand.gen.ts";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type {
   SourcePolicyRow,
@@ -51,6 +52,18 @@ const TIER_COLOR: Record<TelemetryTopologyNode["tier"], string> = {
   storage: "#059669",
   external: "#7c3aed",
 };
+
+function isPale(hex: string): boolean {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return (
+    0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) >
+    170
+  );
+}
+
+function brandOf(id: string) {
+  return BRANDS[id] ?? null;
+}
 
 const TIER_TAG: Record<TelemetryTopologyNode["tier"], string> = {
   edge: "EDGE",
@@ -678,8 +691,15 @@ function initTopology(): {
     for (const node of topo.nodes) {
       const box = boxes.get(node.id);
       if (!box) continue;
+      const brand = brandOf(node.id);
+      const color = brand?.color ?? TIER_COLOR[node.tier] ?? "#1f2937";
+      // Pale brand colours (chosen for emoji contrast) get a deeper border.
       const accent =
-        node.errors > 0 ? "#dc2626" : (TIER_COLOR[node.tier] ?? "#1f2937");
+        node.errors > 0
+          ? "#dc2626"
+          : isPale(color)
+            ? `color-mix(in srgb, ${color} 55%, #1f2937)`
+            : color;
       const card = document.createElement("div");
       card.dataset.topoNode = node.id;
       card.dataset.hasErrors = String(node.errors > 0);
@@ -687,7 +707,8 @@ function initTopology(): {
         position: "absolute",
         pointerEvents: "auto",
         boxSizing: "border-box",
-        background: "#ffffff",
+        background: `linear-gradient(135deg, color-mix(in srgb, ${color} 16%, #ffffff), color-mix(in srgb, ${color} 5%, #ffffff) 70%)`,
+        boxShadow: `inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 2px color-mix(in srgb, ${color} 25%, transparent)`,
         border: `1.5px solid ${accent}`,
         borderLeft: `5px solid ${accent}`,
         borderRadius: "8px",
@@ -706,7 +727,7 @@ function initTopology(): {
           ? `<span style="color:#dc2626;font-weight:700"> · ${node.errors} err</span>`
           : "";
       card.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0">
-          <span style="font-family:var(--hui-font-mono, monospace);font-size:11px;font-weight:700;color:#18181b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escHtml(node.label)}">${escHtml(node.label)}</span>
+          <span style="font-family:var(--hui-font-mono, monospace);font-size:11px;font-weight:700;color:#18181b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escHtml(node.label)}">${brand ? `${brand.emoji} ` : ""}${escHtml(node.label)}</span>
           <span style="flex-shrink:0;font-family:var(--hui-font-mono, monospace);font-size:9px;font-weight:600;padding:1px 4px;border-radius:3px;background:#f4f2ed;color:#64748b">${TIER_TAG[node.tier]}</span>
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-family:var(--hui-font-mono, monospace);font-size:9.5px;color:#64748b">

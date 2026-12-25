@@ -1,3 +1,4 @@
+import { brandIdFor, serveBrandIcon } from "./brand.ts";
 import { createHubContext, reveal, type HubContext } from "./context.ts";
 import {
   plowLegacyRedirect,
@@ -120,6 +121,16 @@ async function dispatchHostApp(
   });
 
   if (routedRequest.method === "GET") {
+    const icon = await serveBrandIcon(
+      url.pathname,
+      brandIdFor(app.id, siteId),
+      (path) => {
+        const assetUrl = new URL(url.toString());
+        assetUrl.pathname = path;
+        return hub.media.fetchStaticAsset(new Request(assetUrl, routedRequest));
+      },
+    );
+    if (icon) return icon;
     const assetPath = app.resolveStaticAsset?.(url.pathname);
     if (assetPath) {
       if (assetPath === url.pathname) {

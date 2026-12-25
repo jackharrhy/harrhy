@@ -6,6 +6,7 @@
   "exports": {
     ".": "./styles.ts",
     "./icons": "./icons.tsx",
+    "./brand-tile": "./brand-tile.ts",
     "./native": "./components.tsx",
     "./interactive": "./interactive.ts",
     "./client": "./client.ts",

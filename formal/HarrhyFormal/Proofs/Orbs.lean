@@ -1,6 +1,7 @@
 import HarrhyFormal.Data.Orbs
 import HarrhyFormal.Data.Topology
 import HarrhyFormal.Semantics.NormalForm
+import HarrhyFormal.Data.Brand
 
 /-!
 # Orb Spec Proofs
@@ -65,5 +66,12 @@ theorem scheduled_orbs_tick : scheduledOrbs.all (fun o => o.tickMs > 0) = true :
 /-- The watchdog only arms Orbs that have an alarm to arm. -/
 theorem watchdog_orbs_have_alarms :
     watchdogOrbs.all (fun o => o.schedule != .none) = true := by decide
+
+/-- Every node on the system graph, Orbs included, has an emoji and a colour. -/
+theorem every_node_branded :
+    harrhyNodes.all (fun n => (Brand.brandFor n.id).isSome) = true := by decide
+
+/-- Brand ids are unique. -/
+theorem brand_ids_unique : nodupStrings (Brand.allBrands.map (·.id)) = true := by decide
 
 end HarrhyFormal.Proofs.Orbs

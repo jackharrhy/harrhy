@@ -1,0 +1,86 @@
+
+/-!
+# Brand: an Emoji and a Colour for Everything
+
+Every site, app, Orb, worker, bucket and upstream gets an emoji and a colour,
+so it is recognisable wherever it shows up: favicons and home-screen icons,
+the telemetry graph, admin pages. Ids match telemetry node ids: hub sites are
+`hub:<site.id>`, hub apps without a site are `app:<id>`, everything else is its
+topology node id.
+
+Edit these in the brand studio (`pnpm brand`, http://localhost:4300), which
+rewrites the `b ...` lines below and regenerates. One entry per line.
+-/
+
+namespace HarrhyFormal.Data.Brand
+
+structure Brand where
+  id : String
+  label : String
+  emoji : String
+  /-- `#rrggbb` -/
+  color : String
+  deriving DecidableEq, Repr, BEq
+
+def b (id label emoji color : String) : Brand := { id, label, emoji, color }
+
+/-- Sites and apps served by the hub (and the telemetry studio): these get favicons. -/
+def siteBrands : List Brand :=
+  [ b "hub:jack" "harrhy.xyz (Jack's garden)" "🍵" "#698977"
+  , b "hub:andrew" "Andrew Gosse, composer" "🎻" "#c2b8d7"
+  , b "hub:luke" "Luke Blackmore" "🎨" "#b79ab4"
+  , b "hub:plow" "Where the Plow" "🌨️" "#627e96"
+  , b "hub:fourm" "4orm" "💬" "#638e99"
+  , b "hub:lists" "Lists" "🕊️" "#7986a2"
+  , b "hub:siliconharbour" "Silicon Harbour" "⛵" "#a3c4d1"
+  , b "app:auth" "Auth (sign in)" "🔑" "#7f8793"
+  , b "app:cms" "TeaCMS" "🫖" "#767755"
+  , b "app:ui" "UI showcase" "🧩" "#dcb9c8"
+  , b "telemetry" "Telemetry Worker (OTLP + Studio)" "📡" "#5c8a8c"
+  ]
+
+/-- Everything else on the system graph. -/
+def nodeBrands : List Brand :=
+  [ b "edge" "Cloudflare / Caddy Edge" "🛡️" "#bbc5d1"
+  , b "hub" "Hub Worker" "🪐" "#6b6f8f"
+  , b "r2:site_media" "R2 media buckets" "🍯" "#b2c4ae"
+  , b "r2:telemetry_archives" "R2 telemetry archives" "🐿️" "#d4c2a4"
+  , b "r2:plow_archives" "R2 plow archives" "⛄" "#627e93"
+  , b "r2:fourm_media" "R2 4orm uploads" "🧺" "#9cc7c9"
+  , b "atproto:pds" "ATProto PDS & Spaces" "🦋" "#b1d0e0"
+  , b "ext:blocklists" "IP blocklists" "🚫" "#c1ccd7"
+  , b "ext:nightmail" "nightmail.dev" "🌙" "#4d5371"
+  , b "ext:plow_avl" "Plow AVL feeds" "🚜" "#cdc4a4"
+  , b "ext:nl511" "511 NL cameras" "🚗" "#a7ccce"
+  , b "ext:ntv" "NTV webcams" "🍿" "#dcb2b0"
+  , b "ext:eccc" "Environment Canada" "🌦️" "#6c8b9e"
+  , b "ext:nlpower" "Newfoundland Power" "⚡" "#505d7a"
+  , b "ext:metrobus" "Metrobus" "🚌" "#a4c3d3"
+  , b "ext:closures" "School & town notices" "🎒" "#d8c0a5"
+  , b "ext:stjohns_gis" "City of St. John's GIS" "🧭" "#a2c8b9"
+  , b "do:SiteOrbObject" "SiteOrb" "🫖" "#767755"
+  , b "do:PluginOrbObject" "Plugin Orbs (runtime class)" "🧩" "#bfb9d8"
+  , b "do:ContactFormOrbObject" "ContactFormOrb" "💌" "#ad7d84"
+  , b "do:GuestbookOrbObject" "GuestbookOrb" "🪶" "#d7c9ae"
+  , b "do:RefBoardOrbObject" "RefBoardOrb" "📌" "#dcc7ab"
+  , b "do:AuthStoreOrbObject" "AuthStoreOrb" "🔐" "#7f8793"
+  , b "do:HarbourOrbObject" "HarbourOrb" "⛵" "#a3c4d1"
+  , b "do:TelemetryOrbObject" "TelemetryOrb" "🔭" "#527e78"
+  , b "do:PlowOrbObject" "PlowOrb" "❄️" "#5b748e"
+  , b "do:PlowSourceOrbObject" "PlowSourceOrb" "🚜" "#cdc4a4"
+  , b "do:PlowCameraOrbObject" "PlowCameraOrb" "🦉" "#acc5b0"
+  , b "do:PlowWeatherOrbObject" "PlowWeatherOrb" "🌦️" "#6c8b9e"
+  , b "do:PlowStreetsOrbObject" "PlowStreetsOrb" "🧹" "#a6c7b4"
+  , b "do:PlowPowerOrbObject" "PlowPowerOrb" "⚡" "#505d7a"
+  , b "do:PlowClosuresOrbObject" "PlowClosuresOrb" "🎒" "#d8c0a5"
+  , b "do:PlowTransitOrbObject" "PlowTransitOrb" "🚌" "#a4c3d3"
+  , b "do:FourmOrbObject" "FourmOrb" "💬" "#638e99"
+  , b "do:ListsOrbObject" "ListsOrb" "🕊️" "#7986a2"
+  , b "do:FireOrbObject" "FireOrb" "🔥" "#6a4d48"
+  ]
+
+def allBrands : List Brand := siteBrands ++ nodeBrands
+
+def brandFor (id : String) : Option Brand := allBrands.find? (·.id == id)
+
+end HarrhyFormal.Data.Brand
