@@ -15,10 +15,10 @@ import {
   createR2HarbourMediaDeps,
   isCorsRoute,
 } from "./helpers.ts";
-import { createManageActions } from "./manage.ts";
+import { createManageActions } from "./manage.tsx";
 import { createMcpActions } from "./mcp.ts";
-import { createPortalActions } from "./portal.ts";
-import { createPublicActions } from "./public.ts";
+import { createPortalActions } from "./portal.tsx";
+import { createPublicActions } from "./public.tsx";
 import {
   harbourRoutes,
   type HarbourAuthDeps,

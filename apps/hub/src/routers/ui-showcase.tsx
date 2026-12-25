@@ -1,4 +1,3 @@
-import { createElement } from "remix/component";
 import { createRouter } from "remix/router";
 import { get, route } from "remix/routes";
 import type { HarbourJobState } from "../orbs/harbour-job.machine.gen.ts";
@@ -76,7 +75,7 @@ export function createUiShowcaseRouter() {
           ? (raw as PrimitiveStoryId)
           : "buttons";
         const themeId = parseThemeId(url.searchParams.get("theme"));
-        return renderHtml(createElement(UiPrimitivesPage, { story, themeId }));
+        return renderHtml(<UiPrimitivesPage story={story} themeId={themeId} />);
       },
 
       harbourManage({ url }) {
@@ -97,26 +96,26 @@ export function createUiShowcaseRouter() {
             ? rawFilter
             : "members";
         return renderHtml(
-          createElement(HarbourManagePrototype, {
-            role,
-            tab: sp.get("tab") ?? undefined,
-            jobStatusFilter,
-            memberFilter,
-            q: sp.get("q")?.trim() || undefined,
-            kind: sp.get("kind")?.trim() || undefined,
-            editId: sp.get("edit")?.trim() || undefined,
-            isNew: sp.get("new") === "1",
-            entityId: sp.get("entity")?.trim() || undefined,
-          }),
+          <HarbourManagePrototype
+            role={role}
+            tab={sp.get("tab") ?? undefined}
+            jobStatusFilter={jobStatusFilter}
+            memberFilter={memberFilter}
+            q={sp.get("q")?.trim() || undefined}
+            kind={sp.get("kind")?.trim() || undefined}
+            editId={sp.get("edit")?.trim() || undefined}
+            isNew={sp.get("new") === "1"}
+            entityId={sp.get("entity")?.trim() || undefined}
+          />,
         );
       },
 
       teacms() {
-        return renderHtml(createElement(TeaCmsPrototype, {}));
+        return renderHtml(<TeaCmsPrototype />);
       },
 
       telemetry() {
-        return renderHtml(createElement(TelemetryPrototype, {}));
+        return renderHtml(<TelemetryPrototype />);
       },
     },
   });

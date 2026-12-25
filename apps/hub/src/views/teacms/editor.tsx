@@ -1,7 +1,11 @@
 import { renderProseSsrHtml } from "@harrhy/prose/ssr";
 import { proseEditorStyles } from "@harrhy/prose/styles";
 import type { SitePluginComponentSpec } from "@harrhy/teacms/plugins";
-import { studioTopCrumbStyles, studioTopSlashStyles } from "@harrhy/ui/studio";
+import {
+  StudioShell,
+  studioTopCrumbStyles,
+  studioTopSlashStyles,
+} from "@harrhy/ui/studio";
 import {
   siteThemeCssVars,
   themeRoot,
@@ -21,7 +25,6 @@ import { compactGraphiteTheme, type PageUser } from "../html.ts";
 import { SitePreview } from "../standalone-site.tsx";
 import {
   TeaCmsDomainSwitcher,
-  TeaCmsSidebarToggle,
   TeaCmsSiteTrigger,
   type TeaCmsPageInspectorItem,
   type TeaCmsPluginTabItem,
@@ -34,11 +37,7 @@ import { TeaCmsSidebar } from "./sidebar.tsx";
 import {
   cmsBodyStyles,
   cmsSaveBtnStyles,
-  cmsSidebarBackdropStyles,
   cmsStatusStyles,
-  cmsTopBarStyles,
-  cmsTopGroupStyles,
-  cmsWorkspaceGridStyles,
 } from "./styles.ts";
 import { TeaCmsVibeControls } from "./vibe-panel.tsx";
 
@@ -291,81 +290,92 @@ export function TeaCmsEditor(
         <script type="module" src="/assets/site-editor-client.js" />
       </head>
       <body mix={[themeStyles(compactGraphiteTheme), themeRoot, cmsBodyStyles]}>
-        <header mix={cmsTopBarStyles}>
-          <div mix={cmsTopGroupStyles}>
-            <TeaCmsSidebarToggle ariaLabel="Toggle files sidebar" />
-            <TeaCmsDomainSwitcher
-              origin={origin}
-              authOrigin={props.authOrigin}
-              isOperator={props.isOperator}
-            />
-            <TeaCmsSiteTrigger site={site} sites={sites} />
-            <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>
-              {isObsidian ? `${routeId.replaceAll("/", " / ")}.md` : routeId}
-            </span>
-          </div>
-          <div mix={cmsTopGroupStyles}>
-            <div
-              id="cms-presence"
-              data-peers="0"
-              aria-live="polite"
-              mix={cmsPresenceStyles}
-            />
-            <div mix={cmsSegmentedStyles} role="group" aria-label="Editor view">
-              <button type="button" data-view-btn="edit" aria-pressed="false">
-                Edit
-              </button>
-              <button type="button" data-view-btn="split" aria-pressed="true">
-                Split
-              </button>
-              <button
-                type="button"
-                data-view-btn="preview"
-                aria-pressed="false"
+        <StudioShell
+          workspaceId="site-editor-root"
+          workspaceAttrs={{
+            "data-site": site.id,
+            "data-user-handle": props.user.handle,
+            "data-features": JSON.stringify(site.features),
+            "data-public-origin": basePublic,
+            "data-rkey": note?.rkey ?? "",
+          }}
+          sidebarToggleId="cms-sidebar-toggle"
+          sidebarBackdropId="cms-sidebar-backdrop"
+          sidebarToggleLabel="Toggle files sidebar"
+          topLeft={
+            <>
+              <TeaCmsDomainSwitcher
+                origin={origin}
+                authOrigin={props.authOrigin}
+                isOperator={props.isOperator}
+              />
+              <TeaCmsSiteTrigger site={site} sites={sites} />
+              <span mix={studioTopSlashStyles}>/</span>
+              <span mix={studioTopCrumbStyles}>
+                {isObsidian ? `${routeId.replaceAll("/", " / ")}.md` : routeId}
+              </span>
+            </>
+          }
+          topRight={
+            <>
+              <div
+                id="cms-presence"
+                data-peers="0"
+                aria-live="polite"
+                mix={cmsPresenceStyles}
+              />
+              <div
+                mix={cmsSegmentedStyles}
+                role="group"
+                aria-label="Editor view"
               >
-                Preview
+                <button
+                  type="button"
+                  data-view-btn="edit"
+                  aria-pressed="false"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  data-view-btn="split"
+                  aria-pressed="true"
+                >
+                  Split
+                </button>
+                <button
+                  type="button"
+                  data-view-btn="preview"
+                  aria-pressed="false"
+                >
+                  Preview
+                </button>
+              </div>
+              <span id="page-save-status" mix={cmsStatusStyles}>
+                {note ? "Live" : "New"}
+              </span>
+              <button id="page-save-btn" type="button" mix={cmsSaveBtnStyles}>
+                Publish<span mix={cmsKbdHintStyles}> (⌘S)</span>
               </button>
-            </div>
-            <span id="page-save-status" mix={cmsStatusStyles}>
-              {note ? "Live" : "New"}
-            </span>
-            <button id="page-save-btn" type="button" mix={cmsSaveBtnStyles}>
-              Publish<span mix={cmsKbdHintStyles}> (⌘S)</span>
-            </button>
-          </div>
-        </header>
-
-        <div
-          id="site-editor-root"
-          data-workspace-grid="true"
-          data-site={site.id}
-          data-user-handle={props.user.handle}
-          data-features={JSON.stringify(site.features)}
-          data-public-origin={basePublic}
-          data-rkey={note?.rkey ?? ""}
-          mix={cmsWorkspaceGridStyles}
+            </>
+          }
+          sidebar={
+            <TeaCmsSidebar
+              user={props.user}
+              localDomain={props.localDomain}
+              site={site}
+              sites={sites}
+              activeTab="pages"
+              routeId={routeId}
+              note={note}
+              allNotes={allNotes}
+              stats={stats}
+              sitePublicOrigin={props.sitePublicOrigin}
+              authOrigin={props.authOrigin}
+              pluginTabs={props.pluginTabs}
+            />
+          }
         >
-          <div
-            id="cms-sidebar-backdrop"
-            data-open="false"
-            mix={cmsSidebarBackdropStyles}
-          />
-          <TeaCmsSidebar
-            user={props.user}
-            localDomain={props.localDomain}
-            site={site}
-            sites={sites}
-            activeTab="pages"
-            routeId={routeId}
-            note={note}
-            allNotes={allNotes}
-            stats={stats}
-            sitePublicOrigin={props.sitePublicOrigin}
-            authOrigin={props.authOrigin}
-            pluginTabs={props.pluginTabs}
-          />
-
           <div id="cms-panes" data-view="split" mix={cmsPanesStyles}>
             <section data-editor-pane="true" mix={cmsEditorPaneStyles}>
               <TeaCmsPageSettings
@@ -446,7 +456,7 @@ export function TeaCmsEditor(
               <TeaCmsVibeControls themeTokens={themeTokens} />
             </section>
           </div>
-        </div>
+        </StudioShell>
 
         <TeaCmsEditorDialogs routeId={routeId} liveUrl={liveUrl} />
       </body>

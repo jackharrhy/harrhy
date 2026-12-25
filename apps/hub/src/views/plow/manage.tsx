@@ -9,24 +9,25 @@ import {
   Stack,
 } from "@harrhy/ui/native";
 import {
-  STUDIO_VIEW_TRANSITION_CSS,
-  studioBodyStyles,
+  StudioAccessDenied,
+  StudioCard,
+  studioDataTableStyles,
+  StudioDocument,
   studioFooterLinkStyles,
   StudioMainPane,
+  StudioPageHeader,
   StudioShell,
   studioSidebarFooterRowStyles,
   StudioSidebarNav,
+  StudioStatCard,
+  StudioStatGrid,
+  StudioStatusPill,
+  StudioTableCard,
   studioTopCrumbStyles,
   studioTopSlashStyles,
   type StudioNavSection,
 } from "@harrhy/ui/studio";
-import {
-  cleanTheme,
-  extendTheme,
-  themeRoot,
-  themeStyles,
-  tokens,
-} from "@harrhy/ui/theme";
+import { cleanTheme, extendTheme, tokens } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
 import { DomainSwitcher } from "../domain-switcher.tsx";
 import type { ListWithCounts } from "../../orbs/lists/store.ts";
@@ -118,71 +119,6 @@ const handleChipStyles = css({
   whiteSpace: "nowrap",
 });
 
-const pageHeaderStyles = css({
-  display: "flex",
-  alignItems: "flex-start",
-  justifyContent: "space-between",
-  gap: "1rem",
-  flexWrap: "wrap",
-  paddingBottom: "0.9rem",
-  borderBottom: `1px solid ${tokens.border}`,
-});
-
-const pageTitleStyles = css({
-  margin: 0,
-  fontSize: "1.25rem",
-  fontWeight: 700,
-  letterSpacing: "-0.015em",
-  lineHeight: 1.25,
-});
-
-const pageSubtitleStyles = css({
-  margin: "0.25rem 0 0",
-  fontSize: "0.85rem",
-  color: tokens.muted,
-});
-
-const statGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(11rem, 1fr))",
-  gap: "0.75rem",
-});
-
-const statCardStyles = css({
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "0.5rem",
-  padding: "0.9rem 1.05rem",
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.25rem",
-});
-
-const statLabelStyles = css({
-  fontSize: "0.73rem",
-  fontWeight: 600,
-  textTransform: "uppercase",
-  letterSpacing: "0.04em",
-  color: tokens.muted,
-});
-
-const statValueStyles = css({
-  fontSize: "1.45rem",
-  fontWeight: 700,
-  fontVariantNumeric: "tabular-nums",
-  lineHeight: 1.15,
-});
-
-const studioCardStyles = css({
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "0.5rem",
-  padding: "1.1rem 1.25rem",
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.9rem",
-});
-
 const studioCardHeaderStyles = css({
   display: "flex",
   alignItems: "center",
@@ -202,68 +138,6 @@ const formGridTwoColStyles = css({
   display: "grid",
   gridTemplateColumns: "repeat(auto-fit, minmax(15rem, 1fr))",
   gap: "0.85rem",
-});
-
-const tableCardStyles = css({
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "0.5rem",
-  overflowX: "auto",
-});
-
-const dataTableStyles = css({
-  width: "100%",
-  borderCollapse: "collapse",
-  fontSize: "0.82rem",
-  "& th, & td": {
-    textAlign: "left",
-    padding: "0.65rem 0.9rem",
-    borderBottom: `1px solid ${tokens.border}`,
-    verticalAlign: "middle",
-  },
-  "& th": {
-    fontSize: "0.73rem",
-    fontWeight: 600,
-    textTransform: "uppercase",
-    letterSpacing: "0.04em",
-    color: tokens.muted,
-    background: tokens.canvas,
-    whiteSpace: "nowrap",
-  },
-  "& tbody tr:last-child td": {
-    borderBottom: "none",
-  },
-});
-
-const statusPillStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  padding: "0.14rem 0.48rem",
-  borderRadius: "999px",
-  fontSize: "0.72rem",
-  fontWeight: 600,
-  fontFamily: tokens.font.mono,
-  lineHeight: 1.3,
-  background: "#eef2f4",
-  color: "#334155",
-  "&[data-status='healthy'], &[data-status='confirmed'], &[data-status='live']":
-    {
-      background: "#dcfce7",
-      color: "#166534",
-    },
-  "&[data-status='degraded'], &[data-status='pending'], &[data-status='outbox']":
-    {
-      background: "#fef3c7",
-      color: "#92400e",
-    },
-  "&[data-status='down'], &[data-status='failed']": {
-    background: "#fee2e2",
-    color: "#991b1b",
-  },
-  "&[data-status='idle']": {
-    background: "#f1f5f9",
-    color: "#64748b",
-  },
 });
 
 const SELECT_STYLE =
@@ -307,34 +181,6 @@ function buildManageHref(tab: PlowManageTab): string {
   return plowRoutes.manage.href(undefined, { searchParams: { tab } });
 }
 
-function StatusPill(handle: Handle<{ status: string; label?: string }>) {
-  return () => (
-    <span data-status={handle.props.status} mix={statusPillStyles}>
-      {handle.props.label ?? handle.props.status}
-    </span>
-  );
-}
-
-function PlowManageDocument(
-  handle: Handle<{ title: string; children: RemixNode }>,
-) {
-  return () => (
-    <html lang="en" {...themeRoot} mix={themeStyles(plowStudioTheme)}>
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" type="image/png" href="/favicon.png" />
-        <title>{handle.props.title}</title>
-        <style>{STUDIO_VIEW_TRANSITION_CSS}</style>
-      </head>
-      <body mix={studioBodyStyles}>
-        {handle.props.children}
-        <script type="module" src="/assets/harbour-client.js" />
-      </body>
-    </html>
-  );
-}
-
 export interface PlowManagePageProps {
   readonly actor: string;
   readonly actorDid?: string;
@@ -364,7 +210,7 @@ function MailingListCard(
     const { plowList } = props;
 
     return (
-    <div mix={studioCardStyles}>
+    <StudioCard>
       <div mix={studioCardHeaderStyles}>
         <div>
           <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
@@ -372,7 +218,7 @@ function MailingListCard(
               {plowList ? plowList.name : "Where the Plow"} Mailing List
             </h2>
             {plowList ? (
-              <StatusPill
+              <StudioStatusPill
                 status={plowList.nightmail_list_id ? "live" : "outbox"}
                 label={
                   plowList.nightmail_list_id
@@ -433,7 +279,7 @@ function MailingListCard(
           </div>
         </div>
       ) : null}
-    </div>
+    </StudioCard>
   );
   };
 }
@@ -454,41 +300,28 @@ function FeedsTab(handle: Handle<PlowManagePageProps>) {
 
   return (
     <>
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Feeds</h1>
-          <p mix={pageSubtitleStyles}>
-            Live AVL snowplow telemetry polling health and active fleet counts
-            across Newfoundland.
-          </p>
-        </div>
-      </div>
+      <StudioPageHeader
+        title="Feeds"
+        description="Live AVL snowplow telemetry polling health and active fleet counts across Newfoundland."
+      />
 
-      <div mix={statGridStyles}>
-        <div mix={statCardStyles}>
-          <span mix={statLabelStyles}>Healthy feeds</span>
-          <span mix={statValueStyles}>
-            {healthyCount} / {props.sources.length}
-          </span>
-        </div>
-        <div mix={statCardStyles}>
-          <span mix={statLabelStyles}>Vehicles (last poll)</span>
-          <span mix={statValueStyles}>{totalVehicles}</span>
-        </div>
-        <div mix={statCardStyles}>
-          <span mix={statLabelStyles}>Degraded or down</span>
-          <span mix={statValueStyles}>{unhealthyCount}</span>
-        </div>
+      <StudioStatGrid>
+        <StudioStatCard
+          label="Healthy feeds"
+          value={`${healthyCount} / ${props.sources.length}`}
+        />
+        <StudioStatCard label="Vehicles (last poll)" value={totalVehicles} />
+        <StudioStatCard label="Degraded or down" value={unhealthyCount} />
         {props.plowList ? (
-          <div mix={statCardStyles}>
-            <span mix={statLabelStyles}>Confirmed subscribers</span>
-            <span mix={statValueStyles}>{props.plowList.counts.confirmed}</span>
-          </div>
+          <StudioStatCard
+            label="Confirmed subscribers"
+            value={props.plowList.counts.confirmed}
+          />
         ) : null}
-      </div>
+      </StudioStatGrid>
 
-      <div mix={tableCardStyles}>
-        <table mix={dataTableStyles}>
+      <StudioTableCard>
+        <table mix={studioDataTableStyles}>
           <thead>
             <tr>
               <th>Source</th>
@@ -518,7 +351,10 @@ function FeedsTab(handle: Handle<PlowManagePageProps>) {
                   {source.id}
                 </td>
                 <td>
-                  <StatusPill status={source.health} />
+                  <StudioStatusPill
+                    status={source.health === "healthy" ? "ok" : source.health}
+                    label={source.health}
+                  />
                 </td>
                 <td style="font-variant-numeric:tabular-nums;font-weight:600">
                   {source.vehicleCount}
@@ -530,7 +366,7 @@ function FeedsTab(handle: Handle<PlowManagePageProps>) {
             ))}
           </tbody>
         </table>
-      </div>
+      </StudioTableCard>
 
       <MailingListCard
         listsOrigin={props.listsOrigin}
@@ -548,34 +384,28 @@ function MailingListTab(handle: Handle<PlowManagePageProps>) {
 
   return (
     <>
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Mailing List</h1>
-          <p mix={pageSubtitleStyles}>
-            Public signups on plow.harrhy.xyz delegate directly to ListsOrb for
-            unified double opt-in and Nightmail delivery.
-          </p>
-        </div>
-        <ButtonLink href={`${listsOrigin}/manage?list=plow`} variant="primary">
-          Open Lists Studio ↗
-        </ButtonLink>
-      </div>
+      <StudioPageHeader
+        title="Mailing List"
+        description="Public signups on plow.harrhy.xyz delegate directly to ListsOrb for unified double opt-in and Nightmail delivery."
+        actions={
+          <ButtonLink href={`${listsOrigin}/manage?list=plow`} variant="primary">
+            Open Lists Studio ↗
+          </ButtonLink>
+        }
+      />
 
       {plowList ? (
-        <div mix={statGridStyles}>
-          <div mix={statCardStyles}>
-            <span mix={statLabelStyles}>Confirmed</span>
-            <span mix={statValueStyles}>{plowList.counts.confirmed}</span>
-          </div>
-          <div mix={statCardStyles}>
-            <span mix={statLabelStyles}>Pending opt-in</span>
-            <span mix={statValueStyles}>{plowList.counts.pending}</span>
-          </div>
-          <div mix={statCardStyles}>
-            <span mix={statLabelStyles}>Unsubscribed</span>
-            <span mix={statValueStyles}>{plowList.counts.unsubscribed}</span>
-          </div>
-        </div>
+        <StudioStatGrid>
+          <StudioStatCard label="Confirmed" value={plowList.counts.confirmed} />
+          <StudioStatCard
+            label="Pending opt-in"
+            value={plowList.counts.pending}
+          />
+          <StudioStatCard
+            label="Unsubscribed"
+            value={plowList.counts.unsubscribed}
+          />
+        </StudioStatGrid>
       ) : null}
 
       <MailingListCard
@@ -595,16 +425,12 @@ function AccessTab(handle: Handle<PlowManagePageProps>) {
 
   return (
     <>
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Access</h1>
-          <p mix={pageSubtitleStyles}>
-            Grant or revoke delegated management access on Where the Plow.
-          </p>
-        </div>
-      </div>
+      <StudioPageHeader
+        title="Access"
+        description="Grant or revoke delegated management access on Where the Plow."
+      />
 
-      <div mix={studioCardStyles}>
+      <StudioCard>
         <h2 mix={sectionTitleStyles}>Grant role</h2>
         <form method="post" action={plowRoutes.manageAction.href()}>
           <input type="hidden" name="intent" value="grant" />
@@ -636,17 +462,17 @@ function AccessTab(handle: Handle<PlowManagePageProps>) {
             </div>
           </Stack>
         </form>
-      </div>
+      </StudioCard>
 
-      <div mix={studioCardStyles}>
+      <StudioCard>
         <h2 mix={sectionTitleStyles}>Active roles ({tuples.length})</h2>
         {tuples.length === 0 ? (
           <p style="margin:0;color:var(--hui-muted);font-size:0.84rem">
             No delegated roles configured.
           </p>
         ) : (
-          <div mix={tableCardStyles}>
-            <table mix={dataTableStyles}>
+          <StudioTableCard>
+            <table mix={studioDataTableStyles}>
               <thead>
                 <tr>
                   <th>Account</th>
@@ -711,9 +537,9 @@ function AccessTab(handle: Handle<PlowManagePageProps>) {
                 })}
               </tbody>
             </table>
-          </div>
+          </StudioTableCard>
         )}
-      </div>
+      </StudioCard>
     </>
   );
   };
@@ -726,24 +552,20 @@ function AuditTab(handle: Handle<PlowManagePageProps>) {
 
   return (
     <>
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Audit Log</h1>
-          <p mix={pageSubtitleStyles}>
-            Recent administrative actions recorded on Where the Plow.
-          </p>
-        </div>
-      </div>
+      <StudioPageHeader
+        title="Audit Log"
+        description="Recent administrative actions recorded on Where the Plow."
+      />
 
       {entries.length === 0 ? (
-        <div mix={studioCardStyles}>
+        <StudioCard>
           <p style="margin:0;color:var(--hui-muted);font-size:0.84rem">
             No audit log entries recorded yet.
           </p>
-        </div>
+        </StudioCard>
       ) : (
-        <div mix={tableCardStyles}>
-          <table mix={dataTableStyles}>
+        <StudioTableCard>
+          <table mix={studioDataTableStyles}>
             <thead>
               <tr>
                 <th>Time (UTC)</th>
@@ -781,7 +603,7 @@ function AuditTab(handle: Handle<PlowManagePageProps>) {
               ))}
             </tbody>
           </table>
-        </div>
+        </StudioTableCard>
       )}
     </>
   );
@@ -854,7 +676,12 @@ export function PlowManagePage(handle: Handle<PlowManagePageProps>) {
   }
 
   return (
-    <PlowManageDocument title={`Manage · ${SITE_TITLE}`}>
+    <StudioDocument
+      title={`Manage · ${SITE_TITLE}`}
+      theme={plowStudioTheme}
+      clientScript="/assets/harbour-client.js"
+      head={<link rel="icon" type="image/png" href="/favicon.png" />}
+    >
       <StudioShell
         topLeft={
           <>
@@ -901,17 +728,16 @@ export function PlowManagePage(handle: Handle<PlowManagePageProps>) {
             }
           />
         }
-        main={
-          <StudioMainPane>
-            {props.notice ? (
-              <Notice tone="success">{props.notice}</Notice>
-            ) : null}
-            {props.error ? <Notice tone="danger">{props.error}</Notice> : null}
-            {tabContent}
-          </StudioMainPane>
-        }
-      />
-    </PlowManageDocument>
+      >
+        <StudioMainPane>
+          {props.notice ? (
+            <Notice tone="success">{props.notice}</Notice>
+          ) : null}
+          {props.error ? <Notice tone="danger">{props.error}</Notice> : null}
+          {tabContent}
+        </StudioMainPane>
+      </StudioShell>
+    </StudioDocument>
   );
   };
 }
@@ -925,45 +751,33 @@ export function PlowManageForbidden(
   return () => {
     const props = handle.props;
     return (
-      <PlowManageDocument title={`Access Denied · ${SITE_TITLE}`}>
-        <StudioShell
-          hideSidebar
-          topLeft={
-            <>
-              <a href={plowRoutes.home.href()} mix={studioBrandLinkStyles}>
-                plow.harrhy.xyz
-              </a>
-              <span mix={studioTopSlashStyles}>/</span>
-              <span mix={studioTopCrumbStyles}>Manage</span>
-            </>
-          }
-          topRight={
-            <a
-              href={plowRoutes.home.href()}
-              data-rmx-document
-              mix={topMapLinkStyles}
-            >
-              View Map ↗
+      <StudioAccessDenied
+        title={`Access Denied · ${SITE_TITLE}`}
+        theme={plowStudioTheme}
+        clientScript="/assets/harbour-client.js"
+        head={<link rel="icon" type="image/png" href="/favicon.png" />}
+        topLeft={
+          <>
+            <a href={plowRoutes.home.href()} mix={studioBrandLinkStyles}>
+              plow.harrhy.xyz
             </a>
-          }
-          main={
-            <StudioMainPane maxWidth="36rem">
-              <div mix={studioCardStyles}>
-                <h1 mix={pageTitleStyles}>Access denied</h1>
-                <Notice tone="danger">
-                  Signed in as {props.actorHandle ?? props.actorDid}, which does
-                  not have permission to manage Where the Plow.
-                </Notice>
-                <div>
-                  <ButtonLink href={plowRoutes.home.href()} variant="secondary">
-                    Back to the map
-                  </ButtonLink>
-                </div>
-              </div>
-            </StudioMainPane>
-          }
-        />
-      </PlowManageDocument>
+            <span mix={studioTopSlashStyles}>/</span>
+            <span mix={studioTopCrumbStyles}>Manage</span>
+          </>
+        }
+        topRight={
+          <a
+            href={plowRoutes.home.href()}
+            data-rmx-document
+            mix={topMapLinkStyles}
+          >
+            View Map ↗
+          </a>
+        }
+        message={`Signed in as ${props.actorHandle ?? props.actorDid}, which does not have permission to manage Where the Plow.`}
+        backHref={plowRoutes.home.href()}
+        backLabel="Back to the map"
+      />
     );
   };
 }

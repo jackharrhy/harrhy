@@ -1,10 +1,8 @@
-import { studioBodyStyles, type StudioNavSection } from "@harrhy/ui/studio";
+import { StudioDocument, type StudioNavSection } from "@harrhy/ui/studio";
 import {
   composeTheme,
   densityOverrides,
   graphiteTheme,
-  themeRoot,
-  themeStyles,
   tokens,
   type ThemeTokens,
 } from "@harrhy/ui/theme";
@@ -57,18 +55,14 @@ export function ShowcaseDocument(
   return () => {
     const props = handle.props;
     return (
-      <html lang="en" {...themeRoot} mix={themeStyles(props.theme)}>
-        <head>
-          <meta charSet="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <title>{props.title}</title>
-          <style>{SHOWCASE_RESET_CSS}</style>
-        </head>
-        <body mix={studioBodyStyles}>
-          {props.children}
-          <script type="module" src="/assets/harbour-client.js" />
-        </body>
-      </html>
+      <StudioDocument
+        title={props.title}
+        theme={props.theme}
+        head={<style>{SHOWCASE_RESET_CSS}</style>}
+        clientScript="/assets/harbour-client.js"
+      >
+        {props.children}
+      </StudioDocument>
     );
   };
 }

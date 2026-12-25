@@ -1,6 +1,11 @@
 import { css, type Handle, type RemixNode } from "remix/component";
-import { Badge, Button, ButtonLink, Input } from "./components.tsx";
-import { tokens } from "./theme.ts";
+import { Badge, Button, ButtonLink, Input, Notice } from "./components.tsx";
+import {
+  themeRoot,
+  themeStyles,
+  tokens,
+  type ThemeTokens,
+} from "./theme.ts";
 
 export const studioBodyStyles = css({
   margin: 0,
@@ -409,7 +414,7 @@ export interface StudioShellProps {
   topLeft: RemixNode;
   topRight?: RemixNode;
   sidebar?: RemixNode;
-  main: RemixNode;
+  children?: RemixNode;
   workspaceId?: string;
   workspaceAttrs?: Record<string, string | undefined>;
   hideSidebar?: boolean;
@@ -477,7 +482,7 @@ export function StudioShell(handle: Handle<StudioShellProps>) {
             />
           )}
           {!props.hideSidebar && props.sidebar}
-          {props.main}
+          {props.children}
         </div>
       </>
     );
@@ -1136,4 +1141,308 @@ export function CollectionJumpGrid(
       ))}
     </div>
   );
+}
+
+// =============================================================================
+// Consolidated Studio Document & Page Primitives
+// =============================================================================
+
+export interface StudioDocumentProps {
+  title: string;
+  theme: Readonly<ThemeTokens>;
+  head?: RemixNode;
+  clientScript?: string;
+  viewTransitions?: boolean;
+  bodyAttrs?: Record<string, string | undefined>;
+  children?: RemixNode;
+}
+
+export function StudioDocument(handle: Handle<StudioDocumentProps>) {
+  return () => {
+    const {
+      title,
+      theme,
+      head,
+      clientScript,
+      viewTransitions = true,
+      bodyAttrs,
+      children,
+    } = handle.props;
+    return (
+      <html lang="en" {...themeRoot} mix={themeStyles(theme)}>
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <title>{title}</title>
+          {viewTransitions ? <style>{STUDIO_VIEW_TRANSITION_CSS}</style> : null}
+          {head}
+        </head>
+        <body {...bodyAttrs} mix={studioBodyStyles}>
+          {children}
+          {clientScript ? <script type="module" src={clientScript} /> : null}
+        </body>
+      </html>
+    );
+  };
+}
+
+const studioPageHeaderStyles = css({
+  display: "flex",
+  alignItems: "flex-start",
+  justifyContent: "space-between",
+  gap: "1rem",
+  flexWrap: "wrap",
+  paddingBottom: "0.9rem",
+  borderBottom: `1px solid ${tokens.border}`,
+});
+
+const studioPageTitleStyles = css({
+  margin: 0,
+  fontSize: "1.25rem",
+  fontWeight: 700,
+  letterSpacing: "-0.015em",
+  lineHeight: 1.25,
+  color: tokens.ink,
+});
+
+const studioPageSubtitleStyles = css({
+  margin: "0.25rem 0 0",
+  fontSize: "0.85rem",
+  color: tokens.muted,
+});
+
+export interface StudioPageHeaderProps {
+  title: string;
+  description?: string;
+  actions?: RemixNode;
+}
+
+export function StudioPageHeader(handle: Handle<StudioPageHeaderProps>) {
+  return () => {
+    const { title, description, actions } = handle.props;
+    return (
+      <div mix={studioPageHeaderStyles}>
+        <div>
+          <h1 mix={studioPageTitleStyles}>{title}</h1>
+          {description ? (
+            <p mix={studioPageSubtitleStyles}>{description}</p>
+          ) : null}
+        </div>
+        {actions ? (
+          <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
+            {actions}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+}
+
+export const studioStatGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(11rem, 1fr))",
+  gap: "0.75rem",
+});
+
+export const studioStatCardStyles = css({
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "0.5rem",
+  padding: "0.9rem 1.05rem",
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.25rem",
+});
+
+const studioStatLabelStyles = css({
+  fontSize: "0.73rem",
+  fontWeight: 600,
+  textTransform: "uppercase",
+  letterSpacing: "0.04em",
+  color: tokens.muted,
+});
+
+const studioStatValueStyles = css({
+  fontSize: "1.45rem",
+  fontWeight: 700,
+  fontVariantNumeric: "tabular-nums",
+  lineHeight: 1.15,
+  color: tokens.ink,
+});
+
+const studioStatNoteStyles = css({
+  fontSize: "0.75rem",
+  color: tokens.muted,
+});
+
+export function StudioStatGrid(handle: Handle<{ children?: RemixNode }>) {
+  return () => <div mix={studioStatGridStyles}>{handle.props.children}</div>;
+}
+
+export function StudioStatCard(
+  handle: Handle<{
+    label: string;
+    value: string | number;
+    note?: string;
+  }>,
+) {
+  return () => {
+    const { label, value, note } = handle.props;
+    return (
+      <div mix={studioStatCardStyles}>
+        <span mix={studioStatLabelStyles}>{label}</span>
+        <span mix={studioStatValueStyles}>{value}</span>
+        {note ? <span mix={studioStatNoteStyles}>{note}</span> : null}
+      </div>
+    );
+  };
+}
+
+export const studioCardStyles = css({
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "0.55rem",
+  padding: "1.1rem 1.2rem",
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.85rem",
+});
+
+export function StudioCard(handle: Handle<{ children?: RemixNode }>) {
+  return () => <div mix={studioCardStyles}>{handle.props.children}</div>;
+}
+
+export const studioTableCardStyles = css({
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "0.55rem",
+  overflowX: "auto",
+});
+
+export const studioDataTableStyles = css({
+  width: "100%",
+  borderCollapse: "collapse",
+  fontSize: "0.84rem",
+  "& th": {
+    textAlign: "left",
+    fontSize: "0.72rem",
+    fontWeight: 650,
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
+    color: tokens.muted,
+    padding: "0.6rem 0.85rem",
+    borderBottom: `1px solid ${tokens.border}`,
+    background: tokens.canvas,
+    whiteSpace: "nowrap",
+  },
+  "& td": {
+    padding: "0.65rem 0.85rem",
+    borderBottom: `1px solid ${tokens.border}`,
+    verticalAlign: "middle",
+  },
+  "& tbody tr:last-child td": {
+    borderBottom: "none",
+  },
+});
+
+export function StudioTableCard(handle: Handle<{ children?: RemixNode }>) {
+  return () => <div mix={studioTableCardStyles}>{handle.props.children}</div>;
+}
+
+export const studioStatusPillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.3rem",
+  padding: "0.14rem 0.5rem",
+  borderRadius: "999px",
+  fontSize: "0.73rem",
+  fontWeight: 600,
+  fontFamily: tokens.font.mono,
+  background: tokens.canvas,
+  color: tokens.muted,
+  "&[data-status='live'], &[data-status='active'], &[data-status='ok'], &[data-status='confirmed'], &[data-status='sent']":
+    {
+      background: "#dcfce7",
+      color: "#166534",
+    },
+  "&[data-status='degraded'], &[data-status='pending'], &[data-status='warning'], &[data-status='outbox'], &[data-status='draft']":
+    {
+      background: "#fef3c7",
+      color: "#92400e",
+    },
+  "&[data-status='down'], &[data-status='failed'], &[data-status='error']": {
+    background: "#fee2e2",
+    color: "#991b1b",
+  },
+  "&[data-status='unsubscribed'], &[data-status='idle']": {
+    background: "#f1f5f9",
+    color: "#64748b",
+  },
+});
+
+export function StudioStatusPill(
+  handle: Handle<{ status: string; label?: string }>,
+) {
+  return () => (
+    <span data-status={handle.props.status} mix={studioStatusPillStyles}>
+      {handle.props.label ?? handle.props.status}
+    </span>
+  );
+}
+
+export interface StudioAccessDeniedProps {
+  title: string;
+  theme: Readonly<ThemeTokens>;
+  topLeft: RemixNode;
+  topRight?: RemixNode;
+  heading?: string;
+  message: string;
+  backHref?: string;
+  backLabel?: string;
+  action?: RemixNode;
+  clientScript?: string;
+  head?: RemixNode;
+}
+
+export function StudioAccessDenied(handle: Handle<StudioAccessDeniedProps>) {
+  return () => {
+    const {
+      title,
+      theme,
+      topLeft,
+      topRight,
+      heading = "Access denied",
+      message,
+      backHref,
+      backLabel,
+      action,
+      clientScript,
+      head,
+    } = handle.props;
+    return (
+      <StudioDocument
+        title={title}
+        theme={theme}
+        head={head}
+        clientScript={clientScript}
+      >
+        <StudioShell hideSidebar topLeft={topLeft} topRight={topRight}>
+          <StudioMainPane maxWidth="38rem">
+            <StudioCard>
+              <h1 mix={studioPageTitleStyles}>{heading}</h1>
+              <Notice tone="danger">{message}</Notice>
+              <div>
+                {action ??
+                  (backHref && backLabel ? (
+                    <ButtonLink href={backHref} variant="secondary">
+                      {backLabel}
+                    </ButtonLink>
+                  ) : null)}
+              </div>
+            </StudioCard>
+          </StudioMainPane>
+        </StudioShell>
+      </StudioDocument>
+    );
+  };
 }

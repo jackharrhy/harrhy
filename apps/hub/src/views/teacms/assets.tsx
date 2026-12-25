@@ -1,5 +1,9 @@
 import { Badge, Inline, Notice, Panel, Stack, Text } from "@harrhy/ui/native";
-import { studioTopCrumbStyles, studioTopSlashStyles } from "@harrhy/ui/studio";
+import {
+  StudioShell,
+  studioTopCrumbStyles,
+  studioTopSlashStyles,
+} from "@harrhy/ui/studio";
 import { themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { css, unsafeHTML, type Handle } from "remix/component";
 import { getNoteRouteId, type GardenNote } from "../../shared/garden.ts";
@@ -12,7 +16,6 @@ import {
 } from "./asset-gallery.tsx";
 import {
   TeaCmsDomainSwitcher,
-  TeaCmsSidebarToggle,
   TeaCmsSiteTrigger,
   type TeaCmsPluginTabItem,
 } from "./chrome.tsx";
@@ -24,13 +27,9 @@ import {
   cmsQuotaTrackStyles,
   cmsSaveBtnStyles,
   cmsSearchInputStyles,
-  cmsSidebarBackdropStyles,
   cmsSidebarFooterRowStyles,
   cmsStatusStyles,
-  cmsTopBarStyles,
-  cmsTopGroupStyles,
   cmsTopLinkStyles,
-  cmsWorkspaceGridStyles,
 } from "./styles.ts";
 
 const cmsUploadDropzoneStyles = css({
@@ -215,51 +214,50 @@ export function TeaCmsAssets(
         />
       </head>
       <body mix={[themeStyles(compactGraphiteTheme), themeRoot, cmsBodyStyles]}>
-        <header mix={cmsTopBarStyles}>
-          <div mix={cmsTopGroupStyles}>
-            <TeaCmsSidebarToggle ariaLabel="Toggle navigation sidebar" />
-            <TeaCmsDomainSwitcher
-              origin={props.origin}
-              authOrigin={props.authOrigin}
-              isOperator={isOperator}
-            />
-            <TeaCmsSiteTrigger site={site} sites={sites} hrefSuffix="/assets" />
-            <span mix={studioTopSlashStyles}>/</span>
-            <span id="cms-assets-crumb" mix={studioTopCrumbStyles}>
-              assets
-            </span>
-          </div>
-          <div mix={cmsTopGroupStyles}>
+        <StudioShell
+          workspaceId="site-assets-root"
+          workspaceAttrs={{ "data-site": site.id }}
+          sidebarToggleId="cms-sidebar-toggle"
+          sidebarBackdropId="cms-sidebar-backdrop"
+          sidebarToggleLabel="Toggle navigation sidebar"
+          topLeft={
+            <>
+              <TeaCmsDomainSwitcher
+                origin={props.origin}
+                authOrigin={props.authOrigin}
+                isOperator={isOperator}
+              />
+              <TeaCmsSiteTrigger
+                site={site}
+                sites={sites}
+                hrefSuffix="/assets"
+              />
+              <span mix={studioTopSlashStyles}>/</span>
+              <span id="cms-assets-crumb" mix={studioTopCrumbStyles}>
+                assets
+              </span>
+            </>
+          }
+          topRight={
             <span id="assets-status" mix={cmsStatusStyles}>
               {stats.assetCount} files · {formatBytes(stats.totalBytes)}
             </span>
-          </div>
-        </header>
-
-        <div
-          id="site-assets-root"
-          data-workspace-grid="true"
-          data-site={site.id}
-          mix={cmsWorkspaceGridStyles}
+          }
+          sidebar={
+            <TeaCmsSidebar
+              user={props.user}
+              localDomain={props.localDomain}
+              site={site}
+              sites={sites}
+              activeTab="assets"
+              allNotes={allNotes}
+              stats={stats}
+              sitePublicOrigin={props.sitePublicOrigin}
+              authOrigin={props.authOrigin}
+              pluginTabs={props.pluginTabs}
+            />
+          }
         >
-          <div
-            id="cms-sidebar-backdrop"
-            data-open="false"
-            mix={cmsSidebarBackdropStyles}
-          />
-          <TeaCmsSidebar
-            user={props.user}
-            localDomain={props.localDomain}
-            site={site}
-            sites={sites}
-            activeTab="assets"
-            allNotes={allNotes}
-            stats={stats}
-            sitePublicOrigin={props.sitePublicOrigin}
-            authOrigin={props.authOrigin}
-            pluginTabs={props.pluginTabs}
-          />
-
           <div mix={cmsAssetPaneShellStyles}>
             <main mix={[cmsAssetsMainStyles, css({ flex: 1, minHeight: 0 })]}>
               {pct >= 90 && (
@@ -520,7 +518,7 @@ export function TeaCmsAssets(
 
             <TeaCmsAssetGallery />
           </div>
-        </div>
+        </StudioShell>
       </body>
     </html>
     );

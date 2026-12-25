@@ -12,18 +12,25 @@ import {
 } from "@harrhy/ui/native";
 import { checkboxLabelStyles } from "@harrhy/ui/recipes";
 import {
-  STUDIO_VIEW_TRANSITION_CSS,
-  studioBodyStyles,
+  StudioAccessDenied,
+  StudioCard,
+  studioDataTableStyles,
+  StudioDocument,
   studioFooterLinkStyles,
   StudioMainPane,
+  StudioPageHeader,
   StudioShell,
   studioSidebarFooterRowStyles,
   StudioSidebarNav,
+  StudioStatCard,
+  StudioStatGrid,
+  StudioStatusPill,
+  StudioTableCard,
   studioTopCrumbStyles,
   studioTopSlashStyles,
   type StudioNavSection,
 } from "@harrhy/ui/studio";
-import { cleanTheme, themeRoot, themeStyles } from "@harrhy/ui/theme";
+import { cleanTheme } from "@harrhy/ui/theme";
 import type { Handle, RemixNode } from "remix/component";
 import { campaignBodyToBlockHtml } from "../../orbs/lists/nightmail.ts";
 import { DomainSwitcher } from "../domain-switcher.tsx";
@@ -36,27 +43,16 @@ import type {
 import { displayAccountLabel } from "../../shared/account-labels.ts";
 import {
   COMPACT_SELECT_STYLE,
-  dataTableStyles,
   filterPillLinkStyles,
   filterPillStripStyles,
   filterToolbarStyles,
   formGridTwoColStyles,
   htmlPreviewBoxStyles,
   outboxItemStyles,
-  pageHeaderStyles,
-  pageSubtitleStyles,
-  pageTitleStyles,
   sectionTitleStyles,
   SELECT_STYLE,
-  statCardStyles,
-  statGridStyles,
-  statLabelStyles,
-  statusPillStyles,
-  statValueStyles,
   studioBrandLinkStyles,
   studioCardHeaderStyles,
-  studioCardStyles,
-  tableCardStyles,
 } from "./styles.ts";
 
 export type ListsManageTab =
@@ -126,33 +122,6 @@ function buildManageHref(params: {
   return qs ? `/manage?${qs}` : "/manage";
 }
 
-function StatusPill(handle: Handle<{ status: string; label?: string }>) {
-  return () => (
-    <span data-status={handle.props.status} mix={statusPillStyles}>
-      {handle.props.label ?? handle.props.status}
-    </span>
-  );
-}
-
-function ListsManageDocument(
-  handle: Handle<{ title: string; children: RemixNode }>,
-) {
-  return () => (
-    <html lang="en" {...themeRoot} mix={themeStyles(cleanTheme)}>
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{handle.props.title}</title>
-        <style>{STUDIO_VIEW_TRANSITION_CSS}</style>
-      </head>
-      <body mix={studioBodyStyles}>
-        {handle.props.children}
-        <script type="module" src="/assets/harbour-client.js" />
-      </body>
-    </html>
-  );
-}
-
 export interface ListsManagePageProps {
   readonly actorDid: string;
   readonly actorHandle: string;
@@ -207,44 +176,29 @@ function OverviewTab(handle: Handle<ListsManagePageProps>) {
 
   return (
     <>
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Overview</h1>
-          <p mix={pageSubtitleStyles}>
-            Unified mailing list directory, double opt-in subscriptions, and
-            Nightmail campaign gateway.
-          </p>
-        </div>
-        {snapshot.capabilities.canSendAny ? (
-          <ButtonLink
-            href={buildManageHref({ tab: "campaigns", list: selectedListId })}
-            variant="primary"
-          >
-            Compose campaign
-          </ButtonLink>
-        ) : null}
-      </div>
+      <StudioPageHeader
+        title="Overview"
+        description="Unified mailing list directory, double opt-in subscriptions, and Nightmail campaign gateway."
+        actions={
+          snapshot.capabilities.canSendAny ? (
+            <ButtonLink
+              href={buildManageHref({ tab: "campaigns", list: selectedListId })}
+              variant="primary"
+            >
+              Compose campaign
+            </ButtonLink>
+          ) : undefined
+        }
+      />
 
-      <div mix={statGridStyles}>
-        <div mix={statCardStyles}>
-          <span mix={statLabelStyles}>Confirmed</span>
-          <span mix={statValueStyles}>{confirmedTotal}</span>
-        </div>
-        <div mix={statCardStyles}>
-          <span mix={statLabelStyles}>Pending opt-in</span>
-          <span mix={statValueStyles}>{pendingTotal}</span>
-        </div>
-        <div mix={statCardStyles}>
-          <span mix={statLabelStyles}>Unsubscribed</span>
-          <span mix={statValueStyles}>{unsubscribedTotal}</span>
-        </div>
-        <div mix={statCardStyles}>
-          <span mix={statLabelStyles}>Campaigns sent</span>
-          <span mix={statValueStyles}>{sentCampaigns}</span>
-        </div>
-      </div>
+      <StudioStatGrid>
+        <StudioStatCard label="Confirmed" value={confirmedTotal} />
+        <StudioStatCard label="Pending opt-in" value={pendingTotal} />
+        <StudioStatCard label="Unsubscribed" value={unsubscribedTotal} />
+        <StudioStatCard label="Campaigns sent" value={sentCampaigns} />
+      </StudioStatGrid>
 
-      <div mix={studioCardStyles}>
+      <StudioCard>
         <div mix={studioCardHeaderStyles}>
           <h2 mix={sectionTitleStyles}>Lists ({scopedLists.length})</h2>
           {snapshot.capabilities.isSuperadmin ? (
@@ -256,8 +210,8 @@ function OverviewTab(handle: Handle<ListsManagePageProps>) {
             </ButtonLink>
           ) : null}
         </div>
-        <div mix={tableCardStyles}>
-          <table mix={dataTableStyles}>
+        <StudioTableCard>
+          <table mix={studioDataTableStyles}>
             <thead>
               <tr>
                 <th>List</th>
@@ -293,10 +247,13 @@ function OverviewTab(handle: Handle<ListsManagePageProps>) {
                           title={`Open ${list.name} in Nightmail (${list.nightmail_list_id})`}
                           style="text-decoration:none"
                         >
-                          <StatusPill status="live" label="Nightmail ↗" />
+                          <StudioStatusPill status="live" label="Nightmail ↗" />
                         </a>
                       ) : (
-                        <StatusPill status="outbox" label="local / outbox" />
+                        <StudioStatusPill
+                          status="outbox"
+                          label="local / outbox"
+                        />
                       )}
                     </td>
                     <td>
@@ -330,8 +287,8 @@ function OverviewTab(handle: Handle<ListsManagePageProps>) {
               })}
             </tbody>
           </table>
-        </div>
-      </div>
+        </StudioTableCard>
+      </StudioCard>
 
       {snapshot.outbox ? <OutboxPanel outbox={snapshot.outbox} /> : null}
     </>
@@ -346,38 +303,39 @@ function ListsTab(handle: Handle<ListsManagePageProps>) {
     ? (snapshot.lists.find((l) => l.list_id === editListId) ?? null)
     : null;
 
+  const showSync = snapshot.capabilities.isSuperadmin && !snapshot.outbox;
+
   return (
     <>
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Lists</h1>
-          <p mix={pageSubtitleStyles}>
-            Sender identities, public signup availability, default consent
-            sources, and Nightmail list bindings.
-          </p>
-        </div>
-        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
-          {snapshot.capabilities.isSuperadmin && !snapshot.outbox ? (
-            <form method="post" action="/manage/action">
-              <input type="hidden" name="intent" value="sync_nightmail" />
-              <Button type="submit" variant="secondary">
-                Sync to Nightmail
-              </Button>
-            </form>
-          ) : null}
-          {editing ? (
-            <ButtonLink
-              href={buildManageHref({ tab: "lists" })}
-              variant="secondary"
-            >
-              New list
-            </ButtonLink>
-          ) : null}
-        </div>
-      </div>
+      <StudioPageHeader
+        title="Lists"
+        description="Sender identities, public signup availability, default consent sources, and Nightmail list bindings."
+        actions={
+          showSync || editing ? (
+            <>
+              {showSync ? (
+                <form method="post" action="/manage/action">
+                  <input type="hidden" name="intent" value="sync_nightmail" />
+                  <Button type="submit" variant="secondary">
+                    Sync to Nightmail
+                  </Button>
+                </form>
+              ) : null}
+              {editing ? (
+                <ButtonLink
+                  href={buildManageHref({ tab: "lists" })}
+                  variant="secondary"
+                >
+                  New list
+                </ButtonLink>
+              ) : null}
+            </>
+          ) : undefined
+        }
+      />
 
-      <div mix={tableCardStyles}>
-        <table mix={dataTableStyles}>
+      <StudioTableCard>
+        <table mix={studioDataTableStyles}>
           <thead>
             <tr>
               <th>Slug</th>
@@ -418,17 +376,20 @@ function ListsTab(handle: Handle<ListsManagePageProps>) {
                       title={`Open ${list.name} in Nightmail (${list.nightmail_list_id})`}
                       style="text-decoration:none"
                     >
-                      <StatusPill status="live" label={`${list.name} ↗`} />
+                      <StudioStatusPill
+                        status="live"
+                        label={`${list.name} ↗`}
+                      />
                     </a>
                   ) : (
-                    <StatusPill status="outbox" label="Not linked" />
+                    <StudioStatusPill status="outbox" label="Not linked" />
                   )}
                 </td>
                 <td>
                   {list.public_signup === 1 ? (
-                    <StatusPill status="confirmed" label="public" />
+                    <StudioStatusPill status="confirmed" label="public" />
                   ) : (
-                    <StatusPill status="unsubscribed" label="private" />
+                    <StudioStatusPill status="unsubscribed" label="private" />
                   )}
                 </td>
                 <td style="font-variant-numeric:tabular-nums">
@@ -451,10 +412,10 @@ function ListsTab(handle: Handle<ListsManagePageProps>) {
             ))}
           </tbody>
         </table>
-      </div>
+      </StudioTableCard>
 
       {snapshot.capabilities.isSuperadmin ? (
-        <div mix={studioCardStyles}>
+        <StudioCard>
           <h2 mix={sectionTitleStyles}>
             {editing ? `Edit list: ${editing.name}` : "Create or update a list"}
           </h2>
@@ -553,7 +514,7 @@ function ListsTab(handle: Handle<ListsManagePageProps>) {
               </div>
             </Stack>
           </form>
-        </div>
+        </StudioCard>
       ) : null}
     </>
   );
@@ -689,14 +650,10 @@ function SubscribersTab(handle: Handle<ListsManagePageProps>) {
 
   return (
     <>
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Subscribers ({filteredLogical.length})</h1>
-          <p mix={pageSubtitleStyles}>
-            Unique subscribers deduplicated by email across your lists.
-          </p>
-        </div>
-      </div>
+      <StudioPageHeader
+        title={`Subscribers (${filteredLogical.length})`}
+        description="Unique subscribers deduplicated by email across your lists."
+      />
 
       <div mix={filterToolbarStyles}>
         <div mix={filterPillStripStyles}>
@@ -762,14 +719,14 @@ function SubscribersTab(handle: Handle<ListsManagePageProps>) {
       </div>
 
       {filteredLogical.length === 0 ? (
-        <div mix={studioCardStyles}>
+        <StudioCard>
           <p style="margin:0;color:var(--hui-muted)">
             No subscribers match the current filters.
           </p>
-        </div>
+        </StudioCard>
       ) : (
-        <div mix={tableCardStyles}>
-          <table mix={dataTableStyles}>
+        <StudioTableCard>
+          <table mix={studioDataTableStyles}>
             <thead>
               <tr>
                 <th>Subscriber</th>
@@ -863,7 +820,7 @@ function SubscribersTab(handle: Handle<ListsManagePageProps>) {
                     </div>
                   </td>
                   <td>
-                    <StatusPill status={person.primaryState} />
+                    <StudioStatusPill status={person.primaryState} />
                   </td>
                   <td style="max-width:18rem">
                     {person.consentSources.map((src) => (
@@ -899,7 +856,7 @@ function SubscribersTab(handle: Handle<ListsManagePageProps>) {
               ))}
             </tbody>
           </table>
-        </div>
+        </StudioTableCard>
       )}
     </>
   );
@@ -912,7 +869,7 @@ function OutboxPanel(
   return () => {
     const { outbox } = handle.props;
     return (
-      <div mix={studioCardStyles}>
+      <StudioCard>
         <div mix={studioCardHeaderStyles}>
           <h2 mix={sectionTitleStyles}>
             Dev Outbox ({outbox.length} captured, Nightmail API key not set)
@@ -939,7 +896,7 @@ function OutboxPanel(
               ))}
           </div>
         )}
-      </div>
+      </StudioCard>
     );
   };
 }
@@ -967,18 +924,13 @@ function CampaignsTab(handle: Handle<ListsManagePageProps>) {
 
   return (
     <>
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Campaigns</h1>
-          <p mix={pageSubtitleStyles}>
-            Draft plain-text dispatches, preview block HTML, and deliver via
-            Nightmail to confirmed subscribers.
-          </p>
-        </div>
-      </div>
+      <StudioPageHeader
+        title="Campaigns"
+        description="Draft plain-text dispatches, preview block HTML, and deliver via Nightmail to confirmed subscribers."
+      />
 
       {sendableLists.length > 0 ? (
-        <div mix={studioCardStyles}>
+        <StudioCard>
           <h2 mix={sectionTitleStyles}>Compose draft</h2>
           <form method="post" action="/manage/action">
             <input type="hidden" name="intent" value="draft_campaign" />
@@ -1038,20 +990,20 @@ function CampaignsTab(handle: Handle<ListsManagePageProps>) {
               </div>
             </Stack>
           </form>
-        </div>
+        </StudioCard>
       ) : null}
 
       {unsentCampaigns.map((campaign) => {
         const list = listById.get(campaign.list_id);
         const canSendThis = sendableSet.has(campaign.list_id);
         return (
-          <div key={campaign.campaign_id} mix={studioCardStyles}>
+          <StudioCard key={campaign.campaign_id}>
             <div mix={studioCardHeaderStyles}>
               <div>
                 <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
                   <h2 mix={sectionTitleStyles}>{campaign.subject}</h2>
                   <Badge>{list?.name ?? campaign.list_id}</Badge>
-                  <StatusPill status={campaign.state} />
+                  <StudioStatusPill status={campaign.state} />
                 </div>
                 <div style="font-size:0.78rem;color:var(--hui-muted);margin-top:0.2rem">
                   Target: {list?.counts.confirmed ?? 0} confirmed subscribers ·
@@ -1118,11 +1070,11 @@ function CampaignsTab(handle: Handle<ListsManagePageProps>) {
                 </Stack>
               </form>
             ) : null}
-          </div>
+          </StudioCard>
         );
       })}
 
-      <div mix={studioCardStyles}>
+      <StudioCard>
         <h2 mix={sectionTitleStyles}>
           Campaign history ({snapshot.campaigns.length})
         </h2>
@@ -1131,8 +1083,8 @@ function CampaignsTab(handle: Handle<ListsManagePageProps>) {
             No campaigns created yet.
           </p>
         ) : (
-          <div mix={tableCardStyles}>
-            <table mix={dataTableStyles}>
+          <StudioTableCard>
+            <table mix={studioDataTableStyles}>
               <thead>
                 <tr>
                   <th>List</th>
@@ -1151,7 +1103,7 @@ function CampaignsTab(handle: Handle<ListsManagePageProps>) {
                     </td>
                     <td style="font-weight:600">{c.subject}</td>
                     <td>
-                      <StatusPill status={c.state} />
+                      <StudioStatusPill status={c.state} />
                       {c.last_error ? (
                         <div style="font-size:0.74rem;color:var(--hui-danger);margin-top:0.2rem">
                           {c.last_error}
@@ -1173,9 +1125,9 @@ function CampaignsTab(handle: Handle<ListsManagePageProps>) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </StudioTableCard>
         )}
-      </div>
+      </StudioCard>
 
       {snapshot.outbox ? <OutboxPanel outbox={snapshot.outbox} /> : null}
     </>
@@ -1191,17 +1143,12 @@ function AccessTab(handle: Handle<ListsManagePageProps>) {
 
   return (
     <>
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Access Control</h1>
-          <p mix={pageSubtitleStyles}>
-            Delegate subscriber management or campaign sending per list or
-            globally across lists.harrhy.xyz.
-          </p>
-        </div>
-      </div>
+      <StudioPageHeader
+        title="Access Control"
+        description="Delegate subscriber management or campaign sending per list or globally across lists.harrhy.xyz."
+      />
 
-      <div mix={studioCardStyles}>
+      <StudioCard>
         <h2 mix={sectionTitleStyles}>Grant access</h2>
         <form method="post" action="/manage/action">
           <input type="hidden" name="intent" value="grant" />
@@ -1242,9 +1189,9 @@ function AccessTab(handle: Handle<ListsManagePageProps>) {
             </div>
           </Stack>
         </form>
-      </div>
+      </StudioCard>
 
-      <div mix={studioCardStyles}>
+      <StudioCard>
         <h2 mix={sectionTitleStyles}>
           Active permissions ({grantableTuples.length})
         </h2>
@@ -1253,8 +1200,8 @@ function AccessTab(handle: Handle<ListsManagePageProps>) {
             No delegated permissions configured.
           </p>
         ) : (
-          <div mix={tableCardStyles}>
-            <table mix={dataTableStyles}>
+          <StudioTableCard>
+            <table mix={studioDataTableStyles}>
               <thead>
                 <tr>
                   <th>Account</th>
@@ -1337,9 +1284,9 @@ function AccessTab(handle: Handle<ListsManagePageProps>) {
                 })}
               </tbody>
             </table>
-          </div>
+          </StudioTableCard>
         )}
-      </div>
+      </StudioCard>
     </>
   );
   };
@@ -1351,25 +1298,20 @@ function AuditTab(handle: Handle<ListsManagePageProps>) {
     const { snapshot } = props;
   return (
     <>
-      <div mix={pageHeaderStyles}>
-        <div>
-          <h1 mix={pageTitleStyles}>Audit Log</h1>
-          <p mix={pageSubtitleStyles}>
-            Append-only record of list changes, signups, confirmations,
-            unsubscribes, campaign sends, and access grants.
-          </p>
-        </div>
-      </div>
+      <StudioPageHeader
+        title="Audit Log"
+        description="Append-only record of list changes, signups, confirmations, unsubscribes, campaign sends, and access grants."
+      />
 
       {snapshot.audit.length === 0 ? (
-        <div mix={studioCardStyles}>
+        <StudioCard>
           <p style="margin:0;color:var(--hui-muted)">
             No audit log entries recorded yet.
           </p>
-        </div>
+        </StudioCard>
       ) : (
-        <div mix={tableCardStyles}>
-          <table mix={dataTableStyles}>
+        <StudioTableCard>
+          <table mix={studioDataTableStyles}>
             <thead>
               <tr>
                 <th>Time (UTC)</th>
@@ -1421,7 +1363,7 @@ function AuditTab(handle: Handle<ListsManagePageProps>) {
               ))}
             </tbody>
           </table>
-        </div>
+        </StudioTableCard>
       )}
     </>
   );
@@ -1523,7 +1465,11 @@ export function ListsManagePage(handle: Handle<ListsManagePageProps>) {
   }
 
   return (
-    <ListsManageDocument title="Manage · lists.harrhy.xyz">
+    <StudioDocument
+      title="Manage · lists.harrhy.xyz"
+      theme={cleanTheme}
+      clientScript="/assets/harbour-client.js"
+    >
       <StudioShell
         topLeft={
           <>
@@ -1569,7 +1515,7 @@ export function ListsManagePage(handle: Handle<ListsManagePageProps>) {
         }
         topRight={
           <div style="display:flex;align-items:center;gap:0.45rem">
-            <StatusPill
+            <StudioStatusPill
               status={snapshot.outbox ? "outbox" : "live"}
               label={snapshot.outbox ? "Dev outbox" : "Nightmail live"}
             />
@@ -1591,17 +1537,16 @@ export function ListsManagePage(handle: Handle<ListsManagePageProps>) {
             }
           />
         }
-        main={
-          <StudioMainPane>
-            {props.notice ? (
-              <Notice tone="success">{props.notice}</Notice>
-            ) : null}
-            {props.error ? <Notice tone="danger">{props.error}</Notice> : null}
-            {tabContent}
-          </StudioMainPane>
-        }
-      />
-    </ListsManageDocument>
+      >
+        <StudioMainPane>
+          {props.notice ? (
+            <Notice tone="success">{props.notice}</Notice>
+          ) : null}
+          {props.error ? <Notice tone="danger">{props.error}</Notice> : null}
+          {tabContent}
+        </StudioMainPane>
+      </StudioShell>
+    </StudioDocument>
   );
   };
 }
@@ -1615,36 +1560,23 @@ export function ListsManageForbidden(
   return () => {
     const props = handle.props;
     return (
-      <ListsManageDocument title="Access Denied · lists.harrhy.xyz">
-        <StudioShell
-          hideSidebar
-          topLeft={
-            <>
-              <a href="/" mix={studioBrandLinkStyles}>
-                lists.harrhy.xyz
-              </a>
-              <span mix={studioTopSlashStyles}>/</span>
-              <span mix={studioTopCrumbStyles}>Manage</span>
-            </>
-          }
-          main={
-            <StudioMainPane maxWidth="36rem">
-              <div mix={studioCardStyles}>
-                <h1 mix={pageTitleStyles}>Access denied</h1>
-                <Notice tone="danger">
-                  Account {props.actorHandle ?? props.actorDid} does not have
-                  permission to manage mailing lists on lists.harrhy.xyz.
-                </Notice>
-                <div>
-                  <ButtonLink href="/" variant="secondary">
-                    Back to mailing lists
-                  </ButtonLink>
-                </div>
-              </div>
-            </StudioMainPane>
-          }
-        />
-      </ListsManageDocument>
+      <StudioAccessDenied
+        title="Access Denied · lists.harrhy.xyz"
+        theme={cleanTheme}
+        clientScript="/assets/harbour-client.js"
+        topLeft={
+          <>
+            <a href="/" mix={studioBrandLinkStyles}>
+              lists.harrhy.xyz
+            </a>
+            <span mix={studioTopSlashStyles}>/</span>
+            <span mix={studioTopCrumbStyles}>Manage</span>
+          </>
+        }
+        message={`Account ${props.actorHandle ?? props.actorDid} does not have permission to manage mailing lists on lists.harrhy.xyz.`}
+        backHref="/"
+        backLabel="Back to mailing lists"
+      />
     );
   };
 }

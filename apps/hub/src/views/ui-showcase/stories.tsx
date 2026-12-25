@@ -313,8 +313,9 @@ export function UiPrimitivesPage(
               }
             />
           }
-          main={<StudioMainPane>{storyBody}</StudioMainPane>}
-        />
+        >
+          <StudioMainPane>{storyBody}</StudioMainPane>
+        </StudioShell>
       </ShowcaseDocument>
     );
   };
@@ -399,28 +400,27 @@ export function TeaCmsPrototype(_handle: Handle) {
           }
           topRight={<Badge>graphiteTheme · compact</Badge>}
           sidebar={<StudioSidebarNav sections={sections} />}
-          main={
-            <StudioMainPane>
-              <CollectionToolbar
-                title="TeaCMS Studio (cleanTheme)"
-                description="Uses @harrhy/ui/studio with a page tree and plugin tabs."
-                rightSlot={<Button variant="primary">Publish to ATProto</Button>}
-              />
-              <div mix={sectionCardStyles}>
-                <Field id="cms-title" label="Page Title">
-                  <Input id="cms-title" value="World of Orbs" />
-                </Field>
-                <Field id="cms-body" label="Markdown Body">
-                  <Textarea
-                    id="cms-body"
-                    rows={6}
-                    value={`# World of Orbs\n\nOne canonical stack: Remix 3 + Pure Lean 4 Core + @harrhy/orbit + @harrhy/ui.`}
-                  />
-                </Field>
-              </div>
-            </StudioMainPane>
-          }
-        />
+        >
+          <StudioMainPane>
+            <CollectionToolbar
+              title="TeaCMS Studio (cleanTheme)"
+              description="Uses @harrhy/ui/studio with a page tree and plugin tabs."
+              rightSlot={<Button variant="primary">Publish to ATProto</Button>}
+            />
+            <div mix={sectionCardStyles}>
+              <Field id="cms-title" label="Page Title">
+                <Input id="cms-title" value="World of Orbs" />
+              </Field>
+              <Field id="cms-body" label="Markdown Body">
+                <Textarea
+                  id="cms-body"
+                  rows={6}
+                  value={`# World of Orbs\n\nOne canonical stack: Remix 3 + Pure Lean 4 Core + @harrhy/orbit + @harrhy/ui.`}
+                />
+              </Field>
+            </div>
+          </StudioMainPane>
+        </StudioShell>
       </ShowcaseDocument>
     );
   };
@@ -485,16 +485,15 @@ export function TelemetryPrototype(_handle: Handle) {
           }
           topRight={<Badge>OTLP Live</Badge>}
           sidebar={<StudioSidebarNav sections={sections} />}
-          main={
-            <StudioMainPane>
-              <CollectionToolbar
-                title="Telemetry Studio (graphiteTheme)"
-                description="Dark theme using @harrhy/ui/studio and @harrhy/ui/analytics."
-              />
-              <AnalyticsBody data={SAMPLE_ANALYTICS} />
-            </StudioMainPane>
-          }
-        />
+        >
+          <StudioMainPane>
+            <CollectionToolbar
+              title="Telemetry Studio (graphiteTheme)"
+              description="Dark theme using @harrhy/ui/studio and @harrhy/ui/analytics."
+            />
+            <AnalyticsBody data={SAMPLE_ANALYTICS} />
+          </StudioMainPane>
+        </StudioShell>
       </ShowcaseDocument>
     );
   };

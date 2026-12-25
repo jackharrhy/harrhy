@@ -1,7 +1,8 @@
 import { EDGE_HOST } from "../hosts.gen.ts";
-import { Badge, Button, Notice, Panel, Stack } from "@harrhy/ui/native";
+import { Badge, Button, Notice } from "@harrhy/ui/native";
 import {
-  studioBodyStyles,
+  StudioAccessDenied,
+  StudioDocument,
   studioFooterLinkStyles,
   StudioShell,
   studioSidebarFooterRowStyles,
@@ -15,8 +16,6 @@ import {
   composeTheme,
   densityOverrides,
   graphiteTheme,
-  themeRoot,
-  themeStyles,
   tokens,
 } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
@@ -106,16 +105,6 @@ export function OutcomeBadge(handle: Handle<{ outcome: string }>) {
     return <Badge mix={css(toneStyle)}>{outcome || "ok"}</Badge>;
   };
 }
-
-const brandLinkStyles = css({
-  color: tokens.ink,
-  textDecoration: "none",
-  fontFamily: tokens.font.display,
-  fontWeight: 700,
-  fontSize: "0.95rem",
-  letterSpacing: "-0.02em",
-  whiteSpace: "nowrap",
-});
 
 const livePillStyles = css({
   display: "inline-flex",
@@ -693,111 +682,93 @@ export function TelemetryShell(handle: Handle<TelemetryShellProps>) {
     );
 
     return (
-      <html lang="en">
-        <head>
-          <meta charSet="utf-8" />
-          <meta name="viewport" content="width=device-width,initial-scale=1" />
-          <title>{props.title}</title>
-          <script type="module" src="/assets/telemetry-client.js" />
-        </head>
-        <body
-          mix={[themeStyles(compactTheme), themeRoot, studioBodyStyles]}
-          data-telemetry-view={view}
-          data-telemetry-window={windowId}
+      <StudioDocument
+        title={props.title}
+        theme={compactTheme}
+        clientScript="/assets/telemetry-client.js"
+        bodyAttrs={{
+          "data-telemetry-view": view,
+          "data-telemetry-window": windowId,
+        }}
+      >
+        <StudioShell
+          workspaceId="telemetry-workspace"
+          topLeft={
+            <>
+              <DomainSwitcher
+                currentId="infra"
+                requestUrl={props.requestUrl}
+                homeHref="/"
+              />
+              <span mix={studioTopSlashStyles}>/</span>
+              <span mix={studioTopCrumbStyles}>
+                {props.crumb ?? VIEW_LABELS[view].toLowerCase()}
+              </span>
+            </>
+          }
+          topRight={
+            <>
+              <span
+                id="telemetry-live-pill"
+                data-live="false"
+                mix={livePillStyles}
+              >
+                <span mix={liveDotStyles} />
+                <span id="telemetry-live-text">Connecting…</span>
+              </span>
+              <div mix={windowGroupStyles} aria-label="Time window">
+                {(["15m", "1h", "24h", "7d", "14d"] as const).map((w) => (
+                  <a
+                    key={w}
+                    href={`${baseRoute}?window=${w}`}
+                    data-active={windowId === w ? "true" : "false"}
+                    mix={windowBtnStyles}
+                  >
+                    {w}
+                  </a>
+                ))}
+              </div>
+              <a href="/budget" mix={budgetPillStyles} title="Budget & Gears">
+                <span>{primaryGear}</span>
+                <span mix={css({ color: tokens.muted })}>·</span>
+                <span>{formatBytes(budget.databaseSizeBytes)}</span>
+              </a>
+            </>
+          }
+          sidebar={sidebar}
         >
-          <StudioShell
-            workspaceId="telemetry-workspace"
-            topLeft={
-              <>
-                <DomainSwitcher
-                  currentId="infra"
-                  requestUrl={props.requestUrl}
-                  homeHref="/"
-                />
-                <span mix={studioTopSlashStyles}>/</span>
-                <span mix={studioTopCrumbStyles}>
-                  {props.crumb ?? VIEW_LABELS[view].toLowerCase()}
-                </span>
-              </>
-            }
-            topRight={
-              <>
-                <span
-                  id="telemetry-live-pill"
-                  data-live="false"
-                  mix={livePillStyles}
-                >
-                  <span mix={liveDotStyles} />
-                  <span id="telemetry-live-text">Connecting…</span>
-                </span>
-                <div mix={windowGroupStyles} aria-label="Time window">
-                  {(["15m", "1h", "24h", "7d", "14d"] as const).map((w) => (
-                    <a
-                      key={w}
-                      href={`${baseRoute}?window=${w}`}
-                      data-active={windowId === w ? "true" : "false"}
-                      mix={windowBtnStyles}
-                    >
-                      {w}
-                    </a>
-                  ))}
-                </div>
-                <a href="/budget" mix={budgetPillStyles} title="Budget & Gears">
-                  <span>{primaryGear}</span>
-                  <span mix={css({ color: tokens.muted })}>·</span>
-                  <span>{formatBytes(budget.databaseSizeBytes)}</span>
-                </a>
-              </>
-            }
-            sidebar={sidebar}
-            main={main}
-          />
-        </body>
-      </html>
+          {main}
+        </StudioShell>
+      </StudioDocument>
     );
   };
 }
 
 /** Shown when the visitor is signed in but isn't allowed in, or sign-in is unset. */
-export function InfraDeniedPage(handle: Handle<{ message: string }>) {
+export function InfraDeniedPage(
+  handle: Handle<{ message: string; requestUrl?: URL }>,
+) {
   return () => {
-    const { message } = handle.props;
+    const { message, requestUrl } = handle.props;
     return (
-      <html lang="en">
-        <head>
-          <meta charSet="utf-8" />
-          <meta name="viewport" content="width=device-width,initial-scale=1" />
-          <title>Infra</title>
-        </head>
-        <body
-          mix={[
-            themeStyles(compactTheme),
-            themeRoot,
-            css({
-              margin: 0,
-              minHeight: "100dvh",
-              display: "grid",
-              placeItems: "center",
-              padding: "1.5rem",
-              background: tokens.canvas,
-              color: tokens.ink,
-              fontFamily: tokens.font.ui,
-            }),
-          ]}
-        >
-          <div mix={css({ width: "min(26rem, 100%)" })}>
-            <Panel>
-              <Stack>
-                <h1 mix={css({ margin: 0, fontSize: "1.25rem" })}>Infra</h1>
-                <Notice tone="danger">{message}</Notice>
-                <form method="post" action="/logout">
-                  <Button type="submit">Switch account</Button>
-                </form>
-              </Stack>
-            </Panel>
-          </div>
-        </body>
-      </html>
+      <StudioAccessDenied
+        title="Infra"
+        theme={compactTheme}
+        heading="Infra"
+        message={message}
+        topLeft={
+          <DomainSwitcher
+            currentId="infra"
+            requestUrl={requestUrl}
+            homeHref="/"
+          />
+        }
+        action={
+          <form method="post" action="/logout">
+            <Button type="submit">Switch account</Button>
+          </form>
+        }
+      />
     );
   };
 }

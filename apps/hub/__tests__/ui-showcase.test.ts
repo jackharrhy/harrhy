@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveHostTarget } from "../src/env.ts";
-import { createUiShowcaseRouter } from "../src/routers/ui-showcase.ts";
+import { createUiShowcaseRouter } from "../src/routers/ui-showcase.tsx";
 
 test("Hub UI Showcase routes ui.* host and renders real @harrhy/ui stories & prototypes", async () => {
   assert.deepEqual(resolveHostTarget(new URL("http://ui.localhost:4200/")), {

@@ -1,3 +1,129 @@
+export interface SiteBrandSpec {
+  readonly label: string;
+  readonly emoji: string;
+  readonly color: string;
+  readonly subdomain?: string;
+  readonly customDomain?: string;
+  readonly managePath?: string;
+}
+
+export interface BrandDomainSwitcherItem {
+  readonly id: string;
+  readonly domain: string;
+  readonly label: string;
+  readonly href: string;
+  readonly emoji: string;
+  readonly color: string;
+  readonly current: boolean;
+}
+
+/**
+ * Shared typed origin/href/domain-switcher helpers backed by a Lean-generated
+ * `SITE_BRANDS` map (`formal/HarrhyFormal/Data/Brand.lean`).
+ */
+export function createBrandUrlHelpers<Id extends string>(
+  siteBrands: Readonly<Record<Id, SiteBrandSpec>>,
+  switcherOrder: readonly Id[],
+) {
+  function brandOrigin(
+    id: Id,
+    requestUrl: URL,
+    baseDomain = "harrhy.xyz",
+  ): string {
+    const brand = siteBrands[id];
+    const host = requestUrl.hostname.toLowerCase();
+    const isLocal = host === "localhost" || host.endsWith(".localhost");
+    const port = requestUrl.port ? `:${requestUrl.port}` : "";
+    if (isLocal) {
+      return brand.subdomain
+        ? `${requestUrl.protocol}//${brand.subdomain}.localhost${port}`
+        : `${requestUrl.protocol}//localhost${port}`;
+    }
+    if (brand.customDomain) {
+      return `https://${brand.customDomain}`;
+    }
+    return brand.subdomain
+      ? `https://${brand.subdomain}.${baseDomain}`
+      : `https://${baseDomain}`;
+  }
+
+  function brandHref(
+    id: Id,
+    requestUrl: URL,
+    options?: {
+      manage?: boolean;
+      path?: string;
+      baseDomain?: string;
+    },
+  ): string {
+    const origin = brandOrigin(id, requestUrl, options?.baseDomain);
+    const path =
+      options?.path ??
+      (options?.manage ? (siteBrands[id].managePath ?? "") : "");
+    return path
+      ? `${origin}${path.startsWith("/") ? path : `/${path}`}`
+      : origin;
+  }
+
+  function brandDomain(
+    id: Id,
+    requestUrl: URL,
+    baseDomain = "harrhy.xyz",
+  ): string {
+    return new URL(brandOrigin(id, requestUrl, baseDomain)).hostname;
+  }
+
+  function currentDomainLabel(
+    requestUrl: URL,
+    fallbackId?: Id,
+    baseDomain = "harrhy.xyz",
+  ): string {
+    const host = requestUrl.hostname.trim().toLowerCase();
+    if (host) return host;
+    return fallbackId
+      ? brandDomain(fallbackId, requestUrl, baseDomain)
+      : baseDomain;
+  }
+
+  function buildDomainSwitcherItems(
+    requestUrl: URL,
+    options?: {
+      currentId?: Id;
+      ids?: readonly Id[];
+      baseDomain?: string;
+    },
+  ): BrandDomainSwitcherItem[] {
+    const ids = options?.ids ?? switcherOrder;
+    const activeHost = requestUrl.hostname.trim().toLowerCase();
+    return ids.map((id) => {
+      const brand = siteBrands[id];
+      const domain = brandDomain(id, requestUrl, options?.baseDomain);
+      const href = brandHref(id, requestUrl, {
+        manage: true,
+        baseDomain: options?.baseDomain,
+      });
+      return {
+        id,
+        domain,
+        label: brand.label,
+        href,
+        emoji: brand.emoji,
+        color: brand.color,
+        current:
+          options?.currentId === id || domain.toLowerCase() === activeHost,
+      };
+    });
+  }
+
+  return {
+    brandOrigin,
+    brandHref,
+    brandDomain,
+    currentDomainLabel,
+    buildDomainSwitcherItems,
+  };
+}
+
 /**
  * A brand as an SVG app tile: a diagonal gradient of the brand colour with a
  * top sheen, a light inner border and a dark outer edge, and the emoji with a

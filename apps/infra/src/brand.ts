@@ -1,4 +1,4 @@
-import type { StudioDomainItem } from "@harrhy/ui/studio";
+import { createBrandUrlHelpers } from "@harrhy/ui/brand-tile";
 import { SITE_BRANDS, type Brand, type SiteBrandId } from "./brand.gen.ts";
 
 export { SITE_BRANDS, type Brand, type SiteBrandId };
@@ -17,88 +17,10 @@ export const DOMAIN_SWITCHER_BRAND_IDS: readonly SiteBrandId[] = [
   "hub:luke",
 ];
 
-export function brandOrigin(
-  id: SiteBrandId,
-  requestUrl: URL,
-  baseDomain = "harrhy.xyz",
-): string {
-  const brand = SITE_BRANDS[id];
-  const host = requestUrl.hostname.toLowerCase();
-  const isLocal = host === "localhost" || host.endsWith(".localhost");
-  const port = requestUrl.port ? `:${requestUrl.port}` : "";
-  if (isLocal) {
-    return brand.subdomain
-      ? `${requestUrl.protocol}//${brand.subdomain}.localhost${port}`
-      : `${requestUrl.protocol}//localhost${port}`;
-  }
-  if (brand.customDomain) {
-    return `https://${brand.customDomain}`;
-  }
-  return brand.subdomain
-    ? `https://${brand.subdomain}.${baseDomain}`
-    : `https://${baseDomain}`;
-}
-
-export function brandHref(
-  id: SiteBrandId,
-  requestUrl: URL,
-  options?: {
-    manage?: boolean;
-    path?: string;
-    baseDomain?: string;
-  },
-): string {
-  const origin = brandOrigin(id, requestUrl, options?.baseDomain);
-  const path =
-    options?.path ??
-    (options?.manage ? (SITE_BRANDS[id].managePath ?? "") : "");
-  return path ? `${origin}${path.startsWith("/") ? path : `/${path}`}` : origin;
-}
-
-export function brandDomain(
-  id: SiteBrandId,
-  requestUrl: URL,
-  baseDomain = "harrhy.xyz",
-): string {
-  return new URL(brandOrigin(id, requestUrl, baseDomain)).hostname;
-}
-
-export function currentDomainLabel(
-  requestUrl: URL,
-  fallbackId?: SiteBrandId,
-  baseDomain = "harrhy.xyz",
-): string {
-  const host = requestUrl.hostname.trim().toLowerCase();
-  if (host) return host;
-  return fallbackId ? brandDomain(fallbackId, requestUrl, baseDomain) : baseDomain;
-}
-
-export function buildDomainSwitcherItems(
-  requestUrl: URL,
-  options?: {
-    currentId?: SiteBrandId;
-    ids?: readonly SiteBrandId[];
-    baseDomain?: string;
-  },
-): StudioDomainItem[] {
-  const ids = options?.ids ?? DOMAIN_SWITCHER_BRAND_IDS;
-  const activeHost = requestUrl.hostname.trim().toLowerCase();
-  return ids.map((id) => {
-    const brand = SITE_BRANDS[id];
-    const domain = brandDomain(id, requestUrl, options?.baseDomain);
-    const href = brandHref(id, requestUrl, {
-      manage: true,
-      baseDomain: options?.baseDomain,
-    });
-    return {
-      id,
-      domain,
-      label: brand.label,
-      href,
-      emoji: brand.emoji,
-      color: brand.color,
-      current:
-        options?.currentId === id || domain.toLowerCase() === activeHost,
-    };
-  });
-}
+export const {
+  brandOrigin,
+  brandHref,
+  brandDomain,
+  currentDomainLabel,
+  buildDomainSwitcherItems,
+} = createBrandUrlHelpers(SITE_BRANDS, DOMAIN_SWITCHER_BRAND_IDS);

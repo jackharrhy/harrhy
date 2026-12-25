@@ -1,9 +1,10 @@
 import { Button, ButtonLink, Input, Notice, Textarea } from "@harrhy/ui/native";
 import {
-  STUDIO_VIEW_TRANSITION_CSS,
-  studioBodyStyles,
+  StudioAccessDenied,
+  StudioDocument,
   studioFooterLinkStyles,
   StudioMainPane,
+  StudioPageHeader,
   StudioShell,
   studioSidebarFooterRowStyles,
   StudioSidebarNav,
@@ -11,7 +12,6 @@ import {
   studioTopSlashStyles,
   type StudioNavSection,
 } from "@harrhy/ui/studio";
-import { themeRoot, themeStyles } from "@harrhy/ui/theme";
 import type { Handle, RemixNode } from "remix/component";
 import { DomainSwitcher } from "../domain-switcher.tsx";
 import type {
@@ -30,16 +30,10 @@ import {
 import {
   brandLinkStyles,
   compactHarbourTheme,
-  formCardStyles,
   harbourBadgeStyles,
   harbourSearchFormStyles,
   inlineFormStyles,
-  pageDescStyles,
-  pageHeaderActionsStyles,
-  pageHeaderTopRowStyles,
   pageHeaderWrapStyles,
-  pageHeadingStyles,
-  pageTitleGroupStyles,
   STUDIO_RESET_CSS,
   thumbBoxStyles,
   thumbHeroBoxStyles,
@@ -87,8 +81,11 @@ export function HarbourPageHeader(
     const p = handle.props;
     const hasPills = Boolean(p.pills && p.pills.length > 0);
     const inlineSearchInTopRow = !hasPills && Boolean(p.searchAction);
-    const hasTopRight = Boolean(
-      inlineSearchInTopRow || p.rightSlot || p.createHref,
+    const hasTopActions = Boolean(
+      p.count !== undefined ||
+        inlineSearchInTopRow ||
+        p.rightSlot ||
+        p.createHref,
     );
 
     const searchFormNode = p.searchAction ? (
@@ -122,20 +119,16 @@ export function HarbourPageHeader(
       </form>
     ) : null;
 
-    return (
-      <div mix={pageHeaderWrapStyles}>
-        <div mix={pageHeaderTopRowStyles}>
-          <div style="min-width:0">
-            <div mix={pageTitleGroupStyles}>
-              <h1 mix={pageHeadingStyles}>{p.title}</h1>
+    const header = (
+      <StudioPageHeader
+        title={p.title}
+        description={p.description}
+        actions={
+          hasTopActions ? (
+            <>
               {p.count !== undefined && (
                 <HarbourBadge tone="default">{p.count}</HarbourBadge>
               )}
-            </div>
-            {p.description && <p mix={pageDescStyles}>{p.description}</p>}
-          </div>
-          {hasTopRight && (
-            <div mix={pageHeaderActionsStyles}>
               {inlineSearchInTopRow && searchFormNode}
               {p.rightSlot}
               {p.createHref && (
@@ -143,30 +136,36 @@ export function HarbourPageHeader(
                   {p.createLabel ?? "+ New"}
                 </ButtonLink>
               )}
-            </div>
-          )}
-        </div>
+            </>
+          ) : undefined
+        }
+      />
+    );
 
-        {hasPills && (
-          <nav aria-label={`${p.title} categories`} mix={underlineTabBarStyles}>
-            {p.pills!.map((pill) => (
-              <a
-                key={pill.label}
-                href={pill.href}
-                data-active={pill.active ? "true" : undefined}
-                aria-current={pill.active ? "page" : undefined}
-                mix={underlineTabStyles}
-              >
-                <span>{pill.label}</span>
-                {pill.count !== undefined && pill.count > 0 && (
-                  <span mix={underlineTabCountStyles}>{pill.count}</span>
-                )}
-              </a>
-            ))}
-          </nav>
-        )}
+    if (!hasPills) return header;
 
-        {hasPills && searchFormNode ? (
+    return (
+      <div mix={pageHeaderWrapStyles}>
+        {header}
+
+        <nav aria-label={`${p.title} categories`} mix={underlineTabBarStyles}>
+          {p.pills!.map((pill) => (
+            <a
+              key={pill.label}
+              href={pill.href}
+              data-active={pill.active ? "true" : undefined}
+              aria-current={pill.active ? "page" : undefined}
+              mix={underlineTabStyles}
+            >
+              <span>{pill.label}</span>
+              {pill.count !== undefined && pill.count > 0 && (
+                <span mix={underlineTabCountStyles}>{pill.count}</span>
+              )}
+            </a>
+          ))}
+        </nav>
+
+        {searchFormNode ? (
           <div style="display:flex;align-items:center;gap:0.5rem">
             {searchFormNode}
           </div>
@@ -381,18 +380,14 @@ export function ManageDocument(
   handle: Handle<{ title: string; children: RemixNode }>,
 ) {
   return () => (
-    <html lang="en" {...themeRoot} mix={themeStyles(compactHarbourTheme)}>
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{handle.props.title}</title>
-        <style>{`${STUDIO_RESET_CSS}${STUDIO_VIEW_TRANSITION_CSS}`}</style>
-      </head>
-      <body mix={studioBodyStyles}>
-        {handle.props.children}
-        <script type="module" src="/assets/harbour-manage-client.js" />
-      </body>
-    </html>
+    <StudioDocument
+      title={handle.props.title}
+      theme={compactHarbourTheme}
+      head={<style>{STUDIO_RESET_CSS}</style>}
+      clientScript="/assets/harbour-manage-client.js"
+    >
+      {handle.props.children}
+    </StudioDocument>
   );
 }
 
@@ -620,14 +615,13 @@ export function ManageStudioFrame(
               }
             />
           }
-          main={
-            <StudioMainPane dialog={editorDialog ?? null}>
-              {notice && <Notice tone="success">{notice}</Notice>}
-              {error && <Notice tone="danger">{error}</Notice>}
-              {children}
-            </StudioMainPane>
-          }
-        />
+        >
+          <StudioMainPane dialog={editorDialog ?? null}>
+            {notice && <Notice tone="success">{notice}</Notice>}
+            {error && <Notice tone="danger">{error}</Notice>}
+            {children}
+          </StudioMainPane>
+        </StudioShell>
       </ManageDocument>
     );
   };
@@ -642,42 +636,30 @@ export function HarbourManageForbidden(
   return () => {
     const { actorDid, actorHandle } = handle.props;
     return (
-      <ManageDocument title="Access Denied | Silicon Harbour">
-        <StudioShell
-          hideSidebar
-          topLeft={
-            <>
-              <a href="/" mix={brandLinkStyles}>
-                <img
-                  src="/siliconharbour.svg"
-                  alt=""
-                  style="height:1.35rem;width:auto;display:block"
-                />
-                <span>siliconharbour.dev</span>
-              </a>
-              <span mix={studioTopSlashStyles}>/</span>
-              <span mix={studioTopCrumbStyles}>Manage</span>
-            </>
-          }
-          main={
-            <StudioMainPane maxWidth="38rem">
-              <div mix={formCardStyles}>
-                <h1 mix={pageHeadingStyles}>Access Denied</h1>
-                <Notice tone="danger">
-                  You don&apos;t have permission to access Silicon Harbour
-                  Manage with this account (
-                  {actorHandle ?? formatAccountLabel(actorDid).primary}).
-                </Notice>
-                <div>
-                  <ButtonLink href="/" variant="secondary">
-                    Back to Silicon Harbour
-                  </ButtonLink>
-                </div>
-              </div>
-            </StudioMainPane>
-          }
-        />
-      </ManageDocument>
+      <StudioAccessDenied
+        title="Access Denied | Silicon Harbour"
+        theme={compactHarbourTheme}
+        head={<style>{STUDIO_RESET_CSS}</style>}
+        clientScript="/assets/harbour-manage-client.js"
+        heading="Access Denied"
+        message={`You don't have permission to access Silicon Harbour Manage with this account (${actorHandle ?? formatAccountLabel(actorDid).primary}).`}
+        backHref="/"
+        backLabel="Back to Silicon Harbour"
+        topLeft={
+          <>
+            <a href="/" mix={brandLinkStyles}>
+              <img
+                src="/siliconharbour.svg"
+                alt=""
+                style="height:1.35rem;width:auto;display:block"
+              />
+              <span>siliconharbour.dev</span>
+            </a>
+            <span mix={studioTopSlashStyles}>/</span>
+            <span mix={studioTopCrumbStyles}>Manage</span>
+          </>
+        }
+      />
     );
   };
 }

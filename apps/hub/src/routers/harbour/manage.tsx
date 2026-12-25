@@ -1,7 +1,6 @@
 import { handleAuthBounceCallback } from "@harrhy/atproto";
 import { jsonResponse, redirectToAuthBounce } from "@harrhy/orbit/http";
 import type { AnalyticsSummaryData } from "@harrhy/ui/analytics";
-import { createElement } from "remix/component";
 import { HARBOUR_CAPABILITIES } from "../../orbs/harbour/store/index.ts";
 import {
   HarbourManageForbidden,
@@ -31,7 +30,7 @@ import {
   loadManageActorContext,
   resolvePrimaryPortalRedirect,
   resolveSafeManageReturnPath,
-} from "./portal.ts";
+} from "./portal.tsx";
 import {
   ALLOWED_IMAGE_TYPES,
   HARBOUR_MEDIA_PREFIX,
@@ -405,11 +404,12 @@ export function createManageActions(
         snapshot.capabilities.managedEntityIds.length > 0;
       if (!hasAnyAccess) {
         return renderHtml(
-          createElement(HarbourManageForbidden, {
-            actorDid: effectiveDid,
-            actorHandle:
-              effectiveDid === session.did ? session.handle : undefined,
-          }),
+          <HarbourManageForbidden
+            actorDid={effectiveDid}
+            actorHandle={
+              effectiveDid === session.did ? session.handle : undefined
+            }
+          />,
           403,
         );
       }
@@ -454,27 +454,28 @@ export function createManageActions(
         }
       }
       const htmlRes = await renderHtml(
-        createElement(HarbourManagePage, {
-          actorDid: effectiveDid,
-          actorHandle:
-            effectiveDid === session.did ? session.handle : undefined,
-          activeTab,
-          jobStatusFilter,
-          entityKindFilter: sp.get("kind")?.trim() || undefined,
-          mediaFilter: sp.get("filter")?.trim() || undefined,
-          searchQuery: sp.get("q")?.trim() || undefined,
-          editId: sp.get("edit")?.trim() || undefined,
-          isNew: sp.get("new") === "1",
-          selectedEntityId: sp.get("entity")?.trim() || undefined,
-          notice: flash.notice,
-          error: flash.error,
-          snapshot,
-          analytics,
-          mediaAssets,
-          memberDirectory,
-          requestUrl: url,
-          viewAs,
-        }),
+        <HarbourManagePage
+          actorDid={effectiveDid}
+          actorHandle={
+            effectiveDid === session.did ? session.handle : undefined
+          }
+          activeTab={activeTab}
+          jobStatusFilter={jobStatusFilter}
+          entityKindFilter={sp.get("kind")?.trim() || undefined}
+          mediaFilter={sp.get("filter")?.trim() || undefined}
+          searchQuery={sp.get("q")?.trim() || undefined}
+          editId={sp.get("edit")?.trim() || undefined}
+          isNew={sp.get("new") === "1"}
+          selectedEntityId={sp.get("entity")?.trim() || undefined}
+          notice={flash.notice}
+          error={flash.error}
+          snapshot={snapshot}
+          analytics={analytics}
+          mediaAssets={mediaAssets}
+          memberDirectory={memberDirectory}
+          requestUrl={url}
+          viewAs={viewAs}
+        />,
       );
       return withFlashHeaders(htmlRes, flash.setCookie);
     },

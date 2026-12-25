@@ -2,7 +2,6 @@ import { PlowMessagePage } from "../views/plow/shell.tsx";
 import { HarbourErrorPage } from "../views/harbour/error.tsx";
 import { createPublicSiteRouter, createTeaCmsRouter } from "@harrhy/teacms";
 import { pageNeedsCrossOriginIsolation } from "@harrhy/teacms/plugins";
-import { createElement } from "remix/component";
 import { brandHref, siteBrand, type SiteBrandId } from "../brand.ts";
 import { reveal, type HubContext } from "../context.ts";
 import {
@@ -36,8 +35,8 @@ import { createGardenRouter } from "./garden.ts";
 import { handleHarbourRequest } from "./harbour/index.ts";
 import { handleListsRequest } from "./lists/index.ts";
 import { handlePlowRequest } from "./plow/index.ts";
-import { buildTeaCmsDeps } from "./teacms.ts";
-import { handleUiShowcaseRequest } from "./ui-showcase.ts";
+import { buildTeaCmsDeps } from "./teacms.tsx";
+import { handleUiShowcaseRequest } from "./ui-showcase.tsx";
 
 export type HostTargetApp = HostTarget["app"];
 
@@ -71,8 +70,7 @@ const authApp: HubAppModule = {
   id: "auth",
   resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: false,
-  renderError: (status) =>
-    renderHtml(createElement(AuthErrorPage, { status }), status),
+  renderError: (status) => renderHtml(<AuthErrorPage status={status} />, status),
   handle({ request, url: requestUrl, hub }) {
     if (
       requestUrl.pathname === "/api/fire" ||
@@ -95,10 +93,9 @@ const authApp: HubAppModule = {
       createOAuthClient: (origin) => hub.auth.createOAuthClient(origin),
       createDevSession: (handle, password) =>
         hub.auth.createDevSession(handle, password),
-      renderLoginHtml: (p) => renderHtml(createElement(LoginPage, p)),
-      renderClaimHtml: (p) => renderHtml(createElement(ClaimPage, p)),
-      renderCliAuthorizeHtml: (p) =>
-        renderHtml(createElement(CliAuthorizePage, p)),
+      renderLoginHtml: (p) => renderHtml(<LoginPage {...p} />),
+      renderClaimHtml: (p) => renderHtml(<ClaimPage {...p} />),
+      renderCliAuthorizeHtml: (p) => renderHtml(<CliAuthorizePage {...p} />),
       async renderAccountHomeHtml({ session, url }) {
         const isOperator = Boolean(
           hub.config.operatorDid && session.did === hub.config.operatorDid,
@@ -220,12 +217,12 @@ const authApp: HubAppModule = {
         }
 
         return renderHtml(
-          createElement(AccountHomePage, {
-            handle: session.handle,
-            did: session.did,
-            isOperator,
-            services,
-          }),
+          <AccountHomePage
+            handle={session.handle}
+            did={session.did}
+            isOperator={isOperator}
+            services={services}
+          />,
         );
       },
       getAuthKv: () => hub.auth.getKv(),
@@ -265,7 +262,7 @@ const harbourApp: HubAppModule = {
   telemetry: true,
   telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
   renderError: (status) =>
-    renderHtml(createElement(HarbourErrorPage, { status }), status),
+    renderHtml(<HarbourErrorPage status={status} />, status),
   handle({ request, hub }) {
     return handleHarbourRequest(request, hub.env, (req) =>
       hub.auth.readSession(req),
@@ -281,17 +278,16 @@ const plowApp: HubAppModule = {
   telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
   renderError: (status) =>
     renderHtml(
-      createElement(
-        PlowMessagePage,
-        status === 404
-          ? {
-              title: "Page not found",
-              body: "There's nothing at this address. The map is the place to be.",
-            }
-          : {
-              title: "Something went wrong",
-              body: "The tracker hit an error loading this page. Try again in a moment.",
-            },
+      status === 404 ? (
+        <PlowMessagePage
+          title="Page not found"
+          body="There's nothing at this address. The map is the place to be."
+        />
+      ) : (
+        <PlowMessagePage
+          title="Something went wrong"
+          body="The tracker hit an error loading this page. Try again in a moment."
+        />
       ),
       status,
     ),
@@ -364,7 +360,7 @@ const gardenApp: HubAppModule = {
         (await hub.sites.getViews("jack")).pages.map(sitePageRowToGardenNote),
       canViewPrivate: (session) => hub.sites.canAccess(session, "jack"),
       renderGardenPageHtml: async (p) => {
-        const res = await renderHtml(createElement(GardenPage, p));
+        const res = await renderHtml(<GardenPage {...p} />);
         const plugins = await hub.plugins.getEnabled("jack");
         if (pageNeedsCrossOriginIsolation(p.note.content, plugins)) {
           res.headers.set("Cross-Origin-Opener-Policy", "same-origin");
@@ -373,7 +369,7 @@ const gardenApp: HubAppModule = {
         return res;
       },
       renderGardenNotFoundHtml: (p) =>
-        renderHtml(createElement(GardenNotFound, p), 404),
+        renderHtml(<GardenNotFound {...p} />, 404),
       renderRssXml: (notes, source, origin) =>
         renderRssFeed(notes, source, origin),
       renderNowPlayingFragment,

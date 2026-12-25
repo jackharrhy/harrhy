@@ -11,7 +11,7 @@ import {
 } from "./env.ts";
 import { fireCheck } from "./fire/guard.ts";
 import { runHubRequestLog } from "./logging.ts";
-import { HUB_APPS, type HubAppContext } from "./routers/app-registry.ts";
+import { HUB_APPS, type HubAppContext } from "./routers/app-registry.tsx";
 import { createEdgeRouter } from "./routers/edge.ts";
 import type { HubSiteId } from "./shared/sites.ts";
 import {

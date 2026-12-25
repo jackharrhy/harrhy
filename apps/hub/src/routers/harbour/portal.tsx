@@ -1,6 +1,5 @@
 import type { PdsSession } from "@harrhy/atproto";
 import { redirectToAuthBounce } from "@harrhy/orbit/http";
-import { createElement } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   HarbourManageSnapshot,
@@ -230,11 +229,12 @@ export function createPortalActions(
       const portalEntity = resolvePortalEntityForActor(snapshot, params.slug);
       if (!portalEntity) {
         return renderHtml(
-          createElement(HarbourManageForbidden, {
-            actorDid: effectiveDid,
-            actorHandle:
-              effectiveDid === session.did ? session.handle : undefined,
-          }),
+          <HarbourManageForbidden
+            actorDid={effectiveDid}
+            actorHandle={
+              effectiveDid === session.did ? session.handle : undefined
+            }
+          />,
           403,
         );
       }
@@ -248,24 +248,25 @@ export function createPortalActions(
       );
       const jobStatusFilter = parseJobStatusFilter(sp.get("status"));
       const htmlRes = await renderHtml(
-        createElement(HarbourManagePage, {
-          actorDid: effectiveDid,
-          actorHandle:
-            effectiveDid === session.did ? session.handle : undefined,
-          activeTab,
-          portalEntity,
-          jobStatusFilter,
-          memberFilter: parseMemberFilter(sp.get("filter")),
-          searchQuery: sp.get("q")?.trim() || undefined,
-          editId: sp.get("edit")?.trim() || undefined,
-          isNew: sp.get("new") === "1",
-          notice: flash.notice,
-          error: flash.error,
-          snapshot,
-          memberDirectory,
-          requestUrl: url,
-          viewAs,
-        }),
+        <HarbourManagePage
+          actorDid={effectiveDid}
+          actorHandle={
+            effectiveDid === session.did ? session.handle : undefined
+          }
+          activeTab={activeTab}
+          portalEntity={portalEntity}
+          jobStatusFilter={jobStatusFilter}
+          memberFilter={parseMemberFilter(sp.get("filter"))}
+          searchQuery={sp.get("q")?.trim() || undefined}
+          editId={sp.get("edit")?.trim() || undefined}
+          isNew={sp.get("new") === "1"}
+          notice={flash.notice}
+          error={flash.error}
+          snapshot={snapshot}
+          memberDirectory={memberDirectory}
+          requestUrl={url}
+          viewAs={viewAs}
+        />,
       );
       return withFlashHeaders(htmlRes, flash.setCookie);
     },

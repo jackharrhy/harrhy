@@ -1,4 +1,3 @@
-import { createElement } from "remix/component";
 import {
   jsonResponse,
   renderRssXml,
@@ -118,24 +117,26 @@ async function renderDirectoryForKind(
       : paginateItems(entities, parsePaginationParams(sp, 24, 100));
 
   return renderHtml(
-    createElement(HarbourDirectoryPage, {
-      entities: paged ? paged.items : entities,
-      allEntities,
-      techCompanies,
-      pagination: paged
-        ? {
-            total: paged.total,
-            limit: paged.limit,
-            offset: paged.offset,
-            basePath: dirBasePath,
-            query: {
-              q,
-              affiliation,
-            },
-          }
-        : undefined,
-      filters: { kind, affiliation, q },
-    }),
+    <HarbourDirectoryPage
+      entities={paged ? paged.items : entities}
+      allEntities={allEntities}
+      techCompanies={techCompanies}
+      pagination={
+        paged
+          ? {
+              total: paged.total,
+              limit: paged.limit,
+              offset: paged.offset,
+              basePath: dirBasePath,
+              query: {
+                q,
+                affiliation,
+              },
+            }
+          : undefined
+      }
+      filters={{ kind, affiliation, q }}
+    />,
   );
 }
 
@@ -283,17 +284,17 @@ async function renderEntityDetailForSlug(
         });
 
   return renderHtml(
-    createElement(HarbourEntityDetailPage, {
-      entity,
-      allEntities,
-      jobs,
-      events: relatedEvents,
-      relatedCompanies,
-      relatedProjects,
-      companyTechnologies,
-      techEvidenceById,
-      relatedPeople,
-    }),
+    <HarbourEntityDetailPage
+      entity={entity}
+      allEntities={allEntities}
+      jobs={jobs}
+      events={relatedEvents}
+      relatedCompanies={relatedCompanies}
+      relatedProjects={relatedProjects}
+      companyTechnologies={companyTechnologies}
+      techEvidenceById={techEvidenceById}
+      relatedPeople={relatedPeople}
+    />,
   );
 }
 
@@ -345,20 +346,20 @@ async function renderNewsListing(
         : "/news";
   const paged = paginateItems(items, parsePaginationParams(sp, 15, 60));
   return renderHtml(
-    createElement(HarbourNewsPage, {
-      items: paged.items,
-      allEntities,
-      availableKinds,
-      activeTab: tab,
-      pagination: {
+    <HarbourNewsPage
+      items={paged.items}
+      allEntities={allEntities}
+      availableKinds={availableKinds}
+      activeTab={tab}
+      pagination={{
         total: paged.total,
         limit: paged.limit,
         offset: paged.offset,
         basePath: newsBasePath,
         query: { q, affiliation, tag },
-      },
-      filters: { kind, affiliation, tag, q },
-    }),
+      }}
+      filters={{ kind, affiliation, tag, q }}
+    />,
   );
 }
 
@@ -544,22 +545,22 @@ export function createPublicActions(
         selectHomeSpotlights(allEntities, allJobs);
 
       return renderHtml(
-        createElement(HarbourHomePage, {
-          counts: {
+        <HarbourHomePage
+          counts={{
             jobs: allJobs.length,
             entities: allEntities.length,
             upcomingEvents: upcomingEvents.length,
             news: recentNews.length,
-          },
-          latestJobs: spotlightJobs,
-          upcomingEvents: upcomingEvents.slice(0, 30),
-          calendarEvents: allEvents,
-          recentNews: recentNews.slice(0, 5),
-          allEntities,
-          featuredCompanies,
-          featuredProjects,
-          monthParam: url.searchParams.get("month") ?? undefined,
-        }),
+          }}
+          latestJobs={spotlightJobs}
+          upcomingEvents={upcomingEvents.slice(0, 30)}
+          calendarEvents={allEvents}
+          recentNews={recentNews.slice(0, 5)}
+          allEntities={allEntities}
+          featuredCompanies={featuredCompanies}
+          featuredProjects={featuredProjects}
+          monthParam={url.searchParams.get("month") ?? undefined}
+        />,
       );
     },
 
@@ -637,11 +638,11 @@ export function createPublicActions(
 
       const pagedJobs = paginateItems(jobs, parsePaginationParams(sp, 25, 100));
       return renderHtml(
-        createElement(HarbourJobsPage, {
-          jobs: pagedJobs.items,
-          entities: allEntities,
-          companiesWithJobs,
-          pagination: {
+        <HarbourJobsPage
+          jobs={pagedJobs.items}
+          entities={allEntities}
+          companiesWithJobs={companiesWithJobs}
+          pagination={{
             total: pagedJobs.total,
             limit: pagedJobs.limit,
             offset: pagedJobs.offset,
@@ -658,8 +659,8 @@ export function createPublicActions(
                   ? selectedWorkplaces
                   : undefined,
             },
-          },
-          filters: {
+          }}
+          filters={{
             q,
             affiliation,
             entity: companySlugs[0],
@@ -668,8 +669,8 @@ export function createPublicActions(
             sort,
             showNonTechnical,
             selectedWorkplaces,
-          },
-        }),
+          }}
+        />,
       );
     },
 
@@ -679,12 +680,7 @@ export function createPublicActions(
         limit: 2000,
       });
       const via = url.searchParams.get("via")?.trim() || undefined;
-      return renderHtml(
-        createElement(HarbourJobSubmitPage, {
-          companies,
-          via,
-        }),
-      );
+      return renderHtml(<HarbourJobSubmitPage companies={companies} via={via} />);
     },
 
     async jobSubmitPost({ request }) {
@@ -697,11 +693,7 @@ export function createPublicActions(
       // Honeypot check: pretend success without storing spam
       if (formStr(form, "website_confirm")) {
         return renderHtml(
-          createElement(HarbourJobSubmitPage, {
-            companies,
-            via,
-            submitted: true,
-          }),
+          <HarbourJobSubmitPage companies={companies} via={via} submitted />,
         );
       }
 
@@ -722,12 +714,12 @@ export function createPublicActions(
 
       if (!client.submitPublicJob) {
         return renderHtml(
-          createElement(HarbourJobSubmitPage, {
-            companies,
-            via,
-            values,
-            error: "Job submissions are not enabled on this instance.",
-          }),
+          <HarbourJobSubmitPage
+            companies={companies}
+            via={via}
+            values={values}
+            error="Job submissions are not enabled on this instance."
+          />,
           503,
         );
       }
@@ -751,24 +743,25 @@ export function createPublicActions(
           actor_did: session?.did ?? null,
         });
         return renderHtml(
-          createElement(HarbourJobSubmitPage, {
-            companies,
-            via,
-            submitted: true,
-            submittedTitle: job.job_title,
-          }),
+          <HarbourJobSubmitPage
+            companies={companies}
+            via={via}
+            submitted
+            submittedTitle={job.job_title}
+          />,
         );
       } catch (err) {
         return renderHtml(
-          createElement(HarbourJobSubmitPage, {
-            companies,
-            via,
-            values,
-            error:
+          <HarbourJobSubmitPage
+            companies={companies}
+            via={via}
+            values={values}
+            error={
               err instanceof Error
                 ? err.message
-                : "Could not submit job posting.",
-          }),
+                : "Could not submit job posting."
+            }
+          />,
           400,
         );
       }
@@ -786,7 +779,7 @@ export function createPublicActions(
       }
       const company =
         entities.find((e) => e.entity_id === job.entity_id) ?? null;
-      return renderHtml(createElement(HarbourJobDetailPage, { job, company }));
+      return renderHtml(<HarbourJobDetailPage job={job} company={company} />);
     },
 
     async events({ url }) {
@@ -853,11 +846,11 @@ export function createPublicActions(
         parsePaginationParams(sp, 12, 60),
       );
       return renderHtml(
-        createElement(HarbourEventsPage, {
-          events: pagedEvents.items,
-          calendarEvents: allEvents,
-          monthParam,
-          pagination: {
+        <HarbourEventsPage
+          events={pagedEvents.items}
+          calendarEvents={allEvents}
+          monthParam={monthParam}
+          pagination={{
             total: pagedEvents.total,
             limit: pagedEvents.limit,
             offset: pagedEvents.offset,
@@ -870,16 +863,16 @@ export function createPublicActions(
               affiliation,
               tag,
             },
-          },
-          filters: {
+          }}
+          filters={{
             filter: filterMode,
             upcoming: upcomingBool || filterMode === "upcoming",
             date,
             q,
             affiliation,
             tag,
-          },
-        }),
+          }}
+        />,
       );
     },
 
@@ -894,7 +887,7 @@ export function createPublicActions(
         return new Response("Event not found", { status: 404 });
       }
       return renderHtml(
-        createElement(HarbourEventDetailPage, { event, allEntities }),
+        <HarbourEventDetailPage event={event} allEntities={allEntities} />,
       );
     },
 
@@ -922,16 +915,16 @@ export function createPublicActions(
     },
 
     about() {
-      return renderHtml(createElement(HarbourAboutPage, {}));
+      return renderHtml(<HarbourAboutPage />);
     },
 
     stayConnected() {
-      return renderHtml(createElement(HarbourStayConnectedPage, {}));
+      return renderHtml(<HarbourStayConnectedPage />);
     },
 
     async sitemap() {
       const sections = await buildSitemapSections(client);
-      return renderHtml(createElement(HarbourSitemapPage, { sections }));
+      return renderHtml(<HarbourSitemapPage sections={sections} />);
     },
 
     async sitemapXml({ url }) {
@@ -1027,7 +1020,7 @@ export function createPublicActions(
         return new Response("News item not found", { status: 404 });
       }
       return renderHtml(
-        createElement(HarbourNewsDetailPage, { item, allEntities }),
+        <HarbourNewsDetailPage item={item} allEntities={allEntities} />,
       );
     },
 
@@ -1035,15 +1028,15 @@ export function createPublicActions(
       const accept = request.headers.get("Accept") ?? "";
       if (accept.includes("text/html")) {
         return renderHtml(
-          createElement(HarbourApiPage, {
-            mcpTools: HARBOUR_MCP_TOOLS.map((t) => ({
+          <HarbourApiPage
+            mcpTools={HARBOUR_MCP_TOOLS.map((t) => ({
               name: t.name,
               description: t.description ?? "",
               access: HARBOUR_MCP_AUTH_TOOL_NAMES.has(t.name)
                 ? ("authenticated" as const)
                 : ("public" as const),
-            })),
-          }),
+            }))}
+          />,
         );
       }
       return jsonResponse({

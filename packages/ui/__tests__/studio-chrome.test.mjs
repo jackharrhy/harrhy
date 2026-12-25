@@ -287,17 +287,20 @@ test("studio module removes inline script string exports and renders semantic da
   assert.equal("STUDIO_SIDEBAR_TOGGLE_SCRIPT" in studio, false);
 
   const html = await renderToString(
-    h(studio.StudioShell, {
-      topLeft: h("span", {}, "Studio"),
-      sidebar: h(studio.StudioSidebarNav, {
-        sections: [
-          {
-            title: "Main",
-            items: [{ id: "overview", label: "Overview", href: "/manage" }],
-          },
-        ],
-      }),
-      main: h(
+    h(
+      studio.StudioShell,
+      {
+        topLeft: h("span", {}, "Studio"),
+        sidebar: h(studio.StudioSidebarNav, {
+          sections: [
+            {
+              title: "Main",
+              items: [{ id: "overview", label: "Overview", href: "/manage" }],
+            },
+          ],
+        }),
+      },
+      h(
         studio.StudioMainPane,
         {
           dialog: h(
@@ -308,7 +311,7 @@ test("studio module removes inline script string exports and renders semantic da
         },
         h("div", {}, "Content"),
       ),
-    }),
+    ),
   );
 
   assert.match(html, /data-studio-sidebar-toggle=""/);

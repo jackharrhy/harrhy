@@ -4,7 +4,6 @@ import {
   pageNeedsCrossOriginIsolation,
   type SitePluginDefinition,
 } from "@harrhy/teacms/plugins";
-import { createElement } from "remix/component";
 import { reveal, type HubContext } from "../context.ts";
 import { timingSafeEqualString } from "../legacy-password.ts";
 import { warnCurrentLog } from "../logging.ts";
@@ -274,46 +273,46 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           }),
         }));
       return renderHtml(
-        createElement(TeaCmsEditor, {
-          user: props.user,
-          isOperator: Boolean(
+        <TeaCmsEditor
+          user={props.user}
+          isOperator={Boolean(
             hub.config.operatorDid &&
               props.user.did === hub.config.operatorDid,
-          ),
-          localDomain: props.localDomain,
-          site: getSiteKit(props.siteId),
-          sites: props.siteIds.map(getSiteKit),
-          routeId: props.routeId,
-          note,
-          allNotes,
-          stats: props.stats,
-          chrome: props.chrome as SiteChrome | undefined,
-          themeTokens,
-          origin: props.origin,
-          sitePublicOrigin: props.sitePublicOrigin,
-          authOrigin: props.authOrigin,
-          pluginTabs,
-          pluginComponents,
-          pageInspectors,
-        }),
+          )}
+          localDomain={props.localDomain}
+          site={getSiteKit(props.siteId)}
+          sites={props.siteIds.map(getSiteKit)}
+          routeId={props.routeId}
+          note={note}
+          allNotes={allNotes}
+          stats={props.stats}
+          chrome={props.chrome as SiteChrome | undefined}
+          themeTokens={themeTokens}
+          origin={props.origin}
+          sitePublicOrigin={props.sitePublicOrigin}
+          authOrigin={props.authOrigin}
+          pluginTabs={pluginTabs}
+          pluginComponents={pluginComponents}
+          pageInspectors={pageInspectors}
+        />,
       );
     },
     async renderAssetsHtml(props) {
       const plugins = await hub.plugins.getEnabled(props.siteId);
       const pluginTabs = await loadPluginTabItems(hub, props.siteId, plugins);
       return renderHtml(
-        createElement(TeaCmsAssets, {
-          user: props.user,
-          isOperator: props.isOperator,
-          localDomain: props.localDomain,
-          site: getSiteKit(props.siteId),
-          sites: props.siteIds.map(getSiteKit),
-          allNotes: props.pages.map(sitePageRowToGardenNote),
-          stats: props.stats,
-          sitePublicOrigin: props.sitePublicOrigin,
-          authOrigin: props.authOrigin,
-          pluginTabs,
-        }),
+        <TeaCmsAssets
+          user={props.user}
+          isOperator={props.isOperator}
+          localDomain={props.localDomain}
+          site={getSiteKit(props.siteId)}
+          sites={props.siteIds.map(getSiteKit)}
+          allNotes={props.pages.map(sitePageRowToGardenNote)}
+          stats={props.stats}
+          sitePublicOrigin={props.sitePublicOrigin}
+          authOrigin={props.authOrigin}
+          pluginTabs={pluginTabs}
+        />,
       );
     },
     async renderPreviewHtml(props) {
@@ -339,17 +338,18 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       if (!matched) {
         const visible = allNotes.filter((n) => n.visibility !== "private");
         const res = await renderHtml(
-          createElement(StandaloneSitePage, {
-            site: getSiteKit(props.siteId),
-            path: props.routeId,
-            title: "Page not found",
-            content:
-              "# Page not found\n\nNothing lives at this address. It may have moved, or the link has a typo.\n\n[Back to the home page](/)",
-            allNotes: props.canViewPrivate ? allNotes : visible,
-            chrome: props.chrome as SiteChrome | undefined,
-            themeTokens: await hub.sites.getThemeTokens(props.siteId),
-            linkBase: "",
-          }),
+          <StandaloneSitePage
+            site={getSiteKit(props.siteId)}
+            path={props.routeId}
+            title="Page not found"
+            content={
+              "# Page not found\n\nNothing lives at this address. It may have moved, or the link has a typo.\n\n[Back to the home page](/)"
+            }
+            allNotes={props.canViewPrivate ? allNotes : visible}
+            chrome={props.chrome as SiteChrome | undefined}
+            themeTokens={await hub.sites.getThemeTokens(props.siteId)}
+            linkBase=""
+          />,
           404,
         );
         return { status: 404, response: res };
@@ -372,18 +372,18 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         guestbookEntries = (gbViews.entries as GuestbookEntryRow[]) ?? [];
       }
       const res = await renderHtml(
-        createElement(StandaloneSitePage, {
-          site: getSiteKit(props.siteId),
-          path: matched.path ?? props.routeId,
-          title: matched.title,
-          content: matched.content,
-          allNotes: visibleNotes,
-          chrome: props.chrome as SiteChrome | undefined,
-          themeTokens,
-          linkBase: "",
-          searchParams: props.url.searchParams,
-          guestbookEntries,
-        }),
+        <StandaloneSitePage
+          site={getSiteKit(props.siteId)}
+          path={matched.path ?? props.routeId}
+          title={matched.title}
+          content={matched.content}
+          allNotes={visibleNotes}
+          chrome={props.chrome as SiteChrome | undefined}
+          themeTokens={themeTokens}
+          linkBase=""
+          searchParams={props.url.searchParams}
+          guestbookEntries={guestbookEntries}
+        />,
       );
       if (pageNeedsCrossOriginIsolation(matched.content, plugins)) {
         res.headers.set("Cross-Origin-Opener-Policy", "same-origin");
@@ -467,23 +467,23 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       ]);
       const allNotes = siteViews.pages.map(sitePageRowToGardenNote);
       const res = await renderHtml(
-        createElement(TeaCmsPluginPage, {
-          user: { did: props.session.did, handle: props.session.handle },
-          isOperator: deps.isOperator(props.session),
-          localDomain: props.localDomain,
-          origin: props.url.origin,
-          site: getSiteKit(props.siteId),
-          sites: props.siteIds.map(getSiteKit),
-          allNotes,
-          stats,
-          sitePublicOrigin: props.sitePublicOrigin,
-          authOrigin: props.authOrigin,
-          pluginTabs,
-          pluginKey: `${plugin.id}:${tab.id}`,
-          pluginLabel: tab.label,
-          slot: tab.slot ?? "main",
-          fragmentHtml,
-        }),
+        <TeaCmsPluginPage
+          user={{ did: props.session.did, handle: props.session.handle }}
+          isOperator={deps.isOperator(props.session)}
+          localDomain={props.localDomain}
+          origin={props.url.origin}
+          site={getSiteKit(props.siteId)}
+          sites={props.siteIds.map(getSiteKit)}
+          allNotes={allNotes}
+          stats={stats}
+          sitePublicOrigin={props.sitePublicOrigin}
+          authOrigin={props.authOrigin}
+          pluginTabs={pluginTabs}
+          pluginKey={`${plugin.id}:${tab.id}`}
+          pluginLabel={tab.label}
+          slot={tab.slot ?? "main"}
+          fragmentHtml={fragmentHtml}
+        />,
       );
       if (plugin.components?.some((c) => c.isolated)) {
         res.headers.set("Cross-Origin-Opener-Policy", "same-origin");

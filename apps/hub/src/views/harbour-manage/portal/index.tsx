@@ -319,14 +319,13 @@ export function EntityPortalPage(
             }
           />
         }
-        main={
-          <StudioMainPane dialog={editorDialog}>
-            {notice && <Notice tone="success">{notice}</Notice>}
-            {error && <Notice tone="danger">{error}</Notice>}
-            {mainBody}
-          </StudioMainPane>
-        }
-      />
+      >
+        <StudioMainPane dialog={editorDialog}>
+          {notice && <Notice tone="success">{notice}</Notice>}
+          {error && <Notice tone="danger">{error}</Notice>}
+          {mainBody}
+        </StudioMainPane>
+      </StudioShell>
     </ManageDocument>
     );
   };

@@ -84,71 +84,6 @@ export const SELECT_STYLE =
 export const COMPACT_SELECT_STYLE =
   "height:1.85rem;padding:0 0.5rem;font-size:0.78rem;font-family:var(--hui-font-ui);color:var(--hui-ink);background:var(--hui-surface);border:1px solid var(--hui-border);border-radius:4px;cursor:pointer";
 
-export const pageHeaderStyles = css({
-  display: "flex",
-  alignItems: "flex-start",
-  justifyContent: "space-between",
-  gap: "1rem",
-  flexWrap: "wrap",
-  paddingBottom: "0.9rem",
-  borderBottom: `1px solid ${tokens.border}`,
-});
-
-export const pageTitleStyles = css({
-  margin: 0,
-  fontSize: "1.25rem",
-  fontWeight: 700,
-  letterSpacing: "-0.015em",
-  lineHeight: 1.25,
-});
-
-export const pageSubtitleStyles = css({
-  margin: "0.25rem 0 0",
-  fontSize: "0.85rem",
-  color: tokens.muted,
-});
-
-export const statGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(11rem, 1fr))",
-  gap: "0.75rem",
-});
-
-export const statCardStyles = css({
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "0.5rem",
-  padding: "0.9rem 1.05rem",
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.25rem",
-});
-
-export const statLabelStyles = css({
-  fontSize: "0.73rem",
-  fontWeight: 600,
-  textTransform: "uppercase",
-  letterSpacing: "0.04em",
-  color: tokens.muted,
-});
-
-export const statValueStyles = css({
-  fontSize: "1.45rem",
-  fontWeight: 700,
-  fontVariantNumeric: "tabular-nums",
-  lineHeight: 1.15,
-});
-
-export const studioCardStyles = css({
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "0.5rem",
-  padding: "1.1rem 1.25rem",
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.9rem",
-});
-
 export const studioCardHeaderStyles = css({
   display: "flex",
   alignItems: "center",
@@ -168,66 +103,6 @@ export const formGridTwoColStyles = css({
   display: "grid",
   gridTemplateColumns: "repeat(auto-fit, minmax(15rem, 1fr))",
   gap: "0.85rem",
-});
-
-export const tableCardStyles = css({
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "0.5rem",
-  overflowX: "auto",
-});
-
-export const dataTableStyles = css({
-  width: "100%",
-  borderCollapse: "collapse",
-  fontSize: "0.82rem",
-  "& th, & td": {
-    textAlign: "left",
-    padding: "0.65rem 0.9rem",
-    borderBottom: `1px solid ${tokens.border}`,
-    verticalAlign: "top",
-  },
-  "& th": {
-    fontSize: "0.73rem",
-    fontWeight: 600,
-    textTransform: "uppercase",
-    letterSpacing: "0.04em",
-    color: tokens.muted,
-    background: tokens.canvas,
-    whiteSpace: "nowrap",
-  },
-  "& tbody tr:last-child td": {
-    borderBottom: "none",
-  },
-});
-
-export const statusPillStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  padding: "0.14rem 0.48rem",
-  borderRadius: "999px",
-  fontSize: "0.72rem",
-  fontWeight: 600,
-  fontFamily: tokens.font.mono,
-  lineHeight: 1.3,
-  background: "#eef2f4",
-  color: "#334155",
-  "&[data-status='confirmed'], &[data-status='sent'], &[data-status='live']": {
-    background: "#dcfce7",
-    color: "#166534",
-  },
-  "&[data-status='pending'], &[data-status='draft'], &[data-status='outbox']": {
-    background: "#fef3c7",
-    color: "#92400e",
-  },
-  "&[data-status='failed']": {
-    background: "#fee2e2",
-    color: "#991b1b",
-  },
-  "&[data-status='unsubscribed']": {
-    background: "#f1f5f9",
-    color: "#64748b",
-  },
 });
 
 export const filterToolbarStyles = css({
