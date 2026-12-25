@@ -902,11 +902,18 @@ export function createTelemetryStore<TPrincipal = unknown>(
   async function placesFor(ips: string[]): Promise<Map<string, Place | null>> {
     const out = new Map<string, Place | null>();
     if (ips.length === 0) return out;
-    for (const row of db
-      .select()
-      .from(ipGeo)
-      .where(inArray(ipGeo.ip, ips))
-      .all()) {
+    // Durable Object SQLite allows 100 bound variables per statement.
+    const cached = [];
+    for (let i = 0; i < ips.length; i += 90) {
+      cached.push(
+        ...db
+          .select()
+          .from(ipGeo)
+          .where(inArray(ipGeo.ip, ips.slice(i, i + 90)))
+          .all(),
+      );
+    }
+    for (const row of cached) {
       out.set(
         row.ip,
         row.lat === null || row.lng === null
