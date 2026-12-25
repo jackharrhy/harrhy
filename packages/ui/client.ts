@@ -661,20 +661,22 @@ function initSingleTagCombobox(
     tagRoot.dataset.kindSelector ||
     "[data-tag-kind-select], [data-entity-kind-select]";
 
+  function getKindSelect(): HTMLSelectElement | null {
+    const el = tagRoot.closest("form")?.querySelector(kindSelector);
+    return el instanceof HTMLSelectElement ? el : null;
+  }
+
   function getActivePool(): NormalizedTagSuggestion[] {
     if (flatPool.length > 0 && Object.keys(tagsByKind).length === 0) {
       return flatPool;
     }
-    const form = tagRoot.closest("form");
-    const kindSelect = form?.querySelector<HTMLSelectElement>(kindSelector);
-    const kind = kindSelect?.value || tagRoot.dataset.initialKind || "company";
+    const kind =
+      getKindSelect()?.value || tagRoot.dataset.initialKind || "company";
     return tagsByKind[kind] ?? flatPool;
   }
 
   function getActiveKindLabel(): string {
-    const form = tagRoot.closest("form");
-    const kindSelect = form?.querySelector<HTMLSelectElement>(kindSelector);
-    return kindSelect?.value || tagRoot.dataset.initialKind || "";
+    return getKindSelect()?.value || tagRoot.dataset.initialKind || "";
   }
 
   function syncHidden(): void {
@@ -929,8 +931,7 @@ function initSingleTagCombobox(
     { capture: true, signal: parentSignal },
   );
 
-  const form = tagRoot.closest("form");
-  const kindSelect = form?.querySelector<HTMLSelectElement>(kindSelector);
+  const kindSelect = getKindSelect();
   kindSelect?.addEventListener(
     "change",
     () => {

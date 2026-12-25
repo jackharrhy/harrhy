@@ -20,6 +20,7 @@ export default defineConfig({
             "auth-doodle-client": "src/client/auth-doodle-client.ts",
             "garden-client": "src/client/garden-client.ts",
             "site-editor-client": "src/client/site-editor-client.ts",
+            "harbour-client": "src/client/harbour-client.ts",
             "harbour-manage-client": "src/client/harbour-manage-client.ts",
             "eightmb-client": "src/plugins/8mb/client/main.ts",
             "ref-canvas-client": "src/plugins/ref/client.ts",
