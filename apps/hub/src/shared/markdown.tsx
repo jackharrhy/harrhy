@@ -346,7 +346,9 @@ function renderInline(
     } else if (token.startsWith("![")) {
       const imgMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(token);
       if (imgMatch) {
-        nodes.push(renderMarkdownMedia(imgMatch[1] ?? "", imgMatch[2] ?? "", key));
+        nodes.push(
+          renderMarkdownMedia(imgMatch[1] ?? "", imgMatch[2] ?? "", key),
+        );
       } else {
         nodes.push(token);
       }
@@ -448,12 +450,7 @@ function renderInline(
       const cleaned = token.replace(/[.,;:!?]+$/, "");
       const trailing = token.slice(cleaned.length);
       nodes.push(
-        <a
-          key={key}
-          href={cleaned}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
+        <a key={key} href={cleaned} target="_blank" rel="noopener noreferrer">
           {cleaned}
         </a>,
       );
@@ -575,9 +572,10 @@ function renderTrustedHtmlLine(
   }
 
   // Trusted single-line <div class="download-links|works-links|works-end">...</div>
-  const divMatch = /^<div\s+class=["']([a-zA-Z0-9 _-]+)["']\s*>([\s\S]*?)<\/div>$/i.exec(
-    trimmed,
-  );
+  const divMatch =
+    /^<div\s+class=["']([a-zA-Z0-9 _-]+)["']\s*>([\s\S]*?)<\/div>$/i.exec(
+      trimmed,
+    );
   if (divMatch) {
     const cls = divMatch[1]!.trim();
     if (SAFE_HTML_DIV_CLASSES.has(cls)) {
@@ -666,14 +664,14 @@ export function renderMarkdown(
         continue;
       }
 
-      const source = codeLines.join("\n");
-      const tokens = highlightSnippet(source, lang);
+      const code = codeLines.join("\n");
+      const tokens = highlightSnippet(code, lang);
       if (tokens) {
         blocks.push(
           <div key={`b-${blockKey++}`} mix={codeBlockWrapStyles}>
             <CodeBlock
               label={lang}
-              source={source}
+              source={code}
               tokens={tokens}
               language={CODE_LANG_ALIASES[lang] ?? lang}
             />
@@ -682,7 +680,7 @@ export function renderMarkdown(
       } else {
         blocks.push(
           <pre key={`b-${blockKey++}`}>
-            <code>{source}</code>
+            <code>{code}</code>
           </pre>,
         );
       }
@@ -780,12 +778,18 @@ export function renderMarkdown(
         const items: RemixNode[] = [];
         let cursor = startIdx;
         let idx = 0;
-        while (cursor < listLines.length && listLines[cursor]!.indent >= baseIndent) {
+        while (
+          cursor < listLines.length &&
+          listLines[cursor]!.indent >= baseIndent
+        ) {
           const cur = listLines[cursor]!;
           const itemKey = `${keyPrefix}-${idx++}`;
           cursor += 1;
           let nested: RemixNode | null = null;
-          if (cursor < listLines.length && listLines[cursor]!.indent > cur.indent) {
+          if (
+            cursor < listLines.length &&
+            listLines[cursor]!.indent > cur.indent
+          ) {
             const sub = renderNestedUl(
               cursor,
               listLines[cursor]!.indent,

@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": ["legacy/**", ".guides/**"],
+  // Served as-is: vendored htmx and the legacy 4orm bundle.
+  "ignore": ["legacy/**", ".guides/**", "apps/hub/public/fourm/static/**"],
   "workspaces": {
     ".": {
       "entry": [
@@ -22,7 +23,11 @@
     },
     "apps/hub": {
       "entry": [
+        // Keep in step with rollupOptions.input in apps/hub/vite.config.ts.
+        "src/client/auth-doodle-client.ts",
         "src/client/garden-client.ts",
+        "src/client/harbour-client.ts",
+        "src/client/harbour-islands.tsx",
         "src/client/site-editor-client.ts",
         "src/client/harbour-manage-client.ts",
         "src/plugins/8mb/client/main.ts",

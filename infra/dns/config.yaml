@@ -16,7 +16,7 @@ providers:
     class: octodns_ddns.DdnsSource
     types: [A]
     ttl: 300
-  '':
+  "":
     class: octodns_ddns.DdnsSource
     types: [A]
     ttl: 300
@@ -38,7 +38,7 @@ zones:
 
   "cheesetown.rocks.":
     glob: "cheesetown.rocks."
-    sources: [config, '']
+    sources: [config, ""]
     targets: [digitalocean]
 
   "*":

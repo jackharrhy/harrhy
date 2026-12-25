@@ -720,7 +720,9 @@ const NEWS_SOURCE_ICONS: Readonly<Record<string, string>> = {
   "gazette.mun.ca": "/news-icons/mun-gazette.png",
 };
 
-export function resolveNewsSourceIcon(item: EnrichedHarbourNews): string | null {
+export function resolveNewsSourceIcon(
+  item: EnrichedHarbourNews,
+): string | null {
   if (!item.news_url) return "/siliconharbour.svg";
   const host = externalHostname(item.news_url).toLowerCase();
   if (NEWS_SOURCE_ICONS[host]) return NEWS_SOURCE_ICONS[host]!;

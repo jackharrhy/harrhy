@@ -124,12 +124,12 @@ const authApp: HubAppModule = {
           isOperator ||
           Boolean(
             harbourCaps &&
-              (harbourCaps.isSuperadmin ||
-                harbourCaps.canManageJobs ||
-                harbourCaps.canManageEntities ||
-                harbourCaps.canManageEvents ||
-                harbourCaps.canManageNews ||
-                harbourCaps.managedEntityIds.length > 0),
+            (harbourCaps.isSuperadmin ||
+              harbourCaps.canManageJobs ||
+              harbourCaps.canManageEntities ||
+              harbourCaps.canManageEvents ||
+              harbourCaps.canManageNews ||
+              harbourCaps.managedEntityIds.length > 0),
           );
         if (hasHarbourAccess) {
           const harbourOrigin = isLocal
@@ -152,9 +152,9 @@ const authApp: HubAppModule = {
           isOperator ||
           Boolean(
             plowCaps &&
-              (plowCaps.isSuperadmin ||
-                plowCaps.manageSubscribers ||
-                plowCaps.sendCampaigns),
+            (plowCaps.isSuperadmin ||
+              plowCaps.manageSubscribers ||
+              plowCaps.sendCampaigns),
           );
         if (hasPlowAccess) {
           services.push({
@@ -165,15 +165,13 @@ const authApp: HubAppModule = {
           });
         }
 
-        const hasListsAccess =
-          isOperator || Boolean(listsCaps?.canManageAny);
+        const hasListsAccess = isOperator || Boolean(listsCaps?.canManageAny);
         if (hasListsAccess) {
           services.push({
             name: "Lists",
             description: "Mailing lists, subscribers, and Nightmail campaigns",
             href: `${hub.auth.buildSubdomainOrigin(url, "lists")}/manage`,
-            badge:
-              isOperator || listsCaps?.isSuperadmin ? "Admin" : "Manager",
+            badge: isOperator || listsCaps?.isSuperadmin ? "Admin" : "Manager",
           });
         }
 
@@ -331,7 +329,8 @@ const gardenApp: HubAppModule = {
       resolveNote: (notes, targetId) => {
         const index = buildNoteIndex(notes);
         return (
-          index.byRouteId.get(targetId) ?? notes.find((n) => n.rkey === targetId)
+          index.byRouteId.get(targetId) ??
+          notes.find((n) => n.rkey === targetId)
         );
       },
       async serveGardenAsset(req, name) {

@@ -1524,14 +1524,21 @@ test("Public job submission (no URL), hosted /jobs/:id, techBoard company-tag fi
 
   // 4. CSV export gated by auth and includes affiliations + company_tags + job_tags
   const csvRes = await router.fetch(
-    new Request("https://siliconharbour.dev/manage/export/jobs.csv?status=all", {
-      headers: { "x-test-did": BOB },
-    }),
+    new Request(
+      "https://siliconharbour.dev/manage/export/jobs.csv?status=all",
+      {
+        headers: { "x-test-did": BOB },
+      },
+    ),
   );
   assert.equal(csvRes.status, 200);
   assert.ok(csvRes.headers.get("content-type")?.includes("text/csv"));
   const csv = await csvRes.text();
-  assert.ok(csv.includes("job_id,title,company,company_slug,affiliations,company_tags,job_tags"));
+  assert.ok(
+    csv.includes(
+      "job_id,title,company,company_slug,affiliations,company_tags,job_tags",
+    ),
+  );
   assert.ok(csv.includes("Staff Rust Engineer"));
   assert.ok(csv.includes("tech-company"));
   assert.ok(csv.includes("technl"));
@@ -1634,14 +1641,8 @@ test("Hardening: public job submit validation, honeypot, XSS sanitization, unpub
     }),
   );
   assert.equal(spamRes.status, 200);
-  assert.equal(
-    store.queryEntities({ q: "SpamCo" }).length,
-    0,
-  );
-  assert.equal(
-    store.queryJobs({ status: "all", q: "Free Crypto" }).length,
-    0,
-  );
+  assert.equal(store.queryEntities({ q: "SpamCo" }).length, 0);
+  assert.equal(store.queryJobs({ status: "all", q: "Free Crypto" }).length, 0);
 
   // 5. New company creation + second submission reuses slug cleanly
   const newCoForm1 = new FormData();
@@ -1721,9 +1722,12 @@ test("Hardening: public job submit validation, honeypot, XSS sanitization, unpub
 
   // ALICE (scoped to techNL/CoLab) sees CoLab's job with formula neutralized, NEVER Verafin's
   const aliceCsvRes = await router.fetch(
-    new Request("https://siliconharbour.dev/manage/export/jobs.csv?status=all", {
-      headers: { "x-test-did": ALICE },
-    }),
+    new Request(
+      "https://siliconharbour.dev/manage/export/jobs.csv?status=all",
+      {
+        headers: { "x-test-did": ALICE },
+      },
+    ),
   );
   assert.equal(aliceCsvRes.status, 200);
   const aliceCsv = await aliceCsvRes.text();

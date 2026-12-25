@@ -99,6 +99,11 @@ export function NewsMetaLine(
   };
 }
 
+const itemHref = (item: EnrichedHarbourNews) =>
+  normalizeExternalHref(item.news_url) ?? `/news/${item.news_slug}`;
+const isExternalItem = (item: EnrichedHarbourNews) =>
+  Boolean(normalizeExternalHref(item.news_url));
+
 export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
   const activeTab =
     props.activeTab ??
@@ -138,11 +143,6 @@ export function renderHarbourNewsPage(props: HarbourNewsPageProps): RemixNode {
     : props.items;
 
   const matchEntityLogo = buildNewsEntityLogoMatcher(props.allEntities);
-
-  const itemHref = (item: EnrichedHarbourNews) =>
-    normalizeExternalHref(item.news_url) ?? `/news/${item.news_slug}`;
-  const isExternalItem = (item: EnrichedHarbourNews) =>
-    Boolean(normalizeExternalHref(item.news_url));
 
   return (
     <HarbourShell

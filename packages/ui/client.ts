@@ -717,18 +717,12 @@ function initSingleTagCombobox(
     if (!win) return;
     const rect = tagRoot.getBoundingClientRect();
     const width = Math.max(240, Math.min(rect.width, win.innerWidth - 24));
-    const left = Math.max(
-      12,
-      Math.min(rect.left, win.innerWidth - width - 12),
-    );
+    const left = Math.max(12, Math.min(rect.left, win.innerWidth - width - 12));
     const top = Math.round(rect.bottom + 4);
     popover!.style.width = `${Math.round(width)}px`;
     popover!.style.left = `${Math.round(left)}px`;
     popover!.style.top = `${top}px`;
-    const available = Math.max(
-      84,
-      Math.min(200, win.innerHeight - top - 12),
-    );
+    const available = Math.max(84, Math.min(200, win.innerHeight - top - 12));
     resultsEl!.style.maxHeight = `${available}px`;
   }
 
@@ -794,8 +788,7 @@ function initSingleTagCombobox(
     const pool = getActivePool();
     const q = entryInput!.value.trim().toLowerCase();
     const filtered = pool.filter(
-      (item) =>
-        !selected.includes(item.slug) && (!q || item.slug.includes(q)),
+      (item) => !selected.includes(item.slug) && (!q || item.slug.includes(q)),
     );
     const options: Array<{ slug: string; count?: number; isNew?: boolean }> =
       filtered.slice(0, 12).map((item) => ({

@@ -128,13 +128,14 @@ async function fetchLeverPostings(company: string): Promise<LeverPosting[]> {
     );
   }
 
-  const data = await response.json();
+  const data: unknown = await response.json();
 
   // Lever returns [] for valid companies with no postings
   // and { ok: false, error: "..." } for invalid companies
   if (!Array.isArray(data)) {
-    if (data.ok === false) {
-      throw new Error(data.error || "Invalid Lever company");
+    const failure = data as { ok?: boolean; error?: string } | null;
+    if (failure?.ok === false) {
+      throw new Error(failure.error || "Invalid Lever company");
     }
     throw new Error("Unexpected response format from Lever API");
   }

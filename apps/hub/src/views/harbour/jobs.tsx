@@ -185,10 +185,10 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
 
   const hasActiveFilter = Boolean(
     props.filters.q ||
-      props.filters.affiliation ||
-      selectedCompanySlugs.length > 0 ||
-      workplaceParam ||
-      showNonTechnical,
+    props.filters.affiliation ||
+    selectedCompanySlugs.length > 0 ||
+    workplaceParam ||
+    showNonTechnical,
   );
 
   return (
@@ -496,7 +496,9 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
               return (
                 <a
                   key={job.job_id}
-                  href={job.job_url || `/jobs/${encodeURIComponent(job.job_id)}`}
+                  href={
+                    job.job_url || `/jobs/${encodeURIComponent(job.job_id)}`
+                  }
                   target={job.job_url ? "_blank" : undefined}
                   rel={job.job_url ? "noopener noreferrer" : undefined}
                   mix={[
@@ -520,7 +522,9 @@ export function renderHarbourJobsPage(props: HarbourJobsPageProps): RemixNode {
                       {job.job_title}
                     </h3>
                     <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.875rem;color:var(--hui-muted)">
-                      {job.job_location ? <span>{job.job_location}</span> : null}
+                      {job.job_location ? (
+                        <span>{job.job_location}</span>
+                      ) : null}
                       {job.department ? <span>{job.department}</span> : null}
                       <span>Posted {formatShortDate(job.posted_at)}</span>
                     </div>
@@ -694,9 +698,7 @@ export function renderHarbourJobDetailPage(
               <OrgLogo
                 name={companyName}
                 logo={
-                  job.entity_logo_r2_key ??
-                  company?.entity_logo_r2_key ??
-                  null
+                  job.entity_logo_r2_key ?? company?.entity_logo_r2_key ?? null
                 }
                 bordered
               />

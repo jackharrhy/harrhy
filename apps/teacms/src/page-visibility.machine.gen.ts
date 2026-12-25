@@ -2,7 +2,12 @@
 // Do not hand-edit — edit the Lean 4 state machine and run `mise run formal`.
 
 export type TeaCMSPageState = "draft_private" | "published_public" | "deleted";
-export type TeaCMSPageEvent = "save_private" | "publish_public" | "unpublish_to_private" | "save_public" | "delete";
+export type TeaCMSPageEvent =
+  | "save_private"
+  | "publish_public"
+  | "unpublish_to_private"
+  | "save_public"
+  | "delete";
 
 export const TEACMSPAGE_INITIAL_STATE: TeaCMSPageState = "draft_private";
 

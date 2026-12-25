@@ -1,12 +1,12 @@
 ---
-? ''
-: - type: A
+"":
+  - type: A
     value: 51.222.138.167
   - type: AAAA
     value: 2607:5300:205:200::c7e2
   - ttl: 1800
     type: NS
     values:
-    - ns1.digitalocean.com.
-    - ns2.digitalocean.com.
-    - ns3.digitalocean.com.
+      - ns1.digitalocean.com.
+      - ns2.digitalocean.com.
+      - ns3.digitalocean.com.

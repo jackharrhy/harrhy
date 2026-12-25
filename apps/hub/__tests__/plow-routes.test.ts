@@ -271,11 +271,14 @@ test("ListsOrb delegation: /signup fans out selected lists, /confirm and /unsubs
   );
   const listsOrigin = "https://lists.example";
 
-  const { fetch, store, mailer: legacyMailer } = await setup(
-    { did: JACK, handle: "jack.test" } as PdsSession,
-    undefined,
-    { lists, listsOrigin },
-  );
+  const {
+    fetch,
+    store,
+    mailer: legacyMailer,
+  } = await setup({ did: JACK, handle: "jack.test" } as PdsSession, undefined, {
+    lists,
+    listsOrigin,
+  });
 
   // Bot honeypot drops without touching ListsOrb
   const bot = await fetch(
@@ -305,12 +308,18 @@ test("ListsOrb delegation: /signup fans out selected lists, /confirm and /unsubs
   assert.equal(signupRes.status, 200);
   assert.deepEqual(await signupRes.json(), { status: "check_email" });
   assert.equal(listsOutbox.messages.length, 3);
-  assert.equal(legacyMailer.messages.length, 0, "legacy PlowOrb is not used for new signups");
+  assert.equal(
+    legacyMailer.messages.length,
+    0,
+    "legacy PlowOrb is not used for new signups",
+  );
 
   const plowMail = listsOutbox.messages[0]!;
   assert.match(plowMail.body, /https:\/\/lists\.example\/confirm\?token=/);
   const listsConfirmToken =
-    /https:\/\/lists\.example\/confirm\?token=([\w-]+)/.exec(plowMail.body)![1]!;
+    /https:\/\/lists\.example\/confirm\?token=([\w-]+)/.exec(
+      plowMail.body,
+    )![1]!;
   const listsUnsubToken =
     /https:\/\/lists\.example\/unsubscribe\?token=([\w-]+)/.exec(
       plowMail.body,
@@ -333,9 +342,7 @@ test("ListsOrb delegation: /signup fans out selected lists, /confirm and /unsubs
   assert.equal(lists.getList("plow")!.counts.confirmed, 1);
 
   // /manage shows live ListsOrb confirmed count and link to listsOrigin/manage?list=plow
-  const manageHtml = await (
-    await fetch("/manage?tab=mailing-list")
-  ).text();
+  const manageHtml = await (await fetch("/manage?tab=mailing-list")).text();
   assert.match(manageHtml, /https:\/\/lists\.example\/manage\?list=plow/);
   assert.match(manageHtml, /1 confirmed/);
 
@@ -363,7 +370,9 @@ test("ListsOrb delegation: /signup fans out selected lists, /confirm and /unsubs
   const legacyConfirmToken =
     /https:\/\/plow\.example\/confirm\?token=([\w-]+)/.exec(legacyBody)![1]!;
   const legacyUnsubToken =
-    /https:\/\/plow\.example\/unsubscribe\?token=([\w-]+)/.exec(legacyBody)![1]!;
+    /https:\/\/plow\.example\/unsubscribe\?token=([\w-]+)/.exec(
+      legacyBody,
+    )![1]!;
 
   const legacyConfirmRes = await fetch(`/confirm?token=${legacyConfirmToken}`);
   assert.equal(legacyConfirmRes.status, 200);

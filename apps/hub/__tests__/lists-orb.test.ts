@@ -231,18 +231,12 @@ test("2. Full double opt-in flow: POST /plow/subscribe -> dev outbox -> GET /con
   assert.match(await confirmRes.text(), /Subscription confirmed/);
   assert.equal(store.getList("plow")!.counts.pending, 0);
   assert.equal(store.getList("plow")!.counts.confirmed, 1);
-  assert.equal(
-    outbox.messages.filter((m) => m.kind === "list_add").length,
-    1,
-  );
+  assert.equal(outbox.messages.filter((m) => m.kind === "list_add").length, 1);
 
   // Re-clicking confirm link is idempotent and does not re-add to Nightmail
   const reconfirmRes = await fetch(`/confirm?token=${confirmToken}`);
   assert.equal(reconfirmRes.status, 200);
-  assert.equal(
-    outbox.messages.filter((m) => m.kind === "list_add").length,
-    1,
-  );
+  assert.equal(outbox.messages.filter((m) => m.kind === "list_add").length, 1);
 
   // GET /unsubscribe renders confirmation button without unsubscribing yet
   const unsubPageRes = await fetch(`/unsubscribe?token=${unsubToken}`);
@@ -324,10 +318,7 @@ test("3. Campaign draft & send via outbox requires confirm_send and records reci
   });
   assert.equal(missingCheckRes.status, 303);
   assert.match(missingCheckRes.headers.get("Location") ?? "", /error=Confirm/);
-  assert.equal(
-    outbox.messages.filter((m) => m.kind === "campaign").length,
-    0,
-  );
+  assert.equal(outbox.messages.filter((m) => m.kind === "campaign").length, 0);
 
   // Sending with confirm_send=on delivers via outbox, records recipient_count=2 and audit log
   const sendRes = await fetch("/manage/action", {

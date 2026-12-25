@@ -57,7 +57,9 @@ function toFetchedJob(company: string, job: RipplingApiJob): FetchedJob {
   };
 }
 
-async function fetchRipplingBoardApi(company: string): Promise<RipplingApiJob[]> {
+async function fetchRipplingBoardApi(
+  company: string,
+): Promise<RipplingApiJob[]> {
   const url = `${API_BASE_URL}/${encodeURIComponent(company)}/jobs`;
   const response = await publicFetch(url, {
     headers: { Accept: "application/json" },

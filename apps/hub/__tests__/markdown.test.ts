@@ -21,7 +21,7 @@ describe("renderMarkdown", () => {
       '<a href="https://example.com">just a link</a>',
       '<div class="unknown">content</div>',
       "``` not a valid fence with spaces",
-      "<link rel=\"stylesheet\" href=\"/x.css\"",
+      '<link rel="stylesheet" href="/x.css"',
       "Still finishes cleanly.",
     ].join("\n");
     const html = await renderToString(renderMarkdown(md));

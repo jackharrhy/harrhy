@@ -142,17 +142,11 @@ export function renderOverviewTab(params: {
           <span mix={kpiLabelStyles}>Needs Review</span>
           <strong mix={kpiValueStyles}>{pendingJobs.length}</strong>
         </div>
-        <div
-          mix={kpiTileStyles}
-          style="border-top:3px solid var(--hui-accent)"
-        >
+        <div mix={kpiTileStyles} style="border-top:3px solid var(--hui-accent)">
           <span mix={kpiLabelStyles}>Active Jobs</span>
           <strong mix={kpiValueStyles}>{publishedJobs.length}</strong>
         </div>
-        <div
-          mix={kpiTileStyles}
-          style="border-top:3px solid var(--hui-border)"
-        >
+        <div mix={kpiTileStyles} style="border-top:3px solid var(--hui-border)">
           <span mix={kpiLabelStyles}>Directory Listings</span>
           <strong mix={kpiValueStyles}>{snapshot.entities.length}</strong>
         </div>

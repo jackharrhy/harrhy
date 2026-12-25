@@ -28,10 +28,7 @@ import {
   verifyLegacyPasswordHash,
   type AccountAliasRecord,
 } from "../legacy-password.ts";
-import {
-  formatUserErrorWithRef,
-  warnCurrentLog,
-} from "../logging.ts";
+import { formatUserErrorWithRef, warnCurrentLog } from "../logging.ts";
 
 class UserFacingAuthError extends Error {
   constructor(message: string) {
@@ -164,16 +161,19 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     ) {
       const kv = deps.getAuthKv?.();
       if (kv) {
-        await kv
-          .put(
-            `pds-session-tokens:${nextSession.did}`,
-            JSON.stringify({
-              accessJwt: nextSession.accessJwt,
-              refreshJwt: nextSession.refreshJwt,
-              updatedAt: Date.now(),
-            }),
+        // put() may be sync or async depending on the adapter.
+        await Promise.resolve()
+          .then(() =>
+            kv.put(
+              `pds-session-tokens:${nextSession.did}`,
+              JSON.stringify({
+                accessJwt: nextSession.accessJwt,
+                refreshJwt: nextSession.refreshJwt,
+                updatedAt: Date.now(),
+              }),
+            ),
           )
-          .catch((err) => {
+          .catch((err: unknown) => {
             warnCurrentLog("auth.persist_pds_tokens_failed", err, {
               "actor.did": nextSession.did,
             });
@@ -628,7 +628,9 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             const tok = auth.slice("Bearer ".length).trim();
             if (tok) {
               const synth = new Request(request.url, {
-                headers: { Cookie: `harrhy_session=${encodeURIComponent(tok)}` },
+                headers: {
+                  Cookie: `harrhy_session=${encodeURIComponent(tok)}`,
+                },
               });
               session = await deps.getSession(synth);
             }

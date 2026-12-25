@@ -29,27 +29,15 @@
                   "color": "yellow"
                 }
               ],
-              "min_format": [
-                121,
-                0
-              ],
-              "max_format": [
-                121,
-                0
-              ]
+              "min_format": [121, 0],
+              "max_format": [121, 0]
             },
             "overlays": {
               "entries": [
                 {
                   "directory": "overlay_107_1",
-                  "min_format": [
-                    121,
-                    0
-                  ],
-                  "max_format": [
-                    121,
-                    0
-                  ]
+                  "min_format": [121, 0],
+                  "max_format": [121, 0]
                 }
               ]
             }
@@ -82,14 +70,8 @@
                   "color": "yellow"
                 }
               ],
-              "min_format": [
-                121,
-                0
-              ],
-              "max_format": [
-                121,
-                0
-              ]
+              "min_format": [121, 0],
+              "max_format": [121, 0]
             }
           }
         ]
@@ -120,14 +102,8 @@
                   "color": "yellow"
                 }
               ],
-              "min_format": [
-                121,
-                0
-              ],
-              "max_format": [
-                121,
-                0
-              ]
+              "min_format": [121, 0],
+              "max_format": [121, 0]
             }
           }
         ]

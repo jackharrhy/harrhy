@@ -53,9 +53,7 @@ export type ListsActions = {
 type MaybePromise<T> = T | Promise<T>;
 
 export interface ListsClient {
-  listLists(options?: {
-    publicOnly?: boolean;
-  }): MaybePromise<ListWithCounts[]>;
+  listLists(options?: { publicOnly?: boolean }): MaybePromise<ListWithCounts[]>;
   getList(listId: string): MaybePromise<ListWithCounts | null>;
   upsertList(
     actorDid: string,

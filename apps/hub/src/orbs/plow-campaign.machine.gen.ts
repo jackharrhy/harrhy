@@ -2,7 +2,12 @@
 // Do not hand-edit — edit the Lean 4 state machine and run `mise run formal`.
 
 export type PlowCampaignState = "draft" | "sending" | "sent" | "failed";
-export type PlowCampaignEvent = "edit" | "send" | "delivered" | "fail" | "retry";
+export type PlowCampaignEvent =
+  | "edit"
+  | "send"
+  | "delivered"
+  | "fail"
+  | "retry";
 
 export const PLOWCAMPAIGN_INITIAL_STATE: PlowCampaignState = "draft";
 

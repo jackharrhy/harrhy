@@ -354,11 +354,7 @@ function renderCheckIcon(): RemixNode {
       viewBox="0 0 16 16"
       fill="none"
     >
-      <path
-        d="m3 8 3 3 7-7"
-        stroke="currentColor"
-        stroke-width="1.75"
-      />
+      <path d="m3 8 3 3 7-7" stroke="currentColor" stroke-width="1.75" />
     </svg>
   );
 }
@@ -414,8 +410,7 @@ export function SearchableSelect(handle: Handle<SearchableSelectProps>) {
     }
 
     const field = handle.context.get(Field);
-    const controlId =
-      field?.controlId ?? props.id ?? `${handle.id}-trigger`;
+    const controlId = field?.controlId ?? props.id ?? `${handle.id}-trigger`;
     const listboxId = `${controlId}-listbox`;
 
     const rawSelected =
@@ -441,7 +436,9 @@ export function SearchableSelect(handle: Handle<SearchableSelectProps>) {
 
     const visibleOptions = props.options.filter((opt) => {
       if (!normalizedQuery) return true;
-      return buildOptionSearchLabel(opt).toLowerCase().includes(normalizedQuery);
+      return buildOptionSearchLabel(opt)
+        .toLowerCase()
+        .includes(normalizedQuery);
     });
     const visibleSet = new Set(visibleOptions);
     const showEmptyHint =
@@ -564,11 +561,7 @@ export function SearchableSelect(handle: Handle<SearchableSelectProps>) {
             fill="none"
             mix={chevronStyles}
           >
-            <path
-              d="m4 6 4 4 4-4"
-              stroke="currentColor"
-              stroke-width="1.5"
-            />
+            <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" />
           </svg>
         </summary>
 
@@ -645,9 +638,7 @@ export function SearchableSelect(handle: Handle<SearchableSelectProps>) {
           <div
             id={listboxId}
             role="listbox"
-            aria-label={
-              props["aria-label"] ?? props.ariaLabel ?? placeholder
-            }
+            aria-label={props["aria-label"] ?? props.ariaLabel ?? placeholder}
             mix={searchableSelectListStyles}
           >
             {!props.required && props.emptyLabel ? (
@@ -897,9 +888,7 @@ const tagResultsStyles = css({
 function normalizeSuggestionList(
   list: readonly (string | TagComboboxSuggestion)[],
 ): TagComboboxSuggestion[] {
-  return list.map((item) =>
-    typeof item === "string" ? { slug: item } : item,
-  );
+  return list.map((item) => (typeof item === "string" ? { slug: item } : item));
 }
 
 /**
@@ -942,7 +931,12 @@ export function TagCombobox(handle: Handle<TagComboboxProps>) {
       >
         <div data-hui-tag-chips="" mix={tagChipsContainerStyles}>
           {tags.map((tag) => (
-            <span key={tag} data-hui-tag-chip="" data-tag-val={tag} mix={tagChipStyles}>
+            <span
+              key={tag}
+              data-hui-tag-chip=""
+              data-tag-val={tag}
+              mix={tagChipStyles}
+            >
               <span>{tag}</span>
               <button
                 type="button"

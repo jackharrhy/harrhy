@@ -70,7 +70,11 @@ export function createForumMethods(ctx: FourmContext) {
     const current = Math.max(1, page);
     const slice = allPosts.slice((current - 1) * 50, current * 50);
     const users = new Map(
-      db.select().from(fourmUsers).all().map((u) => [u.id, u]),
+      db
+        .select()
+        .from(fourmUsers)
+        .all()
+        .map((u) => [u.id, u]),
     );
     const threadAuthor = users.get(t.author_id);
     const viewer = viewerDid ? resolveMemberByDid(viewerDid) : null;

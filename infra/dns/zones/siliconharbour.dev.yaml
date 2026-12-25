@@ -1,26 +1,26 @@
 ---
-? ''
-: - type: A
+"":
+  - type: A
     value: 142.93.144.29
   - type: AAAA
     value: 2604:a880:cad:d0::dff:a001
   - ttl: 14400
     type: MX
     values:
-    - exchange: fwd1.porkbun.com.
-      preference: 10
-    - exchange: fwd2.porkbun.com.
-      preference: 20
+      - exchange: fwd1.porkbun.com.
+        preference: 10
+      - exchange: fwd2.porkbun.com.
+        preference: 20
   - ttl: 1800
     type: NS
     values:
-    - ns1.digitalocean.com.
-    - ns2.digitalocean.com.
-    - ns3.digitalocean.com.
+      - ns1.digitalocean.com.
+      - ns2.digitalocean.com.
+      - ns3.digitalocean.com.
   - type: TXT
     values:
-    - v=spf1 include:_spf.porkbun.com include:amazonses.com -all
-    - google-site-verification=5q311nXABXQ_UGCXIuBA5rOm0fi5TBqESGXS_HOqbW0
+      - v=spf1 include:_spf.porkbun.com include:amazonses.com -all
+      - google-site-verification=5q311nXABXQ_UGCXIuBA5rOm0fi5TBqESGXS_HOqbW0
 4z7sgn3ihxkl7767v6xmipf543qu7ksx._domainkey:
   ttl: 300
   type: CNAME

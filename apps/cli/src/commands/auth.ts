@@ -18,8 +18,7 @@ function openBrowser(url: string): void {
       : process.platform === "win32"
         ? "cmd"
         : "xdg-open";
-  const args =
-    process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
   const child = spawn(cmd, args, { stdio: "ignore", detached: true });
   child.unref();
 }

@@ -160,7 +160,10 @@ const paginationEllipsisStyles = css({
   userSelect: "none",
 });
 
-function computeVisiblePages(currentPage: number, totalPages: number): number[] {
+function computeVisiblePages(
+  currentPage: number,
+  totalPages: number,
+): number[] {
   let start = Math.max(1, currentPage - 2);
   let end = Math.min(totalPages, currentPage + 2);
   if (currentPage <= 3) end = Math.min(5, totalPages);
@@ -231,10 +234,7 @@ export function Pagination(handle: Handle<PaginationProps>) {
 
         {firstVisible > 1 ? (
           <>
-            <a
-              href={buildHref(1)}
-              mix={[paginationLinkStyles, focusStyles]}
-            >
+            <a href={buildHref(1)} mix={[paginationLinkStyles, focusStyles]}>
               1
             </a>
             {firstVisible > 2 ? (
@@ -304,10 +304,7 @@ export function Pagination(handle: Handle<PaginationProps>) {
           data-placement="top"
           mix={[paginationTopBarStyles, mix]}
         >
-          <span
-            data-part="pagination-summary"
-            mix={paginationSummaryStyles}
-          >
+          <span data-part="pagination-summary" mix={paginationSummaryStyles}>
             Page {currentPage} of {totalPages} · Showing {rangeStart}–{rangeEnd}{" "}
             of {total}
             {noun}

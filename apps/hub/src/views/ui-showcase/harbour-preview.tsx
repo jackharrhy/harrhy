@@ -181,6 +181,12 @@ function buildHarbourPrototypeSnapshot(
   };
 }
 
+const roleHref = (nextRole: HarbourProtoRole) => {
+  const sp = new URLSearchParams();
+  sp.set("role", nextRole);
+  return `/prototypes/harbour-manage?${sp.toString()}`;
+};
+
 export function renderHarbourManagePrototype(props: {
   role: HarbourProtoRole;
   tab?: string;
@@ -201,12 +207,6 @@ export function renderHarbourManagePrototype(props: {
   const activeTab = portalEntity
     ? resolveActivePortalTab(props.tab, portalEntity, snapshot)
     : resolveActiveManageTab(props.tab, snapshot.capabilities);
-
-  const roleHref = (nextRole: HarbourProtoRole) => {
-    const sp = new URLSearchParams();
-    sp.set("role", nextRole);
-    return `/prototypes/harbour-manage?${sp.toString()}`;
-  };
 
   const roleSwitcher = (
     <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">

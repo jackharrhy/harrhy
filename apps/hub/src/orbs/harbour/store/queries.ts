@@ -156,7 +156,8 @@ export function createHarbourQueries(db: HarbourOrbDb, rebac: RebacStore) {
       .filter((j) => {
         if (wantAff && !j.affiliations.includes(wantAff)) return false;
         if (wantEntitySlug && j.entity_slug !== wantEntitySlug) return false;
-        if (wantEntityTag && !j.entity_tags.includes(wantEntityTag)) return false;
+        if (wantEntityTag && !j.entity_tags.includes(wantEntityTag))
+          return false;
         if (wantTag && !j.tags.includes(wantTag)) return false;
         if (wantTechBoard) {
           const isTechnicalRole = !j.tags.includes("non-technical");

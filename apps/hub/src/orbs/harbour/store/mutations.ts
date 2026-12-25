@@ -714,9 +714,10 @@ export function createHarbourMutations(params: {
 }) {
   const { db, rebac, callMethod } = params;
 
-  function submitPublicJob(
-    input: HarbourPublicJobSubmission,
-  ): { job: HarbourJobRow; entityCreated: boolean } {
+  function submitPublicJob(input: HarbourPublicJobSubmission): {
+    job: HarbourJobRow;
+    entityCreated: boolean;
+  } {
     const title = trimStr(input.job_title);
     if (!title) {
       throw new Error("Job title is required.");

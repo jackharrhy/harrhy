@@ -1,9 +1,4 @@
-import {
-  Button,
-  Field,
-  Input,
-  Text,
-} from "@harrhy/ui/native";
+import { Button, Field, Input, Text } from "@harrhy/ui/native";
 import type { RemixNode } from "remix/component";
 import type {
   EnrichedHarbourEntity,
@@ -11,11 +6,7 @@ import type {
   HarbourManageSnapshot,
 } from "../../../orbs/harbour/store/index.ts";
 import { formatAccountLabel } from "../helpers.ts";
-import {
-  HarbourBadge,
-  HarbourPageHeader,
-  RecordThumb,
-} from "../shell.tsx";
+import { HarbourBadge, HarbourPageHeader, RecordThumb } from "../shell.tsx";
 import {
   emptyStateStyles,
   flatRowStyles,

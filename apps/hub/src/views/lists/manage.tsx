@@ -530,7 +530,9 @@ function renderListsTab(props: ListsManagePageProps): RemixNode {
                   name="public_signup"
                   checked={editing ? editing.public_signup === 1 : true}
                 />
-                <span>Allow public double opt-in signups on lists.harrhy.xyz</span>
+                <span>
+                  Allow public double opt-in signups on lists.harrhy.xyz
+                </span>
               </label>
               <div style="display:flex;align-items:center;gap:0.6rem">
                 <Button type="submit" variant="primary">
@@ -636,9 +638,7 @@ function groupLogicalSubscribers(
 
 function renderSubscribersTab(props: ListsManagePageProps): RemixNode {
   const { snapshot, selectedListId, stateFilter, searchQuery } = props;
-  const listNamesById = new Map(
-    snapshot.lists.map((l) => [l.list_id, l.name]),
-  );
+  const listNamesById = new Map(snapshot.lists.map((l) => [l.list_id, l.name]));
 
   const allLogical = groupLogicalSubscribers(snapshot.subscriptions);
   const filteredSubs = filterSubscriptions(
@@ -875,7 +875,9 @@ function renderSubscribersTab(props: ListsManagePageProps): RemixNode {
                     ))}
                   </td>
                   <td style="font-family:var(--hui-font-mono);font-size:0.75rem;white-space:nowrap">
-                    <div>Joined: {formatUtcTimestamp(person.firstJoinedAt)}</div>
+                    <div>
+                      Joined: {formatUtcTimestamp(person.firstJoinedAt)}
+                    </div>
                     {person.lastConfirmedAt ? (
                       <div>
                         Confirmed: {formatUtcTimestamp(person.lastConfirmedAt)}
@@ -982,9 +984,7 @@ function renderCampaignsTab(props: ListsManagePageProps): RemixNode {
                       <option
                         key={list.list_id}
                         value={list.list_id}
-                        selected={
-                          defaultComposeList?.list_id === list.list_id
-                        }
+                        selected={defaultComposeList?.list_id === list.list_id}
                       >
                         {list.name} ({list.counts.confirmed} confirmed)
                       </option>
@@ -1078,7 +1078,10 @@ function renderCampaignsTab(props: ListsManagePageProps): RemixNode {
                   value={campaign.campaign_id}
                 />
                 <Stack>
-                  <Field id={`consent-${campaign.campaign_id}`} label="Consent evidence">
+                  <Field
+                    id={`consent-${campaign.campaign_id}`}
+                    label="Consent evidence"
+                  >
                     <Input
                       name="consent_source"
                       required
@@ -1203,9 +1206,7 @@ function renderAccessTab(props: ListsManagePageProps): RemixNode {
                   name="relation"
                   style={SELECT_STYLE}
                 >
-                  <option value="manage_subscribers">
-                    Manage subscribers
-                  </option>
+                  <option value="manage_subscribers">Manage subscribers</option>
                   <option value="send_campaigns">Send campaigns</option>
                 </select>
               </Field>
@@ -1560,11 +1561,7 @@ export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
                 <span style="font-size:0.74rem;color:var(--hui-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
                   {props.actorHandle}
                 </span>
-                <a
-                  href="/"
-                  data-rmx-document
-                  mix={studioFooterLinkStyles}
-                >
+                <a href="/" data-rmx-document mix={studioFooterLinkStyles}>
                   Directory
                 </a>
               </div>

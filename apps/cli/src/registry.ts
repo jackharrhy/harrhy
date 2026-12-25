@@ -30,10 +30,7 @@ export function resolveCliContext(cfg: HarrhyAuthConfig): CliContext {
   return { isAuthenticated, isOperator, hasTelemetryAccess };
 }
 
-export function isCommandVisible(
-  cmd: CliCommandDef,
-  ctx: CliContext,
-): boolean {
+export function isCommandVisible(cmd: CliCommandDef, ctx: CliContext): boolean {
   if (cmd.visibility === "public") return true;
   if (cmd.visibility === "authenticated") return ctx.isAuthenticated;
   if (cmd.name === "tel") return ctx.hasTelemetryAccess;
@@ -63,9 +60,7 @@ export function renderHelp(
 ): string {
   const visible = getVisibleCommands(commands, ctx);
   const pad = Math.max(20, ...visible.map((c) => c.usage.length + 2));
-  const lines = visible.map(
-    (c) => `  ${c.usage.padEnd(pad)} ${c.summary}`,
-  );
+  const lines = visible.map((c) => `  ${c.usage.padEnd(pad)} ${c.summary}`);
   return `harrhy — CLI for harrhy.xyz
 
 Usage: harrhy <command> [options]

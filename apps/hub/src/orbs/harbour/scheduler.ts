@@ -162,8 +162,9 @@ export function computeFailureBackoff(
   errorMessage: string,
   nowMs: number,
 ): SourceBackoffState {
-  const isRateLimited =
-    /\b429\b|too many requests|rate limit/i.test(errorMessage);
+  const isRateLimited = /\b429\b|too many requests|rate limit/i.test(
+    errorMessage,
+  );
   const nextFailCount = (prev?.failCount ?? 0) + 1;
   const ladderIndex = Math.min(
     BACKOFF_LADDER_MS.length - 1,
@@ -252,7 +253,10 @@ export function computeNextAlarmTimestamp(
   if (inDaytimeWindow) {
     const nextCheck = nowMs + DAYTIME_SPORADIC_INTERVAL_MS;
     const nextClock = getStJohnsClock(nextCheck);
-    if (nextClock.hour >= DAYTIME_END_HOUR || nextClock.hour < MORNING_START_HOUR) {
+    if (
+      nextClock.hour >= DAYTIME_END_HOUR ||
+      nextClock.hour < MORNING_START_HOUR
+    ) {
       return nextMorningStartMs(nowMs);
     }
     return nextCheck;

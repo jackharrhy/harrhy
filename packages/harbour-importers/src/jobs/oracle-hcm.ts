@@ -54,6 +54,16 @@ interface OracleRequisition {
   secondaryLocations?: Array<{ Name: string }>;
 }
 
+interface OracleRequisitionList {
+  requisitionList?: OracleRequisition[];
+  TotalJobsCount?: number;
+}
+
+/** The envelope Oracle's recruiting REST resources wrap every answer in. */
+interface OracleItems<T> {
+  items?: T[];
+}
+
 interface OracleRequisitionDetail {
   Id: string;
   Title: string;
@@ -197,7 +207,7 @@ async function fetchJobListByKeyword(
   const res = await publicFetch(url, { headers: HEADERS });
   if (!res.ok) throw new Error(`Oracle HCM list API error: ${res.status}`);
 
-  const data = await res.json();
+  const data = (await res.json()) as OracleItems<OracleRequisitionList>;
   const items = data?.items?.[0]?.requisitionList ?? [];
   return items;
 }
@@ -227,7 +237,7 @@ async function fetchJobListByLocation(
     const res = await publicFetch(url, { headers: HEADERS });
     if (!res.ok) throw new Error(`Oracle HCM list API error: ${res.status}`);
 
-    const data = await res.json();
+    const data = (await res.json()) as OracleItems<OracleRequisitionList>;
     const items: OracleRequisition[] = data?.items?.[0]?.requisitionList ?? [];
     if (items.length === 0) break;
 
@@ -262,7 +272,7 @@ async function fetchJobDetail(
   const res = await publicFetch(url, { headers: HEADERS });
   if (!res.ok) return null;
 
-  const data = await res.json();
+  const data = (await res.json()) as OracleItems<OracleRequisitionDetail>;
   return data?.items?.[0] ?? null;
 }
 

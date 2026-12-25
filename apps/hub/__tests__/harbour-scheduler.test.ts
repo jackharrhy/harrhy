@@ -57,10 +57,7 @@ test("morning sweep picks stalest unchecked source, respects backoffs, and sleep
   ];
 
   const backoffs = new Map<string, SourceBackoffState>([
-    [
-      "backed-off",
-      { failCount: 1, nextEligibleAt: morningNow + 3_600_000 },
-    ],
+    ["backed-off", { failCount: 1, nextEligibleAt: morningNow + 3_600_000 }],
   ]);
 
   const picked = pickNextDueSource(sources, backoffs, morningNow);
@@ -72,10 +69,7 @@ test("morning sweep picks stalest unchecked source, respects backoffs, and sleep
     backoffs,
     morningNow,
   );
-  assert.equal(
-    nextMorningAlarm - morningNow,
-    computeMorningSlotIntervalMs(3),
-  );
+  assert.equal(nextMorningAlarm - morningNow, computeMorningSlotIntervalMs(3));
 
   // Overnight (21:00 St. John's) sleeps straight until 08:00 the next morning
   const nightNow = stJohnsWallClockToUtcMs(2026, 12, 24, 21, 0);

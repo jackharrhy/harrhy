@@ -108,10 +108,7 @@ export function initProseWorkspace(): void {
   });
   let seenInitialPagesView = false;
 
-  const { openAssetPicker } = createEditorAssetPicker(
-    orbit,
-    () => proseEditor,
-  );
+  const { openAssetPicker } = createEditorAssetPicker(orbit, () => proseEditor);
 
   yMeta.observe((_event, tr) => {
     if (tr.origin === "local") return;

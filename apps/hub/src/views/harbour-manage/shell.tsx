@@ -1,10 +1,4 @@
-import {
-  Button,
-  ButtonLink,
-  Input,
-  Notice,
-  Textarea,
-} from "@harrhy/ui/native";
+import { Button, ButtonLink, Input, Notice, Textarea } from "@harrhy/ui/native";
 import {
   renderStudioShell,
   STUDIO_VIEW_TRANSITION_CSS,
@@ -649,7 +643,8 @@ export function renderHarbourManageForbidden(props: {
               <Notice tone="danger">
                 You don&apos;t have permission to access Silicon Harbour Manage
                 with this account (
-                {props.actorHandle ?? formatAccountLabel(props.actorDid).primary}
+                {props.actorHandle ??
+                  formatAccountLabel(props.actorDid).primary}
                 ).
               </Notice>
               <div>

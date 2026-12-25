@@ -73,7 +73,7 @@ export function createFourmContext(
   function isAdminUser(user: FourmUserRow): boolean {
     return Boolean(
       user.is_admin ||
-        (options.operatorDid && user.did === options.operatorDid),
+      (options.operatorDid && user.did === options.operatorDid),
     );
   }
 

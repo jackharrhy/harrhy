@@ -107,8 +107,7 @@ export const recordImportRunMethod = {
             .set({
               job_title: item.job_title.trim(),
               job_url: item.job_url ?? existingJob.job_url,
-              workplace_type:
-                item.workplace_type ?? existingJob.workplace_type,
+              workplace_type: item.workplace_type ?? existingJob.workplace_type,
               department: item.department ?? existingJob.department,
               job_status: nextState ?? existingJob.job_status,
             })

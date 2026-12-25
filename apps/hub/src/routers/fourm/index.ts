@@ -32,10 +32,7 @@ export {
   type FourmRouterDeps,
 };
 
-export function createFourmRouter(
-  client: FourmClient,
-  deps?: FourmRouterDeps,
-) {
+export function createFourmRouter(client: FourmClient, deps?: FourmRouterDeps) {
   const ctx = createFourmRouterContext(client, deps);
   const router = createRouter({
     middleware: [

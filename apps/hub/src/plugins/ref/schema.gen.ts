@@ -10,47 +10,43 @@ export const refBoards = sqliteTable("ref_boards", {
 
 export const refNodes = sqliteTable(
   "ref_nodes",
-{
-  id: text("id").primaryKey(),
-  board_id: text("board_id").notNull(),
-  type: text("type").$type<"text" | "file" | "link" | "group">().notNull(),
-  x: integer("x").notNull(),
-  y: integer("y").notNull(),
-  width: integer("width").notNull(),
-  height: integer("height").notNull(),
-  z_index: integer("z_index").notNull().default(0),
-  color: text("color"),
-  text: text("text"),
-  file: text("file"),
-  subpath: text("subpath"),
-  url: text("url"),
-  label: text("label"),
-  background: text("background"),
-  background_style: text("background_style"),
-  updated_at: integer("updated_at").notNull(),
+  {
+    id: text("id").primaryKey(),
+    board_id: text("board_id").notNull(),
+    type: text("type").$type<"text" | "file" | "link" | "group">().notNull(),
+    x: integer("x").notNull(),
+    y: integer("y").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    z_index: integer("z_index").notNull().default(0),
+    color: text("color"),
+    text: text("text"),
+    file: text("file"),
+    subpath: text("subpath"),
+    url: text("url"),
+    label: text("label"),
+    background: text("background"),
+    background_style: text("background_style"),
+    updated_at: integer("updated_at").notNull(),
   },
-  (table) => [
-    index("idx_ref_nodes_board").on(table.board_id, table.z_index),
-  ],
+  (table) => [index("idx_ref_nodes_board").on(table.board_id, table.z_index)],
 );
 
 export const refEdges = sqliteTable(
   "ref_edges",
-{
-  id: text("id").primaryKey(),
-  board_id: text("board_id").notNull(),
-  from_node: text("from_node").notNull(),
-  from_side: text("from_side"),
-  from_end: text("from_end"),
-  to_node: text("to_node").notNull(),
-  to_side: text("to_side"),
-  to_end: text("to_end"),
-  color: text("color"),
-  label: text("label"),
+  {
+    id: text("id").primaryKey(),
+    board_id: text("board_id").notNull(),
+    from_node: text("from_node").notNull(),
+    from_side: text("from_side"),
+    from_end: text("from_end"),
+    to_node: text("to_node").notNull(),
+    to_side: text("to_side"),
+    to_end: text("to_end"),
+    color: text("color"),
+    label: text("label"),
   },
-  (table) => [
-    index("idx_ref_edges_board").on(table.board_id),
-  ],
+  (table) => [index("idx_ref_edges_board").on(table.board_id)],
 );
 
 export const refLinkPreviews = sqliteTable("ref_link_previews", {

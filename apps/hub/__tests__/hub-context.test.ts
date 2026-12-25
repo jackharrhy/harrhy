@@ -86,10 +86,7 @@ test("isDevLocalPds and getSessionSecret fail closed outside explicit local dev"
   assert.throws(() => getSessionSecret({} as HubEnv), /ORBIT_SESSION_SECRET/);
 
   // Explicit ORBIT_DEV_LOCAL_PDS=1 works only when not in production
-  assert.equal(
-    isDevLocalPds({ ORBIT_DEV_LOCAL_PDS: "1" } as HubEnv),
-    true,
-  );
+  assert.equal(isDevLocalPds({ ORBIT_DEV_LOCAL_PDS: "1" } as HubEnv), true);
   assert.equal(
     isDevLocalPds({
       ORBIT_DEV_LOCAL_PDS: "1",
@@ -130,6 +127,12 @@ test("isAllowedBounceOrigin blocks localhost outside dev mode and resolvePublicR
   assert.equal(proxied.origin, "https://auth.harrhy.xyz");
 });
 
+/** Passlib's adapted base64: '.' for '+', no padding. */
+const toAb64 = (b: Uint8Array) =>
+  btoa(String.fromCharCode(...b))
+    .replace(/\+/g, ".")
+    .replace(/=+$/, "");
+
 test("verifyLegacyPasswordHash verifies bcrypt ($2a$) and Passlib PBKDF2-SHA256 hashes", async () => {
   const bcryptHash = await bcrypt.hash("s3cret-pass", 4);
   assert.equal(await verifyLegacyPasswordHash("s3cret-pass", bcryptHash), true);
@@ -153,10 +156,6 @@ test("verifyLegacyPasswordHash verifies bcrypt ($2a$) and Passlib PBKDF2-SHA256 
       256,
     ),
   );
-  const toAb64 = (b: Uint8Array) =>
-    btoa(String.fromCharCode(...b))
-      .replace(/\+/g, ".")
-      .replace(/=+$/, "");
   const pbkdf2Hash = `$pbkdf2-sha256$1000$${toAb64(salt)}$${toAb64(dk)}`;
 
   assert.equal(await verifyLegacyPasswordHash("hunter2", pbkdf2Hash), true);

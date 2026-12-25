@@ -2,7 +2,12 @@
 // Do not hand-edit — edit the Lean 4 state machine and run `mise run formal`.
 
 export type TelemetryGearState = "sneeze" | "cruise" | "eco" | "shed";
-export type TelemetryGearEvent = "set_sneeze" | "set_cruise" | "set_eco" | "set_shed" | "auto_brake";
+export type TelemetryGearEvent =
+  | "set_sneeze"
+  | "set_cruise"
+  | "set_eco"
+  | "set_shed"
+  | "auto_brake";
 
 export const TELEMETRYGEAR_INITIAL_STATE: TelemetryGearState = "sneeze";
 

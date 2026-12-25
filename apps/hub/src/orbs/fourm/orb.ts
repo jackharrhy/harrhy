@@ -33,7 +33,7 @@ export class FourmOrbObject extends DurableObject<HubEnv> {
         this.env,
         (p) => this.ctx.waitUntil(p),
         {
-          operation: `orb.fourm.${String(method)}`,
+          operation: `orb.fourm.${method}`,
           "orb.id": "fourm",
           "orb.transport": "do_rpc",
           "site.id": "fourm",

@@ -158,9 +158,7 @@ export function renderAccessTab(params: {
         </div>
         {sortedGrants.length === 0 ? (
           <div mix={emptyStateStyles}>
-            <Text tone="muted">
-              No one has been granted entity access yet.
-            </Text>
+            <Text tone="muted">No one has been granted entity access yet.</Text>
           </div>
         ) : (
           sortedGrants.map((grant) => {

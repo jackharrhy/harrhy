@@ -295,10 +295,7 @@ export function renderTeaCmsPageSettings(props: {
               >
                 Public
               </option>
-              <option
-                value="private"
-                selected={note?.visibility === "private"}
-              >
+              <option value="private" selected={note?.visibility === "private"}>
                 Private
               </option>
             </select>
@@ -497,12 +494,7 @@ export function renderTeaCmsEditorDialogs(props: {
         <div id="asset-picker-grid" mix={cmsAssetGridStyles} />
       </dialog>
 
-      <div
-        id="tree-context-menu"
-        role="menu"
-        hidden
-        mix={cmsContextMenuStyles}
-      >
+      <div id="tree-context-menu" role="menu" hidden mix={cmsContextMenuStyles}>
         <button type="button" role="menuitem" data-ctx="open">
           Open
         </button>

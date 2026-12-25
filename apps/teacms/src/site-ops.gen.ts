@@ -22,7 +22,8 @@ export const TEACMS_OPERATIONS = {
   savePage: {
     name: "savePage",
     group: "Pages",
-    description: "Create or update a site page with TeaCMSPage visibility transition and ATProto sync",
+    description:
+      "Create or update a site page with TeaCMSPage visibility transition and ATProto sync",
     kind: "custom",
     scopeCol: "site_id",
     guard: { objectType: "site", relation: "editor" },
@@ -44,7 +45,8 @@ export const TEACMS_OPERATIONS = {
   deletePage: {
     name: "deletePage",
     group: "Pages",
-    description: "Delete a site page and mirror deletion for private ATProto Spaces",
+    description:
+      "Delete a site page and mirror deletion for private ATProto Spaces",
     kind: "custom",
     scopeCol: "site_id",
     guard: { objectType: "site", relation: "editor" },
@@ -110,7 +112,8 @@ export const TEACMS_OPERATIONS = {
   setSetting: {
     name: "setSetting",
     group: "Settings",
-    description: "Set a site configuration or theme setting (quota_bytes restricted to operator)",
+    description:
+      "Set a site configuration or theme setting (quota_bytes restricted to operator)",
     kind: "custom",
     scopeCol: "site_id",
     guard: { objectType: "site", relation: "owner" },

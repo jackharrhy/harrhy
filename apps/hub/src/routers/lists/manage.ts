@@ -2,10 +2,7 @@ import { handleAuthBounceCallback } from "@harrhy/atproto";
 import { OrbAuthError } from "@harrhy/orbit";
 import { redirectToAuthBounce } from "@harrhy/orbit/http";
 import { redirect } from "remix/response/redirect";
-import {
-  ListsError,
-  type ListsRelation,
-} from "../../orbs/lists/store.ts";
+import { ListsError, type ListsRelation } from "../../orbs/lists/store.ts";
 import {
   resolveAccountInputToDid,
   resolveAccountLabels,
@@ -57,10 +54,7 @@ function redirectToManage(params: {
   if (params.q) searchParams.q = params.q;
   if (params.notice) searchParams.notice = params.notice;
   if (params.error) searchParams.error = params.error;
-  return redirect(
-    listsRoutes.manage.href(undefined, { searchParams }),
-    303,
-  );
+  return redirect(listsRoutes.manage.href(undefined, { searchParams }), 303);
 }
 
 export function createManageActions(

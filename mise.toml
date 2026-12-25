@@ -18,4 +18,6 @@ cd "{{config_root}}/formal"
 lake build && lake exe harrhy-formal && lake exe harrhy-formal --emit-all "{{config_root}}"
 cd "{{config_root}}"
 pnpm --filter @harrhy/hub run render:harbour-diagrams
+# Generated output is committed formatted, so a plain `mise run formal` leaves no drift.
+pnpm exec vp fmt '**/*.gen.ts' formal/TOPOLOGY.md > /dev/null
 """

@@ -15,13 +15,21 @@ import {
 const SAMPLE_TECHS: ScannableTechnology[] = [
   { entity_id: "t-ts", entity_slug: "typescript", entity_name: "TypeScript" },
   { entity_id: "t-react", entity_slug: "react", entity_name: "React" },
-  { entity_id: "t-rn", entity_slug: "react-native", entity_name: "React Native" },
+  {
+    entity_id: "t-rn",
+    entity_slug: "react-native",
+    entity_name: "React Native",
+  },
   { entity_id: "t-go", entity_slug: "go", entity_name: "Go" },
   { entity_id: "t-rust", entity_slug: "rust", entity_name: "Rust" },
   { entity_id: "t-c", entity_slug: "c-lang", entity_name: "C" },
   { entity_id: "t-cpp", entity_slug: "cpp", entity_name: "C++" },
   { entity_id: "t-pw", entity_slug: "playwright", entity_name: "Playwright" },
-  { entity_id: "t-gha", entity_slug: "github-actions", entity_name: "GitHub Actions" },
+  {
+    entity_id: "t-gha",
+    entity_slug: "github-actions",
+    entity_name: "GitHub Actions",
+  },
 ];
 
 test("scanJobForTechnologies matches real stack without false positives on ambiguous English words", () => {
@@ -43,7 +51,7 @@ test("scanJobForTechnologies matches real stack without false positives on ambig
     },
     SAMPLE_TECHS,
   );
-  const slugs = realJob.map((m) => m.technologySlug).sort();
+  const slugs = realJob.map((m) => m.technologySlug).toSorted();
   assert.deepEqual(slugs, [
     "c-lang",
     "cpp",

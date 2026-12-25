@@ -230,9 +230,7 @@ export function renderEntitiesTab(params: {
           <input type="hidden" name="tab" value="entities" />
           <input type="hidden" name="kind" value={activeKind} />
           <input type="hidden" name="entity_tags_submitted" value="1" />
-          {searchQuery && (
-            <input type="hidden" name="q" value={searchQuery} />
-          )}
+          {searchQuery && <input type="hidden" name="q" value={searchQuery} />}
           {editingEntity && (
             <input
               type="hidden"
@@ -328,11 +326,7 @@ export function renderEntitiesTab(params: {
             style={initialKind === "technology" ? "" : "display:none"}
           >
             <Field id="e-tech-cat" label="Technology Category">
-              <select
-                id="e-tech-cat"
-                name="tech_category"
-                style={SELECT_STYLE}
-              >
+              <select id="e-tech-cat" name="tech_category" style={SELECT_STYLE}>
                 <option value="">Uncategorized (Other)</option>
                 {TECH_CATEGORY_OPTIONS.map(([slug, label]) => (
                   <option
@@ -411,11 +405,7 @@ export function renderEntitiesTab(params: {
               )}
             </div>
             {editingEntity && capabilities.canManageEntities && (
-              <Button
-                type="submit"
-                form="delete-entity-form"
-                variant="danger"
-              >
+              <Button type="submit" form="delete-entity-form" variant="danger">
                 Delete Listing
               </Button>
             )}

@@ -669,8 +669,8 @@ export function renderHarbourEntityDetailPage(
                   </p>
                 ) : hasStaleCompany ? (
                   <p style="margin:0.25rem 0 0;font-size:0.8rem;color:var(--hui-muted)">
-                    Hover a company to see its source job and last verified date.
-                    Faded entries were last verified over 2 years ago.
+                    Hover a company to see its source job and last verified
+                    date. Faded entries were last verified over 2 years ago.
                   </p>
                 ) : null}
               </div>
@@ -844,192 +844,192 @@ export function renderHarbourEntityDetailPage(
           ) : null}
 
           {/* Company Technologies Chips */}
-          {techByCategory.length > 0 ? (
-            (() => {
-              const allCompanyTechs = techByCategory.flatMap(([, t]) => t);
-              const staleTechs = allCompanyTechs.filter((t) =>
-                isTechEvidenceStale(
-                  techEvidenceById[t.entity_id]?.verified_at,
-                  nowMs,
-                ),
-              );
-              const hasAnyStale = staleTechs.length > 0;
-              const allTechsStale =
-                allCompanyTechs.length > 0 &&
-                staleTechs.length === allCompanyTechs.length;
-              const newestStaleTs = allTechsStale
-                ? Math.max(
-                    ...allCompanyTechs.map(
-                      (t) => techEvidenceById[t.entity_id]?.verified_at ?? 0,
-                    ),
-                  )
-                : null;
-              const allTechsAgeLabel = newestStaleTs
-                ? formatRelativeAge(newestStaleTs, nowMs)
-                : null;
-              return (
-                <section style="border-top:1px solid var(--hui-border);padding-top:1.5rem;display:flex;flex-direction:column;gap:0.85rem">
-                  <div>
-                    <h2 mix={[sectionHeadingStyles]}>Technologies</h2>
-                    {allTechsStale ? (
-                      <p style="margin:0.25rem 0 0;font-size:0.82rem;color:var(--hui-muted)">
-                        These were all last verified{" "}
-                        {allTechsAgeLabel ?? "over 2 years ago"} and may be
-                        outdated. Hover any technology for its source.
-                      </p>
-                    ) : (
-                      <p style="margin:0.2rem 0 0;font-size:0.8rem;color:var(--hui-muted)">
-                        Hover a technology to see which job or source it came
-                        from.
-                        {hasAnyStale
-                          ? " Faded entries were last verified over 2 years ago."
-                          : ""}
-                      </p>
-                    )}
-                  </div>
-                  <div style="display:flex;flex-direction:column;gap:0.65rem">
-                    {techByCategory.map(([cat, techs]) => {
-                      const ordered = techs.toSorted((a, b) => {
-                        const sa = isTechEvidenceStale(
-                          techEvidenceById[a.entity_id]?.verified_at,
-                          nowMs,
-                        );
-                        const sb = isTechEvidenceStale(
-                          techEvidenceById[b.entity_id]?.verified_at,
-                          nowMs,
-                        );
-                        if (sa !== sb) return sa ? 1 : -1;
-                        return a.entity_name.localeCompare(b.entity_name);
-                      });
-                      return (
-                        <div
-                          key={cat}
-                          style="display:flex;flex-wrap:wrap;align-items:center;gap:0.375rem"
-                        >
-                          <span style="font-size:0.78rem;font-weight:600;color:var(--hui-muted);min-width:7.25rem">
-                            {formatTechCategory(cat)}
-                          </span>
-                          {ordered.map((tech) => {
-                            const ev = techEvidenceById[tech.entity_id];
-                            const fadeChip =
-                              !allTechsStale &&
-                              isTechEvidenceStale(ev?.verified_at, nowMs);
-                            const age = formatCompactAge(
-                              ev?.verified_at,
-                              nowMs,
-                            );
-                            const tooltip = formatTechEvidenceTooltip(
-                              ev?.verified_at,
-                              ev?.evidence,
-                              nowMs,
-                            );
-                            const techIcon =
-                              resolveImageSrc(tech.entity_logo_r2_key) ??
-                              getBundledTechIconSrc(tech.entity_slug);
-                            const sourceJobHref = normalizeExternalHref(
-                              ev?.evidence?.jobUrl,
-                            );
-                            const sourceBtnTitle = ev?.evidence?.jobTitle
-                              ? `View source job: "${ev.evidence.jobTitle}"`
-                              : "View source job posting";
-                            const iconEl = techIcon ? (
-                              <img
-                                src={techIcon}
-                                alt=""
-                                loading="lazy"
-                                style={
-                                  fadeChip
-                                    ? "width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0;filter:grayscale(1)"
-                                    : "width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0"
-                                }
-                              />
-                            ) : null;
-                            const ageEl =
-                              !allTechsStale && age ? (
-                                <span style="font-size:0.68rem;color:var(--hui-muted);font-variant-numeric:tabular-nums">
-                                  {age}
-                                </span>
-                              ) : null;
-
-                            if (sourceJobHref) {
-                              return (
-                                <span
-                                  key={tech.entity_id}
-                                  mix={[techChipSplitWrapStyles]}
+          {techByCategory.length > 0
+            ? (() => {
+                const allCompanyTechs = techByCategory.flatMap(([, t]) => t);
+                const staleTechs = allCompanyTechs.filter((t) =>
+                  isTechEvidenceStale(
+                    techEvidenceById[t.entity_id]?.verified_at,
+                    nowMs,
+                  ),
+                );
+                const hasAnyStale = staleTechs.length > 0;
+                const allTechsStale =
+                  allCompanyTechs.length > 0 &&
+                  staleTechs.length === allCompanyTechs.length;
+                const newestStaleTs = allTechsStale
+                  ? Math.max(
+                      ...allCompanyTechs.map(
+                        (t) => techEvidenceById[t.entity_id]?.verified_at ?? 0,
+                      ),
+                    )
+                  : null;
+                const allTechsAgeLabel = newestStaleTs
+                  ? formatRelativeAge(newestStaleTs, nowMs)
+                  : null;
+                return (
+                  <section style="border-top:1px solid var(--hui-border);padding-top:1.5rem;display:flex;flex-direction:column;gap:0.85rem">
+                    <div>
+                      <h2 mix={[sectionHeadingStyles]}>Technologies</h2>
+                      {allTechsStale ? (
+                        <p style="margin:0.25rem 0 0;font-size:0.82rem;color:var(--hui-muted)">
+                          These were all last verified{" "}
+                          {allTechsAgeLabel ?? "over 2 years ago"} and may be
+                          outdated. Hover any technology for its source.
+                        </p>
+                      ) : (
+                        <p style="margin:0.2rem 0 0;font-size:0.8rem;color:var(--hui-muted)">
+                          Hover a technology to see which job or source it came
+                          from.
+                          {hasAnyStale
+                            ? " Faded entries were last verified over 2 years ago."
+                            : ""}
+                        </p>
+                      )}
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:0.65rem">
+                      {techByCategory.map(([cat, techs]) => {
+                        const ordered = techs.toSorted((a, b) => {
+                          const sa = isTechEvidenceStale(
+                            techEvidenceById[a.entity_id]?.verified_at,
+                            nowMs,
+                          );
+                          const sb = isTechEvidenceStale(
+                            techEvidenceById[b.entity_id]?.verified_at,
+                            nowMs,
+                          );
+                          if (sa !== sb) return sa ? 1 : -1;
+                          return a.entity_name.localeCompare(b.entity_name);
+                        });
+                        return (
+                          <div
+                            key={cat}
+                            style="display:flex;flex-wrap:wrap;align-items:center;gap:0.375rem"
+                          >
+                            <span style="font-size:0.78rem;font-weight:600;color:var(--hui-muted);min-width:7.25rem">
+                              {formatTechCategory(cat)}
+                            </span>
+                            {ordered.map((tech) => {
+                              const ev = techEvidenceById[tech.entity_id];
+                              const fadeChip =
+                                !allTechsStale &&
+                                isTechEvidenceStale(ev?.verified_at, nowMs);
+                              const age = formatCompactAge(
+                                ev?.verified_at,
+                                nowMs,
+                              );
+                              const tooltip = formatTechEvidenceTooltip(
+                                ev?.verified_at,
+                                ev?.evidence,
+                                nowMs,
+                              );
+                              const techIcon =
+                                resolveImageSrc(tech.entity_logo_r2_key) ??
+                                getBundledTechIconSrc(tech.entity_slug);
+                              const sourceJobHref = normalizeExternalHref(
+                                ev?.evidence?.jobUrl,
+                              );
+                              const sourceBtnTitle = ev?.evidence?.jobTitle
+                                ? `View source job: "${ev.evidence.jobTitle}"`
+                                : "View source job posting";
+                              const iconEl = techIcon ? (
+                                <img
+                                  src={techIcon}
+                                  alt=""
+                                  loading="lazy"
                                   style={
                                     fadeChip
-                                      ? "opacity:0.52;border-style:dashed"
-                                      : undefined
+                                      ? "width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0;filter:grayscale(1)"
+                                      : "width:0.875rem;height:0.875rem;object-fit:contain;flex-shrink:0"
                                   }
-                                >
-                                  <a
-                                    href={entityDetailHref(tech)}
-                                    title={tooltip}
-                                    mix={[techChipMainLinkStyles]}
+                                />
+                              ) : null;
+                              const ageEl =
+                                !allTechsStale && age ? (
+                                  <span style="font-size:0.68rem;color:var(--hui-muted);font-variant-numeric:tabular-nums">
+                                    {age}
+                                  </span>
+                                ) : null;
+
+                              if (sourceJobHref) {
+                                return (
+                                  <span
+                                    key={tech.entity_id}
+                                    mix={[techChipSplitWrapStyles]}
                                     style={
                                       fadeChip
-                                        ? "color:var(--hui-muted)"
+                                        ? "opacity:0.52;border-style:dashed"
                                         : undefined
                                     }
                                   >
-                                    {iconEl}
-                                    <span>{tech.entity_name}</span>
-                                    {ageEl}
-                                  </a>
-                                  <a
-                                    href={sourceJobHref}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    title={sourceBtnTitle}
-                                    aria-label={`${sourceBtnTitle} (${tech.entity_name})`}
-                                    mix={[techChipSourceBtnStyles]}
-                                  >
-                                    <svg
-                                      width="12"
-                                      height="12"
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="2"
-                                      stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                      aria-hidden="true"
+                                    <a
+                                      href={entityDetailHref(tech)}
+                                      title={tooltip}
+                                      mix={[techChipMainLinkStyles]}
+                                      style={
+                                        fadeChip
+                                          ? "color:var(--hui-muted)"
+                                          : undefined
+                                      }
                                     >
-                                      <circle cx="12" cy="12" r="10" />
-                                      <path d="M12 16v-4" />
-                                      <path d="M12 8h.01" />
-                                    </svg>
-                                  </a>
-                                </span>
-                              );
-                            }
+                                      {iconEl}
+                                      <span>{tech.entity_name}</span>
+                                      {ageEl}
+                                    </a>
+                                    <a
+                                      href={sourceJobHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      title={sourceBtnTitle}
+                                      aria-label={`${sourceBtnTitle} (${tech.entity_name})`}
+                                      mix={[techChipSourceBtnStyles]}
+                                    >
+                                      <svg
+                                        width="12"
+                                        height="12"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true"
+                                      >
+                                        <circle cx="12" cy="12" r="10" />
+                                        <path d="M12 16v-4" />
+                                        <path d="M12 8h.01" />
+                                      </svg>
+                                    </a>
+                                  </span>
+                                );
+                              }
 
-                            return (
-                              <a
-                                key={tech.entity_id}
-                                href={entityDetailHref(tech)}
-                                title={tooltip}
-                                mix={[techChipCompactStyles]}
-                                style={
-                                  fadeChip
-                                    ? "opacity:0.52;border-style:dashed;color:var(--hui-muted)"
-                                    : undefined
-                                }
-                              >
-                                {iconEl}
-                                <span>{tech.entity_name}</span>
-                                {ageEl}
-                              </a>
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              );
-            })()
-          ) : null}
+                              return (
+                                <a
+                                  key={tech.entity_id}
+                                  href={entityDetailHref(tech)}
+                                  title={tooltip}
+                                  mix={[techChipCompactStyles]}
+                                  style={
+                                    fadeChip
+                                      ? "opacity:0.52;border-style:dashed;color:var(--hui-muted)"
+                                      : undefined
+                                  }
+                                >
+                                  {iconEl}
+                                  <span>{tech.entity_name}</span>
+                                  {ageEl}
+                                </a>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })()
+            : null}
 
           {/* Open Positions */}
           {props.jobs.length > 0 ? (

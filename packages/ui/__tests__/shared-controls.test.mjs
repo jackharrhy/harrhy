@@ -102,7 +102,10 @@ test("SearchableSelect SSR renders hidden input, Field wiring, icon/monogram, ba
   assert.match(html, /data-label="CTS-NL Group"/);
   assert.match(html, />Company<\/span>/);
   assert.match(html, />C<\/span>/);
-  assert.match(html, /data-value=""[^>]*data-label="None \(enter a new organization\)"/);
+  assert.match(
+    html,
+    /data-value=""[^>]*data-label="None \(enter a new organization\)"/,
+  );
   assert.match(html, /aria-disabled="true"/);
   assert.match(html, /No matching organizations\./);
   assert.doesNotMatch(html, /data-hui-hydrated|rmx:h:|<script/);
@@ -139,7 +142,10 @@ test("SearchableSelect blank state renders placeholder and escapes untrusted opt
     }),
   );
 
-  assert.match(html, /data-hui-combobox-placeholder=""[^>]*>Choose a company<\/span>/);
+  assert.match(
+    html,
+    /data-hui-combobox-placeholder=""[^>]*>Choose a company<\/span>/,
+  );
   assert.match(html, /name="company"[^>]*value=""/);
   assert.match(html, /&lt;img onerror=alert\(1\)&gt;/);
   assert.doesNotMatch(html, /<img onerror/);
@@ -200,7 +206,10 @@ test("CopyButton SSR emits accessible button markup, variant, and binder attribu
   assert.match(html, /data-hui-copy-reset-ms="1500"/);
   assert.match(html, /<span[^>]*data-hui-copy-text=""[^>]*>Copy URL<\/span>/);
   assert.match(html, /disabled/);
-  assert.doesNotMatch(html, /<script>alert\(1\)<\/script>|data-hui-hydrated|rmx:h:/);
+  assert.doesNotMatch(
+    html,
+    /<script>alert\(1\)<\/script>|data-hui-hydrated|rmx:h:/,
+  );
 });
 
 test("Pagination returns empty markup when total fits within a single page", async () => {
@@ -267,7 +276,10 @@ test("Pagination top and bottom placements render accessible landmarks, summarie
   );
 
   assert.match(firstPageBottomHtml, /data-placement="bottom"/);
-  assert.match(firstPageBottomHtml, /<span[^>]*aria-disabled="true"[^>]*>← Prev<\/span>/);
+  assert.match(
+    firstPageBottomHtml,
+    /<span[^>]*aria-disabled="true"[^>]*>← Prev<\/span>/,
+  );
   assert.match(firstPageBottomHtml, /href="\/news\?page=2"[^>]*rel="next"/);
   assert.match(firstPageBottomHtml, /aria-current="page"[^>]*>1<\/a>/);
   assert.doesNotMatch(firstPageBottomHtml, /…/);
@@ -281,7 +293,10 @@ test("Pagination top and bottom placements render accessible landmarks, summarie
     }),
   );
   assert.match(lastPageHtml, /href="\/events\?page=9"[^>]*rel="prev"/);
-  assert.match(lastPageHtml, /<span[^>]*aria-disabled="true"[^>]*>Next →<\/span>/);
+  assert.match(
+    lastPageHtml,
+    /<span[^>]*aria-disabled="true"[^>]*>Next →<\/span>/,
+  );
   assert.match(lastPageHtml, /aria-current="page"[^>]*>10<\/a>/);
 });
 
@@ -312,7 +327,10 @@ test("SearchableSelect supports link options and CopyButton supports custom chil
     html,
     /<a[^>]*href="\/jobs\?company=verafin"[^>]*role="option"[^>]*data-label="Verafin nasdaq fraud"/,
   );
-  assert.match(html, /<span[^>]*data-hui-copy-text=""[^>]*>Copy command<\/span>/);
+  assert.match(
+    html,
+    /<span[^>]*data-hui-copy-text=""[^>]*>Copy command<\/span>/,
+  );
 });
 
 test("client enhancement helpers are safe no-ops in non-DOM SSR environments", async () => {

@@ -35,17 +35,11 @@ export const LISTS_REBAC_MODEL: RebacModel = {
     },
     manage_subscribers: {
       kind: "union",
-      rules: [
-        { kind: "direct" },
-        { kind: "computed", relation: "superadmin" },
-      ],
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
     },
     send_campaigns: {
       kind: "union",
-      rules: [
-        { kind: "direct" },
-        { kind: "computed", relation: "superadmin" },
-      ],
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
     },
   },
   list: {
@@ -274,6 +268,24 @@ export const ListsOrb = defineOrb({
   views: {},
   methods: {},
 });
+
+function attachCounts(
+  row: ListRow,
+  countsMap: Map<string, ListSubscriberCounts>,
+): ListWithCounts {
+  const counts = countsMap.get(row.list_id) ?? {
+    confirmed: 0,
+    pending: 0,
+    unsubscribed: 0,
+  };
+  return {
+    ...row,
+    counts,
+    confirmed: counts.confirmed,
+    pending: counts.pending,
+    unsubscribed: counts.unsubscribed,
+  };
+}
 
 export async function createListsStore(
   storage: OrbStorageInput,
@@ -504,24 +516,6 @@ export async function createListsStore(
       else if (row.state === "unsubscribed") entry.unsubscribed += 1;
     }
     return map;
-  }
-
-  function attachCounts(
-    row: ListRow,
-    countsMap: Map<string, ListSubscriberCounts>,
-  ): ListWithCounts {
-    const counts = countsMap.get(row.list_id) ?? {
-      confirmed: 0,
-      pending: 0,
-      unsubscribed: 0,
-    };
-    return {
-      ...row,
-      counts,
-      confirmed: counts.confirmed,
-      pending: counts.pending,
-      unsubscribed: counts.unsubscribed,
-    };
   }
 
   function listLists(opts?: { publicOnly?: boolean }): ListWithCounts[] {
@@ -1648,13 +1642,19 @@ export async function createListsStore(
     requireSuperadmin(actorDid);
     const parsedDid = didSchema.safeParse(input.subjectDid);
     if (!parsedDid.success) {
-      throw new ListsError(400, "Enter a valid ATProto DID (did:plc:... or did:web:...)");
+      throw new ListsError(
+        400,
+        "Enter a valid ATProto DID (did:plc:... or did:web:...)",
+      );
     }
     if (
       input.relation !== "manage_subscribers" &&
       input.relation !== "send_campaigns"
     ) {
-      throw new ListsError(400, `Unsupported relation: ${String(input.relation)}`);
+      throw new ListsError(
+        400,
+        `Unsupported relation: ${String(input.relation)}`,
+      );
     }
     const target = resolveAccessTarget(input.listId);
     rebac.grant(
@@ -1694,7 +1694,10 @@ export async function createListsStore(
       input.relation !== "manage_subscribers" &&
       input.relation !== "send_campaigns"
     ) {
-      throw new ListsError(400, `Unsupported relation: ${String(input.relation)}`);
+      throw new ListsError(
+        400,
+        `Unsupported relation: ${String(input.relation)}`,
+      );
     }
     const target = resolveAccessTarget(input.listId);
     rebac.revoke({
@@ -1742,10 +1745,7 @@ export async function createListsStore(
       : allLists.filter((l) => caps.managedListIds.includes(l.list_id));
 
     const filterListId = listId?.trim().toLowerCase() || undefined;
-    if (
-      filterListId &&
-      !visibleLists.some((l) => l.list_id === filterListId)
-    ) {
+    if (filterListId && !visibleLists.some((l) => l.list_id === filterListId)) {
       throw new OrbAuthError(`Forbidden: no access to list ${filterListId}`);
     }
 

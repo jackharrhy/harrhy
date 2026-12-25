@@ -54,8 +54,9 @@ export function renderHarbourJobSubmitPage(
           <p style="margin:0.4rem 0 0;color:var(--hui-muted);font-size:0.95rem;line-height:1.55">
             Submit a job posting to Silicon Harbour. Don’t have an external job
             page? Leave the application URL blank and include a description and
-            email/apply instructions, and we'll host a dedicated posting page for
-            you. All submissions are reviewed by a moderator before going live.
+            email/apply instructions, and we'll host a dedicated posting page
+            for you. All submissions are reviewed by a moderator before going
+            live.
           </p>
         </div>
 
@@ -230,13 +231,22 @@ export function renderHarbourJobSubmitPage(
                   <option value="" selected={!v.workplace_type}>
                     Unspecified
                   </option>
-                  <option value="onsite" selected={v.workplace_type === "onsite"}>
+                  <option
+                    value="onsite"
+                    selected={v.workplace_type === "onsite"}
+                  >
                     On-site
                   </option>
-                  <option value="hybrid" selected={v.workplace_type === "hybrid"}>
+                  <option
+                    value="hybrid"
+                    selected={v.workplace_type === "hybrid"}
+                  >
                     Hybrid
                   </option>
-                  <option value="remote" selected={v.workplace_type === "remote"}>
+                  <option
+                    value="remote"
+                    selected={v.workplace_type === "remote"}
+                  >
                     Remote
                   </option>
                 </select>

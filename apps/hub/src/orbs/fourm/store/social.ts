@@ -29,7 +29,7 @@ export function createSocialMethods(ctx: FourmContext) {
             .orderBy(desc(fourmChatMessages.id))
             .limit(limit)
             .all()
-            .reverse();
+            .toReversed();
     const users = new Map(
       db
         .select({
@@ -197,7 +197,7 @@ export function createSocialMethods(ctx: FourmContext) {
   }
 
   function webring(username: string) {
-    const members = db
+    const ring = db
       .select({
         username: fourmUsers.username,
         display_name: fourmUsers.display_name,
@@ -206,12 +206,11 @@ export function createSocialMethods(ctx: FourmContext) {
       .where(and(eq(fourmUsers.in_webring, 1), eq(fourmUsers.is_disabled, 0)))
       .orderBy(asc(fourmUsers.created_at), asc(fourmUsers.id))
       .all();
-    const idx = members.findIndex((m) => m.username === username);
+    const idx = ring.findIndex((m) => m.username === username);
     return {
-      members,
-      previous:
-        idx < 0 ? null : members[(idx - 1 + members.length) % members.length]!,
-      next: idx < 0 ? null : members[(idx + 1) % members.length]!,
+      members: ring,
+      previous: idx < 0 ? null : ring[(idx - 1 + ring.length) % ring.length]!,
+      next: idx < 0 ? null : ring[(idx + 1) % ring.length]!,
     };
   }
 

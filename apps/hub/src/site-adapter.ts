@@ -263,7 +263,9 @@ export function createSiteOrbSyncAdapter(
           };
         }
         return {
-          warning: formatUserErrorWithRef("ATProto sync failed — saved locally"),
+          warning: formatUserErrorWithRef(
+            "ATProto sync failed — saved locally",
+          ),
         };
       }
     },

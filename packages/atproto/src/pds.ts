@@ -163,10 +163,7 @@ function isExpiredTokenResponse(status: number, bodyText: string): boolean {
   if (status !== 400 && status !== 401) return false;
   try {
     const parsed = JSON.parse(bodyText) as { error?: unknown };
-    if (
-      parsed.error === "ExpiredToken" ||
-      parsed.error === "InvalidToken"
-    ) {
+    if (parsed.error === "ExpiredToken" || parsed.error === "InvalidToken") {
       return true;
     }
   } catch {
@@ -193,7 +190,9 @@ export class AtprotoPdsClient {
       options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
-  async refreshSession(refreshJwt = this.refreshJwt): Promise<PdsSessionTokens> {
+  async refreshSession(
+    refreshJwt = this.refreshJwt,
+  ): Promise<PdsSessionTokens> {
     if (!refreshJwt) {
       throw new AtprotoAuthExpiredError("Missing refresh token");
     }
@@ -239,7 +238,10 @@ export class AtprotoPdsClient {
     });
     if (first.ok) return first;
 
-    const clonedText = await first.clone().text().catch(() => "");
+    const clonedText = await first
+      .clone()
+      .text()
+      .catch(() => "");
     if (!isExpiredTokenResponse(first.status, clonedText)) {
       return first;
     }

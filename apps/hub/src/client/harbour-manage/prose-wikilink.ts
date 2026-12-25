@@ -28,9 +28,8 @@ export function initProseRoot(root: HTMLElement): void {
   root.dataset.proseBound = "1";
 
   const mountEl = root.querySelector<HTMLElement>("[data-prose-mount]");
-  const textarea = root.querySelector<HTMLTextAreaElement>(
-    "[data-prose-input]",
-  );
+  const textarea =
+    root.querySelector<HTMLTextAreaElement>("[data-prose-input]");
   const popover = root.querySelector<HTMLElement>("[data-wiki-popover]");
   const resultsEl = root.querySelector<HTMLElement>("[data-wiki-results]");
   if (!mountEl || !textarea) return;
@@ -209,7 +208,7 @@ export function initProseRoot(root: HTMLElement): void {
       from,
       "\n",
     );
-    const match = /\[\[([^\[\]\n]*)$/.exec(textBefore);
+    const match = /\[\[([^[\]\n]*)$/.exec(textBefore);
     if (match) {
       openPopover(match[1] ?? "", match[0].length);
     } else if (isPopoverOpen()) {

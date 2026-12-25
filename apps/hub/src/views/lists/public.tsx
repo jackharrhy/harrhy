@@ -15,14 +15,8 @@ import {
   publicBodyStyles,
   publicBrandStyles,
   publicContainerStyles,
-  publicFooterStyles,
   publicHeaderStyles,
   publicHeroTitleStyles,
-  publicLeadStyles,
-  publicListCardStyles,
-  publicListCardTopStyles,
-  publicListGridStyles,
-  publicMetaTextStyles,
 } from "./styles.ts";
 
 export interface ListMathChallenge {

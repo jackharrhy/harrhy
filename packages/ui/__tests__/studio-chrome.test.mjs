@@ -13,8 +13,9 @@ function matchesSimpleSelector(el, single) {
   if (sel.includes(">")) {
     const [parentSel, childSel] = sel.split(">").map((s) => s.trim());
     return (
-      Boolean(el.parentElement && matchesSelector(el.parentElement, parentSel)) &&
-      matchesSimpleSelector(el, childSel)
+      Boolean(
+        el.parentElement && matchesSelector(el.parentElement, parentSel),
+      ) && matchesSimpleSelector(el, childSel)
     );
   }
   let rest = sel;
@@ -56,7 +57,8 @@ function createFakeDom(initialMobile = false) {
 
     appendChild(child) {
       child.parentElement = this instanceof FakeElement ? this : null;
-      child.ownerDocument = this instanceof FakeDocument ? this : this.ownerDocument;
+      child.ownerDocument =
+        this instanceof FakeDocument ? this : this.ownerDocument;
       this.children.push(child);
       for (const desc of child.querySelectorAll("*")) {
         desc.ownerDocument = child.ownerDocument;
@@ -68,7 +70,9 @@ function createFakeDom(initialMobile = false) {
       let cur = other;
       while (cur) {
         if (cur === this) return true;
-        cur = cur.parentElement ?? (this instanceof FakeDocument ? cur.ownerDocument : null);
+        cur =
+          cur.parentElement ??
+          (this instanceof FakeDocument ? cur.ownerDocument : null);
         if (cur === this) return true;
         if (cur instanceof FakeDocument) break;
       }
@@ -94,7 +98,10 @@ function createFakeDom(initialMobile = false) {
     }
 
     dispatchBubbling(event) {
-      Object.defineProperty(event, "target", { value: this, configurable: true });
+      Object.defineProperty(event, "target", {
+        value: this,
+        configurable: true,
+      });
       const path = [];
       let cur = this;
       while (cur) {
@@ -376,7 +383,10 @@ test("bindStudioChrome handles dialog backdrop, Escape precedence, SPA close int
   t.after(() => dom.restore());
 
   const dialogBackdrop = dom.doc.createElement("div");
-  dialogBackdrop.setAttribute("data-studio-dialog-backdrop", "/manage?tab=jobs");
+  dialogBackdrop.setAttribute(
+    "data-studio-dialog-backdrop",
+    "/manage?tab=jobs",
+  );
 
   const dialogCard = dom.doc.createElement("section");
   const closeLink = dom.doc.createElement("a");

@@ -122,11 +122,7 @@ export async function applyEntityMutationFollowups(
       tagSlugs.push("tech-company");
     }
     const techCat = formStr(form, "tech_category").toLowerCase();
-    if (
-      savedKind === "technology" &&
-      techCat &&
-      !tagSlugs.includes(techCat)
-    ) {
+    if (savedKind === "technology" && techCat && !tagSlugs.includes(techCat)) {
       tagSlugs.push(techCat);
     }
     await client.mutate("setEntityTags", actorDid, {

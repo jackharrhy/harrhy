@@ -634,10 +634,7 @@ export function createPublicActions(
         return workplaceSet.has(normWt);
       });
 
-      const pagedJobs = paginateItems(
-        jobs,
-        parsePaginationParams(sp, 25, 100),
-      );
+      const pagedJobs = paginateItems(jobs, parsePaginationParams(sp, 25, 100));
       return renderHtml(
         renderHarbourJobsPage({
           jobs: pagedJobs.items,
@@ -914,7 +911,11 @@ export function createPublicActions(
     entityCategoryDetail({ params }) {
       const category = (params.category ?? "").trim().toLowerCase();
       const preferredKind = DIRECTORY_CATEGORY_TO_KIND[category];
-      return renderEntityDetailForSlug(client, params.slug ?? "", preferredKind);
+      return renderEntityDetailForSlug(
+        client,
+        params.slug ?? "",
+        preferredKind,
+      );
     },
 
     about() {

@@ -42,28 +42,138 @@ const CANONICAL_EXTRA_TECHNOLOGIES: ReadonlyArray<{
   category: string;
   website: string;
 }> = [
-  { slug: "swift", name: "Swift", category: "language", website: "https://www.swift.org" },
-  { slug: "bash", name: "Bash", category: "language", website: "https://www.gnu.org/software/bash/" },
-  { slug: "powershell", name: "PowerShell", category: "language", website: "https://learn.microsoft.com/powershell/" },
-  { slug: "vite", name: "Vite", category: "frontend", website: "https://vite.dev" },
-  { slug: "playwright", name: "Playwright", category: "frontend", website: "https://playwright.dev" },
-  { slug: "cypress", name: "Cypress", category: "frontend", website: "https://www.cypress.io" },
-  { slug: "nestjs", name: "NestJS", category: "backend", website: "https://nestjs.com" },
-  { slug: "linux", name: "Linux", category: "cloud", website: "https://www.kernel.org" },
-  { slug: "github-actions", name: "GitHub Actions", category: "cloud", website: "https://github.com/features/actions" },
-  { slug: "gitlab", name: "GitLab CI", category: "cloud", website: "https://about.gitlab.com" },
-  { slug: "jenkins", name: "Jenkins", category: "cloud", website: "https://www.jenkins.io" },
-  { slug: "mssql", name: "SQL Server", category: "database", website: "https://www.microsoft.com/sql-server" },
-  { slug: "snowflake", name: "Snowflake", category: "database", website: "https://www.snowflake.com" },
-  { slug: "dynamodb", name: "DynamoDB", category: "database", website: "https://aws.amazon.com/dynamodb/" },
-  { slug: "power-bi", name: "Power BI", category: "data-science", website: "https://powerbi.microsoft.com" },
-  { slug: "airflow", name: "Apache Airflow", category: "data-science", website: "https://airflow.apache.org" },
-  { slug: "dbt", name: "dbt", category: "data-science", website: "https://www.getdbt.com" },
-  { slug: "hugging-face", name: "Hugging Face", category: "llm", website: "https://huggingface.co" },
-  { slug: "langchain", name: "LangChain", category: "llm", website: "https://www.langchain.com" },
-  { slug: "threejs", name: "Three.js", category: "games-and-graphics", website: "https://threejs.org" },
-  { slug: "hubspot", name: "HubSpot", category: "platform", website: "https://www.hubspot.com" },
-  { slug: "sap", name: "SAP", category: "platform", website: "https://www.sap.com" },
+  {
+    slug: "swift",
+    name: "Swift",
+    category: "language",
+    website: "https://www.swift.org",
+  },
+  {
+    slug: "bash",
+    name: "Bash",
+    category: "language",
+    website: "https://www.gnu.org/software/bash/",
+  },
+  {
+    slug: "powershell",
+    name: "PowerShell",
+    category: "language",
+    website: "https://learn.microsoft.com/powershell/",
+  },
+  {
+    slug: "vite",
+    name: "Vite",
+    category: "frontend",
+    website: "https://vite.dev",
+  },
+  {
+    slug: "playwright",
+    name: "Playwright",
+    category: "frontend",
+    website: "https://playwright.dev",
+  },
+  {
+    slug: "cypress",
+    name: "Cypress",
+    category: "frontend",
+    website: "https://www.cypress.io",
+  },
+  {
+    slug: "nestjs",
+    name: "NestJS",
+    category: "backend",
+    website: "https://nestjs.com",
+  },
+  {
+    slug: "linux",
+    name: "Linux",
+    category: "cloud",
+    website: "https://www.kernel.org",
+  },
+  {
+    slug: "github-actions",
+    name: "GitHub Actions",
+    category: "cloud",
+    website: "https://github.com/features/actions",
+  },
+  {
+    slug: "gitlab",
+    name: "GitLab CI",
+    category: "cloud",
+    website: "https://about.gitlab.com",
+  },
+  {
+    slug: "jenkins",
+    name: "Jenkins",
+    category: "cloud",
+    website: "https://www.jenkins.io",
+  },
+  {
+    slug: "mssql",
+    name: "SQL Server",
+    category: "database",
+    website: "https://www.microsoft.com/sql-server",
+  },
+  {
+    slug: "snowflake",
+    name: "Snowflake",
+    category: "database",
+    website: "https://www.snowflake.com",
+  },
+  {
+    slug: "dynamodb",
+    name: "DynamoDB",
+    category: "database",
+    website: "https://aws.amazon.com/dynamodb/",
+  },
+  {
+    slug: "power-bi",
+    name: "Power BI",
+    category: "data-science",
+    website: "https://powerbi.microsoft.com",
+  },
+  {
+    slug: "airflow",
+    name: "Apache Airflow",
+    category: "data-science",
+    website: "https://airflow.apache.org",
+  },
+  {
+    slug: "dbt",
+    name: "dbt",
+    category: "data-science",
+    website: "https://www.getdbt.com",
+  },
+  {
+    slug: "hugging-face",
+    name: "Hugging Face",
+    category: "llm",
+    website: "https://huggingface.co",
+  },
+  {
+    slug: "langchain",
+    name: "LangChain",
+    category: "llm",
+    website: "https://www.langchain.com",
+  },
+  {
+    slug: "threejs",
+    name: "Three.js",
+    category: "games-and-graphics",
+    website: "https://threejs.org",
+  },
+  {
+    slug: "hubspot",
+    name: "HubSpot",
+    category: "platform",
+    website: "https://www.hubspot.com",
+  },
+  {
+    slug: "sap",
+    name: "SAP",
+    category: "platform",
+    website: "https://www.sap.com",
+  },
 ];
 
 interface CliArgs {
@@ -533,7 +643,15 @@ function loadFromLegacySqlite(dbPath: string, imageBase: string) {
       }>;
       techAssignments = rawAssignments.map((r) => {
         const verStr = r.evVerified || r.assignVerified;
-        const parsedVer = verStr ? Date.parse(verStr.length === 7 ? `${verStr}-01` : verStr.length === 4 ? `${verStr}-01-01` : verStr) : NaN;
+        const parsedVer = verStr
+          ? Date.parse(
+              verStr.length === 7
+                ? `${verStr}-01`
+                : verStr.length === 4
+                  ? `${verStr}-01-01`
+                  : verStr,
+            )
+          : NaN;
         const verifiedAtMs = Number.isFinite(parsedVer)
           ? parsedVer
           : r.assignCreatedAt
@@ -823,14 +941,16 @@ async function main() {
   }
 
   // 6b. Technologies (unified as entity_kind='technology', pruning unused Scala/FP clutter + seeding canonical extras)
-  const assignedTechSlugs = new Set(data.techAssignments.map((a) => a.techSlug));
-  const mergedTechnologies: LegacyTechnology[] = [
-    ...data.technologies.filter((t) => {
+  const assignedTechSlugs = new Set(
+    data.techAssignments.map((a) => a.techSlug),
+  );
+  const mergedTechnologies: LegacyTechnology[] = data.technologies.filter(
+    (t) => {
       const slug = t.slug.trim().toLowerCase();
       if (!PRUNED_LEGACY_TECH_SLUGS.has(slug)) return true;
       return (t.companySlugs?.length ?? 0) > 0 || assignedTechSlugs.has(slug);
-    }),
-  ];
+    },
+  );
   const seenTechSlugs = new Set(
     mergedTechnologies.map((t) => t.slug.trim().toLowerCase()),
   );
@@ -911,7 +1031,9 @@ async function main() {
       .map((t) => {
         const slug = t.slug.trim().toLowerCase();
         const id = techEntityIdBySlug.get(slug);
-        return id ? { entity_id: id, entity_slug: slug, entity_name: t.name } : null;
+        return id
+          ? { entity_id: id, entity_slug: slug, entity_name: t.name }
+          : null;
       })
       .filter((t): t is NonNullable<typeof t> => Boolean(t));
     for (const job of data.scanJobs) {

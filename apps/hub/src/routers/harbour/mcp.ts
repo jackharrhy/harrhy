@@ -372,6 +372,9 @@ function optBoolean(
   return typeof val === "boolean" ? val : undefined;
 }
 
+const mcpReason = (raw?: string) =>
+  raw?.trim() ? `[mcp] ${raw.trim()}` : "[mcp]";
+
 export function createHarbourMcpHandler(
   client: HarbourClient,
   onTelemetry?: (event: McpTelemetryEvent) => void,
@@ -695,8 +698,6 @@ export function createHarbourMcpHandler(
                 true,
               );
             }
-            const mcpReason = (raw?: string) =>
-              raw?.trim() ? `[mcp] ${raw.trim()}` : "[mcp]";
             try {
               switch (name) {
                 case "list_pending_jobs": {
@@ -855,9 +856,7 @@ export function createHarbourMcpHandler(
               return mcpJsonResult(
                 {
                   error:
-                    err instanceof Error
-                      ? err.message
-                      : "MCP operation failed",
+                    err instanceof Error ? err.message : "MCP operation failed",
                 },
                 true,
               );

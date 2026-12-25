@@ -733,9 +733,7 @@ export function renderHarbourApiPage(props: {
                         <code style="font-family:var(--hui-font-mono);font-weight:600;font-size:0.875rem">
                           {tool.name}
                         </code>
-                        <span mix={[onsitePillStyles]}>
-                          Moderator / Admin
-                        </span>
+                        <span mix={[onsitePillStyles]}>Moderator / Admin</span>
                       </span>
                     </summary>
                     <div mix={[detailsBodyStyles]}>

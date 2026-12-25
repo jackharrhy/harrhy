@@ -4,24 +4,25 @@ import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { OrbRole } from "@harrhy/orbit";
 export const sitePages = sqliteTable(
   "site_pages",
-{
-  rkey: text("rkey").primaryKey(),
-  path: text("path").notNull(),
-  title: text("title").notNull(),
-  subtitle: text("subtitle").notNull().default(""),
-  og_image: text("og_image").notNull().default(""),
-  custom_layout: text("custom_layout").notNull().default(""),
-  content: text("content").notNull().default(""),
-  visibility: text("visibility").$type<"public" | "private">().notNull().default("public"),
-  theme: text("theme").notNull().default(""),
-  created_at: text("created_at").notNull(),
-  updated_at: integer("updated_at").notNull(),
-  published_uri: text("published_uri").notNull().default(""),
-  space_uri: text("space_uri").notNull().default(""),
+  {
+    rkey: text("rkey").primaryKey(),
+    path: text("path").notNull(),
+    title: text("title").notNull(),
+    subtitle: text("subtitle").notNull().default(""),
+    og_image: text("og_image").notNull().default(""),
+    custom_layout: text("custom_layout").notNull().default(""),
+    content: text("content").notNull().default(""),
+    visibility: text("visibility")
+      .$type<"public" | "private">()
+      .notNull()
+      .default("public"),
+    theme: text("theme").notNull().default(""),
+    created_at: text("created_at").notNull(),
+    updated_at: integer("updated_at").notNull(),
+    published_uri: text("published_uri").notNull().default(""),
+    space_uri: text("space_uri").notNull().default(""),
   },
-  (table) => [
-    index("idx_site_pages_path").on(table.path),
-  ],
+  (table) => [index("idx_site_pages_path").on(table.path)],
 );
 
 export const siteAssets = sqliteTable("site_assets", {

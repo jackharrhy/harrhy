@@ -339,10 +339,7 @@ export function detectAuditChannel(row: {
   if (reason.startsWith("[mcp]") || row.actor_did.includes(":mcp")) {
     return "mcp";
   }
-  if (
-    row.action === "submitPublicJob" ||
-    row.actor_did.startsWith("public:")
-  ) {
+  if (row.action === "submitPublicJob" || row.actor_did.startsWith("public:")) {
     return "public";
   }
   if (row.actor_did.startsWith("system:")) {
@@ -443,38 +440,39 @@ export function resolveAuditTargetLinks(
   return {};
 }
 
+const parseObj = (raw: string | null | undefined): Record<string, unknown> => {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+};
+const fmtAuditValue = (v: unknown): string | undefined => {
+  if (v === undefined || v === null || v === "") return undefined;
+  if (typeof v === "string") {
+    return v.length > 90 ? `${v.slice(0, 87)}...` : v;
+  }
+  const s = JSON.stringify(v);
+  return s.length > 90 ? `${s.slice(0, 87)}...` : s;
+};
 export function extractAuditChanges(
   beforeJson: string | null | undefined,
   afterJson: string | null | undefined,
 ): Array<{ field: string; before?: string; after?: string }> {
-  const parseObj = (raw: string | null | undefined): Record<string, unknown> => {
-    if (!raw) return {};
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : {};
-    } catch {
-      return {};
-    }
-  };
   const before = parseObj(beforeJson);
   const after = parseObj(afterJson);
   const keys = Array.from(
     new Set([...Object.keys(before), ...Object.keys(after)]),
   ).filter((k) => !k.endsWith("_at") && k !== "verified_by");
-  const fmt = (v: unknown): string | undefined => {
-    if (v === undefined || v === null || v === "") return undefined;
-    if (typeof v === "string") {
-      return v.length > 90 ? `${v.slice(0, 87)}...` : v;
-    }
-    const s = JSON.stringify(v);
-    return s.length > 90 ? `${s.slice(0, 87)}...` : s;
-  };
+
   const changes: Array<{ field: string; before?: string; after?: string }> = [];
   for (const key of keys) {
-    const b = fmt(before[key]);
-    const a = fmt(after[key]);
+    const b = fmtAuditValue(before[key]);
+    const a = fmtAuditValue(after[key]);
     if (b === a) continue;
     changes.push({ field: key, before: b, after: a });
     if (changes.length >= 8) break;
@@ -656,9 +654,7 @@ export function auditActionBadgeTone(action: string): HarbourBadgeTone {
   return "soft";
 }
 
-export function resolveImageSrc(
-  raw: string | null | undefined,
-): string | null {
+export function resolveImageSrc(raw: string | null | undefined): string | null {
   if (!raw) return null;
   if (
     raw.startsWith("http://") ||

@@ -11,8 +11,13 @@ import type { FourmContext } from "./context.ts";
 import { FourmError, type FourmSiteBannerRow } from "./types.ts";
 
 export function createPagesMethods(ctx: FourmContext) {
-  const { db, resolveMemberByDid, isAdminUser, requireAdmin, profileByUsername } =
-    ctx;
+  const {
+    db,
+    resolveMemberByDid,
+    isAdminUser,
+    requireAdmin,
+    profileByUsername,
+  } = ctx;
 
   function getBanner(): FourmSiteBannerRow | null {
     return (
@@ -46,7 +51,10 @@ export function createPagesMethods(ctx: FourmContext) {
     const usersById = new Map(users.map((u) => [u.id, u]));
     const latestPageByUser = new Map<number, string>();
     for (const p of db
-      .select({ user_id: fourmPages.user_id, updated_at: fourmPages.updated_at })
+      .select({
+        user_id: fourmPages.user_id,
+        updated_at: fourmPages.updated_at,
+      })
       .from(fourmPages)
       .all()) {
       const prev = latestPageByUser.get(p.user_id);
@@ -66,7 +74,7 @@ export function createPagesMethods(ctx: FourmContext) {
           c.updated_at,
           latestPageByUser.get(u.id) ?? u.created_at,
         ]
-          .sort()
+          .toSorted()
           .at(-1)!;
         return {
           username: u.username,
@@ -76,12 +84,14 @@ export function createPagesMethods(ctx: FourmContext) {
           accent_color: c.accent_color,
           border_style: c.border_style,
           card_css: c.card_css,
-          _sort: sortKey,
+          sortKey,
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null)
-      .sort((a, b) => (a._sort < b._sort ? 1 : a._sort > b._sort ? -1 : 0))
-      .map(({ _sort: _, ...rest }) => rest);
+      .toSorted((a, b) =>
+        a.sortKey < b.sortKey ? 1 : a.sortKey > b.sortKey ? -1 : 0,
+      )
+      .map(({ sortKey: _, ...rest }) => rest);
 
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000)
       .toISOString()
@@ -127,7 +137,11 @@ export function createPagesMethods(ctx: FourmContext) {
     return { profile, pages };
   }
 
-  function publicPage(username: string, slug: string, viewerDid: string | null) {
+  function publicPage(
+    username: string,
+    slug: string,
+    viewerDid: string | null,
+  ) {
     const profile = profileByUsername(username);
     const page = db
       .select()

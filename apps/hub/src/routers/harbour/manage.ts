@@ -381,8 +381,7 @@ export function createManageActions(
       return new Response(upstream.body, {
         status: 200,
         headers: {
-          "Content-Type":
-            upstream.headers.get("Content-Type") ?? "image/webp",
+          "Content-Type": upstream.headers.get("Content-Type") ?? "image/webp",
           "Cache-Control": "private, max-age=300",
         },
       });

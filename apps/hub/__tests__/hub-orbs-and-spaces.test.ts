@@ -523,7 +523,11 @@ test("SiteOrb sync auto-refreshes expired PDS tokens via AuthStore and sanitizes
     };
 
     // 1. Expired accessJwt transparently refreshes, persists rotated tokens, and publishes cleanly.
-    const sync = createSiteOrbSyncAdapter(env, session, "https://auth.harrhy.xyz");
+    const sync = createSiteOrbSyncAdapter(
+      env,
+      session,
+      "https://auth.harrhy.xyz",
+    );
     const okRes = await sync.mirrorPageSave!({
       siteId: "jack",
       rkey: "home",
@@ -553,26 +557,31 @@ test("SiteOrb sync auto-refreshes expired PDS tokens via AuthStore and sanitizes
     const req = new Request("https://teacms.harrhy.xyz/jack/edit/home", {
       headers: { traceparent: `00-${traceId}-00f067aa0ba902b7-01` },
     });
-    await runHubRequestLog(req, env, () => {}, async () => {
-      const failRes = await sync.mirrorPageSave!({
-        siteId: "jack",
-        rkey: "home",
-        path: "home",
-        title: "Home",
-        subtitle: "",
-        content: "hello",
-        visibility: "public",
-        theme: "jack",
-        createdAt: "2026-12-24T00:00:00.000Z",
-      });
-      assert.ok(failRes.warning);
-      assert.match(failRes.warning, new RegExp(`Ref: ${traceId}`));
-      assert.doesNotMatch(
-        failRes.warning,
-        /putRecord|ExpiredToken|Token has expired|\{/,
-      );
-      return new Response("ok", { status: 200 });
-    });
+    await runHubRequestLog(
+      req,
+      env,
+      () => {},
+      async () => {
+        const failRes = await sync.mirrorPageSave!({
+          siteId: "jack",
+          rkey: "home",
+          path: "home",
+          title: "Home",
+          subtitle: "",
+          content: "hello",
+          visibility: "public",
+          theme: "jack",
+          createdAt: "2026-12-24T00:00:00.000Z",
+        });
+        assert.ok(failRes.warning);
+        assert.match(failRes.warning, new RegExp(`Ref: ${traceId}`));
+        assert.doesNotMatch(
+          failRes.warning,
+          /putRecord|ExpiredToken|Token has expired|\{/,
+        );
+        return new Response("ok", { status: 200 });
+      },
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

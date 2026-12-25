@@ -548,10 +548,7 @@ function renderMailingListTab(props: PlowManagePageProps): RemixNode {
             unified double opt-in and Nightmail delivery.
           </p>
         </div>
-        <ButtonLink
-          href={`${listsOrigin}/manage?list=plow`}
-          variant="primary"
-        >
+        <ButtonLink href={`${listsOrigin}/manage?list=plow`} variant="primary">
           Open Lists Studio ↗
         </ButtonLink>
       </div>
@@ -616,9 +613,7 @@ function renderAccessTab(props: PlowManagePageProps): RemixNode {
                   name="relation"
                   style={SELECT_STYLE}
                 >
-                  <option value="manage_subscribers">
-                    Manage subscribers
-                  </option>
+                  <option value="manage_subscribers">Manage subscribers</option>
                   <option value="send_campaigns">Send campaigns</option>
                 </select>
               </Field>

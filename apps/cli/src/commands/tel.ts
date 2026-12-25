@@ -1,9 +1,5 @@
 import { parseArgs } from "node:util";
-import {
-  getTelemetryToken,
-  getTelemetryUrl,
-  loadConfig,
-} from "../config.ts";
+import { getTelemetryToken, getTelemetryUrl, loadConfig } from "../config.ts";
 import {
   parseDurationMs,
   printJson,
@@ -25,12 +21,11 @@ async function telFetch(
     process.exit(3);
   }
   const base = getTelemetryUrl(cfg);
+  const headers = new Headers(init?.headers);
+  headers.set("Authorization", `Bearer ${token}`);
   const res = await fetch(`${base}${path}`, {
     ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(init?.headers ?? {}),
-    },
+    headers,
     signal: AbortSignal.timeout(15_000),
   });
   const text = await res.text();
@@ -133,13 +128,13 @@ Commands:
         );
         return 1;
       }
-      const errEvents = ((errRes.data as { events?: TelemetryEventRow[] }).events ??
-        []) as TelemetryEventRow[];
-      const degEvents = ((degRes.data as { events?: TelemetryEventRow[] }).events ??
-        []) as TelemetryEventRow[];
+      const errEvents = ((errRes.data as { events?: TelemetryEventRow[] })
+        .events ?? []) as TelemetryEventRow[];
+      const degEvents = ((degRes.data as { events?: TelemetryEventRow[] })
+        .events ?? []) as TelemetryEventRow[];
       const limit = Number.parseInt(values.limit ?? "25", 10) || 25;
       const merged = [...errEvents, ...degEvents]
-        .sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
+        .toSorted((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
         .slice(0, limit);
       if (wantsJson(values.json)) {
         printJson({ count: merged.length, events: merged });
@@ -155,8 +150,7 @@ Commands:
       process.stderr.write(`Telemetry HTTP ${res.status}\n`);
       return 1;
     }
-    const events =
-      (res.data as { events?: TelemetryEventRow[] }).events ?? [];
+    const events = (res.data as { events?: TelemetryEventRow[] }).events ?? [];
     if (wantsJson(values.json)) {
       printJson(res.data);
     } else {

@@ -11,10 +11,7 @@ import {
   getPlowWeatherStub,
   type HubEnv,
 } from "../../env.ts";
-import type {
-  ListWithCounts,
-  SubscribeInput,
-} from "../../orbs/lists/store.ts";
+import type { ListWithCounts, SubscribeInput } from "../../orbs/lists/store.ts";
 import type {
   PlowCameraFrameRow,
   PlowCameraRow,

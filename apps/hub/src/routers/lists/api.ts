@@ -4,11 +4,7 @@ import {
   type ImportSubscriptionsInput,
 } from "../../orbs/lists/store.ts";
 import { timingSafeEqualString } from "../fourm/helpers.ts";
-import type {
-  ListsActions,
-  ListsClient,
-  ListsRouterOptions,
-} from "./index.ts";
+import type { ListsActions, ListsClient, ListsRouterOptions } from "./index.ts";
 
 export function verifyListsAdminBearer(
   request: Request,
@@ -60,8 +56,7 @@ export function createApiActions(
         return Response.json(result);
       } catch (err) {
         const status = err instanceof ListsError ? err.status : 400;
-        const message =
-          err instanceof Error ? err.message : "Import failed";
+        const message = err instanceof Error ? err.message : "Import failed";
         return jsonResponse({ error: message }, status, "no-store");
       }
     },

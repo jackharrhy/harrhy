@@ -12,7 +12,22 @@ services:
     env_file:
       - ./.runtime-secrets/server.env
     entrypoint: ["/bin/sh", "/app/configured-entrypoint.sh"]
-    command: ["/app/svends_run", "-console", "-game", "svencoop", "-port", "27015", "-num_edicts", "8192", "+maxplayers", "4", "-nodefaultmap", "+exec", "startup.cfg"]
+    command:
+      [
+        "/app/svends_run",
+        "-console",
+        "-game",
+        "svencoop",
+        "-port",
+        "27015",
+        "-num_edicts",
+        "8192",
+        "+maxplayers",
+        "4",
+        "-nodefaultmap",
+        "+exec",
+        "startup.cfg",
+      ]
     ports:
       - "27015:27015/udp"
     volumes:

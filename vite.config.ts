@@ -11,6 +11,10 @@ export default defineConfig({
       "package-lock.json",
       "apps/hub/src/client/mug/pico-cad-viewer.js",
       "**/.cloudflare/**",
+      // sops-encrypted secrets: written by sops, never by the formatter.
+      "**/*.enc.yaml",
+      // Vendored htmx and the legacy 4orm bundle, served as-is.
+      "apps/hub/public/fourm/static/**",
     ],
   },
   lint: {
@@ -41,6 +45,7 @@ export default defineConfig({
       "legacy/**",
       "apps/hub/src/client/mug/pico-cad-viewer.js",
       "apps/hub/dist/**",
+      "apps/hub/public/fourm/static/**",
       "**/test-results/**",
       "**/playwright-report/**",
     ],

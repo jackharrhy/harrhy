@@ -1,13 +1,7 @@
 {
   "pack": {
     "description": "Cheesetown: Hube paintings by Katie Hardy",
-    "min_format": [
-      97,
-      1
-    ],
-    "max_format": [
-      97,
-      1
-    ]
+    "min_format": [97, 1],
+    "max_format": [97, 1]
   }
 }

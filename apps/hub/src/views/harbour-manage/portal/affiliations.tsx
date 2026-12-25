@@ -1,11 +1,5 @@
 import type { HarbourEntityAccessPolicy } from "@harrhy/orbit/rebac";
-import {
-  Button,
-  ButtonLink,
-  Field,
-  Input,
-  Text,
-} from "@harrhy/ui/native";
+import { Button, ButtonLink, Field, Input, Text } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
 import type { RemixNode } from "remix/component";
 import type {
@@ -110,9 +104,7 @@ export function renderPortalAffiliationsTab(params: {
                 <HarbourEntityPicker
                   id="paff-target"
                   name={
-                    policy.kind === "person"
-                      ? "related_entity_id"
-                      : "entity_id"
+                    policy.kind === "person" ? "related_entity_id" : "entity_id"
                   }
                   entities={linkableTargets}
                   required
@@ -296,11 +288,7 @@ export function renderPortalMembersTab(params: {
         <input type="hidden" name="tab" value="members" />
         <input type="hidden" name="filter" value={memberFilter} />
         {searchQuery && <input type="hidden" name="q" value={searchQuery} />}
-        <input
-          type="hidden"
-          name="entity_id"
-          value={editingMember.entity_id}
-        />
+        <input type="hidden" name="entity_id" value={editingMember.entity_id} />
         <input
           type="hidden"
           name="entity_slug"

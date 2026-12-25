@@ -300,13 +300,10 @@ export function selectHomeSpotlights(
     }
     return h >>> 0;
   };
-  const shuffleDaily = <T,>(
-    items: readonly T[],
-    keyOf: (x: T) => string,
-  ): T[] =>
+  const shuffleDaily = <T>(items: readonly T[], keyOf: (x: T) => string): T[] =>
     items
       .map((item) => ({ item, score: hashDaily(keyOf(item)) }))
-      .sort((a, b) => a.score - b.score)
+      .toSorted((a, b) => a.score - b.score)
       .map((x) => x.item);
 
   const companiesWithLogos = shuffleDaily(

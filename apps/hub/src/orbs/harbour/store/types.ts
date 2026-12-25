@@ -63,7 +63,8 @@ export const HARBOUR_CAPABILITIES = [
 
 export type HarbourCapability = (typeof HARBOUR_CAPABILITIES)[number];
 
-export type HarbourEntityRow = typeof harbourSchema.harbourEntities.$inferSelect;
+export type HarbourEntityRow =
+  typeof harbourSchema.harbourEntities.$inferSelect;
 export type HarbourEntityRelationRow =
   typeof harbourSchema.harbourEntityRelations.$inferSelect;
 export type HarbourJobRow = typeof harbourSchema.harbourJobs.$inferSelect;

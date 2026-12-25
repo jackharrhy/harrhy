@@ -48,7 +48,9 @@ export function renderImportsTab(params: {
     editorDialog = (
       <StudioEditorDialog
         title={
-          editingSource ? `Edit ${editingSource.source_id}` : "New Import Source"
+          editingSource
+            ? `Edit ${editingSource.source_id}`
+            : "New Import Source"
         }
         closeHref={closeImportsHref}
       >

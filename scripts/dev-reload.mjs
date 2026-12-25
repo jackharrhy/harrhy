@@ -86,7 +86,9 @@ function waitForUpstream(timeoutMs = 30_000) {
       sock.once("error", () => {
         sock.destroy();
         if (Date.now() > deadline) {
-          reject(new Error(`Timed out waiting for upstream on :${internalPort}`));
+          reject(
+            new Error(`Timed out waiting for upstream on :${internalPort}`),
+          );
         } else {
           setTimeout(attempt, 150);
         }
@@ -130,10 +132,14 @@ async function triggerRebuild(changedPath) {
   rebuildQueued = true;
   if (rebuilding || stopping) return;
   rebuilding = true;
+  // `stopping` is flipped by the signal handler while this loop awaits.
+  // oxlint-disable-next-line eslint/no-unmodified-loop-condition
   while (rebuildQueued && !stopping) {
     rebuildQueued = false;
     const t0 = Date.now();
-    console.log(`[dev-reload] change detected (${changedPath}) — rebuilding...`);
+    console.log(
+      `[dev-reload] change detected (${changedPath}) — rebuilding...`,
+    );
     try {
       await runBuild();
       // Give wrangler dev a brief moment to hot-swap the updated dist/ bundle.
@@ -186,7 +192,7 @@ const server = createServer((req, res) => {
       headers,
     },
     (proxyRes) => {
-      const contentType = String(proxyRes.headers["content-type"] ?? "");
+      const contentType = proxyRes.headers["content-type"] ?? "";
       const isHtml =
         contentType.includes("text/html") &&
         req.method !== "HEAD" &&
