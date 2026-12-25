@@ -1,4 +1,5 @@
 import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
+import type { OrbManifest, OrbOperationDescriptor } from "@harrhy/orbit/rpc";
 import {
   Badge,
   ButtonLink,
@@ -311,6 +312,130 @@ function OrbRows(
   };
 }
 
+function formatCliCommand(
+  entry: OrbCatalogEntry,
+  instance: string | null,
+  op: OrbOperationDescriptor,
+): string {
+  const alias = entry.pluginId ?? entry.telemetryId;
+  const needsInstance =
+    entry.instancing.kind !== "singleton" &&
+    instance &&
+    instance !== entry.telemetryId;
+  const instFlag = needsInstance ? ` --instance ${instance}` : "";
+  const props =
+    op.inputSchema &&
+    typeof op.inputSchema === "object" &&
+    "properties" in op.inputSchema &&
+    op.inputSchema.properties &&
+    typeof op.inputSchema.properties === "object"
+      ? Object.keys(op.inputSchema.properties as Record<string, unknown>)
+      : [];
+  const flags = props
+    .slice(0, 3)
+    .map((k) => `--${k} <val>`)
+    .join(" ");
+  const prefix =
+    entry.instancing.kind === "singleton"
+      ? `harrhy ${alias} ${op.name}`
+      : `harrhy orb ${alias} ${op.name}${instFlag}`;
+  return flags ? `${prefix} ${flags}` : prefix;
+}
+
+function OrbOperations(
+  handle: Handle<{
+    entry: OrbCatalogEntry;
+    instance: string | null;
+    ops: InspectResult<OrbManifest> | null;
+  }>,
+) {
+  return () => {
+    const { entry, instance, ops } = handle.props;
+    if (!entry.callable || !ops) return null;
+    if (!ops.ok) {
+      return (
+        <Panel>
+          <Stack mix={css({ gap: "0.4rem" })}>
+            <strong>RPC &amp; CLI Operations</strong>
+            <OrbError error={ops.error} />
+          </Stack>
+        </Panel>
+      );
+    }
+    const list = ops.data.operations;
+    return (
+      <Panel>
+        <Stack mix={css({ gap: "0.55rem" })}>
+          <Inline
+            mix={css({
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "0.4rem",
+            })}
+          >
+            <strong>{`RPC & CLI Operations (${list.length})`}</strong>
+            <span
+              mix={css({
+                fontFamily: tokens.font.mono,
+                fontSize: "0.72rem",
+                color: tokens.muted,
+              })}
+            >
+              {`harrhy orb ops ${entry.pluginId ?? entry.telemetryId}`}
+            </span>
+          </Inline>
+          {list.length === 0 ? (
+            <Text tone="muted">No operations declared on this Orb.</Text>
+          ) : (
+            <div mix={css({ overflowX: "auto" })}>
+              <table mix={tableStyles}>
+                <thead>
+                  <tr>
+                    <th>Operation</th>
+                    <th>Kind</th>
+                    <th>Description</th>
+                    <th>CLI</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((op) => (
+                    <tr key={op.name}>
+                      <td
+                        mix={css({
+                          fontFamily: tokens.font.mono,
+                          fontWeight: 600,
+                          whiteSpace: "nowrap",
+                        })}
+                      >
+                        {op.name}
+                      </td>
+                      <td>
+                        <Badge>{op.readOnly ? "query" : op.kind}</Badge>
+                      </td>
+                      <td>{op.description}</td>
+                      <td
+                        mix={css({
+                          fontFamily: tokens.font.mono,
+                          fontSize: "0.72rem",
+                          color: tokens.muted,
+                          whiteSpace: "nowrap",
+                        })}
+                      >
+                        {formatCliCommand(entry, instance, op)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Stack>
+      </Panel>
+    );
+  };
+}
+
 export interface OrbViewProps {
   entry: OrbCatalogEntry;
   node: SystemNode | null;
@@ -318,6 +443,7 @@ export interface OrbViewProps {
   instance: string | null;
   summary: InspectResult<OrbSummary> | null;
   rows: InspectResult<TableRows> | null;
+  ops?: InspectResult<OrbManifest> | null;
   selectedTable: string | null;
   events: TelemetryEventRow[];
   windowId: string;
@@ -351,6 +477,7 @@ export function OrbView(handle: Handle<OrbViewProps>) {
             </span>
           )}
         </Inline>
+        {entry.doc && <Text tone="muted">{entry.doc}</Text>}
 
         <div mix={gridStyles}>
           <Panel>
@@ -411,6 +538,11 @@ export function OrbView(handle: Handle<OrbViewProps>) {
         {props.rows && instance && (
           <OrbRows entry={entry} instance={instance} rows={props.rows} />
         )}
+        <OrbOperations
+          entry={entry}
+          instance={instance}
+          ops={props.ops ?? null}
+        />
 
         <Panel>
           <Stack mix={css({ gap: "0.5rem" })}>

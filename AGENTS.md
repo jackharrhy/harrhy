@@ -1,6 +1,6 @@
 # Harrhy contributor guidance
 
-Read the [Harrhy vision and pruning guide](.agents/skills/harrhy-vision/SKILL.md) before adding features, refactoring apps, pruning code or docs, or proposing new workspaces. Before editing a workspace, read its README and any local `AGENTS.md`. See the [workspace index](README.md), [architecture](docs/architecture.md), and the Lean-generated [system topology](formal/TOPOLOGY.md).
+Read the [Harrhy vision and pruning guide](.agents/skills/harrhy-vision/SKILL.md) before adding features, refactoring apps, pruning code or docs, or proposing new workspaces. Before editing a workspace, read its README and any local `AGENTS.md`. See the [workspace index](README.md) and the Lean-generated [system topology](formal/TOPOLOGY.md). Live Orb schemas, schedules, and RPC/CLI operation docs are rendered directly in `infra.harrhy.xyz`.
 
 ## One way or the highway
 
@@ -10,8 +10,8 @@ There should be one obvious, canonical way to do every job in this repo. **Reach
 - **Formal source of truth (`formal/`, Lean 4):** Pure Lean 4 Core (zero Mathlib, `mise run formal`) is the single canonical source of truth for **all** SQLite table schemas, Zanzibar ReBAC models, domain state machines, distributed topology (`formal/TOPOLOGY.md` + `topology-spec.gen.ts`), and Orb mutation catalogs (`*-ops.gen.ts`). Edit the Lean definitions (`formal/HarrhyFormal/Data/`) and run `mise run formal`; never hand-edit `*.gen.ts` or write parallel hand-rolled DDL, role checks, or state-machine switches.
 - **Persistence & Orbs (`@harrhy/orbit` + Drizzle):** Store durable state in Cloudflare SQLite Durable Objects (`workerd`) using `drizzle-orm/durable-sqlite` (`syncDrizzleSchema` + `createOrbDrizzle` against Lean-generated schemas). Zero raw SQL, zero `remix/data-table`, zero D1/Postgres/Celld. Use authenticated, resource-scoped Cap’n Web (`defineOrb`, `OrbRuntime`, `connectOrb`, `watch`/`channel`) for first-party browser reads, mutations, and realtime subscriptions after the Remix document load; keep native HTTP for documents, auth redirects, public feeds/APIs, and file transfers.
 - **Authorization (mini-Zanzibar ReBAC):** Model and prove permissions in Lean (`formal/HarrhyFormal/Data/Rebac.lean`) and enforce them via `@harrhy/orbit/rebac` (`createRebacStore`) with append-only `audit_log` rows. Model multi-org relationships uniformly with tables/affiliations — never special-case a single partner with boolean flags.
-- **TeaCMS & Hub (`apps/hub` + `apps/teacms`):** `apps/hub` is the unified `workerd` front door (`jackharrhy.com`, client sites, TeaCMS, and Silicon Harbour) composing Remix 3 sub-routers over Orbs and per-site R2 buckets.
-- **MCP (`@harrhy/mcp`):** Expose MCP endpoints via `createNativeHandler` + `Server` from `@harrhy/mcp` (`@modelcontextprotocol/server`). Never hand-roll JSON-RPC servers.
+- **TeaCMS & Hub (`apps/hub` + `packages/teacms`):** `apps/hub` is the unified `workerd` front door (`jackharrhy.com`, client sites, TeaCMS, Mailing Lists, 4orm, Where the Plow, and Silicon Harbour) composing Remix 3 sub-routers over Orbs and per-site R2 buckets.
+- **MCP & CLI (`@harrhy/orbit`):** Define queries, methods, and Lean operations once on each Orb; `describe()` / `invoke()` project them across UI, MCP (`createOrbMcpHandler`), and `apps/cli`. Never hand-roll JSON-RPC servers or duplicate CLI commands.
 - **Logging (`@harrhy/logger`):** Emit context-rich OTLP wide events per request/job; read the [logging skill](.agents/skills/logging/SKILL.md).
 - **TypeScript first & scarce browser tests:** Use TypeScript for first-party source and tests (never JS with JSDoc). Reserve browser tests for behavior that genuinely requires a real browser.
 
@@ -21,7 +21,7 @@ Use the primary checkout for uncontended work; isolate concurrent writers or tas
 
 Use the [PR description skill](.agents/skills/pr-description/SKILL.md) for PR titles and bodies. Before merging, review the diff, run `mise run formal` (when `formal/` changed), `pnpm run ci:preflight`, `pnpm run typecheck:tsrs`, and affected workspace `check` scripts. Never bypass failures or safeguards.
 
-Run `mise run skills` to restore locked guidance ([setup and scope](docs/agent-skills.md)).
+Run `mise run skills` to restore locked guidance from `skills-lock.json`.
 
 <!-- groma:start -->
 

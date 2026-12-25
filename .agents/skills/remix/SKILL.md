@@ -101,7 +101,7 @@ Event handlers need a mounted or hydrated browser component. Server-rendered HTM
 
 Use Remix `css(...)` mixins for static UI styles. Keep inline `style` for values computed at runtime. A small stylesheet is fine for CSS features the mixin cannot express, such as `@font-face`.
 
-Keep Auth entry links and session-changing forms native with Remix's `data-rmx-document` attribute. Same-origin routes can redirect to another origin; they must not be fetched as frame navigation. Shared `ButtonLink` forwards this attribute. Keep ordinary internal navigation client-side; follow [the document navigation guide](../../../docs/remix-navigation.md) and test actual hydrated clicks, not just rendered markup.
+Keep Auth entry links and session-changing forms native with Remix's `data-rmx-document` attribute. Same-origin routes can redirect to another origin; they must not be fetched as frame navigation. Shared `ButtonLink` forwards this attribute. After HTML sign-out, redirect with `303` so the old authenticated document is unloaded. Keep ordinary internal navigation client-side and test actual hydrated clicks, not just rendered markup.
 
 ## Work Within the App
 

@@ -1,4 +1,5 @@
 import type { InspectQuery } from "@harrhy/orbit/inspect";
+import type { OrbManifest } from "@harrhy/orbit/rpc";
 import { authOrigin, sessionToken } from "./auth.ts";
 import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
 import type { OrbCatalogEntry } from "./orb-catalog.gen.ts";
@@ -91,4 +92,15 @@ export async function inspectOrb<T>(
       ? base
       : `${base}/tables/${encodeURIComponent(q.table)}?offset=${q.offset}&limit=${q.limit}`;
   return hubGet<T>(request, env, path);
+}
+
+export async function inspectOrbOps(
+  request: Request,
+  env: TelemetryEnv,
+  entry: OrbCatalogEntry,
+  instance: string,
+): Promise<InspectResult<OrbManifest> | null> {
+  if (!entry.callable || entry.worker !== "hub") return null;
+  const path = `/api/orbs/${encodeURIComponent(entry.nodeId)}/${encodeURIComponent(instance)}/ops`;
+  return hubGet<OrbManifest>(request, env, path);
 }

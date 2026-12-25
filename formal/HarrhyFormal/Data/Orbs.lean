@@ -35,41 +35,49 @@ def allOrbs : List OrbSpec :=
   [ { nodeId := "do:SiteOrbObject", telemetryId := "site", label := "SiteOrb (TeaCMS)"
       className := "SiteOrbObject", binding := "SITE_ORBS", tsModule := "./orbs/site-orb.ts"
       instancing := .custom, sqliteScope := "per-site DO SQLite"
+      doc := "Stores a TeaCMS site's Markdown pages, visibility state, chrome settings, and R2 asset metadata with multiplayer Yjs sync."
       tables := TeaCMS.siteTableSpecs
       relations := TeaCMS.siteRelations }
   , { nodeId := "do:ContactFormOrbObject", telemetryId := "plugin.contact-form", pluginId := some "contact-form", label := "ContactFormOrb"
       className := "PluginOrbObject", binding := "PLUGIN_ORBS", tsModule := "./orbs/plugin-orb.ts"
       instancing := .custom, sqliteScope := "per-site plugin DO SQLite"
+      doc := "Collects and moderates per-site contact form submissions behind TeaCMS plugin access rules."
       tables := [TeaCMS.contactSubmissionsSpec] }
   , { nodeId := "do:GuestbookOrbObject", telemetryId := "plugin.guestbook", pluginId := some "guestbook", label := "GuestbookOrb"
       className := "PluginOrbObject", binding := "PLUGIN_ORBS", tsModule := "./orbs/plugin-orb.ts"
       instancing := .custom, sqliteScope := "per-site plugin DO SQLite"
+      doc := "Stores and moderates per-site guestbook entries signed by visitors."
       tables := [TeaCMS.guestbookEntriesSpec] }
   , { nodeId := "do:RefBoardOrbObject", telemetryId := "plugin.ref", pluginId := some "ref", label := "RefBoardOrb (Reference Boards, Link Previews)"
       className := "PluginOrbObject", binding := "PLUGIN_ORBS", tsModule := "./orbs/plugin-orb.ts"
       instancing := .custom, sqliteScope := "per-site plugin DO SQLite"
+      doc := "Persists JSON Canvas 1.0 reference boards, nodes, edges, and fetched OpenGraph link previews."
       tables := TeaCMS.refTableSpecs
       relations := TeaCMS.refRelations }
   , { nodeId := "do:AuthStoreOrbObject", telemetryId := "auth", label := "AuthStoreOrb (OAuth + Magic Links)"
       className := "AuthStoreOrbObject", binding := "AUTH_STORE", tsModule := "./orbs/auth-store-orb.ts"
       instancing := .singleton "default", stubFn := some "getAuthStoreStub"
-      sqliteScope := "singleton DO KV", callable := false }
+      sqliteScope := "singleton DO KV", callable := false
+      doc := "Holds ATProto OAuth transactions, PKCE state, and magic-link tokens in Durable Object KV (intentionally non-callable over RPC)." }
   , { nodeId := "do:HarbourOrbObject", telemetryId := "harbour", label := "HarbourOrb (Silicon Harbour)"
       className := "HarbourOrbObject", binding := "HARBOUR_ORBS", tsModule := "./orbs/harbour/index.ts"
       instancing := .singleton "singleton", stubFn := some "getHarbourOrbStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Canonical Silicon Harbour directory, job board, events, news, ATS scrapers, Zanzibar ReBAC portals, and append-only audit log."
       tables := Harbour.tableSpecs ++ Orbit.tableSpecs
       relations := Harbour.relations ++ Orbit.relations
       schedule := .custom }
   , { nodeId := "do:InfraOrbObject", telemetryId := "infra", label := "InfraOrb"
       className := "InfraOrbObject", binding := "INFRA_ORBS", worker := .infra
       tsModule := "./orb.ts", instancing := .custom, sqliteScope := "singleton DO SQLite"
+      doc := "Ingests OTLP wide events, traces, privacy-first analytics, hostd metrics, and budget gears, archiving NDJSON batches to R2."
       tables := Telemetry.tableSpecs, relations := Telemetry.relations
       schedule := .custom }
   , { nodeId := "do:PlowOrbObject", telemetryId := "plow", label := "PlowOrb (Live Board, Subscribers, Campaigns)"
       className := "PlowOrbObject", binding := "PLOW_ORBS", tsModule := "./orbs/plow/index.ts"
       instancing := .singleton "plow", stubFn := some "getPlowOrbStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Aggregates live Newfoundland snowplow positions across PlowSourceOrbs, coordinates watchdog alarms, and manages access/audit state."
       tables := Plow.tableSpecs ++ Orbit.tableSpecs
       relations := Plow.relations ++ Orbit.relations
       schedule := .custom }
@@ -77,18 +85,21 @@ def allOrbs : List OrbSpec :=
       className := "PlowSourceOrbObject", binding := "PLOW_SOURCE_ORBS", tsModule := "./orbs/plow/index.ts"
       instancing := .keyed "source:" "sourceId", stubFn := some "getPlowSourceStub"
       sqliteScope := "per-source DO SQLite"
+      doc := "Polls one municipal or provincial AVL snowplow feed on a jittered alarm schedule and archives historical vehicle trails to R2."
       tables := Plow.sourceTableSpecs, relations := Plow.sourceRelations
       schedule := .custom }
   , { nodeId := "do:CameraOrbObject", telemetryId := "cameras", label := "CameraOrb (Cameras, Frames, Plow Sightings)"
       className := "CameraOrbObject", binding := "CAMERA_ORBS", tsModule := "./orbs/cameras/index.ts"
       instancing := .singleton "cameras", stubFn := some "getCameraStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Polls 511 NL, City of St. John's, and NTV webcams, stores recent frames in R2, and tags plow sightings."
       tables := Cameras.cameraTableSpecs, relations := Cameras.cameraRelations
       schedule := .custom, watchdog := true }
   , { nodeId := "do:WeatherOrbObject", telemetryId := "weather", label := "WeatherOrb (Radar Frames, Warnings, Observations)"
       className := "WeatherOrbObject", binding := "WEATHER_ORBS", tsModule := "./orbs/weather/index.ts"
       instancing := .singleton "weather", stubFn := some "getWeatherStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Fetches ECCC radar frames, weather alerts, observations, and HRDPS wind/snowfall forecasts for Where the Plow."
       tables := Weather.weatherTableSpecs, relations := Weather.weatherRelations
       watchdog := true
       -- ECCC radar scans every 6 minutes; polling a little faster keeps lag down.
@@ -103,6 +114,7 @@ def allOrbs : List OrbSpec :=
       className := "StreetsOrbObject", binding := "STREETS_ORBS", tsModule := "./orbs/streets/index.ts"
       instancing := .singleton "streets", stubFn := some "getStreetsStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Syncs St. John's street clearing priorities and snow-removal notices, and matches plow trails to plowed street segments."
       tables := Streets.streetsTableSpecs, relations := Streets.streetsRelations
       watchdog := true
       schedule := .jobs
@@ -114,6 +126,7 @@ def allOrbs : List OrbSpec :=
       className := "PowerOrbObject", binding := "POWER_ORBS", tsModule := "./orbs/power/index.ts"
       instancing := .singleton "power", stubFn := some "getPowerStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Polls Newfoundland Power outage polygons and retains restored outage history with peak customer counts."
       tables := Power.powerTableSpecs, relations := Power.powerRelations
       watchdog := true
       -- Newfoundland Power's map updates every few minutes.
@@ -122,6 +135,7 @@ def allOrbs : List OrbSpec :=
       className := "ClosuresOrbObject", binding := "CLOSURES_ORBS", tsModule := "./orbs/closures/index.ts"
       instancing := .singleton "closures", stubFn := some "getClosuresStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Tracks Newfoundland school closures and municipal storm notices for the Where the Plow storm summary."
       tables := Closures.closuresTableSpecs, relations := Closures.closuresRelations
       watchdog := true
       schedule := .jobs
@@ -131,6 +145,7 @@ def allOrbs : List OrbSpec :=
       className := "TransitOrbObject", binding := "TRANSIT_ORBS", tsModule := "./orbs/transit/index.ts"
       instancing := .singleton "metrobus", stubFn := some "getTransitStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Polls Metrobus FleetView bus positions and GTFS route shapes, tracks schedule lateness, and archives old positions to R2."
       tables := Transit.transitTableSpecs, relations := Transit.transitRelations
       watchdog := true
       -- FleetView updates every 15 seconds or so.
@@ -142,17 +157,20 @@ def allOrbs : List OrbSpec :=
       className := "FourmOrbObject", binding := "FOURM_ORBS", tsModule := "./orbs/fourm/index.ts"
       instancing := .singleton "fourm", stubFn := some "getFourmOrbStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Hosts 4orm community forum threads, posts, realtime chat, personal pages, invites, and moderation."
       tables := Fourm.tableSpecs ++ Orbit.tableSpecs
       relations := Fourm.relations ++ Orbit.relations }
   , { nodeId := "do:ListsOrbObject", telemetryId := "lists", label := "ListsOrb (Mailing Lists, Subscriptions, Campaigns)"
       className := "ListsOrbObject", binding := "LISTS_ORBS", tsModule := "./orbs/lists/index.ts"
       instancing := .singleton "lists", stubFn := some "getListsOrbStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Unified mailing list hub for double opt-in subscriptions, deduplicated subscribers, campaigns, and Nightmail audience sync."
       tables := Lists.tableSpecs }
   , { nodeId := "do:FireOrbObject", telemetryId := "fire", label := "FireOrb (Blocklists, Tripwire Bans, Allow List)"
       className := "FireOrbObject", binding := "FIRE_ORBS", tsModule := "./orbs/fire/index.ts"
       instancing := .singleton "fire", stubFn := some "getFireOrbStub"
       sqliteScope := "singleton DO SQLite"
+      doc := "Edge firewall managing Spamhaus/blocklist feeds, tripwire IP bans, and operator allow lists."
       tables := Fire.tableSpecs, relations := Fire.relations
       schedule := .jobs
         [ { name := "prune", everyMs := 5 * minute }

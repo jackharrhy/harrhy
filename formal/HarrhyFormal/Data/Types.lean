@@ -225,6 +225,8 @@ structure OrbSpec where
   pluginId : Option String := none
   /-- Whether this Orb exposes `describeOrb()` / `invokeOrb()` RPC operations. -/
   callable : Bool := true
+  /-- Concise live documentation shown on `infra.harrhy.xyz` and CLI help. -/
+  doc : String := ""
   deriving Repr, BEq
 
 def OrbSpec.jobs (o : OrbSpec) : List JobSpec :=

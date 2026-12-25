@@ -2,7 +2,7 @@ import { hostSampleSchema, type HostSnapshot } from "./host.ts";
 import { HOSTS } from "./hosts.gen.ts";
 import { HostView } from "./views/host.tsx";
 import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
-import { inspectOrb, listInstances } from "./hub-inspect.ts";
+import { inspectOrb, inspectOrbOps, listInstances } from "./hub-inspect.ts";
 import { ORB_CATALOG } from "./orb-catalog.gen.ts";
 import { OrbView } from "./views/orb.tsx";
 import { SystemView } from "./views/system.tsx";
@@ -677,7 +677,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         const table = url.searchParams.get("table");
         const offset = Number(url.searchParams.get("offset") ?? 0);
 
-        const [summary, rows, events, system] = await Promise.all([
+        const [summary, rows, ops, events, system] = await Promise.all([
           instance
             ? inspectOrb<OrbSummary>(request, env, entry, instance, {
                 kind: "summary",
@@ -691,6 +691,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
                 limit: 50,
               })
             : null,
+          instance ? inspectOrbOps(request, env, entry, instance) : null,
           stub.queryEvents({
             sinceMs,
             limit: 50,
@@ -723,6 +724,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
               instance={instance}
               summary={summary}
               rows={rows}
+              ops={ops}
               selectedTable={table}
               events={events}
               windowId={windowId}

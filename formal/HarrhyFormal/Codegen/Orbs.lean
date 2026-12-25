@@ -128,6 +128,7 @@ private def catalogEntry (o : OrbSpec) : String :=
     , s!"    telemetryId: {q o.telemetryId},"
     , s!"    pluginId: {optTs o.pluginId},"
     , s!"    callable: {if o.callable then "true" else "false"},"
+    , s!"    doc: {q o.doc},"
     , s!"    schedule: {q (scheduleKind o.schedule)},"
     , "    tables: [" ]
     ++ o.tables.map tableTs ++
@@ -155,6 +156,7 @@ def emitCatalog : String :=
     , "  readonly telemetryId: string;"
     , "  readonly pluginId: string | null;"
     , "  readonly callable: boolean;"
+    , "  readonly doc: string;"
     , "  readonly schedule: \"none\" | \"custom\" | \"jobs\";"
     , "  readonly tables: readonly { readonly name: string; readonly columns: readonly OrbCatalogColumn[] }[];"
     , "  readonly jobs: readonly { readonly name: string; readonly everyMs: number; readonly calls: string | null }[];"
