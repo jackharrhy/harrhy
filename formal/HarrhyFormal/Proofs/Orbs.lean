@@ -71,6 +71,20 @@ theorem watchdog_orbs_have_alarms :
 theorem every_node_branded :
     harrhyNodes.all (fun n => (Brand.brandFor n.id).isSome) = true := by decide
 
+/-- No telemetry id is another's dotted prefix, so `orb.<id>.` names one Orb. -/
+def telemetryIdsDistinct : Bool :=
+  allOrbs.all fun a => allOrbs.all fun b =>
+    a.nodeId == b.nodeId ||
+      !(b.telemetryId == a.telemetryId ||
+        (a.telemetryId ++ ".").toList.isPrefixOf b.telemetryId.toList)
+
+theorem telemetry_ids_distinct : telemetryIdsDistinct = true := by decide
+
+/-- Plugin Orbs, and only they, name the hub plugin that owns them. -/
+theorem plugin_orbs_named :
+    allOrbs.all (fun o => (o.className == "PluginOrbObject") == o.pluginId.isSome) = true := by
+  decide
+
 /-- Brand ids are unique. -/
 theorem brand_ids_unique : nodupStrings (Brand.allBrands.map (·.id)) = true := by decide
 

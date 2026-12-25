@@ -79,7 +79,7 @@ export class CameraOrbObject extends DurableObject<HubEnv> {
       await runHubOrbOperationLog(
         this.env,
         (p) => this.ctx.waitUntil(p),
-        { operation: "orb.cameras.poll", "orb.id": "cameras" },
+        { orb: "do:CameraOrbObject", op: "poll" },
         async (log) => {
           const now = Date.now();
           if (

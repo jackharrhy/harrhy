@@ -17,9 +17,15 @@ export interface CanonicalTopologyEdge {
 }
 
 export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
-  { id: "edge", label: "Cloudflare / Caddy Edge", tier: "edge" },
+  { id: "edge", label: "Caddy on bowring (OVH VPS, Quebec)", tier: "edge" },
+  {
+    id: "host:newport",
+    label: "newport (home server, over Tailscale)",
+    tier: "external",
+  },
   { id: "hub", label: "Hub Worker (TeaCMS + Harbour + Auth)", tier: "app" },
   { id: "infra", label: "Infra (OTLP, traces, Orb inspector)", tier: "app" },
+  { id: "hostd", label: "hostd (host stats on bowring)", tier: "app" },
   {
     id: "r2:site_media",
     label: "R2 Media Buckets (per-site + Harbour PDFs)",
@@ -171,6 +177,24 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "infra",
     protocol: "http",
     label: "Infra UI, OTLP /v1/logs, Cap'n Web WS",
+  },
+  {
+    from: "edge",
+    to: "host:newport",
+    protocol: "tailscale",
+    label: "Proxied side apps",
+  },
+  {
+    from: "hostd",
+    to: "infra",
+    protocol: "http",
+    label: "Host stats every 30s",
+  },
+  {
+    from: "hostd",
+    to: "host:newport",
+    protocol: "tailscale",
+    label: "Ping & HTTP probe",
   },
   {
     from: "hub",

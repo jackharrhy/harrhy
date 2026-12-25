@@ -61,8 +61,8 @@ export class ListsOrbObject extends DurableObject<HubEnv> {
       this.env,
       (p) => this.ctx.waitUntil(p),
       {
-        operation: `orb.lists.${operation}`,
-        "orb.id": "lists",
+        orb: "do:ListsOrbObject",
+        op: operation,
         "orb.transport": "do_rpc",
         "site.id": "lists",
         ...(actorDid ? { "actor.did": actorDid } : {}),

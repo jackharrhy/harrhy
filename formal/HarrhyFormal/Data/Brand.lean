@@ -42,7 +42,9 @@ def siteBrands : List Brand :=
 
 /-- Everything else on the system graph. -/
 def nodeBrands : List Brand :=
-  [ b "edge" "Cloudflare / Caddy Edge" "🛡️" "#bbc5d1"
+  [ b "edge" "Caddy on bowring" "🛡️" "#bbc5d1"
+  , b "host:newport" "newport (home server)" "🏠" "#a89f8c"
+  , b "hostd" "hostd (host stats)" "🩺" "#8fa3a0"
   , b "hub" "Hub Worker" "🪐" "#6b6f8f"
   , b "r2:site_media" "R2 media buckets" "🍯" "#b2c4ae"
   , b "r2:telemetry_archives" "R2 telemetry archives" "🐿️" "#d4c2a4"

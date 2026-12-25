@@ -118,6 +118,21 @@ def NodeTier.label : NodeTier → String
   | .storage => "storage"
   | .external => "external"
 
+/-- A machine in the deployment. `units` are systemd units its agent reports on. -/
+structure HostSpec where
+  /-- Topology node id, `host:<name>`. -/
+  nodeId : String
+  name : String
+  provider : String
+  location : String
+  role : String
+  /-- Tailscale address other hosts reach it on. -/
+  tailnetAddr : Option String := none
+  units : List String := []
+  /-- Public hostnames Caddy on the edge proxies to this host. -/
+  proxiedHosts : List String := []
+  deriving DecidableEq, Repr, BEq
+
 structure ServiceNode where
   id : String
   label : String
@@ -201,6 +216,10 @@ structure OrbSpec where
   schedule : OrbSchedule := .none
   /-- Armed by `PlowOrb`'s watchdog alarm (calls `start()`). -/
   watchdog : Bool := false
+  /-- Every operation it logs is `orb.<telemetryId>.<op>`, so infra can attribute it. -/
+  telemetryId : String
+  /-- For plugin Orbs: the hub plugin id that owns its instances. -/
+  pluginId : Option String := none
   deriving Repr, BEq
 
 def OrbSpec.jobs (o : OrbSpec) : List JobSpec :=

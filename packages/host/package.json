@@ -1,0 +1,17 @@
+{
+  "name": "@harrhy/host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What hostd reports about a host, shared by hostd and infra.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "check": "npm run typecheck"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

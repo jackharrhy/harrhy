@@ -2,6 +2,14 @@ import { DurableObject } from "cloudflare:workers";
 import type { TelemetryGear, TelemetryPolicy } from "@harrhy/logger/otlp";
 import { OrbRuntime, type DurableSqlStorage } from "@harrhy/orbit";
 import type { TelemetryEnv } from "./env.ts";
+import type { SystemSnapshot } from "./system.ts";
+import type { HostSample, HostSnapshot } from "./host.ts";
+import {
+  inspectStorage,
+  type InspectQuery,
+  type OrbSummary,
+  type TableRows,
+} from "@harrhy/orbit/inspect";
 import type { TelemetryEventRow } from "./otlp.ts";
 import {
   createTelemetryStore,
@@ -99,6 +107,22 @@ export class InfraOrbObject extends DurableObject<TelemetryEnv> {
     sinceMs?: number;
   }): Promise<TelemetryTopologySnapshot> {
     return this.store.getTopology(params);
+  }
+
+  async inspect(q: InspectQuery): Promise<OrbSummary | TableRows> {
+    return inspectStorage(this.ctx, q);
+  }
+
+  async ingestHostSample(sample: HostSample): Promise<void> {
+    await this.store.ingestHostSample(sample);
+  }
+
+  async getHost(host: string, sinceMs: number): Promise<HostSnapshot> {
+    return this.store.getHost(host, sinceMs);
+  }
+
+  async getSystem(params?: { sinceMs?: number }): Promise<SystemSnapshot> {
+    return this.store.getSystem(params);
   }
 
   async getRecentGeoPulses(limit = 60): Promise<TelemetryGeoPulse[]> {

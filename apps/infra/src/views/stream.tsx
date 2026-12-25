@@ -62,7 +62,7 @@ const bubbleCardStyles = css({
   padding: "0.55rem 0.7rem",
 });
 
-const tableStyles = css({
+export const tableStyles = css({
   width: "100%",
   borderCollapse: "collapse",
   fontFamily: tokens.font.mono,
@@ -91,6 +91,131 @@ const tableStyles = css({
     background: tokens.canvas,
   },
 });
+
+/** The wide-events table; rows open the inspector drawer. */
+export function renderEventsTable(events: TelemetryEventRow[]): RemixNode {
+  return (
+    <div mix={css({ overflow: "auto", flex: "1 1 auto", minHeight: 0 })}>
+      <table mix={tableStyles}>
+        <thead>
+          <tr>
+            <th>Time (UTC)</th>
+            <th>Outcome</th>
+            <th>Kind</th>
+            <th>Service</th>
+            <th>Operation / Route</th>
+            <th>Duration</th>
+            <th>Site / Geo</th>
+            <th>Trace</th>
+          </tr>
+        </thead>
+        <tbody id="telemetry-stream-body">
+          {events.map((ev) => (
+            <tr
+              key={ev.id}
+              data-event-row="true"
+              data-event-title={`${ev.service} · ${ev.operation}`}
+              data-event-trace={ev.trace_id}
+              data-event-json={ev.raw_json}
+            >
+              <td
+                mix={css({ whiteSpace: "nowrap" })}
+                title={formatIsoShort(ev.ts)}
+              >
+                {formatIsoShort(ev.ts).slice(11)}
+              </td>
+              <td>{renderOutcomeBadge(ev.outcome)}</td>
+              <td>
+                <Badge>{ev.event_kind}</Badge>
+              </td>
+              <td
+                mix={css({
+                  maxWidth: "10rem",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                })}
+                title={
+                  ev.peer_service
+                    ? `${ev.service} → ${ev.peer_service}`
+                    : ev.service
+                }
+              >
+                {ev.service}
+                {ev.peer_service ? (
+                  <span mix={css({ color: tokens.muted })}>
+                    {` → ${ev.peer_service}`}
+                  </span>
+                ) : null}
+              </td>
+              <td
+                mix={css({
+                  maxWidth: "15rem",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                })}
+              >
+                <div>{ev.operation}</div>
+                {(ev.http_route || ev.http_status) && (
+                  <div
+                    mix={css({
+                      color: tokens.muted,
+                      fontSize: "0.69rem",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    })}
+                  >
+                    {[
+                      ev.http_method,
+                      ev.http_route,
+                      ev.http_status ? String(ev.http_status) : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                  </div>
+                )}
+                {ev.error_message && (
+                  <div
+                    mix={css({
+                      color: tokens.danger,
+                      fontSize: "0.69rem",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    })}
+                  >
+                    {ev.error_type ? `${ev.error_type}: ` : ""}
+                    {ev.error_message}
+                  </div>
+                )}
+              </td>
+              <td mix={css({ whiteSpace: "nowrap" })}>
+                {formatDuration(ev.duration_ms)}
+              </td>
+              <td mix={css({ whiteSpace: "nowrap" })}>
+                {[ev.site_id, ev.geo_colo, ev.geo_country]
+                  .filter(Boolean)
+                  .join(" · ") || "-"}
+              </td>
+              <td mix={css({ whiteSpace: "nowrap" })}>
+                {ev.trace_id ? (
+                  <a
+                    href={`/traces/${encodeURIComponent(ev.trace_id)}`}
+                    data-stop-inspect="true"
+                  >
+                    {ev.trace_id.slice(0, 8)}…
+                  </a>
+                ) : (
+                  "-"
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function renderHistogram(
   buckets: TelemetryHistogramBucket[],
@@ -160,7 +285,7 @@ function renderHistogram(
           const degH = Math.round((b.degraded / maxTotal) * h);
           const errH = Math.round((b.error / maxTotal) * h);
           let y = h;
-          const href = `/?since=${b.ts}&until=${b.endTs}&window=${windowId}`;
+          const href = `/stream?since=${b.ts}&until=${b.endTs}&window=${windowId}`;
           return (
             <a key={b.ts} href={href}>
               <g>
@@ -240,8 +365,8 @@ function renderBubbleUp(
             {dim.items.slice(0, 3).map((item) => {
               const filterHref =
                 dim.field === "site_id"
-                  ? `/?site=${encodeURIComponent(item.value)}&window=${windowId}`
-                  : `/?q=${encodeURIComponent(item.value)}&window=${windowId}`;
+                  ? `/stream?site=${encodeURIComponent(item.value)}&window=${windowId}`
+                  : `/stream?q=${encodeURIComponent(item.value)}&window=${windowId}`;
               return (
                 <a
                   key={item.value}
@@ -314,7 +439,7 @@ export function renderTelemetryStreamView(props: {
       {renderBubbleUp(bubbleUp, windowId)}
 
       <Panel>
-        <form method="get" action="/" mix={filterBarStyles}>
+        <form method="get" action="/stream" mix={filterBarStyles}>
           <input type="hidden" name="window" value={windowId} />
           <select name="service" aria-label="Service">
             <option value="">All services</option>
@@ -360,7 +485,7 @@ export function renderTelemetryStreamView(props: {
             Filter
           </Button>
           {hasFilter && (
-            <ButtonLink href={`/?window=${windowId}`} variant="quiet">
+            <ButtonLink href={`/stream?window=${windowId}`} variant="quiet">
               Clear
             </ButtonLink>
           )}
@@ -413,125 +538,7 @@ export function renderTelemetryStreamView(props: {
             <strong>Simulate</strong> in the sidebar.
           </Text>
         ) : (
-          <div mix={css({ overflow: "auto", flex: "1 1 auto", minHeight: 0 })}>
-            <table mix={tableStyles}>
-              <thead>
-                <tr>
-                  <th>Time (UTC)</th>
-                  <th>Outcome</th>
-                  <th>Kind</th>
-                  <th>Service</th>
-                  <th>Operation / Route</th>
-                  <th>Duration</th>
-                  <th>Site / Geo</th>
-                  <th>Trace</th>
-                </tr>
-              </thead>
-              <tbody id="telemetry-stream-body">
-                {events.map((ev) => (
-                  <tr
-                    key={ev.id}
-                    data-event-row="true"
-                    data-event-title={`${ev.service} · ${ev.operation}`}
-                    data-event-trace={ev.trace_id}
-                    data-event-json={ev.raw_json}
-                  >
-                    <td
-                      mix={css({ whiteSpace: "nowrap" })}
-                      title={formatIsoShort(ev.ts)}
-                    >
-                      {formatIsoShort(ev.ts).slice(11)}
-                    </td>
-                    <td>{renderOutcomeBadge(ev.outcome)}</td>
-                    <td>
-                      <Badge>{ev.event_kind}</Badge>
-                    </td>
-                    <td
-                      mix={css({
-                        maxWidth: "10rem",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      })}
-                      title={
-                        ev.peer_service
-                          ? `${ev.service} → ${ev.peer_service}`
-                          : ev.service
-                      }
-                    >
-                      {ev.service}
-                      {ev.peer_service ? (
-                        <span mix={css({ color: tokens.muted })}>
-                          {` → ${ev.peer_service}`}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td
-                      mix={css({
-                        maxWidth: "15rem",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      })}
-                    >
-                      <div>{ev.operation}</div>
-                      {(ev.http_route || ev.http_status) && (
-                        <div
-                          mix={css({
-                            color: tokens.muted,
-                            fontSize: "0.69rem",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          })}
-                        >
-                          {[
-                            ev.http_method,
-                            ev.http_route,
-                            ev.http_status ? String(ev.http_status) : "",
-                          ]
-                            .filter(Boolean)
-                            .join(" ")}
-                        </div>
-                      )}
-                      {ev.error_message && (
-                        <div
-                          mix={css({
-                            color: tokens.danger,
-                            fontSize: "0.69rem",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          })}
-                        >
-                          {ev.error_type ? `${ev.error_type}: ` : ""}
-                          {ev.error_message}
-                        </div>
-                      )}
-                    </td>
-                    <td mix={css({ whiteSpace: "nowrap" })}>
-                      {formatDuration(ev.duration_ms)}
-                    </td>
-                    <td mix={css({ whiteSpace: "nowrap" })}>
-                      {[ev.site_id, ev.geo_colo, ev.geo_country]
-                        .filter(Boolean)
-                        .join(" · ") || "-"}
-                    </td>
-                    <td mix={css({ whiteSpace: "nowrap" })}>
-                      {ev.trace_id ? (
-                        <a
-                          href={`/traces/${encodeURIComponent(ev.trace_id)}`}
-                          data-stop-inspect="true"
-                        >
-                          {ev.trace_id.slice(0, 8)}…
-                        </a>
-                      ) : (
-                        "-"
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          renderEventsTable(events)
         )}
       </section>
     </Stack>

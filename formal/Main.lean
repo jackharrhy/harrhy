@@ -78,8 +78,15 @@ def main (args : List String) : IO Unit := do
       , (s!"{repoRoot}/apps/hub/src/brand.gen.ts", Codegen.Brand.emitBrandTs)
       , (s!"{repoRoot}/apps/infra/src/brand.gen.ts", Codegen.Brand.emitBrandTs)
       , (s!"{repoRoot}/apps/hub/src/orbs/orb-specs.gen.ts", Codegen.Orbs.emitSpecs)
+      , (s!"{repoRoot}/apps/hub/src/orbs/orb-catalog.gen.ts", Codegen.Orbs.emitCatalog)
+      , (s!"{repoRoot}/apps/infra/src/orb-catalog.gen.ts", Codegen.Orbs.emitCatalog)
       , (s!"{repoRoot}/formal/TOPOLOGY.md",
           Codegen.Topology.emitTopologyMarkdown)
+      , (s!"{repoRoot}/apps/hub/src/topology-ids.gen.ts", Codegen.Topology.emitTopologyIdsTs)
+      , (s!"{repoRoot}/apps/infra/src/hosts.gen.ts", Codegen.Topology.emitHostsTs)
+      , (s!"{repoRoot}/apps/hostd/hostd.gen.capnp", Codegen.Topology.emitHostdCapnp)
+      , (s!"{repoRoot}/infra/hosts/bowring/systemd/harrhy-hostd.service", Codegen.Topology.emitHostdUnit)
+      , (s!"{repoRoot}/infra/hosts/bowring/node-exporter.gen.env", Codegen.Topology.emitNodeExporterDefaults)
       , (s!"{repoRoot}/apps/infra/src/topology-spec.gen.ts",
           Codegen.Topology.emitTelemetryTopologySpecTs)
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-job.machine.gen.ts",

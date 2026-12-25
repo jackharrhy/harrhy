@@ -1,3 +1,4 @@
+import { EDGE_HOST } from "../hosts.gen.ts";
 import { Badge, Button, Inline, Panel, Stack, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type RemixNode } from "remix/component";
@@ -92,16 +93,13 @@ export function renderTelemetryBudgetView(props: {
   const { budget } = props;
   const storagePct = Math.min(
     100,
-    Math.round(
-      (budget.databaseSizeBytes / budget.includedStorageBytes) * 1000,
-    ) / 10,
+    Math.round((budget.databaseSizeBytes / budget.softCapStorageBytes) * 1000) /
+      10,
   );
-  const writesPct = Math.min(
-    100,
-    Math.round(
-      (budget.monthlyWritesProjected / budget.includedMonthlyWrites) * 1000,
-    ) / 10,
-  );
+  const disk = budget.disk;
+  const diskPct = disk
+    ? Math.min(100, Math.round((disk.usedB / disk.totalB) * 1000) / 10)
+    : 0;
   const knownServices = new Set(budget.policies.map((p) => p.service));
   const canonicalAppServices = CANONICAL_TOPOLOGY_NODES.filter(
     (node) => node.tier === "app" && node.id !== "infra",
@@ -150,7 +148,7 @@ export function renderTelemetryBudgetView(props: {
               <span
                 mix={css({ fontFamily: tokens.font.mono, fontSize: "0.75rem" })}
               >
-                {`${formatBytes(budget.databaseSizeBytes)} / 5 GB included (10 GB max)`}
+                {`${formatBytes(budget.databaseSizeBytes)} / ${formatBytes(budget.softCapStorageBytes)} prune cap`}
               </span>
             </Inline>
             <div mix={meterTrackStyles}>
@@ -174,7 +172,7 @@ export function renderTelemetryBudgetView(props: {
                 color: tokens.muted,
               })}
             >
-              {`${budget.totalBuffered.toLocaleString()} live rows · ${budget.unarchivedCount.toLocaleString()} awaiting hourly R2 flush · Soft cap ${formatBytes(budget.softCapStorageBytes)}`}
+              {`${budget.totalBuffered.toLocaleString()} live rows · ${budget.unarchivedCount.toLocaleString()} awaiting hourly R2 flush · past the cap, events older than ${budget.hotRetentionDays} days are pruned early`}
             </div>
           </Stack>
         </Panel>
@@ -183,23 +181,25 @@ export function renderTelemetryBudgetView(props: {
           <Stack mix={css({ gap: "0.45rem" })}>
             <Inline mix={css({ justifyContent: "space-between" })}>
               <strong mix={css({ fontSize: "0.82rem" })}>
-                SQLite Row-Write Budget (Workers Paid)
+                {`${EDGE_HOST} disk`}
               </strong>
               <span
                 mix={css({ fontFamily: tokens.font.mono, fontSize: "0.75rem" })}
               >
-                {`${budget.dailyWritesEst.toLocaleString()} today · ${(budget.monthlyWritesProjected / 1_000_000).toFixed(2)}M / 50M mo`}
+                {disk
+                  ? `${formatBytes(disk.usedB)} / ${formatBytes(disk.totalB)}`
+                  : "no host reading yet"}
               </span>
             </Inline>
             <div mix={meterTrackStyles}>
               <div
                 style={{
-                  width: `${Math.max(1, writesPct)}%`,
+                  width: `${Math.max(1, diskPct)}%`,
                   height: "100%",
                   background:
-                    writesPct > 80
+                    diskPct > budget.brakeDiskPct
                       ? "#dc2626"
-                      : writesPct > 50
+                      : diskPct > 75
                         ? "#d97706"
                         : "#2563eb",
                 }}
@@ -212,7 +212,7 @@ export function renderTelemetryBudgetView(props: {
                 color: tokens.muted,
               })}
             >
-              {`Auto-Brake threshold: ${budget.dailyWritesBudget.toLocaleString()} writes/day · R2 cold archives: ${budget.archiveCount} (${formatBytes(budget.archiveTotalBytes)})`}
+              {`Gears auto-brake above ${budget.brakeDiskPct}% full · R2 cold archives: ${budget.archiveCount} (${formatBytes(budget.archiveTotalBytes)})`}
             </div>
           </Stack>
         </Panel>

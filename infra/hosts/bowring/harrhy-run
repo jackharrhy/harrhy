@@ -17,42 +17,28 @@ ENV_FILE="/etc/harrhy/${APP}.env"
 RUN_DIR="${RUNTIME_DIRECTORY:-/run/harrhy-${APP}}"
 OUT_CFG="${RUN_DIR}/wrangler.json"
 
-python3 - "$SRC_DIR" "$SRC_CFG" "$ENV_FILE" "$OUT_CFG" <<'PY'
-import json, os, pathlib, sys
+# KEY=value lines (comments, blanks and empty values skipped; one layer of
+# matching quotes stripped) become an object merged over the config's vars.
+env_json='{}'
+if [ -f "$ENV_FILE" ]; then
+  env_json=$(jq -Rn '
+    [ inputs
+      | select(test("^\\s*[^#\\s][^=]*="))
+      | capture("^\\s*(?<k>[^=]+?)\\s*=\\s*(?<v>.*?)\\s*$")
+      | .v |= (if test("^([\"\u0027]).*\\1$") then .[1:-1] else . end)
+      | select(.v != "") ]
+    | map({ (.k): .v }) | add // {}' < "$ENV_FILE")
+fi
 
-src_dir, src_cfg, env_file, out_cfg = sys.argv[1:5]
-cfg = json.loads(pathlib.Path(src_cfg).read_text())
-
-if "main" in cfg and not os.path.isabs(cfg["main"]):
-    cfg["main"] = os.path.normpath(os.path.join(src_dir, cfg["main"]))
-if isinstance(cfg.get("assets"), dict) and "directory" in cfg["assets"]:
-    d = cfg["assets"]["directory"]
-    if not os.path.isabs(d):
-        cfg["assets"]["directory"] = os.path.normpath(os.path.join(src_dir, d))
-
-vars_map = dict(cfg.get("vars") or {})
-env_path = pathlib.Path(env_file)
-if env_path.is_file():
-    for raw in env_path.read_text().splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, v = line.split("=", 1)
-        k = k.strip()
-        v = v.strip()
-        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
-            v = v[1:-1]
-        if k and v != "":
-            vars_map[k] = v
-
-cfg["vars"] = vars_map
-
-out_path = pathlib.Path(out_cfg)
-out_path.parent.mkdir(parents=True, exist_ok=True)
-fd = os.open(out_cfg, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-with os.fdopen(fd, "w") as f:
-    json.dump(cfg, f, indent=2)
-PY
+mkdir -p "$RUN_DIR"
+umask 077
+# Relative main and assets paths resolve against the release's dist dir.
+jq --arg dir "$SRC_DIR" --argjson env "$env_json" '
+  def abs: if startswith("/") then . else "\($dir)/\(.)" end;
+  (if .main then .main |= abs else . end)
+  | (if (.assets | type) == "object" and .assets.directory then .assets.directory |= abs else . end)
+  | .vars = ((.vars // {}) + $env)
+' "$SRC_CFG" > "$OUT_CFG"
 
 exec /usr/local/bin/workerd serve \
   --experimental \

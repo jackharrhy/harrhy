@@ -21,6 +21,7 @@ import {
 } from "./env.ts";
 import { currentLog } from "@harrhy/logger";
 import {
+  peer,
   formatUserErrorWithRef,
   spanCurrentLog,
   warnCurrentLog,
@@ -70,12 +71,6 @@ function getSiteOrbStub(env: HubEnv, siteId: SiteId) {
   return env.SITE_ORBS.getByName(`site:${siteId}`);
 }
 
-function siteBucketPeerService(siteId: SiteId): string {
-  if (siteId === "andrew") return "r2:harrhy-media-andrew";
-  if (siteId === "luke") return "r2:harrhy-media-luke";
-  return "r2:harrhy-media";
-}
-
 export async function getSiteViews(
   env: HubEnv,
   siteId: SiteId,
@@ -88,7 +83,7 @@ export async function getSiteViews(
   const views = await spanCurrentLog(
     "do.site.getViews",
     {
-      "peer.service": "do:SiteOrbObject",
+      ...peer("do:SiteOrbObject"),
       "span.kind": "client",
       "site.id": siteId,
     },
@@ -112,7 +107,7 @@ export async function canMemberAccessSite(
   const member = await spanCurrentLog(
     "do.site.getMember",
     {
-      "peer.service": "do:SiteOrbObject",
+      ...peer("do:SiteOrbObject"),
       "span.kind": "client",
       "site.id": siteId,
     },
@@ -130,7 +125,7 @@ export async function checkSiteManagedSpaceAccess(
   return spanCurrentLog(
     "do.site.checkAccess",
     {
-      "peer.service": "do:SiteOrbObject",
+      ...peer("do:SiteOrbObject"),
       "span.kind": "client",
       "site.id": siteId,
     },
@@ -200,7 +195,7 @@ export function createSiteOrbSyncAdapter(
           const res = await spanCurrentLog(
             "atproto.putPublicPage",
             {
-              "peer.service": "atproto:pds",
+              ...peer("atproto:pds"),
               "span.kind": "client",
               "site.id": input.siteId,
             },
@@ -222,7 +217,7 @@ export function createSiteOrbSyncAdapter(
           const res = await spanCurrentLog(
             "atproto.putPrivateSpacePage",
             {
-              "peer.service": "atproto:pds",
+              ...peer("atproto:pds"),
               "span.kind": "client",
               "site.id": input.siteId,
             },
@@ -464,7 +459,7 @@ export async function serveR2SiteAsset(
   const obj = await spanCurrentLog(
     "r2.get",
     {
-      "peer.service": siteBucketPeerService(siteId),
+      ...peer("r2:site_media"),
       "span.kind": "client",
       "site.id": siteId,
     },

@@ -90,6 +90,16 @@ export const sourcePolicies = sqliteTable("source_policies", {
   updated_at: integer("updated_at").notNull().default(0),
 });
 
+export const hostSamples = sqliteTable(
+  "host_samples",
+  {
+    host: text("host").notNull(),
+    ts: integer("ts").notNull(),
+    sample_json: text("sample_json").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.host, table.ts] })],
+);
+
 export const analyticsHourly = sqliteTable(
   "analytics_hourly",
   {
@@ -146,6 +156,7 @@ export const telemetrySchema = {
   telemetryArchives,
   telemetryMeta,
   sourcePolicies,
+  hostSamples,
   analyticsHourly,
   analyticsDailyVisitors,
   analyticsDailyTotals,

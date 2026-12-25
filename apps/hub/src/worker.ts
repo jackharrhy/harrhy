@@ -1,3 +1,5 @@
+import { installInspect } from "@harrhy/orbit/inspect";
+import { handleOrbsApi, isOrbsApiPath } from "./routers/orbs-api.ts";
 import { brandedErrorPage, isBareError, wantsHtml } from "./error-page.ts";
 import { brandIdFor, serveBrandIcon } from "./brand.ts";
 import { createHubContext, reveal, type HubContext } from "./context.ts";
@@ -17,20 +19,56 @@ import {
   injectTelemetryBeacon,
 } from "./telemetry-enrichment.ts";
 
-export { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
-export { FourmOrbObject } from "./orbs/fourm/index.ts";
-export { HarbourOrbObject } from "./orbs/harbour/index.ts";
-export { ListsOrbObject } from "./orbs/lists/index.ts";
-export { FireOrbObject } from "./orbs/fire/index.ts";
-export { CameraOrbObject } from "./orbs/cameras/index.ts";
-export { ClosuresOrbObject } from "./orbs/closures/index.ts";
-export { PlowOrbObject, PlowSourceOrbObject } from "./orbs/plow/index.ts";
-export { PowerOrbObject } from "./orbs/power/index.ts";
-export { StreetsOrbObject } from "./orbs/streets/index.ts";
-export { TransitOrbObject } from "./orbs/transit/index.ts";
-export { WeatherOrbObject } from "./orbs/weather/index.ts";
-export { PluginOrbObject } from "./orbs/plugin-orb.ts";
-export { SiteOrbObject } from "./orbs/site-orb.ts";
+import { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
+import { FourmOrbObject } from "./orbs/fourm/index.ts";
+import { HarbourOrbObject } from "./orbs/harbour/index.ts";
+import { ListsOrbObject } from "./orbs/lists/index.ts";
+import { FireOrbObject } from "./orbs/fire/index.ts";
+import { CameraOrbObject } from "./orbs/cameras/index.ts";
+import { ClosuresOrbObject } from "./orbs/closures/index.ts";
+import { PlowOrbObject, PlowSourceOrbObject } from "./orbs/plow/index.ts";
+import { PowerOrbObject } from "./orbs/power/index.ts";
+import { StreetsOrbObject } from "./orbs/streets/index.ts";
+import { TransitOrbObject } from "./orbs/transit/index.ts";
+import { WeatherOrbObject } from "./orbs/weather/index.ts";
+import { PluginOrbObject } from "./orbs/plugin-orb.ts";
+import { SiteOrbObject } from "./orbs/site-orb.ts";
+
+export {
+  AuthStoreOrbObject,
+  FourmOrbObject,
+  HarbourOrbObject,
+  ListsOrbObject,
+  FireOrbObject,
+  CameraOrbObject,
+  ClosuresOrbObject,
+  PlowOrbObject,
+  PlowSourceOrbObject,
+  PowerOrbObject,
+  StreetsOrbObject,
+  TransitOrbObject,
+  WeatherOrbObject,
+  PluginOrbObject,
+  SiteOrbObject,
+};
+
+installInspect([
+  AuthStoreOrbObject,
+  FourmOrbObject,
+  HarbourOrbObject,
+  ListsOrbObject,
+  FireOrbObject,
+  CameraOrbObject,
+  ClosuresOrbObject,
+  PlowOrbObject,
+  PlowSourceOrbObject,
+  PowerOrbObject,
+  StreetsOrbObject,
+  TransitOrbObject,
+  WeatherOrbObject,
+  PluginOrbObject,
+  SiteOrbObject,
+]);
 
 export default {
   async fetch(
@@ -41,6 +79,14 @@ export default {
     const fire = fireCheck(request, env, (p) => ctx.waitUntil(p));
     // Blocked requests skip routing and the telemetry event; the FireOrb counts them.
     if (fire?.action === "block") return new Response(null, { status: 403 });
+    const publicUrl = resolvePublicRequestUrl(request);
+    if (
+      isOrbsApiPath(publicUrl.pathname) &&
+      resolveHostTarget(publicUrl).app === "auth"
+    ) {
+      // Untraced on purpose: see routers/orbs-api.ts.
+      return handleOrbsApi(request, publicUrl, createHubContext(env));
+    }
     return runHubRequestLog(
       request,
       env,

@@ -13,7 +13,6 @@ type Store = ClosuresStore;
 
 const schedule = defineSchedule<"ClosuresOrbObject", Store>({
   className: "ClosuresOrbObject",
-  orbId: "closures",
   jobs: {
     async schools({ store, log }) {
       const r = await store.pollSchools();

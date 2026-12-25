@@ -1,17 +1,18 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 64 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 51 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 65 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 54 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
 ```mermaid
 flowchart LR
   subgraph Edge
-    edge["Cloudflare / Caddy Edge"]
+    edge["Caddy on bowring (OVH VPS, Quebec)"]
   end
   subgraph Workers
     hub["Hub Worker (TeaCMS + Harbour + Auth)"]
     infra["Infra (OTLP, traces, Orb inspector)"]
+    hostd["hostd (host stats on bowring)"]
   end
   subgraph Durable_Object_Orbs
     do_SiteOrbObject["SiteOrb (TeaCMS)"]
@@ -40,6 +41,7 @@ flowchart LR
     r2_fourm_media["R2 4orm Member Uploads"]
   end
   subgraph External
+    host_newport["newport (home server, over Tailscale)"]
     atproto_pds["ATProto PDS & Spaces (DIDs + Public/Private Records)"]
     ext_blocklists["IP Blocklists (Spamhaus DROP, FireHOL level1)"]
     ext_nightmail["nightmail.dev (Magic Links & Newsletters)"]
@@ -54,6 +56,9 @@ flowchart LR
   end
   edge -->|"http: SSR, API, RSS, MCP, Cap'n Web WS"| hub
   edge -->|"http: Infra UI, OTLP /v1/logs, Cap'n Web WS"| infra
+  edge -->|"tailscale: Proxied side apps"| host_newport
+  hostd -->|"http: Host stats every 30s"| infra
+  hostd -->|"tailscale: Ping & HTTP probe"| host_newport
   hub -->|"do_rpc: TeaCMS pages, assets, members"| do_SiteOrbObject
   hub -->|"do_rpc: Contact submissions"| do_ContactFormOrbObject
   hub -->|"do_rpc: Reference boards & link previews"| do_RefBoardOrbObject
@@ -168,7 +173,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_users.did`                       | `atproto:pds`            | ATProto DID (did:plc:...)             | 4orm member identity via auth.harrhy.xyz            |
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 
-## 3. All 64 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 65 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -470,7 +475,7 @@ Indexes: `idx_ref_edges_board` (board_id)
 | `site_name`   | `TEXT`    | NOT NULL    | `""`    |
 | `fetched_at`  | `INTEGER` | NOT NULL    | —       |
 
-### Telemetry (`apps/infra`) (7 tables — BCNF verified)
+### Telemetry (`apps/infra`) (8 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -535,6 +540,11 @@ erDiagram
         INTEGER auto_brake
         INTEGER version
         INTEGER updated_at
+    }
+    HOST_SAMPLES {
+        TEXT host PK
+        INTEGER ts PK
+        TEXT sample_json
     }
     ANALYTICS_HOURLY {
         TEXT bucket_key PK
@@ -651,6 +661,14 @@ Indexes: `idx_telemetry_archives_created` (created_at)
 | `auto_brake`        | `INTEGER` | NOT NULL    | `1`        |
 | `version`           | `INTEGER` | NOT NULL    | `1`        |
 | `updated_at`        | `INTEGER` | NOT NULL    | `0`        |
+
+#### `host_samples` (PK: `host`, `ts`)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `host`        | `TEXT`    | PK          | —       |
+| `ts`          | `INTEGER` | PK          | —       |
+| `sample_json` | `TEXT`    | NOT NULL    | —       |
 
 #### `analytics_hourly` (PK: `bucket_key`)
 

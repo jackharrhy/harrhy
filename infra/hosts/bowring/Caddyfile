@@ -12,6 +12,10 @@
 {
 	email me@jackharrhy.com
 	acme_dns digitalocean {env.DO_AUTH_TOKEN}
+	# Per-host request counts on the admin endpoint, read by hostd.
+	metrics {
+		per_host
+	}
 	{$CADDY_GLOBAL_OPTS}
 }
 

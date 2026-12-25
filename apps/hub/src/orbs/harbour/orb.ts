@@ -53,8 +53,8 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
           this.env,
           (p) => this.ctx.waitUntil(p),
           {
-            operation: `orb.harbour.${info.method}`,
-            "orb.id": "harbour",
+            orb: "do:HarbourOrbObject",
+            op: info.method,
             "orb.transport": info.via,
             "site.id": "siliconharbour",
             "actor.did": info.principal,
@@ -363,8 +363,8 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
       this.env,
       (p) => this.ctx.waitUntil(p),
       {
-        operation: "orb.harbour.alarm",
-        "orb.id": "harbour",
+        orb: "do:HarbourOrbObject",
+        op: "alarm",
         "orb.transport": "alarm",
         "site.id": "siliconharbour",
         "actor.did": "system:harbour-alarm",

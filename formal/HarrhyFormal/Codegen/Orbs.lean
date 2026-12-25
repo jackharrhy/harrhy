@@ -87,4 +87,83 @@ def emitSpecs : String :=
     ++ hubOrbClasses.map (fun o => s!"  \{ className: \"{o.className}\", binding: \"{o.binding}\" },") ++
     [ "] as const;", "" ])
 
+private def q (s : String) : String := "\"" ++ s ++ "\""
+
+private def sqlTypeName : SqlType → String
+  | .text => "text"
+  | .integer => "integer"
+  | .real => "real"
+
+private def instancingTs : OrbInstancing → String
+  | .singleton name => s!"\{ kind: \"singleton\", name: {q name} }"
+  | .keyed pfx param => s!"\{ kind: \"keyed\", prefix: {q pfx}, param: {q param} }"
+  | .custom => "{ kind: \"custom\" }"
+
+private def scheduleKind : OrbSchedule → String
+  | .none => "none"
+  | .custom => "custom"
+  | .jobs _ => "jobs"
+
+private def optTs : Option String → String
+  | some s => q s
+  | none => "null"
+
+private def tableTs (t : TableSpec) : String :=
+  let cols := t.columns.map fun c =>
+    s!"\{ name: {q c.name}, type: {q (sqlTypeName c.sqlType)}, pk: {if t.pk.contains c.name then "true" else "false"} }"
+  s!"      \{ name: {q t.name}, columns: [{String.intercalate ", " cols}] },"
+
+private def catalogEntry (o : OrbSpec) : String :=
+  let jobs := o.jobs.map fun j =>
+    s!"      \{ name: {q j.name}, everyMs: {j.everyMs}, calls: {optTs j.calls} },"
+  lines (
+    [ "  {"
+    , s!"    nodeId: {q o.nodeId},"
+    , s!"    label: {q o.label},"
+    , s!"    className: {q o.className},"
+    , s!"    binding: {q o.binding},"
+    , s!"    worker: {q (match o.worker with | .hub => "hub" | .infra => "infra")},"
+    , s!"    instancing: {instancingTs o.instancing},"
+    , s!"    sqliteScope: {q o.sqliteScope},"
+    , s!"    telemetryId: {q o.telemetryId},"
+    , s!"    pluginId: {optTs o.pluginId},"
+    , s!"    schedule: {q (scheduleKind o.schedule)},"
+    , "    tables: [" ]
+    ++ o.tables.map tableTs ++
+    [ "    ],", "    jobs: [" ]
+    ++ jobs ++
+    [ "    ],", "  }," ])
+
+/-- Every Orb as plain data, for infra's system view and the hub's inspector. -/
+def emitCatalog : String :=
+  lines (
+    [ header
+    , ""
+    , "export interface OrbCatalogColumn { readonly name: string; readonly type: \"text\" | \"integer\" | \"real\"; readonly pk: boolean }"
+    , "export interface OrbCatalogEntry {"
+    , "  readonly nodeId: string;"
+    , "  readonly label: string;"
+    , "  readonly className: string;"
+    , "  readonly binding: string;"
+    , "  readonly worker: \"hub\" | \"infra\";"
+    , "  readonly instancing:"
+    , "    | { readonly kind: \"singleton\"; readonly name: string }"
+    , "    | { readonly kind: \"keyed\"; readonly prefix: string; readonly param: string }"
+    , "    | { readonly kind: \"custom\" };"
+    , "  readonly sqliteScope: string;"
+    , "  readonly telemetryId: string;"
+    , "  readonly pluginId: string | null;"
+    , "  readonly schedule: \"none\" | \"custom\" | \"jobs\";"
+    , "  readonly tables: readonly { readonly name: string; readonly columns: readonly OrbCatalogColumn[] }[];"
+    , "  readonly jobs: readonly { readonly name: string; readonly everyMs: number; readonly calls: string | null }[];"
+    , "}"
+    , ""
+    , "export const ORB_CATALOG: readonly OrbCatalogEntry[] = [" ]
+    ++ allOrbs.map catalogEntry ++
+    [ "];"
+    , ""
+    , "export type OrbNodeId ="
+    , String.intercalate "\n" (allOrbs.map fun o => s!"  | {q o.nodeId}") ++ ";"
+    , "" ])
+
 end HarrhyFormal.Codegen.Orbs

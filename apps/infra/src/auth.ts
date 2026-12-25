@@ -68,6 +68,15 @@ export function verifyIngest(request: Request, env: TelemetryEnv): boolean {
 }
 
 /** auth.<domain>, where people sign in. */
+/** The caller's session token (cookie or bearer), to act as them on the hub. */
+export function sessionToken(request: Request): string | null {
+  const auth = request.headers.get("Authorization") ?? "";
+  if (auth.startsWith("Bearer ")) return auth.slice("Bearer ".length).trim();
+  const cookie = request.headers.get("Cookie") ?? "";
+  const match = /(?:^|;\s*)harrhy_session=([^;]+)/.exec(cookie);
+  return match ? decodeURIComponent(match[1]!) : null;
+}
+
 export function authOrigin(url: URL, env: TelemetryEnv): string {
   const domain =
     env.ORBIT_HANDLE_DOMAIN?.trim() ||

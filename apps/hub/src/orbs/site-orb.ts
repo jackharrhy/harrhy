@@ -64,8 +64,8 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
             this.env,
             (p) => this.ctx.waitUntil(p),
             {
-              operation: `orb.site.${info.method}`,
-              "orb.id": SiteOrb.id,
+              orb: "do:SiteOrbObject",
+              op: info.method,
               "orb.transport": info.via,
               "site.id": this.siteIdHint || undefined,
               "actor.did": info.principal.did,
@@ -309,7 +309,8 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
           this.env,
           (p) => this.ctx.waitUntil(p),
           {
-            operation: "orb.site.yjs_apply",
+            orb: "do:SiteOrbObject",
+            op: "yjs_apply",
             "site.id": this.siteIdHint || undefined,
             "yjs.route": routeId,
             "actor.did": peer.principal.did,

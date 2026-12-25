@@ -61,6 +61,9 @@ jobs:
             fs.writeFileSync("apps/infra/dist/harrhy_infra/wrangler.json", JSON.stringify(cfg, null, 2));
           '
 
+      - name: Build @harrhy/hostd
+        run: pnpm --filter @harrhy/hostd build
+
       - name: Connect to Tailscale (ephemeral tag:ci)
         uses: tailscale/github-action@v3
         with:
@@ -74,6 +77,10 @@ jobs:
           rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/Caddyfile jack@bowring:/tmp/bowring.Caddyfile
           rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/harrhy-deploy jack@bowring:/tmp/harrhy-deploy
           rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/harrhy-run jack@bowring:/tmp/harrhy-run
+          rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/node-exporter.gen.env jack@bowring:/tmp/node-exporter.gen.env
+          ssh $SSH_OPTS jack@bowring "mkdir -p /srv/harrhy/hostd/dist"
+          rsync -az -e "ssh $SSH_OPTS" apps/hostd/hostd.gen.capnp jack@bowring:/srv/harrhy/hostd/hostd.gen.capnp
+          rsync -az -e "ssh $SSH_OPTS" apps/hostd/dist/worker.js jack@bowring:/srv/harrhy/hostd/dist/worker.js
           rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/systemd/ jack@bowring:/tmp/bowring-systemd/
           ssh $SSH_OPTS jack@bowring 'bash -s' <<'REMOTE'
             set -euo pipefail
@@ -81,11 +88,16 @@ jobs:
             sudo install -m 0644 /tmp/bowring.Caddyfile /etc/caddy/Caddyfile
             sudo install -m 0755 /tmp/harrhy-deploy /usr/local/bin/harrhy-deploy
             sudo install -m 0755 /tmp/harrhy-run /usr/local/bin/harrhy-run
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq prometheus-node-exporter jq >/dev/null
+            sudo install -m 0644 /tmp/node-exporter.gen.env /etc/default/prometheus-node-exporter
+            sudo systemctl restart prometheus-node-exporter
             sudo install -m 0644 /tmp/bowring-systemd/*.service /etc/systemd/system/
             sudo systemctl daemon-reload
             sudo systemctl enable harrhy-hub.service harrhy-infra.service harrhy-pds.service
             sudo systemctl reload caddy
-            rm -rf /tmp/bowring.Caddyfile /tmp/harrhy-deploy /tmp/harrhy-run /tmp/bowring-systemd
+            sudo systemctl enable harrhy-hostd.service
+            sudo systemctl restart harrhy-hostd.service
+            rm -rf /tmp/bowring.Caddyfile /tmp/harrhy-deploy /tmp/harrhy-run /tmp/bowring-systemd /tmp/node-exporter.gen.env
           REMOTE
 
       - name: Push bundles and atomically activate on bowring

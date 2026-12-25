@@ -8,7 +8,6 @@ type Store = TransitStore;
 
 const schedule = defineSchedule<"TransitOrbObject", Store>({
   className: "TransitOrbObject",
-  orbId: "transit",
   jobs: {
     async poll({ store, log }) {
       const r = await store.poll();

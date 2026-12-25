@@ -141,20 +141,25 @@ function evalConnectorPoint(start: Point, end: Point, t: number): Point {
   };
 }
 
+/** The System view (`/`) draws the whole model; Map & Globe only observed traffic. */
+const isSystemView = () => document.body.dataset.telemetryView === "system";
+
 function streamHrefForNode(
   node: TelemetryTopologyNode,
   windowId: string,
 ): string {
-  if (node.id === "edge") return `/?window=${encodeURIComponent(windowId)}`;
+  if (node.id.startsWith("do:")) return `/orbs/${encodeURIComponent(node.id)}`;
+  if (node.id === "edge")
+    return `/stream?window=${encodeURIComponent(windowId)}`;
   if (node.tier === "app") {
     const colon = node.id.indexOf(":");
     if (colon > 0) {
       const site = node.id.slice(colon + 1);
-      return `/?site=${encodeURIComponent(site)}&window=${encodeURIComponent(windowId)}`;
+      return `/stream?site=${encodeURIComponent(site)}&window=${encodeURIComponent(windowId)}`;
     }
-    return `/?service=${encodeURIComponent(node.id)}&window=${encodeURIComponent(windowId)}`;
+    return `/stream?service=${encodeURIComponent(node.id)}&window=${encodeURIComponent(windowId)}`;
   }
-  return `/?q=${encodeURIComponent(node.id)}&window=${encodeURIComponent(windowId)}`;
+  return `/stream?q=${encodeURIComponent(node.id)}&window=${encodeURIComponent(windowId)}`;
 }
 
 const isMobileViewport = () => window.matchMedia("(max-width: 52rem)").matches;
@@ -558,7 +563,15 @@ function initTopology(): {
     },
   });
 
+  /** Tier columns as drawn; the System view wraps tall tiers into several. */
+  let tierColumns: { x: number; label: string }[] = [...TIER_COLUMNS];
+
   function computeLayout() {
+    if (isSystemView()) {
+      computeWrappedLayout();
+      return;
+    }
+    tierColumns = [...TIER_COLUMNS];
     const byCol = new Map<number, TelemetryTopologyNode[]>();
     for (const node of topo.nodes) {
       const col = TIER_X[node.tier] ?? 316;
@@ -575,7 +588,10 @@ function initTopology(): {
 
     boxes.clear();
     for (const [x, nodes] of byCol) {
-      const sorted = nodes.toSorted((a, b) => b.requests - a.requests);
+      // The System view keeps a stable order so live counts don't reshuffle it.
+      const sorted = isSystemView()
+        ? nodes.toSorted((a, b) => a.label.localeCompare(b.label))
+        : nodes.toSorted((a, b) => b.requests - a.requests);
       const colHeight = (sorted.length - 1) * NODE_ROW_GAP + NODE_HEIGHT;
       const startY = 48 + Math.round((totalHeight - colHeight) / 2);
       sorted.forEach((n, idx) => {
@@ -590,12 +606,58 @@ function initTopology(): {
     }
   }
 
+  function computeWrappedLayout() {
+    const MAX_ROWS = 8;
+    const COL_GAP = NODE_WIDTH + 40;
+    boxes.clear();
+    tierColumns = [];
+    let x = 24;
+    for (const col of TIER_COLUMNS) {
+      const members = topo.nodes
+        .filter((n) =>
+          col.tier === "storage"
+            ? n.tier === "storage" || n.tier === "external"
+            : n.tier === col.tier,
+        )
+        .toSorted(
+          (a, b) =>
+            (a.tier === b.tier ? 0 : a.tier === "storage" ? -1 : 1) ||
+            a.label.localeCompare(b.label),
+        );
+      if (members.length === 0) continue;
+      const cols = Math.ceil(members.length / MAX_ROWS);
+      const rows = Math.ceil(members.length / cols);
+      const colHeight = (rows - 1) * NODE_ROW_GAP + NODE_HEIGHT;
+      const startY =
+        48 +
+        Math.round(
+          ((MAX_ROWS - 1) * NODE_ROW_GAP + NODE_HEIGHT - colHeight) / 2,
+        );
+      members.forEach((n, idx) => {
+        const manual = manualPositions.get(n.id);
+        boxes.set(n.id, {
+          x: manual ? manual.x : x + Math.floor(idx / rows) * COL_GAP,
+          y: manual ? manual.y : startY + (idx % rows) * NODE_ROW_GAP,
+          width: NODE_WIDTH,
+          height: NODE_HEIGHT,
+        });
+      });
+      tierColumns.push({
+        x: x + ((cols - 1) * COL_GAP) / 2,
+        label: col.label,
+      });
+      x += cols * COL_GAP + 40;
+    }
+  }
+
   function renderTierHeaders() {
     if (!tiersEl) return;
-    tiersEl.innerHTML = TIER_COLUMNS.map(
-      (col) =>
-        `<div style="position:absolute;left:${col.x}px;top:14px;width:${NODE_WIDTH}px;text-align:center;font-family:var(--hui-font-ui, sans-serif);font-size:10px;font-weight:700;letter-spacing:0.09em;color:#94a3b8;user-select:none">${col.label}</div>`,
-    ).join("");
+    tiersEl.innerHTML = tierColumns
+      .map(
+        (col) =>
+          `<div style="position:absolute;left:${col.x}px;top:14px;width:${NODE_WIDTH}px;text-align:center;font-family:var(--hui-font-ui, sans-serif);font-size:10px;font-weight:700;letter-spacing:0.09em;color:#94a3b8;user-select:none">${col.label}</div>`,
+      )
+      .join("");
   }
 
   function renderEdges() {
@@ -614,8 +676,11 @@ function initTopology(): {
           : selectedNodeId && isHighlighted
             ? "#2563eb"
             : "#94a3b8";
-      const width = Math.min(3.5, Math.max(1.4, Math.log2(e.requests + 1)));
-      const opacity = isHighlighted ? "0.85" : "0.2";
+      const idle = e.requests === 0;
+      const width = idle
+        ? 1.1
+        : Math.min(3.5, Math.max(1.4, Math.log2(e.requests + 1)));
+      const opacity = !isHighlighted ? "0.2" : idle ? "0.55" : "0.85";
       const label = `${e.requests} · ${e.p95Ms}ms`;
       const labelW = Math.max(48, label.length * 5.6 + 12);
       const mid = evalConnectorPoint(start, end, 0.5);
@@ -629,6 +694,7 @@ function initTopology(): {
       path.setAttribute("fill", "none");
       path.setAttribute("stroke", stroke);
       path.setAttribute("stroke-width", width.toFixed(1));
+      if (idle) path.setAttribute("stroke-dasharray", "4 4");
 
       const rect = document.createElementNS(SVG_NS, "rect");
       rect.setAttribute("x", (mid.x - labelW / 2).toFixed(1));
@@ -651,8 +717,10 @@ function initTopology(): {
       text.textContent = label;
 
       g.appendChild(path);
-      g.appendChild(rect);
-      g.appendChild(text);
+      if (!idle) {
+        g.appendChild(rect);
+        g.appendChild(text);
+      }
       frag.appendChild(g);
     }
     edgesGroup.replaceChildren(frag);
@@ -674,7 +742,8 @@ function initTopology(): {
       const id = card.dataset.topoNode ?? "";
       const isSelected = selectedNodeId === id;
       const isDimmed = Boolean(selectedNodeId) && !connected.has(id);
-      card.style.opacity = isDimmed ? "0.35" : "1";
+      const idle = card.dataset.idle === "true";
+      card.style.opacity = isDimmed ? "0.35" : idle ? "0.6" : "1";
       card.style.boxShadow = isSelected
         ? "0 0 0 2px #2563eb, 0 8px 20px rgba(37, 99, 235, 0.16)"
         : card.dataset.hasErrors === "true"
@@ -703,6 +772,7 @@ function initTopology(): {
       const card = document.createElement("div");
       card.dataset.topoNode = node.id;
       card.dataset.hasErrors = String(node.errors > 0);
+      card.dataset.idle = String(node.requests === 0);
       Object.assign(card.style, nodeStyle(box), {
         position: "absolute",
         pointerEvents: "auto",
@@ -731,8 +801,8 @@ function initTopology(): {
           <span style="flex-shrink:0;font-family:var(--hui-font-mono, monospace);font-size:9px;font-weight:600;padding:1px 4px;border-radius:3px;background:#f4f2ed;color:#64748b">${TIER_TAG[node.tier]}</span>
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-family:var(--hui-font-mono, monospace);font-size:9.5px;color:#64748b">
-          <span>${node.requests} req · p95 ${node.p95Ms}ms${errHtml}</span>
-          <a href="${escHtml(href)}" data-stop-drag="true" title="Open filtered Stream" style="color:#2563eb;text-decoration:none;font-weight:600;padding:0 2px">↗</a>
+          <span>${node.requests === 0 ? "idle" : `${node.requests} req · p95 ${node.p95Ms}ms`}${errHtml}</span>
+          <a href="${escHtml(href)}" data-stop-drag="true" title="${node.id.startsWith("do:") ? "Open Orb" : "Open filtered Stream"}" style="color:#2563eb;text-decoration:none;font-weight:600;padding:0 2px">↗</a>
         </div>`;
 
       card.addEventListener("pointerdown", (e) => {
@@ -787,7 +857,9 @@ function initTopology(): {
           card.removeEventListener("pointermove", onMove);
           card.removeEventListener("pointerup", onEnd);
           card.removeEventListener("lostpointercapture", onEnd);
-          if (!moved) {
+          if (!moved && isSystemView() && node.id.startsWith("do:")) {
+            window.location.href = href;
+          } else if (!moved) {
             selectedNodeId = selectedNodeId === node.id ? null : node.id;
             applySelectionStyles();
             renderEdges();
@@ -993,7 +1065,7 @@ function initTopology(): {
     try {
       const win = document.body.dataset.telemetryWindow || "24h";
       const res = await fetch(
-        `/api/topology?window=${encodeURIComponent(win)}`,
+        `${isSystemView() ? "/api/system" : "/api/topology"}?window=${encodeURIComponent(win)}`,
       );
       if (!res.ok) return;
       const hadNodes = topo.nodes.length > 0;

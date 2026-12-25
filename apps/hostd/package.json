@@ -1,0 +1,23 @@
+{
+  "name": "@harrhy/hostd",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Host stats on workerd: reads node_exporter, Caddy and tailscaled, posts to infra.",
+  "scripts": {
+    "build": "esbuild src/worker.ts --bundle --format=esm --platform=neutral --target=es2022 --main-fields=module,main --external:cloudflare:* --outfile=dist/worker.js",
+    "dev": "npm run build && workerd serve --experimental hostd.gen.capnp config",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "test": "node --test __tests__/*.test.ts",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@harrhy/host": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261202.1",
+    "@types/node": "^22.0.0",
+    "esbuild": "0.28.2",
+    "workerd": "1.20261202.1"
+  }
+}

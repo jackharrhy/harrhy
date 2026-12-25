@@ -1,4 +1,5 @@
 import type { HubContext } from "../context.ts";
+import { operatorFromBearer } from "./operator.ts";
 import { getFireOrbStub } from "../env.ts";
 import { isFireLayer, isFireMode } from "../orbs/fire/store.ts";
 
@@ -8,23 +9,6 @@ import { isFireLayer, isFireMode } from "../orbs/fire/store.ts";
  */
 
 const MAX_BAN_DAYS = 365;
-
-async function operatorFromBearer(
-  request: Request,
-  hub: HubContext,
-): Promise<boolean> {
-  const auth = request.headers.get("Authorization") ?? "";
-  if (!auth.startsWith("Bearer ")) return false;
-  const token = auth.slice("Bearer ".length).trim();
-  if (!token) return false;
-  const session = await hub.auth.readSession(
-    new Request(request.url, {
-      headers: { Cookie: `harrhy_session=${encodeURIComponent(token)}` },
-    }),
-  );
-  const operatorDid = hub.config.operatorDid;
-  return Boolean(session && operatorDid && session.did === operatorDid);
-}
 
 async function body(request: Request): Promise<Record<string, unknown>> {
   try {

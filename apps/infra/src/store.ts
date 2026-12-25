@@ -1,3 +1,6 @@
+import { buildSystemSnapshot, type SystemSnapshot } from "./system.ts";
+import type { HostSample, HostSnapshot } from "./host.ts";
+import { EDGE_HOST } from "./hosts.gen.ts";
 import {
   and,
   asc,
@@ -33,6 +36,7 @@ import {
   analyticsDailyTotals,
   analyticsDailyVisitors,
   analyticsHourly,
+  hostSamples,
   sourcePolicies,
   telemetryArchives,
   telemetryEvents,
@@ -76,6 +80,8 @@ export interface TelemetryQueryFilters {
   sinceMs?: number;
   untilMs?: number;
   q?: string;
+  /** Events belonging to one Orb: its jobs' operations, or calls to it. */
+  orb?: { operationPrefix: string | null; peerService: string };
   limit?: number;
 }
 
@@ -202,13 +208,11 @@ export interface TelemetryGeoPulse {
 
 export interface TelemetryBudgetSnapshot {
   databaseSizeBytes: number;
-  includedStorageBytes: number;
-  maxStorageBytes: number;
   softCapStorageBytes: number;
-  dailyWritesEst: number;
-  dailyWritesBudget: number;
-  monthlyWritesProjected: number;
-  includedMonthlyWrites: number;
+  /** The edge host's root disk, from its latest stats sample. */
+  disk: { totalB: number; usedB: number; at: number } | null;
+  /** Gears brake once the disk is this full. */
+  brakeDiskPct: number;
   hotRetentionDays: number;
   flushIntervalMinutes: number;
   totalBuffered: number;
@@ -339,12 +343,10 @@ const FLUSH_BATCH_SIZE = 5000;
 const HOURLY_FLUSH_DELAY_MS = 60 * 60 * 1000;
 const FAST_FLUSH_DELAY_MS = 5_000;
 const PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const INCLUDED_STORAGE_BYTES = 5 * 1024 * 1024 * 1024;
-const MAX_STORAGE_BYTES = 10 * 1024 * 1024 * 1024;
 const SOFT_CAP_STORAGE_BYTES = 2 * 1024 * 1024 * 1024;
-const INCLUDED_MONTHLY_WRITES = 50_000_000;
-const DAILY_WRITES_BUDGET = 1_600_000;
-const EST_WRITES_PER_EVENT = 5;
+const BRAKE_DISK_PCT = 90;
+const HOST_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const HOST_SERIES_POINTS = 240;
 
 export interface ArchiveBucketLike {
   put(
@@ -498,6 +500,16 @@ function buildEventWhere(filters: TelemetryQueryFilters): SQL | undefined {
   if (typeof filters.untilMs === "number" && Number.isFinite(filters.untilMs)) {
     clauses.push(lte(telemetryEvents.ts, Math.trunc(filters.untilMs)));
   }
+  if (filters.orb) {
+    const { operationPrefix, peerService } = filters.orb;
+    const orbCond = operationPrefix
+      ? or(
+          like(telemetryEvents.operation, `${operationPrefix}%`),
+          eq(telemetryEvents.peer_service, peerService),
+        )
+      : eq(telemetryEvents.peer_service, peerService);
+    if (orbCond) clauses.push(orbCond);
+  }
   if (filters.q?.trim()) {
     const pattern = `%${filters.q.trim()}%`;
     const searchCond = or(
@@ -544,15 +556,6 @@ export function createTelemetryStore<TPrincipal = unknown>(
     return Number.isFinite(n) ? n : fallback;
   }
 
-  function getMetaStr(key: string, fallback = ""): string {
-    const row = db
-      .select({ value: telemetryMeta.value })
-      .from(telemetryMeta)
-      .where(eq(telemetryMeta.key, key))
-      .get();
-    return row?.value ?? fallback;
-  }
-
   function setMeta(key: string, value: string | number): void {
     const str = String(value);
     db.insert(telemetryMeta)
@@ -585,16 +588,6 @@ export function createTelemetryStore<TPrincipal = unknown>(
     return row?.bytes ?? 0;
   }
 
-  function trackDailyWrites(rowsWritten: number, now: number): number {
-    const today = utcDayString(now);
-    const savedDay = getMetaStr("daily_writes_day", "");
-    const prev = savedDay === today ? getMetaInt("daily_writes_est", 0) : 0;
-    const next = prev + rowsWritten;
-    setMeta("daily_writes_day", today);
-    setMeta("daily_writes_est", next);
-    return next;
-  }
-
   function ensureSourcePolicy(service: string, now: number): void {
     if (!service || service === "unknown") return;
     db.insert(sourcePolicies)
@@ -611,8 +604,27 @@ export function createTelemetryStore<TPrincipal = unknown>(
       .run();
   }
 
-  function applyAutoBrakeIfNeeded(dailyWrites: number, now: number): boolean {
-    if (dailyWrites < DAILY_WRITES_BUDGET) return false;
+  function latestHostSample(host: string): HostSample | null {
+    const row = db
+      .select({ json: hostSamples.sample_json })
+      .from(hostSamples)
+      .where(eq(hostSamples.host, host))
+      .orderBy(desc(hostSamples.ts))
+      .limit(1)
+      .get();
+    return row ? (JSON.parse(row.json) as HostSample) : null;
+  }
+
+  function edgeDisk(): TelemetryBudgetSnapshot["disk"] {
+    const sample = latestHostSample(EDGE_HOST);
+    return sample?.disk ? { ...sample.disk, at: sample.ts } : null;
+  }
+
+  /** Shift gears down when the edge host's disk is nearly full. */
+  function applyAutoBrakeIfNeeded(now: number): boolean {
+    const disk = edgeDisk();
+    if (!disk || (disk.usedB / disk.totalB) * 100 < BRAKE_DISK_PCT)
+      return false;
     const rows = db
       .select()
       .from(sourcePolicies)
@@ -894,8 +906,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
       ensureSourcePolicy(svc, now);
     }
 
-    const dailyWrites = trackDailyWrites(accepted * EST_WRITES_PER_EVENT, now);
-    const braked = applyAutoBrakeIfNeeded(dailyWrites, now);
+    const braked = applyAutoBrakeIfNeeded(now);
     pruneExpiredHotEvents(false);
 
     if (accepted > 0) {
@@ -1007,7 +1018,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
     const dims = [
       { field: "http_route", col: telemetryEvents.http_route, label: "Route" },
       { field: "site_id", col: telemetryEvents.site_id, label: "Site" },
-      { field: "geo_colo", col: telemetryEvents.geo_colo, label: "Edge Colo" },
+      { field: "geo_colo", col: telemetryEvents.geo_colo, label: "Edge" },
       {
         field: "error_type",
         col: telemetryEvents.error_type,
@@ -1543,7 +1554,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
             : 0;
         return {
           id,
-          label: id === "edge" ? "Cloudflare Edge" : id,
+          label: CANONICAL_TOPOLOGY_NODES.find((n) => n.id === id)?.label ?? id,
           tier: classifyNodeTier(id),
           requests: st.requests,
           errors: st.errors,
@@ -1579,6 +1590,70 @@ export function createTelemetryStore<TPrincipal = unknown>(
       canonicalNodes: CANONICAL_TOPOLOGY_NODES,
       canonicalEdges: CANONICAL_TOPOLOGY_EDGES,
     };
+  }
+
+  async function ingestHostSample(sample: HostSample): Promise<void> {
+    await runtime.ensureMigrated();
+    db.insert(hostSamples)
+      .values({
+        host: sample.host,
+        ts: sample.ts,
+        sample_json: JSON.stringify(sample),
+      })
+      .onConflictDoNothing()
+      .run();
+    db.delete(hostSamples)
+      .where(lt(hostSamples.ts, Date.now() - HOST_RETENTION_MS))
+      .run();
+  }
+
+  function hostSamplesSince(
+    host: string | null,
+    sinceMs: number,
+  ): HostSample[] {
+    return db
+      .select({ json: hostSamples.sample_json })
+      .from(hostSamples)
+      .where(
+        host
+          ? and(eq(hostSamples.host, host), gte(hostSamples.ts, sinceMs))
+          : gte(hostSamples.ts, sinceMs),
+      )
+      .orderBy(asc(hostSamples.ts))
+      .all()
+      .map((r) => JSON.parse(r.json) as HostSample);
+  }
+
+  async function getHost(host: string, sinceMs: number): Promise<HostSnapshot> {
+    await runtime.ensureMigrated();
+    const all = hostSamplesSince(host, sinceMs);
+    const step = Math.max(1, Math.ceil(all.length / HOST_SERIES_POINTS));
+    return {
+      latest: latestHostSample(host),
+      series: all.filter((_, i) => i % step === 0 || i === all.length - 1),
+    };
+  }
+
+  async function getSystem(params?: {
+    sinceMs?: number;
+  }): Promise<SystemSnapshot> {
+    await runtime.ensureMigrated();
+    const sinceMs = params?.sinceMs ?? Date.now() - 60 * 60 * 1000;
+    const rows = db
+      .select({
+        service: telemetryEvents.service,
+        peer_service: telemetryEvents.peer_service,
+        operation: telemetryEvents.operation,
+        outcome: telemetryEvents.outcome,
+        duration_ms: telemetryEvents.duration_ms,
+        ts: telemetryEvents.ts,
+      })
+      .from(telemetryEvents)
+      .where(gte(telemetryEvents.ts, sinceMs))
+      .orderBy(desc(telemetryEvents.ts))
+      .limit(20000)
+      .all();
+    return buildSystemSnapshot(rows, sinceMs, hostSamplesSince(null, sinceMs));
   }
 
   async function getRecentGeoPulses(limit = 60): Promise<TelemetryGeoPulse[]> {
@@ -1653,20 +1728,11 @@ export function createTelemetryStore<TPrincipal = unknown>(
       })
       .from(telemetryArchives)
       .get();
-    const today = utcDayString(Date.now());
-    const savedDay = getMetaStr("daily_writes_day", "");
-    const dailyWritesEst =
-      savedDay === today ? getMetaInt("daily_writes_est", 0) : 0;
-
     return {
       databaseSizeBytes: estimateDatabaseSizeBytes(),
-      includedStorageBytes: INCLUDED_STORAGE_BYTES,
-      maxStorageBytes: MAX_STORAGE_BYTES,
       softCapStorageBytes: SOFT_CAP_STORAGE_BYTES,
-      dailyWritesEst,
-      dailyWritesBudget: DAILY_WRITES_BUDGET,
-      monthlyWritesProjected: dailyWritesEst * 30,
-      includedMonthlyWrites: INCLUDED_MONTHLY_WRITES,
+      disk: edgeDisk(),
+      brakeDiskPct: BRAKE_DISK_PCT,
       hotRetentionDays: HOT_RETENTION_DAYS,
       flushIntervalMinutes: Math.round(HOURLY_FLUSH_DELAY_MS / 60_000),
       totalBuffered: stats.totalBuffered,
@@ -1844,6 +1910,9 @@ export function createTelemetryStore<TPrincipal = unknown>(
     getTrace,
     getAnalytics,
     getTopology,
+    getSystem,
+    getHost,
+    ingestHostSample,
     getRecentGeoPulses,
     getStats,
     getBudget,

@@ -50,7 +50,13 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     emoji: "📡",
     color: "#5c8a8c",
   },
-  edge: { label: "Cloudflare / Caddy Edge", emoji: "🛡️", color: "#bbc5d1" },
+  edge: { label: "Caddy on bowring", emoji: "🛡️", color: "#bbc5d1" },
+  "host:newport": {
+    label: "newport (home server)",
+    emoji: "🏠",
+    color: "#a89f8c",
+  },
+  hostd: { label: "hostd (host stats)", emoji: "🩺", color: "#8fa3a0" },
   hub: { label: "Hub Worker", emoji: "🪐", color: "#6b6f8f" },
   "r2:site_media": { label: "R2 media buckets", emoji: "🍯", color: "#b2c4ae" },
   "r2:telemetry_archives": {

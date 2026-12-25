@@ -1,3 +1,4 @@
+import { EDGE_HOST } from "../hosts.gen.ts";
 import { Badge, Inline, Stack, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type RemixNode, unsafeHTML } from "remix/component";
@@ -186,6 +187,135 @@ const topoHintStyles = css({
   color: tokens.muted,
 });
 
+const tallPaneStyles = css({
+  minHeight: "calc(100dvh - 7.5rem)",
+});
+
+/** The draggable topology canvas, driven by the client's `initTopology`. */
+export function renderTopologyPane(props: {
+  topology: { nodes: unknown[]; edges: unknown[] };
+  title: string;
+  subtitle: string;
+  tall?: boolean;
+}): RemixNode {
+  return (
+    <section
+      data-pane="topology"
+      data-expanded="false"
+      mix={[
+        topoCardStyles,
+        expandablePaneStyles,
+        props.tall ? tallPaneStyles : null,
+      ]}
+    >
+      <div mix={topoHeaderStyles}>
+        <div>
+          <strong mix={css({ fontSize: "0.86rem" })}>{props.title}</strong>
+          <div
+            mix={css({
+              fontFamily: tokens.font.mono,
+              fontSize: "0.7rem",
+              color: tokens.muted,
+            })}
+          >
+            {props.subtitle}
+          </div>
+        </div>
+        <div mix={topoToolbarStyles}>
+          <Badge>
+            <span id="telemetry-topo-counts">
+              {`${props.topology.nodes.length} nodes · ${props.topology.edges.length} edges`}
+            </span>
+          </Badge>
+          <div
+            mix={topoControlGroupStyles}
+            role="group"
+            aria-label="Topology canvas controls"
+          >
+            <button
+              type="button"
+              id="telemetry-topo-fit"
+              mix={topoToolBtnStyles}
+              title="Fit topology to view (0)"
+            >
+              Fit
+            </button>
+            <button
+              type="button"
+              id="telemetry-topo-zoom-out"
+              mix={topoToolBtnStyles}
+              aria-label="Zoom out"
+              title="Zoom out (-)"
+            >
+              −
+            </button>
+            <span id="telemetry-topo-zoom-pct" mix={topoZoomLabelStyles}>
+              100%
+            </span>
+            <button
+              type="button"
+              id="telemetry-topo-zoom-in"
+              mix={topoToolBtnStyles}
+              aria-label="Zoom in"
+              title="Zoom in (+)"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              id="telemetry-topo-reset"
+              mix={topoToolBtnStyles}
+              title="Reset dragged node layout"
+            >
+              Reset
+            </button>
+          </div>
+          {renderPaneExpandButton("topology", props.title, "light")}
+        </div>
+      </div>
+
+      <div
+        id="telemetry-topology-viewport"
+        role="region"
+        aria-label="Interactive infrastructure topology canvas"
+        tabIndex={0}
+        mix={topoViewportStyles}
+      >
+        <div id="telemetry-topology-world" mix={topoWorldStyles}>
+          <div id="telemetry-topology-tiers" mix={topoLayerStyles} />
+          <svg
+            id="telemetry-topology-edges"
+            width="1"
+            height="1"
+            aria-hidden="true"
+            mix={topoEdgesSvgStyles}
+          />
+          <div id="telemetry-topology-nodes" mix={topoLayerStyles} />
+        </div>
+        <div mix={topoHintStyles}>
+          Drag canvas to pan · Scroll / pinch to zoom · Drag any node ·
+          Double-click to fit
+        </div>
+      </div>
+
+      {props.topology.nodes.length === 0 && (
+        <Text tone="muted">
+          No traced requests yet. Browse a site or click{" "}
+          <strong>Simulate</strong> in the sidebar.
+        </Text>
+      )}
+
+      <script
+        id="telemetry-initial-topology"
+        type="application/json"
+        innerHTML={unsafeHTML(
+          JSON.stringify(props.topology).replaceAll("<", "\\u003c"),
+        )}
+      />
+    </section>
+  );
+}
+
 export function renderTelemetryMapGlobeView(props: {
   topology: TelemetryTopologySnapshot;
   pulses: TelemetryGeoPulse[];
@@ -245,7 +375,7 @@ export function renderTelemetryMapGlobeView(props: {
           >
             <div>
               <strong mix={css({ fontSize: "0.86rem", color: "#f4f2ed" })}>
-                Global Edge Traffic
+                Visitors
               </strong>
               <div
                 mix={css({
@@ -254,7 +384,7 @@ export function renderTelemetryMapGlobeView(props: {
                   color: "#9aa2b1",
                 })}
               >
-                Visitor city to Cloudflare colo · drag to spin
+                {`Visitor city to ${EDGE_HOST} · drag to spin`}
               </div>
             </div>
             <Inline mix={css({ alignItems: "center", gap: "0.45rem" })}>
@@ -268,7 +398,7 @@ export function renderTelemetryMapGlobeView(props: {
               >
                 {`${props.pulses.length} pulses`}
               </span>
-              {renderPaneExpandButton("globe", "Global Edge Traffic", "dark")}
+              {renderPaneExpandButton("globe", "Visitors", "dark")}
             </Inline>
           </Inline>
 
@@ -299,122 +429,11 @@ export function renderTelemetryMapGlobeView(props: {
           />
         </section>
 
-        <section
-          data-pane="topology"
-          data-expanded="false"
-          mix={[topoCardStyles, expandablePaneStyles]}
-        >
-          <div mix={topoHeaderStyles}>
-            <div>
-              <strong mix={css({ fontSize: "0.86rem" })}>
-                Infrastructure Topology Map
-              </strong>
-              <div
-                mix={css({
-                  fontFamily: tokens.font.mono,
-                  fontSize: "0.7rem",
-                  color: tokens.muted,
-                })}
-              >
-                OTLP span graph · drag nodes to move, scroll to zoom
-              </div>
-            </div>
-            <div mix={topoToolbarStyles}>
-              <Badge>
-                <span id="telemetry-topo-counts">
-                  {`${props.topology.nodes.length} nodes · ${props.topology.edges.length} edges`}
-                </span>
-              </Badge>
-              <div
-                mix={topoControlGroupStyles}
-                role="group"
-                aria-label="Topology canvas controls"
-              >
-                <button
-                  type="button"
-                  id="telemetry-topo-fit"
-                  mix={topoToolBtnStyles}
-                  title="Fit topology to view (0)"
-                >
-                  Fit
-                </button>
-                <button
-                  type="button"
-                  id="telemetry-topo-zoom-out"
-                  mix={topoToolBtnStyles}
-                  aria-label="Zoom out"
-                  title="Zoom out (-)"
-                >
-                  −
-                </button>
-                <span id="telemetry-topo-zoom-pct" mix={topoZoomLabelStyles}>
-                  100%
-                </span>
-                <button
-                  type="button"
-                  id="telemetry-topo-zoom-in"
-                  mix={topoToolBtnStyles}
-                  aria-label="Zoom in"
-                  title="Zoom in (+)"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  id="telemetry-topo-reset"
-                  mix={topoToolBtnStyles}
-                  title="Reset dragged node layout"
-                >
-                  Reset
-                </button>
-              </div>
-              {renderPaneExpandButton(
-                "topology",
-                "Infrastructure Topology Map",
-                "light",
-              )}
-            </div>
-          </div>
-
-          <div
-            id="telemetry-topology-viewport"
-            role="region"
-            aria-label="Interactive infrastructure topology canvas"
-            tabIndex={0}
-            mix={topoViewportStyles}
-          >
-            <div id="telemetry-topology-world" mix={topoWorldStyles}>
-              <div id="telemetry-topology-tiers" mix={topoLayerStyles} />
-              <svg
-                id="telemetry-topology-edges"
-                width="1"
-                height="1"
-                aria-hidden="true"
-                mix={topoEdgesSvgStyles}
-              />
-              <div id="telemetry-topology-nodes" mix={topoLayerStyles} />
-            </div>
-            <div mix={topoHintStyles}>
-              Drag canvas to pan · Scroll / pinch to zoom · Drag any node ·
-              Double-click to fit
-            </div>
-          </div>
-
-          {props.topology.nodes.length === 0 && (
-            <Text tone="muted">
-              No traced requests yet. Browse a site or click{" "}
-              <strong>Simulate</strong> in the sidebar.
-            </Text>
-          )}
-
-          <script
-            id="telemetry-initial-topology"
-            type="application/json"
-            innerHTML={unsafeHTML(
-              JSON.stringify(props.topology).replaceAll("<", "\\u003c"),
-            )}
-          />
-        </section>
+        {renderTopologyPane({
+          topology: props.topology,
+          title: "Infrastructure Topology Map",
+          subtitle: "OTLP span graph · drag nodes to move, scroll to zoom",
+        })}
       </div>
     </Stack>
   );

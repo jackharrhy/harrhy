@@ -14,6 +14,7 @@
   "dependencies": {
     "@harrhy/atproto": "workspace:*",
     "@harrhy/board": "workspace:*",
+    "@harrhy/host": "workspace:*",
     "@harrhy/logger": "workspace:*",
     "@harrhy/orbit": "workspace:*",
     "@harrhy/ui": "workspace:*",

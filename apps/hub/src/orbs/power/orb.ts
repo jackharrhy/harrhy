@@ -6,7 +6,6 @@ import { createPowerStore, type PowerStore } from "./store.ts";
 
 const schedule = defineSchedule<"PowerOrbObject", PowerStore>({
   className: "PowerOrbObject",
-  orbId: "power",
   jobs: {
     async poll({ store, log }) {
       const r = await store.poll();

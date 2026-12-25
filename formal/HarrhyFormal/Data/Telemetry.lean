@@ -94,6 +94,18 @@ def sourcePoliciesSpec : TableSpec :=
       ]
     pk := ["service"] }
 
+/-- One reading from a host's stats agent (memory, load, disk, units, peers,
+    Caddy traffic), kept as JSON. Pruned to a week. -/
+def hostSamplesSpec : TableSpec :=
+  { name := "host_samples"
+    tsIdent := "hostSamples"
+    columns :=
+      [ { name := "host", sqlType := .text }
+      , { name := "ts", sqlType := .integer }
+      , { name := "sample_json", sqlType := .text }
+      ]
+    pk := ["host", "ts"] }
+
 def analyticsHourlySpec : TableSpec :=
   { name := "analytics_hourly"
     tsIdent := "analyticsHourly"
@@ -147,6 +159,7 @@ def tableSpecs : List TableSpec :=
   , telemetryArchivesSpec
   , telemetryMetaSpec
   , sourcePoliciesSpec
+  , hostSamplesSpec
   , analyticsHourlySpec
   , analyticsDailyVisitorsSpec
   , analyticsDailyTotalsSpec

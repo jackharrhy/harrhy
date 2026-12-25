@@ -1,3 +1,5 @@
+import { ORB_CATALOG, type OrbNodeId } from "./orbs/orb-catalog.gen.ts";
+import type { TopologyNodeId } from "./topology-ids.gen.ts";
 import {
   createLogger,
   createOtlpSink,
@@ -360,12 +362,42 @@ export async function runHubRequestLog(
   });
 }
 
+/** Which Orb an operation belongs to, by its node in the Lean model. */
+export interface OrbOperation {
+  readonly orb: OrbNodeId;
+  /** Logged as `orb.<telemetryId>.<op>`. */
+  readonly op: string;
+}
+
+const TELEMETRY_ID = new Map<string, string>(
+  ORB_CATALOG.map((o) => [o.nodeId, o.telemetryId]),
+);
+
+/** The hub plugin Orb node that owns a plugin's instances, if it has one. */
+export function pluginOrbNode(pluginId: string): OrbNodeId | null {
+  return (
+    (ORB_CATALOG.find((o) => o.pluginId === pluginId)?.nodeId as
+      | OrbNodeId
+      | undefined) ?? null
+  );
+}
+
+/** A `peer.service` value: only nodes the Lean model declares. */
+export const peer = (id: TopologyNodeId) => ({ "peer.service": id });
+
 export async function runHubOrbOperationLog<T>(
   env: HubEnv,
   waitUntil: ((promise: Promise<unknown>) => void) | undefined,
-  fields: LogFields,
+  { orb, op, ...rest }: OrbOperation & LogFields,
   fn: (log: Log) => Promise<T>,
 ): Promise<T> {
+  const telemetryId = TELEMETRY_ID.get(orb)!;
+  const fields: LogFields = {
+    ...rest,
+    operation: `orb.${telemetryId}.${op}`,
+    "orb.id": telemetryId,
+    "orb.node": orb,
+  };
   const parent = currentLog();
   if (parent) {
     return parent

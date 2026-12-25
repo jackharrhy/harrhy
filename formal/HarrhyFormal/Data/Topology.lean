@@ -7,6 +7,7 @@ import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Fire
 import HarrhyFormal.Data.Orbs
+import HarrhyFormal.Data.Hosts
 
 /-!
 # Harrhy Distributed Topology, Explicit Orb → Table Ownership & Cross-SQLite References
@@ -16,9 +17,15 @@ namespace HarrhyFormal.Data.Topology
 
 /-- Non-Orb nodes; Orb nodes come from `Orbs.allOrbs`. -/
 def baseNodes : List ServiceNode :=
-  [ { id := "edge", label := "Cloudflare / Caddy Edge", tier := .edge }
+  [ { id := "edge"
+      label := s!"Caddy on {Hosts.edgeHost.name} ({Hosts.edgeHost.provider}, {Hosts.edgeHost.location})"
+      tier := .edge }
+  , { id := Hosts.newport.nodeId
+      label := s!"{Hosts.newport.name} ({Hosts.newport.provider.toLower}, {Hosts.newport.location})"
+      tier := .external }
   , { id := "hub", label := "Hub Worker (TeaCMS + Harbour + Auth)", tier := .app }
   , { id := "infra", label := "Infra (OTLP, traces, Orb inspector)", tier := .app }
+  , { id := "hostd", label := s!"hostd (host stats on {Hosts.edgeHost.name})", tier := .app }
   , { id := "r2:site_media", label := "R2 Media Buckets (per-site + Harbour PDFs)", tier := .storage }
   , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
   , { id := "r2:plow_archives", label := "R2 Plow Archives (Positions, Camera + Radar Frames)", tier := .storage }
@@ -44,6 +51,9 @@ def orbTableOwnership : List (String × List TableSpec) :=
 def baseEdges : List ServiceEdge :=
   [ { fromId := "edge", toId := "hub", protocol := "http", label := "SSR, API, RSS, MCP, Cap'n Web WS" }
   , { fromId := "edge", toId := "infra", protocol := "http", label := "Infra UI, OTLP /v1/logs, Cap'n Web WS" }
+  , { fromId := "edge", toId := Hosts.newport.nodeId, protocol := "tailscale", label := "Proxied side apps" }
+  , { fromId := "hostd", toId := "infra", protocol := "http", label := "Host stats every 30s" }
+  , { fromId := "hostd", toId := Hosts.newport.nodeId, protocol := "tailscale", label := "Ping & HTTP probe" }
   , { fromId := "hub", toId := "do:SiteOrbObject", protocol := "do_rpc", label := "TeaCMS pages, assets, members" }
   , { fromId := "hub", toId := "do:ContactFormOrbObject", protocol := "do_rpc", label := "Contact submissions" }
   , { fromId := "hub", toId := "do:RefBoardOrbObject", protocol := "do_rpc", label := "Reference boards & link previews" }

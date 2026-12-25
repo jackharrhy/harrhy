@@ -48,7 +48,7 @@ if ! command -v tailscale >/dev/null 2>&1; then
 fi
 
 # 6. Firewall (UFW): allow 80/443 + Tailscale (keep 22 until Tailscale SSH is verified!)
-sudo apt-get install -y ufw
+sudo apt-get install -y ufw prometheus-node-exporter jq
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow 22/tcp

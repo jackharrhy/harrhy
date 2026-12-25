@@ -1,3 +1,11 @@
+import { hostSampleSchema, type HostSnapshot } from "./host.ts";
+import { HOSTS } from "./hosts.gen.ts";
+import { renderHostView } from "./views/host.tsx";
+import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
+import { inspectOrb, listInstances } from "./hub-inspect.ts";
+import { ORB_CATALOG } from "./orb-catalog.gen.ts";
+import { renderOrbView } from "./views/orb.tsx";
+import { renderSystemView } from "./views/system.tsx";
 import { brandTileSvg } from "@harrhy/ui/brand-tile";
 import { BRANDS } from "./brand.gen.ts";
 import type { TelemetryGear } from "@harrhy/logger/otlp";
@@ -38,11 +46,13 @@ const telemetryRoutes = route({
   ws: get("/ws"),
   mcp: "/mcp",
   ingestLogs: post("/v1/logs"),
+  ingestHost: post("/v1/host"),
   getPolicy: get("/v1/policy"),
   apiEvents: get("/api/events"),
   apiTrace: get("/api/traces/:traceId"),
   apiAnalytics: get("/api/analytics"),
   apiTopology: get("/api/topology"),
+  apiSystem: get("/api/system"),
   apiPulses: get("/api/pulses"),
   apiBudget: get("/api/budget"),
   apiPolicy: post("/api/policy"),
@@ -58,6 +68,9 @@ const telemetryRoutes = route({
   mapPage: get("/map"),
   budgetPage: get("/budget"),
   archivesPage: get("/archives"),
+  orbPage: get("/orbs/:nodeId"),
+  hostPage: get("/hosts/:name"),
+  streamPage: get("/stream"),
   home: get("/"),
 });
 
@@ -388,6 +401,24 @@ function createTelemetryRouter(env: TelemetryEnv) {
         });
       },
 
+      async ingestHost({ request }) {
+        if (!verifyIngest(request, env)) return deniedJson("token");
+        const parsed = hostSampleSchema.safeParse(
+          await request.json().catch(() => null),
+        );
+        if (
+          !parsed.success ||
+          !HOSTS.some((h) => h.name === parsed.data.host)
+        ) {
+          return Response.json(
+            { error: "invalid host sample" },
+            { status: 400 },
+          );
+        }
+        await getInfraOrbStub(env).ingestHostSample(parsed.data);
+        return Response.json({ ok: true });
+      },
+
       async getPolicy({ request }) {
         const auth = await verifyMachineOrOperator(request, env);
         if (!auth.ok) return deniedJson(auth.reason);
@@ -435,6 +466,17 @@ function createTelemetryRouter(env: TelemetryEnv) {
           days: Number.isFinite(rawDays) ? rawDays : 14,
         });
         return Response.json(data);
+      },
+
+      async apiSystem({ request, url }) {
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
+        const win = parseWindowId(url.searchParams.get("window"));
+        return Response.json(
+          await getInfraOrbStub(env).getSystem({
+            sinceMs: Date.now() - WINDOW_MS[win],
+          }),
+        );
       },
 
       async apiTopology({ request, url }) {
@@ -598,6 +640,125 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const check = await requireUiAuth(request);
         if (!check.ok) return check.response;
         const windowId = parseWindowId(url.searchParams.get("window"));
+        const { stub, stats, budget, policies } = await loadShellData();
+        const system = await stub.getSystem({
+          sinceMs: Date.now() - WINDOW_MS[windowId],
+        });
+        return renderTelemetryHtml(
+          renderTelemetryShell({
+            title: "System | Infra",
+            view: "system",
+            windowId,
+            stats,
+            budget,
+            policies,
+            devMode: isDev,
+            children: renderSystemView({ system }),
+          }),
+        );
+      },
+
+      async orbPage({ request, url, params }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const entry = ORB_CATALOG.find((o) => o.nodeId === params.nodeId);
+        if (!entry) return new Response("Unknown Orb", { status: 404 });
+        const windowId = parseWindowId(url.searchParams.get("window"));
+        const sinceMs = Date.now() - WINDOW_MS[windowId];
+        const { stub, stats, budget, policies } = await loadShellData();
+
+        const instances = await listInstances(request, env, entry);
+        const wanted = url.searchParams.get("instance");
+        const instance = instances.ok
+          ? wanted && instances.data.includes(wanted)
+            ? wanted
+            : (instances.data[0] ?? null)
+          : null;
+        const table = url.searchParams.get("table");
+        const offset = Number(url.searchParams.get("offset") ?? 0);
+
+        const [summary, rows, events, system] = await Promise.all([
+          instance
+            ? inspectOrb<OrbSummary>(request, env, entry, instance, {
+                kind: "summary",
+              })
+            : null,
+          instance && table
+            ? inspectOrb<TableRows>(request, env, entry, instance, {
+                kind: "rows",
+                table,
+                offset: Number.isFinite(offset) ? offset : 0,
+                limit: 50,
+              })
+            : null,
+          stub.queryEvents({
+            sinceMs,
+            limit: 50,
+            orb: {
+              operationPrefix: entry.telemetryId
+                ? `orb.${entry.telemetryId}.`
+                : null,
+              peerService: `do:${entry.className}`,
+            },
+          }),
+          stub.getSystem({ sinceMs }),
+        ]);
+
+        return renderTelemetryHtml(
+          renderTelemetryShell({
+            title: `${entry.label} | Infra`,
+            view: "orbs",
+            crumb: entry.label.toLowerCase(),
+            windowId,
+            stats,
+            budget,
+            policies,
+            devMode: isDev,
+            children: renderOrbView({
+              entry,
+              node: system.nodes.find((n) => n.id === entry.nodeId) ?? null,
+              instances,
+              instance,
+              summary,
+              rows,
+              selectedTable: table,
+              events,
+              windowId,
+            }),
+          }),
+        );
+      },
+
+      async hostPage({ request, url, params }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const spec = HOSTS.find((h) => h.name === params.name);
+        if (!spec) return new Response("Unknown host", { status: 404 });
+        const windowId = parseWindowId(url.searchParams.get("window"));
+        const { stub, stats, budget, policies } = await loadShellData();
+        const snapshot: HostSnapshot = await stub.getHost(
+          spec.name,
+          Date.now() - WINDOW_MS[windowId],
+        );
+        return renderTelemetryHtml(
+          renderTelemetryShell({
+            title: `${spec.name} | Infra`,
+            view: "host",
+            crumb: spec.name,
+            windowId,
+            stats,
+            budget,
+            policies,
+            devMode: isDev,
+            children: renderHostView({ spec, snapshot, peers: HOSTS }),
+          }),
+        );
+      },
+
+      async streamPage({ request, url }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const windowId = parseWindowId(url.searchParams.get("window"));
         const rawSince = Number(url.searchParams.get("since") ?? "");
         const rawUntil = Number(url.searchParams.get("until") ?? "");
         const now = Date.now();
@@ -635,7 +796,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
 
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Stream | Telemetry",
+            title: "Stream | Infra",
             view: "stream",
             windowId,
             stats,
@@ -666,7 +827,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         });
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Traces | Telemetry",
+            title: "Traces | Infra",
             view: "traces",
             windowId,
             stats,
@@ -687,7 +848,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const detail = await stub.getTrace(traceId);
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: `Trace ${traceId.slice(0, 12)} | Telemetry`,
+            title: `Trace ${traceId.slice(0, 12)} | Infra`,
             view: "traces",
             crumb: `traces / ${traceId.slice(0, 12)}`,
             windowId,
@@ -711,7 +872,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const analytics = await stub.getAnalytics({ siteId, days });
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Analytics | Telemetry",
+            title: "Analytics | Infra",
             view: "analytics",
             crumb:
               siteId === "all"
@@ -738,7 +899,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         ]);
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Map & Globe | Telemetry",
+            title: "Map & Globe | Infra",
             view: "map",
             windowId,
             stats,
@@ -761,7 +922,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const { stats, budget, policies } = await loadShellData();
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Budget & Gears | Telemetry",
+            title: "Budget & Gears | Infra",
             view: "budget",
             windowId,
             stats,
@@ -782,7 +943,7 @@ function createTelemetryRouter(env: TelemetryEnv) {
         const archives = await stub.listArchives(50);
         return renderTelemetryHtml(
           renderTelemetryShell({
-            title: "Archives | Telemetry",
+            title: "Archives | Infra",
             view: "archives",
             windowId,
             stats,

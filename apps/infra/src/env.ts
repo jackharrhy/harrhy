@@ -12,6 +12,10 @@ export interface TelemetryEnv {
   ORBIT_HUB_OWNER_DID?: string;
   ORBIT_HANDLE_DOMAIN?: string;
   INFRA_DEV_ALLOW_UNAUTH?: string;
+  /** Where the hub's Orb inspector lives; defaults to the auth host. */
+  INFRA_HUB_URL?: string;
+  /** Dev only: session token to send to the hub when signed out locally. */
+  INFRA_DEV_HUB_TOKEN?: string;
 }
 
 export function getInfraOrbStub(env: TelemetryEnv) {

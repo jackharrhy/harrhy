@@ -11,7 +11,6 @@ type Store = StreetsStore;
 
 const schedule = defineSchedule<"StreetsOrbObject", Store>({
   className: "StreetsOrbObject",
-  orbId: "streets",
   jobs: {
     async sync({ store, log }) {
       log.set({ "plow.street_segments": (await store.syncStreets()).segments });

@@ -11,7 +11,8 @@
     "./rebac": "./src/rebac.ts",
     "./signal": "./src/signal.ts",
     "./watch": "./src/watch.ts",
-    "./channel": "./src/channel.ts"
+    "./channel": "./src/channel.ts",
+    "./inspect": "./src/inspect.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",

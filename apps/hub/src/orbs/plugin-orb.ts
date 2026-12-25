@@ -9,7 +9,7 @@ import {
   type OrbViewsMap,
 } from "@harrhy/orbit";
 import { getOperatorDid, type HubEnv } from "../env.ts";
-import { runHubOrbOperationLog } from "../logging.ts";
+import { pluginOrbNode, runHubOrbOperationLog } from "../logging.ts";
 import { PLUGIN_ORB_BY_ID } from "../plugins/registry.tsx";
 
 const RATE_WINDOW_MS = 60_000;
@@ -50,7 +50,8 @@ export class PluginOrbObject extends DurableObject<HubEnv> {
       return this.runtime;
     }
     const def = PLUGIN_ORB_BY_ID[pluginId];
-    if (!def) return null;
+    const orb = pluginOrbNode(pluginId);
+    if (!def || !orb) return null;
     this.runtime = new OrbRuntime(
       this.ctx.storage.sql as unknown as DurableSqlStorage,
       def,
@@ -65,8 +66,8 @@ export class PluginOrbObject extends DurableObject<HubEnv> {
             this.env,
             (p) => this.ctx.waitUntil(p),
             {
-              operation: `orb.plugin.${pluginId}.${info.method}`,
-              "orb.id": def.id,
+              orb,
+              op: info.method,
               "orb.transport": info.via,
               "plugin.id": pluginId,
               "site.id": this.siteIdHint || undefined,

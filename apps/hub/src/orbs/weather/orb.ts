@@ -9,7 +9,6 @@ type Store = WeatherStore;
 
 const schedule = defineSchedule<"WeatherOrbObject", Store>({
   className: "WeatherOrbObject",
-  orbId: "weather",
   jobs: {
     async radar({ store, log }) {
       const r = await store.pollRadar();

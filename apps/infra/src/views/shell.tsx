@@ -1,3 +1,4 @@
+import { EDGE_HOST } from "../hosts.gen.ts";
 import { Badge, Button, Notice, Panel, Stack } from "@harrhy/ui/native";
 import {
   renderStudioShell,
@@ -26,6 +27,9 @@ import type {
 } from "../store.ts";
 
 type TelemetryViewId =
+  | "system"
+  | "orbs"
+  | "host"
   | "stream"
   | "traces"
   | "analytics"
@@ -402,7 +406,10 @@ export interface TelemetryShellProps {
 }
 
 const VIEW_ROUTES: Record<TelemetryViewId, string> = {
-  stream: "/",
+  system: "/",
+  orbs: "/",
+  host: `/hosts/${EDGE_HOST}`,
+  stream: "/stream",
   traces: "/traces",
   analytics: "/analytics",
   map: "/map",
@@ -411,6 +418,9 @@ const VIEW_ROUTES: Record<TelemetryViewId, string> = {
 };
 
 const VIEW_LABELS: Record<TelemetryViewId, string> = {
+  system: "System",
+  orbs: "Orbs",
+  host: EDGE_HOST,
   stream: "Stream",
   traces: "Traces",
   analytics: "Analytics",
@@ -435,6 +445,8 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
           <div mix={railSectionTitleStyles}>Views</div>
           {(
             [
+              ["system", "System", null],
+              ["host", `Host (${EDGE_HOST})`, null],
               ["stream", "Stream", String(stats.totalBuffered)],
               ["traces", "Traces", null],
               ["analytics", "Analytics", null],
@@ -446,7 +458,11 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
             <a
               key={id}
               href={`${VIEW_ROUTES[id]}?window=${windowId}`}
-              data-active={view === id ? "true" : "false"}
+              data-active={
+                view === id || (view === "orbs" && id === "system")
+                  ? "true"
+                  : "false"
+              }
               mix={railLinkStyles}
             >
               <span>{label}</span>
@@ -471,7 +487,7 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
             policies.map((p) => (
               <a
                 key={p.service}
-                href={`/?service=${encodeURIComponent(p.service)}&window=${windowId}`}
+                href={`/stream?service=${encodeURIComponent(p.service)}&window=${windowId}`}
                 mix={railLinkStyles}
               >
                 <span mix={css({ fontFamily: tokens.font.mono })}>
@@ -517,7 +533,10 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
 
         <div>
           <div mix={railSectionTitleStyles}>Quick Lenses</div>
-          <a href={`/?outcome=error&window=${windowId}`} mix={railLinkStyles}>
+          <a
+            href={`/stream?outcome=error&window=${windowId}`}
+            mix={railLinkStyles}
+          >
             <span>Errors (5xx)</span>
             <span
               mix={[
@@ -535,19 +554,25 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
             </span>
           </a>
           <a
-            href={`/?outcome=degraded&window=${windowId}`}
+            href={`/stream?outcome=degraded&window=${windowId}`}
             mix={railLinkStyles}
           >
             <span>Degraded (4xx)</span>
             <span mix={railBadgeStyles}>{stats.degradedCount}</span>
           </a>
-          <a href={`/?kind=pageview&window=${windowId}`} mix={railLinkStyles}>
+          <a
+            href={`/stream?kind=pageview&window=${windowId}`}
+            mix={railLinkStyles}
+          >
             <span>Page Views</span>
           </a>
-          <a href={`/?kind=vitals&window=${windowId}`} mix={railLinkStyles}>
+          <a
+            href={`/stream?kind=vitals&window=${windowId}`}
+            mix={railLinkStyles}
+          >
             <span>Web Vitals</span>
           </a>
-          <a href={`/?kind=span&window=${windowId}`} mix={railLinkStyles}>
+          <a href={`/stream?kind=span&window=${windowId}`} mix={railLinkStyles}>
             <span>Child Spans</span>
           </a>
         </div>
@@ -670,7 +695,7 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
           topLeft: (
             <>
               <a href="/" mix={brandLinkStyles}>
-                Telemetry
+                Infra
               </a>
               <span mix={studioTopSlashStyles}>/</span>
               <span mix={studioTopCrumbStyles}>
@@ -700,11 +725,7 @@ export function renderTelemetryShell(props: TelemetryShellProps): RemixNode {
                   </a>
                 ))}
               </div>
-              <a
-                href="/budget"
-                mix={budgetPillStyles}
-                title="Telemetry Budget & Gears"
-              >
+              <a href="/budget" mix={budgetPillStyles} title="Budget & Gears">
                 <span>{primaryGear}</span>
                 <span mix={css({ color: tokens.muted })}>·</span>
                 <span>{formatBytes(budget.databaseSizeBytes)}</span>

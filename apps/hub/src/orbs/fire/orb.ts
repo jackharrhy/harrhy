@@ -12,7 +12,6 @@ import { createFireStore, type FireStore } from "./store.ts";
 
 const schedule = defineSchedule<"FireOrbObject", FireStore>({
   className: "FireOrbObject",
-  orbId: "fire",
   jobs: {
     prune({ store }) {
       store.prune();

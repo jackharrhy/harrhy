@@ -6,7 +6,7 @@ import {
   getPlowSourceStub,
   type HubEnv,
 } from "../../env.ts";
-import { runHubOrbOperationLog } from "../../logging.ts";
+import { peer, runHubOrbOperationLog } from "../../logging.ts";
 import { armWatchdogOrbs } from "../../orb-bindings.gen.ts";
 import type { PlowBbox, PlowTrail } from "../../plow/coverage.ts";
 import {
@@ -75,8 +75,8 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
                 this.env,
                 (p) => this.ctx.waitUntil(p),
                 {
-                  operation: `orb.plow.${info.method}`,
-                  "orb.id": "plow",
+                  orb: "do:PlowOrbObject",
+                  op: info.method,
                   "orb.transport": info.via,
                   "site.id": "plow",
                   ...(info.principal.did
@@ -248,8 +248,9 @@ export class PlowSourceOrbObject extends DurableObject<HubEnv> {
         this.env,
         (p) => this.ctx.waitUntil(p),
         {
-          operation: "orb.plow_source.poll",
-          "orb.id": "plow_source",
+          orb: "do:PlowSourceOrbObject",
+          op: "poll",
+          ...peer("ext:plow_avl"),
           "plow.source": sourceId,
         },
         async (log) => {
