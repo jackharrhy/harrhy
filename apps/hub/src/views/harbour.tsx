@@ -138,7 +138,7 @@ export function entityDetailHref(entity: {
     : `/directory/${entity.entity_slug}`;
 }
 
-const HARBOUR_ENHANCE_SCRIPT = `(()=>{document.addEventListener("change",(e)=>{const t=e.target;if(t instanceof HTMLSelectElement&&t.hasAttribute("data-harbour-autosubmit")&&t.form){t.form.submit()}});document.addEventListener("click",async(e)=>{const target=e.target;for(const d of document.querySelectorAll("details[data-harbour-company-picker][open]")){if(!(target instanceof Node)||!d.contains(target))d.removeAttribute("open")}const el=target instanceof Element?target.closest("[data-harbour-copy]"):null;if(!(el instanceof HTMLElement))return;const val=el.getAttribute("data-harbour-copy");if(!val)return;try{await navigator.clipboard.writeText(val)}catch{const ta=document.createElement("textarea");ta.value=val;document.body.appendChild(ta);ta.select();document.execCommand("copy");document.body.removeChild(ta)}const orig=el.getAttribute("data-orig-label")||el.textContent||"Copy";el.setAttribute("data-orig-label",orig);el.textContent="Copied!";setTimeout(()=>{el.textContent=orig},2000)});document.addEventListener("keydown",(e)=>{if(e.key==="Escape"){for(const d of document.querySelectorAll("details[data-harbour-company-picker][open]"))d.removeAttribute("open")}});document.addEventListener("toggle",(e)=>{const d=e.target;if(d instanceof HTMLDetailsElement&&d.hasAttribute("data-harbour-company-picker")&&d.open){const inp=d.querySelector("[data-harbour-picker-search]");if(inp instanceof HTMLInputElement){inp.value="";for(const o of d.querySelectorAll("[data-harbour-picker-option]"))o.removeAttribute("hidden");requestAnimationFrame(()=>inp.focus())}}},true);document.addEventListener("input",(e)=>{const inp=e.target;if(!(inp instanceof HTMLInputElement)||!inp.hasAttribute("data-harbour-picker-search"))return;const d=inp.closest("details[data-harbour-company-picker]");if(!d)return;const q=inp.value.trim().toLowerCase();for(const o of d.querySelectorAll("[data-harbour-picker-option]")){const label=(o.getAttribute("data-label")||"").toLowerCase();if(!q||label.includes(q))o.removeAttribute("hidden");else o.setAttribute("hidden","")}})})();`;
+const HARBOUR_ENHANCE_SCRIPT = `(()=>{document.addEventListener("change",(e)=>{const t=e.target;if(t instanceof HTMLSelectElement&&t.hasAttribute("data-harbour-autosubmit")&&t.form){t.form.submit()}});document.addEventListener("click",async(e)=>{const target=e.target;for(const d of document.querySelectorAll("details[data-harbour-company-picker][open]")){if(!(target instanceof Node)||!d.contains(target))d.removeAttribute("open")}const opt=target instanceof Element?target.closest("button[data-harbour-picker-option][data-value]"):null;if(opt instanceof HTMLButtonElement){const d=opt.closest("details[data-harbour-company-picker]");if(d){const val=opt.getAttribute("data-value")||"";const inp=d.querySelector("input[data-harbour-picker-input]");if(inp instanceof HTMLInputElement){inp.value=val;inp.dispatchEvent(new Event("change",{bubbles:true}))}for(const o of d.querySelectorAll("[data-harbour-picker-option]")){const active=o===opt;o.setAttribute("data-active",active?"1":"0");o.setAttribute("aria-selected",active?"true":"false");const chk=o.querySelector("[data-harbour-picker-check]");if(chk instanceof HTMLElement){if(active)chk.removeAttribute("hidden");else chk.setAttribute("hidden","")}}const disp=d.querySelector("[data-harbour-picker-display]");if(disp){disp.replaceChildren();if(val){const icon=opt.querySelector("[data-harbour-picker-icon]");const name=opt.querySelector("[data-harbour-picker-name]");if(icon)disp.appendChild(icon.cloneNode(true));if(name)disp.appendChild(name.cloneNode(true))}else{const ph=document.createElement("span");ph.style.color="var(--hui-muted)";ph.textContent=d.getAttribute("data-placeholder")||"Select an existing company";disp.appendChild(ph)}}d.removeAttribute("open");const sum=d.querySelector("summary");if(sum instanceof HTMLElement)sum.focus()}return}const el=target instanceof Element?target.closest("[data-harbour-copy]"):null;if(!(el instanceof HTMLElement))return;const val=el.getAttribute("data-harbour-copy");if(!val)return;try{await navigator.clipboard.writeText(val)}catch{const ta=document.createElement("textarea");ta.value=val;document.body.appendChild(ta);ta.select();document.execCommand("copy");document.body.removeChild(ta)}const orig=el.getAttribute("data-orig-label")||el.textContent||"Copy";el.setAttribute("data-orig-label",orig);el.textContent="Copied!";setTimeout(()=>{el.textContent=orig},2000)});document.addEventListener("keydown",(e)=>{if(e.key==="Escape"){for(const d of document.querySelectorAll("details[data-harbour-company-picker][open]"))d.removeAttribute("open")}if(e.key==="Enter"){const inp=e.target;if(inp instanceof HTMLInputElement&&inp.hasAttribute("data-harbour-picker-search")){e.preventDefault();const d=inp.closest("details[data-harbour-company-picker]");if(!d)return;const q=inp.value.trim();const opts=Array.from(d.querySelectorAll("button[data-harbour-picker-option][data-value]:not([hidden])"));const pick=(q?opts.find((o)=>o.getAttribute("data-value")):null)||opts[0];if(pick instanceof HTMLButtonElement)pick.click()}}});document.addEventListener("toggle",(e)=>{const d=e.target;if(d instanceof HTMLDetailsElement&&d.hasAttribute("data-harbour-company-picker")&&d.open){const inp=d.querySelector("[data-harbour-picker-search]");if(inp instanceof HTMLInputElement){inp.value="";for(const o of d.querySelectorAll("[data-harbour-picker-option]"))o.removeAttribute("hidden");const empty=d.querySelector("[data-harbour-picker-empty]");if(empty instanceof HTMLElement)empty.setAttribute("hidden","");requestAnimationFrame(()=>inp.focus())}}},true);document.addEventListener("input",(e)=>{const inp=e.target;if(!(inp instanceof HTMLInputElement)||!inp.hasAttribute("data-harbour-picker-search"))return;const d=inp.closest("details[data-harbour-company-picker]");if(!d)return;const q=inp.value.trim().toLowerCase();let visible=0;for(const o of d.querySelectorAll("[data-harbour-picker-option]")){const label=(o.getAttribute("data-label")||"").toLowerCase();const isClear=o.getAttribute("data-value")==="";if(!q||(!isClear&&label.includes(q))){o.removeAttribute("hidden");if(!isClear)visible++}else o.setAttribute("hidden","")}const empty=d.querySelector("[data-harbour-picker-empty]");if(empty instanceof HTMLElement){if(q&&visible===0)empty.removeAttribute("hidden");else empty.setAttribute("hidden","")}})})();`;
 
 // =============================================================================
 // Styles — 1:1 siliconharbour.dev visual identity painted in @harrhy/ui tokens
@@ -1252,10 +1252,16 @@ const companyPickerOptionStyles = css({
   display: "flex",
   alignItems: "center",
   gap: space(1),
+  width: "100%",
   padding: "0.45rem 0.6rem",
+  border: "none",
+  background: "transparent",
+  fontFamily: "inherit",
   fontSize: "0.85rem",
+  textAlign: "left",
   textDecoration: "none",
   color: tokens.ink,
+  cursor: "pointer",
   transition: "background 100ms ease",
   "&:hover": {
     background: tokens.hoverSurface,
@@ -4522,28 +4528,172 @@ export function renderHarbourJobSubmitPage(
             ) : null}
 
             <div style="display:flex;flex-direction:column;gap:0.35rem">
-              <label
-                for="submit-entity-id"
+              <span
+                id="submit-entity-label"
                 style="font-size:0.85rem;font-weight:600"
               >
                 Company
-              </label>
-              <select
-                id="submit-entity-id"
-                name="entity_id"
-                style="width:100%;height:var(--hui-control-height);padding:0 0.75rem;font-size:0.9rem;border:1px solid var(--hui-control-border);border-radius:0;background:var(--hui-surface);color:var(--hui-ink)"
-              >
-                <option value="">Select an existing company</option>
-                {companiesSorted.map((c) => (
-                  <option
-                    key={c.entity_id}
-                    value={c.entity_id}
-                    selected={v.entity_id === c.entity_id}
+              </span>
+              {(() => {
+                const selectedCompany =
+                  companiesSorted.find((c) => c.entity_id === v.entity_id) ??
+                  null;
+                const selectedLogo = selectedCompany
+                  ? resolveImageSrc(selectedCompany.entity_logo_r2_key)
+                  : null;
+                return (
+                  <details
+                    data-harbour-company-picker=""
+                    data-placeholder="Select an existing company"
+                    mix={[companyPickerStyles]}
+                    style="width:100%;flex:none;min-width:0"
                   >
-                    {c.entity_name}
-                  </option>
-                ))}
-              </select>
+                    <summary
+                      aria-labelledby="submit-entity-label"
+                      mix={[companyPickerSummaryStyles]}
+                      style="font-size:0.9rem"
+                    >
+                      <span
+                        data-harbour-picker-display=""
+                        style="display:inline-flex;align-items:center;gap:0.45rem;min-width:0;flex:1;overflow:hidden"
+                      >
+                        {selectedCompany ? (
+                          <>
+                            {selectedLogo ? (
+                              <img
+                                src={selectedLogo}
+                                alt=""
+                                mix={[companyPickerLogoStyles]}
+                              />
+                            ) : (
+                              <span mix={[companyPickerMonogramStyles]}>
+                                {selectedCompany.entity_name
+                                  .charAt(0)
+                                  .toUpperCase()}
+                              </span>
+                            )}
+                            <span mix={[truncateLineStyles]}>
+                              {selectedCompany.entity_name}
+                            </span>
+                          </>
+                        ) : (
+                          <span style="color:var(--hui-muted)">
+                            Select an existing company
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        style="flex-shrink:0;font-size:0.7rem;color:var(--hui-muted)"
+                      >
+                        ▾
+                      </span>
+                    </summary>
+                    <input
+                      type="hidden"
+                      id="submit-entity-id"
+                      name="entity_id"
+                      value={selectedCompany?.entity_id ?? ""}
+                      data-harbour-picker-input=""
+                    />
+                    <div
+                      mix={[companyPickerPanelStyles]}
+                      style="width:100%;max-width:100%"
+                    >
+                      <div mix={[companyPickerSearchWrapStyles]}>
+                        <input
+                          type="search"
+                          placeholder="Search companies..."
+                          aria-label="Search companies"
+                          data-harbour-picker-search=""
+                          mix={[companyPickerSearchInputStyles]}
+                        />
+                      </div>
+                      <div role="listbox" mix={[companyPickerListStyles]}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={!selectedCompany ? "true" : "false"}
+                          data-active={!selectedCompany ? "1" : "0"}
+                          data-harbour-picker-option=""
+                          data-value=""
+                          data-label="None (enter a new company below)"
+                          mix={[companyPickerOptionStyles]}
+                        >
+                          <span style="flex:1;min-width:0;color:var(--hui-muted)">
+                            None (enter a new company below)
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            data-harbour-picker-check=""
+                            hidden={Boolean(selectedCompany)}
+                            style="color:var(--hui-accent);font-size:0.8rem"
+                          >
+                            ✓
+                          </span>
+                        </button>
+                        {companiesSorted.map((c) => {
+                          const isSelected =
+                            selectedCompany?.entity_id === c.entity_id;
+                          const logoSrc = resolveImageSrc(c.entity_logo_r2_key);
+                          return (
+                            <button
+                              key={c.entity_id}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected ? "true" : "false"}
+                              data-active={isSelected ? "1" : "0"}
+                              data-harbour-picker-option=""
+                              data-value={c.entity_id}
+                              data-label={c.entity_name}
+                              mix={[companyPickerOptionStyles]}
+                            >
+                              {logoSrc ? (
+                                <img
+                                  src={logoSrc}
+                                  alt=""
+                                  loading="lazy"
+                                  data-harbour-picker-icon=""
+                                  mix={[companyPickerLogoStyles]}
+                                />
+                              ) : (
+                                <span
+                                  data-harbour-picker-icon=""
+                                  mix={[companyPickerMonogramStyles]}
+                                >
+                                  {c.entity_name.charAt(0).toUpperCase()}
+                                </span>
+                              )}
+                              <span
+                                data-harbour-picker-name=""
+                                mix={[truncateLineStyles]}
+                                style="flex:1;min-width:0"
+                              >
+                                {c.entity_name}
+                              </span>
+                              <span
+                                aria-hidden="true"
+                                data-harbour-picker-check=""
+                                hidden={!isSelected}
+                                style="color:var(--hui-accent);font-size:0.8rem;flex-shrink:0"
+                              >
+                                ✓
+                              </span>
+                            </button>
+                          );
+                        })}
+                        <div
+                          data-harbour-picker-empty=""
+                          hidden
+                          style="padding:0.55rem 0.65rem;font-size:0.82rem;color:var(--hui-muted)"
+                        >
+                          No matching companies. Enter a new company name below.
+                        </div>
+                      </div>
+                    </div>
+                  </details>
+                );
+              })()}
             </div>
 
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:0.85rem">
