@@ -1,3 +1,4 @@
+import { runFire } from "./commands/fire.ts";
 import { runLogin, runLogout, runWhoami } from "./commands/auth.ts";
 import { runStatus } from "./commands/status.ts";
 import { runTel } from "./commands/tel.ts";
@@ -37,6 +38,14 @@ export const CLI_COMMANDS: readonly CliCommandDef[] = [
     summary: "Clear local CLI session",
     visibility: "authenticated",
     run: runLogout,
+  },
+  {
+    name: "fire",
+    aliases: ["firewall"],
+    usage: "fire <subcommand>",
+    summary: "Hub firewall: blocklist feeds, tripwire bans, allow list",
+    visibility: "operator",
+    run: runFire,
   },
   {
     name: "tel",

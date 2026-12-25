@@ -55,6 +55,9 @@ def main (args : List String) : IO Unit := do
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-transit-schema.gen.ts",
           Codegen.Drizzle.emitDrizzleModule "Plow" "plowTransitSchema" Data.Plow.transitTableSpecs
             (exportIndividual := true))
+      , (s!"{repoRoot}/apps/hub/src/orbs/fire-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Fire" "fireSchema" Data.Fire.tableSpecs
+            (exportIndividual := true))
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-camera.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.plowCameraMachine)
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-ops.gen.ts",
@@ -105,7 +108,8 @@ def main (args : List String) : IO Unit := do
       Data.Plow.powerTableSpecs.length +
       Data.Plow.closuresTableSpecs.length +
       Data.Plow.transitTableSpecs.length +
-      Data.Fourm.tableSpecs.length
+      Data.Fourm.tableSpecs.length +
+      Data.Fire.tableSpecs.length
     let totalRels :=
       Data.Orbit.relations.length +
       Data.TeaCMS.relations.length +
@@ -119,7 +123,8 @@ def main (args : List String) : IO Unit := do
       Data.Plow.powerRelations.length +
       Data.Plow.closuresRelations.length +
       Data.Plow.transitRelations.length +
-      Data.Fourm.relations.length
+      Data.Fourm.relations.length +
+      Data.Fire.relations.length
     IO.println "=== Harrhy Formal Verification Report (Pure Lean 4 Core — Zero Mathlib) ==="
     IO.println s!"Tables verified (non-vacuous BCNF): {totalTables}"
     IO.println s!"Intra-Orb relationships verified (SqlType + superkey FKs): {totalRels}"

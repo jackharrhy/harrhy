@@ -60,6 +60,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "orb",
   },
   {
+    id: "do:FireOrbObject",
+    label: "FireOrb (Blocklists, Tripwire Bans, Allow List)",
+    tier: "orb",
+  },
+  {
     id: "do:PlowPowerOrbObject",
     label: "PlowPowerOrb (Power Outages + History)",
     tier: "orb",
@@ -98,6 +103,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   {
     id: "atproto:pds",
     label: "ATProto PDS & Spaces (DIDs + Public/Private Records)",
+    tier: "external",
+  },
+  {
+    id: "ext:blocklists",
+    label: "IP Blocklists (Spamhaus DROP, FireHOL level1)",
     tier: "external",
   },
   {
@@ -319,6 +329,18 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "do:PlowStreetsOrbObject",
     protocol: "do_rpc",
     label: "Watchdog arms the streets matcher",
+  },
+  {
+    from: "hub",
+    to: "do:FireOrbObject",
+    protocol: "do_rpc",
+    label: "Firewall table refresh, hit counts & tripwire bans",
+  },
+  {
+    from: "do:FireOrbObject",
+    to: "ext:blocklists",
+    protocol: "http",
+    label: "Blocklist feed fetch",
   },
   {
     from: "hub",

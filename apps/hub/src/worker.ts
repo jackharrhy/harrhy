@@ -5,6 +5,7 @@ import {
   resolvePublicRequestUrl,
   type HubEnv,
 } from "./env.ts";
+import { fireCheck } from "./fire/guard.ts";
 import { runHubRequestLog } from "./logging.ts";
 import { HUB_APPS, type HubAppContext } from "./routers/app-registry.ts";
 import { createEdgeRouter } from "./routers/edge.ts";
@@ -18,6 +19,7 @@ export { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 export { FourmOrbObject } from "./orbs/fourm/index.ts";
 export { HarbourOrbObject } from "./orbs/harbour/index.ts";
 export { ListsOrbObject } from "./orbs/lists/index.ts";
+export { FireOrbObject } from "./orbs/fire/index.ts";
 export {
   PlowCameraOrbObject,
   PlowClosuresOrbObject,
@@ -37,11 +39,16 @@ export default {
     env: HubEnv,
     ctx: ExecutionContext,
   ): Promise<Response> {
+    const fire = fireCheck(request, env, (p) => ctx.waitUntil(p));
+    // Blocked requests skip routing and the telemetry event; the FireOrb counts them.
+    if (fire?.action === "block") return new Response(null, { status: 403 });
     return runHubRequestLog(
       request,
       env,
       (p) => ctx.waitUntil(p),
       async (log) => {
+        if (fire)
+          log.set({ "fire.rule": fire.rule, "fire.action": fire.action });
         const hub = createHubContext(env);
         const url = resolvePublicRequestUrl(request);
         const routedRequest =

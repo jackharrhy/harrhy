@@ -25,6 +25,7 @@ import { renderGardenNotFound, renderGardenPage } from "../views/garden.tsx";
 import { renderHtml } from "../views/html.ts";
 import { renderNowPlayingFragment } from "../views/now-playing.tsx";
 import { createAuthRouter } from "./auth.ts";
+import { handleFireApi } from "./fire.ts";
 import { handleFourmRequest } from "./fourm/index.ts";
 import { createGardenRouter } from "./garden.ts";
 import { handleHarbourRequest } from "./harbour/index.ts";
@@ -60,7 +61,13 @@ const authApp: HubAppModule = {
   id: "auth",
   resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: false,
-  handle({ request, hub }) {
+  handle({ request, url: requestUrl, hub }) {
+    if (
+      requestUrl.pathname === "/api/fire" ||
+      requestUrl.pathname.startsWith("/api/fire/")
+    ) {
+      return handleFireApi(request, requestUrl, hub);
+    }
     return createAuthRouter({
       getSession: (req) => hub.auth.readSession(req),
       getLocalDomain: () => hub.config.localDomain,

@@ -1,0 +1,521 @@
+import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
+import { FIRE_FEEDS, RESERVED_ALLOW, type FireFeed } from "../../fire/feeds.ts";
+import { ipKey, parseCidr, parseIp } from "../../fire/ip.ts";
+import {
+  FIRE_LAYERS,
+  FIRE_MODES,
+  type FireBanInput,
+  type FireLayer,
+  type FireMode,
+  type FireReport,
+  type FireSnapshot,
+} from "../../fire/snapshot.ts";
+import { compileTable, lookup, type RuleEntry } from "../../fire/table.ts";
+import {
+  fireAllow,
+  fireBans,
+  fireFeeds,
+  fireHits,
+  fireSchema,
+  fireSettings,
+} from "../fire-schema.gen.ts";
+
+/** Spamhaus asks for at most hourly fetches of DROP. */
+const FEED_REFRESH_MS = 60 * 60_000;
+const HITS_KEEP_DAYS = 90;
+/** A feed that shrinks below this share of its last good read is a bad read. */
+const MIN_FEED_RATIO = 0.5;
+const MIN_FEED_ENTRIES = 50;
+const MAX_BAN_MS = 365 * 24 * 60 * 60_000;
+const FIRE_USER_AGENT = "harrhy-fire/1.0 (+https://harrhy.xyz)";
+
+/** Start in log-only, so a feed is checked against real traffic before it blocks. */
+const DEFAULT_MODES: Record<FireLayer, FireMode> = {
+  feeds: "log",
+  tripwire: "log",
+};
+
+const FireOrb = defineOrb({
+  id: "harrhy.fire",
+  schema: fireSchema,
+  views: {},
+  methods: {},
+});
+
+type FireFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface FireStoreOptions {
+  readonly fetchFn: FireFetch;
+  readonly now?: () => number;
+  readonly feeds?: readonly FireFeed[];
+}
+
+export interface FireFeedStatus {
+  readonly id: string;
+  readonly label: string;
+  readonly entries: number;
+  readonly fetched_at: number | null;
+  readonly ok_at: number | null;
+  readonly error: string | null;
+}
+
+export interface FireBanRow {
+  readonly ip: string;
+  readonly reason: string;
+  readonly path: string | null;
+  readonly user_agent: string | null;
+  readonly hits: number;
+  readonly created_at: number;
+  readonly expires_at: number;
+}
+
+export interface FireStatus {
+  readonly version: number;
+  readonly modes: Record<FireLayer, FireMode>;
+  readonly feeds: FireFeedStatus[];
+  readonly active_bans: number;
+  readonly allow: { cidr: string; note: string | null; created_at: number }[];
+  /** Per day, rule and action, newest first. */
+  readonly hits: { day: string; rule: string; action: string; count: number }[];
+}
+
+const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+export function isFireLayer(v: unknown): v is FireLayer {
+  return FIRE_LAYERS.includes(v as FireLayer);
+}
+
+export function isFireMode(v: unknown): v is FireMode {
+  return FIRE_MODES.includes(v as FireMode);
+}
+
+export async function createFireStore(
+  storage: OrbStorageInput,
+  options: FireStoreOptions,
+) {
+  const clock = options.now ?? Date.now;
+  const feeds = options.feeds ?? FIRE_FEEDS;
+  const runtime = new OrbRuntime(storage, FireOrb, { pollIntervalMs: 0 });
+  await runtime.ensureMigrated();
+  const db = runtime.db;
+
+  function getSetting(key: string): string | null {
+    return (
+      db
+        .select({ value: fireSettings.value })
+        .from(fireSettings)
+        .where(eq(fireSettings.key, key))
+        .get()?.value ?? null
+    );
+  }
+
+  function putSetting(key: string, value: string): void {
+    const row = { key, value, updated_at: clock() };
+    db.insert(fireSettings)
+      .values(row)
+      .onConflictDoUpdate({ target: fireSettings.key, set: row })
+      .run();
+  }
+
+  let version = Number(getSetting("version") ?? 0);
+  let cached: FireSnapshot | null = null;
+
+  /** Every change that alters what the worker enforces goes through here. */
+  function bump(): void {
+    version += 1;
+    putSetting("version", String(version));
+    cached = null;
+  }
+
+  function modes(): Record<FireLayer, FireMode> {
+    const out = { ...DEFAULT_MODES };
+    for (const layer of FIRE_LAYERS) {
+      const v = getSetting(`mode.${layer}`);
+      if (isFireMode(v)) out[layer] = v;
+    }
+    return out;
+  }
+
+  function setMode(layer: FireLayer, mode: FireMode): void {
+    putSetting(`mode.${layer}`, mode);
+    bump();
+  }
+
+  async function fetchFeed(feed: FireFeed): Promise<string[]> {
+    const cidrs: string[] = [];
+    for (const url of feed.urls) {
+      const res = await options.fetchFn(url, {
+        headers: { "User-Agent": FIRE_USER_AGENT },
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok)
+        throw new Error(`${new URL(url).host} responded ${res.status}`);
+      cidrs.push(...feed.parse(await res.text()));
+    }
+    return cidrs.filter((c) => parseCidr(c) !== null);
+  }
+
+  /** Re-reads feeds older than an hour (or all, when forced). Keeps the last good list on failure. */
+  async function refreshFeeds(force = false): Promise<FireFeedStatus[]> {
+    const now = clock();
+    let changed = false;
+    for (const feed of feeds) {
+      const prev = db
+        .select()
+        .from(fireFeeds)
+        .where(eq(fireFeeds.feed_id, feed.id))
+        .get();
+      if (!force && prev?.fetched_at && now - prev.fetched_at < FEED_REFRESH_MS)
+        continue;
+      try {
+        const cidrs = await fetchFeed(feed);
+        const floor = Math.max(
+          MIN_FEED_ENTRIES,
+          Math.floor((prev?.entries ?? 0) * MIN_FEED_RATIO),
+        );
+        if (cidrs.length < floor)
+          throw new Error(`only ${cidrs.length} entries, expected ${floor}+`);
+        const body = cidrs.join("\n");
+        const row = {
+          feed_id: feed.id,
+          cidrs: body,
+          entries: cidrs.length,
+          fetched_at: now,
+          ok_at: now,
+          error: null,
+        };
+        db.insert(fireFeeds)
+          .values(row)
+          .onConflictDoUpdate({ target: fireFeeds.feed_id, set: row })
+          .run();
+        if (body !== prev?.cidrs) changed = true;
+      } catch (err) {
+        const error = String(err).slice(0, 500);
+        db.insert(fireFeeds)
+          .values({
+            feed_id: feed.id,
+            cidrs: prev?.cidrs ?? "",
+            entries: prev?.entries ?? 0,
+            fetched_at: now,
+            ok_at: prev?.ok_at ?? null,
+            error,
+          })
+          .onConflictDoUpdate({
+            target: fireFeeds.feed_id,
+            set: { fetched_at: now, error },
+          })
+          .run();
+      }
+    }
+    if (changed) bump();
+    return feedStatus();
+  }
+
+  function feedStatus(): FireFeedStatus[] {
+    const rows = new Map(
+      db
+        .select({
+          id: fireFeeds.feed_id,
+          entries: fireFeeds.entries,
+          fetched_at: fireFeeds.fetched_at,
+          ok_at: fireFeeds.ok_at,
+          error: fireFeeds.error,
+        })
+        .from(fireFeeds)
+        .all()
+        .map((r) => [r.id, r]),
+    );
+    return feeds.map((f) => {
+      const r = rows.get(f.id);
+      return {
+        id: f.id,
+        label: f.label,
+        entries: r?.entries ?? 0,
+        fetched_at: r?.fetched_at ?? null,
+        ok_at: r?.ok_at ?? null,
+        error: r?.error ?? null,
+      };
+    });
+  }
+
+  /** Drops expired bans and old hit counters. */
+  function prune(): void {
+    const now = clock();
+    const expired = db
+      .delete(fireBans)
+      .where(lt(fireBans.expires_at, now))
+      .returning({ k: fireBans.ip_key })
+      .all();
+    db.delete(fireHits)
+      .where(lt(fireHits.day, dayOf(now - HITS_KEEP_DAYS * 86_400_000)))
+      .run();
+    if (expired.length) bump();
+  }
+
+  function snapshot(knownVersion?: number): FireSnapshot | null {
+    if (knownVersion === version) return null;
+    if (cached) return cached;
+    const now = clock();
+    const allowEntries: RuleEntry[] = [
+      ...RESERVED_ALLOW,
+      ...db
+        .select({ cidr: fireAllow.cidr })
+        .from(fireAllow)
+        .all()
+        .map((r) => r.cidr),
+    ].map((cidr) => ({ cidr, rule: 0 }));
+    const feedIds = feeds.map((f) => f.id);
+    const feedEntries: RuleEntry[] = [];
+    for (const row of db
+      .select({ id: fireFeeds.feed_id, cidrs: fireFeeds.cidrs })
+      .from(fireFeeds)
+      .all()) {
+      const rule = feedIds.indexOf(row.id);
+      if (rule < 0 || !row.cidrs) continue;
+      for (const cidr of row.cidrs.split("\n"))
+        feedEntries.push({ cidr, rule });
+    }
+    const banV4: number[] = [];
+    const banV6: string[] = [];
+    for (const { key } of db
+      .select({ key: fireBans.ip_key })
+      .from(fireBans)
+      .where(gte(fireBans.expires_at, now))
+      .all()) {
+      if (key.startsWith("4:")) banV4.push(Number(key.slice(2)));
+      else banV6.push(key.slice(2));
+    }
+    cached = {
+      version,
+      modes: modes(),
+      allow: compileTable(allowEntries),
+      feeds: compileTable(feedEntries),
+      feedIds,
+      banV4,
+      banV6,
+    };
+    return cached;
+  }
+
+  /** Records a ban; a repeat offender's ban is extended, not duplicated. */
+  function ban(input: FireBanInput): { banned: boolean } {
+    const ip = parseIp(input.ip);
+    if (!ip) throw new Error(`Not an IP address: ${input.ip}`);
+    const now = clock();
+    const ttl = Math.min(Math.max(input.ttlMs, 60_000), MAX_BAN_MS);
+    const row = {
+      ip_key: ipKey(ip),
+      ip: input.ip.slice(0, 64),
+      reason: input.reason.slice(0, 64),
+      path: input.path?.slice(0, 256) ?? null,
+      user_agent: input.userAgent?.slice(0, 256) ?? null,
+      hits: 0,
+      created_at: now,
+      expires_at: now + ttl,
+    };
+    const existed = db
+      .select({ k: fireBans.ip_key })
+      .from(fireBans)
+      .where(eq(fireBans.ip_key, row.ip_key))
+      .get();
+    db.insert(fireBans)
+      .values(row)
+      .onConflictDoUpdate({
+        target: fireBans.ip_key,
+        set: {
+          expires_at: row.expires_at,
+          path: row.path,
+          user_agent: row.user_agent,
+        },
+      })
+      .run();
+    if (!existed) bump();
+    return { banned: !existed };
+  }
+
+  function unban(ipText: string): boolean {
+    const ip = parseIp(ipText);
+    if (!ip) throw new Error(`Not an IP address: ${ipText}`);
+    const gone = db
+      .delete(fireBans)
+      .where(eq(fireBans.ip_key, ipKey(ip)))
+      .returning({ k: fireBans.ip_key })
+      .all();
+    if (gone.length) bump();
+    return gone.length > 0;
+  }
+
+  function listBans(limit = 100): FireBanRow[] {
+    return db
+      .select({
+        ip: fireBans.ip,
+        reason: fireBans.reason,
+        path: fireBans.path,
+        user_agent: fireBans.user_agent,
+        hits: fireBans.hits,
+        created_at: fireBans.created_at,
+        expires_at: fireBans.expires_at,
+      })
+      .from(fireBans)
+      .where(gte(fireBans.expires_at, clock()))
+      .orderBy(desc(fireBans.created_at))
+      .limit(Math.min(Math.max(limit, 1), 1000))
+      .all();
+  }
+
+  function allow(cidrText: string, note?: string): void {
+    const cidr = cidrText.trim();
+    if (!parseCidr(cidr)) throw new Error(`Not a CIDR or address: ${cidr}`);
+    db.insert(fireAllow)
+      .values({ cidr, note: note?.slice(0, 200) ?? null, created_at: clock() })
+      .onConflictDoUpdate({
+        target: fireAllow.cidr,
+        set: { note: note?.slice(0, 200) ?? null },
+      })
+      .run();
+    bump();
+  }
+
+  function disallow(cidrText: string): boolean {
+    const gone = db
+      .delete(fireAllow)
+      .where(eq(fireAllow.cidr, cidrText.trim()))
+      .returning({ c: fireAllow.cidr })
+      .all();
+    if (gone.length) bump();
+    return gone.length > 0;
+  }
+
+  /** Adds hit counts the worker batched up; doesn't change the snapshot. */
+  function report(r: FireReport): void {
+    const day = dayOf(clock());
+    for (const h of r.hits) {
+      if (h.count <= 0) continue;
+      db.insert(fireHits)
+        .values({
+          day,
+          rule: h.rule.slice(0, 64),
+          action: h.action,
+          count: h.count,
+        })
+        .onConflictDoUpdate({
+          target: [fireHits.day, fireHits.rule, fireHits.action],
+          set: { count: sql`${fireHits.count} + ${h.count}` },
+        })
+        .run();
+    }
+    for (const b of r.banHits) {
+      if (b.count <= 0) continue;
+      db.update(fireBans)
+        .set({ hits: sql`${fireBans.hits} + ${b.count}` })
+        .where(eq(fireBans.ip_key, b.key))
+        .run();
+    }
+  }
+
+  /** Every rule an address matches, whatever the modes. */
+  function check(ipText: string): {
+    ip: string;
+    allowed: boolean;
+    banned: FireBanRow | null;
+    feeds: string[];
+  } {
+    const ip = parseIp(ipText.trim());
+    if (!ip) throw new Error(`Not an IP address: ${ipText}`);
+    const snap = snapshot()!;
+    const feedsHit: string[] = [];
+    const ranges = feeds.map((f) => ({
+      id: f.id,
+      table: compileTable(
+        (
+          db
+            .select({ cidrs: fireFeeds.cidrs })
+            .from(fireFeeds)
+            .where(eq(fireFeeds.feed_id, f.id))
+            .get()?.cidrs ?? ""
+        )
+          .split("\n")
+          .filter(Boolean)
+          .map((cidr) => ({ cidr, rule: 0 })),
+      ),
+    }));
+    for (const r of ranges) if (lookup(r.table, ip) >= 0) feedsHit.push(r.id);
+    const banned =
+      db
+        .select({
+          ip: fireBans.ip,
+          reason: fireBans.reason,
+          path: fireBans.path,
+          user_agent: fireBans.user_agent,
+          hits: fireBans.hits,
+          created_at: fireBans.created_at,
+          expires_at: fireBans.expires_at,
+        })
+        .from(fireBans)
+        .where(
+          and(
+            eq(fireBans.ip_key, ipKey(ip)),
+            gte(fireBans.expires_at, clock()),
+          ),
+        )
+        .get() ?? null;
+    return {
+      ip: ipText.trim(),
+      allowed: lookup(snap.allow, ip) >= 0,
+      banned,
+      feeds: feedsHit,
+    };
+  }
+
+  function status(days = 7): FireStatus {
+    const since = dayOf(clock() - (days - 1) * 86_400_000);
+    return {
+      version,
+      modes: modes(),
+      feeds: feedStatus(),
+      active_bans:
+        db
+          .select({ n: sql<number>`count(*)` })
+          .from(fireBans)
+          .where(gte(fireBans.expires_at, clock()))
+          .get()?.n ?? 0,
+      allow: db
+        .select({
+          cidr: fireAllow.cidr,
+          note: fireAllow.note,
+          created_at: fireAllow.created_at,
+        })
+        .from(fireAllow)
+        .all(),
+      hits: db
+        .select({
+          day: fireHits.day,
+          rule: fireHits.rule,
+          action: fireHits.action,
+          count: fireHits.count,
+        })
+        .from(fireHits)
+        .where(gte(fireHits.day, since))
+        .orderBy(desc(fireHits.day), desc(fireHits.count))
+        .all(),
+    };
+  }
+
+  return {
+    snapshot,
+    refreshFeeds,
+    prune,
+    setMode,
+    ban,
+    unban,
+    listBans,
+    allow,
+    disallow,
+    report,
+    check,
+    status,
+  };
+}
+
+export type FireStore = Awaited<ReturnType<typeof createFireStore>>;

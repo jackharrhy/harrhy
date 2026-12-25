@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 59 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 44 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 64 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 46 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -25,6 +25,7 @@ flowchart LR
     do_PlowCameraOrbObject["PlowCameraOrb (Cameras, Frames, Plow Sightings)"]
     do_PlowWeatherOrbObject["PlowWeatherOrb (Radar Frames, Warnings, Observations)"]
     do_PlowStreetsOrbObject["PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)"]
+    do_FireOrbObject["FireOrb (Blocklists, Tripwire Bans, Allow List)"]
     do_PlowPowerOrbObject["PlowPowerOrb (Power Outages + History)"]
     do_PlowTransitOrbObject["PlowTransitOrb (Metrobus Positions + History)"]
     do_PlowClosuresOrbObject["PlowClosuresOrb (School Closures + Town Notices)"]
@@ -38,6 +39,7 @@ flowchart LR
   end
   subgraph External
     atproto_pds["ATProto PDS & Spaces (DIDs + Public/Private Records)"]
+    ext_blocklists["IP Blocklists (Spamhaus DROP, FireHOL level1)"]
     ext_nightmail["nightmail.dev (Magic Links & Newsletters)"]
     ext_plow_avl["Municipal & Provincial Plow AVL Feeds"]
     ext_nl511["511 NL / gov.nl.ca Highway Cameras"]
@@ -78,6 +80,8 @@ flowchart LR
   do_PlowStreetsOrbObject -->|"http: Street layer & snow-removal polling"| ext_stjohns_gis
   do_PlowStreetsOrbObject -->|"do_rpc: Reads St. John's plow trails"| do_PlowSourceOrbObject
   do_PlowOrbObject -->|"do_rpc: Watchdog arms the streets matcher"| do_PlowStreetsOrbObject
+  hub -->|"do_rpc: Firewall table refresh, hit counts & tripwire bans"| do_FireOrbObject
+  do_FireOrbObject -->|"http: Blocklist feed fetch"| ext_blocklists
   hub -->|"do_rpc: Current outages & outage history"| do_PlowPowerOrbObject
   do_PlowPowerOrbObject -->|"http: Outage & area polling"| ext_nlpower
   do_PlowOrbObject -->|"do_rpc: Watchdog arms the power poller"| do_PlowPowerOrbObject
@@ -157,7 +161,7 @@ flowchart LR
 | `do:FourmOrbObject`       | `fourm_users.did`                       | `atproto:pds`            | ATProto DID (did:plc:...)             | 4orm member identity via auth.harrhy.xyz            |
 | `do:FourmOrbObject`       | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 
-## 3. All 59 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 64 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -1503,6 +1507,95 @@ Indexes: `idx_plow_power_area_outages_started` (started_at); `idx_plow_power_are
 | `outage_count`  | `INTEGER` | NOT NULL    | —       |
 | `customers_out` | `INTEGER` | NOT NULL    | —       |
 | `areas_out`     | `INTEGER` | NOT NULL    | —       |
+
+### FireOrb (`apps/hub`) (5 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    FIRE_SETTINGS {
+        TEXT key PK
+        TEXT value
+        INTEGER updated_at
+    }
+    FIRE_FEEDS {
+        TEXT feed_id PK
+        TEXT cidrs
+        INTEGER entries
+        INTEGER fetched_at
+        INTEGER ok_at
+        TEXT error
+    }
+    FIRE_BANS {
+        TEXT ip_key PK
+        TEXT ip
+        TEXT reason
+        TEXT path
+        TEXT user_agent
+        INTEGER hits
+        INTEGER created_at
+        INTEGER expires_at
+    }
+    FIRE_ALLOW {
+        TEXT cidr PK
+        TEXT note
+        INTEGER created_at
+    }
+    FIRE_HITS {
+        TEXT day PK
+        TEXT rule PK
+        TEXT action PK
+        INTEGER count
+    }
+```
+
+#### `fire_settings` (PK: `key`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `key`        | `TEXT`    | PK          | —       |
+| `value`      | `TEXT`    | NOT NULL    | —       |
+| `updated_at` | `INTEGER` | NOT NULL    | —       |
+
+#### `fire_feeds` (PK: `feed_id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `feed_id`    | `TEXT`    | PK          | —       |
+| `cidrs`      | `TEXT`    | NOT NULL    | —       |
+| `entries`    | `INTEGER` | NOT NULL    | —       |
+| `fetched_at` | `INTEGER` | nullable    | —       |
+| `ok_at`      | `INTEGER` | nullable    | —       |
+| `error`      | `TEXT`    | nullable    | —       |
+
+#### `fire_bans` (PK: `ip_key`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `ip_key`     | `TEXT`    | PK          | —       |
+| `ip`         | `TEXT`    | NOT NULL    | —       |
+| `reason`     | `TEXT`    | NOT NULL    | —       |
+| `path`       | `TEXT`    | nullable    | —       |
+| `user_agent` | `TEXT`    | nullable    | —       |
+| `hits`       | `INTEGER` | NOT NULL    | —       |
+| `created_at` | `INTEGER` | NOT NULL    | —       |
+| `expires_at` | `INTEGER` | NOT NULL    | —       |
+
+#### `fire_allow` (PK: `cidr`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `cidr`       | `TEXT`    | PK          | —       |
+| `note`       | `TEXT`    | nullable    | —       |
+| `created_at` | `INTEGER` | NOT NULL    | —       |
+
+#### `fire_hits` (PK: `day`, `rule`, `action`)
+
+| Column   | Type      | Constraints | Default |
+| -------- | --------- | ----------- | ------- |
+| `day`    | `TEXT`    | PK          | —       |
+| `rule`   | `TEXT`    | PK          | —       |
+| `action` | `TEXT`    | PK          | —       |
+| `count`  | `INTEGER` | NOT NULL    | —       |
 
 ### Where the Plow: PlowClosuresOrb (`apps/hub`) (2 tables — BCNF verified)
 

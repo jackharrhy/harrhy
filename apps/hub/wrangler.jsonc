@@ -88,6 +88,10 @@
         "name": "LISTS_ORBS",
         "class_name": "ListsOrbObject",
       },
+      {
+        "name": "FIRE_ORBS",
+        "class_name": "FireOrbObject",
+      },
     ],
   },
   "migrations": [
@@ -147,6 +151,10 @@
     {
       "tag": "v12",
       "new_sqlite_classes": ["ListsOrbObject"],
+    },
+    {
+      "tag": "v13",
+      "new_sqlite_classes": ["FireOrbObject"],
     },
   ],
 }

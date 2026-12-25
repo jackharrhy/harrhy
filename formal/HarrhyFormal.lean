@@ -6,6 +6,7 @@ import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Lists
+import HarrhyFormal.Data.Fire
 import HarrhyFormal.Data.Machines
 import HarrhyFormal.Data.Topology
 import HarrhyFormal.Data.Operations

@@ -5,6 +5,7 @@ import HarrhyFormal.Data.Telemetry
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Fourm
+import HarrhyFormal.Data.Fire
 
 /-!
 # Harrhy Distributed Topology, Explicit Orb → Table Ownership & Cross-SQLite References
@@ -27,6 +28,7 @@ def harrhyNodes : List ServiceNode :=
   , { id := "do:PlowCameraOrbObject", label := "PlowCameraOrb (Cameras, Frames, Plow Sightings)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowWeatherOrbObject", label := "PlowWeatherOrb (Radar Frames, Warnings, Observations)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowStreetsOrbObject", label := "PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
+  , { id := "do:FireOrbObject", label := "FireOrb (Blocklists, Tripwire Bans, Allow List)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowPowerOrbObject", label := "PlowPowerOrb (Power Outages + History)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowTransitOrbObject", label := "PlowTransitOrb (Metrobus Positions + History)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
   , { id := "do:PlowClosuresOrbObject", label := "PlowClosuresOrb (School Closures + Town Notices)", tier := .orb, sqliteScope := some "singleton DO SQLite" }
@@ -36,6 +38,7 @@ def harrhyNodes : List ServiceNode :=
   , { id := "r2:plow_archives", label := "R2 Plow Archives (Positions, Camera + Radar Frames)", tier := .storage }
   , { id := "r2:fourm_media", label := "R2 4orm Member Uploads", tier := .storage }
   , { id := "atproto:pds", label := "ATProto PDS & Spaces (DIDs + Public/Private Records)", tier := .external }
+  , { id := "ext:blocklists", label := "IP Blocklists (Spamhaus DROP, FireHOL level1)", tier := .external }
   , { id := "ext:nightmail", label := "nightmail.dev (Magic Links & Newsletters)", tier := .external }
   , { id := "ext:plow_avl", label := "Municipal & Provincial Plow AVL Feeds", tier := .external }
   , { id := "ext:nl511", label := "511 NL / gov.nl.ca Highway Cameras", tier := .external }
@@ -64,6 +67,7 @@ def orbTableOwnership : List (String × List TableSpec) :=
   , ("do:PlowClosuresOrbObject", Plow.closuresTableSpecs)
   , ("do:PlowTransitOrbObject", Plow.transitTableSpecs)
   , ("do:FourmOrbObject", Fourm.tableSpecs ++ Orbit.tableSpecs)
+  , ("do:FireOrbObject", Fire.tableSpecs)
   ]
 
 def harrhyEdges : List ServiceEdge :=
@@ -97,6 +101,8 @@ def harrhyEdges : List ServiceEdge :=
   , { fromId := "do:PlowStreetsOrbObject", toId := "ext:stjohns_gis", protocol := "http", label := "Street layer & snow-removal polling" }
   , { fromId := "do:PlowStreetsOrbObject", toId := "do:PlowSourceOrbObject", protocol := "do_rpc", label := "Reads St. John's plow trails" }
   , { fromId := "do:PlowOrbObject", toId := "do:PlowStreetsOrbObject", protocol := "do_rpc", label := "Watchdog arms the streets matcher" }
+  , { fromId := "hub", toId := "do:FireOrbObject", protocol := "do_rpc", label := "Firewall table refresh, hit counts & tripwire bans" }
+  , { fromId := "do:FireOrbObject", toId := "ext:blocklists", protocol := "http", label := "Blocklist feed fetch" }
   , { fromId := "hub", toId := "do:PlowPowerOrbObject", protocol := "do_rpc", label := "Current outages & outage history" }
   , { fromId := "do:PlowPowerOrbObject", toId := "ext:nlpower", protocol := "http", label := "Outage & area polling" }
   , { fromId := "do:PlowOrbObject", toId := "do:PlowPowerOrbObject", protocol := "do_rpc", label := "Watchdog arms the power poller" }

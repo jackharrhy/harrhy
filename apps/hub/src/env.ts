@@ -20,6 +20,7 @@ import type { SiteId } from "@harrhy/teacms";
 import type { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 import type { FourmOrbObject } from "./orbs/fourm/index.ts";
 import type { HarbourOrbObject } from "./orbs/harbour/index.ts";
+import type { FireOrbObject } from "./orbs/fire/index.ts";
 import type { ListsOrbObject } from "./orbs/lists/index.ts";
 import type { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import type {
@@ -50,6 +51,7 @@ export interface HubEnv {
   PLOW_TRANSIT_ORBS: DurableObjectNamespace<PlowTransitOrbObject>;
   FOURM_ORBS: DurableObjectNamespace<FourmOrbObject>;
   LISTS_ORBS: DurableObjectNamespace<ListsOrbObject>;
+  FIRE_ORBS: DurableObjectNamespace<FireOrbObject>;
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;
   LUKE_MEDIA_BUCKET: R2Bucket;
@@ -549,4 +551,8 @@ export async function resolveSiteAtprotoSync(
   }
 
   return null;
+}
+
+export function getFireOrbStub(env: HubEnv): DurableObjectStub<FireOrbObject> {
+  return env.FIRE_ORBS.getByName("fire");
 }
