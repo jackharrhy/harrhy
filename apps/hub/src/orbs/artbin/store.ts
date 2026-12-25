@@ -62,6 +62,7 @@ export interface ArtbinFolderDetail {
   readonly files: ArtbinFileWithTags[];
   readonly totalDirectFiles?: number;
   readonly hasMoreFiles?: boolean;
+  readonly folderStats?: ArtbinStats;
 }
 
 export interface ArtbinFileListResult {
@@ -1156,6 +1157,57 @@ export async function createArtbinStore(
             .offset(offset)
             .all();
 
+    const treeStatsRows = db
+      .select({
+        kind: artbinFiles.kind,
+        count: sql<number>`count(*)`,
+        bytes: sql<number>`coalesce(sum(${artbinFiles.size}), 0)`,
+      })
+      .from(artbinFiles)
+      .innerJoin(artbinFolders, eq(artbinFiles.folder_id, artbinFolders.id))
+      .where(
+        and(
+          eq(artbinFiles.status, "approved"),
+          or(
+            eq(artbinFolders.id, freshFolder.id),
+            sql`${artbinFolders.slug} LIKE ${`${freshFolder.slug}/%`}`,
+          ),
+        ),
+      )
+      .groupBy(artbinFiles.kind)
+      .all();
+
+    let statsAll = 0;
+    let statsBytes = 0;
+    let textures = 0;
+    let models = 0;
+    let sounds = 0;
+    let maps = 0;
+    let other = 0;
+    for (const row of treeStatsRows) {
+      const n = row.count ?? 0;
+      const b = row.bytes ?? 0;
+      statsAll += n;
+      statsBytes += b;
+      switch (row.kind) {
+        case "texture":
+          textures += n;
+          break;
+        case "model":
+          models += n;
+          break;
+        case "audio":
+          sounds += n;
+          break;
+        case "map":
+          maps += n;
+          break;
+        default:
+          other += n;
+          break;
+      }
+    }
+
     return {
       folder: toFolderWithCounts(freshFolder, totalCountById, previewFilesById),
       breadcrumbs,
@@ -1163,6 +1215,16 @@ export async function createArtbinStore(
       files: attachTagsToFiles(fileRows),
       totalDirectFiles,
       hasMoreFiles: offset + fileRows.length < totalDirectFiles,
+      folderStats: {
+        folders: subfolders.length,
+        all: statsAll,
+        textures,
+        models,
+        sounds,
+        maps,
+        other,
+        totalBytes: statsBytes,
+      },
     };
   }
 

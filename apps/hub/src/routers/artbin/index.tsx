@@ -798,7 +798,10 @@ export function createArtbinRouter(
         if (!slug) {
           return renderError(request, url, 404, "Folder not found.");
         }
+        const view = parseBrowseView(url.searchParams.get("view"));
         const query = (url.searchParams.get("q") ?? "").trim();
+        const tag = (url.searchParams.get("tag") ?? "").trim() || null;
+        const isFiltered = view !== "folders" || Boolean(query) || Boolean(tag);
         const rawLimit = Number(url.searchParams.get("limit") ?? "60");
         const limit = Number.isFinite(rawLimit)
           ? Math.min(Math.max(Math.trunc(rawLimit), 1), 200)
@@ -811,8 +814,8 @@ export function createArtbinRouter(
         const [detail, viewer] = await Promise.all([
           client.getFolder({
             slug,
-            limit: query ? 1 : limit,
-            offset: query ? 0 : offset,
+            limit: isFiltered ? 1 : limit,
+            offset: isFiltered ? 0 : offset,
           }),
           resolveViewer(request),
         ]);
@@ -820,14 +823,17 @@ export function createArtbinRouter(
           return renderError(request, url, 404, "Folder not found.");
         }
 
-        const [allFolders, searchRes] = await Promise.all([
+        const [allFolders, filteredRes] = await Promise.all([
           viewer?.isOperator
             ? client.listFolders({ includeAll: true })
             : Promise.resolve([]),
-          query
+          isFiltered
             ? client.listFiles({
                 folderId: detail.folder.id,
-                q: query,
+                kind: view === "other" ? undefined : viewToFileKind(view),
+                kinds: view === "other" ? OTHER_FILE_KINDS : undefined,
+                q: query || undefined,
+                tag: tag ?? undefined,
                 sort: "name",
                 limit,
                 offset,
@@ -835,14 +841,14 @@ export function createArtbinRouter(
             : Promise.resolve(null),
         ]);
 
-        const pageFiles = searchRes ? searchRes.files : detail.files;
-        const totalFiles = searchRes
-          ? searchRes.total
+        const pageFiles = filteredRes ? filteredRes.files : detail.files;
+        const totalFiles = filteredRes
+          ? filteredRes.total
           : (detail.totalDirectFiles ??
             detail.folder.directFileCount ??
             detail.files.length);
-        const hasMore = searchRes
-          ? searchRes.hasMore
+        const hasMore = filteredRes
+          ? filteredRes.hasMore
           : Boolean(detail.hasMoreFiles);
 
         return renderHtml(
@@ -852,7 +858,9 @@ export function createArtbinRouter(
             authOrigin={getAuthOriginFn(url)}
             detail={detail}
             allFolders={allFolders}
+            view={view}
             query={query}
+            tag={tag}
             files={pageFiles}
             totalFiles={totalFiles}
             limit={limit}

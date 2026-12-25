@@ -714,7 +714,9 @@ export interface ArtbinFolderPageProps {
   authOrigin?: string;
   detail: ArtbinFolderDetail;
   allFolders?: readonly ArtbinFolderWithCounts[];
+  view?: BrowseViewMode;
   query?: string;
+  tag?: string | null;
   files?: readonly ArtbinFileWithTags[];
   totalFiles?: number;
   limit?: number;
@@ -722,19 +724,6 @@ export interface ArtbinFolderPageProps {
   hasMore?: boolean;
   notice?: string | null;
   error?: string | null;
-}
-
-function buildFolderPageHref(
-  basePath: string,
-  params: { q?: string; offset?: number },
-): string {
-  const sp = new URLSearchParams();
-  if (params.q) sp.set("q", params.q);
-  if (params.offset && params.offset > 0) {
-    sp.set("offset", String(params.offset));
-  }
-  const qs = sp.toString();
-  return qs ? `${basePath}?${qs}` : basePath;
 }
 
 function buildFolderBreadcrumbs(
@@ -760,7 +749,9 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
       authOrigin,
       detail,
       allFolders = [],
+      view = "folders",
       query = "",
+      tag = null,
       files: overrideFiles,
       totalFiles: overrideTotalFiles,
       limit = 60,
@@ -775,8 +766,19 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
       detail.totalDirectFiles ?? folder.directFileCount ?? detail.files.length;
     const totalFiles = overrideTotalFiles ?? totalDirect;
     const hasMore = overrideHasMore ?? Boolean(detail.hasMoreFiles);
+    const isFiltered = view !== "folders" || Boolean(query) || Boolean(tag);
     const isSearching = Boolean(query);
     const actionUrl = folderHref(folder.slug);
+    const folderStats: ArtbinStats = detail.folderStats ?? {
+      folders: subfolders.length,
+      all: folder.totalFileCount,
+      textures: 0,
+      models: 0,
+      sounds: 0,
+      maps: 0,
+      other: 0,
+      totalBytes: 0,
+    };
 
     const treeSummary = `${folder.totalFileCount.toLocaleString()} ${folder.totalFileCount === 1 ? "file" : "files"} in folder tree`;
     const eyebrowText = `${folder.slug} · ${treeSummary}`;
@@ -1002,8 +1004,17 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
             </div>
           ) : null}
 
-          {folder.totalFileCount > 0 || isSearching ? (
+          <BrowseTabs
+            baseUrl={actionUrl}
+            currentView={view}
+            counts={folderStats}
+          />
+
+          {folder.totalFileCount > 0 || isFiltered ? (
             <form method="get" action={actionUrl} mix={folderSearchFormStyle}>
+              {view !== "folders" ? (
+                <input type="hidden" name="view" value={view} />
+              ) : null}
               <div mix={folderSearchGroupStyle}>
                 <label mix={visuallyHiddenStyle} htmlFor="folder-search-input">
                   Search in {folder.name}
@@ -1019,14 +1030,17 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
                 <Button type="submit">Search</Button>
               </div>
               {isSearching ? (
-                <ButtonLink href={actionUrl} size="small">
+                <ButtonLink
+                  href={buildBrowseHref(actionUrl, { view })}
+                  size="small"
+                >
                   Clear
                 </ButtonLink>
               ) : null}
             </form>
           ) : null}
 
-          {!isSearching && subfolders.length > 0 ? (
+          {!isFiltered && subfolders.length > 0 ? (
             <section mix={sectionBlockStyle}>
               <SectionHeader
                 title={`Subfolders (${subfolders.length.toLocaleString()})`}
@@ -1054,11 +1068,11 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
             </section>
           ) : null}
 
-          {activeFiles.length > 0 || isSearching ? (
+          {activeFiles.length > 0 || isFiltered ? (
             <section mix={sectionBlockStyle}>
               <SectionHeader
                 title={
-                  isSearching
+                  isFiltered
                     ? `Matching files (${totalFiles.toLocaleString()})`
                     : `Files (${totalFiles.toLocaleString()})`
                 }
@@ -1066,7 +1080,7 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
               <FileGrid
                 files={activeFiles}
                 emptyTitle="No matching files"
-                emptyDescription="Try a shorter query or clear the folder search filter."
+                emptyDescription="Try another tab or clear the folder search filter."
               />
               {hasMore ? (
                 <ArtbinIsland
@@ -1077,8 +1091,10 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
                     hasMore,
                     limit,
                     folderId: folder.id,
-                    directOnly: !isSearching,
+                    directOnly: !isFiltered,
                     sort: "name",
+                    ...browseViewToIslandFilter(view),
+                    tag: tag ?? undefined,
                     q: query || undefined,
                   }}
                 />
@@ -1093,8 +1109,10 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
                   <div mix={inlineActionsStyle}>
                     {offset > 0 ? (
                       <ButtonLink
-                        href={buildFolderPageHref(actionUrl, {
-                          q: query || undefined,
+                        href={buildBrowseHref(actionUrl, {
+                          view,
+                          q: query,
+                          tag,
                           offset: Math.max(0, offset - limit),
                         })}
                         size="small"
@@ -1104,8 +1122,10 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
                     ) : null}
                     {hasMore ? (
                       <ButtonLink
-                        href={buildFolderPageHref(actionUrl, {
-                          q: query || undefined,
+                        href={buildBrowseHref(actionUrl, {
+                          view,
+                          q: query,
+                          tag,
                           offset: offset + limit,
                         })}
                         size="small"
