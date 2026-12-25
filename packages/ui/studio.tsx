@@ -185,6 +185,7 @@ export function renderStudioShell(props: StudioShellProps) {
             <button
               id={toggleId}
               type="button"
+              data-studio-sidebar-toggle=""
               aria-label={toggleLabel}
               title={toggleLabel}
               mix={studioIconBtnStyles}
@@ -223,6 +224,7 @@ export function renderStudioShell(props: StudioShellProps) {
         {!props.hideSidebar && (
           <div
             id={backdropId}
+            data-studio-sidebar-backdrop=""
             data-open="false"
             mix={studioSidebarBackdropStyles}
           />
@@ -319,7 +321,11 @@ export function StudioSidebarNav(
   return () => {
     const { sections, footer, id } = handle.props;
     return (
-      <aside id={id ?? "studio-sidebar"} mix={studioSidebarStyles}>
+      <aside
+        id={id ?? "studio-sidebar"}
+        data-studio-sidebar=""
+        mix={studioSidebarStyles}
+      >
         <nav aria-label="Workspace navigation" mix={studioNavScrollStyles}>
           {sections.map((section) => (
             <div key={section.title}>
@@ -691,7 +697,11 @@ export function StudioEditorDialog(
                 )}
               </div>
             </div>
-            <ButtonLink href={closeHref} variant="quiet">
+            <ButtonLink
+              href={closeHref}
+              data-studio-dialog-close=""
+              variant="quiet"
+            >
               Close
             </ButtonLink>
           </div>
@@ -727,28 +737,6 @@ export const STUDIO_VIEW_TRANSITION_CSS = `
   border-radius: 6px;
 }
 `;
-
-export const STUDIO_DIALOG_SCRIPT = `(() => {
-  const backdrop = document.querySelector("[data-studio-dialog-backdrop]");
-  if (backdrop) {
-    const closeHref = backdrop.getAttribute("data-studio-dialog-backdrop");
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop && closeHref) window.location.assign(closeHref);
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && closeHref) window.location.assign(closeHref);
-    });
-  }
-  document.addEventListener("click", (e) => {
-    const link = e.target instanceof Element ? e.target.closest("a[data-vt-hero]") : null;
-    if (!link) return;
-    const row = link.closest("[data-vt-row]");
-    const thumb = row ? row.querySelector("[data-vt-thumb]") : null;
-    if (thumb instanceof HTMLElement) {
-      thumb.style.viewTransitionName = "studio-record-hero";
-    }
-  });
-})();`;
 
 export function RecordEditorPanel(
   handle: Handle<{
@@ -901,30 +889,3 @@ export function CollectionJumpGrid(
     </div>
   );
 }
-
-/** Tiny progressive-enhancement script wiring `renderStudioShell`'s sidebar toggle & mobile drawer. */
-export const STUDIO_SIDEBAR_TOGGLE_SCRIPT = `
-(() => {
-  const btn = document.getElementById("studio-sidebar-toggle");
-  const grid = document.querySelector("[data-workspace-grid='true']");
-  const sidebar = document.getElementById("studio-sidebar");
-  const backdrop = document.getElementById("studio-sidebar-backdrop");
-  if (!btn || !grid || !sidebar) return;
-  const isMobile = () => window.matchMedia("(max-width: 52rem)").matches;
-  const closeMobile = () => {
-    sidebar.setAttribute("data-open", "false");
-    if (backdrop) backdrop.setAttribute("data-open", "false");
-  };
-  btn.addEventListener("click", () => {
-    if (isMobile()) {
-      const open = sidebar.getAttribute("data-open") === "true";
-      sidebar.setAttribute("data-open", open ? "false" : "true");
-      if (backdrop) backdrop.setAttribute("data-open", open ? "false" : "true");
-    } else {
-      const collapsed = grid.getAttribute("data-sidebar-collapsed") === "true";
-      grid.setAttribute("data-sidebar-collapsed", collapsed ? "false" : "true");
-    }
-  });
-  if (backdrop) backdrop.addEventListener("click", closeMobile);
-})();
-`;

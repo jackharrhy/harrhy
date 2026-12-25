@@ -1,11 +1,10 @@
-import { CopyButton } from "@harrhy/ui/native";
 import type { Handle, RemixNode } from "remix/component";
+import { HarbourCopyButton } from "../../client/harbour-islands.tsx";
 import { HarbourShell } from "./shell.tsx";
 import {
   activeGreenPillStyles,
   apiTableStyles,
   calendarCellClickableStyles,
-  chipActiveStyles,
   chipLinkStyles,
   codePreStyles,
   comingSoonBoxStyles,
@@ -258,10 +257,10 @@ function FeedUrlCard(
         ) : null}
         <code mix={[urlCodeStyles]}>{props.url}</code>
         <div style="display:flex;align-items:center;gap:0.4rem;flex-shrink:0">
-          <CopyButton
+          <HarbourCopyButton
             value={props.url}
             variant="primary"
-            mix={[chipLinkStyles, chipActiveStyles]}
+            appearance="chip"
             style="min-height:0;font-size:0.8125rem;padding:0.35rem 0.75rem"
           />
           {props.href ? (

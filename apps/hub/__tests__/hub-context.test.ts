@@ -26,19 +26,22 @@ test("createHubContext memoizes SiteViews per request and invalidates after muta
   let getViewsCalls = 0;
   let rpcCalls = 0;
 
+  const siteOrbStub = {
+    async getViews() {
+      getViewsCalls++;
+      return { pages: [], settings: {}, members: [], assets: [] };
+    },
+    async callRpc() {
+      rpcCalls++;
+      return { ok: true, status: 200, result: { ok: true } };
+    },
+  };
+
   const fakeEnv = {
     SITE_ORBS: {
       idFromName: (name: string) => name,
-      get: () => ({
-        async getViews() {
-          getViewsCalls++;
-          return { pages: [], settings: {}, members: [], assets: [] };
-        },
-        async callRpc() {
-          rpcCalls++;
-          return { ok: true, status: 200, result: { ok: true } };
-        },
-      }),
+      get: () => siteOrbStub,
+      getByName: () => siteOrbStub,
     },
     ORBIT_SESSION_SECRET: "top-secret-cookie-key",
     JACKHARRHY_LASTFM_API_KEY: "lastfm-secret",

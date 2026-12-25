@@ -130,8 +130,12 @@ export function initCropperRoot(root: HTMLElement): void {
     img = null;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (thumbEl) {
-      thumbEl.innerHTML =
-        '<span style="font-size:0.7rem;font-family:var(--hui-font-mono);color:var(--hui-muted)">-</span>';
+      const placeholder = document.createElement("span");
+      placeholder.style.fontSize = "0.7rem";
+      placeholder.style.fontFamily = "var(--hui-font-mono)";
+      placeholder.style.color = "var(--hui-muted)";
+      placeholder.textContent = "-";
+      thumbEl.replaceChildren(placeholder);
     }
     if (statusEl) statusEl.textContent = "Removed (save to apply)";
   });
@@ -249,7 +253,13 @@ export function initCropperRoot(root: HTMLElement): void {
       currentUrl = json.url;
       if (hiddenInput) hiddenInput.value = json.url;
       if (thumbEl) {
-        thumbEl.innerHTML = `<img src="${json.url}?v=${Date.now()}" alt="" style="width:100%;height:100%;object-fit:cover;display:block" />`;
+        const previewImg = document.createElement("img");
+        const sep = json.url.includes("?") ? "&" : "?";
+        previewImg.src = `${json.url}${sep}v=${Date.now()}`;
+        previewImg.alt = "";
+        previewImg.style.cssText =
+          "width:100%;height:100%;object-fit:cover;display:block";
+        thumbEl.replaceChildren(previewImg);
       }
       if (statusEl) statusEl.textContent = "Updated. Save the form to keep.";
       if (uploadMsg) uploadMsg.textContent = "Saved";

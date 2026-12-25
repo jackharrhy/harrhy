@@ -67,7 +67,7 @@ export function sitePageRowToGardenNote(row: SitePageRow): GardenNote {
 }
 
 function getSiteOrbStub(env: HubEnv, siteId: SiteId) {
-  return env.SITE_ORBS.get(env.SITE_ORBS.idFromName(`site:${siteId}`));
+  return env.SITE_ORBS.getByName(`site:${siteId}`);
 }
 
 function siteBucketPeerService(siteId: SiteId): string {

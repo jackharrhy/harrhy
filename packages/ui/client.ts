@@ -11,6 +11,8 @@ export interface BindUiEnhancementsOptions {
   autoSubmitSelects?: boolean;
   /** Bind `[data-hui-tags]` multi-tag chip comboboxes. Defaults to `true`. */
   tagComboboxes?: boolean;
+  /** Bind studio shell sidebar toggle/drawer, dialog backdrop/Escape close, and hero hints. Defaults to `true`. */
+  studioChrome?: boolean;
 }
 
 type EnhancementRoot = Document | HTMLElement;
@@ -42,10 +44,19 @@ const COPY_BUTTON_SELECTOR = "[data-hui-copy], [data-harbour-copy]";
 const AUTO_SUBMIT_SELECTOR = "[data-hui-autosubmit], [data-harbour-autosubmit]";
 const TAG_ROOT_SELECTOR = "[data-hui-tags], [data-harbour-tags]";
 
+const STUDIO_SIDEBAR_TOGGLE_SELECTOR =
+  "[data-studio-sidebar-toggle], #studio-sidebar-toggle";
+const STUDIO_SIDEBAR_BACKDROP_SELECTOR =
+  "[data-studio-sidebar-backdrop], #studio-sidebar-backdrop";
+const STUDIO_SIDEBAR_SELECTOR = "[data-studio-sidebar], #studio-sidebar";
+const STUDIO_WORKSPACE_GRID_SELECTOR = "[data-workspace-grid]";
+const STUDIO_DIALOG_BACKDROP_SELECTOR = "[data-studio-dialog-backdrop]";
+
 const boundSearchableSelectRoots = new WeakMap<EnhancementRoot, () => void>();
 const boundCopyButtonRoots = new WeakMap<EnhancementRoot, () => void>();
 const boundAutoSubmitRoots = new WeakMap<EnhancementRoot, () => void>();
 const boundTagComboboxRoots = new WeakMap<EnhancementRoot, () => void>();
+const boundStudioChromeRoots = new WeakMap<EnhancementRoot, () => void>();
 
 function resolveRoot(root?: EnhancementRoot): EnhancementRoot | undefined {
   if (root) return root;
@@ -99,7 +110,11 @@ export function bindSearchableSelects(root?: EnhancementRoot): () => void {
   const controller = new AbortController();
   const { signal } = controller;
 
-  const closeOpenPickers = (except?: Node | null, restoreFocus = false) => {
+  const closeOpenPickers = (
+    except?: Node | null,
+    restoreFocus = false,
+  ): number => {
+    let closed = 0;
     for (const details of queryAllWithin<HTMLDetailsElement>(
       targetRoot,
       COMBOBOX_OPEN_SELECTOR,
@@ -111,10 +126,12 @@ export function bindSearchableSelects(root?: EnhancementRoot): () => void {
         ownerDoc?.activeElement instanceof Node &&
         details.contains(ownerDoc.activeElement);
       details.removeAttribute("open");
+      closed++;
       if (hadFocus) {
         details.querySelector<HTMLElement>("summary")?.focus();
       }
     }
+    return closed;
   };
 
   (ownerDoc ?? targetRoot).addEventListener(
@@ -204,7 +221,10 @@ export function bindSearchableSelects(root?: EnhancementRoot): () => void {
     (event) => {
       const keyEvent = event as KeyboardEvent;
       if (keyEvent.key === "Escape") {
-        closeOpenPickers(null, true);
+        if (closeOpenPickers(null, true) > 0) {
+          keyEvent.preventDefault();
+          keyEvent.stopImmediatePropagation();
+        }
         return;
       }
 
@@ -1005,9 +1025,187 @@ export function bindTagComboboxes(root?: EnhancementRoot): () => void {
   return dispose;
 }
 
+function findStudioShellParts(root: EnhancementRoot): {
+  grid: HTMLElement | null;
+  sidebar: HTMLElement | null;
+  backdrop: HTMLElement | null;
+} {
+  const grid =
+    queryAllWithin<HTMLElement>(root, STUDIO_WORKSPACE_GRID_SELECTOR)[0] ??
+    null;
+  const sidebar =
+    queryAllWithin<HTMLElement>(root, STUDIO_SIDEBAR_SELECTOR)[0] ??
+    grid?.querySelector<HTMLElement>("aside") ??
+    null;
+  const backdrop =
+    queryAllWithin<HTMLElement>(root, STUDIO_SIDEBAR_BACKDROP_SELECTOR)[0] ??
+    null;
+  return { grid, sidebar, backdrop };
+}
+
+function isMobileStudioViewport(ownerDoc?: Document): boolean {
+  const win =
+    ownerDoc?.defaultView ??
+    (typeof window !== "undefined" ? window : undefined);
+  return (
+    typeof win?.matchMedia === "function" &&
+    win.matchMedia("(max-width: 52rem)").matches
+  );
+}
+
+function navigateStudioDialogClose(
+  backdrop: Element,
+  closeHref: string,
+  ownerDoc?: Document,
+): void {
+  const win =
+    ownerDoc?.defaultView ??
+    (typeof window !== "undefined" ? window : undefined);
+  const closeLink = backdrop.querySelector<HTMLAnchorElement>(
+    "a[data-studio-dialog-close]",
+  );
+  if (closeLink && typeof MouseEvent === "function") {
+    const clickEvent = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      composed: true,
+    });
+    const notCancelled = closeLink.dispatchEvent(clickEvent);
+    if (!notCancelled) return;
+  }
+  win?.location.assign(closeHref);
+}
+
+/**
+ * Enhances `@harrhy/ui/studio` shell & dialog chrome via delegated events:
+ * desktop sidebar collapse, mobile sidebar drawer toggle & backdrop dismissal,
+ * `StudioEditorDialog` backdrop click & Escape dismissal, and `a[data-vt-hero]` view-transition hints.
+ */
+export function bindStudioChrome(root?: EnhancementRoot): () => void {
+  const targetRoot = resolveRoot(root);
+  if (!targetRoot) return () => {};
+
+  const existing = boundStudioChromeRoots.get(targetRoot);
+  if (existing) return existing;
+
+  const ownerDoc = getOwnerDocument(targetRoot);
+  const controller = new AbortController();
+  const { signal } = controller;
+
+  targetRoot.addEventListener(
+    "click",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+
+      const toggleBtn = target.closest<HTMLElement>(
+        STUDIO_SIDEBAR_TOGGLE_SELECTOR,
+      );
+      if (toggleBtn && isWithinRoot(targetRoot, toggleBtn)) {
+        if (
+          (toggleBtn instanceof HTMLButtonElement && toggleBtn.disabled) ||
+          toggleBtn.getAttribute("aria-disabled") === "true"
+        ) {
+          return;
+        }
+        const { grid, sidebar, backdrop } = findStudioShellParts(targetRoot);
+        if (!grid && !sidebar) return;
+        if (isMobileStudioViewport(ownerDoc)) {
+          if (sidebar) {
+            const nextOpen =
+              sidebar.getAttribute("data-open") === "true" ? "false" : "true";
+            sidebar.setAttribute("data-open", nextOpen);
+            backdrop?.setAttribute("data-open", nextOpen);
+          }
+        } else if (grid) {
+          const collapsed =
+            grid.getAttribute("data-sidebar-collapsed") === "true";
+          grid.setAttribute(
+            "data-sidebar-collapsed",
+            collapsed ? "false" : "true",
+          );
+        }
+        event.stopImmediatePropagation();
+        return;
+      }
+
+      if (
+        target.matches(STUDIO_SIDEBAR_BACKDROP_SELECTOR) &&
+        isWithinRoot(targetRoot, target)
+      ) {
+        const { sidebar } = findStudioShellParts(targetRoot);
+        sidebar?.setAttribute("data-open", "false");
+        target.setAttribute("data-open", "false");
+        event.stopImmediatePropagation();
+        return;
+      }
+
+      if (
+        target.hasAttribute("data-studio-dialog-backdrop") &&
+        isWithinRoot(targetRoot, target)
+      ) {
+        const closeHref = target.getAttribute("data-studio-dialog-backdrop");
+        if (closeHref) {
+          event.stopImmediatePropagation();
+          navigateStudioDialogClose(target, closeHref, ownerDoc);
+        }
+        return;
+      }
+
+      const heroLink = target.closest<HTMLAnchorElement>("a[data-vt-hero]");
+      if (heroLink && isWithinRoot(targetRoot, heroLink)) {
+        const row = heroLink.closest("[data-vt-row]");
+        const thumb = row?.querySelector<HTMLElement>("[data-vt-thumb]");
+        if (thumb) {
+          thumb.style.viewTransitionName = "studio-record-hero";
+        }
+      }
+    },
+    { signal },
+  );
+
+  (ownerDoc ?? targetRoot).addEventListener(
+    "keydown",
+    (event) => {
+      const keyEvent = event as KeyboardEvent;
+      if (keyEvent.key !== "Escape" || keyEvent.defaultPrevented) return;
+
+      const dialogs = queryAllWithin<HTMLElement>(
+        targetRoot,
+        STUDIO_DIALOG_BACKDROP_SELECTOR,
+      );
+      const activeDialog = dialogs.at(-1);
+      const closeHref = activeDialog?.getAttribute(
+        "data-studio-dialog-backdrop",
+      );
+      if (activeDialog && closeHref) {
+        keyEvent.stopImmediatePropagation();
+        navigateStudioDialogClose(activeDialog, closeHref, ownerDoc);
+        return;
+      }
+
+      const { sidebar, backdrop } = findStudioShellParts(targetRoot);
+      if (sidebar?.getAttribute("data-open") === "true") {
+        sidebar.setAttribute("data-open", "false");
+        backdrop?.setAttribute("data-open", "false");
+        keyEvent.stopImmediatePropagation();
+      }
+    },
+    { signal },
+  );
+
+  const dispose = () => {
+    controller.abort();
+    boundStudioChromeRoots.delete(targetRoot);
+  };
+  boundStudioChromeRoots.set(targetRoot, dispose);
+  return dispose;
+}
+
 /**
  * Convenience one-liner for Vite client entrypoints: idempotently binds searchable selects,
- * copy buttons, auto-submit selects, and tag comboboxes within `root` (defaults to `document`).
+ * copy buttons, auto-submit selects, tag comboboxes, and studio chrome within `root` (defaults to `document`).
  */
 export function bindUiEnhancements(
   root?: EnhancementRoot,
@@ -1025,6 +1223,9 @@ export function bindUiEnhancements(
   }
   if (options.tagComboboxes !== false) {
     cleanups.push(bindTagComboboxes(root));
+  }
+  if (options.studioChrome !== false) {
+    cleanups.push(bindStudioChrome(root));
   }
   return () => {
     for (const cleanup of cleanups) cleanup();

@@ -454,17 +454,19 @@ test("Hub logging correlates traceparent, warns on ATProto sync failures, and sh
 test("SiteOrb sync auto-refreshes expired PDS tokens via AuthStore and sanitizes unrecoverable warnings with a trace ref", async () => {
   const originalFetch = globalThis.fetch;
   const kvStore = new Map<string, string>();
+  const authStoreStub = {
+    kvGet: async (k: string) => kvStore.get(k) ?? null,
+    kvPut: async (k: string, v: string) => {
+      kvStore.set(k, v);
+    },
+    kvDel: async (k: string) => {
+      kvStore.delete(k);
+    },
+  };
   const fakeAuthStore = {
     idFromName: () => "singleton",
-    get: () => ({
-      kvGet: async (k: string) => kvStore.get(k) ?? null,
-      kvPut: async (k: string, v: string) => {
-        kvStore.set(k, v);
-      },
-      kvDel: async (k: string) => {
-        kvStore.delete(k);
-      },
-    }),
+    get: () => authStoreStub,
+    getByName: () => authStoreStub,
   };
 
   let failRefresh = false;

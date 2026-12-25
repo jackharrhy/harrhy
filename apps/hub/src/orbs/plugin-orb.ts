@@ -88,9 +88,7 @@ export class PluginOrbObject extends DurableObject<HubEnv> {
     if (!did) return "anon";
     const operatorDid = getOperatorDid(this.env);
     if (operatorDid && did === operatorDid) return "owner";
-    const siteStub = this.env.SITE_ORBS.get(
-      this.env.SITE_ORBS.idFromName(`site:${siteId}`),
-    );
+    const siteStub = this.env.SITE_ORBS.getByName(`site:${siteId}`);
     const member = await siteStub.getMember(siteId, did);
     return member?.role ?? "anon";
   }

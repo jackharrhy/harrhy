@@ -79,9 +79,7 @@ export function createPluginOrbClient(
   siteId: SiteId,
   pluginId: string,
 ): SitePluginOrbClient {
-  const stub = env.PLUGIN_ORBS.get(
-    env.PLUGIN_ORBS.idFromName(`site:${siteId}:plugin:${pluginId}`),
-  );
+  const stub = env.PLUGIN_ORBS.getByName(`site:${siteId}:plugin:${pluginId}`);
 
   return {
     readViews: () =>

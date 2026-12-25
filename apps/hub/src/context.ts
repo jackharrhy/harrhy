@@ -258,7 +258,7 @@ export function createHubContext(env: HubEnv): HubContext {
       isAllowedBounceOrigin: (origin, url) =>
         isAllowedBounceOrigin(env, origin, url),
       async createDevSession(handle, password) {
-        const store = env.AUTH_STORE.get(env.AUTH_STORE.idFromName("default"));
+        const store = env.AUTH_STORE.getByName("default");
         const res = await store.devPdsSession(handle, password);
         if (!res.ok) {
           throw new Error(res.error);

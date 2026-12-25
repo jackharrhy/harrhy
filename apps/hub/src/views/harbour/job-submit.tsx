@@ -1,7 +1,10 @@
 import { Button, Input, Textarea } from "@harrhy/ui/native";
 import type { RemixNode } from "remix/component";
+import {
+  HarbourSearchableSelect,
+  type HarbourSelectOption,
+} from "../../client/harbour-islands.tsx";
 import type { EnrichedHarbourEntity } from "../../orbs/harbour-store.ts";
-import { HarbourEntityPicker } from "../harbour-entity-picker.tsx";
 import { resolveImageSrc } from "./helpers.ts";
 import { HarbourShell } from "./shell.tsx";
 import {
@@ -27,6 +30,13 @@ export function renderHarbourJobSubmitPage(
   const v = props.values ?? {};
   const companiesSorted = [...props.companies].toSorted((a, b) =>
     a.entity_name.localeCompare(b.entity_name),
+  );
+  const companyOptions: HarbourSelectOption[] = companiesSorted.map(
+    (company) => ({
+      value: company.entity_id,
+      label: company.entity_name,
+      iconSrc: resolveImageSrc(company.entity_logo_r2_key),
+    }),
   );
 
   return (
@@ -129,17 +139,17 @@ export function renderHarbourJobSubmitPage(
               >
                 Company
               </span>
-              <HarbourEntityPicker
+              <HarbourSearchableSelect
                 id="submit-entity-id"
                 name="entity_id"
-                entities={companiesSorted}
-                selectedId={v.entity_id}
+                options={companyOptions}
+                value={v.entity_id ?? null}
                 emptyLabel="None (enter a new company below)"
                 placeholder="Select an existing company"
                 searchPlaceholder="Search companies..."
                 emptySearchHint="No matching companies. Enter a new company name below."
+                fallbackMonogram
                 ariaLabelledBy="submit-entity-label"
-                resolveLogoSrc={resolveImageSrc}
               />
             </div>
 

@@ -316,70 +316,64 @@ export function plowLegacyRedirect(url: URL): Response | null {
 export function getHarbourOrbStub(
   env: HubEnv,
 ): DurableObjectStub<HarbourOrbObject> {
-  return env.HARBOUR_ORBS.get(env.HARBOUR_ORBS.idFromName("singleton"));
+  return env.HARBOUR_ORBS.getByName("singleton");
 }
 
 export function getPlowOrbStub(env: HubEnv): DurableObjectStub<PlowOrbObject> {
-  return env.PLOW_ORBS.get(env.PLOW_ORBS.idFromName("plow"));
+  return env.PLOW_ORBS.getByName("plow");
 }
 
 export function getFourmOrbStub(
   env: HubEnv,
 ): DurableObjectStub<FourmOrbObject> {
-  return env.FOURM_ORBS.get(env.FOURM_ORBS.idFromName("fourm"));
+  return env.FOURM_ORBS.getByName("fourm");
 }
 
 export function getPlowSourceStub(
   env: HubEnv,
   sourceId: string,
 ): DurableObjectStub<PlowSourceOrbObject> {
-  return env.PLOW_SOURCE_ORBS.get(
-    env.PLOW_SOURCE_ORBS.idFromName(`source:${sourceId}`),
-  );
+  return env.PLOW_SOURCE_ORBS.getByName(`source:${sourceId}`);
 }
 
 export function getPlowCameraStub(
   env: HubEnv,
 ): DurableObjectStub<PlowCameraOrbObject> {
-  return env.PLOW_CAMERA_ORBS.get(env.PLOW_CAMERA_ORBS.idFromName("cameras"));
+  return env.PLOW_CAMERA_ORBS.getByName("cameras");
 }
 
 export function getPlowWeatherStub(
   env: HubEnv,
 ): DurableObjectStub<PlowWeatherOrbObject> {
-  return env.PLOW_WEATHER_ORBS.get(env.PLOW_WEATHER_ORBS.idFromName("weather"));
+  return env.PLOW_WEATHER_ORBS.getByName("weather");
 }
 
 export function getPlowStreetsStub(
   env: HubEnv,
 ): DurableObjectStub<PlowStreetsOrbObject> {
-  return env.PLOW_STREETS_ORBS.get(env.PLOW_STREETS_ORBS.idFromName("streets"));
+  return env.PLOW_STREETS_ORBS.getByName("streets");
 }
 
 export function getPlowPowerStub(
   env: HubEnv,
 ): DurableObjectStub<PlowPowerOrbObject> {
-  return env.PLOW_POWER_ORBS.get(env.PLOW_POWER_ORBS.idFromName("power"));
+  return env.PLOW_POWER_ORBS.getByName("power");
 }
 
 export function getPlowClosuresStub(
   env: HubEnv,
 ): DurableObjectStub<PlowClosuresOrbObject> {
-  return env.PLOW_CLOSURES_ORBS.get(
-    env.PLOW_CLOSURES_ORBS.idFromName("closures"),
-  );
+  return env.PLOW_CLOSURES_ORBS.getByName("closures");
 }
 
 export function getPlowTransitStub(
   env: HubEnv,
 ): DurableObjectStub<PlowTransitOrbObject> {
-  return env.PLOW_TRANSIT_ORBS.get(
-    env.PLOW_TRANSIT_ORBS.idFromName("metrobus"),
-  );
+  return env.PLOW_TRANSIT_ORBS.getByName("metrobus");
 }
 
 export function createAuthStoreKv(env: HubEnv): AsyncKvAdapter {
-  const store = env.AUTH_STORE.get(env.AUTH_STORE.idFromName("default"));
+  const store = env.AUTH_STORE.getByName("default");
   return {
     get: (key) => store.kvGet(key),
     put: (key, value) => store.kvPut(key, value),
@@ -417,7 +411,7 @@ export async function resolveSiteAtprotoSync(
   authOrigin: string,
 ): Promise<SiteAtprotoSync | null> {
   if (isDevLocalPds(env)) {
-    const store = env.AUTH_STORE.get(env.AUTH_STORE.idFromName("default"));
+    const store = env.AUTH_STORE.getByName("default");
     return {
       async putPublicPage(input) {
         const collection = input.collection ?? BLOG_ENTRY_COLLECTION;

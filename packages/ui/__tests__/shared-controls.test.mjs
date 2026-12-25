@@ -51,6 +51,7 @@ test("SearchableSelect and Combobox alias match across native, interactive, and 
   assert.equal(typeof client.bindCopyButtons, "function");
   assert.equal(typeof client.bindAutoSubmitSelects, "function");
   assert.equal(typeof client.bindTagComboboxes, "function");
+  assert.equal(typeof client.bindStudioChrome, "function");
 });
 
 test("SearchableSelect SSR renders hidden input, Field wiring, icon/monogram, badge search data, and clear option", async () => {
