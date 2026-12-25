@@ -71,14 +71,6 @@ export function ListsPublicShell(
             <main style="display:flex;flex-direction:column;gap:1.25rem">
               {props.children}
             </main>
-            <footer mix={publicFooterStyles}>
-              <a
-                href="https://harrhy.xyz"
-                style="color:inherit;text-decoration:none"
-              >
-                harrhy.xyz
-              </a>
-            </footer>
           </div>
         </body>
       </html>
