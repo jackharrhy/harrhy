@@ -1,7 +1,7 @@
 import { Button as UiButton } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/styles";
 import { clientEntry, css, on, ref, type Handle } from "remix/component";
-import { cardStyle, theme } from "../../views/artbin/styles.ts";
+import { theme } from "../../views/artbin/styles.ts";
 
 const ARTBIN_CLIENT_MODULE_URL = "/assets/artbin-client.js";
 
@@ -20,7 +20,7 @@ export type InfiniteFileItem = {
   kind: string;
   width: number | null;
   height: number | null;
-  has_preview: boolean;
+  has_preview: number | boolean;
   tags: InfiniteFileTag[];
 };
 
@@ -30,9 +30,12 @@ export type InfiniteFilesProps = {
   hasMore: boolean;
   limit?: number;
   folderId?: string;
+  directOnly?: boolean;
   kind?: string;
+  kinds?: string[];
   tag?: string;
   q?: string;
+  sort?: "recent" | "name";
   initialFiles?: InfiniteFileItem[];
 };
 
@@ -45,14 +48,15 @@ const fileGridStyle = css({
 
 const mediaCardStyle = css({
   background: theme.color.background,
-  display: "flex",
-  flexDirection: "column",
+  border: `1px solid ${theme.color.borderLight}`,
+  color: "inherit",
+  display: "block",
   overflow: "hidden",
   textDecoration: "none",
-  transition: "border-color 0.1s ease, background-color 0.1s ease",
+  transition: "border-color 150ms",
   "&:hover": {
-    background: theme.color.hover,
-    borderColor: theme.color.text,
+    borderColor: theme.color.border,
+    textDecoration: "none",
   },
 });
 
@@ -60,11 +64,9 @@ const mediaPreviewStyle = css({
   alignItems: "center",
   aspectRatio: "1",
   background: theme.color.hover,
-  borderBottom: `1px solid ${theme.color.borderLight}`,
   display: "flex",
   justifyContent: "center",
   overflow: "hidden",
-  position: "relative",
 });
 
 const mediaImageStyle = css({
@@ -74,22 +76,19 @@ const mediaImageStyle = css({
 });
 
 const mediaPlaceholderStyle = css({
-  color: theme.color.muted,
-  fontSize: "2rem",
-  lineHeight: 1,
+  color: theme.color.borderLight,
+  fontSize: "3rem",
 });
 
 const mediaBodyStyle = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: space(0.5),
-  padding: space(1),
+  borderTop: `1px solid ${theme.color.borderLight}`,
+  padding: "0.5rem 0.75rem",
 });
 
 const mediaTitleStyle = css({
-  color: theme.color.text,
-  fontSize: "0.875rem",
+  color: "inherit",
   fontWeight: 500,
+  margin: 0,
   overflow: "hidden",
   textDecoration: "none",
   textOverflow: "ellipsis",
@@ -99,6 +98,7 @@ const mediaTitleStyle = css({
 const mediaMetaStyle = css({
   color: theme.color.muted,
   fontSize: "0.75rem",
+  margin: "0.25rem 0 0",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
@@ -177,6 +177,7 @@ const WEB_AUDIO_EXTENSIONS = new Set([
   "flac",
   "m4a",
   "aac",
+  "webm",
 ]);
 
 function fileHref(path: string): string {
@@ -190,10 +191,13 @@ function fileHref(path: string): string {
 
 function mediaFileHref(
   file: Pick<InfiniteFileItem, "id" | "name">,
-  preview = false,
+  options: { preview?: boolean; thumbnail?: boolean; decode?: boolean } = {},
 ): string {
   const base = `/media/${encodeURIComponent(file.id)}/${encodeURIComponent(file.name)}`;
-  return preview ? `${base}?preview=1` : base;
+  if (options.thumbnail) return `${base}?thumbnail=1`;
+  if (options.preview) return `${base}?preview=1`;
+  if (options.decode) return `${base}?decode=1`;
+  return base;
 }
 
 function formatFileSize(bytes: number): string {
@@ -210,7 +214,7 @@ function fileKindPlaceholder(kind: string): string {
     case "texture":
       return "🖼️";
     case "model":
-      return "🧊";
+      return "📦";
     case "audio":
       return "🔊";
     case "map":
@@ -224,27 +228,39 @@ function fileKindPlaceholder(kind: string): string {
   }
 }
 
-function isWebRenderableImage(file: InfiniteFileItem): boolean {
-  if (file.has_preview) return true;
+function isDecodedGameTexture(file: InfiniteFileItem): boolean {
+  if (file.has_preview) return false;
+  const lower = file.name.toLowerCase();
+  return lower.endsWith(".tga") || lower.endsWith(".wal");
+}
+
+function filePreviewImageSrc(file: InfiniteFileItem): string | undefined {
+  if (file.has_preview) {
+    const isMap = file.kind === "map" || /\.bsp$/i.test(file.name);
+    return mediaFileHref(file, isMap ? { thumbnail: true } : { preview: true });
+  }
+  if (isDecodedGameTexture(file)) {
+    return mediaFileHref(file, { decode: true });
+  }
   const mime = file.mime_type.split(";")[0]?.trim().toLowerCase() ?? "";
-  return WEB_IMAGE_MIMES.has(mime);
+  if (WEB_IMAGE_MIMES.has(mime)) {
+    return mediaFileHref(file);
+  }
+  return undefined;
 }
 
 function isWebPlayableAudio(file: InfiniteFileItem): boolean {
+  if (file.kind !== "audio" && !file.mime_type.startsWith("audio/")) {
+    return false;
+  }
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   return WEB_AUDIO_EXTENSIONS.has(ext);
 }
 
 function isPixelatedTexture(file: InfiniteFileItem): boolean {
-  return (
-    file.kind === "texture" &&
-    typeof file.width === "number" &&
-    typeof file.height === "number" &&
-    file.width > 0 &&
-    file.height > 0 &&
-    file.width <= 128 &&
-    file.height <= 128
-  );
+  if (file.kind !== "texture") return false;
+  if (!file.width || !file.height) return true;
+  return file.width <= 512 && file.height <= 512;
 }
 
 export const InfiniteFiles = clientEntry(
@@ -270,9 +286,15 @@ export const InfiniteFiles = clientEntry(
       params.set("offset", String(offset));
       params.set("limit", String(handle.props.limit ?? 60));
       if (handle.props.folderId) params.set("folderId", handle.props.folderId);
-      if (handle.props.kind) params.set("kind", handle.props.kind);
+      if (handle.props.directOnly) params.set("directOnly", "1");
+      if (handle.props.kinds && handle.props.kinds.length > 0) {
+        params.set("kinds", handle.props.kinds.join(","));
+      } else if (handle.props.kind) {
+        params.set("kind", handle.props.kind);
+      }
       if (handle.props.tag) params.set("tag", handle.props.tag);
       if (handle.props.q) params.set("q", handle.props.q);
+      if (handle.props.sort) params.set("sort", handle.props.sort);
 
       try {
         const response = await fetch(`/api/assets?${params.toString()}`, {
@@ -286,12 +308,17 @@ export const InfiniteFiles = clientEntry(
           throw new Error(`HTTP ${response.status}`);
         }
         const page = (await response.json()) as {
+          files?: InfiniteFileItem[];
           assets?: InfiniteFileItem[];
           total?: number;
           hasMore?: boolean;
         };
         if (controller.signal.aborted) return;
-        const incoming = Array.isArray(page.assets) ? page.assets : [];
+        const incoming = Array.isArray(page.files)
+          ? page.files
+          : Array.isArray(page.assets)
+            ? page.assets
+            : [];
         const seen = new Set(files.map((item) => item.id));
         const nextFiles = incoming.filter((item) => !seen.has(item.id));
         files = [...files, ...nextFiles];
@@ -337,7 +364,7 @@ export const InfiniteFiles = clientEntry(
 
                 if (isWebPlayableAudio(file)) {
                   return (
-                    <article key={file.id} mix={[cardStyle, mediaCardStyle]}>
+                    <article key={file.id} mix={mediaCardStyle}>
                       <div mix={mediaPreviewStyle}>
                         <div mix={audioCardPreviewStyle}>
                           <a
@@ -356,32 +383,26 @@ export const InfiniteFiles = clientEntry(
                         </div>
                       </div>
                       <div mix={mediaBodyStyle}>
-                        <a
-                          href={detailHref}
-                          mix={mediaTitleStyle}
-                          title={file.name}
-                        >
-                          {file.name}
-                        </a>
-                        <div mix={mediaMetaStyle}>{meta}</div>
+                        <p mix={mediaTitleStyle} title={file.name}>
+                          <a href={detailHref} mix={mediaTitleStyle}>
+                            {file.name}
+                          </a>
+                        </p>
+                        <p mix={mediaMetaStyle}>{meta}</p>
                         {tagFooter}
                       </div>
                     </article>
                   );
                 }
 
-                const showImage = isWebRenderableImage(file);
+                const imageSrc = filePreviewImageSrc(file);
                 const pixelated = isPixelatedTexture(file);
                 return (
-                  <a
-                    key={file.id}
-                    href={detailHref}
-                    mix={[cardStyle, mediaCardStyle]}
-                  >
+                  <a key={file.id} href={detailHref} mix={mediaCardStyle}>
                     <div mix={mediaPreviewStyle}>
-                      {showImage ? (
+                      {imageSrc ? (
                         <img
-                          src={mediaFileHref(file, file.has_preview)}
+                          src={imageSrc}
                           alt={file.name}
                           loading="lazy"
                           mix={mediaImageStyle}
@@ -397,10 +418,10 @@ export const InfiniteFiles = clientEntry(
                       )}
                     </div>
                     <div mix={mediaBodyStyle}>
-                      <div mix={mediaTitleStyle} title={file.name}>
+                      <p mix={mediaTitleStyle} title={file.name}>
                         {file.name}
-                      </div>
-                      <div mix={mediaMetaStyle}>{meta}</div>
+                      </p>
+                      <p mix={mediaMetaStyle}>{meta}</p>
                       {tagFooter}
                     </div>
                   </a>
@@ -437,10 +458,10 @@ export const InfiniteFiles = clientEntry(
             >
               <p role="status" mix={statusTextStyle}>
                 {request
-                  ? "Loading more files…"
+                  ? "Loading more files..."
                   : error
                     ? "Could not load more files."
-                    : `Showing ${offset} of ${total} files`}
+                    : `Showing ${offset.toLocaleString()} of ${total.toLocaleString()} files`}
               </p>
               <UiButton
                 type="button"

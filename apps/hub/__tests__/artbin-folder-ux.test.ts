@@ -240,6 +240,19 @@ test("previewFiles: populates up to 4 previewable files from folder and descenda
     OPERATOR_DID,
   );
 
+  // Non-renderable texture without preview (.vtf / .pcx) should NOT pollute collage
+  store.registerFile(
+    {
+      folderId: textures.id,
+      name: "00_unrenderable.vtf",
+      path: "quake/textures/00_unrenderable.vtf",
+      size: 512,
+      kind: "texture",
+      hasPreview: false,
+    },
+    OPERATOR_DID,
+  );
+
   // Model with hasPreview=true IS previewable
   const shambler = store.registerFile(
     {
@@ -475,7 +488,7 @@ test("moveFolder: updates slugs, descendant paths, preview_path, and returns R2 
   assert.equal(store.getFolder({ slug: "quake" }), null);
   assert.equal(store.getFolder({ slug: "quake/textures/metal" }), null);
 
-  // Verify all R2 object renames (folder previews + files + .preview.png)
+  // Verify all R2 object renames (folder previews + files + .preview.png + BSP sidecars)
   assert.deepEqual(
     moved.renames.toSorted((a, b) => a.from.localeCompare(b.from)),
     [
@@ -484,12 +497,24 @@ test("moveFolder: updates slugs, descendant paths, preview_path, and returns R2 
         to: "games/quake/_folder-preview.png",
       },
       {
+        from: "quake/e1m1.artbin-bsp.json",
+        to: "games/quake/e1m1.artbin-bsp.json",
+      },
+      {
         from: "quake/e1m1.bsp",
         to: "games/quake/e1m1.bsp",
       },
       {
         from: "quake/e1m1.bsp.preview.png",
         to: "games/quake/e1m1.bsp.preview.png",
+      },
+      {
+        from: "quake/e1m1.bsp.thumbnail.webp",
+        to: "games/quake/e1m1.bsp.thumbnail.webp",
+      },
+      {
+        from: "quake/e1m1.tea-maps-walkability.json",
+        to: "games/quake/e1m1.tea-maps-walkability.json",
       },
       {
         from: "quake/textures/_folder-preview.png",
@@ -592,4 +617,101 @@ test("moveFolder: rejects self-move, descendant cycles, missing targets, and una
   )) as { folder: { slug: string; parent_id: string | null } };
   assert.equal(result.folder.slug, "c");
   assert.equal(result.folder.parent_id, null);
+});
+
+test("large folder pagination, directOnly alphabetical listFiles, and prev/next file siblings", async () => {
+  const store = await createTestStore();
+  const pack = store.createFolder(
+    { name: "Marlin Seamless Textures" },
+    OPERATOR_DID,
+  );
+  const sub = store.createFolder(
+    { name: "Bonus", parentId: pack.id },
+    OPERATOR_DID,
+  );
+
+  // Register 135 direct files (exceeding SQLite 80-item batch threshold) + 1 subfolder file
+  for (let i = 1; i <= 135; i += 1) {
+    const num = String(i).padStart(3, "0");
+    const file = store.registerFile(
+      {
+        folderId: pack.id,
+        name: `tex_${num}.png`,
+        path: `marlin-seamless-textures/tex_${num}.png`,
+        size: 100 + i,
+      },
+      OPERATOR_DID,
+    );
+    if (i % 45 === 0) {
+      store.tagFile({ fileId: file.id, tagName: "seamless" }, OPERATOR_DID);
+    }
+  }
+  store.registerFile(
+    {
+      folderId: sub.id,
+      name: "tex_000_sub.png",
+      path: "marlin-seamless-textures/bonus/tex_000_sub.png",
+      size: 250,
+    },
+    OPERATOR_DID,
+  );
+
+  // Page 1 via getFolder (limit 60, offset 0)
+  const page1 = store.getFolder({
+    slug: "marlin-seamless-textures",
+    limit: 60,
+    offset: 0,
+  })!;
+  assert.equal(page1.totalDirectFiles, 135);
+  assert.equal(page1.folder.totalFileCount, 136);
+  assert.equal(page1.files.length, 60);
+  assert.equal(page1.hasMoreFiles, true);
+  assert.equal(page1.files[0]!.name, "tex_001.png");
+  assert.equal(page1.files[59]!.name, "tex_060.png");
+
+  // Page 2 & 3 via listFiles({ folderId, directOnly: true, sort: "name" }) match getFolder order 100%
+  const page2 = store.listFiles({
+    folderId: pack.id,
+    directOnly: true,
+    sort: "name",
+    limit: 60,
+    offset: 60,
+  });
+  assert.equal(page2.total, 135);
+  assert.equal(page2.files.length, 60);
+  assert.equal(page2.hasMore, true);
+  assert.equal(page2.files[0]!.name, "tex_061.png");
+  assert.equal(page2.files[59]!.name, "tex_120.png");
+
+  const page3 = store.listFiles({
+    folderId: pack.id,
+    directOnly: true,
+    sort: "name",
+    limit: 60,
+    offset: 120,
+  });
+  assert.equal(page3.files.length, 15);
+  assert.equal(page3.hasMore, false);
+  assert.equal(page3.files[0]!.name, "tex_121.png");
+  assert.equal(page3.files[14]!.name, "tex_135.png");
+  assert.equal(page3.files[14]!.tags[0]?.slug, "seamless");
+
+  // Prev / next sibling navigation on getFile
+  const firstDetail = store.getFile({
+    path: "marlin-seamless-textures/tex_001.png",
+  })!;
+  assert.equal(firstDetail.prevFile, null);
+  assert.equal(firstDetail.nextFile?.name, "tex_002.png");
+
+  const midDetail = store.getFile({
+    path: "marlin-seamless-textures/tex_060.png",
+  })!;
+  assert.equal(midDetail.prevFile?.name, "tex_059.png");
+  assert.equal(midDetail.nextFile?.name, "tex_061.png");
+
+  const lastDetail = store.getFile({
+    path: "marlin-seamless-textures/tex_135.png",
+  })!;
+  assert.equal(lastDetail.prevFile?.name, "tex_134.png");
+  assert.equal(lastDetail.nextFile, null);
 });

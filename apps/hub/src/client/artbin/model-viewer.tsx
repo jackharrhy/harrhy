@@ -117,9 +117,10 @@ export function getModelFormat(filename: string): ModelFormat | null {
 export type ModelViewerProps = {
   modelUrl: string;
   textureUrl?: string;
-  textures?: Array<{ name: string; url: string }>;
+  textures?: Array<{ name: string; url: string; path?: string }>;
   mtlUrl?: string;
   animUrls?: string[];
+  resourceMap?: Record<string, string>;
   format: ModelFormat;
   height?: number;
 };
@@ -138,6 +139,7 @@ export const ModelViewer = clientEntry(
     let error: string | null = null;
     let animation: AnimationInfo | null = null;
     let selectedTexture = handle.props.textureUrl;
+    let textureOverridden = false;
 
     async function load() {
       if (!scene) return;
@@ -151,6 +153,8 @@ export const ModelViewer = clientEntry(
         selectedTexture,
         handle.props.mtlUrl,
         handle.props.animUrls,
+        handle.props.resourceMap,
+        textureOverridden,
       );
     }
 
@@ -265,6 +269,7 @@ export const ModelViewer = clientEntry(
                     (event) => {
                       if (!(event.target instanceof HTMLSelectElement)) return;
                       selectedTexture = event.target.value || undefined;
+                      textureOverridden = true;
                       void handle.update().then(() => load());
                     },
                     { signal },
@@ -362,6 +367,8 @@ class ModelScene {
     textureUrl?: string,
     mtlUrl?: string,
     animUrls?: string[],
+    resourceMap?: Record<string, string>,
+    textureOverridden = false,
   ) {
     this.onLoadStart?.();
     this.clearModel();
@@ -370,8 +377,15 @@ class ModelScene {
       else if (format === "md5mesh")
         await this.loadMD5(url, textureUrl, animUrls);
       else if (format === "ase") await this.loadASE(url, textureUrl);
-      else if (format === "obj") await this.loadOBJ(url, textureUrl, mtlUrl);
-      else await this.loadGLTF(url);
+      else if (format === "obj") {
+        await this.loadOBJ(
+          url,
+          textureUrl,
+          mtlUrl,
+          resourceMap,
+          textureOverridden,
+        );
+      } else await this.loadGLTF(url, resourceMap);
       this.onLoadComplete?.();
     } catch (caught) {
       console.error("Model load error", caught);
@@ -435,18 +449,21 @@ class ModelScene {
     url: string,
     textureUrl?: string,
     mtlUrl?: string,
+    resourceMap?: Record<string, string>,
+    textureOverridden = false,
   ): Promise<void> {
     return new Promise((resolve, reject) => {
-      const loader = new OBJLoader();
+      const manager = createAssetLoadingManager(url, resourceMap, mtlUrl);
+      const loader = new OBJLoader(manager);
       const finish = (materials?: MTLLoader.MaterialCreator) => {
-        if (materials) {
+        if (materials && !textureOverridden) {
           materials.preload();
           loader.setMaterials(materials);
         }
         loader.load(
           url,
           (object) => {
-            if (!mtlUrl) {
+            if (!materials || textureOverridden) {
               const texture = textureUrl ? loadTexture(textureUrl) : null;
               object.traverse((child) => {
                 if (child instanceof THREE.Mesh) {
@@ -466,21 +483,22 @@ class ModelScene {
           reject,
         );
       };
-      if (!mtlUrl) return finish();
-      const materialLoader = new MTLLoader();
-      materialLoader.setPath(mtlUrl.slice(0, mtlUrl.lastIndexOf("/") + 1));
-      materialLoader.load(
-        mtlUrl.slice(mtlUrl.lastIndexOf("/") + 1),
-        finish,
-        undefined,
-        () => finish(),
+      if (!mtlUrl || textureOverridden) return finish();
+      const materialLoader = new MTLLoader(manager);
+      materialLoader.setResourcePath(
+        mtlUrl.slice(0, mtlUrl.lastIndexOf("/") + 1),
       );
+      materialLoader.load(mtlUrl, finish, undefined, () => finish());
     });
   }
 
-  private loadGLTF(url: string): Promise<void> {
+  private loadGLTF(
+    url: string,
+    resourceMap?: Record<string, string>,
+  ): Promise<void> {
     return new Promise((resolve, reject) => {
-      new GLTFLoader().load(
+      const manager = createAssetLoadingManager(url, resourceMap);
+      new GLTFLoader(manager).load(
         url,
         (gltf) => {
           this.scene.add(gltf.scene);
@@ -571,6 +589,66 @@ class ModelScene {
     this.controls.dispose();
     this.renderer.dispose();
   }
+}
+
+function createAssetLoadingManager(
+  primaryModelUrl: string,
+  resourceMap?: Record<string, string>,
+  companionMtlUrl?: string,
+): THREE.LoadingManager | undefined {
+  if (!resourceMap || Object.keys(resourceMap).length === 0) {
+    return undefined;
+  }
+  const directUrls = new Set<string>([primaryModelUrl]);
+  if (companionMtlUrl) directUrls.add(companionMtlUrl);
+  for (const mapped of Object.values(resourceMap)) {
+    directUrls.add(mapped);
+  }
+
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier((requestedUrl) => {
+    if (
+      !requestedUrl ||
+      requestedUrl.startsWith("blob:") ||
+      requestedUrl.startsWith("data:") ||
+      directUrls.has(requestedUrl)
+    ) {
+      return requestedUrl;
+    }
+
+    let cleanPath = requestedUrl;
+    try {
+      const parsed = new URL(
+        requestedUrl,
+        typeof window !== "undefined"
+          ? window.location.origin
+          : "https://artbin.local",
+      );
+      if (directUrls.has(`${parsed.pathname}${parsed.search}`)) {
+        return requestedUrl;
+      }
+      cleanPath = decodeURIComponent(parsed.pathname);
+    } catch {
+      cleanPath = requestedUrl.split("?")[0] ?? requestedUrl;
+    }
+
+    const normalized = cleanPath
+      .replaceAll("\\", "/")
+      .replace(/^\/media\/[^/]+\//, "")
+      .replace(/^\.\/+/, "")
+      .replace(/^\/+/, "")
+      .toLowerCase();
+
+    if (resourceMap[normalized]) {
+      return resourceMap[normalized]!;
+    }
+    const basename = normalized.split("/").pop() ?? normalized;
+    if (basename && resourceMap[basename]) {
+      return resourceMap[basename]!;
+    }
+    return requestedUrl;
+  });
+  return manager;
 }
 
 function loadTexture(url: string): THREE.Texture {

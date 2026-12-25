@@ -25,37 +25,38 @@ import {
   detectMimeType,
   type ArtbinFileKind,
 } from "../../orbs/artbin/detect.ts";
-import type {
-  ArtbinFileDetail,
-  ArtbinFileListResult,
-  ArtbinFileRow,
-  ArtbinFileWithTags,
-  ArtbinFolderDetail,
-  ArtbinFolderWithCounts,
-  ArtbinStats,
-  ArtbinTagRow,
-  ArtbinTagWithCount,
-  CreateArtbinFolderInput,
-  CreateArtbinTagInput,
-  DeleteArtbinFileInput,
-  DeleteArtbinFileResult,
-  DeleteArtbinFolderInput,
-  DeleteArtbinFolderResult,
-  GetArtbinFileInput,
-  GetArtbinFolderInput,
-  ListArtbinFilesInput,
-  ListArtbinFoldersInput,
-  ListArtbinFolderTreeFilesInput,
-  LuckyArtbinInput,
-  MoveArtbinFolderInput,
-  MoveArtbinFolderResult,
-  RegisterArtbinFileInput,
-  TagArtbinFileInput,
-  TagArtbinFileResult,
-  UntagArtbinFileInput,
-  UntagArtbinFileResult,
-  UpdateArtbinFileInput,
-  UpdateArtbinFolderInput,
+import {
+  bspDerivativeKeys,
+  type ArtbinFileDetail,
+  type ArtbinFileListResult,
+  type ArtbinFileRow,
+  type ArtbinFileWithTags,
+  type ArtbinFolderDetail,
+  type ArtbinFolderWithCounts,
+  type ArtbinStats,
+  type ArtbinTagRow,
+  type ArtbinTagWithCount,
+  type CreateArtbinFolderInput,
+  type CreateArtbinTagInput,
+  type DeleteArtbinFileInput,
+  type DeleteArtbinFileResult,
+  type DeleteArtbinFolderInput,
+  type DeleteArtbinFolderResult,
+  type GetArtbinFileInput,
+  type GetArtbinFolderInput,
+  type ListArtbinFilesInput,
+  type ListArtbinFoldersInput,
+  type ListArtbinFolderTreeFilesInput,
+  type LuckyArtbinInput,
+  type MoveArtbinFolderInput,
+  type MoveArtbinFolderResult,
+  type RegisterArtbinFileInput,
+  type TagArtbinFileInput,
+  type TagArtbinFileResult,
+  type UntagArtbinFileInput,
+  type UntagArtbinFileResult,
+  type UpdateArtbinFileInput,
+  type UpdateArtbinFolderInput,
 } from "../../orbs/artbin/store.ts";
 import {
   createStreamingZipResponse,
@@ -63,13 +64,17 @@ import {
 } from "../../orbs/artbin/zip.ts";
 import {
   getModelFormat,
+  parseBspDependencyManifest,
+  resolveBspManifestAssets,
   resolveBspViewerAssets,
   resolveModelViewerAssets,
+  resolveSiblingPaletteFile,
+  resolveSiblingWalColormapFile,
 } from "../../orbs/artbin/bsp.ts";
 import {
   decodeGameTexturePng,
   extractWadTexturePng,
-  inspectWadBuffer,
+  tryInspectWadBuffer,
 } from "../../orbs/artbin/wad.ts";
 import type { BspViewerProps } from "../../client/artbin/bsp-viewer.tsx";
 import type { ModelViewerProps } from "../../client/artbin/model-viewer.tsx";
@@ -83,6 +88,7 @@ import {
   mediaFileHref,
   wadTextureHref,
   type ArtbinViewer,
+  type ArtbinWadPreviewInfo,
   type ArtbinWadTexturePreview,
   type BrowseViewMode,
 } from "../../views/artbin/index.ts";
@@ -228,6 +234,21 @@ const VALID_VIEWS = new Set<BrowseViewMode>([
 
 const VALID_KINDS = new Set<string>(ARTBIN_FILE_KINDS);
 
+const KIND_ALIASES: Readonly<Record<string, ArtbinFileKind>> = {
+  textures: "texture",
+  models: "model",
+  sounds: "audio",
+  maps: "map",
+};
+
+const OTHER_FILE_KINDS: readonly ArtbinFileKind[] = [
+  "archive",
+  "config",
+  "other",
+];
+
+const MAX_TEXT_PREVIEW_BYTES = 100 * 1024;
+
 function parseBrowseView(raw: string | null): BrowseViewMode {
   const clean = raw?.trim().toLowerCase() ?? "";
   return VALID_VIEWS.has(clean as BrowseViewMode)
@@ -255,7 +276,38 @@ function parseArtbinKind(
 ): ArtbinFileKind | null {
   const clean = raw?.trim().toLowerCase() ?? "";
   if (!clean) return null;
-  return VALID_KINDS.has(clean) ? (clean as ArtbinFileKind) : null;
+  if (VALID_KINDS.has(clean)) return clean as ArtbinFileKind;
+  return KIND_ALIASES[clean] ?? null;
+}
+
+function isTextPreviewableFile(
+  file: Pick<ArtbinFileRow, "mime_type" | "kind" | "name">,
+): boolean {
+  const mime = file.mime_type.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (
+    mime.startsWith("text/") ||
+    mime === "application/json" ||
+    mime === "application/xml" ||
+    mime === "application/yaml" ||
+    mime === "application/toml" ||
+    mime === "application/javascript" ||
+    mime === "model/mtl"
+  ) {
+    return true;
+  }
+  return file.kind === "config";
+}
+
+function decodeUtf8TextPreview(bytes: Uint8Array): string | null {
+  const probeLen = Math.min(bytes.byteLength, 8192);
+  for (let i = 0; i < probeLen; i += 1) {
+    if (bytes[i] === 0) return null;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
 function decodeWildcardPath(raw: string): string | null {
@@ -533,7 +585,7 @@ export function createArtbinRouter(
 
     const isFileListing = view !== "folders" || Boolean(query) || Boolean(tag);
 
-    const [viewer, stats, tags, folders] = await Promise.all([
+    const [viewer, stats, tags, rawFolders] = await Promise.all([
       resolveViewer(request),
       client.stats(),
       client.listTags(),
@@ -541,41 +593,24 @@ export function createArtbinRouter(
         ? client.listFolders({ parentId: null })
         : Promise.resolve([]),
     ]);
+    const folders = rawFolders.filter((f) => !f.slug.startsWith("_"));
 
     let files: ArtbinFileWithTags[] = [];
     let totalFiles = 0;
     let hasMore = false;
 
     if (isFileListing) {
-      if (view === "other") {
-        const allRes = await client.listFiles({
-          q: query || undefined,
-          tag: tag ?? undefined,
-          limit: 500,
-          offset: 0,
-        });
-        const otherOnly = allRes.files.filter(
-          (f) =>
-            f.kind !== "texture" &&
-            f.kind !== "model" &&
-            f.kind !== "audio" &&
-            f.kind !== "map",
-        );
-        totalFiles = otherOnly.length;
-        files = otherOnly.slice(offset, offset + limit);
-        hasMore = offset + files.length < totalFiles;
-      } else {
-        const res = await client.listFiles({
-          kind: viewToFileKind(view),
-          q: query || undefined,
-          tag: tag ?? undefined,
-          limit,
-          offset,
-        });
-        files = res.files;
-        totalFiles = res.total;
-        hasMore = res.hasMore;
-      }
+      const res = await client.listFiles({
+        kind: view === "other" ? undefined : viewToFileKind(view),
+        kinds: view === "other" ? OTHER_FILE_KINDS : undefined,
+        q: query || undefined,
+        tag: tag ?? undefined,
+        limit,
+        offset,
+      });
+      files = res.files;
+      totalFiles = res.total;
+      hasMore = res.hasMore;
     }
 
     return renderHtml(
@@ -646,6 +681,58 @@ export function createArtbinRouter(
     );
   }
 
+  async function loadScopedTreeFilesForAsset(
+    detail: ArtbinFileDetail,
+  ): Promise<ArtbinFileRow[]> {
+    if (!client.listFolderTreeFiles) {
+      return [detail.file];
+    }
+    const rootFolderId =
+      detail.breadcrumbs[0]?.id ?? detail.folder?.id ?? detail.file.folder_id;
+    const rootSlug = detail.breadcrumbs[0]?.slug ?? detail.folder?.slug ?? "";
+
+    const [ownTree, providedDetail] = await Promise.all([
+      client.listFolderTreeFiles({ folderId: rootFolderId, limit: 20000 }),
+      rootSlug !== "_provided" && rootSlug !== "provided"
+        ? Promise.resolve(client.getFolder({ slug: "_provided", limit: 1 }))
+            .catch(() => null)
+            .then(
+              (found) =>
+                found ??
+                Promise.resolve(
+                  client.getFolder({ slug: "provided", limit: 1 }),
+                ).catch(() => null),
+            )
+        : Promise.resolve(null),
+    ]);
+
+    if (!providedDetail || providedDetail.folder.id === rootFolderId) {
+      return ownTree;
+    }
+
+    const providedTree = await client.listFolderTreeFiles({
+      folderId: providedDetail.folder.id,
+      limit: 20000,
+    });
+    if (providedTree.length === 0) return ownTree;
+
+    const seen = new Set<string>();
+    const combined: ArtbinFileRow[] = [];
+    for (const item of ownTree) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        combined.push(item);
+      }
+    }
+    for (const item of providedTree) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        combined.push(item);
+      }
+    }
+    return combined;
+  }
+
   const router = createRouter({
     defaultHandler: ({ request, url }) => renderError(request, url, 404),
   });
@@ -711,16 +798,53 @@ export function createArtbinRouter(
         if (!slug) {
           return renderError(request, url, 404, "Folder not found.");
         }
+        const query = (url.searchParams.get("q") ?? "").trim();
+        const rawLimit = Number(url.searchParams.get("limit") ?? "60");
+        const limit = Number.isFinite(rawLimit)
+          ? Math.min(Math.max(Math.trunc(rawLimit), 1), 200)
+          : 60;
+        const rawOffset = Number(url.searchParams.get("offset") ?? "0");
+        const offset = Number.isFinite(rawOffset)
+          ? Math.max(Math.trunc(rawOffset), 0)
+          : 0;
+
         const [detail, viewer] = await Promise.all([
-          client.getFolder({ slug }),
+          client.getFolder({
+            slug,
+            limit: query ? 1 : limit,
+            offset: query ? 0 : offset,
+          }),
           resolveViewer(request),
         ]);
         if (!detail) {
           return renderError(request, url, 404, "Folder not found.");
         }
-        const allFolders = viewer?.isOperator
-          ? await client.listFolders({ includeAll: true })
-          : [];
+
+        const [allFolders, searchRes] = await Promise.all([
+          viewer?.isOperator
+            ? client.listFolders({ includeAll: true })
+            : Promise.resolve([]),
+          query
+            ? client.listFiles({
+                folderId: detail.folder.id,
+                q: query,
+                sort: "name",
+                limit,
+                offset,
+              })
+            : Promise.resolve(null),
+        ]);
+
+        const pageFiles = searchRes ? searchRes.files : detail.files;
+        const totalFiles = searchRes
+          ? searchRes.total
+          : (detail.totalDirectFiles ??
+            detail.folder.directFileCount ??
+            detail.files.length);
+        const hasMore = searchRes
+          ? searchRes.hasMore
+          : Boolean(detail.hasMoreFiles);
+
         return renderHtml(
           <ArtbinFolderPage
             viewer={viewer}
@@ -728,6 +852,12 @@ export function createArtbinRouter(
             authOrigin={getAuthOriginFn(url)}
             detail={detail}
             allFolders={allFolders}
+            query={query}
+            files={pageFiles}
+            totalFiles={totalFiles}
+            limit={limit}
+            offset={offset}
+            hasMore={hasMore}
             notice={url.searchParams.get("notice")}
             error={url.searchParams.get("error")}
           />,
@@ -741,7 +871,7 @@ export function createArtbinRouter(
         const slug = decodeWildcardPath(params.path);
         if (!slug) return new Response("Folder not found", { status: 404 });
 
-        const detail = await client.getFolder({ slug });
+        const detail = await client.getFolder({ slug, limit: 1 });
         if (!detail) return new Response("Folder not found", { status: 404 });
 
         const currentHref = folderHref(detail.folder.slug);
@@ -757,6 +887,40 @@ export function createArtbinRouter(
           formStr(formData, "action") || formStr(formData, "_action");
 
         try {
+          if (
+            intent === "update-folder" ||
+            intent === "rename" ||
+            intent === "update-description"
+          ) {
+            const hasNameField = formData.has("name");
+            const hasDescField = formData.has("description");
+            const nextName = formStr(formData, "name");
+            if (hasNameField && !nextName) {
+              return redirect(
+                withQueryMessage(currentHref, {
+                  error: "Folder name cannot be empty",
+                }),
+                303,
+              );
+            }
+            const updated = await client.updateFolder(
+              {
+                id: detail.folder.id,
+                ...(hasNameField ? { name: nextName } : {}),
+                ...(hasDescField
+                  ? { description: formStr(formData, "description") || null }
+                  : {}),
+              },
+              auth.actorDid,
+            );
+            return redirect(
+              withQueryMessage(folderHref(updated.slug), {
+                notice: `Updated folder "${updated.name}".`,
+              }),
+              303,
+            );
+          }
+
           if (intent === "move-folder") {
             if (!client.moveFolder) {
               return redirect(
@@ -867,6 +1031,17 @@ export function createArtbinRouter(
           }
 
           if (intent === "delete-folder") {
+            if (formData.has("confirmName")) {
+              const confirmName = formStr(formData, "confirmName");
+              if (confirmName !== detail.folder.name) {
+                return redirect(
+                  withQueryMessage(currentHref, {
+                    error: "Folder name confirmation did not match",
+                  }),
+                  303,
+                );
+              }
+            }
             const parentSlug =
               detail.breadcrumbs.length >= 2
                 ? detail.breadcrumbs[detail.breadcrumbs.length - 2]!.slug
@@ -926,6 +1101,9 @@ export function createArtbinRouter(
         let bspViewerProps: BspViewerProps | null = null;
         let modelViewerProps: ModelViewerProps | null = null;
         let wadTextures: ArtbinWadTexturePreview[] | undefined;
+        let wadInfo: ArtbinWadPreviewInfo | null = null;
+        let textContent: string | null = null;
+        let textTruncated = false;
 
         const lowerName = detail.file.name.toLowerCase();
         const isBsp = detail.file.kind === "map" && lowerName.endsWith(".bsp");
@@ -936,39 +1114,51 @@ export function createArtbinRouter(
         const isWad = lowerName.endsWith(".wad");
 
         if (isBsp) {
-          const rootFolderId =
-            detail.breadcrumbs[0]?.id ??
-            detail.folder?.id ??
-            detail.file.folder_id;
-          const treeFiles = client.listFolderTreeFiles
-            ? await client.listFolderTreeFiles({
-                folderId: rootFolderId,
-                limit: 5000,
-              })
-            : [detail.file];
-          let headerBytes: Uint8Array | undefined;
-          let walkabilityUrl: string | undefined;
-          if (bucket) {
-            const walkabilityPath = detail.file.path.replace(
-              /\.bsp$/i,
-              ".tea-maps-walkability.json",
-            );
-            const [headObj, walkObj] = await Promise.all([
-              bucket.get(detail.file.path),
-              bucket.get(walkabilityPath),
-            ]);
-            if (headObj) {
-              headerBytes = await readBucketObjectBytes(headObj);
-            }
-            if (walkObj) {
-              walkabilityUrl = `/api/walkability/${encodeURIComponent(detail.file.id)}`;
-            }
-          }
-          const resolved = resolveBspViewerAssets(
-            detail.file,
-            treeFiles,
-            headerBytes,
+          const manifestPath = detail.file.path.replace(
+            /\.bsp$/i,
+            ".artbin-bsp.json",
           );
+          const walkabilityPath = detail.file.path.replace(
+            /\.bsp$/i,
+            ".tea-maps-walkability.json",
+          );
+          const [treeFiles, manifestObj, walkObj] = await Promise.all([
+            loadScopedTreeFilesForAsset(detail),
+            bucket ? bucket.get(manifestPath) : Promise.resolve(null),
+            bucket ? bucket.get(walkabilityPath) : Promise.resolve(null),
+          ]);
+
+          const manifest = manifestObj
+            ? parseBspDependencyManifest(
+                new TextDecoder().decode(
+                  await readBucketObjectBytes(manifestObj),
+                ),
+              )
+            : null;
+
+          let resolved;
+          if (manifest) {
+            resolved = resolveBspManifestAssets(
+              detail.file,
+              manifest,
+              treeFiles,
+            );
+          } else {
+            let bspBytes: Uint8Array | undefined;
+            if (bucket) {
+              const bspObj = await bucket.get(detail.file.path);
+              if (bspObj) {
+                bspBytes = await readBucketObjectBytes(bspObj);
+              }
+            }
+            resolved = resolveBspViewerAssets(detail.file, treeFiles, bspBytes);
+          }
+
+          const walkabilityUrl =
+            walkObj && resolved.format !== "quake2-bsp38"
+              ? `/api/walkability/${encodeURIComponent(detail.file.id)}`
+              : undefined;
+
           bspViewerProps = {
             bspUrl: mediaFileHref(detail.file),
             wadUrls: resolved.wadUrls,
@@ -979,12 +1169,13 @@ export function createArtbinRouter(
             skybox: resolved.skyboxUrls,
             sprites: resolved.spriteUrls,
             sounds: resolved.soundUrls,
+            height: 560,
           };
         } else if (modelFormat) {
           const folderFiles = client.listFolderTreeFiles
             ? await client.listFolderTreeFiles({
                 folderId: detail.file.folder_id,
-                limit: 1000,
+                limit: 2000,
               })
             : [detail.file];
           const resolved = resolveModelViewerAssets(detail.file, folderFiles);
@@ -996,19 +1187,54 @@ export function createArtbinRouter(
               textureUrl: resolved.textureUrl,
               textures: resolved.availableTextures,
               animUrls: resolved.animUrls,
+              resourceMap: resolved.resourceMap,
+              height: 450,
             };
           }
         } else if (isWad && bucket) {
           const wadObj = await bucket.get(detail.file.path);
           if (wadObj) {
             const wadBytes = await readBucketObjectBytes(wadObj);
-            const inspected = inspectWadBuffer(wadBytes);
-            wadTextures = inspected.textures.map((t) => ({
-              name: t.name,
-              width: t.width,
-              height: t.height,
-              url: wadTextureHref(detail.file.id, t.name),
-            }));
+            const inspected = tryInspectWadBuffer(wadBytes);
+            if (inspected) {
+              const nameCounts = new Map<string, number>();
+              for (const tex of inspected.textures) {
+                const key = tex.name.toLowerCase();
+                nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+              }
+              wadInfo = {
+                version: inspected.version,
+                lumpCount: inspected.lumpCount,
+                warnings: inspected.warnings,
+              };
+              wadTextures = inspected.textures.map((t) => {
+                const hasDuplicate =
+                  (nameCounts.get(t.name.toLowerCase()) ?? 0) > 1;
+                const urlKey = hasDuplicate ? `${t.name}~${t.index}` : t.name;
+                return {
+                  index: t.index,
+                  name: t.name,
+                  width: t.width,
+                  height: t.height,
+                  isTransparent: t.isTransparent,
+                  url: wadTextureHref(detail.file.id, urlKey),
+                };
+              });
+            }
+          }
+        } else if (isTextPreviewableFile(detail.file) && bucket) {
+          if (detail.file.size > MAX_TEXT_PREVIEW_BYTES) {
+            textTruncated = true;
+          } else {
+            const textObj = await bucket.get(detail.file.path);
+            if (textObj) {
+              const textBytes = await readBucketObjectBytes(textObj);
+              if (textBytes.byteLength > MAX_TEXT_PREVIEW_BYTES) {
+                textTruncated = true;
+              } else {
+                textContent = decodeUtf8TextPreview(textBytes);
+              }
+            }
           }
         }
 
@@ -1021,6 +1247,9 @@ export function createArtbinRouter(
             bspViewerProps={bspViewerProps}
             modelViewerProps={modelViewerProps}
             wadTextures={wadTextures}
+            wadInfo={wadInfo}
+            textContent={textContent}
+            textTruncated={textTruncated}
             notice={url.searchParams.get("notice")}
             error={url.searchParams.get("error")}
           />,
@@ -1102,10 +1331,17 @@ export function createArtbinRouter(
               auth.actorDid,
             );
             if (bucket && deleted.path) {
-              await bucket.delete(deleted.path);
+              const keysToDelete = new Set<string>([deleted.path]);
               if (detail.file.has_preview) {
-                await bucket.delete(`${deleted.path}.preview.png`);
+                keysToDelete.add(`${deleted.path}.preview.png`);
+                keysToDelete.add(`${deleted.path}.thumbnail.webp`);
               }
+              for (const derivative of bspDerivativeKeys(deleted.path)) {
+                keysToDelete.add(derivative);
+              }
+              await Promise.all(
+                [...keysToDelete].map((key) => bucket.delete(key)),
+              );
             }
             const targetHref = detail.folder
               ? folderHref(detail.folder.slug)
@@ -1145,7 +1381,7 @@ export function createArtbinRouter(
     if (!slug) {
       return new Response("Folder preview not found", { status: 404 });
     }
-    const detail = await client.getFolder({ slug });
+    const detail = await client.getFolder({ slug, limit: 1 });
     const previewPath = detail?.folder.preview_path;
     if (!previewPath) {
       return new Response("Folder preview not found", { status: 404 });
@@ -1154,8 +1390,12 @@ export function createArtbinRouter(
     if (!obj) {
       return new Response("Folder preview object not found", { status: 404 });
     }
+    const detectedMime = detectMimeType(previewPath);
+    const contentType = detectedMime.startsWith("image/")
+      ? detectedMime
+      : obj.httpMetadata?.contentType || "image/png";
     const headers = new Headers();
-    headers.set("Content-Type", "image/png");
+    headers.set("Content-Type", contentType);
     headers.set("Cache-Control", "public, max-age=86400");
     const etag =
       obj.httpEtag ||
@@ -1188,7 +1428,7 @@ export function createArtbinRouter(
     const treeFiles = client.listFolderTreeFiles
       ? await client.listFolderTreeFiles({
           folderId: detail.folder.id,
-          limit: 2000,
+          limit: 20000,
         })
       : detail.files;
     const prefix = `${detail.folder.slug}/`;
@@ -1250,8 +1490,39 @@ export function createArtbinRouter(
       return new Response("WAD object not found", { status: 404 });
     }
     const wadBytes = await readBucketObjectBytes(obj);
-    const textureName = decodeURIComponent(params.textureName);
-    const png = await extractWadTexturePng(wadBytes, textureName);
+    const inspected = tryInspectWadBuffer(wadBytes);
+    if (!inspected) {
+      return new Response("Invalid WAD file", { status: 422 });
+    }
+
+    let paletteBytes: Uint8Array | undefined;
+    if (inspected.version === "WAD2") {
+      const scopedFiles = await loadScopedTreeFilesForAsset(detail);
+      const paletteFile = resolveSiblingPaletteFile(
+        detail.file.path,
+        scopedFiles,
+      );
+      if (paletteFile) {
+        const palObj = await bucket.get(paletteFile.path);
+        if (palObj) {
+          paletteBytes = await readBucketObjectBytes(palObj);
+        }
+      }
+    }
+
+    let textureName: string;
+    try {
+      textureName = decodeURIComponent(params.textureName);
+    } catch {
+      return new Response("Invalid texture name", { status: 400 });
+    }
+
+    let png;
+    try {
+      png = await extractWadTexturePng(wadBytes, textureName, paletteBytes);
+    } catch {
+      png = null;
+    }
     if (!png) {
       return new Response("WAD texture not found", { status: 404 });
     }
@@ -1279,15 +1550,36 @@ export function createArtbinRouter(
       return new Response("Media not found", { status: 404 });
     }
 
+    const wantThumbnail = url.searchParams.get("thumbnail") === "1";
     const wantPreview = url.searchParams.get("preview") === "1";
     const wantDecode = url.searchParams.get("decode") === "1";
     let obj = null;
-    let servedPreview = false;
+    let derivativeKind: "thumbnail" | "preview" | null = null;
+    let derivativeContentType: "image/webp" | "image/png" | null = null;
 
-    if (wantPreview) {
+    if (wantThumbnail) {
+      obj = await bucket.get(`${detail.file.path}.thumbnail.webp`);
+      if (obj) {
+        derivativeKind = "thumbnail";
+        derivativeContentType = "image/webp";
+      } else {
+        obj = await bucket.get(`${detail.file.path}.preview.png`);
+        if (obj) {
+          derivativeKind = "preview";
+          derivativeContentType = "image/png";
+        }
+      }
+    } else if (wantPreview) {
       obj = await bucket.get(`${detail.file.path}.preview.png`);
       if (obj) {
-        servedPreview = true;
+        derivativeKind = "preview";
+        derivativeContentType = "image/png";
+      } else {
+        obj = await bucket.get(`${detail.file.path}.thumbnail.webp`);
+        if (obj) {
+          derivativeKind = "thumbnail";
+          derivativeContentType = "image/webp";
+        }
       }
     }
     if (!obj) {
@@ -1297,9 +1589,32 @@ export function createArtbinRouter(
       return new Response("Media object not found", { status: 404 });
     }
 
-    if (wantDecode && !servedPreview) {
+    if (wantDecode && !derivativeKind) {
       const rawBytes = await readBucketObjectBytes(obj);
-      const decoded = await decodeGameTexturePng(rawBytes, detail.file.name);
+      let paletteBytes: Uint8Array | undefined;
+      if (detail.file.name.toLowerCase().endsWith(".wal")) {
+        const scopedFiles = await loadScopedTreeFilesForAsset(detail);
+        const colormapFile = resolveSiblingWalColormapFile(
+          detail.file.path,
+          scopedFiles,
+        );
+        if (colormapFile) {
+          const cmObj = await bucket.get(colormapFile.path);
+          if (cmObj) {
+            paletteBytes = await readBucketObjectBytes(cmObj);
+          }
+        }
+      }
+      let decoded = null;
+      try {
+        decoded = await decodeGameTexturePng(
+          rawBytes,
+          detail.file.name,
+          paletteBytes,
+        );
+      } catch {
+        decoded = null;
+      }
       if (decoded) {
         return new Response(
           decoded.png.buffer.slice(
@@ -1321,8 +1636,8 @@ export function createArtbinRouter(
     if (typeof obj.writeHttpMetadata === "function") {
       obj.writeHttpMetadata(headers);
     }
-    if (servedPreview) {
-      headers.set("Content-Type", "image/png");
+    if (derivativeContentType) {
+      headers.set("Content-Type", derivativeContentType);
     } else {
       headers.set(
         "Content-Type",
@@ -1331,12 +1646,13 @@ export function createArtbinRouter(
           "application/octet-stream",
       );
     }
+    const etagSuffix = derivativeKind ? `-${derivativeKind}` : "";
     const etag =
       obj.httpEtag ||
       (obj.etag ? `"${obj.etag.replace(/^"+|"+$/g, "")}"` : null) ||
       (detail.file.sha256
-        ? `"${detail.file.sha256}${servedPreview ? "-preview" : ""}"`
-        : `"${detail.file.id}${servedPreview ? "-preview" : ""}"`);
+        ? `"${detail.file.sha256}${etagSuffix}"`
+        : `"${detail.file.id}${etagSuffix}"`);
     headers.set("ETag", etag);
     headers.set("Cache-Control", "public, max-age=31536000, immutable");
 
@@ -1408,9 +1724,48 @@ export function createArtbinRouter(
         const q = url.searchParams.get("q")?.trim() || undefined;
         const tag = url.searchParams.get("tag")?.trim() || undefined;
         const folderId = url.searchParams.get("folderId")?.trim() || undefined;
+        const rawDirectOnly = url.searchParams.get("directOnly")?.trim();
+        const directOnly =
+          rawDirectOnly === "1" || rawDirectOnly === "true" || undefined;
+
+        const rawSort = url.searchParams.get("sort")?.trim();
+        let sort: "recent" | "name" | undefined;
+        if (rawSort) {
+          if (rawSort !== "recent" && rawSort !== "name") {
+            return Response.json(
+              { error: `Invalid sort order: ${rawSort}` },
+              { status: 400 },
+            );
+          }
+          sort = rawSort;
+        }
+
+        const rawKinds = url.searchParams.get("kinds")?.trim();
+        let kinds: ArtbinFileKind[] | undefined;
+        if (rawKinds) {
+          const parsedKinds: ArtbinFileKind[] = [];
+          for (const part of rawKinds.split(",")) {
+            const clean = part.trim();
+            if (!clean) continue;
+            const parsed = parseArtbinKind(clean);
+            if (!parsed) {
+              return Response.json(
+                { error: `Invalid asset kind: ${clean}` },
+                { status: 400 },
+              );
+            }
+            if (!parsedKinds.includes(parsed)) {
+              parsedKinds.push(parsed);
+            }
+          }
+          if (parsedKinds.length > 0) {
+            kinds = parsedKinds;
+          }
+        }
+
         const rawKind = url.searchParams.get("kind")?.trim();
         let kind: ArtbinFileKind | undefined;
-        if (rawKind) {
+        if (rawKind && !kinds) {
           const parsed = parseArtbinKind(rawKind);
           if (!parsed) {
             return Response.json(
@@ -1443,12 +1798,16 @@ export function createArtbinRouter(
           q,
           tag,
           folderId,
+          directOnly,
           kind,
+          kinds,
+          sort,
           limit,
           offset,
         });
         return Response.json({
           assets: res.files,
+          files: res.files,
           total: res.total,
           hasMore: res.hasMore,
         });

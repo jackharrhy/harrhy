@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   getModelFormat,
+  parseBspDependencyManifest,
+  resolveBspManifestAssets,
   resolveBspViewerAssets,
   resolveModelViewerAssets,
+  resolveSiblingPaletteFile,
+  resolveSiblingWalColormapFile,
   type ArtbinAssetCandidate,
 } from "../src/orbs/artbin/bsp.ts";
 import {
@@ -12,6 +16,7 @@ import {
   encodeRgbaToPng,
   extractWadTexturePng,
   inspectWadBuffer,
+  tryInspectWadBuffer,
 } from "../src/orbs/artbin/wad.ts";
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -176,6 +181,60 @@ function buildMinimalWad3(textureName: string): Uint8Array {
   return wad;
 }
 
+function buildMinimalWad2(textureNames: readonly string[]): Uint8Array {
+  const width = 16;
+  const height = 16;
+  const mip0Size = width * height;
+  const mip1Size = (width >> 1) * (height >> 1);
+  const mip2Size = (width >> 2) * (height >> 2);
+  const mip3Size = (width >> 3) * (height >> 3);
+  const offset0 = 40;
+  const offset1 = offset0 + mip0Size;
+  const offset2 = offset1 + mip1Size;
+  const offset3 = offset2 + mip2Size;
+  const miptexSize = offset3 + mip3Size;
+
+  const lumps: Uint8Array[] = textureNames.map((textureName, idx) => {
+    const miptex = new Uint8Array(miptexSize);
+    const mipView = new DataView(miptex.buffer);
+    for (let i = 0; i < Math.min(15, textureName.length); i += 1) {
+      miptex[i] = textureName.charCodeAt(i);
+    }
+    mipView.setUint32(16, width, true);
+    mipView.setUint32(20, height, true);
+    mipView.setUint32(24, offset0, true);
+    mipView.setUint32(28, offset1, true);
+    mipView.setUint32(32, offset2, true);
+    mipView.setUint32(36, offset3, true);
+    // Pixel 0 uses palette index (idx + 1)
+    miptex[offset0] = idx + 1;
+    return miptex;
+  });
+
+  const dirOffset = 12 + lumps.length * miptexSize;
+  const wad = new Uint8Array(dirOffset + lumps.length * 32);
+  const wadView = new DataView(wad.buffer);
+  wad.set([0x57, 0x41, 0x44, 0x32], 0); // "WAD2"
+  wadView.setUint32(4, lumps.length, true);
+  wadView.setUint32(8, dirOffset, true);
+
+  lumps.forEach((lump, idx) => {
+    const lumpOffset = 12 + idx * miptexSize;
+    wad.set(lump, lumpOffset);
+    const entryOffset = dirOffset + idx * 32;
+    wadView.setUint32(entryOffset, lumpOffset, true);
+    wadView.setUint32(entryOffset + 4, miptexSize, true);
+    wadView.setUint32(entryOffset + 8, miptexSize, true);
+    wad[entryOffset + 12] = 0x44; // WAD2_MIPTEX
+    wad[entryOffset + 13] = 0;
+    const name = textureNames[idx]!;
+    for (let i = 0; i < Math.min(15, name.length); i += 1) {
+      wad[entryOffset + 16 + i] = name.charCodeAt(i);
+    }
+  });
+  return wad;
+}
+
 describe("artbin wad & pure-TS PNG encoder", () => {
   it("encodes valid PNG with verified IHDR/IDAT/IEND chunks and CRCs", async () => {
     const rgba = new Uint8Array([
@@ -270,6 +329,31 @@ describe("artbin wad & pure-TS PNG encoder", () => {
     // Pixel 1 -> palette index 255 on '{' texture -> alpha 0
     assert.equal(scanlines[8], 0);
   });
+
+  it("decodes WAD2 textures with custom palette.lmp, disambiguates duplicate names, and rejects non-WAD2/3 buffers safely", async () => {
+    const wad2 = buildMinimalWad2(["brick", "brick"]);
+    const customPalette = new Uint8Array(768);
+    // Index 1 = (250, 12, 180), Index 2 = (14, 222, 99)
+    customPalette.set([250, 12, 180], 3);
+    customPalette.set([14, 222, 99], 6);
+
+    const first = await extractWadTexturePng(wad2, "brick~0", customPalette);
+    const second = await extractWadTexturePng(wad2, "brick~1", customPalette);
+    assert.ok(first);
+    assert.ok(second);
+
+    const scan1 = await zlibInflate(parsePngChunks(first.png)[1]!.data);
+    const scan2 = await zlibInflate(parsePngChunks(second.png)[1]!.data);
+    assert.deepEqual([...scan1.subarray(1, 5)], [250, 12, 180, 255]);
+    assert.deepEqual([...scan2.subarray(1, 5)], [14, 222, 99, 255]);
+
+    // Doom IWAD header ("IWAD") returns null rather than throwing
+    const doomIwad = new TextEncoder().encode(
+      "IWAD\x00\x00\x00\x00\x0c\x00\x00\x00",
+    );
+    assert.equal(tryInspectWadBuffer(doomIwad), null);
+    assert.equal(await extractWadTexturePng(doomIwad, "PLAYPAL"), null);
+  });
 });
 
 describe("artbin bsp & model asset helpers", () => {
@@ -305,6 +389,38 @@ describe("artbin bsp & model asset helpers", () => {
     assert.deepEqual(
       resolvedObj.availableTextures.map((t) => t.name),
       ["crate.png", "wood.png"],
+    );
+    assert.equal(resolvedObj.resourceMap["crate.png"], "/media/t2/crate.png");
+    assert.equal(resolvedObj.resourceMap["wood.png"], "/media/t1/wood.png");
+
+    // Doom 3 MD5 mesh with .tga normal map (_local.tga) vs diffuse (_d.tga)
+    const d3Md5: ArtbinAssetCandidate = {
+      id: "d3-1",
+      name: "hellknight.md5mesh",
+      path: "doom3/models/hellknight.md5mesh",
+    };
+    const resolvedD3 = resolveModelViewerAssets(d3Md5, [
+      d3Md5,
+      {
+        id: "d3-nrm",
+        name: "hellknight_local.tga",
+        path: "doom3/models/hellknight_local.tga",
+        has_preview: 0,
+      },
+      {
+        id: "d3-dif",
+        name: "hellknight_d.tga",
+        path: "doom3/models/hellknight_d.tga",
+        has_preview: 0,
+      },
+    ]);
+    assert.equal(
+      resolvedD3.textureUrl,
+      "/media/d3-dif/hellknight_d.tga?decode=1",
+    );
+    assert.equal(
+      resolvedD3.resourceMap["hellknight_d.tga"],
+      "/media/d3-dif/hellknight_d.tga?decode=1",
     );
 
     const md5File: ArtbinAssetCandidate = {
@@ -417,6 +533,58 @@ describe("artbin bsp & model asset helpers", () => {
     assert.equal(
       q2Resolved.gameAssetUrls["pics/colormap.pcx"],
       "/media/cm-1/colormap.pcx",
+    );
+
+    // Precomputed .artbin-bsp.json manifest resolves WADs, skybox, and _provided fallbacks
+    const manifestJson = JSON.stringify({
+      format: "goldsrc-bsp30",
+      version: 30,
+      warnings: [],
+      assets: {
+        palette: null,
+        wads: [
+          {
+            kind: "wad",
+            reference: {
+              declaredPath: "halflife.wad",
+              basename: "halflife.wad",
+            },
+            candidates: ["halflife.wad"],
+          },
+          {
+            kind: "wad",
+            reference: { declaredPath: "de_dust.wad", basename: "de_dust.wad" },
+            candidates: ["de_dust.wad"],
+          },
+        ],
+        textures: [],
+        skybox: null,
+        sprites: [],
+        sounds: [],
+      },
+    });
+    const parsedManifest = parseBspDependencyManifest(manifestJson);
+    assert.ok(parsedManifest);
+    const manifestResolved = resolveBspManifestAssets(
+      bspFile,
+      parsedManifest,
+      allFiles,
+    );
+    assert.equal(manifestResolved.format, "goldsrc-bsp30");
+    assert.deepEqual(manifestResolved.wadUrls, [
+      "/media/wad-provided/halflife.wad",
+      "/media/wad-near/de_dust.wad",
+    ]);
+
+    assert.equal(
+      resolveSiblingPaletteFile("id1/textures/quake.wad", allFiles)?.id,
+      "pal-q1",
+    );
+    assert.equal(
+      resolveSiblingWalColormapFile("baseq2/textures/e1u1/wall.wal", [
+        { id: "cm-1", name: "colormap.pcx", path: "baseq2/pics/colormap.pcx" },
+      ])?.id,
+      "cm-1",
     );
   });
 });

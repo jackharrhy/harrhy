@@ -60,6 +60,8 @@ export interface ArtbinFolderDetail {
   readonly breadcrumbs: ArtbinBreadcrumb[];
   readonly subfolders: ArtbinFolderWithCounts[];
   readonly files: ArtbinFileWithTags[];
+  readonly totalDirectFiles?: number;
+  readonly hasMoreFiles?: boolean;
 }
 
 export interface ArtbinFileListResult {
@@ -68,11 +70,19 @@ export interface ArtbinFileListResult {
   readonly hasMore: boolean;
 }
 
+interface ArtbinSiblingFile {
+  readonly id: string;
+  readonly name: string;
+  readonly path: string;
+}
+
 export interface ArtbinFileDetail {
   readonly file: ArtbinFileRow;
   readonly folder: ArtbinFolderRow | null;
   readonly breadcrumbs: ArtbinBreadcrumb[];
   readonly tags: ArtbinTagRow[];
+  readonly prevFile?: ArtbinSiblingFile | null;
+  readonly nextFile?: ArtbinSiblingFile | null;
 }
 
 export interface ArtbinTagWithCount extends ArtbinTagRow {
@@ -97,13 +107,18 @@ export interface ListArtbinFoldersInput {
 
 export interface GetArtbinFolderInput {
   readonly slug: string;
+  readonly limit?: number;
+  readonly offset?: number;
 }
 
 export interface ListArtbinFilesInput {
   readonly folderId?: string;
+  readonly directOnly?: boolean;
   readonly kind?: ArtbinFileKind;
+  readonly kinds?: readonly ArtbinFileKind[];
   readonly tag?: string;
   readonly q?: string;
+  readonly sort?: "recent" | "name";
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -316,6 +331,19 @@ const ArtbinOrb = defineOrb({
           .trim()
           .min(1)
           .describe("Folder slug path (e.g. 'quake/textures')"),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe("Maximum direct files to return (default 500)"),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Direct files pagination offset (default 0)"),
       }),
       (ctx, input) => (ctx.env as ArtbinRpcDelegate).getFolder(input),
       {
@@ -329,12 +357,26 @@ const ArtbinOrb = defineOrb({
         folderId: z
           .string()
           .optional()
-          .describe("Filter to a folder and its descendants"),
+          .describe("Filter to a folder (and its descendants by default)"),
+        directOnly: z
+          .boolean()
+          .optional()
+          .describe(
+            "When true with folderId, return only direct files in that folder",
+          ),
         kind: fileKindSchema
           .optional()
           .describe("Filter by asset kind (texture, model, audio, map, etc.)"),
+        kinds: z
+          .array(fileKindSchema)
+          .optional()
+          .describe("Filter by multiple asset kinds"),
         tag: z.string().optional().describe("Filter by tag slug"),
         q: z.string().optional().describe("Filename or path search query"),
+        sort: z
+          .enum(["recent", "name"])
+          .optional()
+          .describe("Sort order ('recent' or alphabetical 'name')"),
         limit: z
           .number()
           .int()
@@ -679,6 +721,51 @@ const ArtbinOrb = defineOrb({
   },
 });
 
+const SQLITE_IN_BATCH_SIZE = 80;
+
+const COLLAGE_WEB_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/bmp",
+  "image/svg+xml",
+  "image/avif",
+  "image/x-icon",
+]);
+
+function chunkArray<T>(
+  items: readonly T[],
+  size = SQLITE_IN_BATCH_SIZE,
+): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+function isCollagePreviewableRow(row: {
+  name: string;
+  mime_type: string;
+  has_preview: number;
+}): boolean {
+  if (row.has_preview === 1) return true;
+  const mime = row.mime_type.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (COLLAGE_WEB_IMAGE_MIMES.has(mime)) return true;
+  const lower = row.name.toLowerCase();
+  return lower.endsWith(".tga") || lower.endsWith(".wal");
+}
+
+export function bspDerivativeKeys(filePath: string): string[] {
+  if (!/\.bsp$/i.test(filePath)) return [];
+  return [
+    `${filePath}.thumbnail.webp`,
+    filePath.replace(/\.bsp$/i, ".artbin-bsp.json"),
+    filePath.replace(/\.bsp$/i, ".tea-maps-walkability.json"),
+  ];
+}
+
 function escapeLikePattern(raw: string): string {
   return raw
     .replaceAll("\\", "\\\\")
@@ -810,6 +897,7 @@ export async function createArtbinStore(
           id: artbinFiles.id,
           name: artbinFiles.name,
           kind: artbinFiles.kind,
+          mime_type: artbinFiles.mime_type,
           has_preview: artbinFiles.has_preview,
           folder_id: artbinFiles.folder_id,
         })
@@ -824,6 +912,7 @@ export async function createArtbinStore(
         .all();
 
       for (const row of previewRows) {
+        if (!isCollagePreviewableRow(row)) continue;
         const list = directPreviewsByFolder.get(row.folder_id);
         const item: ArtbinFolderPreviewFile = {
           id: row.id,
@@ -915,26 +1004,71 @@ export async function createArtbinStore(
     return trail;
   }
 
+  function buildFolderScopeCondition(rootFolderId: string) {
+    const { allFolders, byId, childrenByParent } = buildFolderTreeState();
+    const rootFolder = byId.get(rootFolderId);
+    if (!rootFolder) return null;
+
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    const queue = [rootFolderId];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (seen.has(current)) continue;
+      seen.add(current);
+      ids.push(current);
+      for (const child of childrenByParent.get(current) ?? []) {
+        queue.push(child.id);
+      }
+    }
+    if (ids.length === 0) return null;
+    if (ids.length <= SQLITE_IN_BATCH_SIZE) {
+      return inArray(artbinFiles.folder_id, ids);
+    }
+
+    const prefix = `${rootFolder.slug}/`;
+    const slugMatchCount = allFolders.filter(
+      (f) => f.slug === rootFolder.slug || f.slug.startsWith(prefix),
+    ).length;
+    if (slugMatchCount === ids.length) {
+      const folderSubquery = db
+        .select({ id: artbinFolders.id })
+        .from(artbinFolders)
+        .where(
+          or(
+            eq(artbinFolders.slug, rootFolder.slug),
+            sql`${artbinFolders.slug} LIKE ${`${escapeLikePattern(rootFolder.slug)}/%`} ESCAPE '\\'`,
+          ),
+        );
+      return inArray(artbinFiles.folder_id, folderSubquery);
+    }
+
+    return inArray(artbinFiles.folder_id, ids);
+  }
+
   function getTagsByFileIds(
     fileIds: readonly string[],
   ): Map<string, ArtbinTagRow[]> {
     const result = new Map<string, ArtbinTagRow[]>();
     if (fileIds.length === 0) return result;
-    const rows = db
-      .select({
-        fileId: artbinFileTags.file_id,
-        tag: artbinTags,
-      })
-      .from(artbinFileTags)
-      .innerJoin(artbinTags, eq(artbinFileTags.tag_id, artbinTags.id))
-      .where(inArray(artbinFileTags.file_id, [...fileIds]))
-      .orderBy(asc(artbinTags.name))
-      .all();
 
-    for (const row of rows) {
-      const list = result.get(row.fileId);
-      if (list) list.push(row.tag);
-      else result.set(row.fileId, [row.tag]);
+    for (const batch of chunkArray(fileIds)) {
+      const rows = db
+        .select({
+          fileId: artbinFileTags.file_id,
+          tag: artbinTags,
+        })
+        .from(artbinFileTags)
+        .innerJoin(artbinTags, eq(artbinFileTags.tag_id, artbinTags.id))
+        .where(inArray(artbinFileTags.file_id, batch))
+        .orderBy(asc(artbinTags.name))
+        .all();
+
+      for (const row of rows) {
+        const list = result.get(row.fileId);
+        if (list) list.push(row.tag);
+        else result.set(row.fileId, [row.tag]);
+      }
     }
     return result;
   }
@@ -997,23 +1131,38 @@ export async function createArtbinStore(
       (child) => toFolderWithCounts(child, totalCountById, previewFilesById),
     );
     const breadcrumbs = getBreadcrumbs(freshFolder.id, byId);
-    const fileRows = db
-      .select()
-      .from(artbinFiles)
-      .where(
-        and(
-          eq(artbinFiles.folder_id, freshFolder.id),
-          eq(artbinFiles.status, "approved"),
-        ),
-      )
-      .orderBy(asc(artbinFiles.name), asc(artbinFiles.id))
-      .all();
+    const limit = Math.min(Math.max(input.limit ?? 500, 1), 500);
+    const offset = Math.max(input.offset ?? 0, 0);
+    const directWhere = and(
+      eq(artbinFiles.folder_id, freshFolder.id),
+      eq(artbinFiles.status, "approved"),
+    );
+    const totalDirectFiles =
+      db
+        .select({ n: sql<number>`count(*)` })
+        .from(artbinFiles)
+        .where(directWhere)
+        .get()?.n ?? 0;
+
+    const fileRows =
+      totalDirectFiles === 0 || offset >= totalDirectFiles
+        ? []
+        : db
+            .select()
+            .from(artbinFiles)
+            .where(directWhere)
+            .orderBy(asc(artbinFiles.name), asc(artbinFiles.id))
+            .limit(limit)
+            .offset(offset)
+            .all();
 
     return {
       folder: toFolderWithCounts(freshFolder, totalCountById, previewFilesById),
       breadcrumbs,
       subfolders,
       files: attachTagsToFiles(fileRows),
+      totalDirectFiles,
+      hasMoreFiles: offset + fileRows.length < totalDirectFiles,
     };
   }
 
@@ -1024,14 +1173,21 @@ export async function createArtbinStore(
     const conditions = [eq(artbinFiles.status, "approved")];
 
     if (input.folderId?.trim()) {
-      const folderIds = getDescendantFolderIds(input.folderId.trim());
-      if (folderIds.length === 0) {
-        return { files: [], total: 0, hasMore: false };
+      const cleanFolderId = input.folderId.trim();
+      if (input.directOnly) {
+        conditions.push(eq(artbinFiles.folder_id, cleanFolderId));
+      } else {
+        const folderCond = buildFolderScopeCondition(cleanFolderId);
+        if (!folderCond) {
+          return { files: [], total: 0, hasMore: false };
+        }
+        conditions.push(folderCond);
       }
-      conditions.push(inArray(artbinFiles.folder_id, folderIds));
     }
 
-    if (input.kind) {
+    if (input.kinds && input.kinds.length > 0) {
+      conditions.push(inArray(artbinFiles.kind, [...input.kinds]));
+    } else if (input.kind) {
       conditions.push(eq(artbinFiles.kind, input.kind));
     }
 
@@ -1053,16 +1209,11 @@ export async function createArtbinStore(
       if (!tagRow) {
         return { files: [], total: 0, hasMore: false };
       }
-      const taggedIds = db
+      const taggedSubquery = db
         .select({ fileId: artbinFileTags.file_id })
         .from(artbinFileTags)
-        .where(eq(artbinFileTags.tag_id, tagRow.id))
-        .all()
-        .map((r) => r.fileId);
-      if (taggedIds.length === 0) {
-        return { files: [], total: 0, hasMore: false };
-      }
-      conditions.push(inArray(artbinFiles.id, taggedIds));
+        .where(eq(artbinFileTags.tag_id, tagRow.id));
+      conditions.push(inArray(artbinFiles.id, taggedSubquery));
     }
 
     const queryText = input.q?.trim().toLowerCase() ?? "";
@@ -1086,18 +1237,29 @@ export async function createArtbinStore(
       return { files: [], total, hasMore: false };
     }
 
-    const rows = db
-      .select()
-      .from(artbinFiles)
-      .where(whereClause)
-      .orderBy(
-        desc(artbinFiles.created_at),
-        asc(artbinFiles.name),
-        asc(artbinFiles.id),
-      )
-      .limit(limit)
-      .offset(offset)
-      .all();
+    const sortMode = input.sort ?? (input.directOnly ? "name" : "recent");
+    const rows =
+      sortMode === "name"
+        ? db
+            .select()
+            .from(artbinFiles)
+            .where(whereClause)
+            .orderBy(asc(artbinFiles.name), asc(artbinFiles.id))
+            .limit(limit)
+            .offset(offset)
+            .all()
+        : db
+            .select()
+            .from(artbinFiles)
+            .where(whereClause)
+            .orderBy(
+              desc(artbinFiles.created_at),
+              asc(artbinFiles.name),
+              asc(artbinFiles.id),
+            )
+            .limit(limit)
+            .offset(offset)
+            .all();
 
     return {
       files: attachTagsToFiles(rows),
@@ -1111,18 +1273,13 @@ export async function createArtbinStore(
   ): ArtbinFileRow[] {
     const folderId = input.folderId.trim();
     if (!folderId) return [];
-    const folderIds = getDescendantFolderIds(folderId);
-    if (folderIds.length === 0) return [];
+    const folderCond = buildFolderScopeCondition(folderId);
+    if (!folderCond) return [];
     const limit = Math.min(Math.max(input.limit ?? 5000, 1), 20000);
     return db
       .select()
       .from(artbinFiles)
-      .where(
-        and(
-          eq(artbinFiles.status, "approved"),
-          inArray(artbinFiles.folder_id, folderIds),
-        ),
-      )
+      .where(and(eq(artbinFiles.status, "approved"), folderCond))
       .orderBy(asc(artbinFiles.path), asc(artbinFiles.id))
       .limit(limit)
       .all();
@@ -1152,11 +1309,63 @@ export async function createArtbinStore(
     const breadcrumbs = folder ? getBreadcrumbs(folder.id, byId) : [];
     const tags = getTagsByFileIds([file.id]).get(file.id) ?? [];
 
+    const prevFile =
+      db
+        .select({
+          id: artbinFiles.id,
+          name: artbinFiles.name,
+          path: artbinFiles.path,
+        })
+        .from(artbinFiles)
+        .where(
+          and(
+            eq(artbinFiles.folder_id, file.folder_id),
+            eq(artbinFiles.status, "approved"),
+            or(
+              sql`${artbinFiles.name} < ${file.name}`,
+              and(
+                eq(artbinFiles.name, file.name),
+                sql`${artbinFiles.id} < ${file.id}`,
+              ),
+            ),
+          ),
+        )
+        .orderBy(desc(artbinFiles.name), desc(artbinFiles.id))
+        .limit(1)
+        .get() ?? null;
+
+    const nextFile =
+      db
+        .select({
+          id: artbinFiles.id,
+          name: artbinFiles.name,
+          path: artbinFiles.path,
+        })
+        .from(artbinFiles)
+        .where(
+          and(
+            eq(artbinFiles.folder_id, file.folder_id),
+            eq(artbinFiles.status, "approved"),
+            or(
+              sql`${artbinFiles.name} > ${file.name}`,
+              and(
+                eq(artbinFiles.name, file.name),
+                sql`${artbinFiles.id} > ${file.id}`,
+              ),
+            ),
+          ),
+        )
+        .orderBy(asc(artbinFiles.name), asc(artbinFiles.id))
+        .limit(1)
+        .get() ?? null;
+
     return {
       file,
       folder,
       breadcrumbs,
       tags,
+      prevFile,
+      nextFile,
     };
   }
 
@@ -1253,9 +1462,9 @@ export async function createArtbinStore(
     const conditions = [eq(artbinFiles.status, "approved")];
 
     if (input.folderId?.trim()) {
-      const folderIds = getDescendantFolderIds(input.folderId.trim());
-      if (folderIds.length === 0) return null;
-      conditions.push(inArray(artbinFiles.folder_id, folderIds));
+      const folderCond = buildFolderScopeCondition(input.folderId.trim());
+      if (!folderCond) return null;
+      conditions.push(folderCond);
     }
 
     if (input.kind) {
@@ -1278,7 +1487,11 @@ export async function createArtbinStore(
     parentSlug: string | null,
     name: string,
   ): string {
-    const segment = slugifySegment(name) || "folder";
+    const trimmed = name.trim();
+    const isInternalRoot = parentSlug === null && trimmed.startsWith("_");
+    const coreSegment =
+      slugifySegment(isInternalRoot ? trimmed.slice(1) : trimmed) || "folder";
+    const segment = isInternalRoot ? `_${coreSegment}` : coreSegment;
     const base = parentSlug ? `${parentSlug}/${segment}` : segment;
     let candidate = base;
     let suffix = 2;
@@ -1511,16 +1724,26 @@ export async function createArtbinStore(
     }
 
     // Update all files in the moved subtree and record object key renames.
-    const subtreeFiles = db
-      .select({
-        id: artbinFiles.id,
-        folder_id: artbinFiles.folder_id,
-        path: artbinFiles.path,
-        has_preview: artbinFiles.has_preview,
-      })
-      .from(artbinFiles)
-      .where(inArray(artbinFiles.folder_id, subtreeIds))
-      .all();
+    const subtreeFiles: Array<{
+      id: string;
+      folder_id: string;
+      path: string;
+      has_preview: number;
+    }> = [];
+    for (const batch of chunkArray(subtreeIds)) {
+      subtreeFiles.push(
+        ...db
+          .select({
+            id: artbinFiles.id,
+            folder_id: artbinFiles.folder_id,
+            path: artbinFiles.path,
+            has_preview: artbinFiles.has_preview,
+          })
+          .from(artbinFiles)
+          .where(inArray(artbinFiles.folder_id, batch))
+          .all(),
+      );
+    }
 
     for (const file of subtreeFiles) {
       const oldFolderSlug = byId.get(file.folder_id)?.slug ?? oldRootSlug;
@@ -1540,6 +1763,11 @@ export async function createArtbinStore(
         addRename(file.path, nextPath);
         if (file.has_preview) {
           addRename(`${file.path}.preview.png`, `${nextPath}.preview.png`);
+        }
+        const fromDerivatives = bspDerivativeKeys(file.path);
+        const toDerivatives = bspDerivativeKeys(nextPath);
+        for (let i = 0; i < fromDerivatives.length; i += 1) {
+          addRename(fromDerivatives[i]!, toDerivatives[i]!);
         }
       }
     }
@@ -1567,36 +1795,55 @@ export async function createArtbinStore(
       return { deleted: false, paths: [], deletedFolderIds: [] };
     }
 
-    const filesToDelete = db
-      .select({
-        id: artbinFiles.id,
-        path: artbinFiles.path,
-        hasPreview: artbinFiles.has_preview,
-      })
-      .from(artbinFiles)
-      .where(inArray(artbinFiles.folder_id, targetFolderIds))
-      .all();
+    const { byId } = buildFolderTreeState();
+    const filesToDelete: Array<{
+      id: string;
+      path: string;
+      hasPreview: number;
+    }> = [];
+    for (const batch of chunkArray(targetFolderIds)) {
+      filesToDelete.push(
+        ...db
+          .select({
+            id: artbinFiles.id,
+            path: artbinFiles.path,
+            hasPreview: artbinFiles.has_preview,
+          })
+          .from(artbinFiles)
+          .where(inArray(artbinFiles.folder_id, batch))
+          .all(),
+      );
+    }
 
-    const paths: string[] = [];
+    const pathSet = new Set<string>();
     const fileIds: string[] = [];
+    for (const folderIdItem of targetFolderIds) {
+      const previewPath = byId.get(folderIdItem)?.preview_path;
+      if (previewPath) pathSet.add(previewPath);
+    }
     for (const file of filesToDelete) {
       fileIds.push(file.id);
-      paths.push(file.path);
+      pathSet.add(file.path);
       if (file.hasPreview) {
-        paths.push(`${file.path}.preview.png`);
+        pathSet.add(`${file.path}.preview.png`);
+        pathSet.add(`${file.path}.thumbnail.webp`);
+      }
+      for (const derivative of bspDerivativeKeys(file.path)) {
+        pathSet.add(derivative);
       }
     }
+    const paths = [...pathSet];
 
-    if (fileIds.length > 0) {
+    for (const batch of chunkArray(fileIds)) {
       db.delete(artbinFileTags)
-        .where(inArray(artbinFileTags.file_id, fileIds))
+        .where(inArray(artbinFileTags.file_id, batch))
         .run();
-      db.delete(artbinFiles).where(inArray(artbinFiles.id, fileIds)).run();
+      db.delete(artbinFiles).where(inArray(artbinFiles.id, batch)).run();
     }
 
-    db.delete(artbinFolders)
-      .where(inArray(artbinFolders.id, targetFolderIds))
-      .run();
+    for (const batch of chunkArray(targetFolderIds)) {
+      db.delete(artbinFolders).where(inArray(artbinFolders.id, batch)).run();
+    }
 
     return {
       deleted: true,

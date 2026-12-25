@@ -1,8 +1,11 @@
 import {
   identifyBsp,
+  normalizeGameAssetPath,
   parseBsp,
   planWorldAssets,
   type BspFormat,
+  type BspIdentification,
+  type BspWarning,
   type WorldAssetPlan,
   type WorldSkyboxSuffix,
 } from "@harrhy/worldview-renderer/core";
@@ -17,7 +20,15 @@ export type ArtbinAssetCandidate = Pick<
   readonly folder_id?: string;
   readonly mime_type?: string;
   readonly kind?: string;
+  readonly has_preview?: number | boolean;
 };
+
+export interface BspDependencyManifest {
+  readonly format: BspFormat;
+  readonly version: BspIdentification["version"];
+  readonly warnings: readonly BspWarning[];
+  readonly assets: WorldAssetPlan;
+}
 
 export interface ResolvedBspViewerAssets {
   readonly format: BspFormat | null;
@@ -32,6 +43,7 @@ export interface ResolvedBspViewerAssets {
 interface ModelTextureOption {
   readonly name: string;
   readonly url: string;
+  readonly path?: string;
 }
 
 export interface ResolvedModelViewerAssets {
@@ -40,9 +52,15 @@ export interface ResolvedModelViewerAssets {
   readonly textureUrl?: string;
   readonly availableTextures: ModelTextureOption[];
   readonly animUrls: string[];
+  readonly resourceMap: Record<string, string>;
 }
 
 const PROVIDED_ASSET_ROOT = "_provided";
+
+function isProvidedRootSegment(segment: string | undefined): boolean {
+  const lower = segment?.toLowerCase();
+  return lower === PROVIDED_ASSET_ROOT || lower === "provided";
+}
 
 const MODEL_FORMAT_MAP: Readonly<Record<string, ModelFormat>> = {
   md2: "md2",
@@ -97,8 +115,10 @@ function fileStem(filename: string): string {
 
 function artbinMediaUrl(
   file: Pick<ArtbinAssetCandidate, "id" | "name">,
+  query?: "preview=1" | "decode=1",
 ): string {
-  return `/media/${encodeURIComponent(file.id)}/${encodeURIComponent(file.name)}`;
+  const base = `/media/${encodeURIComponent(file.id)}/${encodeURIComponent(file.name)}`;
+  return query ? `${base}?${query}` : base;
 }
 
 export function getModelFormat(filename: string): ModelFormat | null {
@@ -135,7 +155,7 @@ function providedGameScore(
 function assetScore(bspPath: string, candidatePath: string): number {
   const bspDirectory = pathParts(pathDirname(bspPath));
   const candidateDirectory = pathParts(pathDirname(candidatePath));
-  const provided = candidateDirectory[0]?.toLowerCase() === PROVIDED_ASSET_ROOT;
+  const provided = isProvidedRootSegment(candidateDirectory[0]);
   let common = 0;
   while (
     common < bspDirectory.length &&
@@ -182,7 +202,7 @@ function resolveFirstCandidate(
     const targetBase = pathBasename(normalized);
     const matches = candidates.filter((candidate) => {
       const candidatePath = normalizePath(candidate.path).toLowerCase();
-      const provided = pathParts(candidatePath)[0] === PROVIDED_ASSET_ROOT;
+      const provided = isProvidedRootSegment(pathParts(candidatePath)[0]);
       return (
         candidatePath === normalized ||
         candidatePath.endsWith(`/${normalized}`) ||
@@ -195,10 +215,67 @@ function resolveFirstCandidate(
   return null;
 }
 
+function scopeCollectionFiles(
+  targetPath: string,
+  allFiles: readonly ArtbinAssetCandidate[],
+  excludeId?: string,
+): ArtbinAssetCandidate[] {
+  const collection = pathParts(targetPath)[0]?.toLowerCase();
+  return allFiles.filter((file) => {
+    if (excludeId && file.id === excludeId) return false;
+    const root = pathParts(file.path)[0]?.toLowerCase();
+    return root === collection || isProvidedRootSegment(root);
+  });
+}
+
+export function resolveSiblingPaletteFile(
+  assetPath: string,
+  allFiles: readonly ArtbinAssetCandidate[],
+): ArtbinAssetCandidate | null {
+  const scoped = scopeCollectionFiles(assetPath, allFiles);
+  const palettes = scoped.filter(
+    (f) => pathBasename(f.name).toLowerCase() === "palette.lmp",
+  );
+  if (palettes.length === 0) return null;
+  const gfxPalettes = palettes.filter((f) =>
+    /\/gfx\/palette\.lmp$/i.test(`/${normalizePath(f.path)}`),
+  );
+  const gfxSelected = selectBspAsset(assetPath, gfxPalettes);
+  const anySelected = selectBspAsset(assetPath, palettes);
+  if (
+    gfxSelected &&
+    anySelected &&
+    assetScore(assetPath, gfxSelected.path) >=
+      assetScore(assetPath, anySelected.path)
+  ) {
+    return gfxSelected;
+  }
+  return anySelected;
+}
+
+export function resolveSiblingWalColormapFile(
+  assetPath: string,
+  allFiles: readonly ArtbinAssetCandidate[],
+): ArtbinAssetCandidate | null {
+  const scoped = scopeCollectionFiles(assetPath, allFiles);
+  const colormaps = scoped.filter(
+    (f) => pathBasename(f.name).toLowerCase() === "colormap.pcx",
+  );
+  if (colormaps.length === 0) return null;
+  const picsColormaps = colormaps.filter((f) =>
+    /\/pics\/colormap\.pcx$/i.test(`/${normalizePath(f.path)}`),
+  );
+  return selectBspAsset(
+    assetPath,
+    picsColormaps.length > 0 ? picsColormaps : colormaps,
+  );
+}
+
 function resolveFromPlan(
   bspFile: ArtbinAssetCandidate,
   plan: WorldAssetPlan,
   scopedFiles: readonly ArtbinAssetCandidate[],
+  format?: BspFormat | null,
 ): Omit<ResolvedBspViewerAssets, "format"> {
   const resolved = (paths: readonly string[]) =>
     resolveFirstCandidate(bspFile.path, paths, scopedFiles);
@@ -244,7 +321,18 @@ function resolveFromPlan(
     }
   }
 
-  const paletteAsset = plan.palette ? resolved(plan.palette.candidates) : null;
+  let paletteAsset = plan.palette ? resolved(plan.palette.candidates) : null;
+  if (!paletteAsset && plan.palette) {
+    paletteAsset =
+      format === "quake2-bsp38"
+        ? resolveSiblingWalColormapFile(bspFile.path, scopedFiles)
+        : resolveSiblingPaletteFile(bspFile.path, scopedFiles);
+    const primaryKey = plan.palette.candidates[0];
+    if (paletteAsset && primaryKey && !gameAssetUrls[primaryKey]) {
+      gameAssetUrls[primaryKey] = artbinMediaUrl(paletteAsset);
+    }
+  }
+
   const wadUrls: string[] = [];
   const seenWadIds = new Set<string>();
   for (const entry of plan.wads) {
@@ -284,16 +372,7 @@ function resolveHeuristicSiblingAssets(
   const gameAssetUrls: Record<string, string> = {};
 
   if (format === "quake2-bsp38") {
-    const colormaps = scopedFiles.filter(
-      (f) => pathBasename(f.name).toLowerCase() === "colormap.pcx",
-    );
-    const picsColormaps = colormaps.filter((f) =>
-      /\/pics\/colormap\.pcx$/i.test(`/${normalizePath(f.path)}`),
-    );
-    paletteAsset = selectBspAsset(
-      bspFile.path,
-      picsColormaps.length > 0 ? picsColormaps : colormaps,
-    );
+    paletteAsset = resolveSiblingWalColormapFile(bspFile.path, scopedFiles);
     if (paletteAsset) {
       gameAssetUrls["pics/colormap.pcx"] = artbinMediaUrl(paletteAsset);
     }
@@ -302,10 +381,7 @@ function resolveHeuristicSiblingAssets(
     format === "quake-bsp2" ||
     format === null
   ) {
-    const palettes = scopedFiles.filter(
-      (f) => pathBasename(f.name).toLowerCase() === "palette.lmp",
-    );
-    paletteAsset = selectBspAsset(bspFile.path, palettes);
+    paletteAsset = resolveSiblingPaletteFile(bspFile.path, scopedFiles);
     if (paletteAsset) {
       gameAssetUrls["gfx/palette.lmp"] = artbinMediaUrl(paletteAsset);
     }
@@ -321,6 +397,121 @@ function resolveHeuristicSiblingAssets(
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isSafeAssetPath(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    return normalizeGameAssetPath(value) === value;
+  } catch {
+    return false;
+  }
+}
+
+function hasAssetCandidates(value: unknown): value is Record<string, unknown> {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.candidates) &&
+    value.candidates.every(isSafeAssetPath)
+  );
+}
+
+function isBspFormatVersionPair(
+  format: unknown,
+  version: unknown,
+): format is BspFormat {
+  return (
+    (format === "quake-bsp29" && version === 29) ||
+    (format === "quake-bsp2" && version === "BSP2") ||
+    (format === "goldsrc-bsp30" && version === 30) ||
+    (format === "quake2-bsp38" && version === 38)
+  );
+}
+
+export function parseBspDependencyManifest(
+  rawJson: string,
+): BspDependencyManifest | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return null;
+  }
+  if (
+    !isRecord(parsed) ||
+    !isBspFormatVersionPair(parsed.format, parsed.version) ||
+    !Array.isArray(parsed.warnings) ||
+    !isRecord(parsed.assets)
+  ) {
+    return null;
+  }
+  const assets = parsed.assets;
+  if (
+    assets.palette !== null &&
+    (!hasAssetCandidates(assets.palette) || assets.palette.kind !== "palette")
+  ) {
+    return null;
+  }
+  if (
+    !Array.isArray(assets.wads) ||
+    !assets.wads.every((w) => hasAssetCandidates(w) && w.kind === "wad") ||
+    !Array.isArray(assets.textures) ||
+    !assets.textures.every(
+      (t) =>
+        isRecord(t) &&
+        t.kind === "texture" &&
+        Array.isArray(t.imageCandidates) &&
+        t.imageCandidates.every(isSafeAssetPath) &&
+        Array.isArray(t.walCandidates) &&
+        t.walCandidates.every(isSafeAssetPath),
+    ) ||
+    (assets.skybox !== null &&
+      (!isRecord(assets.skybox) ||
+        assets.skybox.kind !== "skybox" ||
+        !Array.isArray(assets.skybox.faces) ||
+        !assets.skybox.faces.every(
+          (face) =>
+            hasAssetCandidates(face) &&
+            ["rt", "bk", "lf", "ft", "up", "dn"].includes(
+              face.suffix as string,
+            ),
+        ))) ||
+    !Array.isArray(assets.sprites) ||
+    !assets.sprites.every(
+      (s) =>
+        hasAssetCandidates(s) &&
+        s.kind === "sprite" &&
+        isRecord(s.reference) &&
+        isSafeAssetPath(s.reference.normalizedPath),
+    ) ||
+    !Array.isArray(assets.sounds) ||
+    !assets.sounds.every(
+      (s) =>
+        hasAssetCandidates(s) &&
+        s.kind === "sound" &&
+        isRecord(s.reference) &&
+        isSafeAssetPath(s.reference.normalizedPath),
+    )
+  ) {
+    return null;
+  }
+  return parsed as unknown as BspDependencyManifest;
+}
+
+export function resolveBspManifestAssets(
+  bspFile: ArtbinAssetCandidate,
+  manifest: BspDependencyManifest,
+  allFiles: readonly ArtbinAssetCandidate[],
+): ResolvedBspViewerAssets {
+  const scopedFiles = scopeCollectionFiles(bspFile.path, allFiles, bspFile.id);
+  return {
+    format: manifest.format,
+    ...resolveFromPlan(bspFile, manifest.assets, scopedFiles, manifest.format),
+  };
+}
+
 /**
  * Pure-TS BSP format & sibling asset resolver.
  * Accepts full BSP bytes (for exact `planWorldAssets` resolution), header bytes
@@ -333,13 +524,7 @@ export function resolveBspViewerAssets(
 ): ResolvedBspViewerAssets {
   const identification = bspHeaderBytes ? identifyBsp(bspHeaderBytes) : null;
   const format = identification?.format ?? null;
-
-  const bspCollection = pathParts(bspFile.path)[0]?.toLowerCase();
-  const scopedFiles = allFiles.filter((file) => {
-    if (file.id === bspFile.id) return false;
-    const root = pathParts(file.path)[0]?.toLowerCase();
-    return root === bspCollection || root === PROVIDED_ASSET_ROOT;
-  });
+  const scopedFiles = scopeCollectionFiles(bspFile.path, allFiles, bspFile.id);
 
   if (bspHeaderBytes && identification) {
     try {
@@ -347,7 +532,7 @@ export function resolveBspViewerAssets(
       const plan = planWorldAssets(world);
       return {
         format: world.format,
-        ...resolveFromPlan(bspFile, plan, scopedFiles),
+        ...resolveFromPlan(bspFile, plan, scopedFiles, world.format),
       };
     } catch {
       // Header-only buffer or truncated BSP: fall back to heuristic sibling matching.
@@ -360,6 +545,28 @@ export function resolveBspViewerAssets(
   };
 }
 
+function resolveModelTextureUrl(file: ArtbinAssetCandidate): string | null {
+  const ext = fileExtension(file.name);
+  if (WEB_TEXTURE_EXTENSIONS.has(ext)) {
+    return artbinMediaUrl(file);
+  }
+  if (file.has_preview) {
+    return artbinMediaUrl(file, "preview=1");
+  }
+  if (ext === "tga" || ext === "wal") {
+    return artbinMediaUrl(file, "decode=1");
+  }
+  return null;
+}
+
+function isNonDiffuseMapName(stem: string): boolean {
+  return (
+    /(?:^|[_.-])(?:normal|nrm|norm|local|bump|spec|specular|glow|emit|emissive|ao|occlusion|height|disp|rough|roughness|metal|metallic)$/i.test(
+      stem,
+    ) || /_[nslh]$/i.test(stem)
+  );
+}
+
 /**
  * Pure-TS sibling asset resolver for 3D models (`.obj`, `.glb`, `.gltf`, `.md2`, `.ase`, `.md5mesh`).
  */
@@ -369,51 +576,100 @@ export function resolveModelViewerAssets(
 ): ResolvedModelViewerAssets {
   const format = getModelFormat(modelFile.name);
   const stem = fileStem(modelFile.name);
+  const modelDir = pathDirname(modelFile.path).toLowerCase();
   const siblings = folderFiles.filter((file) => file.id !== modelFile.id);
 
-  // Resolve .mtl companion (primarily for .obj)
+  const isSameDir = (file: ArtbinAssetCandidate) =>
+    pathDirname(file.path).toLowerCase() === modelDir;
+
+  // Build resource lookup map so Three.js MTLLoader & GLTFLoader resolve relative URIs
+  // (e.g. `map_Kd crate.png`, `textures/albedo.tga`, `scene.bin`) against `/media/:id/:name`.
+  const resourceMap: Record<string, string> = {};
+  const orderedSiblings = siblings.toSorted((a, b) => {
+    const aNear = isSameDir(a) ? 0 : 1;
+    const bNear = isSameDir(b) ? 0 : 1;
+    return aNear - bNear || a.path.localeCompare(b.path);
+  });
+  const modelDirPrefix = modelDir ? `${modelDir}/` : "";
+  for (const file of orderedSiblings) {
+    const texUrl = resolveModelTextureUrl(file);
+    const resolvedUrl = texUrl ?? artbinMediaUrl(file);
+    const normPath = normalizePath(file.path).toLowerCase();
+    if (modelDirPrefix && normPath.startsWith(modelDirPrefix)) {
+      const rel = normPath.slice(modelDirPrefix.length);
+      if (rel && !resourceMap[rel]) {
+        resourceMap[rel] = resolvedUrl;
+      }
+    }
+    const baseLower = pathBasename(file.name).toLowerCase();
+    if (baseLower && !resourceMap[baseLower]) {
+      resourceMap[baseLower] = resolvedUrl;
+    }
+  }
+
+  // Resolve .mtl companion (primarily for .obj), preferring same directory
   let mtlUrl: string | undefined;
-  const mtlFiles = siblings.filter(
+  const mtlFiles = orderedSiblings.filter(
     (file) => fileExtension(file.name) === "mtl",
   );
   if (mtlFiles.length > 0) {
-    const exactMtl = mtlFiles.find((file) => fileStem(file.name) === stem);
+    const exactSameDir = mtlFiles.find(
+      (file) => isSameDir(file) && fileStem(file.name) === stem,
+    );
+    const exactAny = mtlFiles.find((file) => fileStem(file.name) === stem);
+    const sameDirMtls = mtlFiles.filter(isSameDir);
     const chosenMtl =
-      exactMtl ?? (mtlFiles.length === 1 ? mtlFiles[0] : undefined);
+      exactSameDir ??
+      exactAny ??
+      (sameDirMtls.length === 1
+        ? sameDirMtls[0]
+        : mtlFiles.length === 1
+          ? mtlFiles[0]
+          : undefined);
     if (chosenMtl) {
       mtlUrl = artbinMediaUrl(chosenMtl);
     }
   }
 
-  // Resolve available web-renderable textures
+  // Resolve available renderable textures (including .tga / .wal / has_preview game textures)
   const textureCandidates = siblings
-    .filter((file) => WEB_TEXTURE_EXTENSIONS.has(fileExtension(file.name)))
-    .map((file) => {
+    .flatMap((file) => {
+      const url = resolveModelTextureUrl(file);
+      if (!url) return [];
       const candidateStem = fileStem(file.name);
-      let rank = 3;
-      if (candidateStem === stem) rank = 0;
+      const nonDiffuse = isNonDiffuseMapName(candidateStem);
+      const dirPenalty = isSameDir(file) ? 0 : 10;
+      let baseRank = 3;
+      if (candidateStem === stem) baseRank = 0;
       else if (
+        candidateStem === `${stem}_d` ||
+        candidateStem === `${stem}_diffuse` ||
         candidateStem.startsWith(stem) ||
         stem.startsWith(candidateStem)
       ) {
-        rank = 1;
+        baseRank = 1;
       } else if (
         candidateStem === "skin" ||
+        candidateStem === "skin0" ||
+        candidateStem === "skin1" ||
+        candidateStem === "default" ||
         candidateStem === "diffuse" ||
         candidateStem === "albedo"
       ) {
-        rank = 2;
+        baseRank = 2;
       }
-      return { file, rank };
+      const rank = baseRank + (nonDiffuse ? 20 : 0) + dirPenalty;
+      return [{ file, url, rank }];
     })
     .toSorted(
       (a, b) => a.rank - b.rank || a.file.name.localeCompare(b.file.name),
     );
 
   const availableTextures: ModelTextureOption[] = textureCandidates.map(
-    ({ file }) => ({
+    ({ file, url }) => ({
       name: file.name,
-      url: artbinMediaUrl(file),
+      url,
+      path: file.path,
     }),
   );
 
@@ -437,5 +693,6 @@ export function resolveModelViewerAssets(
     ...(textureUrl ? { textureUrl } : {}),
     availableTextures,
     animUrls,
+    resourceMap,
   };
 }

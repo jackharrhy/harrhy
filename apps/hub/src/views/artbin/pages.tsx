@@ -1,3 +1,6 @@
+import { CodeBlock } from "@harrhy/ui/code";
+import { CopyButton } from "@harrhy/ui/copy-button";
+import { Input } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/styles";
 import { css, type Handle } from "remix/component";
 import type {
@@ -135,8 +138,8 @@ const luckyBarStyle = css({
 const fileDetailGridStyle = css({
   display: "grid",
   gap: space(3),
-  gridTemplateColumns: "1fr 340px",
-  "@media (max-width: 820px)": { gridTemplateColumns: "1fr" },
+  gridTemplateColumns: "minmax(0, 1fr) 340px",
+  "@media (max-width: 820px)": { gridTemplateColumns: "minmax(0, 1fr)" },
 });
 
 const previewStageStyle = css({
@@ -146,7 +149,93 @@ const previewStageStyle = css({
   display: "flex",
   justifyContent: "center",
   minHeight: "340px",
+  minWidth: 0,
   padding: space(2),
+});
+
+const fullBleedStageStyle = css({
+  alignItems: "stretch",
+  background: "#fafafa",
+  border: `1px solid ${theme.color.borderLight}`,
+  display: "flex",
+  justifyContent: "center",
+  minHeight: "420px",
+  minWidth: 0,
+  padding: 0,
+});
+
+const textPreviewWrapStyle = css({
+  alignSelf: "stretch",
+  minWidth: 0,
+  width: "100%",
+});
+
+const selectWrapStyle = css({
+  width: "100%",
+  "& select": {
+    backgroundColor: theme.color.background,
+    border: `1px solid ${theme.color.border}`,
+    color: theme.color.text,
+    fontSize: "0.875rem",
+    minHeight: "2.25rem",
+    padding: `${space(0.5)} ${space(0.75)}`,
+    width: "100%",
+  },
+  "& select:focus-visible": {
+    outline: `2px solid ${theme.color.text}`,
+    outlineOffset: "2px",
+  },
+});
+
+const folderSearchFormStyle = css({
+  alignItems: "center",
+  display: "flex",
+  flexWrap: "wrap",
+  gap: space(1),
+  marginBottom: space(2.5),
+});
+
+const folderSearchGroupStyle = css({
+  display: "flex",
+  flex: "1",
+  gap: space(1),
+  maxWidth: "420px",
+  minWidth: "200px",
+});
+
+const dangerZoneWrapStyle = css({
+  borderTop: `1px solid ${theme.color.borderLight}`,
+  marginTop: space(1.5),
+  paddingTop: space(1.25),
+});
+
+const warningListStyle = css({
+  background: theme.color.background,
+  border: `1px solid ${theme.color.borderLight}`,
+  fontSize: "0.8125rem",
+  margin: `${space(0.75)} 0 0`,
+  padding: `${space(1)} ${space(1.25)} ${space(1)} ${space(3)}`,
+});
+
+const relatedTexturesSectionStyle = css({
+  borderTop: `1px solid ${theme.color.borderLight}`,
+  marginTop: space(2),
+  paddingTop: space(1.5),
+});
+
+const relatedTexturesListStyle = css({
+  fontSize: "0.8125rem",
+  margin: `${space(0.75)} 0 0`,
+  overflowWrap: "anywhere",
+  paddingLeft: space(2.5),
+});
+
+const copyDirectButtonStyle = css({
+  display: "block",
+  fontSize: "0.75rem",
+  padding: `${space(0.5)} ${space(1)}`,
+  textAlign: "center",
+  width: "100%",
 });
 
 const detailImageStyle = css({
@@ -326,6 +415,26 @@ export interface ArtbinFoldersPageProps {
   error?: string | null;
 }
 
+function browseViewToIslandFilter(view: BrowseViewMode): {
+  kind?: string;
+  kinds?: string[];
+} {
+  switch (view) {
+    case "textures":
+      return { kind: "texture" };
+    case "models":
+      return { kind: "model" };
+    case "sounds":
+      return { kind: "audio" };
+    case "maps":
+      return { kind: "map" };
+    case "other":
+      return { kinds: ["archive", "config", "other"] };
+    default:
+      return {};
+  }
+}
+
 function buildBrowseHref(
   basePath: string,
   params: {
@@ -390,7 +499,12 @@ export function ArtbinFoldersPage(handle: Handle<ArtbinFoldersPageProps>) {
             description={summaryText}
             actions={
               stats.all > 0 ? (
-                <form method="post" action="/api/lucky" mix={luckyFormStyle}>
+                <form
+                  method="post"
+                  action="/api/lucky"
+                  data-rmx-document=""
+                  mix={luckyFormStyle}
+                >
                   <Button type="submit">I&apos;m feeling lucky</Button>
                 </form>
               ) : undefined
@@ -500,8 +614,7 @@ export function ArtbinFoldersPage(handle: Handle<ArtbinFoldersPageProps>) {
                     total: totalFiles,
                     hasMore,
                     limit,
-                    kind:
-                      view !== "folders" && view !== "all" ? view : undefined,
+                    ...browseViewToIslandFilter(view),
                     tag: tag ?? undefined,
                     q: query || undefined,
                   }}
@@ -510,8 +623,8 @@ export function ArtbinFoldersPage(handle: Handle<ArtbinFoldersPageProps>) {
               {offset > 0 || hasMore ? (
                 <div mix={paginationRowStyle}>
                   <span mix={mutedTextStyle}>
-                    Showing {files.length === 0 ? 0 : offset + 1}–
-                    {offset + files.length} of {totalFiles}
+                    Showing {files.length === 0 ? 0 : offset + 1} to{" "}
+                    {offset + files.length} of {totalFiles.toLocaleString()}
                   </span>
                   <div mix={inlineActionsStyle}>
                     {offset > 0 ? (
@@ -601,8 +714,27 @@ export interface ArtbinFolderPageProps {
   authOrigin?: string;
   detail: ArtbinFolderDetail;
   allFolders?: readonly ArtbinFolderWithCounts[];
+  query?: string;
+  files?: readonly ArtbinFileWithTags[];
+  totalFiles?: number;
+  limit?: number;
+  offset?: number;
+  hasMore?: boolean;
   notice?: string | null;
   error?: string | null;
+}
+
+function buildFolderPageHref(
+  basePath: string,
+  params: { q?: string; offset?: number },
+): string {
+  const sp = new URLSearchParams();
+  if (params.q) sp.set("q", params.q);
+  if (params.offset && params.offset > 0) {
+    sp.set("offset", String(params.offset));
+  }
+  const qs = sp.toString();
+  return qs ? `${basePath}?${qs}` : basePath;
 }
 
 function buildFolderBreadcrumbs(
@@ -628,11 +760,26 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
       authOrigin,
       detail,
       allFolders = [],
+      query = "",
+      files: overrideFiles,
+      totalFiles: overrideTotalFiles,
+      limit = 60,
+      offset = 0,
+      hasMore: overrideHasMore,
       notice,
       error,
     } = handle.props;
-    const { folder, breadcrumbs, subfolders, files } = detail;
+    const { folder, breadcrumbs, subfolders } = detail;
+    const activeFiles = overrideFiles ?? detail.files;
+    const totalDirect =
+      detail.totalDirectFiles ?? folder.directFileCount ?? detail.files.length;
+    const totalFiles = overrideTotalFiles ?? totalDirect;
+    const hasMore = overrideHasMore ?? Boolean(detail.hasMoreFiles);
+    const isSearching = Boolean(query);
     const actionUrl = folderHref(folder.slug);
+
+    const treeSummary = `${folder.totalFileCount.toLocaleString()} ${folder.totalFileCount === 1 ? "file" : "files"} in folder tree`;
+    const eyebrowText = `${folder.slug} · ${treeSummary}`;
 
     return (
       <ArtbinDocument title={`${folder.name} - artbin`}>
@@ -649,48 +796,36 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
           />
 
           <PageHeader
-            eyebrow={folder.slug}
+            eyebrow={eyebrowText}
             title={folder.name}
-            description={
-              folder.description ??
-              `${folder.totalFileCount} ${folder.totalFileCount === 1 ? "file" : "files"} in folder tree`
-            }
+            description={folder.description ?? undefined}
             actions={
-              <div mix={inlineActionsStyle}>
-                {folder.totalFileCount > 0 ? (
-                  <>
-                    <form
-                      method="post"
-                      action="/api/lucky"
-                      mix={luckyFormStyle}
-                    >
-                      <input type="hidden" name="folderId" value={folder.id} />
-                      <Button type="submit">I&apos;m feeling lucky</Button>
-                    </form>
-                    <ButtonLink
-                      href={folderDownloadHref(folder.slug)}
-                      size="small"
-                      document
-                    >
-                      Download ZIP
-                    </ButtonLink>
-                  </>
-                ) : null}
-                {viewer?.isOperator ? (
-                  <form method="post" action={actionUrl} mix={luckyFormStyle}>
-                    <input type="hidden" name="action" value="delete-folder" />
-                    <Button type="submit" variant="danger" size="small">
-                      Delete folder
-                    </Button>
+              folder.totalFileCount > 0 ? (
+                <div mix={inlineActionsStyle}>
+                  <form
+                    method="post"
+                    action="/api/lucky"
+                    data-rmx-document=""
+                    mix={luckyFormStyle}
+                  >
+                    <input type="hidden" name="folderId" value={folder.id} />
+                    <Button type="submit">I&apos;m feeling lucky</Button>
                   </form>
-                ) : null}
-              </div>
+                  <ButtonLink
+                    href={folderDownloadHref(folder.slug)}
+                    size="small"
+                    document
+                  >
+                    Download ZIP
+                  </ButtonLink>
+                </div>
+              ) : undefined
             }
           />
 
           {viewer?.isOperator ? (
             <div mix={operatorPanelStyle}>
-              <Disclosure summary="Upload files or create subfolder">
+              <Disclosure summary="Manage folder, upload, or create subfolder">
                 <div mix={operatorFormsGridStyle}>
                   <form
                     method="post"
@@ -732,6 +867,39 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
                   </form>
 
                   <form method="post" action={actionUrl} mix={formStackStyle}>
+                    <input type="hidden" name="action" value="update-folder" />
+                    <FormField
+                      label="Folder name"
+                      htmlFor="edit-folder-name"
+                      required
+                    >
+                      <TextInput
+                        id="edit-folder-name"
+                        name="name"
+                        value={folder.name}
+                        required
+                        fullWidth
+                      />
+                    </FormField>
+                    <FormField
+                      label="Description"
+                      htmlFor="edit-folder-description"
+                    >
+                      <TextArea
+                        id="edit-folder-description"
+                        name="description"
+                        rows={2}
+                        value={folder.description ?? ""}
+                        placeholder="Optional archive notes or provenance"
+                        fullWidth
+                      />
+                    </FormField>
+                    <div>
+                      <Button type="submit">Save details</Button>
+                    </div>
+                  </form>
+
+                  <form method="post" action={actionUrl} mix={formStackStyle}>
                     <input type="hidden" name="action" value="create-folder" />
                     <FormField
                       label="New subfolder"
@@ -769,46 +937,100 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
                       label="Move folder to parent"
                       htmlFor="move-folder-parent"
                     >
-                      <select
-                        id="move-folder-parent"
-                        name="targetParentId"
-                        defaultValue={folder.parent_id ?? ""}
-                        style={{
-                          width: "100%",
-                          padding: "0.45rem 0.6rem",
-                          border: "1px solid #d4d4d4",
-                          background: "#ffffff",
-                          color: "#1a1a1a",
-                          fontFamily: "inherit",
-                          fontSize: "0.875rem",
-                        }}
-                      >
-                        <option value="">(Top-level root)</option>
-                        {allFolders
-                          .filter(
-                            (candidate) =>
-                              candidate.id !== folder.id &&
-                              !candidate.slug.startsWith(`${folder.slug}/`),
-                          )
-                          .map((candidate) => (
-                            <option key={candidate.id} value={candidate.id}>
-                              {candidate.slug}
-                            </option>
-                          ))}
-                      </select>
+                      <div mix={selectWrapStyle}>
+                        <select id="move-folder-parent" name="targetParentId">
+                          <option value="" selected={!folder.parent_id}>
+                            (Top-level root)
+                          </option>
+                          {allFolders
+                            .filter(
+                              (candidate) =>
+                                candidate.id !== folder.id &&
+                                !candidate.slug.startsWith(`${folder.slug}/`) &&
+                                !candidate.slug.startsWith("_"),
+                            )
+                            .map((candidate) => (
+                              <option
+                                key={candidate.id}
+                                value={candidate.id}
+                                selected={folder.parent_id === candidate.id}
+                              >
+                                {candidate.slug}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
                     </FormField>
                     <div>
                       <Button type="submit">Move folder</Button>
                     </div>
                   </form>
                 </div>
+
+                <div mix={dangerZoneWrapStyle}>
+                  <Disclosure summary="Danger zone">
+                    <form
+                      method="post"
+                      action={actionUrl}
+                      mix={[
+                        inlineActionsStyle,
+                        css({
+                          justifyContent: "space-between",
+                          marginTop: space(1),
+                        }),
+                      ]}
+                    >
+                      <input
+                        type="hidden"
+                        name="action"
+                        value="delete-folder"
+                      />
+                      <span
+                        mix={[mutedTextStyle, css({ fontSize: "0.8125rem" })]}
+                      >
+                        Permanently delete &ldquo;{folder.name}&rdquo; and{" "}
+                        {folder.totalFileCount.toLocaleString()}{" "}
+                        {folder.totalFileCount === 1 ? "file" : "files"}.
+                      </span>
+                      <Button type="submit" variant="danger" size="small">
+                        Delete folder
+                      </Button>
+                    </form>
+                  </Disclosure>
+                </div>
               </Disclosure>
             </div>
           ) : null}
 
-          {subfolders.length > 0 ? (
+          {folder.totalFileCount > 0 || isSearching ? (
+            <form method="get" action={actionUrl} mix={folderSearchFormStyle}>
+              <div mix={folderSearchGroupStyle}>
+                <label mix={visuallyHiddenStyle} htmlFor="folder-search-input">
+                  Search in {folder.name}
+                </label>
+                <Input
+                  id="folder-search-input"
+                  type="search"
+                  name="q"
+                  value={query}
+                  placeholder={`Search in ${folder.name}...`}
+                  mix={growStyle}
+                />
+                <Button type="submit">Search</Button>
+              </div>
+              {isSearching ? (
+                <ButtonLink href={actionUrl} size="small">
+                  Clear
+                </ButtonLink>
+              ) : null}
+            </form>
+          ) : null}
+
+          {!isSearching && subfolders.length > 0 ? (
             <section mix={sectionBlockStyle}>
-              <SectionHeader title={`Subfolders (${subfolders.length})`} />
+              <SectionHeader
+                title={`Subfolders (${subfolders.length.toLocaleString()})`}
+              />
               <div mix={foldersGridStyle}>
                 {subfolders.map((sub) => (
                   <MediaCard
@@ -825,17 +1047,75 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
                     imageAlt={`${sub.name} preview`}
                     placeholder="📁"
                     title={sub.name}
-                    meta={`${sub.totalFileCount} ${sub.totalFileCount === 1 ? "file" : "files"}`}
+                    meta={`${sub.totalFileCount.toLocaleString()} ${sub.totalFileCount === 1 ? "file" : "files"}`}
                   />
                 ))}
               </div>
             </section>
           ) : null}
 
-          {files.length > 0 ? (
+          {activeFiles.length > 0 || isSearching ? (
             <section mix={sectionBlockStyle}>
-              <SectionHeader title={`Files (${files.length})`} />
-              <FileGrid files={files} />
+              <SectionHeader
+                title={
+                  isSearching
+                    ? `Matching files (${totalFiles.toLocaleString()})`
+                    : `Files (${totalFiles.toLocaleString()})`
+                }
+              />
+              <FileGrid
+                files={activeFiles}
+                emptyTitle="No matching files"
+                emptyDescription="Try a shorter query or clear the folder search filter."
+              />
+              {hasMore ? (
+                <ArtbinIsland
+                  name="infinite-files"
+                  props={{
+                    initialCount: offset + activeFiles.length,
+                    total: totalFiles,
+                    hasMore,
+                    limit,
+                    folderId: folder.id,
+                    directOnly: !isSearching,
+                    sort: "name",
+                    q: query || undefined,
+                  }}
+                />
+              ) : null}
+              {offset > 0 || hasMore ? (
+                <div mix={paginationRowStyle}>
+                  <span mix={mutedTextStyle}>
+                    Showing {activeFiles.length === 0 ? 0 : offset + 1} to{" "}
+                    {offset + activeFiles.length} of{" "}
+                    {totalFiles.toLocaleString()}
+                  </span>
+                  <div mix={inlineActionsStyle}>
+                    {offset > 0 ? (
+                      <ButtonLink
+                        href={buildFolderPageHref(actionUrl, {
+                          q: query || undefined,
+                          offset: Math.max(0, offset - limit),
+                        })}
+                        size="small"
+                      >
+                        Previous
+                      </ButtonLink>
+                    ) : null}
+                    {hasMore ? (
+                      <ButtonLink
+                        href={buildFolderPageHref(actionUrl, {
+                          q: query || undefined,
+                          offset: offset + limit,
+                        })}
+                        size="small"
+                      >
+                        Next
+                      </ButtonLink>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
             </section>
           ) : subfolders.length === 0 ? (
             <EmptyState
@@ -854,10 +1134,21 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
 }
 
 export interface ArtbinWadTexturePreview {
+  readonly index?: number;
   readonly name: string;
   readonly width: number;
   readonly height: number;
+  readonly isTransparent?: boolean;
   readonly url: string;
+}
+
+export interface ArtbinWadPreviewInfo {
+  readonly version: "WAD2" | "WAD3";
+  readonly lumpCount: number;
+  readonly warnings: ReadonlyArray<{
+    readonly code: string;
+    readonly message: string;
+  }>;
 }
 
 export interface ArtbinFilePageProps {
@@ -868,8 +1159,17 @@ export interface ArtbinFilePageProps {
   bspViewerProps?: BspViewerProps | null;
   modelViewerProps?: ModelViewerProps | null;
   wadTextures?: readonly ArtbinWadTexturePreview[];
+  wadInfo?: ArtbinWadPreviewInfo | null;
+  textContent?: string | null;
+  textTruncated?: boolean;
   notice?: string | null;
   error?: string | null;
+}
+
+function formatAspectRatio(width: number, height: number): string {
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  const d = gcd(width, height);
+  return `${width / d}:${height / d}`;
 }
 
 export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
@@ -882,14 +1182,20 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
       bspViewerProps,
       modelViewerProps,
       wadTextures,
+      wadInfo,
+      textContent,
+      textTruncated = false,
       notice,
       error,
     } = handle.props;
-    const { file, folder, breadcrumbs, tags } = detail;
+    const { file, folder, breadcrumbs, tags, prevFile, nextFile } = detail;
     const downloadUrl = mediaFileHref(file);
+    const directMediaUrl = requestUrl
+      ? new URL(downloadUrl, requestUrl).toString()
+      : downloadUrl;
     const decodedGameTex = isDecodedGameTexture(file);
     const previewUrl = decodedGameTex
-      ? `${downloadUrl}?decode=1`
+      ? mediaFileHref(file, { decode: true })
       : mediaFileHref(file, {
           preview: Boolean(file.has_preview),
         });
@@ -897,6 +1203,15 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
     const showImage = isWebRenderableImage(file) || decodedGameTex;
     const pixelated = isPixelatedTexture(file);
     const showAudio = isWebPlayableAudio(file);
+    const isBspOverview =
+      file.kind === "map" &&
+      /\.bsp$/i.test(file.name) &&
+      Boolean(file.has_preview);
+    const isInteractiveStage = Boolean(bspViewerProps || modelViewerProps);
+    const hasWadView = Boolean(
+      wadInfo || (wadTextures && wadTextures.length > 0),
+    );
+    const relatedTextures = modelViewerProps?.textures ?? [];
 
     const crumbItems = [
       { label: "Folders", href: "/folders" },
@@ -927,20 +1242,47 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
                 "Archive asset"
               )}
             </span>
-            <form method="post" action="/api/lucky" mix={luckyFormStyle}>
-              {folder ? (
-                <input type="hidden" name="folderId" value={folder.id} />
+            <div mix={inlineActionsStyle}>
+              {prevFile ? (
+                <ButtonLink
+                  href={fileHref(prevFile.path)}
+                  size="small"
+                  title={`Previous: ${prevFile.name}`}
+                >
+                  ← Previous
+                </ButtonLink>
               ) : null}
-              <Button type="submit" size="small">
-                I&apos;m feeling lucky
-              </Button>
-            </form>
+              {nextFile ? (
+                <ButtonLink
+                  href={fileHref(nextFile.path)}
+                  size="small"
+                  title={`Next: ${nextFile.name}`}
+                >
+                  Next →
+                </ButtonLink>
+              ) : null}
+              <form
+                method="post"
+                action="/api/lucky"
+                data-rmx-document=""
+                mix={luckyFormStyle}
+              >
+                {folder ? (
+                  <input type="hidden" name="folderId" value={folder.id} />
+                ) : null}
+                <Button type="submit" size="small">
+                  I&apos;m feeling lucky
+                </Button>
+              </form>
+            </div>
           </div>
 
           <Breadcrumbs items={crumbItems} />
 
           <div mix={fileDetailGridStyle}>
-            <div mix={previewStageStyle}>
+            <div
+              mix={isInteractiveStage ? fullBleedStageStyle : previewStageStyle}
+            >
               {bspViewerProps ? (
                 <ArtbinIsland
                   name="bsp-viewer"
@@ -951,32 +1293,53 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
                   name="model-viewer"
                   props={modelViewerProps as unknown as Record<string, unknown>}
                 />
-              ) : wadTextures && wadTextures.length > 0 ? (
+              ) : hasWadView ? (
                 <div mix={wadGalleryWrapStyle}>
                   <p mix={mutedTextStyle}>
-                    {wadTextures.length} textures inside {file.name}
+                    {wadInfo ? `${wadInfo.version} · ` : ""}
+                    {(wadTextures?.length ?? 0).toLocaleString()}{" "}
+                    {(wadTextures?.length ?? 0) === 1 ? "texture" : "textures"}
+                    {wadInfo
+                      ? ` (${wadInfo.lumpCount.toLocaleString()} ${wadInfo.lumpCount === 1 ? "lump" : "lumps"})`
+                      : ""}{" "}
+                    inside {file.name}
                   </p>
-                  <div mix={wadGalleryGridStyle}>
-                    {wadTextures.map((tex) => (
-                      <a
-                        key={tex.name}
-                        href={tex.url}
-                        target="_blank"
-                        rel="noopener"
-                        mix={wadTileStyle}
-                      >
-                        <img
-                          src={tex.url}
-                          alt={tex.name}
-                          loading="lazy"
-                          mix={wadTileImgStyle}
-                        />
-                        <span mix={wadTileLabelStyle}>
-                          {tex.name} ({tex.width}×{tex.height})
-                        </span>
-                      </a>
-                    ))}
-                  </div>
+                  {wadInfo && wadInfo.warnings.length > 0 ? (
+                    <Disclosure
+                      summary={`${wadInfo.warnings.length} archive ${wadInfo.warnings.length === 1 ? "warning" : "warnings"}`}
+                    >
+                      <ul mix={warningListStyle}>
+                        {wadInfo.warnings.map((warning, idx) => (
+                          <li key={`${warning.code}-${idx}`}>
+                            {warning.message}
+                          </li>
+                        ))}
+                      </ul>
+                    </Disclosure>
+                  ) : null}
+                  {wadTextures && wadTextures.length > 0 ? (
+                    <div mix={wadGalleryGridStyle}>
+                      {wadTextures.map((tex, idx) => (
+                        <a
+                          key={`${tex.index ?? idx}-${tex.name}`}
+                          href={tex.url}
+                          target="_blank"
+                          rel="noopener"
+                          mix={wadTileStyle}
+                        >
+                          <img
+                            src={tex.url}
+                            alt={tex.name}
+                            loading="lazy"
+                            mix={wadTileImgStyle}
+                          />
+                          <span mix={wadTileLabelStyle} title={tex.name}>
+                            {tex.name} ({tex.width}×{tex.height})
+                          </span>
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               ) : showImage ? (
                 <a href={downloadUrl} target="_blank" rel="noopener">
@@ -998,14 +1361,22 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
                     Your browser does not support the audio element.
                   </audio>
                 </div>
+              ) : textContent !== null && textContent !== undefined ? (
+                <div mix={textPreviewWrapStyle}>
+                  <CodeBlock label={file.name} source={textContent} />
+                </div>
               ) : (
                 <div mix={fallbackCardStyle}>
                   <div mix={largeIconStyle} aria-hidden="true">
                     {fileKindPlaceholder(file.kind)}
                   </div>
-                  <p mix={fallbackTitleStyle}>{file.kind} asset</p>
+                  <p mix={fallbackTitleStyle}>
+                    {textTruncated ? "Text file" : `${file.kind} asset`}
+                  </p>
                   <p mix={fallbackBodyStyle}>
-                    {formatFileSize(file.size)} · {file.mime_type}
+                    {textTruncated
+                      ? `This file is too large to preview inline (${formatFileSize(file.size)}).`
+                      : `${formatFileSize(file.size)} · ${file.mime_type}`}
                   </p>
                   <ButtonLink
                     href={downloadUrl}
@@ -1034,9 +1405,20 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
                   </span>
                 </Detail>
                 {file.width && file.height ? (
-                  <Detail label="Dimensions">
-                    {file.width} × {file.height}
-                  </Detail>
+                  <>
+                    <Detail label="Dimensions">
+                      {file.width} × {file.height}
+                    </Detail>
+                    <Detail label="Aspect ratio">
+                      {formatAspectRatio(file.width, file.height)}
+                    </Detail>
+                  </>
+                ) : null}
+                {bspViewerProps?.format ? (
+                  <Detail label="BSP format">{bspViewerProps.format}</Detail>
+                ) : null}
+                {wadInfo ? (
+                  <Detail label="WAD format">{wadInfo.version}</Detail>
                 ) : null}
                 {file.sha256 ? (
                   <Detail label="SHA-256">
@@ -1053,6 +1435,24 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
                   <code mix={smallCodeStyle}>{file.path}</code>
                 </Detail>
               </DetailList>
+
+              {relatedTextures.length > 0 ? (
+                <div mix={relatedTexturesSectionStyle}>
+                  <Disclosure
+                    summary={`Related textures (${relatedTextures.length})`}
+                  >
+                    <ul mix={relatedTexturesListStyle}>
+                      {relatedTextures.map((tex) => (
+                        <li key={tex.url}>
+                          <a href={tex.path ? fileHref(tex.path) : tex.url}>
+                            {tex.name}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </Disclosure>
+                </div>
+              ) : null}
 
               <div mix={tagsSectionStyle}>
                 <h2 mix={subheadingStyle}>Tags</h2>
@@ -1145,6 +1545,25 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
                 >
                   Download original
                 </ButtonLink>
+
+                {isBspOverview ? (
+                  <ButtonLink
+                    href={mediaFileHref(file, { preview: true })}
+                    download={`${file.name}.preview.png`}
+                    size="small"
+                    block
+                    document
+                  >
+                    Download 2048px overview
+                  </ButtonLink>
+                ) : null}
+
+                <CopyButton
+                  value={directMediaUrl}
+                  label="Copy direct link"
+                  copiedLabel="Copied link"
+                  mix={copyDirectButtonStyle}
+                />
 
                 {viewer?.isOperator ? (
                   <form method="post" action={actionUrl}>

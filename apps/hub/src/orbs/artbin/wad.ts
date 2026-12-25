@@ -3,6 +3,7 @@ import {
   decodeMipTexture,
   decodeTga,
   decodeWalTexture,
+  identifyWad,
   parseWad,
   readPcxPalette,
   type WadWarning,
@@ -195,11 +196,21 @@ export function inspectWadBuffer(data: Uint8Array): WadInspection {
   };
 }
 
+export function tryInspectWadBuffer(data: Uint8Array): WadInspection | null {
+  if (!identifyWad(data)) return null;
+  try {
+    return inspectWadBuffer(data);
+  } catch {
+    return null;
+  }
+}
+
 export async function extractWadTexturePng(
   data: Uint8Array,
   textureName: string,
   palette?: Uint8Array,
 ): Promise<EncodedPngTexture | null> {
+  if (!identifyWad(data)) return null;
   const wad = parseWad(data);
   const normalized = textureName
     .trim()
@@ -213,6 +224,20 @@ export async function extractWadTexturePng(
       (candidate.mipTexture.name.toLowerCase() === normalized ||
         candidate.name.toLowerCase() === normalized),
   );
+  if (!lump) {
+    const disambiguated = /^(.*)~(\d+)$/.exec(normalized);
+    if (disambiguated) {
+      const targetName = disambiguated[1]!;
+      const targetIndex = Number.parseInt(disambiguated[2]!, 10);
+      lump = wad.lumps.find(
+        (candidate) =>
+          candidate.mipTexture &&
+          candidate.sourceIndex === targetIndex &&
+          (candidate.mipTexture.name.toLowerCase() === targetName ||
+            candidate.name.toLowerCase() === targetName),
+      );
+    }
+  }
   if (!lump && /^\d+$/.test(normalized)) {
     const index = Number.parseInt(normalized, 10);
     lump = wad.lumps.find(

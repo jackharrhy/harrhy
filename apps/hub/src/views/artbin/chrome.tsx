@@ -100,10 +100,36 @@ export function fileHref(path: string): string {
 
 export function mediaFileHref(
   file: Pick<ArtbinFileRow, "id" | "name">,
-  options: { preview?: boolean } = {},
+  options: { preview?: boolean; thumbnail?: boolean; decode?: boolean } = {},
 ): string {
   const base = `/media/${encodeURIComponent(file.id)}/${encodeURIComponent(file.name)}`;
-  return options.preview ? `${base}?preview=1` : base;
+  if (options.thumbnail) return `${base}?thumbnail=1`;
+  if (options.preview) return `${base}?preview=1`;
+  if (options.decode) return `${base}?decode=1`;
+  return base;
+}
+
+function filePreviewImageSrc(
+  file: Pick<ArtbinFileRow, "id" | "name" | "kind" | "has_preview"> & {
+    readonly mime_type?: string;
+  },
+): string | undefined {
+  if (file.has_preview) {
+    const isMap = file.kind === "map" || /\.bsp$/i.test(file.name);
+    return mediaFileHref(file, isMap ? { thumbnail: true } : { preview: true });
+  }
+  if (isDecodedGameTexture(file)) {
+    return mediaFileHref(file, { decode: true });
+  }
+  if (file.mime_type) {
+    const mime = file.mime_type.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (WEB_IMAGE_MIMES.has(mime)) {
+      return mediaFileHref(file);
+    }
+  } else if (file.kind === "texture") {
+    return mediaFileHref(file);
+  }
+  return undefined;
 }
 
 export function formatFileSize(bytes: number): string {
@@ -489,10 +515,9 @@ export function FolderCollagePreview(
     return (
       <div mix={folderCollageGridStyle}>
         {items.map((item) => {
-          const base = mediaFileHref(item, {
-            preview: Boolean(item.has_preview),
-          });
-          const src = isDecodedGameTexture(item) ? `${base}?decode=1` : base;
+          const src =
+            filePreviewImageSrc(item) ??
+            mediaFileHref(item, { preview: Boolean(item.has_preview) });
           return (
             <div key={item.id} mix={folderCollageCellStyle}>
               <img
@@ -797,17 +822,13 @@ export function FileGrid(handle: Handle<FileGridProps>) {
             );
           }
 
-          const showImage = isWebRenderableImage(file);
+          const imageSrc = filePreviewImageSrc(file);
           const pixelated = isPixelatedTexture(file);
           return (
             <MediaCard
               key={file.id}
               href={detailHref}
-              imageSrc={
-                showImage
-                  ? mediaFileHref(file, { preview: Boolean(file.has_preview) })
-                  : undefined
-              }
+              imageSrc={imageSrc}
               imageAlt={file.name}
               imageFit={pixelated ? "contain" : "cover"}
               imageRendering={pixelated ? "pixelated" : "auto"}
