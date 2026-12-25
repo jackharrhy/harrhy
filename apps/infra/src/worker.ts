@@ -3,7 +3,7 @@ import { BRANDS } from "./brand.gen.ts";
 import type { TelemetryGear } from "@harrhy/logger/otlp";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
-import { handleAuthBounceCallback } from "@harrhy/atproto";
+import { handleAuthBounceCallback } from "@harrhy/atproto/session";
 import {
   authOrigin,
   verifyIngest,

@@ -1,4 +1,4 @@
-import { readSessionFromRequest } from "@harrhy/atproto";
+import { readSessionFromRequest } from "@harrhy/atproto/session";
 import type { TelemetryEnv } from "./env.ts";
 
 /**

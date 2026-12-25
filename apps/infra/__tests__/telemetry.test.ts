@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createLogger } from "@harrhy/logger";
 import { createOtlpShipper, recordToOtlpExport } from "@harrhy/logger/otlp";
 import { OrbRuntime } from "@harrhy/orbit";
-import { sealSession } from "@harrhy/atproto";
+import { sealSession } from "@harrhy/atproto/session";
 import { verifyIngest, verifyOperator } from "../src/auth.ts";
 import { createTelemetryStore, TelemetryOrb } from "../src/store.ts";
 import { parseOtlpLogsPayload } from "../src/otlp.ts";
