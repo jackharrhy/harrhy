@@ -553,24 +553,117 @@ function renderListsTab(props: ListsManagePageProps): RemixNode {
   );
 }
 
+interface LogicalSubscriber {
+  readonly subscriber_id: string;
+  readonly email: string;
+  readonly display_name: string | null;
+  readonly memberships: EnrichedListSubscription[];
+  readonly primaryState: "confirmed" | "pending" | "unsubscribed";
+  readonly consentSources: string[];
+  readonly notes: string[];
+  readonly firstJoinedAt: number;
+  readonly lastConfirmedAt: number | null;
+  readonly lastUnsubscribedAt: number | null;
+}
+
+function groupLogicalSubscribers(
+  subscriptions: readonly EnrichedListSubscription[],
+): LogicalSubscriber[] {
+  const bySubscriber = new Map<string, EnrichedListSubscription[]>();
+  for (const sub of subscriptions) {
+    const key = sub.subscriber_id || sub.email.toLowerCase();
+    const bucket = bySubscriber.get(key);
+    if (bucket) bucket.push(sub);
+    else bySubscriber.set(key, [sub]);
+  }
+
+  const result: LogicalSubscriber[] = [];
+  for (const [subscriber_id, rawMemberships] of bySubscriber.entries()) {
+    const memberships = [...rawMemberships].toSorted((a, b) =>
+      a.list_id.localeCompare(b.list_id),
+    );
+    const first = memberships[0]!;
+    const displayName =
+      memberships.find((m) => m.display_name)?.display_name ?? null;
+    const hasConfirmed = memberships.some((m) => m.state === "confirmed");
+    const hasPending = memberships.some((m) => m.state === "pending");
+    const primaryState = hasConfirmed
+      ? "confirmed"
+      : hasPending
+        ? "pending"
+        : "unsubscribed";
+
+    const consentSet = new Set<string>();
+    const noteSet = new Set<string>();
+    let firstJoinedAt = first.created_at;
+    let lastConfirmedAt: number | null = null;
+    let lastUnsubscribedAt: number | null = null;
+
+    for (const m of memberships) {
+      if (m.consent_source?.trim()) consentSet.add(m.consent_source.trim());
+      if (m.note?.trim()) noteSet.add(m.note.trim());
+      if (m.created_at < firstJoinedAt) firstJoinedAt = m.created_at;
+      if (
+        m.confirmed_at &&
+        (lastConfirmedAt === null || m.confirmed_at > lastConfirmedAt)
+      ) {
+        lastConfirmedAt = m.confirmed_at;
+      }
+      if (
+        m.unsubscribed_at &&
+        (lastUnsubscribedAt === null || m.unsubscribed_at > lastUnsubscribedAt)
+      ) {
+        lastUnsubscribedAt = m.unsubscribed_at;
+      }
+    }
+
+    result.push({
+      subscriber_id,
+      email: first.email,
+      display_name: displayName,
+      memberships,
+      primaryState,
+      consentSources: [...consentSet],
+      notes: [...noteSet],
+      firstJoinedAt,
+      lastConfirmedAt,
+      lastUnsubscribedAt,
+    });
+  }
+
+  return result.toSorted((a, b) => b.firstJoinedAt - a.firstJoinedAt);
+}
+
 function renderSubscribersTab(props: ListsManagePageProps): RemixNode {
   const { snapshot, selectedListId, stateFilter, searchQuery } = props;
-  const filtered = filterSubscriptions(
+  const listNamesById = new Map(
+    snapshot.lists.map((l) => [l.list_id, l.name]),
+  );
+
+  const allLogical = groupLogicalSubscribers(snapshot.subscriptions);
+  const filteredSubs = filterSubscriptions(
     snapshot.subscriptions,
     stateFilter,
     searchQuery,
   );
+  const filteredLogical = groupLogicalSubscribers(filteredSubs);
 
   const totalByState = {
-    all: snapshot.subscriptions.length,
+    all: allLogical.length,
     confirmed: 0,
     pending: 0,
     unsubscribed: 0,
   };
-  for (const sub of snapshot.subscriptions) {
-    if (sub.state === "confirmed") totalByState.confirmed += 1;
-    else if (sub.state === "pending") totalByState.pending += 1;
-    else if (sub.state === "unsubscribed") totalByState.unsubscribed += 1;
+  for (const person of allLogical) {
+    if (person.memberships.some((m) => m.state === "confirmed")) {
+      totalByState.confirmed += 1;
+    }
+    if (person.memberships.some((m) => m.state === "pending")) {
+      totalByState.pending += 1;
+    }
+    if (person.memberships.some((m) => m.state === "unsubscribed")) {
+      totalByState.unsubscribed += 1;
+    }
   }
 
   const statePills: Array<{
@@ -592,10 +685,9 @@ function renderSubscribersTab(props: ListsManagePageProps): RemixNode {
     <>
       <div mix={pageHeaderStyles}>
         <div>
-          <h1 mix={pageTitleStyles}>Subscribers ({filtered.length})</h1>
+          <h1 mix={pageTitleStyles}>Subscribers ({filteredLogical.length})</h1>
           <p mix={pageSubtitleStyles}>
-            Manage confirmed, pending, and unsubscribed addresses across your
-            lists.
+            Unique subscribers deduplicated by email across your lists.
           </p>
         </div>
       </div>
@@ -663,10 +755,10 @@ function renderSubscribersTab(props: ListsManagePageProps): RemixNode {
         </form>
       </div>
 
-      {filtered.length === 0 ? (
+      {filteredLogical.length === 0 ? (
         <div mix={studioCardStyles}>
           <p style="margin:0;color:var(--hui-muted)">
-            No subscriptions match the current filters.
+            No subscribers match the current filters.
           </p>
         </div>
       ) : (
@@ -675,88 +767,125 @@ function renderSubscribersTab(props: ListsManagePageProps): RemixNode {
             <thead>
               <tr>
                 <th>Subscriber</th>
-                <th>List</th>
+                <th>Lists</th>
                 <th>State</th>
                 <th>Consent &amp; Notes</th>
                 <th>Timestamps (UTC)</th>
-                <th />
               </tr>
             </thead>
             <tbody>
-              {filtered.map((sub) => (
-                <tr key={sub.subscription_id}>
+              {filteredLogical.map((person) => (
+                <tr key={person.subscriber_id}>
                   <td>
-                    <div style="font-weight:600">{sub.email}</div>
-                    {sub.display_name ? (
+                    <div style="font-weight:600">{person.email}</div>
+                    {person.display_name ? (
                       <div style="font-size:0.76rem;color:var(--hui-muted)">
-                        {sub.display_name}
+                        {person.display_name}
                       </div>
                     ) : null}
                   </td>
                   <td>
-                    <Badge>{sub.list_id}</Badge>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center">
+                      {person.memberships.map((m) => {
+                        const listName =
+                          listNamesById.get(m.list_id) ?? m.list_id;
+                        return (
+                          <span
+                            key={m.subscription_id}
+                            style="display:inline-flex;align-items:center;gap:0.25rem;padding:0.15rem 0.45rem;border:1px solid var(--hui-border);border-radius:4px;font-size:0.76rem;background:var(--hui-surface)"
+                            title={`${listName}: ${m.state}`}
+                          >
+                            <span
+                              style={
+                                m.state === "unsubscribed"
+                                  ? "text-decoration:line-through;color:var(--hui-muted)"
+                                  : m.state === "pending"
+                                    ? "color:var(--hui-muted)"
+                                    : "font-weight:500"
+                              }
+                            >
+                              {listName}
+                            </span>
+                            <form
+                              method="post"
+                              action="/manage/action"
+                              style="display:inline;margin:0"
+                            >
+                              <input
+                                type="hidden"
+                                name="intent"
+                                value="delete_subscription"
+                              />
+                              <input
+                                type="hidden"
+                                name="subscription_id"
+                                value={m.subscription_id}
+                              />
+                              {selectedListId ? (
+                                <input
+                                  type="hidden"
+                                  name="return_list"
+                                  value={selectedListId}
+                                />
+                              ) : null}
+                              {stateFilter !== "all" ? (
+                                <input
+                                  type="hidden"
+                                  name="return_state"
+                                  value={stateFilter}
+                                />
+                              ) : null}
+                              {searchQuery ? (
+                                <input
+                                  type="hidden"
+                                  name="return_q"
+                                  value={searchQuery}
+                                />
+                              ) : null}
+                              <button
+                                type="submit"
+                                title={`Remove from ${listName}`}
+                                aria-label={`Remove ${person.email} from ${listName}`}
+                                style="border:none;background:none;padding:0 0.1rem;cursor:pointer;color:var(--hui-muted);font-size:0.85rem;line-height:1"
+                              >
+                                ×
+                              </button>
+                            </form>
+                          </span>
+                        );
+                      })}
+                    </div>
                   </td>
                   <td>
-                    <StatusPill status={sub.state} />
+                    <StatusPill status={person.primaryState} />
                   </td>
                   <td style="max-width:18rem">
-                    <div style="font-size:0.78rem">{sub.consent_source}</div>
-                    {sub.note ? (
-                      <div style="font-size:0.75rem;color:var(--hui-muted);margin-top:0.2rem">
-                        Note: {sub.note}
+                    {person.consentSources.map((src) => (
+                      <div key={src} style="font-size:0.78rem">
+                        {src}
                       </div>
-                    ) : null}
+                    ))}
+                    {person.notes.map((note) => (
+                      <div
+                        key={note}
+                        style="font-size:0.75rem;color:var(--hui-muted);margin-top:0.2rem"
+                      >
+                        Note: {note}
+                      </div>
+                    ))}
                   </td>
                   <td style="font-family:var(--hui-font-mono);font-size:0.75rem;white-space:nowrap">
-                    <div>Joined: {formatUtcTimestamp(sub.created_at)}</div>
-                    {sub.confirmed_at ? (
+                    <div>Joined: {formatUtcTimestamp(person.firstJoinedAt)}</div>
+                    {person.lastConfirmedAt ? (
                       <div>
-                        Confirmed: {formatUtcTimestamp(sub.confirmed_at)}
+                        Confirmed: {formatUtcTimestamp(person.lastConfirmedAt)}
                       </div>
                     ) : null}
-                    {sub.unsubscribed_at ? (
+                    {person.lastUnsubscribedAt ? (
                       <div>
-                        Unsub: {formatUtcTimestamp(sub.unsubscribed_at)}
+                        Unsub: {formatUtcTimestamp(person.lastUnsubscribedAt)}
                       </div>
                     ) : null}
-                  </td>
-                  <td>
-                    <form method="post" action="/manage/action">
-                      <input
-                        type="hidden"
-                        name="intent"
-                        value="delete_subscription"
-                      />
-                      <input
-                        type="hidden"
-                        name="subscription_id"
-                        value={sub.subscription_id}
-                      />
-                      {selectedListId ? (
-                        <input
-                          type="hidden"
-                          name="return_list"
-                          value={selectedListId}
-                        />
-                      ) : null}
-                      {stateFilter !== "all" ? (
-                        <input
-                          type="hidden"
-                          name="return_state"
-                          value={stateFilter}
-                        />
-                      ) : null}
-                      {searchQuery ? (
-                        <input
-                          type="hidden"
-                          name="return_q"
-                          value={searchQuery}
-                        />
-                      ) : null}
-                      <Button type="submit" variant="quiet">
-                        Delete
-                      </Button>
-                    </form>
                   </td>
                 </tr>
               ))}
@@ -1284,9 +1413,11 @@ export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
   const { snapshot, activeTab, selectedListId } = props;
   const caps = snapshot.capabilities;
 
-  const confirmedCount = snapshot.lists
-    .filter((l) => !selectedListId || l.list_id === selectedListId)
-    .reduce((acc, l) => acc + l.counts.confirmed, 0);
+  const uniqueConfirmedSubscribers = new Set(
+    snapshot.subscriptions
+      .filter((s) => s.state === "confirmed")
+      .map((s) => s.subscriber_id || s.email.toLowerCase()),
+  ).size;
   const draftCount = snapshot.campaigns.filter(
     (c) => c.state === "draft",
   ).length;
@@ -1313,7 +1444,7 @@ export function renderListsManagePage(props: ListsManagePageProps): RemixNode {
           label: "Subscribers",
           href: buildManageHref({ tab: "subscribers", list: selectedListId }),
           active: activeTab === "subscribers",
-          badge: confirmedCount,
+          badge: uniqueConfirmedSubscribers,
         },
         {
           id: "campaigns",
