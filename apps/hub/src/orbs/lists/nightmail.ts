@@ -230,7 +230,15 @@ export function createListsNightmailMailer(
           occurredAt: new Date(contact.occurredAt).toISOString(),
           confirmResubscribe: true,
         },
-      );
+      ).catch((err: unknown) => {
+        if (
+          err instanceof NightmailError &&
+          /newer than the prior consent/i.test(err.message)
+        ) {
+          return;
+        }
+        throw err;
+      });
       return { contactId };
     },
 
