@@ -13,7 +13,7 @@ export default defineConfig({
       "**/.cloudflare/**",
       // sops-encrypted secrets: written by sops, never by the formatter.
       "**/*.enc.yaml",
-      // Vendored htmx and the legacy 4orm bundle, served as-is.
+      // The legacy 4orm browser bundle, served as-is.
       "apps/hub/public/fourm/static/**",
     ],
   },

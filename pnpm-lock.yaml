@@ -288,6 +288,12 @@ importers:
       hls.js:
         specifier: 1.7.4
         version: 1.7.4
+      htmx-ext-sse:
+        specifier: 2.2.4
+        version: 2.2.4
+      htmx.org:
+        specifier: 2.0.11
+        version: 2.0.11
       lucide:
         specifier: 1.72.0
         version: 1.72.0
@@ -3884,6 +3890,12 @@ packages:
   htmlparser2@12.0.0:
     resolution: {integrity: sha512-Tz7u1i95/g2x2jz81+x0FBVhBhY5aRTvD3tXXdFaljuNdzDLJ8UGNRrTcj2cgQvAg3iW/h77Fz15nLW0L0CrZw==}
     engines: {node: '>=20.19.0'}
+
+  htmx-ext-sse@2.2.4:
+    resolution: {integrity: sha512-LJmxVhykyflBWgh5PvbRidcyuqMHlgfajmmzumvKctv9puvsufeH6OaejSMZTNTnEI8O2wXXn4ZZtBdpEMqmEQ==}
+
+  htmx.org@2.0.11:
+    resolution: {integrity: sha512-Thx/WtpeOQqSrqBCw/A1cwGJGg4UrVa3+sW0GmrM3p4gJgO89ecH4qtbnyzDDWFvBTqjnIMCgELTNt636dtamA==}
 
   http-errors@2.0.1:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==}
@@ -7740,6 +7752,12 @@ snapshots:
       domhandler: 6.0.1
       domutils: 4.0.2
       entities: 8.1.0
+
+  htmx-ext-sse@2.2.4:
+    dependencies:
+      htmx.org: 2.0.11
+
+  htmx.org@2.0.11: {}
 
   http-errors@2.0.1:
     dependencies:

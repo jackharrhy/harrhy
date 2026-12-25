@@ -26,6 +26,7 @@ export default defineConfig({
             "harbour-manage-client": "src/client/harbour-manage-client.ts",
             "eightmb-client": "src/plugins/8mb/client/main.ts",
             "ref-canvas-client": "src/plugins/ref/client.ts",
+            "fourm-htmx": "src/client/fourm-htmx.ts",
             "plow-client": "src/client/plow-client.tsx",
             "plow-replay-client": "src/client/plow-replay-client.ts",
           },

@@ -55,7 +55,7 @@ function Guestbook(
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{handle.props.owner.display_name}'s guestbook</title>
-        <script src="/static/htmx.min.js" />
+        <script type="module" src="/assets/fourm-htmx.js" />
         <style
           innerHTML={unsafeHTML(
             guestbookStyles + String(handle.props.owner.guestbook_css ?? ""),

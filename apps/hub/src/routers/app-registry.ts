@@ -277,7 +277,9 @@ const fourmApp: HubAppModule = {
       ? "/fourm/static/sw.js"
       : p.startsWith("/static/")
         ? "/fourm" + p
-        : null,
+        : p.startsWith("/assets/")
+          ? p
+          : null,
   telemetry: true,
   telemetryOptOut: (p) => p.startsWith("/settings") || p.startsWith("/admin"),
   handle({ request, hub }) {

@@ -43,7 +43,7 @@ function Document(
         <link rel="stylesheet" href="/static/style.css" />
         <link rel="manifest" href="/static/manifest.json" />
         <meta name="theme-color" content="#00ccff" />
-        <script defer src="/static/htmx.min.js" />
+        <script type="module" src="/assets/fourm-htmx.js" />
       </head>
       <body
         class="fourm-shell"
@@ -522,7 +522,6 @@ function Chat(handle: Handle<{ messages: Row[]; member: Member | null }>) {
           </p>
         )}
       </div>
-      <script defer src="/static/htmx-sse.js" />
     </>
   );
 }
