@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BRANDS, SITE_BRAND_IDS } from "../src/brand.gen.ts";
-import { brandIdFor, serveBrandIcon } from "../src/brand.ts";
+import {
+  brandHref,
+  brandIdFor,
+  brandOrigin,
+  serveBrandIcon,
+} from "../src/brand.ts";
 import { KNOWN_SITE_IDS } from "../src/shared/sites.ts";
 
 test("every brand has an emoji and a #rrggbb colour", () => {
@@ -47,4 +52,31 @@ test("serveBrandIcon answers favicon and Apple icon paths only", async () => {
   assert.equal(await apple!.text(), "/brand/hub-plow-180.png");
   assert.equal(await serveBrandIcon("/robots.txt", "hub:plow", asset), null);
   assert.equal(await serveBrandIcon("/favicon.ico", "hub:nope", asset), null);
+});
+
+test("brandOrigin and brandHref derive prod and local dev URLs from Lean Brand", () => {
+  const prodUrl = new URL("https://auth.harrhy.xyz/");
+  const devUrl = new URL("http://auth.localhost:4200/");
+
+  assert.equal(brandOrigin("hub:jack", prodUrl), "https://harrhy.xyz");
+  assert.equal(brandOrigin("hub:jack", devUrl), "http://localhost:4200");
+  assert.equal(brandOrigin("app:cms", prodUrl), "https://teacms.harrhy.xyz");
+  assert.equal(brandOrigin("app:cms", devUrl), "http://teacms.localhost:4200");
+  assert.equal(brandOrigin("infra", prodUrl), "https://infra.harrhy.xyz");
+  assert.equal(
+    brandHref("hub:siliconharbour", prodUrl, { manage: true }),
+    "https://siliconharbour.dev/manage",
+  );
+  assert.equal(
+    brandHref("hub:siliconharbour", devUrl, { manage: true }),
+    "http://siliconharbour.localhost:4200/manage",
+  );
+  assert.equal(
+    brandHref("hub:lists", prodUrl, { manage: true }),
+    "https://lists.harrhy.xyz/manage",
+  );
+  assert.equal(
+    brandHref("hub:plow", devUrl, { manage: true }),
+    "http://plow.localhost:4200/manage",
+  );
 });

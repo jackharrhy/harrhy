@@ -11,8 +11,12 @@ namespace HarrhyFormal.Codegen.Brand
 
 open HarrhyFormal.Data.Brand
 
+private def optField (name : String) : Option String → String
+  | some v => s!", {name}: \"{v}\""
+  | none => ""
+
 private def entry (x : Brand) : String :=
-  s!"  \"{x.id}\": \{ label: \"{x.label}\", emoji: \"{x.emoji}\", color: \"{x.color}\" },"
+  s!"  \"{x.id}\": \{ label: \"{x.label}\", emoji: \"{x.emoji}\", color: \"{x.color}\"{optField "subdomain" x.subdomain}{optField "customDomain" x.customDomain}{optField "managePath" x.managePath} },"
 
 def emitBrandTs : String :=
   String.intercalate "\n" (
@@ -23,15 +27,24 @@ def emitBrandTs : String :=
     , "  readonly label: string;"
     , "  readonly emoji: string;"
     , "  readonly color: string;"
+    , "  readonly subdomain?: string;"
+    , "  readonly customDomain?: string;"
+    , "  readonly managePath?: string;"
     , "}"
     , ""
-    , "/** Sites and apps that get favicons, keyed `hub:<site.id>` or `app:<id>`. */"
+    , "/** Sites and apps that get favicons and typed cross-app links, keyed `hub:<site.id>`, `app:<id>`, or `infra`. */"
     , "export const SITE_BRAND_IDS = [" ]
     ++ siteBrands.map (fun x => s!"  \"{x.id}\",") ++
     [ "] as const;"
     , ""
+    , "export type SiteBrandId = (typeof SITE_BRAND_IDS)[number];"
+    , ""
     , "export const BRANDS: Readonly<Record<string, Brand>> = {" ]
     ++ allBrands.map entry ++
+    [ "};"
+    , ""
+    , "export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {" ]
+    ++ siteBrands.map entry ++
     [ "};", "" ])
 
 end HarrhyFormal.Codegen.Brand

@@ -1,6 +1,7 @@
 import { z } from "@harrhy/orbit";
 import { jsonResponse } from "@harrhy/orbit/http";
 import { redirect } from "remix/response/redirect";
+import { brandOrigin } from "../../brand.ts";
 import { PLOW_ORIGIN } from "../../env.ts";
 import { ListsError } from "../../orbs/lists/store.ts";
 import { plowLlmsTxt } from "../../plow/api-docs.ts";
@@ -51,7 +52,8 @@ export function createPublicActions(
 > {
   const lists = listsDeps?.lists;
   const resolveListsOrigin =
-    listsDeps?.resolveListsOrigin ?? (() => "https://lists.harrhy.xyz");
+    listsDeps?.resolveListsOrigin ??
+    ((url: URL) => brandOrigin("hub:lists", url));
 
   return {
     async home({ url }) {

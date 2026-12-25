@@ -1,6 +1,7 @@
 import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import { withCors } from "@harrhy/orbit/http";
 import { createRouter } from "remix/router";
+import { brandOrigin } from "../../brand.ts";
 import {
   buildSubdomainOrigin,
   getListsOrbStub,
@@ -44,7 +45,7 @@ function resolveListsOrigin(
   if (typeof listsOrigin === "string" && listsOrigin.trim()) {
     return listsOrigin.trim().replace(/\/+$/, "");
   }
-  return "https://lists.harrhy.xyz";
+  return brandOrigin("hub:lists", url);
 }
 
 export function createPlowRouter(

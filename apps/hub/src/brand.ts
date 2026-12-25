@@ -1,18 +1,72 @@
 import { brandTileSvg } from "@harrhy/ui/brand-tile";
-import { BRANDS, type Brand } from "./brand.gen.ts";
+import {
+  BRANDS,
+  SITE_BRANDS,
+  type Brand,
+  type SiteBrandId,
+} from "./brand.gen.ts";
+
+export { SITE_BRANDS, type Brand, type SiteBrandId };
 
 /**
- * Favicons and home-screen icons for every hub site, from the Lean brand list
- * (`formal/HarrhyFormal/Data/Brand.lean`). Brand ids
- * match telemetry node ids: `hub:<site.id>`, or `app:<id>` for apps without one.
+ * Favicons, home-screen icons, and typed cross-app URLs for every hub site,
+ * derived from the Lean brand list (`formal/HarrhyFormal/Data/Brand.lean`).
+ * Brand ids match telemetry/infra node ids: `hub:<site.id>`, `app:<id>`, or `infra`.
  */
 
 export function brandIdFor(appId: string, siteId?: string): string {
   return siteId ? `hub:${siteId}` : `app:${appId}`;
 }
 
+export function siteBrand(id: SiteBrandId): Brand {
+  return SITE_BRANDS[id];
+}
+
 function brandFor(id: string): Brand | null {
   return BRANDS[id] ?? null;
+}
+
+/**
+ * Resolve the canonical origin for a hosted site/app from its Lean Brand entry.
+ * Uses `*.localhost:<port>` in local dev and `customDomain` or `<subdomain>.<baseDomain>`
+ * in production so cross-app links can never drift or go stale.
+ */
+export function brandOrigin(
+  id: SiteBrandId,
+  requestUrl: URL,
+  baseDomain = "harrhy.xyz",
+): string {
+  const brand = SITE_BRANDS[id];
+  const host = requestUrl.hostname.toLowerCase();
+  const isLocal = host === "localhost" || host.endsWith(".localhost");
+  const port = requestUrl.port ? `:${requestUrl.port}` : "";
+  if (isLocal) {
+    return brand.subdomain
+      ? `${requestUrl.protocol}//${brand.subdomain}.localhost${port}`
+      : `${requestUrl.protocol}//localhost${port}`;
+  }
+  if (brand.customDomain) {
+    return `https://${brand.customDomain}`;
+  }
+  return brand.subdomain
+    ? `https://${brand.subdomain}.${baseDomain}`
+    : `https://${baseDomain}`;
+}
+
+export function brandHref(
+  id: SiteBrandId,
+  requestUrl: URL,
+  options?: {
+    manage?: boolean;
+    path?: string;
+    baseDomain?: string;
+  },
+): string {
+  const origin = brandOrigin(id, requestUrl, options?.baseDomain);
+  const path =
+    options?.path ??
+    (options?.manage ? (SITE_BRANDS[id].managePath ?? "") : "");
+  return path ? `${origin}${path.startsWith("/") ? path : `/${path}`}` : origin;
 }
 
 /** `hub:plow` → `hub-plow`, the file name of its generated PNGs. */

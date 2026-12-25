@@ -2,6 +2,7 @@ import { renderPlowMessagePage } from "../views/plow/shell.tsx";
 import { renderHarbourErrorPage } from "../views/harbour/error.tsx";
 import { createPublicSiteRouter, createTeaCmsRouter } from "@harrhy/teacms";
 import { pageNeedsCrossOriginIsolation } from "@harrhy/teacms/plugins";
+import { brandHref, siteBrand, type SiteBrandId } from "../brand.ts";
 import { reveal, type HubContext } from "../context.ts";
 import {
   getHarbourOrbStub,
@@ -99,8 +100,23 @@ const authApp: HubAppModule = {
         const isOperator = Boolean(
           hub.config.operatorDid && session.did === hub.config.operatorDid,
         );
-        const isLocal = url.hostname.endsWith(".localhost");
         const services: AuthServiceItem[] = [];
+        const addBrandedService = (
+          brandId: SiteBrandId,
+          description: string,
+          badge: string,
+          manage = false,
+        ) => {
+          const brand = siteBrand(brandId);
+          services.push({
+            name: brand.label,
+            emoji: brand.emoji,
+            color: brand.color,
+            description,
+            href: brandHref(brandId, url, { manage }),
+            badge,
+          });
+        };
 
         const [siteChecks, harbourCaps, plowCaps, listsCaps] =
           await Promise.all([
@@ -128,12 +144,11 @@ const authApp: HubAppModule = {
           .filter((s) => s.allowed)
           .map((s) => s.siteId);
         if (accessibleSites.length > 0) {
-          services.push({
-            name: "TeaCMS",
-            description: `Manage sites: ${accessibleSites.join(", ")}`,
-            href: hub.auth.buildSubdomainOrigin(url, "teacms"),
-            badge: isOperator ? "Operator" : "Editor",
-          });
+          addBrandedService(
+            "app:cms",
+            `Manage sites: ${accessibleSites.join(", ")}`,
+            isOperator ? "Operator" : "Editor",
+          );
         }
 
         const hasHarbourAccess =
@@ -148,20 +163,16 @@ const authApp: HubAppModule = {
               harbourCaps.managedEntityIds.length > 0),
           );
         if (hasHarbourAccess) {
-          const harbourOrigin = isLocal
-            ? `${url.protocol}//siliconharbour.localhost${url.port ? `:${url.port}` : ""}`
-            : "https://siliconharbour.dev";
-          services.push({
-            name: "Silicon Harbour",
-            description: "Directory, jobs, events, and moderation portal",
-            href: `${harbourOrigin}/manage`,
-            badge:
-              isOperator || harbourCaps?.isSuperadmin
-                ? "Admin"
-                : harbourCaps?.canManageJobs
-                  ? "Moderator"
-                  : "Portal",
-          });
+          addBrandedService(
+            "hub:siliconharbour",
+            "Directory, jobs, events, and moderation portal",
+            isOperator || harbourCaps?.isSuperadmin
+              ? "Admin"
+              : harbourCaps?.canManageJobs
+                ? "Moderator"
+                : "Portal",
+            true,
+          );
         }
 
         const hasPlowAccess =
@@ -173,38 +184,36 @@ const authApp: HubAppModule = {
               plowCaps.sendCampaigns),
           );
         if (hasPlowAccess) {
-          services.push({
-            name: "Where the Plow",
-            description: "Feeds, campaigns, subscribers, and live operations",
-            href: `${hub.auth.buildSubdomainOrigin(url, "plow")}/manage`,
-            badge: "Admin",
-          });
+          addBrandedService(
+            "hub:plow",
+            "Feeds, operations, and snowplow tracking",
+            "Admin",
+            true,
+          );
         }
 
         const hasListsAccess = isOperator || Boolean(listsCaps?.canManageAny);
         if (hasListsAccess) {
-          services.push({
-            name: "Lists",
-            description: "Mailing lists, subscribers, and Nightmail campaigns",
-            href: `${hub.auth.buildSubdomainOrigin(url, "lists")}/manage`,
-            badge: isOperator || listsCaps?.isSuperadmin ? "Admin" : "Manager",
-          });
+          addBrandedService(
+            "hub:lists",
+            "Mailing lists, subscribers, and Nightmail campaigns",
+            isOperator || listsCaps?.isSuperadmin ? "Admin" : "Manager",
+            true,
+          );
         }
 
-        services.push({
-          name: "4orm",
-          description: "Community forum, member pages, and chat",
-          href: hub.auth.buildSubdomainOrigin(url, "4orm"),
-          badge: isOperator ? "Admin" : "Member",
-        });
+        addBrandedService(
+          "hub:fourm",
+          "Community forum, member pages, and chat",
+          isOperator ? "Admin" : "Member",
+        );
 
         if (isOperator) {
-          services.push({
-            name: "Infra",
-            description: "Orbs, traces, logs and site analytics",
-            href: hub.auth.buildSubdomainOrigin(url, "infra"),
-            badge: "Operator",
-          });
+          addBrandedService(
+            "infra",
+            "Orbs, traces, logs, and visitor globe",
+            "Operator",
+          );
         }
 
         return renderHtml(

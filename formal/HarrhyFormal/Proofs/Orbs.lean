@@ -88,4 +88,8 @@ theorem plugin_orbs_named :
 /-- Brand ids are unique. -/
 theorem brand_ids_unique : nodupStrings (Brand.allBrands.map (·.id)) = true := by decide
 
+/-- Site subdomains are unique so no two hosted apps collide on a subdomain. -/
+theorem site_brand_subdomains_unique :
+    nodupStrings (Brand.siteBrands.filterMap (·.subdomain)) = true := by decide
+
 end HarrhyFormal.Proofs.Orbs

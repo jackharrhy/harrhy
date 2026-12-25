@@ -2,6 +2,7 @@ import { handleAuthBounceCallback } from "@harrhy/atproto";
 import { OrbAuthError } from "@harrhy/orbit";
 import { redirectToAuthBounce } from "@harrhy/orbit/http";
 import { redirect } from "remix/response/redirect";
+import { brandOrigin } from "../../brand.ts";
 import { formatUserErrorWithRef, warnCurrentLog } from "../../logging.ts";
 import type { PlowOperationName } from "../../orbs/plow-ops.gen.ts";
 import { plowRoutes } from "../../plow/routes.ts";
@@ -102,7 +103,8 @@ export function createManageActions(
 ): Pick<PlowActions, "authCallback" | "manage" | "manageAction"> {
   const lists = listsDeps?.lists;
   const resolveListsOrigin =
-    listsDeps?.resolveListsOrigin ?? (() => "https://lists.harrhy.xyz");
+    listsDeps?.resolveListsOrigin ??
+    ((url: URL) => brandOrigin("hub:lists", url));
 
   return {
     authCallback({ url }) {

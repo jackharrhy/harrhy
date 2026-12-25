@@ -5,9 +5,12 @@ export interface Brand {
   readonly label: string;
   readonly emoji: string;
   readonly color: string;
+  readonly subdomain?: string;
+  readonly customDomain?: string;
+  readonly managePath?: string;
 }
 
-/** Sites and apps that get favicons, keyed `hub:<site.id>` or `app:<id>`. */
+/** Sites and apps that get favicons and typed cross-app links, keyed `hub:<site.id>`, `app:<id>`, or `infra`. */
 export const SITE_BRAND_IDS = [
   "hub:jack",
   "hub:andrew",
@@ -22,6 +25,8 @@ export const SITE_BRAND_IDS = [
   "infra",
 ] as const;
 
+export type SiteBrandId = (typeof SITE_BRAND_IDS)[number];
+
 export const BRANDS: Readonly<Record<string, Brand>> = {
   "hub:jack": {
     label: "harrhy.xyz (Jack's garden)",
@@ -32,24 +37,62 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     label: "Andrew Gosse, composer",
     emoji: "🎻",
     color: "#c2b8d7",
+    subdomain: "andrew",
+    customDomain: "andrewgossecomposer.com",
   },
-  "hub:luke": { label: "Luke Blackmore", emoji: "🎨", color: "#b79ab4" },
-  "hub:plow": { label: "Where the Plow", emoji: "🌨️", color: "#627e96" },
-  "hub:fourm": { label: "4orm", emoji: "💬", color: "#638e99" },
-  "hub:lists": { label: "Lists", emoji: "🕊️", color: "#7986a2" },
+  "hub:luke": {
+    label: "Luke Blackmore",
+    emoji: "🎨",
+    color: "#b79ab4",
+    subdomain: "luke",
+  },
+  "hub:plow": {
+    label: "Where the Plow",
+    emoji: "🌨️",
+    color: "#627e96",
+    subdomain: "plow",
+    managePath: "/manage",
+  },
+  "hub:fourm": {
+    label: "4orm",
+    emoji: "💬",
+    color: "#638e99",
+    subdomain: "4orm",
+  },
+  "hub:lists": {
+    label: "Lists",
+    emoji: "🕊️",
+    color: "#7986a2",
+    subdomain: "lists",
+    managePath: "/manage",
+  },
   "hub:siliconharbour": {
     label: "Silicon Harbour",
     emoji: "⛵",
     color: "#a3c4d1",
+    subdomain: "siliconharbour",
+    customDomain: "siliconharbour.dev",
+    managePath: "/manage",
   },
-  "app:auth": { label: "Auth (sign in)", emoji: "🔑", color: "#7f8793" },
-  "app:cms": { label: "TeaCMS", emoji: "🫖", color: "#767755" },
-  "app:ui": { label: "UI showcase", emoji: "🧩", color: "#dcb9c8" },
-  infra: {
-    label: "Infra (OTLP, traces, Orb inspector)",
-    emoji: "📡",
-    color: "#5c8a8c",
+  "app:auth": {
+    label: "Auth",
+    emoji: "🔑",
+    color: "#7f8793",
+    subdomain: "auth",
   },
+  "app:cms": {
+    label: "TeaCMS",
+    emoji: "🫖",
+    color: "#767755",
+    subdomain: "teacms",
+  },
+  "app:ui": {
+    label: "UI showcase",
+    emoji: "🧩",
+    color: "#dcb9c8",
+    subdomain: "ui",
+  },
+  infra: { label: "Infra", emoji: "📡", color: "#5c8a8c", subdomain: "infra" },
   edge: { label: "Caddy on bowring", emoji: "🛡️", color: "#bbc5d1" },
   "host:newport": {
     label: "newport (home server)",
@@ -140,4 +183,72 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
   "do:FourmOrbObject": { label: "FourmOrb", emoji: "💬", color: "#638e99" },
   "do:ListsOrbObject": { label: "ListsOrb", emoji: "🕊️", color: "#7986a2" },
   "do:FireOrbObject": { label: "FireOrb", emoji: "🔥", color: "#6a4d48" },
+};
+
+export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
+  "hub:jack": {
+    label: "harrhy.xyz (Jack's garden)",
+    emoji: "🍵",
+    color: "#698977",
+  },
+  "hub:andrew": {
+    label: "Andrew Gosse, composer",
+    emoji: "🎻",
+    color: "#c2b8d7",
+    subdomain: "andrew",
+    customDomain: "andrewgossecomposer.com",
+  },
+  "hub:luke": {
+    label: "Luke Blackmore",
+    emoji: "🎨",
+    color: "#b79ab4",
+    subdomain: "luke",
+  },
+  "hub:plow": {
+    label: "Where the Plow",
+    emoji: "🌨️",
+    color: "#627e96",
+    subdomain: "plow",
+    managePath: "/manage",
+  },
+  "hub:fourm": {
+    label: "4orm",
+    emoji: "💬",
+    color: "#638e99",
+    subdomain: "4orm",
+  },
+  "hub:lists": {
+    label: "Lists",
+    emoji: "🕊️",
+    color: "#7986a2",
+    subdomain: "lists",
+    managePath: "/manage",
+  },
+  "hub:siliconharbour": {
+    label: "Silicon Harbour",
+    emoji: "⛵",
+    color: "#a3c4d1",
+    subdomain: "siliconharbour",
+    customDomain: "siliconharbour.dev",
+    managePath: "/manage",
+  },
+  "app:auth": {
+    label: "Auth",
+    emoji: "🔑",
+    color: "#7f8793",
+    subdomain: "auth",
+  },
+  "app:cms": {
+    label: "TeaCMS",
+    emoji: "🫖",
+    color: "#767755",
+    subdomain: "teacms",
+  },
+  "app:ui": {
+    label: "UI showcase",
+    emoji: "🧩",
+    color: "#dcb9c8",
+    subdomain: "ui",
+  },
+  infra: { label: "Infra", emoji: "📡", color: "#5c8a8c", subdomain: "infra" },
 };

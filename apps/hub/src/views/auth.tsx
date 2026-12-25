@@ -558,7 +558,21 @@ export interface AuthServiceItem {
   description: string;
   href: string;
   badge?: string;
+  emoji?: string;
+  color?: string;
 }
+
+const serviceTileStyles = css({
+  flexShrink: 0,
+  width: "36px",
+  height: "36px",
+  borderRadius: "8px",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  fontSize: "18px",
+  lineHeight: 1,
+});
 
 const accountHeaderStyles = css({
   display: "flex",
@@ -710,14 +724,27 @@ export function renderAccountHomePage(props: {
         <div mix={serviceListStyles}>
           {props.services.map((svc) => (
             <a key={svc.href} href={svc.href} mix={serviceCardStyles}>
-              <div mix={serviceInfoStyles}>
-                <div mix={serviceTitleRowStyles}>
-                  <span mix={serviceNameStyles}>{svc.name}</span>
-                  {svc.badge && (
-                    <span mix={accountBadgeStyles}>{svc.badge}</span>
-                  )}
+              <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                {svc.emoji ? (
+                  <span
+                    aria-hidden="true"
+                    mix={serviceTileStyles}
+                    style={
+                      svc.color ? `background:${svc.color}` : undefined
+                    }
+                  >
+                    {svc.emoji}
+                  </span>
+                ) : null}
+                <div mix={serviceInfoStyles}>
+                  <div mix={serviceTitleRowStyles}>
+                    <span mix={serviceNameStyles}>{svc.name}</span>
+                    {svc.badge && (
+                      <span mix={accountBadgeStyles}>{svc.badge}</span>
+                    )}
+                  </div>
+                  <span mix={serviceDescStyles}>{svc.description}</span>
                 </div>
-                <span mix={serviceDescStyles}>{svc.description}</span>
               </div>
               <span aria-hidden="true" mix={serviceArrowStyles}>
                 →
