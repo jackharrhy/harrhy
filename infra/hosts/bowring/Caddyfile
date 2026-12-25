@@ -39,6 +39,22 @@
 		}
 	}
 
+	# Internal Tailscale S3 bridge for workerd (workerd blocks direct fetch to CGNAT 100.64.0.0/10).
+	# Restricted to bowring's own IPs + Tailscale; VersityGW also enforces AWS SigV4.
+	@s3_allowed {
+		host s3.harrhy.xyz
+		remote_ip 127.0.0.1 ::1 100.64.0.0/10 51.222.138.167 2607:5300:205:200::c7e2
+	}
+	handle @s3_allowed {
+		reverse_proxy {$REMOTE_S3_UPSTREAM:100.123.66.70:3900} {
+			flush_interval -1
+		}
+	}
+	@s3_denied host s3.harrhy.xyz
+	handle @s3_denied {
+		respond 403
+	}
+
 	# 308 keeps the method and body, for any exporter still posting here.
 	@telemetry_redir host telemetry.harrhy.xyz
 	handle @telemetry_redir {

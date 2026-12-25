@@ -988,11 +988,11 @@ export function createArtbinRouter(
     }
     if (servedPreview) {
       headers.set("Content-Type", "image/png");
-    } else if (!headers.has("Content-Type")) {
+    } else {
       headers.set(
         "Content-Type",
-        obj.httpMetadata?.contentType ||
-          detail.file.mime_type ||
+        detail.file.mime_type ||
+          obj.httpMetadata?.contentType ||
           "application/octet-stream",
       );
     }
