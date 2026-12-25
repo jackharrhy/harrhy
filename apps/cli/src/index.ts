@@ -82,9 +82,18 @@ const isEntrypoint =
     process.argv[1].endsWith("/harrhy") ||
     process.argv[1].endsWith("index.ts"));
 
+/**
+ * Exit once stdout has flushed. process.exit() right after a large write to a
+ * pipe drops whatever the pipe hadn't taken yet (e.g. `harrhy tel events --json
+ * | jq` cut off at 64 KB); an empty write's callback runs after earlier writes.
+ */
+function exitAfterFlush(code: number): void {
+  process.stdout.write("", () => process.exit(code));
+}
+
 if (isEntrypoint) {
   dispatchCli(process.argv.slice(2))
-    .then((code) => process.exit(code))
+    .then(exitAfterFlush)
     .catch((err) => {
       process.stderr.write(
         `Error: ${err instanceof Error ? err.message : String(err)}\n`,
