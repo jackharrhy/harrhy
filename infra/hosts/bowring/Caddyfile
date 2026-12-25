@@ -35,9 +35,10 @@
 		}
 	}
 
+	# 308 keeps the method and body, for any exporter still posting here.
 	@telemetry_redir host telemetry.harrhy.xyz
 	handle @telemetry_redir {
-		redir https://infra.harrhy.xyz{uri} 301
+		redir https://infra.harrhy.xyz{uri} 308
 	}
 
 	@apex_redir host jack.harrhy.xyz www.harrhy.xyz hub.harrhy.xyz
