@@ -100,15 +100,12 @@ export function renderListsDirectoryPage(props: {
       {props.lists.length === 0 ? (
         <p style="margin:0;color:var(--hui-muted)">No public lists.</p>
       ) : (
-        <ul style="list-style:none;margin:0;padding:0;border-top:1px solid var(--hui-border)">
+        <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0.9rem">
           {props.lists.map((list) => (
-            <li
-              key={list.list_id}
-              style="border-bottom:1px solid var(--hui-border)"
-            >
+            <li key={list.list_id}>
               <a
                 href={`/${list.list_id}`}
-                style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding:0.9rem 0;color:inherit;text-decoration:none"
+                style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding:0.25rem 0;color:inherit;text-decoration:none"
               >
                 <div style="min-width:0">
                   <div style="font-weight:600;font-size:1rem">{list.name}</div>

@@ -28,8 +28,6 @@ export const publicHeaderStyles = css({
   justifyContent: "space-between",
   gap: space(1.5),
   flexWrap: "wrap",
-  paddingBottom: space(1.5),
-  borderBottom: `1px solid ${tokens.border}`,
 });
 
 export const publicBrandStyles = css({
@@ -91,8 +89,7 @@ export const publicMetaTextStyles = css({
 });
 
 export const publicFooterStyles = css({
-  paddingTop: space(1.5),
-  borderTop: `1px solid ${tokens.border}`,
+  paddingTop: space(1),
   fontSize: "0.8125rem",
   color: tokens.muted,
   display: "flex",
