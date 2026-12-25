@@ -131,6 +131,9 @@ structure HostSpec where
   units : List String := []
   /-- Public hostnames Caddy on the edge proxies to this host. -/
   proxiedHosts : List String := []
+  /-- Where it physically is, in hundredths of a degree (lat, lng). The
+      visitor globe draws arcs to the edge host's spot. -/
+  coordsE2 : Option (Int × Int) := none
   deriving DecidableEq, Repr, BEq
 
 structure ServiceNode where

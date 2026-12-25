@@ -1,6 +1,6 @@
 import { buildSystemSnapshot, type SystemSnapshot } from "./system.ts";
 import type { HostSample, HostSnapshot } from "./host.ts";
-import { EDGE_HOST } from "./hosts.gen.ts";
+import { EDGE_HOST, HOSTS } from "./hosts.gen.ts";
 import {
   and,
   asc,
@@ -9,7 +9,9 @@ import {
   getTableColumns,
   gt,
   gte,
+  inArray,
   isNotNull,
+  isNull,
   like,
   lt,
   lte,
@@ -30,13 +32,21 @@ import {
   TELEMETRYGEAR_INITIAL_STATE,
   transitionTelemetryGear,
 } from "./gear.machine.gen.ts";
-import { resolveColoCoords } from "./colos.ts";
+import {
+  candidateMonths,
+  downloadGeoDb,
+  openGeoDb,
+  toPlace,
+  type Place,
+} from "./geo.ts";
+import type { Mmdb } from "./mmdb.ts";
 import type { TelemetryEventRow } from "./otlp.ts";
 import {
   analyticsDailyTotals,
   analyticsDailyVisitors,
   analyticsHourly,
   hostSamples,
+  ipGeo,
   sourcePolicies,
   telemetryArchives,
   telemetryEvents,
@@ -452,9 +462,41 @@ function computePercentile(sorted: number[], p: number): number {
   return Math.round(sorted[idx]! * 10) / 10;
 }
 
+const EDGE_COORDS = HOSTS.find((h) => h.name === EDGE_HOST)?.coords ?? [0, 0];
+
+/** The visitor IP the hub logged on a request's root event, if any. */
+function clientAddress(raw: string): string | null {
+  const ip = parseRawJsonSafe(raw)["client.address"];
+  return typeof ip === "string" && ip ? ip : null;
+}
+
+const CLIENT_ADDRESS_SQL = sql`json_extract(${telemetryEvents.raw_json}, '$."client.address"')`;
+
+export interface VisitorPlace {
+  city: string;
+  country: string;
+  lat: number;
+  lng: number;
+  requests: number;
+  visitors: number;
+  bots: number;
+  lastTs: number;
+}
+
+function withPlace(ev: TelemetryEventRow, place: Place | null | undefined) {
+  if (!place || ev.geo_lat !== null) return ev;
+  return {
+    ...ev,
+    geo_country: ev.geo_country || place.country,
+    geo_city: ev.geo_city || place.city,
+    geo_colo: ev.geo_colo || EDGE_HOST,
+    geo_lat: place.lat,
+    geo_lng: place.lng,
+  };
+}
+
 function rowToPulse(row: TelemetryEventRow): TelemetryGeoPulse | null {
   if (row.geo_lat === null || row.geo_lng === null) return null;
-  const coloCoords = resolveColoCoords(row.geo_colo);
   return {
     id: row.id,
     ts: row.ts,
@@ -466,9 +508,9 @@ function rowToPulse(row: TelemetryEventRow): TelemetryGeoPulse | null {
     kind: row.event_kind,
     city: row.geo_city,
     country: row.geo_country,
-    colo: row.geo_colo || "YYZ",
+    colo: row.geo_colo || EDGE_HOST,
     from: [row.geo_lat, row.geo_lng],
-    to: [coloCoords[0], coloCoords[1]],
+    to: [EDGE_COORDS[0], EDGE_COORDS[1]],
     peerService: row.peer_service,
     durationMs: row.duration_ms,
   };
@@ -534,6 +576,8 @@ export function createTelemetryStore<TPrincipal = unknown>(
   >,
   options?: {
     bucket?: ArchiveBucketLike;
+    /** Holds the IP geolocation database (see geo.ts). */
+    geoBucket?: R2Bucket;
     scheduleAlarm?: (whenMs: number) => Promise<void>;
     getDatabaseSize?: () => number;
     defaultGear?: TelemetryGear;
@@ -554,6 +598,15 @@ export function createTelemetryStore<TPrincipal = unknown>(
     if (!row?.value) return fallback;
     const n = Number(row.value);
     return Number.isFinite(n) ? n : fallback;
+  }
+
+  function getMetaStr(key: string, fallback = ""): string {
+    const row = db
+      .select({ value: telemetryMeta.value })
+      .from(telemetryMeta)
+      .where(eq(telemetryMeta.key, key))
+      .get();
+    return row?.value ?? fallback;
   }
 
   function setMeta(key: string, value: string | number): void {
@@ -813,6 +866,9 @@ export function createTelemetryStore<TPrincipal = unknown>(
       }
     }
 
+    // An IP identifies a caller, so its lookup goes when its events do.
+    db.delete(ipGeo).where(lt(ipGeo.looked_up_at, cutoffTs)).run();
+
     // Prune raw visitor hashes older than 30 days (daily totals remain forever)
     const visitorCutoffDay = utcDayString(
       now - VISITOR_SET_RETENTION_DAYS * 24 * 60 * 60 * 1000,
@@ -822,6 +878,159 @@ export function createTelemetryStore<TPrincipal = unknown>(
       .run();
 
     setMeta("last_prune_at", now);
+  }
+
+  let geoDb: { db: Mmdb | null; openedAt: number } | null = null;
+
+  /** The local IP database, reopened at most every 10 minutes while missing. */
+  async function geoDatabase(): Promise<Mmdb | null> {
+    const now = Date.now();
+    if (geoDb && (geoDb.db || now - geoDb.openedAt < 10 * 60_000)) {
+      return geoDb.db;
+    }
+    const opened = options?.geoBucket
+      ? await openGeoDb(options.geoBucket).catch(() => null)
+      : null;
+    geoDb = { db: opened, openedAt: now };
+    return opened;
+  }
+
+  /**
+   * Places for IPs: cached lookups first, then the database. Misses are cached
+   * too; nothing is cached while the database hasn't been downloaded yet.
+   */
+  async function placesFor(ips: string[]): Promise<Map<string, Place | null>> {
+    const out = new Map<string, Place | null>();
+    if (ips.length === 0) return out;
+    for (const row of db
+      .select()
+      .from(ipGeo)
+      .where(inArray(ipGeo.ip, ips))
+      .all()) {
+      out.set(
+        row.ip,
+        row.lat === null || row.lng === null
+          ? null
+          : {
+              country: row.country,
+              city: row.city,
+              lat: row.lat,
+              lng: row.lng,
+            },
+      );
+    }
+    const missing = ips.filter((ip) => !out.has(ip));
+    const mmdb = missing.length > 0 ? await geoDatabase() : null;
+    if (!mmdb) return out;
+    const now = Date.now();
+    for (const ip of missing) {
+      const place = toPlace(await mmdb.lookup(ip).catch(() => null));
+      out.set(ip, place);
+      db.insert(ipGeo)
+        .values({
+          ip,
+          country: place?.country ?? "",
+          city: place?.city ?? "",
+          lat: place?.lat ?? null,
+          lng: place?.lng ?? null,
+          looked_up_at: now,
+        })
+        .onConflictDoNothing()
+        .run();
+    }
+    return out;
+  }
+
+  const geoDbDue = (now: number) =>
+    !candidateMonths(now).includes(getMetaStr("geo_db_month")) &&
+    now - getMetaInt("geo_db_attempt_at", 0) > 6 * 60 * 60_000;
+
+  /**
+   * Hourly upkeep: fetch this month's IP database when it's due, then place
+   * events that came in without one (e.g. before the database existed).
+   */
+  async function maintainGeo(): Promise<{ month: string; placed: number }> {
+    await runtime.ensureMigrated();
+    const now = Date.now();
+    if (options?.geoBucket && geoDbDue(now)) {
+      setMeta("geo_db_attempt_at", now);
+      const month = await downloadGeoDb(options.geoBucket, now);
+      if (month) {
+        setMeta("geo_db_month", month);
+        db.delete(ipGeo).run();
+        geoDb = null;
+      }
+    }
+    const ips = db
+      .selectDistinct({ ip: sql<string>`${CLIENT_ADDRESS_SQL}` })
+      .from(telemetryEvents)
+      .where(
+        and(
+          isNull(telemetryEvents.geo_lat),
+          sql`${CLIENT_ADDRESS_SQL} IS NOT NULL`,
+          sql`${CLIENT_ADDRESS_SQL} NOT IN (SELECT ${ipGeo.ip} FROM ${ipGeo})`,
+        ),
+      )
+      .limit(2000)
+      .all()
+      .map((r) => r.ip);
+    await placesFor(ips);
+    const unplaced = () =>
+      db
+        .select({ n: sql<number>`COUNT(*)` })
+        .from(telemetryEvents)
+        .where(
+          and(
+            isNull(telemetryEvents.geo_lat),
+            sql`${CLIENT_ADDRESS_SQL} IS NOT NULL`,
+          ),
+        )
+        .get()?.n ?? 0;
+    const before = unplaced();
+    db.run(sql`
+      UPDATE ${telemetryEvents} SET
+        geo_country = CASE WHEN geo_country = '' THEN g.country ELSE geo_country END,
+        geo_city = CASE WHEN geo_city = '' THEN g.city ELSE geo_city END,
+        geo_colo = CASE WHEN geo_colo = '' THEN ${EDGE_HOST} ELSE geo_colo END,
+        geo_lat = g.lat,
+        geo_lng = g.lng
+      FROM ${ipGeo} AS g
+      WHERE ${telemetryEvents.geo_lat} IS NULL AND g.lat IS NOT NULL
+        AND g.ip = ${CLIENT_ADDRESS_SQL}
+    `);
+    const placed = before - unplaced();
+    if (placed > 0) runtime.invalidateViews("recent");
+    return { month: getMetaStr("geo_db_month"), placed };
+  }
+
+  /** Visitor places over a window, busiest first, for the globe. */
+  async function getVisitorPlaces(sinceMs: number): Promise<VisitorPlace[]> {
+    await runtime.ensureMigrated();
+    const lat = sql<number>`ROUND(${telemetryEvents.geo_lat}, 1)`;
+    const lng = sql<number>`ROUND(${telemetryEvents.geo_lng}, 1)`;
+    return db
+      .select({
+        city: sql<string>`MAX(${telemetryEvents.geo_city})`,
+        country: sql<string>`MAX(${telemetryEvents.geo_country})`,
+        lat,
+        lng,
+        requests: sql<number>`COUNT(*)`,
+        visitors: sql<number>`COUNT(DISTINCT ${CLIENT_ADDRESS_SQL})`,
+        bots: sql<number>`SUM(${telemetryEvents.is_bot})`,
+        lastTs: sql<number>`MAX(${telemetryEvents.ts})`,
+      })
+      .from(telemetryEvents)
+      .where(
+        and(
+          gte(telemetryEvents.ts, sinceMs),
+          isNotNull(telemetryEvents.geo_lat),
+          sql`${CLIENT_ADDRESS_SQL} IS NOT NULL`,
+        ),
+      )
+      .groupBy(lat, lng)
+      .orderBy(desc(sql`COUNT(*)`))
+      .limit(400)
+      .all();
   }
 
   async function ingestEvents(events: TelemetryEventRow[]): Promise<{
@@ -843,7 +1052,22 @@ export function createTelemetryStore<TPrincipal = unknown>(
     const seenServices = new Set<string>();
     const pulses: TelemetryGeoPulse[] = [];
 
-    for (const ev of events) {
+    const ips = new Map(
+      events.map((ev) => [
+        ev.id,
+        ev.geo_lat === null ? clientAddress(ev.raw_json) : null,
+      ]),
+    );
+    const places = await placesFor([
+      ...new Set([...ips.values()].filter((ip): ip is string => ip !== null)),
+    ]);
+    if (options?.geoBucket && options.scheduleAlarm && geoDbDue(now)) {
+      await options.scheduleAlarm(now + 5_000);
+    }
+
+    for (const raw of events) {
+      const ip = ips.get(raw.id);
+      const ev = ip ? withPlace(raw, places.get(ip)) : raw;
       const inserted = db
         .insert(telemetryEvents)
         .values({
@@ -1914,6 +2138,8 @@ export function createTelemetryStore<TPrincipal = unknown>(
     getHost,
     ingestHostSample,
     getRecentGeoPulses,
+    getVisitorPlaces,
+    maintainGeo,
     getStats,
     getBudget,
     listPolicies,

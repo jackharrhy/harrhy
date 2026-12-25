@@ -13,6 +13,7 @@ import type { TelemetryEventRow } from "../otlp.ts";
 import type {
   SourcePolicyRow,
   TelemetryGeoPulse,
+  VisitorPlace,
   TelemetryTopologyNode,
   TelemetryTopologySnapshot,
 } from "../store.ts";
@@ -312,9 +313,29 @@ function initGlobe(): {
     "telemetry-globe",
   ) as HTMLCanvasElement | null;
   const calloutsEl = document.getElementById("telemetry-globe-callouts");
-  const counterEl = document.getElementById("telemetry-globe-counter");
   const seedScript = document.getElementById("telemetry-initial-pulses");
+  const placesScript = document.getElementById("telemetry-initial-places");
   if (!canvas) return { pushPulses: () => {}, resize: () => {} };
+
+  // Places over the window are the steady layer; live pulses arc over them.
+  let edge: [number, number] | null = null;
+  let places: VisitorPlace[] = [];
+  try {
+    const seed = JSON.parse(placesScript?.textContent || "{}") as {
+      edge?: [number, number] | null;
+      places?: VisitorPlace[];
+    };
+    edge = seed.edge ?? null;
+    places = seed.places ?? [];
+  } catch {
+    places = [];
+  }
+  const busiest = Math.max(1, ...places.map((p) => p.requests));
+  const placeMarkers: Marker[] = places.map((p) => ({
+    location: [p.lat, p.lng],
+    size: 0.025 + 0.075 * (Math.log1p(p.requests) / Math.log1p(busiest)),
+    color: p.bots > p.requests / 2 ? [0.55, 0.58, 0.64] : [0.35, 0.78, 0.66],
+  }));
 
   let pulses: TelemetryGeoPulse[] = [];
   if (seedScript?.textContent) {
@@ -335,9 +356,10 @@ function initGlobe(): {
 
   function buildGlobeData(): { markers: Marker[]; arcs: Arc[] } {
     const recent = pulses.slice(0, 32);
-    const markers: Marker[] = [];
+    const markers: Marker[] = [...placeMarkers];
+    if (edge)
+      markers.push({ location: edge, size: 0.07, color: [0.95, 0.96, 0.99] });
     const arcs: Arc[] = [];
-    const seenColos = new Set<string>();
 
     for (const p of recent) {
       const from: [number, number] = [p.from[0] ?? 0, p.from[1] ?? 0];
@@ -348,14 +370,6 @@ function initGlobe(): {
         size: 0.045,
         color: rgb,
       });
-      if (!seenColos.has(p.colo)) {
-        seenColos.add(p.colo);
-        markers.push({
-          location: to,
-          size: 0.06,
-          color: [0.95, 0.96, 0.99],
-        });
-      }
       const dist = Math.hypot(from[0] - to[0], from[1] - to[1]);
       if (dist > 0.25) {
         arcs.push({
@@ -369,9 +383,6 @@ function initGlobe(): {
   }
 
   function renderCallouts() {
-    if (counterEl) {
-      counterEl.textContent = `${pulses.length} pulses`;
-    }
     if (!calloutsEl) return;
     const latest = pulses.slice(0, 5);
     calloutsEl.innerHTML = latest

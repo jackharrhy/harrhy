@@ -15,6 +15,8 @@ def newportAddr : String := "100.123.66.70"
 def bowring : HostSpec :=
   { nodeId := "host:bowring", name := "bowring"
     provider := "OVH VPS", location := "Quebec"
+    -- OVH's Beauharnois datacentre.
+    coordsE2 := some (4531, -7387)
     role := "Public edge: Caddy, hub + infra on workerd, PDS"
     units := ["caddy", "tailscaled", "harrhy-hub", "harrhy-infra", "harrhy-pds", "harrhy-hostd"] }
 

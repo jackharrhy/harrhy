@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 65 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 54 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 66 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 54 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -173,7 +173,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_users.did`                       | `atproto:pds`            | ATProto DID (did:plc:...)             | 4orm member identity via auth.harrhy.xyz            |
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 
-## 3. All 65 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 66 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -475,7 +475,7 @@ Indexes: `idx_ref_edges_board` (board_id)
 | `site_name`   | `TEXT`    | NOT NULL    | `""`    |
 | `fetched_at`  | `INTEGER` | NOT NULL    | —       |
 
-### Telemetry (`apps/infra`) (8 tables — BCNF verified)
+### Telemetry (`apps/infra`) (9 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -545,6 +545,14 @@ erDiagram
         TEXT host PK
         INTEGER ts PK
         TEXT sample_json
+    }
+    IP_GEO {
+        TEXT ip PK
+        TEXT country
+        TEXT city
+        REAL lat
+        REAL lng
+        INTEGER looked_up_at
     }
     ANALYTICS_HOURLY {
         TEXT bucket_key PK
@@ -669,6 +677,17 @@ Indexes: `idx_telemetry_archives_created` (created_at)
 | `host`        | `TEXT`    | PK          | —       |
 | `ts`          | `INTEGER` | PK          | —       |
 | `sample_json` | `TEXT`    | NOT NULL    | —       |
+
+#### `ip_geo` (PK: `ip`)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `ip`           | `TEXT`    | PK          | —       |
+| `country`      | `TEXT`    | NOT NULL    | `""`    |
+| `city`         | `TEXT`    | NOT NULL    | `""`    |
+| `lat`          | `REAL`    | nullable    | —       |
+| `lng`          | `REAL`    | nullable    | —       |
+| `looked_up_at` | `INTEGER` | NOT NULL    | —       |
 
 #### `analytics_hourly` (PK: `bucket_key`)
 

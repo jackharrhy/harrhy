@@ -10,6 +10,7 @@ export interface HostSpec {
   readonly tailnetAddr: string | null;
   readonly units: readonly string[];
   readonly proxiedHosts: readonly string[];
+  readonly coords: readonly [lat: number, lng: number] | null;
 }
 
 export const HOSTS: readonly HostSpec[] = [
@@ -29,6 +30,7 @@ export const HOSTS: readonly HostSpec[] = [
       "harrhy-hostd",
     ],
     proxiedHosts: [],
+    coords: [45.31, -73.87],
   },
   {
     nodeId: "host:newport",
@@ -66,6 +68,7 @@ export const HOSTS: readonly HostSpec[] = [
       "lore.jackharrhy.dev",
       "auth.jackharrhy.dev",
     ],
+    coords: null,
   },
 ];
 

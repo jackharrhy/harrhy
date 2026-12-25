@@ -100,6 +100,15 @@ export const hostSamples = sqliteTable(
   (table) => [primaryKey({ columns: [table.host, table.ts] })],
 );
 
+export const ipGeo = sqliteTable("ip_geo", {
+  ip: text("ip").primaryKey(),
+  country: text("country").notNull().default(""),
+  city: text("city").notNull().default(""),
+  lat: real("lat"),
+  lng: real("lng"),
+  looked_up_at: integer("looked_up_at").notNull(),
+});
+
 export const analyticsHourly = sqliteTable(
   "analytics_hourly",
   {
@@ -157,6 +166,7 @@ export const telemetrySchema = {
   telemetryMeta,
   sourcePolicies,
   hostSamples,
+  ipGeo,
   analyticsHourly,
   analyticsDailyVisitors,
   analyticsDailyTotals,

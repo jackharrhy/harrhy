@@ -893,9 +893,11 @@ function createTelemetryRouter(env: TelemetryEnv) {
         if (!check.ok) return check.response;
         const windowId = parseWindowId(url.searchParams.get("window"));
         const { stub, stats, budget, policies } = await loadShellData();
-        const [topology, pulses] = await Promise.all([
-          stub.getTopology({ sinceMs: Date.now() - WINDOW_MS[windowId] }),
+        const sinceMs = Date.now() - WINDOW_MS[windowId];
+        const [topology, pulses, places] = await Promise.all([
+          stub.getTopology({ sinceMs }),
           stub.getRecentGeoPulses(60),
+          stub.getVisitorPlaces(sinceMs),
         ]);
         return renderTelemetryHtml(
           renderTelemetryShell({
@@ -909,6 +911,8 @@ function createTelemetryRouter(env: TelemetryEnv) {
             children: renderTelemetryMapGlobeView({
               topology,
               pulses,
+              places,
+              windowLabel: windowId,
               devMode: isDev,
             }),
           }),

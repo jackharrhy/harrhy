@@ -271,9 +271,11 @@ export function renderHostView(props: {
                 </Stack>
                 <Stack mix={css({ gap: "0.2rem" })}>
                   <span mix={subStyles}>traffic with peer</span>
-                  <span mix={statStyles}>{rate(p.txB, s.intervalS)}</span>
+                  <span mix={statStyles}>
+                    {`${rate(p.txB, s.intervalS)} out`}
+                  </span>
                   <span mix={subStyles}>
-                    {`out · ${rate(p.rxB, s.intervalS)} in`}
+                    {`${rate(p.rxB, s.intervalS)} in`}
                   </span>
                 </Stack>
               </div>

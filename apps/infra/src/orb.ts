@@ -21,6 +21,7 @@ import {
   type TelemetryBudgetSnapshot,
   type TelemetryFlushResult,
   type TelemetryGeoPulse,
+  type VisitorPlace,
   type TelemetryHistogramBucket,
   type TelemetryQueryFilters,
   type TelemetryStatsSnapshot,
@@ -49,6 +50,7 @@ export class InfraOrbObject extends DurableObject<TelemetryEnv> {
     );
     this.store = createTelemetryStore(this.runtime, {
       bucket: env.TELEMETRY_BUCKET,
+      geoBucket: env.TELEMETRY_BUCKET,
       defaultGear: env.INFRA_DEV_ALLOW_UNAUTH === "1" ? "sneeze" : "cruise",
       getDatabaseSize: () => ctx.storage.sql.databaseSize,
       scheduleAlarm: async (whenMs) => {
@@ -163,7 +165,15 @@ export class InfraOrbObject extends DurableObject<TelemetryEnv> {
     return this.store.flushToR2();
   }
 
+  async getVisitorPlaces(sinceMs: number): Promise<VisitorPlace[]> {
+    return this.store.getVisitorPlaces(sinceMs);
+  }
+
   async alarm(): Promise<void> {
+    // Geo upkeep is best-effort and must never hold up the archive flush.
+    await this.store.maintainGeo().catch((error: unknown) => {
+      console.error("infra: geo upkeep failed", error);
+    });
     await this.store.flushToR2();
   }
 

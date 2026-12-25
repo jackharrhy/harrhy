@@ -106,6 +106,22 @@ def hostSamplesSpec : TableSpec :=
       ]
     pk := ["host", "ts"] }
 
+/-- Where an IP address is, from the local DB-IP Lite database; a miss is kept
+    too (null coords) so it isn't looked up again. Pruned with the hot events,
+    since an IP identifies a caller. -/
+def ipGeoSpec : TableSpec :=
+  { name := "ip_geo"
+    tsIdent := "ipGeo"
+    columns :=
+      [ { name := "ip", sqlType := .text }
+      , { name := "country", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "city", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "lat", sqlType := .real, notNull := false }
+      , { name := "lng", sqlType := .real, notNull := false }
+      , { name := "looked_up_at", sqlType := .integer }
+      ]
+    pk := ["ip"] }
+
 def analyticsHourlySpec : TableSpec :=
   { name := "analytics_hourly"
     tsIdent := "analyticsHourly"
@@ -160,6 +176,7 @@ def tableSpecs : List TableSpec :=
   , telemetryMetaSpec
   , sourcePoliciesSpec
   , hostSamplesSpec
+  , ipGeoSpec
   , analyticsHourlySpec
   , analyticsDailyVisitorsSpec
   , analyticsDailyTotalsSpec

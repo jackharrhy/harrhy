@@ -526,6 +526,17 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
         ],
       },
       {
+        name: "ip_geo",
+        columns: [
+          { name: "ip", type: "text", pk: true },
+          { name: "country", type: "text", pk: false },
+          { name: "city", type: "text", pk: false },
+          { name: "lat", type: "real", pk: false },
+          { name: "lng", type: "real", pk: false },
+          { name: "looked_up_at", type: "integer", pk: false },
+        ],
+      },
+      {
         name: "analytics_hourly",
         columns: [
           { name: "bucket_key", type: "text", pk: true },

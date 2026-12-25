@@ -1,8 +1,13 @@
-import { EDGE_HOST } from "../hosts.gen.ts";
+import { GEO_ATTRIBUTION } from "../geo.ts";
+import { EDGE_HOST, HOSTS } from "../hosts.gen.ts";
 import { Badge, Inline, Stack, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type RemixNode, unsafeHTML } from "remix/component";
-import type { TelemetryGeoPulse, TelemetryTopologySnapshot } from "../store.ts";
+import type {
+  TelemetryGeoPulse,
+  TelemetryTopologySnapshot,
+  VisitorPlace,
+} from "../store.ts";
 import { expandablePaneStyles, renderPaneExpandButton } from "./shell.tsx";
 
 const mapGridStyles = css({
@@ -316,11 +321,31 @@ export function renderTopologyPane(props: {
   );
 }
 
+const placeRowStyles = css({
+  display: "grid",
+  gridTemplateColumns: "1fr auto auto",
+  gap: "0.2rem 0.8rem",
+  fontFamily: tokens.font.mono,
+  fontSize: "0.7rem",
+  color: "#cbd5e1",
+  "& span:nth-child(3n+2), & span:nth-child(3n)": {
+    textAlign: "right",
+    color: "#9aa2b1",
+  },
+});
+
+const placeName = (p: VisitorPlace) =>
+  [p.city, p.country].filter(Boolean).join(", ") || "Unknown";
+
 export function renderTelemetryMapGlobeView(props: {
   topology: TelemetryTopologySnapshot;
   pulses: TelemetryGeoPulse[];
+  places: VisitorPlace[];
+  windowLabel: string;
   devMode?: boolean;
 }): RemixNode {
+  const edge = HOSTS.find((h) => h.name === EDGE_HOST)?.coords ?? null;
+  const visitors = props.places.reduce((n, p) => n + p.visitors, 0);
   return (
     <Stack mix={css({ gap: "0.9rem" })}>
       <Inline
@@ -384,7 +409,7 @@ export function renderTelemetryMapGlobeView(props: {
                   color: "#9aa2b1",
                 })}
               >
-                {`Visitor city to ${EDGE_HOST} · drag to spin`}
+                {`Where requests to ${EDGE_HOST} came from, last ${props.windowLabel} · drag to spin`}
               </div>
             </div>
             <Inline mix={css({ alignItems: "center", gap: "0.45rem" })}>
@@ -396,7 +421,7 @@ export function renderTelemetryMapGlobeView(props: {
                   color: "#93c5fd",
                 })}
               >
-                {`${props.pulses.length} pulses`}
+                {`${visitors} IPs · ${props.places.length} places`}
               </span>
               {renderPaneExpandButton("globe", "Visitors", "dark")}
             </Inline>
@@ -418,6 +443,45 @@ export function renderTelemetryMapGlobeView(props: {
             id="telemetry-globe-callouts"
             mix={calloutListStyles}
             aria-live="polite"
+          />
+
+          {props.places.length > 0 && (
+            <div mix={placeRowStyles}>
+              <span>Place</span>
+              <span>IPs</span>
+              <span>Requests</span>
+              {props.places
+                .slice(0, 8)
+                .flatMap((p) => [
+                  <span key={`${p.lat},${p.lng}:n`}>{placeName(p)}</span>,
+                  <span key={`${p.lat},${p.lng}:v`}>{p.visitors}</span>,
+                  <span key={`${p.lat},${p.lng}:r`}>{p.requests}</span>,
+                ])}
+            </div>
+          )}
+
+          <a
+            href={GEO_ATTRIBUTION.href}
+            mix={css({
+              fontFamily: tokens.font.mono,
+              fontSize: "0.65rem",
+              color: "#6b7280",
+              textDecoration: "none",
+              alignSelf: "flex-end",
+            })}
+          >
+            {GEO_ATTRIBUTION.text}
+          </a>
+
+          <script
+            id="telemetry-initial-places"
+            type="application/json"
+            innerHTML={unsafeHTML(
+              JSON.stringify({ edge, places: props.places }).replaceAll(
+                "<",
+                "\\u003c",
+              ),
+            )}
           />
 
           <script
