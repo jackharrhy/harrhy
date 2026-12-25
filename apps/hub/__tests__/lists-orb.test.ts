@@ -155,7 +155,7 @@ test("1. Auto-seeds canonical lists (plow, siliconharbour, projects), supports u
   assert.equal(plowRes.status, 200);
   const plowHtml = await plowRes.text();
   assert.match(plowHtml, /action="\/plow\/subscribe"/);
-  assert.match(plowHtml, /plow@harrhy\.xyz/);
+  assert.match(plowHtml, /Quick check: what is/);
 
   const privateRes = await fetch("/internal-ops");
   assert.equal(privateRes.status, 404);
@@ -177,16 +177,38 @@ test("2. Full double opt-in flow: POST /plow/subscribe -> dev outbox -> GET /con
   assert.equal(botRes.status, 200);
   assert.equal(outbox.messages.length, 0);
 
-  // Real user subscribes
+  // Missing or wrong math challenge is rejected with 400 and sends no mail
+  const badMathRes = await fetch("/plow/subscribe", {
+    method: "POST",
+    body: new URLSearchParams({
+      email: "spam@example.com",
+      challenge_token: "fake.token",
+      challenge_answer: "999",
+    }),
+  });
+  assert.equal(badMathRes.status, 400);
+  assert.equal(outbox.messages.length, 0);
+
+  // Real user fetches GET /plow, solves the signed math challenge, and subscribes
+  const formHtml = await (await fetch("/plow")).text();
+  const promptMatch = formHtml.match(/what is (\d+) \+ (\d+)\?/);
+  const tokenMatch = formHtml.match(
+    /name="challenge_token"[^>]*value="([^"]+)"/,
+  );
+  assert.ok(promptMatch && tokenMatch, "Expected math challenge in GET /plow");
+  const answer = String(Number(promptMatch[1]) + Number(promptMatch[2]));
+
   const subRes = await fetch("/plow/subscribe", {
     method: "POST",
     body: new URLSearchParams({
       email: "  Reader@Example.com ",
       name: "Snow Reader",
+      challenge_token: tokenMatch[1]!,
+      challenge_answer: answer,
     }),
   });
   assert.equal(subRes.status, 200);
-  assert.match(await subRes.text(), /Check your email to confirm/);
+  assert.match(await subRes.text(), /Check your email/);
 
   assert.equal(outbox.messages.length, 1);
   const confirmMail = outbox.messages[0]!;

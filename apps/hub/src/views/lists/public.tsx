@@ -25,6 +25,11 @@ import {
   publicMetaTextStyles,
 } from "./styles.ts";
 
+export interface ListMathChallenge {
+  readonly prompt: string;
+  readonly token: string;
+}
+
 export function ListsPublicShell(
   handle: Handle<{
     title: string;
@@ -36,9 +41,7 @@ export function ListsPublicShell(
 ) {
   return () => {
     const props = handle.props;
-    const metaDesc =
-      props.description ??
-      "Mailing lists and double opt-in dispatches across Harrhy projects.";
+    const metaDesc = props.description ?? "Mailing lists on harrhy.xyz.";
     return (
       <html lang="en">
         <head>
@@ -51,30 +54,27 @@ export function ListsPublicShell(
           <title>{props.title}</title>
         </head>
         <body mix={[themeStyles(cleanTheme), themeRoot, publicBodyStyles]}>
-          <div mix={publicContainerStyles}>
+          <div mix={publicContainerStyles} style="max-width:36rem">
             <header mix={publicHeaderStyles}>
               <a href="/" mix={publicBrandStyles}>
                 lists.harrhy.xyz
               </a>
               {props.canManage ? (
-                <div style="display:flex;align-items:center;gap:0.65rem">
-                  {props.actorHandle ? (
-                    <span mix={publicMetaTextStyles}>{props.actorHandle}</span>
-                  ) : null}
-                  <ButtonLink href="/manage" variant="secondary">
-                    Manage
-                  </ButtonLink>
-                </div>
+                <a
+                  href="/manage"
+                  style="font-size:0.84rem;color:var(--hui-muted);text-decoration:none"
+                >
+                  Manage
+                </a>
               ) : null}
             </header>
-            <main style="display:flex;flex-direction:column;gap:1.5rem">
+            <main style="display:flex;flex-direction:column;gap:1.25rem">
               {props.children}
             </main>
             <footer mix={publicFooterStyles}>
-              <span>Double opt-in email lists. One-click unsubscribe.</span>
               <a
                 href="https://harrhy.xyz"
-                style="color:inherit;text-decoration:underline"
+                style="color:inherit;text-decoration:none"
               >
                 harrhy.xyz
               </a>
@@ -93,52 +93,41 @@ export function renderListsDirectoryPage(props: {
 }): RemixNode {
   return (
     <ListsPublicShell
-      title="Mailing Lists · lists.harrhy.xyz"
+      title="lists.harrhy.xyz"
       canManage={props.canManage}
       actorHandle={props.actorHandle}
     >
-      <section>
-        <h1 mix={publicHeroTitleStyles}>Mailing Lists</h1>
-        <p mix={publicLeadStyles}>
-          Low-volume updates, alerts, and dispatches. Every subscription uses
-          double opt-in confirmation and includes an instant unsubscribe link.
-        </p>
-      </section>
-
       {props.lists.length === 0 ? (
-        <Panel>
-          <p style="margin:0">No public mailing lists are open right now.</p>
-        </Panel>
+        <p style="margin:0;color:var(--hui-muted)">No public lists.</p>
       ) : (
-        <div mix={publicListGridStyles}>
+        <ul style="list-style:none;margin:0;padding:0;border-top:1px solid var(--hui-border)">
           {props.lists.map((list) => (
-            <article key={list.list_id} mix={publicListCardStyles}>
-              <div mix={publicListCardTopStyles}>
-                <div style="min-width:0;flex:1 1 18rem">
-                  <h2 style="margin:0;font-size:1.15rem;font-weight:650">
-                    <a
-                      href={`/${list.list_id}`}
-                      style="color:inherit;text-decoration:none"
-                    >
-                      {list.name}
-                    </a>
-                  </h2>
+            <li
+              key={list.list_id}
+              style="border-bottom:1px solid var(--hui-border)"
+            >
+              <a
+                href={`/${list.list_id}`}
+                style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding:0.9rem 0;color:inherit;text-decoration:none"
+              >
+                <div style="min-width:0">
+                  <div style="font-weight:600;font-size:1rem">{list.name}</div>
                   {list.description ? (
-                    <p style="margin:0.35rem 0 0;color:var(--hui-muted);font-size:0.92rem">
+                    <div style="margin-top:0.2rem;color:var(--hui-muted);font-size:0.875rem">
                       {list.description}
-                    </p>
+                    </div>
                   ) : null}
                 </div>
-                <ButtonLink href={`/${list.list_id}`} variant="primary">
-                  Subscribe
-                </ButtonLink>
-              </div>
-              <p mix={publicMetaTextStyles}>
-                From {list.from_name} &lt;{list.from_email}&gt;
-              </p>
-            </article>
+                <span
+                  aria-hidden="true"
+                  style="flex-shrink:0;color:var(--hui-muted);font-size:0.95rem"
+                >
+                  &rarr;
+                </span>
+              </a>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </ListsPublicShell>
   );
@@ -146,6 +135,9 @@ export function renderListsDirectoryPage(props: {
 
 export function renderListSubscribePage(props: {
   list: ListWithCounts;
+  challenge?: ListMathChallenge | null;
+  email?: string;
+  name?: string;
   subscribed?: boolean;
   error?: string | null;
   canManage?: boolean;
@@ -164,23 +156,25 @@ export function renderListSubscribePage(props: {
           href="/"
           style="font-size:0.84rem;color:var(--hui-muted);text-decoration:none"
         >
-          &larr; All mailing lists
+          &larr; All lists
         </a>
-        <h1 mix={publicHeroTitleStyles} style="margin-top:0.5rem">
+        <h1
+          mix={publicHeroTitleStyles}
+          style="margin-top:0.45rem;font-size:1.5rem"
+        >
           {list.name}
         </h1>
         {list.description ? (
-          <p mix={publicLeadStyles}>{list.description}</p>
+          <p style="margin:0.35rem 0 0;color:var(--hui-muted);font-size:0.92rem">
+            {list.description}
+          </p>
         ) : null}
-        <p mix={publicMetaTextStyles} style="margin-top:0.5rem">
-          Sent from {list.from_name} &lt;{list.from_email}&gt;
-        </p>
       </div>
 
       {props.subscribed ? (
         <Notice tone="success">
-          Check your email to confirm your subscription. Click the confirmation
-          link we just sent and you will be added to {list.name}.
+          Check your email for a confirmation link to finish subscribing to{" "}
+          {list.name}.
         </Notice>
       ) : null}
 
@@ -189,11 +183,12 @@ export function renderListSubscribePage(props: {
       <Panel>
         <form method="post" action={`/${list.list_id}/subscribe`}>
           <Stack>
-            <Field id="subscribe-email" label="Email address">
+            <Field id="subscribe-email" label="Email">
               <Input
                 type="email"
                 name="email"
                 required
+                value={props.email ?? ""}
                 placeholder="you@example.com"
                 autocomplete="email"
               />
@@ -202,10 +197,29 @@ export function renderListSubscribePage(props: {
               <Input
                 type="text"
                 name="name"
+                value={props.name ?? ""}
                 placeholder="Your name"
                 autocomplete="name"
               />
             </Field>
+            {props.challenge ? (
+              <Field id="subscribe-challenge" label={props.challenge.prompt}>
+                <input
+                  type="hidden"
+                  name="challenge_token"
+                  value={props.challenge.token}
+                />
+                <Input
+                  type="text"
+                  name="challenge_answer"
+                  required
+                  inputmode="numeric"
+                  autocomplete="off"
+                  placeholder="Answer"
+                  style="max-width:9rem"
+                />
+              </Field>
+            ) : null}
             <div mix={honeypotWrapStyles} aria-hidden="true">
               <label htmlFor="subscribe-website">Website</label>
               <input
@@ -216,10 +230,7 @@ export function renderListSubscribePage(props: {
                 autocomplete="off"
               />
             </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding-top:0.25rem">
-              <span style="font-size:0.8125rem;color:var(--hui-muted)">
-                We will send one confirmation email before adding you.
-              </span>
+            <div>
               <Button type="submit" variant="primary">
                 Subscribe
               </Button>
