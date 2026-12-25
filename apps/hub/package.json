@@ -7,6 +7,7 @@
     "dev": "node ../../scripts/dev-reload.mjs --port 4200 --watch ../teacms/src -- wrangler dev --var ORBIT_HANDLE_DOMAIN:harrhy.xyz --var ORBIT_DEV_LOCAL_PDS:1 --var ORBIT_SESSION_SECRET:local-dev-orbit-secret --var TELEMETRY_OTLP_URL:http://127.0.0.1:4220/v1/logs",
     "seed:plow": "node --import remix/node-tsx scripts/seed-plow-archives.ts",
     "serve": "pnpm run build && node scripts/serve.mjs -s http=127.0.0.1:4200",
+    "prebuild": "pnpm --filter @harrhy/worldview-renderer run build",
     "build": "vite build",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "node --import remix/node-tsx --test __tests__/*.test.ts",
