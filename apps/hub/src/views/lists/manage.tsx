@@ -341,14 +341,24 @@ function renderListsTab(props: ListsManagePageProps): RemixNode {
             sources, and Nightmail list bindings.
           </p>
         </div>
-        {editing ? (
-          <ButtonLink
-            href={buildManageHref({ tab: "lists" })}
-            variant="secondary"
-          >
-            New list
-          </ButtonLink>
-        ) : null}
+        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+          {snapshot.capabilities.isSuperadmin && !snapshot.outbox ? (
+            <form method="post" action="/manage/action">
+              <input type="hidden" name="intent" value="sync_nightmail" />
+              <Button type="submit" variant="secondary">
+                Sync to Nightmail
+              </Button>
+            </form>
+          ) : null}
+          {editing ? (
+            <ButtonLink
+              href={buildManageHref({ tab: "lists" })}
+              variant="secondary"
+            >
+              New list
+            </ButtonLink>
+          ) : null}
+        </div>
       </div>
 
       <div mix={tableCardStyles}>

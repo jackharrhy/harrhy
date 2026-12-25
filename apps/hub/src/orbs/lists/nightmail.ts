@@ -54,6 +54,10 @@ export interface ListsCampaignSend {
 
 export interface ListsMailer {
   readonly kind: "nightmail" | "outbox";
+  ensureRemoteList(input: {
+    readonly name: string;
+    readonly description?: string;
+  }): Promise<{ listId: string; created: boolean }>;
   sendConfirmation(email: ListsConfirmationEmail): Promise<{ id: string }>;
   addToList(contact: ListsListContact): Promise<{ contactId: string }>;
   removeFromList(input: ListsRemoveFromListInput): Promise<void>;
@@ -156,6 +160,24 @@ export function createListsNightmailMailer(
 
   return {
     kind: "nightmail",
+
+    async ensureRemoteList(input) {
+      const targetName = input.name.trim().toLowerCase();
+      const existing = await call<{
+        data: Array<{ id: string; name: string }>;
+      }>("GET", "/v1/lists?limit=100");
+      const matched = existing.data.find(
+        (l) => l.name.trim().toLowerCase() === targetName,
+      );
+      if (matched) {
+        return { listId: matched.id, created: false };
+      }
+      const created = await call<{ id: string }>("POST", "/v1/lists", {
+        name: input.name.trim(),
+        description: (input.description ?? "").trim(),
+      });
+      return { listId: created.id, created: true };
+    },
 
     async sendConfirmation(email) {
       const queued = await call<{ id: string }>(
@@ -268,6 +290,9 @@ export function createListsOutboxMailer(now: () => number = Date.now) {
   } = {
     kind: "outbox",
     messages,
+    async ensureRemoteList() {
+      return { listId: `outbox-list-${++seq}`, created: true };
+    },
     async sendConfirmation(email) {
       messages.push({
         kind: "confirmation",

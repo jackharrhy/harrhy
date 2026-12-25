@@ -640,12 +640,38 @@ export async function createListsStore(
     return getList(listId)!;
   }
 
-  function upsertList(
+  async function ensureListNightmailId(
+    list: ListWithCounts,
+  ): Promise<{ list: ListWithCounts; provisioned: boolean }> {
+    if (mailer.kind !== "nightmail" || list.nightmail_list_id) {
+      return { list, provisioned: false };
+    }
+    const { listId: remoteId } = await mailer.ensureRemoteList({
+      name: list.name,
+      description: list.description,
+    });
+    const ts = now();
+    db.update(listsTable)
+      .set({ nightmail_list_id: remoteId, updated_at: ts })
+      .where(eq(listsTable.list_id, list.list_id))
+      .run();
+    return {
+      list: { ...list, nightmail_list_id: remoteId, updated_at: ts },
+      provisioned: true,
+    };
+  }
+
+  async function upsertList(
     actorDid: string,
     input: UpsertListInput,
-  ): ListWithCounts {
+  ): Promise<ListWithCounts> {
     requireSuperadmin(actorDid);
-    return upsertListInternal(actorDid, input);
+    let saved = upsertListInternal(actorDid, input);
+    if (mailer.kind === "nightmail" && !saved.nightmail_list_id) {
+      const ensured = await ensureListNightmailId(saved);
+      saved = ensured.list;
+    }
+    return saved;
   }
 
   function upsertSubscriberRow(params: {
@@ -689,23 +715,115 @@ export async function createListsStore(
     evidence: string;
     occurredAt: number;
   }): Promise<string | null> {
-    if (!params.list.nightmail_list_id) {
+    let targetList = params.list;
+    if (mailer.kind === "nightmail" && !targetList.nightmail_list_id) {
+      const ensured = await ensureListNightmailId(targetList);
+      targetList = ensured.list;
+    }
+    if (!targetList.nightmail_list_id) {
       return params.subscriber.nightmail_contact_id;
     }
     const { contactId } = await mailer.addToList({
-      nightmailListId: params.list.nightmail_list_id,
+      nightmailListId: targetList.nightmail_list_id,
       email: params.subscriber.email,
       name: params.subscriber.display_name,
       source: params.source,
       evidence: params.evidence,
       occurredAt: params.occurredAt,
-      properties: { list_id: params.list.list_id },
+      properties: { list_id: targetList.list_id },
     });
     db.update(listSubscribers)
       .set({ nightmail_contact_id: contactId, updated_at: now() })
       .where(eq(listSubscribers.subscriber_id, params.subscriber.subscriber_id))
       .run();
     return contactId;
+  }
+
+  async function syncAllToNightmail(
+    actorDid: string,
+    onlyListId?: string | null,
+  ): Promise<{
+    listsProvisioned: number;
+    contactsSynced: number;
+    errors: string[];
+  }> {
+    if (actorDid !== "system:admin-sync") {
+      requireSuperadmin(actorDid);
+    }
+    if (mailer.kind !== "nightmail") {
+      return {
+        listsProvisioned: 0,
+        contactsSynced: 0,
+        errors: ["Nightmail API key is not configured on this instance."],
+      };
+    }
+    const targets = onlyListId
+      ? [getList(onlyListId)].filter((l): l is ListWithCounts => l !== null)
+      : listLists();
+    let listsProvisioned = 0;
+    let contactsSynced = 0;
+    const errors: string[] = [];
+
+    for (const rawList of targets) {
+      let list = rawList;
+      try {
+        const ensured = await ensureListNightmailId(list);
+        list = ensured.list;
+        if (ensured.provisioned) listsProvisioned++;
+      } catch (err) {
+        errors.push(
+          `list ${list.list_id}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        continue;
+      }
+
+      const confirmedSubs = db
+        .select()
+        .from(listSubscriptions)
+        .where(eq(listSubscriptions.list_id, list.list_id))
+        .all()
+        .filter((s) => s.state === "confirmed");
+
+      for (const sub of confirmedSubs) {
+        const subscriber = db
+          .select()
+          .from(listSubscribers)
+          .where(eq(listSubscribers.subscriber_id, sub.subscriber_id))
+          .get();
+        if (!subscriber) continue;
+        try {
+          await syncConfirmedToNightmail({
+            list,
+            subscriber,
+            source: sub.consent_source || list.default_consent_source,
+            evidence:
+              sub.note ||
+              sub.consent_source ||
+              `Synced confirmed subscription for ${list.list_id}`,
+            occurredAt: sub.confirmed_at ?? sub.created_at,
+          });
+          contactsSynced++;
+        } catch (err) {
+          errors.push(
+            `${list.list_id}/${subscriber.email}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+    }
+
+    appendListAudit({
+      listId: onlyListId ?? null,
+      actorDid,
+      action: "sync_nightmail",
+      targetId: onlyListId ?? "all",
+      detail: {
+        lists_provisioned: listsProvisioned,
+        contacts_synced: contactsSynced,
+        error_count: errors.length,
+      },
+    });
+
+    return { listsProvisioned, contactsSynced, errors };
   }
 
   async function subscribe(listId: string, input: SubscribeInput) {
@@ -1732,6 +1850,7 @@ export async function createListsStore(
     draftCampaign,
     sendCampaign,
     importSubscriptions,
+    syncAllToNightmail,
     capabilities,
     grantAccess,
     revokeAccess,

@@ -26,7 +26,7 @@ export function verifyListsAdminBearer(
 export function createApiActions(
   client: ListsClient,
   options?: ListsRouterOptions,
-): Pick<ListsActions, "adminImport"> {
+): Pick<ListsActions, "adminImport" | "adminSyncNightmail"> {
   return {
     async adminImport({ request }) {
       if (!verifyListsAdminBearer(request, options?.adminPassword)) {
@@ -62,6 +62,33 @@ export function createApiActions(
         const status = err instanceof ListsError ? err.status : 400;
         const message =
           err instanceof Error ? err.message : "Import failed";
+        return jsonResponse({ error: message }, status, "no-store");
+      }
+    },
+
+    async adminSyncNightmail({ request }) {
+      if (!verifyListsAdminBearer(request, options?.adminPassword)) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+      let listId: string | null = null;
+      try {
+        const body = (await request.json().catch(() => null)) as {
+          listId?: string;
+        } | null;
+        listId = body?.listId?.trim() || null;
+      } catch {
+        // Optional body
+      }
+      try {
+        const result = await client.syncAllToNightmail(
+          "system:admin-sync",
+          listId,
+        );
+        return Response.json(result);
+      } catch (err) {
+        const status = err instanceof ListsError ? err.status : 500;
+        const message =
+          err instanceof Error ? err.message : "Nightmail sync failed";
         return jsonResponse({ error: message }, status, "no-store");
       }
     },

@@ -111,7 +111,7 @@ test("1. Auto-seeds canonical lists (plow, siliconharbour, projects), supports u
   assert.equal(projects.from_name, "Jack Harrhy");
 
   // Non-superadmin cannot upsertList
-  assert.throws(
+  await assert.rejects(
     () =>
       store.upsertList(STRANGER, {
         listId: "secret",
@@ -123,7 +123,7 @@ test("1. Auto-seeds canonical lists (plow, siliconharbour, projects), supports u
   );
 
   // Superadmin creates a private list and updates an existing list
-  const privateList = store.upsertList(JACK, {
+  const privateList = await store.upsertList(JACK, {
     listId: "internal-ops",
     name: "Internal Ops",
     description: "Private operational alerts.",

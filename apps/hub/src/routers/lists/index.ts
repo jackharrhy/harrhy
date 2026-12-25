@@ -35,6 +35,7 @@ export const listsRoutes = route({
   manage: get("/manage"),
   manageAction: post("/manage/action"),
   adminImport: post("/api/admin/import"),
+  adminSyncNightmail: post("/api/admin/sync-nightmail"),
   confirm: get("/confirm"),
   unsubscribe: get("/unsubscribe"),
   unsubscribeAction: post("/unsubscribe"),
@@ -122,6 +123,14 @@ export interface ListsClient {
     actorDid: string,
     input: ImportSubscriptionsInput,
   ): MaybePromise<{ imported: number; skipped: number; lists: number }>;
+  syncAllToNightmail(
+    actorDid: string,
+    listId?: string | null,
+  ): MaybePromise<{
+    listsProvisioned: number;
+    contactsSynced: number;
+    errors: string[];
+  }>;
   capabilities(actorDid: string): MaybePromise<ListsCapabilities>;
   grantAccess(
     actorDid: string,

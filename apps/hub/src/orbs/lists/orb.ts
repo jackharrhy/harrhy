@@ -136,6 +136,12 @@ export class ListsOrbObject extends DurableObject<HubEnv> {
     );
   }
 
+  syncAllToNightmail(actorDid: string, listId?: string | null) {
+    return this.runLogged("syncAllToNightmail", actorDid, (s) =>
+      s.syncAllToNightmail(actorDid, listId),
+    );
+  }
+
   capabilities(actorDid: string): Promise<ListsCapabilities> {
     return this.runLogged("capabilities", actorDid, (s) =>
       s.capabilities(actorDid),

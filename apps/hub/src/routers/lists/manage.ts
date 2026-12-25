@@ -196,6 +196,21 @@ export function createManageActions(
             });
           }
 
+          case "sync_nightmail": {
+            const listId = formStr(form, "list_id") || null;
+            const res = await client.syncAllToNightmail(session.did, listId);
+            if (res.errors.length > 0) {
+              return redirectToManage({
+                tab: "lists",
+                error: `Synced ${res.contactsSynced} contacts (${res.listsProvisioned} lists provisioned), with ${res.errors.length} error(s): ${res.errors[0]}`,
+              });
+            }
+            return redirectToManage({
+              tab: "lists",
+              notice: `Synced ${res.contactsSynced} confirmed subscribers across Nightmail (${res.listsProvisioned} list(s) provisioned).`,
+            });
+          }
+
           case "draft_campaign": {
             const listId = formStr(form, "list_id");
             await client.draftCampaign(session.did, {
