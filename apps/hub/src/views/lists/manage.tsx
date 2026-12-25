@@ -103,6 +103,10 @@ function formatUtcTimestamp(ms: number | null | undefined): string {
   return new Date(ms).toISOString().replace("T", " ").slice(0, 16);
 }
 
+function nightmailListUrl(nightmailListId: string): string {
+  return `https://nightmail.dev/audience/lists/${encodeURIComponent(nightmailListId)}`;
+}
+
 function buildManageHref(params: {
   tab?: ListsManageTab;
   list?: string | null;
@@ -278,10 +282,15 @@ function renderOverviewTab(props: ListsManagePageProps): RemixNode {
                     </td>
                     <td>
                       {list.nightmail_list_id ? (
-                        <StatusPill
-                          status="live"
-                          label={`nightmail:${list.nightmail_list_id}`}
-                        />
+                        <a
+                          href={nightmailListUrl(list.nightmail_list_id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={`Open ${list.name} in Nightmail (${list.nightmail_list_id})`}
+                          style="text-decoration:none"
+                        >
+                          <StatusPill status="live" label="Nightmail ↗" />
+                        </a>
                       ) : (
                         <StatusPill status="outbox" label="local / outbox" />
                       )}
@@ -368,7 +377,7 @@ function renderListsTab(props: ListsManagePageProps): RemixNode {
               <th>Slug</th>
               <th>Name &amp; Description</th>
               <th>Sender</th>
-              <th>Nightmail List ID</th>
+              <th>Nightmail</th>
               <th>Signup</th>
               <th>Confirmed</th>
               {snapshot.capabilities.isSuperadmin ? <th /> : null}
@@ -394,8 +403,20 @@ function renderListsTab(props: ListsManagePageProps): RemixNode {
                     {list.from_email}
                   </div>
                 </td>
-                <td style="font-family:var(--hui-font-mono);font-size:0.78rem">
-                  {list.nightmail_list_id ?? "-"}
+                <td>
+                  {list.nightmail_list_id ? (
+                    <a
+                      href={nightmailListUrl(list.nightmail_list_id)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`Open ${list.name} in Nightmail (${list.nightmail_list_id})`}
+                      style="text-decoration:none"
+                    >
+                      <StatusPill status="live" label={`${list.name} ↗`} />
+                    </a>
+                  ) : (
+                    <StatusPill status="outbox" label="Not linked" />
+                  )}
                 </td>
                 <td>
                   {list.public_signup === 1 ? (
