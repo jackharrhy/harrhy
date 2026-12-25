@@ -33,6 +33,7 @@
 
 	@infra host infra.harrhy.xyz
 	handle @infra {
+		encode zstd gzip
 		reverse_proxy {$INFRA_UPSTREAM:127.0.0.1:4220} {
 			lb_try_duration 3s
 			lb_try_interval 100ms
@@ -99,6 +100,7 @@
 
 	@hub host artbin.harrhy.xyz plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz andrew.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
 	handle @hub {
+		encode zstd gzip
 		respond /api/dev/* 404
 		respond /api/admin/* 404
 		handle /.well-known/atproto-did {
@@ -129,6 +131,7 @@
 {$SITE_PREFIX}siliconharbour.dev,
 {$SITE_PREFIX}andrewgossecomposer.com,
 {$SITE_PREFIX}www.andrewgossecomposer.com {
+	encode zstd gzip
 	respond /api/dev/* 404
 	respond /api/admin/* 404
 	handle /.well-known/atproto-did {
