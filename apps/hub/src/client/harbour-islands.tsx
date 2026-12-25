@@ -91,5 +91,3 @@ export const HarbourSearchableSelect = clientEntry(
     };
   },
 );
-
-export const HarbourEntitySelect = HarbourSearchableSelect;

@@ -44,7 +44,7 @@ import {
   type HarbourRouterOptions,
 } from "./types.ts";
 
-export const FRIENDLY_OP_NOTICES: Record<string, string> = {
+const FRIENDLY_OP_NOTICES: Record<string, string> = {
   moderateJob: "Updated job review status.",
   upsertJob: "Saved job posting.",
   deleteJob: "Deleted job posting.",
@@ -63,7 +63,7 @@ export const FRIENDLY_OP_NOTICES: Record<string, string> = {
   revokeCapability: "Disabled site-wide access.",
 };
 
-export function buildManagePayload(
+function buildManagePayload(
   op: string,
   form: FormData,
 ): Record<string, unknown> {

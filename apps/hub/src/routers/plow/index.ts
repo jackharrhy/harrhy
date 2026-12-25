@@ -15,11 +15,7 @@ import {
   type PlowClient,
   type PlowListsClient,
 } from "./client.ts";
-import {
-  isPublicApiPath,
-  resolveCoverageWindow,
-  type PlowSearchResult,
-} from "./helpers.ts";
+import { isPublicApiPath, resolveCoverageWindow } from "./helpers.ts";
 import { createManageActions } from "./manage.ts";
 import { createPlowMcpHandler } from "./mcp.ts";
 import { createPublicActions } from "./public.ts";
@@ -29,7 +25,6 @@ export {
   type PlowAuthDeps,
   type PlowClient,
   type PlowListsClient,
-  type PlowSearchResult,
 };
 
 export interface PlowRouterOptions {

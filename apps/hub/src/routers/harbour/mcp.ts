@@ -263,7 +263,7 @@ export const HARBOUR_MCP_AUTH_TOOL_NAMES = new Set<string>([
 ]);
 
 export const HARBOUR_MCP_TOOLS = HARBOUR_MCP_TOOL_DEFS.map((d) => d.descriptor);
-export const HARBOUR_MCP_PUBLIC_TOOLS = HARBOUR_MCP_TOOLS.filter(
+const HARBOUR_MCP_PUBLIC_TOOLS = HARBOUR_MCP_TOOLS.filter(
   (t) => !HARBOUR_MCP_AUTH_TOOL_NAMES.has(t.name),
 );
 
@@ -375,7 +375,7 @@ function optBoolean(
 const mcpReason = (raw?: string) =>
   raw?.trim() ? `[mcp] ${raw.trim()}` : "[mcp]";
 
-export function createHarbourMcpHandler(
+function createHarbourMcpHandler(
   client: HarbourClient,
   onTelemetry?: (event: McpTelemetryEvent) => void,
   actorDid?: string | null,

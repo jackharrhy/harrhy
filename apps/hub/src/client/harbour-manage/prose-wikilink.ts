@@ -23,7 +23,7 @@ function loadWikiEntities(): Promise<WikiEntityOption[]> {
   return cachedWikiEntities;
 }
 
-export function initProseRoot(root: HTMLElement): void {
+function initProseRoot(root: HTMLElement): void {
   if (root.dataset.proseBound === "1") return;
   root.dataset.proseBound = "1";
 

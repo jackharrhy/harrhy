@@ -15,15 +15,3 @@ export function chatMessageHTML(message: Row, index = 0, total = 1) {
   const username = escape(message.username);
   return `<div class="chat-msg" style="${style}"><a href="/u/${username}" class="chat-user">${username}</a><span class="chat-text">${escape(message.message)}</span></div>`;
 }
-export function chatPresenceHTML(
-  people: { username: string; state: "active" | "idle" }[],
-) {
-  return people.length
-    ? people
-        .map(
-          (p) =>
-            `<span class="chat-present">${p.state === "active" ? "🟢" : "🟡"} ${escape(p.username)}</span>`,
-        )
-        .join(" ")
-    : '<span class="muted">nobody here</span>';
-}

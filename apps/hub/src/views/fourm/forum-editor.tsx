@@ -1,7 +1,7 @@
 import type { Handle, RemixNode } from "remix/component";
 import type { Row } from "../../fourm/types.ts";
 import { MediaPicker } from "./settings-view.tsx";
-export function ForumEditor(handle: Handle<{ media: Row[]; post?: Row }>) {
+function ForumEditor(handle: Handle<{ media: Row[]; post?: Row }>) {
   return () => {
     const { media, post } = handle.props;
     const editor = post ? "edit-post-content" : "thread-content";

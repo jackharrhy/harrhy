@@ -23,11 +23,9 @@ import type {
 } from "../../orbs/lists/store.ts";
 import { renderHtml } from "../../views/html.ts";
 import { renderListsMessagePage } from "../../views/lists/index.ts";
-import { createApiActions, verifyListsAdminBearer } from "./api.ts";
+import { createApiActions } from "./api.ts";
 import { createManageActions } from "./manage.ts";
 import { createPublicActions } from "./public.ts";
-
-export { verifyListsAdminBearer };
 
 export const listsRoutes = route({
   home: get("/"),

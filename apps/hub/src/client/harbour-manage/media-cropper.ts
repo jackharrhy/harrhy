@@ -1,6 +1,6 @@
 import { navigate } from "remix/component";
 
-export function initCropperRoot(root: HTMLElement): void {
+function initCropperRoot(root: HTMLElement): void {
   if (root.dataset.cropBound === "1") return;
   root.dataset.cropBound = "1";
 

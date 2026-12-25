@@ -75,7 +75,7 @@ export type FourmActions = {
   >;
 };
 
-export interface FourmOrbInvoker {
+interface FourmOrbInvoker {
   invoke<K extends keyof FourmStore>(
     method: K,
     args: Parameters<FourmStore[K]>,
@@ -128,7 +128,7 @@ export function timingSafeEqualString(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export function verifyAdminBearer(
+function verifyAdminBearer(
   request: Request,
   expectedPassword?: string,
 ): boolean {

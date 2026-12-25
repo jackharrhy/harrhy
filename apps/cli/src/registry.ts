@@ -4,7 +4,7 @@ import {
   type HarrhyAuthConfig,
 } from "./config.ts";
 
-export type CommandVisibility = "public" | "authenticated" | "operator";
+type CommandVisibility = "public" | "authenticated" | "operator";
 
 export interface CliCommandDef {
   readonly name: string;
@@ -30,7 +30,7 @@ export function resolveCliContext(cfg: HarrhyAuthConfig): CliContext {
   return { isAuthenticated, isOperator, hasTelemetryAccess };
 }
 
-export function isCommandVisible(cmd: CliCommandDef, ctx: CliContext): boolean {
+function isCommandVisible(cmd: CliCommandDef, ctx: CliContext): boolean {
   if (cmd.visibility === "public") return true;
   if (cmd.visibility === "authenticated") return ctx.isAuthenticated;
   if (cmd.name === "tel") return ctx.hasTelemetryAccess;

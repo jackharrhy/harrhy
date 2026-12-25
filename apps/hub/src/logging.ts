@@ -97,7 +97,7 @@ function privateRequestValues(request: Request): string[] {
   return secrets.filter(Boolean);
 }
 
-export function scrubErrorContext(
+function scrubErrorContext(
   error: unknown,
   privateValues: readonly string[] = [],
 ) {
@@ -163,7 +163,7 @@ function createHubLogger(
 const requestSecrets = new WeakMap<Log, readonly string[]>();
 const requestTraceIds = new WeakMap<Log, string>();
 
-export function currentTraceId(): string | undefined {
+function currentTraceId(): string | undefined {
   const log = currentLog();
   return log ? requestTraceIds.get(log) : undefined;
 }

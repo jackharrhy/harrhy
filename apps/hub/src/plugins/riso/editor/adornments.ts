@@ -11,7 +11,7 @@ import {
   type SelectedImageTarget,
 } from "./state.ts";
 
-export function parseRotationFromStyle(style?: string): number {
+function parseRotationFromStyle(style?: string): number {
   if (!style) return 0;
   const m = /(?:^|[^a-z-])rotate\(\s*(-?\d+(?:\.\d+)?)deg\s*\)/i.exec(style);
   if (!m) return 0;
@@ -19,7 +19,7 @@ export function parseRotationFromStyle(style?: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-export function buildUpdatedAdornmentStyle(
+function buildUpdatedAdornmentStyle(
   oldStyle: string | undefined,
   leftPct: number,
   topPct: number,

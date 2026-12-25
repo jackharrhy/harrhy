@@ -25,7 +25,7 @@ function SettingsForm(
     </form>
   );
 }
-export function ContentEditor(
+function ContentEditor(
   handle: Handle<{
     id: string;
     value?: string;
@@ -64,7 +64,7 @@ export function ContentEditor(
     </div>
   );
 }
-export function LayoutSelect(handle: Handle<{ value?: string }>) {
+function LayoutSelect(handle: Handle<{ value?: string }>) {
   const options = {
     default: "topbar, panels, structured content",
     simple: "topbar only, blank page",
@@ -173,7 +173,7 @@ export function MediaPicker(
     </div>
   );
 }
-export function PagesList(handle: Handle<{ pages: Row[]; username: string }>) {
+function PagesList(handle: Handle<{ pages: Row[]; username: string }>) {
   return () => (
     <ul>
       {handle.props.pages.length ? (
@@ -205,9 +205,7 @@ export function PagesList(handle: Handle<{ pages: Row[]; username: string }>) {
     </ul>
   );
 }
-export function PlaylistSettings(
-  handle: Handle<{ tracks: Row[]; media: Row[] }>,
-) {
+function PlaylistSettings(handle: Handle<{ tracks: Row[]; media: Row[] }>) {
   return () => (
     <>
       {handle.props.tracks.length ? (
@@ -287,7 +285,7 @@ export function PlaylistSettings(
     </>
   );
 }
-export function InvitesSettings(
+function InvitesSettings(
   handle: Handle<{ invites: ReturnType<Community["invites"]> }>,
 ) {
   return () => (
@@ -370,7 +368,7 @@ export function InvitesSettings(
     </>
   );
 }
-export function Settings(
+function Settings(
   handle: Handle<{
     profile: Row;
     pages: Row[];

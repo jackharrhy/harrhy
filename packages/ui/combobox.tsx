@@ -763,6 +763,8 @@ export function SearchableSelect(handle: Handle<SearchableSelectProps>) {
   };
 }
 
+/** Older name for SearchableSelect, kept for callers of the public API.
+ * @alias */
 export const Combobox = SearchableSelect;
 
 export interface TagComboboxSuggestion {

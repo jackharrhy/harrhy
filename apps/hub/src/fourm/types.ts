@@ -1,9 +1,7 @@
-import { FourmError, type FourmUserRow } from "../orbs/fourm/store/index.ts";
+import { type FourmUserRow } from "../orbs/fourm/store/index.ts";
 
 export type Row = Record<string, any>;
 export type Member = FourmUserRow;
-export const CommunityError = FourmError;
-
 export interface Community {
   home(): { cards: Row[]; recent: Row[] };
   forumIndex(page?: number): {

@@ -1,6 +1,4 @@
 export * from "./admin-banner.tsx";
-export * from "./admin-editors.tsx";
-export * from "./admin-forum.tsx";
 export * from "./admin-users.tsx";
 export * from "./forum-editor.tsx";
 export * from "./home.tsx";

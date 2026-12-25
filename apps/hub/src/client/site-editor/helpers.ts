@@ -151,7 +151,7 @@ export function clearRemotePeerOutlines(container: HTMLElement | null): void {
   }
 }
 
-export function morphElement(target: Element, source: Element): void {
+function morphElement(target: Element, source: Element): void {
   // Preserve live interactive/media subtrees without tearing them down.
   if (target.tagName === "IFRAME") {
     const nextSrc = source.getAttribute("src");
@@ -182,7 +182,7 @@ export function morphElement(target: Element, source: Element): void {
   morphChildren(target, source);
 }
 
-export function morphChildren(target: Element, source: Element): void {
+function morphChildren(target: Element, source: Element): void {
   const srcNodes = Array.from(source.childNodes);
   const dstNodes = Array.from(target.childNodes);
   const maxLen = Math.max(srcNodes.length, dstNodes.length);

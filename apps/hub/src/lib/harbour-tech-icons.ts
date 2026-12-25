@@ -5,22 +5,6 @@
  * - Evidence/provenance parsing, relative age formatting, and >2-year staleness detection
  */
 
-export const TECH_CATEGORY_ORDER = [
-  "language",
-  "frontend",
-  "backend",
-  "cloud",
-  "database",
-  "data-science",
-  "llm",
-  "mobile",
-  "games-and-graphics",
-  "platform",
-  "specialized",
-] as const;
-
-export type TechCategorySlug = (typeof TECH_CATEGORY_ORDER)[number];
-
 export const TECH_CATEGORY_META: Record<
   string,
   { label: string; order: number }
@@ -52,7 +36,7 @@ export function formatTechCategory(cat: string): string {
  * Bundled canonical SVG logos under `apps/hub/public/tech-icons/<slug>.svg`.
  * Any uploaded `entity_logo_r2_key` takes precedence over these defaults.
  */
-export const BUNDLED_TECH_ICON_SLUGS: ReadonlySet<string> = new Set([
+const BUNDLED_TECH_ICON_SLUGS: ReadonlySet<string> = new Set([
   "airflow",
   "android-studio",
   "angular",

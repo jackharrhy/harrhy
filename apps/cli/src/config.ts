@@ -18,8 +18,8 @@ export interface HarrhyAuthConfig {
   telemetryToken?: string;
 }
 
-export const DEFAULT_AUTH_URL = "https://auth.harrhy.xyz";
-export const DEFAULT_TELEMETRY_URL = "https://telemetry.harrhy.xyz";
+const DEFAULT_AUTH_URL = "https://auth.harrhy.xyz";
+const DEFAULT_TELEMETRY_URL = "https://telemetry.harrhy.xyz";
 
 export function configPath(): string {
   const base =

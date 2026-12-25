@@ -133,7 +133,7 @@ function StatusPill(handle: Handle<{ status: string; label?: string }>) {
   );
 }
 
-export function ListsManageDocument(
+function ListsManageDocument(
   handle: Handle<{ title: string; children: RemixNode }>,
 ) {
   return () => (

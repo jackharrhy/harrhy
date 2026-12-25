@@ -93,7 +93,7 @@ export function normalizeTabKind(k: string): string {
   return k;
 }
 
-export const ENTITY_KIND_LABELS: Record<string, string> = {
+const ENTITY_KIND_LABELS: Record<string, string> = {
   company: "Company",
   group: "Group",
   education: "Education",

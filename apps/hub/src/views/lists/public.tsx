@@ -24,7 +24,7 @@ export interface ListMathChallenge {
   readonly token: string;
 }
 
-export function ListsPublicShell(
+function ListsPublicShell(
   handle: Handle<{
     title: string;
     description?: string;

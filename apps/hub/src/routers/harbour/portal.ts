@@ -72,7 +72,7 @@ export function resolvePrimaryPortalRedirect(
   return Response.redirect(portalUrl.toString(), 302);
 }
 
-export function resolvePortalEntityForActor(
+function resolvePortalEntityForActor(
   snapshot: HarbourManageSnapshot,
   rawSlug: string | undefined,
 ): EnrichedHarbourEntity | null {

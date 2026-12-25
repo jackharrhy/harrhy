@@ -1,5 +1,4 @@
 import {
-  searchableSelectBadgeStyles,
   searchableSelectIconStyles,
   searchableSelectListStyles,
   searchableSelectMonogramStyles,
@@ -17,7 +16,6 @@ import {
 import type { Handle, RemixNode } from "remix/component";
 
 export {
-  searchableSelectBadgeStyles,
   searchableSelectIconStyles,
   searchableSelectListStyles,
   searchableSelectMonogramStyles,
@@ -29,7 +27,7 @@ export {
   searchableSelectTriggerStyles,
 };
 
-export interface HarbourPickerEntity {
+interface HarbourPickerEntity {
   entity_id: string;
   entity_name: string;
   entity_kind?: string;

@@ -32,7 +32,7 @@ import type { TeaCmsPluginTabItem } from "../views/teacms-chrome.tsx";
 import { renderTeaCmsEditor } from "../views/teacms-editor.tsx";
 import { renderTeaCmsPluginPage } from "../views/teacms-plugins.tsx";
 
-export async function loadPluginTabItems(
+async function loadPluginTabItems(
   hub: HubContext,
   siteId: SiteId,
   plugins: readonly SitePluginDefinition[],

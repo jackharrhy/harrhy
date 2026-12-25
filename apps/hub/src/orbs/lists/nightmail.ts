@@ -8,12 +8,9 @@
  * dev outbox (`createListsOutboxMailer`).
  */
 
-export type ListsFetch = (
-  input: string,
-  init?: RequestInit,
-) => Promise<Response>;
+type ListsFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-export interface ListsConfirmationEmail {
+interface ListsConfirmationEmail {
   readonly to: string;
   readonly name: string | null;
   readonly listName: string;
@@ -25,7 +22,7 @@ export interface ListsConfirmationEmail {
   readonly idempotencyKey: string;
 }
 
-export interface ListsListContact {
+interface ListsListContact {
   readonly nightmailListId: string;
   readonly email: string;
   readonly name: string | null;
@@ -35,13 +32,13 @@ export interface ListsListContact {
   readonly properties?: Record<string, string | boolean>;
 }
 
-export interface ListsRemoveFromListInput {
+interface ListsRemoveFromListInput {
   readonly nightmailListId: string;
   readonly contactId: string;
   readonly occurredAt: number;
 }
 
-export interface ListsCampaignSend {
+interface ListsCampaignSend {
   readonly nightmailListId: string;
   readonly from: string;
   readonly fromName: string;

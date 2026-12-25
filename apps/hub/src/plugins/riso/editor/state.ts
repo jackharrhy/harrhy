@@ -1,6 +1,6 @@
 import { signal, type Signal } from "@harrhy/orbit/signal";
 
-export interface LiveAdornmentGesture {
+interface LiveAdornmentGesture {
   layerType: "adornment" | "sticker";
   layerIndex: number;
   leftPct: number;

@@ -18,7 +18,7 @@ import type { PlowClient, PlowSourceStats } from "./client.ts";
 export const MAX_HOURS = 24 * 7;
 export const LIVE_CACHE_CONTROL = "public, max-age=3";
 
-export function publicSource(
+function publicSource(
   s: PlowSourceConfig,
   stats?: PlowSourceStats | null,
 ): PlowPublicSource {

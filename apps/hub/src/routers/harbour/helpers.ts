@@ -541,7 +541,7 @@ export function escapeXml(raw: string): string {
     .replace(/'/g, "&apos;");
 }
 
-export function escapeCsvCell(value: unknown): string {
+function escapeCsvCell(value: unknown): string {
   let s = value == null ? "" : String(value);
   // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
   if (/^[=+\-@\t\r]/.test(s)) {

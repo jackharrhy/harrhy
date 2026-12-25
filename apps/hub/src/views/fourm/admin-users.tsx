@@ -13,7 +13,7 @@ function created(value: unknown) {
     </time>
   ) : null;
 }
-export function AdminUserRow(
+function AdminUserRow(
   handle: Handle<{ user: Row; stats: Row; open?: boolean }>,
 ) {
   return () => {
@@ -169,7 +169,7 @@ export function AdminUserRow(
     );
   };
 }
-export function AdminUsers(handle: Handle<{ users: Row[]; storage: Row[] }>) {
+function AdminUsers(handle: Handle<{ users: Row[]; storage: Row[] }>) {
   return () => (
     <details class="panel" open>
       <summary>

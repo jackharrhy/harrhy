@@ -15,15 +15,7 @@ import type {
 } from "../../fourm-schema.gen.ts";
 
 export type FourmUserRow = typeof fourmUsers.$inferSelect;
-export type FourmPageRow = typeof fourmPages.$inferSelect;
 export type FourmMediaRow = typeof fourmMedia.$inferSelect;
-export type FourmThreadRow = typeof fourmForumThreads.$inferSelect;
-export type FourmPostRow = typeof fourmForumPosts.$inferSelect;
-export type FourmChatRow = typeof fourmChatMessages.$inferSelect;
-export type FourmGuestbookRow = typeof fourmGuestbookEntries.$inferSelect;
-export type FourmInviteRow = typeof fourmInvites.$inferSelect;
-export type FourmProfileCardRow = typeof fourmProfileCards.$inferSelect;
-export type FourmPlaylistRow = typeof fourmPlaylistItems.$inferSelect;
 export type FourmSiteBannerRow = typeof fourmSiteSettings.$inferSelect;
 
 export class FourmError extends Error {

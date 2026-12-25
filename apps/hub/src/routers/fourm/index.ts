@@ -13,26 +13,14 @@ import { createForumActions } from "./forum.ts";
 import {
   createFourmRouterContext,
   fourmRoutes,
-  type FourmActions,
   type FourmClient,
-  type FourmOrbInvoker,
-  type FourmRouterContext,
   type FourmRouterDeps,
 } from "./helpers.ts";
 import { createPublicActions } from "./public.ts";
 import { createSettingsActions } from "./settings.ts";
 import { createSocialActions } from "./social.ts";
 
-export {
-  fourmRoutes,
-  type FourmActions,
-  type FourmClient,
-  type FourmOrbInvoker,
-  type FourmRouterContext,
-  type FourmRouterDeps,
-};
-
-export function createFourmRouter(client: FourmClient, deps?: FourmRouterDeps) {
+function createFourmRouter(client: FourmClient, deps?: FourmRouterDeps) {
   const ctx = createFourmRouterContext(client, deps);
   const router = createRouter({
     middleware: [

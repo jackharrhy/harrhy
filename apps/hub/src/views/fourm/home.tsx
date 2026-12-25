@@ -28,7 +28,7 @@ ${card.card_css ?? ""}</style></head><body>
 ${content(String(card.content ?? ""), String(card.content_format))}
 </body></html>`;
 }
-export function Home(handle: Handle<{ cards: Row[]; recent: Row[] }>) {
+function Home(handle: Handle<{ cards: Row[]; recent: Row[] }>) {
   const style = chatStyle();
   return () => (
     <>

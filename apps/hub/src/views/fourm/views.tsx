@@ -18,7 +18,7 @@ const shellCanvas = css({
 // Keep the source banner element intact: saved banner CSS can target its children.
 const bannerAttributes: Record<string, string> = { role: "status" };
 
-export function Document(
+function Document(
   handle: Handle<{
     title: string;
     vapidKey?: string;
@@ -107,36 +107,7 @@ export function Document(
     </html>
   );
 }
-export function Format(handle: Handle<{ value?: string; bbcode?: boolean }>) {
-  return () => (
-    <>
-      <label htmlFor="content-format">Format</label>
-      <select id="content-format" name="content_format">
-        <option
-          value="html"
-          selected={(handle.props.value ?? "html") === "html"}
-        >
-          HTML
-        </option>
-        <option
-          value="markdown"
-          selected={(handle.props.value ?? "html") === "markdown"}
-        >
-          Markdown
-        </option>
-        {handle.props.bbcode ? (
-          <option
-            value="bbcode"
-            selected={(handle.props.value ?? "html") === "bbcode"}
-          >
-            BBCode
-          </option>
-        ) : null}
-      </select>
-    </>
-  );
-}
-export function Forum(
+function Forum(
   handle: Handle<{
     threads: Row[];
     member: Member | null;
@@ -219,7 +190,7 @@ interface ThreadProps {
   watching: boolean;
   media: Row[];
 }
-export function ThreadHeader(handle: Handle<ThreadProps>) {
+function ThreadHeader(handle: Handle<ThreadProps>) {
   return () => {
     const { thread, member, watching } = handle.props;
     return (
@@ -296,7 +267,7 @@ export function ThreadHeader(handle: Handle<ThreadProps>) {
     );
   };
 }
-export function Thread(handle: Handle<ThreadProps>) {
+function Thread(handle: Handle<ThreadProps>) {
   return () => {
     const { thread, posts, member, page, total_pages } = handle.props;
     return (
@@ -510,9 +481,7 @@ export function Thread(handle: Handle<ThreadProps>) {
     );
   };
 }
-export function Chat(
-  handle: Handle<{ messages: Row[]; member: Member | null }>,
-) {
+function Chat(handle: Handle<{ messages: Row[]; member: Member | null }>) {
   return () => (
     <>
       <div class="chat-room" hx-ext="sse" sse-connect="/chat/stream">

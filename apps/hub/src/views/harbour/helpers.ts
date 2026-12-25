@@ -82,7 +82,7 @@ export const DIRECTORY_CATEGORY_TO_KIND: Readonly<Record<string, string>> =
 export const KIND_TO_DIRECTORY_CATEGORY: Readonly<Record<string, string>> =
   Object.fromEntries(DIRECTORY_CATEGORIES.map((c) => [c.kind, c.slug]));
 
-export const TECH_CATEGORY_ORDER: ReadonlyArray<{
+const TECH_CATEGORY_ORDER: ReadonlyArray<{
   key: string;
   label: string;
 }> = [
@@ -389,7 +389,7 @@ export function formatDateKeyLong(dateKey: string): string {
   });
 }
 
-export function formatTimeOnly(ms: number): string {
+function formatTimeOnly(ms: number): string {
   return new Date(ms).toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
@@ -1011,7 +1011,7 @@ export function parseWikiBracketContent(
   };
 }
 
-export function extractPersonRoleAtEntity(
+function extractPersonRoleAtEntity(
   bio: string | null | undefined,
   targetEntityId: string,
   lookup: EntityLookupMap,

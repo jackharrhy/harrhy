@@ -16,15 +16,15 @@
  *    resetting immediately on success.
  */
 
-export const HARBOUR_TZ = "America/St_Johns";
-export const MORNING_START_HOUR = 8;
-export const MORNING_END_HOUR = 10;
-export const DAYTIME_END_HOUR = 20;
+const HARBOUR_TZ = "America/St_Johns";
+const MORNING_START_HOUR = 8;
+const MORNING_END_HOUR = 10;
+const DAYTIME_END_HOUR = 20;
 export const MORNING_WINDOW_MS =
   (MORNING_END_HOUR - MORNING_START_HOUR) * 60 * 60 * 1000; // 2 hours
 export const MIN_MORNING_SLOT_MS = 15_000;
 export const DAYTIME_SPORADIC_INTERVAL_MS = 45 * 60 * 1000; // 45 min
-export const DAYTIME_FRESHNESS_MS = 6 * 60 * 60 * 1000; // 6 hours
+const DAYTIME_FRESHNESS_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 const BACKOFF_LADDER_MS = [
   1 * 60 * 60 * 1000, // 1h
@@ -119,13 +119,13 @@ export function stJohnsWallClockToUtcMs(
 }
 
 /** Computes today's 08:00 America/St_Johns timestamp in UTC ms. */
-export function todayMorningStartMs(nowMs: number): number {
+function todayMorningStartMs(nowMs: number): number {
   const c = getStJohnsClock(nowMs);
   return stJohnsWallClockToUtcMs(c.year, c.month, c.day, MORNING_START_HOUR, 0);
 }
 
 /** Computes the next upcoming 08:00 America/St_Johns timestamp strictly after `nowMs`. */
-export function nextMorningStartMs(nowMs: number): number {
+function nextMorningStartMs(nowMs: number): number {
   const c = getStJohnsClock(nowMs);
   const today8am = stJohnsWallClockToUtcMs(
     c.year,

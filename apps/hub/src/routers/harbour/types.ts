@@ -99,7 +99,7 @@ export const harbourRoutes = route({
   newsRss: get("/news.rss"),
 });
 
-export interface HarbourReadClient {
+interface HarbourReadClient {
   queryEntities(
     filters?: HarbourEntityQuery,
   ): Promise<EnrichedHarbourEntity[]> | EnrichedHarbourEntity[];

@@ -21,7 +21,7 @@ interface CachedLabel {
 const DID_LABEL_CACHE = new Map<string, CachedLabel>();
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
-export function formatSystemActorLabel(raw: string): string | null {
+function formatSystemActorLabel(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return "System";
   const direct = SYSTEM_ACTOR_LABELS[trimmed];
@@ -33,7 +33,7 @@ export function formatSystemActorLabel(raw: string): string | null {
   return null;
 }
 
-export function formatHandleLabel(handle: string): string {
+function formatHandleLabel(handle: string): string {
   const clean = handle.trim().replace(/^@+/, "");
   return clean ? `@${clean}` : "Account";
 }

@@ -6,7 +6,7 @@ import {
 import { timingSafeEqualString } from "../fourm/helpers.ts";
 import type { ListsActions, ListsClient, ListsRouterOptions } from "./index.ts";
 
-export function verifyListsAdminBearer(
+function verifyListsAdminBearer(
   request: Request,
   expectedPassword?: string,
 ): boolean {

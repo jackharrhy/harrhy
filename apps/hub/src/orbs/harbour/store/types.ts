@@ -18,7 +18,7 @@ export const harbourOrbSchema = {
 
 export type HarbourOrbDb = DrizzleSqliteDODatabase<typeof harbourOrbSchema>;
 
-export type HarbourOrbViewName =
+type HarbourOrbViewName =
   | "entities"
   | "directory"
   | "jobs"
@@ -68,8 +68,8 @@ export type HarbourEntityRow =
 export type HarbourEntityRelationRow =
   typeof harbourSchema.harbourEntityRelations.$inferSelect;
 export type HarbourJobRow = typeof harbourSchema.harbourJobs.$inferSelect;
-export type HarbourEventRow = typeof harbourSchema.harbourEvents.$inferSelect;
-export type HarbourNewsRow = typeof harbourSchema.harbourNewsItems.$inferSelect;
+type HarbourEventRow = typeof harbourSchema.harbourEvents.$inferSelect;
+type HarbourNewsRow = typeof harbourSchema.harbourNewsItems.$inferSelect;
 export type HarbourAuditRow = typeof harbourSchema.harbourAuditLog.$inferSelect;
 export type HarbourImportSourceRow =
   typeof harbourSchema.harbourImportSources.$inferSelect;
@@ -198,7 +198,7 @@ export interface HarbourNewsQuery {
   limit?: number;
 }
 
-export interface HarbourImportJobItem {
+interface HarbourImportJobItem {
   external_id: string;
   entity_id: string;
   job_title: string;

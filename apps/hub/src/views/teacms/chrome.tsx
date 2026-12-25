@@ -4,7 +4,6 @@ import type { SiteKit } from "../../shared/sites.ts";
 import { cmsMobileMenuBtnStyles } from "./styles.ts";
 
 export * from "./styles.ts";
-export { renderTeaCmsSidebar } from "./sidebar.tsx";
 
 export interface TeaCmsPluginTabItem {
   pluginId: string;

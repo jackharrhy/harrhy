@@ -15,33 +15,21 @@ import {
   isCorsRoute,
 } from "./helpers.ts";
 import { createManageActions } from "./manage.ts";
-import { createHarbourMcpHandler, createMcpActions } from "./mcp.ts";
+import { createMcpActions } from "./mcp.ts";
 import { createPortalActions } from "./portal.ts";
 import { createPublicActions } from "./public.ts";
 import {
   harbourRoutes,
-  isManageClient,
-  type HarbourActions,
   type HarbourAuthDeps,
   type HarbourClient,
-  type HarbourManageClient,
   type HarbourMediaAsset,
-  type HarbourMediaDeps,
-  type HarbourReadClient,
   type HarbourRouterOptions,
 } from "./types.ts";
 
 export {
-  createHarbourMcpHandler,
-  harbourRoutes,
-  isManageClient,
-  type HarbourActions,
   type HarbourAuthDeps,
   type HarbourClient,
-  type HarbourManageClient,
   type HarbourMediaAsset,
-  type HarbourMediaDeps,
-  type HarbourReadClient,
   type HarbourRouterOptions,
 };
 

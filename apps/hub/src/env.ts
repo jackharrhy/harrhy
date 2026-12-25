@@ -103,9 +103,7 @@ function isLocalHostname(hostname: string): boolean {
   return h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1";
 }
 
-export function isProductionEnv(
-  env: Pick<HubEnv, "NODE_ENV" | "BASE_URL">,
-): boolean {
+function isProductionEnv(env: Pick<HubEnv, "NODE_ENV" | "BASE_URL">): boolean {
   if (env.NODE_ENV?.trim().toLowerCase() === "production") return true;
   const baseUrl = env.BASE_URL?.trim();
   if (baseUrl) {

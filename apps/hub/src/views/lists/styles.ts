@@ -50,55 +50,6 @@ export const publicHeroTitleStyles = css({
   lineHeight: 1.2,
 });
 
-export const publicLeadStyles = css({
-  margin: `${space(0.75)} 0 0`,
-  color: tokens.muted,
-  fontSize: "0.95rem",
-  maxWidth: "38rem",
-});
-
-export const publicListGridStyles = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: space(1.5),
-});
-
-export const publicListCardStyles = css({
-  background: tokens.surface,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "0.5rem",
-  padding: `${space(1.75)} ${space(2)}`,
-  display: "flex",
-  flexDirection: "column",
-  gap: space(1),
-});
-
-export const publicListCardTopStyles = css({
-  display: "flex",
-  alignItems: "flex-start",
-  justifyContent: "space-between",
-  gap: space(1.5),
-  flexWrap: "wrap",
-});
-
-export const publicMetaTextStyles = css({
-  margin: 0,
-  fontSize: "0.8125rem",
-  color: tokens.muted,
-  fontFamily: tokens.font.mono,
-});
-
-export const publicFooterStyles = css({
-  paddingTop: space(1),
-  fontSize: "0.8125rem",
-  color: tokens.muted,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: space(1),
-  flexWrap: "wrap",
-});
-
 export const honeypotWrapStyles = css({
   position: "absolute",
   left: "-9999px",

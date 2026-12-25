@@ -23,10 +23,10 @@ import {
   type ListsOutboxMessage,
 } from "./nightmail.ts";
 
-export const LISTS_SYSTEM_ID = "lists";
+const LISTS_SYSTEM_ID = "lists";
 const CONFIRMATION_COOLDOWN_MS = 5 * 60_000;
 
-export const LISTS_REBAC_MODEL: RebacModel = {
+const LISTS_REBAC_MODEL: RebacModel = {
   system: {
     admin: { kind: "direct" },
     superadmin: {
@@ -78,17 +78,14 @@ export class ListsError extends Error {
   }
 }
 
-export type ListRow = typeof listsTable.$inferSelect;
+type ListRow = typeof listsTable.$inferSelect;
 export type ListSubscriberRow = typeof listSubscribers.$inferSelect;
-export type ListSubscriptionRow = typeof listSubscriptions.$inferSelect;
 export type ListCampaignRow = typeof listCampaigns.$inferSelect;
-export type ListAuditRow = typeof listAuditLog.$inferSelect;
-export type ListsAccessTuple = typeof orbitTuples.$inferSelect;
+type ListAuditRow = typeof listAuditLog.$inferSelect;
+type ListsAccessTuple = typeof orbitTuples.$inferSelect;
 
 export type ListsRelation = "manage_subscribers" | "send_campaigns";
-export type ListSubscriptionState = "confirmed" | "pending" | "unsubscribed";
-export type ListCampaignState = "draft" | "sent" | "failed";
-
+type ListSubscriptionState = "confirmed" | "pending" | "unsubscribed";
 export interface ListSubscriberCounts {
   readonly confirmed: number;
   readonly pending: number;
@@ -176,7 +173,7 @@ export interface SendCampaignInput {
   readonly confirmSend: boolean;
 }
 
-export interface ImportedSubscriptionInput {
+interface ImportedSubscriptionInput {
   readonly listId: string;
   readonly email: string;
   readonly name?: string | null;
@@ -260,7 +257,7 @@ function buildTokenUrl(baseUrl: string, path: string, token: string): string {
   return url.toString();
 }
 
-export const ListsOrb = defineOrb({
+const ListsOrb = defineOrb({
   id: "harrhy.lists",
   schema: listsSchema,
   rebac: LISTS_REBAC_MODEL,

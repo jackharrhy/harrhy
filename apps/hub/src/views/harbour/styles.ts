@@ -785,24 +785,6 @@ export const detailsBodyStyles = css({
   lineHeight: 1.6,
 });
 
-export const diagramFrameStyles = css({
-  border: `1px solid color-mix(in oklab, ${tokens.border} 55%, transparent)`,
-  background: "#f8fbff",
-  padding: space(1.5),
-  overflowX: "auto",
-  "& svg": {
-    display: "block",
-    height: "auto",
-    margin: "0 auto",
-  },
-});
-
-export const diagramFitSvgStyles = css({
-  "& svg": {
-    maxWidth: "100%",
-  },
-});
-
 export const proseHeadingStyles = css({
   margin: `${space(1.5)} 0 0`,
   fontSize: "1.25rem",
@@ -1011,18 +993,6 @@ export const techChipCompactStyles = css({
     borderColor: tokens.border,
     background: tokens.hoverSurface,
   },
-});
-
-export const techCategoryGroupChipStyles = css({
-  display: "inline-flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: "0.3rem",
-  padding: `${space(0.5)} ${space(1)}`,
-  fontSize: "0.75rem",
-  background: tokens.elevated,
-  border: `1px solid color-mix(in oklab, ${tokens.border} 65%, transparent)`,
-  color: tokens.ink,
 });
 
 export const techMonogramStyles = css({
