@@ -1,5 +1,5 @@
 import type { RemixNode } from "remix/component";
-import type { HarbourManageSnapshot } from "../../../orbs/harbour-store.ts";
+import type { HarbourManageSnapshot } from "../../../orbs/harbour/store/index.ts";
 import { renderAuditActivitySection } from "../audit.tsx";
 import type { HarbourHrefBuilder } from "../helpers.ts";
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
-import { createPlowStreetsStore } from "../src/orbs/plow-streets-store.ts";
+import { createPlowStreetsStore } from "../src/orbs/plow/streets-store.ts";
 import {
   clearsStreets,
   indexStreets,

@@ -17,9 +17,9 @@ import {
 import type {
   EnrichedHarbourEntity,
   HarbourManageSnapshot,
-} from "../../orbs/harbour-store.ts";
-import { HarbourEntityPicker } from "../harbour-entity-picker.tsx";
-import { HarbourImageField } from "../harbour-media-cropper.tsx";
+} from "../../orbs/harbour/store/index.ts";
+import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
+import { HarbourImageField } from "../harbour/media-cropper.tsx";
 import {
   ENTITY_KIND_TABS,
   formatEntityKind,

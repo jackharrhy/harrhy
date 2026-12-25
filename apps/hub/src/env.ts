@@ -18,19 +18,19 @@ import {
 } from "@harrhy/atproto";
 import type { SiteId } from "@harrhy/teacms";
 import type { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
-import type { FourmOrbObject } from "./orbs/fourm-orb.ts";
-import type { HarbourOrbObject } from "./orbs/harbour-orb.ts";
+import type { FourmOrbObject } from "./orbs/fourm/index.ts";
+import type { HarbourOrbObject } from "./orbs/harbour/index.ts";
 import type { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import type {
   PlowCameraOrbObject,
+  PlowClosuresOrbObject,
   PlowOrbObject,
+  PlowPowerOrbObject,
   PlowSourceOrbObject,
-} from "./orbs/plow-orb.ts";
-import type { PlowClosuresOrbObject } from "./orbs/plow-closures-orb.ts";
-import type { PlowPowerOrbObject } from "./orbs/plow-power-orb.ts";
-import type { PlowTransitOrbObject } from "./orbs/plow-transit-orb.ts";
-import type { PlowStreetsOrbObject } from "./orbs/plow-streets-orb.ts";
-import type { PlowWeatherOrbObject } from "./orbs/plow-weather-orb.ts";
+  PlowStreetsOrbObject,
+  PlowTransitOrbObject,
+  PlowWeatherOrbObject,
+} from "./orbs/plow/index.ts";
 import type { SiteOrbObject } from "./orbs/site-orb.ts";
 import { getSiteKit, KNOWN_SITE_IDS } from "./shared/sites.ts";
 

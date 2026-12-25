@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import type { McpTelemetryEvent } from "@harrhy/orbit/mcp";
 import { createNodeSqlStorage } from "@harrhy/orbit";
-import { createHarbourStore } from "../src/orbs/harbour-store.ts";
+import { createHarbourStore } from "../src/orbs/harbour/store/index.ts";
 import { createHarbourRouter } from "../src/routers/harbour.ts";
 import {
   injectTelemetryBeacon,

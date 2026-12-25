@@ -9,7 +9,7 @@ import {
   renderPlowMessagePage,
   renderPlowReplayPage,
   renderPlowUnsubscribePage,
-} from "../../views/plow.tsx";
+} from "../../views/plow/index.ts";
 import type { PlowActions, PlowClient } from "./client.ts";
 import {
   liveFeatureCollection,

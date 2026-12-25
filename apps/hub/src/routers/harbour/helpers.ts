@@ -7,7 +7,7 @@ import type {
   EnrichedHarbourEntity,
   EnrichedHarbourJob,
   HarbourManageSnapshot,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import { sanitizeAssetPath } from "../../site-adapter.ts";
 import { formatAccountLabel } from "../../views/harbour-manage.tsx";
 import {

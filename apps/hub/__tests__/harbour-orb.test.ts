@@ -12,7 +12,7 @@ import {
   createHarbourStore,
   type HarbourJobRow,
   type HarbourStore,
-} from "../src/orbs/harbour-store.ts";
+} from "../src/orbs/harbour/store/index.ts";
 import { createHarbourRouter } from "../src/routers/harbour.ts";
 
 const JACK = "did:plc:jack";
@@ -1429,7 +1429,16 @@ test("Public job submission (no URL), hosted /jobs/:id, techBoard company-tag fi
     getAuthOrigin: () => "https://auth.harrhy.xyz",
     async getSession(req) {
       const did = req.headers.get("x-test-did");
-      return did ? { did, handle: "bob.technl.ca", pdsUrl: "https://pds.harrhy.xyz" } : null;
+      return did
+        ? {
+            did,
+            handle: "bob.technl.ca",
+            pdsUrl: "https://pds.harrhy.xyz",
+            accessJwt: "test-jwt",
+            refreshJwt: "test-refresh",
+            isLocal: true,
+          }
+        : null;
     },
     getSessionSecret: () => "test-secret",
   });
@@ -1560,7 +1569,14 @@ test("Hardening: public job submit validation, honeypot, XSS sanitization, unpub
     async getSession(req) {
       const did = req.headers.get("x-test-did");
       return did
-        ? { did, handle: `${did}.harrhy.xyz`, pdsUrl: "https://pds.harrhy.xyz" }
+        ? {
+            did,
+            handle: `${did}.harrhy.xyz`,
+            pdsUrl: "https://pds.harrhy.xyz",
+            accessJwt: "test-jwt",
+            refreshJwt: "test-refresh",
+            isLocal: true,
+          }
         : null;
     },
     getSessionSecret: () => "test-secret",

@@ -7,9 +7,9 @@ import {
 } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
 import type { RemixNode } from "remix/component";
-import type { HarbourManageSnapshot } from "../../orbs/harbour-store.ts";
-import { HarbourEntityPicker } from "../harbour-entity-picker.tsx";
-import { HarbourImageField } from "../harbour-media-cropper.tsx";
+import type { HarbourManageSnapshot } from "../../orbs/harbour/store/index.ts";
+import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
+import { HarbourImageField } from "../harbour/media-cropper.tsx";
 import {
   formatShortDate,
   resolveImageSrc,

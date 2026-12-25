@@ -11,7 +11,7 @@ import {
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import {
   DIRECTORY_CATEGORIES,
   DIRECTORY_CATEGORY_TO_KIND,

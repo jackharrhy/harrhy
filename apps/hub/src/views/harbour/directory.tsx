@@ -12,7 +12,7 @@ import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,
   EnrichedHarbourJob,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import { EventTile } from "./events.tsx";
 import {
   buildEntityLookup,

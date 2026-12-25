@@ -12,7 +12,7 @@ import {
   stJohnsWallClockToUtcMs,
   type SchedulableImportSource,
   type SourceBackoffState,
-} from "../src/orbs/harbour-scheduler.ts";
+} from "../src/orbs/harbour/scheduler.ts";
 
 function makeSource(
   id: string,

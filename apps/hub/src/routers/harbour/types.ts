@@ -19,7 +19,7 @@ import type {
   HarbourManageSnapshot,
   HarbourNewsQuery,
   HarbourPublicJobSubmission,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 
 export const HARBOUR_PUBLIC_ORIGIN = "https://siliconharbour.dev";
 export const HARBOUR_MEDIA_PREFIX = "harbour/";

@@ -1,6 +1,6 @@
 import { Text } from "@harrhy/ui/native";
 import type { RemixNode } from "remix/component";
-import type { HarbourManageSnapshot } from "../../orbs/harbour-store.ts";
+import type { HarbourManageSnapshot } from "../../orbs/harbour/store/index.ts";
 import {
   AUDIT_ACTION_LABELS,
   auditActionBadgeTone,

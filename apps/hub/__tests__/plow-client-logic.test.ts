@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ageHours, ago } from "../src/client/plow-ago.ts";
+import { ageHours, ago } from "../src/client/plow/ago.ts";
 import {
   clampWindow,
   leaderLine,
@@ -8,14 +8,14 @@ import {
   parseSavedWindows,
   placeBeside,
   windowScale,
-} from "../src/client/plow-camera-layout.ts";
+} from "../src/client/plow/camera-layout.ts";
 import {
   extendTail,
   glide,
   trailLines,
   trimTail,
   type Coord,
-} from "../src/client/plow-trail.ts";
+} from "../src/client/plow/trail.ts";
 import { property } from "./random.ts";
 
 // 11:30 a.m. in St. John's (UTC-3:30), Tuesday 22 December 2026.

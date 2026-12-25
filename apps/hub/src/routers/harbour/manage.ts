@@ -1,7 +1,7 @@
 import { handleAuthBounceCallback } from "@harrhy/atproto";
 import { jsonResponse, redirectToAuthBounce } from "@harrhy/orbit/http";
 import type { AnalyticsSummaryData } from "@harrhy/ui/analytics";
-import { HARBOUR_CAPABILITIES } from "../../orbs/harbour-store.ts";
+import { HARBOUR_CAPABILITIES } from "../../orbs/harbour/store/index.ts";
 import {
   renderHarbourManageForbidden,
   renderHarbourManagePage,

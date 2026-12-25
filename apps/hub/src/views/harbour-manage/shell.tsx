@@ -22,7 +22,7 @@ import type { Handle, RemixNode } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   HarbourActorCapabilities,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import {
   formatAccountLabel,
   formatRoleLabel,

@@ -4,7 +4,7 @@ import {
   HarbourSearchableSelect,
   type HarbourSelectOption,
 } from "../../client/harbour-islands.tsx";
-import type { EnrichedHarbourEntity } from "../../orbs/harbour-store.ts";
+import type { EnrichedHarbourEntity } from "../../orbs/harbour/store/index.ts";
 import { resolveImageSrc } from "./helpers.ts";
 import { HarbourShell } from "./shell.tsx";
 import {

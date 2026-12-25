@@ -1,4 +1,4 @@
-import { FourmError, type FourmUserRow } from "../orbs/fourm-store.ts";
+import { FourmError, type FourmUserRow } from "../orbs/fourm/store/index.ts";
 
 export type Row = Record<string, any>;
 export type Member = FourmUserRow;

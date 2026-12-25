@@ -8,8 +8,8 @@ import {
   Text,
 } from "@harrhy/ui/native";
 import type { RemixNode } from "remix/component";
-import type { HarbourManageSnapshot } from "../../orbs/harbour-store.ts";
-import { HarbourEntityPicker } from "../harbour-entity-picker.tsx";
+import type { HarbourManageSnapshot } from "../../orbs/harbour/store/index.ts";
+import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
 import {
   describeEntityAccessPolicy,
   formatAccountLabel,

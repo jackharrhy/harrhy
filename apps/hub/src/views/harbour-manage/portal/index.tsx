@@ -10,7 +10,7 @@ import {
   studioTopSlashStyles,
 } from "@harrhy/ui/studio";
 import type { RemixNode } from "remix/component";
-import type { EnrichedHarbourEntity } from "../../../orbs/harbour-store.ts";
+import type { EnrichedHarbourEntity } from "../../../orbs/harbour/store/index.ts";
 import {
   formatAccountLabel,
   getAllowedPortalTabs,

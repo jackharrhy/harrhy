@@ -9,7 +9,7 @@ import type {
   EnrichedHarbourEntity,
   HarbourActorCapabilities,
   HarbourManageSnapshot,
-} from "../../../orbs/harbour-store.ts";
+} from "../../../orbs/harbour/store/index.ts";
 import { formatAccountLabel } from "../helpers.ts";
 import {
   HarbourBadge,

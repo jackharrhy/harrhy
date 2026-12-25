@@ -18,7 +18,7 @@ import {
 import {
   createPlowCameraStore,
   type PlowCameraBucket,
-} from "../src/orbs/plow-camera-store.ts";
+} from "../src/orbs/plow/camera-store.ts";
 import { plowCameraFrames } from "../src/orbs/plow-camera-schema.gen.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);

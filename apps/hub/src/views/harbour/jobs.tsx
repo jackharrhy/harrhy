@@ -3,7 +3,7 @@ import type { RemixNode } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourJob,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import {
   searchableSelectIconStyles,
   searchableSelectListStyles,
@@ -14,7 +14,7 @@ import {
   searchableSelectSearchWrapStyles,
   searchableSelectStyles,
   searchableSelectTriggerStyles,
-} from "../harbour-entity-picker.tsx";
+} from "./entity-picker.tsx";
 import {
   buildQueryUrl,
   entityDetailHref,

@@ -3,8 +3,8 @@ import type { RemixNode } from "remix/component";
 import { render, type RenderResult } from "remix/component/test";
 import { describe, it, type TestContext } from "remix/test";
 import type maplibregl from "maplibre-gl";
-import { installCameras } from "../src/client/plow-cameras.tsx";
-import type { Overlays } from "../src/client/plow-overlays.tsx";
+import { installCameras } from "../src/client/plow/cameras.tsx";
+import type { Overlays } from "../src/client/plow/overlays.tsx";
 
 const STORE_KEY = "plow:camera-windows";
 const CENTER = { lng: -52.8, lat: 47.5 };

@@ -13,7 +13,7 @@ import type {
   EnrichedHarbourEntity,
   HarbourActorCapabilities,
   HarbourManageSnapshot,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import type { HarbourMediaAsset } from "../../routers/harbour.ts";
 import type { HarbourBadgeTone } from "./styles.ts";
 

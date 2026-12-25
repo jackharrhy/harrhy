@@ -2,7 +2,7 @@ import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,
   EnrichedHarbourNews,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 
 export type HarbourNavSection =
   | "home"

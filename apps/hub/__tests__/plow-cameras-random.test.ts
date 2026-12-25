@@ -17,7 +17,7 @@ import {
   type CameraRecord,
   type LiveVehicleLike,
 } from "../src/plow/cameras.ts";
-import { createPlowCameraStore } from "../src/orbs/plow-camera-store.ts";
+import { createPlowCameraStore } from "../src/orbs/plow/camera-store.ts";
 import {
   plowCameraFrames,
   plowCameraSightings,

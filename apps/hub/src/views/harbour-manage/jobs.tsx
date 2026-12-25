@@ -14,8 +14,8 @@ import {
 import type {
   EnrichedHarbourJob,
   HarbourManageSnapshot,
-} from "../../orbs/harbour-store.ts";
-import { HarbourEntityPicker } from "../harbour-entity-picker.tsx";
+} from "../../orbs/harbour/store/index.ts";
+import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
 import {
   formatShortDate,
   JOB_STATUSES,

@@ -1,7 +1,7 @@
 import * as assert from "remix/assert";
 import { on, type Handle } from "remix/component";
 import { describe, it } from "remix/test";
-import { createOverlayRoot } from "../src/client/plow-overlay-root.tsx";
+import { createOverlayRoot } from "../src/client/plow/overlay-root.tsx";
 
 function Counter(handle: Handle) {
   let count = 0;

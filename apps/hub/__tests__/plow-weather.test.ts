@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
-import { createPlowWeatherStore } from "../src/orbs/plow-weather-store.ts";
+import { createPlowWeatherStore } from "../src/orbs/plow/weather-store.ts";
 import {
   mergeConditions,
   parseAlerts,
@@ -210,7 +210,7 @@ test("GET /api/weather and /weather-frames serve the snapshot and PNGs", async (
 
 test("the conditions line reads naturally and skips calm or missing values", async () => {
   const { conditionsText, radarFrames } =
-    await import("../src/client/plow-weather-now.ts");
+    await import("../src/client/plow/weather-now.ts");
   assert.equal(
     conditionsText({
       observed_at: NOW,
@@ -306,7 +306,7 @@ test("GET /api/weather/forecast", async () => {
 
 test("wind is sampled between cell centres and banded by km/h", async () => {
   const { sampleWind, bandOf } =
-    await import("../src/client/plow-wind-field.ts");
+    await import("../src/client/plow/wind-field.ts");
   const { WIND_BANDS } = await import("../src/plow/weather.ts");
   // 2 by 2 cells of 1 degree from (0,0): north row east wind 10, south row 0.
   const f = {

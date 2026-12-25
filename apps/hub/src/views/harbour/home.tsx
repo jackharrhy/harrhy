@@ -4,7 +4,7 @@ import type {
   EnrichedHarbourEvent,
   EnrichedHarbourJob,
   EnrichedHarbourNews,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import {
   EventTile,
   FeaturedEventTile,

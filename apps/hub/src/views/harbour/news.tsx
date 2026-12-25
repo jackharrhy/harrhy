@@ -3,7 +3,7 @@ import type { Handle, RemixNode } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourNews,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import {
   buildEntityLookup,
   buildNewsEntityLogoMatcher,

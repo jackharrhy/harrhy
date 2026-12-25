@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
-import { createPlowPowerStore } from "../src/orbs/plow-power-store.ts";
+import { createPlowPowerStore } from "../src/orbs/plow/power-store.ts";
 import { parseAreas, parseObjectIds, parseOutages } from "../src/plow/power.ts";
 import { setup } from "./plow-fixture.ts";
 import {
@@ -184,7 +184,7 @@ test("GET /api/power, history and one area", async () => {
 
 test("the power summary and durations read naturally", async () => {
   const { duration, powerSummary } =
-    await import("../src/client/plow-power-text.ts");
+    await import("../src/client/plow/power-text.ts");
   assert.equal(
     powerSummary(1599, 33),
     "1,599 customers without power in 33 outages.",

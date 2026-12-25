@@ -1,6 +1,6 @@
 import { jsonResponse } from "@harrhy/orbit/http";
 import { HARBOUR_OPERATIONS } from "../../orbs/harbour-ops.gen.ts";
-import type { EnrichedHarbourEntity } from "../../orbs/harbour-store.ts";
+import type { EnrichedHarbourEntity } from "../../orbs/harbour/store/index.ts";
 import {
   paginateItems,
   parseBoolParam,

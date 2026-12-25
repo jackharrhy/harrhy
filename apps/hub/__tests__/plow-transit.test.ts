@@ -6,7 +6,7 @@ import { gunzipNdjson } from "../src/plow/coverage.ts";
 import {
   createPlowTransitStore,
   transitArchiveKey,
-} from "../src/orbs/plow-transit-store.ts";
+} from "../src/orbs/plow/transit-store.ts";
 import {
   parseCsv,
   parseFleetTime,
@@ -179,7 +179,7 @@ test("GET /api/transit and routes", async () => {
 
 test("bus timing and summary read naturally", async () => {
   const { busSummary, busTiming } =
-    await import("../src/client/plow-transit-text.ts");
+    await import("../src/client/plow/transit-text.ts");
   assert.equal(busTiming("late", 6), "6 minutes late");
   assert.equal(busTiming("early", 1), "1 minute early");
   assert.equal(busTiming("on_time", 0), "On time");

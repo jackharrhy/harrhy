@@ -11,8 +11,8 @@ import type { RemixNode } from "remix/component";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,
-} from "../../../orbs/harbour-store.ts";
-import { HarbourImageField } from "../../harbour-media-cropper.tsx";
+} from "../../../orbs/harbour/store/index.ts";
+import { HarbourImageField } from "../../harbour/media-cropper.tsx";
 import {
   formatDateTime,
   toDatetimeLocalValue,

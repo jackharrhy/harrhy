@@ -9,7 +9,7 @@ import { renderHtml } from "../../views/html.ts";
 import {
   renderPlowManagePage,
   renderPlowMessagePage,
-} from "../../views/plow.tsx";
+} from "../../views/plow/index.ts";
 import type { PlowActions, PlowAuthDeps, PlowClient } from "./client.ts";
 import { loadSources, requestContext } from "./helpers.ts";
 
@@ -141,8 +141,7 @@ async function requireManager(
         : new URL(
             plowRoutes.manage.href(undefined, {
               searchParams: {
-                error:
-                  "You were signed out, so that didn't run. Try it again.",
+                error: "You were signed out, so that didn't run. Try it again.",
               },
             }),
             url,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
-import { createPlowClosuresStore } from "../src/orbs/plow-closures-store.ts";
+import { createPlowClosuresStore } from "../src/orbs/plow/closures-store.ts";
 import {
   ferryLevel,
   isStormNotice,
@@ -209,7 +209,7 @@ test("GET /api/closures, school history and ferries", async () => {
 });
 
 test("the storm headline names local warnings, power and weather closures only", async () => {
-  const { stormHeadline } = await import("../src/client/plow-storm-text.ts");
+  const { stormHeadline } = await import("../src/client/plow/storm-text.ts");
   assert.deepEqual(
     stormHeadline({
       alerts: [

@@ -12,7 +12,7 @@ import { checkboxLabelStyles } from "@harrhy/ui/recipes";
 import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type RemixNode } from "remix/component";
-import type { PlowManageSnapshot } from "../../orbs/plow-store.ts";
+import type { PlowManageSnapshot } from "../../orbs/plow/store.ts";
 import type { PlowOutboxMessage } from "../../plow/nightmail.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import { PlowShell, SITE_TITLE, type PlowPublicSource } from "./shell.tsx";

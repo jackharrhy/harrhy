@@ -5,7 +5,7 @@ import type {
   EnrichedHarbourEntity,
   EnrichedHarbourJob,
   HarbourManageSnapshot,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import type { HarbourHrefBuilder, HarbourManageTab } from "./helpers.ts";
 import { renderJobRow } from "./jobs.tsx";
 import {

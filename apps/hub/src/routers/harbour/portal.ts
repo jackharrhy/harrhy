@@ -3,7 +3,7 @@ import { redirectToAuthBounce } from "@harrhy/orbit/http";
 import type {
   EnrichedHarbourEntity,
   HarbourManageSnapshot,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import {
   renderHarbourManageForbidden,
   renderHarbourManagePage,

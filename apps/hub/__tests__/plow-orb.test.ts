@@ -14,12 +14,12 @@ import {
   PLOW_GIVE_UP_AFTER,
   PLOW_HOT_DAYS,
   type PlowArchiveBucket,
-} from "../src/orbs/plow-source-store.ts";
+} from "../src/orbs/plow/source-store.ts";
 import {
   createPlowStore,
   PLOW_SOURCE_PRINCIPAL_DID,
   type PlowOrbEnv,
-} from "../src/orbs/plow-store.ts";
+} from "../src/orbs/plow/store.ts";
 
 const JACK = "did:plc:jack";
 const HELPER = "did:plc:helper";

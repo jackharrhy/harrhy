@@ -5,7 +5,7 @@ import type {
   HarbourActorCapabilities,
   HarbourCapability,
   HarbourManageSnapshot,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import {
   renderHarbourManagePage,
   resolveActiveManageTab,

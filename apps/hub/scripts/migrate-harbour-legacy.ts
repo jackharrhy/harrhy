@@ -22,7 +22,7 @@ import {
   shouldUpdateTechEvidence,
   type ExistingTechRelation,
 } from "../src/lib/harbour-tech-scanner.ts";
-import { createHarbourStore } from "../src/orbs/harbour-store.ts";
+import { createHarbourStore } from "../src/orbs/harbour/store/index.ts";
 
 const PRUNED_LEGACY_TECH_SLUGS = new Set([
   "akka",

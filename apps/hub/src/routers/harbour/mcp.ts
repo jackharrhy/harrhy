@@ -17,7 +17,7 @@ import {
   type EnrichedHarbourEvent,
   type EnrichedHarbourJob,
   type EnrichedHarbourNews,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 import { loadManageSnapshot } from "./helpers.ts";
 import {
   HARBOUR_PUBLIC_ORIGIN,

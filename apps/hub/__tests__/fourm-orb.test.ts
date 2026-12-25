@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { createFourmStore } from "../src/orbs/fourm-store.ts";
+import { createFourmStore } from "../src/orbs/fourm/store/index.ts";
 
 describe("FourmOrb store", () => {
   it("imports members with ATProto DIDs and supports full 4orm parity operations", async () => {

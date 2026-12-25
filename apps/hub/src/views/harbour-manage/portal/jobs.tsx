@@ -11,8 +11,8 @@ import type { HarbourJobState } from "../../../orbs/harbour-job.machine.gen.ts";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourJob,
-} from "../../../orbs/harbour-store.ts";
-import { HarbourEntityPicker } from "../../harbour-entity-picker.tsx";
+} from "../../../orbs/harbour/store/index.ts";
+import { HarbourEntityPicker } from "../../harbour/entity-picker.tsx";
 import {
   JOB_STATUSES,
   JOB_STATUS_LABELS,

@@ -1,0 +1,242 @@
+import {
+  buildClearSessionCookie,
+  handleAuthBounceCallback,
+} from "@harrhy/atproto";
+import { pagesFeed } from "../../fourm/feeds.ts";
+import cliHTML from "../../fourm/help/cli.ts";
+import designHTML from "../../fourm/help/design.ts";
+import howToHTML from "../../fourm/help/how_to.ts";
+import { wantsJSON } from "../../fourm/http.ts";
+import { inviteTree } from "../../fourm/lineage.ts";
+import { homeJSON } from "../../fourm/view-json.ts";
+import {
+  pageBody,
+  profileBody,
+  rawMemberPage,
+  renderHome,
+  renderLineageTree,
+} from "../../views/fourm.tsx";
+import {
+  htmlResponse,
+  type FourmActions,
+  type FourmRouterContext,
+} from "./helpers.ts";
+
+export function createPublicActions(
+  ctx: FourmRouterContext,
+): Pick<
+  FourmActions,
+  | "home"
+  | "howTo"
+  | "cli"
+  | "design"
+  | "login"
+  | "authStart"
+  | "register"
+  | "authCallback"
+  | "logout"
+  | "profile"
+  | "page"
+  | "shortPage"
+  | "lineage"
+  | "feed"
+  | "userFeed"
+  | "uploads"
+> {
+  const {
+    callOrb,
+    readSession,
+    resolveViewer,
+    redirectToLogin,
+    renderDoc,
+    getSessionSecret,
+    getCookieDomain,
+  } = ctx;
+
+  return {
+    async home({ request }) {
+      const [data, viewer, banner] = await Promise.all([
+        callOrb("home", []),
+        resolveViewer(request),
+        callOrb("getBanner", []),
+      ]);
+      if (wantsJSON(request)) return Response.json(homeJSON(data));
+      return renderDoc(
+        "4orm · home",
+        viewer,
+        renderHome({ cards: data.cards, recent: data.recent }),
+        undefined,
+        banner,
+      );
+    },
+
+    async howTo({ request }) {
+      const viewer = await resolveViewer(request);
+      return renderDoc("how-to · 4orm", viewer, undefined, howToHTML);
+    },
+
+    async cli({ request }) {
+      const viewer = await resolveViewer(request);
+      return renderDoc("cli · 4orm", viewer, undefined, cliHTML);
+    },
+
+    async design({ request }) {
+      const viewer = await resolveViewer(request);
+      return renderDoc("design · 4orm", viewer, undefined, designHTML);
+    },
+
+    login({ url }) {
+      return redirectToLogin(url, `${url.origin}/`);
+    },
+
+    authStart({ url }) {
+      return redirectToLogin(url, `${url.origin}/`);
+    },
+
+    register({ url }) {
+      return redirectToLogin(url, `${url.origin}/`);
+    },
+
+    async authCallback({ url }) {
+      return handleAuthBounceCallback(url, getSessionSecret(), {
+        domain: getCookieDomain(url),
+      });
+    },
+
+    logout({ url }) {
+      return new Response(null, {
+        status: 303,
+        headers: {
+          Location: "/",
+          "Set-Cookie": buildClearSessionCookie(
+            url.origin,
+            getCookieDomain(url),
+          ),
+        },
+      });
+    },
+
+    async profile({ request, params }) {
+      const [{ profile, pages }, viewer] = await Promise.all([
+        callOrb("publicProfile", [params.username]),
+        resolveViewer(request),
+      ]);
+      if (profile.layout === "raw") {
+        return htmlResponse(
+          rawMemberPage(profile, profile, {
+            username: profile.username,
+            display_name: profile.display_name,
+            pages: pages.map((item) => ({
+              slug: item.slug,
+              title: item.title,
+              url: `/u/${profile.username}/page/${item.slug}`,
+            })),
+          }),
+        );
+      }
+      return renderDoc(
+        `${profile.display_name || profile.username} · 4orm`,
+        viewer,
+        undefined,
+        await profileBody(profile, pages),
+        null,
+      );
+    },
+
+    async page({ request, params }) {
+      const session = await readSession(request);
+      const [{ profile, page }, viewer] = await Promise.all([
+        callOrb(
+          "publicPage",
+          [params.username, params.slug, session?.did ?? null],
+          session?.did ?? null,
+        ),
+        resolveViewer(request),
+      ]);
+      if (page.layout === "raw") {
+        return htmlResponse(rawMemberPage(page, profile));
+      }
+      return renderDoc(
+        `${page.title} · ${profile.display_name || profile.username} · 4orm`,
+        viewer,
+        undefined,
+        await pageBody(page, profile),
+        null,
+      );
+    },
+
+    async shortPage({ request, params }) {
+      const session = await readSession(request);
+      const [{ profile, page }, viewer] = await Promise.all([
+        callOrb(
+          "publicPage",
+          [params.username, params.slug, session?.did ?? null],
+          session?.did ?? null,
+        ),
+        resolveViewer(request),
+      ]);
+      if (page.layout === "raw") {
+        return htmlResponse(rawMemberPage(page, profile));
+      }
+      return renderDoc(
+        `${page.title} · ${profile.display_name || profile.username} · 4orm`,
+        viewer,
+        undefined,
+        await pageBody(page, profile),
+        null,
+      );
+    },
+
+    async lineage({ request }) {
+      const [rows, viewer] = await Promise.all([
+        callOrb("lineage", []),
+        resolveViewer(request),
+      ]);
+      return renderDoc(
+        "lineage · 4orm",
+        viewer,
+        renderLineageTree(inviteTree(rows)),
+      );
+    },
+
+    async feed({ url }) {
+      const rows = await callOrb("feed", [null]);
+      return new Response(pagesFeed(url.origin, rows), {
+        headers: { "Content-Type": "application/rss+xml; charset=utf-8" },
+      });
+    },
+
+    async userFeed({ url, params }) {
+      const [owner, rows] = await Promise.all([
+        callOrb("status", [params.username]),
+        callOrb("feed", [params.username]),
+      ]);
+      return new Response(pagesFeed(url.origin, rows, owner), {
+        headers: { "Content-Type": "application/rss+xml; charset=utf-8" },
+      });
+    },
+
+    async uploads({ params }) {
+      const bucket = ctx.bucket;
+      if (!bucket) return new Response("Media not configured", { status: 503 });
+      const key = params.path
+        .split("/")
+        .map((s) => decodeURIComponent(s))
+        .join("/");
+      if (key.includes("..")) return new Response("Bad path", { status: 400 });
+      const obj = await bucket.get(key);
+      if (!obj) return new Response("Not found", { status: 404 });
+      const headers = new Headers();
+      obj.writeHttpMetadata(headers);
+      if (!headers.has("Content-Type")) {
+        const meta = await callOrb("getMediaByPath", [key]);
+        headers.set(
+          "Content-Type",
+          meta?.mime_type || "application/octet-stream",
+        );
+      }
+      headers.set("Cache-Control", "public, max-age=31536000, immutable");
+      return new Response(obj.body, { status: 200, headers });
+    },
+  };
+}

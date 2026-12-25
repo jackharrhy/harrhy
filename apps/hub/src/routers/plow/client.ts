@@ -15,30 +15,33 @@ import type {
   PlowCameraFrameRow,
   PlowCameraRow,
   PlowCameraSightingRow,
-} from "../../orbs/plow-camera-store.ts";
-import type { ClosuresSnapshot } from "../../orbs/plow-closures-store.ts";
-import type { PowerHistory, PowerSnapshot } from "../../orbs/plow-power-store.ts";
+} from "../../orbs/plow/camera-store.ts";
+import type { ClosuresSnapshot } from "../../orbs/plow/closures-store.ts";
+import type {
+  PowerHistory,
+  PowerSnapshot,
+} from "../../orbs/plow/power-store.ts";
 import type {
   PlowArchiveRow,
   PlowSourceStateRow,
-} from "../../orbs/plow-source-store.ts";
+} from "../../orbs/plow/source-store.ts";
 import type {
   PlowCapabilities,
   PlowLiveVehicleRow,
   PlowManageSnapshot,
   PlowRequestContext,
-} from "../../orbs/plow-store.ts";
+} from "../../orbs/plow/store.ts";
 import type {
   SnowRemovalSnapshot,
   StreetPassesSnapshot,
   StreetsGeoJSON,
-} from "../../orbs/plow-streets-store.ts";
+} from "../../orbs/plow/streets-store.ts";
 import type {
   TransitLateness,
   TransitLive,
   TransitRoutes,
-} from "../../orbs/plow-transit-store.ts";
-import type { WeatherSnapshot } from "../../orbs/plow-weather-store.ts";
+} from "../../orbs/plow/transit-store.ts";
+import type { WeatherSnapshot } from "../../orbs/plow/weather-store.ts";
 import { type FerryFeature, parseFerries } from "../../plow/closures.ts";
 import type { PlowBbox, PlowTrail } from "../../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../../plow/nightmail.ts";

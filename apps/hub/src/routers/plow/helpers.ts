@@ -3,7 +3,7 @@ import { IfNoneMatch } from "remix/headers/if-none-match";
 import type {
   PlowLiveVehicleRow,
   PlowRequestContext,
-} from "../../orbs/plow-store.ts";
+} from "../../orbs/plow/store.ts";
 import { PLOW_USER_AGENT } from "../../plow/cameras.ts";
 import type { RoadReport } from "../../plow/roads.ts";
 import {
@@ -12,7 +12,7 @@ import {
   PLOW_SOURCES,
   type PlowSourceConfig,
 } from "../../plow/sources.ts";
-import type { PlowPublicSource } from "../../views/plow.tsx";
+import type { PlowPublicSource } from "../../views/plow/index.ts";
 import type { PlowClient, PlowSourceStats } from "./client.ts";
 
 export const MAX_HOURS = 24 * 7;

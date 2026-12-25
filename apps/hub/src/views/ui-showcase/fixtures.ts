@@ -14,7 +14,7 @@ import type {
   EnrichedHarbourEvent,
   EnrichedHarbourJob,
   EnrichedHarbourNews,
-} from "../../orbs/harbour-store.ts";
+} from "../../orbs/harbour/store/index.ts";
 
 export const SHOWCASE_THEMES = {
   clean: { label: "Clean", tokens: cleanTheme },

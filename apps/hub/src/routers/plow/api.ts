@@ -15,7 +15,7 @@ import {
   radarTileSourceUrl,
 } from "../../plow/weather.ts";
 import { renderHtml } from "../../views/html.ts";
-import { renderPlowApiPage } from "../../views/plow.tsx";
+import { renderPlowApiPage } from "../../views/plow/index.ts";
 import type { PlowActions, PlowClient } from "./client.ts";
 import {
   cachedJson,
@@ -229,10 +229,7 @@ export function createApiActions(
       try {
         const hls = await client.cameraStream(params.id);
         if (!hls)
-          return jsonResponse(
-            { error: "No live stream for this camera" },
-            404,
-          );
+          return jsonResponse({ error: "No live stream for this camera" }, 404);
         return jsonResponse({ hls }, 200, "public, max-age=300");
       } catch {
         return jsonResponse(
@@ -289,9 +286,7 @@ export function createApiActions(
 
     async cameraFrame({ params }) {
       const { key } = params;
-      if (
-        !/^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.jpg$/.test(key)
-      ) {
+      if (!/^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.jpg$/.test(key)) {
         return new Response("Not found", { status: 404 });
       }
       const body = await client.readCameraFrame(key);
@@ -354,9 +349,7 @@ export function createApiActions(
 
     async weatherTile({ request, params }) {
       // kind/at/z/x/y.png
-      const m = /^([a-z]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(
-        params.path,
-      );
+      const m = /^([a-z]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(params.path);
       const at = Number(m?.[2]);
       const source = m
         ? radarTileSourceUrl(

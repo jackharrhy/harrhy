@@ -1,9 +1,9 @@
 import * as assert from "remix/assert";
 import { describe, it, type TestContext } from "remix/test";
 import type maplibregl from "maplibre-gl";
-import { createOverlayRoot } from "../src/client/plow-overlay-root.tsx";
-import type { Overlays } from "../src/client/plow-overlays.tsx";
-import { installRoads } from "../src/client/plow-roads.tsx";
+import { createOverlayRoot } from "../src/client/plow/overlay-root.tsx";
+import type { Overlays } from "../src/client/plow/overlays.tsx";
+import { installRoads } from "../src/client/plow/roads.tsx";
 
 type Handler = (e: unknown) => void;
 
