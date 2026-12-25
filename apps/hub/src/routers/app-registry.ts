@@ -1,3 +1,4 @@
+import { renderHarbourErrorPage } from "../views/harbour/error.tsx";
 import { createPublicSiteRouter, createTeaCmsRouter } from "@harrhy/teacms";
 import { pageNeedsCrossOriginIsolation } from "@harrhy/teacms/plugins";
 import { reveal, type HubContext } from "../context.ts";
@@ -55,6 +56,11 @@ export interface HubAppModule {
   /** Opt specific paths out of telemetry beacon/pageview (e.g. /manage, /settings, /tools). */
   readonly telemetryOptOut?: (pathname: string) => boolean;
   handle(ctx: HubAppContext): Promise<Response>;
+  /** Draw this app's own 404/500 page for browsers; default is the branded one. */
+  readonly renderError?: (
+    status: 404 | 500,
+    ctx: HubAppContext,
+  ) => Response | Promise<Response>;
 }
 
 const authApp: HubAppModule = {
@@ -243,6 +249,7 @@ const harbourApp: HubAppModule = {
     p === "/siliconharbour.svg" || p.startsWith("/assets/") ? p : null,
   telemetry: true,
   telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
+  renderError: (status) => renderHtml(renderHarbourErrorPage(status), status),
   handle({ request, hub }) {
     return handleHarbourRequest(request, hub.env, (req) =>
       hub.auth.readSession(req),

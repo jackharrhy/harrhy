@@ -1,6 +1,4 @@
 import { DurableObject } from "cloudflare:workers";
-import { powerSchema } from "../power-schema.gen.ts";
-import { renamePlowTables } from "../rename-plow-tables.ts";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import type { HubEnv } from "../../env.ts";
 import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
@@ -31,7 +29,6 @@ export class PowerOrbObject extends DurableObject<HubEnv> {
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
     const sql = ctx.storage.sql as unknown as DurableSqlStorage;
-    renamePlowTables(sql, powerSchema);
     this.storePromise = createPowerStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
     });

@@ -1,3 +1,4 @@
+import { brandedErrorPage, isBareError, wantsHtml } from "./error-page.ts";
 import { brandIdFor, serveBrandIcon } from "./brand.ts";
 import { createHubContext, reveal, type HubContext } from "./context.ts";
 import {
@@ -95,7 +96,10 @@ async function dispatchHostApp(
   routedRequest: Request,
   url: URL,
   hub: HubContext,
-  log: { set(fields: Record<string, string | number | boolean>): void },
+  log: {
+    set(fields: Record<string, string | number | boolean>): void;
+    fail(error: unknown): void;
+  },
 ): Promise<Response> {
   const legacy = plowLegacyRedirect(url);
   if (legacy) return legacy;
@@ -139,7 +143,20 @@ async function dispatchHostApp(
     }
   }
 
-  const res = await app.handle(ctx);
+  let res: Response;
+  try {
+    res = await app.handle(ctx);
+  } catch (error) {
+    // Logged as the request's error; the visitor gets a page, not a dropped connection.
+    log.fail(error);
+    res = new Response("Internal error", { status: 500 });
+  }
+  if (wantsHtml(routedRequest) && isBareError(res)) {
+    const status = res.status === 404 ? 404 : 500;
+    res =
+      (await app.renderError?.(status, ctx)) ??
+      brandedErrorPage(status, brandIdFor(app.id, siteId));
+  }
   if (app.telemetry && res.status !== 101) {
     return finalizePublicHtmlResponse(ctx, res, siteId ?? app.id, {
       optOut: app.telemetryOptOut?.(url.pathname) === true,

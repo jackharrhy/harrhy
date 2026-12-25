@@ -1,6 +1,4 @@
 import { DurableObject } from "cloudflare:workers";
-import { closuresSchema } from "../closures-schema.gen.ts";
-import { renamePlowTables } from "../rename-plow-tables.ts";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import type { HubEnv } from "../../env.ts";
 import {
@@ -41,7 +39,6 @@ export class ClosuresOrbObject extends DurableObject<HubEnv> {
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
     const sql = ctx.storage.sql as unknown as DurableSqlStorage;
-    renamePlowTables(sql, closuresSchema);
     this.storePromise = createClosuresStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
     });

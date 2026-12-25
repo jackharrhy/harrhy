@@ -1,3 +1,4 @@
+import { wantsHtml } from "../../error-page.ts";
 import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import { CORS_HEADERS, jsonResponse, withCors } from "@harrhy/orbit/http";
 import { createRouter } from "remix/router";
@@ -49,7 +50,11 @@ export function createHarbourRouter(
         return isCorsRoute(ctx.url.pathname) ? withCors(response) : response;
       },
     ],
-    defaultHandler: () => jsonResponse({ error: "Not found" }, 404),
+    // Browsers get the site's 404 page (drawn by the hub); API clients get JSON.
+    defaultHandler: ({ request }) =>
+      wantsHtml(request)
+        ? new Response("Not found", { status: 404 })
+        : jsonResponse({ error: "Not found" }, 404),
   });
 
   router.map(harbourRoutes, {

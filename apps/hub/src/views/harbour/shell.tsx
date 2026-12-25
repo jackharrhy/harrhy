@@ -98,7 +98,7 @@ export function ExternalLinkIcon() {
 export function HarbourShell(
   handle: Handle<{
     title: string;
-    active: HarbourNavSection;
+    active?: HarbourNavSection;
     children: RemixNode;
   }>,
 ) {

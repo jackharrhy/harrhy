@@ -1,6 +1,4 @@
 import { DurableObject } from "cloudflare:workers";
-import { weatherSchema } from "../weather-schema.gen.ts";
-import { renamePlowTables } from "../rename-plow-tables.ts";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import type { HubEnv } from "../../env.ts";
 import type { WeatherForecast } from "../../feeds/weather.ts";
@@ -46,7 +44,6 @@ export class WeatherOrbObject extends DurableObject<HubEnv> {
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
     const sql = ctx.storage.sql as unknown as DurableSqlStorage;
-    renamePlowTables(sql, weatherSchema);
     this.storePromise = createWeatherStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
       bucket: env.PLOW_BUCKET,

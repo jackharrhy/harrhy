@@ -1,6 +1,4 @@
 import { DurableObject } from "cloudflare:workers";
-import { streetsSchema } from "../streets-schema.gen.ts";
-import { renamePlowTables } from "../rename-plow-tables.ts";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import { getPlowSourceStub, type HubEnv } from "../../env.ts";
 import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
@@ -48,7 +46,6 @@ export class StreetsOrbObject extends DurableObject<HubEnv> {
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
     const sql = ctx.storage.sql as unknown as DurableSqlStorage;
-    renamePlowTables(sql, streetsSchema);
     this.storePromise = createStreetsStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
       readTrails: (since, until) =>

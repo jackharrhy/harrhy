@@ -35,14 +35,24 @@
 		}
 	}
 
-	@jack_redir host jack.harrhy.xyz
-	handle @jack_redir {
+	@apex_redir host jack.harrhy.xyz www.harrhy.xyz hub.harrhy.xyz
+	handle @apex_redir {
 		redir https://harrhy.xyz{uri} 301
 	}
 
 	@cms_redir host cms.harrhy.xyz
 	handle @cms_redir {
 		redir https://teacms.harrhy.xyz{uri} 301
+	}
+
+	@fourm_next host 4orm-next.harrhy.xyz
+	handle @fourm_next {
+		redir https://4orm.harrhy.xyz{uri} 301
+	}
+
+	@harbour_redir host harbour.harrhy.xyz
+	handle @harbour_redir {
+		redir https://siliconharbour.dev{uri} 301
 	}
 
 	@ref host ref.harrhy.xyz
@@ -61,7 +71,7 @@
 		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
 	}
 
-	@hub host plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz andrew.harrhy.xyz luke.harrhy.xyz
+	@hub host plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz andrew.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
 	handle @hub {
 		respond /api/dev/* 404
 		respond /api/admin/* 404
@@ -79,8 +89,10 @@
 		reverse_proxy 127.0.0.1:2583
 	}
 
+	# Unclaimed names land on the garden instead of a bare 404 (302: a name
+	# may get claimed later).
 	handle {
-		respond 404
+		redir https://harrhy.xyz 302
 	}
 }
 
@@ -118,36 +130,47 @@
 	}
 }
 
-{$SITE_PREFIX}www.jackharrhy.dev,
 {$SITE_PREFIX}jackharrhy.com,
 {$SITE_PREFIX}jack.arthur.harrhy.xyz,
 {$SITE_PREFIX}jack.is.harrhy.xyz {
 	redir https://harrhy.xyz{uri} 301
 }
 
-{$SITE_PREFIX}plow.jackharrhy.dev {
-	redir https://plow.harrhy.xyz{uri} 301
-}
+# Every other *.jackharrhy.dev / *.jackharrhy.com name: one wildcard cert per
+# domain (DNS-01), so old links never hit a TLS error. Names still proxied to
+# newport (section 4) are more specific and win over these wildcards.
+{$SITE_PREFIX}*.jackharrhy.dev,
+{$SITE_PREFIX}*.jackharrhy.com {
+	@ref host ref.jackharrhy.dev ref.jackharrhy.com
+	handle @ref {
+		@board path_regexp board ^/boards?/([0-9a-fA-F-]+)
+		handle @board {
+			redir https://teacms.harrhy.xyz/jack/plugins/ref/boards?board={re.board.1} 301
+		}
+		handle {
+			redir https://teacms.harrhy.xyz/jack/plugins/ref/boards 301
+		}
+	}
 
-{$SITE_PREFIX}teacms.jackharrhy.dev {
-	redir https://teacms.harrhy.xyz{uri} 301
-}
-
-{$SITE_PREFIX}andrew.jackharrhy.dev {
-	redir https://andrew.harrhy.xyz{uri} 301
-}
-
-{$SITE_PREFIX}luke.jackharrhy.dev {
-	redir https://luke.harrhy.xyz{uri} 301
-}
-
-{$SITE_PREFIX}ref.jackharrhy.dev {
-	@board path_regexp board ^/boards?/([0-9a-fA-F-]+)
-	handle @board {
-		redir https://teacms.harrhy.xyz/jack/plugins/ref/boards?board={re.board.1} 301
+	map {labels.2} {harrhy_host} {
+		plow plow.harrhy.xyz
+		teacms teacms.harrhy.xyz
+		cms teacms.harrhy.xyz
+		andrew andrew.harrhy.xyz
+		luke luke.harrhy.xyz
+		lists lists.harrhy.xyz
+		4orm 4orm.harrhy.xyz
+		4orm-next 4orm.harrhy.xyz
+		ui ui.harrhy.xyz
+		telemetry telemetry.harrhy.xyz
+		worldview worldview.harrhy.xyz
+		footbag footbag.harrhy.xyz
+		burger big.burger.beauty
+		harbour siliconharbour.dev
+		default harrhy.xyz
 	}
 	handle {
-		redir https://teacms.harrhy.xyz/jack/plugins/ref/boards 301
+		redir https://{harrhy_host}{uri} 301
 	}
 }
 

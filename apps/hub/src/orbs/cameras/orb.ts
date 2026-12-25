@@ -1,6 +1,4 @@
 import { DurableObject } from "cloudflare:workers";
-import { cameraSchema } from "../camera-schema.gen.ts";
-import { renamePlowTables } from "../rename-plow-tables.ts";
 import type { DurableSqlStorage } from "@harrhy/orbit";
 import { getPlowOrbStub, type HubEnv } from "../../env.ts";
 import { runHubOrbOperationLog } from "../../logging.ts";
@@ -29,7 +27,6 @@ export class CameraOrbObject extends DurableObject<HubEnv> {
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
     const sql = ctx.storage.sql as unknown as DurableSqlStorage;
-    renamePlowTables(sql, cameraSchema);
     this.storePromise = createCameraStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
       bucket: env.PLOW_BUCKET,
