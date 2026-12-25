@@ -219,13 +219,16 @@ export function renderPlowMessagePage(props: {
 }
 
 /** A real button (not a bare GET link) so email scanners can't unsubscribe people. */
-export function renderPlowUnsubscribePage(props: { token: string }): RemixNode {
+export function renderPlowUnsubscribePage(props: {
+  token: string;
+  listName?: string | null;
+}): RemixNode {
   return (
     <PlowShell title={`Unsubscribe · ${SITE_TITLE}`}>
       <main mix={[pageStyles]}>
         <Panel>
           <h1>Unsubscribe</h1>
-          <p>Stop all email from Where the Plow?</p>
+          <p>Stop all email from {props.listName ?? "Where the Plow"}?</p>
           <form method="post" action={plowRoutes.unsubscribeAction.href()}>
             <input type="hidden" name="token" value={props.token} />
             <Button type="submit" variant="danger">

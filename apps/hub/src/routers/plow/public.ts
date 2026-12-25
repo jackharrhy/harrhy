@@ -1,6 +1,8 @@
+import { z } from "@harrhy/orbit";
 import { jsonResponse } from "@harrhy/orbit/http";
 import { redirect } from "remix/response/redirect";
 import { PLOW_ORIGIN } from "../../env.ts";
+import { ListsError } from "../../orbs/lists/store.ts";
 import { plowLlmsTxt } from "../../plow/api-docs.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import { renderHtml } from "../../views/html.ts";
@@ -10,7 +12,7 @@ import {
   renderPlowReplayPage,
   renderPlowUnsubscribePage,
 } from "../../views/plow/index.ts";
-import type { PlowActions, PlowClient } from "./client.ts";
+import type { PlowActions, PlowClient, PlowListsClient } from "./client.ts";
 import {
   liveFeatureCollection,
   loadSources,
@@ -18,9 +20,22 @@ import {
   wantsJson,
 } from "./helpers.ts";
 
+const signupEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email().max(254));
+const PLOW_CONSENT_SOURCE = "Double opt-in signup on plow.harrhy.xyz";
+
+export interface PlowPublicListsDeps {
+  readonly lists?: PlowListsClient;
+  readonly resolveListsOrigin: (url: URL) => string;
+}
+
 export function createPublicActions(
   client: PlowClient,
   mcpHandler: { fetch(request: Request): Promise<Response> },
+  listsDeps?: PlowPublicListsDeps,
 ): Pick<
   PlowActions,
   | "home"
@@ -34,6 +49,10 @@ export function createPublicActions(
   | "docs"
   | "mcp"
 > {
+  const lists = listsDeps?.lists;
+  const resolveListsOrigin =
+    listsDeps?.resolveListsOrigin ?? (() => "https://lists.harrhy.xyz");
+
   return {
     async home({ url }) {
       void client.ensurePollers().catch(() => undefined);
@@ -85,14 +104,57 @@ export function createPublicActions(
       // Honeypot: real people never fill the hidden "website" field.
       if (String(form.get("website") ?? "").trim())
         return respond("check_email");
+
+      const rawEmail = String(form.get("email") ?? "");
+      const name = String(form.get("name") ?? "").trim() || null;
+      const wantsProjects = form.get("wants_projects") === "on";
+      const wantsSiliconharbour = form.get("wants_siliconharbour") === "on";
+      const note = String(form.get("note") ?? "").trim() || null;
+
       try {
+        if (lists) {
+          const parsedEmail = signupEmailSchema.safeParse(rawEmail);
+          if (!parsedEmail.success) return respond("invalid", 400);
+          const email = parsedEmail.data;
+          const confirmBaseUrl = resolveListsOrigin(url);
+          const subInput = {
+            email,
+            name: name ? name.slice(0, 120) : null,
+            consentSource: PLOW_CONSENT_SOURCE,
+            note: note ? note.slice(0, 2000) : null,
+            confirmBaseUrl,
+          };
+
+          const primary = await lists.subscribe("plow", subInput);
+
+          const extraListIds: string[] = [];
+          if (wantsProjects) extraListIds.push("projects");
+          if (wantsSiliconharbour) extraListIds.push("siliconharbour");
+
+          for (const extraListId of extraListIds) {
+            try {
+              await lists.subscribe(extraListId, subInput);
+            } catch (err) {
+              if (
+                err instanceof ListsError &&
+                (err.status === 403 || err.status === 404)
+              ) {
+                continue;
+              }
+              throw err;
+            }
+          }
+
+          return respond(primary.status);
+        }
+
         const result = await client.subscribe(
           {
-            email: String(form.get("email") ?? ""),
-            name: String(form.get("name") ?? "").trim() || null,
-            wantsProjects: form.get("wants_projects") === "on",
-            wantsSiliconharbour: form.get("wants_siliconharbour") === "on",
-            note: String(form.get("note") ?? "").trim() || null,
+            email: rawEmail,
+            name,
+            wantsProjects,
+            wantsSiliconharbour,
+            note,
           },
           requestContext(request, url),
         );
@@ -103,14 +165,31 @@ export function createPublicActions(
     },
 
     async confirm({ request, url }) {
-      const token = url.searchParams.get("token") ?? "";
-      const result =
-        token.length >= 16
-          ? await client.confirm(token, requestContext(request, url))
-          : { status: "invalid" };
+      const token = (url.searchParams.get("token") ?? "").trim();
+      let status = "invalid";
+      if (token.length >= 16) {
+        if (lists) {
+          const listsResult = await lists.confirm(token);
+          if (listsResult.status === "confirmed") {
+            status = "confirmed";
+          } else {
+            const legacyResult = await client.confirm(
+              token,
+              requestContext(request, url),
+            );
+            status = legacyResult.status;
+          }
+        } else {
+          const result = await client.confirm(
+            token,
+            requestContext(request, url),
+          );
+          status = result.status;
+        }
+      }
       return renderHtml(
         renderPlowMessagePage(
-          result.status === "confirmed"
+          status === "confirmed"
             ? {
                 title: "You're on the list",
                 body: "Thanks for confirming! You'll hear from Where the Plow when street alerts and new features are ready.",
@@ -120,14 +199,22 @@ export function createPublicActions(
                 body: "That confirmation link isn't valid anymore. Sign up again from the map to get a fresh one.",
               },
         ),
-        result.status === "confirmed" ? 200 : 400,
+        status === "confirmed" ? 200 : 400,
       );
     },
 
-    unsubscribe({ url }) {
+    async unsubscribe({ url }) {
+      const token = (url.searchParams.get("token") ?? "").trim();
+      const preview =
+        lists?.getUnsubscribePreview && token.length >= 16
+          ? await Promise.resolve(lists.getUnsubscribePreview(token)).catch(
+              () => null,
+            )
+          : null;
       return renderHtml(
         renderPlowUnsubscribePage({
-          token: url.searchParams.get("token") ?? "",
+          token,
+          listName: preview?.listName ?? null,
         }),
       );
     },
@@ -136,24 +223,43 @@ export function createPublicActions(
       const form = await request.formData().catch(() => null);
       const token = String(
         form?.get("token") ?? url.searchParams.get("token") ?? "",
-      );
-      const result =
-        token.length >= 16
-          ? await client.unsubscribe(token, requestContext(request, url))
-          : { status: "invalid" };
+      ).trim();
+      let status = "invalid";
+      let listName: string | undefined;
+      if (token.length >= 16) {
+        if (lists) {
+          const listsResult = await lists.unsubscribe(token);
+          if (listsResult.status === "unsubscribed") {
+            status = "unsubscribed";
+            listName = listsResult.listName;
+          } else {
+            const legacyResult = await client.unsubscribe(
+              token,
+              requestContext(request, url),
+            );
+            status = legacyResult.status;
+          }
+        } else {
+          const result = await client.unsubscribe(
+            token,
+            requestContext(request, url),
+          );
+          status = result.status;
+        }
+      }
       return renderHtml(
         renderPlowMessagePage(
-          result.status === "unsubscribed"
+          status === "unsubscribed"
             ? {
                 title: "Unsubscribed",
-                body: "You won't get any more email from Where the Plow.",
+                body: `You won't get any more email from ${listName ?? "Where the Plow"}.`,
               }
             : {
                 title: "Link expired",
                 body: "That unsubscribe link isn't valid. Reply to any email and we'll remove you by hand.",
               },
         ),
-        result.status === "unsubscribed" ? 200 : 400,
+        status === "unsubscribed" ? 200 : 400,
       );
     },
 

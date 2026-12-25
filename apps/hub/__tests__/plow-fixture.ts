@@ -18,7 +18,11 @@ import { parseFerries } from "../src/plow/closures.ts";
 import { createPlowTransitStore } from "../src/orbs/plow/transit-store.ts";
 import { transitUpstream } from "./plow-transit-fixture.ts";
 import { parseWinterRoads, ROADS_CREDIT } from "../src/plow/roads.ts";
-import { createPlowRouter, type PlowClient } from "../src/routers/plow.ts";
+import {
+  createPlowRouter,
+  type PlowClient,
+  type PlowListsClient,
+} from "../src/routers/plow.ts";
 
 export const JACK = "did:plc:jack";
 export const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);
@@ -94,6 +98,10 @@ const cameraUpstream = async (url: string, init?: RequestInit) => {
 export async function setup(
   session: PdsSession | null = null,
   fetchFn?: typeof fetch,
+  listsOptions?: {
+    lists?: PlowListsClient;
+    listsOrigin?: string;
+  },
 ) {
   const mailer = createOutboxMailer(() => NOW);
   const store = await createPlowStore(
@@ -262,6 +270,8 @@ export async function setup(
     {
       now: () => NOW,
       fetchFn: (fetchFn ?? cameraUpstream) as typeof globalThis.fetch,
+      lists: listsOptions?.lists,
+      listsOrigin: listsOptions?.listsOrigin,
     },
   );
   const fetch = (path: string, init?: RequestInit) =>

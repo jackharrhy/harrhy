@@ -1,12 +1,16 @@
+import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PdsSession } from "@harrhy/atproto";
+import { createNodeSqlStorage } from "@harrhy/orbit";
+import { createListsOutboxMailer } from "../src/orbs/lists/nightmail.ts";
+import { createListsStore } from "../src/orbs/lists/store.ts";
 import { PLOW_API_ENDPOINTS, PLOW_INTERNAL_API } from "../src/plow/api-docs.ts";
 import { plowRoutes } from "../src/plow/routes.ts";
 import { plowLegacyRedirect, resolveHostTarget } from "../src/env.ts";
 import { ROADS_CREDIT } from "../src/plow/roads.ts";
 import { frameKey } from "../src/plow/cameras.ts";
-import { parseImportList, resolveCoverageWindow } from "../src/routers/plow.ts";
+import { resolveCoverageWindow } from "../src/routers/plow.ts";
 import { JACK, NOW, setup } from "./plow-fixture.ts";
 import { property, type Rng } from "./random.ts";
 
@@ -183,7 +187,7 @@ const flash = (res: Response, key: string) =>
     "https://plow.example",
   ).searchParams.get(key);
 
-test("/manage requires a session and plow access, then runs audited actions", async () => {
+test("/manage requires a session and plow access, renders studio workbench, and runs audited actions", async () => {
   const anon = await setup(null);
   const redirect = await anon.fetch("/manage");
   assert.equal(redirect.status, 303);
@@ -192,7 +196,7 @@ test("/manage requires a session and plow access, then runs audited actions", as
   // to /manage/action, which has no GET route.
   const post = await anon.fetch("/manage/action", {
     method: "POST",
-    body: new URLSearchParams({ intent: "import" }),
+    body: new URLSearchParams({ intent: "grant" }),
   });
   assert.equal(post.status, 303);
   const next = new URL(
@@ -211,66 +215,166 @@ test("/manage requires a session and plow access, then runs audited actions", as
     did: JACK,
     handle: "jack.test",
   } as PdsSession);
-  assert.equal((await fetch("/manage")).status, 200);
-  const importRes = await fetch("/manage/action", {
+  const managePage = await fetch("/manage");
+  assert.equal(managePage.status, 200);
+  const manageHtml = await managePage.text();
+  assert.match(manageHtml, /\/assets\/harbour-client\.js/);
+  assert.match(manageHtml, /Where the Plow/);
+  assert.match(manageHtml, /View Map ↗/);
+  assert.match(manageHtml, /jack\.test/);
+  assert.match(manageHtml, /https:\/\/lists\.harrhy\.xyz\/manage\?list=plow/);
+  assert.doesNotMatch(manageHtml, /Import the legacy where-the-plow/);
+
+  const helperDid = "did:plc:helper123";
+  const grantRes = await fetch("/manage/action", {
     method: "POST",
     body: new URLSearchParams({
-      intent: "import",
-      source: "where-the-plow welcome form (2026)",
-      list: "email,name,notify_projects\nlegacy@example.com,Legacy,1\n",
+      intent: "grant",
+      did: helperDid,
+      relation: "manage_subscribers",
     }),
   });
-  assert.equal(importRes.status, 303);
-  assert.match(flash(importRes, "notice")!, /1 imported, 0 skipped/);
+  assert.equal(grantRes.status, 303);
+  assert.equal(flash(grantRes, "notice"), "Access granted");
+  assert.equal(store.capabilities(helperDid).manageSubscribers, true);
 
-  const send = await fetch("/manage/action", {
+  const accessHtml = await (await fetch("/manage?tab=access")).text();
+  assert.match(accessHtml, /did:plc:helper123/);
+  assert.match(accessHtml, /Manage subscribers/);
+
+  const revokeRes = await fetch("/manage/action", {
     method: "POST",
-    body: new URLSearchParams({ intent: "send", campaign_id: "missing" }),
+    body: new URLSearchParams({
+      intent: "revoke",
+      did: helperDid,
+      relation: "manage_subscribers",
+    }),
   });
-  assert.match(flash(send, "error")!, /Tick the box/);
-  const snap = await store.manageSnapshot(JACK);
-  assert.equal(snap.subscribers[0]!.subscriber_state, "confirmed");
+  assert.equal(revokeRes.status, 303);
+  assert.equal(flash(revokeRes, "notice"), "Access revoked");
+  assert.equal(store.capabilities(helperDid).manageSubscribers, false);
+
+  const auditHtml = await (await fetch("/manage?tab=audit")).text();
+  assert.match(auditHtml, /Granted access role/);
+  assert.match(auditHtml, /Revoked access role/);
 });
 
-test("parseImportList reads where-the-plow JSON exports and CSV", () => {
-  assert.deepEqual(
-    parseImportList(
-      JSON.stringify([
-        {
-          email: "a@example.com",
-          name: "A",
-          notify_projects: true,
-          created_at: "2026-02-22",
-        },
-      ]),
-    ),
-    [
-      {
-        email: "a@example.com",
-        name: "A",
-        wantsProjects: true,
-        wantsSiliconharbour: false,
-        note: null,
-        signedUpAt: "2026-02-22",
-      },
-    ],
-  );
-  assert.throws(() => parseImportList("name\nbob"), /email column/);
-  // `uv run python cli.py signups` CSV: quoted commas/newlines, Python booleans, `timestamp`.
-  const csv = [
-    "id,timestamp,name,email,notify_plow,notify_projects,notify_siliconharbour,note,ip,user_agent",
-    '1,2026-02-22 10:00:00,"Doe, Jane",jane@example.com,True,True,False,"Plow my street,\nplease ""soon""",1.2.3.4,UA',
-  ].join("\n");
-  assert.deepEqual(parseImportList(csv), [
+test("ListsOrb delegation: /signup fans out selected lists, /confirm and /unsubscribe support ListsOrb and legacy PlowOrb fallback, and /manage shows live counts", async () => {
+  const listsOutbox = createListsOutboxMailer(() => NOW);
+  const lists = await createListsStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
     {
-      email: "jane@example.com",
-      name: "Doe, Jane",
-      wantsProjects: true,
-      wantsSiliconharbour: false,
-      note: 'Plow my street,\nplease "soon"',
-      signedUpAt: "2026-02-22 10:00:00",
+      operatorDid: JACK,
+      mailer: listsOutbox,
+      now: () => NOW,
     },
-  ]);
+  );
+  const listsOrigin = "https://lists.example";
+
+  const { fetch, store, mailer: legacyMailer } = await setup(
+    { did: JACK, handle: "jack.test" } as PdsSession,
+    undefined,
+    { lists, listsOrigin },
+  );
+
+  // Bot honeypot drops without touching ListsOrb
+  const bot = await fetch(
+    "/signup",
+    form({ email: "bot@example.com", website: "spam.biz" }),
+  );
+  assert.deepEqual(await bot.json(), { status: "check_email" });
+  assert.equal(listsOutbox.messages.length, 0);
+
+  // Invalid email returns 400
+  assert.equal(
+    (await fetch("/signup", form({ email: "not-an-email" }))).status,
+    400,
+  );
+
+  // Valid signup with wants_projects + wants_siliconharbour subscribes to plow, projects, siliconharbour
+  const signupRes = await fetch(
+    "/signup",
+    form({
+      email: "  Snow.Watcher@Example.com ",
+      name: "Snow Watcher",
+      wants_projects: "on",
+      wants_siliconharbour: "on",
+      note: "Signal Hill please",
+    }),
+  );
+  assert.equal(signupRes.status, 200);
+  assert.deepEqual(await signupRes.json(), { status: "check_email" });
+  assert.equal(listsOutbox.messages.length, 3);
+  assert.equal(legacyMailer.messages.length, 0, "legacy PlowOrb is not used for new signups");
+
+  const plowMail = listsOutbox.messages[0]!;
+  assert.match(plowMail.body, /https:\/\/lists\.example\/confirm\?token=/);
+  const listsConfirmToken =
+    /https:\/\/lists\.example\/confirm\?token=([\w-]+)/.exec(plowMail.body)![1]!;
+  const listsUnsubToken =
+    /https:\/\/lists\.example\/unsubscribe\?token=([\w-]+)/.exec(
+      plowMail.body,
+    )![1]!;
+
+  assert.equal(lists.getList("plow")!.counts.pending, 1);
+  assert.equal(lists.getList("projects")!.counts.pending, 1);
+  assert.equal(lists.getList("siliconharbour")!.counts.pending, 1);
+  const snapBefore = lists.manageSnapshot(JACK, "plow");
+  assert.equal(
+    snapBefore.subscriptions[0]!.consent_source,
+    "Double opt-in signup on plow.harrhy.xyz",
+  );
+  assert.equal(snapBefore.subscriptions[0]!.note, "Signal Hill please");
+
+  // Confirming via Plow's GET /confirm delegates to ListsOrb
+  const confirmRes = await fetch(`/confirm?token=${listsConfirmToken}`);
+  assert.equal(confirmRes.status, 200);
+  assert.match(await confirmRes.text(), /on the list/);
+  assert.equal(lists.getList("plow")!.counts.confirmed, 1);
+
+  // /manage shows live ListsOrb confirmed count and link to listsOrigin/manage?list=plow
+  const manageHtml = await (
+    await fetch("/manage?tab=mailing-list")
+  ).text();
+  assert.match(manageHtml, /https:\/\/lists\.example\/manage\?list=plow/);
+  assert.match(manageHtml, /1 confirmed/);
+
+  // GET /unsubscribe shows button without unsubscribing yet; POST /unsubscribe delegates to ListsOrb
+  const unsubGet = await fetch(`/unsubscribe?token=${listsUnsubToken}`);
+  assert.equal(unsubGet.status, 200);
+  assert.match(await unsubGet.text(), /Where the Plow/);
+  assert.equal(lists.getList("plow")!.counts.confirmed, 1);
+
+  const unsubPost = await fetch("/unsubscribe", {
+    method: "POST",
+    body: new URLSearchParams({ token: listsUnsubToken }),
+  });
+  assert.equal(unsubPost.status, 200);
+  assert.match(await unsubPost.text(), /Unsubscribed/);
+  assert.equal(lists.getList("plow")!.counts.confirmed, 0);
+  assert.equal(lists.getList("plow")!.counts.unsubscribed, 1);
+
+  // Pre-cutover legacy PlowOrb tokens still confirm and unsubscribe cleanly via fallback
+  await store.subscribe(
+    { email: "legacy-token@example.com" },
+    { mailer: legacyMailer, origin: "https://plow.example", now: () => NOW },
+  );
+  const legacyBody = legacyMailer.messages.at(-1)!.body;
+  const legacyConfirmToken =
+    /https:\/\/plow\.example\/confirm\?token=([\w-]+)/.exec(legacyBody)![1]!;
+  const legacyUnsubToken =
+    /https:\/\/plow\.example\/unsubscribe\?token=([\w-]+)/.exec(legacyBody)![1]!;
+
+  const legacyConfirmRes = await fetch(`/confirm?token=${legacyConfirmToken}`);
+  assert.equal(legacyConfirmRes.status, 200);
+  assert.match(await legacyConfirmRes.text(), /on the list/);
+
+  const legacyUnsubRes = await fetch("/unsubscribe", {
+    method: "POST",
+    body: new URLSearchParams({ token: legacyUnsubToken }),
+  });
+  assert.equal(legacyUnsubRes.status, 200);
+  assert.match(await legacyUnsubRes.text(), /Unsubscribed/);
 });
 
 test("MCP exposes plows_near over the live board", async () => {

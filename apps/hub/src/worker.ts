@@ -17,6 +17,7 @@ import {
 export { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 export { FourmOrbObject } from "./orbs/fourm/index.ts";
 export { HarbourOrbObject } from "./orbs/harbour/index.ts";
+export { ListsOrbObject } from "./orbs/lists/index.ts";
 export {
   PlowCameraOrbObject,
   PlowClosuresOrbObject,

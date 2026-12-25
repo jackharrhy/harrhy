@@ -3,6 +3,7 @@ import { pageNeedsCrossOriginIsolation } from "@harrhy/teacms/plugins";
 import { reveal, type HubContext } from "../context.ts";
 import {
   getHarbourOrbStub,
+  getListsOrbStub,
   getPlowOrbStub,
   type HostTarget,
 } from "../env.ts";
@@ -27,6 +28,7 @@ import { createAuthRouter } from "./auth.ts";
 import { handleFourmRequest } from "./fourm/index.ts";
 import { createGardenRouter } from "./garden.ts";
 import { handleHarbourRequest } from "./harbour/index.ts";
+import { handleListsRequest } from "./lists/index.ts";
 import { handlePlowRequest } from "./plow/index.ts";
 import { buildTeaCmsDeps } from "./teacms.ts";
 import { handleUiShowcaseRequest } from "./ui-showcase.ts";
@@ -84,21 +86,27 @@ const authApp: HubAppModule = {
         const isLocal = url.hostname.endsWith(".localhost");
         const services: AuthServiceItem[] = [];
 
-        const [siteChecks, harbourCaps, plowCaps] = await Promise.all([
-          Promise.all(
-            KNOWN_SITE_IDS.map(async (siteId) => ({
-              siteId,
-              allowed:
-                isOperator || (await hub.sites.canAccess(session, siteId)),
-            })),
-          ),
-          getHarbourOrbStub(hub.env)
-            .getActorCapabilities(session.did)
-            .catch(() => null),
-          getPlowOrbStub(hub.env)
-            .capabilities(session.did)
-            .catch(() => null),
-        ]);
+        const [siteChecks, harbourCaps, plowCaps, listsCaps] =
+          await Promise.all([
+            Promise.all(
+              KNOWN_SITE_IDS.map(async (siteId) => ({
+                siteId,
+                allowed:
+                  isOperator || (await hub.sites.canAccess(session, siteId)),
+              })),
+            ),
+            getHarbourOrbStub(hub.env)
+              .getActorCapabilities(session.did)
+              .catch(() => null),
+            getPlowOrbStub(hub.env)
+              .capabilities(session.did)
+              .catch(() => null),
+            hub.env.LISTS_ORBS
+              ? getListsOrbStub(hub.env)
+                  .capabilities(session.did)
+                  .catch(() => null)
+              : Promise.resolve(null),
+          ]);
 
         const accessibleSites = siteChecks
           .filter((s) => s.allowed)
@@ -154,6 +162,18 @@ const authApp: HubAppModule = {
             description: "Feeds, campaigns, subscribers, and live operations",
             href: `${hub.auth.buildSubdomainOrigin(url, "plow")}/manage`,
             badge: "Admin",
+          });
+        }
+
+        const hasListsAccess =
+          isOperator || Boolean(listsCaps?.canManageAny);
+        if (hasListsAccess) {
+          services.push({
+            name: "Lists",
+            description: "Mailing lists, subscribers, and Nightmail campaigns",
+            href: `${hub.auth.buildSubdomainOrigin(url, "lists")}/manage`,
+            badge:
+              isOperator || listsCaps?.isSuperadmin ? "Admin" : "Manager",
           });
         }
 
@@ -233,6 +253,19 @@ const plowApp: HubAppModule = {
   telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
   handle({ request, hub }) {
     return handlePlowRequest(request, hub.env, (req) =>
+      hub.auth.readSession(req),
+    );
+  },
+};
+
+const listsApp: HubAppModule = {
+  id: "lists",
+  siteId: "lists",
+  resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
+  telemetry: true,
+  telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
+  handle({ request, hub }) {
+    return handleListsRequest(request, hub.env, (req) =>
       hub.auth.readSession(req),
     );
   },
@@ -321,6 +354,7 @@ export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
   ui: uiApp,
   harbour: harbourApp,
   plow: plowApp,
+  lists: listsApp,
   fourm: fourmApp,
   site: siteApp,
   garden: gardenApp,

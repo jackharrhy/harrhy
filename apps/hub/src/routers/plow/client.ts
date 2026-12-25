@@ -12,6 +12,10 @@ import {
   type HubEnv,
 } from "../../env.ts";
 import type {
+  ListWithCounts,
+  SubscribeInput,
+} from "../../orbs/lists/store.ts";
+import type {
   PlowCameraFrameRow,
   PlowCameraRow,
   PlowCameraSightingRow,
@@ -157,6 +161,25 @@ export interface PlowAuthDeps {
   getSession(request: Request): Promise<PdsSession | null>;
   getSessionSecret(): string;
   getAuthOrigin(url: URL): string;
+}
+
+type MaybePromise<T> = T | Promise<T>;
+
+export interface PlowListsClient {
+  getList(listId: string): MaybePromise<ListWithCounts | null>;
+  subscribe(
+    listId: string,
+    input: SubscribeInput,
+  ): MaybePromise<{ status: string }>;
+  confirm(
+    token: string,
+  ): MaybePromise<{ status: "confirmed" | "invalid"; listName?: string }>;
+  getUnsubscribePreview?(
+    token: string,
+  ): MaybePromise<{ listId: string; listName: string } | null>;
+  unsubscribe(
+    token: string,
+  ): MaybePromise<{ status: "unsubscribed" | "invalid"; listName?: string }>;
 }
 
 export type PlowActions = {

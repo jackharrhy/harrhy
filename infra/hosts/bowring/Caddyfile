@@ -61,7 +61,7 @@
 		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
 	}
 
-	@hub host plow.harrhy.xyz 4orm.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz andrew.harrhy.xyz luke.harrhy.xyz
+	@hub host plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz andrew.harrhy.xyz luke.harrhy.xyz
 	handle @hub {
 		respond /api/dev/* 404
 		respond /api/admin/* 404

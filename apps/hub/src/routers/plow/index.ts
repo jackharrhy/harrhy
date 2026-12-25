@@ -3,6 +3,7 @@ import { withCors } from "@harrhy/orbit/http";
 import { createRouter } from "remix/router";
 import {
   buildSubdomainOrigin,
+  getListsOrbStub,
   getSessionSecret,
   type HubEnv,
 } from "../../env.ts";
@@ -12,32 +13,58 @@ import {
   createDurablePlowClient,
   type PlowAuthDeps,
   type PlowClient,
+  type PlowListsClient,
 } from "./client.ts";
 import {
   isPublicApiPath,
   resolveCoverageWindow,
   type PlowSearchResult,
 } from "./helpers.ts";
-import { createManageActions, parseImportList } from "./manage.ts";
+import { createManageActions } from "./manage.ts";
 import { createPlowMcpHandler } from "./mcp.ts";
 import { createPublicActions } from "./public.ts";
 
 export {
-  parseImportList,
   resolveCoverageWindow,
   type PlowAuthDeps,
   type PlowClient,
+  type PlowListsClient,
   type PlowSearchResult,
 };
+
+export interface PlowRouterOptions {
+  readonly now?: () => number;
+  readonly fetchFn?: typeof fetch;
+  readonly lists?: PlowListsClient;
+  readonly listsOrigin?: string | ((url: URL) => string);
+}
+
+function resolveListsOrigin(
+  listsOrigin: string | ((url: URL) => string) | undefined,
+  url: URL,
+): string {
+  if (typeof listsOrigin === "function") {
+    return listsOrigin(url).replace(/\/+$/, "");
+  }
+  if (typeof listsOrigin === "string" && listsOrigin.trim()) {
+    return listsOrigin.trim().replace(/\/+$/, "");
+  }
+  return "https://lists.harrhy.xyz";
+}
 
 export function createPlowRouter(
   client: PlowClient,
   auth?: PlowAuthDeps,
-  options: { now?: () => number; fetchFn?: typeof fetch } = {},
+  options: PlowRouterOptions = {},
 ) {
   const now = options.now ?? Date.now;
   const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
   const mcpHandler = createPlowMcpHandler(client, now);
+  const listsDeps = {
+    lists: options.lists,
+    resolveListsOrigin: (url: URL) =>
+      resolveListsOrigin(options.listsOrigin, url),
+  };
   const router = createRouter({
     middleware: [
       async ({ url }, next) => {
@@ -49,8 +76,8 @@ export function createPlowRouter(
 
   router.map(plowRoutes, {
     actions: {
-      ...createManageActions(client, auth),
-      ...createPublicActions(client, mcpHandler),
+      ...createManageActions(client, auth, listsDeps),
+      ...createPublicActions(client, mcpHandler, listsDeps),
       ...createApiActions(client, { now, fetchFn }),
     },
   });
@@ -63,11 +90,19 @@ export function handlePlowRequest(
   env: HubEnv,
   getSession?: (req: Request) => Promise<PdsSession | null>,
 ): Promise<Response> {
-  return createPlowRouter(createDurablePlowClient(env), {
-    getSession:
-      getSession ??
-      ((req) => readSessionFromRequest(req, getSessionSecret(env))),
-    getSessionSecret: () => getSessionSecret(env),
-    getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
-  }).fetch(request);
+  const url = new URL(request.url);
+  return createPlowRouter(
+    createDurablePlowClient(env),
+    {
+      getSession:
+        getSession ??
+        ((req) => readSessionFromRequest(req, getSessionSecret(env))),
+      getSessionSecret: () => getSessionSecret(env),
+      getAuthOrigin: (u) => buildSubdomainOrigin(u, env, "auth"),
+    },
+    {
+      lists: env.LISTS_ORBS ? getListsOrbStub(env) : undefined,
+      listsOrigin: buildSubdomainOrigin(url, env, "lists"),
+    },
+  ).fetch(request);
 }

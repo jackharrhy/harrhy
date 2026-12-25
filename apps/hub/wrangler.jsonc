@@ -84,6 +84,10 @@
         "name": "FOURM_ORBS",
         "class_name": "FourmOrbObject",
       },
+      {
+        "name": "LISTS_ORBS",
+        "class_name": "ListsOrbObject",
+      },
     ],
   },
   "migrations": [
@@ -139,6 +143,10 @@
     {
       "tag": "v11",
       "new_sqlite_classes": ["FourmOrbObject"],
+    },
+    {
+      "tag": "v12",
+      "new_sqlite_classes": ["ListsOrbObject"],
     },
   ],
 }

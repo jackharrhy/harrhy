@@ -20,6 +20,7 @@ import type { SiteId } from "@harrhy/teacms";
 import type { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 import type { FourmOrbObject } from "./orbs/fourm/index.ts";
 import type { HarbourOrbObject } from "./orbs/harbour/index.ts";
+import type { ListsOrbObject } from "./orbs/lists/index.ts";
 import type { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import type {
   PlowCameraOrbObject,
@@ -48,6 +49,7 @@ export interface HubEnv {
   PLOW_CLOSURES_ORBS: DurableObjectNamespace<PlowClosuresOrbObject>;
   PLOW_TRANSIT_ORBS: DurableObjectNamespace<PlowTransitOrbObject>;
   FOURM_ORBS: DurableObjectNamespace<FourmOrbObject>;
+  LISTS_ORBS: DurableObjectNamespace<ListsOrbObject>;
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;
   LUKE_MEDIA_BUCKET: R2Bucket;
@@ -74,6 +76,7 @@ export interface HubEnv {
   NIGHTMAIL_API_KEY?: string;
   /** Nightmail list that confirmed Where the Plow subscribers join. */
   NIGHTMAIL_PLOW_LIST_ID?: string;
+  PLOW_NIGHTMAIL_LIST_ID?: string;
   /** Verified sender for plow mail (defaults to plow@harrhy.xyz). */
   PLOW_MAIL_FROM?: string;
   /** 511 NL developer API key: cameras in one call, plus winter road conditions and events. */
@@ -86,6 +89,7 @@ export type HostTarget =
   | { app: "fourm" }
   | { app: "garden" }
   | { app: "harbour" }
+  | { app: "lists" }
   | { app: "plow" }
   | { app: "ui" }
   | { app: "site"; siteId: SiteId };
@@ -255,6 +259,9 @@ export function resolveHostTarget(url: URL): HostTarget {
   if (host === "plow.localhost" || host.startsWith("plow.")) {
     return { app: "plow" };
   }
+  if (host === "lists.localhost" || host.startsWith("lists.")) {
+    return { app: "lists" };
+  }
   if (
     host === "4orm.localhost" ||
     host.startsWith("4orm.") ||
@@ -327,6 +334,12 @@ export function getFourmOrbStub(
   env: HubEnv,
 ): DurableObjectStub<FourmOrbObject> {
   return env.FOURM_ORBS.getByName("fourm");
+}
+
+export function getListsOrbStub(
+  env: HubEnv,
+): DurableObjectStub<ListsOrbObject> {
+  return env.LISTS_ORBS.getByName("lists");
 }
 
 export function getPlowSourceStub(
