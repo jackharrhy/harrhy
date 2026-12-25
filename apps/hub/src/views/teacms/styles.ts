@@ -211,48 +211,6 @@ export const cmsBodyStyles = css({
   },
 });
 
-export const cmsTopBarStyles = css({
-  height: "2.75rem",
-  flexShrink: 0,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: "0.5rem",
-  padding: "0 0.75rem",
-  background: tokens.surface,
-  borderBottom: `1px solid ${tokens.border}`,
-  minWidth: 0,
-});
-
-export const cmsTopGroupStyles = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "0.35rem",
-  minWidth: 0,
-});
-
-export const cmsMobileMenuBtnStyles = css({
-  appearance: "none",
-  width: "1.85rem",
-  height: "1.85rem",
-  flexShrink: 0,
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  border: `1px solid ${tokens.border}`,
-  background: tokens.canvas,
-  color: tokens.muted,
-  borderRadius: "4px",
-  cursor: "pointer",
-  "&:hover": {
-    color: tokens.ink,
-    background: tokens.hoverSurface,
-  },
-  "&[aria-expanded='false']": {
-    color: tokens.ink,
-  },
-});
-
 export const cmsTopLinkStyles = css({
   color: tokens.muted,
   textDecoration: "none",
@@ -295,35 +253,6 @@ export const cmsSaveBtnStyles = css({
   "&:disabled": {
     opacity: 0.55,
     cursor: "wait",
-  },
-});
-
-export const cmsWorkspaceGridStyles = css({
-  flex: 1,
-  minHeight: 0,
-  position: "relative",
-  display: "grid",
-  gridTemplateColumns: "15.5rem minmax(0, 1fr)",
-  "&[data-sidebar-collapsed='true']": {
-    gridTemplateColumns: "minmax(0, 1fr)",
-  },
-  "@media (max-width: 52rem)": {
-    gridTemplateColumns: "minmax(0, 1fr)",
-  },
-});
-
-export const cmsSidebarBackdropStyles = css({
-  display: "none",
-  "@media (max-width: 52rem)": {
-    position: "fixed",
-    inset: "2.75rem 0 0 0",
-    background: "rgb(29 27 25 / 0.3)",
-    zIndex: 35,
-  },
-  "&[data-open='true']": {
-    "@media (max-width: 52rem)": {
-      display: "block",
-    },
   },
 });
 

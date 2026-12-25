@@ -3,12 +3,6 @@
   // Served as-is: 4orm's service worker, manifest and stylesheet.
   "ignore": ["legacy/**", ".guides/**", "apps/hub/public/fourm/static/**"],
   "workspaces": {
-    ".": {
-      "entry": [
-        "scripts/migration/*.mjs",
-        "scripts/migration/__tests__/*.test.mjs",
-      ],
-    },
     "apps/hub": {
       "entry": [
         // Keep in step with rollupOptions.input in apps/hub/vite.config.ts.

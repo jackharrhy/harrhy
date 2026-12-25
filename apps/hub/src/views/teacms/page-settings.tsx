@@ -268,206 +268,209 @@ export function TeaCmsPageSettings(
     const isObsidian = site.features.obsidianSync;
 
     return (
-    <>
-      <div mix={cmsPropsStripStyles}>
-        <input
-          id="page-title"
-          value={title}
-          placeholder="Untitled"
-          aria-label="Title"
-          mix={cmsTitleInputStyles}
-        />
-        <div mix={cmsPropsRowStyles}>
-          <label mix={cmsPropFieldStyles}>
-            <span>path</span>
-            <input id="page-path" value={routeId} />
-          </label>
-          <label mix={cmsPropFieldStyles}>
-            <span>desc</span>
-            <input
-              id="page-subtitle"
-              value={subtitle}
-              placeholder="Optional description"
-            />
-          </label>
-          <label mix={cmsPropFieldStyles}>
-            <span>access</span>
-            <select id="page-visibility" aria-label="Page visibility">
-              <option
-                value="public"
-                selected={(note?.visibility ?? "public") !== "private"}
-              >
-                Public
-              </option>
-              <option value="private" selected={note?.visibility === "private"}>
-                Private
-              </option>
-            </select>
-          </label>
+      <>
+        <div mix={cmsPropsStripStyles}>
+          <input
+            id="page-title"
+            value={title}
+            placeholder="Untitled"
+            aria-label="Title"
+            mix={cmsTitleInputStyles}
+          />
+          <div mix={cmsPropsRowStyles}>
+            <label mix={cmsPropFieldStyles}>
+              <span>path</span>
+              <input id="page-path" value={routeId} />
+            </label>
+            <label mix={cmsPropFieldStyles}>
+              <span>desc</span>
+              <input
+                id="page-subtitle"
+                value={subtitle}
+                placeholder="Optional description"
+              />
+            </label>
+            <label mix={cmsPropFieldStyles}>
+              <span>access</span>
+              <select id="page-visibility" aria-label="Page visibility">
+                <option
+                  value="public"
+                  selected={(note?.visibility ?? "public") !== "private"}
+                >
+                  Public
+                </option>
+                <option
+                  value="private"
+                  selected={note?.visibility === "private"}
+                >
+                  Private
+                </option>
+              </select>
+            </label>
+          </div>
         </div>
-      </div>
 
-      {(props.pageInspectors ?? []).length > 0 && (
-        <div
-          mix={css({
-            padding: "0.35rem 1.1rem",
-            borderBottom: `1px solid ${tokens.border}`,
-            background: tokens.surface,
-            fontSize: "0.75rem",
-            color: tokens.muted,
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "0.5rem",
-            alignItems: "center",
-          })}
-        >
-          {(props.pageInspectors ?? []).map((insp) => (
-            <span key={insp.id}>
-              <strong>{insp.label}:</strong> {insp.text}
-            </span>
-          ))}
-        </div>
-      )}
-
-      <div mix={cmsFormatBarStyles} role="toolbar" aria-label="Insert">
-        <button type="button" data-fmt="bold" title="Bold">
-          <strong>B</strong>
-        </button>
-        <button type="button" data-fmt="italic" title="Italic">
-          <em>I</em>
-        </button>
-        <button type="button" data-fmt="heading" title="Heading">
-          H2
-        </button>
-        {isObsidian && (
-          <button type="button" data-fmt="code" title="Inline code">
-            {"<>"}
-          </button>
-        )}
-        <span mix={cmsFormatSepStyles} />
-        <button type="button" data-fmt="link" title="Link">
-          Link
-        </button>
-        {isObsidian && (
-          <button type="button" data-fmt="wikilink" title="Wikilink">
-            {"[[Note]]"}
-          </button>
-        )}
-        <button
-          type="button"
-          id="asset-picker-open"
-          title="Browse & insert media"
-        >
-          Media…
-        </button>
-        {site.features.riso && (
-          <>
-            <span mix={cmsFormatSepStyles} />
-            <input
-              id="prose-style-color"
-              type="color"
-              value="#6495ed"
-              title="Text color"
-              aria-label="Text color"
-              mix={css({
-                width: "1.6rem",
-                height: "1.45rem",
-                padding: "0.08rem",
-                border: `1px solid ${tokens.border}`,
-                borderRadius: "4px",
-                background: "transparent",
-                cursor: "pointer",
-              })}
-            />
-            <select
-              id="prose-style-size"
-              aria-label="Text size"
-              title="Text size"
-            >
-              <option value="">Size…</option>
-              <option value="0.85rem">Small</option>
-              <option value="1rem">Normal</option>
-              <option value="1.4rem">Large</option>
-              <option value="2rem">Huge</option>
-            </select>
-            <select
-              id="prose-style-font"
-              aria-label="Font family"
-              title="Font family"
-            >
-              <option value="">Font…</option>
-              <option value="math">Math</option>
-              <option value="Georgia, serif">Serif</option>
-              <option value="ui-monospace, monospace">Mono</option>
-              <option value="cursive">Cursive</option>
-            </select>
-            <button
-              type="button"
-              data-fmt="clear-style"
-              title="Clear text style"
-            >
-              Reset
-            </button>
-            <span mix={cmsFormatSepStyles} />
-            <button
-              id="easel-toggle-btn"
-              type="button"
-              aria-pressed="false"
-              title="Toggle Adornment Easel"
-            >
-              Easel
-            </button>
-          </>
-        )}
-        <span mix={cmsFormatSepStyles} />
-        <select id="component-insert-select" aria-label="Insert component">
-          <option value="">+ Insert…</option>
-          <option
-            value="YouTube"
-            data-default-props={JSON.stringify({
-              id: "",
-              title: "",
-              credit: "",
+        {(props.pageInspectors ?? []).length > 0 && (
+          <div
+            mix={css({
+              padding: "0.35rem 1.1rem",
+              borderBottom: `1px solid ${tokens.border}`,
+              background: tokens.surface,
+              fontSize: "0.75rem",
+              color: tokens.muted,
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.5rem",
+              alignItems: "center",
             })}
           >
-            YouTube Video
-          </option>
-          <option
-            value="AudioEmbed"
-            data-default-props={JSON.stringify({
-              title: "",
-              url: "",
-              credit: "",
-            })}
-          >
-            Audio Embed
-          </option>
+            {(props.pageInspectors ?? []).map((insp) => (
+              <span key={insp.id}>
+                <strong>{insp.label}:</strong> {insp.text}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div mix={cmsFormatBarStyles} role="toolbar" aria-label="Insert">
+          <button type="button" data-fmt="bold" title="Bold">
+            <strong>B</strong>
+          </button>
+          <button type="button" data-fmt="italic" title="Italic">
+            <em>I</em>
+          </button>
+          <button type="button" data-fmt="heading" title="Heading">
+            H2
+          </button>
           {isObsidian && (
+            <button type="button" data-fmt="code" title="Inline code">
+              {"<>"}
+            </button>
+          )}
+          <span mix={cmsFormatSepStyles} />
+          <button type="button" data-fmt="link" title="Link">
+            Link
+          </button>
+          {isObsidian && (
+            <button type="button" data-fmt="wikilink" title="Wikilink">
+              {"[[Note]]"}
+            </button>
+          )}
+          <button
+            type="button"
+            id="asset-picker-open"
+            title="Browse & insert media"
+          >
+            Media…
+          </button>
+          {site.features.riso && (
             <>
-              <option value="Project">Project card</option>
-              <option value="Feed">Feed (recent posts)</option>
-              <option value="FeedTree">FeedTree (archive)</option>
-              <option value="Mug">Mug (3D cuppa)</option>
-              <option value="NowPlaying">NowPlaying (Last.fm)</option>
-              <option value="Letterbird">Letterbird (contact)</option>
+              <span mix={cmsFormatSepStyles} />
+              <input
+                id="prose-style-color"
+                type="color"
+                value="#6495ed"
+                title="Text color"
+                aria-label="Text color"
+                mix={css({
+                  width: "1.6rem",
+                  height: "1.45rem",
+                  padding: "0.08rem",
+                  border: `1px solid ${tokens.border}`,
+                  borderRadius: "4px",
+                  background: "transparent",
+                  cursor: "pointer",
+                })}
+              />
+              <select
+                id="prose-style-size"
+                aria-label="Text size"
+                title="Text size"
+              >
+                <option value="">Size…</option>
+                <option value="0.85rem">Small</option>
+                <option value="1rem">Normal</option>
+                <option value="1.4rem">Large</option>
+                <option value="2rem">Huge</option>
+              </select>
+              <select
+                id="prose-style-font"
+                aria-label="Font family"
+                title="Font family"
+              >
+                <option value="">Font…</option>
+                <option value="math">Math</option>
+                <option value="Georgia, serif">Serif</option>
+                <option value="ui-monospace, monospace">Mono</option>
+                <option value="cursive">Cursive</option>
+              </select>
+              <button
+                type="button"
+                data-fmt="clear-style"
+                title="Clear text style"
+              >
+                Reset
+              </button>
+              <span mix={cmsFormatSepStyles} />
+              <button
+                id="easel-toggle-btn"
+                type="button"
+                aria-pressed="false"
+                title="Toggle Adornment Easel"
+              >
+                Easel
+              </button>
             </>
           )}
-          {(props.pluginComponents ?? []).map((comp) => (
+          <span mix={cmsFormatSepStyles} />
+          <select id="component-insert-select" aria-label="Insert component">
+            <option value="">+ Insert…</option>
             <option
-              key={comp.name}
-              value={comp.name}
-              data-default-props={
-                comp.defaultProps
-                  ? JSON.stringify(comp.defaultProps)
-                  : undefined
-              }
+              value="YouTube"
+              data-default-props={JSON.stringify({
+                id: "",
+                title: "",
+                credit: "",
+              })}
             >
-              {comp.label}
+              YouTube Video
             </option>
-          ))}
-        </select>
-      </div>
-    </>
+            <option
+              value="AudioEmbed"
+              data-default-props={JSON.stringify({
+                title: "",
+                url: "",
+                credit: "",
+              })}
+            >
+              Audio Embed
+            </option>
+            {isObsidian && (
+              <>
+                <option value="Project">Project card</option>
+                <option value="Feed">Feed (recent posts)</option>
+                <option value="FeedTree">FeedTree (archive)</option>
+                <option value="Mug">Mug (3D cuppa)</option>
+                <option value="NowPlaying">NowPlaying (Last.fm)</option>
+                <option value="Letterbird">Letterbird (contact)</option>
+              </>
+            )}
+            {(props.pluginComponents ?? []).map((comp) => (
+              <option
+                key={comp.name}
+                value={comp.name}
+                data-default-props={
+                  comp.defaultProps
+                    ? JSON.stringify(comp.defaultProps)
+                    : undefined
+                }
+              >
+                {comp.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </>
     );
   };
 }
@@ -481,132 +484,137 @@ export function TeaCmsEditorDialogs(
   return () => {
     const props = handle.props;
     return (
-    <>
-      <dialog id="asset-picker-dialog" mix={cmsAssetDialogStyles}>
-        <div mix={cmsSidebarToolbarStyles}>
-          <input
-            id="asset-picker-search"
-            type="search"
-            placeholder="Search vault images, GIFs, and videos…"
-            aria-label="Search assets"
-            mix={cmsSearchInputStyles}
-          />
-          <button
-            id="asset-picker-close"
-            type="button"
-            aria-label="Close"
-            mix={cmsIconBtnStyles}
-          >
-            ×
-          </button>
-        </div>
-        <div id="asset-picker-grid" mix={cmsAssetGridStyles} />
-      </dialog>
-
-      <div id="tree-context-menu" role="menu" hidden mix={cmsContextMenuStyles}>
-        <button type="button" role="menuitem" data-ctx="open">
-          Open
-        </button>
-        <button type="button" role="menuitem" data-ctx="live">
-          Open live ↗
-        </button>
-        <hr />
-        <button type="button" role="menuitem" data-ctx="new-in-folder">
-          New file in folder…
-        </button>
-        <button type="button" role="menuitem" data-ctx="move">
-          Rename / Move…
-        </button>
-        <hr />
-        <button
-          type="button"
-          role="menuitem"
-          data-ctx="delete"
-          data-danger="true"
-        >
-          Delete…
-        </button>
-      </div>
-
-      <dialog id="move-file-dialog" mix={cmsConfirmDialogStyles}>
-        <h2>Rename / Move file</h2>
-        <p>
-          Update the file path (change the filename to rename, or change the
-          folder prefix to move).
-        </p>
-        <form id="move-file-form">
-          <Stack>
+      <>
+        <dialog id="asset-picker-dialog" mix={cmsAssetDialogStyles}>
+          <div mix={cmsSidebarToolbarStyles}>
             <input
-              id="move-file-input"
-              type="text"
-              required
-              placeholder="posts/new-name"
+              id="asset-picker-search"
+              type="search"
+              placeholder="Search vault images, GIFs, and videos…"
+              aria-label="Search assets"
               mix={cmsSearchInputStyles}
             />
-            <Inline>
-              <button
-                id="move-file-cancel"
-                type="button"
-                mix={[
-                  cmsTopLinkStyles,
-                  css({
-                    appearance: "none",
-                    border: `1px solid ${tokens.border}`,
-                    background: tokens.canvas,
-                    color: tokens.ink,
-                    padding: "0.35rem 0.75rem",
-                    cursor: "pointer",
-                  }),
-                ]}
-              >
-                Cancel
-              </button>
-              <button
-                id="move-file-submit"
-                type="submit"
-                mix={cmsSaveBtnStyles}
-              >
-                Rename / Move
-              </button>
-            </Inline>
-          </Stack>
-        </form>
-      </dialog>
+            <button
+              id="asset-picker-close"
+              type="button"
+              aria-label="Close"
+              mix={cmsIconBtnStyles}
+            >
+              ×
+            </button>
+          </div>
+          <div id="asset-picker-grid" mix={cmsAssetGridStyles} />
+        </dialog>
 
-      <dialog id="delete-confirm-dialog" mix={cmsConfirmDialogStyles}>
-        <h2 id="delete-confirm-title">Delete {props.routeId}.md?</h2>
-        <p>
-          This removes <code id="delete-confirm-url">{props.liveUrl}</code> from
-          your site immediately. This cannot be undone from the browser.
-        </p>
-        <Inline>
-          <button
-            id="delete-confirm-cancel"
-            type="button"
-            mix={[
-              cmsTopLinkStyles,
-              css({
-                appearance: "none",
-                border: `1px solid ${tokens.border}`,
-                background: tokens.canvas,
-                color: tokens.ink,
-                padding: "0.35rem 0.75rem",
-                cursor: "pointer",
-              }),
-            ]}
-          >
-            Cancel
+        <div
+          id="tree-context-menu"
+          role="menu"
+          hidden
+          mix={cmsContextMenuStyles}
+        >
+          <button type="button" role="menuitem" data-ctx="open">
+            Open
           </button>
-          <button
-            id="delete-confirm-submit"
-            type="button"
-            mix={cmsDangerBtnStyles}
-          >
-            Delete page
+          <button type="button" role="menuitem" data-ctx="live">
+            Open live ↗
           </button>
-        </Inline>
-      </dialog>
-    </>
+          <hr />
+          <button type="button" role="menuitem" data-ctx="new-in-folder">
+            New file in folder…
+          </button>
+          <button type="button" role="menuitem" data-ctx="move">
+            Rename / Move…
+          </button>
+          <hr />
+          <button
+            type="button"
+            role="menuitem"
+            data-ctx="delete"
+            data-danger="true"
+          >
+            Delete…
+          </button>
+        </div>
+
+        <dialog id="move-file-dialog" mix={cmsConfirmDialogStyles}>
+          <h2>Rename / Move file</h2>
+          <p>
+            Update the file path (change the filename to rename, or change the
+            folder prefix to move).
+          </p>
+          <form id="move-file-form">
+            <Stack>
+              <input
+                id="move-file-input"
+                type="text"
+                required
+                placeholder="posts/new-name"
+                mix={cmsSearchInputStyles}
+              />
+              <Inline>
+                <button
+                  id="move-file-cancel"
+                  type="button"
+                  mix={[
+                    cmsTopLinkStyles,
+                    css({
+                      appearance: "none",
+                      border: `1px solid ${tokens.border}`,
+                      background: tokens.canvas,
+                      color: tokens.ink,
+                      padding: "0.35rem 0.75rem",
+                      cursor: "pointer",
+                    }),
+                  ]}
+                >
+                  Cancel
+                </button>
+                <button
+                  id="move-file-submit"
+                  type="submit"
+                  mix={cmsSaveBtnStyles}
+                >
+                  Rename / Move
+                </button>
+              </Inline>
+            </Stack>
+          </form>
+        </dialog>
+
+        <dialog id="delete-confirm-dialog" mix={cmsConfirmDialogStyles}>
+          <h2 id="delete-confirm-title">Delete {props.routeId}.md?</h2>
+          <p>
+            This removes <code id="delete-confirm-url">{props.liveUrl}</code>{" "}
+            from your site immediately. This cannot be undone from the browser.
+          </p>
+          <Inline>
+            <button
+              id="delete-confirm-cancel"
+              type="button"
+              mix={[
+                cmsTopLinkStyles,
+                css({
+                  appearance: "none",
+                  border: `1px solid ${tokens.border}`,
+                  background: tokens.canvas,
+                  color: tokens.ink,
+                  padding: "0.35rem 0.75rem",
+                  cursor: "pointer",
+                }),
+              ]}
+            >
+              Cancel
+            </button>
+            <button
+              id="delete-confirm-submit"
+              type="button"
+              mix={cmsDangerBtnStyles}
+            >
+              Delete page
+            </button>
+          </Inline>
+        </dialog>
+      </>
     );
   };
 }

@@ -52,7 +52,7 @@ interface TableRows {
   limit: number;
 }
 
-export interface OrbOperationInfo {
+interface OrbOperationInfo {
   name: string;
   kind: "query" | "method" | "operation";
   readOnly: boolean;
@@ -196,6 +196,7 @@ function coerceScalarValue(
     } catch (err) {
       throw new Error(
         `Invalid JSON object for --${flagLabel}: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err },
       );
     }
     if (!isRecord(parsed)) {
@@ -223,6 +224,7 @@ function parseArrayToken(
     } catch (err) {
       throw new Error(
         `Invalid JSON array for --${flagLabel}: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err },
       );
     }
     if (!Array.isArray(parsed)) {
@@ -277,6 +279,7 @@ export function parseArgsForSchema(
       } catch (err) {
         throw new Error(
           `Invalid JSON for --input: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
         );
       }
       if (!isRecord(parsed)) {
@@ -625,8 +628,7 @@ function renderOrbOpsHelp(
   filterOp?: string,
 ): string {
   const entry =
-    resolveCatalogOrb(orbLabel) ??
-    ORB_CATALOG.find((o) => o.nodeId === nodeId);
+    resolveCatalogOrb(orbLabel) ?? ORB_CATALOG.find((o) => o.nodeId === nodeId);
   const shorthand = entry ? topLevelCommandForCatalogOrb(entry) : null;
   const invokePrefix = shorthand
     ? `harrhy ${shorthand}`
@@ -671,18 +673,12 @@ function renderOrbOpsHelp(
     const propEntries = Object.entries(props);
     if (propEntries.length > 0) {
       const renderedFlags = propEntries.map(([name, rawProp]) =>
-        describeSchemaFlag(
-          name,
-          isRecord(rawProp) ? rawProp : {},
-          requiredSet,
-        ),
+        describeSchemaFlag(name, isRecord(rawProp) ? rawProp : {}, requiredSet),
       );
       const pad = Math.max(24, ...renderedFlags.map((f) => f.spec.length + 2));
       for (const f of renderedFlags) {
         lines.push(
-          f.detail
-            ? `    ${f.spec.padEnd(pad)} ${f.detail}`
-            : `    ${f.spec}`,
+          f.detail ? `    ${f.spec.padEnd(pad)} ${f.detail}` : `    ${f.spec}`,
         );
       }
     }
@@ -849,9 +845,10 @@ async function executeOrbCall(
       io.stderr(formatApiError(opsRes.status, opsRes.data));
       return 1;
     }
-    const operations = isRecord(opsRes.data) && Array.isArray(opsRes.data.operations)
-      ? (opsRes.data.operations as OrbOperationInfo[])
-      : [];
+    const operations =
+      isRecord(opsRes.data) && Array.isArray(opsRes.data.operations)
+        ? (opsRes.data.operations as OrbOperationInfo[])
+        : [];
     const found = operations.find((o) => o.name === extracted.opName);
     if (found && isRecord(found.inputSchema)) {
       opSchema = found.inputSchema;
@@ -944,7 +941,7 @@ export async function runOrb(
         io.stdout(USAGE);
         return 0;
       }
-      json = Boolean(parsed.values.json);
+      json = parsed.values.json;
     } catch (err) {
       io.stderr(
         `${err instanceof Error ? err.message : String(err)}\n\n${USAGE}`,

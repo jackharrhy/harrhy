@@ -324,7 +324,10 @@ const ListsOrb = defineOrb({
           .describe("Only return lists with public signup enabled"),
       }),
       (ctx, input) => (ctx.env as ListsRpcDelegate).listLists(input),
-      { public: true, description: "List mailing lists with subscriber counts" },
+      {
+        public: true,
+        description: "List mailing lists with subscriber counts",
+      },
     ),
     getList: orbQuery(
       z.object({
@@ -395,14 +398,19 @@ const ListsOrb = defineOrb({
           (ctx.env as ListsRpcDelegate).upsertList(principal.did, input),
         );
       },
-      { description: "Create or update a mailing list definition (superadmin)" },
+      {
+        description: "Create or update a mailing list definition (superadmin)",
+      },
     ),
     subscribe: orbMethod(
       z.object({
         listId: z.string().trim().min(1).describe("Target list slug"),
         email: emailSchema.describe("Subscriber email address"),
         name: z.string().nullish().describe("Subscriber display name"),
-        consentSource: z.string().nullish().describe("Consent source description"),
+        consentSource: z
+          .string()
+          .nullish()
+          .describe("Consent source description"),
         note: z.string().nullish().describe("Optional subscriber note"),
         confirmBaseUrl: z
           .string()
@@ -476,7 +484,11 @@ const ListsOrb = defineOrb({
     ),
     sendCampaign: orbMethod(
       z.object({
-        campaignId: z.string().trim().min(1).describe("Draft campaign ID to send"),
+        campaignId: z
+          .string()
+          .trim()
+          .min(1)
+          .describe("Draft campaign ID to send"),
         consentSource: z.string().nullish().describe("Consent source override"),
         confirmSend: z.boolean().describe("Must be true to confirm sending"),
       }),
@@ -490,7 +502,10 @@ const ListsOrb = defineOrb({
     ),
     syncAllToNightmail: orbMethod(
       z.object({
-        listId: z.string().nullish().describe("Optional single list ID to sync"),
+        listId: z
+          .string()
+          .nullish()
+          .describe("Optional single list ID to sync"),
       }),
       (ctx, input) => {
         const principal = ctx.principal as OrbInvokePrincipal;

@@ -559,229 +559,229 @@ export function TeaCmsSidebar(
     const props = handle.props;
     const { site, activeTab, activePluginKey, routeId, note, allNotes, stats } =
       props;
-  const tree = buildFileTree(allNotes);
-  const showExt = site.features.obsidianSync;
-  const pct = Math.min(
-    100,
-    Math.round((stats.totalBytes / Math.max(1, stats.quotaBytes)) * 100),
-  );
-  const basePublic = props.sitePublicOrigin ?? `https://${site.domain}`;
-  const liveUrl =
-    routeId === "home" || !routeId
-      ? `${basePublic}/`
-      : `${basePublic}/${routeId}`;
-  const logoutAction = props.authOrigin
-    ? `${props.authOrigin}/logout`
-    : "/logout";
+    const tree = buildFileTree(allNotes);
+    const showExt = site.features.obsidianSync;
+    const pct = Math.min(
+      100,
+      Math.round((stats.totalBytes / Math.max(1, stats.quotaBytes)) * 100),
+    );
+    const basePublic = props.sitePublicOrigin ?? `https://${site.domain}`;
+    const liveUrl =
+      routeId === "home" || !routeId
+        ? `${basePublic}/`
+        : `${basePublic}/${routeId}`;
+    const logoutAction = props.authOrigin
+      ? `${props.authOrigin}/logout`
+      : "/logout";
 
-  return (
-    <aside
-      id="cms-sidebar"
-      data-open="false"
-      mix={studioSidebarStyles}
-      aria-label="Site navigation"
-    >
-      <div mix={cmsSidebarSiteBarStyles}>
-        <div mix={cmsSidebarTabsStyles}>
-          <a
-            href={`/${site.id}`}
-            aria-current={activeTab === "pages" ? "page" : undefined}
-          >
-            Pages ({allNotes.length})
-          </a>
-          <a
-            href={`/${site.id}/assets`}
-            aria-current={activeTab === "assets" ? "page" : undefined}
-          >
-            Assets ({stats.assetCount})
-          </a>
-          {(props.pluginTabs ?? []).map((tab) => {
-            const tabKey = `${tab.pluginId}:${tab.tabId}`;
-            return (
-              <a
-                key={tabKey}
-                href={`/${site.id}/plugins/${tab.pluginId}/${tab.tabId}`}
-                data-cms-frame-link="true"
-                data-plugin-key={tabKey}
-                aria-current={
-                  activeTab === "plugin" && activePluginKey === tabKey
-                    ? "page"
-                    : undefined
-                }
-              >
-                {tab.label}
-                {tab.badge != null ? ` (${tab.badge})` : ""}
-              </a>
-            );
-          })}
-        </div>
-      </div>
-
-      {(activeTab === "pages" || activeTab === "plugin") && (
-        <>
-          <div mix={cmsSidebarToolbarStyles}>
-            <input
-              id="tree-filter"
-              type="search"
-              placeholder={`Filter ${allNotes.length} ${showExt ? "files" : "pages"}…`}
-              aria-label="Filter files"
-              mix={cmsSearchInputStyles}
-            />
-            <button
-              id="tree-new-toggle"
-              type="button"
-              title="New page"
-              aria-label="New page"
-              mix={cmsIconBtnStyles}
+    return (
+      <aside
+        id="cms-sidebar"
+        data-open="false"
+        mix={studioSidebarStyles}
+        aria-label="Site navigation"
+      >
+        <div mix={cmsSidebarSiteBarStyles}>
+          <div mix={cmsSidebarTabsStyles}>
+            <a
+              href={`/${site.id}`}
+              aria-current={activeTab === "pages" ? "page" : undefined}
             >
-              +
-            </button>
-            {note && routeId && (
-              <button
-                id="page-delete-btn"
-                type="button"
-                title={`Delete ${routeId}`}
-                aria-label={`Delete ${routeId}`}
-                mix={cmsDeleteBtnStyles}
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
+              Pages ({allNotes.length})
+            </a>
+            <a
+              href={`/${site.id}/assets`}
+              aria-current={activeTab === "assets" ? "page" : undefined}
+            >
+              Assets ({stats.assetCount})
+            </a>
+            {(props.pluginTabs ?? []).map((tab) => {
+              const tabKey = `${tab.pluginId}:${tab.tabId}`;
+              return (
+                <a
+                  key={tabKey}
+                  href={`/${site.id}/plugins/${tab.pluginId}/${tab.tabId}`}
+                  data-cms-frame-link="true"
+                  data-plugin-key={tabKey}
+                  aria-current={
+                    activeTab === "plugin" && activePluginKey === tabKey
+                      ? "page"
+                      : undefined
+                  }
                 >
-                  <path
-                    d="M3 4.5h10M6.25 4.5V3.25c0-.41.34-.75.75-.75h2c.41 0 .75.34.75.75V4.5m2 0-.55 8.1c-.04.51-.46.9-.97.9H5.77c-.51 0-.93-.39-.97-.9L4.25 4.5M6.75 7.25v3.75M9.25 7.25v3.75"
-                    stroke="currentColor"
-                    strokeWidth="1.25"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            )}
+                  {tab.label}
+                  {tab.badge != null ? ` (${tab.badge})` : ""}
+                </a>
+              );
+            })}
           </div>
+        </div>
 
-          <form
-            id="tree-new-form"
-            method="get"
-            action={`/${site.id}/edit`}
-            hidden
-            mix={cmsNewFileBarStyles}
-          >
-            <input
-              id="tree-new-input"
-              name="path"
-              placeholder={showExt ? "posts/my-note" : "new-page"}
-              required
-              mix={cmsSearchInputStyles}
-            />
-            <button type="submit" mix={cmsSaveBtnStyles}>
-              Go
-            </button>
-          </form>
-
-          <nav id="cms-file-tree" mix={cmsTreeScrollStyles}>
-            <TreeNodes
-              nodes={tree}
-              activeRouteId={routeId ?? ""}
-              siteId={site.id}
-              showExt={showExt}
-            />
-          </nav>
-        </>
-      )}
-
-      {activeTab === "assets" && (
-        <>
-          <div mix={cmsSidebarToolbarStyles}>
-            <input
-              id="asset-tree-filter"
-              type="search"
-              placeholder={`Filter ${stats.assetCount} assets…`}
-              aria-label="Filter assets in sidebar"
-              mix={cmsSearchInputStyles}
-            />
-          </div>
-          <nav id="cms-asset-tree" mix={cmsTreeScrollStyles}>
-            <AssetSidebarTree stats={stats} />
-          </nav>
-        </>
-      )}
-
-      <div mix={studioSidebarFooterStyles}>
-        {pct >= 90 && (
-          <div mix={cmsQuotaBarWrapStyles}>
-            <div mix={studioSidebarFooterRowStyles}>
-              <a
-                href={`/${site.id}/assets`}
-                mix={css({
-                  color: tokens.danger,
-                  textDecoration: "none",
-                  fontSize: "0.72rem",
-                  "&:hover": { color: tokens.ink },
-                })}
+        {(activeTab === "pages" || activeTab === "plugin") && (
+          <>
+            <div mix={cmsSidebarToolbarStyles}>
+              <input
+                id="tree-filter"
+                type="search"
+                placeholder={`Filter ${allNotes.length} ${showExt ? "files" : "pages"}…`}
+                aria-label="Filter files"
+                mix={cmsSearchInputStyles}
+              />
+              <button
+                id="tree-new-toggle"
+                type="button"
+                title="New page"
+                aria-label="New page"
+                mix={cmsIconBtnStyles}
               >
-                Storage: <strong>{formatBytes(stats.totalBytes)}</strong> /{" "}
-                {formatBytes(stats.quotaBytes)}
-              </a>
-              <span mix={css({ fontSize: "0.7rem", color: tokens.danger })}>
-                {pct}%
-              </span>
+                +
+              </button>
+              {note && routeId && (
+                <button
+                  id="page-delete-btn"
+                  type="button"
+                  title={`Delete ${routeId}`}
+                  aria-label={`Delete ${routeId}`}
+                  mix={cmsDeleteBtnStyles}
+                >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M3 4.5h10M6.25 4.5V3.25c0-.41.34-.75.75-.75h2c.41 0 .75.34.75.75V4.5m2 0-.55 8.1c-.04.51-.46.9-.97.9H5.77c-.51 0-.93-.39-.97-.9L4.25 4.5M6.75 7.25v3.75M9.25 7.25v3.75"
+                      stroke="currentColor"
+                      strokeWidth="1.25"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+              )}
             </div>
-            <div mix={cmsQuotaTrackStyles}>
-              <div
-                mix={[
-                  cmsQuotaFillStyles,
-                  css({
-                    width: `${pct}%`,
-                    background: tokens.danger,
-                  }),
-                ]}
+
+            <form
+              id="tree-new-form"
+              method="get"
+              action={`/${site.id}/edit`}
+              hidden
+              mix={cmsNewFileBarStyles}
+            >
+              <input
+                id="tree-new-input"
+                name="path"
+                placeholder={showExt ? "posts/my-note" : "new-page"}
+                required
+                mix={cmsSearchInputStyles}
+              />
+              <button type="submit" mix={cmsSaveBtnStyles}>
+                Go
+              </button>
+            </form>
+
+            <nav id="cms-file-tree" mix={cmsTreeScrollStyles}>
+              <TreeNodes
+                nodes={tree}
+                activeRouteId={routeId ?? ""}
+                siteId={site.id}
+                showExt={showExt}
+              />
+            </nav>
+          </>
+        )}
+
+        {activeTab === "assets" && (
+          <>
+            <div mix={cmsSidebarToolbarStyles}>
+              <input
+                id="asset-tree-filter"
+                type="search"
+                placeholder={`Filter ${stats.assetCount} assets…`}
+                aria-label="Filter assets in sidebar"
+                mix={cmsSearchInputStyles}
               />
             </div>
-          </div>
+            <nav id="cms-asset-tree" mix={cmsTreeScrollStyles}>
+              <AssetSidebarTree stats={stats} />
+            </nav>
+          </>
         )}
-        <div mix={studioSidebarFooterRowStyles}>
-          <a id="page-live-link" href={liveUrl} mix={studioFooterLinkStyles}>
-            View site ↗
-          </a>
-        </div>
-        <div mix={studioSidebarFooterRowStyles}>
-          <span
-            mix={css({
-              fontFamily: tokens.font.mono,
-              fontSize: "0.72rem",
-              color: tokens.ink,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            })}
-            title={props.user.handle}
-          >
-            @{shortUsername(props.user.handle, props.localDomain)}
-          </span>
-          <form method="post" action={logoutAction}>
-            <button
-              type="submit"
-              mix={[
-                studioFooterLinkStyles,
-                css({
-                  appearance: "none",
-                  border: "none",
-                  background: "transparent",
-                  padding: 0,
-                  cursor: "pointer",
-                }),
-              ]}
+
+        <div mix={studioSidebarFooterStyles}>
+          {pct >= 90 && (
+            <div mix={cmsQuotaBarWrapStyles}>
+              <div mix={studioSidebarFooterRowStyles}>
+                <a
+                  href={`/${site.id}/assets`}
+                  mix={css({
+                    color: tokens.danger,
+                    textDecoration: "none",
+                    fontSize: "0.72rem",
+                    "&:hover": { color: tokens.ink },
+                  })}
+                >
+                  Storage: <strong>{formatBytes(stats.totalBytes)}</strong> /{" "}
+                  {formatBytes(stats.quotaBytes)}
+                </a>
+                <span mix={css({ fontSize: "0.7rem", color: tokens.danger })}>
+                  {pct}%
+                </span>
+              </div>
+              <div mix={cmsQuotaTrackStyles}>
+                <div
+                  mix={[
+                    cmsQuotaFillStyles,
+                    css({
+                      width: `${pct}%`,
+                      background: tokens.danger,
+                    }),
+                  ]}
+                />
+              </div>
+            </div>
+          )}
+          <div mix={studioSidebarFooterRowStyles}>
+            <a id="page-live-link" href={liveUrl} mix={studioFooterLinkStyles}>
+              View site ↗
+            </a>
+          </div>
+          <div mix={studioSidebarFooterRowStyles}>
+            <span
+              mix={css({
+                fontFamily: tokens.font.mono,
+                fontSize: "0.72rem",
+                color: tokens.ink,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              })}
+              title={props.user.handle}
             >
-              Sign out
-            </button>
-          </form>
+              @{shortUsername(props.user.handle, props.localDomain)}
+            </span>
+            <form method="post" action={logoutAction}>
+              <button
+                type="submit"
+                mix={[
+                  studioFooterLinkStyles,
+                  css({
+                    appearance: "none",
+                    border: "none",
+                    background: "transparent",
+                    padding: 0,
+                    cursor: "pointer",
+                  }),
+                ]}
+              >
+                Sign out
+              </button>
+            </form>
+          </div>
         </div>
-      </div>
-    </aside>
+      </aside>
     );
   };
 }

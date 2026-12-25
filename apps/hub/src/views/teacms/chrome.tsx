@@ -3,7 +3,6 @@ import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import type { SiteKit } from "../../shared/sites.ts";
 import { DomainSwitcher } from "../domain-switcher.tsx";
-import { cmsMobileMenuBtnStyles } from "./styles.ts";
 
 export * from "./styles.ts";
 
@@ -110,41 +109,6 @@ const cmsSiteMenuStyles = css({
     fontWeight: 600,
   },
 });
-
-export function TeaCmsSidebarToggle(handle: Handle<{ ariaLabel: string }>) {
-  return () => {
-    const { ariaLabel } = handle.props;
-    return (
-      <button
-        id="cms-sidebar-toggle"
-        type="button"
-        aria-label={ariaLabel}
-        title="Toggle sidebar"
-        aria-expanded="true"
-        mix={cmsMobileMenuBtnStyles}
-      >
-        <svg
-          width="15"
-          height="15"
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
-        >
-          <rect
-            x="2"
-            y="2.5"
-            width="12"
-            height="11"
-            rx="1.5"
-            stroke="currentColor"
-            strokeWidth="1.3"
-          />
-          <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.3" />
-        </svg>
-      </button>
-    );
-  };
-}
 
 export function TeaCmsDomainSwitcher(
   handle: Handle<{

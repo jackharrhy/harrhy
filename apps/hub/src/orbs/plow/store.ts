@@ -288,7 +288,10 @@ const PlowOrb = defineOrb({
   queries: {
     listLiveVehicles: orbQuery(
       z.object({
-        sourceId: z.string().optional().describe("Optional upstream source ID filter"),
+        sourceId: z
+          .string()
+          .optional()
+          .describe("Optional upstream source ID filter"),
       }),
       (ctx, input) => {
         const rows = ctx.db

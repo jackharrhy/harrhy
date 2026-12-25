@@ -194,85 +194,85 @@ export function EventsTab(
 
     return (
       <>
-      <HarbourPageHeader
-        title="Events"
-        count={filteredEvents.length}
-        description="Local meetups and recurring events."
-        searchAction={basePath}
-        searchQuery={searchQuery}
-        searchPlaceholder="Search events..."
-        hiddenFields={{ ...extraQueryParams, tab: "events" }}
-        createHref={buildHref({ tab: "events", new: "1" })}
-        createLabel="+ New Event"
-      />
+        <HarbourPageHeader
+          title="Events"
+          count={filteredEvents.length}
+          description="Local meetups and recurring events."
+          searchAction={basePath}
+          searchQuery={searchQuery}
+          searchPlaceholder="Search events..."
+          hiddenFields={{ ...extraQueryParams, tab: "events" }}
+          createHref={buildHref({ tab: "events", new: "1" })}
+          createLabel="+ New Event"
+        />
 
-      {filteredEvents.length === 0 ? (
-        <div mix={listCardStyles}>
-          <div mix={emptyStateStyles}>
-            <Text tone="muted">No events found.</Text>
+        {filteredEvents.length === 0 ? (
+          <div mix={listCardStyles}>
+            <div mix={emptyStateStyles}>
+              <Text tone="muted">No events found.</Text>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div mix={tableCardStyles}>
-          <table mix={harbourTableStyles}>
-            <thead>
-              <tr>
-                <th scope="col">Event</th>
-                <th scope="col">Organizer</th>
-                <th scope="col">Date</th>
-                <th scope="col" data-align="right">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredEvents.slice(0, 100).map((ev) => (
-                <tr key={ev.event_id} data-vt-row="1">
-                  <td>
-                    <div style="display:flex;align-items:center;gap:0.75rem;min-width:0">
-                      <RecordThumb
-                        cover
-                        src={ev.cover_r2_key ?? ev.icon_r2_key}
-                        name={ev.event_title}
-                      />
-                      <div style="min-width:0">
-                        <strong style="font-size:0.88rem;font-weight:600">
-                          {ev.event_title}
-                        </strong>
-                        {ev.event_location && (
-                          <div style="font-size:0.78rem;color:var(--hui-muted)">
-                            {ev.event_location}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td>{ev.organizer_name ?? "Independent"}</td>
-                  <td style="white-space:nowrap">
-                    {formatDateTime(ev.starts_at)}
-                  </td>
-                  <td data-align="right">
-                    <div data-sh-actions="1" mix={rowActionsStyles}>
-                      <ButtonLink
-                        href={buildHref({
-                          tab: "events",
-                          q: searchQuery,
-                          edit: ev.event_id,
-                        })}
-                        data-vt-hero="1"
-                        variant="secondary"
-                      >
-                        Edit
-                      </ButtonLink>
-                    </div>
-                  </td>
+        ) : (
+          <div mix={tableCardStyles}>
+            <table mix={harbourTableStyles}>
+              <thead>
+                <tr>
+                  <th scope="col">Event</th>
+                  <th scope="col">Organizer</th>
+                  <th scope="col">Date</th>
+                  <th scope="col" data-align="right">
+                    Actions
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
+              </thead>
+              <tbody>
+                {filteredEvents.slice(0, 100).map((ev) => (
+                  <tr key={ev.event_id} data-vt-row="1">
+                    <td>
+                      <div style="display:flex;align-items:center;gap:0.75rem;min-width:0">
+                        <RecordThumb
+                          cover
+                          src={ev.cover_r2_key ?? ev.icon_r2_key}
+                          name={ev.event_title}
+                        />
+                        <div style="min-width:0">
+                          <strong style="font-size:0.88rem;font-weight:600">
+                            {ev.event_title}
+                          </strong>
+                          {ev.event_location && (
+                            <div style="font-size:0.78rem;color:var(--hui-muted)">
+                              {ev.event_location}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td>{ev.organizer_name ?? "Independent"}</td>
+                    <td style="white-space:nowrap">
+                      {formatDateTime(ev.starts_at)}
+                    </td>
+                    <td data-align="right">
+                      <div data-sh-actions="1" mix={rowActionsStyles}>
+                        <ButtonLink
+                          href={buildHref({
+                            tab: "events",
+                            q: searchQuery,
+                            edit: ev.event_id,
+                          })}
+                          data-vt-hero="1"
+                          variant="secondary"
+                        >
+                          Edit
+                        </ButtonLink>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
     );
   };
 }

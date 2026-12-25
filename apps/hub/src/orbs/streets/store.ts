@@ -123,22 +123,14 @@ export async function createStreetsStore(
     schema: streetsSchema,
     views: {},
     queries: {
-      streets: orbQuery(
-        z.object({}),
-        () => streets(),
-        {
-          description:
-            "Read St. John's street segments GeoJSON with clearing priorities",
-        },
-      ),
-      passes: orbQuery(
-        z.object({}),
-        () => passes(),
-        {
-          description:
-            "Read latest plow pass timestamp per street segment over the past 7 days",
-        },
-      ),
+      streets: orbQuery(z.object({}), () => streets(), {
+        description:
+          "Read St. John's street segments GeoJSON with clearing priorities",
+      }),
+      passes: orbQuery(z.object({}), () => passes(), {
+        description:
+          "Read latest plow pass timestamp per street segment over the past 7 days",
+      }),
       segmentPasses: orbQuery(
         z.object({
           segmentId: z.number().int().describe("Street segment ID"),
@@ -149,21 +141,14 @@ export async function createStreetsStore(
             "List plow pass timestamps for a single street segment over the past 7 days",
         },
       ),
-      snowRemoval: orbQuery(
-        z.object({}),
-        () => snowRemoval(),
-        {
-          description:
-            "Read active and upcoming St. John's snow-removal notices",
-        },
-      ),
+      snowRemoval: orbQuery(z.object({}), () => snowRemoval(), {
+        description: "Read active and upcoming St. John's snow-removal notices",
+      }),
     },
     methods: {
-      syncStreets: orbMethod(
-        z.object({}),
-        () => syncStreets(),
-        { description: "Sync St. John's street priority segments from GIS" },
-      ),
+      syncStreets: orbMethod(z.object({}), () => syncStreets(), {
+        description: "Sync St. John's street priority segments from GIS",
+      }),
       matchPasses: orbMethod(
         z.object({
           since: z
@@ -177,16 +162,12 @@ export async function createStreetsStore(
         (_ctx, input) => matchPasses(input.since ?? null),
         { description: "Match St. John's plow trails against street segments" },
       ),
-      pollSnowRemoval: orbMethod(
-        z.object({}),
-        () => pollSnowRemoval(),
-        { description: "Poll St. John's snow-removal notices feed" },
-      ),
-      prunePasses: orbMethod(
-        z.object({}),
-        () => prunePasses(),
-        { description: "Prune street pass rows older than retention window" },
-      ),
+      pollSnowRemoval: orbMethod(z.object({}), () => pollSnowRemoval(), {
+        description: "Poll St. John's snow-removal notices feed",
+      }),
+      prunePasses: orbMethod(z.object({}), () => prunePasses(), {
+        description: "Prune street pass rows older than retention window",
+      }),
     },
   });
   const runtime = new OrbRuntime(storage, streetsOrb, {
@@ -197,8 +178,8 @@ export async function createStreetsStore(
             action.kind !== "method" ||
             Boolean(
               options.operatorDid &&
-                principal?.did &&
-                principal.did === options.operatorDid,
+              principal?.did &&
+              principal.did === options.operatorDid,
             )
         : undefined,
   });

@@ -23,7 +23,6 @@
     "ci:preflight": "pnpm run tooling:check && pnpm run knip:check",
     "typecheck:tsrs": "node scripts/tooling/tsrs-check.mjs",
     "lint": "node scripts/tooling/tsrslint.mjs lint",
-    "migration:test": "node --test scripts/migration/__tests__/*.test.mjs",
     "logger:check": "pnpm run tooling:check && pnpm --filter @harrhy/logger run check",
     "tooling:check": "node scripts/tooling/ensure-worker-types.mjs && node scripts/tooling/tsrslint.mjs check"
   },

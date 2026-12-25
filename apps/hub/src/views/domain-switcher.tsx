@@ -33,8 +33,13 @@ function parseRequestUrl(
 
 export function DomainSwitcher(handle: Handle<DomainSwitcherProps>) {
   return () => {
-    const { currentId, requestUrl, enabled = false, homeHref, icon } =
-      handle.props;
+    const {
+      currentId,
+      requestUrl,
+      enabled = false,
+      homeHref,
+      icon,
+    } = handle.props;
     const url = parseRequestUrl(requestUrl, currentId);
     const currentDomain = url
       ? currentDomainLabel(url, currentId)

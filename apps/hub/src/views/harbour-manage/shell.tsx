@@ -83,9 +83,9 @@ export function HarbourPageHeader(
     const inlineSearchInTopRow = !hasPills && Boolean(p.searchAction);
     const hasTopActions = Boolean(
       p.count !== undefined ||
-        inlineSearchInTopRow ||
-        p.rightSlot ||
-        p.createHref,
+      inlineSearchInTopRow ||
+      p.rightSlot ||
+      p.createHref,
     );
 
     const searchFormNode = p.searchAction ? (

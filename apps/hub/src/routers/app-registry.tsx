@@ -70,7 +70,8 @@ const authApp: HubAppModule = {
   id: "auth",
   resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: false,
-  renderError: (status) => renderHtml(<AuthErrorPage status={status} />, status),
+  renderError: (status) =>
+    renderHtml(<AuthErrorPage status={status} />, status),
   handle({ request, url: requestUrl, hub }) {
     if (
       requestUrl.pathname === "/api/fire" ||

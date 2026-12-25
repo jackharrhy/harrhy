@@ -98,7 +98,9 @@ export function ListsDirectoryPage(
                   style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding:0.25rem 0;color:inherit;text-decoration:none"
                 >
                   <div style="min-width:0">
-                    <div style="font-weight:600;font-size:1rem">{list.name}</div>
+                    <div style="font-weight:600;font-size:1rem">
+                      {list.name}
+                    </div>
                     {list.description ? (
                       <div style="margin-top:0.2rem;color:var(--hui-muted);font-size:0.875rem">
                         {list.description}

@@ -93,7 +93,10 @@ function makeInspectableState(sql: DurableSqlStorage) {
   return {
     storage: {
       sql: sql as unknown as {
-        exec(query: string, ...bindings: unknown[]): {
+        exec(
+          query: string,
+          ...bindings: unknown[]
+        ): {
           toArray(): Record<string, unknown>[];
           one(): Record<string, unknown>;
           raw(): Iterable<unknown[]>;
@@ -109,6 +112,55 @@ function makeInspectableState(sql: DurableSqlStorage) {
       },
     },
   };
+}
+
+const noopFetch = async () => new Response("{}", { status: 200 });
+
+function makeDoState(name: string, sql: DurableSqlStorage) {
+  const kv = new Map<string, unknown>();
+  let alarm: number | null = null;
+  return {
+    id: {
+      name,
+      toString: () => name,
+      equals: (other: { toString(): string }) => other.toString() === name,
+    },
+    waitUntil: () => {},
+    storage: {
+      sql,
+      async get(keyOrKeys: string | string[]) {
+        if (Array.isArray(keyOrKeys)) {
+          const out = new Map<string, unknown>();
+          for (const k of keyOrKeys) {
+            if (kv.has(k)) out.set(k, kv.get(k));
+          }
+          return out;
+        }
+        return kv.get(keyOrKeys);
+      },
+      async put(
+        keyOrEntries: string | Record<string, unknown>,
+        value?: unknown,
+      ) {
+        if (typeof keyOrEntries === "string") {
+          kv.set(keyOrEntries, value);
+        } else {
+          for (const [k, v] of Object.entries(keyOrEntries)) {
+            kv.set(k, v);
+          }
+        }
+      },
+      async list() {
+        return new Map(kv);
+      },
+      async getAlarm() {
+        return alarm;
+      },
+      async setAlarm(ts: number) {
+        alarm = ts;
+      },
+    },
+  } as unknown as DurableObjectState;
 }
 
 async function createOrbsSecurityHarness(options?: {
@@ -156,8 +208,6 @@ async function createOrbsSecurityHarness(options?: {
   });
   await siteRuntime.ensureMigrated();
 
-  const noopFetch = async () => new Response("{}", { status: 200 });
-
   const cameraSql = createNodeSqlStorage(new DatabaseSync(":memory:"));
   const cameraStore = await createCameraStore(cameraSql, {
     fetchFn: noopFetch,
@@ -198,53 +248,6 @@ async function createOrbsSecurityHarness(options?: {
 
   const { PluginOrbObject, PlowSourceOrbObject } =
     await hubWorkerExportsPromise;
-
-  function makeDoState(name: string, sql: DurableSqlStorage) {
-    const kv = new Map<string, unknown>();
-    let alarm: number | null = null;
-    return {
-      id: {
-        name,
-        toString: () => name,
-        equals: (other: { toString(): string }) => other.toString() === name,
-      },
-      waitUntil: () => {},
-      storage: {
-        sql,
-        async get(keyOrKeys: string | string[]) {
-          if (Array.isArray(keyOrKeys)) {
-            const out = new Map<string, unknown>();
-            for (const k of keyOrKeys) {
-              if (kv.has(k)) out.set(k, kv.get(k));
-            }
-            return out;
-          }
-          return kv.get(keyOrKeys);
-        },
-        async put(
-          keyOrEntries: string | Record<string, unknown>,
-          value?: unknown,
-        ) {
-          if (typeof keyOrEntries === "string") {
-            kv.set(keyOrEntries, value);
-          } else {
-            for (const [k, v] of Object.entries(keyOrEntries)) {
-              kv.set(k, v);
-            }
-          }
-        },
-        async list() {
-          return new Map(kv);
-        },
-        async getAlarm() {
-          return alarm;
-        },
-        async setAlarm(ts: number) {
-          alarm = ts;
-        },
-      },
-    } as unknown as DurableObjectState;
-  }
 
   const requestedInstances = new Map<string, string[]>();
   function recordGetByName(binding: string, name: string): void {
@@ -557,8 +560,7 @@ test("malformed, tampered, wrong-secret, empty, and expired Bearer tokens return
   assert.ok(payloadPart && sigPart);
 
   // Tamper with the signature byte
-  const flippedSig =
-    (sigPart[0] === "A" ? "B" : "A") + sigPart.slice(1);
+  const flippedSig = (sigPart[0] === "A" ? "B" : "A") + sigPart.slice(1);
   const tamperedSigToken = `${payloadPart}.${flippedSig}`;
 
   // Tamper with the payload while keeping the original signature
@@ -1112,15 +1114,18 @@ test("authenticated operator lists Orbs, inspects ops manifests, and invokes rea
   assert.equal(entitiesBody.result[0]?.entity_name, "CoLab Software");
 
   // 5. End-to-end FireOrb, PlowOrb, FourmOrb, and SiteOrb RPC calls
-  const fireBanRes = await send("/api/orbs/do:FireOrbObject/fire:default/call/ban", {
-    method: "POST",
-    headers: operatorHeaders,
-    body: JSON.stringify({
-      ip: "198.51.100.42",
-      reason: "scanner",
-      ttlMs: 120_000,
-    }),
-  });
+  const fireBanRes = await send(
+    "/api/orbs/do:FireOrbObject/fire:default/call/ban",
+    {
+      method: "POST",
+      headers: operatorHeaders,
+      body: JSON.stringify({
+        ip: "198.51.100.42",
+        reason: "scanner",
+        ttlMs: 120_000,
+      }),
+    },
+  );
   assert.equal(fireBanRes.status, 200);
 
   const fireCheckRes = await send(
@@ -1449,7 +1454,9 @@ test("inner Hub Orb stores and PluginOrbObject enforce operator gating on direct
     );
   }
 
-  const refPluginStub = env.PLUGIN_ORBS.getByName("site:jack:plugin:ref") as unknown as {
+  const refPluginStub = env.PLUGIN_ORBS.getByName(
+    "site:jack:plugin:ref",
+  ) as unknown as {
     invokeOrb(
       op: string,
       input: unknown,
@@ -1457,8 +1464,7 @@ test("inner Hub Orb stores and PluginOrbObject enforce operator gating on direct
     ): Promise<unknown>;
   };
   await assert.rejects(
-    () =>
-      refPluginStub.invokeOrb("createBoard", { title: "Hijack" }, null),
+    () => refPluginStub.invokeOrb("createBoard", { title: "Hijack" }, null),
     OrbAuthError,
   );
   await assert.rejects(

@@ -169,7 +169,7 @@ test("shared configuration and unrecognized files run all checks", () => {
     "pnpm-workspace.yaml",
     ".npmrc",
     ".github/workflows/ci.yml",
-    "compose.yml",
+    "mise.toml",
     "scripts/ci/affected.mjs",
     "scripts/ci/run-checks.mjs",
     "scripts/ci/plan-jobs.mjs",

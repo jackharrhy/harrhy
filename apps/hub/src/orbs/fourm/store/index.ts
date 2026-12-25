@@ -52,7 +52,12 @@ export async function createFourmStore(
     queries: {
       forumIndex: orbQuery(
         z.object({
-          page: z.number().int().min(1).optional().describe("Page number (1-indexed)"),
+          page: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe("Page number (1-indexed)"),
         }),
         (_c, input) => forum.forumIndex(input.page ?? 1),
         { public: true, description: "List forum threads" },
@@ -72,8 +77,19 @@ export async function createFourmStore(
       ),
       listChatMessages: orbQuery(
         z.object({
-          afterId: z.number().int().min(0).optional().describe("Return messages after ID"),
-          limit: z.number().int().min(1).max(200).optional().describe("Max messages"),
+          afterId: z
+            .number()
+            .int()
+            .min(0)
+            .optional()
+            .describe("Return messages after ID"),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(200)
+            .optional()
+            .describe("Max messages"),
         }),
         (_c, input) =>
           social.listChatMessages(input.afterId ?? 0, input.limit ?? 80),
@@ -102,7 +118,9 @@ export async function createFourmStore(
         }),
         (c, input) => {
           const principal = c.principal as OrbInvokePrincipal;
-          return wrapFourmRpcError(() => forum.createThread(principal.did, input));
+          return wrapFourmRpcError(() =>
+            forum.createThread(principal.did, input),
+          );
         },
         { description: "Create a new forum thread" },
       ),

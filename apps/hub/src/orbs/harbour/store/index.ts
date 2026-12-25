@@ -69,7 +69,8 @@ const harbourOrb = defineOrb({
         q: z.string().optional().describe("Substring search query"),
         limit: z.number().int().min(1).max(500).optional().describe("Max rows"),
       }),
-      (ctx, input) => createHarbourQueries(ctx.db, ctx.rebac!).queryEntities(input),
+      (ctx, input) =>
+        createHarbourQueries(ctx.db, ctx.rebac!).queryEntities(input),
       { public: true, description: "Query Silicon Harbour directory entities" },
     ),
     listJobs: orbQuery(
@@ -77,7 +78,10 @@ const harbourOrb = defineOrb({
         entitySlug: z.string().optional().describe("Company slug filter"),
         affiliation: z.string().optional().describe("Affiliation slug filter"),
         tag: z.string().optional().describe("Job tag slug filter"),
-        techBoard: z.boolean().optional().describe("Filter to tech board roles"),
+        techBoard: z
+          .boolean()
+          .optional()
+          .describe("Filter to tech board roles"),
         status: z
           .enum(["pending", "published", "hidden", "blocked", "all"])
           .optional()
@@ -100,7 +104,8 @@ const harbourOrb = defineOrb({
         upcomingOnly: z.boolean().optional().describe("Only future events"),
         limit: z.number().int().min(1).max(500).optional().describe("Max rows"),
       }),
-      (ctx, input) => createHarbourQueries(ctx.db, ctx.rebac!).queryEvents(input),
+      (ctx, input) =>
+        createHarbourQueries(ctx.db, ctx.rebac!).queryEvents(input),
       { public: true, description: "Query Silicon Harbour community events" },
     ),
     listNews: orbQuery(
@@ -121,7 +126,10 @@ const harbourOrb = defineOrb({
     ),
     getCapabilities: orbQuery(
       z.object({
-        actorDid: z.string().optional().describe("Target DID (defaults to caller)"),
+        actorDid: z
+          .string()
+          .optional()
+          .describe("Target DID (defaults to caller)"),
       }),
       (ctx, input) => {
         const principal = ctx.principal as { did?: string } | string | null;

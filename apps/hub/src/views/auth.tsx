@@ -759,9 +759,7 @@ export function AccountHomePage(
                     <span
                       aria-hidden="true"
                       mix={serviceTileStyles}
-                      style={
-                        svc.color ? `background:${svc.color}` : undefined
-                      }
+                      style={svc.color ? `background:${svc.color}` : undefined}
                     >
                       {svc.emoji}
                     </span>

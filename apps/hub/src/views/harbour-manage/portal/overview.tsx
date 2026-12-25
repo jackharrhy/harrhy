@@ -142,77 +142,77 @@ export function PortalProfileTab(
 
     return (
       <>
-      <HarbourPageHeader
-        title={`${portalEntity.entity_name} Profile`}
-        description={`Update how ${portalEntity.entity_name} appears on Silicon Harbour.`}
-      />
-      <div mix={formCardStyles}>
-        <form method="post" action={actionPath} mix={formStackStyles}>
-          <input type="hidden" name="op" value="upsertEntity" />
-          <input type="hidden" name="return_to" value={basePath} />
-          <input type="hidden" name="tab" value="profile" />
-          <input
-            type="hidden"
-            name="entity_id"
-            value={portalEntity.entity_id}
-          />
-          <input
-            type="hidden"
-            name="entity_slug"
-            value={portalEntity.entity_slug}
-          />
-          <input
-            type="hidden"
-            name="entity_kind"
-            value={portalEntity.entity_kind}
-          />
-          <HarbourImageField
-            inputName="entity_logo_r2_key"
-            currentUrl={portalEntity.entity_logo_r2_key}
-            folder="entities"
-            slug={portalEntity.entity_slug}
-            aspect="square"
-            previewMode={
-              portalEntity.entity_kind === "person" ? "person" : "company"
-            }
-            previewTitle={portalEntity.entity_name}
-          />
-          <div mix={formGridStyles}>
-            <Field id="prof-name" label="Name">
-              <Input
-                id="prof-name"
-                name="entity_name"
-                required
-                value={portalEntity.entity_name}
-              />
-            </Field>
-            <Field id="prof-website" label="Website">
-              <Input
-                id="prof-website"
-                name="entity_website"
-                type="url"
-                value={portalEntity.entity_website ?? ""}
-                placeholder="https://..."
-              />
-            </Field>
-          </div>
-          <Field id="prof-desc" label="About">
-            <HarbourRichEditor
-              id="prof-desc"
-              name="entity_description"
-              rows={4}
-              value={portalEntity.entity_description ?? ""}
-              placeholder="About this listing."
+        <HarbourPageHeader
+          title={`${portalEntity.entity_name} Profile`}
+          description={`Update how ${portalEntity.entity_name} appears on Silicon Harbour.`}
+        />
+        <div mix={formCardStyles}>
+          <form method="post" action={actionPath} mix={formStackStyles}>
+            <input type="hidden" name="op" value="upsertEntity" />
+            <input type="hidden" name="return_to" value={basePath} />
+            <input type="hidden" name="tab" value="profile" />
+            <input
+              type="hidden"
+              name="entity_id"
+              value={portalEntity.entity_id}
             />
-          </Field>
-          <div mix={dialogFooterStyles}>
-            <Button type="submit" variant="primary">
-              Save Profile
-            </Button>
-          </div>
-        </form>
-      </div>
-    </>
+            <input
+              type="hidden"
+              name="entity_slug"
+              value={portalEntity.entity_slug}
+            />
+            <input
+              type="hidden"
+              name="entity_kind"
+              value={portalEntity.entity_kind}
+            />
+            <HarbourImageField
+              inputName="entity_logo_r2_key"
+              currentUrl={portalEntity.entity_logo_r2_key}
+              folder="entities"
+              slug={portalEntity.entity_slug}
+              aspect="square"
+              previewMode={
+                portalEntity.entity_kind === "person" ? "person" : "company"
+              }
+              previewTitle={portalEntity.entity_name}
+            />
+            <div mix={formGridStyles}>
+              <Field id="prof-name" label="Name">
+                <Input
+                  id="prof-name"
+                  name="entity_name"
+                  required
+                  value={portalEntity.entity_name}
+                />
+              </Field>
+              <Field id="prof-website" label="Website">
+                <Input
+                  id="prof-website"
+                  name="entity_website"
+                  type="url"
+                  value={portalEntity.entity_website ?? ""}
+                  placeholder="https://..."
+                />
+              </Field>
+            </div>
+            <Field id="prof-desc" label="About">
+              <HarbourRichEditor
+                id="prof-desc"
+                name="entity_description"
+                rows={4}
+                value={portalEntity.entity_description ?? ""}
+                placeholder="About this listing."
+              />
+            </Field>
+            <div mix={dialogFooterStyles}>
+              <Button type="submit" variant="primary">
+                Save Profile
+              </Button>
+            </div>
+          </form>
+        </div>
+      </>
     );
   };
 }
@@ -367,75 +367,75 @@ export function PortalEventsTab(
 
     return (
       <>
-      <HarbourPageHeader
-        title={`${portalEntity.entity_name} Events`}
-        count={portalEvents.length}
-        description="Events organized by this listing publish directly to Silicon Harbour."
-        createHref={buildHref({ tab: "events", new: "1" })}
-        createLabel="+ New Event"
-      />
-      {portalEvents.length === 0 ? (
-        <div mix={listCardStyles}>
-          <div mix={emptyStateStyles}>
-            <Text tone="muted">No events scheduled yet.</Text>
-            <ButtonLink
-              href={buildHref({ tab: "events", new: "1" })}
-              variant="secondary"
-            >
-              + New Event
-            </ButtonLink>
+        <HarbourPageHeader
+          title={`${portalEntity.entity_name} Events`}
+          count={portalEvents.length}
+          description="Events organized by this listing publish directly to Silicon Harbour."
+          createHref={buildHref({ tab: "events", new: "1" })}
+          createLabel="+ New Event"
+        />
+        {portalEvents.length === 0 ? (
+          <div mix={listCardStyles}>
+            <div mix={emptyStateStyles}>
+              <Text tone="muted">No events scheduled yet.</Text>
+              <ButtonLink
+                href={buildHref({ tab: "events", new: "1" })}
+                variant="secondary"
+              >
+                + New Event
+              </ButtonLink>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div mix={tableCardStyles}>
-          <table mix={harbourTableStyles}>
-            <thead>
-              <tr>
-                <th scope="col">Event</th>
-                <th scope="col">Date</th>
-                <th scope="col">Location</th>
-                <th scope="col" data-align="right">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {portalEvents.map((ev) => (
-                <tr key={ev.event_id} data-vt-row="1">
-                  <td>
-                    <div style="display:flex;align-items:center;gap:0.75rem;min-width:0">
-                      <RecordThumb
-                        cover
-                        src={ev.cover_r2_key ?? ev.icon_r2_key}
-                        name={ev.event_title}
-                      />
-                      <strong style="font-size:0.88rem;font-weight:600">
-                        {ev.event_title}
-                      </strong>
-                    </div>
-                  </td>
-                  <td>{formatDateTime(ev.starts_at)}</td>
-                  <td style="color:var(--hui-muted)">
-                    {ev.event_location ?? "TBD"}
-                  </td>
-                  <td data-align="right">
-                    <div data-sh-actions="1" mix={rowActionsStyles}>
-                      <ButtonLink
-                        href={buildHref({ tab: "events", edit: ev.event_id })}
-                        data-vt-hero="1"
-                        variant="secondary"
-                      >
-                        Edit
-                      </ButtonLink>
-                    </div>
-                  </td>
+        ) : (
+          <div mix={tableCardStyles}>
+            <table mix={harbourTableStyles}>
+              <thead>
+                <tr>
+                  <th scope="col">Event</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Location</th>
+                  <th scope="col" data-align="right">
+                    Actions
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
+              </thead>
+              <tbody>
+                {portalEvents.map((ev) => (
+                  <tr key={ev.event_id} data-vt-row="1">
+                    <td>
+                      <div style="display:flex;align-items:center;gap:0.75rem;min-width:0">
+                        <RecordThumb
+                          cover
+                          src={ev.cover_r2_key ?? ev.icon_r2_key}
+                          name={ev.event_title}
+                        />
+                        <strong style="font-size:0.88rem;font-weight:600">
+                          {ev.event_title}
+                        </strong>
+                      </div>
+                    </td>
+                    <td>{formatDateTime(ev.starts_at)}</td>
+                    <td style="color:var(--hui-muted)">
+                      {ev.event_location ?? "TBD"}
+                    </td>
+                    <td data-align="right">
+                      <div data-sh-actions="1" mix={rowActionsStyles}>
+                        <ButtonLink
+                          href={buildHref({ tab: "events", edit: ev.event_id })}
+                          data-vt-hero="1"
+                          variant="secondary"
+                        >
+                          Edit
+                        </ButtonLink>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
     );
   };
 }

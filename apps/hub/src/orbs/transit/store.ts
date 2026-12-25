@@ -117,16 +117,12 @@ export async function createTransitStore(
     schema: transitSchema,
     views: {},
     queries: {
-      live: orbQuery(
-        z.object({}),
-        () => live,
-        { description: "Read live Metrobus vehicle positions and route notices" },
-      ),
-      routes: orbQuery(
-        z.object({}),
-        () => routes(),
-        { description: "Read Metrobus GTFS route shapes GeoJSON" },
-      ),
+      live: orbQuery(z.object({}), () => live, {
+        description: "Read live Metrobus vehicle positions and route notices",
+      }),
+      routes: orbQuery(z.object({}), () => routes(), {
+        description: "Read Metrobus GTFS route shapes GeoJSON",
+      }),
       lateness: orbQuery(
         z.object({
           days: z
@@ -142,24 +138,16 @@ export async function createTransitStore(
       ),
     },
     methods: {
-      poll: orbMethod(
-        z.object({}),
-        () => poll(),
-        { description: "Poll Metrobus FleetView vehicles and route status" },
-      ),
-      syncRoutes: orbMethod(
-        z.object({}),
-        () => syncRoutes(),
-        { description: "Sync Metrobus GTFS route shapes" },
-      ),
-      archiveExpiredDays: orbMethod(
-        z.object({}),
-        () => archiveExpiredDays(),
-        {
-          description:
-            "Archive hot bus positions older than retention window to R2",
-        },
-      ),
+      poll: orbMethod(z.object({}), () => poll(), {
+        description: "Poll Metrobus FleetView vehicles and route status",
+      }),
+      syncRoutes: orbMethod(z.object({}), () => syncRoutes(), {
+        description: "Sync Metrobus GTFS route shapes",
+      }),
+      archiveExpiredDays: orbMethod(z.object({}), () => archiveExpiredDays(), {
+        description:
+          "Archive hot bus positions older than retention window to R2",
+      }),
     },
   });
   const runtime = new OrbRuntime(storage, transitOrb, {
@@ -170,8 +158,8 @@ export async function createTransitStore(
             action.kind !== "method" ||
             Boolean(
               options.operatorDid &&
-                principal?.did &&
-                principal.did === options.operatorDid,
+              principal?.did &&
+              principal.did === options.operatorDid,
             )
         : undefined,
   });

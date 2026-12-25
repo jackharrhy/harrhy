@@ -103,14 +103,10 @@ export async function createCameraStore(
       cameras: (db): CameraRow[] => db.select().from(cameras).all(),
     },
     queries: {
-      listCameras: orbQuery(
-        z.object({}),
-        () => listCameras(),
-        {
-          description:
-            "List highway, city, and NTV cameras with recent plow sighting timestamps",
-        },
-      ),
+      listCameras: orbQuery(z.object({}), () => listCameras(), {
+        description:
+          "List highway, city, and NTV cameras with recent plow sighting timestamps",
+      }),
       cameraDetail: orbQuery(
         z.object({
           cameraId: z
@@ -123,7 +119,9 @@ export async function createCameraStore(
             .int()
             .min(0)
             .optional()
-            .describe("Epoch ms floor for archived frames (defaults to 24h ago)"),
+            .describe(
+              "Epoch ms floor for archived frames (defaults to 24h ago)",
+            ),
         }),
         (_ctx, input) =>
           cameraDetail(input.cameraId, input.since ?? clock() - 86_400_000),
@@ -145,29 +143,18 @@ export async function createCameraStore(
         (_ctx, input) => recentSightings(input.limit ?? 30),
         { description: "List recent plow sightings captured near cameras" },
       ),
-      status: orbQuery(
-        z.object({}),
-        () => ({ cameraCount: cameraCount() }),
-        { description: "Read camera registry count" },
-      ),
+      status: orbQuery(z.object({}), () => ({ cameraCount: cameraCount() }), {
+        description: "Read camera registry count",
+      }),
     },
     methods: {
-      syncRegistry: orbMethod(
-        z.object({}),
-        () => syncRegistry(),
-        {
-          description:
-            "Sync camera registry from 511 NL, City of St. John's, and NTV",
-        },
-      ),
-      pollFrames: orbMethod(
-        z.object({}),
-        () => pollFrames(),
-        {
-          description:
-            "Poll due cameras for updated frames and plow sightings",
-        },
-      ),
+      syncRegistry: orbMethod(z.object({}), () => syncRegistry(), {
+        description:
+          "Sync camera registry from 511 NL, City of St. John's, and NTV",
+      }),
+      pollFrames: orbMethod(z.object({}), () => pollFrames(), {
+        description: "Poll due cameras for updated frames and plow sightings",
+      }),
       pruneFrames: orbMethod(
         z.object({
           from: z
@@ -193,8 +180,8 @@ export async function createCameraStore(
             action.kind !== "method" ||
             Boolean(
               options.operatorDid &&
-                principal?.did &&
-                principal.did === options.operatorDid,
+              principal?.did &&
+              principal.did === options.operatorDid,
             )
         : undefined,
   });

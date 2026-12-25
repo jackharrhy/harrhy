@@ -614,189 +614,190 @@ export function HarbourEventsPage(handle: Handle<HarbourEventsPageProps>) {
   return () => {
     const props = handle.props;
     const filterMode: HarbourEventsFilterMode =
-    props.filters.filter ?? (props.filters.upcoming ? "upcoming" : "upcoming");
-  const dateFilter = props.filters.date;
-  const dateLabel = dateFilter ? formatDateKeyLong(dateFilter) : null;
-  const searchQuery = props.filters.q;
-  const calendarEvents = props.calendarEvents ?? props.events;
+      props.filters.filter ??
+      (props.filters.upcoming ? "upcoming" : "upcoming");
+    const dateFilter = props.filters.date;
+    const dateLabel = dateFilter ? formatDateKeyLong(dateFilter) : null;
+    const searchQuery = props.filters.q;
+    const calendarEvents = props.calendarEvents ?? props.events;
 
-  const filterHref = (mode: HarbourEventsFilterMode) =>
-    buildQueryUrl("/events", {
-      filter: mode,
-      q: searchQuery,
-      affiliation: props.filters.affiliation,
-      tag: props.filters.tag,
-      month: props.monthParam,
-    });
+    const filterHref = (mode: HarbourEventsFilterMode) =>
+      buildQueryUrl("/events", {
+        filter: mode,
+        q: searchQuery,
+        affiliation: props.filters.affiliation,
+        tag: props.filters.tag,
+        month: props.monthParam,
+      });
 
-  const emptyMessage = searchQuery
-    ? "No events match your search."
-    : dateLabel
-      ? `No events on ${dateLabel}.`
-      : filterMode === "upcoming"
-        ? "No upcoming events at the moment."
-        : filterMode === "past"
-          ? "No past events found."
-          : "No events listed yet.";
+    const emptyMessage = searchQuery
+      ? "No events match your search."
+      : dateLabel
+        ? `No events on ${dateLabel}.`
+        : filterMode === "upcoming"
+          ? "No upcoming events at the moment."
+          : filterMode === "past"
+            ? "No past events found."
+            : "No events listed yet.";
 
-  return (
-    <HarbourShell
-      title="Tech Events in St. John's, NL | Silicon Harbour"
-      active="events"
-    >
-      <div mix={[twoColGridStyles]}>
-        <div mix={[mainColStyles]}>
-          <div style="display:flex;flex-direction:column;gap:1rem">
-            <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1rem">
-              <div>
-                <h1 mix={[pageTitleStyles]}>Events</h1>
-                <p style="margin:0.35rem 0 0;color:var(--hui-muted);font-size:0.95rem">
-                  Tech events in the community
-                </p>
-              </div>
-              <div style="display:flex;gap:1rem;font-size:0.875rem">
-                <a href="/calendar.ics" mix={[footerLinkStyles]}>
-                  ICS
-                </a>
-                <a href="/rss/events.xml" mix={[footerLinkStyles]}>
-                  RSS
-                </a>
-              </div>
-            </div>
-
-            <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
-              <a
-                href={filterHref("upcoming")}
-                mix={[
-                  chipLinkStyles,
-                  filterMode === "upcoming" && !dateFilter
-                    ? chipActiveStyles
-                    : undefined,
-                ]}
-              >
-                Upcoming
-              </a>
-              <a
-                href={filterHref("past")}
-                mix={[
-                  chipLinkStyles,
-                  filterMode === "past" && !dateFilter
-                    ? chipActiveStyles
-                    : undefined,
-                ]}
-              >
-                Past
-              </a>
-              <a
-                href={filterHref("all")}
-                mix={[
-                  chipLinkStyles,
-                  filterMode === "all" && !dateFilter
-                    ? chipActiveStyles
-                    : undefined,
-                ]}
-              >
-                All
-              </a>
-              {dateFilter && dateLabel ? (
-                <span mix={[chipLinkStyles, chipActiveStyles]}>
-                  <span>{dateLabel}</span>
-                  <a
-                    href={filterHref(filterMode)}
-                    title="Clear date filter"
-                    aria-label="Clear date filter"
-                    style="color:inherit;text-decoration:none;display:inline-flex;align-items:center;opacity:0.85"
-                  >
-                    ×
+    return (
+      <HarbourShell
+        title="Tech Events in St. John's, NL | Silicon Harbour"
+        active="events"
+      >
+        <div mix={[twoColGridStyles]}>
+          <div mix={[mainColStyles]}>
+            <div style="display:flex;flex-direction:column;gap:1rem">
+              <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1rem">
+                <div>
+                  <h1 mix={[pageTitleStyles]}>Events</h1>
+                  <p style="margin:0.35rem 0 0;color:var(--hui-muted);font-size:0.95rem">
+                    Tech events in the community
+                  </p>
+                </div>
+                <div style="display:flex;gap:1rem;font-size:0.875rem">
+                  <a href="/calendar.ics" mix={[footerLinkStyles]}>
+                    ICS
                   </a>
-                </span>
-              ) : null}
-            </div>
+                  <a href="/rss/events.xml" mix={[footerLinkStyles]}>
+                    RSS
+                  </a>
+                </div>
+              </div>
 
-            <form method="get" action="/events" mix={[searchBarStyles]}>
-              <input type="hidden" name="filter" value={filterMode} />
-              {dateFilter ? (
-                <input type="hidden" name="date" value={dateFilter} />
-              ) : null}
-              {props.monthParam ? (
-                <input type="hidden" name="month" value={props.monthParam} />
-              ) : null}
-              {props.filters.affiliation ? (
-                <input
-                  type="hidden"
-                  name="affiliation"
-                  value={props.filters.affiliation}
-                />
-              ) : null}
-              <Input
-                name="q"
-                value={searchQuery ?? ""}
-                placeholder="Search events..."
-                style="flex:1 1 16rem"
-              />
-              <Button type="submit" variant="primary">
-                Search
-              </Button>
-              {searchQuery ? (
+              <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
                 <a
-                  href={buildQueryUrl("/events", {
-                    filter: filterMode,
-                    date: dateFilter,
-                    month: props.monthParam,
-                    affiliation: props.filters.affiliation,
-                  })}
-                  mix={[chipLinkStyles]}
+                  href={filterHref("upcoming")}
+                  mix={[
+                    chipLinkStyles,
+                    filterMode === "upcoming" && !dateFilter
+                      ? chipActiveStyles
+                      : undefined,
+                  ]}
                 >
-                  Clear
+                  Upcoming
                 </a>
+                <a
+                  href={filterHref("past")}
+                  mix={[
+                    chipLinkStyles,
+                    filterMode === "past" && !dateFilter
+                      ? chipActiveStyles
+                      : undefined,
+                  ]}
+                >
+                  Past
+                </a>
+                <a
+                  href={filterHref("all")}
+                  mix={[
+                    chipLinkStyles,
+                    filterMode === "all" && !dateFilter
+                      ? chipActiveStyles
+                      : undefined,
+                  ]}
+                >
+                  All
+                </a>
+                {dateFilter && dateLabel ? (
+                  <span mix={[chipLinkStyles, chipActiveStyles]}>
+                    <span>{dateLabel}</span>
+                    <a
+                      href={filterHref(filterMode)}
+                      title="Clear date filter"
+                      aria-label="Clear date filter"
+                      style="color:inherit;text-decoration:none;display:inline-flex;align-items:center;opacity:0.85"
+                    >
+                      ×
+                    </a>
+                  </span>
+                ) : null}
+              </div>
+
+              <form method="get" action="/events" mix={[searchBarStyles]}>
+                <input type="hidden" name="filter" value={filterMode} />
+                {dateFilter ? (
+                  <input type="hidden" name="date" value={dateFilter} />
+                ) : null}
+                {props.monthParam ? (
+                  <input type="hidden" name="month" value={props.monthParam} />
+                ) : null}
+                {props.filters.affiliation ? (
+                  <input
+                    type="hidden"
+                    name="affiliation"
+                    value={props.filters.affiliation}
+                  />
+                ) : null}
+                <Input
+                  name="q"
+                  value={searchQuery ?? ""}
+                  placeholder="Search events..."
+                  style="flex:1 1 16rem"
+                />
+                <Button type="submit" variant="primary">
+                  Search
+                </Button>
+                {searchQuery ? (
+                  <a
+                    href={buildQueryUrl("/events", {
+                      filter: filterMode,
+                      date: dateFilter,
+                      month: props.monthParam,
+                      affiliation: props.filters.affiliation,
+                    })}
+                    mix={[chipLinkStyles]}
+                  >
+                    Clear
+                  </a>
+                ) : null}
+              </form>
+
+              {searchQuery || dateLabel ? (
+                <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
+                  {props.pagination?.total ?? props.events.length} event
+                  {(props.pagination?.total ?? props.events.length) === 1
+                    ? ""
+                    : "s"}
+                  {searchQuery ? ` matching "${searchQuery}"` : ""}
+                  {dateLabel ? ` on ${dateLabel}` : ""}
+                </p>
               ) : null}
-            </form>
-
-            {searchQuery || dateLabel ? (
-              <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
-                {props.pagination?.total ?? props.events.length} event
-                {(props.pagination?.total ?? props.events.length) === 1
-                  ? ""
-                  : "s"}
-                {searchQuery ? ` matching "${searchQuery}"` : ""}
-                {dateLabel ? ` on ${dateLabel}` : ""}
-              </p>
-            ) : null}
-          </div>
-
-          <HarbourPaginationBar info={props.pagination} placement="top" />
-
-          {props.events.length > 0 ? (
-            <div mix={[twoUpCardsStyles]}>
-              {props.events.map((ev) => (
-                <EventTile key={ev.event_id} event={ev} />
-              ))}
             </div>
-          ) : (
-            <p style="margin:0;color:var(--hui-muted)">{emptyMessage}</p>
-          )}
-          <HarbourPaginationBar info={props.pagination} />
-        </div>
 
-        <aside mix={[sidebarStyles]}>
-          <div mix={[calendarBorderedWrapStyles]}>
-            <MiniCalendar
-              events={calendarEvents}
-              monthParam={
-                props.monthParam ??
-                (dateFilter ? dateFilter.slice(0, 7) : undefined)
-              }
-              basePath="/events"
-              alwaysFilterByDate
-              preserveParams={{
-                filter: filterMode,
-                q: searchQuery,
-              }}
-            />
+            <HarbourPaginationBar info={props.pagination} placement="top" />
+
+            {props.events.length > 0 ? (
+              <div mix={[twoUpCardsStyles]}>
+                {props.events.map((ev) => (
+                  <EventTile key={ev.event_id} event={ev} />
+                ))}
+              </div>
+            ) : (
+              <p style="margin:0;color:var(--hui-muted)">{emptyMessage}</p>
+            )}
+            <HarbourPaginationBar info={props.pagination} />
           </div>
-        </aside>
-      </div>
-    </HarbourShell>
+
+          <aside mix={[sidebarStyles]}>
+            <div mix={[calendarBorderedWrapStyles]}>
+              <MiniCalendar
+                events={calendarEvents}
+                monthParam={
+                  props.monthParam ??
+                  (dateFilter ? dateFilter.slice(0, 7) : undefined)
+                }
+                basePath="/events"
+                alwaysFilterByDate
+                preserveParams={{
+                  filter: filterMode,
+                  q: searchQuery,
+                }}
+              />
+            </div>
+          </aside>
+        </div>
+      </HarbourShell>
     );
   };
 }
@@ -810,186 +811,190 @@ export function HarbourEventDetailPage(
   return () => {
     const props = handle.props;
     const { event } = props;
-  const lookup = buildEntityLookup(props.allEntities);
-  const cover = resolveImageSrc(event.cover_r2_key);
-  const icon = resolveImageSrc(event.icon_r2_key);
-  const isRecurring = Boolean(event.recurrence_rule);
-  const recDesc = describeRecurrence(event.recurrence_rule);
-  const occurrences = isRecurring ? upcomingRecurringOccurrences(event, 4) : [];
-  const externalUrl = normalizeExternalHref(event.event_url);
-  const externalHost = externalUrl ? externalHostname(externalUrl) : null;
+    const lookup = buildEntityLookup(props.allEntities);
+    const cover = resolveImageSrc(event.cover_r2_key);
+    const icon = resolveImageSrc(event.icon_r2_key);
+    const isRecurring = Boolean(event.recurrence_rule);
+    const recDesc = describeRecurrence(event.recurrence_rule);
+    const occurrences = isRecurring
+      ? upcomingRecurringOccurrences(event, 4)
+      : [];
+    const externalUrl = normalizeExternalHref(event.event_url);
+    const externalHost = externalUrl ? externalHostname(externalUrl) : null;
 
-  // Resolve comma-separated organizers (e.g. "techNL, Jack Harrhy") to directory links
-  const organizerTokens = (event.organizer_name ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((name, idx) => {
-      const matched =
-        lookupEntityRef(name, lookup) ??
-        (idx === 0 && event.organizer_slug
-          ? lookupEntityRef(event.organizer_slug, lookup)
-          : undefined);
-      return {
-        name: matched?.entity_name ?? name,
-        href: matched
-          ? entityDetailHref(matched)
-          : idx === 0 && event.organizer_slug
-            ? `/directory/${event.organizer_slug}`
-            : null,
-      };
-    });
+    // Resolve comma-separated organizers (e.g. "techNL, Jack Harrhy") to directory links
+    const organizerTokens = (event.organizer_name ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((name, idx) => {
+        const matched =
+          lookupEntityRef(name, lookup) ??
+          (idx === 0 && event.organizer_slug
+            ? lookupEntityRef(event.organizer_slug, lookup)
+            : undefined);
+        return {
+          name: matched?.entity_name ?? name,
+          href: matched
+            ? entityDetailHref(matched)
+            : idx === 0 && event.organizer_slug
+              ? `/directory/${event.organizer_slug}`
+              : null,
+        };
+      });
 
-  return (
-    <HarbourShell
-      title={`${event.event_title} | Silicon Harbour`}
-      active="events"
-    >
-      <div style="display:flex;flex-direction:column;gap:1.5rem">
-        {cover ? (
-          <div style="max-width:56rem;width:100%;margin:0 auto">
-            <div mix={[bannerCoverWrapStyles]}>
-              <img
-                src={cover}
-                alt={event.event_title}
-                mix={[eventCoverImgStyles]}
-              />
-            </div>
-          </div>
-        ) : null}
-
-        <article
-          style={`max-width:60ch;width:100%;margin:${cover ? "-3rem auto 0" : "0 auto"};position:relative;z-index:2;display:flex;flex-direction:column;gap:1.5rem`}
-        >
-          <div
-            mix={[cardOutlineStyles]}
-            style="padding:1.25rem;display:flex;flex-direction:column;gap:1rem;background:var(--hui-surface)"
-          >
-            <div style="display:flex;align-items:flex-start;gap:1rem">
-              {icon ? (
-                <div style="width:5rem;height:5rem;flex-shrink:0;overflow:hidden">
-                  <img src={icon} alt="" mix={[avatarImgStyles]} />
-                </div>
-              ) : null}
-              <div style="flex:1;min-width:0">
-                <h1 mix={[pageTitleStyles]}>{event.event_title}</h1>
-                {organizerTokens.length > 0 ? (
-                  <p style="margin:0.35rem 0 0;color:var(--hui-muted);font-size:0.95rem">
-                    Organized by{" "}
-                    {organizerTokens.map((org, idx) => (
-                      <span key={`${org.name}-${idx}`}>
-                        {idx > 0 ? ", " : null}
-                        {org.href ? (
-                          <a href={org.href} mix={[inlineWikiLinkStyles]}>
-                            {org.name}
-                          </a>
-                        ) : (
-                          <span>{org.name}</span>
-                        )}
-                      </span>
-                    ))}
-                  </p>
-                ) : null}
-                {event.tags.length > 0 ? (
-                  <div style="margin-top:0.5rem;display:flex;flex-wrap:wrap;gap:0.4rem">
-                    {event.tags.map((t) => (
-                      <span key={t} mix={[tagPillStyles]}>
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
+    return (
+      <HarbourShell
+        title={`${event.event_title} | Silicon Harbour`}
+        active="events"
+      >
+        <div style="display:flex;flex-direction:column;gap:1.5rem">
+          {cover ? (
+            <div style="max-width:56rem;width:100%;margin:0 auto">
+              <div mix={[bannerCoverWrapStyles]}>
+                <img
+                  src={cover}
+                  alt={event.event_title}
+                  mix={[eventCoverImgStyles]}
+                />
               </div>
             </div>
-
-            {isRecurring && recDesc ? (
-              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem">
-                <span style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.25rem 0.6rem;background:var(--hui-selected-surface);color:var(--hui-ink);font-size:0.875rem;font-weight:500">
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                  <span>Recurring Event</span>
-                </span>
-                <span style="font-size:0.9375rem">{recDesc}</span>
-              </div>
-            ) : null}
-
-            <div style="display:flex;gap:0.5rem;align-items:baseline;font-size:0.9375rem">
-              <span style="color:var(--hui-muted);flex-shrink:0">When:</span>
-              <div style="display:flex;flex-direction:column;gap:0.25rem">
-                {isRecurring ? (
-                  occurrences.length > 0 ? (
-                    <>
-                      {occurrences.slice(0, 3).map((occ) => (
-                        <div key={occ.dateKey} style="font-weight:600">
-                          {occ.fullLabel}
-                        </div>
-                      ))}
-                      {occurrences.length > 3 ? (
-                        <span style="color:var(--hui-muted)">…</span>
-                      ) : null}
-                    </>
-                  ) : (
-                    <span style="color:var(--hui-muted)">
-                      No upcoming dates scheduled
-                    </span>
-                  )
-                ) : (
-                  <div style="font-weight:600">
-                    {formatOneOffDetailWhen(event)}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {event.event_location ? (
-              <div style="display:flex;gap:0.5rem;align-items:baseline;font-size:0.9375rem">
-                <span style="color:var(--hui-muted);flex-shrink:0">Where:</span>
-                <span style="font-weight:600">{event.event_location}</span>
-              </div>
-            ) : null}
-
-            {externalUrl ? (
-              <div>
-                <a
-                  href={externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  mix={[primaryCtaButtonStyles]}
-                >
-                  <span>View event on {externalHost}</span>
-                  <ExternalLinkIcon />
-                </a>
-              </div>
-            ) : null}
-          </div>
-
-          {event.event_description ? (
-            <HarbourRichText raw={event.event_description} lookup={lookup} />
           ) : null}
 
-          <div>
-            <a
-              href="/events"
-              mix={[footerLinkStyles]}
-              style="font-size:0.875rem"
+          <article
+            style={`max-width:60ch;width:100%;margin:${cover ? "-3rem auto 0" : "0 auto"};position:relative;z-index:2;display:flex;flex-direction:column;gap:1.5rem`}
+          >
+            <div
+              mix={[cardOutlineStyles]}
+              style="padding:1.25rem;display:flex;flex-direction:column;gap:1rem;background:var(--hui-surface)"
             >
-              ← Back to Events
-            </a>
-          </div>
-        </article>
-      </div>
-    </HarbourShell>
+              <div style="display:flex;align-items:flex-start;gap:1rem">
+                {icon ? (
+                  <div style="width:5rem;height:5rem;flex-shrink:0;overflow:hidden">
+                    <img src={icon} alt="" mix={[avatarImgStyles]} />
+                  </div>
+                ) : null}
+                <div style="flex:1;min-width:0">
+                  <h1 mix={[pageTitleStyles]}>{event.event_title}</h1>
+                  {organizerTokens.length > 0 ? (
+                    <p style="margin:0.35rem 0 0;color:var(--hui-muted);font-size:0.95rem">
+                      Organized by{" "}
+                      {organizerTokens.map((org, idx) => (
+                        <span key={`${org.name}-${idx}`}>
+                          {idx > 0 ? ", " : null}
+                          {org.href ? (
+                            <a href={org.href} mix={[inlineWikiLinkStyles]}>
+                              {org.name}
+                            </a>
+                          ) : (
+                            <span>{org.name}</span>
+                          )}
+                        </span>
+                      ))}
+                    </p>
+                  ) : null}
+                  {event.tags.length > 0 ? (
+                    <div style="margin-top:0.5rem;display:flex;flex-wrap:wrap;gap:0.4rem">
+                      {event.tags.map((t) => (
+                        <span key={t} mix={[tagPillStyles]}>
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              {isRecurring && recDesc ? (
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem">
+                  <span style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.25rem 0.6rem;background:var(--hui-selected-surface);color:var(--hui-ink);font-size:0.875rem;font-weight:500">
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    <span>Recurring Event</span>
+                  </span>
+                  <span style="font-size:0.9375rem">{recDesc}</span>
+                </div>
+              ) : null}
+
+              <div style="display:flex;gap:0.5rem;align-items:baseline;font-size:0.9375rem">
+                <span style="color:var(--hui-muted);flex-shrink:0">When:</span>
+                <div style="display:flex;flex-direction:column;gap:0.25rem">
+                  {isRecurring ? (
+                    occurrences.length > 0 ? (
+                      <>
+                        {occurrences.slice(0, 3).map((occ) => (
+                          <div key={occ.dateKey} style="font-weight:600">
+                            {occ.fullLabel}
+                          </div>
+                        ))}
+                        {occurrences.length > 3 ? (
+                          <span style="color:var(--hui-muted)">…</span>
+                        ) : null}
+                      </>
+                    ) : (
+                      <span style="color:var(--hui-muted)">
+                        No upcoming dates scheduled
+                      </span>
+                    )
+                  ) : (
+                    <div style="font-weight:600">
+                      {formatOneOffDetailWhen(event)}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {event.event_location ? (
+                <div style="display:flex;gap:0.5rem;align-items:baseline;font-size:0.9375rem">
+                  <span style="color:var(--hui-muted);flex-shrink:0">
+                    Where:
+                  </span>
+                  <span style="font-weight:600">{event.event_location}</span>
+                </div>
+              ) : null}
+
+              {externalUrl ? (
+                <div>
+                  <a
+                    href={externalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    mix={[primaryCtaButtonStyles]}
+                  >
+                    <span>View event on {externalHost}</span>
+                    <ExternalLinkIcon />
+                  </a>
+                </div>
+              ) : null}
+            </div>
+
+            {event.event_description ? (
+              <HarbourRichText raw={event.event_description} lookup={lookup} />
+            ) : null}
+
+            <div>
+              <a
+                href="/events"
+                mix={[footerLinkStyles]}
+                style="font-size:0.875rem"
+              >
+                ← Back to Events
+              </a>
+            </div>
+          </article>
+        </div>
+      </HarbourShell>
     );
   };
 }

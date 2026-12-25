@@ -247,10 +247,7 @@ export function TelemetryTracesIndexView(
                     const fullIso = formatIsoShort(g.root.ts);
                     return (
                       <tr key={g.traceId}>
-                        <td
-                          mix={css({ whiteSpace: "nowrap" })}
-                          title={fullIso}
-                        >
+                        <td mix={css({ whiteSpace: "nowrap" })} title={fullIso}>
                           {fullIso.slice(11)}
                         </td>
                         <td>

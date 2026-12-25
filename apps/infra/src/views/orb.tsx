@@ -134,9 +134,7 @@ function OrbSchedule(
                       <td>{every(j.everyMs)}</td>
                       <td>{j.calls ?? "-"}</td>
                       <td
-                        title={
-                          typeof at === "number" ? formatIsoShort(at) : ""
-                        }
+                        title={typeof at === "number" ? formatIsoShort(at) : ""}
                       >
                         {ago(typeof at === "number" ? at : null)}
                       </td>

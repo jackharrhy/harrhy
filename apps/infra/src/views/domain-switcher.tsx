@@ -17,8 +17,13 @@ export interface DomainSwitcherProps {
 
 export function DomainSwitcher(handle: Handle<DomainSwitcherProps>) {
   return () => {
-    const { currentId, requestUrl, enabled = true, homeHref, icon } =
-      handle.props;
+    const {
+      currentId,
+      requestUrl,
+      enabled = true,
+      homeHref,
+      icon,
+    } = handle.props;
     const currentDomain = requestUrl
       ? currentDomainLabel(requestUrl, currentId)
       : brandDomain(currentId, new URL("https://harrhy.xyz"));

@@ -2,7 +2,7 @@ import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
 import { highlightCode } from "@harrhy/ui/highlight";
 import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
-import { css, type Handle, type RemixNode } from "remix/component";
+import { css, type Handle } from "remix/component";
 import {
   type ApiEndpoint,
   PLOW_API_ENDPOINTS,
@@ -352,147 +352,148 @@ export function PlowApiPage(handle: Handle<{ origin: string }>) {
       2,
     );
     return (
-    <PlowShell title={`API reference · ${SITE_TITLE}`}>
-      <div mix={[docsRootStyles]}>
-        <header mix={[docsTopStyles]}>
-          <strong>Where the Plow API</strong>
-          <code data-base>{props.origin}</code>
-          <span data-spacer />
-          <div
-            mix={[langPickerStyles]}
-            role="radiogroup"
-            aria-label="Example language"
-          >
-            {SNIPPET_LANGUAGES.map((l, i) => (
-              <>
-                <input
-                  type="radio"
-                  name="lang"
-                  id={`lang-${l.id}`}
-                  value={l.id}
-                  checked={i === 0}
-                />
-                <label for={`lang-${l.id}`}>{l.label}</label>
-              </>
-            ))}
-          </div>
-          <a href={plowRoutes.home.href()}>Map</a>
-        </header>
-
-        <div mix={[docsLayoutStyles]}>
-          <nav mix={[docsNavStyles]} aria-label="API reference">
-            <p>Overview</p>
-            <ul>
-              <li>
-                <a href="#introduction">Introduction</a>
-              </li>
-              <li>
-                <a href="#errors">Errors</a>
-              </li>
-            </ul>
-            {PLOW_API_GROUPS.map((g) => (
-              <>
-                <p>{g.title}</p>
-                <ul>
-                  {g.endpoints.map((e) => (
-                    <li>
-                      <a href={`#${e.id}`}>
-                        <Method method={e.method} />
-                        {e.title}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ))}
-          </nav>
-
-          <main mix={[docsMainStyles]}>
-            <section id="introduction">
-              <div mix={[endpointGridStyles]}>
-                <div>
-                  <h1>API reference</h1>
-                  <p>
-                    Live and historical positions of snowplows and other winter
-                    maintenance vehicles across Newfoundland, plus highway
-                    cameras and address search. Responses are JSON or GeoJSON
-                    over HTTPS. There's no key or sign-up, and CORS is open, so
-                    you can call it from a browser.
-                  </p>
-                  <p>
-                    Times are epoch milliseconds and coordinates are [longitude,
-                    latitude]. Responses are cached at the edge; please cache on
-                    your side too and poll no faster than every few seconds.
-                  </p>
-                  <p mix={[noteStyles]} role="note">
-                    <strong>No API contract.</strong> {PLOW_API_NOTICE}
-                  </p>
-                  <p mix={[gapAboveStyles]}>
-                    Also: <a href={plowRoutes.llmsTxt.href()}>llms.txt</a> ·{" "}
-                    <a href={SOURCE_URL}>Source</a>
-                  </p>
-                </div>
-                <div>
-                  <CodeBlock
-                    label="Base URL"
-                    source={props.origin}
-                    tokens={[{ text: props.origin }]}
+      <PlowShell title={`API reference · ${SITE_TITLE}`}>
+        <div mix={[docsRootStyles]}>
+          <header mix={[docsTopStyles]}>
+            <strong>Where the Plow API</strong>
+            <code data-base>{props.origin}</code>
+            <span data-spacer />
+            <div
+              mix={[langPickerStyles]}
+              role="radiogroup"
+              aria-label="Example language"
+            >
+              {SNIPPET_LANGUAGES.map((l, i) => (
+                <>
+                  <input
+                    type="radio"
+                    name="lang"
+                    id={`lang-${l.id}`}
+                    value={l.id}
+                    checked={i === 0}
                   />
-                  <HighlightedCode
-                    label="MCP client config"
-                    language="JSON"
-                    source={mcpConfig}
-                    highlight="json"
-                  />
-                </div>
-              </div>
-            </section>
+                  <label for={`lang-${l.id}`}>{l.label}</label>
+                </>
+              ))}
+            </div>
+            <a href={plowRoutes.home.href()}>Map</a>
+          </header>
 
-            <section id="errors">
-              <div mix={[endpointGridStyles]}>
-                <div>
-                  <h2>Errors</h2>
-                  <p>
-                    Failures use ordinary HTTP status codes with a JSON body
-                    holding a readable message.
-                  </p>
-                  <table mix={[paramTableStyles]}>
-                    <thead>
-                      <tr>
-                        <th scope="col">Status</th>
-                        <th scope="col">Meaning</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {PLOW_API_ERRORS.map((err) => (
+          <div mix={[docsLayoutStyles]}>
+            <nav mix={[docsNavStyles]} aria-label="API reference">
+              <p>Overview</p>
+              <ul>
+                <li>
+                  <a href="#introduction">Introduction</a>
+                </li>
+                <li>
+                  <a href="#errors">Errors</a>
+                </li>
+              </ul>
+              {PLOW_API_GROUPS.map((g) => (
+                <>
+                  <p>{g.title}</p>
+                  <ul>
+                    {g.endpoints.map((e) => (
+                      <li>
+                        <a href={`#${e.id}`}>
+                          <Method method={e.method} />
+                          {e.title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ))}
+            </nav>
+
+            <main mix={[docsMainStyles]}>
+              <section id="introduction">
+                <div mix={[endpointGridStyles]}>
+                  <div>
+                    <h1>API reference</h1>
+                    <p>
+                      Live and historical positions of snowplows and other
+                      winter maintenance vehicles across Newfoundland, plus
+                      highway cameras and address search. Responses are JSON or
+                      GeoJSON over HTTPS. There's no key or sign-up, and CORS is
+                      open, so you can call it from a browser.
+                    </p>
+                    <p>
+                      Times are epoch milliseconds and coordinates are
+                      [longitude, latitude]. Responses are cached at the edge;
+                      please cache on your side too and poll no faster than
+                      every few seconds.
+                    </p>
+                    <p mix={[noteStyles]} role="note">
+                      <strong>No API contract.</strong> {PLOW_API_NOTICE}
+                    </p>
+                    <p mix={[gapAboveStyles]}>
+                      Also: <a href={plowRoutes.llmsTxt.href()}>llms.txt</a> ·{" "}
+                      <a href={SOURCE_URL}>Source</a>
+                    </p>
+                  </div>
+                  <div>
+                    <CodeBlock
+                      label="Base URL"
+                      source={props.origin}
+                      tokens={[{ text: props.origin }]}
+                    />
+                    <HighlightedCode
+                      label="MCP client config"
+                      language="JSON"
+                      source={mcpConfig}
+                      highlight="json"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section id="errors">
+                <div mix={[endpointGridStyles]}>
+                  <div>
+                    <h2>Errors</h2>
+                    <p>
+                      Failures use ordinary HTTP status codes with a JSON body
+                      holding a readable message.
+                    </p>
+                    <table mix={[paramTableStyles]}>
+                      <thead>
                         <tr>
-                          <td>
-                            <code>{String(err.status)}</code>
-                          </td>
-                          <td>{err.meaning}</td>
+                          <th scope="col">Status</th>
+                          <th scope="col">Meaning</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {PLOW_API_ERRORS.map((err) => (
+                          <tr>
+                            <td>
+                              <code>{String(err.status)}</code>
+                            </td>
+                            <td>{err.meaning}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div>
+                    <HighlightedCode
+                      label="Error"
+                      language="400"
+                      source={errorSample}
+                      highlight="json"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <HighlightedCode
-                    label="Error"
-                    language="400"
-                    source={errorSample}
-                    highlight="json"
-                  />
-                </div>
-              </div>
-            </section>
+              </section>
 
-            {PLOW_API_ENDPOINTS.map((e) => (
-              <EndpointSection endpoint={e} origin={props.origin} />
-            ))}
-          </main>
+              {PLOW_API_ENDPOINTS.map((e) => (
+                <EndpointSection endpoint={e} origin={props.origin} />
+              ))}
+            </main>
+          </div>
         </div>
-      </div>
-    </PlowShell>
-  );
+      </PlowShell>
+    );
   };
 }

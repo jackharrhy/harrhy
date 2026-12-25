@@ -475,7 +475,9 @@ function Thread(handle: Handle<ThreadProps>) {
     );
   };
 }
-export function Chat(handle: Handle<{ messages: Row[]; member: Member | null }>) {
+export function Chat(
+  handle: Handle<{ messages: Row[]; member: Member | null }>,
+) {
   return () => (
     <>
       <div class="chat-room" hx-ext="sse" sse-connect="/chat/stream">

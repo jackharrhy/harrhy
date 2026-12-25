@@ -121,16 +121,12 @@ export async function createClosuresStore(
       ),
     },
     methods: {
-      pollSchools: orbMethod(
-        z.object({}),
-        () => pollSchools(),
-        { description: "Poll NL Schools closure status table" },
-      ),
-      pollNotices: orbMethod(
-        z.object({}),
-        () => pollNotices(),
-        { description: "Poll municipal RSS/Atom feeds for storm notices" },
-      ),
+      pollSchools: orbMethod(z.object({}), () => pollSchools(), {
+        description: "Poll NL Schools closure status table",
+      }),
+      pollNotices: orbMethod(z.object({}), () => pollNotices(), {
+        description: "Poll municipal RSS/Atom feeds for storm notices",
+      }),
     },
   });
   const runtime = new OrbRuntime(storage, closuresOrb, {
@@ -141,8 +137,8 @@ export async function createClosuresStore(
             action.kind !== "method" ||
             Boolean(
               options.operatorDid &&
-                principal?.did &&
-                principal.did === options.operatorDid,
+              principal?.did &&
+              principal.did === options.operatorDid,
             )
         : undefined,
   });

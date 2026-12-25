@@ -106,14 +106,27 @@ export async function createFireStore(
     queries: {
       status: orbQuery(
         z.object({
-          days: z.number().int().min(1).max(90).optional().describe("Lookback days"),
+          days: z
+            .number()
+            .int()
+            .min(1)
+            .max(90)
+            .optional()
+            .describe("Lookback days"),
         }),
         (_ctx, input) => status(input.days ?? 7),
-        { description: "Read firewall modes, feed health, allow list, and hit counts" },
+        {
+          description:
+            "Read firewall modes, feed health, allow list, and hit counts",
+        },
       ),
       check: orbQuery(
         z.object({
-          ip: z.string().trim().min(1).describe("IPv4 or IPv6 address to check"),
+          ip: z
+            .string()
+            .trim()
+            .min(1)
+            .describe("IPv4 or IPv6 address to check"),
         }),
         (_ctx, input) => {
           if (!parseIp(input.ip.trim())) {
@@ -123,11 +136,20 @@ export async function createFireStore(
           }
           return check(input.ip);
         },
-        { description: "Check whether an IP matches allow rules, bans, or blocklist feeds" },
+        {
+          description:
+            "Check whether an IP matches allow rules, bans, or blocklist feeds",
+        },
       ),
       listBans: orbQuery(
         z.object({
-          limit: z.number().int().min(1).max(1000).optional().describe("Max active bans"),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(1000)
+            .optional()
+            .describe("Max active bans"),
         }),
         (_ctx, input) => listBans(input.limit ?? 100),
         { description: "List active tripwire and manual IP bans" },
@@ -138,8 +160,15 @@ export async function createFireStore(
         z.object({
           ip: z.string().trim().min(1).describe("IPv4 or IPv6 address to ban"),
           reason: z.string().trim().min(1).max(64).describe("Ban reason"),
-          ttlMs: z.number().int().min(60_000).describe("Ban TTL in milliseconds"),
-          path: z.string().optional().describe("Request path that triggered ban"),
+          ttlMs: z
+            .number()
+            .int()
+            .min(60_000)
+            .describe("Ban TTL in milliseconds"),
+          path: z
+            .string()
+            .optional()
+            .describe("Request path that triggered ban"),
           userAgent: z.string().optional().describe("User-Agent string"),
         }),
         (_ctx, input) => {
@@ -154,7 +183,11 @@ export async function createFireStore(
       ),
       unban: orbMethod(
         z.object({
-          ip: z.string().trim().min(1).describe("IPv4 or IPv6 address to unban"),
+          ip: z
+            .string()
+            .trim()
+            .min(1)
+            .describe("IPv4 or IPv6 address to unban"),
         }),
         (_ctx, input) => {
           if (!parseIp(input.ip)) {
@@ -168,8 +201,16 @@ export async function createFireStore(
       ),
       allow: orbMethod(
         z.object({
-          cidr: z.string().trim().min(1).describe("CIDR range or single IP address"),
-          note: z.string().max(200).optional().describe("Optional operator note"),
+          cidr: z
+            .string()
+            .trim()
+            .min(1)
+            .describe("CIDR range or single IP address"),
+          note: z
+            .string()
+            .max(200)
+            .optional()
+            .describe("Optional operator note"),
         }),
         (_ctx, input) => {
           if (!parseCidr(input.cidr.trim())) {
@@ -184,15 +225,26 @@ export async function createFireStore(
       ),
       disallow: orbMethod(
         z.object({
-          cidr: z.string().trim().min(1).describe("CIDR range or IP address to remove"),
+          cidr: z
+            .string()
+            .trim()
+            .min(1)
+            .describe("CIDR range or IP address to remove"),
         }),
         (_ctx, input) => ({ removed: disallow(input.cidr) }),
-        { description: "Remove a CIDR or IP address from the firewall allow list" },
+        {
+          description:
+            "Remove a CIDR or IP address from the firewall allow list",
+        },
       ),
       setMode: orbMethod(
         z.object({
-          layer: z.enum(FIRE_LAYERS).describe("Firewall layer (feeds or tripwire)"),
-          mode: z.enum(FIRE_MODES).describe("Enforcement mode (off, log, or block)"),
+          layer: z
+            .enum(FIRE_LAYERS)
+            .describe("Firewall layer (feeds or tripwire)"),
+          mode: z
+            .enum(FIRE_MODES)
+            .describe("Enforcement mode (off, log, or block)"),
         }),
         (_ctx, input) => {
           setMode(input.layer, input.mode);
@@ -202,7 +254,10 @@ export async function createFireStore(
       ),
       refreshFeeds: orbMethod(
         z.object({
-          force: z.boolean().optional().describe("Force refresh even if recently fetched"),
+          force: z
+            .boolean()
+            .optional()
+            .describe("Force refresh even if recently fetched"),
         }),
         (_ctx, input) => refreshFeeds(input.force ?? true),
         { description: "Refresh external blocklist feeds" },

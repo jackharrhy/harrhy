@@ -137,21 +137,15 @@ export async function createWeatherStore(
       ),
     },
     methods: {
-      pollAlerts: orbMethod(
-        z.object({}),
-        () => pollAlerts(),
-        { description: "Poll ECCC weather alerts feed" },
-      ),
-      pollObservations: orbMethod(
-        z.object({}),
-        () => pollObservations(),
-        { description: "Poll ECCC weather station observations" },
-      ),
-      pollRadar: orbMethod(
-        z.object({}),
-        () => pollRadar(),
-        { description: "Poll GeoMet radar frames into R2 and SQLite" },
-      ),
+      pollAlerts: orbMethod(z.object({}), () => pollAlerts(), {
+        description: "Poll ECCC weather alerts feed",
+      }),
+      pollObservations: orbMethod(z.object({}), () => pollObservations(), {
+        description: "Poll ECCC weather station observations",
+      }),
+      pollRadar: orbMethod(z.object({}), () => pollRadar(), {
+        description: "Poll GeoMet radar frames into R2 and SQLite",
+      }),
       pollForecast: orbMethod(
         z.object({}),
         async () => {
@@ -162,11 +156,9 @@ export async function createWeatherStore(
         },
         { description: "Poll HRDPS wind grid and snowfall forecast" },
       ),
-      pruneFrames: orbMethod(
-        z.object({}),
-        () => pruneFrames(),
-        { description: "Prune expired radar frames from R2 and SQLite" },
-      ),
+      pruneFrames: orbMethod(z.object({}), () => pruneFrames(), {
+        description: "Prune expired radar frames from R2 and SQLite",
+      }),
     },
   });
   const runtime = new OrbRuntime(storage, weatherOrb, {
@@ -177,8 +169,8 @@ export async function createWeatherStore(
             action.kind !== "method" ||
             Boolean(
               options.operatorDid &&
-                principal?.did &&
-                principal.did === options.operatorDid,
+              principal?.did &&
+              principal.did === options.operatorDid,
             )
         : undefined,
   });

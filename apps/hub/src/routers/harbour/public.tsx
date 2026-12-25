@@ -680,7 +680,9 @@ export function createPublicActions(
         limit: 2000,
       });
       const via = url.searchParams.get("via")?.trim() || undefined;
-      return renderHtml(<HarbourJobSubmitPage companies={companies} via={via} />);
+      return renderHtml(
+        <HarbourJobSubmitPage companies={companies} via={via} />,
+      );
     },
 
     async jobSubmitPost({ request }) {

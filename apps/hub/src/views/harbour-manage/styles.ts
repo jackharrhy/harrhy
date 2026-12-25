@@ -466,46 +466,6 @@ export const pageHeaderWrapStyles = css({
   borderBottom: `1px solid ${tokens.border}`,
 });
 
-export const pageHeaderTopRowStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "flex-start",
-  justifyContent: "space-between",
-  gap: "0.9rem",
-});
-
-export const pageTitleGroupStyles = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "0.6rem",
-  flexWrap: "wrap",
-});
-
-export const pageHeadingStyles = css({
-  margin: 0,
-  fontFamily: tokens.font.display,
-  fontSize: "1.35rem",
-  fontWeight: 600,
-  color: "var(--sh-heading)",
-  letterSpacing: "-0.015em",
-  lineHeight: 1.25,
-});
-
-export const pageDescStyles = css({
-  margin: "0.28rem 0 0",
-  color: tokens.muted,
-  fontSize: "0.86rem",
-  lineHeight: 1.45,
-  maxWidth: "48rem",
-});
-
-export const pageHeaderActionsStyles = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "0.45rem",
-  flexWrap: "wrap",
-});
-
 export const harbourSearchFormStyles = css({
   display: "flex",
   alignItems: "center",

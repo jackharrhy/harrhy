@@ -541,118 +541,118 @@ function TechnologyGrid(
       buildHref,
     } = handle.props;
 
-  const techUsageCount = new Map<string, number>();
-  for (const rel of snapshot.relations) {
-    if (rel.relation_kind !== "uses_technology") continue;
-    techUsageCount.set(
-      rel.related_entity_id,
-      (techUsageCount.get(rel.related_entity_id) ?? 0) + 1,
-    );
-  }
-  const byCategory = new Map<string, EnrichedHarbourEntity[]>();
-  for (const tech of filteredEntities) {
-    const cat = tech.tags[0] || "specialized";
-    const list = byCategory.get(cat) ?? [];
-    list.push(tech);
-    byCategory.set(cat, list);
-  }
-  const categories = Array.from(byCategory.entries()).toSorted(([a], [b]) => {
-    const oa = TECH_CATEGORY_META[a]?.order ?? 50;
-    const ob = TECH_CATEGORY_META[b]?.order ?? 50;
-    return oa !== ob ? oa - ob : a.localeCompare(b);
-  });
-  if (categories.length === 0) {
-    return (
-      <div mix={listCardStyles}>
-        <div mix={emptyStateStyles}>
-          <Text tone="muted">No technologies matched your search.</Text>
+    const techUsageCount = new Map<string, number>();
+    for (const rel of snapshot.relations) {
+      if (rel.relation_kind !== "uses_technology") continue;
+      techUsageCount.set(
+        rel.related_entity_id,
+        (techUsageCount.get(rel.related_entity_id) ?? 0) + 1,
+      );
+    }
+    const byCategory = new Map<string, EnrichedHarbourEntity[]>();
+    for (const tech of filteredEntities) {
+      const cat = tech.tags[0] || "specialized";
+      const list = byCategory.get(cat) ?? [];
+      list.push(tech);
+      byCategory.set(cat, list);
+    }
+    const categories = Array.from(byCategory.entries()).toSorted(([a], [b]) => {
+      const oa = TECH_CATEGORY_META[a]?.order ?? 50;
+      const ob = TECH_CATEGORY_META[b]?.order ?? 50;
+      return oa !== ob ? oa - ob : a.localeCompare(b);
+    });
+    if (categories.length === 0) {
+      return (
+        <div mix={listCardStyles}>
+          <div mix={emptyStateStyles}>
+            <Text tone="muted">No technologies matched your search.</Text>
+          </div>
         </div>
-      </div>
-    );
-  }
-  return (
-    <div style="display:flex;flex-direction:column;gap:1.65rem">
-      {categories.map(([cat, list]) => {
-        const sorted = list.toSorted((a, b) => {
-          const ca = techUsageCount.get(a.entity_id) ?? 0;
-          const cb = techUsageCount.get(b.entity_id) ?? 0;
-          return cb !== ca
-            ? cb - ca
-            : a.entity_name.localeCompare(b.entity_name);
-        });
-        return (
-          <section
-            key={cat}
-            style="display:flex;flex-direction:column;gap:0.75rem"
-          >
-            <h2 mix={manageTechCategoryHeaderStyles} style="margin:0">
-              <span>{formatTechCategory(cat)}</span>
-              <span style="font-size:0.8rem;font-weight:400;color:var(--hui-muted);font-variant-numeric:tabular-nums">
-                ({sorted.length})
-              </span>
-            </h2>
-            <div mix={manageTechGridStyles}>
-              {sorted.map((tech) => {
-                const editHref = buildHref({
-                  tab: "entities",
-                  kind: activeKind,
-                  q: searchQuery,
-                  edit: tech.entity_id,
-                });
-                const count = techUsageCount.get(tech.entity_id) ?? 0;
-                const iconSrc =
-                  resolveImageSrc(tech.entity_logo_r2_key) ??
-                  getBundledTechIconSrc(tech.entity_slug);
-                const cardInner = (
-                  <>
-                    {iconSrc ? (
-                      <img
-                        src={iconSrc}
-                        alt=""
-                        loading="lazy"
-                        style="width:1.4rem;height:1.4rem;object-fit:contain;flex-shrink:0"
-                      />
-                    ) : (
-                      <span style="width:1.4rem;height:1.4rem;display:inline-flex;align-items:center;justify-content:center;background:var(--sh-tint);color:var(--hui-muted);font-size:0.7rem;font-weight:600;flex-shrink:0">
-                        {tech.entity_name.charAt(0).toUpperCase()}
-                      </span>
-                    )}
-                    <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:0.08rem">
-                      <span style="font-size:0.86rem;font-weight:600;color:var(--hui-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                        {tech.entity_name}
-                      </span>
-                      <span style="font-size:0.72rem;color:var(--hui-muted);font-variant-numeric:tabular-nums">
-                        {count === 1 ? "1 company" : `${count} companies`}
-                      </span>
+      );
+    }
+    return (
+      <div style="display:flex;flex-direction:column;gap:1.65rem">
+        {categories.map(([cat, list]) => {
+          const sorted = list.toSorted((a, b) => {
+            const ca = techUsageCount.get(a.entity_id) ?? 0;
+            const cb = techUsageCount.get(b.entity_id) ?? 0;
+            return cb !== ca
+              ? cb - ca
+              : a.entity_name.localeCompare(b.entity_name);
+          });
+          return (
+            <section
+              key={cat}
+              style="display:flex;flex-direction:column;gap:0.75rem"
+            >
+              <h2 mix={manageTechCategoryHeaderStyles} style="margin:0">
+                <span>{formatTechCategory(cat)}</span>
+                <span style="font-size:0.8rem;font-weight:400;color:var(--hui-muted);font-variant-numeric:tabular-nums">
+                  ({sorted.length})
+                </span>
+              </h2>
+              <div mix={manageTechGridStyles}>
+                {sorted.map((tech) => {
+                  const editHref = buildHref({
+                    tab: "entities",
+                    kind: activeKind,
+                    q: searchQuery,
+                    edit: tech.entity_id,
+                  });
+                  const count = techUsageCount.get(tech.entity_id) ?? 0;
+                  const iconSrc =
+                    resolveImageSrc(tech.entity_logo_r2_key) ??
+                    getBundledTechIconSrc(tech.entity_slug);
+                  const cardInner = (
+                    <>
+                      {iconSrc ? (
+                        <img
+                          src={iconSrc}
+                          alt=""
+                          loading="lazy"
+                          style="width:1.4rem;height:1.4rem;object-fit:contain;flex-shrink:0"
+                        />
+                      ) : (
+                        <span style="width:1.4rem;height:1.4rem;display:inline-flex;align-items:center;justify-content:center;background:var(--sh-tint);color:var(--hui-muted);font-size:0.7rem;font-weight:600;flex-shrink:0">
+                          {tech.entity_name.charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                      <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:0.08rem">
+                        <span style="font-size:0.86rem;font-weight:600;color:var(--hui-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                          {tech.entity_name}
+                        </span>
+                        <span style="font-size:0.72rem;color:var(--hui-muted);font-variant-numeric:tabular-nums">
+                          {count === 1 ? "1 company" : `${count} companies`}
+                        </span>
+                      </div>
+                    </>
+                  );
+                  return canEditAny ? (
+                    <a
+                      key={tech.entity_id}
+                      href={editHref}
+                      data-rmx-prefetch="intent"
+                      aria-label={`Edit ${tech.entity_name}`}
+                      mix={manageTechCardStyles}
+                      style={count === 0 ? "opacity:0.65" : undefined}
+                    >
+                      {cardInner}
+                    </a>
+                  ) : (
+                    <div
+                      key={tech.entity_id}
+                      mix={manageTechCardStyles}
+                      style={count === 0 ? "opacity:0.65" : undefined}
+                    >
+                      {cardInner}
                     </div>
-                  </>
-                );
-                return canEditAny ? (
-                  <a
-                    key={tech.entity_id}
-                    href={editHref}
-                    data-rmx-prefetch="intent"
-                    aria-label={`Edit ${tech.entity_name}`}
-                    mix={manageTechCardStyles}
-                    style={count === 0 ? "opacity:0.65" : undefined}
-                  >
-                    {cardInner}
-                  </a>
-                ) : (
-                  <div
-                    key={tech.entity_id}
-                    mix={manageTechCardStyles}
-                    style={count === 0 ? "opacity:0.65" : undefined}
-                  >
-                    {cardInner}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
-    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
     );
   };
 }
@@ -677,82 +677,82 @@ function EntityList(
       formatAffLabel,
     } = handle.props;
 
-  return (
-    <div mix={listCardStyles}>
-      {filteredEntities.length === 0 ? (
-        <div mix={emptyStateStyles}>
-          <Text tone="muted">No listings matched your search.</Text>
-        </div>
-      ) : (
-        filteredEntities.slice(0, 150).map((entity) => {
-          const editHref = buildHref({
-            tab: "entities",
-            kind: activeKind,
-            q: searchQuery,
-            edit: entity.entity_id,
-          });
-          const domain = entity.entity_website
-            ? entity.entity_website
-                .replace(/^https?:\/\//, "")
-                .replace(/\/$/, "")
-            : null;
-          const rowContent = (
-            <>
-              <div style="display:flex;align-items:center;gap:0.9rem;min-width:0;flex:1">
-                <RecordThumb
-                  src={entity.entity_logo_r2_key}
-                  name={entity.entity_name}
-                  cover={entity.entity_kind === "person"}
-                  size="lg"
-                />
-                <div style="display:flex;flex-direction:column;gap:0.14rem;min-width:0">
-                  <div style="font-size:0.92rem;font-weight:600;color:var(--hui-ink);line-height:1.3">
-                    {entity.entity_name}
-                  </div>
-                  {(domain || entity.entity_description) && (
-                    <div style="font-size:0.79rem;color:var(--hui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44rem">
-                      {domain}
-                      {domain && entity.entity_description ? " · " : ""}
-                      {entity.entity_description ?? ""}
+    return (
+      <div mix={listCardStyles}>
+        {filteredEntities.length === 0 ? (
+          <div mix={emptyStateStyles}>
+            <Text tone="muted">No listings matched your search.</Text>
+          </div>
+        ) : (
+          filteredEntities.slice(0, 150).map((entity) => {
+            const editHref = buildHref({
+              tab: "entities",
+              kind: activeKind,
+              q: searchQuery,
+              edit: entity.entity_id,
+            });
+            const domain = entity.entity_website
+              ? entity.entity_website
+                  .replace(/^https?:\/\//, "")
+                  .replace(/\/$/, "")
+              : null;
+            const rowContent = (
+              <>
+                <div style="display:flex;align-items:center;gap:0.9rem;min-width:0;flex:1">
+                  <RecordThumb
+                    src={entity.entity_logo_r2_key}
+                    name={entity.entity_name}
+                    cover={entity.entity_kind === "person"}
+                    size="lg"
+                  />
+                  <div style="display:flex;flex-direction:column;gap:0.14rem;min-width:0">
+                    <div style="font-size:0.92rem;font-weight:600;color:var(--hui-ink);line-height:1.3">
+                      {entity.entity_name}
                     </div>
+                    {(domain || entity.entity_description) && (
+                      <div style="font-size:0.79rem;color:var(--hui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44rem">
+                        {domain}
+                        {domain && entity.entity_description ? " · " : ""}
+                        {entity.entity_description ?? ""}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-shrink:0">
+                  {entity.affiliations.map((aff) => (
+                    <HarbourBadge key={aff} tone="default">
+                      {formatAffLabel(aff)}
+                    </HarbourBadge>
+                  ))}
+                  {canEditAny && (
+                    <span aria-hidden="true" mix={entityRowChevronStyles}>
+                      ›
+                    </span>
                   )}
                 </div>
-              </div>
-              <div style="display:flex;align-items:center;gap:0.5rem;flex-shrink:0">
-                {entity.affiliations.map((aff) => (
-                  <HarbourBadge key={aff} tone="default">
-                    {formatAffLabel(aff)}
-                  </HarbourBadge>
-                ))}
-                {canEditAny && (
-                  <span aria-hidden="true" mix={entityRowChevronStyles}>
-                    ›
-                  </span>
-                )}
-              </div>
-            </>
-          );
+              </>
+            );
 
-          return canEditAny ? (
-            <a
-              key={entity.entity_id}
-              href={editHref}
-              data-vt-row="1"
-              data-vt-hero="1"
-              data-rmx-prefetch="intent"
-              aria-label={`Edit ${entity.entity_name}`}
-              mix={entityRowLinkStyles}
-            >
-              {rowContent}
-            </a>
-          ) : (
-            <div key={entity.entity_id} mix={entityRowStaticStyles}>
-              {rowContent}
-            </div>
-          );
-        })
-      )}
-    </div>
+            return canEditAny ? (
+              <a
+                key={entity.entity_id}
+                href={editHref}
+                data-vt-row="1"
+                data-vt-hero="1"
+                data-rmx-prefetch="intent"
+                aria-label={`Edit ${entity.entity_name}`}
+                mix={entityRowLinkStyles}
+              >
+                {rowContent}
+              </a>
+            ) : (
+              <div key={entity.entity_id} mix={entityRowStaticStyles}>
+                {rowContent}
+              </div>
+            );
+          })
+        )}
+      </div>
     );
   };
 }

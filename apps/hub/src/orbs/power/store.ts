@@ -123,14 +123,10 @@ export async function createPowerStore(
     schema: powerSchema,
     views: {},
     queries: {
-      snapshot: orbQuery(
-        z.object({}),
-        () => snapshot(),
-        {
-          description:
-            "Read current Newfoundland Power outages and recently affected areas",
-        },
-      ),
+      snapshot: orbQuery(z.object({}), () => snapshot(), {
+        description:
+          "Read current Newfoundland Power outages and recently affected areas",
+      }),
       history: orbQuery(
         z.object({
           days: z
@@ -159,19 +155,13 @@ export async function createPowerStore(
       ),
     },
     methods: {
-      poll: orbMethod(
-        z.object({}),
-        () => poll(),
-        {
-          description:
-            "Poll Newfoundland Power unplanned/planned outages and affected areas",
-        },
-      ),
-      syncAreas: orbMethod(
-        z.object({}),
-        () => syncAreas(),
-        { description: "Sync Newfoundland Power outage area polygons" },
-      ),
+      poll: orbMethod(z.object({}), () => poll(), {
+        description:
+          "Poll Newfoundland Power unplanned/planned outages and affected areas",
+      }),
+      syncAreas: orbMethod(z.object({}), () => syncAreas(), {
+        description: "Sync Newfoundland Power outage area polygons",
+      }),
     },
   });
   const runtime = new OrbRuntime(storage, powerOrb, {
@@ -182,8 +172,8 @@ export async function createPowerStore(
             action.kind !== "method" ||
             Boolean(
               options.operatorDid &&
-                principal?.did &&
-                principal.did === options.operatorDid,
+              principal?.did &&
+              principal.did === options.operatorDid,
             )
         : undefined,
   });

@@ -51,7 +51,9 @@ function Meter(handle: Handle<{ pct: number }>) {
 }
 
 /** A tiny inline line chart, oldest left. */
-function Sparkline(handle: Handle<{ values: (number | null)[]; max?: number }>) {
+function Sparkline(
+  handle: Handle<{ values: (number | null)[]; max?: number }>,
+) {
   return () => {
     const { values, max } = handle.props;
     const pts = values.filter((v): v is number => v !== null);
@@ -265,9 +267,7 @@ export function HostView(handle: Handle<HostViewProps>) {
                     </span>
                   </Stack>
                   <Stack mix={css({ gap: "0.2rem" })}>
-                    <span mix={subStyles}>
-                      proxied requests, last interval
-                    </span>
+                    <span mix={subStyles}>proxied requests, last interval</span>
                     <span mix={statStyles}>{total}</span>
                     <Sparkline
                       values={series.map((x) =>

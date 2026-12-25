@@ -48,9 +48,7 @@ interface RecordedFetch {
 }
 
 async function withMockFetch<T>(
-  handler: (
-    req: RecordedFetch,
-  ) => Response | Promise<Response>,
+  handler: (req: RecordedFetch) => Response | Promise<Response>,
   fn: (calls: RecordedFetch[]) => Promise<T>,
 ): Promise<T> {
   const prevFetch = globalThis.fetch;
@@ -319,7 +317,11 @@ test("inner Orbs and selectors are derived purely from Lean ORB_CATALOG with zer
   ];
 
   const commandNames = new Set(CLI_COMMANDS.map((c) => c.name));
-  for (const [telemetryId, expectedNodeId, expectedInstance] of expectedSingletons) {
+  for (const [
+    telemetryId,
+    expectedNodeId,
+    expectedInstance,
+  ] of expectedSingletons) {
     assert.equal(
       commandNames.has(telemetryId),
       true,
@@ -381,14 +383,23 @@ test("inner Orbs and selectors are derived purely from Lean ORB_CATALOG with zer
       for (const [cmd, nodeId, inst] of innerOrbs) {
         const expectedUrl = `https://auth.harrhy.xyz/api/orbs/${encodeURIComponent(nodeId)}/${encodeURIComponent(inst)}/call/status`;
         if (req.url === expectedUrl && req.method === "POST") {
-          return jsonResponse({ ok: true, result: { orb: cmd, instance: inst } });
+          return jsonResponse({
+            ok: true,
+            result: { orb: cmd, instance: inst },
+          });
         }
       }
-      return jsonResponse({ error: `unexpected ${req.method} ${req.url}` }, 404);
+      return jsonResponse(
+        { error: `unexpected ${req.method} ${req.url}` },
+        404,
+      );
     },
     async (calls) => {
       for (const [cmd, , inst] of innerOrbs) {
-        const res = await captureDispatch([cmd, "status", "--json"], OPERATOR_CFG);
+        const res = await captureDispatch(
+          [cmd, "status", "--json"],
+          OPERATOR_CFG,
+        );
         assert.equal(res.code, 0, `failed for ${cmd}: ${res.stderr}`);
         assert.deepEqual(JSON.parse(res.stdout), { orb: cmd, instance: inst });
       }
@@ -420,7 +431,10 @@ test("orb list sends Bearer token and supports both { orbs } and legacy array re
         ],
       }),
     async (calls) => {
-      const res = await captureDispatch(["orb", "list", "--json"], OPERATOR_CFG);
+      const res = await captureDispatch(
+        ["orb", "list", "--json"],
+        OPERATOR_CFG,
+      );
       assert.equal(res.code, 0);
       assert.equal(calls.length, 1);
       assert.equal(calls[0]!.url, "https://auth.harrhy.xyz/api/orbs");
@@ -437,12 +451,12 @@ test("orb list sends Bearer token and supports both { orbs } and legacy array re
 
   // Legacy bare array tolerance
   await withMockFetch(
-    () =>
-      jsonResponse([
-        { nodeId: "do:PlowOrbObject", instances: ["plow"] },
-      ]),
+    () => jsonResponse([{ nodeId: "do:PlowOrbObject", instances: ["plow"] }]),
     async () => {
-      const res = await captureDispatch(["orbs", "list", "--json"], OPERATOR_CFG);
+      const res = await captureDispatch(
+        ["orbs", "list", "--json"],
+        OPERATOR_CFG,
+      );
       assert.equal(res.code, 0);
       const body = JSON.parse(res.stdout);
       assert.deepEqual(body, {
@@ -732,7 +746,10 @@ test("orb call and domain shorthand post typed JSON payload to Lean singleton in
           result: { lists: [] },
         });
       }
-      return jsonResponse({ error: `unexpected ${req.method} ${req.url}` }, 404);
+      return jsonResponse(
+        { error: `unexpected ${req.method} ${req.url}` },
+        404,
+      );
     },
     async (calls) => {
       // Shorthand `harrhy harbour getJob --job-id j_42 --include-archived --max-tags 3 --json` -> singleton

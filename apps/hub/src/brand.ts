@@ -7,7 +7,7 @@ import {
   type SiteBrandId,
 } from "./brand.gen.ts";
 
-export { SITE_BRANDS, type Brand, type SiteBrandId };
+export { type Brand, type SiteBrandId };
 
 /**
  * Favicons, home-screen icons, and typed cross-app URLs for every hub site,

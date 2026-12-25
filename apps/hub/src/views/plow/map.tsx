@@ -595,79 +595,79 @@ export function PlowMapPage(
       types: PLOW_TYPE_COLORS,
     });
     return (
-    <PlowShell title={`${SITE_TITLE} · Newfoundland snowplow tracker`}>
-      <div mix={[mapFrameStyles]}>
-        <div
-          id="plow-map"
-          mix={[mapStyles]}
-          aria-label="Map of snowplow positions"
-        />
-      </div>
+      <PlowShell title={`${SITE_TITLE} · Newfoundland snowplow tracker`}>
+        <div mix={[mapFrameStyles]}>
+          <div
+            id="plow-map"
+            mix={[mapStyles]}
+            aria-label="Map of snowplow positions"
+          />
+        </div>
 
-      <section
-        id="plow-panel"
-        data-collapsed="true"
-        mix={[floatStyles, panelStyles]}
-        aria-label="Where the Plow"
-      >
-        <header>
-          <div mix={[growStyles]}>
-            <h1>Where the Plow</h1>
-            <p id="plow-status" mix={[mutedStyles]} aria-live="polite">
-              Loading vehicles…
-            </p>
-            <button
-              id="plow-storm-line"
+        <section
+          id="plow-panel"
+          data-collapsed="true"
+          mix={[floatStyles, panelStyles]}
+          aria-label="Where the Plow"
+        >
+          <header>
+            <div mix={[growStyles]}>
+              <h1>Where the Plow</h1>
+              <p id="plow-status" mix={[mutedStyles]} aria-live="polite">
+                Loading vehicles…
+              </p>
+              <button
+                id="plow-storm-line"
+                type="button"
+                hidden
+                mix={[stormLineStyles]}
+                aria-controls="plow-sec-storm"
+              />
+            </div>
+            <Button
+              id="plow-menu-toggle"
               type="button"
-              hidden
-              mix={[stormLineStyles]}
-              aria-controls="plow-sec-storm"
-            />
+              variant="secondary"
+              data-menu-toggle
+              aria-expanded="false"
+              aria-controls="plow-panel-body"
+            >
+              Menu
+            </Button>
+          </header>
+          <div data-search>
+            <SearchBox id="plow-search" />
           </div>
-          <Button
-            id="plow-menu-toggle"
-            type="button"
-            variant="secondary"
-            data-menu-toggle
-            aria-expanded="false"
-            aria-controls="plow-panel-body"
-          >
-            Menu
-          </Button>
-        </header>
-        <div data-search>
-          <SearchBox id="plow-search" />
-        </div>
-        <div id="plow-panel-body" data-panel-body>
-          <details id="plow-sec-storm" hidden mix={[stormStyles]}>
-            <summary>Storm today</summary>
-            <div id="plow-storm-body" />
-          </details>
-          {layersSection(props.sources)}
-          {alertsSection(props.signup)}
-          {moreSection(props.sources)}
-          <a href="https://ko-fi.com/N4N0OLPJS" mix={[kofiStyles]}>
-            <img
-              src="https://storage.ko-fi.com/cdn/cup-border.png"
-              alt=""
-              width="22"
-              height="15"
-            />
-            Support me on Ko-fi
-          </a>
-        </div>
-      </section>
+          <div id="plow-panel-body" data-panel-body>
+            <details id="plow-sec-storm" hidden mix={[stormStyles]}>
+              <summary>Storm today</summary>
+              <div id="plow-storm-body" />
+            </details>
+            {layersSection(props.sources)}
+            {alertsSection(props.signup)}
+            {moreSection(props.sources)}
+            <a href="https://ko-fi.com/N4N0OLPJS" mix={[kofiStyles]}>
+              <img
+                src="https://storage.ko-fi.com/cdn/cup-border.png"
+                alt=""
+                width="22"
+                height="15"
+              />
+              Support me on Ko-fi
+            </a>
+          </div>
+        </section>
 
-      {mapDock()}
-      {changelogDialog()}
+        {mapDock()}
+        {changelogDialog()}
 
-      <script
-        type="application/json"
-        id="plow-boot"
-        innerHTML={unsafeHTML(boot)}
-      />
-      <script type="module" src="/assets/plow-client.js" />
-    </PlowShell>
-  );
+        <script
+          type="application/json"
+          id="plow-boot"
+          innerHTML={unsafeHTML(boot)}
+        />
+        <script type="module" src="/assets/plow-client.js" />
+      </PlowShell>
+    );
   };
 }

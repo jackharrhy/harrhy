@@ -162,78 +162,78 @@ export function NewsTab(
 
     return (
       <>
-      <HarbourPageHeader
-        title="News"
-        count={filteredNews.length}
-        description="Announcements and local tech stories."
-        searchAction={basePath}
-        searchQuery={searchQuery}
-        searchPlaceholder="Search news..."
-        hiddenFields={{ ...extraQueryParams, tab: "news" }}
-        createHref={buildHref({ tab: "news", new: "1" })}
-        createLabel="+ New Story"
-      />
+        <HarbourPageHeader
+          title="News"
+          count={filteredNews.length}
+          description="Announcements and local tech stories."
+          searchAction={basePath}
+          searchQuery={searchQuery}
+          searchPlaceholder="Search news..."
+          hiddenFields={{ ...extraQueryParams, tab: "news" }}
+          createHref={buildHref({ tab: "news", new: "1" })}
+          createLabel="+ New Story"
+        />
 
-      {filteredNews.length === 0 ? (
-        <div mix={listCardStyles}>
-          <div mix={emptyStateStyles}>
-            <Text tone="muted">No stories found.</Text>
+        {filteredNews.length === 0 ? (
+          <div mix={listCardStyles}>
+            <div mix={emptyStateStyles}>
+              <Text tone="muted">No stories found.</Text>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div mix={tableCardStyles}>
-          <table mix={harbourTableStyles}>
-            <thead>
-              <tr>
-                <th scope="col">Headline</th>
-                <th scope="col">Organization</th>
-                <th scope="col">Published</th>
-                <th scope="col" data-align="right">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredNews.slice(0, 100).map((n) => (
-                <tr key={n.news_id} data-vt-row="1">
-                  <td>
-                    <div style="display:flex;align-items:center;gap:0.75rem;min-width:0">
-                      <RecordThumb
-                        cover
-                        src={n.cover_r2_key}
-                        name={n.news_title}
-                      />
-                      <strong style="font-size:0.88rem;font-weight:600">
-                        {n.news_title}
-                      </strong>
-                    </div>
-                  </td>
-                  <td>{n.entity_name ?? "Community"}</td>
-                  <td style="white-space:nowrap">
-                    {formatShortDate(n.published_at)}
-                  </td>
-                  <td data-align="right">
-                    <div data-sh-actions="1" mix={rowActionsStyles}>
-                      <ButtonLink
-                        href={buildHref({
-                          tab: "news",
-                          q: searchQuery,
-                          edit: n.news_id,
-                        })}
-                        data-vt-hero="1"
-                        variant="secondary"
-                      >
-                        Edit
-                      </ButtonLink>
-                    </div>
-                  </td>
+        ) : (
+          <div mix={tableCardStyles}>
+            <table mix={harbourTableStyles}>
+              <thead>
+                <tr>
+                  <th scope="col">Headline</th>
+                  <th scope="col">Organization</th>
+                  <th scope="col">Published</th>
+                  <th scope="col" data-align="right">
+                    Actions
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
+              </thead>
+              <tbody>
+                {filteredNews.slice(0, 100).map((n) => (
+                  <tr key={n.news_id} data-vt-row="1">
+                    <td>
+                      <div style="display:flex;align-items:center;gap:0.75rem;min-width:0">
+                        <RecordThumb
+                          cover
+                          src={n.cover_r2_key}
+                          name={n.news_title}
+                        />
+                        <strong style="font-size:0.88rem;font-weight:600">
+                          {n.news_title}
+                        </strong>
+                      </div>
+                    </td>
+                    <td>{n.entity_name ?? "Community"}</td>
+                    <td style="white-space:nowrap">
+                      {formatShortDate(n.published_at)}
+                    </td>
+                    <td data-align="right">
+                      <div data-sh-actions="1" mix={rowActionsStyles}>
+                        <ButtonLink
+                          href={buildHref({
+                            tab: "news",
+                            q: searchQuery,
+                            edit: n.news_id,
+                          })}
+                          data-vt-hero="1"
+                          variant="secondary"
+                        >
+                          Edit
+                        </ButtonLink>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
     );
   };
 }

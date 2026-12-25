@@ -88,7 +88,7 @@ function createRpcTestOrb() {
             ctx.principal &&
             typeof ctx.principal === "object" &&
             "did" in ctx.principal
-              ? String((ctx.principal as OrbInvokePrincipal).did)
+              ? (ctx.principal as OrbInvokePrincipal).did
               : "system";
           ctx.rebac?.grant(
             {

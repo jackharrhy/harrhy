@@ -110,7 +110,11 @@ export interface AnalyticsBarPanelProps {
 
 export function AnalyticsBarPanel(handle: Handle<AnalyticsBarPanelProps>) {
   return () => {
-    const { title, rows, emptyText = "No traffic recorded yet." } = handle.props;
+    const {
+      title,
+      rows,
+      emptyText = "No traffic recorded yet.",
+    } = handle.props;
     const max = rows.reduce((m, r) => Math.max(m, r.count), 1);
     return (
       <Panel>
@@ -294,7 +298,9 @@ export function AnalyticsBody(handle: Handle<{ data: AnalyticsSummaryData }>) {
           <div mix={kpiCardStyles}>
             <span>CLS (Web Vital)</span>
             <strong style={{ color: vitalColor("cls", data.totals.clsAvg) }}>
-              {data.totals.clsAvg !== null ? data.totals.clsAvg.toFixed(3) : "-"}
+              {data.totals.clsAvg !== null
+                ? data.totals.clsAvg.toFixed(3)
+                : "-"}
             </strong>
           </div>
         </div>

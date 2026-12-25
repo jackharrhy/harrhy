@@ -3,11 +3,7 @@ import { wantsJSON } from "../../fourm/http.ts";
 import { postContent } from "../../fourm/rendering.ts";
 import { forumJSON, threadJSON } from "../../fourm/view-json.ts";
 import { FourmError } from "../../orbs/fourm/store/index.ts";
-import {
-  Forum,
-  ForumEditor,
-  renderThreadHtml,
-} from "../../views/fourm.tsx";
+import { Forum, ForumEditor, renderThreadHtml } from "../../views/fourm.tsx";
 import type { FourmActions, FourmRouterContext } from "./helpers.tsx";
 
 export function createForumActions(

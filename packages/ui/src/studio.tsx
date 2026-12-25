@@ -1,11 +1,6 @@
 import { css, type Handle, type RemixNode } from "remix/component";
 import { Badge, Button, ButtonLink, Input, Notice } from "./components.tsx";
-import {
-  themeRoot,
-  themeStyles,
-  tokens,
-  type ThemeTokens,
-} from "./theme.ts";
+import { themeRoot, themeStyles, tokens, type ThemeTokens } from "./theme.ts";
 
 export const studioBodyStyles = css({
   margin: 0,
@@ -285,7 +280,11 @@ export function StudioDomainSwitcher(
             />
           </svg>
         </summary>
-        <div role="menu" aria-label="Switch domain" mix={studioDomainMenuStyles}>
+        <div
+          role="menu"
+          aria-label="Switch domain"
+          mix={studioDomainMenuStyles}
+        >
           {items.map((item) => (
             <a
               key={item.id}

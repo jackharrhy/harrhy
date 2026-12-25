@@ -210,77 +210,77 @@ function MailingListCard(
     const { plowList } = props;
 
     return (
-    <StudioCard>
-      <div mix={studioCardHeaderStyles}>
-        <div>
-          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
-            <h2 mix={sectionTitleStyles}>
-              {plowList ? plowList.name : "Where the Plow"} Mailing List
-            </h2>
-            {plowList ? (
-              <StudioStatusPill
-                status={plowList.nightmail_list_id ? "live" : "outbox"}
-                label={
-                  plowList.nightmail_list_id
-                    ? `nightmail:${plowList.nightmail_list_id}`
-                    : "local / outbox"
-                }
-              />
-            ) : null}
-          </div>
-          <p style="margin:0.25rem 0 0;font-size:0.83rem;color:var(--hui-muted)">
-            {plowList
-              ? `${plowList.counts.confirmed} confirmed · ${plowList.counts.pending} pending opt-in · ${plowList.counts.unsubscribed} unsubscribed`
-              : "Double opt-in subscriptions, subscriber directory, and Nightmail dispatches live on lists.harrhy.xyz."}
-          </p>
-        </div>
-        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
-          {!props.compact ? (
-            <ButtonLink href={campaignsUrl} variant="secondary">
-              Compose campaign ↗
-            </ButtonLink>
-          ) : null}
-          <ButtonLink href={manageListUrl} variant="primary">
-            Manage on Lists ↗
-          </ButtonLink>
-        </div>
-      </div>
-
-      {!props.compact ? (
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;padding-top:0.75rem;border-top:1px solid var(--hui-border);font-size:0.8rem;color:var(--hui-muted)">
+      <StudioCard>
+        <div mix={studioCardHeaderStyles}>
           <div>
-            {plowList ? (
-              <span>
-                Sender:{" "}
-                <strong style="color:var(--hui-ink)">
-                  {plowList.from_name}
-                </strong>{" "}
-                <span style="font-family:var(--hui-font-mono)">
-                  &lt;{plowList.from_email}&gt;
-                </span>
-              </span>
-            ) : (
-              <span>List slug: /plow</span>
-            )}
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+              <h2 mix={sectionTitleStyles}>
+                {plowList ? plowList.name : "Where the Plow"} Mailing List
+              </h2>
+              {plowList ? (
+                <StudioStatusPill
+                  status={plowList.nightmail_list_id ? "live" : "outbox"}
+                  label={
+                    plowList.nightmail_list_id
+                      ? `nightmail:${plowList.nightmail_list_id}`
+                      : "local / outbox"
+                  }
+                />
+              ) : null}
+            </div>
+            <p style="margin:0.25rem 0 0;font-size:0.83rem;color:var(--hui-muted)">
+              {plowList
+                ? `${plowList.counts.confirmed} confirmed · ${plowList.counts.pending} pending opt-in · ${plowList.counts.unsubscribed} unsubscribed`
+                : "Double opt-in subscriptions, subscriber directory, and Nightmail dispatches live on lists.harrhy.xyz."}
+            </p>
           </div>
           <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
-            <a
-              href={publicListUrl}
-              style="color:var(--hui-accent);text-decoration:none;font-weight:550"
-            >
-              Public signup page ↗
-            </a>
-            <CopyButton
-              value={publicListUrl}
-              label="Copy signup URL"
-              copiedLabel="Copied"
-              variant="quiet"
-            />
+            {!props.compact ? (
+              <ButtonLink href={campaignsUrl} variant="secondary">
+                Compose campaign ↗
+              </ButtonLink>
+            ) : null}
+            <ButtonLink href={manageListUrl} variant="primary">
+              Manage on Lists ↗
+            </ButtonLink>
           </div>
         </div>
-      ) : null}
-    </StudioCard>
-  );
+
+        {!props.compact ? (
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;padding-top:0.75rem;border-top:1px solid var(--hui-border);font-size:0.8rem;color:var(--hui-muted)">
+            <div>
+              {plowList ? (
+                <span>
+                  Sender:{" "}
+                  <strong style="color:var(--hui-ink)">
+                    {plowList.from_name}
+                  </strong>{" "}
+                  <span style="font-family:var(--hui-font-mono)">
+                    &lt;{plowList.from_email}&gt;
+                  </span>
+                </span>
+              ) : (
+                <span>List slug: /plow</span>
+              )}
+            </div>
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+              <a
+                href={publicListUrl}
+                style="color:var(--hui-accent);text-decoration:none;font-weight:550"
+              >
+                Public signup page ↗
+              </a>
+              <CopyButton
+                value={publicListUrl}
+                label="Copy signup URL"
+                copiedLabel="Copied"
+                variant="quiet"
+              />
+            </div>
+          </div>
+        ) : null}
+      </StudioCard>
+    );
   };
 }
 
@@ -288,93 +288,95 @@ function FeedsTab(handle: Handle<PlowManagePageProps>) {
   return () => {
     const props = handle.props;
     let healthyCount = 0;
-  let unhealthyCount = 0;
-  let totalVehicles = 0;
-  for (const s of props.sources) {
-    totalVehicles += s.vehicleCount;
-    if (s.health === "healthy") healthyCount += 1;
-    else if (s.health === "degraded" || s.health === "down") {
-      unhealthyCount += 1;
+    let unhealthyCount = 0;
+    let totalVehicles = 0;
+    for (const s of props.sources) {
+      totalVehicles += s.vehicleCount;
+      if (s.health === "healthy") healthyCount += 1;
+      else if (s.health === "degraded" || s.health === "down") {
+        unhealthyCount += 1;
+      }
     }
-  }
 
-  return (
-    <>
-      <StudioPageHeader
-        title="Feeds"
-        description="Live AVL snowplow telemetry polling health and active fleet counts across Newfoundland."
-      />
-
-      <StudioStatGrid>
-        <StudioStatCard
-          label="Healthy feeds"
-          value={`${healthyCount} / ${props.sources.length}`}
+    return (
+      <>
+        <StudioPageHeader
+          title="Feeds"
+          description="Live AVL snowplow telemetry polling health and active fleet counts across Newfoundland."
         />
-        <StudioStatCard label="Vehicles (last poll)" value={totalVehicles} />
-        <StudioStatCard label="Degraded or down" value={unhealthyCount} />
-        {props.plowList ? (
+
+        <StudioStatGrid>
           <StudioStatCard
-            label="Confirmed subscribers"
-            value={props.plowList.counts.confirmed}
+            label="Healthy feeds"
+            value={`${healthyCount} / ${props.sources.length}`}
           />
-        ) : null}
-      </StudioStatGrid>
+          <StudioStatCard label="Vehicles (last poll)" value={totalVehicles} />
+          <StudioStatCard label="Degraded or down" value={unhealthyCount} />
+          {props.plowList ? (
+            <StudioStatCard
+              label="Confirmed subscribers"
+              value={props.plowList.counts.confirmed}
+            />
+          ) : null}
+        </StudioStatGrid>
 
-      <StudioTableCard>
-        <table mix={studioDataTableStyles}>
-          <thead>
-            <tr>
-              <th>Source</th>
-              <th>Feed ID</th>
-              <th>Health</th>
-              <th>Vehicles (last poll)</th>
-              <th>Last success (UTC)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {props.sources.map((source) => (
-              <tr key={source.id}>
-                <td>
-                  <div style="font-weight:600">{source.name}</div>
-                  {source.homepage ? (
-                    <a
-                      href={source.homepage}
-                      target="_blank"
-                      rel="noreferrer"
-                      style="font-size:0.74rem;color:var(--hui-muted);text-decoration:none"
-                    >
-                      Upstream map ↗
-                    </a>
-                  ) : null}
-                </td>
-                <td style="font-family:var(--hui-font-mono);font-size:0.78rem;color:var(--hui-muted)">
-                  {source.id}
-                </td>
-                <td>
-                  <StudioStatusPill
-                    status={source.health === "healthy" ? "ok" : source.health}
-                    label={source.health}
-                  />
-                </td>
-                <td style="font-variant-numeric:tabular-nums;font-weight:600">
-                  {source.vehicleCount}
-                </td>
-                <td style="font-family:var(--hui-font-mono);font-size:0.78rem">
-                  {formatUtcTimestamp(source.lastSuccessAt)}
-                </td>
+        <StudioTableCard>
+          <table mix={studioDataTableStyles}>
+            <thead>
+              <tr>
+                <th>Source</th>
+                <th>Feed ID</th>
+                <th>Health</th>
+                <th>Vehicles (last poll)</th>
+                <th>Last success (UTC)</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </StudioTableCard>
+            </thead>
+            <tbody>
+              {props.sources.map((source) => (
+                <tr key={source.id}>
+                  <td>
+                    <div style="font-weight:600">{source.name}</div>
+                    {source.homepage ? (
+                      <a
+                        href={source.homepage}
+                        target="_blank"
+                        rel="noreferrer"
+                        style="font-size:0.74rem;color:var(--hui-muted);text-decoration:none"
+                      >
+                        Upstream map ↗
+                      </a>
+                    ) : null}
+                  </td>
+                  <td style="font-family:var(--hui-font-mono);font-size:0.78rem;color:var(--hui-muted)">
+                    {source.id}
+                  </td>
+                  <td>
+                    <StudioStatusPill
+                      status={
+                        source.health === "healthy" ? "ok" : source.health
+                      }
+                      label={source.health}
+                    />
+                  </td>
+                  <td style="font-variant-numeric:tabular-nums;font-weight:600">
+                    {source.vehicleCount}
+                  </td>
+                  <td style="font-family:var(--hui-font-mono);font-size:0.78rem">
+                    {formatUtcTimestamp(source.lastSuccessAt)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </StudioTableCard>
 
-      <MailingListCard
-        listsOrigin={props.listsOrigin}
-        plowList={props.plowList}
-        compact
-      />
-    </>
-  );
+        <MailingListCard
+          listsOrigin={props.listsOrigin}
+          plowList={props.plowList}
+          compact
+        />
+      </>
+    );
   };
 }
 
@@ -382,39 +384,45 @@ function MailingListTab(handle: Handle<PlowManagePageProps>) {
   return () => {
     const { plowList, listsOrigin } = handle.props;
 
-  return (
-    <>
-      <StudioPageHeader
-        title="Mailing List"
-        description="Public signups on plow.harrhy.xyz delegate directly to ListsOrb for unified double opt-in and Nightmail delivery."
-        actions={
-          <ButtonLink href={`${listsOrigin}/manage?list=plow`} variant="primary">
-            Open Lists Studio ↗
-          </ButtonLink>
-        }
-      />
+    return (
+      <>
+        <StudioPageHeader
+          title="Mailing List"
+          description="Public signups on plow.harrhy.xyz delegate directly to ListsOrb for unified double opt-in and Nightmail delivery."
+          actions={
+            <ButtonLink
+              href={`${listsOrigin}/manage?list=plow`}
+              variant="primary"
+            >
+              Open Lists Studio ↗
+            </ButtonLink>
+          }
+        />
 
-      {plowList ? (
-        <StudioStatGrid>
-          <StudioStatCard label="Confirmed" value={plowList.counts.confirmed} />
-          <StudioStatCard
-            label="Pending opt-in"
-            value={plowList.counts.pending}
-          />
-          <StudioStatCard
-            label="Unsubscribed"
-            value={plowList.counts.unsubscribed}
-          />
-        </StudioStatGrid>
-      ) : null}
+        {plowList ? (
+          <StudioStatGrid>
+            <StudioStatCard
+              label="Confirmed"
+              value={plowList.counts.confirmed}
+            />
+            <StudioStatCard
+              label="Pending opt-in"
+              value={plowList.counts.pending}
+            />
+            <StudioStatCard
+              label="Unsubscribed"
+              value={plowList.counts.unsubscribed}
+            />
+          </StudioStatGrid>
+        ) : null}
 
-      <MailingListCard
-        listsOrigin={listsOrigin}
-        plowList={plowList}
-        compact={false}
-      />
-    </>
-  );
+        <MailingListCard
+          listsOrigin={listsOrigin}
+          plowList={plowList}
+          compact={false}
+        />
+      </>
+    );
   };
 }
 
@@ -423,125 +431,134 @@ function AccessTab(handle: Handle<PlowManagePageProps>) {
     const props = handle.props;
     const tuples = props.snapshot.access;
 
-  return (
-    <>
-      <StudioPageHeader
-        title="Access"
-        description="Grant or revoke delegated management access on Where the Plow."
-      />
+    return (
+      <>
+        <StudioPageHeader
+          title="Access"
+          description="Grant or revoke delegated management access on Where the Plow."
+        />
 
-      <StudioCard>
-        <h2 mix={sectionTitleStyles}>Grant role</h2>
-        <form method="post" action={plowRoutes.manageAction.href()}>
-          <input type="hidden" name="intent" value="grant" />
-          <Stack>
-            <div mix={formGridTwoColStyles}>
-              <Field id="plow-grant-did" label="Account">
-                <Input
-                  id="plow-grant-did"
-                  name="did"
-                  required
-                  placeholder="e.g. jack.harrhy.xyz"
-                />
-              </Field>
-              <Field id="plow-grant-role" label="Role">
-                <select
-                  id="plow-grant-role"
-                  name="relation"
-                  style={SELECT_STYLE}
-                >
-                  <option value="manage_subscribers">Manage subscribers</option>
-                  <option value="send_campaigns">Send campaigns</option>
-                </select>
-              </Field>
-            </div>
-            <div>
-              <Button type="submit" variant="primary">
-                Grant access
-              </Button>
-            </div>
-          </Stack>
-        </form>
-      </StudioCard>
+        <StudioCard>
+          <h2 mix={sectionTitleStyles}>Grant role</h2>
+          <form method="post" action={plowRoutes.manageAction.href()}>
+            <input type="hidden" name="intent" value="grant" />
+            <Stack>
+              <div mix={formGridTwoColStyles}>
+                <Field id="plow-grant-did" label="Account">
+                  <Input
+                    id="plow-grant-did"
+                    name="did"
+                    required
+                    placeholder="e.g. jack.harrhy.xyz"
+                  />
+                </Field>
+                <Field id="plow-grant-role" label="Role">
+                  <select
+                    id="plow-grant-role"
+                    name="relation"
+                    style={SELECT_STYLE}
+                  >
+                    <option value="manage_subscribers">
+                      Manage subscribers
+                    </option>
+                    <option value="send_campaigns">Send campaigns</option>
+                  </select>
+                </Field>
+              </div>
+              <div>
+                <Button type="submit" variant="primary">
+                  Grant access
+                </Button>
+              </div>
+            </Stack>
+          </form>
+        </StudioCard>
 
-      <StudioCard>
-        <h2 mix={sectionTitleStyles}>Active roles ({tuples.length})</h2>
-        {tuples.length === 0 ? (
-          <p style="margin:0;color:var(--hui-muted);font-size:0.84rem">
-            No delegated roles configured.
-          </p>
-        ) : (
-          <StudioTableCard>
-            <table mix={studioDataTableStyles}>
-              <thead>
-                <tr>
-                  <th>Account</th>
-                  <th>Role</th>
-                  <th>Grant type</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {tuples.map((tuple) => {
-                  const isRevocable =
-                    (tuple.relation === "manage_subscribers" ||
-                      tuple.relation === "send_campaigns") &&
-                    tuple.subject_id !== props.actorDid;
-                  const isSystemGrant =
-                    tuple.relation === "superadmin" ||
-                    tuple.relation === "ingest_live";
-                  const accountLabel = displayAccountLabel(
-                    tuple.subject_id,
-                    props.accountLabels,
-                  );
-                  return (
-                    <tr
-                      key={`${tuple.object_type}:${tuple.object_id}:${tuple.relation}:${tuple.subject_id}`}
-                    >
-                      <td>
-                        <span title={tuple.subject_id} style="font-weight:500">
-                          {accountLabel}
-                        </span>
-                      </td>
-                      <td>
-                        <Badge>{formatRelationLabel(tuple.relation)}</Badge>
-                      </td>
-                      <td style="font-size:0.78rem;color:var(--hui-muted)">
-                        {isSystemGrant ? "System" : "Delegated"}
-                      </td>
-                      <td>
-                        {isRevocable ? (
-                          <form
-                            method="post"
-                            action={plowRoutes.manageAction.href()}
+        <StudioCard>
+          <h2 mix={sectionTitleStyles}>Active roles ({tuples.length})</h2>
+          {tuples.length === 0 ? (
+            <p style="margin:0;color:var(--hui-muted);font-size:0.84rem">
+              No delegated roles configured.
+            </p>
+          ) : (
+            <StudioTableCard>
+              <table mix={studioDataTableStyles}>
+                <thead>
+                  <tr>
+                    <th>Account</th>
+                    <th>Role</th>
+                    <th>Grant type</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {tuples.map((tuple) => {
+                    const isRevocable =
+                      (tuple.relation === "manage_subscribers" ||
+                        tuple.relation === "send_campaigns") &&
+                      tuple.subject_id !== props.actorDid;
+                    const isSystemGrant =
+                      tuple.relation === "superadmin" ||
+                      tuple.relation === "ingest_live";
+                    const accountLabel = displayAccountLabel(
+                      tuple.subject_id,
+                      props.accountLabels,
+                    );
+                    return (
+                      <tr
+                        key={`${tuple.object_type}:${tuple.object_id}:${tuple.relation}:${tuple.subject_id}`}
+                      >
+                        <td>
+                          <span
+                            title={tuple.subject_id}
+                            style="font-weight:500"
                           >
-                            <input type="hidden" name="intent" value="revoke" />
-                            <input
-                              type="hidden"
-                              name="did"
-                              value={tuple.subject_id}
-                            />
-                            <input
-                              type="hidden"
-                              name="relation"
-                              value={tuple.relation}
-                            />
-                            <Button type="submit" variant="quiet">
-                              Revoke
-                            </Button>
-                          </form>
-                        ) : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </StudioTableCard>
-        )}
-      </StudioCard>
-    </>
-  );
+                            {accountLabel}
+                          </span>
+                        </td>
+                        <td>
+                          <Badge>{formatRelationLabel(tuple.relation)}</Badge>
+                        </td>
+                        <td style="font-size:0.78rem;color:var(--hui-muted)">
+                          {isSystemGrant ? "System" : "Delegated"}
+                        </td>
+                        <td>
+                          {isRevocable ? (
+                            <form
+                              method="post"
+                              action={plowRoutes.manageAction.href()}
+                            >
+                              <input
+                                type="hidden"
+                                name="intent"
+                                value="revoke"
+                              />
+                              <input
+                                type="hidden"
+                                name="did"
+                                value={tuple.subject_id}
+                              />
+                              <input
+                                type="hidden"
+                                name="relation"
+                                value={tuple.relation}
+                              />
+                              <Button type="submit" variant="quiet">
+                                Revoke
+                              </Button>
+                            </form>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </StudioTableCard>
+          )}
+        </StudioCard>
+      </>
+    );
   };
 }
 
@@ -550,63 +567,63 @@ function AuditTab(handle: Handle<PlowManagePageProps>) {
     const props = handle.props;
     const entries = props.snapshot.audit;
 
-  return (
-    <>
-      <StudioPageHeader
-        title="Audit Log"
-        description="Recent administrative actions recorded on Where the Plow."
-      />
+    return (
+      <>
+        <StudioPageHeader
+          title="Audit Log"
+          description="Recent administrative actions recorded on Where the Plow."
+        />
 
-      {entries.length === 0 ? (
-        <StudioCard>
-          <p style="margin:0;color:var(--hui-muted);font-size:0.84rem">
-            No audit log entries recorded yet.
-          </p>
-        </StudioCard>
-      ) : (
-        <StudioTableCard>
-          <table mix={studioDataTableStyles}>
-            <thead>
-              <tr>
-                <th>Time (UTC)</th>
-                <th>Action</th>
-                <th>Actor</th>
-                <th>Category</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((entry, idx) => (
-                <tr key={`${entry.created_at}-${entry.action}-${idx}`}>
-                  <td style="font-family:var(--hui-font-mono);font-size:0.75rem;white-space:nowrap">
-                    {formatUtcTimestamp(entry.created_at)}
-                  </td>
-                  <td>
-                    <div style="font-weight:600">
-                      {formatAuditActionLabel(entry.action)}
-                    </div>
-                    <div style="font-family:var(--hui-font-mono);font-size:0.73rem;color:var(--hui-muted)">
-                      {entry.action}
-                    </div>
-                  </td>
-                  <td style="font-size:0.82rem">
-                    <span title={entry.actor_did}>
-                      {displayAccountLabel(
-                        entry.actor_did,
-                        props.accountLabels,
-                      )}
-                    </span>
-                  </td>
-                  <td>
-                    <Badge>{entry.entity_kind}</Badge>
-                  </td>
+        {entries.length === 0 ? (
+          <StudioCard>
+            <p style="margin:0;color:var(--hui-muted);font-size:0.84rem">
+              No audit log entries recorded yet.
+            </p>
+          </StudioCard>
+        ) : (
+          <StudioTableCard>
+            <table mix={studioDataTableStyles}>
+              <thead>
+                <tr>
+                  <th>Time (UTC)</th>
+                  <th>Action</th>
+                  <th>Actor</th>
+                  <th>Category</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </StudioTableCard>
-      )}
-    </>
-  );
+              </thead>
+              <tbody>
+                {entries.map((entry, idx) => (
+                  <tr key={`${entry.created_at}-${entry.action}-${idx}`}>
+                    <td style="font-family:var(--hui-font-mono);font-size:0.75rem;white-space:nowrap">
+                      {formatUtcTimestamp(entry.created_at)}
+                    </td>
+                    <td>
+                      <div style="font-weight:600">
+                        {formatAuditActionLabel(entry.action)}
+                      </div>
+                      <div style="font-family:var(--hui-font-mono);font-size:0.73rem;color:var(--hui-muted)">
+                        {entry.action}
+                      </div>
+                    </td>
+                    <td style="font-size:0.82rem">
+                      <span title={entry.actor_did}>
+                        {displayAccountLabel(
+                          entry.actor_did,
+                          props.accountLabels,
+                        )}
+                      </span>
+                    </td>
+                    <td>
+                      <Badge>{entry.entity_kind}</Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </StudioTableCard>
+        )}
+      </>
+    );
   };
 }
 
@@ -614,131 +631,131 @@ export function PlowManagePage(handle: Handle<PlowManagePageProps>) {
   return () => {
     const props = handle.props;
     const { snapshot, activeTab } = props;
-  const caps = snapshot.capabilities;
+    const caps = snapshot.capabilities;
 
-  const navSections: StudioNavSection[] = [
-    {
-      title: "Operations",
-      items: [
-        {
-          id: "feeds",
-          label: "Feeds",
-          href: buildManageHref("feeds"),
-          active: activeTab === "feeds",
-          badge: props.sources.length,
-        },
-        {
-          id: "mailing-list",
-          label: "Mailing List",
-          href: buildManageHref("mailing-list"),
-          active: activeTab === "mailing-list",
-          badge: props.plowList ? props.plowList.counts.confirmed : null,
-        },
-      ],
-    },
-    {
-      title: "Governance",
-      items: [
-        ...(caps.isSuperadmin
-          ? [
-              {
-                id: "access",
-                label: "Access",
-                href: buildManageHref("access"),
-                active: activeTab === "access",
-              },
-            ]
-          : []),
-        {
-          id: "audit",
-          label: "Audit Log",
-          href: buildManageHref("audit"),
-          active: activeTab === "audit",
-        },
-      ],
-    },
-  ];
+    const navSections: StudioNavSection[] = [
+      {
+        title: "Operations",
+        items: [
+          {
+            id: "feeds",
+            label: "Feeds",
+            href: buildManageHref("feeds"),
+            active: activeTab === "feeds",
+            badge: props.sources.length,
+          },
+          {
+            id: "mailing-list",
+            label: "Mailing List",
+            href: buildManageHref("mailing-list"),
+            active: activeTab === "mailing-list",
+            badge: props.plowList ? props.plowList.counts.confirmed : null,
+          },
+        ],
+      },
+      {
+        title: "Governance",
+        items: [
+          ...(caps.isSuperadmin
+            ? [
+                {
+                  id: "access",
+                  label: "Access",
+                  href: buildManageHref("access"),
+                  active: activeTab === "access",
+                },
+              ]
+            : []),
+          {
+            id: "audit",
+            label: "Audit Log",
+            href: buildManageHref("audit"),
+            active: activeTab === "audit",
+          },
+        ],
+      },
+    ];
 
-  let tabContent: RemixNode;
-  switch (activeTab) {
-    case "mailing-list":
-      tabContent = <MailingListTab {...props} />;
-      break;
-    case "access":
-      tabContent = <AccessTab {...props} />;
-      break;
-    case "audit":
-      tabContent = <AuditTab {...props} />;
-      break;
-    default:
-      tabContent = <FeedsTab {...props} />;
-      break;
-  }
+    let tabContent: RemixNode;
+    switch (activeTab) {
+      case "mailing-list":
+        tabContent = <MailingListTab {...props} />;
+        break;
+      case "access":
+        tabContent = <AccessTab {...props} />;
+        break;
+      case "audit":
+        tabContent = <AuditTab {...props} />;
+        break;
+      default:
+        tabContent = <FeedsTab {...props} />;
+        break;
+    }
 
-  return (
-    <StudioDocument
-      title={`Manage · ${SITE_TITLE}`}
-      theme={plowStudioTheme}
-      clientScript="/assets/harbour-client.js"
-      head={<link rel="icon" type="image/png" href="/favicon.png" />}
-    >
-      <StudioShell
-        topLeft={
-          <>
-            <DomainSwitcher
-              currentId="hub:plow"
-              requestUrl={props.requestUrl}
-              enabled={caps.isSuperadmin}
-              homeHref={plowRoutes.manage.href()}
-            />
-            <span mix={studioTopSlashStyles}>/</span>
-            <span mix={studioTopCrumbStyles}>Manage</span>
-          </>
-        }
-        topRight={
-          <div style="display:flex;align-items:center;gap:0.45rem">
-            <a
-              href={plowRoutes.home.href()}
-              data-rmx-document
-              mix={topMapLinkStyles}
-            >
-              View Map ↗
-            </a>
-            <span mix={handleChipStyles} title={props.actor}>
-              {props.actor}
-            </span>
-          </div>
-        }
-        sidebar={
-          <StudioSidebarNav
-            sections={navSections}
-            footer={
-              <div mix={studioSidebarFooterRowStyles}>
-                <span style="font-size:0.74rem;color:var(--hui-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-                  {props.actor}
-                </span>
-                <a
-                  href={plowRoutes.home.href()}
-                  data-rmx-document
-                  mix={studioFooterLinkStyles}
-                >
-                  View Map ↗
-                </a>
-              </div>
-            }
-          />
-        }
+    return (
+      <StudioDocument
+        title={`Manage · ${SITE_TITLE}`}
+        theme={plowStudioTheme}
+        clientScript="/assets/harbour-client.js"
+        head={<link rel="icon" type="image/png" href="/favicon.png" />}
       >
-        <StudioMainPane>
-          {props.notice ? (
-            <Notice tone="success">{props.notice}</Notice>
-          ) : null}
-          {props.error ? <Notice tone="danger">{props.error}</Notice> : null}
-          {tabContent}
-        </StudioMainPane>
-      </StudioShell>
-    </StudioDocument>
-  );
+        <StudioShell
+          topLeft={
+            <>
+              <DomainSwitcher
+                currentId="hub:plow"
+                requestUrl={props.requestUrl}
+                enabled={caps.isSuperadmin}
+                homeHref={plowRoutes.manage.href()}
+              />
+              <span mix={studioTopSlashStyles}>/</span>
+              <span mix={studioTopCrumbStyles}>Manage</span>
+            </>
+          }
+          topRight={
+            <div style="display:flex;align-items:center;gap:0.45rem">
+              <a
+                href={plowRoutes.home.href()}
+                data-rmx-document
+                mix={topMapLinkStyles}
+              >
+                View Map ↗
+              </a>
+              <span mix={handleChipStyles} title={props.actor}>
+                {props.actor}
+              </span>
+            </div>
+          }
+          sidebar={
+            <StudioSidebarNav
+              sections={navSections}
+              footer={
+                <div mix={studioSidebarFooterRowStyles}>
+                  <span style="font-size:0.74rem;color:var(--hui-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                    {props.actor}
+                  </span>
+                  <a
+                    href={plowRoutes.home.href()}
+                    data-rmx-document
+                    mix={studioFooterLinkStyles}
+                  >
+                    View Map ↗
+                  </a>
+                </div>
+              }
+            />
+          }
+        >
+          <StudioMainPane>
+            {props.notice ? (
+              <Notice tone="success">{props.notice}</Notice>
+            ) : null}
+            {props.error ? <Notice tone="danger">{props.error}</Notice> : null}
+            {tabContent}
+          </StudioMainPane>
+        </StudioShell>
+      </StudioDocument>
+    );
   };
 }
 

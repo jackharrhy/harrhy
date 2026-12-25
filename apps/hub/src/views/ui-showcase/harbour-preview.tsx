@@ -1,5 +1,5 @@
 import { StudioSegmentedControl } from "@harrhy/ui/studio";
-import type { Handle, RemixNode } from "remix/component";
+import type { Handle } from "remix/component";
 import type { HarbourJobState } from "../../orbs/harbour-job.machine.gen.ts";
 import type {
   HarbourActorCapabilities,

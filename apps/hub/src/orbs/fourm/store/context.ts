@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { defineOrb, type OrbRuntime } from "@harrhy/orbit";
+import type { OrbRuntime } from "@harrhy/orbit";
 import {
   fourmChatMessages,
   fourmForumPosts,
@@ -14,13 +14,6 @@ import {
   fourmUsers,
 } from "../../fourm-schema.gen.ts";
 import { FourmError, type FourmUserRow } from "./types.ts";
-
-export const FourmOrb = defineOrb({
-  id: "harrhy.fourm",
-  schema: fourmSchema,
-  views: {},
-  methods: {},
-});
 
 export type FourmDb = OrbRuntime<typeof fourmSchema>["db"];
 

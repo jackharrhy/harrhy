@@ -276,8 +276,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         <TeaCmsEditor
           user={props.user}
           isOperator={Boolean(
-            hub.config.operatorDid &&
-              props.user.did === hub.config.operatorDid,
+            hub.config.operatorDid && props.user.did === hub.config.operatorDid,
           )}
           localDomain={props.localDomain}
           site={getSiteKit(props.siteId)}

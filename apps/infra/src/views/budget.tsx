@@ -94,8 +94,9 @@ export function TelemetryBudgetView(
     const { budget } = handle.props;
     const storagePct = Math.min(
       100,
-      Math.round((budget.databaseSizeBytes / budget.softCapStorageBytes) * 1000) /
-        10,
+      Math.round(
+        (budget.databaseSizeBytes / budget.softCapStorageBytes) * 1000,
+      ) / 10,
     );
     const disk = budget.disk;
     const diskPct = disk

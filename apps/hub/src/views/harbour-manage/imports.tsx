@@ -128,89 +128,89 @@ export function ImportsTab(
 
     return (
       <>
-      <HarbourPageHeader
-        title="Automated Imports"
-        count={snapshot.importSources.length}
-        description="Connected job boards and automated feeds."
-        createHref={buildHref({ tab: "imports", new: "1" })}
-        createLabel="+ New Source"
-      />
+        <HarbourPageHeader
+          title="Automated Imports"
+          count={snapshot.importSources.length}
+          description="Connected job boards and automated feeds."
+          createHref={buildHref({ tab: "imports", new: "1" })}
+          createLabel="+ New Source"
+        />
 
-      {snapshot.importSources.length === 0 ? (
-        <div mix={listCardStyles}>
-          <div mix={emptyStateStyles}>
-            <Text tone="muted">
-              No automated import sources configured yet.
-            </Text>
+        {snapshot.importSources.length === 0 ? (
+          <div mix={listCardStyles}>
+            <div mix={emptyStateStyles}>
+              <Text tone="muted">
+                No automated import sources configured yet.
+              </Text>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div mix={tableCardStyles}>
-          <table mix={harbourTableStyles}>
-            <thead>
-              <tr>
-                <th scope="col">Source</th>
-                <th scope="col">Feed Type</th>
-                <th scope="col">Status</th>
-                <th scope="col">Last Run</th>
-                <th scope="col" data-align="right">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {snapshot.importSources.map((src) => {
-                const statusTone: HarbourBadgeTone = !src.enabled
-                  ? "muted"
-                  : src.last_status === "error"
-                    ? "danger"
-                    : "success";
-                const statusLabel = !src.enabled
-                  ? "Paused"
-                  : src.last_status === "error"
-                    ? "Error"
-                    : "Active";
-                return (
-                  <tr key={src.source_id}>
-                    <td>
-                      <strong style="font-size:0.88rem;font-weight:600">
-                        {src.source_id}
-                      </strong>
-                    </td>
-                    <td>
-                      <HarbourBadge tone="soft">{src.adapter}</HarbourBadge>
-                    </td>
-                    <td>
-                      <HarbourBadge tone={statusTone}>
-                        {statusLabel}
-                      </HarbourBadge>
-                    </td>
-                    <td style="color:var(--hui-muted);white-space:nowrap">
-                      {src.last_run_at
-                        ? formatDateTime(src.last_run_at)
-                        : "Never"}
-                    </td>
-                    <td data-align="right">
-                      <div data-sh-actions="1" mix={rowActionsStyles}>
-                        <ButtonLink
-                          href={buildHref({
-                            tab: "imports",
-                            edit: src.source_id,
-                          })}
-                          variant="secondary"
-                        >
-                          Edit
-                        </ButtonLink>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
+        ) : (
+          <div mix={tableCardStyles}>
+            <table mix={harbourTableStyles}>
+              <thead>
+                <tr>
+                  <th scope="col">Source</th>
+                  <th scope="col">Feed Type</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Last Run</th>
+                  <th scope="col" data-align="right">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {snapshot.importSources.map((src) => {
+                  const statusTone: HarbourBadgeTone = !src.enabled
+                    ? "muted"
+                    : src.last_status === "error"
+                      ? "danger"
+                      : "success";
+                  const statusLabel = !src.enabled
+                    ? "Paused"
+                    : src.last_status === "error"
+                      ? "Error"
+                      : "Active";
+                  return (
+                    <tr key={src.source_id}>
+                      <td>
+                        <strong style="font-size:0.88rem;font-weight:600">
+                          {src.source_id}
+                        </strong>
+                      </td>
+                      <td>
+                        <HarbourBadge tone="soft">{src.adapter}</HarbourBadge>
+                      </td>
+                      <td>
+                        <HarbourBadge tone={statusTone}>
+                          {statusLabel}
+                        </HarbourBadge>
+                      </td>
+                      <td style="color:var(--hui-muted);white-space:nowrap">
+                        {src.last_run_at
+                          ? formatDateTime(src.last_run_at)
+                          : "Never"}
+                      </td>
+                      <td data-align="right">
+                        <div data-sh-actions="1" mix={rowActionsStyles}>
+                          <ButtonLink
+                            href={buildHref({
+                              tab: "imports",
+                              edit: src.source_id,
+                            })}
+                            variant="secondary"
+                          >
+                            Edit
+                          </ButtonLink>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
     );
   };
 }

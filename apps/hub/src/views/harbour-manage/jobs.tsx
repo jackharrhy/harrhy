@@ -128,93 +128,93 @@ export function JobRow(
 
     return (
       <div data-vt-row="1" mix={flatRowStyles}>
-      <div style="display:flex;align-items:flex-start;gap:0.85rem;min-width:0;flex:1">
-        <div style="margin-top:0.08rem;flex-shrink:0">
-          <RecordThumb
-            src={job.entity_logo_r2_key}
-            name={job.entity_name || "SH"}
-          />
-        </div>
-        <div style="display:flex;flex-direction:column;gap:0.26rem;min-width:0;flex:1">
-          <div style="display:flex;align-items:center;gap:0.48rem;flex-wrap:wrap">
-            <strong style="font-size:0.91rem;font-weight:600;color:var(--hui-ink);line-height:1.35">
-              {job.job_title}
-            </strong>
-            {showStatusBadge && (
-              <HarbourBadge tone={jobStatusBadgeTone(status)}>
-                {JOB_STATUS_LABELS[status] ?? job.job_status}
-              </HarbourBadge>
-            )}
+        <div style="display:flex;align-items:flex-start;gap:0.85rem;min-width:0;flex:1">
+          <div style="margin-top:0.08rem;flex-shrink:0">
+            <RecordThumb
+              src={job.entity_logo_r2_key}
+              name={job.entity_name || "SH"}
+            />
           </div>
-          <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;font-size:0.8rem;color:var(--hui-muted);line-height:1.4">
-            <span style="font-weight:500;color:var(--hui-ink)">
-              {job.entity_name}
-            </span>
-            {job.department ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{job.department}</span>
-              </>
-            ) : null}
-            {job.job_location ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{job.job_location}</span>
-              </>
-            ) : null}
-            <span aria-hidden="true">·</span>
-            <span style="font-variant-numeric:tabular-nums">
-              {formatShortDate(job.posted_at)}
-            </span>
-            {job.workplace_type ? (
-              <HarbourBadge tone={workplaceBadgeTone(job.workplace_type)}>
-                {job.workplace_type}
-              </HarbourBadge>
-            ) : null}
-            {job.affiliations.map((aff) => (
-              <HarbourBadge key={aff} tone="default">
-                {formatAffLabel(aff)}
-              </HarbourBadge>
-            ))}
-            {job.tags.slice(0, 3).map((tag) => (
-              <HarbourBadge key={tag} tone="soft">
-                {tag}
-              </HarbourBadge>
-            ))}
+          <div style="display:flex;flex-direction:column;gap:0.26rem;min-width:0;flex:1">
+            <div style="display:flex;align-items:center;gap:0.48rem;flex-wrap:wrap">
+              <strong style="font-size:0.91rem;font-weight:600;color:var(--hui-ink);line-height:1.35">
+                {job.job_title}
+              </strong>
+              {showStatusBadge && (
+                <HarbourBadge tone={jobStatusBadgeTone(status)}>
+                  {JOB_STATUS_LABELS[status] ?? job.job_status}
+                </HarbourBadge>
+              )}
+            </div>
+            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;font-size:0.8rem;color:var(--hui-muted);line-height:1.4">
+              <span style="font-weight:500;color:var(--hui-ink)">
+                {job.entity_name}
+              </span>
+              {job.department ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{job.department}</span>
+                </>
+              ) : null}
+              {job.job_location ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{job.job_location}</span>
+                </>
+              ) : null}
+              <span aria-hidden="true">·</span>
+              <span style="font-variant-numeric:tabular-nums">
+                {formatShortDate(job.posted_at)}
+              </span>
+              {job.workplace_type ? (
+                <HarbourBadge tone={workplaceBadgeTone(job.workplace_type)}>
+                  {job.workplace_type}
+                </HarbourBadge>
+              ) : null}
+              {job.affiliations.map((aff) => (
+                <HarbourBadge key={aff} tone="default">
+                  {formatAffLabel(aff)}
+                </HarbourBadge>
+              ))}
+              {job.tags.slice(0, 3).map((tag) => (
+                <HarbourBadge key={tag} tone="soft">
+                  {tag}
+                </HarbourBadge>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
 
-      <div data-sh-actions="1" mix={rowActionsStyles}>
-        {availableActions.map((action) => (
-          <form
-            key={action.event}
-            method="post"
-            action={actionPath}
-            mix={inlineFormStyles}
-          >
-            <input type="hidden" name="op" value="moderateJob" />
-            {returnTo && (
-              <input type="hidden" name="return_to" value={returnTo} />
-            )}
-            <input type="hidden" name="tab" value={tab} />
-            {statusFilter && (
-              <input type="hidden" name="status" value={statusFilter} />
-            )}
-            <input type="hidden" name="job_id" value={job.job_id} />
-            <input type="hidden" name="event" value={action.event} />
-            <Button type="submit" variant={action.variant}>
-              {action.label}
-            </Button>
-          </form>
-        ))}
-        {editHref && (
-          <ButtonLink href={editHref} data-vt-hero="1" variant="quiet">
-            Edit
-          </ButtonLink>
-        )}
+        <div data-sh-actions="1" mix={rowActionsStyles}>
+          {availableActions.map((action) => (
+            <form
+              key={action.event}
+              method="post"
+              action={actionPath}
+              mix={inlineFormStyles}
+            >
+              <input type="hidden" name="op" value="moderateJob" />
+              {returnTo && (
+                <input type="hidden" name="return_to" value={returnTo} />
+              )}
+              <input type="hidden" name="tab" value={tab} />
+              {statusFilter && (
+                <input type="hidden" name="status" value={statusFilter} />
+              )}
+              <input type="hidden" name="job_id" value={job.job_id} />
+              <input type="hidden" name="event" value={action.event} />
+              <Button type="submit" variant={action.variant}>
+                {action.label}
+              </Button>
+            </form>
+          ))}
+          {editHref && (
+            <ButtonLink href={editHref} data-vt-hero="1" variant="quiet">
+              Edit
+            </ButtonLink>
+          )}
+        </div>
       </div>
-    </div>
     );
   };
 }

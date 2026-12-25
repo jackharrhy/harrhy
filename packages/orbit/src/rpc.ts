@@ -38,9 +38,9 @@ function isStandardJsonSchema(
   ];
   return Boolean(
     std &&
-      typeof std === "object" &&
-      std.jsonSchema &&
-      typeof (std.jsonSchema as Record<string, unknown>).input === "function",
+    typeof std === "object" &&
+    std.jsonSchema &&
+    typeof (std.jsonSchema as Record<string, unknown>).input === "function",
   );
 }
 

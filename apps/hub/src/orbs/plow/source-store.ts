@@ -108,16 +108,12 @@ export async function createPlowSourceStore(
         db.select().from(plowSourceState).all(),
     },
     queries: {
-      stats: orbQuery(
-        z.object({}),
-        () => stats(),
-        { description: "Read source poller health state and archived R2 days" },
-      ),
-      state: orbQuery(
-        z.object({}),
-        () => readState(),
-        { description: "Read current poller health state for this AVL source" },
-      ),
+      stats: orbQuery(z.object({}), () => stats(), {
+        description: "Read source poller health state and archived R2 days",
+      }),
+      state: orbQuery(z.object({}), () => readState(), {
+        description: "Read current poller health state for this AVL source",
+      }),
       coverage: orbQuery(
         z.object({
           since: z.number().int().min(0).describe("Start epoch ms"),
@@ -147,19 +143,12 @@ export async function createPlowSourceStore(
       ),
     },
     methods: {
-      poll: orbMethod(
-        z.object({}),
-        () => poll(),
-        { description: "Poll upstream AVL feed once and push live vehicles" },
-      ),
-      archiveExpiredDays: orbMethod(
-        z.object({}),
-        () => archiveExpiredDays(),
-        {
-          description:
-            "Archive hot positions older than retention window to R2",
-        },
-      ),
+      poll: orbMethod(z.object({}), () => poll(), {
+        description: "Poll upstream AVL feed once and push live vehicles",
+      }),
+      archiveExpiredDays: orbMethod(z.object({}), () => archiveExpiredDays(), {
+        description: "Archive hot positions older than retention window to R2",
+      }),
     },
   });
   const runtime = new OrbRuntime(storage, plowSourceOrb, {
@@ -170,8 +159,8 @@ export async function createPlowSourceStore(
             action.kind !== "method" ||
             Boolean(
               options.operatorDid &&
-                principal?.did &&
-                principal.did === options.operatorDid,
+              principal?.did &&
+              principal.did === options.operatorDid,
             )
         : undefined,
   });
