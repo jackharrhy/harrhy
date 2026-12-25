@@ -43,7 +43,6 @@ function Document(
         <link rel="stylesheet" href="/static/style.css" />
         <link rel="manifest" href="/static/manifest.json" />
         <meta name="theme-color" content="#00ccff" />
-        <script type="module" src="/assets/fourm-htmx.js" />
       </head>
       <body
         class="fourm-shell"
@@ -102,7 +101,7 @@ function Document(
         >
           {handle.props.children}
         </main>
-        <script defer src="/static/app.js" />
+        <script type="module" src="/assets/fourm-client.js" />
       </body>
     </html>
   );

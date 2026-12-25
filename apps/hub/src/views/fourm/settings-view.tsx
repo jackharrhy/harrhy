@@ -879,7 +879,7 @@ function Settings(
           </SettingsForm>
         </details>
       </section>
-      <script type="module" src="/static/codemirror.js" />
+      <script type="module" src="/assets/fourm-codemirror.js" />
     </>
   );
 }

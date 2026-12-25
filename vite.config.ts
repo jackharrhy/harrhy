@@ -13,7 +13,7 @@ export default defineConfig({
       "**/.cloudflare/**",
       // sops-encrypted secrets: written by sops, never by the formatter.
       "**/*.enc.yaml",
-      // The legacy 4orm browser bundle, served as-is.
+      // 4orm's service worker, manifest and stylesheet, served as-is.
       "apps/hub/public/fourm/static/**",
     ],
   },
