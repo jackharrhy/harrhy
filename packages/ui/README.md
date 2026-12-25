@@ -5,9 +5,10 @@ Reusable Remix 3 native components, scoped semantic themes and part recipes. App
 ## Entry points
 
 - `@harrhy/ui`: compatible legacy styles only, safe for current Worker consumers.
-- `@harrhy/ui/native`: native controls (including Button with optional async action), fields, surfaces and layout.
+- `@harrhy/ui/native`: native controls (including Button with optional async action, CopyButton, SearchableSelect/Combobox, TagCombobox, and Pagination), fields, surfaces and layout.
 - `@harrhy/ui/icons`: decorative semantic icons with SVG defaults and optional partial `IconSet` overrides. Label the enclosing control, not the glyph.
-- `@harrhy/ui/interactive`: native modal and official tabs/select/accordion/menu compositions.
+- `@harrhy/ui/interactive`: native modal and official tabs/select/accordion/menu compositions (also re-exports SearchableSelect/Combobox and client binders).
+- `@harrhy/ui/client`: idempotent progressive-enhancement binders (`bindUiEnhancements`, `bindSearchableSelects`, `bindCopyButtons`, `bindAutoSubmitSelects`, `bindTagComboboxes`, `copyTextToClipboard`) for Vite client entrypoints.
 - `@harrhy/ui/code`: native SSR code blocks and caller-prepared unified diffs.
 - `@harrhy/ui/highlight`: optional standalone Pierre Highlights token preparation and escaped source HTML.
 - `@harrhy/ui/rehype-highlight`: optional safe fenced-code HAST transformation.
@@ -70,6 +71,7 @@ The native entry also exports:
 - `NavigationMenu` and `NavigationMenuLink` are named native route navigation with `aria-current="page"` supplied by the app. They are intentionally ordinary links, **not** a popup navigation-menu/menubar widget or roving-focus toolbar. Route links and official Tabs share `navigationStripStyles`/`navigationItemStyles` recipes; the Explorer combines them under one Navigation entry. Links open another URL with native Tab traversal; tabs switch panels here with upstream arrow-key behavior. The APIs stay separate so callers cannot accidentally apply tab-widget roles to route links.
 - `TableContainer`, `Table`, `TableCaption`, `TableHeader`, `TableBody`, `TableFooter`, `TableRow`, `TableHead`, `TableCell` retain native table structure. TableHead defaults to column scope; set `scope="row"` for row headers. Container only provides bounded horizontal overflow; add a name, `role="region"` and `tabindex={0}` when keyboard scrolling is needed. TableContainer owns the single outer border; Table owns separators above following rows, including section boundaries. Rows do not add a second bottom border. Table tokens cover cell density, surface/stripe, container surface, header text size/treatment, column separators and border color. The container surface defaults to the table surface; translucent themes can use a transparent container to avoid painting alpha twice. Radio uses its source desktop paper/wash header, fine grid and compact typography; Clean/Artbin stay flat. Sorting, selection, pagination and data models remain app-owned.
 - `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` render native details/summary/div. Use native `open`, `name` and toggle events; summary must be the first child. This is not the SDK imperative Collapsible controller. It works without hydration; use Accordion for an interactive grouped widget.
+- `SearchableSelect` (aliased as `Combobox`) and `TagCombobox` render SSR-safe searchable single-select (`<details>` + `<summary>` + hidden `<input>` + listbox with optional logos, monograms, badges and clear option) and multi-tag chip comboboxes. `CopyButton` renders a themed clipboard trigger, and `Pagination` (with `createOffsetPageHrefBuilder`) renders pure SSR top/bottom pagination landmarks. Hydrated subtrees handle events via Remix `on(...)`; SSR pages call `bindUiEnhancements()` from `@harrhy/ui/client` once in their client entrypoint.
 
 No EmptyState, Item or SectionHeading wrapper is exported. Theme tokens apply to these small parts without installing an app shell.
 

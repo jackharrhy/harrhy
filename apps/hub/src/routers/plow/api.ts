@@ -1,0 +1,517 @@
+import { jsonResponse } from "@harrhy/orbit/http";
+import { PLOW_ORIGIN } from "../../env.ts";
+import { PLOW_API_GROUPS, PLOW_API_NOTICE } from "../../plow/api-docs.ts";
+import {
+  CAMERA_CREDIT,
+  cameraCredit,
+  PLOW_USER_AGENT,
+} from "../../plow/cameras.ts";
+import { SCHOOLS_CREDIT } from "../../plow/closures.ts";
+import { parseBbox, trailsToFeatureCollection } from "../../plow/coverage.ts";
+import { plowRoutes } from "../../plow/routes.ts";
+import {
+  RADAR_KEY_PATTERN,
+  RADAR_KEY_PREFIX,
+  radarTileSourceUrl,
+} from "../../plow/weather.ts";
+import { renderHtml } from "../../views/html.ts";
+import { renderPlowApiPage } from "../../views/plow.tsx";
+import type { PlowActions, PlowClient } from "./client.ts";
+import {
+  cachedJson,
+  edgeCached,
+  jsonOr502,
+  LIVE_CACHE_CONTROL,
+  liveFeatureCollection,
+  loadSources,
+  MAX_HOURS,
+  resolveCoverageWindow,
+  roadResponse,
+  searchAddress,
+  selectedSources,
+} from "./helpers.ts";
+
+export function createApiActions(
+  client: PlowClient,
+  options: { now: () => number; fetchFn: typeof fetch },
+): Pick<
+  PlowActions,
+  | "apiIndex"
+  | "apiVehicles"
+  | "apiSources"
+  | "apiCoverage"
+  | "apiSearch"
+  | "apiCameras"
+  | "apiCamera"
+  | "apiCameraStream"
+  | "apiSightings"
+  | "cameraLive"
+  | "cameraFrame"
+  | "apiRoads"
+  | "apiRoadEvents"
+  | "apiFerries"
+  | "apiWeather"
+  | "apiWeatherForecast"
+  | "weatherFrame"
+  | "weatherTile"
+  | "apiStreets"
+  | "apiStreetPasses"
+  | "apiStreetHistory"
+  | "apiSnowRemoval"
+  | "apiPower"
+  | "apiPowerHistory"
+  | "apiPowerArea"
+  | "apiClosures"
+  | "apiSchoolHistory"
+  | "apiTransit"
+  | "apiTransitRoutes"
+  | "apiTransitLateness"
+> {
+  const { now, fetchFn } = options;
+
+  return {
+    apiIndex({ request }) {
+      // Browsers get the docs page; scripts asking for JSON keep the index.
+      const accept = request.headers.get("Accept") ?? "";
+      if (accept.includes("text/html"))
+        return renderHtml(renderPlowApiPage({ origin: PLOW_ORIGIN }));
+      return jsonResponse({
+        name: "Where the Plow",
+        endpoints: {
+          vehicles: plowRoutes.apiVehicles.href(),
+          coverage: plowRoutes.apiCoverage.href(),
+          sources: plowRoutes.apiSources.href(),
+          live_websocket: plowRoutes.live.href(),
+          mcp: plowRoutes.mcp.href(),
+        },
+        docs: new URL(plowRoutes.apiIndex.href(), PLOW_ORIGIN).href,
+        notice: PLOW_API_NOTICE,
+        groups: PLOW_API_GROUPS,
+      });
+    },
+
+    async apiVehicles({ request }) {
+      return cachedJson(
+        request,
+        liveFeatureCollection(await client.readLive()),
+        LIVE_CACHE_CONTROL,
+      );
+    },
+
+    async apiSources({ request }) {
+      return cachedJson(
+        request,
+        { sources: await loadSources(client) },
+        "public, max-age=30",
+      );
+    },
+
+    async apiCoverage({ request, url }) {
+      const window = resolveCoverageWindow(url, now());
+      if ("error" in window) return jsonResponse({ error: window.error }, 400);
+      const rawBbox = url.searchParams.get("bbox");
+      const bbox = parseBbox(rawBbox);
+      if (rawBbox && !bbox)
+        return jsonResponse(
+          { error: "bbox must be west,south,east,north" },
+          400,
+        );
+      const recent = now() - window.until < 3_600_000;
+      return edgeCached(request, async () => {
+        const vehicle = url.searchParams.get("vehicle");
+        const trails = (
+          await Promise.all(
+            selectedSources(url).map((s) =>
+              client
+                .coverage(s.id, { ...window, ...(bbox ? { bbox } : {}) })
+                .catch(() => []),
+            ),
+          )
+        )
+          .flat()
+          .filter((t) => !vehicle || t.vehicleId === vehicle);
+        return cachedJson(
+          request,
+          trailsToFeatureCollection(trails),
+          recent ? "public, max-age=60" : "public, max-age=86400",
+        );
+      });
+    },
+
+    async apiSearch({ request, url }) {
+      const q = (url.searchParams.get("q") ?? "").trim().replace(/\s+/g, " ");
+      if (q.length < 3 || q.length > 120) {
+        return jsonResponse({ error: "q must be 3-120 characters" }, 400);
+      }
+      const key = new Request(
+        `https://plow-search.internal/?q=${encodeURIComponent(q.toLowerCase())}`,
+      );
+      return edgeCached(key, async () => {
+        try {
+          const results = await searchAddress(q, fetchFn);
+          return cachedJson(request, { results }, "public, max-age=86400");
+        } catch {
+          return jsonResponse(
+            { error: "Search is unavailable right now" },
+            502,
+            "no-store",
+          );
+        }
+      });
+    },
+
+    async apiCameras({ request }) {
+      const cameras = await client.listCameras();
+      return cachedJson(
+        request,
+        {
+          credit: CAMERA_CREDIT,
+          cameras: cameras.map((c) => ({
+            id: c.camera_id,
+            provider: c.provider,
+            name: c.camera_name,
+            roadway: c.roadway,
+            view: c.view_note,
+            lng: c.lng,
+            lat: c.lat,
+            state: c.camera_state,
+            live_image: c.image_url
+              ? plowRoutes.cameraLive.href({ id: c.camera_id })
+              : null,
+            stream: c.feed_url
+              ? plowRoutes.apiCameraStream.href({ id: c.camera_id })
+              : null,
+            archived: c.archive_enabled === 1,
+            last_frame_at: c.last_frame_at,
+            last_sighting_at: c.last_sighting_at,
+          })),
+        },
+        "public, max-age=60",
+      );
+    },
+
+    async apiCamera({ request, params, url }) {
+      const hours = Math.min(
+        Math.max(Number(url.searchParams.get("hours") ?? 24) || 24, 1),
+        MAX_HOURS,
+      );
+      const detail = await client.cameraDetail(
+        params.id,
+        now() - hours * 3_600_000,
+      );
+      if (!detail) return jsonResponse({ error: "Unknown camera" }, 404);
+      return cachedJson(
+        request,
+        {
+          id: detail.camera.camera_id,
+          name: detail.camera.camera_name,
+          state: detail.camera.camera_state,
+          credit: cameraCredit(detail.camera.provider),
+          frames: detail.frames.map((f) => ({
+            at: f.captured_at,
+            url: plowRoutes.cameraFrame.href({ key: f.r2_key }),
+            plows: f.plow_count,
+          })),
+          sightings: detail.sightings.map((s) => ({
+            at: s.captured_at,
+            source: s.source_id,
+            vehicle_id: s.vehicle_id,
+            vehicle: s.description,
+            type: s.vehicle_type,
+            distance_m: s.distance_m,
+          })),
+        },
+        "public, max-age=60",
+      );
+    },
+
+    async apiCameraStream({ params }) {
+      try {
+        const hls = await client.cameraStream(params.id);
+        if (!hls)
+          return jsonResponse(
+            { error: "No live stream for this camera" },
+            404,
+          );
+        return jsonResponse({ hls }, 200, "public, max-age=300");
+      } catch {
+        return jsonResponse(
+          { error: "Stream unavailable right now" },
+          502,
+          "no-store",
+        );
+      }
+    },
+
+    async apiSightings({ request, url }) {
+      const limit = Number(url.searchParams.get("limit") ?? 30) || 30;
+      const rows = await client.recentSightings(limit);
+      return cachedJson(
+        request,
+        {
+          sightings: rows.map((s) => ({
+            at: s.captured_at,
+            camera_id: s.camera_id,
+            camera: s.camera_name,
+            source: s.source_id,
+            vehicle: s.description,
+            type: s.vehicle_type,
+            distance_m: s.distance_m,
+            frame: s.frame_key
+              ? plowRoutes.cameraFrame.href({ key: s.frame_key })
+              : null,
+          })),
+        },
+        "public, max-age=60",
+      );
+    },
+
+    async cameraLive({ request, params }) {
+      return edgeCached(request, async () => {
+        const detail = await client.cameraDetail(params.id, now());
+        const src = detail?.camera.image_url;
+        if (!src) return new Response("Not found", { status: 404 });
+        const upstream = await fetchFn(src, {
+          headers: { "User-Agent": PLOW_USER_AGENT },
+          signal: AbortSignal.timeout(10_000),
+        }).catch(() => null);
+        if (!upstream?.ok)
+          return new Response("Camera unavailable", { status: 502 });
+        const headers = new Headers({
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "public, max-age=60",
+        });
+        const lastModified = upstream.headers.get("Last-Modified");
+        if (lastModified) headers.set("Last-Modified", lastModified);
+        return new Response(upstream.body, { headers });
+      });
+    },
+
+    async cameraFrame({ params }) {
+      const { key } = params;
+      if (
+        !/^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.jpg$/.test(key)
+      ) {
+        return new Response("Not found", { status: 404 });
+      }
+      const body = await client.readCameraFrame(key);
+      if (!body) return new Response("Not found", { status: 404 });
+      return new Response(body, {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      });
+    },
+
+    async apiRoads({ request }) {
+      return roadResponse(request, () => client.roadConditions());
+    },
+
+    async apiRoadEvents({ request }) {
+      return roadResponse(request, () => client.roadEvents());
+    },
+
+    async apiFerries({ request }) {
+      return roadResponse(request, () => client.ferries());
+    },
+
+    async apiWeather({ request }) {
+      return jsonOr502(
+        request,
+        () => client.weather(plowRoutes.weatherFrame.href({ key: "" })),
+        "public, max-age=60",
+        "Weather unavailable right now",
+      );
+    },
+
+    async apiWeatherForecast({ request }) {
+      return jsonOr502(
+        request,
+        async () => {
+          const f = await client.weatherForecast();
+          if (!f) throw new Error("No forecast yet");
+          return f;
+        },
+        "public, max-age=600",
+        "Forecast unavailable right now",
+      );
+    },
+
+    async weatherFrame({ params }) {
+      const key = `${RADAR_KEY_PREFIX}${params.key}`;
+      if (!RADAR_KEY_PATTERN.test(key))
+        return new Response("Not found", { status: 404 });
+      const body = await client.readWeatherFrame(key);
+      if (!body) return new Response("Not found", { status: 404 });
+      return new Response(body, {
+        headers: {
+          "Content-Type": "image/png",
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      });
+    },
+
+    async weatherTile({ request, params }) {
+      // kind/at/z/x/y.png
+      const m = /^([a-z]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(
+        params.path,
+      );
+      const at = Number(m?.[2]);
+      const source = m
+        ? radarTileSourceUrl(
+            m[1]!,
+            at,
+            Number(m[3]),
+            Number(m[4]),
+            Number(m[5]),
+          )
+        : null;
+      if (!source || at > now() + 10 * 60_000)
+        return new Response("Not found", { status: 404 });
+      return edgeCached(request, async () => {
+        const res = await fetchFn(source).catch(() => null);
+        const type = res?.headers.get("Content-Type") ?? "";
+        if (res?.ok && type.startsWith("image/png"))
+          return new Response(res.body, {
+            headers: {
+              "Content-Type": "image/png",
+              "Cache-Control": "public, max-age=31536000, immutable",
+            },
+          });
+        // GeoMet answers XML when the scan is outside its window: gone, not broken.
+        if (res?.ok)
+          return new Response("Not found", {
+            status: 404,
+            headers: { "Cache-Control": "public, max-age=300" },
+          });
+        return new Response("Radar unavailable right now", {
+          status: 502,
+          headers: { "Cache-Control": "no-store" },
+        });
+      });
+    },
+
+    async apiStreets({ request }) {
+      return jsonOr502(
+        request,
+        () => client.streets(),
+        "public, max-age=3600",
+        "Streets unavailable right now",
+      );
+    },
+
+    async apiStreetPasses({ request }) {
+      return jsonOr502(
+        request,
+        () => client.streetPasses(),
+        "public, max-age=60",
+        "Street passes unavailable right now",
+      );
+    },
+
+    async apiStreetHistory({ request, params }) {
+      const id = Number(params.id);
+      if (!Number.isInteger(id) || id < 0)
+        return jsonResponse({ error: "Unknown street" }, 404, "no-store");
+      return jsonOr502(
+        request,
+        async () => ({ id, passes: await client.streetHistory(id) }),
+        "public, max-age=60",
+        "Street passes unavailable right now",
+      );
+    },
+
+    async apiSnowRemoval({ request }) {
+      return jsonOr502(
+        request,
+        () => client.snowRemoval(),
+        "public, max-age=300",
+        "Snow removal unavailable right now",
+      );
+    },
+
+    async apiPower({ request }) {
+      return jsonOr502(
+        request,
+        () => client.power(),
+        "public, max-age=60",
+        "Power outages unavailable right now",
+      );
+    },
+
+    async apiPowerHistory({ request, url }) {
+      const days = Number(url.searchParams.get("days") ?? 7) || 7;
+      return jsonOr502(
+        request,
+        () => client.powerHistory(days),
+        "public, max-age=120",
+        "Power history unavailable right now",
+      );
+    },
+
+    async apiPowerArea({ request, params }) {
+      if (!/^[0-9a-f]{16}$/.test(params.key))
+        return jsonResponse({ error: "Unknown area" }, 404, "no-store");
+      return jsonOr502(
+        request,
+        async () => ({
+          key: params.key,
+          outages: await client.powerArea(params.key),
+        }),
+        "public, max-age=120",
+        "Power history unavailable right now",
+      );
+    },
+
+    async apiClosures({ request }) {
+      return jsonOr502(
+        request,
+        () => client.closures(),
+        "public, max-age=60",
+        "Closures unavailable right now",
+      );
+    },
+
+    async apiSchoolHistory({ request, url }) {
+      const days = Number(url.searchParams.get("days") ?? 30) || 30;
+      return jsonOr502(
+        request,
+        async () => ({
+          credit: SCHOOLS_CREDIT,
+          schools: await client.schoolHistory(days),
+        }),
+        "public, max-age=300",
+        "School history unavailable right now",
+      );
+    },
+
+    async apiTransit({ request }) {
+      return jsonOr502(
+        request,
+        () => client.transit(),
+        "public, max-age=10",
+        "Buses unavailable right now",
+      );
+    },
+
+    async apiTransitRoutes({ request }) {
+      return jsonOr502(
+        request,
+        () => client.transitRoutes(),
+        "public, max-age=3600",
+        "Bus routes unavailable right now",
+      );
+    },
+
+    async apiTransitLateness({ request, url }) {
+      const days = Number(url.searchParams.get("days") ?? 1) || 1;
+      return jsonOr502(
+        request,
+        () => client.transitLateness(days),
+        "public, max-age=60",
+        "Bus history unavailable right now",
+      );
+    },
+  };
+}

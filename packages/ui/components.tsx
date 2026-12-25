@@ -314,3 +314,6 @@ function AsyncButton(handle: Handle<AsyncButtonProps>) {
 }
 
 export * from "./parts.tsx";
+export * from "./combobox.tsx";
+export * from "./copy-button.tsx";
+export * from "./pagination.tsx";
