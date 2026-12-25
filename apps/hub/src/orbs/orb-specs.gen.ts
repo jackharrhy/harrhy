@@ -75,4 +75,5 @@ export const HUB_ORB_CLASSES = [
   { className: "FourmOrbObject", binding: "FOURM_ORBS" },
   { className: "ListsOrbObject", binding: "LISTS_ORBS" },
   { className: "FireOrbObject", binding: "FIRE_ORBS" },
+  { className: "ArtbinOrbObject", binding: "ARTBIN_ORBS" },
 ] as const;

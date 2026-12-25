@@ -46,6 +46,7 @@ def siteBrands : List Brand :=
   , site "hub:plow" "Where the Plow" "🌨️" "#627e96" (subdomain := some "plow") (managePath := some "/manage")
   , site "hub:siliconharbour" "Silicon Harbour" "⛵" "#a3c4d1" (subdomain := some "siliconharbour") (customDomain := some "siliconharbour.dev") (managePath := some "/manage")
   , site "hub:fourm" "4orm" "💬" "#638e99" (subdomain := some "4orm")
+  , site "hub:artbin" "Artbin" "🎨" "#5f6368" (subdomain := some "artbin")
   , site "app:ui" "UI showcase" "🧩" "#dcb9c8" (subdomain := some "ui")
   , site "app:auth" "Auth" "🔑" "#7f8793" (subdomain := some "auth")
   , site "hub:jack" "harrhy.xyz (Jack's garden)" "🍵" "#698977"
@@ -63,6 +64,7 @@ def nodeBrands : List Brand :=
   , b "r2:telemetry_archives" "R2 telemetry archives" "🐿️" "#d4c2a4"
   , b "r2:plow_archives" "R2 plow archives" "⛄" "#627e93"
   , b "r2:fourm_media" "R2 4orm uploads" "🧺" "#9cc7c9"
+  , b "r2:artbin_media" "R2 Artbin assets" "🎨" "#5f6368"
   , b "atproto:pds" "ATProto PDS & Spaces" "🦋" "#b1d0e0"
   , b "ext:blocklists" "IP blocklists" "🚫" "#c1ccd7"
   , b "ext:nightmail" "nightmail.dev" "🌙" "#4d5371"
@@ -93,6 +95,7 @@ def nodeBrands : List Brand :=
   , b "do:FourmOrbObject" "FourmOrb" "💬" "#638e99"
   , b "do:ListsOrbObject" "ListsOrb" "🕊️" "#7986a2"
   , b "do:FireOrbObject" "FireOrb" "🔥" "#6a4d48"
+  , b "do:ArtbinOrbObject" "ArtbinOrb" "🎨" "#5f6368"
   ]
 
 def allBrands : List Brand := siteBrands ++ nodeBrands

@@ -29,6 +29,7 @@ import { GardenNotFound, GardenPage } from "../views/garden.tsx";
 import { renderHtml } from "../views/html.ts";
 import { renderNowPlayingFragment } from "../views/now-playing.tsx";
 import { createAuthRouter } from "./auth.ts";
+import { handleArtbinRequest, renderArtbinErrorPage } from "./artbin/index.tsx";
 import { handleFireApi } from "./fire.ts";
 import { handleFourmRequest, renderFourmErrorPage } from "./fourm/index.ts";
 import { createGardenRouter } from "./garden.ts";
@@ -210,6 +211,15 @@ const authApp: HubAppModule = {
         );
 
         if (isOperator) {
+          const artbinBrand = siteBrand("hub:artbin");
+          services.push({
+            name: artbinBrand.label,
+            emoji: artbinBrand.emoji,
+            color: artbinBrand.color,
+            description: "Game textures, models, maps, and sound archive",
+            href: brandHref("hub:artbin", url),
+            badge: "Operator",
+          });
           addBrandedService(
             "infra",
             "Orbs, traces, logs, and visitor globe",
@@ -395,7 +405,20 @@ const gardenApp: HubAppModule = {
   },
 };
 
+const artbinApp: HubAppModule = {
+  id: "artbin",
+  siteId: "artbin",
+  resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
+  telemetry: true,
+  renderError: (status, { request, hub }) =>
+    renderArtbinErrorPage(request, hub, status),
+  handle({ request, hub }) {
+    return handleArtbinRequest(request, hub);
+  },
+};
+
 export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
+  artbin: artbinApp,
   auth: authApp,
   cms: cmsApp,
   ui: uiApp,

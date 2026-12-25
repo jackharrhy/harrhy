@@ -7,6 +7,7 @@ import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.Fire
+import HarrhyFormal.Data.Artbin
 import HarrhyFormal.Data.Cameras
 import HarrhyFormal.Data.Weather
 import HarrhyFormal.Data.Streets
@@ -176,6 +177,12 @@ def allOrbs : List OrbSpec :=
         [ { name := "prune", everyMs := 5 * minute }
           -- Spamhaus asks for at most hourly fetches of DROP.
         , { name := "feeds", everyMs := hour, calls := some "ext:blocklists", minIntervalMs := hour } ] }
+  , { nodeId := "do:ArtbinOrbObject", telemetryId := "artbin", label := "ArtbinOrb (Game Asset & Texture Archive)"
+      className := "ArtbinOrbObject", binding := "ARTBIN_ORBS", tsModule := "./orbs/artbin/index.ts"
+      instancing := .singleton "artbin", stubFn := some "getArtbinOrbStub"
+      sqliteScope := "singleton DO SQLite"
+      doc := "Game asset archive, folder organizer, tagging, and R2 media store for artbin.harrhy.xyz."
+      tables := Artbin.tableSpecs, relations := Artbin.relations }
   ]
 
 def hubOrbs : List OrbSpec := allOrbs.filter (·.worker == .hub)

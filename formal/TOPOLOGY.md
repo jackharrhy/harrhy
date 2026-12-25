@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 66 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 54 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 66 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 56 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -33,12 +33,14 @@ flowchart LR
     do_FourmOrbObject["FourmOrb (4orm Community Forum, Profiles, Chat)"]
     do_ListsOrbObject["ListsOrb (Mailing Lists, Subscriptions, Campaigns)"]
     do_FireOrbObject["FireOrb (Blocklists, Tripwire Bans, Allow List)"]
+    do_ArtbinOrbObject["ArtbinOrb (Game Asset & Texture Archive)"]
   end
   subgraph Object_Storage
     r2_site_media["R2 Media Buckets (per-site + Harbour PDFs)"]
     r2_telemetry_archives["R2 Telemetry NDJSON.gz Archives"]
     r2_plow_archives["R2 Plow Archives (Positions, Camera + Radar Frames)"]
     r2_fourm_media["R2 4orm Member Uploads"]
+    r2_artbin_media["R2 Artbin Game Asset Archive"]
   end
   subgraph External
     host_newport["newport (home server, over Tailscale)"]
@@ -98,6 +100,8 @@ flowchart LR
   do_TransitOrbObject -->|"http: FleetView & GTFS polling"| ext_metrobus
   do_TransitOrbObject -->|"r2: Daily gzipped NDJSON bus position archives"| r2_plow_archives
   hub -->|"do_rpc: Members, profiles, pages, forum, chat, invites"| do_FourmOrbObject
+  hub -->|"do_rpc: Artbin folders, assets, tags & search"| do_ArtbinOrbObject
+  hub -->|"r2: Artbin asset uploads & previews"| r2_artbin_media
   hub -->|"r2: 4orm member media uploads"| r2_fourm_media
   infra -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_InfraOrbObject
   infra -->|"inspect: Read-only Orb inspection (untraced, operator only)"| hub

@@ -18,6 +18,7 @@ export const SITE_BRAND_IDS = [
   "hub:plow",
   "hub:siliconharbour",
   "hub:fourm",
+  "hub:artbin",
   "app:ui",
   "app:auth",
   "hub:jack",
@@ -62,6 +63,12 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     emoji: "💬",
     color: "#638e99",
     subdomain: "4orm",
+  },
+  "hub:artbin": {
+    label: "Artbin",
+    emoji: "🎨",
+    color: "#5f6368",
+    subdomain: "artbin",
   },
   "app:ui": {
     label: "UI showcase",
@@ -113,6 +120,11 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     color: "#627e93",
   },
   "r2:fourm_media": { label: "R2 4orm uploads", emoji: "🧺", color: "#9cc7c9" },
+  "r2:artbin_media": {
+    label: "R2 Artbin assets",
+    emoji: "🎨",
+    color: "#5f6368",
+  },
   "atproto:pds": {
     label: "ATProto PDS & Spaces",
     emoji: "🦋",
@@ -183,6 +195,7 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
   "do:FourmOrbObject": { label: "FourmOrb", emoji: "💬", color: "#638e99" },
   "do:ListsOrbObject": { label: "ListsOrb", emoji: "🕊️", color: "#7986a2" },
   "do:FireOrbObject": { label: "FireOrb", emoji: "🔥", color: "#6a4d48" },
+  "do:ArtbinOrbObject": { label: "ArtbinOrb", emoji: "🎨", color: "#5f6368" },
 };
 
 export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
@@ -220,6 +233,12 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     emoji: "💬",
     color: "#638e99",
     subdomain: "4orm",
+  },
+  "hub:artbin": {
+    label: "Artbin",
+    emoji: "🎨",
+    color: "#5f6368",
+    subdomain: "artbin",
   },
   "app:ui": {
     label: "UI showcase",

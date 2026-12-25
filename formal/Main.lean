@@ -108,6 +108,8 @@ def main (args : List String) : IO Unit := do
           Codegen.Drizzle.emitDrizzleModule "Fourm" "fourmSchema" Data.Fourm.tableSpecs (exportIndividual := true))
       , (s!"{repoRoot}/apps/hub/src/orbs/lists-schema.gen.ts",
           Codegen.Drizzle.emitDrizzleModule "Lists" "listsSchema" Data.Lists.tableSpecs (exportIndividual := true))
+      , (s!"{repoRoot}/apps/hub/src/orbs/artbin-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Artbin" "artbinSchema" Data.Artbin.tableSpecs (exportIndividual := true))
       ]
     for (path, content) in outputs do
       IO.FS.writeFile path content

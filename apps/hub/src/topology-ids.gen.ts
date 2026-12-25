@@ -11,6 +11,7 @@ export const TOPOLOGY_NODE_IDS = [
   "r2:telemetry_archives",
   "r2:plow_archives",
   "r2:fourm_media",
+  "r2:artbin_media",
   "atproto:pds",
   "ext:blocklists",
   "ext:nightmail",
@@ -40,6 +41,7 @@ export const TOPOLOGY_NODE_IDS = [
   "do:FourmOrbObject",
   "do:ListsOrbObject",
   "do:FireOrbObject",
+  "do:ArtbinOrbObject",
 ] as const;
 
 export type TopologyNodeId = (typeof TOPOLOGY_NODE_IDS)[number];

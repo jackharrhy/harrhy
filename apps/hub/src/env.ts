@@ -28,6 +28,8 @@ export interface HubEnv extends HubOrbBindings {
   PLOW_BUCKET?: R2Bucket;
   /** 4orm community member media uploads. */
   FOURM_BUCKET?: R2Bucket;
+  /** Artbin game asset & preview media objects. */
+  ARTBIN_BUCKET?: R2Bucket;
   ASSETS: Fetcher;
   NODE_ENV?: string;
   BASE_URL?: string;
@@ -55,6 +57,7 @@ export interface HubEnv extends HubOrbBindings {
 }
 
 export type HostTarget =
+  | { app: "artbin" }
   | { app: "auth" }
   | { app: "cms" }
   | { app: "fourm" }
@@ -237,6 +240,9 @@ export function resolveHostTarget(url: URL): HostTarget {
     host.startsWith("4orm-next.")
   ) {
     return { app: "fourm" };
+  }
+  if (host === "artbin" || host.startsWith("artbin.")) {
+    return { app: "artbin" };
   }
   if (host.startsWith("luke.") || host === "luke.jackharrhy.dev") {
     return { app: "site", siteId: "luke" };
@@ -458,6 +464,7 @@ export async function resolveSiteAtprotoSync(
 }
 
 export {
+  getArtbinOrbStub,
   getFireOrbStub,
   getFourmOrbStub,
   getHarbourOrbStub,

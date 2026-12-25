@@ -30,6 +30,7 @@ def baseNodes : List ServiceNode :=
   , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
   , { id := "r2:plow_archives", label := "R2 Plow Archives (Positions, Camera + Radar Frames)", tier := .storage }
   , { id := "r2:fourm_media", label := "R2 4orm Member Uploads", tier := .storage }
+  , { id := "r2:artbin_media", label := "R2 Artbin Game Asset Archive", tier := .storage }
   , { id := "atproto:pds", label := "ATProto PDS & Spaces (DIDs + Public/Private Records)", tier := .external }
   , { id := "ext:blocklists", label := "IP Blocklists (Spamhaus DROP, FireHOL level1)", tier := .external }
   , { id := "ext:nightmail", label := "nightmail.dev (Magic Links & Newsletters)", tier := .external }
@@ -93,6 +94,8 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "do:TransitOrbObject", toId := "ext:metrobus", protocol := "http", label := "FleetView & GTFS polling" }
   , { fromId := "do:TransitOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON bus position archives" }
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
+  , { fromId := "hub", toId := "do:ArtbinOrbObject", protocol := "do_rpc", label := "Artbin folders, assets, tags & search" }
+  , { fromId := "hub", toId := "r2:artbin_media", protocol := "r2", label := "Artbin asset uploads & previews" }
   , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }
   , { fromId := "infra", toId := "do:InfraOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "infra", toId := "hub", protocol := "inspect", label := "Read-only Orb inspection (untraced, operator only)" }

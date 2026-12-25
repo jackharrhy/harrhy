@@ -29,6 +29,10 @@
       "binding": "FOURM_BUCKET",
       "bucket_name": "harrhy-fourm",
     },
+    {
+      "binding": "ARTBIN_BUCKET",
+      "bucket_name": "harrhy-artbin",
+    },
   ],
   "durable_objects": {
     "bindings": [
@@ -91,6 +95,10 @@
       {
         "name": "FIRE_ORBS",
         "class_name": "FireOrbObject",
+      },
+      {
+        "name": "ARTBIN_ORBS",
+        "class_name": "ArtbinOrbObject",
       },
     ],
   },
@@ -166,6 +174,10 @@
         { "from": "PlowClosuresOrbObject", "to": "ClosuresOrbObject" },
         { "from": "PlowTransitOrbObject", "to": "TransitOrbObject" },
       ],
+    },
+    {
+      "tag": "v15",
+      "new_sqlite_classes": ["ArtbinOrbObject"],
     },
   ],
 }

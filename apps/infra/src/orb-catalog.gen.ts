@@ -1500,6 +1500,73 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
       { name: "feeds", everyMs: 3600000, calls: "ext:blocklists" },
     ],
   },
+  {
+    nodeId: "do:ArtbinOrbObject",
+    label: "ArtbinOrb (Game Asset & Texture Archive)",
+    className: "ArtbinOrbObject",
+    binding: "ARTBIN_ORBS",
+    worker: "hub",
+    instancing: { kind: "singleton", name: "artbin" },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "artbin",
+    pluginId: null,
+    callable: true,
+    doc: "Game asset archive, folder organizer, tagging, and R2 media store for artbin.harrhy.xyz.",
+    schedule: "none",
+    tables: [
+      {
+        name: "artbin_folders",
+        columns: [
+          { name: "id", type: "text", pk: true },
+          { name: "name", type: "text", pk: false },
+          { name: "slug", type: "text", pk: false },
+          { name: "description", type: "text", pk: false },
+          { name: "preview_path", type: "text", pk: false },
+          { name: "parent_id", type: "text", pk: false },
+          { name: "owner_did", type: "text", pk: false },
+          { name: "file_count", type: "integer", pk: false },
+          { name: "created_at", type: "integer", pk: false },
+        ],
+      },
+      {
+        name: "artbin_files",
+        columns: [
+          { name: "id", type: "text", pk: true },
+          { name: "path", type: "text", pk: false },
+          { name: "name", type: "text", pk: false },
+          { name: "mime_type", type: "text", pk: false },
+          { name: "size", type: "integer", pk: false },
+          { name: "kind", type: "text", pk: false },
+          { name: "width", type: "integer", pk: false },
+          { name: "height", type: "integer", pk: false },
+          { name: "has_preview", type: "integer", pk: false },
+          { name: "folder_id", type: "text", pk: false },
+          { name: "uploader_did", type: "text", pk: false },
+          { name: "source", type: "text", pk: false },
+          { name: "source_archive", type: "text", pk: false },
+          { name: "sha256", type: "text", pk: false },
+          { name: "status", type: "text", pk: false },
+          { name: "created_at", type: "integer", pk: false },
+        ],
+      },
+      {
+        name: "artbin_tags",
+        columns: [
+          { name: "id", type: "text", pk: true },
+          { name: "name", type: "text", pk: false },
+          { name: "slug", type: "text", pk: false },
+        ],
+      },
+      {
+        name: "artbin_file_tags",
+        columns: [
+          { name: "file_id", type: "text", pk: true },
+          { name: "tag_id", type: "text", pk: true },
+        ],
+      },
+    ],
+    jobs: [],
+  },
 ];
 
 export type OrbNodeId =
@@ -1520,4 +1587,5 @@ export type OrbNodeId =
   | "do:TransitOrbObject"
   | "do:FourmOrbObject"
   | "do:ListsOrbObject"
-  | "do:FireOrbObject";
+  | "do:FireOrbObject"
+  | "do:ArtbinOrbObject";

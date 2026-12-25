@@ -14,6 +14,7 @@ import type { TransitOrbObject } from "./orbs/transit/index.ts";
 import type { FourmOrbObject } from "./orbs/fourm/index.ts";
 import type { ListsOrbObject } from "./orbs/lists/index.ts";
 import type { FireOrbObject } from "./orbs/fire/index.ts";
+import type { ArtbinOrbObject } from "./orbs/artbin/index.ts";
 
 /** Every hub Durable Object binding; `HubEnv` extends this. */
 export interface HubOrbBindings {
@@ -32,6 +33,7 @@ export interface HubOrbBindings {
   FOURM_ORBS: DurableObjectNamespace<FourmOrbObject>;
   LISTS_ORBS: DurableObjectNamespace<ListsOrbObject>;
   FIRE_ORBS: DurableObjectNamespace<FireOrbObject>;
+  ARTBIN_ORBS: DurableObjectNamespace<ArtbinOrbObject>;
 }
 
 export function getAuthStoreStub(
@@ -111,6 +113,12 @@ export function getFireOrbStub(
   env: HubOrbBindings,
 ): DurableObjectStub<FireOrbObject> {
   return env.FIRE_ORBS.getByName("fire");
+}
+
+export function getArtbinOrbStub(
+  env: HubOrbBindings,
+): DurableObjectStub<ArtbinOrbObject> {
+  return env.ARTBIN_ORBS.getByName("artbin");
 }
 
 /** `PlowOrb`'s watchdog: arms every singleton Orb marked `watchdog` (keyed ones are armed per key). */

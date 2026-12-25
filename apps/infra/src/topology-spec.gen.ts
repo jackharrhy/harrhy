@@ -43,6 +43,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   },
   { id: "r2:fourm_media", label: "R2 4orm Member Uploads", tier: "storage" },
   {
+    id: "r2:artbin_media",
+    label: "R2 Artbin Game Asset Archive",
+    tier: "storage",
+  },
+  {
     id: "atproto:pds",
     label: "ATProto PDS & Spaces (DIDs + Public/Private Records)",
     tier: "external",
@@ -161,6 +166,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   {
     id: "do:FireOrbObject",
     label: "FireOrb (Blocklists, Tripwire Bans, Allow List)",
+    tier: "orb",
+  },
+  {
+    id: "do:ArtbinOrbObject",
+    label: "ArtbinOrb (Game Asset & Texture Archive)",
     tier: "orb",
   },
 ];
@@ -429,6 +439,18 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "do:FourmOrbObject",
     protocol: "do_rpc",
     label: "Members, profiles, pages, forum, chat, invites",
+  },
+  {
+    from: "hub",
+    to: "do:ArtbinOrbObject",
+    protocol: "do_rpc",
+    label: "Artbin folders, assets, tags & search",
+  },
+  {
+    from: "hub",
+    to: "r2:artbin_media",
+    protocol: "r2",
+    label: "Artbin asset uploads & previews",
   },
   {
     from: "hub",

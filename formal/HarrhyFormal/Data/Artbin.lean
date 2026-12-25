@@ -1,0 +1,74 @@
+import HarrhyFormal.Data.Types
+
+/-!
+# `ArtbinOrb` Data Definitions (4 Tables)
+Game asset archive, folder organizer, tagging, and R2 media store (`artbin.harrhy.xyz`).
+Auth and CLI sessions are owned by Hub (`auth.harrhy.xyz`); no local user/session tables.
+-/
+
+namespace HarrhyFormal.Data.Artbin
+
+def tableSpecs : List TableSpec :=
+  [ { name := "artbin_folders"
+      tsIdent := "artbinFolders"
+      columns :=
+        [ { name := "id", sqlType := .text }
+        , { name := "name", sqlType := .text }
+        , { name := "slug", sqlType := .text }
+        , { name := "description", sqlType := .text, notNull := false }
+        , { name := "preview_path", sqlType := .text, notNull := false }
+        , { name := "parent_id", sqlType := .text, notNull := false }
+        , { name := "owner_did", sqlType := .text, notNull := false }
+        , { name := "file_count", sqlType := .integer }
+        , { name := "created_at", sqlType := .integer }
+        ]
+      pk := ["id"]
+      uniqueCols := ["slug"] }
+  , { name := "artbin_files"
+      tsIdent := "artbinFiles"
+      columns :=
+        [ { name := "id", sqlType := .text }
+        , { name := "path", sqlType := .text }
+        , { name := "name", sqlType := .text }
+        , { name := "mime_type", sqlType := .text }
+        , { name := "size", sqlType := .integer }
+        , { name := "kind", sqlType := .text }
+        , { name := "width", sqlType := .integer, notNull := false }
+        , { name := "height", sqlType := .integer, notNull := false }
+        , { name := "has_preview", sqlType := .integer }
+        , { name := "folder_id", sqlType := .text }
+        , { name := "uploader_did", sqlType := .text, notNull := false }
+        , { name := "source", sqlType := .text, notNull := false }
+        , { name := "source_archive", sqlType := .text, notNull := false }
+        , { name := "sha256", sqlType := .text, notNull := false }
+        , { name := "status", sqlType := .text }
+        , { name := "created_at", sqlType := .integer }
+        ]
+      pk := ["id"]
+      uniqueCols := ["path"] }
+  , { name := "artbin_tags"
+      tsIdent := "artbinTags"
+      columns :=
+        [ { name := "id", sqlType := .text }
+        , { name := "name", sqlType := .text }
+        , { name := "slug", sqlType := .text }
+        ]
+      pk := ["id"]
+      uniqueCols := ["name", "slug"] }
+  , { name := "artbin_file_tags"
+      tsIdent := "artbinFileTags"
+      columns :=
+        [ { name := "file_id", sqlType := .text }
+        , { name := "tag_id", sqlType := .text }
+        ]
+      pk := ["file_id", "tag_id"] }
+  ]
+
+def relations : List TableRelSpec :=
+  [ { fromTable := "artbin_folders", fromCol := "parent_id", toTable := "artbin_folders", toCol := "id", label := "parent" }
+  , { fromTable := "artbin_files", fromCol := "folder_id", toTable := "artbin_folders", toCol := "id", label := "folder" }
+  , { fromTable := "artbin_file_tags", fromCol := "file_id", toTable := "artbin_files", toCol := "id", label := "file" }
+  , { fromTable := "artbin_file_tags", fromCol := "tag_id", toTable := "artbin_tags", toCol := "id", label := "tag" }
+  ]
+
+end HarrhyFormal.Data.Artbin

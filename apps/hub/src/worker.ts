@@ -20,6 +20,7 @@ import {
 } from "./telemetry-enrichment.ts";
 
 import { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
+import { ArtbinOrbObject } from "./orbs/artbin/index.ts";
 import { FourmOrbObject } from "./orbs/fourm/index.ts";
 import { HarbourOrbObject } from "./orbs/harbour/index.ts";
 import { ListsOrbObject } from "./orbs/lists/index.ts";
@@ -36,6 +37,7 @@ import { SiteOrbObject } from "./orbs/site-orb.ts";
 
 export {
   AuthStoreOrbObject,
+  ArtbinOrbObject,
   FourmOrbObject,
   HarbourOrbObject,
   ListsOrbObject,
@@ -54,6 +56,7 @@ export {
 
 installInspect([
   AuthStoreOrbObject,
+  ArtbinOrbObject,
   FourmOrbObject,
   HarbourOrbObject,
   ListsOrbObject,
