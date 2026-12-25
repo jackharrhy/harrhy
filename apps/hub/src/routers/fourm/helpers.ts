@@ -173,8 +173,13 @@ export function createFourmRouterContext(
     actorDid: string | null = null,
   ): Promise<Awaited<ReturnType<FourmStore[K]>>> {
     if (isOrbInvoker(client)) {
-      const invoke = client.invoke.bind(client) as FourmOrbInvoker["invoke"];
-      const res = await invoke(method, args, actorDid);
+      // Call through the stub: RPC methods on a Durable Object stub can't be
+      // detached with bind().
+      const res = await (client as FourmOrbInvoker).invoke(
+        method,
+        args,
+        actorDid,
+      );
       if (!res.ok) {
         throw new FourmError(res.status, res.error);
       }
