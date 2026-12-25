@@ -23,6 +23,9 @@ def baseNodes : List ServiceNode :=
   , { id := Hosts.newport.nodeId
       label := s!"{Hosts.newport.name} ({Hosts.newport.provider.toLower}, {Hosts.newport.location})"
       tier := .external }
+  , { id := Hosts.stash.nodeId
+      label := s!"{Hosts.stash.name} ({Hosts.stash.provider}, {Hosts.stash.location})"
+      tier := .external }
   , { id := "hub", label := "Hub Worker (TeaCMS + Harbour + Auth)", tier := .app }
   , { id := "infra", label := "Infra (OTLP, traces, Orb inspector)", tier := .app }
   , { id := "hostd", label := s!"hostd (host stats on {Hosts.edgeHost.name})", tier := .app }
@@ -55,6 +58,7 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "edge", toId := Hosts.newport.nodeId, protocol := "tailscale", label := "Proxied side apps" }
   , { fromId := "hostd", toId := "infra", protocol := "http", label := "Host stats every 30s" }
   , { fromId := "hostd", toId := Hosts.newport.nodeId, protocol := "tailscale", label := "Ping & HTTP probe" }
+  , { fromId := "hostd", toId := Hosts.stash.nodeId, protocol := "tailscale", label := "Ping & HTTP probe" }
   , { fromId := "hub", toId := "do:SiteOrbObject", protocol := "do_rpc", label := "TeaCMS pages, assets, members" }
   , { fromId := "hub", toId := "do:ContactFormOrbObject", protocol := "do_rpc", label := "Contact submissions" }
   , { fromId := "hub", toId := "do:RefBoardOrbObject", protocol := "do_rpc", label := "Reference boards & link previews" }
@@ -96,6 +100,7 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
   , { fromId := "hub", toId := "do:ArtbinOrbObject", protocol := "do_rpc", label := "Artbin folders, assets, tags & search" }
   , { fromId := "hub", toId := "r2:artbin_media", protocol := "r2", label := "Artbin asset uploads & previews" }
+  , { fromId := "r2:artbin_media", toId := Hosts.stash.nodeId, protocol := "s3", label := "VersityGW over Tailscale (cached on VPS)" }
   , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }
   , { fromId := "infra", toId := "do:InfraOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "infra", toId := "hub", protocol := "inspect", label := "Read-only Orb inspection (untraced, operator only)" }
@@ -167,6 +172,8 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "atproto:pds", toDetail := "ATProto DID (did:plc:...)", note := "4orm member identity via auth.harrhy.xyz" }
   , { fromOrb := "do:FourmOrbObject", fromTable := "fourm_media", fromCol := "storage_path"
       toNodeId := "r2:fourm_media", toDetail := "R2 object key", note := "Uploaded 4orm member media asset" }
+  , { fromOrb := "do:ArtbinOrbObject", fromTable := "artbin_files", fromCol := "path"
+      toNodeId := "r2:artbin_media", toDetail := "R2 / Stash VersityGW object key", note := "Uploaded Artbin game asset blob" }
   ]
 
 end HarrhyFormal.Data.Topology

@@ -4,6 +4,7 @@
 export const TOPOLOGY_NODE_IDS = [
   "edge",
   "host:newport",
+  "host:stash",
   "hub",
   "infra",
   "hostd",

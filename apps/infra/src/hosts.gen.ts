@@ -70,6 +70,17 @@ export const HOSTS: readonly HostSpec[] = [
     ],
     coords: null,
   },
+  {
+    nodeId: "host:stash",
+    name: "stash",
+    provider: "Synology DS920+",
+    location: "over Tailscale",
+    role: "Bulk object storage (VersityGW S3 over Tailscale) and NAS backups",
+    tailnetAddr: "100.84.176.41",
+    units: [],
+    proxiedHosts: [],
+    coords: null,
+  },
 ];
 
 export const EDGE_HOST = "bowring";

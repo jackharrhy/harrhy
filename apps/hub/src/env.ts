@@ -17,8 +17,14 @@ import {
   type SiteAtprotoSync,
 } from "@harrhy/atproto";
 import type { SiteId } from "@harrhy/teacms";
+import { createStashR2Bucket } from "@harrhy/orbit/stash-r2";
 import { getSiteKit, KNOWN_SITE_IDS } from "./shared/sites.ts";
 import { getAuthStoreStub, type HubOrbBindings } from "./orb-bindings.gen.ts";
+import {
+  STASH_BACKED_BUCKETS,
+  STASH_DEFAULT_S3_ENDPOINT,
+  type StashBackedBucketBinding,
+} from "./buckets.gen.ts";
 
 export interface HubEnv extends HubOrbBindings {
   MEDIA_BUCKET: R2Bucket;
@@ -54,6 +60,50 @@ export interface HubEnv extends HubOrbBindings {
   PLOW_MAIL_FROM?: string;
   /** 511 NL developer API key: cameras in one call, plus winter road conditions and events. */
   NL511_API_KEY?: string;
+  /** VersityGW S3 endpoint on `stash` over Tailscale (defaults to `STASH_DEFAULT_S3_ENDPOINT`). */
+  STASH_S3_URL?: string;
+  /** VersityGW S3 access key ID for stash-tier R2 buckets (e.g. `ARTBIN_BUCKET`). */
+  STASH_S3_ACCESS_KEY?: string;
+  /** VersityGW S3 secret access key for stash-tier R2 buckets. */
+  STASH_S3_SECRET_KEY?: string;
+}
+
+/**
+ * Wrap any Lean-declared `stash`-tier R2 bucket bindings (currently `ARTBIN_BUCKET`)
+ * with `createStashR2Bucket` when `STASH_S3_ACCESS_KEY` + `STASH_S3_SECRET_KEY` are configured.
+ * Leaves all `vps`-tier buckets on local `workerd` R2 for low-latency realtime access,
+ * and falls back to local `workerd` R2 in dev/test when Stash credentials are unset.
+ */
+export function resolveHubEnv(
+  env: HubEnv,
+  waitUntil?: (promise: Promise<unknown>) => void,
+): HubEnv {
+  const accessKeyId = env.STASH_S3_ACCESS_KEY?.trim();
+  const secretAccessKey = env.STASH_S3_SECRET_KEY?.trim();
+  if (!accessKeyId || !secretAccessKey) return env;
+
+  const endpoint = env.STASH_S3_URL?.trim() || STASH_DEFAULT_S3_ENDPOINT;
+  const cache =
+    typeof caches !== "undefined"
+      ? (caches as unknown as { default?: Cache }).default
+      : undefined;
+
+  const overrides: Partial<Record<StashBackedBucketBinding, R2Bucket>> = {};
+  for (const [binding, bucketName] of Object.entries(STASH_BACKED_BUCKETS) as [
+    StashBackedBucketBinding,
+    string,
+  ][]) {
+    overrides[binding] = createStashR2Bucket({
+      endpoint,
+      bucket: bucketName,
+      accessKeyId,
+      secretAccessKey,
+      cache,
+      waitUntil,
+    }) as unknown as R2Bucket;
+  }
+
+  return { ...env, ...overrides };
 }
 
 export type HostTarget =

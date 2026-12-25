@@ -10,6 +10,7 @@ const config :Workerd.Config = (
     (name = "data", disk = (path = "/var/lib/harrhy")),
     (name = "state", disk = (path = "/var/lib/harrhy-hostd", writable = true)),
     (name = "peer-newport", external = (address = "100.123.66.70:80", http = ())),
+    (name = "peer-stash", external = (address = "100.84.176.41:80", http = ())),
   ],
   sockets = [(name = "http", address = "127.0.0.1:4230", http = (), service = "hostd")],
 );
@@ -25,8 +26,9 @@ const hostdWorker :Workerd.Worker = (
     (name = "HOSTD", durableObjectNamespace = "Hostd"),
     (name = "TELEMETRY_TOKEN", fromEnvironment = "TELEMETRY_TOKEN"),
     (name = "INFRA_URL", text = "https://infra.harrhy.xyz/v1/host"),
-    (name = "HOST", json = "{\"name\":\"bowring\",\"units\":[\"caddy.service\",\"tailscaled.service\",\"harrhy-hub.service\",\"harrhy-infra.service\",\"harrhy-pds.service\",\"harrhy-hostd.service\"],\"peers\":[{\"name\":\"newport\",\"addr\":\"100.123.66.70\",\"binding\":\"PEER_NEWPORT\"}],\"dataRoot\":\"/var/lib/harrhy\"}"),
+    (name = "HOST", json = "{\"name\":\"bowring\",\"units\":[\"caddy.service\",\"tailscaled.service\",\"harrhy-hub.service\",\"harrhy-infra.service\",\"harrhy-pds.service\",\"harrhy-hostd.service\"],\"peers\":[{\"name\":\"newport\",\"addr\":\"100.123.66.70\",\"binding\":\"PEER_NEWPORT\"},{\"name\":\"stash\",\"addr\":\"100.84.176.41\",\"binding\":\"PEER_STASH\"}],\"dataRoot\":\"/var/lib/harrhy\"}"),
     (name = "PEER_NEWPORT", service = "peer-newport"),
+    (name = "PEER_STASH", service = "peer-stash"),
   ],
   durableObjectNamespaces = [(className = "Hostd", uniqueKey = "harrhy-hostd", enableSql = true)],
   durableObjectStorage = (localDisk = "state"),

@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 66 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 56 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 66 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 58 runtime edges, 27 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -44,6 +44,7 @@ flowchart LR
   end
   subgraph External
     host_newport["newport (home server, over Tailscale)"]
+    host_stash["stash (Synology DS920+, over Tailscale)"]
     atproto_pds["ATProto PDS & Spaces (DIDs + Public/Private Records)"]
     ext_blocklists["IP Blocklists (Spamhaus DROP, FireHOL level1)"]
     ext_nightmail["nightmail.dev (Magic Links & Newsletters)"]
@@ -61,6 +62,7 @@ flowchart LR
   edge -->|"tailscale: Proxied side apps"| host_newport
   hostd -->|"http: Host stats every 30s"| infra
   hostd -->|"tailscale: Ping & HTTP probe"| host_newport
+  hostd -->|"tailscale: Ping & HTTP probe"| host_stash
   hub -->|"do_rpc: TeaCMS pages, assets, members"| do_SiteOrbObject
   hub -->|"do_rpc: Contact submissions"| do_ContactFormOrbObject
   hub -->|"do_rpc: Reference boards & link previews"| do_RefBoardOrbObject
@@ -102,6 +104,7 @@ flowchart LR
   hub -->|"do_rpc: Members, profiles, pages, forum, chat, invites"| do_FourmOrbObject
   hub -->|"do_rpc: Artbin folders, assets, tags & search"| do_ArtbinOrbObject
   hub -->|"r2: Artbin asset uploads & previews"| r2_artbin_media
+  r2_artbin_media -->|"s3: VersityGW over Tailscale (cached on VPS)"| host_stash
   hub -->|"r2: 4orm member media uploads"| r2_fourm_media
   infra -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_InfraOrbObject
   infra -->|"inspect: Read-only Orb inspection (untraced, operator only)"| hub
@@ -146,6 +149,7 @@ flowchart LR
   do_PlowOrbObject -.->|"orbit_tuples.subject_id"| atproto_pds
   do_FourmOrbObject -.->|"fourm_users.did"| atproto_pds
   do_FourmOrbObject -.->|"fourm_media.storage_path"| r2_fourm_media
+  do_ArtbinOrbObject -.->|"artbin_files.path"| r2_artbin_media
 ```
 
 | Source Orb               | Table.Column                            | Target Node              | Target Reference                      | Purpose                                             |
@@ -176,6 +180,7 @@ flowchart LR
 | `do:PlowOrbObject`       | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
 | `do:FourmOrbObject`      | `fourm_users.did`                       | `atproto:pds`            | ATProto DID (did:plc:...)             | 4orm member identity via auth.harrhy.xyz            |
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
+| `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Stash VersityGW object key       | Uploaded Artbin game asset blob                     |
 
 ## 3. All 66 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 

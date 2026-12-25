@@ -6,6 +6,7 @@ import { createHubContext, reveal, type HubContext } from "./context.ts";
 import {
   plowLegacyRedirect,
   resolveHostTarget,
+  resolveHubEnv,
   resolvePublicRequestUrl,
   type HubEnv,
 } from "./env.ts";
@@ -76,9 +77,10 @@ installInspect([
 export default {
   async fetch(
     request: Request,
-    env: HubEnv,
+    rawEnv: HubEnv,
     ctx: ExecutionContext,
   ): Promise<Response> {
+    const env = resolveHubEnv(rawEnv, (p) => ctx.waitUntil(p));
     const fire = fireCheck(request, env, (p) => ctx.waitUntil(p));
     // Blocked requests skip routing and the telemetry event; the FireOrb counts them.
     if (fire?.action === "block") return new Response(null, { status: 403 });

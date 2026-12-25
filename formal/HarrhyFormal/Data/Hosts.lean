@@ -11,6 +11,8 @@ over Tailscale, still serving the side apps the hub hasn't absorbed.
 namespace HarrhyFormal.Data.Hosts
 
 def newportAddr : String := "100.123.66.70"
+def stashAddr : String := "100.84.176.41"
+def stashS3Port : Nat := 3900
 
 def bowring : HostSpec :=
   { nodeId := "host:bowring", name := "bowring"
@@ -35,7 +37,24 @@ def newport : HostSpec :=
       , "8ball.jackharrhy.dev", "cado.jackharrhy.dev", "adam-eats.jackharrhy.dev"
       , "executor.jackharrhy.dev", "lore.jackharrhy.dev", "auth.jackharrhy.dev" ] }
 
-def allHosts : List HostSpec := [bowring, newport]
+def stash : HostSpec :=
+  { nodeId := "host:stash", name := "stash"
+    provider := "Synology DS920+", location := "over Tailscale"
+    role := "Bulk object storage (VersityGW S3 over Tailscale) and NAS backups"
+    tailnetAddr := some stashAddr }
+
+def allHosts : List HostSpec := [bowring, newport, stash]
+
+/-- Canonical R2 bucket placement for `apps/hub`.
+    `vps` is the default for speed; `stash` is for large, non-realtime archives. -/
+def hubBuckets : List BucketSpec :=
+  [ { binding := "MEDIA_BUCKET", bucketName := "harrhy-media", nodeId := "r2:site_media", tier := .vps }
+  , { binding := "ANDREW_MEDIA_BUCKET", bucketName := "andrew-media", nodeId := "r2:site_media", tier := .vps }
+  , { binding := "LUKE_MEDIA_BUCKET", bucketName := "luke-media", nodeId := "r2:site_media", tier := .vps }
+  , { binding := "PLOW_BUCKET", bucketName := "harrhy-plow", nodeId := "r2:plow_archives", tier := .vps }
+  , { binding := "FOURM_BUCKET", bucketName := "harrhy-fourm", nodeId := "r2:fourm_media", tier := .vps }
+  , { binding := "ARTBIN_BUCKET", bucketName := "harrhy-artbin", nodeId := "r2:artbin_media", tier := .stash }
+  ]
 
 /-- Where hostd listens (loopback only) and keeps its alarm state. -/
 def hostdAddr : String := "127.0.0.1:4230"

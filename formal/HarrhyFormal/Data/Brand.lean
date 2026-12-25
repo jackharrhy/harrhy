@@ -58,6 +58,7 @@ def siteBrands : List Brand :=
 def nodeBrands : List Brand :=
   [ b "edge" "Caddy on bowring" "🛡️" "#bbc5d1"
   , b "host:newport" "newport (home server)" "🏠" "#a89f8c"
+  , b "host:stash" "stash (Synology NAS)" "🗄️" "#9aa89b"
   , b "hostd" "hostd (host stats)" "🩺" "#8fa3a0"
   , b "hub" "Hub Worker" "🪐" "#6b6f8f"
   , b "r2:site_media" "R2 media buckets" "🍯" "#b2c4ae"

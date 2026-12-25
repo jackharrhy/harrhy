@@ -106,6 +106,11 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     emoji: "🏠",
     color: "#a89f8c",
   },
+  "host:stash": {
+    label: "stash (Synology NAS)",
+    emoji: "🗄️",
+    color: "#9aa89b",
+  },
   hostd: { label: "hostd (host stats)", emoji: "🩺", color: "#8fa3a0" },
   hub: { label: "Hub Worker", emoji: "🪐", color: "#6b6f8f" },
   "r2:site_media": { label: "R2 media buckets", emoji: "🍯", color: "#b2c4ae" },

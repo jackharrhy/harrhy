@@ -23,6 +23,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     label: "newport (home server, over Tailscale)",
     tier: "external",
   },
+  {
+    id: "host:stash",
+    label: "stash (Synology DS920+, over Tailscale)",
+    tier: "external",
+  },
   { id: "hub", label: "Hub Worker (TeaCMS + Harbour + Auth)", tier: "app" },
   { id: "infra", label: "Infra (OTLP, traces, Orb inspector)", tier: "app" },
   { id: "hostd", label: "hostd (host stats on bowring)", tier: "app" },
@@ -203,6 +208,12 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
   {
     from: "hostd",
     to: "host:newport",
+    protocol: "tailscale",
+    label: "Ping & HTTP probe",
+  },
+  {
+    from: "hostd",
+    to: "host:stash",
     protocol: "tailscale",
     label: "Ping & HTTP probe",
   },
@@ -451,6 +462,12 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "r2:artbin_media",
     protocol: "r2",
     label: "Artbin asset uploads & previews",
+  },
+  {
+    from: "r2:artbin_media",
+    to: "host:stash",
+    protocol: "s3",
+    label: "VersityGW over Tailscale (cached on VPS)",
   },
   {
     from: "hub",

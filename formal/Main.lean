@@ -75,6 +75,7 @@ def main (args : List String) : IO Unit := do
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-campaign.machine.gen.ts",
           Codegen.StateMachine.emitTypeScript Data.Machines.plowCampaignMachine)
       , (s!"{repoRoot}/apps/hub/src/orb-bindings.gen.ts", Codegen.Orbs.emitBindings)
+      , (s!"{repoRoot}/apps/hub/src/buckets.gen.ts", Codegen.Topology.emitHubBucketsTs)
       , (s!"{repoRoot}/apps/hub/src/brand.gen.ts", Codegen.Brand.emitBrandTs)
       , (s!"{repoRoot}/apps/infra/src/brand.gen.ts", Codegen.Brand.emitBrandTs)
       , (s!"{repoRoot}/apps/hub/src/orbs/orb-specs.gen.ts", Codegen.Orbs.emitSpecs)
