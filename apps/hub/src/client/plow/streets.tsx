@@ -6,7 +6,7 @@ import {
   STREET_AGES,
   STREET_PRIORITIES,
   streetAge,
-} from "../../plow/streets.ts";
+} from "../../feeds/streets.ts";
 import { ago } from "./ago.ts";
 import type { Overlays } from "./overlays.tsx";
 import { passesText, removalWhen } from "./streets-text.ts";

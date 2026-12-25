@@ -57,28 +57,28 @@
         "class_name": "PlowSourceOrbObject",
       },
       {
-        "name": "PLOW_CAMERA_ORBS",
-        "class_name": "PlowCameraOrbObject",
+        "name": "CAMERA_ORBS",
+        "class_name": "CameraOrbObject",
       },
       {
-        "name": "PLOW_WEATHER_ORBS",
-        "class_name": "PlowWeatherOrbObject",
+        "name": "WEATHER_ORBS",
+        "class_name": "WeatherOrbObject",
       },
       {
-        "name": "PLOW_STREETS_ORBS",
-        "class_name": "PlowStreetsOrbObject",
+        "name": "STREETS_ORBS",
+        "class_name": "StreetsOrbObject",
       },
       {
-        "name": "PLOW_POWER_ORBS",
-        "class_name": "PlowPowerOrbObject",
+        "name": "POWER_ORBS",
+        "class_name": "PowerOrbObject",
       },
       {
-        "name": "PLOW_CLOSURES_ORBS",
-        "class_name": "PlowClosuresOrbObject",
+        "name": "CLOSURES_ORBS",
+        "class_name": "ClosuresOrbObject",
       },
       {
-        "name": "PLOW_TRANSIT_ORBS",
-        "class_name": "PlowTransitOrbObject",
+        "name": "TRANSIT_ORBS",
+        "class_name": "TransitOrbObject",
       },
       {
         "name": "FOURM_ORBS",
@@ -155,6 +155,17 @@
     {
       "tag": "v13",
       "new_sqlite_classes": ["FireOrbObject"],
+    },
+    {
+      "tag": "v14",
+      "renamed_classes": [
+        { "from": "PlowCameraOrbObject", "to": "CameraOrbObject" },
+        { "from": "PlowWeatherOrbObject", "to": "WeatherOrbObject" },
+        { "from": "PlowStreetsOrbObject", "to": "StreetsOrbObject" },
+        { "from": "PlowPowerOrbObject", "to": "PowerOrbObject" },
+        { "from": "PlowClosuresOrbObject", "to": "ClosuresOrbObject" },
+        { "from": "PlowTransitOrbObject", "to": "TransitOrbObject" },
+      ],
     },
   ],
 }

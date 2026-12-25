@@ -2,6 +2,12 @@ import HarrhyFormal.Data.Topology
 import HarrhyFormal.Data.Machines
 import HarrhyFormal.Data.Operations
 import HarrhyFormal.Codegen.StateMachine
+import HarrhyFormal.Data.Cameras
+import HarrhyFormal.Data.Weather
+import HarrhyFormal.Data.Streets
+import HarrhyFormal.Data.Power
+import HarrhyFormal.Data.Closures
+import HarrhyFormal.Data.Transit
 
 /-!
 # System Topology Markdown & Telemetry Spec Codegen (100% Derived — Zero Hardcoded Mermaid)
@@ -89,13 +95,13 @@ def emitTopologyMarkdown : String :=
     s!"| `{r.fromOrb}` | `{r.fromTable}.{r.fromCol}` | `{r.toNodeId}` | {r.toDetail} | {r.note} |"
   let allTables :=
     Data.Orbit.tableSpecs ++ Data.TeaCMS.allTableSpecs ++ Data.Telemetry.tableSpecs ++
-    Data.Harbour.tableSpecs ++ Data.Plow.tableSpecs ++ Data.Plow.sourceTableSpecs ++ Data.Plow.cameraTableSpecs ++
-    Data.Plow.weatherTableSpecs ++ Data.Plow.streetsTableSpecs ++ Data.Plow.powerTableSpecs ++ Data.Plow.closuresTableSpecs ++ Data.Plow.transitTableSpecs ++
+    Data.Harbour.tableSpecs ++ Data.Plow.tableSpecs ++ Data.Plow.sourceTableSpecs ++ Data.Cameras.cameraTableSpecs ++
+    Data.Weather.weatherTableSpecs ++ Data.Streets.streetsTableSpecs ++ Data.Power.powerTableSpecs ++ Data.Closures.closuresTableSpecs ++ Data.Transit.transitTableSpecs ++
     Data.Fire.tableSpecs
   let allRels :=
     Data.Orbit.relations ++ Data.TeaCMS.relations ++ Data.Telemetry.relations ++
-    Data.Harbour.relations ++ Data.Plow.relations ++ Data.Plow.sourceRelations ++ Data.Plow.cameraRelations ++
-    Data.Plow.weatherRelations ++ Data.Plow.streetsRelations ++ Data.Plow.powerRelations ++ Data.Plow.closuresRelations ++ Data.Plow.transitRelations ++
+    Data.Harbour.relations ++ Data.Plow.relations ++ Data.Plow.sourceRelations ++ Data.Cameras.cameraRelations ++
+    Data.Weather.weatherRelations ++ Data.Streets.streetsRelations ++ Data.Power.powerRelations ++ Data.Closures.closuresRelations ++ Data.Transit.transitRelations ++
     Data.Fire.relations
   let sections :=
     [ "# Harrhy System Topology & Canonical Schema Catalog"
@@ -121,13 +127,13 @@ def emitTopologyMarkdown : String :=
     , renderDomainSection "Harbour (`apps/hub`)" Data.Harbour.tableSpecs Data.Harbour.relations
     , renderDomainSection "Where the Plow: PlowOrb (`apps/hub`)" Data.Plow.tableSpecs Data.Plow.relations
     , renderDomainSection "Where the Plow: PlowSourceOrb (`apps/hub`)" Data.Plow.sourceTableSpecs Data.Plow.sourceRelations
-    , renderDomainSection "Where the Plow: PlowCameraOrb (`apps/hub`)" Data.Plow.cameraTableSpecs Data.Plow.cameraRelations
-    , renderDomainSection "Where the Plow: PlowWeatherOrb (`apps/hub`)" Data.Plow.weatherTableSpecs Data.Plow.weatherRelations
-    , renderDomainSection "Where the Plow: PlowStreetsOrb (`apps/hub`)" Data.Plow.streetsTableSpecs Data.Plow.streetsRelations
-    , renderDomainSection "Where the Plow: PlowPowerOrb (`apps/hub`)" Data.Plow.powerTableSpecs Data.Plow.powerRelations
+    , renderDomainSection "CameraOrb (`apps/hub`)" Data.Cameras.cameraTableSpecs Data.Cameras.cameraRelations
+    , renderDomainSection "WeatherOrb (`apps/hub`)" Data.Weather.weatherTableSpecs Data.Weather.weatherRelations
+    , renderDomainSection "StreetsOrb (`apps/hub`)" Data.Streets.streetsTableSpecs Data.Streets.streetsRelations
+    , renderDomainSection "PowerOrb (`apps/hub`)" Data.Power.powerTableSpecs Data.Power.powerRelations
     , renderDomainSection "FireOrb (`apps/hub`)" Data.Fire.tableSpecs Data.Fire.relations
-    , renderDomainSection "Where the Plow: PlowClosuresOrb (`apps/hub`)" Data.Plow.closuresTableSpecs Data.Plow.closuresRelations
-    , renderDomainSection "Where the Plow: PlowTransitOrb (`apps/hub`)" Data.Plow.transitTableSpecs Data.Plow.transitRelations
+    , renderDomainSection "ClosuresOrb (`apps/hub`)" Data.Closures.closuresTableSpecs Data.Closures.closuresRelations
+    , renderDomainSection "TransitOrb (`apps/hub`)" Data.Transit.transitTableSpecs Data.Transit.transitRelations
     , "## 4. Verified Domain State Machines"
     , "Every high-value lifecycle state machine is declared in `Data/Machines.lean`, proved in `Proofs/StateMachines.lean`, and emitted to TypeScript (`*.machine.gen.ts`)."
     ] ++ (Data.Machines.allMachines.map renderMachineSection) ++

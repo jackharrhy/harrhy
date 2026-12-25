@@ -1,4 +1,10 @@
 import HarrhyFormal
+import HarrhyFormal.Data.Cameras
+import HarrhyFormal.Data.Weather
+import HarrhyFormal.Data.Streets
+import HarrhyFormal.Data.Power
+import HarrhyFormal.Data.Closures
+import HarrhyFormal.Data.Transit
 
 open HarrhyFormal
 
@@ -35,31 +41,31 @@ def main (args : List String) : IO Unit := do
             (exportIndividual := true)
             (extraImports :=
               [ "import type { PlowSourceHealthState } from \"./plow-source-health.machine.gen.ts\";" ]))
-      , (s!"{repoRoot}/apps/hub/src/orbs/plow-camera-schema.gen.ts",
-          Codegen.Drizzle.emitDrizzleModule "Plow" "plowCameraSchema" Data.Plow.cameraTableSpecs
+      , (s!"{repoRoot}/apps/hub/src/orbs/camera-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Cameras" "cameraSchema" Data.Cameras.cameraTableSpecs
             (exportIndividual := true)
             (extraImports :=
-              [ "import type { PlowCameraState } from \"./plow-camera.machine.gen.ts\";" ]))
-      , (s!"{repoRoot}/apps/hub/src/orbs/plow-weather-schema.gen.ts",
-          Codegen.Drizzle.emitDrizzleModule "Plow" "plowWeatherSchema" Data.Plow.weatherTableSpecs
+              [ "import type { CameraState } from \"./camera.machine.gen.ts\";" ]))
+      , (s!"{repoRoot}/apps/hub/src/orbs/weather-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Weather" "weatherSchema" Data.Weather.weatherTableSpecs
             (exportIndividual := true))
-      , (s!"{repoRoot}/apps/hub/src/orbs/plow-streets-schema.gen.ts",
-          Codegen.Drizzle.emitDrizzleModule "Plow" "plowStreetsSchema" Data.Plow.streetsTableSpecs
+      , (s!"{repoRoot}/apps/hub/src/orbs/streets-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Streets" "streetsSchema" Data.Streets.streetsTableSpecs
             (exportIndividual := true))
-      , (s!"{repoRoot}/apps/hub/src/orbs/plow-power-schema.gen.ts",
-          Codegen.Drizzle.emitDrizzleModule "Plow" "plowPowerSchema" Data.Plow.powerTableSpecs
+      , (s!"{repoRoot}/apps/hub/src/orbs/power-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Power" "powerSchema" Data.Power.powerTableSpecs
             (exportIndividual := true))
-      , (s!"{repoRoot}/apps/hub/src/orbs/plow-closures-schema.gen.ts",
-          Codegen.Drizzle.emitDrizzleModule "Plow" "plowClosuresSchema" Data.Plow.closuresTableSpecs
+      , (s!"{repoRoot}/apps/hub/src/orbs/closures-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Plow" "closuresSchema" Data.Closures.closuresTableSpecs
             (exportIndividual := true))
-      , (s!"{repoRoot}/apps/hub/src/orbs/plow-transit-schema.gen.ts",
-          Codegen.Drizzle.emitDrizzleModule "Plow" "plowTransitSchema" Data.Plow.transitTableSpecs
+      , (s!"{repoRoot}/apps/hub/src/orbs/transit-schema.gen.ts",
+          Codegen.Drizzle.emitDrizzleModule "Plow" "transitSchema" Data.Transit.transitTableSpecs
             (exportIndividual := true))
       , (s!"{repoRoot}/apps/hub/src/orbs/fire-schema.gen.ts",
           Codegen.Drizzle.emitDrizzleModule "Fire" "fireSchema" Data.Fire.tableSpecs
             (exportIndividual := true))
-      , (s!"{repoRoot}/apps/hub/src/orbs/plow-camera.machine.gen.ts",
-          Codegen.StateMachine.emitTypeScript Data.Machines.plowCameraMachine)
+      , (s!"{repoRoot}/apps/hub/src/orbs/camera.machine.gen.ts",
+          Codegen.StateMachine.emitTypeScript Data.Machines.cameraMachine)
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-ops.gen.ts",
           Codegen.Operations.emitPlowOpsTs)
       , (s!"{repoRoot}/apps/hub/src/orbs/plow-source-health.machine.gen.ts",

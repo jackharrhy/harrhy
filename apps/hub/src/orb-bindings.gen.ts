@@ -4,16 +4,13 @@ import type { SiteOrbObject } from "./orbs/site-orb.ts";
 import type { PluginOrbObject } from "./orbs/plugin-orb.ts";
 import type { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
 import type { HarbourOrbObject } from "./orbs/harbour/index.ts";
-import type {
-  PlowOrbObject,
-  PlowSourceOrbObject,
-  PlowCameraOrbObject,
-  PlowWeatherOrbObject,
-  PlowStreetsOrbObject,
-  PlowPowerOrbObject,
-  PlowClosuresOrbObject,
-  PlowTransitOrbObject,
-} from "./orbs/plow/index.ts";
+import type { PlowOrbObject, PlowSourceOrbObject } from "./orbs/plow/index.ts";
+import type { CameraOrbObject } from "./orbs/cameras/index.ts";
+import type { WeatherOrbObject } from "./orbs/weather/index.ts";
+import type { StreetsOrbObject } from "./orbs/streets/index.ts";
+import type { PowerOrbObject } from "./orbs/power/index.ts";
+import type { ClosuresOrbObject } from "./orbs/closures/index.ts";
+import type { TransitOrbObject } from "./orbs/transit/index.ts";
 import type { FourmOrbObject } from "./orbs/fourm/index.ts";
 import type { ListsOrbObject } from "./orbs/lists/index.ts";
 import type { FireOrbObject } from "./orbs/fire/index.ts";
@@ -26,12 +23,12 @@ export interface HubOrbBindings {
   HARBOUR_ORBS: DurableObjectNamespace<HarbourOrbObject>;
   PLOW_ORBS: DurableObjectNamespace<PlowOrbObject>;
   PLOW_SOURCE_ORBS: DurableObjectNamespace<PlowSourceOrbObject>;
-  PLOW_CAMERA_ORBS: DurableObjectNamespace<PlowCameraOrbObject>;
-  PLOW_WEATHER_ORBS: DurableObjectNamespace<PlowWeatherOrbObject>;
-  PLOW_STREETS_ORBS: DurableObjectNamespace<PlowStreetsOrbObject>;
-  PLOW_POWER_ORBS: DurableObjectNamespace<PlowPowerOrbObject>;
-  PLOW_CLOSURES_ORBS: DurableObjectNamespace<PlowClosuresOrbObject>;
-  PLOW_TRANSIT_ORBS: DurableObjectNamespace<PlowTransitOrbObject>;
+  CAMERA_ORBS: DurableObjectNamespace<CameraOrbObject>;
+  WEATHER_ORBS: DurableObjectNamespace<WeatherOrbObject>;
+  STREETS_ORBS: DurableObjectNamespace<StreetsOrbObject>;
+  POWER_ORBS: DurableObjectNamespace<PowerOrbObject>;
+  CLOSURES_ORBS: DurableObjectNamespace<ClosuresOrbObject>;
+  TRANSIT_ORBS: DurableObjectNamespace<TransitOrbObject>;
   FOURM_ORBS: DurableObjectNamespace<FourmOrbObject>;
   LISTS_ORBS: DurableObjectNamespace<ListsOrbObject>;
   FIRE_ORBS: DurableObjectNamespace<FireOrbObject>;
@@ -62,40 +59,40 @@ export function getPlowSourceStub(
   return env.PLOW_SOURCE_ORBS.getByName(`source:${sourceId}`);
 }
 
-export function getPlowCameraStub(
+export function getCameraStub(
   env: HubOrbBindings,
-): DurableObjectStub<PlowCameraOrbObject> {
-  return env.PLOW_CAMERA_ORBS.getByName("cameras");
+): DurableObjectStub<CameraOrbObject> {
+  return env.CAMERA_ORBS.getByName("cameras");
 }
 
-export function getPlowWeatherStub(
+export function getWeatherStub(
   env: HubOrbBindings,
-): DurableObjectStub<PlowWeatherOrbObject> {
-  return env.PLOW_WEATHER_ORBS.getByName("weather");
+): DurableObjectStub<WeatherOrbObject> {
+  return env.WEATHER_ORBS.getByName("weather");
 }
 
-export function getPlowStreetsStub(
+export function getStreetsStub(
   env: HubOrbBindings,
-): DurableObjectStub<PlowStreetsOrbObject> {
-  return env.PLOW_STREETS_ORBS.getByName("streets");
+): DurableObjectStub<StreetsOrbObject> {
+  return env.STREETS_ORBS.getByName("streets");
 }
 
-export function getPlowPowerStub(
+export function getPowerStub(
   env: HubOrbBindings,
-): DurableObjectStub<PlowPowerOrbObject> {
-  return env.PLOW_POWER_ORBS.getByName("power");
+): DurableObjectStub<PowerOrbObject> {
+  return env.POWER_ORBS.getByName("power");
 }
 
-export function getPlowClosuresStub(
+export function getClosuresStub(
   env: HubOrbBindings,
-): DurableObjectStub<PlowClosuresOrbObject> {
-  return env.PLOW_CLOSURES_ORBS.getByName("closures");
+): DurableObjectStub<ClosuresOrbObject> {
+  return env.CLOSURES_ORBS.getByName("closures");
 }
 
-export function getPlowTransitStub(
+export function getTransitStub(
   env: HubOrbBindings,
-): DurableObjectStub<PlowTransitOrbObject> {
-  return env.PLOW_TRANSIT_ORBS.getByName("metrobus");
+): DurableObjectStub<TransitOrbObject> {
+  return env.TRANSIT_ORBS.getByName("metrobus");
 }
 
 export function getFourmOrbStub(
@@ -119,11 +116,11 @@ export function getFireOrbStub(
 /** `PlowOrb`'s watchdog: arms every singleton Orb marked `watchdog` (keyed ones are armed per key). */
 export function armWatchdogOrbs(env: HubOrbBindings): Promise<void>[] {
   return [
-    getPlowCameraStub(env).start(),
-    getPlowWeatherStub(env).start(),
-    getPlowStreetsStub(env).start(),
-    getPlowPowerStub(env).start(),
-    getPlowClosuresStub(env).start(),
-    getPlowTransitStub(env).start(),
+    getCameraStub(env).start(),
+    getWeatherStub(env).start(),
+    getStreetsStub(env).start(),
+    getPowerStub(env).start(),
+    getClosuresStub(env).start(),
+    getTransitStub(env).start(),
   ];
 }

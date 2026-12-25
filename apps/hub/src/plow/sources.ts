@@ -1,3 +1,4 @@
+import { type FeedFetch } from "../feeds/fetch.ts";
 /**
  * Upstream AVL feeds for Where the Plow and their pure parsers.
  *
@@ -484,16 +485,11 @@ export function parsePlowtrackerKml(
 
 // ── Fetching ───────────────────────────────────────────────────────────
 
-export type PlowFetch = (
-  input: string,
-  init?: RequestInit,
-) => Promise<Response>;
-
 const GEOTAB_SIGNED_HOST = "storage.googleapis.com";
 const USER_AGENT = "where-the-plow (+https://plow.harrhy.xyz)";
 
 async function getOk(
-  fetchFn: PlowFetch,
+  fetchFn: FeedFetch,
   url: string,
   headers: HeadersInit,
   timeoutMs: number,
@@ -511,7 +507,7 @@ async function getOk(
 /** Fetches and parses one poll's worth of readings for a source. */
 export async function fetchPlowReadings(
   source: PlowSourceConfig,
-  fetchFn: PlowFetch,
+  fetchFn: FeedFetch,
   collectedAt: number,
 ): Promise<PlowReading[]> {
   const headers: Record<string, string> = { "User-Agent": USER_AGENT };

@@ -9,7 +9,7 @@ import { PLOW_API_ENDPOINTS, PLOW_INTERNAL_API } from "../src/plow/api-docs.ts";
 import { plowRoutes } from "../src/plow/routes.ts";
 import { plowLegacyRedirect, resolveHostTarget } from "../src/env.ts";
 import { ROADS_CREDIT } from "../src/plow/roads.ts";
-import { frameKey } from "../src/plow/cameras.ts";
+import { frameKey } from "../src/feeds/cameras.ts";
 import { resolveCoverageWindow } from "../src/routers/plow.ts";
 import { JACK, NOW, setup } from "./plow-fixture.ts";
 import { property, type Rng } from "./random.ts";

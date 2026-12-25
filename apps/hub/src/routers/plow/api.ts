@@ -1,19 +1,16 @@
+import { FEED_USER_AGENT } from "../../feeds/fetch.ts";
 import { jsonResponse } from "@harrhy/orbit/http";
 import { PLOW_ORIGIN } from "../../env.ts";
 import { PLOW_API_GROUPS, PLOW_API_NOTICE } from "../../plow/api-docs.ts";
-import {
-  CAMERA_CREDIT,
-  cameraCredit,
-  PLOW_USER_AGENT,
-} from "../../plow/cameras.ts";
-import { SCHOOLS_CREDIT } from "../../plow/closures.ts";
+import { CAMERA_CREDIT, cameraCredit } from "../../feeds/cameras.ts";
+import { SCHOOLS_CREDIT } from "../../feeds/closures.ts";
 import { parseBbox, trailsToFeatureCollection } from "../../plow/coverage.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import {
   RADAR_KEY_PATTERN,
   RADAR_KEY_PREFIX,
   radarTileSourceUrl,
-} from "../../plow/weather.ts";
+} from "../../feeds/weather.ts";
 import { renderHtml } from "../../views/html.ts";
 import { renderPlowApiPage } from "../../views/plow/index.ts";
 import type { PlowActions, PlowClient } from "./client.ts";
@@ -269,7 +266,7 @@ export function createApiActions(
         const src = detail?.camera.image_url;
         if (!src) return new Response("Not found", { status: 404 });
         const upstream = await fetchFn(src, {
-          headers: { "User-Agent": PLOW_USER_AGENT },
+          headers: { "User-Agent": FEED_USER_AGENT },
           signal: AbortSignal.timeout(10_000),
         }).catch(() => null);
         if (!upstream?.ok)

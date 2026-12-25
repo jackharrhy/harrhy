@@ -4,8 +4,8 @@
  * wherever it is shown.
  */
 
-import { nl511ApiUrl, PLOW_USER_AGENT } from "./cameras.ts";
-import type { PlowFetch } from "./sources.ts";
+import { FEED_USER_AGENT, type FeedFetch } from "../feeds/fetch.ts";
+import { nl511ApiUrl } from "../feeds/cameras.ts";
 
 export const ROADS_CREDIT = "511 NL · Government of Newfoundland and Labrador";
 /** 511 throttles keys; one upstream call per resource per this long is plenty. */
@@ -248,9 +248,9 @@ export function createRoadFeed<F>(
   let failure: { at: number; error: unknown } | null = null;
   let inflight: Promise<RoadReport<F>> | null = null;
 
-  async function refresh(key: string, fetchFn: PlowFetch, now: number) {
+  async function refresh(key: string, fetchFn: FeedFetch, now: number) {
     const res = await fetchFn(nl511ApiUrl(resource, key), {
-      headers: { "User-Agent": PLOW_USER_AGENT },
+      headers: { "User-Agent": FEED_USER_AGENT },
       signal: AbortSignal.timeout(15_000),
     });
     // Never echo the URL: it carries the key.
@@ -265,7 +265,7 @@ export function createRoadFeed<F>(
 
   return async function read(
     key: string,
-    fetchFn: PlowFetch,
+    fetchFn: FeedFetch,
     now = Date.now(),
   ): Promise<RoadReport<F>> {
     if (cached && now - cached.fetched_at < ROADS_TTL_MS) return cached;

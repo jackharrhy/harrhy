@@ -1,3 +1,4 @@
+import { type ArchiveBucket, type FeedFetch } from "../../feeds/fetch.ts";
 import { and, asc, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import { defineOrb, OrbRuntime, type OrbStorageInput } from "@harrhy/orbit";
 import {
@@ -17,7 +18,6 @@ import {
 import {
   depotAt,
   fetchPlowReadings,
-  type PlowFetch,
   type PlowReading,
   type PlowSourceConfig,
 } from "../../plow/sources.ts";
@@ -61,15 +61,6 @@ const PlowSourceOrb = defineOrb({
 });
 
 /** Minimal R2 surface (also satisfied by in-memory test doubles). */
-export interface PlowArchiveBucket {
-  put(
-    key: string,
-    body: Uint8Array,
-    options?: { httpMetadata?: { contentType?: string } },
-  ): Promise<unknown>;
-  get(key: string): Promise<{ body: ReadableStream<Uint8Array> } | null>;
-}
-
 export interface PlowPollResult {
   readonly ok: boolean;
   readonly state: PlowSourceHealthState;
@@ -81,9 +72,9 @@ export interface PlowPollResult {
 
 export interface PlowSourceStoreOptions {
   readonly source: PlowSourceConfig;
-  readonly fetchFn: PlowFetch;
+  readonly fetchFn: FeedFetch;
   readonly now?: () => number;
-  readonly bucket?: PlowArchiveBucket;
+  readonly bucket?: ArchiveBucket;
   readonly pushLive?: (
     sourceId: string,
     readings: PlowReading[],

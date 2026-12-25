@@ -7,6 +7,12 @@ import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.Fire
+import HarrhyFormal.Data.Cameras
+import HarrhyFormal.Data.Weather
+import HarrhyFormal.Data.Streets
+import HarrhyFormal.Data.Power
+import HarrhyFormal.Data.Closures
+import HarrhyFormal.Data.Transit
 
 /-!
 # Every Orb, Declared Once
@@ -73,17 +79,17 @@ def allOrbs : List OrbSpec :=
       sqliteScope := "per-source DO SQLite"
       tables := Plow.sourceTableSpecs, relations := Plow.sourceRelations
       schedule := .custom }
-  , { nodeId := "do:PlowCameraOrbObject", label := "PlowCameraOrb (Cameras, Frames, Plow Sightings)"
-      className := "PlowCameraOrbObject", binding := "PLOW_CAMERA_ORBS", tsModule := "./orbs/plow/index.ts"
-      instancing := .singleton "cameras", stubFn := some "getPlowCameraStub"
+  , { nodeId := "do:CameraOrbObject", label := "CameraOrb (Cameras, Frames, Plow Sightings)"
+      className := "CameraOrbObject", binding := "CAMERA_ORBS", tsModule := "./orbs/cameras/index.ts"
+      instancing := .singleton "cameras", stubFn := some "getCameraStub"
       sqliteScope := "singleton DO SQLite"
-      tables := Plow.cameraTableSpecs, relations := Plow.cameraRelations
+      tables := Cameras.cameraTableSpecs, relations := Cameras.cameraRelations
       schedule := .custom, watchdog := true }
-  , { nodeId := "do:PlowWeatherOrbObject", label := "PlowWeatherOrb (Radar Frames, Warnings, Observations)"
-      className := "PlowWeatherOrbObject", binding := "PLOW_WEATHER_ORBS", tsModule := "./orbs/plow/index.ts"
-      instancing := .singleton "weather", stubFn := some "getPlowWeatherStub"
+  , { nodeId := "do:WeatherOrbObject", label := "WeatherOrb (Radar Frames, Warnings, Observations)"
+      className := "WeatherOrbObject", binding := "WEATHER_ORBS", tsModule := "./orbs/weather/index.ts"
+      instancing := .singleton "weather", stubFn := some "getWeatherStub"
       sqliteScope := "singleton DO SQLite"
-      tables := Plow.weatherTableSpecs, relations := Plow.weatherRelations
+      tables := Weather.weatherTableSpecs, relations := Weather.weatherRelations
       watchdog := true
       -- ECCC radar scans every 6 minutes; polling a little faster keeps lag down.
       schedule := .jobs
@@ -93,39 +99,39 @@ def allOrbs : List OrbSpec :=
         , { name := "prune", everyMs := hour }
           -- HRDPS gives hourly forecasts from runs four times a day.
         , { name := "forecast", everyMs := 30 * minute, calls := some "ext:eccc" } ] }
-  , { nodeId := "do:PlowStreetsOrbObject", label := "PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)"
-      className := "PlowStreetsOrbObject", binding := "PLOW_STREETS_ORBS", tsModule := "./orbs/plow/index.ts"
-      instancing := .singleton "streets", stubFn := some "getPlowStreetsStub"
+  , { nodeId := "do:StreetsOrbObject", label := "StreetsOrb (Street Priority, Plow Passes, Snow Removal)"
+      className := "StreetsOrbObject", binding := "STREETS_ORBS", tsModule := "./orbs/streets/index.ts"
+      instancing := .singleton "streets", stubFn := some "getStreetsStub"
       sqliteScope := "singleton DO SQLite"
-      tables := Plow.streetsTableSpecs, relations := Plow.streetsRelations
+      tables := Streets.streetsTableSpecs, relations := Streets.streetsRelations
       watchdog := true
       schedule := .jobs
         [ { name := "sync", everyMs := day, calls := some "ext:stjohns_gis" }
         , { name := "match", everyMs := 2 * minute }
         , { name := "snow_removal", everyMs := 15 * minute, calls := some "ext:stjohns_gis" }
         , { name := "prune", everyMs := day } ] }
-  , { nodeId := "do:PlowPowerOrbObject", label := "PlowPowerOrb (Power Outages + History)"
-      className := "PlowPowerOrbObject", binding := "PLOW_POWER_ORBS", tsModule := "./orbs/plow/index.ts"
-      instancing := .singleton "power", stubFn := some "getPlowPowerStub"
+  , { nodeId := "do:PowerOrbObject", label := "PowerOrb (Power Outages + History)"
+      className := "PowerOrbObject", binding := "POWER_ORBS", tsModule := "./orbs/power/index.ts"
+      instancing := .singleton "power", stubFn := some "getPowerStub"
       sqliteScope := "singleton DO SQLite"
-      tables := Plow.powerTableSpecs, relations := Plow.powerRelations
+      tables := Power.powerTableSpecs, relations := Power.powerRelations
       watchdog := true
       -- Newfoundland Power's map updates every few minutes.
       schedule := .jobs [ { name := "poll", everyMs := 2 * minute, calls := some "ext:nlpower" } ] }
-  , { nodeId := "do:PlowClosuresOrbObject", label := "PlowClosuresOrb (School Closures + Town Notices)"
-      className := "PlowClosuresOrbObject", binding := "PLOW_CLOSURES_ORBS", tsModule := "./orbs/plow/index.ts"
-      instancing := .singleton "closures", stubFn := some "getPlowClosuresStub"
+  , { nodeId := "do:ClosuresOrbObject", label := "ClosuresOrb (School Closures + Town Notices)"
+      className := "ClosuresOrbObject", binding := "CLOSURES_ORBS", tsModule := "./orbs/closures/index.ts"
+      instancing := .singleton "closures", stubFn := some "getClosuresStub"
       sqliteScope := "singleton DO SQLite"
-      tables := Plow.closuresTableSpecs, relations := Plow.closuresRelations
+      tables := Closures.closuresTableSpecs, relations := Closures.closuresRelations
       watchdog := true
       schedule := .jobs
         [ { name := "schools", everyMs := 5 * minute, calls := some "ext:closures" }
         , { name := "notices", everyMs := 15 * minute, calls := some "ext:closures" } ] }
-  , { nodeId := "do:PlowTransitOrbObject", label := "PlowTransitOrb (Metrobus Positions + History)"
-      className := "PlowTransitOrbObject", binding := "PLOW_TRANSIT_ORBS", tsModule := "./orbs/plow/index.ts"
-      instancing := .singleton "metrobus", stubFn := some "getPlowTransitStub"
+  , { nodeId := "do:TransitOrbObject", label := "TransitOrb (Metrobus Positions + History)"
+      className := "TransitOrbObject", binding := "TRANSIT_ORBS", tsModule := "./orbs/transit/index.ts"
+      instancing := .singleton "metrobus", stubFn := some "getTransitStub"
       sqliteScope := "singleton DO SQLite"
-      tables := Plow.transitTableSpecs, relations := Plow.transitRelations
+      tables := Transit.transitTableSpecs, relations := Transit.transitRelations
       watchdog := true
       -- FleetView updates every 15 seconds or so.
       schedule := .jobs

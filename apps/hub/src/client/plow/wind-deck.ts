@@ -11,7 +11,7 @@ import {
   ParticleLayer,
   type TextureData,
 } from "weatherlayers-gl";
-import { WIND_BANDS, type WindField } from "../../plow/weather.ts";
+import { WIND_BANDS, type WindField } from "../../feeds/weather.ts";
 
 /** Wind components are packed into bytes over this range, in m/s. */
 const RANGE = 50;

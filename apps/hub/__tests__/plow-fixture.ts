@@ -5,17 +5,17 @@ import type { PdsSession } from "@harrhy/atproto";
 import { createOutboxMailer } from "../src/plow/nightmail.ts";
 import type { PlowTrail } from "../src/plow/coverage.ts";
 import { createPlowStore } from "../src/orbs/plow/store.ts";
-import { createPlowCameraStore } from "../src/orbs/plow/camera-store.ts";
-import { createPlowWeatherStore } from "../src/orbs/plow/weather-store.ts";
+import { createCameraStore } from "../src/orbs/cameras/store.ts";
+import { createWeatherStore } from "../src/orbs/weather/store.ts";
 import { weatherUpstream } from "./plow-weather-fixture.ts";
-import { createPlowStreetsStore } from "../src/orbs/plow/streets-store.ts";
+import { createStreetsStore } from "../src/orbs/streets/store.ts";
 import { streetsUpstream, waterStreetTrail } from "./plow-streets-fixture.ts";
-import { createPlowPowerStore } from "../src/orbs/plow/power-store.ts";
+import { createPowerStore } from "../src/orbs/power/store.ts";
 import { powerUpstream } from "./plow-power-fixture.ts";
-import { createPlowClosuresStore } from "../src/orbs/plow/closures-store.ts";
+import { createClosuresStore } from "../src/orbs/closures/store.ts";
 import { closuresUpstream } from "./plow-closures-fixture.ts";
-import { parseFerries } from "../src/plow/closures.ts";
-import { createPlowTransitStore } from "../src/orbs/plow/transit-store.ts";
+import { parseFerries } from "../src/feeds/closures.ts";
+import { createTransitStore } from "../src/orbs/transit/store.ts";
 import { transitUpstream } from "./plow-transit-fixture.ts";
 import { parseWinterRoads, ROADS_CREDIT } from "../src/plow/roads.ts";
 import {
@@ -112,7 +112,7 @@ export async function setup(
   );
   const env = (origin: string) => ({ mailer, origin, now: () => NOW });
   const frames = new Map<string, Uint8Array>();
-  const cameras = await createPlowCameraStore(
+  const cameras = await createCameraStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     {
       fetchFn: cameraUpstream,
@@ -128,7 +128,7 @@ export async function setup(
   await cameras.syncRegistry();
   await cameras.pollFrames();
   const radar = new Map<string, Uint8Array>();
-  const weather = await createPlowWeatherStore(
+  const weather = await createWeatherStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     {
       fetchFn: weatherUpstream,
@@ -146,7 +146,7 @@ export async function setup(
     weather.pollAlerts(),
     weather.pollObservations(),
   ]);
-  const streets = await createPlowStreetsStore(
+  const streets = await createStreetsStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     {
       fetchFn: streetsUpstream(),
@@ -157,18 +157,18 @@ export async function setup(
   await streets.syncStreets();
   await streets.matchPasses(null);
   await streets.pollSnowRemoval();
-  const power = await createPlowPowerStore(
+  const power = await createPowerStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     { fetchFn: powerUpstream().fetchFn, now: () => NOW },
   );
   await power.poll();
-  const closures = await createPlowClosuresStore(
+  const closures = await createClosuresStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     { fetchFn: closuresUpstream().fetchFn, now: () => NOW },
   );
   await closures.pollSchools();
   await closures.pollNotices();
-  const transit = await createPlowTransitStore(
+  const transit = await createTransitStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     { fetchFn: transitUpstream().fetchFn, now: () => NOW },
   );
@@ -210,7 +210,7 @@ export async function setup(
     cameraStream: async (id) => {
       const feed = cameras.getCamera(id)?.feed_url;
       if (!feed) return null;
-      const { resolveNtvStream } = await import("../src/plow/cameras.ts");
+      const { resolveNtvStream } = await import("../src/feeds/cameras.ts");
       return resolveNtvStream(feed, cameraUpstream);
     },
     readCameraFrame: async (key) => {

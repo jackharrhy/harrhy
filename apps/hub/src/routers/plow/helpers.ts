@@ -1,10 +1,10 @@
+import { FEED_USER_AGENT } from "../../feeds/fetch.ts";
 import { jsonResponse } from "@harrhy/orbit/http";
 import { IfNoneMatch } from "remix/headers/if-none-match";
 import type {
   PlowLiveVehicleRow,
   PlowRequestContext,
 } from "../../orbs/plow/store.ts";
-import { PLOW_USER_AGENT } from "../../plow/cameras.ts";
 import type { RoadReport } from "../../plow/roads.ts";
 import {
   depotAt,
@@ -196,7 +196,7 @@ export async function searchAddress(
   url.searchParams.set("limit", "6");
   const res = await fetchFn(url.toString(), {
     headers: {
-      "User-Agent": PLOW_USER_AGENT,
+      "User-Agent": FEED_USER_AGENT,
       "Accept-Language": "en",
     },
     signal: AbortSignal.timeout(8_000),

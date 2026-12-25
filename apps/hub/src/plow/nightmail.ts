@@ -1,3 +1,4 @@
+import { type FeedFetch } from "../feeds/fetch.ts";
 /**
  * Nightmail (nightmail.dev) client for Where the Plow mail.
  *
@@ -5,8 +6,6 @@
  * email, and only confirmed subscribers become members of the Nightmail list
  * that campaigns target (with consent evidence recorded on the contact).
  */
-
-import type { PlowFetch } from "./sources.ts";
 
 interface PlowConfirmationEmail {
   readonly to: string;
@@ -59,7 +58,7 @@ export interface NightmailConfig {
   readonly from: string;
   readonly fromName: string;
   readonly baseUrl?: string;
-  readonly fetchFn?: PlowFetch;
+  readonly fetchFn?: FeedFetch;
 }
 
 function renderConfirmationText(email: PlowConfirmationEmail): string {

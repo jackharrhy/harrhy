@@ -21,16 +21,13 @@ export { FourmOrbObject } from "./orbs/fourm/index.ts";
 export { HarbourOrbObject } from "./orbs/harbour/index.ts";
 export { ListsOrbObject } from "./orbs/lists/index.ts";
 export { FireOrbObject } from "./orbs/fire/index.ts";
-export {
-  PlowCameraOrbObject,
-  PlowClosuresOrbObject,
-  PlowOrbObject,
-  PlowPowerOrbObject,
-  PlowSourceOrbObject,
-  PlowStreetsOrbObject,
-  PlowTransitOrbObject,
-  PlowWeatherOrbObject,
-} from "./orbs/plow/index.ts";
+export { CameraOrbObject } from "./orbs/cameras/index.ts";
+export { ClosuresOrbObject } from "./orbs/closures/index.ts";
+export { PlowOrbObject, PlowSourceOrbObject } from "./orbs/plow/index.ts";
+export { PowerOrbObject } from "./orbs/power/index.ts";
+export { StreetsOrbObject } from "./orbs/streets/index.ts";
+export { TransitOrbObject } from "./orbs/transit/index.ts";
+export { WeatherOrbObject } from "./orbs/weather/index.ts";
 export { PluginOrbObject } from "./orbs/plugin-orb.ts";
 export { SiteOrbObject } from "./orbs/site-orb.ts";
 

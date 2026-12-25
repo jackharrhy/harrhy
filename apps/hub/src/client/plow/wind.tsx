@@ -8,7 +8,7 @@ import {
   WIND_BANDS,
   type WeatherForecast,
   type WindField,
-} from "../../plow/weather.ts";
+} from "../../feeds/weather.ts";
 import { bandOf, sampleWind } from "./wind-field.ts";
 
 const REFRESH_MS = 30 * 60_000;

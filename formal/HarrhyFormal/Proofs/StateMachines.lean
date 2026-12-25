@@ -38,11 +38,11 @@ theorem plow_unsubscribe_cannot_be_silently_undone :
     step plowSubscriberMachine "unsubscribed" "import_consent" = none := by decide
 theorem plow_sent_campaign_is_absorbing : isAbsorbing plowCampaignMachine "sent" = true := by decide
 theorem plow_camera_new_frame_always_live :
-    plowCameraMachine.states.all (fun s => step plowCameraMachine s "frame" == some "live") = true := by
+    cameraMachine.states.all (fun s => step cameraMachine s "frame" == some "live") = true := by
   decide
 theorem plow_camera_offline_only_after_stale :
-    step plowCameraMachine "live" "give_up" = none ∧
-    step plowCameraMachine "pending" "give_up" = none := by decide
+    step cameraMachine "live" "give_up" = none ∧
+    step cameraMachine "pending" "give_up" = none := by decide
 theorem plow_sent_campaign_cannot_resend :
     isReachableFrom plowCampaignMachine "sent" "sending" = false := by decide
 

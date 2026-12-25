@@ -1,27 +1,25 @@
+import { type FeedFetch } from "../../feeds/fetch.ts";
 import type { PdsSession } from "@harrhy/atproto";
 import type { Action, RequestContext } from "remix/router";
 import {
-  getPlowCameraStub,
-  getPlowClosuresStub,
+  getCameraStub,
+  getClosuresStub,
   getPlowOrbStub,
-  getPlowPowerStub,
+  getPowerStub,
   getPlowSourceStub,
-  getPlowStreetsStub,
-  getPlowTransitStub,
-  getPlowWeatherStub,
+  getStreetsStub,
+  getTransitStub,
+  getWeatherStub,
   type HubEnv,
 } from "../../env.ts";
 import type { ListWithCounts, SubscribeInput } from "../../orbs/lists/store.ts";
 import type {
-  PlowCameraFrameRow,
-  PlowCameraRow,
-  PlowCameraSightingRow,
-} from "../../orbs/plow/camera-store.ts";
-import type { ClosuresSnapshot } from "../../orbs/plow/closures-store.ts";
-import type {
-  PowerHistory,
-  PowerSnapshot,
-} from "../../orbs/plow/power-store.ts";
+  CameraFrameRow,
+  CameraRow,
+  CameraSightingRow,
+} from "../../orbs/cameras/store.ts";
+import type { ClosuresSnapshot } from "../../orbs/closures/store.ts";
+import type { PowerHistory, PowerSnapshot } from "../../orbs/power/store.ts";
 import type {
   PlowArchiveRow,
   PlowSourceStateRow,
@@ -36,14 +34,14 @@ import type {
   SnowRemovalSnapshot,
   StreetPassesSnapshot,
   StreetsGeoJSON,
-} from "../../orbs/plow/streets-store.ts";
+} from "../../orbs/streets/store.ts";
 import type {
   TransitLateness,
   TransitLive,
   TransitRoutes,
-} from "../../orbs/plow/transit-store.ts";
-import type { WeatherSnapshot } from "../../orbs/plow/weather-store.ts";
-import { type FerryFeature, parseFerries } from "../../plow/closures.ts";
+} from "../../orbs/transit/store.ts";
+import type { WeatherSnapshot } from "../../orbs/weather/store.ts";
+import { type FerryFeature, parseFerries } from "../../feeds/closures.ts";
 import type { PlowBbox, PlowTrail } from "../../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../../plow/nightmail.ts";
 import {
@@ -55,8 +53,7 @@ import {
   type RoadReport,
 } from "../../plow/roads.ts";
 import { plowRoutes } from "../../plow/routes.ts";
-import type { PlowFetch } from "../../plow/sources.ts";
-import type { WeatherForecast } from "../../plow/weather.ts";
+import type { WeatherForecast } from "../../feeds/weather.ts";
 
 export interface PlowSourceStats {
   readonly sourceId: string;
@@ -95,19 +92,17 @@ export interface PlowClient {
   devOutbox(): Promise<readonly PlowOutboxMessage[] | null>;
   ensurePollers(): Promise<void>;
   connectLive(request: Request): Promise<Response>;
-  listCameras(): Promise<
-    (PlowCameraRow & { last_sighting_at: number | null })[]
-  >;
+  listCameras(): Promise<(CameraRow & { last_sighting_at: number | null })[]>;
   cameraDetail(
     cameraId: string,
     since: number,
   ): Promise<{
-    camera: PlowCameraRow;
-    frames: PlowCameraFrameRow[];
-    sightings: PlowCameraSightingRow[];
+    camera: CameraRow;
+    frames: CameraFrameRow[];
+    sightings: CameraSightingRow[];
   } | null>;
   recentSightings(limit: number): Promise<
-    (PlowCameraSightingRow & {
+    (CameraSightingRow & {
       camera_name: string;
       frame_key: string | null;
     })[]
@@ -190,7 +185,7 @@ export type PlowActions = {
 const winterRoads = createRoadFeed("winterroads", parseWinterRoads);
 const roadEventFeed = createRoadFeed("event", parseRoadEvents);
 const ferryFeed = createRoadFeed("ferryterminals", parseFerries);
-const upstream: PlowFetch = (input, init) => fetch(input, init);
+const upstream: FeedFetch = (input, init) => fetch(input, init);
 
 /** The street layer changes once a day at most; one copy per isolate saves 1.5 MB of RPC a request. */
 const STREETS_CACHE_MS = 60 * 60_000;
@@ -241,32 +236,32 @@ export function createDurablePlowClient(env: HubEnv): PlowClient {
     ensurePollers: () => plow().ensurePollers(),
     connectLive: (request) =>
       plow().fetch(new Request(new URL("/ws", request.url), request)),
-    listCameras: () => getPlowCameraStub(env).listCameras(),
-    cameraDetail: (id, since) => getPlowCameraStub(env).cameraDetail(id, since),
-    recentSightings: (limit) => getPlowCameraStub(env).recentSightings(limit),
-    cameraStream: (id) => getPlowCameraStub(env).streamUrl(id),
+    listCameras: () => getCameraStub(env).listCameras(),
+    cameraDetail: (id, since) => getCameraStub(env).cameraDetail(id, since),
+    recentSightings: (limit) => getCameraStub(env).recentSightings(limit),
+    cameraStream: (id) => getCameraStub(env).streamUrl(id),
     readCameraFrame: async (key) =>
       (await env.PLOW_BUCKET?.get(key))?.body ?? null,
     roadConditions: async () =>
       nl511Key ? winterRoads(nl511Key, upstream) : null,
     roadEvents: async () =>
       nl511Key ? roadEventFeed(nl511Key, upstream) : null,
-    weather: (frameBase) => getPlowWeatherStub(env).snapshot(frameBase),
-    weatherForecast: () => getPlowWeatherStub(env).forecast(),
+    weather: (frameBase) => getWeatherStub(env).snapshot(frameBase),
+    weatherForecast: () => getWeatherStub(env).forecast(),
     readWeatherFrame: async (key) =>
       (await env.PLOW_BUCKET?.get(key))?.body ?? null,
-    streets: () => streetsCache.read(() => getPlowStreetsStub(env).streets()),
-    streetPasses: () => getPlowStreetsStub(env).passes(),
-    streetHistory: (id) => getPlowStreetsStub(env).segmentPasses(id),
-    snowRemoval: () => getPlowStreetsStub(env).snowRemoval(),
-    power: () => getPlowPowerStub(env).snapshot(),
-    powerHistory: (days) => getPlowPowerStub(env).history(days),
-    powerArea: (key) => getPlowPowerStub(env).areaHistory(key),
-    closures: () => getPlowClosuresStub(env).snapshot(),
-    schoolHistory: (days) => getPlowClosuresStub(env).schoolHistory(days),
+    streets: () => streetsCache.read(() => getStreetsStub(env).streets()),
+    streetPasses: () => getStreetsStub(env).passes(),
+    streetHistory: (id) => getStreetsStub(env).segmentPasses(id),
+    snowRemoval: () => getStreetsStub(env).snowRemoval(),
+    power: () => getPowerStub(env).snapshot(),
+    powerHistory: (days) => getPowerStub(env).history(days),
+    powerArea: (key) => getPowerStub(env).areaHistory(key),
+    closures: () => getClosuresStub(env).snapshot(),
+    schoolHistory: (days) => getClosuresStub(env).schoolHistory(days),
     ferries: async () => (nl511Key ? ferryFeed(nl511Key, upstream) : null),
-    transit: () => getPlowTransitStub(env).live(),
-    transitRoutes: () => getPlowTransitStub(env).routes(),
-    transitLateness: (days) => getPlowTransitStub(env).lateness(days),
+    transit: () => getTransitStub(env).live(),
+    transitRoutes: () => getTransitStub(env).routes(),
+    transitLateness: (days) => getTransitStub(env).lateness(days),
   };
 }

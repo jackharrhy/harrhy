@@ -6,6 +6,12 @@ import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Fire
+import HarrhyFormal.Data.Cameras
+import HarrhyFormal.Data.Weather
+import HarrhyFormal.Data.Streets
+import HarrhyFormal.Data.Power
+import HarrhyFormal.Data.Closures
+import HarrhyFormal.Data.Transit
 
 /-!
 # Normal Form Meta-Theorems & Monorepo Schema Proofs (Pure Lean 4 Core)
@@ -119,14 +125,14 @@ theorem telemetry_tables_bcnf : Data.Telemetry.tableSpecs.all isBCNF = true := b
 theorem harbour_tables_bcnf : Data.Harbour.tableSpecs.all isBCNF = true := by decide
 theorem plow_tables_bcnf : Data.Plow.tableSpecs.all isBCNF = true := by decide
 theorem plow_source_tables_bcnf : Data.Plow.sourceTableSpecs.all isBCNF = true := by decide
-theorem plow_camera_tables_bcnf : Data.Plow.cameraTableSpecs.all isBCNF = true := by decide
-theorem plow_weather_tables_bcnf : Data.Plow.weatherTableSpecs.all isBCNF = true := by decide
-theorem plow_streets_tables_bcnf : Data.Plow.streetsTableSpecs.all isBCNF = true := by decide
-theorem plow_power_tables_bcnf : Data.Plow.powerTableSpecs.all isBCNF = true := by decide
+theorem plow_camera_tables_bcnf : Data.Cameras.cameraTableSpecs.all isBCNF = true := by decide
+theorem plow_weather_tables_bcnf : Data.Weather.weatherTableSpecs.all isBCNF = true := by decide
+theorem plow_streets_tables_bcnf : Data.Streets.streetsTableSpecs.all isBCNF = true := by decide
+theorem plow_power_tables_bcnf : Data.Power.powerTableSpecs.all isBCNF = true := by decide
 
-theorem plow_closures_tables_bcnf : Data.Plow.closuresTableSpecs.all isBCNF = true := by decide
+theorem plow_closures_tables_bcnf : Data.Closures.closuresTableSpecs.all isBCNF = true := by decide
 
-theorem plow_transit_tables_bcnf : Data.Plow.transitTableSpecs.all isBCNF = true := by decide
+theorem plow_transit_tables_bcnf : Data.Transit.transitTableSpecs.all isBCNF = true := by decide
 
 theorem fourm_tables_bcnf : Data.Fourm.tableSpecs.all isBCNF = true := by decide
 
@@ -138,7 +144,7 @@ theorem teacms_rels_valid : Data.TeaCMS.relations.all (tableRelValid Data.TeaCMS
 theorem telemetry_rels_valid : Data.Telemetry.relations.all (tableRelValid Data.Telemetry.tableSpecs) = true := by decide
 theorem harbour_fks_valid : Data.Harbour.relations.all (tableRelValid Data.Harbour.tableSpecs) = true := by decide
 theorem plow_source_rels_valid : Data.Plow.sourceRelations.all (tableRelValid Data.Plow.sourceTableSpecs) = true := by decide
-theorem plow_camera_rels_valid : Data.Plow.cameraRelations.all (tableRelValid Data.Plow.cameraTableSpecs) = true := by decide
+theorem plow_camera_rels_valid : Data.Cameras.cameraRelations.all (tableRelValid Data.Cameras.cameraTableSpecs) = true := by decide
 theorem fourm_rels_valid : Data.Fourm.relations.all (tableRelValid Data.Fourm.tableSpecs) = true := by decide
 
 end HarrhyFormal.Proofs.NormalForm

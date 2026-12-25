@@ -3,7 +3,7 @@
 
 /** Each scheduled Orb's jobs (cadence in ms) and alarm tick (its fastest job). */
 export const ORB_SCHEDULES = {
-  PlowWeatherOrbObject: {
+  WeatherOrbObject: {
     tickMs: 240000,
     jobs: {
       radar: 240000,
@@ -13,7 +13,7 @@ export const ORB_SCHEDULES = {
       forecast: 1800000,
     },
   },
-  PlowStreetsOrbObject: {
+  StreetsOrbObject: {
     tickMs: 120000,
     jobs: {
       sync: 86400000,
@@ -22,20 +22,20 @@ export const ORB_SCHEDULES = {
       prune: 86400000,
     },
   },
-  PlowPowerOrbObject: {
+  PowerOrbObject: {
     tickMs: 120000,
     jobs: {
       poll: 120000,
     },
   },
-  PlowClosuresOrbObject: {
+  ClosuresOrbObject: {
     tickMs: 300000,
     jobs: {
       schools: 300000,
       notices: 900000,
     },
   },
-  PlowTransitOrbObject: {
+  TransitOrbObject: {
     tickMs: 20000,
     jobs: {
       poll: 20000,
@@ -66,12 +66,12 @@ export const HUB_ORB_CLASSES = [
   { className: "HarbourOrbObject", binding: "HARBOUR_ORBS" },
   { className: "PlowOrbObject", binding: "PLOW_ORBS" },
   { className: "PlowSourceOrbObject", binding: "PLOW_SOURCE_ORBS" },
-  { className: "PlowCameraOrbObject", binding: "PLOW_CAMERA_ORBS" },
-  { className: "PlowWeatherOrbObject", binding: "PLOW_WEATHER_ORBS" },
-  { className: "PlowStreetsOrbObject", binding: "PLOW_STREETS_ORBS" },
-  { className: "PlowPowerOrbObject", binding: "PLOW_POWER_ORBS" },
-  { className: "PlowClosuresOrbObject", binding: "PLOW_CLOSURES_ORBS" },
-  { className: "PlowTransitOrbObject", binding: "PLOW_TRANSIT_ORBS" },
+  { className: "CameraOrbObject", binding: "CAMERA_ORBS" },
+  { className: "WeatherOrbObject", binding: "WEATHER_ORBS" },
+  { className: "StreetsOrbObject", binding: "STREETS_ORBS" },
+  { className: "PowerOrbObject", binding: "POWER_ORBS" },
+  { className: "ClosuresOrbObject", binding: "CLOSURES_ORBS" },
+  { className: "TransitOrbObject", binding: "TRANSIT_ORBS" },
   { className: "FourmOrbObject", binding: "FOURM_ORBS" },
   { className: "ListsOrbObject", binding: "LISTS_ORBS" },
   { className: "FireOrbObject", binding: "FIRE_ORBS" },

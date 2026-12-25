@@ -5,7 +5,7 @@ import {
   RADAR_TILE_MAX_ZOOM,
   radarTileTemplate,
   WEATHER_TILE_BOUNDS,
-} from "../../plow/weather.ts";
+} from "../../feeds/weather.ts";
 import { ago } from "./ago.ts";
 import type { Overlays } from "./overlays.tsx";
 import {

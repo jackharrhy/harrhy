@@ -154,11 +154,11 @@ def plowCampaignMachine : MachineSpec :=
       ] }
 
 /-- Camera image health: an image that stops changing is stale, not deleted (#23). -/
-def plowCameraMachine : MachineSpec :=
+def cameraMachine : MachineSpec :=
   { name := "Plow Camera Health"
-    tsPrefix := "PlowCamera"
-    ownerOrb := "do:PlowCameraOrbObject"
-    governsTable := "plow_cameras"
+    tsPrefix := "Camera"
+    ownerOrb := "do:CameraOrbObject"
+    governsTable := "cameras"
     initialState := "pending"
     states := ["pending", "live", "stale", "offline"]
     events := ["frame", "unchanged", "failed", "give_up"]
@@ -181,6 +181,6 @@ def plowCameraMachine : MachineSpec :=
 def allMachines : List MachineSpec :=
   [ harbourJobMachine, teacmsPageMachine, telemetryGearMachine
   , plowSourceHealthMachine, plowSubscriberMachine, plowCampaignMachine
-  , plowCameraMachine ]
+  , cameraMachine ]
 
 end HarrhyFormal.Data.Machines

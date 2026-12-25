@@ -41,7 +41,7 @@ export interface MachineDrtSuite {
     | "PlowSourceHealth"
     | "PlowSubscriber"
     | "PlowCampaign"
-    | "PlowCamera";
+    | "Camera";
   readonly vectors: readonly MachineDrtVector[];
 }
 
@@ -670,7 +670,7 @@ export const MACHINE_DRT_SUITES: readonly MachineDrtSuite[] = [
     ],
   },
   {
-    machine: "PlowCamera",
+    machine: "Camera",
     vectors: [
       { state: "pending", event: "frame", expected: "live" },
       { state: "pending", event: "unchanged", expected: "live" },

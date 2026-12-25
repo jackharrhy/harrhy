@@ -1,6 +1,6 @@
 /** "Storm today": warnings, power, school closures, ferries and town notices in one place. */
 import { createRoot, on, type RemixNode } from "remix/component";
-import { FERRY_LEVELS, type FerryFeature } from "../../plow/closures.ts";
+import { FERRY_LEVELS, type FerryFeature } from "../../feeds/closures.ts";
 import { ago } from "./ago.ts";
 import { powerSummary } from "./power-text.ts";
 import { isHoliday, isLocalAlert, stormHeadline } from "./storm-text.ts";

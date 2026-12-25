@@ -1,7 +1,7 @@
 /** Newfoundland Power outages: areas without power, outage points, and restored areas fading out. */
 import type maplibregl from "maplibre-gl";
 import type { RemixNode } from "remix/component";
-import { POWER_BACK, POWER_OUT } from "../../plow/power.ts";
+import { POWER_BACK, POWER_OUT } from "../../feeds/power.ts";
 import { ago } from "./ago.ts";
 import type { Overlays } from "./overlays.tsx";
 import { duration, powerSummary } from "./power-text.ts";

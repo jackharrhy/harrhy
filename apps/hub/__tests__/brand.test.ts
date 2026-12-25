@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import test from "node:test";
 import { BRANDS, SITE_BRAND_IDS } from "../src/brand.gen.ts";
-import { brandIdFor, brandSlug, serveBrandIcon } from "../src/brand.ts";
+import { brandIdFor, serveBrandIcon } from "../src/brand.ts";
 import { KNOWN_SITE_IDS } from "../src/shared/sites.ts";
 
 test("every brand has an emoji and a #rrggbb colour", () => {
@@ -12,7 +11,7 @@ test("every brand has an emoji and a #rrggbb colour", () => {
   }
 });
 
-test("every hub site and app has a brand and rendered home-screen icons", () => {
+test("every hub site and app has a brand", () => {
   const ids = [
     ...KNOWN_SITE_IDS.map((s) => brandIdFor("site", s)),
     ...["plow", "fourm", "lists", "siliconharbour"].map((s) =>
@@ -27,19 +26,6 @@ test("every hub site and app has a brand and rendered home-screen icons", () => 
       `${id} isn't a site brand`,
     );
   }
-  for (const id of SITE_BRAND_IDS)
-    for (const size of [64, 180, 512])
-      assert.ok(
-        existsSync(
-          new URL(
-            id === "telemetry"
-              ? `../../telemetry/public/brand/telemetry-${size}.png`
-              : `../public/brand/${brandSlug(id)}-${size}.png`,
-            import.meta.url,
-          ),
-        ),
-        `${id} ${size}px icon missing; run \`pnpm brand\` and Render icons`,
-      );
 });
 
 const asset = async (path: string) => new Response(path, { status: 200 });

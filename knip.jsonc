@@ -22,7 +22,6 @@
       "ignoreBinaries": ["swift"],
     },
     "apps/hub": {
-      "ignoreBinaries": ["mise"],
       "entry": [
         // Keep in step with rollupOptions.input in apps/hub/vite.config.ts.
         "src/client/auth-doodle-client.ts",

@@ -1,3 +1,4 @@
+import { type ArchiveBucket } from "../src/feeds/fetch.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
@@ -13,7 +14,6 @@ import {
   PLOW_DOWN_RETRY_MS,
   PLOW_GIVE_UP_AFTER,
   PLOW_HOT_DAYS,
-  type PlowArchiveBucket,
 } from "../src/orbs/plow/source-store.ts";
 import {
   createPlowStore,
@@ -29,7 +29,7 @@ function memoryStorage() {
   return createNodeSqlStorage(new DatabaseSync(":memory:"));
 }
 
-function memoryBucket(): PlowArchiveBucket & {
+function memoryBucket(): ArchiveBucket & {
   objects: Map<string, Uint8Array>;
 } {
   const objects = new Map<string, Uint8Array>();

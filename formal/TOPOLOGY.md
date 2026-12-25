@@ -23,12 +23,12 @@ flowchart LR
     do_TelemetryOrbObject["TelemetryOrb"]
     do_PlowOrbObject["PlowOrb (Live Board, Subscribers, Campaigns)"]
     do_PlowSourceOrbObject["PlowSourceOrb (AVL Poller + Positions)"]
-    do_PlowCameraOrbObject["PlowCameraOrb (Cameras, Frames, Plow Sightings)"]
-    do_PlowWeatherOrbObject["PlowWeatherOrb (Radar Frames, Warnings, Observations)"]
-    do_PlowStreetsOrbObject["PlowStreetsOrb (Street Priority, Plow Passes, Snow Removal)"]
-    do_PlowPowerOrbObject["PlowPowerOrb (Power Outages + History)"]
-    do_PlowClosuresOrbObject["PlowClosuresOrb (School Closures + Town Notices)"]
-    do_PlowTransitOrbObject["PlowTransitOrb (Metrobus Positions + History)"]
+    do_CameraOrbObject["CameraOrb (Cameras, Frames, Plow Sightings)"]
+    do_WeatherOrbObject["WeatherOrb (Radar Frames, Warnings, Observations)"]
+    do_StreetsOrbObject["StreetsOrb (Street Priority, Plow Passes, Snow Removal)"]
+    do_PowerOrbObject["PowerOrb (Power Outages + History)"]
+    do_ClosuresOrbObject["ClosuresOrb (School Closures + Town Notices)"]
+    do_TransitOrbObject["TransitOrb (Metrobus Positions + History)"]
     do_FourmOrbObject["FourmOrb (4orm Community Forum, Profiles, Chat)"]
     do_ListsOrbObject["ListsOrb (Mailing Lists, Subscriptions, Campaigns)"]
     do_FireOrbObject["FireOrb (Blocklists, Tripwire Bans, Allow List)"]
@@ -70,38 +70,38 @@ flowchart LR
   do_PlowSourceOrbObject -->|"do_rpc: Live snapshot push"| do_PlowOrbObject
   do_PlowSourceOrbObject -->|"r2: Daily gzipped NDJSON position archives"| r2_plow_archives
   do_PlowOrbObject -->|"nightmail: Double opt-in confirmations & campaigns"| ext_nightmail
-  hub -->|"do_rpc: Camera list, frames, sightings"| do_PlowCameraOrbObject
-  do_PlowCameraOrbObject -->|"http: Camera registry & still polling"| ext_nl511
-  do_PlowCameraOrbObject -->|"http: Webcam registry"| ext_ntv
-  do_PlowCameraOrbObject -->|"do_rpc: Live board for plow sightings"| do_PlowOrbObject
-  do_PlowCameraOrbObject -->|"r2: Camera frame archive"| r2_plow_archives
-  hub -->|"do_rpc: Radar frames, warnings, conditions"| do_PlowWeatherOrbObject
-  do_PlowWeatherOrbObject -->|"http: Radar WMS, alerts & SWOB polling"| ext_eccc
-  do_PlowWeatherOrbObject -->|"r2: Radar frame archive"| r2_plow_archives
-  hub -->|"do_rpc: Street priority, time since plowed, snow removal"| do_PlowStreetsOrbObject
-  do_PlowStreetsOrbObject -->|"http: Street layer & snow-removal polling"| ext_stjohns_gis
-  do_PlowStreetsOrbObject -->|"do_rpc: Reads St. John's plow trails"| do_PlowSourceOrbObject
+  hub -->|"do_rpc: Camera list, frames, sightings"| do_CameraOrbObject
+  do_CameraOrbObject -->|"http: Camera registry & still polling"| ext_nl511
+  do_CameraOrbObject -->|"http: Webcam registry"| ext_ntv
+  do_CameraOrbObject -->|"do_rpc: Live board for plow sightings"| do_PlowOrbObject
+  do_CameraOrbObject -->|"r2: Camera frame archive"| r2_plow_archives
+  hub -->|"do_rpc: Radar frames, warnings, conditions"| do_WeatherOrbObject
+  do_WeatherOrbObject -->|"http: Radar WMS, alerts & SWOB polling"| ext_eccc
+  do_WeatherOrbObject -->|"r2: Radar frame archive"| r2_plow_archives
+  hub -->|"do_rpc: Street priority, time since plowed, snow removal"| do_StreetsOrbObject
+  do_StreetsOrbObject -->|"http: Street layer & snow-removal polling"| ext_stjohns_gis
+  do_StreetsOrbObject -->|"do_rpc: Reads St. John's plow trails"| do_PlowSourceOrbObject
   hub -->|"do_rpc: Lists, double opt-in subscriptions, campaigns"| do_ListsOrbObject
   do_ListsOrbObject -->|"nightmail: Confirmations & campaign sends"| ext_nightmail
   hub -->|"do_rpc: Firewall table refresh, hit counts & tripwire bans"| do_FireOrbObject
   do_FireOrbObject -->|"http: Blocklist feed fetch"| ext_blocklists
-  hub -->|"do_rpc: Current outages & outage history"| do_PlowPowerOrbObject
-  do_PlowPowerOrbObject -->|"http: Outage & area polling"| ext_nlpower
-  hub -->|"do_rpc: Closures & notices"| do_PlowClosuresOrbObject
-  do_PlowClosuresOrbObject -->|"http: School status & news feed polling"| ext_closures
-  hub -->|"do_rpc: Live buses, routes & lateness"| do_PlowTransitOrbObject
-  do_PlowTransitOrbObject -->|"http: FleetView & GTFS polling"| ext_metrobus
-  do_PlowTransitOrbObject -->|"r2: Daily gzipped NDJSON bus position archives"| r2_plow_archives
+  hub -->|"do_rpc: Current outages & outage history"| do_PowerOrbObject
+  do_PowerOrbObject -->|"http: Outage & area polling"| ext_nlpower
+  hub -->|"do_rpc: Closures & notices"| do_ClosuresOrbObject
+  do_ClosuresOrbObject -->|"http: School status & news feed polling"| ext_closures
+  hub -->|"do_rpc: Live buses, routes & lateness"| do_TransitOrbObject
+  do_TransitOrbObject -->|"http: FleetView & GTFS polling"| ext_metrobus
+  do_TransitOrbObject -->|"r2: Daily gzipped NDJSON bus position archives"| r2_plow_archives
   hub -->|"do_rpc: Members, profiles, pages, forum, chat, invites"| do_FourmOrbObject
   hub -->|"r2: 4orm member media uploads"| r2_fourm_media
   telemetry -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_TelemetryOrbObject
   do_TelemetryOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowCameraOrbObject
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowWeatherOrbObject
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowStreetsOrbObject
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowPowerOrbObject
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowClosuresOrbObject
-  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PlowTransitOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_CameraOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_WeatherOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_StreetsOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PowerOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_ClosuresOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_TransitOrbObject
 ```
 
 ## 2. Cross-SQLite & Cross-Boundary Logical Foreign Keys
@@ -126,10 +126,10 @@ flowchart LR
   do_HarbourOrbObject -.->|"events.cover_r2_key"| r2_site_media
   do_TelemetryOrbObject -.->|"telemetry_archives.key"| r2_telemetry_archives
   do_PlowSourceOrbObject -.->|"plow_archives.r2_key"| r2_plow_archives
-  do_PlowCameraOrbObject -.->|"plow_camera_frames.r2_key"| r2_plow_archives
-  do_PlowWeatherOrbObject -.->|"plow_weather_frames.r2_key"| r2_plow_archives
-  do_PlowStreetsOrbObject -.->|"plow_street_passes.vehicle_id"| do_PlowSourceOrbObject
-  do_PlowCameraOrbObject -.->|"plow_camera_sightings.source_id"| do_PlowSourceOrbObject
+  do_CameraOrbObject -.->|"camera_frames.r2_key"| r2_plow_archives
+  do_WeatherOrbObject -.->|"weather_frames.r2_key"| r2_plow_archives
+  do_StreetsOrbObject -.->|"street_passes.vehicle_id"| do_PlowSourceOrbObject
+  do_CameraOrbObject -.->|"camera_sightings.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_live_vehicles.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_subscribers.nightmail_contact_id"| ext_nightmail
   do_PlowOrbObject -.->|"plow_campaigns.nightmail_campaign_id"| ext_nightmail
@@ -138,34 +138,34 @@ flowchart LR
   do_FourmOrbObject -.->|"fourm_media.storage_path"| r2_fourm_media
 ```
 
-| Source Orb                | Table.Column                            | Target Node              | Target Reference                      | Purpose                                             |
-| ------------------------- | --------------------------------------- | ------------------------ | ------------------------------------- | --------------------------------------------------- |
-| `do:TelemetryOrbObject`   | `telemetry_events.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Links wide events to a TeaCMS site                  |
-| `do:TelemetryOrbObject`   | `analytics_hourly.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Hourly pageview/vital rollup per site               |
-| `do:TelemetryOrbObject`   | `analytics_daily_totals.site_id`        | `do:SiteOrbObject`       | DO instance key (siteId)              | Daily unique visitor totals per site                |
-| `do:SiteOrbObject`        | `site_members.did`                      | `atproto:pds`            | ATProto DID (did:plc:...)             | Site RBAC member identity                           |
-| `do:SiteOrbObject`        | `site_pages.published_uri`              | `atproto:pds`            | at:// public record URI               | Mirrored public blog entry                          |
-| `do:SiteOrbObject`        | `site_pages.space_uri`                  | `atproto:pds`            | ATProto Space private record URI      | Mirrored private draft                              |
-| `do:HarbourOrbObject`     | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity                    |
-| `do:HarbourOrbObject`     | `audit_log.actor_did`                   | `atproto:pds`            | ATProto DID                           | Moderation & mutation actor trail                   |
-| `do:HarbourOrbObject`     | `entity_relations.verified_by`          | `atproto:pds`            | ATProto DID                           | Who verified an entity relation                     |
-| `do:TelemetryOrbObject`   | `telemetry_events.actor_did`            | `atproto:pds`            | ATProto DID                           | Request actor correlation in traces                 |
-| `do:SiteOrbObject`        | `site_assets.r2_key`                    | `r2:site_media`          | R2 object key                         | Uploaded TeaCMS site asset                          |
-| `do:HarbourOrbObject`     | `entities.entity_logo_r2_key`           | `r2:site_media`          | R2 object key                         | Entity logo or avatar image                         |
-| `do:HarbourOrbObject`     | `jobs.pdf_r2_key`                       | `r2:site_media`          | R2 object key                         | Manually uploaded job description PDF               |
-| `do:HarbourOrbObject`     | `events.cover_r2_key`                   | `r2:site_media`          | R2 object key                         | Event cover image                                   |
-| `do:TelemetryOrbObject`   | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key               | Archived wide-event batch                           |
-| `do:PlowSourceOrbObject`  | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
-| `do:PlowCameraOrbObject`  | `plow_camera_frames.r2_key`             | `r2:plow_archives`       | R2 JPEG object key                    | Archived camera frame                               |
-| `do:PlowWeatherOrbObject` | `plow_weather_frames.r2_key`            | `r2:plow_archives`       | R2 PNG object key                     | Archived radar frame                                |
-| `do:PlowStreetsOrbObject` | `plow_street_passes.vehicle_id`         | `do:PlowSourceOrbObject` | Vehicle id in source `st_johns`       | The plow that passed                                |
-| `do:PlowCameraOrbObject`  | `plow_camera_sightings.source_id`       | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Which fleet the sighted plow belongs to             |
-| `do:PlowOrbObject`        | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Live vehicle pushed by its source poller            |
-| `do:PlowOrbObject`        | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                  | Confirmed subscriber mirrored to the Nightmail list |
-| `do:PlowOrbObject`        | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
-| `do:PlowOrbObject`        | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
-| `do:FourmOrbObject`       | `fourm_users.did`                       | `atproto:pds`            | ATProto DID (did:plc:...)             | 4orm member identity via auth.harrhy.xyz            |
-| `do:FourmOrbObject`       | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
+| Source Orb               | Table.Column                            | Target Node              | Target Reference                      | Purpose                                             |
+| ------------------------ | --------------------------------------- | ------------------------ | ------------------------------------- | --------------------------------------------------- |
+| `do:TelemetryOrbObject`  | `telemetry_events.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Links wide events to a TeaCMS site                  |
+| `do:TelemetryOrbObject`  | `analytics_hourly.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Hourly pageview/vital rollup per site               |
+| `do:TelemetryOrbObject`  | `analytics_daily_totals.site_id`        | `do:SiteOrbObject`       | DO instance key (siteId)              | Daily unique visitor totals per site                |
+| `do:SiteOrbObject`       | `site_members.did`                      | `atproto:pds`            | ATProto DID (did:plc:...)             | Site RBAC member identity                           |
+| `do:SiteOrbObject`       | `site_pages.published_uri`              | `atproto:pds`            | at:// public record URI               | Mirrored public blog entry                          |
+| `do:SiteOrbObject`       | `site_pages.space_uri`                  | `atproto:pds`            | ATProto Space private record URI      | Mirrored private draft                              |
+| `do:HarbourOrbObject`    | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity                    |
+| `do:HarbourOrbObject`    | `audit_log.actor_did`                   | `atproto:pds`            | ATProto DID                           | Moderation & mutation actor trail                   |
+| `do:HarbourOrbObject`    | `entity_relations.verified_by`          | `atproto:pds`            | ATProto DID                           | Who verified an entity relation                     |
+| `do:TelemetryOrbObject`  | `telemetry_events.actor_did`            | `atproto:pds`            | ATProto DID                           | Request actor correlation in traces                 |
+| `do:SiteOrbObject`       | `site_assets.r2_key`                    | `r2:site_media`          | R2 object key                         | Uploaded TeaCMS site asset                          |
+| `do:HarbourOrbObject`    | `entities.entity_logo_r2_key`           | `r2:site_media`          | R2 object key                         | Entity logo or avatar image                         |
+| `do:HarbourOrbObject`    | `jobs.pdf_r2_key`                       | `r2:site_media`          | R2 object key                         | Manually uploaded job description PDF               |
+| `do:HarbourOrbObject`    | `events.cover_r2_key`                   | `r2:site_media`          | R2 object key                         | Event cover image                                   |
+| `do:TelemetryOrbObject`  | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key               | Archived wide-event batch                           |
+| `do:PlowSourceOrbObject` | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
+| `do:CameraOrbObject`     | `camera_frames.r2_key`                  | `r2:plow_archives`       | R2 JPEG object key                    | Archived camera frame                               |
+| `do:WeatherOrbObject`    | `weather_frames.r2_key`                 | `r2:plow_archives`       | R2 PNG object key                     | Archived radar frame                                |
+| `do:StreetsOrbObject`    | `street_passes.vehicle_id`              | `do:PlowSourceOrbObject` | Vehicle id in source `st_johns`       | The plow that passed                                |
+| `do:CameraOrbObject`     | `camera_sightings.source_id`            | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Which fleet the sighted plow belongs to             |
+| `do:PlowOrbObject`       | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Live vehicle pushed by its source poller            |
+| `do:PlowOrbObject`       | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                  | Confirmed subscriber mirrored to the Nightmail list |
+| `do:PlowOrbObject`       | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
+| `do:PlowOrbObject`       | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
+| `do:FourmOrbObject`      | `fourm_users.did`                       | `atproto:pds`            | ATProto DID (did:plc:...)             | 4orm member identity via auth.harrhy.xyz            |
+| `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 
 ## 3. All 64 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
@@ -1161,11 +1161,11 @@ Indexes: `idx_plow_positions_observed` (observed_at); `idx_plow_positions_lat_ln
 | `position_count` | `INTEGER` | NOT NULL         | —       |
 | `archived_at`    | `INTEGER` | NOT NULL         | —       |
 
-### Where the Plow: PlowCameraOrb (`apps/hub`) (3 tables — BCNF verified)
+### CameraOrb (`apps/hub`) (3 tables — BCNF verified)
 
 ```mermaid
 erDiagram
-    PLOW_CAMERAS {
+    CAMERAS {
         TEXT camera_id PK
         TEXT provider
         TEXT camera_name
@@ -1182,14 +1182,14 @@ erDiagram
         INTEGER last_frame_at
         INTEGER updated_at
     }
-    PLOW_CAMERA_FRAMES {
+    CAMERA_FRAMES {
         TEXT camera_id PK
         INTEGER captured_at PK
         TEXT r2_key UK
         INTEGER byte_size
         INTEGER plow_count
     }
-    PLOW_CAMERA_SIGHTINGS {
+    CAMERA_SIGHTINGS {
         TEXT camera_id PK
         INTEGER captured_at PK
         TEXT source_id PK
@@ -1198,33 +1198,33 @@ erDiagram
         TEXT vehicle_type
         INTEGER distance_m
     }
-    PLOW_CAMERAS ||--o{ PLOW_CAMERA_FRAMES : "captured"
-    PLOW_CAMERAS ||--o{ PLOW_CAMERA_SIGHTINGS : "spotted"
+    CAMERAS ||--o{ CAMERA_FRAMES : "captured"
+    CAMERAS ||--o{ CAMERA_SIGHTINGS : "spotted"
 ```
 
-#### `plow_cameras` (PK: `camera_id`)
+#### `cameras` (PK: `camera_id`)
 
-| Column                 | Type                       | Constraints | Default |
-| ---------------------- | -------------------------- | ----------- | ------- |
-| `camera_id`            | `TEXT`                     | PK          | —       |
-| `provider`             | `TEXT`                     | NOT NULL    | —       |
-| `camera_name`          | `TEXT`                     | NOT NULL    | —       |
-| `roadway`              | `TEXT`                     | nullable    | —       |
-| `view_note`            | `TEXT`                     | nullable    | —       |
-| `lng`                  | `REAL`                     | NOT NULL    | —       |
-| `lat`                  | `REAL`                     | NOT NULL    | —       |
-| `image_url`            | `TEXT`                     | nullable    | —       |
-| `feed_url`             | `TEXT`                     | nullable    | —       |
-| `archive_enabled`      | `INTEGER`                  | NOT NULL    | `1`     |
-| `camera_state`         | `TEXT` (`PlowCameraState`) | NOT NULL    | —       |
-| `consecutive_failures` | `INTEGER`                  | NOT NULL    | `0`     |
-| `last_modified`        | `TEXT`                     | nullable    | —       |
-| `last_frame_at`        | `INTEGER`                  | nullable    | —       |
-| `updated_at`           | `INTEGER`                  | NOT NULL    | —       |
+| Column                 | Type                   | Constraints | Default |
+| ---------------------- | ---------------------- | ----------- | ------- |
+| `camera_id`            | `TEXT`                 | PK          | —       |
+| `provider`             | `TEXT`                 | NOT NULL    | —       |
+| `camera_name`          | `TEXT`                 | NOT NULL    | —       |
+| `roadway`              | `TEXT`                 | nullable    | —       |
+| `view_note`            | `TEXT`                 | nullable    | —       |
+| `lng`                  | `REAL`                 | NOT NULL    | —       |
+| `lat`                  | `REAL`                 | NOT NULL    | —       |
+| `image_url`            | `TEXT`                 | nullable    | —       |
+| `feed_url`             | `TEXT`                 | nullable    | —       |
+| `archive_enabled`      | `INTEGER`              | NOT NULL    | `1`     |
+| `camera_state`         | `TEXT` (`CameraState`) | NOT NULL    | —       |
+| `consecutive_failures` | `INTEGER`              | NOT NULL    | `0`     |
+| `last_modified`        | `TEXT`                 | nullable    | —       |
+| `last_frame_at`        | `INTEGER`              | nullable    | —       |
+| `updated_at`           | `INTEGER`              | NOT NULL    | —       |
 
-#### `plow_camera_frames` (PK: `camera_id`, `captured_at`)
+#### `camera_frames` (PK: `camera_id`, `captured_at`)
 
-Indexes: `idx_plow_camera_frames_captured` (captured_at)
+Indexes: `idx_camera_frames_captured` (captured_at)
 
 | Column        | Type      | Constraints      | Default |
 | ------------- | --------- | ---------------- | ------- |
@@ -1234,9 +1234,9 @@ Indexes: `idx_plow_camera_frames_captured` (captured_at)
 | `byte_size`   | `INTEGER` | NOT NULL         | —       |
 | `plow_count`  | `INTEGER` | NOT NULL         | `0`     |
 
-#### `plow_camera_sightings` (PK: `camera_id`, `captured_at`, `source_id`, `vehicle_id`)
+#### `camera_sightings` (PK: `camera_id`, `captured_at`, `source_id`, `vehicle_id`)
 
-Indexes: `idx_plow_camera_sightings_captured` (captured_at)
+Indexes: `idx_camera_sightings_captured` (captured_at)
 
 | Column         | Type      | Constraints | Default |
 | -------------- | --------- | ----------- | ------- |
@@ -1248,17 +1248,17 @@ Indexes: `idx_plow_camera_sightings_captured` (captured_at)
 | `vehicle_type` | `TEXT`    | NOT NULL    | —       |
 | `distance_m`   | `INTEGER` | NOT NULL    | —       |
 
-### Where the Plow: PlowWeatherOrb (`apps/hub`) (3 tables — BCNF verified)
+### WeatherOrb (`apps/hub`) (3 tables — BCNF verified)
 
 ```mermaid
 erDiagram
-    PLOW_WEATHER_FRAMES {
+    WEATHER_FRAMES {
         TEXT kind PK
         INTEGER frame_at PK
         TEXT r2_key UK
         INTEGER byte_size
     }
-    PLOW_WEATHER_ALERTS {
+    WEATHER_ALERTS {
         TEXT alert_id PK
         TEXT alert_type
         TEXT alert_name
@@ -1271,7 +1271,7 @@ erDiagram
         INTEGER first_seen_at
         INTEGER last_seen_at
     }
-    PLOW_WEATHER_OBS {
+    WEATHER_OBS {
         TEXT station_id PK
         INTEGER observed_at PK
         TEXT station_name
@@ -1288,9 +1288,9 @@ erDiagram
     }
 ```
 
-#### `plow_weather_frames` (PK: `kind`, `frame_at`)
+#### `weather_frames` (PK: `kind`, `frame_at`)
 
-Indexes: `idx_plow_weather_frames_at` (frame_at)
+Indexes: `idx_weather_frames_at` (frame_at)
 
 | Column      | Type      | Constraints      | Default |
 | ----------- | --------- | ---------------- | ------- |
@@ -1299,9 +1299,9 @@ Indexes: `idx_plow_weather_frames_at` (frame_at)
 | `r2_key`    | `TEXT`    | UNIQUE, NOT NULL | —       |
 | `byte_size` | `INTEGER` | NOT NULL         | —       |
 
-#### `plow_weather_alerts` (PK: `alert_id`)
+#### `weather_alerts` (PK: `alert_id`)
 
-Indexes: `idx_plow_weather_alerts_seen` (last_seen_at)
+Indexes: `idx_weather_alerts_seen` (last_seen_at)
 
 | Column          | Type      | Constraints | Default |
 | --------------- | --------- | ----------- | ------- |
@@ -1317,9 +1317,9 @@ Indexes: `idx_plow_weather_alerts_seen` (last_seen_at)
 | `first_seen_at` | `INTEGER` | NOT NULL    | —       |
 | `last_seen_at`  | `INTEGER` | NOT NULL    | —       |
 
-#### `plow_weather_obs` (PK: `station_id`, `observed_at`)
+#### `weather_obs` (PK: `station_id`, `observed_at`)
 
-Indexes: `idx_plow_weather_obs_at` (observed_at)
+Indexes: `idx_weather_obs_at` (observed_at)
 
 | Column          | Type      | Constraints | Default |
 | --------------- | --------- | ----------- | ------- |
@@ -1337,11 +1337,11 @@ Indexes: `idx_plow_weather_obs_at` (observed_at)
 | `precip_1h_mm`  | `REAL`    | nullable    | —       |
 | `precip_24h_mm` | `REAL`    | nullable    | —       |
 
-### Where the Plow: PlowStreetsOrb (`apps/hub`) (4 tables — BCNF verified)
+### StreetsOrb (`apps/hub`) (4 tables — BCNF verified)
 
 ```mermaid
 erDiagram
-    PLOW_STREET_SEGMENTS {
+    STREET_SEGMENTS {
         INTEGER segment_id PK
         TEXT street_name
         TEXT from_street
@@ -1350,18 +1350,18 @@ erDiagram
         TEXT geometry
         INTEGER synced_at
     }
-    PLOW_STREET_PASSES {
+    STREET_PASSES {
         INTEGER segment_id PK
         INTEGER plowed_at PK
         TEXT vehicle_id
     }
-    PLOW_SNOW_REMOVAL_NOTICES {
+    SNOW_REMOVAL_NOTICES {
         INTEGER notice_id PK
         INTEGER starts_at
         INTEGER ends_at
         INTEGER posted_at
     }
-    PLOW_SNOW_REMOVAL_STREETS {
+    SNOW_REMOVAL_STREETS {
         INTEGER notice_id PK
         INTEGER seq PK
         TEXT street_name
@@ -1369,11 +1369,11 @@ erDiagram
         TEXT to_street
         TEXT geometry
     }
-    PLOW_STREET_SEGMENTS ||--o{ PLOW_STREET_PASSES : "plowed"
-    PLOW_SNOW_REMOVAL_NOTICES ||--o{ PLOW_SNOW_REMOVAL_STREETS : "lists"
+    STREET_SEGMENTS ||--o{ STREET_PASSES : "plowed"
+    SNOW_REMOVAL_NOTICES ||--o{ SNOW_REMOVAL_STREETS : "lists"
 ```
 
-#### `plow_street_segments` (PK: `segment_id`)
+#### `street_segments` (PK: `segment_id`)
 
 | Column        | Type      | Constraints | Default |
 | ------------- | --------- | ----------- | ------- |
@@ -1385,9 +1385,9 @@ erDiagram
 | `geometry`    | `TEXT`    | NOT NULL    | —       |
 | `synced_at`   | `INTEGER` | NOT NULL    | —       |
 
-#### `plow_street_passes` (PK: `segment_id`, `plowed_at`)
+#### `street_passes` (PK: `segment_id`, `plowed_at`)
 
-Indexes: `idx_plow_street_passes_at` (plowed_at)
+Indexes: `idx_street_passes_at` (plowed_at)
 
 | Column       | Type      | Constraints | Default |
 | ------------ | --------- | ----------- | ------- |
@@ -1395,9 +1395,9 @@ Indexes: `idx_plow_street_passes_at` (plowed_at)
 | `plowed_at`  | `INTEGER` | PK          | —       |
 | `vehicle_id` | `TEXT`    | NOT NULL    | —       |
 
-#### `plow_snow_removal_notices` (PK: `notice_id`)
+#### `snow_removal_notices` (PK: `notice_id`)
 
-Indexes: `idx_plow_snow_removal_notices_ends` (ends_at)
+Indexes: `idx_snow_removal_notices_ends` (ends_at)
 
 | Column      | Type      | Constraints | Default |
 | ----------- | --------- | ----------- | ------- |
@@ -1406,7 +1406,7 @@ Indexes: `idx_plow_snow_removal_notices_ends` (ends_at)
 | `ends_at`   | `INTEGER` | NOT NULL    | —       |
 | `posted_at` | `INTEGER` | NOT NULL    | —       |
 
-#### `plow_snow_removal_streets` (PK: `notice_id`, `seq`)
+#### `snow_removal_streets` (PK: `notice_id`, `seq`)
 
 | Column        | Type      | Constraints | Default |
 | ------------- | --------- | ----------- | ------- |
@@ -1417,11 +1417,11 @@ Indexes: `idx_plow_snow_removal_notices_ends` (ends_at)
 | `to_street`   | `TEXT`    | nullable    | —       |
 | `geometry`    | `TEXT`    | NOT NULL    | —       |
 
-### Where the Plow: PlowPowerOrb (`apps/hub`) (4 tables — BCNF verified)
+### PowerOrb (`apps/hub`) (4 tables — BCNF verified)
 
 ```mermaid
 erDiagram
-    PLOW_POWER_OUTAGES {
+    POWER_OUTAGES {
         INTEGER outage_id PK
         TEXT outage_kind
         INTEGER started_at
@@ -1439,30 +1439,30 @@ erDiagram
         INTEGER last_seen_at
         INTEGER ended_at
     }
-    PLOW_POWER_AREAS {
+    POWER_AREAS {
         TEXT area_key PK
         INTEGER object_id
         TEXT geometry
         INTEGER synced_at
     }
-    PLOW_POWER_AREA_OUTAGES {
+    POWER_AREA_OUTAGES {
         TEXT area_key PK
         INTEGER started_at PK
         INTEGER last_seen_at
         INTEGER ended_at
     }
-    PLOW_POWER_POLLS {
+    POWER_POLLS {
         INTEGER polled_at PK
         INTEGER outage_count
         INTEGER customers_out
         INTEGER areas_out
     }
-    PLOW_POWER_AREAS ||--o{ PLOW_POWER_AREA_OUTAGES : "was out"
+    POWER_AREAS ||--o{ POWER_AREA_OUTAGES : "was out"
 ```
 
-#### `plow_power_outages` (PK: `outage_id`)
+#### `power_outages` (PK: `outage_id`)
 
-Indexes: `idx_plow_power_outages_started` (started_at); `idx_plow_power_outages_ended` (ended_at)
+Indexes: `idx_power_outages_started` (started_at); `idx_power_outages_ended` (ended_at)
 
 | Column           | Type      | Constraints | Default |
 | ---------------- | --------- | ----------- | ------- |
@@ -1483,9 +1483,9 @@ Indexes: `idx_plow_power_outages_started` (started_at); `idx_plow_power_outages_
 | `last_seen_at`   | `INTEGER` | NOT NULL    | —       |
 | `ended_at`       | `INTEGER` | nullable    | —       |
 
-#### `plow_power_areas` (PK: `area_key`)
+#### `power_areas` (PK: `area_key`)
 
-Indexes: `idx_plow_power_areas_object` (object_id)
+Indexes: `idx_power_areas_object` (object_id)
 
 | Column      | Type      | Constraints | Default |
 | ----------- | --------- | ----------- | ------- |
@@ -1494,9 +1494,9 @@ Indexes: `idx_plow_power_areas_object` (object_id)
 | `geometry`  | `TEXT`    | NOT NULL    | —       |
 | `synced_at` | `INTEGER` | NOT NULL    | —       |
 
-#### `plow_power_area_outages` (PK: `area_key`, `started_at`)
+#### `power_area_outages` (PK: `area_key`, `started_at`)
 
-Indexes: `idx_plow_power_area_outages_started` (started_at); `idx_plow_power_area_outages_ended` (ended_at)
+Indexes: `idx_power_area_outages_started` (started_at); `idx_power_area_outages_ended` (ended_at)
 
 | Column         | Type      | Constraints | Default |
 | -------------- | --------- | ----------- | ------- |
@@ -1505,7 +1505,7 @@ Indexes: `idx_plow_power_area_outages_started` (started_at); `idx_plow_power_are
 | `last_seen_at` | `INTEGER` | NOT NULL    | —       |
 | `ended_at`     | `INTEGER` | nullable    | —       |
 
-#### `plow_power_polls` (PK: `polled_at`)
+#### `power_polls` (PK: `polled_at`)
 
 | Column          | Type      | Constraints | Default |
 | --------------- | --------- | ----------- | ------- |
@@ -1603,11 +1603,11 @@ erDiagram
 | `action` | `TEXT`    | PK          | —       |
 | `count`  | `INTEGER` | NOT NULL    | —       |
 
-### Where the Plow: PlowClosuresOrb (`apps/hub`) (2 tables — BCNF verified)
+### ClosuresOrb (`apps/hub`) (2 tables — BCNF verified)
 
 ```mermaid
 erDiagram
-    PLOW_SCHOOL_CLOSURES {
+    SCHOOL_CLOSURES {
         TEXT school_name PK
         TEXT town PK
         INTEGER started_at PK
@@ -1617,7 +1617,7 @@ erDiagram
         INTEGER last_seen_at
         INTEGER ended_at
     }
-    PLOW_TOWN_NOTICES {
+    TOWN_NOTICES {
         TEXT url PK
         TEXT source
         TEXT title
@@ -1627,9 +1627,9 @@ erDiagram
     }
 ```
 
-#### `plow_school_closures` (PK: `school_name`, `town`, `started_at`)
+#### `school_closures` (PK: `school_name`, `town`, `started_at`)
 
-Indexes: `idx_plow_school_closures_started` (started_at); `idx_plow_school_closures_ended` (ended_at)
+Indexes: `idx_school_closures_started` (started_at); `idx_school_closures_ended` (ended_at)
 
 | Column         | Type      | Constraints | Default |
 | -------------- | --------- | ----------- | ------- |
@@ -1642,9 +1642,9 @@ Indexes: `idx_plow_school_closures_started` (started_at); `idx_plow_school_closu
 | `last_seen_at` | `INTEGER` | NOT NULL    | —       |
 | `ended_at`     | `INTEGER` | nullable    | —       |
 
-#### `plow_town_notices` (PK: `url`)
+#### `town_notices` (PK: `url`)
 
-Indexes: `idx_plow_town_notices_published` (published_at)
+Indexes: `idx_town_notices_published` (published_at)
 
 | Column          | Type      | Constraints | Default |
 | --------------- | --------- | ----------- | ------- |
@@ -1655,11 +1655,11 @@ Indexes: `idx_plow_town_notices_published` (published_at)
 | `storm`         | `INTEGER` | NOT NULL    | —       |
 | `first_seen_at` | `INTEGER` | NOT NULL    | —       |
 
-### Where the Plow: PlowTransitOrb (`apps/hub`) (4 tables — BCNF verified)
+### TransitOrb (`apps/hub`) (4 tables — BCNF verified)
 
 ```mermaid
 erDiagram
-    PLOW_BUS_ROUTES {
+    BUS_ROUTES {
         TEXT route_id PK
         TEXT short_name
         TEXT long_name
@@ -1668,7 +1668,7 @@ erDiagram
         TEXT shape
         INTEGER synced_at
     }
-    PLOW_BUS_POSITIONS {
+    BUS_POSITIONS {
         TEXT vehicle_id PK
         INTEGER observed_at PK
         TEXT route_id
@@ -1678,14 +1678,14 @@ erDiagram
         INTEGER speed
         INTEGER mins_off
     }
-    PLOW_BUS_POLLS {
+    BUS_POLLS {
         INTEGER polled_at PK
         INTEGER buses
         INTEGER late
         INTEGER early
         INTEGER mins_late_total
     }
-    PLOW_BUS_ARCHIVES {
+    BUS_ARCHIVES {
         TEXT archive_day PK
         TEXT r2_key UK
         INTEGER position_count
@@ -1693,7 +1693,7 @@ erDiagram
     }
 ```
 
-#### `plow_bus_routes` (PK: `route_id`)
+#### `bus_routes` (PK: `route_id`)
 
 | Column       | Type      | Constraints | Default |
 | ------------ | --------- | ----------- | ------- |
@@ -1705,9 +1705,9 @@ erDiagram
 | `shape`      | `TEXT`    | NOT NULL    | —       |
 | `synced_at`  | `INTEGER` | NOT NULL    | —       |
 
-#### `plow_bus_positions` (PK: `vehicle_id`, `observed_at`)
+#### `bus_positions` (PK: `vehicle_id`, `observed_at`)
 
-Indexes: `idx_plow_bus_positions_observed` (observed_at)
+Indexes: `idx_bus_positions_observed` (observed_at)
 
 | Column        | Type      | Constraints | Default |
 | ------------- | --------- | ----------- | ------- |
@@ -1720,7 +1720,7 @@ Indexes: `idx_plow_bus_positions_observed` (observed_at)
 | `speed`       | `INTEGER` | nullable    | —       |
 | `mins_off`    | `INTEGER` | nullable    | —       |
 
-#### `plow_bus_polls` (PK: `polled_at`)
+#### `bus_polls` (PK: `polled_at`)
 
 | Column            | Type      | Constraints | Default |
 | ----------------- | --------- | ----------- | ------- |
@@ -1730,7 +1730,7 @@ Indexes: `idx_plow_bus_positions_observed` (observed_at)
 | `early`           | `INTEGER` | NOT NULL    | —       |
 | `mins_late_total` | `INTEGER` | NOT NULL    | —       |
 
-#### `plow_bus_archives` (PK: `archive_day`)
+#### `bus_archives` (PK: `archive_day`)
 
 | Column           | Type      | Constraints      | Default |
 | ---------------- | --------- | ---------------- | ------- |
@@ -1879,8 +1879,8 @@ stateDiagram-v2
 
 ### Plow Camera Health
 
-- **Owning Orb:** `do:PlowCameraOrbObject`
-- **Governs:** `plow_cameras`
+- **Owning Orb:** `do:CameraOrbObject`
+- **Governs:** `cameras`
 - **Initial State:** `pending`
 
 ```mermaid

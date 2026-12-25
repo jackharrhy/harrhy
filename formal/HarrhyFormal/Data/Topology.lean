@@ -60,28 +60,28 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "do:PlowSourceOrbObject", toId := "do:PlowOrbObject", protocol := "do_rpc", label := "Live snapshot push" }
   , { fromId := "do:PlowSourceOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON position archives" }
   , { fromId := "do:PlowOrbObject", toId := "ext:nightmail", protocol := "nightmail", label := "Double opt-in confirmations & campaigns" }
-  , { fromId := "hub", toId := "do:PlowCameraOrbObject", protocol := "do_rpc", label := "Camera list, frames, sightings" }
-  , { fromId := "do:PlowCameraOrbObject", toId := "ext:nl511", protocol := "http", label := "Camera registry & still polling" }
-  , { fromId := "do:PlowCameraOrbObject", toId := "ext:ntv", protocol := "http", label := "Webcam registry" }
-  , { fromId := "do:PlowCameraOrbObject", toId := "do:PlowOrbObject", protocol := "do_rpc", label := "Live board for plow sightings" }
-  , { fromId := "do:PlowCameraOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Camera frame archive" }
-  , { fromId := "hub", toId := "do:PlowWeatherOrbObject", protocol := "do_rpc", label := "Radar frames, warnings, conditions" }
-  , { fromId := "do:PlowWeatherOrbObject", toId := "ext:eccc", protocol := "http", label := "Radar WMS, alerts & SWOB polling" }
-  , { fromId := "do:PlowWeatherOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Radar frame archive" }
-  , { fromId := "hub", toId := "do:PlowStreetsOrbObject", protocol := "do_rpc", label := "Street priority, time since plowed, snow removal" }
-  , { fromId := "do:PlowStreetsOrbObject", toId := "ext:stjohns_gis", protocol := "http", label := "Street layer & snow-removal polling" }
-  , { fromId := "do:PlowStreetsOrbObject", toId := "do:PlowSourceOrbObject", protocol := "do_rpc", label := "Reads St. John's plow trails" }
+  , { fromId := "hub", toId := "do:CameraOrbObject", protocol := "do_rpc", label := "Camera list, frames, sightings" }
+  , { fromId := "do:CameraOrbObject", toId := "ext:nl511", protocol := "http", label := "Camera registry & still polling" }
+  , { fromId := "do:CameraOrbObject", toId := "ext:ntv", protocol := "http", label := "Webcam registry" }
+  , { fromId := "do:CameraOrbObject", toId := "do:PlowOrbObject", protocol := "do_rpc", label := "Live board for plow sightings" }
+  , { fromId := "do:CameraOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Camera frame archive" }
+  , { fromId := "hub", toId := "do:WeatherOrbObject", protocol := "do_rpc", label := "Radar frames, warnings, conditions" }
+  , { fromId := "do:WeatherOrbObject", toId := "ext:eccc", protocol := "http", label := "Radar WMS, alerts & SWOB polling" }
+  , { fromId := "do:WeatherOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Radar frame archive" }
+  , { fromId := "hub", toId := "do:StreetsOrbObject", protocol := "do_rpc", label := "Street priority, time since plowed, snow removal" }
+  , { fromId := "do:StreetsOrbObject", toId := "ext:stjohns_gis", protocol := "http", label := "Street layer & snow-removal polling" }
+  , { fromId := "do:StreetsOrbObject", toId := "do:PlowSourceOrbObject", protocol := "do_rpc", label := "Reads St. John's plow trails" }
   , { fromId := "hub", toId := "do:ListsOrbObject", protocol := "do_rpc", label := "Lists, double opt-in subscriptions, campaigns" }
   , { fromId := "do:ListsOrbObject", toId := "ext:nightmail", protocol := "nightmail", label := "Confirmations & campaign sends" }
   , { fromId := "hub", toId := "do:FireOrbObject", protocol := "do_rpc", label := "Firewall table refresh, hit counts & tripwire bans" }
   , { fromId := "do:FireOrbObject", toId := "ext:blocklists", protocol := "http", label := "Blocklist feed fetch" }
-  , { fromId := "hub", toId := "do:PlowPowerOrbObject", protocol := "do_rpc", label := "Current outages & outage history" }
-  , { fromId := "do:PlowPowerOrbObject", toId := "ext:nlpower", protocol := "http", label := "Outage & area polling" }
-  , { fromId := "hub", toId := "do:PlowClosuresOrbObject", protocol := "do_rpc", label := "Closures & notices" }
-  , { fromId := "do:PlowClosuresOrbObject", toId := "ext:closures", protocol := "http", label := "School status & news feed polling" }
-  , { fromId := "hub", toId := "do:PlowTransitOrbObject", protocol := "do_rpc", label := "Live buses, routes & lateness" }
-  , { fromId := "do:PlowTransitOrbObject", toId := "ext:metrobus", protocol := "http", label := "FleetView & GTFS polling" }
-  , { fromId := "do:PlowTransitOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON bus position archives" }
+  , { fromId := "hub", toId := "do:PowerOrbObject", protocol := "do_rpc", label := "Current outages & outage history" }
+  , { fromId := "do:PowerOrbObject", toId := "ext:nlpower", protocol := "http", label := "Outage & area polling" }
+  , { fromId := "hub", toId := "do:ClosuresOrbObject", protocol := "do_rpc", label := "Closures & notices" }
+  , { fromId := "do:ClosuresOrbObject", toId := "ext:closures", protocol := "http", label := "School status & news feed polling" }
+  , { fromId := "hub", toId := "do:TransitOrbObject", protocol := "do_rpc", label := "Live buses, routes & lateness" }
+  , { fromId := "do:TransitOrbObject", toId := "ext:metrobus", protocol := "http", label := "FleetView & GTFS polling" }
+  , { fromId := "do:TransitOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON bus position archives" }
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
   , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }
   , { fromId := "telemetry", toId := "do:TelemetryOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
@@ -133,13 +133,13 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "r2:telemetry_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived wide-event batch" }
   , { fromOrb := "do:PlowSourceOrbObject", fromTable := "plow_archives", fromCol := "r2_key"
       toNodeId := "r2:plow_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived day of plow positions" }
-  , { fromOrb := "do:PlowCameraOrbObject", fromTable := "plow_camera_frames", fromCol := "r2_key"
+  , { fromOrb := "do:CameraOrbObject", fromTable := "camera_frames", fromCol := "r2_key"
       toNodeId := "r2:plow_archives", toDetail := "R2 JPEG object key", note := "Archived camera frame" }
-  , { fromOrb := "do:PlowWeatherOrbObject", fromTable := "plow_weather_frames", fromCol := "r2_key"
+  , { fromOrb := "do:WeatherOrbObject", fromTable := "weather_frames", fromCol := "r2_key"
       toNodeId := "r2:plow_archives", toDetail := "R2 PNG object key", note := "Archived radar frame" }
-  , { fromOrb := "do:PlowStreetsOrbObject", fromTable := "plow_street_passes", fromCol := "vehicle_id"
+  , { fromOrb := "do:StreetsOrbObject", fromTable := "street_passes", fromCol := "vehicle_id"
       toNodeId := "do:PlowSourceOrbObject", toDetail := "Vehicle id in source `st_johns`", note := "The plow that passed" }
-  , { fromOrb := "do:PlowCameraOrbObject", fromTable := "plow_camera_sightings", fromCol := "source_id"
+  , { fromOrb := "do:CameraOrbObject", fromTable := "camera_sightings", fromCol := "source_id"
       toNodeId := "do:PlowSourceOrbObject", toDetail := "DO instance key (sourceId)", note := "Which fleet the sighted plow belongs to" }
   , { fromOrb := "do:PlowOrbObject", fromTable := "plow_live_vehicles", fromCol := "source_id"
       toNodeId := "do:PlowSourceOrbObject", toDetail := "DO instance key (sourceId)", note := "Live vehicle pushed by its source poller" }

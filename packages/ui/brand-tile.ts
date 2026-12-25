@@ -1,8 +1,7 @@
 /**
  * A brand as an SVG app tile: a diagonal gradient of the brand colour with a
  * top sheen, a light inner border and a dark outer edge, and the emoji with a
- * soft shadow. Used for favicons; the studio (`pnpm brand`) draws the same tile
- * to canvas for the home-screen PNGs.
+ * soft shadow. Favicon fallback for sites without rendered PNG tiles.
  */
 export function brandTileSvg(brand: { emoji: string; color: string }): string {
   const c = brand.color;

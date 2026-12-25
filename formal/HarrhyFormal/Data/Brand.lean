@@ -8,8 +8,9 @@ the telemetry graph, admin pages. Ids match telemetry node ids: hub sites are
 `hub:<site.id>`, hub apps without a site are `app:<id>`, everything else is its
 topology node id.
 
-Edit these in the brand studio (`pnpm brand`, http://localhost:4300), which
-rewrites the `b ...` lines below and regenerates. One entry per line.
+Edit the `b ...` lines below and run `mise run formal`. Sites' favicon PNGs
+under `apps/*/public/brand/` were rendered from these once; without a PNG a
+site falls back to the SVG tile.
 -/
 
 namespace HarrhyFormal.Data.Brand
@@ -68,12 +69,12 @@ def nodeBrands : List Brand :=
   , b "do:TelemetryOrbObject" "TelemetryOrb" "🔭" "#527e78"
   , b "do:PlowOrbObject" "PlowOrb" "❄️" "#5b748e"
   , b "do:PlowSourceOrbObject" "PlowSourceOrb" "🚜" "#cdc4a4"
-  , b "do:PlowCameraOrbObject" "PlowCameraOrb" "🦉" "#acc5b0"
-  , b "do:PlowWeatherOrbObject" "PlowWeatherOrb" "🌦️" "#6c8b9e"
-  , b "do:PlowStreetsOrbObject" "PlowStreetsOrb" "🧹" "#a6c7b4"
-  , b "do:PlowPowerOrbObject" "PlowPowerOrb" "⚡" "#505d7a"
-  , b "do:PlowClosuresOrbObject" "PlowClosuresOrb" "🎒" "#d8c0a5"
-  , b "do:PlowTransitOrbObject" "PlowTransitOrb" "🚌" "#a4c3d3"
+  , b "do:CameraOrbObject" "CameraOrb" "🦉" "#acc5b0"
+  , b "do:WeatherOrbObject" "WeatherOrb" "🌦️" "#6c8b9e"
+  , b "do:StreetsOrbObject" "StreetsOrb" "🧹" "#a6c7b4"
+  , b "do:PowerOrbObject" "PowerOrb" "⚡" "#505d7a"
+  , b "do:ClosuresOrbObject" "ClosuresOrb" "🎒" "#d8c0a5"
+  , b "do:TransitOrbObject" "TransitOrb" "🚌" "#a4c3d3"
   , b "do:FourmOrbObject" "FourmOrb" "💬" "#638e99"
   , b "do:ListsOrbObject" "ListsOrb" "🕊️" "#7986a2"
   , b "do:FireOrbObject" "FireOrb" "🔥" "#6a4d48"

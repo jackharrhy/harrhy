@@ -3,15 +3,15 @@ import { checkboxLabelStyles } from "@harrhy/ui/recipes";
 import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type RemixNode } from "remix/component";
-import { POWER_BACK, POWER_OUT } from "../../plow/power.ts";
+import { POWER_BACK, POWER_OUT } from "../../feeds/power.ts";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../../plow/roads.ts";
 import {
   PRIORITY_COLORS,
   STREET_AGES,
   STREET_PRIORITIES,
-} from "../../plow/streets.ts";
-import { BUS_LATE } from "../../plow/transit.ts";
-import { ALERT_TYPES, PRECIP_KEY, WIND_BANDS } from "../../plow/weather.ts";
+} from "../../feeds/streets.ts";
+import { BUS_LATE } from "../../feeds/transit.ts";
+import { ALERT_TYPES, PRECIP_KEY, WIND_BANDS } from "../../feeds/weather.ts";
 import {
   growStyles,
   mutedStyles,

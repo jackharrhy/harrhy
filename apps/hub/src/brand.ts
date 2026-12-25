@@ -3,7 +3,7 @@ import { BRANDS, type Brand } from "./brand.gen.ts";
 
 /**
  * Favicons and home-screen icons for every hub site, from the Lean brand list
- * (`formal/HarrhyFormal/Data/Brand.lean`, edited in `pnpm brand`). Brand ids
+ * (`formal/HarrhyFormal/Data/Brand.lean`). Brand ids
  * match telemetry node ids: `hub:<site.id>`, or `app:<id>` for apps without one.
  */
 
@@ -16,7 +16,7 @@ function brandFor(id: string): Brand | null {
 }
 
 /** `hub:plow` → `hub-plow`, the file name of its generated PNGs. */
-export const brandSlug = (id: string) => id.replace(/[^a-z0-9]+/gi, "-");
+const brandSlug = (id: string) => id.replace(/[^a-z0-9]+/gi, "-");
 
 const SVG_HEADERS = {
   "Content-Type": "image/svg+xml; charset=utf-8",
@@ -24,8 +24,8 @@ const SVG_HEADERS = {
 };
 
 /**
- * Answers the icon paths browsers ask for on their own with the studio-rendered
- * PNG tiles: `/favicon.ico` and `/favicon.png` at 64px, Apple's
+ * Answers the icon paths browsers ask for on their own with the rendered PNG
+ * tiles when the site has them: `/favicon.ico` and `/favicon.png` at 64px, Apple's
  * `/apple-touch-icon*.png` at 180px. PNGs keep the emoji optically centred and
  * the same on every OS; the SVG tile is the fallback and `/favicon.svg`.
  * Null for anything else.
