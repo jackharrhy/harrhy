@@ -74,6 +74,10 @@ export function folderHref(slug: string): string {
   return `/folder/${encodePathSegments(slug)}`;
 }
 
+export function folderPreviewHref(slug: string): string {
+  return `/folder-preview/${encodePathSegments(slug)}`;
+}
+
 export function fileHref(path: string): string {
   return `/file/${encodePathSegments(path)}`;
 }

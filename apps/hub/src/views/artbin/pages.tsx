@@ -26,6 +26,7 @@ import {
   fileHref,
   fileKindPlaceholder,
   folderHref,
+  folderPreviewHref,
   formatFileSize,
   FormField,
   isPixelatedTexture,
@@ -464,6 +465,12 @@ export function ArtbinFoldersPage(handle: Handle<ArtbinFoldersPageProps>) {
                   <MediaCard
                     key={folder.id}
                     href={folderHref(folder.slug)}
+                    imageSrc={
+                      folder.preview_path
+                        ? folderPreviewHref(folder.slug)
+                        : undefined
+                    }
+                    imageAlt={`${folder.name} preview`}
                     placeholder="📁"
                     title={folder.name}
                     meta={`${folder.totalFileCount} ${folder.totalFileCount === 1 ? "file" : "files"}`}
@@ -677,6 +684,10 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
                   <MediaCard
                     key={sub.id}
                     href={folderHref(sub.slug)}
+                    imageSrc={
+                      sub.preview_path ? folderPreviewHref(sub.slug) : undefined
+                    }
+                    imageAlt={`${sub.name} preview`}
                     placeholder="📁"
                     title={sub.name}
                     meta={`${sub.totalFileCount} ${sub.totalFileCount === 1 ? "file" : "files"}`}

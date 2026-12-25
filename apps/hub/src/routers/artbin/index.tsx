@@ -69,6 +69,7 @@ const artbinRoutes = route({
   home: get("/"),
   folders: form("/folders"),
   folder: form("/folder/*path"),
+  folderPreview: get("/folder-preview/*path"),
   file: form("/file/*path"),
   media: get("/media/:fileId/*filename"),
   api: route("/api", {
@@ -954,6 +955,42 @@ export function createArtbinRouter(
         }
       },
     },
+  });
+
+  router.map(artbinRoutes.folderPreview, async ({ request, params }) => {
+    if (!bucket) {
+      return new Response("Media storage not configured", { status: 503 });
+    }
+    const slug = decodeWildcardPath(params.path);
+    if (!slug) {
+      return new Response("Folder preview not found", { status: 404 });
+    }
+    const detail = await client.getFolder({ slug });
+    const previewPath = detail?.folder.preview_path;
+    if (!previewPath) {
+      return new Response("Folder preview not found", { status: 404 });
+    }
+    const obj = await bucket.get(previewPath);
+    if (!obj) {
+      return new Response("Folder preview object not found", { status: 404 });
+    }
+    const headers = new Headers();
+    headers.set("Content-Type", "image/png");
+    headers.set("Cache-Control", "public, max-age=86400");
+    const etag =
+      obj.httpEtag ||
+      (obj.etag ? `"${obj.etag.replace(/^"+|"+$/g, "")}"` : null);
+    if (etag) {
+      headers.set("ETag", etag);
+      const ifNoneMatch = request.headers.get("If-None-Match");
+      if (ifNoneMatch && ifNoneMatch === etag) {
+        return new Response(null, { status: 304, headers });
+      }
+    }
+    return new Response(
+      request.method === "HEAD" ? null : (obj.body as BodyInit | null),
+      { status: 200, headers },
+    );
   });
 
   router.map(artbinRoutes.media, async ({ request, url, params }) => {
