@@ -32,6 +32,7 @@ import type {
   ListsManageSnapshot,
   ListWithCounts,
 } from "../../orbs/lists/store.ts";
+import { displayAccountLabel } from "../../shared/account-labels.ts";
 import {
   COMPACT_SELECT_STYLE,
   dataTableStyles,
@@ -154,6 +155,7 @@ export function ListsManageDocument(
 export interface ListsManagePageProps {
   readonly actorDid: string;
   readonly actorHandle: string;
+  readonly accountLabels?: Record<string, string>;
   readonly origin: string;
   readonly activeTab: ListsManageTab;
   readonly selectedListId: string | null;
@@ -1059,11 +1061,11 @@ function renderAccessTab(props: ListsManagePageProps): RemixNode {
           <input type="hidden" name="intent" value="grant" />
           <Stack>
             <div mix={formGridTwoColStyles}>
-              <Field id="grant-did" label="Subject DID">
+              <Field id="grant-did" label="Account">
                 <Input
                   name="subject_did"
                   required
-                  placeholder="did:plc:..."
+                  placeholder="e.g. jack.harrhy.xyz"
                 />
               </Field>
               <Field id="grant-relation" label="Permission">
@@ -1104,14 +1106,14 @@ function renderAccessTab(props: ListsManagePageProps): RemixNode {
         </h2>
         {grantableTuples.length === 0 ? (
           <p style="margin:0;color:var(--hui-muted);font-size:0.84rem">
-            No delegated tuples configured.
+            No delegated permissions configured.
           </p>
         ) : (
           <div mix={tableCardStyles}>
             <table mix={dataTableStyles}>
               <thead>
                 <tr>
-                  <th>Subject DID</th>
+                  <th>Account</th>
                   <th>Permission</th>
                   <th>Scope</th>
                   <th />
@@ -1122,31 +1124,41 @@ function renderAccessTab(props: ListsManagePageProps): RemixNode {
                   const isRevocable =
                     tuple.relation === "manage_subscribers" ||
                     tuple.relation === "send_campaigns";
+                  const scopeList =
+                    tuple.object_type === "list"
+                      ? snapshot.lists.find(
+                          (l) => l.list_id === tuple.object_id,
+                        )
+                      : null;
                   const scopeLabel =
                     tuple.object_type === "list"
-                      ? `list:${tuple.object_id}`
-                      : "global";
+                      ? (scopeList?.name ?? tuple.object_id)
+                      : "All lists";
+                  const permLabel =
+                    tuple.relation === "manage_subscribers"
+                      ? "Manage subscribers"
+                      : tuple.relation === "send_campaigns"
+                        ? "Send campaigns"
+                        : tuple.relation === "admin"
+                          ? "Admin"
+                          : tuple.relation;
+                  const accountLabel = displayAccountLabel(
+                    tuple.subject_id,
+                    props.accountLabels,
+                  );
                   return (
                     <tr
                       key={`${tuple.object_type}:${tuple.object_id}:${tuple.relation}:${tuple.subject_id}`}
                     >
                       <td>
-                        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap">
-                          <code style="font-size:0.78rem">
-                            {tuple.subject_id}
-                          </code>
-                          <CopyButton
-                            value={tuple.subject_id}
-                            label="Copy"
-                            copiedLabel="Copied"
-                            variant="quiet"
-                          />
-                        </div>
+                        <span title={tuple.subject_id} style="font-weight:500">
+                          {accountLabel}
+                        </span>
                       </td>
                       <td>
-                        <Badge>{tuple.relation}</Badge>
+                        <Badge>{permLabel}</Badge>
                       </td>
-                      <td style="font-family:var(--hui-font-mono);font-size:0.78rem">
+                      <td style="font-size:0.84rem;color:var(--hui-muted)">
                         {scopeLabel}
                       </td>
                       <td>
@@ -1233,11 +1245,27 @@ function renderAuditTab(props: ListsManagePageProps): RemixNode {
                   <td style="font-family:var(--hui-font-mono);font-weight:600;font-size:0.78rem">
                     {entry.action}
                   </td>
-                  <td style="font-family:var(--hui-font-mono);font-size:0.75rem">
-                    {entry.actor_did}
+                  <td style="font-size:0.82rem">
+                    <span title={entry.actor_did}>
+                      {displayAccountLabel(
+                        entry.actor_did,
+                        props.accountLabels,
+                      )}
+                    </span>
                   </td>
-                  <td style="font-family:var(--hui-font-mono);font-size:0.75rem">
-                    {entry.target_id ?? "-"}
+                  <td style="font-size:0.82rem;color:var(--hui-muted)">
+                    {entry.target_id ? (
+                      <span title={entry.target_id}>
+                        {entry.target_id.startsWith("did:")
+                          ? displayAccountLabel(
+                              entry.target_id,
+                              props.accountLabels,
+                            )
+                          : entry.target_id}
+                      </span>
+                    ) : (
+                      "-"
+                    )}
                   </td>
                   <td style="font-family:var(--hui-font-mono);font-size:0.74rem;color:var(--hui-muted);max-width:20rem;word-break:break-word">
                     {entry.detail_json ?? "-"}

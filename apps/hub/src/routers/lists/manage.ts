@@ -6,6 +6,10 @@ import {
   ListsError,
   type ListsRelation,
 } from "../../orbs/lists/store.ts";
+import {
+  resolveAccountInputToDid,
+  resolveAccountLabels,
+} from "../../shared/account-labels.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
   renderListsManageForbidden,
@@ -121,10 +125,21 @@ export function createManageActions(
       const editListId =
         (url.searchParams.get("edit") ?? "").trim().toLowerCase() || null;
 
+      const didsToResolve = [
+        ...snapshot.access.map((t) => t.subject_id),
+        ...snapshot.audit.flatMap((a) =>
+          a.target_id ? [a.actor_did, a.target_id] : [a.actor_did],
+        ),
+      ];
+      const accountLabels = await resolveAccountLabels(didsToResolve, {
+        known: { [session.did]: session.handle },
+      });
+
       return renderHtml(
         renderListsManagePage({
           actorDid: session.did,
           actorHandle: session.handle,
+          accountLabels,
           origin: url.origin,
           activeTab,
           selectedListId,
@@ -273,24 +288,29 @@ export function createManageActions(
 
           case "grant": {
             const relation = formStr(form, "relation") as ListsRelation;
-            const subjectDid =
+            const rawAccount =
               formStr(form, "subject_did") || formStr(form, "did");
+            const subjectDid = await resolveAccountInputToDid(rawAccount);
             const listId = formStr(form, "list_id") || null;
             await client.grantAccess(session.did, {
               subjectDid,
               relation,
               listId,
             });
+            const displayTarget = rawAccount.startsWith("did:")
+              ? "account"
+              : rawAccount;
             return redirectToManage({
               tab: "access",
-              notice: `Granted ${relation} to ${subjectDid}.`,
+              notice: `Granted access to ${displayTarget}.`,
             });
           }
 
           case "revoke": {
             const relation = formStr(form, "relation") as ListsRelation;
-            const subjectDid =
+            const rawAccount =
               formStr(form, "subject_did") || formStr(form, "did");
+            const subjectDid = await resolveAccountInputToDid(rawAccount);
             const listId = formStr(form, "list_id") || null;
             await client.revokeAccess(session.did, {
               subjectDid,
@@ -299,7 +319,7 @@ export function createManageActions(
             });
             return redirectToManage({
               tab: "access",
-              notice: `Revoked ${relation} from ${subjectDid}.`,
+              notice: "Revoked access.",
             });
           }
 

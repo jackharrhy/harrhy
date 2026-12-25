@@ -34,6 +34,7 @@ import type {
   PlowManageSnapshot,
 } from "../../orbs/plow/store.ts";
 import { plowRoutes } from "../../plow/routes.ts";
+import { displayAccountLabel } from "../../shared/account-labels.ts";
 import { SITE_TITLE, type PlowPublicSource } from "./shell.tsx";
 
 export type PlowManageTab = "feeds" | "mailing-list" | "access" | "audit";
@@ -339,6 +340,7 @@ function PlowManageDocument(
 export interface PlowManagePageProps {
   readonly actor: string;
   readonly actorDid?: string;
+  readonly accountLabels?: Record<string, string>;
   readonly activeTab: PlowManageTab;
   readonly listsOrigin: string;
   readonly plowList: ListWithCounts | null;
@@ -600,12 +602,12 @@ function renderAccessTab(props: PlowManagePageProps): RemixNode {
           <input type="hidden" name="intent" value="grant" />
           <Stack>
             <div mix={formGridTwoColStyles}>
-              <Field id="plow-grant-did" label="Subject DID">
+              <Field id="plow-grant-did" label="Account">
                 <Input
                   id="plow-grant-did"
                   name="did"
                   required
-                  placeholder="did:plc:..."
+                  placeholder="e.g. jack.harrhy.xyz"
                 />
               </Field>
               <Field id="plow-grant-role" label="Role">
@@ -634,14 +636,14 @@ function renderAccessTab(props: PlowManagePageProps): RemixNode {
         <h2 mix={sectionTitleStyles}>Active roles ({tuples.length})</h2>
         {tuples.length === 0 ? (
           <p style="margin:0;color:var(--hui-muted);font-size:0.84rem">
-            No access tuples configured.
+            No delegated roles configured.
           </p>
         ) : (
           <div mix={tableCardStyles}>
             <table mix={dataTableStyles}>
               <thead>
                 <tr>
-                  <th>Subject DID</th>
+                  <th>Account</th>
                   <th>Role</th>
                   <th>Grant type</th>
                   <th />
@@ -656,22 +658,18 @@ function renderAccessTab(props: PlowManagePageProps): RemixNode {
                   const isSystemGrant =
                     tuple.relation === "superadmin" ||
                     tuple.relation === "ingest_live";
+                  const accountLabel = displayAccountLabel(
+                    tuple.subject_id,
+                    props.accountLabels,
+                  );
                   return (
                     <tr
                       key={`${tuple.object_type}:${tuple.object_id}:${tuple.relation}:${tuple.subject_id}`}
                     >
                       <td>
-                        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap">
-                          <code style="font-size:0.78rem">
-                            {tuple.subject_id}
-                          </code>
-                          <CopyButton
-                            value={tuple.subject_id}
-                            label="Copy"
-                            copiedLabel="Copied"
-                            variant="quiet"
-                          />
-                        </div>
+                        <span title={tuple.subject_id} style="font-weight:500">
+                          {accountLabel}
+                        </span>
                       </td>
                       <td>
                         <Badge>{formatRelationLabel(tuple.relation)}</Badge>
@@ -759,8 +757,13 @@ function renderAuditTab(props: PlowManagePageProps): RemixNode {
                       {entry.action}
                     </div>
                   </td>
-                  <td style="font-family:var(--hui-font-mono);font-size:0.76rem">
-                    {entry.actor_did}
+                  <td style="font-size:0.82rem">
+                    <span title={entry.actor_did}>
+                      {displayAccountLabel(
+                        entry.actor_did,
+                        props.accountLabels,
+                      )}
+                    </span>
                   </td>
                   <td>
                     <Badge>{entry.entity_kind}</Badge>

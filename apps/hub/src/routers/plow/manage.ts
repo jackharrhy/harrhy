@@ -5,6 +5,10 @@ import { redirect } from "remix/response/redirect";
 import { formatUserErrorWithRef, warnCurrentLog } from "../../logging.ts";
 import type { PlowOperationName } from "../../orbs/plow-ops.gen.ts";
 import { plowRoutes } from "../../plow/routes.ts";
+import {
+  resolveAccountInputToDid,
+  resolveAccountLabels,
+} from "../../shared/account-labels.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
   renderPlowManageForbidden,
@@ -116,6 +120,13 @@ export function createManageActions(
           ? Promise.resolve(lists.getList("plow")).catch(() => null)
           : Promise.resolve(null),
       ]);
+      const didsToResolve = [
+        ...snapshot.access.map((t) => t.subject_id),
+        ...snapshot.audit.map((a) => a.actor_did),
+      ];
+      const accountLabels = await resolveAccountLabels(didsToResolve, {
+        known: { [gate.session.did]: gate.session.handle },
+      });
       const activeTab = resolvePlowManageTab(
         url.searchParams.get("tab"),
         snapshot.capabilities,
@@ -124,6 +135,7 @@ export function createManageActions(
         renderPlowManagePage({
           actor: gate.session.handle,
           actorDid: gate.session.did,
+          accountLabels,
           activeTab,
           listsOrigin: resolveListsOrigin(url),
           plowList,
@@ -145,8 +157,10 @@ export function createManageActions(
       if (!op) return backToManage("error", `Unknown action ${intent}`);
 
       try {
+        const rawAccount = String(form.get("did") ?? "").trim();
+        const resolvedDid = await resolveAccountInputToDid(rawAccount);
         const input = {
-          did: String(form.get("did") ?? "").trim(),
+          did: resolvedDid,
           relation: String(form.get("relation") ?? "").trim(),
         };
         await client.mutate(
