@@ -891,80 +891,91 @@ export async function createArtbinStore(
       computeTotal(folder.id);
     }
 
-    const directPreviewsByFolder = new Map<string, ArtbinFolderPreviewFile[]>();
-    if (allFolders.length > 0) {
-      const previewRows = db
+    return {
+      allFolders,
+      byId,
+      childrenByParent,
+      totalCountById,
+      previewFilesById: new Map<string, ArtbinFolderPreviewFile[]>(),
+    };
+  }
+
+  function loadFallbackPreviewsForFolders(
+    folders: readonly ArtbinFolderRow[],
+    totalCountById: Map<string, number>,
+  ): Map<string, ArtbinFolderPreviewFile[]> {
+    const map = new Map<string, ArtbinFolderPreviewFile[]>();
+    for (const folder of folders) {
+      if ((totalCountById.get(folder.id) ?? 0) === 0) {
+        continue;
+      }
+      const rows = db
         .select({
           id: artbinFiles.id,
           name: artbinFiles.name,
           kind: artbinFiles.kind,
           mime_type: artbinFiles.mime_type,
           has_preview: artbinFiles.has_preview,
-          folder_id: artbinFiles.folder_id,
         })
         .from(artbinFiles)
+        .innerJoin(artbinFolders, eq(artbinFiles.folder_id, artbinFolders.id))
         .where(
           and(
             eq(artbinFiles.status, "approved"),
             or(eq(artbinFiles.kind, "texture"), eq(artbinFiles.has_preview, 1)),
+            or(
+              eq(artbinFolders.id, folder.id),
+              sql`${artbinFolders.slug} LIKE ${`${folder.slug}/%`}`,
+            ),
           ),
         )
-        .orderBy(asc(artbinFiles.name), asc(artbinFiles.id))
+        .orderBy(
+          sql`CASE WHEN ${artbinFiles.folder_id} = ${folder.id} THEN 0 ELSE 1 END`,
+          asc(artbinFolders.slug),
+          asc(artbinFiles.name),
+          asc(artbinFiles.id),
+        )
+        .limit(12)
         .all();
-
-      for (const row of previewRows) {
+      const picked: ArtbinFolderPreviewFile[] = [];
+      for (const row of rows) {
         if (!isCollagePreviewableRow(row)) continue;
-        const list = directPreviewsByFolder.get(row.folder_id);
-        const item: ArtbinFolderPreviewFile = {
+        picked.push({
           id: row.id,
           name: row.name,
           kind: row.kind as ArtbinFileKind,
           has_preview: row.has_preview,
-        };
-        if (list) {
-          if (list.length < 4) list.push(item);
-        } else {
-          directPreviewsByFolder.set(row.folder_id, [item]);
-        }
+        });
+        if (picked.length >= 4) break;
       }
+      map.set(folder.id, picked);
     }
+    return map;
+  }
 
-    const previewFilesById = new Map<string, ArtbinFolderPreviewFile[]>();
-    const visitingPreviews = new Set<string>();
-    function computePreviewFiles(folderId: string): ArtbinFolderPreviewFile[] {
-      const cached = previewFilesById.get(folderId);
-      if (cached !== undefined) return cached;
-      if (!byId.has(folderId) || visitingPreviews.has(folderId)) return [];
-      visitingPreviews.add(folderId);
-      const collected: ArtbinFolderPreviewFile[] = [];
-      for (const item of directPreviewsByFolder.get(folderId) ?? []) {
-        collected.push(item);
-        if (collected.length >= 4) break;
-      }
-      if (collected.length < 4) {
-        for (const child of childrenByParent.get(folderId) ?? []) {
-          for (const item of computePreviewFiles(child.id)) {
-            collected.push(item);
-            if (collected.length >= 4) break;
-          }
-          if (collected.length >= 4) break;
-        }
-      }
-      visitingPreviews.delete(folderId);
-      previewFilesById.set(folderId, collected);
-      return collected;
+  function getBreadcrumbsFast(folderId: string): {
+    folder: ArtbinFolderRow | null;
+    breadcrumbs: ArtbinBreadcrumb[];
+  } {
+    const chain: ArtbinFolderRow[] = [];
+    const seen = new Set<string>();
+    let currentId: string | null = folderId;
+    while (currentId && !seen.has(currentId) && chain.length < 32) {
+      seen.add(currentId);
+      const row = db
+        .select()
+        .from(artbinFolders)
+        .where(eq(artbinFolders.id, currentId))
+        .get();
+      if (!row) break;
+      chain.push(row);
+      currentId = row.parent_id;
     }
-
-    for (const folder of allFolders) {
-      computePreviewFiles(folder.id);
-    }
-
+    const folder = chain[0] ?? null;
+    chain.reverse();
     return {
-      allFolders,
-      byId,
-      childrenByParent,
-      totalCountById,
-      previewFilesById,
+      folder,
+      breadcrumbs: chain.map((f) => ({ id: f.id, name: f.name, slug: f.slug })),
     };
   }
 
@@ -1101,8 +1112,12 @@ export async function createArtbinStore(
 
     const parentKey = input.parentId?.trim() || null;
     const matching = childrenByParent.get(parentKey) ?? [];
+    const fallbackPreviews = loadFallbackPreviewsForFolders(
+      matching,
+      totalCountById,
+    );
     return matching.map((f) =>
-      toFolderWithCounts(f, totalCountById, previewFilesById),
+      toFolderWithCounts(f, totalCountById, fallbackPreviews),
     );
   }
 
@@ -1125,11 +1140,15 @@ export async function createArtbinStore(
         : undefined);
     if (!folderRow) return null;
 
-    const { byId, childrenByParent, totalCountById, previewFilesById } =
-      buildFolderTreeState();
+    const { byId, childrenByParent, totalCountById } = buildFolderTreeState();
     const freshFolder = byId.get(folderRow.id) ?? folderRow;
-    const subfolders = (childrenByParent.get(freshFolder.id) ?? []).map(
-      (child) => toFolderWithCounts(child, totalCountById, previewFilesById),
+    const childRows = childrenByParent.get(freshFolder.id) ?? [];
+    const previewFilesById = loadFallbackPreviewsForFolders(
+      [freshFolder, ...childRows],
+      totalCountById,
+    );
+    const subfolders = childRows.map((child) =>
+      toFolderWithCounts(child, totalCountById, previewFilesById),
     );
     const breadcrumbs = getBreadcrumbs(freshFolder.id, byId);
     const limit = Math.min(Math.max(input.limit ?? 500, 1), 500);
@@ -1366,9 +1385,7 @@ export async function createArtbinStore(
 
     if (!file) return null;
 
-    const { byId } = buildFolderTreeState();
-    const folder = byId.get(file.folder_id) ?? null;
-    const breadcrumbs = folder ? getBreadcrumbs(folder.id, byId) : [];
+    const { folder, breadcrumbs } = getBreadcrumbsFast(file.folder_id);
     const tags = getTagsByFileIds([file.id]).get(file.id) ?? [];
 
     const prevFile =
@@ -1836,11 +1853,15 @@ export async function createArtbinStore(
 
     const refreshed = buildFolderTreeState();
     const updatedFolder = refreshed.byId.get(folderId)!;
+    const refreshedPreviews = loadFallbackPreviewsForFolders(
+      [updatedFolder],
+      refreshed.totalCountById,
+    );
     return {
       folder: toFolderWithCounts(
         updatedFolder,
         refreshed.totalCountById,
-        refreshed.previewFilesById,
+        refreshedPreviews,
       ),
       renames,
     };
