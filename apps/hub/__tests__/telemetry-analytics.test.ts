@@ -4,12 +4,34 @@ import { Script } from "node:vm";
 import { analyticsPlugin } from "../src/plugins/analytics/index.tsx";
 import {
   TELEMETRY_BEACON_JS,
+  clientAddress,
   computeDailyVisitorHash,
   extractGeoFields,
   extractRefererHost,
   parseUserAgent,
   type SiteAnalyticsSummary,
 } from "../src/telemetry-enrichment.ts";
+
+const plowRequest = (headers: Record<string, string>) =>
+  new Request("https://plow.harrhy.xyz/vehicles", { headers });
+
+test("clientAddress prefers Caddy's X-Forwarded-For over a client-sent CF-Connecting-IP", () => {
+  const req = plowRequest;
+  assert.equal(
+    clientAddress(
+      req({
+        "X-Forwarded-For": "203.0.113.9, 10.0.0.1",
+        "CF-Connecting-IP": "198.51.100.1",
+      }),
+    ),
+    "203.0.113.9",
+  );
+  assert.equal(
+    clientAddress(req({ "CF-Connecting-IP": "198.51.100.1" })),
+    "198.51.100.1",
+  );
+  assert.equal(clientAddress(req({})), "");
+});
 
 test("telemetry enrichment rounds geo coords, classifies UA/bots, and hashes daily visitors without IP leakage", async () => {
   const cfReq = new Request("https://andrew.harrhy.xyz/about", {

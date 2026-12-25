@@ -392,6 +392,19 @@ async function maybeGzip(input: string): Promise<{
   }
 }
 
+/**
+ * Attributes that identify a caller (IP address, full user-agent). They are
+ * kept in the hot store for its 14 days, so a misbehaving client can be traced,
+ * and never written to the R2 archive.
+ */
+const IDENTIFYING_ATTRIBUTES = ["client.address", "user_agent.original"];
+
+function archiveAttributes(raw: string): Record<string, unknown> {
+  const attributes = parseRawJsonSafe(raw);
+  for (const key of IDENTIFYING_ATTRIBUTES) delete attributes[key];
+  return attributes;
+}
+
 function parseRawJsonSafe(raw: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -1759,7 +1772,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
         geo_country: row.geo_country || undefined,
         geo_city: row.geo_city || undefined,
         geo_colo: row.geo_colo || undefined,
-        attributes: parseRawJsonSafe(row.raw_json),
+        attributes: archiveAttributes(row.raw_json),
       }),
     );
     const rawNdjson = `${lines.join("\n")}\n`;

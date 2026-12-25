@@ -14,6 +14,7 @@ import {
   extractGeoFields,
   extractRefererHost,
   parseUserAgent,
+  clientAddress,
 } from "./telemetry-enrichment.ts";
 
 const PRIVATE_KEYS = new Set([
@@ -271,6 +272,8 @@ export async function runHubRequestLog(
   const geo = extractGeoFields(request, isDevLocalPds(env));
   const ua = parseUserAgent(request.headers.get("User-Agent"));
   const refererHost = extractRefererHost(request, url.hostname);
+  const address = clientAddress(request);
+  const userAgent = (request.headers.get("User-Agent") ?? "").slice(0, 512);
 
   const initialFields: LogFields = {
     schema_version: 1,
@@ -293,6 +296,8 @@ export async function runHubRequestLog(
     "ua.os": ua.os,
     "ua.device": ua.device,
     is_bot: ua.isBot,
+    ...(address ? { "client.address": address } : {}),
+    ...(userAgent ? { "user_agent.original": userAgent } : {}),
   };
 
   let queryCount = 0;

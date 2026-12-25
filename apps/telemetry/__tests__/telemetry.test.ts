@@ -100,6 +100,8 @@ test("TelemetryOrb store ingests OTLP wide events, queries traces, and flushes N
       span_id: "1111111111111111",
       operation: "hub.cms.ws",
       "site.id": "andrew",
+      "client.address": "198.51.100.7",
+      "user_agent.original": "old-plow-script/1.0",
     })
     .run(async (reqLog) => {
       await reqLog
@@ -159,6 +161,11 @@ test("TelemetryOrb store ingests OTLP wide events, queries traces, and flushes N
   }
   const lines = ndjsonText.trim().split("\n");
   assert.equal(lines.length, 2);
+  // The caller's IP and user-agent stay in the hot store but never reach R2.
+  assert.ok(!ndjsonText.includes("198.51.100.7"));
+  assert.ok(!ndjsonText.includes("old-plow-script"));
+  const hot = await store.queryEvents({ q: "198.51.100.7" });
+  assert.equal(hot.length, 1);
 
   const statsAfter = await store.getStats();
   assert.equal(statsAfter.unarchivedCount, 0);
