@@ -1124,6 +1124,163 @@ document.addEventListener("change", (event) => {
   }
 });
 
+// Rich searchable entity picker (<details data-harbour-company-picker>)
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  for (const d of document.querySelectorAll<HTMLDetailsElement>(
+    "details[data-harbour-company-picker][open]",
+  )) {
+    if (!(target instanceof Node) || !d.contains(target)) {
+      d.removeAttribute("open");
+    }
+  }
+  const opt =
+    target instanceof Element
+      ? target.closest<HTMLButtonElement>(
+          "button[data-harbour-picker-option][data-value]",
+        )
+      : null;
+  if (!opt) return;
+  const d = opt.closest<HTMLDetailsElement>(
+    "details[data-harbour-company-picker]",
+  );
+  if (!d) return;
+  const val = opt.getAttribute("data-value") ?? "";
+  const inp = d.querySelector<HTMLInputElement>(
+    "input[data-harbour-picker-input]",
+  );
+  if (inp) {
+    inp.value = val;
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  for (const o of d.querySelectorAll<HTMLElement>(
+    "[data-harbour-picker-option]",
+  )) {
+    const active = o === opt;
+    o.setAttribute("data-active", active ? "1" : "0");
+    o.setAttribute("aria-selected", active ? "true" : "false");
+    const chk = o.querySelector<HTMLElement>("[data-harbour-picker-check]");
+    if (chk) {
+      if (active) chk.removeAttribute("hidden");
+      else chk.setAttribute("hidden", "");
+    }
+  }
+  const disp = d.querySelector<HTMLElement>("[data-harbour-picker-display]");
+  if (disp) {
+    disp.replaceChildren();
+    if (val) {
+      const icon = opt.querySelector("[data-harbour-picker-icon]");
+      const name = opt.querySelector("[data-harbour-picker-name]");
+      if (icon) disp.appendChild(icon.cloneNode(true));
+      if (name) disp.appendChild(name.cloneNode(true));
+    } else {
+      const ph = document.createElement("span");
+      ph.style.color = "var(--hui-muted)";
+      ph.textContent =
+        d.getAttribute("data-placeholder") || "Select a company";
+      disp.appendChild(ph);
+    }
+  }
+  d.removeAttribute("open");
+  const sum = d.querySelector<HTMLElement>("summary");
+  sum?.focus();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    for (const d of document.querySelectorAll<HTMLDetailsElement>(
+      "details[data-harbour-company-picker][open]",
+    )) {
+      d.removeAttribute("open");
+    }
+    return;
+  }
+  if (event.key === "Enter") {
+    const target = event.target;
+    if (
+      target instanceof HTMLInputElement &&
+      target.hasAttribute("data-harbour-picker-search")
+    ) {
+      event.preventDefault();
+      const d = target.closest<HTMLDetailsElement>(
+        "details[data-harbour-company-picker]",
+      );
+      if (!d) return;
+      const q = target.value.trim();
+      const opts = Array.from(
+        d.querySelectorAll<HTMLButtonElement>(
+          "button[data-harbour-picker-option][data-value]:not([hidden])",
+        ),
+      );
+      const pick = (q ? opts.find((o) => o.getAttribute("data-value")) : null) ?? opts[0];
+      pick?.click();
+    }
+  }
+});
+
+document.addEventListener(
+  "toggle",
+  (event) => {
+    const d = event.target;
+    if (
+      d instanceof HTMLDetailsElement &&
+      d.hasAttribute("data-harbour-company-picker") &&
+      d.open
+    ) {
+      const inp = d.querySelector<HTMLInputElement>(
+        "[data-harbour-picker-search]",
+      );
+      if (inp) {
+        inp.value = "";
+        for (const o of d.querySelectorAll<HTMLElement>(
+          "[data-harbour-picker-option]",
+        )) {
+          o.removeAttribute("hidden");
+        }
+        const empty = d.querySelector<HTMLElement>(
+          "[data-harbour-picker-empty]",
+        );
+        empty?.setAttribute("hidden", "");
+        requestAnimationFrame(() => inp.focus());
+      }
+    }
+  },
+  true,
+);
+
+document.addEventListener("input", (event) => {
+  const target = event.target;
+  if (
+    !(target instanceof HTMLInputElement) ||
+    !target.hasAttribute("data-harbour-picker-search")
+  ) {
+    return;
+  }
+  const d = target.closest<HTMLDetailsElement>(
+    "details[data-harbour-company-picker]",
+  );
+  if (!d) return;
+  const q = target.value.trim().toLowerCase();
+  let visible = 0;
+  for (const o of d.querySelectorAll<HTMLElement>(
+    "[data-harbour-picker-option]",
+  )) {
+    const label = (o.getAttribute("data-label") || "").toLowerCase();
+    const isClear = o.getAttribute("data-value") === "";
+    if (!q || (!isClear && label.includes(q))) {
+      o.removeAttribute("hidden");
+      if (!isClear) visible++;
+    } else {
+      o.setAttribute("hidden", "");
+    }
+  }
+  const empty = d.querySelector<HTMLElement>("[data-harbour-picker-empty]");
+  if (empty) {
+    if (q && visible === 0) empty.removeAttribute("hidden");
+    else empty.setAttribute("hidden", "");
+  }
+});
+
 hydrateManageDom();
 new MutationObserver(() => hydrateManageDom()).observe(document.body, {
   childList: true,

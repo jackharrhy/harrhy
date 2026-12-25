@@ -37,6 +37,7 @@ import {
   type HarbourEntityAccessPolicy,
 } from "@harrhy/orbit/rebac";
 import { css, type Handle, type RemixNode } from "remix/component";
+import { HarbourEntityPicker } from "./harbour-entity-picker.tsx";
 import {
   formatTechCategory,
   getBundledTechIconSrc,
@@ -2840,22 +2841,16 @@ function renderEntityPortalPage(
             )}
             <div mix={formGridStyles}>
               <Field id="pjob-entity" label="Company">
-                <select
+                <HarbourEntityPicker
                   id="pjob-entity"
                   name="entity_id"
+                  entities={scopedEntities}
+                  selectedId={editingJob?.entity_id}
                   required
-                  style={SELECT_STYLE}
-                >
-                  {scopedEntities.map((e) => (
-                    <option
-                      key={e.entity_id}
-                      value={e.entity_id}
-                      selected={editingJob?.entity_id === e.entity_id}
-                    >
-                      {e.entity_name}
-                    </option>
-                  ))}
-                </select>
+                  searchPlaceholder="Search companies..."
+                  ariaLabel="Company"
+                  resolveLogoSrc={resolveImageSrc}
+                />
               </Field>
               <Field id="pjob-title" label="Job Title">
                 <Input
@@ -3225,22 +3220,28 @@ function renderEntityPortalPage(
                       : "Person"
                   }
                 >
-                  <select
+                  <HarbourEntityPicker
                     id="paff-target"
                     name={
                       policy.kind === "person"
                         ? "related_entity_id"
                         : "entity_id"
                     }
+                    entities={linkableTargets}
                     required
-                    style={SELECT_STYLE}
-                  >
-                    {linkableTargets.map((t) => (
-                      <option key={t.entity_id} value={t.entity_id}>
-                        {t.entity_name} ({formatEntityKind(t.entity_kind)})
-                      </option>
-                    ))}
-                  </select>
+                    showKind
+                    searchPlaceholder={
+                      policy.kind === "person"
+                        ? "Search companies, groups, or schools..."
+                        : "Search people..."
+                    }
+                    ariaLabel={
+                      policy.kind === "person"
+                        ? "Company, Group, or School"
+                        : "Person"
+                    }
+                    resolveLogoSrc={resolveImageSrc}
+                  />
                 </Field>
                 <div>
                   <Button type="submit" variant="primary">
@@ -4404,23 +4405,18 @@ export function renderHarbourManagePage(
               <input type="hidden" name="job_id" value={editingJob.job_id} />
             )}
             <div mix={formGridStyles}>
-              <Field id="job-entity" label="Company / Organization">
-                <select
+              <Field id="job-entity" label="Company">
+                <HarbourEntityPicker
                   id="job-entity"
                   name="entity_id"
+                  entities={snapshot.entities}
+                  selectedId={editingJob?.entity_id}
                   required
-                  style={SELECT_STYLE}
-                >
-                  {snapshot.entities.map((e) => (
-                    <option
-                      key={e.entity_id}
-                      value={e.entity_id}
-                      selected={editingJob?.entity_id === e.entity_id}
-                    >
-                      {e.entity_name}
-                    </option>
-                  ))}
-                </select>
+                  showKind
+                  searchPlaceholder="Search directory..."
+                  ariaLabel="Company"
+                  resolveLogoSrc={resolveImageSrc}
+                />
               </Field>
               <Field id="job-title" label="Job Title">
                 <Input
@@ -4839,23 +4835,19 @@ export function renderHarbourManagePage(
                   : "display:none"
               }
             >
-              <Field id="e-built-by" label="Built By (Company or Organization)">
-                <select
+              <Field id="e-built-by" label="Built By">
+                <HarbourEntityPicker
                   id="e-built-by"
                   name="built_by_entity_id"
-                  style={SELECT_STYLE}
-                >
-                  <option value="">Independent / Not linked</option>
-                  {builderEntities.map((b) => (
-                    <option
-                      key={b.entity_id}
-                      value={b.entity_id}
-                      selected={existingBuiltBy === b.entity_id}
-                    >
-                      {b.entity_name}
-                    </option>
-                  ))}
-                </select>
+                  entities={builderEntities}
+                  selectedId={existingBuiltBy}
+                  emptyLabel="Independent / Not linked"
+                  placeholder="Independent / Not linked"
+                  showKind
+                  searchPlaceholder="Search companies, groups, or people..."
+                  ariaLabel="Built By"
+                  resolveLogoSrc={resolveImageSrc}
+                />
               </Field>
             </div>
 
@@ -5278,24 +5270,18 @@ export function renderHarbourManagePage(
                 />
               </Field>
               <Field id="ev-org" label="Organizer">
-                <select
+                <HarbourEntityPicker
                   id="ev-org"
                   name="organizer_entity_id"
-                  style={SELECT_STYLE}
-                >
-                  <option value="">Independent</option>
-                  {snapshot.entities.map((e) => (
-                    <option
-                      key={e.entity_id}
-                      value={e.entity_id}
-                      selected={
-                        editingEvent?.organizer_entity_id === e.entity_id
-                      }
-                    >
-                      {e.entity_name}
-                    </option>
-                  ))}
-                </select>
+                  entities={snapshot.entities}
+                  selectedId={editingEvent?.organizer_entity_id}
+                  emptyLabel="Independent"
+                  placeholder="Independent"
+                  showKind
+                  searchPlaceholder="Search organizers..."
+                  ariaLabel="Organizer"
+                  resolveLogoSrc={resolveImageSrc}
+                />
               </Field>
               <Field id="ev-starts" label="Starts At">
                 <Input
@@ -5504,19 +5490,19 @@ export function renderHarbourManagePage(
                   placeholder="colab-milestone"
                 />
               </Field>
-              <Field id="n-entity" label="Organization">
-                <select id="n-entity" name="entity_id" style={SELECT_STYLE}>
-                  <option value="">Community-wide</option>
-                  {snapshot.entities.map((e) => (
-                    <option
-                      key={e.entity_id}
-                      value={e.entity_id}
-                      selected={editingNews?.entity_id === e.entity_id}
-                    >
-                      {e.entity_name}
-                    </option>
-                  ))}
-                </select>
+              <Field id="n-entity" label="Related Listing">
+                <HarbourEntityPicker
+                  id="n-entity"
+                  name="entity_id"
+                  entities={snapshot.entities}
+                  selectedId={editingNews?.entity_id}
+                  emptyLabel="Community-wide"
+                  placeholder="Community-wide"
+                  showKind
+                  searchPlaceholder="Search directory..."
+                  ariaLabel="Related Listing"
+                  resolveLogoSrc={resolveImageSrc}
+                />
               </Field>
               <Field id="n-url" label="Article Link">
                 <Input
@@ -5979,19 +5965,19 @@ export function renderHarbourManagePage(
                   placeholder="ashby, greenhouse, lever"
                 />
               </Field>
-              <Field id="imp-entity" label="Organization">
-                <select id="imp-entity" name="entity_id" style={SELECT_STYLE}>
-                  <option value="">Multiple organizations</option>
-                  {snapshot.entities.map((e) => (
-                    <option
-                      key={e.entity_id}
-                      value={e.entity_id}
-                      selected={editingSource?.entity_id === e.entity_id}
-                    >
-                      {e.entity_name}
-                    </option>
-                  ))}
-                </select>
+              <Field id="imp-entity" label="Company">
+                <HarbourEntityPicker
+                  id="imp-entity"
+                  name="entity_id"
+                  entities={snapshot.entities}
+                  selectedId={editingSource?.entity_id}
+                  emptyLabel="Multiple companies"
+                  placeholder="Multiple companies"
+                  showKind
+                  searchPlaceholder="Search directory..."
+                  ariaLabel="Company"
+                  resolveLogoSrc={resolveImageSrc}
+                />
               </Field>
             </div>
             <Field id="imp-cfg" label="Configuration (JSON)">
@@ -6177,22 +6163,16 @@ export function renderHarbourManagePage(
                   id="grant-entity"
                   label={formatEntityKind(activeAccessKind)}
                 >
-                  <select
+                  <HarbourEntityPicker
                     id="grant-entity"
                     name="entity_id"
+                    entities={filteredEntities}
+                    selectedId={selectedEntityId}
                     required
-                    style={SELECT_STYLE}
-                  >
-                    {filteredEntities.map((e) => (
-                      <option
-                        key={e.entity_id}
-                        value={e.entity_id}
-                        selected={e.entity_id === selectedEntityId}
-                      >
-                        {e.entity_name}
-                      </option>
-                    ))}
-                  </select>
+                    searchPlaceholder={`Search ${formatEntityKind(activeAccessKind).toLowerCase()}...`}
+                    ariaLabel={formatEntityKind(activeAccessKind)}
+                    resolveLogoSrc={resolveImageSrc}
+                  />
                 </Field>
                 <div>
                   <Button type="submit" variant="primary">
