@@ -14,7 +14,7 @@
     "./watch": "./src/watch.ts",
     "./channel": "./src/channel.ts",
     "./inspect": "./src/inspect.ts",
-    "./stash-r2": "./src/stash-r2.ts"
+    "./remote-r2": "./src/remote-r2.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",

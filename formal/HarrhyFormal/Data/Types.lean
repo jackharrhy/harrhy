@@ -120,16 +120,16 @@ def NodeTier.label : NodeTier → String
 
 /-- Where an R2 bucket stores its objects in production.
     `vps` (default) uses local `workerd` R2 on the edge VPS for low-latency realtime access;
-    `stash` routes through VersityGW S3 on `stash` over Tailscale with a local read-through cache
-    for large, non-realtime archives. -/
+    `remote` routes through a remote S3-compatible gateway (e.g. VersityGW on `newport` terrabud
+    or `stash`) over Tailscale with a local read-through cache for large, non-realtime archives. -/
 inductive BucketTier where
   | vps
-  | stash
+  | remote
   deriving DecidableEq, Repr, BEq
 
 def BucketTier.label : BucketTier → String
   | .vps => "vps"
-  | .stash => "stash"
+  | .remote => "remote"
 
 structure BucketSpec where
   /-- Wrangler `r2_buckets` binding name, e.g. `ARTBIN_BUCKET`. -/

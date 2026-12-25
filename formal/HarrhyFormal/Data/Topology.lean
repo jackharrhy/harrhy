@@ -100,7 +100,7 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
   , { fromId := "hub", toId := "do:ArtbinOrbObject", protocol := "do_rpc", label := "Artbin folders, assets, tags & search" }
   , { fromId := "hub", toId := "r2:artbin_media", protocol := "r2", label := "Artbin asset uploads & previews" }
-  , { fromId := "r2:artbin_media", toId := Hosts.stash.nodeId, protocol := "s3", label := "VersityGW over Tailscale (cached on VPS)" }
+  , { fromId := "r2:artbin_media", toId := Hosts.newport.nodeId, protocol := "s3", label := "VersityGW on terrabud over Tailscale (cached on VPS)" }
   , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }
   , { fromId := "infra", toId := "do:InfraOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "infra", toId := "hub", protocol := "inspect", label := "Read-only Orb inspection (untraced, operator only)" }
@@ -173,7 +173,7 @@ def harrhyCrossDbRefs : List CrossDbRef :=
   , { fromOrb := "do:FourmOrbObject", fromTable := "fourm_media", fromCol := "storage_path"
       toNodeId := "r2:fourm_media", toDetail := "R2 object key", note := "Uploaded 4orm member media asset" }
   , { fromOrb := "do:ArtbinOrbObject", fromTable := "artbin_files", fromCol := "path"
-      toNodeId := "r2:artbin_media", toDetail := "R2 / Stash VersityGW object key", note := "Uploaded Artbin game asset blob" }
+      toNodeId := "r2:artbin_media", toDetail := "R2 / Remote VersityGW object key", note := "Uploaded Artbin game asset blob" }
   ]
 
 end HarrhyFormal.Data.Topology

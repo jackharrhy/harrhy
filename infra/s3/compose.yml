@@ -1,0 +1,19 @@
+# VersityGW S3 gateway for `remote`-tier Hub R2 buckets.
+# Bound strictly to a Tailscale IP (never exposed to the public internet).
+#
+# Maps S3 buckets 1:1 to plain directories under ${S3_DATA_DIR}/<bucket>/<key>
+# (e.g. /mnt/terrabud/r2/harrhy-artbin/... or /volume1/r2/harrhy-artbin/...).
+services:
+  versitygw:
+    image: versity/versitygw:latest
+    container_name: harrhy-versitygw
+    restart: unless-stopped
+    ports:
+      - "${S3_BIND_ADDR:?set S3_BIND_ADDR (e.g. 100.123.66.70)}:${S3_PORT:-3900}:7070"
+    environment:
+      VGW_BACKEND: posix
+      VGW_BACKEND_ARG: /data
+      ROOT_ACCESS_KEY_ID: ${REMOTE_S3_ACCESS_KEY:?set REMOTE_S3_ACCESS_KEY in .env}
+      ROOT_SECRET_ACCESS_KEY: ${REMOTE_S3_SECRET_KEY:?set REMOTE_S3_SECRET_KEY in .env}
+    volumes:
+      - "${S3_DATA_DIR:?set S3_DATA_DIR (e.g. /mnt/terrabud/r2)}:/data"

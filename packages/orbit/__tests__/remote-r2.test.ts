@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createStashR2Bucket, type StashCache } from "../src/stash-r2.ts";
+import { createRemoteR2Bucket, type RemoteCache } from "../src/remote-r2.ts";
 
 function createFakeCache(): {
-  cache: StashCache;
+  cache: RemoteCache;
   store: Map<string, Response>;
 } {
   const store = new Map<string, Response>();
-  const cache: StashCache = {
+  const cache: RemoteCache = {
     async match(req: RequestInfo | URL): Promise<Response | undefined> {
       const key = req instanceof Request ? req.url : String(req);
       const hit = store.get(key);
@@ -25,7 +25,7 @@ function createFakeCache(): {
   return { cache, store };
 }
 
-describe("createStashR2Bucket", () => {
+describe("createRemoteR2Bucket", () => {
   it("signs PUT/GET/HEAD/DELETE with AWS SigV4 and caches GETs locally", async () => {
     const objects = new Map<
       string,
@@ -123,8 +123,8 @@ describe("createStashR2Bucket", () => {
     };
 
     const { cache } = createFakeCache();
-    const bucket = createStashR2Bucket({
-      endpoint: "http://100.84.176.41:3900",
+    const bucket = createRemoteR2Bucket({
+      endpoint: "http://100.123.66.70:3900",
       bucket: "harrhy-artbin",
       accessKeyId: "testkey",
       secretAccessKey: "testsecret",

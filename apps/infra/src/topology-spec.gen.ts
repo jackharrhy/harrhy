@@ -465,9 +465,9 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
   },
   {
     from: "r2:artbin_media",
-    to: "host:stash",
+    to: "host:newport",
     protocol: "s3",
-    label: "VersityGW over Tailscale (cached on VPS)",
+    label: "VersityGW on terrabud over Tailscale (cached on VPS)",
   },
   {
     from: "hub",

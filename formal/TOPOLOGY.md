@@ -104,7 +104,7 @@ flowchart LR
   hub -->|"do_rpc: Members, profiles, pages, forum, chat, invites"| do_FourmOrbObject
   hub -->|"do_rpc: Artbin folders, assets, tags & search"| do_ArtbinOrbObject
   hub -->|"r2: Artbin asset uploads & previews"| r2_artbin_media
-  r2_artbin_media -->|"s3: VersityGW over Tailscale (cached on VPS)"| host_stash
+  r2_artbin_media -->|"s3: VersityGW on terrabud over Tailscale (cached on VPS)"| host_newport
   hub -->|"r2: 4orm member media uploads"| r2_fourm_media
   infra -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_InfraOrbObject
   infra -->|"inspect: Read-only Orb inspection (untraced, operator only)"| hub
@@ -180,7 +180,7 @@ flowchart LR
 | `do:PlowOrbObject`       | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
 | `do:FourmOrbObject`      | `fourm_users.did`                       | `atproto:pds`            | ATProto DID (did:plc:...)             | 4orm member identity via auth.harrhy.xyz            |
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
-| `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Stash VersityGW object key       | Uploaded Artbin game asset blob                     |
+| `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
 ## 3. All 66 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 

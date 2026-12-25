@@ -17,13 +17,13 @@ import {
   type SiteAtprotoSync,
 } from "@harrhy/atproto";
 import type { SiteId } from "@harrhy/teacms";
-import { createStashR2Bucket } from "@harrhy/orbit/stash-r2";
+import { createRemoteR2Bucket } from "@harrhy/orbit/remote-r2";
 import { getSiteKit, KNOWN_SITE_IDS } from "./shared/sites.ts";
 import { getAuthStoreStub, type HubOrbBindings } from "./orb-bindings.gen.ts";
 import {
-  STASH_BACKED_BUCKETS,
-  STASH_DEFAULT_S3_ENDPOINT,
-  type StashBackedBucketBinding,
+  REMOTE_BACKED_BUCKETS,
+  REMOTE_DEFAULT_S3_ENDPOINT,
+  type RemoteBackedBucketBinding,
 } from "./buckets.gen.ts";
 
 export interface HubEnv extends HubOrbBindings {
@@ -60,40 +60,46 @@ export interface HubEnv extends HubOrbBindings {
   PLOW_MAIL_FROM?: string;
   /** 511 NL developer API key: cameras in one call, plus winter road conditions and events. */
   NL511_API_KEY?: string;
-  /** VersityGW S3 endpoint on `stash` over Tailscale (defaults to `STASH_DEFAULT_S3_ENDPOINT`). */
-  STASH_S3_URL?: string;
-  /** VersityGW S3 access key ID for stash-tier R2 buckets (e.g. `ARTBIN_BUCKET`). */
-  STASH_S3_ACCESS_KEY?: string;
-  /** VersityGW S3 secret access key for stash-tier R2 buckets. */
-  STASH_S3_SECRET_KEY?: string;
+  /** Default remote S3 endpoint over Tailscale (e.g. VersityGW on `newport` terrabud or `stash`). */
+  REMOTE_S3_URL?: string;
+  /** Remote S3 access key ID for `remote`-tier R2 buckets (e.g. `ARTBIN_BUCKET`). */
+  REMOTE_S3_ACCESS_KEY?: string;
+  /** Remote S3 secret access key for `remote`-tier R2 buckets. */
+  REMOTE_S3_SECRET_KEY?: string;
 }
 
 /**
- * Wrap any Lean-declared `stash`-tier R2 bucket bindings (currently `ARTBIN_BUCKET`)
- * with `createStashR2Bucket` when `STASH_S3_ACCESS_KEY` + `STASH_S3_SECRET_KEY` are configured.
+ * Wrap any Lean-declared `remote`-tier R2 bucket bindings (currently `ARTBIN_BUCKET`)
+ * with `createRemoteR2Bucket` when `REMOTE_S3_ACCESS_KEY` + `REMOTE_S3_SECRET_KEY` are configured.
+ * Supports optional per-bucket endpoint overrides via `REMOTE_S3_URL_<BINDING>` so different
+ * buckets can target different backends (e.g. `newport` terrabud vs `stash`).
  * Leaves all `vps`-tier buckets on local `workerd` R2 for low-latency realtime access,
- * and falls back to local `workerd` R2 in dev/test when Stash credentials are unset.
+ * and falls back to local `workerd` R2 in dev/test when remote credentials are unset.
  */
 export function resolveHubEnv(
   env: HubEnv,
   waitUntil?: (promise: Promise<unknown>) => void,
 ): HubEnv {
-  const accessKeyId = env.STASH_S3_ACCESS_KEY?.trim();
-  const secretAccessKey = env.STASH_S3_SECRET_KEY?.trim();
+  const accessKeyId = env.REMOTE_S3_ACCESS_KEY?.trim();
+  const secretAccessKey = env.REMOTE_S3_SECRET_KEY?.trim();
   if (!accessKeyId || !secretAccessKey) return env;
 
-  const endpoint = env.STASH_S3_URL?.trim() || STASH_DEFAULT_S3_ENDPOINT;
+  const defaultEndpoint =
+    env.REMOTE_S3_URL?.trim() || REMOTE_DEFAULT_S3_ENDPOINT;
+  const rawVars = env as unknown as Record<string, string | undefined>;
   const cache =
     typeof caches !== "undefined"
       ? (caches as unknown as { default?: Cache }).default
       : undefined;
 
-  const overrides: Partial<Record<StashBackedBucketBinding, R2Bucket>> = {};
-  for (const [binding, bucketName] of Object.entries(STASH_BACKED_BUCKETS) as [
-    StashBackedBucketBinding,
+  const overrides: Partial<Record<RemoteBackedBucketBinding, R2Bucket>> = {};
+  for (const [binding, bucketName] of Object.entries(REMOTE_BACKED_BUCKETS) as [
+    RemoteBackedBucketBinding,
     string,
   ][]) {
-    overrides[binding] = createStashR2Bucket({
+    const endpoint =
+      rawVars[`REMOTE_S3_URL_${binding}`]?.trim() || defaultEndpoint;
+    overrides[binding] = createRemoteR2Bucket({
       endpoint,
       bucket: bucketName,
       accessKeyId,

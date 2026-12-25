@@ -1,7 +1,7 @@
 /**
  * R2Bucket-compatible adapter backed by a remote S3-compatible endpoint
- * (e.g. VersityGW running on `stash` over Tailscale), with optional local
- * read-through caching via Cloudflare's `Cache` API (`caches.default`).
+ * (e.g. VersityGW running on `newport` terrabud or `stash` over Tailscale),
+ * with optional local read-through caching via Cloudflare's `Cache` API (`caches.default`).
  *
  * Zero external runtime dependencies: uses Web Crypto (`crypto.subtle`) for
  * AWS Signature Version 4 (`UNSIGNED-PAYLOAD` streaming mode) so it runs
@@ -12,15 +12,15 @@ const TEXT_ENCODER = new TextEncoder();
 const DEFAULT_REGION = "us-east-1";
 const DEFAULT_MAX_CACHE_BYTES = 50 * 1024 * 1024; // 50 MiB per object
 const DEFAULT_TIMEOUT_MS = 30_000;
-const CACHE_ORIGIN = "https://stash-r2.internal";
+const CACHE_ORIGIN = "https://remote-r2.internal";
 
-export interface StashCache {
+export interface RemoteCache {
   match(request: RequestInfo | URL): Promise<Response | undefined>;
   put(request: RequestInfo | URL, response: Response): Promise<void>;
   delete(request: RequestInfo | URL): Promise<boolean>;
 }
 
-export interface StashR2HTTPMetadata {
+export interface RemoteR2HTTPMetadata {
   contentType?: string;
   contentLanguage?: string;
   contentDisposition?: string;
@@ -29,36 +29,36 @@ export interface StashR2HTTPMetadata {
   cacheExpiry?: Date;
 }
 
-export type StashR2Range =
+export type RemoteR2Range =
   | { offset: number; length?: number }
   | { offset?: number; length: number }
   | { suffix: number };
 
-export interface StashR2Conditional {
+export interface RemoteR2Conditional {
   etagMatches?: string;
   etagDoesNotMatch?: string;
   uploadedBefore?: Date;
   uploadedAfter?: Date;
 }
 
-export interface StashR2GetOptions {
-  onlyIf?: StashR2Conditional | Headers;
-  range?: StashR2Range | Headers;
+export interface RemoteR2GetOptions {
+  onlyIf?: RemoteR2Conditional | Headers;
+  range?: RemoteR2Range | Headers;
 }
 
-export interface StashR2PutOptions {
-  httpMetadata?: StashR2HTTPMetadata | Headers;
+export interface RemoteR2PutOptions {
+  httpMetadata?: RemoteR2HTTPMetadata | Headers;
   customMetadata?: Record<string, string>;
 }
 
-export interface StashR2ListOptions {
+export interface RemoteR2ListOptions {
   limit?: number;
   prefix?: string;
   cursor?: string;
   delimiter?: string;
 }
 
-export interface StashR2Object {
+export interface RemoteR2Object {
   readonly key: string;
   readonly version: string;
   readonly size: number;
@@ -66,14 +66,14 @@ export interface StashR2Object {
   readonly httpEtag: string;
   readonly checksums: { toJSON(): Record<string, string> };
   readonly uploaded: Date;
-  readonly httpMetadata?: StashR2HTTPMetadata;
+  readonly httpMetadata?: RemoteR2HTTPMetadata;
   readonly customMetadata?: Record<string, string>;
-  readonly range?: StashR2Range;
+  readonly range?: RemoteR2Range;
   readonly storageClass: string;
   writeHttpMetadata(headers: Headers): void;
 }
 
-export interface StashR2ObjectBody extends StashR2Object {
+export interface RemoteR2ObjectBody extends RemoteR2Object {
   readonly body: ReadableStream<Uint8Array>;
   readonly bodyUsed: boolean;
   arrayBuffer(): Promise<ArrayBuffer>;
@@ -83,25 +83,25 @@ export interface StashR2ObjectBody extends StashR2Object {
   blob(): Promise<Blob>;
 }
 
-export type StashR2Objects = {
-  objects: StashR2Object[];
+export type RemoteR2Objects = {
+  objects: RemoteR2Object[];
   delimitedPrefixes: string[];
 } & (
   | { truncated: true; cursor: string }
   | { truncated: false; cursor?: never }
 );
 
-export interface StashR2Bucket {
-  head(key: string): Promise<StashR2Object | null>;
-  get(key: string): Promise<StashR2ObjectBody | null>;
+export interface RemoteR2Bucket {
+  head(key: string): Promise<RemoteR2Object | null>;
+  get(key: string): Promise<RemoteR2ObjectBody | null>;
   get(
     key: string,
-    options: StashR2GetOptions & { onlyIf: StashR2Conditional | Headers },
-  ): Promise<StashR2ObjectBody | StashR2Object | null>;
+    options: RemoteR2GetOptions & { onlyIf: RemoteR2Conditional | Headers },
+  ): Promise<RemoteR2ObjectBody | RemoteR2Object | null>;
   get(
     key: string,
-    options?: StashR2GetOptions,
-  ): Promise<StashR2ObjectBody | null>;
+    options?: RemoteR2GetOptions,
+  ): Promise<RemoteR2ObjectBody | null>;
   put(
     key: string,
     value:
@@ -111,16 +111,16 @@ export interface StashR2Bucket {
       | string
       | null
       | Blob,
-    options?: StashR2PutOptions,
-  ): Promise<StashR2Object | null>;
+    options?: RemoteR2PutOptions,
+  ): Promise<RemoteR2Object | null>;
   delete(keys: string | string[]): Promise<void>;
-  list(options?: StashR2ListOptions): Promise<StashR2Objects>;
+  list(options?: RemoteR2ListOptions): Promise<RemoteR2Objects>;
   createMultipartUpload(key: string, options?: unknown): Promise<never>;
   resumeMultipartUpload(key: string, uploadId: string): never;
 }
 
-export interface StashR2Options {
-  /** Base S3 endpoint URL, e.g. `http://100.84.176.41:3900`. */
+export interface RemoteR2Options {
+  /** Base S3 endpoint URL, e.g. `http://100.123.66.70:3900`. */
   endpoint: string;
   /** Target bucket name on the S3 server, e.g. `harrhy-artbin`. */
   bucket: string;
@@ -128,7 +128,7 @@ export interface StashR2Options {
   secretAccessKey: string;
   region?: string;
   /** Optional Cloudflare Cache instance (e.g. `caches.default`) for local NVMe read-through caching. */
-  cache?: StashCache;
+  cache?: RemoteCache;
   /** Optional `ctx.waitUntil` hook so cache fills and evictions don't block responses. */
   waitUntil?: (promise: Promise<unknown>) => void;
   /** Max object size (bytes) eligible for local read-through cache (default 50 MiB). */
@@ -294,8 +294,8 @@ async function signS3Request(params: {
   );
 }
 
-function parseHttpMetadata(headers: Headers): StashR2HTTPMetadata {
-  const meta: StashR2HTTPMetadata = {};
+function parseHttpMetadata(headers: Headers): RemoteR2HTTPMetadata {
+  const meta: RemoteR2HTTPMetadata = {};
   const contentType = headers.get("content-type");
   if (contentType) meta.contentType = contentType;
   const contentLanguage = headers.get("content-language");
@@ -326,7 +326,7 @@ function parseCustomMetadata(headers: Headers): Record<string, string> {
 }
 
 function applyHttpMetadataToHeaders(
-  httpMetadata: StashR2HTTPMetadata | Headers | undefined,
+  httpMetadata: RemoteR2HTTPMetadata | Headers | undefined,
   target: Headers,
 ): void {
   if (!httpMetadata) return;
@@ -364,7 +364,7 @@ function stripQuotes(etag: string | null): string {
 }
 
 function buildRangeHeader(
-  range: StashR2Range | Headers | undefined,
+  range: RemoteR2Range | Headers | undefined,
 ): string | null {
   if (!range) return null;
   if (range instanceof Headers) {
@@ -401,7 +401,7 @@ function parseContentRange(
   return { offset: start, length: end - start + 1 };
 }
 
-function buildR2Object(key: string, headers: Headers): StashR2Object {
+function buildR2Object(key: string, headers: Headers): RemoteR2Object {
   const etag = stripQuotes(headers.get("etag"));
   const size = Number(headers.get("content-length") ?? "0") || 0;
   const lastMod = headers.get("last-modified");
@@ -410,7 +410,7 @@ function buildR2Object(key: string, headers: Headers): StashR2Object {
   const customMetadata = parseCustomMetadata(headers);
   const range = parseContentRange(headers.get("content-range"));
 
-  const obj: StashR2Object = {
+  const obj: RemoteR2Object = {
     key,
     version: headers.get("x-amz-version-id") ?? etag,
     size,
@@ -429,7 +429,10 @@ function buildR2Object(key: string, headers: Headers): StashR2Object {
   return obj;
 }
 
-function buildR2ObjectBody(key: string, response: Response): StashR2ObjectBody {
+function buildR2ObjectBody(
+  key: string,
+  response: Response,
+): RemoteR2ObjectBody {
   const base = buildR2Object(key, response.headers);
   let consumed = false;
   const body =
@@ -483,8 +486,8 @@ function extractXmlTag(block: string, tag: string): string | undefined {
   return match ? decodeXmlEntities(match[1]!) : undefined;
 }
 
-function parseListV2Xml(xml: string): StashR2Objects {
-  const objects: StashR2Object[] = [];
+function parseListV2Xml(xml: string): RemoteR2Objects {
+  const objects: RemoteR2Object[] = [];
   const contentsRe = /<Contents>([\s\S]*?)<\/Contents>/g;
   let match: RegExpExecArray | null;
   while ((match = contentsRe.exec(xml)) !== null) {
@@ -534,9 +537,9 @@ function cacheRequestFor(bucket: string, key: string): Request {
 
 /**
  * Create an `R2Bucket`-compatible client backed by a remote S3-compatible server
- * (such as VersityGW on `stash` over Tailscale) with local read-through caching.
+ * (such as VersityGW over Tailscale) with local read-through caching.
  */
-export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
+export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
   const baseEndpoint = options.endpoint.replace(/\/+$/, "");
   const region = options.region ?? DEFAULT_REGION;
   const maxCacheBytes = options.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES;
@@ -591,7 +594,7 @@ export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
     waitUntil(options.cache.delete(cacheRequestFor(options.bucket, key)));
   }
 
-  async function head(key: string): Promise<StashR2Object | null> {
+  async function head(key: string): Promise<RemoteR2Object | null> {
     if (options.cache) {
       const cached = await options.cache.match(
         cacheRequestFor(options.bucket, key),
@@ -605,7 +608,7 @@ export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
     if (res.status === 404) return null;
     if (!res.ok) {
       throw new Error(
-        `StashR2 HEAD ${options.bucket}/${key} failed: ${res.status}`,
+        `RemoteR2 HEAD ${options.bucket}/${key} failed: ${res.status}`,
       );
     }
     return buildR2Object(key, res.headers);
@@ -613,8 +616,8 @@ export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
 
   async function get(
     key: string,
-    getOptions?: StashR2GetOptions,
-  ): Promise<StashR2ObjectBody | StashR2Object | null> {
+    getOptions?: RemoteR2GetOptions,
+  ): Promise<RemoteR2ObjectBody | RemoteR2Object | null> {
     const hasConditional = Boolean(getOptions?.onlyIf);
     const rangeHeader = buildRangeHeader(getOptions?.range);
     const cacheable = Boolean(options.cache) && !hasConditional && !rangeHeader;
@@ -672,7 +675,7 @@ export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new Error(
-        `StashR2 GET ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
+        `RemoteR2 GET ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
       );
     }
 
@@ -708,8 +711,8 @@ export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
       | string
       | null
       | Blob,
-    putOptions?: StashR2PutOptions,
-  ): Promise<StashR2Object | null> {
+    putOptions?: RemoteR2PutOptions,
+  ): Promise<RemoteR2Object | null> {
     const headers = new Headers();
     applyHttpMetadataToHeaders(putOptions?.httpMetadata, headers);
     if (putOptions?.customMetadata) {
@@ -740,7 +743,7 @@ export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new Error(
-        `StashR2 PUT ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
+        `RemoteR2 PUT ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
       );
     }
     await res.body?.cancel();
@@ -761,7 +764,7 @@ export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
         if (!res.ok && res.status !== 404) {
           const text = await res.text().catch(() => "");
           throw new Error(
-            `StashR2 DELETE ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
+            `RemoteR2 DELETE ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
           );
         }
         await res.body?.cancel();
@@ -771,8 +774,8 @@ export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
   }
 
   async function list(
-    listOptions?: StashR2ListOptions,
-  ): Promise<StashR2Objects> {
+    listOptions?: RemoteR2ListOptions,
+  ): Promise<RemoteR2Objects> {
     const res = await s3Fetch("GET", undefined, {
       query: {
         "list-type": "2",
@@ -788,7 +791,7 @@ export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new Error(
-        `StashR2 LIST ${options.bucket} failed: ${res.status} ${text.slice(0, 200)}`,
+        `RemoteR2 LIST ${options.bucket} failed: ${res.status} ${text.slice(0, 200)}`,
       );
     }
     const xml = await res.text();
@@ -797,15 +800,15 @@ export function createStashR2Bucket(options: StashR2Options): StashR2Bucket {
 
   return {
     head,
-    get: get as StashR2Bucket["get"],
-    put: put as StashR2Bucket["put"],
+    get: get as RemoteR2Bucket["get"],
+    put: put as RemoteR2Bucket["put"],
     delete: del,
     list,
     createMultipartUpload() {
-      throw new Error("StashR2 createMultipartUpload is not implemented");
+      throw new Error("RemoteR2 createMultipartUpload is not implemented");
     },
     resumeMultipartUpload() {
-      throw new Error("StashR2 resumeMultipartUpload is not implemented");
+      throw new Error("RemoteR2 resumeMultipartUpload is not implemented");
     },
   };
 }
