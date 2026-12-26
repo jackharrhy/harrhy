@@ -47,6 +47,7 @@ function createWikilinkNode(siteId: string) {
       return [
         {
           tag: 'a[data-prose-wikilink="true"]',
+          priority: 1000,
           getAttrs: (el) => {
             const a = el as HTMLAnchorElement;
             const target = a.dataset.target ?? a.textContent ?? "";

@@ -257,3 +257,29 @@ test("Remix 3 NodeView components render declarative markup for RawHtml, GardenC
   assert.match(mediaMarkup, /class="prose-media-controls"/);
   assert.match(mediaMarkup, /disabled/);
 });
+
+test("proseJsonToMarkdown converts leaked /<site>/edit/<slug> link marks back into wikilinks", () => {
+  const md = proseJsonToMarkdown({
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "Check " },
+          {
+            type: "text",
+            text: "Garden/now",
+            marks: [{ type: "link", attrs: { href: "/jack/edit/now" } }],
+          },
+          { type: "text", text: " and " },
+          {
+            type: "text",
+            text: "say hi",
+            marks: [{ type: "link", attrs: { href: "/jack/edit/contact" } }],
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(md, "Check [[now]] and [[contact|say hi]]");
+});

@@ -517,7 +517,17 @@ function serializeInlineNodes(nodes: ProseJsonNode[] | undefined): string {
             String(mark.attrs?.href ?? ""),
           );
           if (safeHref) {
-            text = `[${text}](${safeHref})`;
+            const leakedEdit = /^\/[a-z0-9-]+\/edit\/([^?#]+)$/i.exec(safeHref);
+            if (leakedEdit) {
+              const target = leakedEdit[1]!.replace(/^\/+/, "");
+              const cleanLabel = text.replace(/^Garden\//i, "").trim();
+              text =
+                cleanLabel && cleanLabel !== target
+                  ? `[[${target}|${cleanLabel}]]`
+                  : `[[${target}]]`;
+            } else {
+              text = `[${text}](${safeHref})`;
+            }
           }
         } else if (mark.type === "styledText") {
           const style = sanitizeInlineStyle(String(mark.attrs?.style ?? ""));

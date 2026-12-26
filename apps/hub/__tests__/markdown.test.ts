@@ -153,4 +153,21 @@ describe("CoreMediaComponent & Garden Project XSS hardening", () => {
     );
     assert.match(html, /<a[^>]*href="\/projects\/mug"/);
   });
+
+  it("rewrites leaked TeaCMS /<site>/edit/<slug> links to public routes and strips Garden/ prefix", async () => {
+    const html = await renderToString(
+      createElement(GardenPreview, {
+        path: "about",
+        title: "About",
+        content:
+          "See my [Garden/now](/jack/edit/now) and [Garden/contact](/jack/edit/contact) pages.",
+        allNotes: [],
+        origin: "https://harrhy.xyz",
+      }),
+    );
+
+    assert.doesNotMatch(html, /\/jack\/edit\//);
+    assert.match(html, /<a[^>]*href="\/now"[^>]*>now<\/a>/);
+    assert.match(html, /<a[^>]*href="\/contact"[^>]*>contact<\/a>/);
+  });
 });
