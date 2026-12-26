@@ -7,6 +7,10 @@ export interface AnalyticsSummaryData {
   readonly totals: {
     readonly views: number;
     readonly uniqueVisitors: number;
+    readonly activeVisitors?: number;
+    readonly botRequests?: number;
+    readonly human404s?: number;
+    readonly bot404s?: number;
     readonly avgDurationMs: number | null;
     readonly lcpAvgMs: number | null;
     readonly inpAvgMs: number | null;
@@ -22,10 +26,38 @@ export interface AnalyticsSummaryData {
     readonly path: string;
     readonly views: number;
     readonly avgMs: number;
+    readonly sparkline?: readonly number[];
   }>;
   readonly topReferrers: ReadonlyArray<{
     readonly host: string;
     readonly views: number;
+  }>;
+  readonly topReferrerUrls?: ReadonlyArray<{
+    readonly url: string;
+    readonly host: string;
+    readonly views: number;
+  }>;
+  readonly topCampaigns?: ReadonlyArray<{
+    readonly campaign: string;
+    readonly views: number;
+  }>;
+  readonly topEntryPages?: ReadonlyArray<{
+    readonly path: string;
+    readonly views: number;
+  }>;
+  readonly topExitPages?: ReadonlyArray<{
+    readonly path: string;
+    readonly views: number;
+  }>;
+  readonly topBots?: ReadonlyArray<{
+    readonly name: string;
+    readonly category: string;
+    readonly requests: number;
+  }>;
+  readonly top404s?: ReadonlyArray<{
+    readonly path: string;
+    readonly human: number;
+    readonly bot: number;
   }>;
   readonly topCountries: ReadonlyArray<{
     readonly country: string;
@@ -261,46 +293,155 @@ function TrafficChart(
   };
 }
 
+function Sparkline(handle: Handle<{ values: readonly number[] }>) {
+  return () => {
+    const { values } = handle.props;
+    if (values.length === 0) return null;
+    const max = values.reduce((m, v) => Math.max(m, v), 1);
+    const w = 84;
+    const h = 18;
+    const step = w / values.length;
+    const barW = Math.max(1.5, step - 1);
+    return (
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        width={w}
+        height={h}
+        aria-hidden="true"
+        mix={css({ flexShrink: 0, display: "block" })}
+      >
+        {values.map((v, i) => {
+          const bh = v > 0 ? Math.max(2, Math.round((v / max) * (h - 2))) : 1;
+          return (
+            <rect
+              key={i}
+              x={i * step}
+              y={h - bh}
+              width={barW}
+              height={bh}
+              rx={0.75}
+              fill={v > 0 ? "#3b82f6" : "var(--hui-border, #ddd8cf)"}
+            />
+          );
+        })}
+      </svg>
+    );
+  };
+}
+
+const sectionHeadingStyles = css({
+  fontFamily: tokens.font.mono,
+  fontSize: "0.7rem",
+  textTransform: "uppercase",
+  letterSpacing: "0.08em",
+  color: tokens.muted,
+  marginTop: "0.25rem",
+});
+
+const sparkRowStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "0.75rem",
+  padding: "0.3rem 0",
+  borderBottom: `1px solid ${tokens.border}`,
+  "&:last-child": {
+    borderBottom: "none",
+  },
+});
+
 /**
- * Shared KPI strip, traffic chart, and 6-panel breakdown grid used by both
+ * Shared KPI strip, traffic chart, GoatCounter-style per-page sparklines,
+ * human vs. bot breakdown, full referrers, and entry/exit panels used by
  * `apps/infra` and Orb Studio Analytics tabs (TeaCMS & Silicon Harbour).
  */
 export function AnalyticsBody(handle: Handle<{ data: AnalyticsSummaryData }>) {
   return () => {
     const { data } = handle.props;
+    const active = data.totals.activeVisitors ?? 0;
+    const bots = data.totals.botRequests ?? 0;
+    const totalTraffic = data.totals.views + bots;
+    const humanPct =
+      totalTraffic > 0
+        ? Math.round((data.totals.views / totalTraffic) * 100)
+        : 100;
+    const hasRefUrls = (data.topReferrerUrls?.length ?? 0) > 0;
+    const hasBots = (data.topBots?.length ?? 0) > 0;
+    const has404s = (data.top404s?.length ?? 0) > 0;
+    const hasCampaigns = (data.topCampaigns?.length ?? 0) > 0;
+
     return (
       <>
         <div mix={kpiGridStyles}>
           <div mix={kpiCardStyles}>
-            <span>Page Views</span>
+            <span>Active Now (5m)</span>
+            <strong
+              mix={css({
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.4rem",
+              })}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  width: "8px",
+                  height: "8px",
+                  borderRadius: "999px",
+                  background:
+                    active > 0 ? "#16a34a" : "var(--hui-border, #ccc)",
+                  display: "inline-block",
+                }}
+              />
+              {active.toLocaleString()}
+            </strong>
+          </div>
+          <div mix={kpiCardStyles}>
+            <span>Human Views</span>
             <strong>{data.totals.views.toLocaleString()}</strong>
           </div>
           <div mix={kpiCardStyles}>
-            <span>Unique Visitors</span>
+            <span>Unique Humans</span>
             <strong>{data.totals.uniqueVisitors.toLocaleString()}</strong>
+          </div>
+          <div mix={kpiCardStyles}>
+            <span>Bot Traffic</span>
+            <strong>
+              {bots.toLocaleString()}
+              {totalTraffic > 0 ? (
+                <span
+                  style={{
+                    fontSize: "0.72rem",
+                    fontWeight: 500,
+                    color: "var(--hui-muted, #6f6a62)",
+                    marginLeft: "0.35rem",
+                  }}
+                >
+                  ({100 - humanPct}%)
+                </span>
+              ) : null}
+            </strong>
           </div>
           <div mix={kpiCardStyles}>
             <span>Avg Response</span>
             <strong>{formatAnalyticsMs(data.totals.avgDurationMs)}</strong>
           </div>
           <div mix={kpiCardStyles}>
-            <span>LCP (Web Vital)</span>
-            <strong style={{ color: vitalColor("lcp", data.totals.lcpAvgMs) }}>
-              {formatAnalyticsMs(data.totals.lcpAvgMs)}
-            </strong>
-          </div>
-          <div mix={kpiCardStyles}>
-            <span>INP (Web Vital)</span>
-            <strong style={{ color: vitalColor("inp", data.totals.inpAvgMs) }}>
-              {formatAnalyticsMs(data.totals.inpAvgMs)}
-            </strong>
-          </div>
-          <div mix={kpiCardStyles}>
-            <span>CLS (Web Vital)</span>
-            <strong style={{ color: vitalColor("cls", data.totals.clsAvg) }}>
-              {data.totals.clsAvg !== null
-                ? data.totals.clsAvg.toFixed(3)
-                : "-"}
+            <span>LCP / INP / CLS</span>
+            <strong mix={css({ fontSize: "0.88rem" })}>
+              <span style={{ color: vitalColor("lcp", data.totals.lcpAvgMs) }}>
+                {formatAnalyticsMs(data.totals.lcpAvgMs)}
+              </span>
+              {" · "}
+              <span style={{ color: vitalColor("inp", data.totals.inpAvgMs) }}>
+                {formatAnalyticsMs(data.totals.inpAvgMs)}
+              </span>
+              {" · "}
+              <span style={{ color: vitalColor("cls", data.totals.clsAvg) }}>
+                {data.totals.clsAvg !== null
+                  ? data.totals.clsAvg.toFixed(3)
+                  : "-"}
+              </span>
             </strong>
           </div>
         </div>
@@ -315,8 +456,8 @@ export function AnalyticsBody(handle: Handle<{ data: AnalyticsSummaryData }>) {
             >
               <strong mix={css({ fontSize: "0.84rem" })}>
                 {data.days <= 1
-                  ? "Hourly Traffic (Last 24h)"
-                  : `Daily Traffic (Last ${data.days}d)`}
+                  ? "Hourly Human Traffic (Last 24h)"
+                  : `Daily Human Traffic (Last ${data.days}d)`}
               </strong>
               <Inline
                 mix={css({
@@ -338,22 +479,171 @@ export function AnalyticsBody(handle: Handle<{ data: AnalyticsSummaryData }>) {
           </Stack>
         </Panel>
 
+        <Panel>
+          <Stack mix={css({ gap: "0.35rem" })}>
+            <Inline
+              mix={css({
+                justifyContent: "space-between",
+                alignItems: "center",
+              })}
+            >
+              <strong mix={css({ fontSize: "0.84rem" })}>
+                Top Pages &amp; Trend (Humans)
+              </strong>
+              <Text
+                mix={css({
+                  fontFamily: tokens.font.mono,
+                  fontSize: "0.7rem",
+                  color: tokens.muted,
+                })}
+              >
+                {data.topPages.length} pages
+              </Text>
+            </Inline>
+            {data.topPages.length === 0 ? (
+              <Text mix={css({ color: tokens.muted, fontSize: "0.82rem" })}>
+                No human pageviews recorded in this window yet.
+              </Text>
+            ) : (
+              <div>
+                {data.topPages.map((p) => (
+                  <div key={p.path} mix={sparkRowStyles}>
+                    <span
+                      mix={css({
+                        fontFamily: tokens.font.mono,
+                        fontSize: "0.8rem",
+                        color: tokens.ink,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        minWidth: 0,
+                        flex: 1,
+                      })}
+                      title={p.path}
+                    >
+                      {p.path}
+                    </span>
+                    {p.sparkline && p.sparkline.length > 0 ? (
+                      <Sparkline values={p.sparkline} />
+                    ) : null}
+                    <span
+                      mix={css({
+                        fontFamily: tokens.font.mono,
+                        fontSize: "0.76rem",
+                        color: tokens.muted,
+                        whiteSpace: "nowrap",
+                        minWidth: "6.2rem",
+                        textAlign: "right",
+                      })}
+                    >
+                      <strong style={{ color: "var(--hui-ink)" }}>
+                        {p.views.toLocaleString()}
+                      </strong>{" "}
+                      · {p.avgMs}ms
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Stack>
+        </Panel>
+
+        <div mix={sectionHeadingStyles}>Human Audience &amp; Navigation</div>
         <div mix={breakdownGridStyles}>
+          {hasRefUrls ? (
+            <Panel>
+              <Stack mix={css({ gap: "0.45rem" })}>
+                <strong mix={css({ fontSize: "0.84rem" })}>
+                  Top Referrer URLs
+                </strong>
+                <div>
+                  {(data.topReferrerUrls ?? []).map((r) => {
+                    const display = r.url.replace(/^https?:\/\//i, "");
+                    return (
+                      <div key={r.url} mix={sparkRowStyles}>
+                        <a
+                          href={r.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          mix={css({
+                            fontFamily: tokens.font.mono,
+                            fontSize: "0.76rem",
+                            color: tokens.ink,
+                            textDecoration: "underline",
+                            textUnderlineOffset: "2px",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            minWidth: 0,
+                            flex: 1,
+                          })}
+                          title={r.url}
+                        >
+                          {display}
+                        </a>
+                        <span
+                          mix={css({
+                            fontFamily: tokens.font.mono,
+                            fontSize: "0.76rem",
+                            color: tokens.muted,
+                            whiteSpace: "nowrap",
+                          })}
+                        >
+                          {r.views.toLocaleString()}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Stack>
+            </Panel>
+          ) : (
+            <AnalyticsBarPanel
+              title="Top Referrers"
+              rows={data.topReferrers.map((r) => ({
+                label: r.host,
+                count: r.views,
+              }))}
+              emptyText="Mostly direct traffic in this window."
+            />
+          )}
+
+          {hasRefUrls ? (
+            <AnalyticsBarPanel
+              title="Top Referrer Domains"
+              rows={data.topReferrers.map((r) => ({
+                label: r.host,
+                count: r.views,
+              }))}
+              emptyText="Mostly direct traffic in this window."
+            />
+          ) : null}
+
+          {hasCampaigns ? (
+            <AnalyticsBarPanel
+              title="Campaigns (utm_source / ref)"
+              rows={(data.topCampaigns ?? []).map((c) => ({
+                label: c.campaign,
+                count: c.views,
+              }))}
+            />
+          ) : null}
+
           <AnalyticsBarPanel
-            title="Top Pages"
-            rows={data.topPages.map((p) => ({
+            title="Entry Pages"
+            rows={(data.topEntryPages ?? []).map((p) => ({
               label: p.path,
               count: p.views,
-              right: `${p.views} · ${p.avgMs}ms`,
             }))}
+            emptyText="No visitor entry pages yet."
           />
           <AnalyticsBarPanel
-            title="Top Referrers"
-            rows={data.topReferrers.map((r) => ({
-              label: r.host,
-              count: r.views,
+            title="Exit Pages"
+            rows={(data.topExitPages ?? []).map((p) => ({
+              label: p.path,
+              count: p.views,
             }))}
-            emptyText="Mostly direct traffic in this window."
+            emptyText="No visitor exit pages yet."
           />
           <AnalyticsBarPanel
             title="Countries"
@@ -363,7 +653,7 @@ export function AnalyticsBody(handle: Handle<{ data: AnalyticsSummaryData }>) {
             }))}
           />
           <AnalyticsBarPanel
-            title="Browsers"
+            title="Browsers (Humans)"
             rows={data.topBrowsers.map((b) => ({
               label: b.browser,
               count: b.views,
@@ -383,6 +673,34 @@ export function AnalyticsBody(handle: Handle<{ data: AnalyticsSummaryData }>) {
               count: v.views,
             }))}
             emptyText="Waiting for client Web Vitals beacon pings."
+          />
+        </div>
+
+        <div mix={sectionHeadingStyles}>Automated Bots &amp; 404s</div>
+        <div mix={breakdownGridStyles}>
+          <AnalyticsBarPanel
+            title="Bot &amp; Crawler Families"
+            rows={(data.topBots ?? []).map((b) => ({
+              label: `${b.name} (${b.category})`,
+              count: b.requests,
+              right: b.requests.toLocaleString(),
+            }))}
+            emptyText={
+              hasBots
+                ? undefined
+                : "No automated bot traffic recorded in this window."
+            }
+          />
+          <AnalyticsBarPanel
+            title="Top 404s (Human vs. Bot)"
+            rows={(data.top404s ?? []).map((r) => ({
+              label: r.path,
+              count: r.human + r.bot,
+              right: `${r.human} human · ${r.bot} bot`,
+            }))}
+            emptyText={
+              has404s ? undefined : "Zero 404 responses in this window."
+            }
           />
         </div>
       </>

@@ -13,8 +13,10 @@ import {
 } from "@harrhy/logger";
 import { isDevLocalPds, type HubEnv } from "./env.ts";
 import {
+  extractCampaignSource,
   extractGeoFields,
   extractRefererHost,
+  extractRefererUrl,
   parseUserAgent,
   clientAddress,
 } from "./telemetry-enrichment.ts";
@@ -274,6 +276,8 @@ export async function runHubRequestLog(
   const geo = extractGeoFields(request, isDevLocalPds(env));
   const ua = parseUserAgent(request.headers.get("User-Agent"));
   const refererHost = extractRefererHost(request, url.hostname);
+  const refererUrl = extractRefererUrl(request, url.hostname);
+  const campaign = extractCampaignSource(url);
   const address = clientAddress(request);
   const userAgent = (request.headers.get("User-Agent") ?? "").slice(0, 512);
 
@@ -289,6 +293,8 @@ export async function runHubRequestLog(
     "http.route": route,
     "http.completion": "response",
     ...(refererHost ? { "http.referer_host": refererHost } : {}),
+    ...(refererUrl ? { "http.referer_url": refererUrl } : {}),
+    ...(campaign ? { "http.campaign": campaign } : {}),
     ...(geo.country ? { "geo.country": geo.country } : {}),
     ...(geo.city ? { "geo.city": geo.city } : {}),
     ...(geo.colo ? { "geo.colo": geo.colo } : {}),

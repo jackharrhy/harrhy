@@ -137,6 +137,19 @@ export interface TelemetryTraceDetail {
   }>;
 }
 
+function tallyVisitorPaths(
+  m: Map<string, string>,
+): Array<{ path: string; views: number }> {
+  const counts = new Map<string, number>();
+  for (const p of m.values()) {
+    counts.set(p, (counts.get(p) ?? 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .map(([path, views]) => ({ path, views }))
+    .toSorted((a, b) => b.views - a.views)
+    .slice(0, 10);
+}
+
 export interface TelemetryAnalyticsSnapshot {
   siteId: string;
   days: number;
@@ -144,6 +157,10 @@ export interface TelemetryAnalyticsSnapshot {
   totals: {
     views: number;
     uniqueVisitors: number;
+    activeVisitors: number;
+    botRequests: number;
+    human404s: number;
+    bot404s: number;
     errors: number;
     avgDurationMs: number | null;
     lcpAvgMs: number | null;
@@ -162,8 +179,15 @@ export interface TelemetryAnalyticsSnapshot {
     views: number;
     errors: number;
     avgMs: number;
+    sparkline: number[];
   }>;
   topReferrers: Array<{ host: string; views: number }>;
+  topReferrerUrls: Array<{ url: string; host: string; views: number }>;
+  topCampaigns: Array<{ campaign: string; views: number }>;
+  topEntryPages: Array<{ path: string; views: number }>;
+  topExitPages: Array<{ path: string; views: number }>;
+  topBots: Array<{ name: string; category: string; requests: number }>;
+  top404s: Array<{ path: string; human: number; bot: number }>;
   topCountries: Array<{ country: string; views: number }>;
   topBrowsers: Array<{ browser: string; views: number }>;
   topDevices: Array<{ device: string; views: number }>;
@@ -1550,7 +1574,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
       }
     }
 
-    const topPages = db
+    const topPagesRaw = db
       .select({
         path: analyticsHourly.path,
         views: viewsSumExpr,
@@ -1562,13 +1586,62 @@ export function createTelemetryStore<TPrincipal = unknown>(
       .groupBy(analyticsHourly.path)
       .orderBy(desc(viewsSumExpr))
       .limit(15)
-      .all()
-      .map((r) => ({
-        path: r.path,
-        views: r.views,
-        errors: r.errors,
-        avgMs: Math.round(r.avg_ms * 10) / 10,
-      }));
+      .all();
+
+    // Per-page GoatCounter-style sparklines aligned to `series` buckets
+    const sparklineByPath = new Map<string, number[]>();
+    if (topPagesRaw.length > 0 && series.length > 0) {
+      const topPaths = topPagesRaw.map((p) => p.path);
+      const bucketIndexByKey = new Map<string, number>();
+      if (days <= 1) {
+        for (let i = 0; i < series.length; i++) {
+          bucketIndexByKey.set(String(series[i]!.ts), i);
+        }
+      } else {
+        for (let i = 0; i < series.length; i++) {
+          bucketIndexByKey.set(utcDayString(series[i]!.ts), i);
+        }
+      }
+      for (const path of topPaths) {
+        sparklineByPath.set(
+          path,
+          Array.from({ length: series.length }, () => 0),
+        );
+      }
+      const pageHourRows = db
+        .select({
+          path: analyticsHourly.path,
+          hour_ts: analyticsHourly.hour_ts,
+          views: viewsSumExpr,
+        })
+        .from(analyticsHourly)
+        .where(
+          and(
+            hourlyWhere,
+            inArray(analyticsHourly.path, topPaths),
+            gt(analyticsHourly.views, 0),
+          ),
+        )
+        .groupBy(analyticsHourly.path, analyticsHourly.hour_ts)
+        .all();
+      for (const row of pageHourRows) {
+        const arr = sparklineByPath.get(row.path);
+        if (!arr) continue;
+        const key = days <= 1 ? String(row.hour_ts) : utcDayString(row.hour_ts);
+        const idx = bucketIndexByKey.get(key);
+        if (idx !== undefined) {
+          arr[idx] = (arr[idx] ?? 0) + row.views;
+        }
+      }
+    }
+
+    const topPages = topPagesRaw.map((r) => ({
+      path: r.path,
+      views: r.views,
+      errors: r.errors,
+      avgMs: Math.round(r.avg_ms * 10) / 10,
+      sparkline: sparklineByPath.get(r.path) ?? [],
+    }));
 
     const topReferrers = db
       .select({
@@ -1655,6 +1728,170 @@ export function createTelemetryStore<TPrincipal = unknown>(
       .limit(6)
       .all();
 
+    // Event-level enrichments: active visitors (5m), bot breakdown, 404s, full referrers, campaigns, entry/exit pages
+    const eventsWindowWhere =
+      siteId === "all"
+        ? gte(telemetryEvents.ts, sinceHour)
+        : and(
+            gte(telemetryEvents.ts, sinceHour),
+            eq(telemetryEvents.site_id, siteId),
+          );
+
+    const activeRow = db
+      .select({
+        active: sql<number>`COUNT(DISTINCT ${telemetryEvents.visitor_hash})`,
+      })
+      .from(telemetryEvents)
+      .where(
+        and(
+          siteId === "all"
+            ? gte(telemetryEvents.ts, now - 5 * 60 * 1000)
+            : and(
+                gte(telemetryEvents.ts, now - 5 * 60 * 1000),
+                eq(telemetryEvents.site_id, siteId),
+              ),
+          eq(telemetryEvents.is_bot, 0),
+          eq(telemetryEvents.event_kind, "pageview"),
+          ne(telemetryEvents.visitor_hash, ""),
+        ),
+      )
+      .get() ?? { active: 0 };
+
+    const botCountExpr = sql<number>`COUNT(*)`;
+    const topBots = db
+      .select({
+        name: telemetryEvents.ua_browser,
+        category: telemetryEvents.ua_os,
+        requests: botCountExpr,
+      })
+      .from(telemetryEvents)
+      .where(and(eventsWindowWhere, eq(telemetryEvents.is_bot, 1)))
+      .groupBy(telemetryEvents.ua_browser, telemetryEvents.ua_os)
+      .orderBy(desc(botCountExpr))
+      .limit(12)
+      .all()
+      .map((r) => ({
+        name: r.name || "Bot",
+        category: r.category || "Bot",
+        requests: r.requests,
+      }));
+
+    const botTotalRow = db
+      .select({ cnt: botCountExpr })
+      .from(telemetryEvents)
+      .where(and(eventsWindowWhere, eq(telemetryEvents.is_bot, 1)))
+      .get() ?? { cnt: 0 };
+
+    const human404Expr = sql<number>`SUM(CASE WHEN ${telemetryEvents.is_bot} = 0 THEN 1 ELSE 0 END)`;
+    const bot404Expr = sql<number>`SUM(CASE WHEN ${telemetryEvents.is_bot} = 1 THEN 1 ELSE 0 END)`;
+    const top404s = db
+      .select({
+        path: telemetryEvents.http_route,
+        human: human404Expr,
+        bot: bot404Expr,
+      })
+      .from(telemetryEvents)
+      .where(and(eventsWindowWhere, eq(telemetryEvents.http_status, 404)))
+      .groupBy(telemetryEvents.http_route)
+      .orderBy(desc(botCountExpr))
+      .limit(12)
+      .all()
+      .map((r) => ({
+        path: r.path || "/",
+        human: r.human ?? 0,
+        bot: r.bot ?? 0,
+      }));
+
+    const totals404Row = db
+      .select({
+        human: sql<number>`COALESCE(SUM(CASE WHEN ${telemetryEvents.is_bot} = 0 THEN 1 ELSE 0 END), 0)`,
+        bot: sql<number>`COALESCE(SUM(CASE WHEN ${telemetryEvents.is_bot} = 1 THEN 1 ELSE 0 END), 0)`,
+      })
+      .from(telemetryEvents)
+      .where(and(eventsWindowWhere, eq(telemetryEvents.http_status, 404)))
+      .get() ?? { human: 0, bot: 0 };
+
+    const refUrlExpr = sql<string>`json_extract(${telemetryEvents.raw_json}, '$."http.referer_url"')`;
+    const topReferrerUrls = db
+      .select({
+        url: refUrlExpr,
+        host: telemetryEvents.referer_host,
+        views: botCountExpr,
+      })
+      .from(telemetryEvents)
+      .where(
+        and(
+          eventsWindowWhere,
+          eq(telemetryEvents.is_bot, 0),
+          eq(telemetryEvents.event_kind, "pageview"),
+          sql`${refUrlExpr} IS NOT NULL AND ${refUrlExpr} != ''`,
+        ),
+      )
+      .groupBy(refUrlExpr, telemetryEvents.referer_host)
+      .orderBy(desc(botCountExpr))
+      .limit(12)
+      .all()
+      .map((r) => ({
+        url: r.url,
+        host: r.host || "",
+        views: r.views,
+      }));
+
+    const campaignExpr = sql<string>`json_extract(${telemetryEvents.raw_json}, '$."http.campaign"')`;
+    const topCampaigns = db
+      .select({
+        campaign: campaignExpr,
+        views: botCountExpr,
+      })
+      .from(telemetryEvents)
+      .where(
+        and(
+          eventsWindowWhere,
+          eq(telemetryEvents.is_bot, 0),
+          eq(telemetryEvents.event_kind, "pageview"),
+          sql`${campaignExpr} IS NOT NULL AND ${campaignExpr} != ''`,
+        ),
+      )
+      .groupBy(campaignExpr)
+      .orderBy(desc(botCountExpr))
+      .limit(10)
+      .all()
+      .map((r) => ({
+        campaign: r.campaign,
+        views: r.views,
+      }));
+
+    // Entry & exit pages per daily visitor_hash (cookie-free)
+    const visitorJourneys = db
+      .select({
+        visitor: telemetryEvents.visitor_hash,
+        path: telemetryEvents.http_route,
+      })
+      .from(telemetryEvents)
+      .where(
+        and(
+          eventsWindowWhere,
+          eq(telemetryEvents.is_bot, 0),
+          eq(telemetryEvents.event_kind, "pageview"),
+          ne(telemetryEvents.visitor_hash, ""),
+        ),
+      )
+      .orderBy(asc(telemetryEvents.ts))
+      .limit(10_000)
+      .all();
+
+    const firstByVisitor = new Map<string, string>();
+    const lastByVisitor = new Map<string, string>();
+    for (const row of visitorJourneys) {
+      const p = row.path || "/";
+      if (!firstByVisitor.has(row.visitor)) {
+        firstByVisitor.set(row.visitor, p);
+      }
+      lastByVisitor.set(row.visitor, p);
+    }
+    const topEntryPages = tallyVisitorPaths(firstByVisitor);
+    const topExitPages = tallyVisitorPaths(lastByVisitor);
+
     return {
       siteId,
       days,
@@ -1662,6 +1899,10 @@ export function createTelemetryStore<TPrincipal = unknown>(
       totals: {
         views: totalsRow.views,
         uniqueVisitors: uniqueRow.uniques,
+        activeVisitors: activeRow.active,
+        botRequests: botTotalRow.cnt,
+        human404s: totals404Row.human,
+        bot404s: totals404Row.bot,
         errors: totalsRow.errors,
         avgDurationMs:
           totalsRow.views > 0
@@ -1684,6 +1925,12 @@ export function createTelemetryStore<TPrincipal = unknown>(
       series,
       topPages,
       topReferrers,
+      topReferrerUrls,
+      topCampaigns,
+      topEntryPages,
+      topExitPages,
+      topBots,
+      top404s,
       topCountries,
       topBrowsers,
       topDevices,

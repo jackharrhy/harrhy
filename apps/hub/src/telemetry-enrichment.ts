@@ -21,6 +21,10 @@ export interface SiteAnalyticsSummary {
   totals: {
     views: number;
     uniqueVisitors: number;
+    activeVisitors?: number;
+    botRequests?: number;
+    human404s?: number;
+    bot404s?: number;
     errors: number;
     avgDurationMs: number | null;
     lcpAvgMs: number | null;
@@ -39,8 +43,15 @@ export interface SiteAnalyticsSummary {
     views: number;
     errors: number;
     avgMs: number;
+    sparkline?: number[];
   }>;
   topReferrers: Array<{ host: string; views: number }>;
+  topReferrerUrls?: Array<{ url: string; host: string; views: number }>;
+  topCampaigns?: Array<{ campaign: string; views: number }>;
+  topEntryPages?: Array<{ path: string; views: number }>;
+  topExitPages?: Array<{ path: string; views: number }>;
+  topBots?: Array<{ name: string; category: string; requests: number }>;
+  top404s?: Array<{ path: string; human: number; bot: number }>;
   topCountries: Array<{ country: string; views: number }>;
   topBrowsers: Array<{ browser: string; views: number }>;
   topDevices: Array<{ device: string; views: number }>;
@@ -83,13 +94,119 @@ export function extractGeoFields(
   return { country, city, colo, lat, lng };
 }
 
+const BOT_SIGNATURES: ReadonlyArray<{
+  pattern: RegExp;
+  name: string;
+  category: string;
+}> = [
+  // AI crawlers
+  { pattern: /OAI-SearchBot/i, name: "OAI-SearchBot", category: "AI Crawler" },
+  { pattern: /ChatGPT-User/i, name: "ChatGPT-User", category: "AI Crawler" },
+  { pattern: /GPTBot/i, name: "GPTBot", category: "AI Crawler" },
+  {
+    pattern: /ClaudeBot|Claude-Web|anthropic-ai/i,
+    name: "ClaudeBot",
+    category: "AI Crawler",
+  },
+  { pattern: /PerplexityBot/i, name: "PerplexityBot", category: "AI Crawler" },
+  { pattern: /KeenableBot/i, name: "KeenableBot", category: "AI Crawler" },
+  { pattern: /Bytespider/i, name: "Bytespider", category: "AI Crawler" },
+  { pattern: /CCBot/i, name: "CCBot", category: "AI Crawler" },
+  {
+    pattern: /Meta-ExternalAgent|meta-externalfetcher/i,
+    name: "Meta AI",
+    category: "AI Crawler",
+  },
+  { pattern: /Amazonbot/i, name: "Amazonbot", category: "AI Crawler" },
+  // Search engines & SEO
+  {
+    pattern: /Googlebot|Google-InspectionTool|Mediapartners-Google/i,
+    name: "Googlebot",
+    category: "Search",
+  },
+  { pattern: /Bingbot|bingpreview/i, name: "Bingbot", category: "Search" },
+  { pattern: /Applebot/i, name: "Applebot", category: "Search" },
+  { pattern: /DuckDuckBot/i, name: "DuckDuckBot", category: "Search" },
+  { pattern: /YandexBot/i, name: "YandexBot", category: "Search" },
+  { pattern: /Baiduspider/i, name: "Baiduspider", category: "Search" },
+  { pattern: /AhrefsBot/i, name: "AhrefsBot", category: "SEO" },
+  { pattern: /SemrushBot/i, name: "SemrushBot", category: "SEO" },
+  { pattern: /MJ12bot/i, name: "MJ12bot", category: "SEO" },
+  // Social link previews
+  { pattern: /Bluesky|Cardyb/i, name: "Bluesky", category: "Social" },
+  { pattern: /Discordbot/i, name: "Discordbot", category: "Social" },
+  { pattern: /Slackbot/i, name: "Slackbot", category: "Social" },
+  { pattern: /Twitterbot/i, name: "Twitterbot", category: "Social" },
+  {
+    pattern: /facebookexternalhit|Facebot/i,
+    name: "Facebook",
+    category: "Social",
+  },
+  { pattern: /WhatsApp/i, name: "WhatsApp", category: "Social" },
+  { pattern: /TelegramBot/i, name: "TelegramBot", category: "Social" },
+  { pattern: /LinkedInBot/i, name: "LinkedInBot", category: "Social" },
+  // Calendar & RSS/feed clients
+  {
+    pattern: /dataaccessd|CalendarAgent/i,
+    name: "Apple Calendar",
+    category: "Feed / Cal",
+  },
+  {
+    pattern: /Feedbin|Feedly|Inoreader|Miniflux|NetNewsWire|NewsBlur|FreshRSS/i,
+    name: "RSS Reader",
+    category: "Feed / Cal",
+  },
+  // CLI, headless & monitors
+  {
+    pattern: /HeadlessChrome|Playwright|Puppeteer/i,
+    name: "Headless Browser",
+    category: "Automation",
+  },
+  {
+    pattern: /Lighthouse|Pingdom|Uptime|Datadog/i,
+    name: "Monitor",
+    category: "Monitor",
+  },
+  { pattern: /curl\//i, name: "curl", category: "CLI / Script" },
+  { pattern: /Wget\//i, name: "wget", category: "CLI / Script" },
+  {
+    pattern: /python-requests|python-urllib|httpx|aiohttp/i,
+    name: "Python",
+    category: "CLI / Script",
+  },
+  { pattern: /Go-http-client/i, name: "Go HTTP", category: "CLI / Script" },
+  {
+    pattern: /node-fetch|undici/i,
+    name: "Node HTTP",
+    category: "CLI / Script",
+  },
+];
+
 const BOT_RE =
-  /bot|crawl|spider|slurp|mediapartners|facebookexternalhit|twitterbot|bluesky|discordbot|slackbot|whatsapp|telegrambot|curl\/|wget\/|python-requests|go-http-client|headlesschrome|lighthouse|pingdom|uptime|datadog/i;
+  /bot|crawl|spider|slurp|mediapartners|facebookexternalhit|twitterbot|bluesky|discordbot|slackbot|whatsapp|telegrambot|curl\/|wget\/|python-requests|go-http-client|headlesschrome|lighthouse|pingdom|uptime|datadog|dataaccessd/i;
 
 export function parseUserAgent(rawUa: string | null): ParsedUserAgent {
   const ua = rawUa ?? "";
-  if (!ua || BOT_RE.test(ua)) {
-    return { browser: "Bot", os: "Bot", device: "bot", isBot: true };
+  if (!ua) {
+    return {
+      browser: "Empty UA",
+      os: "CLI / Script",
+      device: "bot",
+      isBot: true,
+    };
+  }
+  for (const sig of BOT_SIGNATURES) {
+    if (sig.pattern.test(ua)) {
+      return {
+        browser: sig.name,
+        os: sig.category,
+        device: "bot",
+        isBot: true,
+      };
+    }
+  }
+  if (BOT_RE.test(ua)) {
+    return { browser: "Other Bot", os: "Bot", device: "bot", isBot: true };
   }
 
   let browser = "Other";
@@ -129,6 +246,44 @@ export function extractRefererHost(
   } catch {
     return "";
   }
+}
+
+/**
+ * Returns a privacy-safe full referrer URL (`https://host/path`, without query
+ * params or fragments so tokens/emails never leak into telemetry).
+ */
+export function extractRefererUrl(
+  request: Request,
+  requestHost: string,
+): string {
+  const raw = request.headers.get("Referer");
+  if (!raw) return "";
+  try {
+    const refUrl = new URL(raw);
+    if (refUrl.protocol !== "https:" && refUrl.protocol !== "http:") return "";
+    const refHost = refUrl.hostname.toLowerCase();
+    if (!refHost || refHost === requestHost.toLowerCase()) return "";
+    const cleanPath = refUrl.pathname.replace(/\/+$/, "") || "/";
+    return `${refUrl.protocol}//${refHost}${cleanPath === "/" ? "" : cleanPath}`.slice(
+      0,
+      180,
+    );
+  } catch {
+    return "";
+  }
+}
+
+export function extractCampaignSource(url: URL): string {
+  const raw =
+    url.searchParams.get("utm_source") ??
+    url.searchParams.get("ref") ??
+    url.searchParams.get("via") ??
+    "";
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .slice(0, 64);
 }
 
 /**
