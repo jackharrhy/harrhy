@@ -71,6 +71,7 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
         );
       },
     });
+    this.ctx.waitUntil(this.ensureImportSchedule().catch(() => {}));
   }
 
   async queryEntities(

@@ -490,8 +490,8 @@ function loadFromLegacySqlite(dbPath: string, imageBase: string) {
 
     const projects = db
       .prepare(
-        `SELECT p.slug, p.name, p.description, p.url, c.slug as companySlug
-         FROM projects p LEFT JOIN companies c ON c.id = p.company_id`,
+        `SELECT p.slug, p.name, p.description, p.links as url, NULL as companySlug
+         FROM projects p`,
       )
       .all() as unknown as LegacyProject[];
 
@@ -686,6 +686,32 @@ function loadFromLegacySqlite(dbPath: string, imageBase: string) {
       techAssignments = [];
     }
 
+    let importSources: Array<{
+      companySlug: string;
+      adapter: string;
+      sourceIdentifier: string;
+      sourceUrl: string | null;
+    }> = [];
+    try {
+      importSources = db
+        .prepare(
+          `SELECT c.slug as companySlug,
+                  s.source_type as adapter,
+                  s.source_identifier as sourceIdentifier,
+                  s.source_url as sourceUrl
+           FROM job_import_sources s
+           JOIN companies c ON c.id = s.company_id`,
+        )
+        .all() as Array<{
+        companySlug: string;
+        adapter: string;
+        sourceIdentifier: string;
+        sourceUrl: string | null;
+      }>;
+    } catch {
+      importSources = [];
+    }
+
     return {
       companies: companies.map((c) => ({
         ...c,
@@ -713,6 +739,7 @@ function loadFromLegacySqlite(dbPath: string, imageBase: string) {
       jobs,
       events,
       news,
+      importSources,
     };
   } finally {
     db.close();
@@ -1238,9 +1265,31 @@ async function main() {
     });
   }
 
+  let importSourcesMigrated = 0;
+  const importSources =
+    "importSources" in data && Array.isArray(data.importSources)
+      ? data.importSources
+      : [];
+  for (const src of importSources) {
+    const slug = src.companySlug.trim().toLowerCase();
+    const entityId = `company-${slug}`;
+    const sourceId = `src-${slug}-${src.adapter}`;
+    await store.mutate("upsertImportSource", args.actorDid, {
+      source_id: sourceId,
+      adapter: src.adapter,
+      entity_id: entityId,
+      config_json: JSON.stringify({
+        sourceIdentifier: src.sourceIdentifier,
+        ...(src.sourceUrl ? { sourceUrl: src.sourceUrl } : {}),
+      }),
+      enabled: 1,
+    });
+    importSourcesMigrated += 1;
+  }
+
   rawDb.close();
   console.log(
-    `Migration complete into ${args.targetPath} (${jobsMigrated} jobs, ${data.companies.length} companies, ${mergedTechnologies.length} technologies, ${scannedTechLinks} scanned tech links, ${data.events.length} events, ${data.news.length} news, ${data.people.length} people).`,
+    `Migration complete into ${args.targetPath} (${jobsMigrated} jobs, ${data.companies.length} companies, ${mergedTechnologies.length} technologies, ${scannedTechLinks} scanned tech links, ${data.events.length} events, ${data.news.length} news, ${data.people.length} people, ${importSourcesMigrated} import sources).`,
   );
 }
 
