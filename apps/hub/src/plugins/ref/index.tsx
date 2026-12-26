@@ -305,9 +305,6 @@ const refShellStyles = css({
   "& .ref-drawer-backdrop": {
     display: "none",
   },
-  "& .ref-mobile-only": {
-    display: "none",
-  },
   "& .ref-sidebar": {
     display: "flex",
     flexDirection: "column",
@@ -315,117 +312,17 @@ const refShellStyles = css({
     background: "var(--hui-surface, #fbfaf8)",
     minHeight: 0,
   },
-  "@media (max-width: 820px)": {
-    gridTemplateColumns: "minmax(0, 1fr)",
-    minHeight: 0,
-    height: "calc(100dvh - 44px)",
-    "& .ref-mobile-only": {
-      display: "inline-flex",
-    },
-    "& .ref-desktop-only": {
-      display: "none",
-    },
-    "& .ref-drawer-backdrop": {
-      position: "fixed",
-      inset: 0,
-      background: "rgba(20, 18, 15, 0.42)",
-      zIndex: 55,
-      opacity: 0,
-      pointerEvents: "none",
-      transition: "opacity 160ms ease",
-      display: "block",
-    },
-    "&[data-drawer-open='1'] .ref-drawer-backdrop": {
-      opacity: 1,
-      pointerEvents: "auto",
-    },
-    "& .ref-sidebar": {
-      position: "fixed",
-      top: 0,
-      left: 0,
-      bottom: 0,
-      width: "min(84vw, 300px)",
-      zIndex: 60,
-      boxShadow: "0 12px 36px rgba(20, 18, 15, 0.24)",
-      transform: "translateX(-100%)",
-      transition: "transform 180ms ease",
-      paddingBottom: "env(safe-area-inset-bottom, 0px)",
-    },
-    "&[data-drawer-open='1'] .ref-sidebar": {
-      transform: "translateX(0)",
-    },
-    "& .ref-input": {
-      fontSize: "16px",
-      padding: "8px 10px",
-    },
-    "& .ref-board-item": {
-      padding: "11px 12px",
-      fontSize: "14px",
-    },
-    "& .ref-toolbar": {
-      flexWrap: "nowrap",
-      padding: "6px 10px",
-      gap: "6px",
-    },
-    "& .ref-toolbar-group": {
-      flexWrap: "nowrap",
-      minWidth: 0,
-    },
-    "& .ref-toolbar-title-group": {
-      flex: "1 1 auto",
-      minWidth: 0,
-      overflow: "hidden",
-    },
-    "& .ref-board-title": {
-      overflow: "hidden",
-      textOverflow: "ellipsis",
-      whiteSpace: "nowrap",
-      margin: 0,
-      fontSize: "13.5px",
-    },
-    "& .ref-add-tools": {
-      position: "fixed",
-      left: "10px",
-      right: "10px",
-      bottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
-      zIndex: 25,
-      padding: "6px",
-      borderRadius: "14px",
-      background: "rgba(251, 250, 248, 0.96)",
-      backdropFilter: "blur(10px)",
-      border: "1px solid var(--hui-border, #dedad3)",
-      boxShadow: "0 8px 28px rgba(20, 18, 15, 0.18)",
-      gap: "6px",
-    },
-    "& .ref-add-form": {
-      width: "100%",
-    },
-    "& .ref-add-tools .ref-btn": {
-      minHeight: "40px",
-      padding: "7px 12px",
-      fontSize: "13.5px",
-      flexShrink: 0,
-    },
-    "& .ref-add-input": {
-      fontSize: "16px",
-      minHeight: "40px",
-      padding: "8px 10px",
-    },
-    "& .ref-btn": {
-      minHeight: "34px",
-      padding: "6px 10px",
-    },
-  },
   "& .ref-add-form": {
     display: "flex",
     alignItems: "center",
     gap: "6px",
-    flex: "1 1 280px",
+    flex: "1 1 260px",
+    maxWidth: "460px",
     minWidth: 0,
   },
   "& .ref-add-input": {
     flex: "1 1 auto",
-    minWidth: "140px",
+    minWidth: "120px",
     padding: "5px 10px",
     borderRadius: "6px",
     border: "1px solid var(--hui-control-border, #d5d0c8)",
@@ -550,21 +447,32 @@ const refShellStyles = css({
     alignItems: "center",
     justifyContent: "space-between",
     gap: "8px",
-    padding: "8px 14px",
+    padding: "6px 12px",
+    minHeight: "42px",
     borderBottom: "1px solid var(--hui-border, #e7e4df)",
     background: "var(--hui-surface, #fbfaf8)",
-    flexWrap: "wrap",
+    flexWrap: "nowrap",
   },
   "& .ref-toolbar-group": {
     display: "flex",
     alignItems: "center",
     gap: "6px",
-    flexWrap: "wrap",
+    flexWrap: "nowrap",
+    minWidth: 0,
+  },
+  "& .ref-toolbar-title-group": {
+    flex: "1 1 auto",
+    minWidth: 0,
   },
   "& .ref-board-title": {
-    fontSize: "13.5px",
+    fontSize: "13px",
     fontWeight: 600,
-    margin: "0 6px 0 0",
+    margin: "0 4px 0 0",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    maxWidth: "180px",
+    flexShrink: 0,
   },
   "& .ref-zoom-label": {
     fontSize: "12px",
@@ -632,6 +540,98 @@ const refShellStyles = css({
     padding: "32px",
     textAlign: "center",
     color: "var(--hui-muted, #6b665f)",
+  },
+  "& .ref-mobile-only": {
+    display: "none",
+  },
+  "@media (max-width: 820px)": {
+    gridTemplateColumns: "minmax(0, 1fr)",
+    minHeight: 0,
+    height: "calc(100dvh - 44px)",
+    "& .ref-mobile-only": {
+      display: "inline-flex",
+    },
+    "& .ref-desktop-only": {
+      display: "none",
+    },
+    "& .ref-drawer-backdrop": {
+      position: "fixed",
+      inset: 0,
+      background: "rgba(20, 18, 15, 0.42)",
+      zIndex: 55,
+      opacity: 0,
+      pointerEvents: "none",
+      transition: "opacity 160ms ease",
+      display: "block",
+    },
+    "&[data-drawer-open='1'] .ref-drawer-backdrop": {
+      opacity: 1,
+      pointerEvents: "auto",
+    },
+    "& .ref-sidebar": {
+      position: "fixed",
+      top: 0,
+      left: 0,
+      bottom: 0,
+      width: "min(84vw, 300px)",
+      zIndex: 60,
+      boxShadow: "0 12px 36px rgba(20, 18, 15, 0.24)",
+      transform: "translateX(-100%)",
+      transition: "transform 180ms ease",
+      paddingBottom: "env(safe-area-inset-bottom, 0px)",
+    },
+    "&[data-drawer-open='1'] .ref-sidebar": {
+      transform: "translateX(0)",
+    },
+    "& .ref-input": {
+      fontSize: "16px",
+      padding: "8px 10px",
+    },
+    "& .ref-board-item": {
+      padding: "11px 12px",
+      fontSize: "14px",
+    },
+    "& .ref-toolbar": {
+      padding: "6px 10px",
+      gap: "6px",
+    },
+    "& .ref-board-title": {
+      maxWidth: "none",
+      margin: 0,
+    },
+    "& .ref-add-tools": {
+      position: "fixed",
+      left: "10px",
+      right: "10px",
+      bottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
+      zIndex: 25,
+      padding: "6px",
+      borderRadius: "14px",
+      background: "rgba(251, 250, 248, 0.96)",
+      backdropFilter: "blur(10px)",
+      border: "1px solid var(--hui-border, #dedad3)",
+      boxShadow: "0 8px 28px rgba(20, 18, 15, 0.18)",
+      gap: "6px",
+    },
+    "& .ref-add-form": {
+      width: "100%",
+      maxWidth: "none",
+    },
+    "& .ref-add-tools .ref-btn": {
+      minHeight: "40px",
+      padding: "7px 12px",
+      fontSize: "13.5px",
+      flexShrink: 0,
+    },
+    "& .ref-add-input": {
+      fontSize: "16px",
+      minHeight: "40px",
+      padding: "8px 10px",
+    },
+    "& .ref-btn": {
+      minHeight: "34px",
+      padding: "6px 10px",
+    },
   },
 });
 
@@ -810,20 +810,6 @@ export const refPlugin = defineSitePlugin({
                               Add
                             </button>
                           </form>
-                          <button
-                            type="button"
-                            class="ref-btn ref-desktop-only"
-                            data-ref-add-group
-                          >
-                            + Group
-                          </button>
-                          <button
-                            type="button"
-                            class="ref-btn ref-desktop-only"
-                            data-ref-connect
-                          >
-                            Connect
-                          </button>
                         </div>
                         <input
                           type="file"
@@ -866,14 +852,14 @@ export const refPlugin = defineSitePlugin({
                           <div class="ref-menu-panel">
                             <button
                               type="button"
-                              class="ref-menu-item ref-mobile-only"
+                              class="ref-menu-item"
                               data-ref-add-group
                             >
                               + Add group
                             </button>
                             <button
                               type="button"
-                              class="ref-menu-item ref-mobile-only"
+                              class="ref-menu-item"
                               data-ref-connect
                             >
                               Connect items

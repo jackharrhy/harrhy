@@ -1063,6 +1063,17 @@ export function mountInteractiveBoard(
     },
     setLinkPreview(url: string, preview: BoardLinkPreview) {
       linkPreviews[url] = preview;
+      for (const node of nodes.values()) {
+        if (node.type !== "link" || node.url !== url) continue;
+        const cur = nodesLayer!.querySelector<HTMLElement>(
+          `[data-node-id="${CSS.escape(node.id)}"]`,
+        );
+        if (cur) {
+          const oldImg = cur.querySelector("img");
+          if (oldImg) images.forget(oldImg);
+          cur.replaceWith(createNodeElement(node));
+        }
+      }
       renderNodes();
       renderEdges();
       renderInspector();
