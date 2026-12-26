@@ -152,9 +152,28 @@ export function createEdgeRouter(deps: {
         return new Response(null, { status: 204 });
       },
 
-      staticAssets({ request }) {
+      async staticAssets({ request, url }) {
         log?.set({ "hub.app": "assets" });
-        return env.ASSETS.fetch(request);
+        const upstream = await env.ASSETS.fetch(request);
+        if (!upstream.ok) return upstream;
+        const headers = new Headers(upstream.headers);
+        if (!headers.has("Cross-Origin-Resource-Policy")) {
+          headers.set("Cross-Origin-Resource-Policy", "same-origin");
+        }
+        const fetchDest = request.headers.get("Sec-Fetch-Dest")?.toLowerCase();
+        const isWorkerScript =
+          fetchDest === "worker" ||
+          fetchDest === "sharedworker" ||
+          /(?:^|\/)(?:media\.)?worker-[^/]+\.js$/.test(url.pathname);
+        if (isWorkerScript && !headers.has("Cross-Origin-Embedder-Policy")) {
+          headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+          headers.append("Vary", "Sec-Fetch-Dest");
+        }
+        return new Response(upstream.body, {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          headers,
+        });
       },
 
       async siteAsset({ url, params }) {

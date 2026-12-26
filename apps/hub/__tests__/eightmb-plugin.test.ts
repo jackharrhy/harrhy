@@ -23,6 +23,7 @@ import type {
   MediaResponse,
 } from "../src/plugins/8mb/client/types.ts";
 import { EightMbPublic } from "../src/plugins/8mb/ssr.tsx";
+import { createEdgeRouter } from "../src/routers/edge.ts";
 
 class FakeMediaWorker extends EventTarget {
   readonly requests: MediaRequest[] = [];
@@ -296,4 +297,64 @@ test("EightMb controller drives inspect, trim/crop, export, invalidation, and ca
   assert.ok(updates > 5);
 
   abort.abort();
+});
+
+test("createEdgeRouter serves 8mb dedicated worker scripts with COEP require-corp and CORP same-origin", async () => {
+  const edge = createEdgeRouter({
+    env: {
+      ASSETS: {
+        fetch: async () =>
+          new Response("export {};", {
+            status: 200,
+            headers: { "Content-Type": "text/javascript; charset=utf-8" },
+          }),
+      },
+    } as never,
+  });
+
+  // 1. Worker bundle URLs always receive COEP: require-corp + CORP: same-origin
+  for (const path of [
+    "/assets/media.worker-CKjJp0ES.js",
+    "/assets/worker-BzJKLsK6.js",
+  ]) {
+    const res = await edge.fetch(new Request(`https://harrhy.xyz${path}`));
+    assert.equal(res.status, 200);
+    assert.equal(
+      res.headers.get("Cross-Origin-Embedder-Policy"),
+      "require-corp",
+    );
+    assert.equal(
+      res.headers.get("Cross-Origin-Resource-Policy"),
+      "same-origin",
+    );
+  }
+
+  // 2. Any /assets/* fetched with Sec-Fetch-Dest: worker receives COEP: require-corp
+  const byHeader = await edge.fetch(
+    new Request("https://harrhy.xyz/assets/custom-chunk.js", {
+      headers: { "Sec-Fetch-Dest": "worker" },
+    }),
+  );
+  assert.equal(byHeader.status, 200);
+  assert.equal(
+    byHeader.headers.get("Cross-Origin-Embedder-Policy"),
+    "require-corp",
+  );
+  assert.equal(
+    byHeader.headers.get("Cross-Origin-Resource-Policy"),
+    "same-origin",
+  );
+
+  // 3. Regular client scripts get CORP: same-origin without forcing COEP
+  const regular = await edge.fetch(
+    new Request("https://harrhy.xyz/assets/eightmb-client.js", {
+      headers: { "Sec-Fetch-Dest": "script" },
+    }),
+  );
+  assert.equal(regular.status, 200);
+  assert.equal(regular.headers.get("Cross-Origin-Embedder-Policy"), null);
+  assert.equal(
+    regular.headers.get("Cross-Origin-Resource-Policy"),
+    "same-origin",
+  );
 });
