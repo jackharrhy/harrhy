@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   fourmChatMessages,
   fourmForumPosts,
@@ -22,11 +22,45 @@ import {
   type FourmMediaRow,
 } from "./types.ts";
 
+function validateUsername(raw: string): string {
+  const clean = raw.trim();
+  if (!clean || clean.length > 40) {
+    throw new FourmError(422, "Username must be 1–40 characters");
+  }
+  if (!/^[a-zA-Z0-9 _.-]+$/.test(clean) || clean.includes("..")) {
+    throw new FourmError(422, "Username contains invalid characters");
+  }
+  return clean;
+}
+
 export function createSettingsMethods(
   ctx: FourmContext,
   deps: { playlist: ReturnType<typeof createSocialMethods>["playlist"] },
 ) {
-  const { db, ensureUserById, requireActor, requireAdmin } = ctx;
+  const { db, ensureUserById, isAdminUser, requireActor, requireAdmin } = ctx;
+
+  function userStorageStats(userId: number) {
+    const rows = db
+      .select({ size_bytes: fourmMedia.size_bytes })
+      .from(fourmMedia)
+      .where(eq(fourmMedia.user_id, userId))
+      .all();
+    return {
+      id: userId,
+      file_count: rows.length,
+      total_bytes: rows.reduce((sum, r) => sum + (r.size_bytes ?? 0), 0),
+    };
+  }
+
+  function findUserRowById(userId: number) {
+    const user = db
+      .select()
+      .from(fourmUsers)
+      .where(eq(fourmUsers.id, userId))
+      .get();
+    if (!user) throw new FourmError(404, "Member not found");
+    return user;
+  }
 
   function settingsSnapshot(actorDid: string) {
     const user = requireActor(actorDid);
@@ -61,16 +95,42 @@ export function createSettingsMethods(
       .where(eq(fourmMedia.user_id, user.id))
       .orderBy(desc(fourmMedia.id))
       .all();
+    const now = isoNow();
+    const invitedUsers = db
+      .select({
+        invite_id: fourmUsers.invite_id,
+        username: fourmUsers.username,
+        display_name: fourmUsers.display_name,
+      })
+      .from(fourmUsers)
+      .where(eq(fourmUsers.invited_by_user_id, user.id))
+      .all();
     const invites = db
       .select()
       .from(fourmInvites)
       .where(eq(fourmInvites.created_by_user_id, user.id))
       .orderBy(desc(fourmInvites.id))
       .all()
-      .map((inv) => ({
-        ...inv,
-        redeemed_by: [] as Array<{ username: string; display_name: string }>,
-      }));
+      .map((inv) => {
+        const status = inv.disabled
+          ? "disabled"
+          : inv.uses_count >= inv.max_uses
+            ? "exhausted"
+            : inv.expires_at && inv.expires_at < now
+              ? "expired"
+              : "active";
+        return {
+          ...inv,
+          status,
+          pending_reservations: 0,
+          redeemed_by: invitedUsers
+            .filter((u) => u.invite_id === inv.id)
+            .map((u) => ({
+              username: u.username,
+              display_name: u.display_name,
+            })),
+        };
+      });
     return {
       profile: user,
       pages,
@@ -102,6 +162,8 @@ export function createSettingsMethods(
       player_html: string;
       forum_signature: string;
       in_webring: number;
+      notifications_enabled: number;
+      watch_all_threads: number;
     }>,
   ) {
     const actor = requireActor(actorDid);
@@ -251,9 +313,462 @@ export function createSettingsMethods(
     );
   }
 
+  function updateUsername(actorDid: string, rawUsername: string) {
+    const actor = requireActor(actorDid);
+    const username = validateUsername(rawUsername);
+    const clash = db
+      .select({ id: fourmUsers.id })
+      .from(fourmUsers)
+      .where(sql`lower(${fourmUsers.username}) = ${username.toLowerCase()}`)
+      .get();
+    if (clash && clash.id !== actor.id) {
+      throw new FourmError(409, "Username already taken");
+    }
+    db.update(fourmUsers)
+      .set({ username, updated_at: isoNow() })
+      .where(eq(fourmUsers.id, actor.id))
+      .run();
+    return ensureUserById(actor.id);
+  }
+
+  function getOwnPage(actorDid: string, slug: string) {
+    const actor = requireActor(actorDid);
+    const page = db
+      .select()
+      .from(fourmPages)
+      .where(and(eq(fourmPages.user_id, actor.id), eq(fourmPages.slug, slug)))
+      .get();
+    if (!page) throw new FourmError(404, "Page not found");
+    return page;
+  }
+
+  function addPlaylistTrack(actorDid: string, mediaId: number) {
+    const actor = requireActor(actorDid);
+    const media = db
+      .select()
+      .from(fourmMedia)
+      .where(and(eq(fourmMedia.id, mediaId), eq(fourmMedia.user_id, actor.id)))
+      .get();
+    if (!media) throw new FourmError(404, "Media item not found");
+    const existing = db
+      .select({ position: fourmPlaylistItems.position })
+      .from(fourmPlaylistItems)
+      .where(eq(fourmPlaylistItems.user_id, actor.id))
+      .all();
+    const maxPos = existing.reduce((m, r) => Math.max(m, r.position), -1);
+    const id = nextIntId(db, fourmPlaylistItems);
+    const filename = media.storage_path.split("/").pop() ?? media.storage_path;
+    db.insert(fourmPlaylistItems)
+      .values({
+        id,
+        user_id: actor.id,
+        media_id: media.id,
+        position: maxPos + 1,
+        title: filename,
+      })
+      .run();
+    return { id };
+  }
+
+  function movePlaylistTrack(
+    actorDid: string,
+    trackId: number,
+    direction: "up" | "down",
+  ) {
+    const actor = requireActor(actorDid);
+    const items = db
+      .select()
+      .from(fourmPlaylistItems)
+      .where(eq(fourmPlaylistItems.user_id, actor.id))
+      .orderBy(asc(fourmPlaylistItems.position), asc(fourmPlaylistItems.id))
+      .all();
+    const idx = items.findIndex((item) => item.id === trackId);
+    if (idx < 0) throw new FourmError(404, "Track not found");
+    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (swapIdx >= 0 && swapIdx < items.length) {
+      const tmp = items[idx]!;
+      items[idx] = items[swapIdx]!;
+      items[swapIdx] = tmp;
+      items.forEach((item, pos) => {
+        db.update(fourmPlaylistItems)
+          .set({ position: pos })
+          .where(eq(fourmPlaylistItems.id, item.id))
+          .run();
+      });
+    }
+    return { ok: true };
+  }
+
+  function removePlaylistTrack(actorDid: string, trackId: number) {
+    const actor = requireActor(actorDid);
+    db.delete(fourmPlaylistItems)
+      .where(
+        and(
+          eq(fourmPlaylistItems.id, trackId),
+          eq(fourmPlaylistItems.user_id, actor.id),
+        ),
+      )
+      .run();
+    return { deleted: trackId };
+  }
+
+  function createInvite(actorDid: string, maxUses = 1) {
+    const actor = requireActor(actorDid);
+    const clamped = Math.min(50, Math.max(1, Math.trunc(maxUses) || 1));
+    const code = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+    const id = nextIntId(db, fourmInvites);
+    const now = isoNow();
+    db.insert(fourmInvites)
+      .values({
+        id,
+        code,
+        created_by_user_id: actor.id,
+        used_by_user_id: null,
+        max_uses: clamped,
+        uses_count: 0,
+        expires_at: null,
+        disabled: 0,
+        created_at: now,
+        used_at: null,
+      })
+      .run();
+    return { id, code };
+  }
+
+  function updateInvite(
+    actorDid: string,
+    inviteId: number,
+    action: "delete" | "disable",
+  ) {
+    const actor = requireActor(actorDid);
+    const invite = db
+      .select()
+      .from(fourmInvites)
+      .where(eq(fourmInvites.id, inviteId))
+      .get();
+    if (!invite) throw new FourmError(404, "Invite not found");
+    if (invite.created_by_user_id !== actor.id && !isAdminUser(actor)) {
+      throw new FourmError(403, "Forbidden");
+    }
+    if (action === "delete") {
+      if (invite.uses_count > 0) {
+        throw new FourmError(400, "Cannot delete a used invite");
+      }
+      db.delete(fourmInvites).where(eq(fourmInvites.id, inviteId)).run();
+      return { id: inviteId, action: "deleted" as const };
+    }
+    db.update(fourmInvites)
+      .set({ disabled: 1 })
+      .where(eq(fourmInvites.id, inviteId))
+      .run();
+    return { id: inviteId, action: "disabled" as const };
+  }
+
+  function deleteMedia(actorDid: string, mediaId: number) {
+    const actor = requireActor(actorDid);
+    const media = db
+      .select()
+      .from(fourmMedia)
+      .where(eq(fourmMedia.id, mediaId))
+      .get();
+    if (!media) throw new FourmError(404, "Media not found");
+    if (media.user_id !== actor.id && !isAdminUser(actor)) {
+      throw new FourmError(403, "Forbidden");
+    }
+    db.delete(fourmPlaylistItems)
+      .where(eq(fourmPlaylistItems.media_id, mediaId))
+      .run();
+    db.delete(fourmMedia).where(eq(fourmMedia.id, mediaId)).run();
+    return { id: mediaId, storage_path: media.storage_path };
+  }
+
+  function exportUserBundle(actorDid: string, username: string) {
+    const actor = requireActor(actorDid);
+    const target = db
+      .select()
+      .from(fourmUsers)
+      .where(eq(fourmUsers.username, username))
+      .get();
+    if (!target) throw new FourmError(404, "Member not found");
+    if (actor.id !== target.id && !isAdminUser(actor)) {
+      throw new FourmError(403, "Forbidden");
+    }
+    const card =
+      db
+        .select()
+        .from(fourmProfileCards)
+        .where(eq(fourmProfileCards.user_id, target.id))
+        .get() ?? null;
+    const pages = db
+      .select()
+      .from(fourmPages)
+      .where(eq(fourmPages.user_id, target.id))
+      .orderBy(desc(fourmPages.updated_at))
+      .all();
+    const media = db
+      .select()
+      .from(fourmMedia)
+      .where(eq(fourmMedia.user_id, target.id))
+      .orderBy(desc(fourmMedia.id))
+      .all();
+    const guestbook = db
+      .select()
+      .from(fourmGuestbookEntries)
+      .where(eq(fourmGuestbookEntries.user_id, target.id))
+      .orderBy(desc(fourmGuestbookEntries.id))
+      .all();
+    const playlistItems = db
+      .select()
+      .from(fourmPlaylistItems)
+      .where(eq(fourmPlaylistItems.user_id, target.id))
+      .orderBy(asc(fourmPlaylistItems.position), asc(fourmPlaylistItems.id))
+      .all();
+    return {
+      exported_at: isoNow(),
+      profile: target,
+      card,
+      pages,
+      playlist: playlistItems,
+      guestbook,
+      media,
+    };
+  }
+
   function adminUsers(actorDid: string) {
     requireAdmin(actorDid);
     return db.select().from(fourmUsers).orderBy(asc(fourmUsers.id)).all();
+  }
+
+  function adminStorageStats(actorDid: string) {
+    requireAdmin(actorDid);
+    const rows = db
+      .select({
+        user_id: fourmMedia.user_id,
+        size_bytes: fourmMedia.size_bytes,
+      })
+      .from(fourmMedia)
+      .all();
+    const byUser = new Map<
+      number,
+      { id: number; file_count: number; total_bytes: number }
+    >();
+    for (const r of rows) {
+      const entry = byUser.get(r.user_id) ?? {
+        id: r.user_id,
+        file_count: 0,
+        total_bytes: 0,
+      };
+      entry.file_count += 1;
+      entry.total_bytes += r.size_bytes ?? 0;
+      byUser.set(r.user_id, entry);
+    }
+    return Array.from(byUser.values());
+  }
+
+  function adminRandomizeDefaultCardColors(actorDid: string) {
+    requireAdmin(actorDid);
+    const palette = [
+      "#ff6b6b",
+      "#feca57",
+      "#48dbfb",
+      "#ff9ff3",
+      "#54a0ff",
+      "#5f27cd",
+      "#1dd1a1",
+      "#ff9f43",
+      "#ee5253",
+      "#00d2d3",
+      "#c8d6e5",
+      "#a29bfe",
+      "#fd79a8",
+      "#55efc4",
+      "#ffeaa7",
+    ];
+    const cards = db.select().from(fourmProfileCards).all();
+    const now = isoNow();
+    let updated = 0;
+    for (const card of cards) {
+      if (card.accent_color.trim().toLowerCase() === "#00ffff") {
+        const nextColor =
+          palette[Math.floor(Math.random() * palette.length)] ?? "#ff6b6b";
+        db.update(fourmProfileCards)
+          .set({ accent_color: nextColor, updated_at: now })
+          .where(eq(fourmProfileCards.user_id, card.user_id))
+          .run();
+        updated += 1;
+      }
+    }
+    return { updated };
+  }
+
+  function adminToggleWebring(
+    actorDid: string,
+    userId: number,
+    inWebring?: boolean,
+  ) {
+    requireAdmin(actorDid);
+    const user = findUserRowById(userId);
+    const next =
+      inWebring !== undefined ? (inWebring ? 1 : 0) : user.in_webring ? 0 : 1;
+    db.update(fourmUsers)
+      .set({ in_webring: next, updated_at: isoNow() })
+      .where(eq(fourmUsers.id, userId))
+      .run();
+    return { user: findUserRowById(userId), stats: userStorageStats(userId) };
+  }
+
+  function adminRenameUser(
+    actorDid: string,
+    userId: number,
+    input: { username: string; display_name?: string },
+  ) {
+    requireAdmin(actorDid);
+    const user = findUserRowById(userId);
+    const username = validateUsername(input.username);
+    const clash = db
+      .select({ id: fourmUsers.id })
+      .from(fourmUsers)
+      .where(sql`lower(${fourmUsers.username}) = ${username.toLowerCase()}`)
+      .get();
+    if (clash && clash.id !== userId) {
+      throw new FourmError(409, "Username already taken");
+    }
+    const displayName =
+      input.display_name !== undefined
+        ? input.display_name.trim().slice(0, 80) || username
+        : user.display_name;
+    db.update(fourmUsers)
+      .set({ username, display_name: displayName, updated_at: isoNow() })
+      .where(eq(fourmUsers.id, userId))
+      .run();
+    return { user: findUserRowById(userId), stats: userStorageStats(userId) };
+  }
+
+  function adminUserIdentity(actorDid: string, userId: number) {
+    requireAdmin(actorDid);
+    const user = findUserRowById(userId);
+    return { user, stats: userStorageStats(userId) };
+  }
+
+  function adminToggleDisabled(actorDid: string, userId: number) {
+    const actor = requireAdmin(actorDid);
+    const user = findUserRowById(userId);
+    if (actor.id === user.id) {
+      throw new FourmError(400, "Cannot disable your own account");
+    }
+    db.update(fourmUsers)
+      .set({ is_disabled: user.is_disabled ? 0 : 1, updated_at: isoNow() })
+      .where(eq(fourmUsers.id, userId))
+      .run();
+    return { user: findUserRowById(userId), stats: userStorageStats(userId) };
+  }
+
+  function adminToggleAdmin(actorDid: string, userId: number) {
+    const actor = requireAdmin(actorDid);
+    const user = findUserRowById(userId);
+    if (actor.id === user.id) {
+      throw new FourmError(400, "Cannot change your own admin status");
+    }
+    db.update(fourmUsers)
+      .set({ is_admin: user.is_admin ? 0 : 1, updated_at: isoNow() })
+      .where(eq(fourmUsers.id, userId))
+      .run();
+    return { user: findUserRowById(userId), stats: userStorageStats(userId) };
+  }
+
+  function adminDeleteUser(
+    actorDid: string,
+    userId: number,
+    mode: "reparent" | "prune" = "reparent",
+  ) {
+    const actor = requireAdmin(actorDid);
+    const target = findUserRowById(userId);
+    if (actor.id === target.id || target.is_admin) {
+      throw new FourmError(403, "Cannot delete an admin account");
+    }
+
+    const toDelete = new Set<number>([target.id]);
+    if (mode === "prune") {
+      const allUsers = db
+        .select({
+          id: fourmUsers.id,
+          invited_by_user_id: fourmUsers.invited_by_user_id,
+          is_admin: fourmUsers.is_admin,
+        })
+        .from(fourmUsers)
+        .all();
+      const queue = [target.id];
+      while (queue.length) {
+        const parentId = queue.shift()!;
+        for (const u of allUsers) {
+          if (
+            u.invited_by_user_id === parentId &&
+            !u.is_admin &&
+            !toDelete.has(u.id)
+          ) {
+            toDelete.add(u.id);
+            queue.push(u.id);
+          }
+        }
+      }
+    } else {
+      db.update(fourmUsers)
+        .set({ invited_by_user_id: target.invited_by_user_id ?? null })
+        .where(eq(fourmUsers.invited_by_user_id, target.id))
+        .run();
+    }
+
+    const ids = Array.from(toDelete);
+    db.delete(fourmThreadWatchers)
+      .where(inArray(fourmThreadWatchers.user_id, ids))
+      .run();
+    db.delete(fourmPlaylistItems)
+      .where(inArray(fourmPlaylistItems.user_id, ids))
+      .run();
+    db.delete(fourmGuestbookEntries)
+      .where(
+        or(
+          inArray(fourmGuestbookEntries.user_id, ids),
+          inArray(fourmGuestbookEntries.author_id, ids),
+        ),
+      )
+      .run();
+    db.delete(fourmVisitorCounters)
+      .where(inArray(fourmVisitorCounters.user_id, ids))
+      .run();
+    db.delete(fourmProfileCards)
+      .where(inArray(fourmProfileCards.user_id, ids))
+      .run();
+    db.delete(fourmPages).where(inArray(fourmPages.user_id, ids)).run();
+    db.delete(fourmMedia).where(inArray(fourmMedia.user_id, ids)).run();
+    db.delete(fourmInvites)
+      .where(inArray(fourmInvites.created_by_user_id, ids))
+      .run();
+    db.delete(fourmChatMessages)
+      .where(inArray(fourmChatMessages.author_id, ids))
+      .run();
+    db.delete(fourmForumPosts)
+      .where(inArray(fourmForumPosts.author_id, ids))
+      .run();
+    const userThreads = db
+      .select({ id: fourmForumThreads.id })
+      .from(fourmForumThreads)
+      .where(inArray(fourmForumThreads.author_id, ids))
+      .all()
+      .map((t) => t.id);
+    if (userThreads.length) {
+      db.delete(fourmThreadWatchers)
+        .where(inArray(fourmThreadWatchers.thread_id, userThreads))
+        .run();
+      db.delete(fourmForumPosts)
+        .where(inArray(fourmForumPosts.thread_id, userThreads))
+        .run();
+      db.delete(fourmForumThreads)
+        .where(inArray(fourmForumThreads.id, userThreads))
+        .run();
+    }
+    db.delete(fourmUsers).where(inArray(fourmUsers.id, ids)).run();
+    return { deletedIds: ids };
   }
 
   function importSnapshot(snapshot: FourmImportSnapshot, replace = false) {
@@ -352,12 +867,29 @@ export function createSettingsMethods(
   return {
     settingsSnapshot,
     updateProfile,
+    updateUsername,
     saveCard,
     savePage,
+    getOwnPage,
     deletePage,
+    addPlaylistTrack,
+    movePlaylistTrack,
+    removePlaylistTrack,
+    createInvite,
+    updateInvite,
     registerMedia,
+    deleteMedia,
     getMediaByPath,
+    exportUserBundle,
     adminUsers,
+    adminStorageStats,
+    adminRandomizeDefaultCardColors,
+    adminToggleWebring,
+    adminRenameUser,
+    adminUserIdentity,
+    adminToggleDisabled,
+    adminToggleAdmin,
+    adminDeleteUser,
     importSnapshot,
   };
 }

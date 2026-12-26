@@ -337,7 +337,7 @@ export function TelemetryTraceWaterfallView(
           })}
         >
           <Inline mix={css({ alignItems: "center", gap: "0.5rem" })}>
-            <ButtonLink href="/traces" variant="quiet">
+            <ButtonLink href="/stream?tab=traces" variant="quiet">
               Back to traces
             </ButtonLink>
             <code mix={css({ fontSize: "0.85rem", fontWeight: 600 })}>

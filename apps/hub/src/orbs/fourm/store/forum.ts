@@ -236,6 +236,62 @@ export function createForumMethods(ctx: FourmContext) {
     return { postId };
   }
 
+  function getPostForEdit(actorDid: string, postId: number) {
+    const actor = requireActor(actorDid);
+    const post = db
+      .select()
+      .from(fourmForumPosts)
+      .where(eq(fourmForumPosts.id, postId))
+      .get();
+    if (!post) throw new FourmError(404, "Post not found");
+    if (post.author_id !== actor.id && !isAdminUser(actor)) {
+      throw new FourmError(403, "Forbidden");
+    }
+    return post;
+  }
+
+  function getThreadForEdit(actorDid: string, threadId: number) {
+    const actor = requireActor(actorDid);
+    const t = db
+      .select()
+      .from(fourmForumThreads)
+      .where(eq(fourmForumThreads.id, threadId))
+      .get();
+    if (!t) throw new FourmError(404, "Thread not found");
+    if (t.author_id !== actor.id && !isAdminUser(actor)) {
+      throw new FourmError(403, "Forbidden");
+    }
+    return t;
+  }
+
+  function editThread(
+    actorDid: string,
+    threadId: number,
+    input: { title: string; custom_css?: string; custom_html?: string },
+  ) {
+    const actor = requireActor(actorDid);
+    const t = db
+      .select()
+      .from(fourmForumThreads)
+      .where(eq(fourmForumThreads.id, threadId))
+      .get();
+    if (!t) throw new FourmError(404, "Thread not found");
+    if (t.author_id !== actor.id && !isAdminUser(actor)) {
+      throw new FourmError(403, "Forbidden");
+    }
+    const title = input.title.trim().slice(0, 200);
+    if (!title) throw new FourmError(422, "Title is required");
+    db.update(fourmForumThreads)
+      .set({
+        title,
+        custom_css: input.custom_css ?? t.custom_css,
+        custom_html: input.custom_html ?? t.custom_html,
+      })
+      .where(eq(fourmForumThreads.id, threadId))
+      .run();
+    return { threadId };
+  }
+
   function editPost(
     actorDid: string,
     postId: number,
@@ -405,6 +461,9 @@ export function createForumMethods(ctx: FourmContext) {
     thread,
     createThread,
     reply,
+    getPostForEdit,
+    getThreadForEdit,
+    editThread,
     editPost,
     deletePost,
     pinThread,

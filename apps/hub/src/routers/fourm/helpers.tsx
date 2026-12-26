@@ -35,6 +35,7 @@ export const fourmRoutes = route({
   status: get("/u/:username/status"),
   player: get("/u/:username/player"),
   webring: get("/u/:username/webring"),
+  exportUser: get("/u/:username/export"),
   webringRandom: get("/webring/random"),
   lineage: get("/lineage"),
   feed: get("/feed.xml"),
@@ -44,26 +45,62 @@ export const fourmRoutes = route({
   newThread: get("/forum/new"),
   createThread: post("/forum/new"),
   previewPost: post("/forum/preview"),
+  editPost: get("/forum/posts/:id/edit"),
+  editPostSave: post("/forum/posts/:id/edit"),
+  deletePost: post("/forum/posts/:id/delete"),
   thread: get("/forum/:id"),
+  editThread: get("/forum/:id/edit"),
+  editThreadSave: post("/forum/:id/edit"),
   replyThread: post("/forum/:id/reply"),
   watchThread: post("/forum/:id/watch"),
   pinThread: post("/forum/:id/pin"),
   lockThread: post("/forum/:id/lock"),
   deleteThread: post("/forum/:id/delete"),
-  editPostSave: post("/forum/posts/:id/edit"),
-  deletePost: post("/forum/posts/:id/delete"),
   chat: get("/chat"),
   postChat: post("/chat"),
   chatMessages: get("/chat/messages"),
+  chatStream: get("/chat/stream"),
+  chatPresence: post("/chat/presence"),
   settings: get("/settings"),
   saveSettings: post("/settings"),
+  saveProfile: post("/settings/profile"),
+  saveUsername: post("/settings/username"),
+  saveCss: post("/settings/css"),
+  saveHtml: post("/settings/html"),
   saveCard: post("/settings/card"),
+  saveGuestbook: post("/settings/guestbook"),
+  saveCounter: post("/settings/counter"),
   saveStatus: post("/settings/status"),
   saveWebring: post("/settings/webring"),
+  addPlaylistTrack: post("/settings/player/add"),
+  movePlaylistTrack: post("/settings/player/:trackId/move"),
+  removePlaylistTrack: post("/settings/player/:trackId/remove"),
+  savePlayer: post("/settings/player"),
+  saveSignature: post("/settings/signature"),
+  createPageDirect: post("/settings/pages"),
   createPage: post("/settings/pages/new"),
+  editPage: get("/settings/pages/*slug/edit"),
   deletePage: post("/settings/pages/*slug/delete"),
+  createInvite: post("/settings/invites"),
+  updateInvite: post("/settings/invites/:inviteId/:action"),
+  mediaLibrary: get("/settings/media"),
+  uploadMedia: post("/settings/media/upload"),
+  deleteMedia: post("/settings/media/:id/delete"),
+  quickUploadMedia: post("/api/media/quick-upload"),
+  testNotification: post("/settings/notifications/test"),
+  saveNotifications: post("/settings/notifications"),
+  pushDevices: get("/api/push/devices"),
+  pushSubscribe: post("/api/push/subscribe"),
   admin: get("/admin"),
   adminBanner: post("/admin/banner"),
+  adminSiteBanner: post("/admin/site-banner"),
+  adminRandomizeCardColors: post("/admin/cards/randomize-default-colors"),
+  adminToggleWebring: post("/admin/users/:id/toggle-webring"),
+  adminRenameUser: post("/admin/users/:id/rename"),
+  adminUserIdentity: post("/admin/users/:id/identity"),
+  adminToggleDisabled: post("/admin/users/:id/toggle-disabled"),
+  adminToggleAdmin: post("/admin/users/:id/toggle-admin"),
+  adminDeleteUser: post("/admin/users/:id/delete"),
   uploads: get("/uploads/*path"),
   adminImport: post("/api/admin/import"),
   adminMedia: put("/api/admin/media/*path"),
@@ -151,6 +188,29 @@ export function htmlResponse(body: string, status = 200): Response {
     status,
     headers: { "Content-Type": "text/html; charset=utf-8" },
   });
+}
+
+export function htmlFragment(
+  body: string,
+  status = 200,
+  extraHeaders?: Record<string, string>,
+): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      ...extraHeaders,
+    },
+  });
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 function isOrbInvoker(

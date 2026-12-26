@@ -11,11 +11,13 @@ export default `
   </section>
 
   <section class="panel" id="downloads">
-    <h2><a href="#downloads">downloads</a></h2>
-    <ul>
-      <li><a href="/cli/download/macos-arm64">macos-arm64</a></li><li><a href="/cli/download/macos-amd64">macos-amd64</a></li><li><a href="/cli/download/linux-arm64">linux-arm64</a></li><li><a href="/cli/download/linux-amd64">linux-amd64</a></li><li><a href="/cli/download/windows-arm64">windows-arm64</a></li><li><a href="/cli/download/windows-amd64">windows-amd64</a></li>
-    </ul>
-    <p class="muted">Choose the download for your system.</p>
+    <h2><a href="#downloads">install</a></h2>
+    <p>
+      The CLI is maintained in the
+      <a href="https://github.com/jackharrhy/harrhy" target="_blank" rel="noopener">harrhy repository</a>.
+      Install or build the <code>harrhy</code> CLI from source or check
+      <a href="https://github.com/jackharrhy/harrhy/releases" target="_blank" rel="noopener">GitHub releases</a>.
+    </p>
   </section>
 
   <section class="panel" id="quick-start">

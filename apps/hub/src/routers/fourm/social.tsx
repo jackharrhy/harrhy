@@ -32,6 +32,8 @@ export function createSocialActions(
   | "chat"
   | "postChat"
   | "chatMessages"
+  | "chatStream"
+  | "chatPresence"
 > {
   const { callOrb, readSession, resolveViewer, redirectToLogin, renderDoc } =
     ctx;
@@ -185,6 +187,30 @@ export function createSocialActions(
         80,
       ]);
       return Response.json({ messages });
+    },
+
+    chatStream() {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(": connected\n\nevent: presence\ndata: \n\n"),
+          );
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+        },
+      });
+    },
+
+    chatPresence() {
+      return Response.json({ ok: true });
     },
   };
 }

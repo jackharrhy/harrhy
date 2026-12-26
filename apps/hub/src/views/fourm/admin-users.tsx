@@ -13,8 +13,8 @@ function created(value: unknown) {
     </time>
   ) : null;
 }
-function AdminUserRow(
-  handle: Handle<{ user: Row; stats: Row; open?: boolean }>,
+export function AdminUserRow(
+  handle: Handle<{ user: Row; stats: Row; open?: boolean; notice?: string }>,
 ) {
   return () => {
     const u = handle.props.user,
@@ -49,6 +49,9 @@ function AdminUserRow(
           </span>
         </summary>
         <div class="stack fourm-admin-row-body">
+          {handle.props.notice ? (
+            <p class="muted">{handle.props.notice}</p>
+          ) : null}
           {!u.is_admin ? (
             <div>
               <strong class="fourm-action-label">rename</strong>

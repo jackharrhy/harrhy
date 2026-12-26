@@ -173,7 +173,7 @@ export function MediaPicker(
     </div>
   );
 }
-function PagesList(handle: Handle<{ pages: Row[]; username: string }>) {
+export function PagesList(handle: Handle<{ pages: Row[]; username: string }>) {
   return () => (
     <ul>
       {handle.props.pages.length ? (
@@ -205,7 +205,9 @@ function PagesList(handle: Handle<{ pages: Row[]; username: string }>) {
     </ul>
   );
 }
-function PlaylistSettings(handle: Handle<{ tracks: Row[]; media: Row[] }>) {
+export function PlaylistSettings(
+  handle: Handle<{ tracks: Row[]; media: Row[] }>,
+) {
   return () => (
     <>
       {handle.props.tracks.length ? (
@@ -285,7 +287,7 @@ function PlaylistSettings(handle: Handle<{ tracks: Row[]; media: Row[] }>) {
     </>
   );
 }
-function InvitesSettings(
+export function InvitesSettings(
   handle: Handle<{ invites: ReturnType<Community["invites"]> }>,
 ) {
   return () => (
@@ -368,6 +370,62 @@ function InvitesSettings(
     </>
   );
 }
+export function PageEditor(
+  handle: Handle<{ page: Row; media: Row[]; username: string }>,
+) {
+  return () => {
+    const { page, media, username } = handle.props;
+    return (
+      <>
+        <h1>edit page: {page.slug}</h1>
+        <p>
+          <a href="/settings">← back to settings</a> ·{" "}
+          <a href={`/u/${username}/page/${page.slug}`}>view page →</a>
+        </p>
+        <section class="panel">
+          <form method="post" action="/settings/pages" class="stack">
+            <input type="hidden" name="slug" value={String(page.slug)} />
+            <label>
+              title
+              <input
+                name="title"
+                defaultValue={String(page.title ?? "")}
+                required
+              />
+            </label>
+            <label>content</label>
+            <ContentEditor
+              id="edit_page_content"
+              value={String(page.content ?? "")}
+              format={String(page.content_format ?? "html")}
+              rows={16}
+            />
+            <LayoutSelect value={String(page.layout ?? "default")} />
+            <label>
+              visibility
+              <select name="is_public">
+                <option value="1" selected={Boolean(page.is_public)}>
+                  public
+                </option>
+                <option value="0" selected={!page.is_public}>
+                  private (draft)
+                </option>
+              </select>
+            </label>
+            <button type="submit">save page</button>
+          </form>
+          <MediaPicker
+            items={media}
+            editor="edit_page_content"
+            format={String(page.content_format ?? "html")}
+          />
+        </section>
+        <script type="module" src="/assets/fourm-codemirror.js" />
+      </>
+    );
+  };
+}
+
 export function Settings(
   handle: Handle<{
     profile: Row;

@@ -57,7 +57,7 @@ export function ForumEditor(handle: Handle<{ media: Row[]; post?: Row }>) {
               rows={10}
               required
               placeholder={post ? undefined : "write your post..."}
-              value={String(post?.content ?? "")}
+              defaultValue={String(post?.content ?? "")}
             />
           </label>
           <MediaPicker items={media} editor={editor} format="bbcode" />
@@ -103,6 +103,58 @@ export function ForumEditor(handle: Handle<{ media: Row[]; post?: Row }>) {
             <a href={`/forum/${post.thread_id}`}>back to thread</a>
           </p>
         ) : null}
+      </>
+    );
+  };
+}
+
+export function ThreadEditor(handle: Handle<{ thread: Row }>) {
+  return () => {
+    const { thread } = handle.props;
+    return (
+      <>
+        <h1>edit thread</h1>
+        <form method="post" action={`/forum/${thread.id}/edit`} class="stack">
+          <label>
+            title
+            <input
+              type="text"
+              name="title"
+              required
+              maxLength={200}
+              defaultValue={String(thread.title ?? "")}
+            />
+          </label>
+          <details class="panel" open>
+            <summary>
+              <h2>thread styling</h2>
+            </summary>
+            <div class="stack fourm-space-sm">
+              <label>
+                custom CSS
+                <textarea
+                  name="custom_css"
+                  rows={5}
+                  defaultValue={String(thread.custom_css ?? "")}
+                />
+              </label>
+              <label>
+                custom HTML
+                <textarea
+                  name="custom_html"
+                  rows={5}
+                  defaultValue={String(thread.custom_html ?? "")}
+                />
+              </label>
+            </div>
+          </details>
+          <div class="fourm-actions fourm-space-xs">
+            <button type="submit">save thread</button>
+          </div>
+        </form>
+        <p class="fourm-space-sm">
+          <a href={`/forum/${thread.id}`}>back to thread</a>
+        </p>
       </>
     );
   };

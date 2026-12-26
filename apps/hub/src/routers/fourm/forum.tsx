@@ -3,7 +3,12 @@ import { wantsJSON } from "../../fourm/http.ts";
 import { postContent } from "../../fourm/rendering.ts";
 import { forumJSON, threadJSON } from "../../fourm/view-json.ts";
 import { FourmError } from "../../orbs/fourm/store/index.ts";
-import { Forum, ForumEditor, renderThreadHtml } from "../../views/fourm.tsx";
+import {
+  Forum,
+  ForumEditor,
+  renderThreadHtml,
+  ThreadEditor,
+} from "../../views/fourm.tsx";
 import type { FourmActions, FourmRouterContext } from "./helpers.tsx";
 
 export function createForumActions(
@@ -16,11 +21,14 @@ export function createForumActions(
   | "createThread"
   | "previewPost"
   | "thread"
+  | "editThread"
+  | "editThreadSave"
   | "replyThread"
   | "watchThread"
   | "pinThread"
   | "lockThread"
   | "deleteThread"
+  | "editPost"
   | "editPostSave"
   | "deletePost"
 > {
@@ -190,6 +198,63 @@ export function createForumActions(
       const id = Number.parseInt(params.id, 10);
       await callOrb("deleteThread", [session.did, id], session.did);
       return Response.redirect(`${url.origin}/forum`, 303);
+    },
+
+    async editThread({ request, url, params }) {
+      const session = await readSession(request);
+      if (!session?.did) return redirectToLogin(url);
+      const id = Number.parseInt(params.id, 10);
+      if (!Number.isFinite(id)) throw new FourmError(404, "Thread not found");
+      const [viewer, thread] = await Promise.all([
+        resolveViewer(request),
+        callOrb("getThreadForEdit", [session.did, id], session.did),
+      ]);
+      if (!viewer) return redirectToLogin(url);
+      return renderDoc(
+        `edit thread · 4orm`,
+        viewer,
+        <ThreadEditor thread={thread} />,
+      );
+    },
+
+    async editThreadSave({ request, url, params }) {
+      const session = await readSession(request);
+      if (!session?.did) return redirectToLogin(url);
+      const id = Number.parseInt(params.id, 10);
+      if (!Number.isFinite(id)) throw new FourmError(404, "Thread not found");
+      const form = await request.formData();
+      await callOrb(
+        "editThread",
+        [
+          session.did,
+          id,
+          {
+            title: String(form.get("title") ?? ""),
+            custom_css: String(form.get("custom_css") ?? ""),
+            custom_html: String(form.get("custom_html") ?? ""),
+          },
+        ],
+        session.did,
+      );
+      return Response.redirect(`${url.origin}/forum/${id}`, 303);
+    },
+
+    async editPost({ request, url, params }) {
+      const session = await readSession(request);
+      if (!session?.did) return redirectToLogin(url);
+      const id = Number.parseInt(params.id, 10);
+      if (!Number.isFinite(id)) throw new FourmError(404, "Post not found");
+      const [viewer, post, snap] = await Promise.all([
+        resolveViewer(request),
+        callOrb("getPostForEdit", [session.did, id], session.did),
+        callOrb("settingsSnapshot", [session.did], session.did),
+      ]);
+      if (!viewer) return redirectToLogin(url);
+      return renderDoc(
+        "edit post · 4orm",
+        viewer,
+        <ForumEditor media={snap.media} post={post} />,
+      );
     },
 
     async editPostSave({ request, url, params }) {
