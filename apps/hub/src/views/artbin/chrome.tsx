@@ -260,7 +260,6 @@ export function ArtbinDocument(handle: Handle<ArtbinDocumentProps>) {
             image={ogImage}
             card={ogImage === "/og.png" ? "summary" : "summary_large_image"}
           />
-          <link rel="stylesheet" href="/assets/hui/fonts.css" />
           {head}
         </head>
         <body>

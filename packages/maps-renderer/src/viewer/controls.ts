@@ -495,7 +495,7 @@ export class WorldControls {
 
   private readonly onPointerDown = (): void => {
     this.canvas.focus({ preventScroll: true });
-    void this.canvas.requestPointerLock();
+    void Promise.resolve(this.canvas.requestPointerLock()).catch(() => {});
   };
 
   private get pointerLocked(): boolean {

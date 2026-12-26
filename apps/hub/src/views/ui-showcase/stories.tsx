@@ -119,7 +119,7 @@ export function UiPrimitivesPage(
                 label="Entity Name"
                 description="Canonical public display name"
               >
-                <Input id="demo-name" value="CoLab Software" />
+                <Input id="demo-name" defaultValue="CoLab Software" />
               </Field>
               <Field
                 id="demo-slug"
@@ -128,7 +128,7 @@ export function UiPrimitivesPage(
               >
                 <Input
                   id="demo-slug"
-                  value="CoLab_Software"
+                  defaultValue="CoLab_Software"
                   aria-invalid="true"
                 />
               </Field>
@@ -137,11 +137,11 @@ export function UiPrimitivesPage(
               <Textarea
                 id="demo-bio"
                 rows={3}
-                value="Design review platform for mechanical engineering teams."
+                defaultValue="Design review platform for mechanical engineering teams."
               />
             </Field>
             <Inline>
-              <Checkbox id="demo-member" checked>
+              <Checkbox id="demo-member" defaultChecked>
                 Verified techNL member
               </Checkbox>
               <div style="min-width:12rem">
