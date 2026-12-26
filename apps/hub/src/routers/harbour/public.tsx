@@ -636,30 +636,11 @@ export function createPublicActions(
         return workplaceSet.has(normWt);
       });
 
-      const pagedJobs = paginateItems(jobs, parsePaginationParams(sp, 25, 100));
       return renderHtml(
         <HarbourJobsPage
-          jobs={pagedJobs.items}
+          jobs={jobs}
           entities={allEntities}
           companiesWithJobs={companiesWithJobs}
-          pagination={{
-            total: pagedJobs.total,
-            limit: pagedJobs.limit,
-            offset: pagedJobs.offset,
-            basePath: "/jobs",
-            query: {
-              q,
-              affiliation,
-              tag,
-              sort: sort !== "grouped" ? sort : undefined,
-              technical: showNonTechnical ? "false" : undefined,
-              company: companySlugs.length > 0 ? companySlugs : undefined,
-              workplace:
-                sp.getAll("workplace").length > 0
-                  ? selectedWorkplaces
-                  : undefined,
-            },
-          }}
           filters={{
             q,
             affiliation,

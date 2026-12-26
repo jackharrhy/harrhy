@@ -23,12 +23,10 @@ import {
   resolveImageSrc,
 } from "./helpers.ts";
 import {
-  HarbourPaginationBar,
   HarbourRichText,
   HarbourShell,
   OrgLogo,
   WorkplaceBadge,
-  type HarbourPaginationInfo,
 } from "./shell.tsx";
 import {
   cardStrongStyles,
@@ -49,7 +47,6 @@ export interface HarbourJobsPageProps {
   jobs: readonly EnrichedHarbourJob[];
   entities: readonly EnrichedHarbourEntity[];
   companiesWithJobs?: readonly EnrichedHarbourEntity[];
-  pagination?: HarbourPaginationInfo;
   filters: {
     q?: string;
     affiliation?: string;
@@ -480,16 +477,12 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
 
             {hasActiveFilter || sortMode === "newest" ? (
               <p style="margin:0;font-size:0.875rem;color:var(--hui-muted)">
-                {props.pagination?.total ?? props.jobs.length} result
-                {(props.pagination?.total ?? props.jobs.length) === 1
-                  ? ""
-                  : "s"}
+                {props.jobs.length} result
+                {props.jobs.length === 1 ? "" : "s"}
                 {props.filters.q ? ` for "${props.filters.q}"` : ""}
               </p>
             ) : null}
           </div>
-
-          <HarbourPaginationBar info={props.pagination} placement="top" />
 
           {/* Company-grouped or newest-first Job Cards */}
           {sortMode === "newest" && sortedNewestJobs.length > 0 ? (
@@ -663,7 +656,6 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
               No jobs match these filters.
             </p>
           )}
-          <HarbourPaginationBar info={props.pagination} />
         </div>
       </HarbourShell>
     );
