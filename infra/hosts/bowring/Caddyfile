@@ -138,7 +138,7 @@
 		}
 		header @fourm_guestbook {
 			-X-Frame-Options
-			Content-Security-Policy "frame-ancestors 'self' https://*.4orm.harrhy.xyz"
+			+Content-Security-Policy "frame-ancestors 'self' https://*.4orm.harrhy.xyz"
 		}
 		encode zstd gzip
 		respond /api/dev/* 404
@@ -178,7 +178,7 @@
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		Content-Security-Policy "frame-ancestors 'self' https://4orm.harrhy.xyz"
+		+Content-Security-Policy "frame-ancestors 'self' https://4orm.harrhy.xyz"
 		-Server
 	}
 	request_body {

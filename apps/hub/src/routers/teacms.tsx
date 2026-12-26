@@ -135,11 +135,26 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         return safeCheck;
       }
       const stats = await hub.sites.getStorageStats(siteId, "http://localhost");
-      if (stats.totalBytes + file.size > stats.quotaBytes) {
+      const existingUploaded = stats.assets.find(
+        (a) => a.name === safeName && a.source === "uploaded",
+      );
+      const existingBytes = existingUploaded?.size ?? 0;
+      if (stats.totalBytes - existingBytes + file.size > stats.quotaBytes) {
         return {
           ok: false,
           status: 413,
           error: `Upload (${Math.ceil(file.size / 1024)} KB) exceeds site storage limit (${Math.round(stats.quotaBytes / (1024 * 1024))} MB).`,
+        };
+      }
+      const bytes = await file.arrayBuffer();
+      if (
+        stats.totalBytes - existingBytes + bytes.byteLength >
+        stats.quotaBytes
+      ) {
+        return {
+          ok: false,
+          status: 413,
+          error: `Upload (${Math.ceil(bytes.byteLength / 1024)} KB) exceeds site storage limit (${Math.round(stats.quotaBytes / (1024 * 1024))} MB).`,
         };
       }
       const r2Key = hub.media.mediaKey(siteId, safeName);
@@ -148,7 +163,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         typeof bucket.head === "function"
           ? Boolean(await bucket.head(r2Key))
           : Boolean(await bucket.get(r2Key));
-      await bucket.put(r2Key, await file.arrayBuffer(), {
+      await bucket.put(r2Key, bytes, {
         httpMetadata: { contentType: file.type || "application/octet-stream" },
       });
       const uploadedAt = new Date().toISOString();
@@ -159,7 +174,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         {
           name: safeName,
           mimeType: file.type || "application/octet-stream",
-          sizeBytes: file.size,
+          sizeBytes: bytes.byteLength,
           r2Key,
           uploadedAt,
         },
@@ -173,9 +188,15 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
             });
           });
         }
+        const status =
+          rpc.status === 400 &&
+          rpc.error &&
+          /storage quota|storage limit|exceed/i.test(rpc.error)
+            ? 413
+            : rpc.status;
         return {
           ok: false,
-          status: rpc.status,
+          status,
           error: rpc.error ?? "Upload failed",
         };
       }
@@ -184,7 +205,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         ok: true,
         asset: {
           name: safeName,
-          size: file.size,
+          size: bytes.byteLength,
           kind: kindFromName(safeName),
           url,
           source: "uploaded",

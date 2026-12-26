@@ -69,7 +69,10 @@ export function createPlowRouter(
         if (request.method === "OPTIONS" && isPublicApiPath(url.pathname)) {
           return new Response(null, { status: 204, headers: CORS_HEADERS });
         }
-        const csrfBlocked = checkCsrfOrigin(request, url);
+        const csrfBlocked = checkCsrfOrigin(
+          request,
+          resolvePublicRequestUrl(request),
+        );
         if (csrfBlocked) {
           return isPublicApiPath(url.pathname)
             ? withCors(csrfBlocked)

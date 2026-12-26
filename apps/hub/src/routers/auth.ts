@@ -3,20 +3,27 @@ import { get, post, route } from "remix/routes";
 import { currentLog } from "@harrhy/logger";
 import {
   AtprotoPdsClient,
+  buildAuthNonceCookie,
+  buildClearAuthNonceCookie,
   buildClearSessionCookies,
   buildOAuthClientMetadata,
   buildSessionCookie,
+  encodeBoundOAuthState,
+  generateAuthNonce,
   handleManagedSpaceCheckAccess,
   handleSpaceConfirmRegistration,
   handleSpaceUpdateNotification,
   isSafeRelativeRedirectPath,
   normalizeHandleInput,
+  readAuthNonceCookie,
   resolveExpectedCheckAccessIssuers,
   resolvePdsEndpoint,
   sealAuthBounce,
   sealSession,
+  sessionCookieName,
   SITE_SPACE_TYPE,
   verifyAtprotoServiceAuthJwt,
+  verifyBoundOAuthState,
   type AsyncKvAdapter,
   type OAuthClient,
   type PdsSession,
@@ -208,6 +215,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     nextSession: PdsSession,
     url: URL,
     next: string,
+    extraSetCookies?: readonly string[],
   ): Promise<Response> {
     const authMode = nextSession.authMode ?? "password";
     currentLog()?.set({
@@ -263,6 +271,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         const sharesCookie =
           targetUrl.origin === url.origin ||
           Boolean(
+            !url.origin.startsWith("https:") &&
             cookieDomain &&
             (targetUrl.hostname === cookieDomain ||
               targetUrl.hostname.endsWith(`.${cookieDomain}`)),
@@ -272,6 +281,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             cookieSession,
             targetUrl.origin,
             secret,
+            { authOrigin: url.origin },
           );
           const cb = new URL("/_auth/callback", targetUrl.origin);
           cb.searchParams.set("token", token);
@@ -286,12 +296,17 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       warnCurrentLog("auth.finish_signin_target_invalid", err);
     }
 
+    const headers = new Headers({
+      Location: location,
+      "Set-Cookie": setCookie,
+    });
+    for (const extra of extraSetCookies ?? []) {
+      headers.append("Set-Cookie", extra);
+    }
+
     return new Response(null, {
       status: 303,
-      headers: {
-        Location: location,
-        "Set-Cookie": setCookie,
-      },
+      headers,
     });
   }
 
@@ -348,11 +363,18 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             deps.getLocalDomain(),
           );
           const oauth = deps.createOAuthClient(url.origin);
+          const nonce = generateAuthNonce();
           const authUrl = await oauth.authorize(handle, {
-            state: next,
+            state: encodeBoundOAuthState(next, nonce),
           });
           currentLog()?.set({ "auth.mode": "oauth" });
-          return Response.redirect(authUrl.toString(), 303);
+          return new Response(null, {
+            status: 303,
+            headers: {
+              Location: authUrl.toString(),
+              "Set-Cookie": buildAuthNonceCookie(nonce, url.origin),
+            },
+          });
         } catch (err) {
           warnCurrentLog("auth.oauth_login_failed", err);
           return deps.renderLoginHtml({
@@ -367,13 +389,47 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         }
       },
 
-      async oauthCallback({ url }) {
+      async oauthCallback({ request, url }) {
         const fallback = deps.getDefaultAfterLoginUrl(url);
+        const cookieNonce = readAuthNonceCookie(request);
+        if (!cookieNonce) {
+          warnCurrentLog("auth.oauth_nonce_missing");
+          const loginRes = await deps.renderLoginHtml({
+            localDomain: deps.getLocalDomain(),
+            next: fallback,
+            error:
+              "Sign-in session expired or did not match this browser. Please try again.",
+            devLocalPds: deps.isDevLocalPds(),
+          });
+          const headers = new Headers(loginRes.headers);
+          headers.append("Set-Cookie", buildClearAuthNonceCookie(url.origin));
+          return new Response(loginRes.body, {
+            status: 403,
+            headers,
+          });
+        }
         try {
           const oauth = deps.createOAuthClient(url.origin);
           const { session: oauthSession, state } = await oauth.callback(
             url.searchParams,
           );
+          const verifiedState = verifyBoundOAuthState(state, cookieNonce);
+          if (!verifiedState.ok) {
+            warnCurrentLog("auth.oauth_nonce_mismatch");
+            const loginRes = await deps.renderLoginHtml({
+              localDomain: deps.getLocalDomain(),
+              next: fallback,
+              error:
+                "Sign-in session expired or did not match this browser. Please try again.",
+              devLocalPds: deps.isDevLocalPds(),
+            });
+            const headers = new Headers(loginRes.headers);
+            headers.append("Set-Cookie", buildClearAuthNonceCookie(url.origin));
+            return new Response(loginRes.body, {
+              status: 403,
+              headers,
+            });
+          }
           const did = oauthSession.did;
           const resolved = await resolvePdsEndpoint(did).catch((err) => {
             warnCurrentLog("auth.resolve_pds_failed", err, {
@@ -395,11 +451,13 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             isLocal,
             authMode: "oauth",
           };
-          const next = sanitizeNext(state, fallback, url);
-          return await finishSignIn(nextSession, url, next);
+          const next = sanitizeNext(verifiedState.next, fallback, url);
+          return await finishSignIn(nextSession, url, next, [
+            buildClearAuthNonceCookie(url.origin),
+          ]);
         } catch (err) {
           warnCurrentLog("auth.oauth_callback_failed", err);
-          return deps.renderLoginHtml({
+          const loginRes = await deps.renderLoginHtml({
             localDomain: deps.getLocalDomain(),
             next: fallback,
             error: toSafeAuthErrorMessage(
@@ -407,6 +465,12 @@ export function createAuthRouter(deps: AuthRouterDeps) {
               "Sign-in could not be completed. Please try again.",
             ),
             devLocalPds: deps.isDevLocalPds(),
+          });
+          const headers = new Headers(loginRes.headers);
+          headers.append("Set-Cookie", buildClearAuthNonceCookie(url.origin));
+          return new Response(loginRes.body, {
+            status: loginRes.status,
+            headers,
           });
         }
       },
@@ -442,9 +506,18 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           if (!password.trim() && !deps.isDevLocalPds()) {
             if (!isLocal) {
               const oauth = deps.createOAuthClient(url.origin);
-              const authUrl = await oauth.authorize(handle, { state: next });
+              const nonce = generateAuthNonce();
+              const authUrl = await oauth.authorize(handle, {
+                state: encodeBoundOAuthState(next, nonce),
+              });
               currentLog()?.set({ "auth.mode": "oauth" });
-              return Response.redirect(authUrl.toString(), 303);
+              return new Response(null, {
+                status: 303,
+                headers: {
+                  Location: authUrl.toString(),
+                  "Set-Cookie": buildAuthNonceCookie(nonce, url.origin),
+                },
+              });
             }
             throw new UserFacingAuthError("Password is required");
           }
@@ -586,6 +659,10 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         if (!targetRaw) {
           return Response.redirect(deps.getDefaultAfterLoginUrl(url), 303);
         }
+        const rawNonce = url.searchParams.get("nonce");
+        if (rawNonce !== null && !/^[A-Za-z0-9_-]{16,128}$/.test(rawNonce)) {
+          return new Response("Invalid auth nonce", { status: 400 });
+        }
         let targetUrl: URL;
         try {
           targetUrl = new URL(targetRaw);
@@ -617,6 +694,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           stripSessionTokens(session),
           targetUrl.origin,
           deps.getSessionSecret(),
+          rawNonce ? { nonce: rawNonce } : { authOrigin: url.origin },
         );
         const cb = new URL("/_auth/callback", targetUrl.origin);
         cb.searchParams.set("token", token);
@@ -695,9 +773,10 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           if (auth.startsWith("Bearer ")) {
             const tok = auth.slice("Bearer ".length).trim();
             if (tok) {
+              const cookieName = sessionCookieName(request);
               const synth = new Request(request.url, {
                 headers: {
-                  Cookie: `harrhy_session=${encodeURIComponent(tok)}`,
+                  Cookie: `${cookieName}=${encodeURIComponent(tok)}`,
                 },
               });
               session = await deps.getSession(synth);
@@ -729,9 +808,31 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           verifyServiceAuth: deps.isDevLocalPds()
             ? undefined
             : async (authHeader, space) => {
+                if (!authHeader?.startsWith("Bearer ")) {
+                  return false;
+                }
+                if (space.spaceType !== SITE_SPACE_TYPE) {
+                  return false;
+                }
                 const managingAppDid = deps.getManagingAppDid?.();
                 if (!managingAppDid) {
                   warnCurrentLog("spaces.missing_managing_app_did");
+                  return false;
+                }
+                const authorityAccess = await deps.checkManagedSpaceAccess?.(
+                  space.skey,
+                  space.authority,
+                );
+                if (!authorityAccess?.write) {
+                  warnCurrentLog(
+                    "spaces.untrusted_space_authority",
+                    undefined,
+                    {
+                      "space.uri": space.uri,
+                      "space.authority": space.authority,
+                      "space.skey": space.skey,
+                    },
+                  );
                   return false;
                 }
                 const expectedIssuers = await resolveExpectedCheckAccessIssuers(
@@ -761,10 +862,22 @@ export function createAuthRouter(deps: AuthRouterDeps) {
               });
               return { read: false, write: false };
             }
-            const decision = await deps.checkManagedSpaceAccess?.(
+            const authorityAccess = await deps.checkManagedSpaceAccess?.(
               space.skey,
-              repo,
+              space.authority,
             );
+            if (!authorityAccess?.write) {
+              currentLog()?.set({
+                "space.access": "denied_authority",
+                "space.authority": space.authority,
+                "space.skey": space.skey,
+              });
+              return { read: false, write: false };
+            }
+            const decision =
+              repo === space.authority
+                ? authorityAccess
+                : await deps.checkManagedSpaceAccess?.(space.skey, repo);
             if (!decision) {
               currentLog()?.set({
                 "space.access": "denied_site",

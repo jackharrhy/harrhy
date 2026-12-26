@@ -138,28 +138,50 @@ export function createCrossOriginGuard(
   return { check, middleware };
 }
 
+export const SINGLE_MIME_ESSENCE_RE =
+  /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i;
+
 export const ACTIVE_ASSET_MIME_TYPES = new Set<string>([
   "text/html",
   "application/xhtml+xml",
   "image/svg+xml",
   "text/xml",
   "application/xml",
+  "text/xsl",
   "text/javascript",
+  "text/javascript1.0",
+  "text/javascript1.1",
+  "text/javascript1.2",
+  "text/javascript1.3",
+  "text/javascript1.4",
+  "text/javascript1.5",
+  "text/jscript",
+  "text/livescript",
+  "text/ecmascript",
+  "text/x-javascript",
+  "text/x-ecmascript",
   "application/javascript",
   "application/x-javascript",
-  "text/ecmascript",
   "application/ecmascript",
+  "application/x-ecmascript",
+  "multipart/related",
+  "multipart/x-mixed-replace",
+  "message/rfc822",
+  "application/x-shockwave-flash",
 ]);
 
 export const ACTIVE_ASSET_EXTENSIONS = new Set<string>([
   ".html",
   ".htm",
   ".xhtml",
+  ".xht",
   ".shtml",
   ".mht",
   ".mhtml",
+  ".eml",
   ".svg",
   ".svgz",
+  ".swf",
   ".xml",
   ".xsl",
   ".js",
@@ -171,7 +193,7 @@ export function extractAssetExtension(candidate: string): string {
   const trimmed = candidate
     .trim()
     .toLowerCase()
-    .replace(/[./\\]+$/, "");
+    .replace(/[\s./\\]+$/, "");
   const leaf = trimmed.slice(
     Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1,
   );
@@ -183,10 +205,17 @@ export function isActiveAssetType(input: {
   readonly filename?: string | null;
   readonly contentType?: string | null;
 }): boolean {
-  if (input.contentType) {
-    const baseMime = (
-      ContentType.from(input.contentType).mediaType ?? ""
-    ).toLowerCase();
+  const rawType = input.contentType?.trim() ?? "";
+  if (rawType) {
+    if (/[\r\n,]/.test(rawType)) {
+      return true;
+    }
+    const baseMime = (ContentType.from(rawType).mediaType ?? "")
+      .trim()
+      .toLowerCase();
+    if (!SINGLE_MIME_ESSENCE_RE.test(baseMime)) {
+      return true;
+    }
     if (ACTIVE_ASSET_MIME_TYPES.has(baseMime) || baseMime.endsWith("+xml")) {
       return true;
     }
@@ -219,9 +248,27 @@ export function applySandboxedAssetHeaders(
   headers: Headers,
   options: SandboxedAssetHeaderOptions = {},
 ): Headers {
-  const rawType = options.contentType?.trim() || "application/octet-stream";
-  const resolvedContentType =
-    ContentType.from(rawType).toString() || "application/octet-stream";
+  const rawType = options.contentType?.trim() ?? "";
+  let resolvedContentType = "application/octet-stream";
+  let rejectedContentType = false;
+  if (rawType) {
+    if (/[\r\n,]/.test(rawType)) {
+      rejectedContentType = true;
+    } else {
+      const parsed = ContentType.from(rawType);
+      const baseMime = (parsed.mediaType ?? "").trim().toLowerCase();
+      const serialized = parsed.toString();
+      if (
+        !serialized ||
+        /[\r\n,]/.test(serialized) ||
+        !SINGLE_MIME_ESSENCE_RE.test(baseMime)
+      ) {
+        rejectedContentType = true;
+      } else {
+        resolvedContentType = serialized;
+      }
+    }
+  }
   headers.set("Content-Type", resolvedContentType);
   if (options.cacheControl !== undefined) {
     headers.set(
@@ -232,6 +279,7 @@ export function applySandboxedAssetHeaders(
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Content-Security-Policy", SANDBOX_ASSET_CSP);
   if (
+    rejectedContentType ||
     isActiveAssetType({
       filename: options.filename,
       contentType: resolvedContentType,

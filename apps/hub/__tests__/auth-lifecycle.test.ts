@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  HOST_AUTH_NONCE_COOKIE_NAME,
+  formatSiteSpaceUri,
+  generateWebCryptoEs256Key,
   handleAuthBounceCallback,
   readSessionFromRequest,
   unsealAuthBounce,
@@ -201,18 +204,52 @@ test("full sign-in -> /bounce -> /_auth/callback -> __Host-harrhy_session -> /lo
       null,
     );
 
-    const cbRes =
+    const fetchCallback = (req: Request) =>
       targetUrl.origin === "https://teacms.harrhy.xyz"
-        ? await cmsRouter.fetch(new Request(cbUrl))
-        : await handleAuthBounceCallback(cbUrl, SECRET);
+        ? cmsRouter.fetch(req)
+        : handleAuthBounceCallback(req, SECRET);
+
+    // Direct /bounce navigation triggers 1-hop browser-bound nonce challenge on /_auth/callback
+    const challengeRes = await fetchCallback(new Request(cbUrl));
+    assert.equal(challengeRes.status, 303);
+    const nonceSetCookie = challengeRes.headers.get("Set-Cookie") ?? "";
+    assert.match(nonceSetCookie, /^__Host-harrhy_auth_nonce=/);
+    const targetNonceCookie = extractCookiePair(
+      nonceSetCookie,
+      HOST_AUTH_NONCE_COOKIE_NAME,
+    )!;
+    assert.ok(targetNonceCookie);
+
+    const bounceWithNonceUrl = challengeRes.headers.get("Location")!;
+    const boundBounceRes = await authRouter.fetch(
+      new Request(bounceWithNonceUrl, {
+        headers: { Cookie: authCookiePair },
+      }),
+    );
+    assert.equal(boundBounceRes.status, 303);
+    const boundCbUrl = new URL(boundBounceRes.headers.get("Location")!);
+
+    // Cross-browser Login CSRF via unredeemed callback URL without matching nonce cookie is rejected
+    const csrfReplayRes = await fetchCallback(new Request(boundCbUrl));
+    assert.equal(csrfReplayRes.status, 401);
+
+    const cbRes = await fetchCallback(
+      new Request(boundCbUrl, { headers: { Cookie: targetNonceCookie } }),
+    );
     assert.equal(cbRes.status, 303);
     assert.equal(
       cbRes.headers.get("Location"),
       `${targetUrl.pathname}${targetUrl.search}`,
     );
-    const targetSetCookie = cbRes.headers.get("Set-Cookie") ?? "";
+    const targetSetCookies = cbRes.headers.getSetCookie();
+    const targetSetCookie = targetSetCookies[0] ?? "";
     assert.match(targetSetCookie, /^__Host-harrhy_session=/);
     assert.doesNotMatch(targetSetCookie, /Domain=/);
+    assert.equal(targetSetCookies.length, 2);
+    assert.match(
+      targetSetCookies[1]!,
+      /^__Host-harrhy_auth_nonce=;.*Max-Age=0/,
+    );
 
     if (targetUrl.origin === "https://teacms.harrhy.xyz") {
       const cmsCookiePair = extractCookiePair(
@@ -236,7 +273,7 @@ test("full sign-in -> /bounce -> /_auth/callback -> __Host-harrhy_session -> /lo
   );
   assert.equal(rejectedFourmSub.status, 400);
 
-  // 5. Same-origin POST /logout on teacms.harrhy.xyz passes checkCsrfOrigin and clears all 3 cookies
+  // 5. Same-origin POST /logout on teacms.harrhy.xyz passes checkCsrfOrigin and clears __Host-harrhy_session
   const cmsLogoutReq = new Request("https://teacms.harrhy.xyz/logout", {
     method: "POST",
     headers: {
@@ -252,9 +289,9 @@ test("full sign-in -> /bounce -> /_auth/callback -> __Host-harrhy_session -> /lo
     cmsLogoutRes.headers.get("Location"),
     "https://auth.harrhy.xyz/",
   );
-  assert.equal(cmsLogoutRes.headers.getSetCookie().length, 3);
+  assert.equal(cmsLogoutRes.headers.getSetCookie().length, 1);
 
-  // 6. POST /logout on auth.harrhy.xyz also clears __Host-harrhy_session + host-only & Domain=harrhy.xyz legacy cookies
+  // 6. POST /logout on auth.harrhy.xyz clears strictly __Host-harrhy_session on HTTPS
   const authLogoutRes = await authRouter.fetch(
     new Request("https://auth.harrhy.xyz/logout", {
       method: "POST",
@@ -266,13 +303,8 @@ test("full sign-in -> /bounce -> /_auth/callback -> __Host-harrhy_session -> /lo
   );
   assert.equal(authLogoutRes.status, 303);
   const authCleared = authLogoutRes.headers.getSetCookie();
-  assert.equal(authCleared.length, 3);
+  assert.equal(authCleared.length, 1);
   assert.match(authCleared[0]!, /^__Host-harrhy_session=;.*Max-Age=0/);
-  assert.match(authCleared[1]!, /^harrhy_session=; Path=\/;.*Max-Age=0/);
-  assert.match(
-    authCleared[2]!,
-    /^harrhy_session=; Path=\/; Domain=harrhy\.xyz;.*Max-Age=0/,
-  );
 
   resetAuthRateLimits();
 });
@@ -403,3 +435,277 @@ function makeOAuthLoginReq(): Request {
     body: fd,
   });
 }
+
+test("OAuth callback enforces browser-bound __Host-harrhy_auth_nonce cookie to block Login CSRF", async () => {
+  resetAuthRateLimits();
+  let capturedState = "";
+  let callbackCalls = 0;
+
+  const router = createAuthRouter({
+    getSession: (req) => readSessionFromRequest(req, SECRET),
+    getLocalDomain: () => "harrhy.xyz",
+    getSessionSecret: () => SECRET,
+    getCookieDomain: () => undefined,
+    getDefaultAfterLoginUrl: (u) => `${u.origin}/`,
+    isDevLocalPds: () => false,
+    getPdsUrl: () => "https://pds.harrhy.xyz",
+    createOAuthClient: () =>
+      ({
+        authorize: async (_handle: string, opts?: { state?: string }) => {
+          capturedState = opts?.state ?? "";
+          return new URL("https://bsky.social/oauth/authorize?state=opaque-1");
+        },
+        callback: async () => {
+          callbackCalls += 1;
+          return {
+            session: { did: "did:plc:aliceoauth" },
+            state: capturedState,
+          };
+        },
+      }) as never,
+    createDevSession: async () => {
+      throw new Error("unused");
+    },
+    renderLoginHtml: async (p) =>
+      new Response(`login:${p.error ?? ""}`, { status: 200 }),
+    renderClaimHtml: async () => new Response("claim", { status: 200 }),
+  });
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    Response.json({
+      id: "did:plc:aliceoauth",
+      alsoKnownAs: ["at://alice.bsky.social"],
+      service: [
+        {
+          id: "#atproto_pds",
+          type: "AtprotoPersonalDataServer",
+          serviceEndpoint: "https://bsky.social",
+        },
+      ],
+    })) as typeof fetch;
+
+  try {
+    const fd = new FormData();
+    fd.set("handle", "alice.bsky.social");
+    fd.set("next", "/");
+    const loginRes = await router.fetch(
+      new Request("https://auth.harrhy.xyz/oauth/login", {
+        method: "POST",
+        headers: { "X-Forwarded-For": "203.0.113.88" },
+        body: fd,
+      }),
+    );
+    assert.equal(loginRes.status, 303);
+    const nonceSetCookie = loginRes.headers.get("Set-Cookie") ?? "";
+    assert.match(nonceSetCookie, /^__Host-harrhy_auth_nonce=/);
+    const noncePair = extractCookiePair(
+      nonceSetCookie,
+      HOST_AUTH_NONCE_COOKIE_NAME,
+    )!;
+    assert.ok(noncePair);
+
+    // 1. Unredeemed /oauth/callback without nonce cookie is rejected BEFORE calling oauth.callback()
+    const noCookieRes = await router.fetch(
+      new Request(
+        "https://auth.harrhy.xyz/oauth/callback?code=code1&state=opaque-1",
+      ),
+    );
+    assert.equal(noCookieRes.status, 403);
+    assert.equal(callbackCalls, 0);
+    assert.equal(
+      noCookieRes.headers
+        .getSetCookie()
+        .some((c) => c.startsWith("__Host-harrhy_session=")),
+      false,
+    );
+
+    // 2. Wrong browser's nonce cookie is rejected without issuing __Host-harrhy_session
+    const wrongCookieRes = await router.fetch(
+      new Request(
+        "https://auth.harrhy.xyz/oauth/callback?code=code1&state=opaque-1",
+        {
+          headers: {
+            Cookie: `${HOST_AUTH_NONCE_COOKIE_NAME}=different-browser-nonce`,
+          },
+        },
+      ),
+    );
+    assert.equal(wrongCookieRes.status, 403);
+    assert.equal(
+      wrongCookieRes.headers
+        .getSetCookie()
+        .some((c) => c.startsWith("__Host-harrhy_session=")),
+      false,
+    );
+
+    // 3. Matching browser nonce cookie issues __Host-harrhy_session and clears __Host-harrhy_auth_nonce
+    const okRes = await router.fetch(
+      new Request(
+        "https://auth.harrhy.xyz/oauth/callback?code=code1&state=opaque-1",
+        { headers: { Cookie: noncePair } },
+      ),
+    );
+    assert.equal(okRes.status, 303);
+    const okCookies = okRes.headers.getSetCookie();
+    assert.ok(okCookies.some((c) => c.startsWith("__Host-harrhy_session=")));
+    assert.ok(
+      okCookies.some(
+        (c) =>
+          c.startsWith("__Host-harrhy_auth_nonce=;") && c.includes("Max-Age=0"),
+      ),
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    resetAuthRateLimits();
+  }
+});
+
+function base58BtcMultibase(bytes: Uint8Array): string {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let num = 0n;
+  for (const b of bytes) num = (num << 8n) + BigInt(b);
+  let encoded = "";
+  while (num > 0n) {
+    encoded = alphabet[Number(num % 58n)]! + encoded;
+    num /= 58n;
+  }
+  for (const b of bytes) {
+    if (b !== 0) break;
+    encoded = `1${encoded}`;
+  }
+  return `z${encoded}`;
+}
+
+test("GET /xrpc/com.atproto.managedspace.checkAccess verifies space.authority owns/writes site:<skey> before outbound DID resolution", async () => {
+  const dpopOrSigningKey = await generateWebCryptoEs256Key();
+  const pubJwk = dpopOrSigningKey.privateJwk as unknown as JsonWebKey;
+  const pubCryptoKey = await crypto.subtle.importKey(
+    "jwk",
+    { kty: "EC", crv: "P-256", x: pubJwk.x, y: pubJwk.y },
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["verify"],
+  );
+  const rawUncompressed = new Uint8Array(
+    await crypto.subtle.exportKey("raw", pubCryptoKey),
+  );
+  const compressed = new Uint8Array(35);
+  compressed[0] = 0x80;
+  compressed[1] = 0x24;
+  compressed[2] = (rawUncompressed[64]! & 1) === 0 ? 0x02 : 0x03;
+  compressed.set(rawUncompressed.subarray(1, 33), 3);
+  const publicKeyMultibase = base58BtcMultibase(compressed);
+
+  const signJwt = async (iss: string) => {
+    const now = Math.floor(Date.now() / 1000);
+    return dpopOrSigningKey.createJwt(
+      { alg: "ES256", typ: "JWT" } as never,
+      {
+        iss,
+        aud: "did:web:auth.harrhy.xyz#managedspace",
+        lxm: "com.atproto.managedspace.checkAccess",
+        iat: now,
+        exp: now + 60,
+      } as never,
+    );
+  };
+
+  let outboundFetches = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    outboundFetches += 1;
+    return Response.json({
+      id: "did:plc:jackowner",
+      verificationMethod: [
+        {
+          id: "did:plc:jackowner#atproto",
+          type: "Multikey",
+          controller: "did:plc:jackowner",
+          publicKeyMultibase,
+        },
+      ],
+      service: [
+        {
+          id: "#atproto_pds",
+          type: "AtprotoPersonalDataServer",
+          serviceEndpoint: "https://pds.harrhy.xyz",
+        },
+      ],
+    });
+  }) as typeof fetch;
+
+  try {
+    const makeRouter = (devLocalPds: boolean) =>
+      createAuthRouter({
+        getSession: async () => null,
+        getLocalDomain: () => "harrhy.xyz",
+        getSessionSecret: () => SECRET,
+        getCookieDomain: () => undefined,
+        getDefaultAfterLoginUrl: (u) => `${u.origin}/`,
+        isDevLocalPds: () => devLocalPds,
+        getPdsUrl: () => "https://pds.harrhy.xyz",
+        getManagingAppDid: () => "did:web:auth.harrhy.xyz#managedspace",
+        checkManagedSpaceAccess: async (skey, repo) => {
+          if (skey !== "jack") return null;
+          if (repo === "did:plc:jackowner") return { read: true, write: true };
+          if (repo === "did:plc:vieweronly")
+            return { read: true, write: false };
+          return { read: false, write: false };
+        },
+        createOAuthClient: () => {
+          throw new Error("unused");
+        },
+        createDevSession: async () => {
+          throw new Error("unused");
+        },
+        renderLoginHtml: async () => new Response("login"),
+        renderClaimHtml: async () => new Response("claim"),
+      });
+
+    const prodRouter = makeRouter(false);
+
+    // 1. Untrusted space.authority (arbitrary did:web or read-only viewer) is rejected with 401 and ZERO outbound network fetches
+    for (const untrustedAuthority of [
+      "did:web:ssrf-probe.example",
+      "did:plc:vieweronly",
+    ]) {
+      const spaceUri = formatSiteSpaceUri(untrustedAuthority, "jack");
+      const jwt = await signJwt(untrustedAuthority);
+      const res = await prodRouter.fetch(
+        new Request(
+          `https://auth.harrhy.xyz/xrpc/com.atproto.managedspace.checkAccess?space=${encodeURIComponent(spaceUri)}&repo=did:plc:jackowner`,
+          { headers: { Authorization: `Bearer ${jwt}` } },
+        ),
+      );
+      assert.equal(res.status, 401);
+      assert.equal(outboundFetches, 0);
+    }
+
+    // 2. In dev mode without service auth, untrusted space.authority returns { read: false, write: false }
+    const devRouter = makeRouter(true);
+    const devBadSpace = formatSiteSpaceUri("did:plc:attacker", "jack");
+    const devRes = await devRouter.fetch(
+      new Request(
+        `https://auth.harrhy.xyz/xrpc/com.atproto.managedspace.checkAccess?space=${encodeURIComponent(devBadSpace)}&repo=did:plc:jackowner`,
+      ),
+    );
+    assert.equal(devRes.status, 200);
+    assert.deepEqual(await devRes.json(), { read: false, write: false });
+
+    // 3. Authorized space.authority with write access resolves DID key and checks repo access
+    const validSpace = formatSiteSpaceUri("did:plc:jackowner", "jack");
+    const validJwt = await signJwt("did:plc:jackowner");
+    const okRes = await prodRouter.fetch(
+      new Request(
+        `https://auth.harrhy.xyz/xrpc/com.atproto.managedspace.checkAccess?space=${encodeURIComponent(validSpace)}&repo=did:plc:vieweronly`,
+        { headers: { Authorization: `Bearer ${validJwt}` } },
+      ),
+    );
+    assert.equal(okRes.status, 200);
+    assert.ok(outboundFetches > 0);
+    assert.deepEqual(await okRes.json(), { read: true, write: false });
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

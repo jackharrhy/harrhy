@@ -4,6 +4,7 @@ import { ContentDisposition } from "remix/headers/content-disposition";
 import { wantsJSON } from "../../fourm/http.ts";
 import { settingsJSON } from "../../fourm/view-json.ts";
 import { FourmError } from "../../orbs/fourm/store/index.ts";
+import { MAX_USER_STORAGE_BYTES } from "../../orbs/fourm/store/settings.ts";
 import {
   InvitesSettings,
   MediaLibrary,
@@ -22,7 +23,7 @@ import {
 } from "./helpers.tsx";
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-const MAX_USER_STORAGE_BYTES = 500 * 1024 * 1024;
+const MULTIPART_OVERHEAD_BYTES = 16 * 1024;
 const PUSH_UNCONFIGURED_MSG = "push notifications not configured on this host";
 
 function sanitizeFilename(raw: string): string {
@@ -113,6 +114,29 @@ export function createSettingsActions(
     return Response.redirect(`${url.origin}/settings`, 303);
   }
 
+  async function assertUploadContentLength(
+    request: Request,
+    actorDid: string,
+    userId: number,
+  ): Promise<void> {
+    const raw = request.headers.get("Content-Length");
+    if (raw === null) return;
+    const contentLength = Number(raw);
+    if (!Number.isFinite(contentLength) || contentLength < 0) {
+      throw new FourmError(400, "Invalid Content-Length header");
+    }
+    if (contentLength > MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES) {
+      throw new FourmError(413, "File exceeds 25 MB limit");
+    }
+    const stats = await callOrb("userStorageStats", [userId], actorDid);
+    if (
+      stats.total_bytes + contentLength >
+      MAX_USER_STORAGE_BYTES + MULTIPART_OVERHEAD_BYTES
+    ) {
+      throw new FourmError(413, "Storage quota (500 MB) exceeded");
+    }
+  }
+
   async function uploadToBucketAndRegister(
     actorDid: string,
     userId: number,
@@ -126,18 +150,28 @@ export function createSettingsActions(
     if (file.size > MAX_UPLOAD_BYTES) {
       throw new FourmError(413, "File exceeds 25 MB limit");
     }
-    if (isActiveAssetType({ filename: file.name, contentType: file.type })) {
+    const safeName = sanitizeFilename(file.name);
+    if (
+      isActiveAssetType({ filename: file.name, contentType: file.type }) ||
+      isActiveAssetType({ filename: safeName, contentType: file.type })
+    ) {
       throw new FourmError(415, "Unsupported file type");
     }
     const stats = await callOrb("userStorageStats", [userId], actorDid);
     if (stats.total_bytes + file.size > MAX_USER_STORAGE_BYTES) {
       throw new FourmError(413, "Storage quota (500 MB) exceeded");
     }
-    const safeName = sanitizeFilename(file.name);
-    const safeUser = sanitizeFilename(username);
-    const storagePath = `${safeUser}/${Date.now()}-${safeName}`;
-    const contentType = file.type || "application/octet-stream";
     const bytes = await file.arrayBuffer();
+    if (bytes.byteLength <= 0) throw new FourmError(400, "File is empty");
+    if (bytes.byteLength > MAX_UPLOAD_BYTES) {
+      throw new FourmError(413, "File exceeds 25 MB limit");
+    }
+    if (stats.total_bytes + bytes.byteLength > MAX_USER_STORAGE_BYTES) {
+      throw new FourmError(413, "Storage quota (500 MB) exceeded");
+    }
+    const safeUser = sanitizeFilename(username);
+    const storagePath = `${safeUser}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${safeName}`;
+    const contentType = file.type || "application/octet-stream";
     await bucket.put(storagePath, bytes, {
       httpMetadata: { contentType },
     });
@@ -607,6 +641,7 @@ export function createSettingsActions(
       }
       const viewer = await resolveViewer(request);
       if (!viewer) return notMemberResponse();
+      await assertUploadContentLength(request, session.did, viewer.id);
       const form = await request.formData();
       const file = form.get("file");
       if (!(file instanceof File)) {
@@ -650,6 +685,7 @@ export function createSettingsActions(
       if (!session?.did) return new Response("Unauthorized", { status: 401 });
       const viewer = await resolveViewer(request);
       if (!viewer) return new Response("Forbidden", { status: 403 });
+      await assertUploadContentLength(request, session.did, viewer.id);
       const form = await request.formData();
       const file = form.get("file");
       if (!(file instanceof File)) {

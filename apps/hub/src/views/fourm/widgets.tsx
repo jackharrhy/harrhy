@@ -1,8 +1,90 @@
 import { renderToString } from "remix/component/server";
+import sanitize from "sanitize-html";
 import { LocalTime } from "./time.tsx";
 import { unsafeHTML } from "remix/component";
 import type { Handle } from "remix/component";
 import type { Member, Row } from "../../fourm/types.ts";
+
+const GUESTBOOK_HTML_OPTIONS: sanitize.IOptions = {
+  allowedTags: [
+    "a",
+    "abbr",
+    "acronym",
+    "aside",
+    "audio",
+    "b",
+    "blockquote",
+    "br",
+    "center",
+    "cite",
+    "code",
+    "del",
+    "details",
+    "dfn",
+    "div",
+    "em",
+    "figcaption",
+    "figure",
+    "footer",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hr",
+    "i",
+    "img",
+    "ins",
+    "kbd",
+    "li",
+    "mark",
+    "marquee",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "q",
+    "s",
+    "section",
+    "small",
+    "span",
+    "strong",
+    "sub",
+    "summary",
+    "sup",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "time",
+    "tr",
+    "u",
+    "ul",
+    "video",
+  ],
+  allowedAttributes: {
+    "*": ["class", "title", "dir", "lang"],
+    a: ["href", "title", "target", "rel"],
+    img: ["src", "alt", "width", "height", "loading"],
+    video: ["src", "controls", "width", "height", "loop", "muted", "poster"],
+    audio: ["src", "controls", "loop", "muted"],
+    td: ["colspan", "rowspan"],
+    th: ["colspan", "rowspan"],
+    time: ["datetime"],
+    marquee: ["direction", "behavior", "scrollamount"],
+    details: ["open"],
+  },
+  allowedSchemes: ["http", "https", "mailto"],
+  allowProtocolRelative: false,
+};
+
+function sanitizeGuestbookHtml(raw: string): string {
+  return sanitize(raw, GUESTBOOK_HTML_OPTIONS);
+}
 
 const guestbookStyles =
   "\n      @layer base {\n        * { box-sizing: border-box; margin: 0; }\n        body {\n          font-family: Verdana, Tahoma, Arial, sans-serif;\n          font-size: 13px;\n          background: #ffffee;\n          color: #333;\n          padding: 10px;\n          line-height: 1.4;\n        }\n        h2 { font-size: 14px; margin-bottom: 8px; color: #000; }\n        a { color: #0000ee; }\n        a:visited { color: #551a8b; }\n        .gb-entry { border-bottom: 1px dashed #ccc; padding: 6px 0; }\n        .gb-entry:last-child { border-bottom: none; }\n        .gb-meta { font-size: 11px; color: #666; display: flex; align-items: center; gap: 6px; }\n        .gb-date { color: #999; }\n        .gb-message { margin-top: 2px; word-break: break-word; white-space: pre-wrap; font-family: monospace; }\n        .gb-empty { color: #999; font-style: italic; }\n        .gb-inline { display: inline; }\n        .gb-delete {\n          background: none; border: none; color: #cc0000;\n          cursor: pointer; font-size: 11px; padding: 0; text-decoration: underline;\n        }\n        .gb-form { margin-top: 10px; border-top: 2px solid #ccc; padding-top: 8px; }\n        .gb-form textarea { width: 100%; font: inherit; border: 2px inset #ccc; padding: 4px; resize: vertical; }\n        .gb-form button { margin-top: 4px; font: inherit; border: 2px outset #ccc; background: #eee; padding: 3px 10px; cursor: pointer; }\n        .gb-signin { color: #999; margin-top: 10px; font-size: 12px; }\n        .gb-signin a { color: #0000ee; }\n      }\n      ";
@@ -122,11 +204,10 @@ export async function guestbookDocument(props: {
   const html =
     "<!doctype html>" + (await renderToString(<Guestbook {...props} />));
   const end = html.lastIndexOf("</body>");
-  return (
-    html.slice(0, end) +
-    String(props.owner.guestbook_html ?? "") +
-    html.slice(end)
+  const safeCustomHtml = sanitizeGuestbookHtml(
+    String(props.owner.guestbook_html ?? ""),
   );
+  return html.slice(0, end) + safeCustomHtml + html.slice(end);
 }
 
 export function renderGuestbookEntriesHtml(props: {

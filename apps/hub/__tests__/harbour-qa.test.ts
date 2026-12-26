@@ -525,7 +525,7 @@ test("/manage bounce callback (__Host-harrhy_session), Secure cookies, /logout, 
     "/manage",
   );
 
-  // 7. POST /logout clears __Host-harrhy_session, legacy harrhy_session, and __harbour_view_as
+  // 7. POST /logout clears __Host-harrhy_session and __harbour_view_as (no legacy harrhy_session on HTTPS)
   const logoutRes = await router.fetch(
     new Request("https://siliconharbour.dev/logout", {
       method: "POST",
@@ -537,7 +537,10 @@ test("/manage bounce callback (__Host-harrhy_session), Secure cookies, /logout, 
   assert.equal(logoutRes.headers.get("Cache-Control"), "no-store");
   const logoutCookies = logoutRes.headers.getSetCookie();
   assert.ok(logoutCookies.some((c) => c.startsWith("__Host-harrhy_session=;")));
-  assert.ok(logoutCookies.some((c) => c.startsWith("harrhy_session=;")));
+  assert.equal(
+    logoutCookies.some((c) => c.startsWith("harrhy_session=;")),
+    false,
+  );
   assert.ok(logoutCookies.some((c) => c.startsWith("__harbour_view_as=;")));
 });
 

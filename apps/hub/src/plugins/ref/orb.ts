@@ -1,8 +1,18 @@
 import { and, asc, desc, eq, or } from "drizzle-orm";
 import { defineOrb, orbMethod, z } from "@harrhy/orbit";
+import { sanitizeHttpUrl } from "@harrhy/orbit/std";
 import {
+  MAX_CANVAS_EDGES,
+  MAX_CANVAS_ID_LENGTH,
+  MAX_CANVAS_LABEL_LENGTH,
+  MAX_CANVAS_NODES,
+  MAX_CANVAS_NODE_TEXT_LENGTH,
+  MAX_CANVAS_URL_LENGTH,
   parseJsonCanvas,
+  sanitizeCanvasAssetUrl,
   sanitizeCanvasColor,
+  sanitizePreviewImageUrl,
+  sanitizePreviewVideoUrl,
   serializeBoardToJsonCanvas,
 } from "@harrhy/canvas/json-canvas";
 import {
@@ -143,27 +153,68 @@ export const RefOrb = defineOrb({
           .get();
         if (!board) throw new Error("Board not found.");
 
-        const id = input.node.id?.trim() || makeId("n");
+        const id =
+          input.node.id?.trim().slice(0, MAX_CANVAS_ID_LENGTH) || makeId("n");
         const existing = ctx.db
           .select()
           .from(refNodes)
           .where(and(eq(refNodes.id, id), eq(refNodes.board_id, input.boardId)))
           .get();
 
+        let siblings: Array<{ z_index: number }> | undefined;
+        if (!existing) {
+          siblings = ctx.db
+            .select({ z_index: refNodes.z_index })
+            .from(refNodes)
+            .where(eq(refNodes.board_id, input.boardId))
+            .all();
+          if (siblings.length >= MAX_CANVAS_NODES) {
+            throw new Error(`Board cannot exceed ${MAX_CANVAS_NODES} nodes.`);
+          }
+        }
+
         let zIndex = input.node.zIndex;
         if (zIndex === undefined) {
           if (existing) {
             zIndex = existing.z_index;
           } else {
-            const siblings = ctx.db
-              .select({ z_index: refNodes.z_index })
-              .from(refNodes)
-              .where(eq(refNodes.board_id, input.boardId))
-              .all();
-            zIndex =
-              siblings.reduce((max, s) => Math.max(max, s.z_index), -1) + 1;
+            const list =
+              siblings ??
+              ctx.db
+                .select({ z_index: refNodes.z_index })
+                .from(refNodes)
+                .where(eq(refNodes.board_id, input.boardId))
+                .all();
+            zIndex = list.reduce((max, s) => Math.max(max, s.z_index), -1) + 1;
           }
         }
+
+        let linkUrl: string | null = null;
+        if (input.node.type === "link") {
+          linkUrl = sanitizeHttpUrl(input.node.url, {
+            maxLength: MAX_CANVAS_URL_LENGTH,
+          });
+          if (!linkUrl) {
+            throw new Error(
+              "Link node requires a valid http:// or https:// URL.",
+            );
+          }
+        }
+
+        let fileUrl: string | null = null;
+        if (input.node.type === "file") {
+          fileUrl = sanitizeCanvasAssetUrl(input.node.file);
+          if (!fileUrl) {
+            throw new Error(
+              "File node requires a valid http(s) URL or same-origin relative path.",
+            );
+          }
+        }
+
+        const groupBg =
+          input.node.type === "group"
+            ? sanitizeCanvasAssetUrl(input.node.background)
+            : null;
 
         const now = Date.now();
         const row: RefNodeRow = {
@@ -176,17 +227,22 @@ export const RefOrb = defineOrb({
           height: Math.max(48, Math.round(input.node.height)),
           z_index: Math.round(zIndex),
           color: sanitizeCanvasColor(input.node.color) ?? null,
-          text: input.node.type === "text" ? (input.node.text ?? "") : null,
-          file: input.node.type === "file" ? (input.node.file ?? null) : null,
-          subpath:
-            input.node.type === "file" ? (input.node.subpath ?? null) : null,
-          url: input.node.type === "link" ? (input.node.url ?? null) : null,
-          label:
-            input.node.type === "group" ? (input.node.label ?? null) : null,
-          background:
-            input.node.type === "group"
-              ? (input.node.background ?? null)
+          text:
+            input.node.type === "text"
+              ? (input.node.text ?? "").slice(0, MAX_CANVAS_NODE_TEXT_LENGTH)
               : null,
+          file: fileUrl,
+          subpath:
+            input.node.type === "file" && input.node.subpath
+              ? input.node.subpath.trim().slice(0, MAX_CANVAS_LABEL_LENGTH) ||
+                null
+              : null,
+          url: linkUrl,
+          label:
+            input.node.type === "group" && input.node.label
+              ? input.node.label.slice(0, MAX_CANVAS_LABEL_LENGTH)
+              : null,
+          background: groupBg,
           background_style:
             input.node.type === "group"
               ? (input.node.backgroundStyle ?? null)
@@ -309,7 +365,23 @@ export const RefOrb = defineOrb({
         edge: canvasEdgeInputSchema,
       }),
       (ctx, input) => {
-        const id = input.edge.id?.trim() || makeId("e");
+        const id =
+          input.edge.id?.trim().slice(0, MAX_CANVAS_ID_LENGTH) || makeId("e");
+        const existing = ctx.db
+          .select({ id: refEdges.id })
+          .from(refEdges)
+          .where(and(eq(refEdges.id, id), eq(refEdges.board_id, input.boardId)))
+          .get();
+        if (!existing) {
+          const siblings = ctx.db
+            .select({ id: refEdges.id })
+            .from(refEdges)
+            .where(eq(refEdges.board_id, input.boardId))
+            .all();
+          if (siblings.length >= MAX_CANVAS_EDGES) {
+            throw new Error(`Board cannot exceed ${MAX_CANVAS_EDGES} edges.`);
+          }
+        }
         const row: RefEdgeRow = {
           id,
           board_id: input.boardId,
@@ -320,7 +392,8 @@ export const RefOrb = defineOrb({
           to_side: input.edge.toSide ?? null,
           to_end: input.edge.toEnd ?? "arrow",
           color: sanitizeCanvasColor(input.edge.color) ?? null,
-          label: input.edge.label?.trim() || null,
+          label:
+            input.edge.label?.trim().slice(0, MAX_CANVAS_LABEL_LENGTH) || null,
         };
         ctx.db
           .insert(refEdges)
@@ -359,13 +432,21 @@ export const RefOrb = defineOrb({
     ),
 
     upsertLinkPreview: orbMethod(linkPreviewInputSchema, (ctx, input) => {
+      const safeUrl = sanitizeHttpUrl(input.url, {
+        maxLength: MAX_CANVAS_URL_LENGTH,
+      });
+      if (!safeUrl) {
+        throw new Error(
+          "Link preview requires a valid http:// or https:// URL.",
+        );
+      }
       const now = Date.now();
       const row: RefLinkPreviewRow = {
-        url: input.url.trim(),
+        url: safeUrl,
         title: input.title.trim().slice(0, 200),
         description: (input.description ?? "").trim().slice(0, 700),
-        image_url: input.imageUrl ?? null,
-        video_url: input.videoUrl ?? null,
+        image_url: sanitizePreviewImageUrl(input.imageUrl),
+        video_url: sanitizePreviewVideoUrl(input.videoUrl),
         site_name: (input.siteName ?? "").trim().slice(0, 100),
         fetched_at: now,
       };
@@ -401,15 +482,42 @@ export const RefOrb = defineOrb({
           })
           .run();
 
+        const boardNodeIds = new Set<string>();
+        const boardEdgeIds = new Set<string>();
         if (input.replace) {
           ctx.db.delete(refEdges).where(eq(refEdges.board_id, boardId)).run();
           ctx.db.delete(refNodes).where(eq(refNodes.board_id, boardId)).run();
+        } else {
+          for (const existing of ctx.db
+            .select({ id: refNodes.id })
+            .from(refNodes)
+            .where(eq(refNodes.board_id, boardId))
+            .all()) {
+            boardNodeIds.add(existing.id);
+          }
+          for (const existing of ctx.db
+            .select({ id: refEdges.id })
+            .from(refEdges)
+            .where(eq(refEdges.board_id, boardId))
+            .all()) {
+            boardEdgeIds.add(existing.id);
+          }
         }
 
         // Prefix node IDs if colliding across boards, keeping edge references consistent
         const idMap = new Map<string, string>();
-        for (let i = 0; i < parsed.nodes.length; i++) {
-          const n = parsed.nodes[i]!;
+        const cappedNodes = parsed.nodes.slice(0, MAX_CANVAS_NODES);
+        for (let i = 0; i < cappedNodes.length; i++) {
+          const n = cappedNodes[i]!;
+          const safeLinkUrl =
+            n.type === "link"
+              ? sanitizeHttpUrl(n.url, { maxLength: MAX_CANVAS_URL_LENGTH })
+              : null;
+          if (n.type === "link" && !safeLinkUrl) continue;
+          const safeFileUrl =
+            n.type === "file" ? sanitizeCanvasAssetUrl(n.file) : null;
+          if (n.type === "file" && !safeFileUrl) continue;
+
           const existingOther = ctx.db
             .select({ board_id: refNodes.board_id })
             .from(refNodes)
@@ -419,6 +527,11 @@ export const RefOrb = defineOrb({
             existingOther && existingOther.board_id !== boardId
               ? `${boardId}:${n.id}`
               : n.id;
+
+          if (!boardNodeIds.has(finalId)) {
+            if (boardNodeIds.size >= MAX_CANVAS_NODES) break;
+            boardNodeIds.add(finalId);
+          }
           idMap.set(n.id, finalId);
 
           const row: RefNodeRow = {
@@ -431,12 +544,22 @@ export const RefOrb = defineOrb({
             height: n.height,
             z_index: i,
             color: n.color ?? null,
-            text: n.type === "text" ? n.text : null,
-            file: n.type === "file" ? n.file : null,
-            subpath: n.type === "file" ? (n.subpath ?? null) : null,
-            url: n.type === "link" ? n.url : null,
-            label: n.type === "group" ? (n.label ?? null) : null,
-            background: n.type === "group" ? (n.background ?? null) : null,
+            text:
+              n.type === "text"
+                ? n.text.slice(0, MAX_CANVAS_NODE_TEXT_LENGTH)
+                : null,
+            file: safeFileUrl,
+            subpath:
+              n.type === "file" && n.subpath
+                ? n.subpath.slice(0, MAX_CANVAS_LABEL_LENGTH)
+                : null,
+            url: safeLinkUrl,
+            label:
+              n.type === "group" && n.label
+                ? n.label.slice(0, MAX_CANVAS_LABEL_LENGTH)
+                : null,
+            background:
+              n.type === "group" ? sanitizeCanvasAssetUrl(n.background) : null,
             background_style:
               n.type === "group" ? (n.backgroundStyle ?? null) : null,
             updated_at: now,
@@ -448,7 +571,7 @@ export const RefOrb = defineOrb({
             .run();
         }
 
-        for (const e of parsed.edges) {
+        for (const e of parsed.edges.slice(0, MAX_CANVAS_EDGES)) {
           const fromId = idMap.get(e.fromNode);
           const toId = idMap.get(e.toNode);
           if (!fromId || !toId) continue;
@@ -461,6 +584,10 @@ export const RefOrb = defineOrb({
             existingEdge && existingEdge.board_id !== boardId
               ? `${boardId}:${e.id}`
               : e.id;
+          if (!boardEdgeIds.has(finalEdgeId)) {
+            if (boardEdgeIds.size >= MAX_CANVAS_EDGES) break;
+            boardEdgeIds.add(finalEdgeId);
+          }
           const row: RefEdgeRow = {
             id: finalEdgeId,
             board_id: boardId,
@@ -471,7 +598,7 @@ export const RefOrb = defineOrb({
             to_side: e.toSide ?? null,
             to_end: e.toEnd ?? "arrow",
             color: e.color ?? null,
-            label: e.label ?? null,
+            label: e.label ? e.label.slice(0, MAX_CANVAS_LABEL_LENGTH) : null,
           };
           ctx.db
             .insert(refEdges)
@@ -480,13 +607,20 @@ export const RefOrb = defineOrb({
             .run();
         }
 
-        for (const lp of input.linkPreviews ?? []) {
+        for (const lp of (input.linkPreviews ?? []).slice(
+          0,
+          MAX_CANVAS_NODES,
+        )) {
+          const safeUrl = sanitizeHttpUrl(lp.url, {
+            maxLength: MAX_CANVAS_URL_LENGTH,
+          });
+          if (!safeUrl) continue;
           const row: RefLinkPreviewRow = {
-            url: lp.url.trim(),
+            url: safeUrl,
             title: lp.title.trim().slice(0, 200),
             description: (lp.description ?? "").trim().slice(0, 700),
-            image_url: lp.imageUrl ?? null,
-            video_url: lp.videoUrl ?? null,
+            image_url: sanitizePreviewImageUrl(lp.imageUrl),
+            video_url: sanitizePreviewVideoUrl(lp.videoUrl),
             site_name: (lp.siteName ?? "").trim().slice(0, 100),
             fetched_at: now,
           };

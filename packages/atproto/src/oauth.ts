@@ -229,6 +229,56 @@ export function createJsonKvSessionStore(
   };
 }
 
+function timingSafeEqualOAuthNonce(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  const len = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < len; i++) diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  return diff === 0;
+}
+
+/**
+ * Encodes post-login redirect `next` alongside a browser-bound `nonce` cookie
+ * inside the OAuth `appState` persisted by `StateStore`.
+ */
+export function encodeBoundOAuthState(next: string, nonce: string): string {
+  return JSON.stringify({ v: 1, nonce, next });
+}
+
+/**
+ * Verifies that the OAuth `appState` recovered on `/oauth/callback` matches
+ * the browser's `__Host-harrhy_auth_nonce` (or `harrhy_auth_nonce`) cookie.
+ */
+export function verifyBoundOAuthState(
+  rawState: string | null | undefined,
+  cookieNonce: string | null | undefined,
+): { ok: true; next: string } | { ok: false } {
+  if (!rawState || !cookieNonce) return { ok: false };
+  try {
+    const parsed = JSON.parse(rawState) as {
+      v?: unknown;
+      nonce?: unknown;
+      next?: unknown;
+    };
+    if (
+      parsed?.v !== 1 ||
+      typeof parsed.nonce !== "string" ||
+      !parsed.nonce ||
+      typeof parsed.next !== "string"
+    ) {
+      return { ok: false };
+    }
+    if (!timingSafeEqualOAuthNonce(parsed.nonce, cookieNonce)) {
+      return { ok: false };
+    }
+    return { ok: true, next: parsed.next };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export interface CreateAtprotoOAuthClientOptions {
   origin: string;
   handleResolver: string;

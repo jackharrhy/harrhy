@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   markdownToProseHtml,
   sanitizeProseLinkHref,
@@ -39,6 +42,22 @@ describe("TeaCMS upload allowlist, role checks & sandbox headers", () => {
       ["feed.xml", "application/xml"],
       ["photo.png", "text/html; charset=utf-8"],
       ["photo.png", "image/svg+xml"],
+      ["photo.png", "image/png, text/html"],
+      ["script.bin", "text/jscript"],
+      ["script.bin", "text/livescript"],
+      ["script.bin", "text/javascript1.5"],
+      ["script.bin", "text/x-javascript"],
+      ["script.bin", "text/x-ecmascript"],
+      ["script.bin", "application/x-ecmascript"],
+      ["sheet.bin", "text/xsl"],
+      ["archive.bin", "multipart/related"],
+      ["stream.bin", "multipart/x-mixed-replace"],
+      ["mail.bin", "message/rfc822"],
+      ["flash.bin", "application/x-shockwave-flash"],
+      ["doc.xht", "application/octet-stream"],
+      ["mail.eml", "application/octet-stream"],
+      ["movie.swf", "application/octet-stream"],
+      ["trailing.svg .", "image/png"],
     ] as const) {
       const res = validateTeaCmsAssetUpload(name, mime);
       assert.equal(res.ok, false, `expected ${name} (${mime}) to be rejected`);
@@ -222,13 +241,25 @@ describe("TeaCMS upload allowlist, role checks & sandbox headers", () => {
     assert.equal(uploadCalled, false);
   });
 
-  it("sets nosniff, sandbox CSP, attachment on active MIME, and rejects traversal in serveR2SiteAsset", async () => {
+  it("sets nosniff, sandbox CSP, attachment on active MIME, fallback sanitizedName, and rejects traversal in serveR2SiteAsset", async () => {
     const fakeBucket = {
       async get(key: string) {
-        if (key.endsWith("legacy.svg")) {
+        if (key === "sites/jack/legacy.svg" || key === "jack/legacy.svg") {
           return {
             body: "<svg></svg>",
             httpMetadata: { contentType: "image/svg+xml" },
+          };
+        }
+        if (key === "sites/jack/fallback.svg" || key === "jack/fallback.svg") {
+          return {
+            body: "<svg></svg>",
+            httpMetadata: { contentType: "application/octet-stream" },
+          };
+        }
+        if (key === "sites/jack/smuggled.png" || key === "jack/smuggled.png") {
+          return {
+            body: new Uint8Array([1, 2, 3]),
+            httpMetadata: { contentType: "image/png, text/html" },
           };
         }
         if (key.endsWith("pic.png")) {
@@ -259,6 +290,34 @@ describe("TeaCMS upload allowlist, role checks & sandbox headers", () => {
     );
     assert.equal(svgRes.headers.get("Content-Disposition"), "attachment");
 
+    // Request with "./fallback.svg" misses direct key and resolves sanitizedName "fallback.svg"
+    const fallbackSvgRes = await serveR2SiteAsset(
+      fakeEnv,
+      "jack",
+      "./fallback.svg",
+    );
+    assert.equal(fallbackSvgRes.status, 200);
+    assert.equal(
+      fallbackSvgRes.headers.get("Content-Disposition"),
+      "attachment",
+    );
+
+    // Comma-separated Content-Type metadata in R2 falls back to application/octet-stream + attachment
+    const smuggledMimeRes = await serveR2SiteAsset(
+      fakeEnv,
+      "jack",
+      "smuggled.png",
+    );
+    assert.equal(smuggledMimeRes.status, 200);
+    assert.equal(
+      smuggledMimeRes.headers.get("Content-Type"),
+      "application/octet-stream",
+    );
+    assert.equal(
+      smuggledMimeRes.headers.get("Content-Disposition"),
+      "attachment",
+    );
+
     const pngRes = await serveR2SiteAsset(fakeEnv, "jack", "pic.png");
     assert.equal(pngRes.status, 200);
     assert.equal(pngRes.headers.get("X-Content-Type-Options"), "nosniff");
@@ -267,6 +326,25 @@ describe("TeaCMS upload allowlist, role checks & sandbox headers", () => {
       "default-src 'none'; sandbox",
     );
     assert.equal(pngRes.headers.get("Content-Disposition"), null);
+  });
+
+  it("uses +Content-Security-Policy in bowring Caddyfile so upstream sandbox CSP is never overwritten", () => {
+    const caddyfilePath = join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../infra/hosts/bowring/Caddyfile",
+    );
+    const caddyfile = readFileSync(caddyfilePath, "utf8");
+    const cspLines = caddyfile
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.includes("Content-Security-Policy"));
+    assert.equal(cspLines.length, 2);
+    for (const line of cspLines) {
+      assert.ok(
+        line.startsWith("+Content-Security-Policy "),
+        `expected Caddyfile CSP directive to append with '+', got: ${line}`,
+      );
+    }
   });
 
   it("blocks /asset/site on auth/infra hosts, handles bad encoding, and rate-limits /_telemetry/vitals", async () => {

@@ -832,28 +832,12 @@ test("Artbin login open-redirect hardening, __Host-harrhy_session callback, mult
   assert.equal(logoutRes.status, 303);
   assert.equal(logoutRes.headers.get("Location"), "/");
   const clearCookies = logoutRes.headers.getSetCookie();
-  assert.equal(clearCookies.length, 3);
+  assert.equal(clearCookies.length, 1);
   assert.ok(
     clearCookies.some(
       (c) =>
         c.startsWith("__Host-harrhy_session=;") &&
         !/Domain=/i.test(c) &&
-        /Max-Age=0/.test(c),
-    ),
-  );
-  assert.ok(
-    clearCookies.some(
-      (c) =>
-        c.startsWith("harrhy_session=;") &&
-        !/Domain=/i.test(c) &&
-        /Max-Age=0/.test(c),
-    ),
-  );
-  assert.ok(
-    clearCookies.some(
-      (c) =>
-        c.startsWith("harrhy_session=;") &&
-        /Domain=harrhy\.xyz/i.test(c) &&
         /Max-Age=0/.test(c),
     ),
   );

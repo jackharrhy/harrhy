@@ -23,6 +23,8 @@ import {
   type FourmMediaRow,
 } from "./types.ts";
 
+export const MAX_USER_STORAGE_BYTES = 500 * 1024 * 1024;
+
 const ALLOWED_CARD_BORDERS = new Set([
   "solid",
   "double",
@@ -368,7 +370,14 @@ export function createSettingsMethods(
       alt_text?: string;
     },
   ) {
+    if (!Number.isFinite(input.size_bytes) || input.size_bytes < 0) {
+      throw new FourmError(400, "Invalid media size");
+    }
     const actor = requireActor(actorDid);
+    const stats = userStorageStats(actor.id);
+    if (stats.total_bytes + input.size_bytes > MAX_USER_STORAGE_BYTES) {
+      throw new FourmError(413, "Storage quota (500 MB) exceeded");
+    }
     const id = nextIntId(db, fourmMedia);
     db.insert(fourmMedia)
       .values({

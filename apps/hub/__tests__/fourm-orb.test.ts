@@ -760,17 +760,11 @@ describe("FourmOrb store", () => {
     assert.equal(logoutRes.status, 303);
     assert.equal(logoutRes.headers.get("Location"), "/");
     const cleared = logoutRes.headers.getSetCookie();
-    assert.equal(cleared.length, 3);
-    assert.ok(cleared.some((c) => c.startsWith("__Host-harrhy_session=;")));
-    assert.ok(
-      cleared.some(
-        (c) => c.startsWith("harrhy_session=;") && !c.includes("Domain="),
-      ),
-    );
+    assert.equal(cleared.length, 1);
     assert.ok(
       cleared.some(
         (c) =>
-          c.startsWith("harrhy_session=;") && c.includes("Domain=harrhy.xyz"),
+          c.startsWith("__Host-harrhy_session=;") && !c.includes("Domain="),
       ),
     );
   });
@@ -1194,6 +1188,12 @@ describe("FourmOrb store", () => {
       ["xss.svg", "image/svg+xml"],
       ["evil.js", "text/javascript"],
       ["disguised.png", "text/html"],
+      ["smuggled.svg!!!", "image/png"],
+      [`${"a".repeat(115)}.html.png`, "image/png"],
+      ["comma.png", "image/png, text/html"],
+      ["legacy.swf", "application/octet-stream"],
+      ["mail.eml", "text/plain"],
+      ["doc.xht", "application/octet-stream"],
     ] as const) {
       const fd = new FormData();
       fd.set(
@@ -1279,13 +1279,64 @@ describe("FourmOrb store", () => {
     );
     assert.equal(badSubUpload.status, 400);
 
-    // 500 MB per-user storage quota enforced before bucket.put
+    // 500 MB per-user storage quota enforced atomically in FourmStore.registerMedia + Content-Length pre-check + R2 rollback
     store.registerMedia("did:plc:lee", {
       storage_path: "lee/existing-huge.bin",
       mime_type: "application/octet-stream",
-      size_bytes: 500 * 1024 * 1024 - 10,
+      size_bytes: 500 * 1024 * 1024 - 40,
       alt_text: "",
     });
+
+    // Direct store.registerMedia rejects negative size_bytes (400) and over-quota writes (413)
+    assert.throws(
+      () =>
+        store.registerMedia("did:plc:lee", {
+          storage_path: "lee/neg.bin",
+          mime_type: "application/octet-stream",
+          size_bytes: -10,
+        }),
+      (err: unknown) =>
+        typeof err === "object" &&
+        err !== null &&
+        (err as { status?: number }).status === 400,
+    );
+    assert.throws(
+      () =>
+        store.registerMedia("did:plc:lee", {
+          storage_path: "lee/too-big.bin",
+          mime_type: "application/octet-stream",
+          size_bytes: 64,
+        }),
+      (err: unknown) =>
+        typeof err === "object" &&
+        err !== null &&
+        (err as { status?: number }).status === 413,
+    );
+
+    // Content-Length pre-check rejects oversized uploads BEFORE request.formData() runs
+    for (const endpoint of [
+      "https://4orm.harrhy.xyz/settings/media/upload",
+      "https://4orm.harrhy.xyz/api/media/quick-upload",
+    ]) {
+      const precheckReq = new Request(endpoint, {
+        method: "POST",
+        headers: {
+          "X-Actor": "lee",
+          "Content-Type": "multipart/form-data; boundary=---fake",
+          "Content-Length": String(30 * 1024 * 1024),
+        },
+        body: "unparsed",
+      });
+      let parsedForm = false;
+      precheckReq.formData = async () => {
+        parsedForm = true;
+        return new FormData();
+      };
+      const precheckRes = await router.fetch(precheckReq);
+      assert.equal(precheckRes.status, 413);
+      assert.equal(parsedForm, false);
+    }
+
     const overQuotaFd = new FormData();
     overQuotaFd.set(
       "file",
@@ -1299,6 +1350,42 @@ describe("FourmOrb store", () => {
       }),
     );
     assert.equal(overQuotaRes.status, 413);
+
+    // Concurrent uploads racing past userStorageStats pre-check: only one succeeds, the second rolls back from R2
+    const filesBeforeRace = files.size;
+    const raceFdA = new FormData();
+    raceFdA.set(
+      "file",
+      new File([new Uint8Array(25)], "race.png", { type: "image/png" }),
+    );
+    const raceFdB = new FormData();
+    raceFdB.set(
+      "file",
+      new File([new Uint8Array(25)], "race.png", { type: "image/png" }),
+    );
+    const [raceA, raceB] = await Promise.all([
+      router.fetch(
+        new Request("https://4orm.harrhy.xyz/settings/media/upload", {
+          method: "POST",
+          headers: { "X-Actor": "lee" },
+          body: raceFdA,
+        }),
+      ),
+      router.fetch(
+        new Request("https://4orm.harrhy.xyz/settings/media/upload", {
+          method: "POST",
+          headers: { "X-Actor": "lee" },
+          body: raceFdB,
+        }),
+      ),
+    ]);
+    const raceStatuses = [raceA.status, raceB.status].toSorted((a, b) => a - b);
+    assert.deepEqual(raceStatuses, [303, 413]);
+    assert.equal(files.size, filesBeforeRace + 1);
+    assert.ok(
+      store.userStorageStats(2).total_bytes <= 500 * 1024 * 1024,
+      "total stored bytes must never exceed 500 MB",
+    );
 
     // 9. Orb RPC maps 404 FourmError to OrbValidationError (4xx) instead of unhandled 500
     await assert.rejects(

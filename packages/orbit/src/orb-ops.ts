@@ -1,8 +1,151 @@
 import { eq, getTableColumns, getTableName, isTable } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
-import type { OrbContext, OrbMethodDef, OrbSchema } from "./orb.ts";
+import type {
+  OrbContext,
+  OrbDatabase,
+  OrbMethodDef,
+  OrbSchema,
+} from "./orb.ts";
 import type { RebacModel, RebacStore } from "./rebac.ts";
 import { OrbAuthError } from "./types.ts";
+
+const AUTHORIZED_ROW_BRAND: unique symbol = Symbol("orbit.AuthorizedRow");
+
+/**
+ * Unforgeable object capability witnessing that `actorDid` satisfied the Zanzibar
+ * ReBAC guard on `row`'s persisted scope (`scopeType:scopeId`).
+ *
+ * Row-mutating and tuple-minting helpers accept `AuthorizedRow<T>` so existing rows
+ * cannot be overwritten, deleted, retagged, or linked via caller-supplied scope IDs
+ * without authorizing the persisted row itself.
+ */
+export interface AuthorizedRow<T = Record<string, unknown>> {
+  readonly [AUTHORIZED_ROW_BRAND]: true;
+  readonly row: T;
+  readonly actorDid: string;
+  readonly scopeType: string;
+  readonly scopeId: string;
+}
+
+export interface AuthorizeExistingRowOptions<T = Record<string, unknown>> {
+  readonly rebac: RebacStore | undefined;
+  readonly actorDid: string | null;
+  readonly row: T;
+  readonly guard: { readonly objectType: string; readonly relation: string };
+  readonly scopeId?: string | null;
+  readonly operation?: string;
+  readonly systemId?: string;
+  /**
+   * When true, actors holding `system#<systemFallbackRelation ?? guard.relation>`
+   * or `system#superadmin` are also authorized.
+   */
+  readonly allowSystemFallback?: boolean;
+  readonly systemFallbackRelation?: string;
+  /**
+   * Optional caller-claimed scope assertion: for non-system actors, the row's
+   * persisted `scopeId` must be non-empty and match `expectedScopeId`.
+   */
+  readonly expectedScopeId?: string | null;
+}
+
+export function isAuthorizedRow<T = Record<string, unknown>>(
+  value: unknown,
+): value is AuthorizedRow<T> {
+  return Boolean(
+    value &&
+    typeof value === "object" &&
+    (value as Record<symbol, unknown>)[AUTHORIZED_ROW_BRAND] === true,
+  );
+}
+
+/**
+ * Verifies Zanzibar ReBAC authorization against an existing row's persisted scope
+ * and mints a frozen `AuthorizedRow<T>` capability token on success.
+ */
+export function authorizeExistingRow<T>(
+  options: AuthorizeExistingRowOptions<T>,
+): AuthorizedRow<T> {
+  const opName = options.operation ?? "mutation";
+  if (!options.actorDid) {
+    throw new OrbAuthError(`Authentication required for operation '${opName}'`);
+  }
+  const actorDid = options.actorDid;
+  const systemId = options.systemId ?? "default";
+  const persistedScope =
+    options.guard.objectType === "system"
+      ? systemId
+      : typeof options.scopeId === "string"
+        ? options.scopeId
+        : "";
+
+  if (!options.rebac) {
+    return Object.freeze({
+      [AUTHORIZED_ROW_BRAND]: true as const,
+      row: options.row,
+      actorDid,
+      scopeType: options.guard.objectType,
+      scopeId: persistedScope,
+    });
+  }
+
+  const fallbackRel = options.systemFallbackRelation ?? options.guard.relation;
+  const hasSystemAuth =
+    options.rebac.check("did", actorDid, fallbackRel, "system", systemId) ||
+    options.rebac.check("did", actorDid, "superadmin", "system", systemId);
+
+  if (!persistedScope) {
+    if (hasSystemAuth) {
+      return Object.freeze({
+        [AUTHORIZED_ROW_BRAND]: true as const,
+        row: options.row,
+        actorDid,
+        scopeType: "system",
+        scopeId: systemId,
+      });
+    }
+    throw new OrbAuthError(
+      `Missing scope '${options.guard.objectType}' for operation '${opName}'`,
+    );
+  }
+
+  if (
+    options.expectedScopeId !== undefined &&
+    !(Boolean(options.allowSystemFallback) && hasSystemAuth)
+  ) {
+    if (
+      !options.expectedScopeId ||
+      persistedScope !== options.expectedScopeId
+    ) {
+      throw new OrbAuthError(
+        `Forbidden: row belongs to '${options.guard.objectType}:${persistedScope}', not authorized scope '${options.expectedScopeId ?? ""}' for '${opName}'`,
+      );
+    }
+  }
+
+  const allowed =
+    options.rebac.check(
+      "did",
+      actorDid,
+      options.guard.relation,
+      options.guard.objectType,
+      persistedScope,
+    ) ||
+    (Boolean(options.allowSystemFallback) && hasSystemAuth);
+
+  if (!allowed) {
+    throw new OrbAuthError(
+      `Forbidden: ${actorDid} lacks ${options.guard.relation} on ${options.guard.objectType}:${persistedScope} for '${opName}'`,
+    );
+  }
+
+  return Object.freeze({
+    [AUTHORIZED_ROW_BRAND]: true as const,
+    row: options.row,
+    actorDid,
+    scopeType: options.guard.objectType,
+    scopeId: persistedScope,
+  });
+}
 
 export type OrbOperationKind = "upsert" | "delete" | "custom";
 
@@ -202,7 +345,7 @@ function enforceOperationGuard(
 function assertNoLockedColumnMutation(
   tableName: string,
   lockedCols: readonly string[] | undefined,
-  existing: Record<string, unknown>,
+  authorized: AuthorizedRow,
   payload: Record<string, unknown>,
 ): void {
   if (!lockedCols || lockedCols.length === 0) return;
@@ -210,11 +353,50 @@ function assertNoLockedColumnMutation(
     if (
       Object.hasOwn(payload, col) &&
       payload[col] !== undefined &&
-      payload[col] !== existing[col]
+      payload[col] !== authorized.row[col]
     ) {
       throw new OrbLockedColumnError(tableName, col);
     }
   }
+}
+
+function updateAuthorizedRow<TSchema extends OrbSchema>(
+  db: OrbDatabase<TSchema>,
+  table: SQLiteTable,
+  tableName: string,
+  pkEntry: { propKey: string; column: SQLiteColumn },
+  pkName: string,
+  pkValue: unknown,
+  lockedCols: readonly string[] | undefined,
+  authorized: AuthorizedRow,
+  payload: Record<string, unknown>,
+): void {
+  assertNoLockedColumnMutation(tableName, lockedCols, authorized, payload);
+  const updateSet: Record<string, unknown> = {};
+  const lockedSet = new Set(lockedCols ?? []);
+  for (const [key, val] of Object.entries(payload)) {
+    if (key === pkEntry.propKey || key === pkName) continue;
+    if (lockedSet.has(key)) continue;
+    if (val !== undefined) {
+      updateSet[key] = val;
+    }
+  }
+  if (Object.keys(updateSet).length > 0) {
+    db.update(table)
+      .set(updateSet as never)
+      .where(eq(pkEntry.column, pkValue))
+      .run();
+  }
+}
+
+function deleteAuthorizedRow<TSchema extends OrbSchema>(
+  db: OrbDatabase<TSchema>,
+  table: SQLiteTable,
+  pkColumn: SQLiteColumn,
+  pkValue: unknown,
+  _authorized: AuthorizedRow,
+): void {
+  db.delete(table).where(eq(pkColumn, pkValue)).run();
 }
 
 function buildUpsertMethod<
@@ -261,6 +443,9 @@ function buildUpsertMethod<
       `Operation '${op.name}' references unknown primary key '${pkName}' on table '${tableName}'`,
     );
   }
+  const scopeEntry = op.scopeCol
+    ? findColumnBySqlName(table, op.scopeCol)
+    : null;
 
   return {
     async run(ctx, rawInput) {
@@ -270,6 +455,13 @@ function buildUpsertMethod<
           : {};
       if (hook?.prepare) {
         input = hook.prepare(ctx, input);
+      }
+
+      const actorDid = resolveActorDid(ctx.principal);
+      if (!actorDid) {
+        throw new OrbAuthError(
+          `Authentication required for operation '${op.name}'`,
+        );
       }
 
       const pkValue = input[pkEntry.propKey] ?? input[pkName];
@@ -287,53 +479,134 @@ function buildUpsertMethod<
         .all() as Record<string, unknown>[];
       const existing = existingRows[0] ?? null;
 
-      const actorDid = resolveActorDid(ctx.principal);
-      const {
-        actorDid: verifiedActor,
-        scopeType,
-        scopeId,
-      } = enforceOperationGuard(ctx.rebac, actorDid, op, input, systemId, {
-        allowSuperadminFallback: existing === null,
-      });
+      const scopePropKey = op.scopeCol
+        ? (scopeEntry?.propKey ?? op.scopeCol)
+        : null;
+      const existingScope =
+        existing !== null
+          ? op.guard.objectType === "system"
+            ? systemId
+            : op.scopeCol && scopePropKey
+              ? (() => {
+                  const raw = existing[scopePropKey] ?? existing[op.scopeCol];
+                  return typeof raw === "string" ? raw : "";
+                })()
+              : ""
+          : null;
 
-      if (existing) {
-        assertNoLockedColumnMutation(tableName, op.lockedCols, existing, input);
+      let authorizedExisting: AuthorizedRow | null = null;
+      let guardResult: { actorDid: string; scopeType: string; scopeId: string };
+      if (existing === null) {
+        guardResult = enforceOperationGuard(
+          ctx.rebac,
+          actorDid,
+          op,
+          input,
+          systemId,
+          { allowSuperadminFallback: true },
+        );
+      } else {
+        authorizedExisting = authorizeExistingRow({
+          rebac: ctx.rebac,
+          actorDid,
+          row: existing,
+          guard: op.guard,
+          scopeId: existingScope,
+          operation: op.name,
+          systemId,
+        });
+        guardResult = {
+          actorDid: authorizedExisting.actorDid,
+          scopeType: authorizedExisting.scopeType,
+          scopeId: authorizedExisting.scopeId,
+        };
+        if (op.scopeCol && scopePropKey && existingScope !== null) {
+          const hasInputScope =
+            Object.hasOwn(input, op.scopeCol) ||
+            (scopePropKey !== op.scopeCol &&
+              Object.hasOwn(input, scopePropKey));
+          const rawInputScope = Object.hasOwn(input, op.scopeCol)
+            ? input[op.scopeCol]
+            : input[scopePropKey];
+          if (hasInputScope && rawInputScope !== undefined) {
+            const inputScope =
+              typeof rawInputScope === "string" ? rawInputScope : "";
+            if (inputScope !== existingScope) {
+              guardResult = enforceOperationGuard(
+                ctx.rebac,
+                actorDid,
+                op,
+                { ...input, [op.scopeCol]: inputScope },
+                systemId,
+              );
+            }
+          }
+        }
+      }
+
+      if (authorizedExisting) {
+        assertNoLockedColumnMutation(
+          tableName,
+          op.lockedCols,
+          authorizedExisting,
+          input,
+        );
       }
 
       let payload = input;
       if (hook?.before) {
-        const modified = await hook.before(ctx, payload, existing);
+        const modified = await hook.before(
+          ctx,
+          payload,
+          authorizedExisting ? authorizedExisting.row : null,
+        );
         if (modified && typeof modified === "object") {
           payload = modified;
         }
       }
 
-      if (existing) {
-        assertNoLockedColumnMutation(
-          tableName,
-          op.lockedCols,
-          existing,
-          payload,
-        );
-      }
-
-      if (existing) {
-        const updateSet: Record<string, unknown> = {};
-        const lockedSet = new Set(op.lockedCols ?? []);
-        for (const [key, val] of Object.entries(payload)) {
-          if (key === pkEntry.propKey || key === pkName) continue;
-          if (lockedSet.has(key)) continue;
-          if (val !== undefined) {
-            updateSet[key] = val;
+      if (
+        authorizedExisting &&
+        op.scopeCol &&
+        scopePropKey &&
+        existingScope !== null
+      ) {
+        const hasPayloadScope =
+          Object.hasOwn(payload, op.scopeCol) ||
+          (scopePropKey !== op.scopeCol &&
+            Object.hasOwn(payload, scopePropKey));
+        const rawPayloadScope = Object.hasOwn(payload, op.scopeCol)
+          ? payload[op.scopeCol]
+          : payload[scopePropKey];
+        if (hasPayloadScope && rawPayloadScope !== undefined) {
+          const payloadScope =
+            typeof rawPayloadScope === "string" ? rawPayloadScope : "";
+          if (payloadScope !== existingScope) {
+            guardResult = enforceOperationGuard(
+              ctx.rebac,
+              actorDid,
+              op,
+              { ...payload, [op.scopeCol]: payloadScope },
+              systemId,
+            );
           }
         }
-        if (Object.keys(updateSet).length > 0) {
-          ctx.db
-            .update(table)
-            .set(updateSet as never)
-            .where(eq(pkEntry.column, pkValue))
-            .run();
-        }
+      }
+
+      const { actorDid: verifiedActor, scopeType, scopeId } = guardResult;
+
+      if (authorizedExisting) {
+        updateAuthorizedRow(
+          ctx.db,
+          table,
+          tableName,
+          pkEntry,
+          pkName,
+          pkValue,
+          op.lockedCols,
+          authorizedExisting,
+          payload,
+        );
       } else {
         ctx.db
           .insert(table)
@@ -431,6 +704,9 @@ function buildDeleteMethod<
       `Operation '${op.name}' references unknown primary key '${pkName}' on table '${tableName}'`,
     );
   }
+  const scopeEntry = op.scopeCol
+    ? findColumnBySqlName(table, op.scopeCol)
+    : null;
 
   return {
     async run(ctx, rawInput) {
@@ -442,11 +718,11 @@ function buildDeleteMethod<
         input = hook.prepare(ctx, input);
       }
       const actorDid = resolveActorDid(ctx.principal);
-      const {
-        actorDid: verifiedActor,
-        scopeType,
-        scopeId,
-      } = enforceOperationGuard(ctx.rebac, actorDid, op, input, systemId);
+      if (!actorDid) {
+        throw new OrbAuthError(
+          `Authentication required for operation '${op.name}'`,
+        );
+      }
 
       const pkValue = input[pkEntry.propKey] ?? input[pkName];
       if (pkValue === undefined || pkValue === null || pkValue === "") {
@@ -463,15 +739,90 @@ function buildDeleteMethod<
         .all() as Record<string, unknown>[];
       const existing = existingRows[0] ?? null;
 
+      let authorizedExisting: AuthorizedRow | null = null;
+      let guardResult: { actorDid: string; scopeType: string; scopeId: string };
+      if (existing !== null) {
+        const scopePropKey = op.scopeCol
+          ? (scopeEntry?.propKey ?? op.scopeCol)
+          : null;
+        const existingScope =
+          op.guard.objectType === "system"
+            ? systemId
+            : op.scopeCol && scopePropKey
+              ? (() => {
+                  const raw = existing[scopePropKey] ?? existing[op.scopeCol];
+                  return typeof raw === "string" ? raw : "";
+                })()
+              : "";
+        authorizedExisting = authorizeExistingRow({
+          rebac: ctx.rebac,
+          actorDid,
+          row: existing,
+          guard: op.guard,
+          scopeId: existingScope,
+          operation: op.name,
+          systemId,
+        });
+        guardResult = {
+          actorDid: authorizedExisting.actorDid,
+          scopeType: authorizedExisting.scopeType,
+          scopeId: authorizedExisting.scopeId,
+        };
+        if (op.scopeCol && scopePropKey) {
+          const hasInputScope =
+            Object.hasOwn(input, op.scopeCol) ||
+            (scopePropKey !== op.scopeCol &&
+              Object.hasOwn(input, scopePropKey));
+          const rawInputScope = Object.hasOwn(input, op.scopeCol)
+            ? input[op.scopeCol]
+            : input[scopePropKey];
+          if (hasInputScope && rawInputScope !== undefined) {
+            const inputScope =
+              typeof rawInputScope === "string" ? rawInputScope : "";
+            if (inputScope !== existingScope) {
+              enforceOperationGuard(
+                ctx.rebac,
+                actorDid,
+                op,
+                { ...input, [op.scopeCol]: inputScope },
+                systemId,
+              );
+            }
+          }
+        }
+      } else {
+        guardResult = enforceOperationGuard(
+          ctx.rebac,
+          actorDid,
+          op,
+          input,
+          systemId,
+        );
+      }
+      const { actorDid: verifiedActor, scopeType, scopeId } = guardResult;
+
       if (hook?.before) {
-        await hook.before(ctx, input, existing);
+        await hook.before(
+          ctx,
+          input,
+          authorizedExisting ? authorizedExisting.row : null,
+        );
       }
 
-      if (existing) {
-        ctx.db.delete(table).where(eq(pkEntry.column, pkValue)).run();
+      if (authorizedExisting) {
+        deleteAuthorizedRow(
+          ctx.db,
+          table,
+          pkEntry.column,
+          pkValue,
+          authorizedExisting,
+        );
       }
 
-      const result = { deleted: existing !== null, id: String(pkValue) };
+      const result = {
+        deleted: authorizedExisting !== null,
+        id: String(pkValue),
+      };
 
       if (hook?.after) {
         await hook.after(ctx, input, result, existing);

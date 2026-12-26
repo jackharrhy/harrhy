@@ -5,14 +5,18 @@ import {
   AtprotoAuthExpiredError,
   AtprotoPdsClient,
   BLOG_ENTRY_COLLECTION,
+  DEV_AUTH_NONCE_COOKIE_NAME,
+  DEV_COOKIE_NAME,
+  HOST_AUTH_NONCE_COOKIE_NAME,
   HOST_COOKIE_NAME,
-  LEGACY_COOKIE_NAME,
   SESSION_COOKIE_RE,
   SITE_PAGE_COLLECTION,
   SITE_SPACE_TYPE,
   assertSafePublicUrl,
+  buildAuthNonceCookie,
   buildBlogEntryRecord,
   buildClearSessionCookie,
+  buildClearSessionCookies,
   buildOAuthClientMetadata,
   buildSessionCookie,
   buildSitePageSpaceRecord,
@@ -20,11 +24,14 @@ import {
   createSsrfSafeFetch,
   didWebFromEndpoint,
   displayHandle,
+  encodeBoundOAuthState,
   ensureSiteAtprotoSpace,
   formatSiteSpaceUri,
+  generateAuthNonce,
   generateWebCryptoEs256Key,
   handleAuthBounceCallback,
   hasSessionCookie,
+  hashAuthNonce,
   handleManagedSpaceCheckAccess,
   handleSpaceConfirmRegistration,
   handleSpaceUpdateNotification,
@@ -41,6 +48,7 @@ import {
   unsealAuthBounce,
   unsealSession,
   verifyAtprotoServiceAuthJwt,
+  verifyBoundOAuthState,
 } from "../src/index.ts";
 
 test("normalizeHandleInput and displayHandle keep local *.harrhy.xyz accounts invisible", () => {
@@ -89,30 +97,48 @@ test("sealSession and unsealSession verify HMAC signatures, enforce exp, and ign
   });
   assert.equal(await readSessionFromRequest(legacyReq, secret), null);
 
-  const currentReq = new Request("https://cms.harrhy.xyz/", {
-    headers: { Cookie: `harrhy_session=${encodeURIComponent(sealed)}` },
+  // On HTTPS, DEV_COOKIE_NAME (`harrhy_session`) is strictly ignored
+  const httpsDevCookieReq = new Request("https://cms.harrhy.xyz/", {
+    headers: { Cookie: `${DEV_COOKIE_NAME}=${encodeURIComponent(sealed)}` },
   });
-  assert.deepEqual(await readSessionFromRequest(currentReq, secret), session);
+  assert.equal(await readSessionFromRequest(httpsDevCookieReq, secret), null);
 
-  // __Host-harrhy_session is preferred over legacy harrhy_session
+  // Behind a reverse proxy (`http://` + `X-Forwarded-Proto: https`), `harrhy_session` is also ignored
+  const proxiedHttpsDevCookieReq = new Request("http://cms.harrhy.xyz/", {
+    headers: {
+      "X-Forwarded-Proto": "https",
+      Cookie: `${DEV_COOKIE_NAME}=${encodeURIComponent(sealed)}`,
+    },
+  });
+  assert.equal(
+    await readSessionFromRequest(proxiedHttpsDevCookieReq, secret),
+    null,
+  );
+
+  // On plain HTTP local dev, DEV_COOKIE_NAME (`harrhy_session`) is accepted
+  const httpDevReq = new Request("http://cms.localhost:4200/", {
+    headers: { Cookie: `${DEV_COOKIE_NAME}=${encodeURIComponent(sealed)}` },
+  });
+  assert.deepEqual(await readSessionFromRequest(httpDevReq, secret), session);
+
+  // On HTTPS, ONLY __Host-harrhy_session is accepted, and an invalid __Host-harrhy_session never falls back to harrhy_session
   const hostSession = { ...session, did: "did:plc:hostwinner" };
   const hostSealed = await sealSession(hostSession, secret, 60);
   const bothReq = new Request("https://cms.harrhy.xyz/", {
     headers: {
-      Cookie: `${LEGACY_COOKIE_NAME}=${encodeURIComponent(sealed)}; ${HOST_COOKIE_NAME}=${encodeURIComponent(hostSealed)}`,
+      Cookie: `${DEV_COOKIE_NAME}=${encodeURIComponent(sealed)}; ${HOST_COOKIE_NAME}=${encodeURIComponent(hostSealed)}`,
     },
   });
   assert.deepEqual(await readSessionFromRequest(bothReq, secret), hostSession);
 
-  // Invalid __Host-harrhy_session falls back to valid legacy harrhy_session
-  const fallbackReq = new Request("https://cms.harrhy.xyz/", {
+  const noFallbackReq = new Request("https://cms.harrhy.xyz/", {
     headers: {
-      Cookie: `${HOST_COOKIE_NAME}=invalid.token; ${LEGACY_COOKIE_NAME}=${encodeURIComponent(sealed)}`,
+      Cookie: `${HOST_COOKIE_NAME}=invalid.token; ${DEV_COOKIE_NAME}=${encodeURIComponent(sealed)}`,
     },
   });
-  assert.deepEqual(await readSessionFromRequest(fallbackReq, secret), session);
+  assert.equal(await readSessionFromRequest(noFallbackReq, secret), null);
 
-  // Cookie builders: HTTPS host-only uses __Host-harrhy_session without Domain
+  // Cookie builders: HTTPS ALWAYS uses host-only __Host-harrhy_session without Domain
   const httpsCookie = buildSessionCookie(sealed, "https://cms.harrhy.xyz");
   assert.match(httpsCookie, /^__Host-harrhy_session=/);
   assert.match(httpsCookie, /Path=\//);
@@ -126,8 +152,11 @@ test("sealSession and unsealSession verify HMAC signatures, enforce exp, and ign
   assert.match(httpsClear, /Secure/);
   assert.match(httpsClear, /Max-Age=0/);
   assert.doesNotMatch(httpsClear, /Domain=/);
+  assert.deepEqual(buildClearSessionCookies("https://cms.harrhy.xyz"), [
+    httpsClear,
+  ]);
 
-  // HTTP localhost falls back to harrhy_session without Secure
+  // HTTP localhost uses DEV_COOKIE_NAME (`harrhy_session`) without Secure
   const httpCookie = buildSessionCookie(sealed, "http://cms.localhost:4200");
   assert.match(httpCookie, /^harrhy_session=/);
   assert.doesNotMatch(httpCookie, /Secure/);
@@ -138,19 +167,19 @@ test("sealSession and unsealSession verify HMAC signatures, enforce exp, and ign
   assert.doesNotMatch(httpClear, /Secure/);
   assert.match(httpClear, /Max-Age=0/);
 
-  // Explicit domain uses legacy harrhy_session with Domain=
+  // Even if options.domain is passed on HTTPS, __Host-harrhy_session remains strictly host-only
   const domainCookie = buildSessionCookie(sealed, "https://cms.harrhy.xyz", {
     domain: "harrhy.xyz",
   });
-  assert.match(domainCookie, /^harrhy_session=/);
-  assert.match(domainCookie, /Domain=harrhy\.xyz/);
+  assert.match(domainCookie, /^__Host-harrhy_session=/);
+  assert.doesNotMatch(domainCookie, /Domain=/);
 
   // hasSessionCookie & SESSION_COOKIE_RE match both cookie names
   assert.equal(SESSION_COOKIE_RE.test("__Host-harrhy_session=abc"), true);
   assert.equal(SESSION_COOKIE_RE.test("foo=1; harrhy_session=abc"), true);
   assert.equal(SESSION_COOKIE_RE.test("other_harrhy_session=abc"), false);
   assert.equal(hasSessionCookie(bothReq), true);
-  assert.equal(hasSessionCookie(currentReq), true);
+  assert.equal(hasSessionCookie(httpsDevCookieReq), true);
   assert.equal(hasSessionCookie(legacyReq), false);
 });
 
@@ -612,6 +641,14 @@ test("SSRF helpers block private IPv4, CGNAT, IPv6, and WHATWG hex-normalized IP
     "::ffff:6440:1",
     "::ffff:a00:1",
     "::ffff:c0a8:101",
+    "s3.harrhy.xyz",
+    "S3.HARRHY.XYZ.",
+    "artbin.s3.harrhy.xyz",
+    "51.222.138.167",
+    "::ffff:51.222.138.167",
+    "::ffff:33de:8aa7",
+    "2607:5300:205:200::c7e2",
+    "[2607:5300:0205:0200:0000:0000:0000:C7E2]",
     "user@example.com",
     "example.com/evil",
   ]) {
@@ -621,6 +658,13 @@ test("SSRF helpers block private IPv4, CGNAT, IPv6, and WHATWG hex-normalized IP
   assert.equal(isBlockedIpOrHost("example.com"), false);
   assert.equal(isBlockedIpOrHost("1.1.1.1"), false);
   assert.equal(isBlockedIpOrHost("2606:4700:4700::1111"), false);
+  assert.equal(isBlockedIpOrHost("2607:5300:205:200::1"), false);
+
+  assert.throws(() => assertSafePublicUrl("https://s3.harrhy.xyz/bucket/key"));
+  assert.throws(() => assertSafePublicUrl("https://51.222.138.167/"));
+  assert.throws(() =>
+    assertSafePublicUrl("https://[2607:5300:205:200::c7e2]/"),
+  );
 
   assert.throws(() => assertSafePublicUrl("https://[::ffff:7f00:1]/x"));
   assert.throws(() => assertSafePublicUrl("https://[::ffff:a9fe:a9fe]/latest"));
@@ -740,4 +784,138 @@ test("session and bounce tokens enforce typ separation and safe relative redirec
   assert.equal(isSafeRelativeRedirectPath("/\\evil.com"), false);
   assert.equal(isSafeRelativeRedirectPath("/ok\r\nSet-Cookie: a=b"), false);
   assert.equal(isSafeRelativeRedirectPath("/ok\x00evil"), false);
+});
+
+test("browser-bound auth nonce helpers protect OAuth state and /_auth/callback bounce redemption", async () => {
+  const secret = "nonce-binding-secret-123";
+  const session = {
+    did: "did:plc:jack123",
+    handle: "jack.harrhy.xyz",
+    accessJwt: "",
+    refreshJwt: "",
+    pdsUrl: "https://pds.harrhy.xyz",
+    isLocal: true,
+    authMode: "oauth" as const,
+  };
+
+  // OAuth state nonce binding
+  const oauthNonce = generateAuthNonce();
+  const httpsNonceCookie = buildAuthNonceCookie(
+    oauthNonce,
+    "https://auth.harrhy.xyz",
+  );
+  assert.match(
+    httpsNonceCookie,
+    new RegExp(`^${HOST_AUTH_NONCE_COOKIE_NAME}=`),
+  );
+  assert.match(httpsNonceCookie, /HttpOnly/);
+  assert.match(httpsNonceCookie, /SameSite=Lax/);
+  assert.match(httpsNonceCookie, /Secure/);
+
+  const httpNonceCookie = buildAuthNonceCookie(
+    oauthNonce,
+    "http://auth.localhost:4200",
+  );
+  assert.match(httpNonceCookie, new RegExp(`^${DEV_AUTH_NONCE_COOKIE_NAME}=`));
+  assert.doesNotMatch(httpNonceCookie, /Secure/);
+
+  const encodedState = encodeBoundOAuthState("/dashboard", oauthNonce);
+  assert.deepEqual(verifyBoundOAuthState(encodedState, oauthNonce), {
+    ok: true,
+    next: "/dashboard",
+  });
+  assert.deepEqual(verifyBoundOAuthState(encodedState, null), { ok: false });
+  assert.deepEqual(verifyBoundOAuthState(encodedState, "wrong-nonce"), {
+    ok: false,
+  });
+  assert.deepEqual(verifyBoundOAuthState("/plain-legacy-state", oauthNonce), {
+    ok: false,
+  });
+
+  // 1. Direct /bounce unbound token (`authOrigin` present, no `nonce`) initiates browser nonce challenge instead of logging victim in
+  const unboundToken = await sealAuthBounce(
+    session,
+    "https://siliconharbour.dev",
+    secret,
+    { authOrigin: "https://auth.harrhy.xyz" },
+  );
+  const challengeRes = await handleAuthBounceCallback(
+    new Request(
+      `https://siliconharbour.dev/_auth/callback?token=${encodeURIComponent(unboundToken)}&next=%2Fmanage`,
+    ),
+    secret,
+  );
+  assert.equal(challengeRes.status, 303);
+  const challengeLoc = new URL(challengeRes.headers.get("Location")!);
+  assert.equal(challengeLoc.origin, "https://auth.harrhy.xyz");
+  assert.equal(challengeLoc.pathname, "/bounce");
+  assert.equal(
+    challengeLoc.searchParams.get("next"),
+    "https://siliconharbour.dev/manage",
+  );
+  const nonceCommitment = challengeLoc.searchParams.get("nonce")!;
+  assert.ok(nonceCommitment);
+  const challengeSetCookie = challengeRes.headers.get("Set-Cookie") ?? "";
+  assert.match(challengeSetCookie, /^__Host-harrhy_auth_nonce=/);
+  const nonceCookiePair = challengeSetCookie.split(";")[0]!;
+
+  // 2. Nonce-bound bounce token is rejected (401) without matching cookie or with another browser's cookie
+  const boundToken = await sealAuthBounce(
+    session,
+    "https://siliconharbour.dev",
+    secret,
+    { nonce: nonceCommitment },
+  );
+  const missingCookieRes = await handleAuthBounceCallback(
+    new Request(
+      `https://siliconharbour.dev/_auth/callback?token=${encodeURIComponent(boundToken)}&next=%2Fmanage`,
+    ),
+    secret,
+  );
+  assert.equal(missingCookieRes.status, 401);
+
+  const wrongCookieRes = await handleAuthBounceCallback(
+    new Request(
+      `https://siliconharbour.dev/_auth/callback?token=${encodeURIComponent(boundToken)}&next=%2Fmanage`,
+      {
+        headers: {
+          Cookie: `${HOST_AUTH_NONCE_COOKIE_NAME}=${encodeURIComponent(generateAuthNonce())}`,
+        },
+      },
+    ),
+    secret,
+  );
+  assert.equal(wrongCookieRes.status, 401);
+
+  // 3. Matching browser nonce cookie redeems session and clears __Host-harrhy_auth_nonce
+  const okRes = await handleAuthBounceCallback(
+    new Request(
+      `https://siliconharbour.dev/_auth/callback?token=${encodeURIComponent(boundToken)}&next=%2Fmanage`,
+      { headers: { Cookie: nonceCookiePair } },
+    ),
+    secret,
+  );
+  assert.equal(okRes.status, 303);
+  assert.equal(okRes.headers.get("Location"), "/manage");
+  const okCookies = okRes.headers.getSetCookie();
+  assert.equal(okCookies.length, 2);
+  assert.match(okCookies[0]!, /^__Host-harrhy_session=/);
+  assert.match(okCookies[1]!, /^__Host-harrhy_auth_nonce=;.*Max-Age=0/);
+
+  const rawNonce = decodeURIComponent(
+    nonceCookiePair.slice(`${HOST_AUTH_NONCE_COOKIE_NAME}=`.length),
+  );
+  assert.equal(await hashAuthNonce(rawNonce), nonceCommitment);
+  assert.equal(
+    await unsealAuthBounce(boundToken, "https://siliconharbour.dev", secret, {
+      cookieNonce: null,
+    }),
+    null,
+  );
+  assert.deepEqual(
+    await unsealAuthBounce(boundToken, "https://siliconharbour.dev", secret, {
+      cookieNonce: rawNonce,
+    }),
+    session,
+  );
 });

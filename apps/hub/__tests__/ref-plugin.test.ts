@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import {
+  MAX_CANVAS_EDGES,
+  MAX_CANVAS_NODES,
+  MAX_CANVAS_NODE_TEXT_LENGTH,
   canonicalPreviewUrlKey,
   parseJsonCanvas,
   resolveCanvasColorCss,
@@ -11,6 +14,7 @@ import { OrbRuntime } from "@harrhy/orbit";
 import type { SitePluginAdminContext } from "@harrhy/teacms/plugins";
 import { parseAsUrl } from "../src/plugins/ref/view.tsx";
 import {
+  MAX_CANVAS_IMPORT_BYTES,
   buildBoardCanvas,
   handleRefPluginAction,
   refPlugin,
@@ -665,4 +669,213 @@ test("Ref plugin actions: board create/rename/delete, link unfurl caching, refre
   assert.equal(delRes.status, 303);
   const remainingBoards = (await runtime.readView("boards")) as RefBoardRow[];
   assert.equal(remainingBoards.length, 0);
+});
+
+test("RefOrb & importCanvasFile enforce URL scheme validation, file size cap (<= 2 MiB), node/edge count caps (<= 2,000), and text length caps", async () => {
+  const db = new DatabaseSync(":memory:");
+  const runtime = new OrbRuntime(db, RefOrb, { pollIntervalMs: 0 });
+  const base = "https://jack.harrhy.xyz/jack/plugins/ref/boards";
+
+  const board = (await runtime.callMethod(ACTOR, "createBoard", {
+    title: "Hardened Board",
+  })) as { id: string };
+
+  // 1. upsertNode rejects dangerous link URLs and unsafe file URLs
+  for (const badLink of [
+    "javascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "//evil.example/phish",
+    "file:///etc/passwd",
+  ]) {
+    await assert.rejects(
+      () =>
+        runtime.callMethod(ACTOR, "upsertNode", {
+          boardId: board.id,
+          node: {
+            type: "link",
+            x: 0,
+            y: 0,
+            width: 300,
+            height: 180,
+            url: badLink,
+          },
+        }),
+      /valid http:\/\/ or https:\/\/ URL/,
+    );
+  }
+
+  for (const badFile of [
+    "javascript:alert(1)",
+    "data:image/svg+xml,<svg onload=alert(1)>",
+    "//evil.example/img.png",
+    "/\\evil.example/img.png",
+    "relative/path.png",
+  ]) {
+    await assert.rejects(
+      () =>
+        runtime.callMethod(ACTOR, "upsertNode", {
+          boardId: board.id,
+          node: {
+            type: "file",
+            x: 0,
+            y: 0,
+            width: 300,
+            height: 180,
+            file: badFile,
+          },
+        }),
+      /valid http\(s\) URL or same-origin relative path/,
+    );
+  }
+
+  // 2. upsertLinkPreview rejects javascript: URLs and strips unsafe imageUrl / videoUrl
+  await assert.rejects(
+    () =>
+      runtime.callMethod(ACTOR, "upsertLinkPreview", {
+        url: "javascript:alert(1)",
+        title: "Bad",
+      }),
+    /valid http:\/\/ or https:\/\/ URL/,
+  );
+
+  const sanitizedPreviewRow = (await runtime.callMethod(
+    ACTOR,
+    "upsertLinkPreview",
+    {
+      url: "https://example.com/item",
+      title: "Clean Item",
+      imageUrl: "javascript:alert(1)",
+      videoUrl: "//evil.example/v.mp4",
+    },
+  )) as RefLinkPreviewRow;
+  assert.equal(sanitizedPreviewRow.image_url, null);
+  assert.equal(sanitizedPreviewRow.video_url, null);
+
+  // 3. RefOrb.importCanvas caps nodes/edges at 2,000, caps per-node text length, and drops unsafe URLs
+  const oversizedText = "X".repeat(MAX_CANVAS_NODE_TEXT_LENGTH + 2_000);
+  const importResult = (await runtime.callMethod(ACTOR, "importCanvas", {
+    title: "Capped Import",
+    canvas: {
+      nodes: [
+        {
+          id: "xss-link",
+          type: "link",
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 120,
+          url: "javascript:alert(1)",
+        },
+        {
+          id: "xss-file",
+          type: "file",
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 120,
+          file: "//evil.example/a.png",
+        },
+        ...Array.from({ length: MAX_CANVAS_NODES + 50 }, (_, i) => ({
+          id: `tn-${i}`,
+          type: "text",
+          x: i,
+          y: i,
+          width: 200,
+          height: 120,
+          text: i === 0 ? oversizedText : `t-${i}`,
+        })),
+      ],
+      edges: Array.from({ length: MAX_CANVAS_EDGES + 50 }, (_, i) => ({
+        id: `te-${i}`,
+        fromNode: `tn-${i % MAX_CANVAS_NODES}`,
+        toNode: `tn-${(i + 1) % MAX_CANVAS_NODES}`,
+      })),
+    },
+    linkPreviews: [
+      {
+        url: "javascript:alert(1)",
+        title: "Dropped",
+      },
+      {
+        url: "https://example.com/imported",
+        title: "Imported",
+        imageUrl: "data:text/html,bad",
+        videoUrl: "/\\evil.example/bad.mp4",
+      },
+    ],
+  })) as {
+    boardId: string;
+    nodeCount: number;
+    edgeCount: number;
+    canvas: ReturnType<typeof parseJsonCanvas>;
+  };
+
+  assert.equal(importResult.nodeCount, MAX_CANVAS_NODES);
+  assert.equal(importResult.edgeCount, MAX_CANVAS_EDGES);
+  const firstNode = importResult.canvas.nodes[0];
+  assert.equal(firstNode?.type, "text");
+  if (firstNode?.type === "text") {
+    assert.equal(firstNode.text.length, MAX_CANVAS_NODE_TEXT_LENGTH);
+  }
+  assert.ok(
+    !importResult.canvas.nodes.some(
+      (n) => n.id === "xss-link" || n.id === "xss-file",
+    ),
+  );
+
+  // Appending via replace: false onto a full 2,000-node board cannot exceed 2,000 nodes
+  const appendResult = (await runtime.callMethod(ACTOR, "importCanvas", {
+    boardId: importResult.boardId,
+    title: "Capped Import",
+    replace: false,
+    canvas: {
+      nodes: [
+        {
+          id: "extra-overflow-node",
+          type: "text",
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 120,
+          text: "overflow",
+        },
+      ],
+      edges: [],
+    },
+  })) as { nodeCount: number };
+  assert.equal(appendResult.nodeCount, MAX_CANVAS_NODES);
+
+  // 4. importCanvasFile rejects files > 2 MiB with 303 redirect to ?notice=canvas-too-large
+  const boardsBefore = (await runtime.readView("boards")) as RefBoardRow[];
+  const hugePayload = new Uint8Array(MAX_CANVAS_IMPORT_BYTES + 1024);
+  hugePayload.fill(0x20);
+  const hugeForm = new FormData();
+  hugeForm.set("intent", "importCanvasFile");
+  hugeForm.set(
+    "file",
+    new File([hugePayload], "huge.canvas", { type: "application/json" }),
+  );
+  const hugeRes = await handleRefPluginAction(
+    createTestPluginContext(
+      runtime,
+      new Request(base, { method: "POST", body: hugeForm }),
+    ),
+  );
+  assert.equal(hugeRes.status, 303);
+  assert.match(
+    hugeRes.headers.get("Location") ?? "",
+    /notice=canvas-too-large/,
+  );
+  const boardsAfter = (await runtime.readView("boards")) as RefBoardRow[];
+  assert.equal(boardsAfter.length, boardsBefore.length);
+
+  const tab = refPlugin.cms!.tabs![0]!;
+  const noticeRes = await tab.render(
+    createTestPluginContext(
+      runtime,
+      new Request(`${base}?notice=canvas-too-large`),
+    ),
+  );
+  assert.equal(noticeRes.status, 200);
+  assert.match(await noticeRes.text(), /exceeds 2 MiB limit/);
 });

@@ -499,6 +499,48 @@ const SAFE_HTML_DIV_CLASSES = new Set([
   "works-end",
 ]);
 
+const SAFE_BADGE_HEIGHT_RE =
+  /^(?:(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem|em|%)?|auto)$/i;
+const SAFE_BORDER_WIDTH_RE =
+  /^(?:(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem|em)|0|thin|medium|thick)$/i;
+const SAFE_BORDER_STYLE_RE =
+  /^(?:none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)$/i;
+const SAFE_BORDER_COLOR_RE =
+  /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|[a-z]{3,25}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/i;
+
+function sanitizeBadgeHeight(raw: string | undefined): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed || !SAFE_BADGE_HEIGHT_RE.test(trimmed)) return "auto";
+  return trimmed;
+}
+
+function sanitizeBadgeBorder(raw: string | undefined): string {
+  const trimmed = raw?.trim() ?? "";
+  if (
+    !trimmed ||
+    /[{};\\@<>]|url\s*\(|expression\s*\(|var\s*\(/i.test(trimmed)
+  ) {
+    return "none";
+  }
+  const tokens = trimmed.match(/rgba?\([^)]*\)|\S+/gi);
+  if (!tokens || tokens.length === 0 || tokens.length > 3) return "none";
+  let sawWidth = false;
+  let sawStyle = false;
+  let sawColor = false;
+  for (const tok of tokens) {
+    if (!sawWidth && SAFE_BORDER_WIDTH_RE.test(tok)) {
+      sawWidth = true;
+    } else if (!sawStyle && SAFE_BORDER_STYLE_RE.test(tok)) {
+      sawStyle = true;
+    } else if (!sawColor && SAFE_BORDER_COLOR_RE.test(tok)) {
+      sawColor = true;
+    } else {
+      return "none";
+    }
+  }
+  return tokens.join(" ");
+}
+
 function renderTrustedHtmlLine(
   line: string,
   key: string,
@@ -580,8 +622,10 @@ function renderTrustedHtmlLine(
     const alt = /\balt=["']([^"']*)["']/i.exec(imgAttrs)?.[1] ?? "";
     if (href && src && isSafeHref(href) && isSafeHref(src)) {
       const styleRaw = /\bstyle=["']([^"']+)["']/i.exec(imgAttrs)?.[1] ?? "";
-      const heightMatch = /height:\s*([^;]+)/i.exec(styleRaw);
-      const borderMatch = /border:\s*([^;]+)/i.exec(styleRaw);
+      const heightMatch = /(?:^|;)\s*height:\s*([^;]+)/i.exec(styleRaw);
+      const borderMatch = /(?:^|;)\s*border:\s*([^;]+)/i.exec(styleRaw);
+      const safeHeight = sanitizeBadgeHeight(heightMatch?.[1]);
+      const safeBorder = sanitizeBadgeBorder(borderMatch?.[1]);
       return (
         <a
           key={key}
@@ -595,8 +639,8 @@ function renderTrustedHtmlLine(
             alt={alt}
             mix={css({
               display: "inline-block",
-              height: heightMatch?.[1]?.trim() ?? "auto",
-              border: borderMatch?.[1]?.trim() ?? "none",
+              height: safeHeight,
+              border: safeBorder,
             })}
           />
         </a>

@@ -45,6 +45,35 @@ export interface MachineDrtSuite {
   readonly vectors: readonly MachineDrtVector[];
 }
 
+export interface RowTransitionDrtVector {
+  readonly label: string;
+  readonly kind: "upsert" | "delete";
+  readonly actorDid: string;
+  readonly guardObjType: string;
+  readonly guardRel: string;
+  readonly pk: string;
+  readonly dbHasRow: boolean;
+  readonly dbScope: string | null;
+  readonly existingScope: string | null;
+  readonly inputScope: string | null;
+  readonly expectedAllowed: boolean;
+  readonly expectedNextScope: string | null;
+}
+
+export interface ParentMintDrtVector {
+  readonly label: string;
+  readonly actorDid: string;
+  readonly entityId: string;
+  readonly entityKind: string;
+  readonly relatedEntityId: string;
+  readonly relatedEntityKind: string;
+  readonly expectedAllowed: boolean;
+  readonly probeEntityId: string;
+  readonly probeRel: string;
+  readonly probeBefore: boolean;
+  readonly probeAfter: boolean;
+}
+
 export const REBAC_DRT_SCENARIOS: readonly RebacDrtScenario[] = [
   {
     name: "harbour_multi_partner_delegation",
@@ -689,5 +718,236 @@ export const MACHINE_DRT_SUITES: readonly MachineDrtSuite[] = [
       { state: "offline", event: "failed", expected: "offline" },
       { state: "offline", event: "give_up", expected: null },
     ],
+  },
+];
+
+export const ROW_TRANSITION_DRT_VECTORS: readonly RowTransitionDrtVector[] = [
+  {
+    label: "insert into authorized tenant scope",
+    kind: "upsert",
+    actorDid: "did:plc:bob",
+    guardObjType: "entity",
+    guardRel: "moderator",
+    pk: "job-new-1",
+    dbHasRow: false,
+    dbScope: null,
+    existingScope: null,
+    inputScope: "acme",
+    expectedAllowed: true,
+    expectedNextScope: "acme",
+  },
+  {
+    label: "adversarial: insert into foreign tenant scope denied",
+    kind: "upsert",
+    actorDid: "did:plc:bob",
+    guardObjType: "entity",
+    guardRel: "moderator",
+    pk: "job-new-2",
+    dbHasRow: false,
+    dbScope: null,
+    existingScope: null,
+    inputScope: "beta",
+    expectedAllowed: false,
+    expectedNextScope: null,
+  },
+  {
+    label: "insert global null-scope row by superadmin allowed",
+    kind: "upsert",
+    actorDid: "did:plc:jack",
+    guardObjType: "entity",
+    guardRel: "manage_events",
+    pk: "ev-global-1",
+    dbHasRow: false,
+    dbScope: null,
+    existingScope: null,
+    inputScope: null,
+    expectedAllowed: true,
+    expectedNextScope: null,
+  },
+  {
+    label: "adversarial: insert global null-scope row by tenant mod denied",
+    kind: "upsert",
+    actorDid: "did:plc:bob",
+    guardObjType: "entity",
+    guardRel: "moderator",
+    pk: "job-global-1",
+    dbHasRow: false,
+    dbScope: null,
+    existingScope: null,
+    inputScope: null,
+    expectedAllowed: false,
+    expectedNextScope: null,
+  },
+  {
+    label: "update existing row in authorized scope",
+    kind: "upsert",
+    actorDid: "did:plc:bob",
+    guardObjType: "entity",
+    guardRel: "moderator",
+    pk: "job-acme-1",
+    dbHasRow: true,
+    dbScope: "acme",
+    existingScope: "acme",
+    inputScope: "acme",
+    expectedAllowed: true,
+    expectedNextScope: "acme",
+  },
+  {
+    label:
+      "adversarial: cross-tenant PK overwrite with attacker inputScope denied",
+    kind: "upsert",
+    actorDid: "did:plc:carol",
+    guardObjType: "entity",
+    guardRel: "moderator",
+    pk: "job-acme-1",
+    dbHasRow: true,
+    dbScope: "acme",
+    existingScope: "acme",
+    inputScope: "beta",
+    expectedAllowed: false,
+    expectedNextScope: null,
+  },
+  {
+    label:
+      "adversarial: cross-tenant reparenting to unauthorized target scope denied",
+    kind: "upsert",
+    actorDid: "did:plc:bob",
+    guardObjType: "entity",
+    guardRel: "moderator",
+    pk: "job-acme-1",
+    dbHasRow: true,
+    dbScope: "acme",
+    existingScope: "acme",
+    inputScope: "beta",
+    expectedAllowed: false,
+    expectedNextScope: null,
+  },
+  {
+    label: "legitimate bilateral reparenting across two authorized scopes",
+    kind: "upsert",
+    actorDid: "did:plc:alice",
+    guardObjType: "entity",
+    guardRel: "moderator",
+    pk: "job-acme-1",
+    dbHasRow: true,
+    dbScope: "acme",
+    existingScope: "acme",
+    inputScope: "technl",
+    expectedAllowed: true,
+    expectedNextScope: "technl",
+  },
+  {
+    label:
+      "adversarial: tenant mod cannot hijack existing global null-scope row",
+    kind: "upsert",
+    actorDid: "did:plc:bob",
+    guardObjType: "entity",
+    guardRel: "moderator",
+    pk: "ev-global-1",
+    dbHasRow: true,
+    dbScope: null,
+    existingScope: null,
+    inputScope: "acme",
+    expectedAllowed: false,
+    expectedNextScope: null,
+  },
+  {
+    label: "adversarial: cross-tenant delete with spoofed inputScope denied",
+    kind: "delete",
+    actorDid: "did:plc:carol",
+    guardObjType: "entity",
+    guardRel: "moderator",
+    pk: "job-acme-1",
+    dbHasRow: true,
+    dbScope: "acme",
+    existingScope: "acme",
+    inputScope: "beta",
+    expectedAllowed: false,
+    expectedNextScope: null,
+  },
+  {
+    label:
+      "authorized scoped delete omitting inputScope succeeds via existingScope",
+    kind: "delete",
+    actorDid: "did:plc:bob",
+    guardObjType: "entity",
+    guardRel: "moderator",
+    pk: "job-acme-1",
+    dbHasRow: true,
+    dbScope: "acme",
+    existingScope: "acme",
+    inputScope: null,
+    expectedAllowed: true,
+    expectedNextScope: null,
+  },
+];
+
+export const PARENT_MINT_DRT_VECTORS: readonly ParentMintDrtVector[] = [
+  {
+    label: "superadmin may link company under company",
+    actorDid: "did:plc:jack",
+    entityId: "acme",
+    entityKind: "company",
+    relatedEntityId: "technl",
+    relatedEntityKind: "company",
+    expectedAllowed: true,
+    probeEntityId: "beta",
+    probeRel: "moderator",
+    probeBefore: true,
+    probeAfter: true,
+  },
+  {
+    label:
+      "umbrella admin managing both child company and umbrella may mint parent",
+    actorDid: "did:plc:alice",
+    entityId: "acme",
+    entityKind: "company",
+    relatedEntityId: "technl",
+    relatedEntityKind: "umbrella",
+    expectedAllowed: true,
+    probeEntityId: "beta",
+    probeRel: "manage_entities",
+    probeBefore: false,
+    probeAfter: false,
+  },
+  {
+    label: "adversarial: unilateral parent hijack of foreign company denied",
+    actorDid: "did:plc:alice",
+    entityId: "beta",
+    entityKind: "company",
+    relatedEntityId: "technl",
+    relatedEntityKind: "umbrella",
+    expectedAllowed: false,
+    probeEntityId: "beta",
+    probeRel: "manage_entities",
+    probeBefore: false,
+    probeAfter: false,
+  },
+  {
+    label:
+      "adversarial: non-system admin linking two non-umbrella companies denied parent tuple",
+    actorDid: "did:plc:alice",
+    entityId: "acme",
+    entityKind: "company",
+    relatedEntityId: "technl",
+    relatedEntityKind: "company",
+    expectedAllowed: false,
+    probeEntityId: "beta",
+    probeRel: "moderator",
+    probeBefore: false,
+    probeAfter: false,
+  },
+  {
+    label: "adversarial: self-parent cycle denied",
+    actorDid: "did:plc:alice",
+    entityId: "technl",
+    entityKind: "company",
+    relatedEntityId: "technl",
+    relatedEntityKind: "umbrella",
+    expectedAllowed: false,
+    probeEntityId: "beta",
+    probeRel: "moderator",
+    probeBefore: false,
+    probeAfter: false,
   },
 ];

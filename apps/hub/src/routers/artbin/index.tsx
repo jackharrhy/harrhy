@@ -2146,8 +2146,8 @@ export function createArtbinRouter(
     return redirectToAuthBounce(getAuthOriginFn(url), nextUrl);
   });
 
-  const handleCallback = ({ url }: { url: URL }) =>
-    handleAuthBounceCallback(url, getSessionSecretFn(), {
+  const handleCallback = ({ request, url }: { request: Request; url: URL }) =>
+    handleAuthBounceCallback(request, getSessionSecretFn(), {
       domain: getCookieDomainFn(url),
     });
 

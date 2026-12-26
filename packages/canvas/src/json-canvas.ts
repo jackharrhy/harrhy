@@ -5,7 +5,47 @@
  * storage, auth, or framework dependencies.
  */
 
-import { parseHttpUrl } from "@harrhy/orbit/std";
+import { parseHttpUrl, sanitizeHttpUrl } from "@harrhy/orbit/std";
+
+export const MAX_CANVAS_NODES = 2_000;
+export const MAX_CANVAS_EDGES = 2_000;
+export const MAX_CANVAS_NODE_TEXT_LENGTH = 16_384;
+export const MAX_CANVAS_LABEL_LENGTH = 500;
+export const MAX_CANVAS_ID_LENGTH = 200;
+export const MAX_CANVAS_URL_LENGTH = 2_048;
+
+const SAFE_SAME_ORIGIN_PATH_RE = /^\/(?!\/|\\)/;
+
+function hasAsciiControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+export function sanitizeCanvasAssetUrl(
+  raw: string | null | undefined,
+): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    trimmed.length > MAX_CANVAS_URL_LENGTH ||
+    hasAsciiControlChars(trimmed)
+  ) {
+    return null;
+  }
+  if (SAFE_SAME_ORIGIN_PATH_RE.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed, "https://example.invalid");
+      return parsed.origin === "https://example.invalid" ? trimmed : null;
+    } catch {
+      return null;
+    }
+  }
+  return sanitizeHttpUrl(trimmed, { maxLength: MAX_CANVAS_URL_LENGTH });
+}
 
 export type JsonCanvasSide = "top" | "right" | "bottom" | "left";
 export type JsonCanvasEnd = "none" | "arrow";
@@ -196,14 +236,25 @@ export function sanitizePreviewImageUrl(
   if (typeof imageUrl !== "string") return null;
   const trimmed = imageUrl.trim();
   if (!trimmed || trimmed.startsWith("/previews/")) return null;
-  return trimmed;
+  return sanitizeCanvasAssetUrl(trimmed);
+}
+
+export function sanitizePreviewVideoUrl(
+  videoUrl: string | null | undefined,
+): string | null {
+  if (typeof videoUrl !== "string") return null;
+  const trimmed = videoUrl.trim();
+  if (!trimmed || trimmed.startsWith("/previews/")) return null;
+  return sanitizeCanvasAssetUrl(trimmed);
 }
 
 function normalizePreviewEntry(preview: BoardLinkPreview): BoardLinkPreview {
-  const sanitized = sanitizePreviewImageUrl(preview.imageUrl);
-  return sanitized === preview.imageUrl
+  const sanitizedImage = sanitizePreviewImageUrl(preview.imageUrl);
+  const sanitizedVideo = sanitizePreviewVideoUrl(preview.videoUrl);
+  return sanitizedImage === preview.imageUrl &&
+    sanitizedVideo === preview.videoUrl
     ? preview
-    : { ...preview, imageUrl: sanitized };
+    : { ...preview, imageUrl: sanitizedImage, videoUrl: sanitizedVideo };
 }
 
 export function lookupLinkPreview(
@@ -352,11 +403,22 @@ export function parseJsonCanvas(input: unknown): JsonCanvasDocument {
 
   const nodes: JsonCanvasNode[] = [];
   const seenNodeIds = new Set<string>();
+  const maxRawNodeScan = MAX_CANVAS_NODES * 4;
 
-  for (const item of rawNodes) {
+  for (
+    let idx = 0;
+    idx < rawNodes.length &&
+    idx < maxRawNodeScan &&
+    nodes.length < MAX_CANVAS_NODES;
+    idx++
+  ) {
+    const item = rawNodes[idx];
     if (!item || typeof item !== "object") continue;
     const n = item as Record<string, unknown>;
-    const id = typeof n.id === "string" && n.id.trim() ? n.id.trim() : "";
+    const id =
+      typeof n.id === "string" && n.id.trim()
+        ? n.id.trim().slice(0, MAX_CANVAS_ID_LENGTH)
+        : "";
     if (!id || seenNodeIds.has(id)) continue;
 
     const base: JsonCanvasNodeBase = {
@@ -373,29 +435,34 @@ export function parseJsonCanvas(input: unknown): JsonCanvasDocument {
       nodes.push({
         ...base,
         type: "text",
-        text: typeof n.text === "string" ? n.text : "",
+        text:
+          typeof n.text === "string"
+            ? n.text.slice(0, MAX_CANVAS_NODE_TEXT_LENGTH)
+            : "",
       });
       seenNodeIds.add(id);
-    } else if (
-      n.type === "file" &&
-      typeof n.file === "string" &&
-      n.file.trim()
-    ) {
+    } else if (n.type === "file" && typeof n.file === "string") {
+      const safeFile = sanitizeCanvasAssetUrl(n.file);
+      if (!safeFile) continue;
       const fileNode: JsonCanvasFileNode = {
         ...base,
         type: "file",
-        file: n.file.trim(),
+        file: safeFile,
       };
       if (typeof n.subpath === "string" && n.subpath.trim()) {
-        fileNode.subpath = n.subpath.trim();
+        fileNode.subpath = n.subpath.trim().slice(0, MAX_CANVAS_LABEL_LENGTH);
       }
       nodes.push(fileNode);
       seenNodeIds.add(id);
-    } else if (n.type === "link" && typeof n.url === "string" && n.url.trim()) {
+    } else if (n.type === "link" && typeof n.url === "string") {
+      const safeUrl = sanitizeHttpUrl(n.url, {
+        maxLength: MAX_CANVAS_URL_LENGTH,
+      });
+      if (!safeUrl) continue;
       nodes.push({
         ...base,
         type: "link",
-        url: n.url.trim(),
+        url: safeUrl,
       });
       seenNodeIds.add(id);
     } else if (n.type === "group") {
@@ -404,10 +471,11 @@ export function parseJsonCanvas(input: unknown): JsonCanvasDocument {
         type: "group",
       };
       if (typeof n.label === "string" && n.label.trim()) {
-        groupNode.label = n.label;
+        groupNode.label = n.label.slice(0, MAX_CANVAS_LABEL_LENGTH);
       }
-      if (typeof n.background === "string" && n.background.trim()) {
-        groupNode.background = n.background.trim();
+      if (typeof n.background === "string") {
+        const safeBg = sanitizeCanvasAssetUrl(n.background);
+        if (safeBg) groupNode.background = safeBg;
       }
       const bgStyle = asBgStyle(n.backgroundStyle);
       if (bgStyle) groupNode.backgroundStyle = bgStyle;
@@ -418,13 +486,30 @@ export function parseJsonCanvas(input: unknown): JsonCanvasDocument {
 
   const edges: JsonCanvasEdge[] = [];
   const seenEdgeIds = new Set<string>();
+  const maxRawEdgeScan = MAX_CANVAS_EDGES * 4;
 
-  for (const item of rawEdges) {
+  for (
+    let idx = 0;
+    idx < rawEdges.length &&
+    idx < maxRawEdgeScan &&
+    edges.length < MAX_CANVAS_EDGES;
+    idx++
+  ) {
+    const item = rawEdges[idx];
     if (!item || typeof item !== "object") continue;
     const e = item as Record<string, unknown>;
-    const id = typeof e.id === "string" && e.id.trim() ? e.id.trim() : "";
-    const fromNode = typeof e.fromNode === "string" ? e.fromNode.trim() : "";
-    const toNode = typeof e.toNode === "string" ? e.toNode.trim() : "";
+    const id =
+      typeof e.id === "string" && e.id.trim()
+        ? e.id.trim().slice(0, MAX_CANVAS_ID_LENGTH)
+        : "";
+    const fromNode =
+      typeof e.fromNode === "string"
+        ? e.fromNode.trim().slice(0, MAX_CANVAS_ID_LENGTH)
+        : "";
+    const toNode =
+      typeof e.toNode === "string"
+        ? e.toNode.trim().slice(0, MAX_CANVAS_ID_LENGTH)
+        : "";
     if (!id || seenEdgeIds.has(id) || !fromNode || !toNode) continue;
     if (!seenNodeIds.has(fromNode) || !seenNodeIds.has(toNode)) continue;
 
@@ -439,7 +524,9 @@ export function parseJsonCanvas(input: unknown): JsonCanvasDocument {
     if (toEnd) edge.toEnd = toEnd;
     const color = sanitizeCanvasColor(e.color);
     if (color) edge.color = color;
-    if (typeof e.label === "string" && e.label.trim()) edge.label = e.label;
+    if (typeof e.label === "string" && e.label.trim()) {
+      edge.label = e.label.slice(0, MAX_CANVAS_LABEL_LENGTH);
+    }
 
     edges.push(edge);
     seenEdgeIds.add(id);
@@ -487,6 +574,7 @@ export function serializeBoardToJsonCanvas(
   const validIds = new Set<string>();
 
   for (const row of sorted) {
+    if (nodes.length >= MAX_CANVAS_NODES) break;
     const base: JsonCanvasNodeBase = {
       id: row.id,
       x: Math.round(row.x),
@@ -498,24 +586,37 @@ export function serializeBoardToJsonCanvas(
     if (color) base.color = color;
 
     if (row.type === "text") {
-      nodes.push({ ...base, type: "text", text: row.text ?? "" });
+      nodes.push({
+        ...base,
+        type: "text",
+        text: (row.text ?? "").slice(0, MAX_CANVAS_NODE_TEXT_LENGTH),
+      });
       validIds.add(row.id);
     } else if (row.type === "file" && row.file) {
+      const safeFile = sanitizeCanvasAssetUrl(row.file);
+      if (!safeFile) continue;
       const node: JsonCanvasFileNode = {
         ...base,
         type: "file",
-        file: row.file,
+        file: safeFile,
       };
-      if (row.subpath) node.subpath = row.subpath;
+      if (row.subpath) {
+        node.subpath = row.subpath.slice(0, MAX_CANVAS_LABEL_LENGTH);
+      }
       nodes.push(node);
       validIds.add(row.id);
     } else if (row.type === "link" && row.url) {
-      nodes.push({ ...base, type: "link", url: row.url });
+      const safeUrl = sanitizeHttpUrl(row.url, {
+        maxLength: MAX_CANVAS_URL_LENGTH,
+      });
+      if (!safeUrl) continue;
+      nodes.push({ ...base, type: "link", url: safeUrl });
       validIds.add(row.id);
     } else if (row.type === "group") {
       const node: JsonCanvasGroupNode = { ...base, type: "group" };
-      if (row.label) node.label = row.label;
-      if (row.background) node.background = row.background;
+      if (row.label) node.label = row.label.slice(0, MAX_CANVAS_LABEL_LENGTH);
+      const safeBg = sanitizeCanvasAssetUrl(row.background);
+      if (safeBg) node.background = safeBg;
       const bgStyle = asBgStyle(row.background_style);
       if (bgStyle) node.backgroundStyle = bgStyle;
       nodes.push(node);
@@ -525,6 +626,7 @@ export function serializeBoardToJsonCanvas(
 
   const edges: JsonCanvasEdge[] = [];
   for (const row of edgeRows) {
+    if (edges.length >= MAX_CANVAS_EDGES) break;
     if (!validIds.has(row.from_node) || !validIds.has(row.to_node)) continue;
     const edge: JsonCanvasEdge = {
       id: row.id,
@@ -541,7 +643,7 @@ export function serializeBoardToJsonCanvas(
     if (toEnd) edge.toEnd = toEnd;
     const color = sanitizeCanvasColor(row.color);
     if (color) edge.color = color;
-    if (row.label) edge.label = row.label;
+    if (row.label) edge.label = row.label.slice(0, MAX_CANVAS_LABEL_LENGTH);
     edges.push(edge);
   }
 

@@ -1,10 +1,12 @@
 import { JsonScript } from "@harrhy/orbit/remix";
+import { sanitizeHttpUrl } from "@harrhy/orbit/std";
 import { css } from "remix/component";
 import { ContentDisposition } from "remix/headers/content-disposition";
 import {
   canonicalPreviewUrlKey,
   parseJsonCanvas,
   sanitizePreviewImageUrl,
+  sanitizePreviewVideoUrl,
   serializeBoardToJsonCanvas,
   type BoardLinkPreview,
   type JsonCanvasDocument,
@@ -57,13 +59,15 @@ async function readRefSnapshot(
   };
 }
 
+export const MAX_CANVAS_IMPORT_BYTES = 2 * 1024 * 1024;
+
 function rowToBoardPreview(row: RefLinkPreviewRow): BoardLinkPreview {
   return {
     url: row.url,
     title: row.title,
     description: row.description,
     imageUrl: sanitizePreviewImageUrl(row.image_url),
-    videoUrl: row.video_url,
+    videoUrl: sanitizePreviewVideoUrl(row.video_url),
     siteName: row.site_name,
   };
 }
@@ -142,20 +146,25 @@ async function unfurlAndStoreLinkPreview(
     ctx.uploadSiteAsset,
     fetchFn,
   );
-  const canonicalUrl = canonicalPreviewUrlKey(targetUrl) || targetUrl;
+  const canonicalUrl =
+    sanitizeHttpUrl(canonicalPreviewUrlKey(targetUrl)) ??
+    sanitizeHttpUrl(targetUrl);
+  if (!canonicalUrl) return null;
   const sanitizedImage = sanitizePreviewImageUrl(cached.imageUrl);
+  const sanitizedVideo = sanitizePreviewVideoUrl(cached.videoUrl);
   await ctx.orb.callRpc(ctx.session, "upsertLinkPreview", {
     url: canonicalUrl,
     title: cached.title || targetUrl,
     description: cached.description ?? "",
     imageUrl: sanitizedImage,
-    videoUrl: cached.videoUrl ?? null,
+    videoUrl: sanitizedVideo,
     siteName: cached.siteName ?? "",
   });
   return {
     ...cached,
     url: canonicalUrl,
     imageUrl: sanitizedImage,
+    videoUrl: sanitizedVideo,
   };
 }
 
@@ -245,14 +254,20 @@ async function handleJsonMutation(
       );
     }
     let linkPreview: BoardLinkPreview | null = null;
+    const savedNode = rpc.result as { type?: unknown; url?: unknown } | null;
     const rawNode = body.node as { type?: unknown; url?: unknown } | null;
+    const candidateUrl =
+      typeof savedNode?.url === "string"
+        ? savedNode.url
+        : typeof rawNode?.url === "string"
+          ? rawNode.url
+          : "";
+    const targetUrl = sanitizeHttpUrl(candidateUrl);
     if (
       body.unfurl !== false &&
-      rawNode?.type === "link" &&
-      typeof rawNode.url === "string" &&
-      rawNode.url.trim()
+      (savedNode?.type === "link" || rawNode?.type === "link") &&
+      targetUrl
     ) {
-      const targetUrl = rawNode.url.trim();
       const forceRefresh = body.refreshPreview === true;
       linkPreview = forceRefresh
         ? null
@@ -274,19 +289,17 @@ async function handleJsonMutation(
 
   if (intent === "refreshLinkPreview") {
     const boardId = String(body.boardId ?? "").trim();
-    const targetUrl = String(body.url ?? "").trim();
-    if (!boardId || !targetUrl) {
+    const rawUrl = String(body.url ?? "").trim();
+    if (!boardId || !rawUrl) {
       return Response.json(
         { ok: false, error: "boardId and url are required." },
         { status: 400 },
       );
     }
-    const linkPreview = await unfurlAndStoreLinkPreview(
-      ctx,
-      boardId,
-      targetUrl,
-      fetchFn,
-    );
+    const targetUrl = sanitizeHttpUrl(rawUrl);
+    const linkPreview = targetUrl
+      ? await unfurlAndStoreLinkPreview(ctx, boardId, targetUrl, fetchFn)
+      : null;
     if (!linkPreview) {
       return Response.json(
         { ok: false, error: "Could not fetch a preview for that URL." },
@@ -448,11 +461,26 @@ async function handleFormMutation(
     if (!(file instanceof File)) {
       return Response.redirect(baseUrl, 303);
     }
+    if (file.size > MAX_CANVAS_IMPORT_BYTES) {
+      return Response.redirect(`${baseUrl}?notice=canvas-too-large`, 303);
+    }
     let parsedJson: unknown;
     try {
       const rawText = await file.text();
+      if (
+        new TextEncoder().encode(rawText).byteLength > MAX_CANVAS_IMPORT_BYTES
+      ) {
+        return Response.redirect(`${baseUrl}?notice=canvas-too-large`, 303);
+      }
       parsedJson = JSON.parse(rawText);
     } catch {
+      return Response.redirect(`${baseUrl}?notice=invalid-canvas`, 303);
+    }
+    if (
+      !parsedJson ||
+      typeof parsedJson !== "object" ||
+      Array.isArray(parsedJson)
+    ) {
       return Response.redirect(`${baseUrl}?notice=invalid-canvas`, 303);
     }
     const parsed = parseJsonCanvas(parsedJson);
@@ -465,6 +493,9 @@ async function handleFormMutation(
       canvas: parsed,
       replace: true,
     });
+    if (!rpc.ok) {
+      return Response.redirect(`${baseUrl}?notice=invalid-canvas`, 303);
+    }
     const result = rpc.result as { boardId?: string } | undefined;
     const dest = result?.boardId
       ? `${baseUrl}?board=${encodeURIComponent(result.boardId)}`
@@ -557,7 +588,13 @@ export const refPlugin = defineSitePlugin({
                   message:
                     "Could not import file — invalid JSON Canvas format.",
                 }
-              : undefined;
+              : noticeCode === "canvas-too-large"
+                ? {
+                    kind: "error" as const,
+                    message:
+                      "Could not import file — canvas exceeds 2 MiB limit.",
+                  }
+                : undefined;
 
           const initialState: RefInitialState = {
             basePath,

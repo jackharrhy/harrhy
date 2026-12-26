@@ -50,7 +50,11 @@ export {
   type OrbViewsOutput,
 } from "./orb.ts";
 export {
+  authorizeExistingRow,
+  isAuthorizedRow,
   OrbLockedColumnError,
+  type AuthorizedRow,
+  type AuthorizeExistingRowOptions,
   type OrbOperationAuditEvent,
   type OrbOperationHook,
   type OrbOperationKind,

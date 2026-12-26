@@ -126,8 +126,8 @@ export function createGardenRouter(deps: GardenRouterDeps) {
 
   router.map(gardenRoutes, {
     actions: {
-      async authCallback({ url }) {
-        return handleAuthBounceCallback(url, deps.getSessionSecret());
+      async authCallback({ request }) {
+        return handleAuthBounceCallback(request, deps.getSessionSecret());
       },
 
       async pluginPublicGet({ request, url, params }) {

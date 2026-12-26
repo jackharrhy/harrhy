@@ -7,10 +7,17 @@ import { createListsOutboxMailer } from "../src/orbs/lists/nightmail.ts";
 import { createListsStore } from "../src/orbs/lists/store.ts";
 import { PLOW_API_ENDPOINTS, PLOW_INTERNAL_API } from "../src/plow/api-docs.ts";
 import { plowRoutes } from "../src/plow/routes.ts";
-import { plowLegacyRedirect, resolveHostTarget } from "../src/env.ts";
+import {
+  plowLegacyRedirect,
+  resolveHostTarget,
+  type HubEnv,
+} from "../src/env.ts";
 import { ROADS_CREDIT } from "../src/plow/roads.ts";
 import { frameKey } from "../src/feeds/cameras.ts";
-import { resolveCoverageWindow } from "../src/routers/plow.ts";
+import {
+  handlePlowRequest,
+  resolveCoverageWindow,
+} from "../src/routers/plow.ts";
 import { JACK, NOW, setup } from "./plow-fixture.ts";
 import { property, type Rng } from "./random.ts";
 
@@ -812,4 +819,54 @@ test("every ETag revalidates to 304, strong or weak, alone or in a list", async 
     });
     assert.equal(other.status, 200, "a different tag gets the body");
   });
+});
+
+test("handlePlowRequest validates WebSocket Origin against resolved public HTTPS URL behind reverse proxy", async () => {
+  let liveUpgrades = 0;
+  const stub = {
+    fetch: async () => {
+      liveUpgrades += 1;
+      return new Response("ws-accepted", { status: 200 });
+    },
+  };
+  const env = {
+    ORBIT_SESSION_SECRET: "plow-ws-csrf-secret-key-32bytes!",
+    PLOW_ORBS: {
+      idFromName: () => "singleton",
+      get: () => stub,
+      getByName: () => stub,
+    },
+  } as unknown as HubEnv;
+
+  // Same-origin signed-in WebSocket upgrade behind Caddy (`http://` internal URL + `X-Forwarded-Proto: https`) succeeds
+  const sameOriginWs = await handlePlowRequest(
+    new Request("http://plow.harrhy.xyz/ws", {
+      method: "GET",
+      headers: {
+        Upgrade: "websocket",
+        "X-Forwarded-Proto": "https",
+        Origin: "https://plow.harrhy.xyz",
+        Cookie: "__Host-harrhy_session=valid.token",
+      },
+    }),
+    env,
+  );
+  assert.equal(sameOriginWs.status, 200);
+  assert.equal(liveUpgrades, 1);
+
+  // Cross-origin or sibling-subdomain WebSocket upgrade with session cookie is blocked (403)
+  const crossOriginWs = await handlePlowRequest(
+    new Request("http://plow.harrhy.xyz/ws", {
+      method: "GET",
+      headers: {
+        Upgrade: "websocket",
+        "X-Forwarded-Proto": "https",
+        Origin: "https://4orm.harrhy.xyz",
+        Cookie: "__Host-harrhy_session=valid.token",
+      },
+    }),
+    env,
+  );
+  assert.equal(crossOriginWs.status, 403);
+  assert.equal(liveUpgrades, 1);
 });

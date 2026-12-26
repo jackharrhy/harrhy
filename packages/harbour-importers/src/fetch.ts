@@ -184,6 +184,9 @@ export function assertPublicUrl(raw: string | URL): URL {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new PublicFetchError(`Unsupported protocol: ${url.protocol}`);
   }
+  if (url.username || url.password) {
+    throw new PublicFetchError("Credentials in URL are not allowed");
+  }
   if (isBlockedHost(url.hostname)) {
     throw new PublicFetchError(`Blocked non-public host: ${url.hostname}`);
   }

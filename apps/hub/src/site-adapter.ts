@@ -383,6 +383,7 @@ export function createSiteOrbAssetsAdapter(
 ): SiteOrbAssetsAdapter {
   const bucket = getSiteMediaBucket(env, siteId);
   return {
+    defaultQuotaBytes: getSiteKit(siteId).defaultQuotaBytes,
     buildLocations(fromName, toName) {
       return {
         toR2Key: siteMediaKey(siteId, toName),
@@ -492,6 +493,8 @@ export async function serveR2SiteAsset(
     return new Response("Bad path", { status: 400 });
   }
   const bucket = getSiteMediaBucket(env, siteId);
+  const sanitizedName = sanitizeAssetPath(name);
+  let resolvedFilename = name;
   const obj = await spanCurrentLog(
     "r2.get",
     {
@@ -499,13 +502,20 @@ export async function serveR2SiteAsset(
       "span.kind": "client",
       "site.id": siteId,
     },
-    async () =>
-      (await bucket.get(siteMediaKey(siteId, name))) ??
-      (await bucket.get(siteMediaKey(siteId, sanitizeAssetPath(name)))),
+    async () => {
+      const direct = await bucket.get(siteMediaKey(siteId, name));
+      if (direct) return direct;
+      if (!sanitizedName || sanitizedName === name) return null;
+      const fallback = await bucket.get(siteMediaKey(siteId, sanitizedName));
+      if (fallback) {
+        resolvedFilename = sanitizedName;
+      }
+      return fallback;
+    },
   );
   if (!obj) return new Response("Not found", { status: 404 });
   const headers = applySandboxedAssetHeaders(new Headers(), {
-    filename: name,
+    filename: resolvedFilename,
     contentType: obj.httpMetadata?.contentType,
     cacheControl: { public: true, maxAge: 3600 },
   });

@@ -1843,3 +1843,209 @@ test("Hardening: public job submit validation, honeypot, XSS sanitization, unpub
     .find((j) => j.job_id === "job-colab-formula");
   assert.ok(stillPublished);
 });
+
+test("OWASP Hardening: cross-tenant upsert/setEntityTags isolation and setEntityRelation entity#parent non-escalation", async () => {
+  const store = await setupStore();
+  await seedEcosystem(store);
+
+  const INDIE_ADMIN = "did:plc:indie-admin";
+  const INDIE_MOD = "did:plc:indie-mod";
+
+  await store.mutate("grantRole", JACK, {
+    entity_id: "indie",
+    relation: "admin",
+    subject_did: INDIE_ADMIN,
+  });
+  await store.mutate("grantRole", INDIE_ADMIN, {
+    entity_id: "indie",
+    relation: "moderator",
+    subject_did: INDIE_MOD,
+  });
+
+  await store.mutate("upsertJob", JACK, {
+    job_id: "job-verafin-target",
+    entity_id: "verafin",
+    job_title: "Verafin Core Role",
+    job_status: "published",
+  });
+  await store.mutate("upsertJob", JACK, {
+    job_id: "job-colab-own",
+    entity_id: "colab",
+    job_title: "CoLab Own Role",
+    job_status: "published",
+  });
+  await store.mutate("upsertEvent", JACK, {
+    event_id: "ev-verafin-1",
+    event_slug: "verafin-sec-talk",
+    organizer_entity_id: "verafin",
+    event_title: "Verafin Security Talk",
+    starts_at: Date.now() + 86_400_000,
+  });
+  await store.mutate("upsertEvent", JACK, {
+    event_id: "ev-global-1",
+    event_slug: "global-harbour-night",
+    organizer_entity_id: null,
+    event_title: "Global Harbour Night",
+    starts_at: Date.now() + 86_400_000,
+  });
+  await store.mutate("upsertNewsItem", JACK, {
+    news_id: "news-verafin-1",
+    news_slug: "verafin-update",
+    entity_id: "verafin",
+    news_title: "Verafin Quarterly Update",
+  });
+
+  // 1. Cross-tenant PK overwrite via upsertJob / upsertEvent is blocked
+  await assert.rejects(
+    () =>
+      store.mutate("upsertJob", BOB, {
+        job_id: "job-verafin-target",
+        entity_id: "colab",
+        job_title: "Hijacked to CoLab!",
+      }),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () =>
+      store.mutate("upsertJob", BOB, {
+        job_id: "job-colab-own",
+        entity_id: "verafin",
+        job_title: "Moved onto Verafin!",
+      }),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () =>
+      store.mutate("upsertEvent", BOB, {
+        event_id: "ev-global-1",
+        event_slug: "global-harbour-night",
+        organizer_entity_id: "colab",
+        event_title: "Hijacked Global Night",
+        starts_at: Date.now() + 86_400_000,
+      }),
+    OrbAuthError,
+  );
+
+  // 2. setEntityTags enforces owning entity_id matches authorized scopeEntityId
+  await store.mutate("setEntityTags", BOB, {
+    entityKind: "job",
+    entityId: "job-colab-own",
+    scopeEntityId: "colab",
+    tagSlugs: ["rust"],
+  });
+  await assert.rejects(
+    () =>
+      store.mutate("setEntityTags", BOB, {
+        entityKind: "job",
+        entityId: "job-verafin-target",
+        scopeEntityId: "colab",
+        tagSlugs: ["hijacked"],
+      }),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () =>
+      store.mutate("setEntityTags", BOB, {
+        entityKind: "entity",
+        entityId: "verafin",
+        scopeEntityId: "colab",
+        tagSlugs: ["hijacked"],
+      }),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () =>
+      store.mutate("setEntityTags", BOB, {
+        entityKind: "event",
+        entityId: "ev-verafin-1",
+        scopeEntityId: "colab",
+        tagSlugs: ["hijacked"],
+      }),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () =>
+      store.mutate("setEntityTags", BOB, {
+        entityKind: "event",
+        entityId: "ev-global-1",
+        scopeEntityId: "colab",
+        tagSlugs: ["hijacked"],
+      }),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () =>
+      store.mutate("setEntityTags", BOB, {
+        entityKind: "news",
+        entityId: "news-verafin-1",
+        scopeEntityId: "colab",
+        tagSlugs: ["hijacked"],
+      }),
+    OrbAuthError,
+  );
+
+  // 3. setEntityRelation & removeEntityRelation require manage_entities on BOTH ends unless system#manage_entities
+  await assert.rejects(
+    () =>
+      store.mutate("setEntityRelation", INDIE_ADMIN, {
+        entity_id: "verafin",
+        related_entity_id: "indie",
+        relation_kind: "member",
+      }),
+    OrbAuthError,
+  );
+  assert.equal(
+    store.rebac.check(
+      "did",
+      INDIE_ADMIN,
+      "manage_entities",
+      "entity",
+      "verafin",
+    ),
+    false,
+  );
+  await assert.rejects(
+    () =>
+      store.mutate("removeEntityRelation", INDIE_ADMIN, {
+        entity_id: "colab",
+        related_entity_id: "technl",
+        relation_kind: "member",
+      }),
+    OrbAuthError,
+  );
+
+  // Single-company admin cannot self-promote their entity_kind to "umbrella"
+  await assert.rejects(
+    () =>
+      store.mutate("upsertEntity", INDIE_ADMIN, {
+        entity_id: "indie",
+        entity_slug: "indie",
+        entity_name: "Indie Umbrella Attempt",
+        entity_kind: "umbrella",
+      }),
+    OrbAuthError,
+  );
+
+  // Even when a non-system admin manages TWO companies, linking them does NOT grant entity#parent
+  await store.mutate("upsertEntity", JACK, {
+    entity_id: "indie-sister",
+    entity_slug: "indie-sister",
+    entity_name: "Indie Sister Studio",
+    entity_kind: "company",
+  });
+  await store.mutate("grantRole", JACK, {
+    entity_id: "indie-sister",
+    relation: "admin",
+    subject_did: INDIE_ADMIN,
+  });
+  await store.mutate("setEntityRelation", INDIE_ADMIN, {
+    entity_id: "indie-sister",
+    related_entity_id: "indie",
+    relation_kind: "member",
+  });
+  assert.equal(
+    store.rebac.check("did", INDIE_MOD, "moderator", "entity", "indie-sister"),
+    false,
+    "single-company relation must not grant transitive entity#parent moderation",
+  );
+});

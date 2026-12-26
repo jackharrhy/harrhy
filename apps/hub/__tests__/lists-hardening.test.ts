@@ -153,16 +153,10 @@ test("Lists auth bounce -> __Host-harrhy_session, 403 sign-out escape hatch, mul
   assert.equal(okLogout.status, 303);
   assert.equal(okLogout.headers.get("Location"), "/");
   const cleared = okLogout.headers.getSetCookie();
-  assert.equal(cleared.length, 3);
-  assert.ok(cleared.some((c) => c.startsWith("__Host-harrhy_session=;")));
+  assert.equal(cleared.length, 1);
   assert.ok(
     cleared.some(
-      (c) => c.startsWith("harrhy_session=;") && !/Domain=/i.test(c),
-    ),
-  );
-  assert.ok(
-    cleared.some(
-      (c) => c.startsWith("harrhy_session=;") && /Domain=harrhy\.xyz/i.test(c),
+      (c) => c.startsWith("__Host-harrhy_session=;") && !/Domain=/i.test(c),
     ),
   );
 

@@ -18,10 +18,14 @@ export {
   BLOCKED_ASSET_EXTENSIONS,
   BLOCKED_ASSET_MIME_TYPES,
   canonicalRouteId,
+  computeTeaCmsPageBytes,
   hasBlockedAssetExtension,
+  MAX_TEACMS_PAGE_BYTES,
   sanitizeAssetPath,
   validateTeaCmsAssetUpload,
 } from "./site-orb.ts";
+
+export const MAX_TEACMS_ASSET_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 function safeDecodePath(raw: string | undefined): string | null {
   try {
@@ -232,8 +236,8 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
 
   router.map(cmsRoutes, {
     actions: {
-      async authCallback({ url }) {
-        return handleAuthBounceCallback(url, deps.getSessionSecret());
+      async authCallback({ request }) {
+        return handleAuthBounceCallback(request, deps.getSessionSecret());
       },
 
       logout({ url }) {
@@ -465,11 +469,54 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
         }
+        const rawContentLength = request.headers.get("Content-Length");
+        if (rawContentLength !== null) {
+          const contentLength = Number(rawContentLength);
+          if (!Number.isFinite(contentLength) || contentLength < 0) {
+            return Response.json(
+              { error: "Invalid Content-Length header" },
+              { status: 400 },
+            );
+          }
+          if (contentLength > MAX_TEACMS_ASSET_UPLOAD_BYTES + 64 * 1024) {
+            return Response.json(
+              { error: "Upload exceeds maximum single-file size (100 MB)." },
+              { status: 413 },
+            );
+          }
+          const stats = await deps.getSiteStats(siteId, url.origin);
+          const maxExistingUploadedBytes = stats.assets.reduce(
+            (max, a) =>
+              a.source === "uploaded" && a.size > max ? a.size : max,
+            0,
+          );
+          const overhead = Math.min(
+            16 * 1024,
+            Math.floor(stats.quotaBytes * 0.25),
+          );
+          if (
+            stats.totalBytes - maxExistingUploadedBytes + contentLength >
+            stats.quotaBytes + overhead
+          ) {
+            return Response.json(
+              {
+                error: `Upload exceeds site storage limit (${Math.round(stats.quotaBytes / (1024 * 1024))} MB).`,
+              },
+              { status: 413 },
+            );
+          }
+        }
         const form = await request.formData();
         const file = form.get("file");
         const folder = String(form.get("folder") ?? "").trim();
         if (!(file instanceof File)) {
           return new Response("Missing file", { status: 400 });
+        }
+        if (file.size > MAX_TEACMS_ASSET_UPLOAD_BYTES) {
+          return Response.json(
+            { error: "Upload exceeds maximum single-file size (100 MB)." },
+            { status: 413 },
+          );
         }
         const uploadCheck = validateTeaCmsAssetUpload(file.name, file.type);
         if (!uploadCheck.ok) {
@@ -664,8 +711,8 @@ export function createPublicSiteRouter(siteId: SiteId, deps: TeaCmsRouterDeps) {
 
   router.map(publicSiteRoutes, {
     actions: {
-      async authCallback({ url }) {
-        return handleAuthBounceCallback(url, deps.getSessionSecret());
+      async authCallback({ request }) {
+        return handleAuthBounceCallback(request, deps.getSessionSecret());
       },
 
       async pluginPublicGet({ request, url, params }) {

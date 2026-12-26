@@ -1,3 +1,4 @@
+import { sanitizeProseLinkHref } from "@harrhy/prose/markdown";
 import { css, type Handle, type RemixNode } from "remix/component";
 import { space } from "@harrhy/ui/spacing";
 import { gardenTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
@@ -393,12 +394,14 @@ function GardenComponent(
 
       case "Project": {
         const variant = props.variant ?? "default";
+        const href = props.link
+          ? (sanitizeProseLinkHref(props.link) ?? "#")
+          : "#";
         const external =
-          props.link?.startsWith("http://") ||
-          props.link?.startsWith("https://");
+          href.startsWith("http://") || href.startsWith("https://");
         return (
           <a
-            href={props.link ?? "#"}
+            href={href}
             target={external ? "_blank" : undefined}
             rel={external ? "noopener noreferrer" : undefined}
             mix={[

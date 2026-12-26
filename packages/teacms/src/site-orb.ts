@@ -4,8 +4,10 @@ import {
   defineOrb,
   hasRole,
   OrbAuthError,
+  OrbValidationError,
   z,
   type OrbContext,
+  type OrbDatabase,
   type OrbMethodsContract,
   type OrbOperationHook,
   type OrbRole,
@@ -74,6 +76,7 @@ export interface SiteOrbSyncAdapter {
 }
 
 export interface SiteOrbAssetsAdapter {
+  readonly defaultQuotaBytes?: number;
   buildLocations(
     fromName: string,
     toName: string,
@@ -91,8 +94,99 @@ export interface SiteOrbAssetsAdapter {
 
 export interface SiteOrbEnv {
   readonly siteId: string;
+  readonly defaultQuotaBytes?: number;
   readonly sync?: SiteOrbSyncAdapter;
   readonly assets?: SiteOrbAssetsAdapter;
+}
+
+export const MAX_TEACMS_PAGE_BYTES = 2 * 1024 * 1024;
+export const DEFAULT_SITE_QUOTA_BYTES = 250 * 1024 * 1024;
+export const JACK_DEFAULT_SITE_QUOTA_BYTES = 500 * 1024 * 1024;
+
+const utf8Encoder = new TextEncoder();
+
+export function computeTeaCmsPageBytes(page: {
+  readonly title: string;
+  readonly subtitle: string;
+  readonly content: string;
+  readonly og_image?: string;
+  readonly custom_layout?: string;
+}): number {
+  const baseBytes = utf8Encoder.encode(
+    `${page.title}\n${page.subtitle}\n${page.content}`,
+  ).byteLength;
+  const metaBytes =
+    (page.og_image ? utf8Encoder.encode(page.og_image).byteLength : 0) +
+    (page.custom_layout
+      ? utf8Encoder.encode(page.custom_layout).byteLength
+      : 0);
+  return baseBytes + metaBytes;
+}
+
+function resolveSiteQuotaBytes(
+  db: OrbDatabase<typeof siteSchema>,
+  env: SiteOrbEnv | undefined,
+): number {
+  const row = db
+    .select()
+    .from(siteSettings)
+    .where(eq(siteSettings.key, "quota_bytes"))
+    .get();
+  const configured = row ? Number(row.value) : NaN;
+  if (Number.isFinite(configured) && configured > 0) {
+    return configured;
+  }
+  if (
+    env?.defaultQuotaBytes !== undefined &&
+    Number.isFinite(env.defaultQuotaBytes) &&
+    env.defaultQuotaBytes > 0
+  ) {
+    return env.defaultQuotaBytes;
+  }
+  if (
+    env?.assets?.defaultQuotaBytes !== undefined &&
+    Number.isFinite(env.assets.defaultQuotaBytes) &&
+    env.assets.defaultQuotaBytes > 0
+  ) {
+    return env.assets.defaultQuotaBytes;
+  }
+  return env?.siteId === "jack"
+    ? JACK_DEFAULT_SITE_QUOTA_BYTES
+    : DEFAULT_SITE_QUOTA_BYTES;
+}
+
+function assertSiteStorageWithinQuota(
+  db: OrbDatabase<typeof siteSchema>,
+  env: SiteOrbEnv | undefined,
+  change:
+    | { readonly kind: "page"; readonly rkey: string; readonly bytes: number }
+    | { readonly kind: "asset"; readonly name: string; readonly bytes: number },
+): void {
+  const quotaBytes = resolveSiteQuotaBytes(db, env);
+  const pages = db.select().from(sitePages).all();
+  const assets = db
+    .select({ name: siteAssets.name, size_bytes: siteAssets.size_bytes })
+    .from(siteAssets)
+    .all();
+  let pageBytes = 0;
+  for (const p of pages) {
+    if (change.kind === "page" && p.rkey === change.rkey) continue;
+    pageBytes += computeTeaCmsPageBytes(p);
+  }
+  let assetBytes = 0;
+  for (const a of assets) {
+    if (change.kind === "asset" && a.name === change.name) continue;
+    assetBytes += a.size_bytes;
+  }
+  if (pageBytes + assetBytes + change.bytes > quotaBytes) {
+    const limitLabel =
+      quotaBytes >= 1024 * 1024
+        ? `${Math.round(quotaBytes / (1024 * 1024))} MB`
+        : `${quotaBytes} B`;
+    throw new OrbValidationError([
+      { message: `Site storage quota (${limitLabel}) exceeded` },
+    ]);
+  }
 }
 
 export function slugifySegment(value: string): string {
@@ -434,6 +528,27 @@ export const SiteOrb = defineOrb({
           input.subtitle !== undefined
             ? input.subtitle.trim()
             : (existing?.subtitle ?? "");
+        const ogImage = input.ogImage ?? existing?.og_image ?? "";
+        const customLayout =
+          input.customLayout ?? existing?.custom_layout ?? "";
+        const nextPageBytes = computeTeaCmsPageBytes({
+          title,
+          subtitle,
+          content: input.content,
+          og_image: ogImage,
+          custom_layout: customLayout,
+        });
+        if (nextPageBytes > MAX_TEACMS_PAGE_BYTES) {
+          throw new OrbValidationError([
+            { message: "Page exceeds 2 MiB size limit" },
+          ]);
+        }
+        assertSiteStorageWithinQuota(ctx.db, env, {
+          kind: "page",
+          rkey,
+          bytes: nextPageBytes,
+        });
+
         const theme = input.theme ?? env?.siteId ?? existing?.theme ?? "";
         const createdAt =
           input.createdAt ?? existing?.created_at ?? new Date().toISOString();
@@ -477,13 +592,20 @@ export const SiteOrb = defineOrb({
           atprotoWarning = mirrored.warning;
         }
 
+        // Re-check quota synchronously after any async mirrorPageSave before SQLite write.
+        assertSiteStorageWithinQuota(ctx.db, env, {
+          kind: "page",
+          rkey,
+          bytes: nextPageBytes,
+        });
+
         const row: SitePageRow = {
           rkey,
           path: routeId,
           title,
           subtitle,
-          og_image: input.ogImage ?? existing?.og_image ?? "",
-          custom_layout: input.customLayout ?? existing?.custom_layout ?? "",
+          og_image: ogImage,
+          custom_layout: customLayout,
           content: input.content,
           visibility,
           theme,
@@ -653,6 +775,11 @@ export const SiteOrb = defineOrb({
         ) {
           throw new Error("Invalid asset storage key");
         }
+        assertSiteStorageWithinQuota(ctx.db, ctx.env, {
+          kind: "asset",
+          name: cleanName,
+          bytes: input.sizeBytes,
+        });
         const row: SiteAssetRow = {
           name: cleanName,
           mime_type: input.mimeType,

@@ -1,8 +1,7 @@
 import {
-  HOST_COOKIE_NAME,
-  LEGACY_COOKIE_NAME,
   readCookie,
   readSessionFromRequest,
+  sessionCookieName,
   unsealSession,
 } from "@harrhy/atproto/session";
 import type { TelemetryEnv } from "./env.ts";
@@ -60,10 +59,11 @@ export async function verifyOperator(
   if (!secret || !operator) return { ok: false, reason: "misconfigured" };
 
   const token = bearer(request);
+  const cookieName = sessionCookieName(request);
   const sessionRequest = token
     ? new Request(request.url, {
         headers: {
-          Cookie: `${HOST_COOKIE_NAME}=${encodeURIComponent(token)}`,
+          Cookie: `${cookieName}=${encodeURIComponent(token)}`,
         },
       })
     : request;
@@ -91,17 +91,13 @@ export function verifyIngest(request: Request, env: TelemetryEnv): boolean {
 export function sessionToken(request: Request): string | null {
   const token = bearer(request);
   if (token) return token;
-  return (
-    safeReadCookie(request, HOST_COOKIE_NAME) ||
-    safeReadCookie(request, LEGACY_COOKIE_NAME) ||
-    null
-  );
+  return safeReadCookie(request, sessionCookieName(request));
 }
 
 /**
- * Picks a valid operator session token to forward to the hub, falling back
- * from a stale `__Host-harrhy_session` cookie to a valid legacy cookie (or
- * `INFRA_DEV_HUB_TOKEN` in non-production).
+ * Picks a valid operator session token to forward to the hub (`__Host-harrhy_session`
+ * on HTTPS, `harrhy_session` only on plain HTTP local dev, or `INFRA_DEV_HUB_TOKEN`
+ * in non-production).
  */
 export async function resolveSessionToken(
   request: Request,
@@ -111,17 +107,13 @@ export async function resolveSessionToken(
   if (headerToken) return headerToken;
 
   const secret = env.ORBIT_SESSION_SECRET?.trim();
-  const candidates = [
-    safeReadCookie(request, HOST_COOKIE_NAME),
-    safeReadCookie(request, LEGACY_COOKIE_NAME),
-  ].filter((c): c is string => Boolean(c));
+  const candidate = safeReadCookie(request, sessionCookieName(request));
 
-  if (secret && candidates.length > 0) {
-    for (const candidate of candidates) {
-      if (await unsealSession(candidate, secret)) return candidate;
+  if (candidate) {
+    if (!secret || (await unsealSession(candidate, secret))) {
+      return candidate;
     }
   }
-  if (candidates[0]) return candidates[0];
   if (env.NODE_ENV?.trim().toLowerCase() !== "production") {
     return env.INFRA_DEV_HUB_TOKEN?.trim() || null;
   }

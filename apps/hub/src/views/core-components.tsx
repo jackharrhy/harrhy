@@ -1,3 +1,4 @@
+import { parseHttpUrl } from "@harrhy/orbit/std";
 import { css, type Handle } from "remix/component";
 import { parseYouTubeInput } from "../shared/sites.ts";
 
@@ -73,11 +74,13 @@ export function CoreMediaComponent(
           />
         );
       }
+      const parsed = parseHttpUrl(url);
+      if (parsed?.protocol !== "https:") return null;
       return (
         <div mix={embedBoxStyles}>
           {props.title && <div className="embed-title">{props.title}</div>}
           <iframe
-            src={url}
+            src={parsed.href}
             title={props.title || "Embedded media"}
             loading="lazy"
             allow="autoplay; encrypted-media; fullscreen"

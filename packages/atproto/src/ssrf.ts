@@ -1,13 +1,14 @@
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
-function isBlockedIpv4(a: number, b: number, _c: number, _d: number): boolean {
+function isBlockedIpv4(a: number, b: number, c: number, d: number): boolean {
   if (a === 0) return true; // 0.0.0.0/8 unspecified
   if (a === 10) return true; // 10.0.0.0/8 private
+  if (a === 51 && b === 222 && c === 138 && d === 167) return true; // bowring public IPv4
   if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 CGNAT / Tailscale
   if (a === 127) return true; // 127.0.0.0/8 loopback
   if (a === 169 && b === 254) return true; // 169.254.0.0/16 link-local / metadata
   if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 private
-  if (a === 192 && b === 168) return true; // 192.168.0.0/16 private
+  if (a === 192 && b === 168) return true; // 192.168.1.1/16 private
   if (a >= 224) return true; // multicast / reserved / broadcast
   return false;
 }
@@ -134,6 +135,19 @@ function isBlockedIpv6Groups(g: number[]): boolean {
   if ((g0 & 0xfe00) === 0xfc00) return true;
   // Link-local `fe80::/10`
   if ((g0 & 0xffc0) === 0xfe80) return true;
+  // bowring public IPv6 `2607:5300:205:200::c7e2`
+  if (
+    g0 === 0x2607 &&
+    g1 === 0x5300 &&
+    g2 === 0x0205 &&
+    g3 === 0x0200 &&
+    g4 === 0 &&
+    g5 === 0 &&
+    g6 === 0 &&
+    g7 === 0xc7e2
+  ) {
+    return true;
+  }
   // NAT64 well-known prefix `64:ff9b::/96`
   if (
     g0 === 0x0064 &&
@@ -192,7 +206,9 @@ export function isBlockedIpOrHost(hostname: string): boolean {
     normalized === "localhost" ||
     normalized.endsWith(".localhost") ||
     normalized.endsWith(".local") ||
-    normalized.endsWith(".internal")
+    normalized.endsWith(".internal") ||
+    normalized === "s3.harrhy.xyz" ||
+    normalized.endsWith(".s3.harrhy.xyz")
   ) {
     return true;
   }

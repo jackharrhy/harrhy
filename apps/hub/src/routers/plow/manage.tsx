@@ -135,9 +135,9 @@ export function createManageActions(
     ((url: URL) => brandOrigin("hub:lists", url));
 
   return {
-    authCallback({ url }) {
+    authCallback({ request }) {
       if (!auth) return new Response("Auth not configured", { status: 404 });
-      return handleAuthBounceCallback(url, auth.getSessionSecret());
+      return handleAuthBounceCallback(request, auth.getSessionSecret());
     },
 
     async manage({ request, url }) {

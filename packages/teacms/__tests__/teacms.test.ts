@@ -2,10 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { sealAuthBounce, type PdsSession } from "@harrhy/atproto";
-import { hasRole, OrbAuthError, OrbRuntime } from "@harrhy/orbit";
+import {
+  hasRole,
+  OrbAuthError,
+  OrbRuntime,
+  OrbValidationError,
+} from "@harrhy/orbit";
 import {
   createPublicSiteRouter,
   createTeaCmsRouter,
+  MAX_TEACMS_PAGE_BYTES,
   validateTeaCmsAssetUpload,
   type TeaCmsRouterDeps,
 } from "../src/router.ts";
@@ -266,13 +272,8 @@ test("TeaCMS POST /logout clears host-only and legacy cookies, public site route
   assert.equal(logoutRes.status, 303);
   assert.equal(logoutRes.headers.get("Location"), "https://auth.harrhy.xyz/");
   const cookies = logoutRes.headers.getSetCookie();
-  assert.equal(cookies.length, 3);
+  assert.equal(cookies.length, 1);
   assert.match(cookies[0]!, /^__Host-harrhy_session=;.*Max-Age=0/);
-  assert.match(cookies[1]!, /^harrhy_session=; Path=\/; HttpOnly;.*Max-Age=0/);
-  assert.match(
-    cookies[2]!,
-    /^harrhy_session=; Path=\/; Domain=harrhy\.xyz;.*Max-Age=0/,
-  );
 
   // Malformed percent-encoding (both single and double-encoded) never throws URIError 500
   const singleBadEdit = await cms.fetch(
@@ -397,4 +398,126 @@ test("TeaCMS POST /logout clears host-only and legacy cookies, public site route
     /Unsupported or unsafe asset file extension/,
   );
   assert.equal(copied.length, 0);
+});
+
+test("SiteOrb atomically enforces quota_bytes and 2 MiB page cap, and router pre-checks Content-Length before formData()", async () => {
+  const runtime = new OrbRuntime(new DatabaseSync(":memory:"), SiteOrb, {
+    pollIntervalMs: 0,
+    authorize: (p: SiteOrbPrincipal) => hasRole(p.role, "viewer"),
+  });
+  const operator: SiteOrbPrincipal = {
+    did: "did:plc:operator",
+    handle: "jack.harrhy.xyz",
+    role: "owner",
+    isOperator: true,
+  };
+  await runtime.callMethod(operator, "upsertMember", {
+    did: operator.did,
+    handle: operator.handle,
+    role: "owner",
+  });
+
+  // 2 MiB per-page cap enforced even when site quota is much larger (250 MiB default)
+  await assert.rejects(
+    () =>
+      runtime.callMethod(operator, "savePage", {
+        rkey: "huge-page",
+        path: "huge-page",
+        title: "Huge",
+        content: "x".repeat(MAX_TEACMS_PAGE_BYTES + 1),
+      }),
+    (err: unknown) =>
+      err instanceof OrbValidationError && /2 MiB/.test(err.message),
+  );
+
+  // Set site quota to 1 MiB and verify atomic enforcement across registerAsset + savePage
+  await runtime.callMethod(operator, "setSetting", {
+    key: "quota_bytes",
+    value: String(1024 * 1024),
+  });
+
+  await runtime.callMethod(operator, "registerAsset", {
+    name: "track.mp3",
+    mimeType: "audio/mpeg",
+    sizeBytes: 700 * 1024,
+    r2Key: "track.mp3",
+    uploadedAt: "2026-12-26T00:00:00Z",
+  });
+
+  // Replacing the same asset name in-place within 1 MiB quota succeeds
+  await runtime.callMethod(operator, "registerAsset", {
+    name: "track.mp3",
+    mimeType: "audio/mpeg",
+    sizeBytes: 800 * 1024,
+    r2Key: "track.mp3",
+    uploadedAt: "2026-12-26T00:01:00Z",
+  });
+
+  // Second asset pushing total over 1 MiB is rejected atomically
+  await assert.rejects(
+    () =>
+      runtime.callMethod(operator, "registerAsset", {
+        name: "overflow.mp3",
+        mimeType: "audio/mpeg",
+        sizeBytes: 300 * 1024,
+        r2Key: "overflow.mp3",
+        uploadedAt: "2026-12-26T00:02:00Z",
+      }),
+    (err: unknown) =>
+      err instanceof OrbValidationError && /storage quota/i.test(err.message),
+  );
+
+  // Page save pushing total (800 KiB asset + 300 KiB page) over 1 MiB is also rejected
+  await assert.rejects(
+    () =>
+      runtime.callMethod(operator, "savePage", {
+        rkey: "over-quota-page",
+        path: "over-quota-page",
+        title: "Over Quota",
+        content: "y".repeat(300 * 1024),
+      }),
+    (err: unknown) =>
+      err instanceof OrbValidationError && /storage quota/i.test(err.message),
+  );
+
+  // Router Content-Length pre-check rejects oversized uploads BEFORE request.formData() is parsed
+  let uploadCalled = false;
+  const cms = createTeaCmsRouter(
+    makeMockDeps({
+      getSiteStats: async () => ({
+        assets: [],
+        assetBytes: 900 * 1024,
+        pageBytes: 0,
+        totalBytes: 900 * 1024,
+        quotaBytes: 1024 * 1024,
+        pageCount: 0,
+        assetCount: 1,
+      }),
+      uploadSiteAssetToR2: async () => {
+        uploadCalled = true;
+        return { ok: true, asset: {} };
+      },
+    }),
+  );
+
+  const req = new Request(
+    "https://teacms.harrhy.xyz/api/site/assets/upload?site=custom-site",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "multipart/form-data; boundary=---fake",
+        "Content-Length": String(512 * 1024),
+      },
+      body: "not-even-valid-multipart",
+    },
+  );
+  let formDataCalled = false;
+  req.formData = async () => {
+    formDataCalled = true;
+    return new FormData();
+  };
+  const precheckRes = await cms.fetch(req);
+  assert.equal(precheckRes.status, 413);
+  assert.equal(formDataCalled, false);
+  assert.equal(uploadCalled, false);
 });

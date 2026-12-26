@@ -166,3 +166,49 @@ test("serveWellKnown serves plow 24h map /og.png and extractFirstSiteImage prefe
     "/asset/site/luke/home-portrait.jpg",
   );
 });
+
+test("lists.harrhy.xyz/sitemap.xml requests { publicOnly: true } so private lists never leak", async () => {
+  let seenOptions: { publicOnly?: boolean } | undefined;
+  const hub = {
+    ...makeStubHub(),
+    env: {
+      LISTS_ORBS: {
+        idFromName: () => "singleton",
+        get: () => ({
+          async listLists(opts?: { publicOnly?: boolean }) {
+            seenOptions = opts;
+            const all = [
+              { list_id: "plow", is_public: true },
+              { list_id: "private-ops", is_public: false },
+            ];
+            return opts?.publicOnly ? all.filter((l) => l.is_public) : all;
+          },
+        }),
+        getByName: () => ({
+          async listLists(opts?: { publicOnly?: boolean }) {
+            seenOptions = opts;
+            const all = [
+              { list_id: "plow", is_public: true },
+              { list_id: "private-ops", is_public: false },
+            ];
+            return opts?.publicOnly ? all.filter((l) => l.is_public) : all;
+          },
+        }),
+      },
+    } as unknown as HubContext["env"],
+  };
+
+  const listsSitemapUrl = new URL("https://lists.harrhy.xyz/sitemap.xml");
+  const res = await serveWellKnown({
+    url: listsSitemapUrl,
+    appId: "lists",
+    hub,
+    request: new Request(listsSitemapUrl),
+  });
+  assert.ok(res);
+  assert.equal(res.status, 200);
+  assert.deepEqual(seenOptions, { publicOnly: true });
+  const xml = await res.text();
+  assert.match(xml, /<loc>https:\/\/lists\.harrhy\.xyz\/plow<\/loc>/);
+  assert.doesNotMatch(xml, /private-ops/);
+});

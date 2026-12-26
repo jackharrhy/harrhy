@@ -158,7 +158,9 @@ async function collectSitemapEntries(
     }
 
     if (appId === "lists") {
-      const lists = await getListsOrbStub(hub.env).listLists();
+      const lists = await getListsOrbStub(hub.env).listLists({
+        publicOnly: true,
+      });
       for (const list of lists) {
         entries.push({
           loc: `${origin}/${encodeURIComponent(list.list_id)}`,

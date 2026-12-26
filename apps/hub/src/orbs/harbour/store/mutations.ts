@@ -1,5 +1,9 @@
 import { and, desc, eq } from "drizzle-orm";
-import { OrbAuthError } from "@harrhy/orbit";
+import {
+  authorizeExistingRow,
+  OrbAuthError,
+  type AuthorizedRow,
+} from "@harrhy/orbit";
 import {
   getHarbourEntityAccessPolicy,
   type RebacStore,
@@ -24,6 +28,7 @@ import {
 import {
   SYSTEM_ID,
   type HarbourCapability,
+  type HarbourEntityRow,
   type HarbourJobRow,
   type HarbourOrbContext,
   type HarbourOrbDb,
@@ -36,6 +41,8 @@ const {
   harbourEntities,
   harbourEntityRelations,
   harbourJobs,
+  harbourEvents,
+  harbourNewsItems,
   harbourTags,
   harbourEntityTags,
   harbourJobTags,
@@ -44,6 +51,243 @@ const {
   harbourImportedRecords,
   harbourAuditLog,
 } = harbourSchema;
+
+const PARENT_RELATION_KINDS = new Set(["member", "alumni", "parent"]);
+
+function hasSystemEntityManagement(
+  rebac: RebacStore | undefined,
+  actorDid: string,
+): boolean {
+  if (!rebac) return false;
+  return (
+    rebac.check("did", actorDid, "manage_entities", "system", SYSTEM_ID) ||
+    rebac.check("did", actorDid, "superadmin", "system", SYSTEM_ID)
+  );
+}
+
+interface HarbourTagTargetRow {
+  readonly entityKind: HarbourTagTargetKind;
+  readonly entityId: string;
+  readonly owningEntityId: string | null;
+}
+
+function authorizeHarbourEntityRow(
+  ctx: HarbourOrbContext,
+  actorDid: string,
+  entityId: string,
+  operation: string,
+): AuthorizedRow<HarbourEntityRow> {
+  const row = ctx.db
+    .select()
+    .from(harbourEntities)
+    .where(eq(harbourEntities.entity_id, entityId))
+    .get();
+  if (!row) {
+    if (
+      ctx.rebac &&
+      !hasSystemEntityManagement(ctx.rebac, actorDid) &&
+      !ctx.rebac.check("did", actorDid, "manage_entities", "entity", entityId)
+    ) {
+      throw new OrbAuthError(
+        `Forbidden: ${actorDid} lacks manage_entities on entity:${entityId} for '${operation}'`,
+      );
+    }
+    throw new Error(`Entity not found: ${entityId}`);
+  }
+  return authorizeExistingRow({
+    rebac: ctx.rebac,
+    actorDid,
+    operation,
+    row,
+    guard: { objectType: "entity", relation: "manage_entities" },
+    scopeId: row.entity_id,
+    systemId: SYSTEM_ID,
+    allowSystemFallback: true,
+  });
+}
+
+function upsertAuthorizedEntityRelation(
+  ctx: HarbourOrbContext,
+  target: AuthorizedRow<HarbourEntityRow>,
+  related: AuthorizedRow<HarbourEntityRow>,
+  input: {
+    relation_kind: string;
+    verified_at?: number | null;
+    evidence_json?: string | null;
+  },
+): void {
+  const actorDid = target.actorDid;
+  const hasSystemManage = hasSystemEntityManagement(ctx.rebac, actorDid);
+  const now = Date.now();
+  const verifiedAt =
+    typeof input.verified_at === "number" && Number.isFinite(input.verified_at)
+      ? input.verified_at
+      : now;
+  const evidenceJson = strOrNull(input.evidence_json);
+  const row = {
+    entity_id: target.row.entity_id,
+    related_entity_id: related.row.entity_id,
+    relation_kind: input.relation_kind,
+    verified_at: verifiedAt,
+    verified_by: actorDid,
+    evidence_json: evidenceJson,
+  };
+  ctx.db
+    .insert(harbourEntityRelations)
+    .values(row)
+    .onConflictDoUpdate({
+      target: [
+        harbourEntityRelations.entity_id,
+        harbourEntityRelations.related_entity_id,
+        harbourEntityRelations.relation_kind,
+      ],
+      set: {
+        verified_at: verifiedAt,
+        verified_by: actorDid,
+        evidence_json: evidenceJson,
+      },
+    })
+    .run();
+  const relationKind = input.relation_kind.trim().toLowerCase();
+  if (
+    target.row.entity_id !== related.row.entity_id &&
+    PARENT_RELATION_KINDS.has(relationKind)
+  ) {
+    const targetKind = target.row.entity_kind.trim().toLowerCase();
+    const relatedKind = related.row.entity_kind.trim().toLowerCase();
+    const canGrantParent =
+      targetKind === "company" &&
+      (relatedKind === "umbrella" ||
+        (relatedKind === "company" && hasSystemManage));
+    if (canGrantParent) {
+      ctx.rebac?.grant(
+        {
+          objectType: "entity",
+          objectId: target.row.entity_id,
+          relation: "parent",
+          subjectType: "entity",
+          subjectId: related.row.entity_id,
+        },
+        actorDid,
+      );
+    }
+  }
+  writeHarbourAudit(ctx.db, {
+    actorDid,
+    action: "setEntityRelation",
+    entityKind: "relation",
+    entityId: `${target.row.entity_id}:${related.row.entity_id}:${input.relation_kind}`,
+    scopeEntityId: target.row.entity_id,
+    after: row,
+  });
+}
+
+function deleteAuthorizedEntityRelation(
+  ctx: HarbourOrbContext,
+  target: AuthorizedRow<HarbourEntityRow>,
+  related: AuthorizedRow<HarbourEntityRow>,
+  relationKind: string,
+): void {
+  ctx.db
+    .delete(harbourEntityRelations)
+    .where(
+      and(
+        eq(harbourEntityRelations.entity_id, target.row.entity_id),
+        eq(harbourEntityRelations.related_entity_id, related.row.entity_id),
+        eq(harbourEntityRelations.relation_kind, relationKind),
+      ),
+    )
+    .run();
+  const remaining = ctx.db
+    .select()
+    .from(harbourEntityRelations)
+    .where(
+      and(
+        eq(harbourEntityRelations.entity_id, target.row.entity_id),
+        eq(harbourEntityRelations.related_entity_id, related.row.entity_id),
+      ),
+    )
+    .all();
+  const hasRemainingParentRelation = remaining.some((rel) =>
+    PARENT_RELATION_KINDS.has(rel.relation_kind.trim().toLowerCase()),
+  );
+  if (!hasRemainingParentRelation) {
+    ctx.rebac?.revoke({
+      objectType: "entity",
+      objectId: target.row.entity_id,
+      relation: "parent",
+      subjectType: "entity",
+      subjectId: related.row.entity_id,
+    });
+  }
+  writeHarbourAudit(ctx.db, {
+    actorDid: target.actorDid,
+    action: "removeEntityRelation",
+    entityKind: "relation",
+    entityId: `${target.row.entity_id}:${related.row.entity_id}:${relationKind}`,
+    scopeEntityId: target.row.entity_id,
+  });
+}
+
+function replaceAuthorizedEntityTags(
+  db: HarbourOrbDb,
+  target: AuthorizedRow<HarbourTagTargetRow>,
+  cleanSlugs: readonly string[],
+): void {
+  for (const slug of cleanSlugs) {
+    db.insert(harbourTags)
+      .values({ tag_slug: slug, tag_label: slug })
+      .onConflictDoNothing()
+      .run();
+  }
+  const { entityKind, entityId } = target.row;
+  switch (entityKind) {
+    case "entity":
+      db.delete(harbourEntityTags)
+        .where(eq(harbourEntityTags.entity_id, entityId))
+        .run();
+      for (const slug of cleanSlugs) {
+        db.insert(harbourEntityTags)
+          .values({ entity_id: entityId, tag_slug: slug })
+          .onConflictDoNothing()
+          .run();
+      }
+      break;
+    case "job":
+      db.delete(harbourJobTags)
+        .where(eq(harbourJobTags.job_id, entityId))
+        .run();
+      for (const slug of cleanSlugs) {
+        db.insert(harbourJobTags)
+          .values({ job_id: entityId, tag_slug: slug })
+          .onConflictDoNothing()
+          .run();
+      }
+      break;
+    case "event":
+      db.delete(harbourEventTags)
+        .where(eq(harbourEventTags.event_id, entityId))
+        .run();
+      for (const slug of cleanSlugs) {
+        db.insert(harbourEventTags)
+          .values({ event_id: entityId, tag_slug: slug })
+          .onConflictDoNothing()
+          .run();
+      }
+      break;
+    case "news":
+      db.delete(harbourNewsTags)
+        .where(eq(harbourNewsTags.news_id, entityId))
+        .run();
+      for (const slug of cleanSlugs) {
+        db.insert(harbourNewsTags)
+          .values({ news_id: entityId, tag_slug: slug })
+          .onConflictDoNothing()
+          .run();
+      }
+      break;
+  }
+}
 
 export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
   upsertEntity: {
@@ -59,7 +303,18 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
         entity_kind: kind,
       };
     },
-    before(_ctx, input, existing) {
+    before(ctx, input, existing) {
+      const requestedKind = trimStr(input.entity_kind).toLowerCase();
+      const existingKind = trimStr(existing?.entity_kind).toLowerCase();
+      if (
+        requestedKind === "umbrella" &&
+        existingKind !== "umbrella" &&
+        !hasSystemEntityManagement(ctx.rebac, String(ctx.principal))
+      ) {
+        throw new OrbAuthError(
+          "Forbidden: only system entity managers may designate an umbrella organization",
+        );
+      }
       return {
         entity_id: input.entity_id,
         entity_slug: input.entity_slug,
@@ -265,65 +520,24 @@ export const harbourMutationMethods = {
       },
     ): void {
       const actorDid = String(ctx.principal);
-      const now = Date.now();
-      const verifiedAt =
-        typeof input.verified_at === "number" &&
-        Number.isFinite(input.verified_at)
-          ? input.verified_at
-          : now;
-      const evidenceJson = strOrNull(input.evidence_json);
-      const row = {
-        entity_id: input.entity_id,
-        related_entity_id: input.related_entity_id,
-        relation_kind: input.relation_kind,
-        verified_at: verifiedAt,
-        verified_by: actorDid,
-        evidence_json: evidenceJson,
-      };
-      ctx.db
-        .insert(harbourEntityRelations)
-        .values(row)
-        .onConflictDoUpdate({
-          target: [
-            harbourEntityRelations.entity_id,
-            harbourEntityRelations.related_entity_id,
-            harbourEntityRelations.relation_kind,
-          ],
-          set: {
-            verified_at: verifiedAt,
-            verified_by: actorDid,
-            evidence_json: evidenceJson,
-          },
-        })
-        .run();
-      const relatedEntity = ctx.db
-        .select()
-        .from(harbourEntities)
-        .where(eq(harbourEntities.entity_id, input.related_entity_id))
-        .get();
-      if (
-        relatedEntity &&
-        getHarbourEntityAccessPolicy(relatedEntity.entity_kind).manageCompanies
-      ) {
-        ctx.rebac?.grant(
-          {
-            objectType: "entity",
-            objectId: input.entity_id,
-            relation: "parent",
-            subjectType: "entity",
-            subjectId: input.related_entity_id,
-          },
-          actorDid,
-        );
-      }
-      writeHarbourAudit(ctx.db, {
+      const authorizedTarget = authorizeHarbourEntityRow(
+        ctx,
         actorDid,
-        action: "setEntityRelation",
-        entityKind: "relation",
-        entityId: `${input.entity_id}:${input.related_entity_id}:${input.relation_kind}`,
-        scopeEntityId: input.entity_id,
-        after: row,
-      });
+        input.entity_id,
+        "setEntityRelation",
+      );
+      const authorizedRelated = authorizeHarbourEntityRow(
+        ctx,
+        actorDid,
+        input.related_entity_id,
+        "setEntityRelation",
+      );
+      upsertAuthorizedEntityRelation(
+        ctx,
+        authorizedTarget,
+        authorizedRelated,
+        input,
+      );
     },
   },
 
@@ -337,33 +551,34 @@ export const harbourMutationMethods = {
       },
     ): void {
       const actorDid = String(ctx.principal);
-      ctx.db
-        .delete(harbourEntityRelations)
-        .where(
-          and(
-            eq(harbourEntityRelations.entity_id, input.entity_id),
-            eq(
-              harbourEntityRelations.related_entity_id,
-              input.related_entity_id,
-            ),
-            eq(harbourEntityRelations.relation_kind, input.relation_kind),
-          ),
-        )
-        .run();
-      const remaining = ctx.db
+      const targetEntity = ctx.db
         .select()
-        .from(harbourEntityRelations)
-        .where(
-          and(
-            eq(harbourEntityRelations.entity_id, input.entity_id),
-            eq(
-              harbourEntityRelations.related_entity_id,
-              input.related_entity_id,
-            ),
-          ),
-        )
-        .all();
-      if (remaining.length === 0) {
+        .from(harbourEntities)
+        .where(eq(harbourEntities.entity_id, input.entity_id))
+        .get();
+      const relatedEntity = ctx.db
+        .select()
+        .from(harbourEntities)
+        .where(eq(harbourEntities.entity_id, input.related_entity_id))
+        .get();
+
+      if (!targetEntity || !relatedEntity) {
+        const hasSystemManage = hasSystemEntityManagement(ctx.rebac, actorDid);
+        if (
+          ctx.rebac &&
+          !hasSystemManage &&
+          !ctx.rebac.check(
+            "did",
+            actorDid,
+            "manage_entities",
+            "entity",
+            input.entity_id,
+          )
+        ) {
+          throw new OrbAuthError(
+            `Forbidden: ${actorDid} lacks manage_entities on entity:${input.entity_id}`,
+          );
+        }
         ctx.rebac?.revoke({
           objectType: "entity",
           objectId: input.entity_id,
@@ -371,14 +586,42 @@ export const harbourMutationMethods = {
           subjectType: "entity",
           subjectId: input.related_entity_id,
         });
+        writeHarbourAudit(ctx.db, {
+          actorDid,
+          action: "removeEntityRelation",
+          entityKind: "relation",
+          entityId: `${input.entity_id}:${input.related_entity_id}:${input.relation_kind}`,
+          scopeEntityId: input.entity_id,
+        });
+        return;
       }
-      writeHarbourAudit(ctx.db, {
+
+      const authorizedTarget = authorizeExistingRow({
+        rebac: ctx.rebac,
         actorDid,
-        action: "removeEntityRelation",
-        entityKind: "relation",
-        entityId: `${input.entity_id}:${input.related_entity_id}:${input.relation_kind}`,
-        scopeEntityId: input.entity_id,
+        operation: "removeEntityRelation",
+        row: targetEntity,
+        guard: { objectType: "entity", relation: "manage_entities" },
+        scopeId: targetEntity.entity_id,
+        systemId: SYSTEM_ID,
+        allowSystemFallback: true,
       });
+      const authorizedRelated = authorizeExistingRow({
+        rebac: ctx.rebac,
+        actorDid,
+        operation: "removeEntityRelation",
+        row: relatedEntity,
+        guard: { objectType: "entity", relation: "manage_entities" },
+        scopeId: relatedEntity.entity_id,
+        systemId: SYSTEM_ID,
+        allowSystemFallback: true,
+      });
+      deleteAuthorizedEntityRelation(
+        ctx,
+        authorizedTarget,
+        authorizedRelated,
+        input.relation_kind,
+      );
     },
   },
 
@@ -460,78 +703,118 @@ export const harbourMutationMethods = {
       },
     ): void {
       const actorDid = String(ctx.principal);
+      const hasSystemManage = hasSystemEntityManagement(ctx.rebac, actorDid);
+      const authorizedScope =
+        trimStr(
+          input.scopeEntityId ??
+            (input as unknown as Record<string, unknown>).entity_id,
+        ) || null;
+
+      let targetRow: HarbourTagTargetRow | null = null;
+      switch (input.entityKind) {
+        case "entity": {
+          const row = ctx.db
+            .select({ entity_id: harbourEntities.entity_id })
+            .from(harbourEntities)
+            .where(eq(harbourEntities.entity_id, input.entityId))
+            .get();
+          if (row) {
+            targetRow = {
+              entityKind: "entity",
+              entityId: input.entityId,
+              owningEntityId: row.entity_id,
+            };
+          }
+          break;
+        }
+        case "job": {
+          const row = ctx.db
+            .select({ entity_id: harbourJobs.entity_id })
+            .from(harbourJobs)
+            .where(eq(harbourJobs.job_id, input.entityId))
+            .get();
+          if (row) {
+            targetRow = {
+              entityKind: "job",
+              entityId: input.entityId,
+              owningEntityId: row.entity_id,
+            };
+          }
+          break;
+        }
+        case "event": {
+          const row = ctx.db
+            .select({ organizer_entity_id: harbourEvents.organizer_entity_id })
+            .from(harbourEvents)
+            .where(eq(harbourEvents.event_id, input.entityId))
+            .get();
+          if (row) {
+            targetRow = {
+              entityKind: "event",
+              entityId: input.entityId,
+              owningEntityId: row.organizer_entity_id ?? null,
+            };
+          }
+          break;
+        }
+        case "news": {
+          const row = ctx.db
+            .select({ entity_id: harbourNewsItems.entity_id })
+            .from(harbourNewsItems)
+            .where(eq(harbourNewsItems.news_id, input.entityId))
+            .get();
+          if (row) {
+            targetRow = {
+              entityKind: "news",
+              entityId: input.entityId,
+              owningEntityId: row.entity_id ?? null,
+            };
+          }
+          break;
+        }
+        default:
+          throw new Error(
+            `Unknown Harbour tag target kind: ${String(input.entityKind)}`,
+          );
+      }
+
+      if (!targetRow) {
+        if (!hasSystemManage) {
+          throw new OrbAuthError(
+            `Forbidden: ${actorDid} cannot modify tags on ${input.entityKind}:${input.entityId}`,
+          );
+        }
+        throw new Error(
+          `Target ${input.entityKind} not found: ${input.entityId}`,
+        );
+      }
+
+      const authorizedTarget = authorizeExistingRow({
+        rebac: ctx.rebac,
+        actorDid,
+        operation: "setEntityTags",
+        row: targetRow,
+        guard: { objectType: "entity", relation: "moderator" },
+        scopeId: targetRow.owningEntityId,
+        expectedScopeId: authorizedScope,
+        systemId: SYSTEM_ID,
+        allowSystemFallback: true,
+        systemFallbackRelation: "manage_entities",
+      });
+
       const cleanSlugs = [
         ...new Set(
           input.tagSlugs.map((s) => s.trim().toLowerCase()).filter(Boolean),
         ),
       ];
-      for (const slug of cleanSlugs) {
-        ctx.db
-          .insert(harbourTags)
-          .values({ tag_slug: slug, tag_label: slug })
-          .onConflictDoNothing()
-          .run();
-      }
-      switch (input.entityKind) {
-        case "entity":
-          ctx.db
-            .delete(harbourEntityTags)
-            .where(eq(harbourEntityTags.entity_id, input.entityId))
-            .run();
-          for (const slug of cleanSlugs) {
-            ctx.db
-              .insert(harbourEntityTags)
-              .values({ entity_id: input.entityId, tag_slug: slug })
-              .onConflictDoNothing()
-              .run();
-          }
-          break;
-        case "job":
-          ctx.db
-            .delete(harbourJobTags)
-            .where(eq(harbourJobTags.job_id, input.entityId))
-            .run();
-          for (const slug of cleanSlugs) {
-            ctx.db
-              .insert(harbourJobTags)
-              .values({ job_id: input.entityId, tag_slug: slug })
-              .onConflictDoNothing()
-              .run();
-          }
-          break;
-        case "event":
-          ctx.db
-            .delete(harbourEventTags)
-            .where(eq(harbourEventTags.event_id, input.entityId))
-            .run();
-          for (const slug of cleanSlugs) {
-            ctx.db
-              .insert(harbourEventTags)
-              .values({ event_id: input.entityId, tag_slug: slug })
-              .onConflictDoNothing()
-              .run();
-          }
-          break;
-        case "news":
-          ctx.db
-            .delete(harbourNewsTags)
-            .where(eq(harbourNewsTags.news_id, input.entityId))
-            .run();
-          for (const slug of cleanSlugs) {
-            ctx.db
-              .insert(harbourNewsTags)
-              .values({ news_id: input.entityId, tag_slug: slug })
-              .onConflictDoNothing()
-              .run();
-          }
-          break;
-      }
+      replaceAuthorizedEntityTags(ctx.db, authorizedTarget, cleanSlugs);
+
       writeHarbourAudit(ctx.db, {
         actorDid,
         action: "setEntityTags",
         entityKind: input.entityKind,
         entityId: input.entityId,
-        scopeEntityId: input.scopeEntityId ?? null,
+        scopeEntityId: authorizedTarget.row.owningEntityId ?? authorizedScope,
         after: { tagSlugs: cleanSlugs },
       });
     },

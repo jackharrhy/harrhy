@@ -9,12 +9,17 @@ import {
 } from "../src/canvas.tsx";
 import { computeAutoSizedNodeBounds } from "../src/interactive.ts";
 import {
+  MAX_CANVAS_EDGES,
+  MAX_CANVAS_NODES,
+  MAX_CANVAS_NODE_TEXT_LENGTH,
   canonicalPreviewUrlKey,
   cleanLinkUrl,
   fitMediaDimensions,
   lookupLinkPreview,
   parseJsonCanvas,
+  sanitizeCanvasAssetUrl,
   sanitizePreviewImageUrl,
+  sanitizePreviewVideoUrl,
   type BoardLinkPreview,
 } from "../src/json-canvas.ts";
 import { BoardOverlays } from "../src/overlays/BoardOverlays.tsx";
@@ -392,5 +397,209 @@ describe("video link detection & BoardCanvas SSR rendering", () => {
     assert.match(edgeInspectorHtml, /Connection/);
     assert.match(edgeInspectorHtml, /inspired by/);
     assert.match(edgeInspectorHtml, /Remove connection/);
+  });
+});
+
+describe("Canvas URL scheme hardening & size/count caps", () => {
+  it("rejects dangerous schemes and protocol-relative paths on link nodes, file nodes, and preview media", () => {
+    for (const bad of [
+      "javascript:alert(1)",
+      "JAVASCRIPT:alert(document.domain)",
+      "data:text/html,<script>alert(1)</script>",
+      "vbscript:msgbox(1)",
+      "file:///etc/passwd",
+      "//evil.example/payload.png",
+      "/\\evil.example/payload.png",
+      "/\t/evil.example/payload.png",
+      "relative/without-leading-slash.png",
+    ]) {
+      assert.equal(sanitizeCanvasAssetUrl(bad), null, `asset rejected: ${bad}`);
+      assert.equal(
+        sanitizePreviewImageUrl(bad),
+        null,
+        `imageUrl rejected: ${bad}`,
+      );
+      assert.equal(
+        sanitizePreviewVideoUrl(bad),
+        null,
+        `videoUrl rejected: ${bad}`,
+      );
+    }
+
+    assert.equal(
+      sanitizeCanvasAssetUrl("/asset/site/jack/ref/b1/photo.jpg"),
+      "/asset/site/jack/ref/b1/photo.jpg",
+    );
+    assert.equal(
+      sanitizePreviewVideoUrl("https://video.twimg.com/ext_tw_video/1/vid.mp4"),
+      "https://video.twimg.com/ext_tw_video/1/vid.mp4",
+    );
+
+    const parsed = parseJsonCanvas({
+      nodes: [
+        {
+          id: "bad-link-js",
+          type: "link",
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 120,
+          url: "javascript:alert(1)",
+        },
+        {
+          id: "bad-link-data",
+          type: "link",
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 120,
+          url: "data:text/html,<script>alert(1)</script>",
+        },
+        {
+          id: "bad-file-js",
+          type: "file",
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 120,
+          file: "javascript:alert(1)",
+        },
+        {
+          id: "bad-file-proto-rel",
+          type: "file",
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 120,
+          file: "//evil.example/xss.svg",
+        },
+        {
+          id: "bad-file-backslash",
+          type: "file",
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 120,
+          file: "/\\evil.example/xss.svg",
+        },
+        {
+          id: "ok-link",
+          type: "link",
+          x: 10,
+          y: 20,
+          width: 300,
+          height: 180,
+          url: "https://example.com/safe",
+        },
+        {
+          id: "ok-file",
+          type: "file",
+          x: 50,
+          y: 60,
+          width: 300,
+          height: 200,
+          file: "/asset/site/jack/ref/b1/safe.png",
+        },
+      ],
+      edges: [
+        { id: "bad-edge", fromNode: "bad-link-js", toNode: "ok-link" },
+        { id: "ok-edge", fromNode: "ok-link", toNode: "ok-file" },
+      ],
+    });
+
+    assert.deepEqual(
+      parsed.nodes.map((n) => n.id),
+      ["ok-link", "ok-file"],
+    );
+    assert.deepEqual(
+      parsed.edges.map((e) => e.id),
+      ["ok-edge"],
+    );
+
+    const matched = lookupLinkPreview(
+      {
+        "https://example.com/safe": {
+          url: "https://example.com/safe",
+          title: "Safe Title",
+          description: "",
+          imageUrl: "javascript:alert(1)",
+          videoUrl: "//evil.example/video.mp4",
+          siteName: "Example",
+        },
+      },
+      "https://example.com/safe",
+    );
+    assert.ok(matched);
+    assert.equal(matched.imageUrl, null);
+    assert.equal(matched.videoUrl, null);
+  });
+
+  it("omits unsafe href/src in LinkNodeInspector when handed an unvalidated node or preview", async () => {
+    const html = await renderToString(
+      createElement(BoardOverlays, {
+        connectMode: false,
+        connectHasSource: false,
+        onCancelConnect: () => {},
+        inspectorOpen: true,
+        selectedNode: {
+          id: "n-xss",
+          type: "link",
+          x: 0,
+          y: 0,
+          width: 300,
+          height: 180,
+          url: "javascript:alert(document.domain)",
+        },
+        selectedPreview: {
+          url: "javascript:alert(document.domain)",
+          title: "Malicious Link",
+          description: "",
+          imageUrl: "javascript:alert(1)",
+          videoUrl: "data:text/html,<script>alert(1)</script>",
+          siteName: "Evil",
+        },
+        selectedLoading: false,
+        selectedEdge: null,
+        focusToken: 0,
+        autoExpandEmbed: true,
+        canRefreshPreview: true,
+        onCloseInspector: () => {},
+        onUpdateNode: () => {},
+        onChangeLinkUrl: () => {},
+        onDeleteNode: () => {},
+        onUpdateEdge: () => {},
+        onDeleteEdge: () => {},
+      }),
+    );
+
+    assert.doesNotMatch(html, /javascript:/i);
+    assert.doesNotMatch(html, /data:text\/html/i);
+    assert.doesNotMatch(html, /class="hb-inspector-open"/);
+  });
+
+  it("caps node count, edge count, and per-node text length in parseJsonCanvas", () => {
+    const hugeText = "A".repeat(MAX_CANVAS_NODE_TEXT_LENGTH + 5_000);
+    const rawNodes = Array.from({ length: MAX_CANVAS_NODES + 250 }, (_, i) => ({
+      id: `n-${i}`,
+      type: "text",
+      x: i,
+      y: i,
+      width: 200,
+      height: 120,
+      text: i === 0 ? hugeText : `note ${i}`,
+    }));
+    const rawEdges = Array.from({ length: MAX_CANVAS_EDGES + 250 }, (_, i) => ({
+      id: `e-${i}`,
+      fromNode: `n-${i % MAX_CANVAS_NODES}`,
+      toNode: `n-${(i + 1) % MAX_CANVAS_NODES}`,
+    }));
+
+    const parsed = parseJsonCanvas({ nodes: rawNodes, edges: rawEdges });
+    assert.equal(parsed.nodes.length, MAX_CANVAS_NODES);
+    assert.equal(parsed.edges.length, MAX_CANVAS_EDGES);
+    assert.equal(parsed.nodes[0]?.type, "text");
+    if (parsed.nodes[0]?.type === "text") {
+      assert.equal(parsed.nodes[0].text.length, MAX_CANVAS_NODE_TEXT_LENGTH);
+    }
   });
 });

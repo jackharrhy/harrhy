@@ -65,9 +65,9 @@ export function createManageActions(
   auth?: ListsAuthDeps,
 ): Pick<ListsActions, "authCallback" | "logout" | "manage" | "manageAction"> {
   return {
-    authCallback({ url }) {
+    authCallback({ request }) {
       if (!auth) return new Response("Auth not configured", { status: 404 });
-      return handleAuthBounceCallback(url, auth.getSessionSecret());
+      return handleAuthBounceCallback(request, auth.getSessionSecret());
     },
 
     logout({ url }) {

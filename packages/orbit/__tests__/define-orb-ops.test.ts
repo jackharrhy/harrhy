@@ -671,3 +671,191 @@ test("Adversarial counterexample fuzz harness: 1,000 random commands preserve al
     "Fuzz harness should have exercised many real mutations",
   );
 });
+
+test("compileOrbOperations blocks cross-tenant PK overwrites, cross-tenant deletes, and null-scope hijacks", async () => {
+  const events = sqliteTable("events", {
+    event_id: text("event_id").primaryKey(),
+    organizer_org_id: text("organizer_org_id"),
+    event_title: text("event_title").notNull(),
+  });
+  const scopedSchema = { organizations, jobs, events };
+  const scopedOps: Record<string, OrbOperationSpec> = {
+    ...TEST_OPERATIONS,
+    deleteScopedJob: {
+      name: "deleteScopedJob",
+      kind: "delete",
+      table: "jobs",
+      pk: "job_id",
+      scopeCol: "org_id",
+      guard: { objectType: "entity", relation: "moderator" },
+      writes: ["jobs"],
+      invalidates: ["jobs"],
+      audits: true,
+    },
+    upsertEvent: {
+      name: "upsertEvent",
+      kind: "upsert",
+      table: "events",
+      pk: "event_id",
+      scopeCol: "organizer_org_id",
+      guard: { objectType: "entity", relation: "manage_events" },
+      writes: ["events"],
+      audits: true,
+    },
+  };
+
+  const raw = new DatabaseSync(":memory:");
+  const sql = createNodeSqlStorage(raw);
+  const orb = defineOrb({
+    id: "scoped-security-orb",
+    schema: scopedSchema,
+    rebac: HARBOUR_REBAC_MODEL,
+    systemId: "harbour",
+    operations: scopedOps,
+    views: {
+      jobs: (db) => db.select().from(jobs).all(),
+      events: (db) => db.select().from(events).all(),
+    },
+    methods: {},
+  });
+  const runtime = new OrbRuntime(sql, orb);
+  await runtime.ensureMigrated();
+  const rebac = runtime.rebac!;
+
+  rebac.grant({
+    objectType: "system",
+    objectId: "harbour",
+    relation: "superadmin",
+    subjectType: "did",
+    subjectId: "did:plc:jack",
+  });
+  for (const orgId of ["technl", "acme", "genesis", "beta"]) {
+    rebac.grant({
+      objectType: "entity",
+      objectId: orgId,
+      relation: "system",
+      subjectType: "system",
+      subjectId: "harbour",
+    });
+  }
+  rebac.grant({
+    objectType: "entity",
+    objectId: "acme",
+    relation: "parent",
+    subjectType: "entity",
+    subjectId: "technl",
+  });
+  rebac.grant({
+    objectType: "entity",
+    objectId: "beta",
+    relation: "parent",
+    subjectType: "entity",
+    subjectId: "genesis",
+  });
+  rebac.grant({
+    objectType: "entity",
+    objectId: "technl",
+    relation: "moderator",
+    subjectType: "did",
+    subjectId: "did:plc:bob",
+  });
+  rebac.grant({
+    objectType: "entity",
+    objectId: "genesis",
+    relation: "admin",
+    subjectType: "did",
+    subjectId: "did:plc:carol",
+  });
+
+  // Seed Acme job and a global (null organizer_org_id) event
+  await runtime.callMethod("did:plc:bob", "upsertJob", {
+    job_id: "job-acme-1",
+    org_id: "acme",
+    job_title: "Acme Systems Role",
+    job_status: "published",
+  });
+  await runtime.callMethod("did:plc:jack", "upsertEvent", {
+    event_id: "ev-global-1",
+    organizer_org_id: null,
+    event_title: "Community Town Hall",
+  });
+  await runtime.callMethod("did:plc:bob", "upsertEvent", {
+    event_id: "ev-acme-1",
+    organizer_org_id: "acme",
+    event_title: "Acme Meetup",
+  });
+
+  // 1. Cross-tenant PK overwrite via attacker's own org_id must fail closed
+  await assert.rejects(
+    () =>
+      runtime.callMethod("did:plc:carol", "upsertJob", {
+        job_id: "job-acme-1",
+        org_id: "beta",
+        job_title: "Hijacked to Beta!",
+        job_status: "published",
+      }),
+    OrbAuthError,
+  );
+
+  // 2. Cross-tenant scope reassignment from own org_id to rival org_id must fail closed
+  await assert.rejects(
+    () =>
+      runtime.callMethod("did:plc:bob", "upsertJob", {
+        job_id: "job-acme-1",
+        org_id: "beta",
+        job_title: "Planted onto Beta!",
+        job_status: "published",
+      }),
+    OrbAuthError,
+  );
+
+  // 3. Non-system actor cannot hijack a global (null scopeCol) row or detach an org row to null
+  await assert.rejects(
+    () =>
+      runtime.callMethod("did:plc:bob", "upsertEvent", {
+        event_id: "ev-global-1",
+        organizer_org_id: "acme",
+        event_title: "Hijacked Town Hall",
+      }),
+    OrbAuthError,
+  );
+  await assert.rejects(
+    () =>
+      runtime.callMethod("did:plc:bob", "upsertEvent", {
+        event_id: "ev-acme-1",
+        organizer_org_id: null,
+        event_title: "Detached Meetup",
+      }),
+    OrbAuthError,
+  );
+
+  // 4. Cross-tenant delete with spoofed org_id must fail closed without deleting existing row
+  await assert.rejects(
+    () =>
+      runtime.callMethod("did:plc:carol", "deleteScopedJob", {
+        job_id: "job-acme-1",
+        org_id: "beta",
+      }),
+    OrbAuthError,
+  );
+
+  const jobsStillIntact = (await runtime.readView("jobs")) as Array<{
+    job_id: string;
+    org_id: string;
+    job_title: string;
+  }>;
+  assert.deepEqual(jobsStillIntact, [
+    {
+      job_id: "job-acme-1",
+      org_id: "acme",
+      job_title: "Acme Systems Role",
+      job_status: "published",
+    },
+  ]);
+
+  // Authorized moderator can delete Acme's job even when omitting org_id (resolved from existing row)
+  const delRes = await runtime.callMethod("did:plc:bob", "deleteScopedJob", {
+    job_id: "job-acme-1",
+  });
+  assert.deepEqual(delRes, { deleted: true, id: "job-acme-1" });
+});

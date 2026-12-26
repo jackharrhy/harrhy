@@ -6,12 +6,14 @@ import {
   applySandboxedAssetHeaders,
   coerceFormData,
   createCrossOriginGuard,
+  extractAssetExtension,
   isActiveAssetType,
   jsonResponse,
   redirectToAuthBounce,
   renderRssXml,
   resolvePublicRequestUrl,
   rssResponse,
+  SINGLE_MIME_ESSENCE_RE,
   withCors,
 } from "../src/http.ts";
 
@@ -230,4 +232,76 @@ test("isActiveAssetType and applySandboxedAssetHeaders enforce nosniff, sandbox 
     cacheControl: { public: true, maxAge: 3600 },
   });
   assert.equal(pngHeaders.get("Content-Disposition"), null);
+});
+
+test("SINGLE_MIME_ESSENCE_RE, comma-separated Content-Type smuggling, full WHATWG JS MIME list, and trailing whitespace extensions", () => {
+  assert.equal(SINGLE_MIME_ESSENCE_RE.test("image/png"), true);
+  assert.equal(SINGLE_MIME_ESSENCE_RE.test("model/vnd.collada+xml"), true);
+  assert.equal(SINGLE_MIME_ESSENCE_RE.test("image/png, text/html"), false);
+  assert.equal(SINGLE_MIME_ESSENCE_RE.test("not-a-mime"), false);
+
+  for (const smuggledType of [
+    "image/png, text/html",
+    "text/plain, image/svg+xml",
+    "image/png; q=1, text/html",
+    "image/png,",
+    "bogus",
+    "image/png/html",
+  ]) {
+    assert.equal(
+      isActiveAssetType({ filename: "pic.png", contentType: smuggledType }),
+      true,
+      `expected smuggled contentType ${smuggledType} to fail closed`,
+    );
+    const headers = applySandboxedAssetHeaders(new Headers(), {
+      filename: "pic.png",
+      contentType: smuggledType,
+    });
+    assert.equal(headers.get("Content-Type"), "application/octet-stream");
+    assert.equal(headers.get("Content-Disposition"), "attachment");
+  }
+
+  for (const activeMime of [
+    "text/x-javascript",
+    "text/x-ecmascript",
+    "application/x-ecmascript",
+    "text/jscript",
+    "text/livescript",
+    "text/javascript1.0",
+    "text/javascript1.1",
+    "text/javascript1.2",
+    "text/javascript1.3",
+    "text/javascript1.4",
+    "text/javascript1.5",
+    "text/xsl",
+    "multipart/related",
+    "multipart/x-mixed-replace",
+    "message/rfc822",
+    "application/x-shockwave-flash",
+  ]) {
+    assert.equal(
+      isActiveAssetType({ filename: "safe.bin", contentType: activeMime }),
+      true,
+      `expected ${activeMime} to be active`,
+    );
+  }
+
+  for (const activeName of [
+    "doc.xht",
+    "mail.eml",
+    "clip.swf",
+    "evil.svg .",
+    "evil.html / . ",
+    "evil.swf\\.  ",
+  ]) {
+    assert.notEqual(extractAssetExtension(activeName), "");
+    assert.equal(
+      isActiveAssetType({
+        filename: activeName,
+        contentType: "application/octet-stream",
+      }),
+      true,
+      `expected ${activeName} to be active`,
+    );
+  }
 });

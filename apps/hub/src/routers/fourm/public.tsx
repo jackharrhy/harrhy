@@ -102,6 +102,46 @@ export function createPublicActions(
     getCookieDomain,
   } = ctx;
 
+  async function renderMemberPage(
+    request: Request,
+    url: URL,
+    params: { username: string; slug: string },
+  ): Promise<Response> {
+    const session = await readSession(request);
+    const { profile, page } = await callOrb(
+      "publicPage",
+      [params.username, params.slug, session?.did ?? null],
+      session?.did ?? null,
+    );
+    if (
+      page.is_public &&
+      !wantsJSON(request) &&
+      toFourmSubdomain(profile.username)
+    ) {
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `${buildFourmUserOrigin(url, profile.username)}/page/${encodeSlugPath(params.slug)}`,
+        },
+      });
+    }
+    const viewer = await resolveViewer(request);
+    const res =
+      page.layout === "raw"
+        ? htmlResponse(rawMemberPage(page, profile))
+        : await renderDoc(
+            `${page.title} · ${profile.display_name || profile.username} · 4orm`,
+            viewer,
+            undefined,
+            await pageBody(page, profile),
+            null,
+          );
+    if (!page.is_public) {
+      res.headers.set("Content-Security-Policy", "sandbox");
+    }
+    return res;
+  }
+
   return {
     async home({ request }) {
       const [data, viewer, banner] = await Promise.all([
@@ -161,8 +201,8 @@ export function createPublicActions(
       return redirectToLogin(url, next, request);
     },
 
-    async authCallback({ url }) {
-      return handleAuthBounceCallback(url, getSessionSecret(), {
+    async authCallback({ request, url }) {
+      return handleAuthBounceCallback(request, getSessionSecret(), {
         domain: getCookieDomain(url),
       });
     },
@@ -191,91 +231,37 @@ export function createPublicActions(
         callOrb("publicProfile", [params.username]),
         resolveViewer(request),
       ]);
-      if (profile.layout === "raw") {
-        return htmlResponse(
-          rawMemberPage(profile, profile, {
-            username: profile.username,
-            display_name: profile.display_name,
-            pages: pages.map((item) => ({
-              slug: item.slug,
-              title: item.title,
-              url: `/u/${encodeURIComponent(profile.username)}/page/${encodeSlugPath(item.slug)}`,
-            })),
-            lineage_url: `/lineage#user-${encodeURIComponent(profile.username)}`,
-          }),
-        );
-      }
-      return renderDoc(
-        `${profile.display_name || profile.username} · 4orm`,
-        viewer,
-        undefined,
-        await profileBody(profile, pages),
-        null,
-      );
+      const res =
+        profile.layout === "raw"
+          ? htmlResponse(
+              rawMemberPage(profile, profile, {
+                username: profile.username,
+                display_name: profile.display_name,
+                pages: pages.map((item) => ({
+                  slug: item.slug,
+                  title: item.title,
+                  url: `/u/${encodeURIComponent(profile.username)}/page/${encodeSlugPath(item.slug)}`,
+                })),
+                lineage_url: `/lineage#user-${encodeURIComponent(profile.username)}`,
+              }),
+            )
+          : await renderDoc(
+              `${profile.display_name || profile.username} · 4orm`,
+              viewer,
+              undefined,
+              await profileBody(profile, pages),
+              null,
+            );
+      res.headers.set("Content-Security-Policy", "sandbox");
+      return res;
     },
 
     async page({ request, url, params }) {
-      const session = await readSession(request);
-      const { profile, page } = await callOrb(
-        "publicPage",
-        [params.username, params.slug, session?.did ?? null],
-        session?.did ?? null,
-      );
-      if (
-        page.is_public &&
-        !wantsJSON(request) &&
-        toFourmSubdomain(profile.username)
-      ) {
-        return new Response(null, {
-          status: 302,
-          headers: {
-            Location: `${buildFourmUserOrigin(url, profile.username)}/page/${encodeSlugPath(params.slug)}`,
-          },
-        });
-      }
-      const viewer = await resolveViewer(request);
-      if (page.layout === "raw") {
-        return htmlResponse(rawMemberPage(page, profile));
-      }
-      return renderDoc(
-        `${page.title} · ${profile.display_name || profile.username} · 4orm`,
-        viewer,
-        undefined,
-        await pageBody(page, profile),
-        null,
-      );
+      return renderMemberPage(request, url, params);
     },
 
     async shortPage({ request, url, params }) {
-      const session = await readSession(request);
-      const { profile, page } = await callOrb(
-        "publicPage",
-        [params.username, params.slug, session?.did ?? null],
-        session?.did ?? null,
-      );
-      if (
-        page.is_public &&
-        !wantsJSON(request) &&
-        toFourmSubdomain(profile.username)
-      ) {
-        return new Response(null, {
-          status: 302,
-          headers: {
-            Location: `${buildFourmUserOrigin(url, profile.username)}/page/${encodeSlugPath(params.slug)}`,
-          },
-        });
-      }
-      const viewer = await resolveViewer(request);
-      if (page.layout === "raw") {
-        return htmlResponse(rawMemberPage(page, profile));
-      }
-      return renderDoc(
-        `${page.title} · ${profile.display_name || profile.username} · 4orm`,
-        viewer,
-        undefined,
-        await pageBody(page, profile),
-        null,
-      );
+      return renderMemberPage(request, url, params);
     },
 
     async lineage({ request }) {

@@ -187,7 +187,7 @@ test("TeaCMS views have zero dead routes and render same-origin POST /logout for
   assert.equal(checkCsrfOrigin(logoutReq), null);
   const logoutRes = await cms.fetch(logoutReq);
   assert.equal(logoutRes.status, 303);
-  assert.equal(logoutRes.headers.getSetCookie().length, 3);
+  assert.equal(logoutRes.headers.getSetCookie().length, 1);
 });
 
 test("TeaCMS blocks viewer POSTs on plugin admin tabs, blocks post-sanitization extension smuggling, and serves /asset/* on public sites", async () => {
@@ -402,6 +402,118 @@ test("SiteOrbObject.invokeOrb resolves cold-start siteId from instance and wires
   handleYjsBinary.leaveYjsRoom("peer-editor");
   handleYjsBinary.leaveYjsRoom("peer-viewer");
   assert.equal(handleYjsBinary.yjsRooms.size, 0);
+});
+
+test("SiteOrbObject + uploadSiteAssetToR2 enforce atomic storage quota with R2 rollback and 2 MiB page cap", async () => {
+  const { SiteOrbObject } = await siteOrbModulePromise;
+  const sql: DurableSqlStorage = createNodeSqlStorage(
+    new DatabaseSync(":memory:"),
+  );
+  const doState = {
+    id: { name: "site:andrew", toString: () => "site:andrew" },
+    waitUntil: () => {},
+    storage: { sql },
+  } as unknown as DurableObjectState;
+  const storedObjects = new Map<string, Uint8Array>();
+  const bucket = {
+    head: async (key: string) => (storedObjects.has(key) ? { key } : null),
+    get: async (key: string) => {
+      const bytes = storedObjects.get(key);
+      return bytes ? { body: bytes } : null;
+    },
+    put: async (key: string, val: ArrayBuffer) => {
+      storedObjects.set(key, new Uint8Array(val));
+    },
+    delete: async (key: string) => {
+      storedObjects.delete(key);
+    },
+  };
+  const env = {
+    NODE_ENV: "production",
+    ORBIT_HUB_OWNER_DID: "did:plc:operator",
+    ANDREW_MEDIA_BUCKET: bucket,
+  } as unknown as HubEnv;
+
+  const siteDo = new SiteOrbObject(doState, env);
+  const operator = { did: "did:plc:operator", handle: "jack.harrhy.xyz" };
+
+  // Set quota to 1 MiB
+  const quotaRpc = await siteDo.callRpc("andrew", operator, "setSetting", {
+    key: "quota_bytes",
+    value: String(1024 * 1024),
+  });
+  assert.equal(quotaRpc.ok, true);
+
+  // Oversized page (> 2 MiB) rejected by SiteOrb.savePage
+  const bigPageRpc = await siteDo.callRpc("andrew", operator, "savePage", {
+    rkey: "too-big",
+    path: "too-big",
+    title: "Too Big",
+    content: "z".repeat(2 * 1024 * 1024 + 10),
+  });
+  assert.equal(bigPageRpc.ok, false);
+  if (!bigPageRpc.ok) {
+    assert.match(bigPageRpc.error, /2 MiB/);
+  }
+
+  // Wire uploadSiteAssetToR2 to stale getStorageStats (simulating concurrent race) + live SiteOrbObject.callRpc
+  const hub = makeFakeTeaCmsHub({ writeAllowed: true });
+  hub.sites.getStorageStats = async () => ({
+    assets: [],
+    assetBytes: 0,
+    pageBytes: 0,
+    totalBytes: 0,
+    quotaBytes: 1024 * 1024,
+    pageCount: 0,
+    assetCount: 0,
+  });
+  hub.sites.callRpc = (siteId, actor, method, arg) =>
+    siteDo.callRpc(siteId, actor, method, arg);
+  hub.media.getBucket = () => bucket as unknown as R2Bucket;
+
+  const deps = buildTeaCmsDeps(hub);
+  const operatorSession = {
+    did: "did:plc:operator",
+    handle: "jack.harrhy.xyz",
+    accessJwt: "",
+    refreshJwt: "",
+    pdsUrl: "https://pds.harrhy.xyz",
+    isLocal: true,
+  };
+
+  const [upA, upB] = await Promise.all([
+    deps.uploadSiteAssetToR2(
+      "andrew",
+      operatorSession,
+      new File([new Uint8Array(700 * 1024)], "first.mp3", {
+        type: "audio/mpeg",
+      }),
+    ),
+    deps.uploadSiteAssetToR2(
+      "andrew",
+      operatorSession,
+      new File([new Uint8Array(700 * 1024)], "second.mp3", {
+        type: "audio/mpeg",
+      }),
+    ),
+  ]);
+
+  assert.equal(upA.ok, true);
+  assert.equal(upB.ok, false);
+  if (!upB.ok) {
+    assert.equal(upB.status, 413);
+  }
+  assert.equal(storedObjects.has("first.mp3"), true);
+  assert.equal(
+    storedObjects.has("second.mp3"),
+    false,
+    "over-quota concurrent upload must be deleted from R2 on rollback",
+  );
+  const views = await siteDo.getViews("andrew");
+  assert.deepEqual(
+    views.assets.map((a) => a.name),
+    ["first.mp3"],
+  );
 });
 
 function makeFakeTeaCmsHub(opts: { writeAllowed: boolean }): HubContext {

@@ -402,14 +402,88 @@ describe("4orm subdomain router isolation & compatibility", () => {
       "https://harrhy.4orm.harrhy.xyz/page/about",
     );
 
-    // Draft preview on main origin
+    // Draft preview on main origin is isolated with Content-Security-Policy: sandbox
     const draftPreview = await router.fetch(
       new Request("https://4orm.harrhy.xyz/u/harrhy/page/secret-draft", {
         headers: { Cookie: "orbit_session=owner" },
       }),
     );
     assert.equal(draftPreview.status, 200);
+    assert.equal(
+      draftPreview.headers.get("Content-Security-Policy"),
+      "sandbox",
+    );
     assert.match(await draftPreview.text(), /unpublished draft/);
+
+    const shortDraftPreview = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/u/harrhy/p/secret-draft", {
+        headers: { Cookie: "orbit_session=owner" },
+      }),
+    );
+    assert.equal(shortDraftPreview.status, 200);
+    assert.equal(
+      shortDraftPreview.headers.get("Content-Security-Policy"),
+      "sandbox",
+    );
+
+    // HTML requests for /u/:username/{counter,status,player} on 4orm.harrhy.xyz 302-redirect to user subdomain
+    const viewsBefore = store.counter("the denny", false).total_views;
+    for (const widget of ["counter", "status", "player"] as const) {
+      const widgetRedir = await router.fetch(
+        new Request(`https://4orm.harrhy.xyz/u/the%20denny/${widget}`, {
+          headers: { Accept: "text/html,application/xhtml+xml" },
+        }),
+      );
+      assert.equal(widgetRedir.status, 302);
+      assert.equal(
+        widgetRedir.headers.get("Location"),
+        `https://the-denny.4orm.harrhy.xyz/u/the%20denny/${widget}`,
+      );
+    }
+    // Redirecting /counter on main origin must not pre-increment before the subdomain request
+    assert.equal(store.counter("the denny", false).total_views, viewsBefore);
+
+    // JSON requests for /u/:username/{counter,status,player} on 4orm.harrhy.xyz still return JSON
+    for (const widget of ["counter", "status", "player"] as const) {
+      const jsonWidgetRes = await router.fetch(
+        new Request(`https://4orm.harrhy.xyz/u/harrhy/${widget}`, {
+          headers: { Accept: "application/json" },
+        }),
+      );
+      assert.equal(jsonWidgetRes.status, 200);
+      assert.match(
+        jsonWidgetRes.headers.get("Content-Type") ?? "",
+        /application\/json/,
+      );
+    }
+
+    // Guestbook on 4orm.harrhy.xyz strips <script>, on*, javascript:, and hx-*/data-hx-* from owner guestbook_html
+    store.updateProfile("did:plc:user2", {
+      guestbook_html: [
+        '<div class="gb-banner" onclick="alert(1)" hx-post="/admin/users/1/toggle-admin" hx-trigger="load" hx-on--after-request="alert(2)" data-hx-get="/settings">',
+        '<strong>welcome!</strong><a href="javascript:alert(3)">bad</a><a href="https://example.com">ok</a>',
+        "</div>",
+        "<script>fetch('/settings')</script>",
+        '<img src="/uploads/x.png" onerror="alert(4)" hx-delete="/settings">',
+      ].join(""),
+    });
+    const gbSanitizedRes = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/u/lee_shai/guestbook"),
+    );
+    assert.equal(gbSanitizedRes.status, 200);
+    const gbSanitizedHtml = await gbSanitizedRes.text();
+    assert.match(
+      gbSanitizedHtml,
+      /<div class="gb-banner"><strong>welcome!<\/strong>/,
+    );
+    assert.match(gbSanitizedHtml, /href="https:\/\/example\.com"/);
+    assert.doesNotMatch(gbSanitizedHtml, /<script>fetch/);
+    assert.doesNotMatch(gbSanitizedHtml, /onclick=|onerror=/i);
+    assert.doesNotMatch(gbSanitizedHtml, /javascript:/i);
+    assert.doesNotMatch(
+      gbSanitizedHtml,
+      /hx-post="\/admin|hx-delete=|data-hx-get=/i,
+    );
 
     // Multi-segment slug with spaces ("docs/test slug") & mixed-case username ("Carlosknowsnot")
     const nestedMainRedir = await router.fetch(

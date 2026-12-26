@@ -1,8 +1,10 @@
-import { parseHttpUrl } from "@harrhy/orbit/std";
+import { sanitizeHttpUrl } from "@harrhy/orbit/std";
 import { on, type Handle } from "remix/component";
 import { displaySiteName } from "../canvas.tsx";
 import {
   cleanLinkUrl,
+  sanitizePreviewImageUrl,
+  sanitizePreviewVideoUrl,
   type BoardLinkPreview,
   type JsonCanvasLinkNode,
 } from "../json-canvas.ts";
@@ -26,26 +28,27 @@ export function LinkNodeInspector(
   let sawAutoExpand = handle.props.autoExpandEmbed;
   let refreshing = false;
   let imageBroken = false;
-  let lastImageUrl = handle.props.preview?.imageUrl ?? null;
-  let urlDraft = handle.props.node.url;
+  let lastImageUrl = sanitizePreviewImageUrl(handle.props.preview?.imageUrl);
+  let urlDraft = sanitizeHttpUrl(handle.props.node.url) ?? "";
   let lastCommittedUrl = handle.props.node.url;
 
   function commitUrl() {
     const { node, onChangeUrl, onValidationError } = handle.props;
+    const currentSafeUrl = sanitizeHttpUrl(node.url) ?? "";
     const raw = urlDraft.trim();
     if (!raw) {
-      urlDraft = node.url;
+      urlDraft = currentSafeUrl;
       handle.update();
       return;
     }
-    const parsed = parseHttpUrl(raw, { defaultHttps: true });
-    if (!parsed) {
+    const sanitized = sanitizeHttpUrl(raw, { defaultHttps: true });
+    if (!sanitized) {
       onValidationError?.("Enter a valid http:// or https:// URL.");
-      urlDraft = node.url;
+      urlDraft = currentSafeUrl;
       handle.update();
       return;
     }
-    const cleaned = cleanLinkUrl(parsed.href);
+    const cleaned = sanitizeHttpUrl(cleanLinkUrl(sanitized)) ?? sanitized;
     urlDraft = cleaned;
     lastCommittedUrl = cleaned;
     handle.update();
@@ -73,34 +76,38 @@ export function LinkNodeInspector(
       sawAutoExpand = false;
     }
 
-    if ((preview?.imageUrl ?? null) !== lastImageUrl) {
-      lastImageUrl = preview?.imageUrl ?? null;
+    const safeNodeUrl = sanitizeHttpUrl(node.url);
+    const safeImageUrl = sanitizePreviewImageUrl(preview?.imageUrl);
+    const safeVideoUrl = sanitizePreviewVideoUrl(preview?.videoUrl);
+
+    if (safeImageUrl !== lastImageUrl) {
+      lastImageUrl = safeImageUrl;
       imageBroken = false;
     }
     if (node.url !== lastCommittedUrl) {
       lastCommittedUrl = node.url;
-      urlDraft = node.url;
+      urlDraft = safeNodeUrl ?? "";
     }
 
-    const site = displaySiteName(node.url, preview?.siteName);
-    const embed = embedForUrl(node.url);
+    const site = displaySiteName(safeNodeUrl ?? "", preview?.siteName);
+    const embed = safeNodeUrl ? embedForUrl(safeNodeUrl) : null;
     const isBusy = refreshing || loading;
 
     return (
       <>
-        {preview?.videoUrl ? (
+        {safeVideoUrl ? (
           <video
             class="hb-inspector-video"
             controls
             playsInline
             preload="none"
-            src={preview.videoUrl}
-            poster={preview.imageUrl ?? undefined}
+            src={safeVideoUrl}
+            poster={safeImageUrl ?? undefined}
           />
-        ) : preview?.imageUrl && !imageBroken ? (
+        ) : safeImageUrl && !imageBroken ? (
           <img
             class="hb-inspector-preview"
-            src={preview.imageUrl}
+            src={safeImageUrl}
             alt={site}
             referrerPolicy="no-referrer"
             mix={on("error", () => {
@@ -111,15 +118,17 @@ export function LinkNodeInspector(
         ) : null}
 
         <div class="hb-inspector-actions">
-          <a
-            class="hb-inspector-open"
-            href={node.url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open original ↗
-          </a>
-          {canRefresh && onRefresh ? (
+          {safeNodeUrl ? (
+            <a
+              class="hb-inspector-open"
+              href={safeNodeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open original ↗
+            </a>
+          ) : null}
+          {canRefresh && onRefresh && safeNodeUrl ? (
             <button
               type="button"
               class="hb-inspector-btn"
@@ -146,7 +155,7 @@ export function LinkNodeInspector(
         <h3 class="hb-inspector-title">
           {site === "Twitter"
             ? "Post"
-            : preview?.title || node.url.replace(/^https?:\/\//, "")}
+            : preview?.title || (safeNodeUrl ?? "").replace(/^https?:\/\//, "")}
         </h3>
         {preview?.description ? (
           <p class="hb-inspector-desc">{preview.description}</p>

@@ -88,4 +88,75 @@ mutual
   termination_by rs => (fuel, sizeOf rs + 1)
 end
 
+/-- Typed ReBAC subject principal (defaults to ATProto DID subject type `"did"`). -/
+structure Subject where
+  subjType : String := "did"
+  subjId : String
+  deriving DecidableEq, Repr, BEq
+
+/-- Typed ReBAC target object reference (`objectType:objectId`). -/
+structure ObjectRef where
+  objType : String
+  objId : String
+  deriving DecidableEq, Repr, BEq
+
+/-- Executable Zanzibar ReBAC store pairing `model`, `tuples`, `systemId`, and recursion `fuel`. -/
+structure Store where
+  model : ModelSpec
+  tuples : List Tuple
+  systemId : String := "harbour"
+  fuel : Nat := 16
+  deriving Repr, BEq
+
+/-- Executable Zanzibar permission check (`check(store, actor, rel, obj)`). -/
+def check (store : Store) (actor : Subject) (rel : String) (obj : ObjectRef) : Bool :=
+  evalRebac store.fuel store.model store.tuples obj.objType obj.objId rel actor.subjType actor.subjId
+
+/-- Pure tuple insertion returning an updated `Store`. -/
+def Store.grant (store : Store) (t : Tuple) : Store :=
+  { store with tuples := t :: store.tuples }
+
+/-- Canonical `entity#parent` tuple linking child `entityId` to parent `relatedEntityId`. -/
+def parentTuple (entityId relatedEntityId : String) : Tuple :=
+  { objType := "entity"
+    objId := entityId
+    rel := "parent"
+    subjType := "entity"
+    subjId := relatedEntityId
+    subjRel := none }
+
+/-- System-level entity management check (`system#manage_entities` or `system#superadmin`). -/
+def hasSystemManageEntities (store : Store) (actor : Subject) : Bool :=
+  check store actor "manage_entities" { objType := "system", objId := store.systemId } ||
+  check store actor "superadmin" { objType := "system", objId := store.systemId }
+
+/-- Meta-authorization predicate for minting `entity:<entityId>#parent@entity:<relatedEntityId>`
+    (mirrors `setEntityRelation` in `apps/hub/src/orbs/harbour/store/mutations.ts`).
+    Requires:
+    1. Distinct endpoints (`entityId != relatedEntityId`),
+    2. Either `system#manage_entities` (including `superadmin`) OR `entity#manage_entities`
+       on BOTH `entityId` AND `relatedEntityId`, AND
+    3. Umbrella/system eligibility: child kind is `"company"` and parent kind is either
+       `"umbrella"` or (`"company"` when actor holds `system#manage_entities`). -/
+def canGrantParentTuple (store : Store) (actor : Subject)
+    (entityId entityKind relatedEntityId relatedEntityKind : String) : Bool :=
+  let sysManage := hasSystemManageEntities store actor
+  let bothAuthorized :=
+    sysManage ||
+    (check store actor "manage_entities" { objType := "entity", objId := entityId } &&
+     check store actor "manage_entities" { objType := "entity", objId := relatedEntityId })
+  let kindEligible :=
+    entityKind == "company" &&
+    (relatedEntityKind == "umbrella" || (relatedEntityKind == "company" && sysManage))
+  (entityId != relatedEntityId) && bothAuthorized && kindEligible
+
+/-- Meta-authorized transition minting `parentTuple entityId relatedEntityId` iff
+    `canGrantParentTuple` succeeds. -/
+def stepGrantParentTuple (store : Store) (actor : Subject)
+    (entityId entityKind relatedEntityId relatedEntityKind : String) : Option Store :=
+  if canGrantParentTuple store actor entityId entityKind relatedEntityId relatedEntityKind then
+    some (store.grant (parentTuple entityId relatedEntityId))
+  else
+    none
+
 end HarrhyFormal.Semantics.Zanzibar

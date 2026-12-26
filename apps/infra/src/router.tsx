@@ -616,10 +616,10 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         return Response.json({ ok: true, ...result });
       },
 
-      authCallback({ url }) {
+      authCallback({ request }) {
         const secret = env.ORBIT_SESSION_SECRET?.trim();
         if (!secret) return deniedJson("misconfigured");
-        return handleAuthBounceCallback(url, secret);
+        return handleAuthBounceCallback(request, secret);
       },
 
       logout({ url }) {

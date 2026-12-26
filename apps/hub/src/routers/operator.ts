@@ -1,4 +1,4 @@
-import type { PdsSession } from "@harrhy/atproto";
+import { sessionCookieName, type PdsSession } from "@harrhy/atproto";
 import type { HubContext } from "../context.ts";
 
 export type OperatorBearerAuthResult =
@@ -24,9 +24,10 @@ export async function resolveOperatorFromBearer(
   if (!token) {
     return { status: "unauthenticated" };
   }
+  const cookieName = sessionCookieName(request);
   const session = await hub.auth.readSession(
     new Request(request.url, {
-      headers: { Cookie: `harrhy_session=${encodeURIComponent(token)}` },
+      headers: { Cookie: `${cookieName}=${encodeURIComponent(token)}` },
     }),
   );
   if (!session || !session.did) {

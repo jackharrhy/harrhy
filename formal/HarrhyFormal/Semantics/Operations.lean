@@ -99,4 +99,133 @@ def allNonSystemGuardsScoped (ops : List MutationSpec) : Bool :=
   ops.all fun op =>
     op.guardObjType == "system" || op.scopeCol.isSome
 
+-- ---------------------------------------------------------------------------
+-- Row-Level `stepUpsert` & `stepDelete` Transition Semantics
+-- ---------------------------------------------------------------------------
+
+/-- Minimal persisted row state for row-level authorization and transition semantics. -/
+structure RowRecord where
+  pk : String
+  scope : Option String
+  rev : Nat := 0
+  deriving DecidableEq, Repr, BEq
+
+abbrev RowStore := List RowRecord
+
+def RowStore.lookup (db : RowStore) (pk : String) : Option RowRecord :=
+  db.find? fun r => r.pk == pk
+
+def RowStore.put (db : RowStore) (row : RowRecord) : RowStore :=
+  row :: db.filter fun r => r.pk != row.pk
+
+def RowStore.erase (db : RowStore) (pk : String) : RowStore :=
+  db.filter fun r => r.pk != pk
+
+/-- System-level fallback check (`system#<op.guardRel>` or `system#superadmin`). -/
+def checkOpSystemFallback (store : Store) (actor : Subject) (op : MutationSpec) : Bool :=
+  check store actor op.guardRel { objType := "system", objId := store.systemId } ||
+  check store actor "superadmin" { objType := "system", objId := store.systemId }
+
+/-- Row-level authorization guard for `stepUpsert` (mirrors `buildUpsertMethod` + `authorizeExistingRow`
+    in `packages/orbit/src/orb-ops.ts`):
+    - On update of an existing row (`existingScope = some s1` or `db.lookup pk = some r`),
+      authorization MUST check the persisted scope (`s1`), never only caller-supplied `inputScope`.
+    - On reparenting (`existingScope = some s1`, `inputScope = some s2`, `s1 ≠ s2`),
+      authorization MUST check BOTH `s1` and `s2`. -/
+def authorizeUpsert (store : Store) (db : RowStore) (actor : Subject) (op : MutationSpec)
+    (pk : String) (existingScope : Option String) (inputScope : Option String) : Bool :=
+  if op.guardObjType == "system" then
+    check store actor op.guardRel { objType := "system", objId := store.systemId }
+  else
+    let dbRow := db.lookup pk
+    let dbScopeOk := match dbRow with
+      | none => true
+      | some r =>
+        match r.scope with
+        | none => checkOpSystemFallback store actor op
+        | some sDb => check store actor op.guardRel { objType := op.guardObjType, objId := sDb }
+    match existingScope with
+    | some s1 =>
+      let existingOk :=
+        check store actor op.guardRel { objType := op.guardObjType, objId := s1 } && dbScopeOk
+      let reparentOk := match inputScope with
+        | none => true
+        | some s2 =>
+          if s2 == s1 then true
+          else check store actor op.guardRel { objType := op.guardObjType, objId := s2 }
+      existingOk && reparentOk
+    | none =>
+      match dbRow with
+      | some _ =>
+        let targetOk := match inputScope with
+          | none => true
+          | some s2 => check store actor op.guardRel { objType := op.guardObjType, objId := s2 }
+        dbScopeOk && targetOk
+      | none =>
+        match inputScope with
+        | none => checkOpSystemFallback store actor op
+        | some s2 =>
+          check store actor op.guardRel { objType := op.guardObjType, objId := s2 } ||
+          checkOpSystemFallback store actor op
+
+/-- Row-level authorization guard for `stepDelete` (mirrors `buildDeleteMethod` + `authorizeExistingRow`
+    in `packages/orbit/src/orb-ops.ts`). -/
+def authorizeDelete (store : Store) (db : RowStore) (actor : Subject) (op : MutationSpec)
+    (pk : String) (existingScope : Option String) (inputScope : Option String) : Bool :=
+  if op.guardObjType == "system" then
+    check store actor op.guardRel { objType := "system", objId := store.systemId }
+  else
+    let dbRow := db.lookup pk
+    let dbScopeOk := match dbRow with
+      | none => true
+      | some r =>
+        match r.scope with
+        | none => checkOpSystemFallback store actor op
+        | some sDb => check store actor op.guardRel { objType := op.guardObjType, objId := sDb }
+    match existingScope with
+    | some s1 =>
+      let existingOk :=
+        check store actor op.guardRel { objType := op.guardObjType, objId := s1 } && dbScopeOk
+      let reparentOk := match inputScope with
+        | none => true
+        | some s2 =>
+          if s2 == s1 then true
+          else check store actor op.guardRel { objType := op.guardObjType, objId := s2 }
+      existingOk && reparentOk
+    | none =>
+      match dbRow with
+      | some _ =>
+        let targetOk := match inputScope with
+          | none => true
+          | some s2 => check store actor op.guardRel { objType := op.guardObjType, objId := s2 }
+        dbScopeOk && targetOk
+      | none =>
+        match inputScope with
+        | none => checkOpSystemFallback store actor op
+        | some s2 => check store actor op.guardRel { objType := op.guardObjType, objId := s2 }
+
+/-- Row-level `upsert` transition over `(store, db, actor, op, pk, existingScope, inputScope)`. -/
+def stepUpsert (store : Store) (db : RowStore) (actor : Subject) (op : MutationSpec)
+    (pk : String) (existingScope : Option String) (inputScope : Option String) : Option RowStore :=
+  if authorizeUpsert store db actor op pk existingScope inputScope then
+    let prev := db.lookup pk
+    let prevRev := match prev with | some r => r.rev | none => 0
+    let priorScope := match existingScope with
+      | some s => some s
+      | none => prev.bind (·.scope)
+    let nextScope := match inputScope with
+      | some s2 => some s2
+      | none => priorScope
+    some (db.put { pk := pk, scope := nextScope, rev := prevRev + 1 })
+  else
+    none
+
+/-- Row-level `delete` transition over `(store, db, actor, op, pk, existingScope, inputScope)`. -/
+def stepDelete (store : Store) (db : RowStore) (actor : Subject) (op : MutationSpec)
+    (pk : String) (existingScope : Option String) (inputScope : Option String) : Option RowStore :=
+  if authorizeDelete store db actor op pk existingScope inputScope then
+    some (db.erase pk)
+  else
+    none
+
 end HarrhyFormal.Semantics.Operations

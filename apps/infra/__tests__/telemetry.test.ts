@@ -400,17 +400,29 @@ test("ingest needs the shared token; people need an operator session", async () 
   assert.deepEqual(await verifyOperator(await cookie("did:plc:owner"), env), {
     ok: true,
   });
-  // Legacy harrhy_session cookie fallback still works
+  // On HTTPS, non-__Host- `harrhy_session` is strictly rejected
   assert.deepEqual(
     await verifyOperator(await cookie("did:plc:owner", "harrhy_session"), env),
+    { ok: false, reason: "signin" },
+  );
+  // On plain HTTP local dev, `harrhy_session` (`DEV_COOKIE_NAME`) works
+  assert.deepEqual(
+    await verifyOperator(
+      new Request("http://infra.localhost:4200/", {
+        headers: {
+          Cookie: `harrhy_session=${encodeURIComponent(await sealed("did:plc:owner"))}`,
+        },
+      }),
+      env,
+    ),
     { ok: true },
   );
-  // sessionToken prefers __Host-harrhy_session over legacy harrhy_session
+  // sessionToken reads ONLY __Host-harrhy_session on HTTPS
   assert.equal(
     sessionToken(
       new Request(url, {
         headers: {
-          Cookie: "harrhy_session=legacy-tok; __Host-harrhy_session=host-tok",
+          Cookie: "harrhy_session=dev-tok; __Host-harrhy_session=host-tok",
         },
       }),
     ),
@@ -419,10 +431,10 @@ test("ingest needs the shared token; people need an operator session", async () 
   assert.equal(
     sessionToken(
       new Request(url, {
-        headers: { Cookie: "harrhy_session=legacy-tok" },
+        headers: { Cookie: "harrhy_session=dev-tok" },
       }),
     ),
-    "legacy-tok",
+    null,
   );
   // Malformed %-encoding in Cookie must not throw URIError 500; blank Bearer falls back cleanly
   assert.deepEqual(
@@ -443,15 +455,26 @@ test("ingest needs the shared token; people need an operator session", async () 
         },
       }),
     ),
-    "ok-tok",
+    null,
   );
-  // resolveSessionToken skips an expired/corrupt __Host-harrhy_session when legacy harrhy_session is valid
+  // resolveSessionToken rejects stale __Host-harrhy_session on HTTPS and never falls back to harrhy_session
   const validOwnerToken = await sealed("did:plc:owner");
   assert.equal(
     await resolveSessionToken(
       new Request(url, {
         headers: {
           Cookie: `__Host-harrhy_session=stale.invalid; harrhy_session=${encodeURIComponent(validOwnerToken)}`,
+        },
+      }),
+      env,
+    ),
+    null,
+  );
+  assert.equal(
+    await resolveSessionToken(
+      new Request("http://infra.localhost:4200/", {
+        headers: {
+          Cookie: `harrhy_session=${encodeURIComponent(validOwnerToken)}`,
         },
       }),
       env,
@@ -557,7 +580,7 @@ test("infra router enforces CSRF/CSWSH origin checks and clears host-only sessio
     null,
   );
 
-  // Same-origin POST /logout redirects and clears host-only __Host-harrhy_session cookie
+  // Same-origin POST /logout redirects and clears strictly the host-only __Host-harrhy_session cookie
   const logoutRes = await router.fetch(
     new Request("https://infra.harrhy.xyz/logout", {
       method: "POST",
@@ -570,13 +593,11 @@ test("infra router enforces CSRF/CSWSH origin checks and clears host-only sessio
   assert.equal(logoutRes.status, 303);
   assert.equal(logoutRes.headers.get("Location"), "https://auth.harrhy.xyz/");
   const setCookies = logoutRes.headers.getSetCookie();
-  assert.equal(setCookies.length, 3);
+  assert.equal(setCookies.length, 1);
   assert.match(setCookies[0]!, /^__Host-harrhy_session=;/);
   assert.match(setCookies[0]!, /Max-Age=0/);
   assert.match(setCookies[0]!, /Secure/);
   assert.doesNotMatch(setCookies[0]!, /Domain=/);
-  assert.match(setCookies[1]!, /^harrhy_session=;/);
-  assert.match(setCookies[2]!, /^harrhy_session=;.*Domain=harrhy\.xyz/);
 });
 
 test("buildFireTally enriches bans with country, city, and ASN/network rollups", async () => {

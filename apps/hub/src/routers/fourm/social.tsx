@@ -23,6 +23,23 @@ import {
   type FourmRouterContext,
 } from "./helpers.tsx";
 
+function redirectWidgetToUserOrigin(
+  request: Request,
+  url: URL,
+  username: string,
+  widget: "counter" | "status" | "player",
+): Response | null {
+  if (!wantsJSON(request) && toFourmSubdomain(username)) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `${buildFourmUserOrigin(url, username)}/u/${encodeURIComponent(username)}/${widget}`,
+      },
+    });
+  }
+  return null;
+}
+
 export function createSocialActions(
   ctx: FourmRouterContext,
 ): Pick<
@@ -152,7 +169,14 @@ export function createSocialActions(
       return renderUniverse(request);
     },
 
-    async counter({ request, params }) {
+    async counter({ request, url, params }) {
+      const redir = redirectWidgetToUserOrigin(
+        request,
+        url,
+        params.username,
+        "counter",
+      );
+      if (redir) return redir;
       const data = await callOrb("counter", [params.username, true]);
       if (wantsJSON(request)) {
         return Response.json(counterJSON(data.owner, data.total_views));
@@ -160,13 +184,27 @@ export function createSocialActions(
       return htmlResponse(counterDocument(data.owner, data.total_views));
     },
 
-    async status({ request, params }) {
+    async status({ request, url, params }) {
+      const redir = redirectWidgetToUserOrigin(
+        request,
+        url,
+        params.username,
+        "status",
+      );
+      if (redir) return redir;
       const owner = await callOrb("status", [params.username]);
       if (wantsJSON(request)) return Response.json(statusJSON(owner));
       return htmlResponse(statusDocument(owner));
     },
 
-    async player({ request, params }) {
+    async player({ request, url, params }) {
+      const redir = redirectWidgetToUserOrigin(
+        request,
+        url,
+        params.username,
+        "player",
+      );
+      if (redir) return redir;
       const [owner, tracks] = await Promise.all([
         callOrb("status", [params.username]),
         callOrb("playlist", [params.username]),

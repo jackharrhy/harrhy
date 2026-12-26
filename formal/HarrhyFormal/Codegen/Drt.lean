@@ -3,7 +3,9 @@ import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Machines
+import HarrhyFormal.Data.Operations
 import HarrhyFormal.Semantics.Zanzibar
+import HarrhyFormal.Semantics.Operations
 import HarrhyFormal.Semantics.StateMachine
 
 /-!
@@ -18,7 +20,9 @@ runtime is differentially tested against Lean's exact mathematical semantics.
 namespace HarrhyFormal.Codegen.Drt
 
 open HarrhyFormal.Data
+open HarrhyFormal.Data.Operations
 open HarrhyFormal.Semantics.Zanzibar
+open HarrhyFormal.Semantics.Operations
 open HarrhyFormal.Semantics.StateMachine
 
 private structure RebacQuery where
@@ -184,10 +188,130 @@ private def renderMachineVectors (m : MachineSpec) : String :=
     , "  },"
     ]
 
+private structure RowTransitionCase where
+  label : String
+  kind : String -- "upsert" | "delete"
+  actorDid : String
+  guardObjType : String
+  guardRel : String
+  pk : String
+  dbHasRow : Bool
+  dbScope : Option String
+  existingScope : Option String
+  inputScope : Option String
+
+private def rowTransitionCases : List RowTransitionCase :=
+  [ { label := "insert into authorized tenant scope"
+      kind := "upsert", actorDid := "did:plc:bob", guardObjType := "entity", guardRel := "moderator"
+      pk := "job-new-1", dbHasRow := false, dbScope := none, existingScope := none, inputScope := some "acme" }
+  , { label := "adversarial: insert into foreign tenant scope denied"
+      kind := "upsert", actorDid := "did:plc:bob", guardObjType := "entity", guardRel := "moderator"
+      pk := "job-new-2", dbHasRow := false, dbScope := none, existingScope := none, inputScope := some "beta" }
+  , { label := "insert global null-scope row by superadmin allowed"
+      kind := "upsert", actorDid := "did:plc:jack", guardObjType := "entity", guardRel := "manage_events"
+      pk := "ev-global-1", dbHasRow := false, dbScope := none, existingScope := none, inputScope := none }
+  , { label := "adversarial: insert global null-scope row by tenant mod denied"
+      kind := "upsert", actorDid := "did:plc:bob", guardObjType := "entity", guardRel := "moderator"
+      pk := "job-global-1", dbHasRow := false, dbScope := none, existingScope := none, inputScope := none }
+  , { label := "update existing row in authorized scope"
+      kind := "upsert", actorDid := "did:plc:bob", guardObjType := "entity", guardRel := "moderator"
+      pk := "job-acme-1", dbHasRow := true, dbScope := some "acme", existingScope := some "acme", inputScope := some "acme" }
+  , { label := "adversarial: cross-tenant PK overwrite with attacker inputScope denied"
+      kind := "upsert", actorDid := "did:plc:carol", guardObjType := "entity", guardRel := "moderator"
+      pk := "job-acme-1", dbHasRow := true, dbScope := some "acme", existingScope := some "acme", inputScope := some "beta" }
+  , { label := "adversarial: cross-tenant reparenting to unauthorized target scope denied"
+      kind := "upsert", actorDid := "did:plc:bob", guardObjType := "entity", guardRel := "moderator"
+      pk := "job-acme-1", dbHasRow := true, dbScope := some "acme", existingScope := some "acme", inputScope := some "beta" }
+  , { label := "legitimate bilateral reparenting across two authorized scopes"
+      kind := "upsert", actorDid := "did:plc:alice", guardObjType := "entity", guardRel := "moderator"
+      pk := "job-acme-1", dbHasRow := true, dbScope := some "acme", existingScope := some "acme", inputScope := some "technl" }
+  , { label := "adversarial: tenant mod cannot hijack existing global null-scope row"
+      kind := "upsert", actorDid := "did:plc:bob", guardObjType := "entity", guardRel := "moderator"
+      pk := "ev-global-1", dbHasRow := true, dbScope := none, existingScope := none, inputScope := some "acme" }
+  , { label := "adversarial: cross-tenant delete with spoofed inputScope denied"
+      kind := "delete", actorDid := "did:plc:carol", guardObjType := "entity", guardRel := "moderator"
+      pk := "job-acme-1", dbHasRow := true, dbScope := some "acme", existingScope := some "acme", inputScope := some "beta" }
+  , { label := "authorized scoped delete omitting inputScope succeeds via existingScope"
+      kind := "delete", actorDid := "did:plc:bob", guardObjType := "entity", guardRel := "moderator"
+      pk := "job-acme-1", dbHasRow := true, dbScope := some "acme", existingScope := some "acme", inputScope := none }
+  ]
+
+private def renderOptStr : Option String → String
+  | none => "null"
+  | some s => s!"\"{s}\""
+
+private def renderRowTransitionVector (c : RowTransitionCase) : String :=
+  let store : Store := { model := harbourScenario.model, tuples := harbourScenario.tuples, systemId := "harbour" }
+  let db : RowStore := if c.dbHasRow then [{ pk := c.pk, scope := c.dbScope, rev := 1 }] else []
+  let actor : Subject := { subjType := "did", subjId := c.actorDid }
+  let op : MutationSpec :=
+    { name := s!"test_{c.kind}"
+      group := "DRT"
+      description := c.label
+      guardObjType := c.guardObjType
+      guardRel := c.guardRel
+      scopeCol := some "scope_id"
+      writes := [] }
+  let (allowed, nextScope) :=
+    if c.kind == "upsert" then
+      match stepUpsert store db actor op c.pk c.existingScope c.inputScope with
+      | none => (false, none)
+      | some db' => (true, (db'.lookup c.pk).bind (·.scope))
+    else
+      match stepDelete store db actor op c.pk c.existingScope c.inputScope with
+      | none => (false, none)
+      | some _ => (true, none)
+  s!"  \{ label: \"{c.label}\", kind: \"{c.kind}\", actorDid: \"{c.actorDid}\", guardObjType: \"{c.guardObjType}\", guardRel: \"{c.guardRel}\", pk: \"{c.pk}\", dbHasRow: {c.dbHasRow}, dbScope: {renderOptStr c.dbScope}, existingScope: {renderOptStr c.existingScope}, inputScope: {renderOptStr c.inputScope}, expectedAllowed: {allowed}, expectedNextScope: {renderOptStr nextScope} },"
+
+private structure ParentMintCase where
+  label : String
+  actorDid : String
+  entityId : String
+  entityKind : String
+  relatedEntityId : String
+  relatedEntityKind : String
+  probeEntityId : String
+  probeRel : String
+
+private def parentMintCases : List ParentMintCase :=
+  [ { label := "superadmin may link company under company"
+      actorDid := "did:plc:jack", entityId := "acme", entityKind := "company"
+      relatedEntityId := "technl", relatedEntityKind := "company"
+      probeEntityId := "beta", probeRel := "moderator" }
+  , { label := "umbrella admin managing both child company and umbrella may mint parent"
+      actorDid := "did:plc:alice", entityId := "acme", entityKind := "company"
+      relatedEntityId := "technl", relatedEntityKind := "umbrella"
+      probeEntityId := "beta", probeRel := "manage_entities" }
+  , { label := "adversarial: unilateral parent hijack of foreign company denied"
+      actorDid := "did:plc:alice", entityId := "beta", entityKind := "company"
+      relatedEntityId := "technl", relatedEntityKind := "umbrella"
+      probeEntityId := "beta", probeRel := "manage_entities" }
+  , { label := "adversarial: non-system admin linking two non-umbrella companies denied parent tuple"
+      actorDid := "did:plc:alice", entityId := "acme", entityKind := "company"
+      relatedEntityId := "technl", relatedEntityKind := "company"
+      probeEntityId := "beta", probeRel := "moderator" }
+  , { label := "adversarial: self-parent cycle denied"
+      actorDid := "did:plc:alice", entityId := "technl", entityKind := "company"
+      relatedEntityId := "technl", relatedEntityKind := "umbrella"
+      probeEntityId := "beta", probeRel := "moderator" }
+  ]
+
+private def renderParentMintVector (c : ParentMintCase) : String :=
+  let store : Store := { model := harbourScenario.model, tuples := harbourScenario.tuples, systemId := "harbour" }
+  let actor : Subject := { subjType := "did", subjId := c.actorDid }
+  let allowed := canGrantParentTuple store actor c.entityId c.entityKind c.relatedEntityId c.relatedEntityKind
+  let probeBefore := check store actor c.probeRel { objType := "entity", objId := c.probeEntityId }
+  let probeAfter := match stepGrantParentTuple store actor c.entityId c.entityKind c.relatedEntityId c.relatedEntityKind with
+    | none => probeBefore
+    | some store' => check store' actor c.probeRel { objType := "entity", objId := c.probeEntityId }
+  s!"  \{ label: \"{c.label}\", actorDid: \"{c.actorDid}\", entityId: \"{c.entityId}\", entityKind: \"{c.entityKind}\", relatedEntityId: \"{c.relatedEntityId}\", relatedEntityKind: \"{c.relatedEntityKind}\", expectedAllowed: {allowed}, probeEntityId: \"{c.probeEntityId}\", probeRel: \"{c.probeRel}\", probeBefore: {probeBefore}, probeAfter: {probeAfter} },"
+
 def emitDrtVectorsTs : String :=
   let rebacScenarios := [harbourScenario, teacmsScenario, plowScenario]
   let rebacBody := String.intercalate "\n" (rebacScenarios.map renderScenario)
   let machineBody := String.intercalate "\n" (Data.Machines.allMachines.map renderMachineVectors)
+  let rowTransBody := String.intercalate "\n" (rowTransitionCases.map renderRowTransitionVector)
+  let parentMintBody := String.intercalate "\n" (parentMintCases.map renderParentMintVector)
   String.intercalate "\n"
     [ "// AUTO-GENERATED by `mise run formal` from `formal/HarrhyFormal/Codegen/Drt.lean`."
     , "// Cedar-style Differential Regression Testing (DRT) oracle vectors evaluated in Lean 4."
@@ -229,12 +353,49 @@ def emitDrtVectorsTs : String :=
     , "  readonly vectors: readonly MachineDrtVector[];"
     , "}"
     , ""
+    , "export interface RowTransitionDrtVector {"
+    , "  readonly label: string;"
+    , "  readonly kind: \"upsert\" | \"delete\";"
+    , "  readonly actorDid: string;"
+    , "  readonly guardObjType: string;"
+    , "  readonly guardRel: string;"
+    , "  readonly pk: string;"
+    , "  readonly dbHasRow: boolean;"
+    , "  readonly dbScope: string | null;"
+    , "  readonly existingScope: string | null;"
+    , "  readonly inputScope: string | null;"
+    , "  readonly expectedAllowed: boolean;"
+    , "  readonly expectedNextScope: string | null;"
+    , "}"
+    , ""
+    , "export interface ParentMintDrtVector {"
+    , "  readonly label: string;"
+    , "  readonly actorDid: string;"
+    , "  readonly entityId: string;"
+    , "  readonly entityKind: string;"
+    , "  readonly relatedEntityId: string;"
+    , "  readonly relatedEntityKind: string;"
+    , "  readonly expectedAllowed: boolean;"
+    , "  readonly probeEntityId: string;"
+    , "  readonly probeRel: string;"
+    , "  readonly probeBefore: boolean;"
+    , "  readonly probeAfter: boolean;"
+    , "}"
+    , ""
     , "export const REBAC_DRT_SCENARIOS: readonly RebacDrtScenario[] = ["
     , rebacBody
     , "];"
     , ""
     , "export const MACHINE_DRT_SUITES: readonly MachineDrtSuite[] = ["
     , machineBody
+    , "];"
+    , ""
+    , "export const ROW_TRANSITION_DRT_VECTORS: readonly RowTransitionDrtVector[] = ["
+    , rowTransBody
+    , "];"
+    , ""
+    , "export const PARENT_MINT_DRT_VECTORS: readonly ParentMintDrtVector[] = ["
+    , parentMintBody
     , "];"
     , ""
     ]

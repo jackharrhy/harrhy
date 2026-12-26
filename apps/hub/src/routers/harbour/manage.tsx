@@ -309,11 +309,11 @@ export function createManageActions(
   | "manageExportJobsJson"
 > {
   return {
-    async authCallback({ url }) {
+    async authCallback({ request }) {
       if (!auth) {
         return new Response("Auth not configured", { status: 404 });
       }
-      return handleAuthBounceCallback(url, auth.getSessionSecret());
+      return handleAuthBounceCallback(request, auth.getSessionSecret());
     },
 
     async authLogout({ request, url }) {
