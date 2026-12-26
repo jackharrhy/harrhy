@@ -355,19 +355,7 @@ function renderInline(
     } else if (token.startsWith("[")) {
       const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
       if (linkMatch) {
-        const [, rawLabel, rawHref] = linkMatch;
-        const leakedEdit = rawHref
-          ? /^\/[a-z0-9-]+\/edit\/([^?#]+)$/i.exec(rawHref)
-          : null;
-        const href = leakedEdit
-          ? options.resolveLink
-            ? options.resolveLink(leakedEdit[1]!)
-            : `/${leakedEdit[1]!.replace(/^\/+/, "")}`
-          : rawHref;
-        const label =
-          leakedEdit && rawLabel
-            ? rawLabel.replace(/^Garden\//i, "")
-            : rawLabel;
+        const [, label, href] = linkMatch;
         if (href && isSafeHref(href)) {
           const external =
             href.startsWith("http://") || href.startsWith("https://");
