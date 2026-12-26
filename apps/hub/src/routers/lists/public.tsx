@@ -1,6 +1,7 @@
 import { jsonResponse } from "@harrhy/orbit/http";
 import { warnCurrentLog } from "../../logging.ts";
 import { ListsError } from "../../orbs/lists/store.ts";
+import { clientAddress } from "../../telemetry-enrichment.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
   ListsDirectoryPage,
@@ -13,6 +14,55 @@ import type { ListsActions, ListsAuthDeps, ListsClient } from "./index.ts";
 
 const CHALLENGE_TTL_MS = 30 * 60 * 1000;
 const FALLBACK_CHALLENGE_SECRET = "lists-math-challenge-dev-secret";
+const LISTS_SIGNUP_WINDOW_MS = 5 * 60_000;
+const LISTS_SIGNUP_MAX_PER_IP = 15;
+
+const listsSignupRateWindows = new Map<
+  string,
+  { count: number; resetAt: number }
+>();
+const consumedChallengeNonces = new Map<string, number>();
+
+function pruneConsumedChallengeNonces(nowMs: number): void {
+  if (consumedChallengeNonces.size <= 2000) return;
+  for (const [nonce, exp] of consumedChallengeNonces) {
+    if (nowMs > exp) consumedChallengeNonces.delete(nonce);
+  }
+}
+
+function checkListsSignupRateLimit(
+  request: Request,
+  nowMs = Date.now(),
+): { limited: false } | { limited: true; retryAfterSeconds: number } {
+  if (listsSignupRateWindows.size > 1000) {
+    for (const [k, v] of listsSignupRateWindows) {
+      if (nowMs >= v.resetAt) listsSignupRateWindows.delete(k);
+    }
+  }
+  const ip = clientAddress(request) || "local";
+  const entry = listsSignupRateWindows.get(ip);
+  if (!entry || nowMs >= entry.resetAt) {
+    listsSignupRateWindows.set(ip, {
+      count: 1,
+      resetAt: nowMs + LISTS_SIGNUP_WINDOW_MS,
+    });
+    return { limited: false };
+  }
+  entry.count += 1;
+  if (entry.count > LISTS_SIGNUP_MAX_PER_IP) {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((entry.resetAt - nowMs) / 1000),
+    );
+    return { limited: true, retryAfterSeconds };
+  }
+  return { limited: false };
+}
+
+export function resetListsSignupRateLimits(): void {
+  listsSignupRateWindows.clear();
+  consumedChallengeNonces.clear();
+}
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = "";
@@ -53,14 +103,26 @@ async function signChallengePayload(
   return toBase64Url(new Uint8Array(sig));
 }
 
-async function createMathChallenge(secret: string): Promise<ListMathChallenge> {
-  const rand = new Uint8Array(2);
+async function createMathChallenge(
+  secret: string,
+  listId?: string,
+): Promise<ListMathChallenge> {
+  const rand = new Uint8Array(10);
   crypto.getRandomValues(rand);
   const a = 2 + (rand[0]! % 11);
   const b = 2 + (rand[1]! % 11);
+  const nonce = toBase64Url(rand.subarray(2));
   const exp = Date.now() + CHALLENGE_TTL_MS;
   const payloadB64 = toBase64Url(
-    new TextEncoder().encode(JSON.stringify({ a, b, exp })),
+    new TextEncoder().encode(
+      JSON.stringify({
+        a,
+        b,
+        exp,
+        nonce,
+        ...(listId ? { list: listId } : {}),
+      }),
+    ),
   );
   const sig = await signChallengePayload(payloadB64, secret);
   return {
@@ -73,6 +135,7 @@ async function verifyMathChallenge(
   token: string,
   answerRaw: string,
   secret: string,
+  expectedListId?: string,
 ): Promise<boolean> {
   const parts = token.trim().split(".");
   if (parts.length !== 2) return false;
@@ -91,6 +154,8 @@ async function verifyMathChallenge(
       a?: number;
       b?: number;
       exp?: number;
+      nonce?: string;
+      list?: string;
     };
     if (
       typeof parsed.a !== "number" ||
@@ -99,9 +164,30 @@ async function verifyMathChallenge(
     ) {
       return false;
     }
-    if (Date.now() > parsed.exp) return false;
-    const answer = Number(answerRaw.trim());
-    return Number.isInteger(answer) && answer === parsed.a + parsed.b;
+    const nowMs = Date.now();
+    if (nowMs > parsed.exp) return false;
+    if (
+      expectedListId &&
+      typeof parsed.list === "string" &&
+      parsed.list !== expectedListId
+    ) {
+      return false;
+    }
+    const cleanAnswer = answerRaw.trim();
+    if (!/^\d{1,3}$/.test(cleanAnswer)) return false;
+    const answer = Number(cleanAnswer);
+    if (!Number.isInteger(answer) || answer !== parsed.a + parsed.b) {
+      return false;
+    }
+    if (typeof parsed.nonce === "string" && parsed.nonce.length > 0) {
+      pruneConsumedChallengeNonces(nowMs);
+      const existingExp = consumedChallengeNonces.get(parsed.nonce);
+      if (existingExp !== undefined && nowMs <= existingExp) {
+        return false;
+      }
+      consumedChallengeNonces.set(parsed.nonce, parsed.exp);
+    }
+    return true;
   } catch {
     return false;
   }
@@ -159,10 +245,9 @@ export function createPublicActions(
     async listPage({ request, url, params }) {
       const challengeSecret =
         auth?.getSessionSecret() || FALLBACK_CHALLENGE_SECRET;
-      const [list, viewer, challenge] = await Promise.all([
+      const [list, viewer] = await Promise.all([
         client.getList(params.slug),
         resolvePublicViewer(client, auth, request),
-        createMathChallenge(challengeSecret),
       ]);
       if (!list || list.public_signup === 0) {
         return renderHtml(
@@ -175,6 +260,10 @@ export function createPublicActions(
           404,
         );
       }
+      const challenge = await createMathChallenge(
+        challengeSecret,
+        list.list_id,
+      );
       return renderHtml(
         <ListSubscribePage
           list={list}
@@ -204,6 +293,37 @@ export function createPublicActions(
         );
       }
 
+      const rateCheck = checkListsSignupRateLimit(request);
+      if (rateCheck.limited) {
+        warnCurrentLog("lists.signup_blocked", undefined, {
+          reason: "rate_limit",
+          list_id: list.list_id,
+        });
+        const message =
+          "Too many signup attempts. Please wait a few minutes and try again.";
+        if (wantsJson(request)) {
+          const res = jsonResponse({ error: message }, 429, "no-store");
+          res.headers.set("Retry-After", String(rateCheck.retryAfterSeconds));
+          return res;
+        }
+        const [viewer, challenge] = await Promise.all([
+          resolvePublicViewer(client, auth, request),
+          createMathChallenge(challengeSecret, list.list_id),
+        ]);
+        const res = await renderHtml(
+          <ListSubscribePage
+            list={list}
+            challenge={challenge}
+            error={message}
+            actorHandle={viewer.actorHandle}
+            canManage={viewer.canManage}
+          />,
+          429,
+        );
+        res.headers.set("Retry-After", String(rateCheck.retryAfterSeconds));
+        return res;
+      }
+
       const form = await request.formData().catch(() => null);
       if (!form) {
         if (wantsJson(request)) {
@@ -212,7 +332,7 @@ export function createPublicActions(
         return renderHtml(
           <ListSubscribePage
             list={list}
-            challenge={await createMathChallenge(challengeSecret)}
+            challenge={await createMathChallenge(challengeSecret, list.list_id)}
             error="Could not read form submission. Try again."
           />,
           400,
@@ -231,7 +351,7 @@ export function createPublicActions(
         return renderHtml(
           <ListSubscribePage
             list={list}
-            challenge={await createMathChallenge(challengeSecret)}
+            challenge={await createMathChallenge(challengeSecret, list.list_id)}
             subscribed
           />,
         );
@@ -247,6 +367,7 @@ export function createPublicActions(
         challengeToken,
         challengeAnswer,
         challengeSecret,
+        list.list_id,
       );
       if (!challengeOk) {
         warnCurrentLog("lists.signup_blocked", undefined, {
@@ -259,7 +380,7 @@ export function createPublicActions(
         }
         const [viewer, challenge] = await Promise.all([
           resolvePublicViewer(client, auth, request),
-          createMathChallenge(challengeSecret),
+          createMathChallenge(challengeSecret, list.list_id),
         ]);
         return renderHtml(
           <ListSubscribePage
@@ -286,7 +407,7 @@ export function createPublicActions(
         }
         const [viewer, challenge] = await Promise.all([
           resolvePublicViewer(client, auth, request),
-          createMathChallenge(challengeSecret),
+          createMathChallenge(challengeSecret, list.list_id),
         ]);
         return renderHtml(
           <ListSubscribePage
@@ -308,7 +429,7 @@ export function createPublicActions(
         }
         const [viewer, challenge] = await Promise.all([
           resolvePublicViewer(client, auth, request),
-          createMathChallenge(challengeSecret),
+          createMathChallenge(challengeSecret, list.list_id),
         ]);
         return renderHtml(
           <ListSubscribePage
@@ -364,9 +485,10 @@ export function createPublicActions(
 
     async unsubscribeAction({ request, url }) {
       const form = await request.formData().catch(() => null);
-      const token = String(
-        form?.get("token") ?? url.searchParams.get("token") ?? "",
-      ).trim();
+      const rawFormToken = form?.get("token");
+      const formToken =
+        typeof rawFormToken === "string" ? rawFormToken.trim() : "";
+      const token = formToken || (url.searchParams.get("token") ?? "").trim();
       const result = token
         ? await client.unsubscribe(token)
         : { status: "invalid" as const };

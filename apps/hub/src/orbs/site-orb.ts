@@ -201,7 +201,11 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
     );
   }
 
-  async describeOrb(): Promise<OrbManifest> {
+  async describeOrb(instance?: string): Promise<OrbManifest> {
+    if (instance?.startsWith("site:")) {
+      const siteId = instance.slice("site:".length).trim();
+      if (siteId) this.siteIdHint = siteId;
+    }
     return this.runtime.describe();
   }
 
@@ -209,7 +213,15 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
     op: string,
     input: unknown,
     principal: OrbInvokePrincipal | null,
+    instance?: string,
   ): Promise<unknown> {
+    const resolvedSiteId =
+      (instance?.startsWith("site:")
+        ? instance.slice("site:".length).trim()
+        : "") || this.siteIdHint;
+    if (resolvedSiteId) {
+      await this.ensureBootstrapped(resolvedSiteId);
+    }
     const cleanDid =
       principal && typeof principal.did === "string"
         ? principal.did.trim()
@@ -226,9 +238,7 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
       role: (member?.role ?? ("" as OrbRole)) as OrbRole,
       isOperator: Boolean(operatorDid && cleanDid === operatorDid),
     };
-    const env = this.siteIdHint
-      ? this.buildSiteEnv(this.siteIdHint)
-      : undefined;
+    const env = resolvedSiteId ? this.buildSiteEnv(resolvedSiteId) : undefined;
     return this.runtime.invoke(op, input, sitePrincipal, env);
   }
 
@@ -332,7 +342,7 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
       if (!hasRole(peer.principal.role, "editor")) return;
       const routeId = channel.slice("yjs:update:".length);
       const room = this.yjsRooms.get(routeId);
-      if (!room || payload.length === 0) return;
+      if (!room || !room.peers.has(peer.id) || payload.length === 0) return;
       try {
         Y.applyUpdate(room.doc, payload);
         if (room.doc.getXmlFragment("prosemirror").length > 0) {
@@ -363,9 +373,10 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
     }
 
     if (channel.startsWith("yjs:aw:")) {
+      if (payload.byteLength > 16_384) return;
       const routeId = channel.slice("yjs:aw:".length);
       const room = this.yjsRooms.get(routeId);
-      if (!room) return;
+      if (!room || !room.peers.has(peer.id)) return;
       room.awarenessByPeer.set(peer.id, payload);
       for (const otherPeerId of room.peers) {
         if (otherPeerId === peer.id) continue;

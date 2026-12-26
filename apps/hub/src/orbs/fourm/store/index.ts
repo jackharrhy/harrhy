@@ -28,7 +28,7 @@ function wrapFourmRpcError<T>(fn: () => Promise<T> | T): Promise<T> {
         if (err.status === 401 || err.status === 403) {
           throw new OrbAuthError(err.message);
         }
-        if (err.status === 400 || err.status === 422) {
+        if (err.status >= 400 && err.status < 500) {
           throw new OrbValidationError([{ message: err.message }]);
         }
       }

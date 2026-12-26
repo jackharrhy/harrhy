@@ -1,11 +1,13 @@
 import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
-import { withCors } from "@harrhy/orbit/http";
+import { CORS_HEADERS, withCors } from "@harrhy/orbit/http";
 import { createRouter } from "remix/router";
 import { brandOrigin } from "../../brand.ts";
 import {
   buildSubdomainOrigin,
+  checkCsrfOrigin,
   getListsOrbStub,
   getSessionSecret,
+  resolvePublicRequestUrl,
   type HubEnv,
 } from "../../env.ts";
 import { plowRoutes } from "../../plow/routes.ts";
@@ -63,7 +65,16 @@ export function createPlowRouter(
   };
   const router = createRouter({
     middleware: [
-      async ({ url }, next) => {
+      async ({ request, url }, next) => {
+        if (request.method === "OPTIONS" && isPublicApiPath(url.pathname)) {
+          return new Response(null, { status: 204, headers: CORS_HEADERS });
+        }
+        const csrfBlocked = checkCsrfOrigin(request, url);
+        if (csrfBlocked) {
+          return isPublicApiPath(url.pathname)
+            ? withCors(csrfBlocked)
+            : csrfBlocked;
+        }
         const response = await next();
         return isPublicApiPath(url.pathname) ? withCors(response) : response;
       },
@@ -73,7 +84,7 @@ export function createPlowRouter(
   router.map(plowRoutes, {
     actions: {
       ...createManageActions(client, auth, listsDeps),
-      ...createPublicActions(client, mcpHandler, listsDeps),
+      ...createPublicActions(client, mcpHandler, listsDeps, { now }),
       ...createApiActions(client, { now, fetchFn }),
     },
   });
@@ -86,7 +97,12 @@ export function handlePlowRequest(
   env: HubEnv,
   getSession?: (req: Request) => Promise<PdsSession | null>,
 ): Promise<Response> {
-  const url = new URL(request.url);
+  const url = resolvePublicRequestUrl(request);
+  const routedRequest =
+    url.href !== request.url &&
+    request.headers.get("Upgrade")?.toLowerCase() !== "websocket"
+      ? new Request(url.href, request)
+      : request;
   return createPlowRouter(
     createDurablePlowClient(env),
     {
@@ -100,5 +116,5 @@ export function handlePlowRequest(
       lists: env.LISTS_ORBS ? getListsOrbStub(env) : undefined,
       listsOrigin: buildSubdomainOrigin(url, env, "lists"),
     },
-  ).fetch(request);
+  ).fetch(routedRequest);
 }

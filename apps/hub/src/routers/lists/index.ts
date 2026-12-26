@@ -31,6 +31,7 @@ import { createPublicActions } from "./public.tsx";
 export const listsRoutes = route({
   home: get("/"),
   authCallback: get("/_auth/callback"),
+  logout: post("/logout"),
   manage: get("/manage"),
   manageAction: post("/manage/action"),
   adminImport: post("/api/admin/import"),

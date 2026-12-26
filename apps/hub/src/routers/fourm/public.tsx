@@ -1,6 +1,7 @@
 import {
   buildClearSessionCookies,
   handleAuthBounceCallback,
+  isSafeRelativeRedirectPath,
 } from "@harrhy/atproto";
 import { pagesFeed } from "../../fourm/feeds.ts";
 import cliHTML from "../../fourm/help/cli.ts";
@@ -22,35 +23,47 @@ import {
 } from "../../views/fourm.tsx";
 import {
   htmlResponse,
+  isActiveUploadType,
   type FourmActions,
   type FourmRouterContext,
 } from "./helpers.tsx";
 
 export async function serveFourmUpload(
   ctx: FourmRouterContext,
-  rawPath: string,
+  key: string,
 ): Promise<Response> {
   const bucket = ctx.bucket;
   if (!bucket) return new Response("Media not configured", { status: 503 });
-  let key: string;
-  try {
-    key = rawPath
-      .split("/")
-      .map((s) => decodeURIComponent(s))
-      .join("/");
-  } catch {
+  if (
+    !key ||
+    key.includes("\0") ||
+    key.split("/").some((seg) => seg === "" || seg === "." || seg === "..")
+  ) {
     return new Response("Bad path", { status: 400 });
   }
-  if (key.includes("..")) return new Response("Bad path", { status: 400 });
-  const obj = await bucket.get(key);
+  let obj = await bucket.get(key);
+  let meta = null;
+  if (!obj) {
+    meta = await ctx.callOrb("getMediaByPath", [key]);
+    if (meta && meta.storage_path !== key) {
+      obj = await bucket.get(meta.storage_path);
+    }
+  }
   if (!obj) return new Response("Not found", { status: 404 });
   const headers = new Headers();
   obj.writeHttpMetadata(headers);
   if (!headers.has("Content-Type")) {
-    const meta = await ctx.callOrb("getMediaByPath", [key]);
+    meta ??= await ctx.callOrb("getMediaByPath", [key]);
     headers.set("Content-Type", meta?.mime_type || "application/octet-stream");
   }
   headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+  if (
+    isActiveUploadType(meta?.storage_path ?? key, headers.get("Content-Type"))
+  ) {
+    headers.set("Content-Disposition", "attachment");
+  }
   return new Response(obj.body, { status: 200, headers });
 }
 
@@ -124,16 +137,31 @@ export function createPublicActions(
       return renderDoc("design · 4orm", viewer, undefined, designHTML);
     },
 
-    login({ url }) {
-      return redirectToLogin(url, `${url.origin}/`);
+    login({ request, url }) {
+      const rawNext = url.searchParams.get("next");
+      const next =
+        rawNext && isSafeRelativeRedirectPath(rawNext)
+          ? `${url.origin}${rawNext}`
+          : `${url.origin}/`;
+      return redirectToLogin(url, next, request);
     },
 
-    authStart({ url }) {
-      return redirectToLogin(url, `${url.origin}/`);
+    authStart({ request, url }) {
+      const rawNext = url.searchParams.get("next");
+      const next =
+        rawNext && isSafeRelativeRedirectPath(rawNext)
+          ? `${url.origin}${rawNext}`
+          : `${url.origin}/`;
+      return redirectToLogin(url, next, request);
     },
 
-    register({ url }) {
-      return redirectToLogin(url, `${url.origin}/`);
+    register({ request, url }) {
+      const rawNext = url.searchParams.get("next");
+      const next =
+        rawNext && isSafeRelativeRedirectPath(rawNext)
+          ? `${url.origin}${rawNext}`
+          : `${url.origin}/`;
+      return redirectToLogin(url, next, request);
     },
 
     async authCallback({ url }) {
@@ -174,8 +202,9 @@ export function createPublicActions(
             pages: pages.map((item) => ({
               slug: item.slug,
               title: item.title,
-              url: `/u/${profile.username}/page/${item.slug}`,
+              url: `/u/${encodeURIComponent(profile.username)}/page/${encodeSlugPath(item.slug)}`,
             })),
+            lineage_url: `/lineage#user-${encodeURIComponent(profile.username)}`,
           }),
         );
       }

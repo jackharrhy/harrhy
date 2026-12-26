@@ -140,11 +140,10 @@ function HostSwitcher(
 ) {
   return () => {
     const { peers, activeHost, windowId } = handle.props;
-    const wq = `?window=${encodeURIComponent(windowId)}`;
     return (
       <div mix={hostSwitcherStyles}>
         <a
-          href={`/hosts${wq}`}
+          href={`/hosts?window=${encodeURIComponent(windowId)}`}
           data-active={!activeHost ? "true" : "false"}
           mix={hostPillStyles}
         >
@@ -153,7 +152,7 @@ function HostSwitcher(
         {peers.map((p) => (
           <a
             key={p.name}
-            href={`/hosts/${encodeURIComponent(p.name)}${wq}`}
+            href={`/hosts/${encodeURIComponent(p.name)}?window=${encodeURIComponent(windowId)}`}
             data-active={activeHost === p.name ? "true" : "false"}
             mix={hostPillStyles}
           >
@@ -185,7 +184,6 @@ export function HostsOverviewView(handle: Handle<HostsOverviewProps>) {
   return () => {
     const { hosts, windowId } = handle.props;
     const peers = hosts.map((h) => h.spec);
-    const wq = `?window=${encodeURIComponent(windowId)}`;
     return (
       <Stack mix={css({ gap: "0.95rem" })}>
         <HostSwitcher peers={peers} windowId={windowId} />
@@ -205,7 +203,7 @@ export function HostsOverviewView(handle: Handle<HostsOverviewProps>) {
                     })}
                   >
                     <a
-                      href={`/hosts/${encodeURIComponent(spec.name)}${wq}`}
+                      href={`/hosts/${encodeURIComponent(spec.name)}?window=${encodeURIComponent(windowId)}`}
                       mix={css({
                         fontFamily: tokens.font.mono,
                         fontSize: "0.95rem",

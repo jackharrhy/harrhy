@@ -159,7 +159,7 @@ export function HarbourImageField(
               <span>Upload</span>
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                 data-crop-file="1"
                 style="display:none"
               />
@@ -252,7 +252,7 @@ export function HarbourImageField(
                 <span>Replace…</span>
                 <input
                   type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                   data-crop-file-alt="1"
                   style="display:none"
                 />

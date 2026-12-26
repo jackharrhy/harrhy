@@ -4,6 +4,7 @@ import { FourmError } from "../../orbs/fourm/store/index.ts";
 import { AdminPage, AdminUserRow } from "../../views/fourm.tsx";
 import {
   htmlFragment,
+  notMemberResponse,
   type FourmActions,
   type FourmRouterContext,
 } from "./helpers.tsx";
@@ -63,9 +64,13 @@ export function createAdminActions(
     verifyAdminBearer,
   } = ctx;
 
+  function loginForAdmin(url: URL, request: Request) {
+    return redirectToLogin(url, `${url.origin}/admin`, request);
+  }
+
   async function saveBannerHandler(request: Request, url: URL) {
     const session = await readSession(request);
-    if (!session?.did) return redirectToLogin(url);
+    if (!session?.did) return loginForAdmin(url, request);
     const form = await request.formData();
     await callOrb(
       "saveBanner",
@@ -85,14 +90,14 @@ export function createAdminActions(
   return {
     async admin({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
-      const [viewer, users, storage, banner] = await Promise.all([
-        resolveViewer(request),
+      if (!session?.did) return redirectToLogin(url, undefined, request);
+      const viewer = await resolveViewer(request);
+      if (!viewer) return notMemberResponse();
+      const [users, storage, banner] = await Promise.all([
         callOrb("adminUsers", [session.did], session.did),
         callOrb("adminStorageStats", [session.did], session.did),
         callOrb("getBanner", []),
       ]);
-      if (!viewer) return redirectToLogin(url);
       return renderDoc(
         "admin · 4orm",
         viewer,
@@ -112,7 +117,7 @@ export function createAdminActions(
 
     async adminRandomizeCardColors({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForAdmin(url, request);
       const res = await callOrb(
         "adminRandomizeDefaultCardColors",
         [session.did],
@@ -128,7 +133,7 @@ export function createAdminActions(
 
     async adminToggleWebring({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForAdmin(url, request);
       const userId = parseUserId(params.id);
       const form = await request.formData();
       const inWebring = form.get("in_webring") === "on";
@@ -142,7 +147,7 @@ export function createAdminActions(
 
     async adminRenameUser({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForAdmin(url, request);
       const userId = parseUserId(params.id);
       const form = await request.formData();
       const result = await callOrb(
@@ -165,7 +170,7 @@ export function createAdminActions(
 
     async adminUserIdentity({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForAdmin(url, request);
       const userId = parseUserId(params.id);
       const result = await callOrb(
         "adminUserIdentity",
@@ -181,7 +186,7 @@ export function createAdminActions(
 
     async adminToggleDisabled({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForAdmin(url, request);
       const userId = parseUserId(params.id);
       const result = await callOrb(
         "adminToggleDisabled",
@@ -193,7 +198,7 @@ export function createAdminActions(
 
     async adminToggleAdmin({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForAdmin(url, request);
       const userId = parseUserId(params.id);
       const result = await callOrb(
         "adminToggleAdmin",
@@ -205,7 +210,7 @@ export function createAdminActions(
 
     async adminDeleteUser({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForAdmin(url, request);
       const userId = parseUserId(params.id);
       const form = await request.formData();
       const mode =
@@ -217,6 +222,13 @@ export function createAdminActions(
         [session.did, userId, mode],
         session.did,
       );
+      if (ctx.bucket && res.deletedMediaPaths.length > 0) {
+        await Promise.all(
+          res.deletedMediaPaths.map((p) =>
+            ctx.bucket!.delete(p).catch(() => {}),
+          ),
+        );
+      }
       if (request.headers.get("HX-Request") === "true") {
         return htmlFragment(
           "",
@@ -248,11 +260,12 @@ export function createAdminActions(
       }
       const bucket = ctx.bucket;
       if (!bucket) return new Response("Media not configured", { status: 503 });
-      const key = params.path
-        .split("/")
-        .map((s) => decodeURIComponent(s))
-        .join("/");
-      if (!key || key.includes("..")) {
+      const key = params.path;
+      if (
+        !key ||
+        key.includes("\0") ||
+        key.split("/").some((seg) => seg === "" || seg === "." || seg === "..")
+      ) {
         return new Response("Bad path", { status: 400 });
       }
       const contentType =

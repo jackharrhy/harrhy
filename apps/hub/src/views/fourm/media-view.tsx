@@ -53,6 +53,10 @@ export function MediaLibrary(handle: Handle<{ items: Row[] }>) {
           <div class="stack">
             {handle.props.items.map((item) => {
               const path = String(item.storage_path);
+              const encodedPath = path
+                .split("/")
+                .map((segment) => encodeURIComponent(segment))
+                .join("/");
               const name = path.split("/").at(-1) ?? path;
               const mime = String(item.mime_type ?? "");
               return (
@@ -62,7 +66,7 @@ export function MediaLibrary(handle: Handle<{ items: Row[] }>) {
                 >
                   <div class="fourm-actions">
                     <strong>
-                      <a href={`/uploads/${path}`} target="_blank">
+                      <a href={`/uploads/${encodedPath}`} target="_blank">
                         {name}
                       </a>
                     </strong>

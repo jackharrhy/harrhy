@@ -768,6 +768,12 @@ export function bspDerivativeKeys(filePath: string): string[] {
   ];
 }
 
+function hasUnsafeStoragePath(raw: string): boolean {
+  if (raw.includes("\0") || raw.includes("\\")) return true;
+  const parts = raw.split("/");
+  return parts.some((seg) => seg === "." || seg === "..");
+}
+
 function escapeLikePattern(raw: string): string {
   return raw
     .replaceAll("\\", "\\\\")
@@ -1695,8 +1701,12 @@ export async function createArtbinStore(
       patch.description = input.description?.trim() || null;
     }
     if (input.previewPath !== undefined) {
-      patch.preview_path =
+      const cleanedPreview =
         input.previewPath?.trim().replace(/^\/+/, "") || null;
+      if (cleanedPreview && hasUnsafeStoragePath(cleanedPreview)) {
+        throw new OrbValidationError([{ message: "Invalid preview path" }]);
+      }
+      patch.preview_path = cleanedPreview;
     }
 
     if (Object.keys(patch).length > 0) {
@@ -1875,6 +1885,10 @@ export async function createArtbinStore(
         addRename(file.path, nextPath);
         if (file.has_preview) {
           addRename(`${file.path}.preview.png`, `${nextPath}.preview.png`);
+          addRename(
+            `${file.path}.thumbnail.webp`,
+            `${nextPath}.thumbnail.webp`,
+          );
         }
         const fromDerivatives = bspDerivativeKeys(file.path);
         const toDerivatives = bspDerivativeKeys(nextPath);
@@ -1990,6 +2004,9 @@ export async function createArtbinStore(
       throw new OrbValidationError([
         { message: "File name and path are required" },
       ]);
+    }
+    if (hasUnsafeStoragePath(cleanPath) || cleanName.includes("\0")) {
+      throw new OrbValidationError([{ message: "Invalid file path" }]);
     }
 
     const mimeType = input.mimeType?.trim() || detectMimeType(cleanName);

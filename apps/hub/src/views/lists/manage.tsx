@@ -1555,9 +1555,25 @@ export function ListsManagePage(handle: Handle<ListsManagePageProps>) {
                   <span style="font-size:0.74rem;color:var(--hui-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
                     {props.actorHandle}
                   </span>
-                  <a href="/" data-rmx-document mix={studioFooterLinkStyles}>
-                    Directory
-                  </a>
+                  <div style="display:flex;align-items:center;gap:0.55rem;flex-shrink:0">
+                    <a href="/" data-rmx-document mix={studioFooterLinkStyles}>
+                      Directory
+                    </a>
+                    <form
+                      method="post"
+                      action="/logout"
+                      data-rmx-document=""
+                      style="display:inline;margin:0"
+                    >
+                      <button
+                        type="submit"
+                        mix={studioFooterLinkStyles}
+                        style="background:none;border:none;padding:0;cursor:pointer"
+                      >
+                        Sign out
+                      </button>
+                    </form>
+                  </div>
                 </div>
               }
             />
@@ -1599,8 +1615,23 @@ export function ListsManageForbidden(
           </>
         }
         message={`Account ${props.actorHandle ?? props.actorDid} does not have permission to manage mailing lists on lists.harrhy.xyz.`}
-        backHref="/"
-        backLabel="Back to mailing lists"
+        action={
+          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
+            <ButtonLink href="/" variant="secondary">
+              Back to mailing lists
+            </ButtonLink>
+            <form
+              method="post"
+              action="/logout"
+              data-rmx-document=""
+              style="display:inline;margin:0"
+            >
+              <Button type="submit" variant="quiet">
+                Sign out
+              </Button>
+            </form>
+          </div>
+        }
       />
     );
   };

@@ -282,6 +282,9 @@ export function createStreamingZipResponse(
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", "application/zip");
   }
+  if (!headers.has("X-Content-Type-Options")) {
+    headers.set("X-Content-Type-Options", "nosniff");
+  }
   if (!headers.has("Content-Disposition")) {
     headers.set(
       "Content-Disposition",

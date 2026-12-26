@@ -17,6 +17,7 @@ import { checkRateLimit, clientRateLimitKey } from "../../rate-limit.ts";
 import type { PlowActions, PlowClient } from "./client.ts";
 import {
   cachedJson,
+  clampIntParam,
   edgeCached,
   jsonOr502,
   LIVE_CACHE_CONTROL,
@@ -106,34 +107,41 @@ export function createApiActions(
 
     async apiCoverage({ request, url }) {
       const window = resolveCoverageWindow(url, now());
-      if ("error" in window) return jsonResponse({ error: window.error }, 400);
+      if ("error" in window)
+        return jsonResponse({ error: window.error }, 400, "no-store");
       const rawBbox = url.searchParams.get("bbox");
       const bbox = parseBbox(rawBbox);
       if (rawBbox && !bbox)
         return jsonResponse(
           { error: "bbox must be west,south,east,north" },
           400,
+          "no-store",
         );
       const recent = now() - window.until < 3_600_000;
-      return edgeCached(request, async () => {
-        const vehicle = url.searchParams.get("vehicle");
-        const trails = (
-          await Promise.all(
-            selectedSources(url).map((s) =>
-              client
-                .coverage(s.id, { ...window, ...(bbox ? { bbox } : {}) })
-                .catch(() => []),
-            ),
+      const cacheKey = new Request(request.url, { method: "GET" });
+      return edgeCached(
+        cacheKey,
+        async () => {
+          const vehicle = url.searchParams.get("vehicle");
+          const trails = (
+            await Promise.all(
+              selectedSources(url).map((s) =>
+                client
+                  .coverage(s.id, { ...window, ...(bbox ? { bbox } : {}) })
+                  .catch(() => []),
+              ),
+            )
           )
-        )
-          .flat()
-          .filter((t) => !vehicle || t.vehicleId === vehicle);
-        return cachedJson(
-          request,
-          trailsToFeatureCollection(trails),
-          recent ? "public, max-age=60" : "public, max-age=86400",
-        );
-      });
+            .flat()
+            .filter((t) => !vehicle || t.vehicleId === vehicle);
+          return cachedJson(
+            cacheKey,
+            trailsToFeatureCollection(trails),
+            recent ? "public, max-age=60" : "public, max-age=86400",
+          );
+        },
+        request,
+      );
     },
 
     async apiSearch({ request, url }) {
@@ -141,6 +149,7 @@ export function createApiActions(
         clientRateLimitKey(request, "plow-search"),
         20,
         60_000,
+        now(),
       );
       if (!rl.allowed) {
         return new Response(
@@ -157,23 +166,31 @@ export function createApiActions(
       }
       const q = (url.searchParams.get("q") ?? "").trim().replace(/\s+/g, " ");
       if (q.length < 3 || q.length > 120) {
-        return jsonResponse({ error: "q must be 3-120 characters" }, 400);
+        return jsonResponse(
+          { error: "q must be 3-120 characters" },
+          400,
+          "no-store",
+        );
       }
       const key = new Request(
         `https://plow-search.internal/?q=${encodeURIComponent(q.toLowerCase())}`,
       );
-      return edgeCached(key, async () => {
-        try {
-          const results = await searchAddress(q, fetchFn);
-          return cachedJson(request, { results }, "public, max-age=86400");
-        } catch {
-          return jsonResponse(
-            { error: "Search is unavailable right now" },
-            502,
-            "no-store",
-          );
-        }
-      });
+      return edgeCached(
+        key,
+        async () => {
+          try {
+            const results = await searchAddress(q, fetchFn);
+            return cachedJson(key, { results }, "public, max-age=86400");
+          } catch {
+            return jsonResponse(
+              { error: "Search is unavailable right now" },
+              502,
+              "no-store",
+            );
+          }
+        },
+        request,
+      );
     },
 
     async apiCameras({ request }) {
@@ -207,15 +224,18 @@ export function createApiActions(
     },
 
     async apiCamera({ request, params, url }) {
-      const hours = Math.min(
-        Math.max(Number(url.searchParams.get("hours") ?? 24) || 24, 1),
+      const hours = clampIntParam(
+        url.searchParams.get("hours"),
+        24,
+        1,
         MAX_HOURS,
       );
       const detail = await client.cameraDetail(
         params.id,
         now() - hours * 3_600_000,
       );
-      if (!detail) return jsonResponse({ error: "Unknown camera" }, 404);
+      if (!detail)
+        return jsonResponse({ error: "Unknown camera" }, 404, "no-store");
       return cachedJson(
         request,
         {
@@ -245,7 +265,11 @@ export function createApiActions(
       try {
         const hls = await client.cameraStream(params.id);
         if (!hls)
-          return jsonResponse({ error: "No live stream for this camera" }, 404);
+          return jsonResponse(
+            { error: "No live stream for this camera" },
+            404,
+            "no-store",
+          );
         return jsonResponse({ hls }, 200, "public, max-age=300");
       } catch {
         return jsonResponse(
@@ -257,7 +281,7 @@ export function createApiActions(
     },
 
     async apiSightings({ request, url }) {
-      const limit = Number(url.searchParams.get("limit") ?? 30) || 30;
+      const limit = clampIntParam(url.searchParams.get("limit"), 30, 1, 100);
       const rows = await client.recentSightings(limit);
       return cachedJson(
         request,
@@ -289,7 +313,10 @@ export function createApiActions(
           signal: AbortSignal.timeout(10_000),
         }).catch(() => null);
         if (!upstream?.ok)
-          return new Response("Camera unavailable", { status: 502 });
+          return new Response("Camera unavailable", {
+            status: 502,
+            headers: { "Cache-Control": "no-store" },
+          });
         const headers = new Headers({
           "Content-Type": "image/jpeg",
           "Cache-Control": "public, max-age=60",
@@ -367,19 +394,27 @@ export function createApiActions(
       // kind/at/z/x/y.png
       const m = /^([a-z]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(params.path);
       const at = Number(m?.[2]);
-      const source = m
-        ? radarTileSourceUrl(
-            m[1]!,
-            at,
-            Number(m[3]),
-            Number(m[4]),
-            Number(m[5]),
-          )
-        : null;
-      if (!source || at > now() + 10 * 60_000)
-        return new Response("Not found", { status: 404 });
+      const current = now();
+      const inWindow =
+        Number.isSafeInteger(at) &&
+        at >= current - MAX_HOURS * 3_600_000 &&
+        at <= current + 10 * 60_000;
+      const source =
+        m && inWindow
+          ? radarTileSourceUrl(
+              m[1]!,
+              at,
+              Number(m[3]),
+              Number(m[4]),
+              Number(m[5]),
+            )
+          : null;
+      if (!source) return new Response("Not found", { status: 404 });
       return edgeCached(request, async () => {
-        const res = await fetchFn(source).catch(() => null);
+        const res = await fetchFn(source, {
+          headers: { "User-Agent": FEED_USER_AGENT },
+          signal: AbortSignal.timeout(10_000),
+        }).catch(() => null);
         const type = res?.headers.get("Content-Type") ?? "";
         if (res?.ok && type.startsWith("image/png"))
           return new Response(res.body, {
@@ -450,7 +485,7 @@ export function createApiActions(
     },
 
     async apiPowerHistory({ request, url }) {
-      const days = Number(url.searchParams.get("days") ?? 7) || 7;
+      const days = clampIntParam(url.searchParams.get("days"), 7, 1, 365);
       return jsonOr502(
         request,
         () => client.powerHistory(days),
@@ -483,7 +518,7 @@ export function createApiActions(
     },
 
     async apiSchoolHistory({ request, url }) {
-      const days = Number(url.searchParams.get("days") ?? 30) || 30;
+      const days = clampIntParam(url.searchParams.get("days"), 30, 1, 365);
       return jsonOr502(
         request,
         async () => ({
@@ -514,7 +549,7 @@ export function createApiActions(
     },
 
     async apiTransitLateness({ request, url }) {
-      const days = Number(url.searchParams.get("days") ?? 1) || 1;
+      const days = clampIntParam(url.searchParams.get("days"), 1, 1, 30);
       return jsonOr502(
         request,
         () => client.transitLateness(days),

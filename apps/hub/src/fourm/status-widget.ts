@@ -41,7 +41,11 @@ export function statusDocument(owner: Row, now = Date.now()) {
     data.status_text || data.status_emoji
       ? `<div class="status">${data.status_emoji ? `<span class="status-emoji">${escape(data.status_emoji)}</span>` : ""} ${data.status_text ? `<span class="status-text">${escape(data.status_text)}</span>` : ""} ${data.relative_time ? `<span class="status-time">· ${escape(data.relative_time)}</span>` : ""}</div>`
       : "";
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${baseStyles}${owner.status_css ?? ""}</style></head><body>
+  const safeCss = String(owner.status_css ?? "").replace(
+    /<\/style/gi,
+    "<\\/style",
+  );
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${baseStyles}${safeCss}</style></head><body>
     ${body}
     ${owner.status_html ?? ""}
   </body></html>`;

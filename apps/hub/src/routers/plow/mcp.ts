@@ -12,40 +12,44 @@ import { depotAt, getPlowSource, PLOW_SOURCES } from "../../plow/sources.ts";
 import type { PlowClient } from "./client.ts";
 import { MAX_HOURS } from "./helpers.ts";
 
+const plowsNearInputSchema = z.object({
+  lat: z.number().min(-90).max(90).describe("Latitude"),
+  lng: z.number().min(-180).max(180).describe("Longitude"),
+  radius_km: z
+    .number()
+    .min(0.1)
+    .max(50)
+    .optional()
+    .describe("Search radius in km (default 2)"),
+  intent: mcpIntentField,
+});
+
+const streetPlowedInputSchema = z.object({
+  lat: z.number().min(-90).max(90).describe("Latitude"),
+  lng: z.number().min(-180).max(180).describe("Longitude"),
+  hours: z
+    .number()
+    .min(1)
+    .max(MAX_HOURS)
+    .optional()
+    .describe("Look-back window in hours (default 12)"),
+  intent: mcpIntentField,
+});
+
 const PLOW_MCP_TOOL_DEFS = [
   defineTool({
     name: "plows_near",
     description:
       "List snowplows and other winter-maintenance vehicles currently reporting near a point in Newfoundland (St. John's, Mount Pearl, Paradise, CBS, Torbay, Corner Brook, and Provincial routes).",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: z.object({
-      lat: z.number().min(-90).max(90).describe("Latitude"),
-      lng: z.number().min(-180).max(180).describe("Longitude"),
-      radius_km: z
-        .number()
-        .min(0.1)
-        .max(50)
-        .optional()
-        .describe("Search radius in km (default 2)"),
-      intent: mcpIntentField,
-    }),
+    input: plowsNearInputSchema,
   }),
   defineTool({
     name: "street_plowed_recently",
     description:
       "Answer 'has a plow been down my street?': returns which vehicles passed within ~60 m of a point in the last N hours, and when they were last there.",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: z.object({
-      lat: z.number().min(-90).max(90).describe("Latitude"),
-      lng: z.number().min(-180).max(180).describe("Longitude"),
-      hours: z
-        .number()
-        .min(1)
-        .max(MAX_HOURS)
-        .optional()
-        .describe("Look-back window in hours (default 12)"),
-      intent: mcpIntentField,
-    }),
+    input: streetPlowedInputSchema,
   }),
 ] as const;
 
@@ -104,7 +108,7 @@ async function streetPlowedRecently(
   const trails = (
     await Promise.all(
       PLOW_SOURCES.map((s) =>
-        client.coverage(s.id, { since, until: now, bbox }),
+        client.coverage(s.id, { since, until: now, bbox }).catch(() => []),
       ),
     )
   ).flat();
@@ -145,34 +149,49 @@ export function createPlowMcpHandler(client: PlowClient, now: () => number) {
         tools: PLOW_MCP_TOOL_DEFS.map((d) => d.descriptor),
       }));
       server.setRequestHandler("tools/call", async (message) => {
-        const args = (message.params.arguments ?? {}) as Record<
-          string,
-          unknown
-        >;
-        const lat = Number(args.lat);
-        const lng = Number(args.lng);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-          return mcpJsonResult(
-            { error: "lat and lng are required numbers" },
-            true,
-          );
-        }
+        const rawArgs = message.params.arguments ?? {};
         if (message.params.name === "plows_near") {
-          const radius = Math.min(
-            Math.max(Number(args.radius_km ?? 2), 0.1),
-            50,
-          );
+          const parsed = plowsNearInputSchema.safeParse(rawArgs);
+          if (!parsed.success) {
+            return mcpJsonResult(
+              {
+                error:
+                  parsed.error.issues
+                    .map((i) =>
+                      i.path.length
+                        ? `${i.path.join(".")}: ${i.message}`
+                        : i.message,
+                    )
+                    .join("; ") || "Invalid arguments",
+              },
+              true,
+            );
+          }
+          const { lat, lng, radius_km } = parsed.data;
           return mcpJsonResult({
-            vehicles: await plowsNear(client, lat, lng, radius),
+            vehicles: await plowsNear(client, lat, lng, radius_km ?? 2),
           });
         }
         if (message.params.name === "street_plowed_recently") {
-          const hours = Math.min(
-            Math.max(Number(args.hours ?? 12), 1),
-            MAX_HOURS,
-          );
+          const parsed = streetPlowedInputSchema.safeParse(rawArgs);
+          if (!parsed.success) {
+            return mcpJsonResult(
+              {
+                error:
+                  parsed.error.issues
+                    .map((i) =>
+                      i.path.length
+                        ? `${i.path.join(".")}: ${i.message}`
+                        : i.message,
+                    )
+                    .join("; ") || "Invalid arguments",
+              },
+              true,
+            );
+          }
+          const { lat, lng, hours } = parsed.data;
           return mcpJsonResult(
-            await streetPlowedRecently(client, lat, lng, hours, now()),
+            await streetPlowedRecently(client, lat, lng, hours ?? 12, now()),
           );
         }
         return mcpJsonResult(

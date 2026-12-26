@@ -30,11 +30,13 @@ export const fourmRoutes = route({
   guestbook: get("/u/:username/guestbook"),
   signGuestbook: post("/u/:username/guestbook"),
   deleteGuestbook: post("/u/:username/guestbook/:id/delete"),
+  guestbooks: get("/guestbooks"),
   universe: get("/guestbook-universe"),
   counter: get("/u/:username/counter"),
   status: get("/u/:username/status"),
   player: get("/u/:username/player"),
   webring: get("/u/:username/webring"),
+  userWebringRandom: get("/u/:username/webring/random"),
   exportUser: get("/u/:username/export"),
   webringRandom: get("/webring/random"),
   lineage: get("/lineage"),
@@ -143,7 +145,7 @@ export interface FourmRouterContext {
   ): Promise<Awaited<ReturnType<FourmStore[K]>>>;
   readSession(req: Request): Promise<PdsSession | null>;
   resolveViewer(req: Request): Promise<FourmUserRow | null>;
-  redirectToLogin(url: URL, next?: string): Response;
+  redirectToLogin(url: URL, next?: string, request?: Request): Response;
   renderDoc(
     title: string,
     viewer: FourmUserRow | null,
@@ -204,6 +206,64 @@ export function htmlFragment(
   });
 }
 
+export function hxRedirectOr303(request: Request, location: string): Response {
+  if (request.headers.get("HX-Request") === "true") {
+    return new Response(null, {
+      status: 200,
+      headers: { "HX-Redirect": location },
+    });
+  }
+  return Response.redirect(location, 303);
+}
+
+export function notMemberResponse(): Response {
+  return new Response("Your account is not a 4orm member yet.", {
+    status: 403,
+  });
+}
+
+const ACTIVE_UPLOAD_MIME_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "text/xml",
+  "application/xml",
+  "text/javascript",
+  "application/javascript",
+  "application/x-javascript",
+  "application/ecmascript",
+]);
+
+const ACTIVE_UPLOAD_EXTENSIONS = new Set([
+  ".html",
+  ".htm",
+  ".xhtml",
+  ".svg",
+  ".svgz",
+  ".xml",
+  ".xsl",
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".mht",
+  ".mhtml",
+]);
+
+export function isActiveUploadType(
+  filenameOrKey: string,
+  contentType?: string | null,
+): boolean {
+  const baseMime =
+    (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (ACTIVE_UPLOAD_MIME_TYPES.has(baseMime)) return true;
+  const dot = filenameOrKey.lastIndexOf(".");
+  if (dot >= 0) {
+    const ext = filenameOrKey.slice(dot).toLowerCase();
+    if (ACTIVE_UPLOAD_EXTENSIONS.has(ext)) return true;
+  }
+  return false;
+}
+
 export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -257,8 +317,25 @@ export function createFourmRouterContext(
     return callOrb("resolveMemberByDid", [session.did], session.did);
   }
 
-  function redirectToLogin(url: URL, next?: string): Response {
-    return redirectToAuthBounce(getAuthOrigin(url), next ?? url.toString());
+  function redirectToLogin(
+    url: URL,
+    next?: string,
+    request?: Request,
+  ): Response {
+    const res = redirectToAuthBounce(
+      getAuthOrigin(url),
+      next ?? url.toString(),
+    );
+    if (request?.headers.get("HX-Request") === "true") {
+      const loc = res.headers.get("Location");
+      if (loc) {
+        return new Response(null, {
+          status: 200,
+          headers: { "HX-Redirect": loc },
+        });
+      }
+    }
+    return res;
   }
 
   async function renderDoc(
@@ -271,28 +348,17 @@ export function createFourmRouterContext(
   ): Promise<Response> {
     const resolvedBanner =
       banner !== undefined ? banner : await callOrb("getBanner", []);
-    let rendered = await renderToString(
+    const rendered = await renderToString(
       <FourmDocument
         title={title}
         member={viewer}
         banner={resolvedBanner}
         html={rawHtml}
+        mainOrigin={options?.mainOrigin}
       >
         {body}
       </FourmDocument>,
     );
-    if (options?.mainOrigin) {
-      const origin = options.mainOrigin;
-      rendered = rendered
-        .replace(
-          '<a href="/" class="logo">',
-          `<a href="${origin}/" class="logo">`,
-        )
-        .replace('<a href="/forum">', `<a href="${origin}/forum">`)
-        .replace('<a href="/chat">', `<a href="${origin}/chat">`)
-        .replace('<a href="/login">', `<a href="${origin}/login">`)
-        .replace('<a href="/register">', `<a href="${origin}/register">`);
-    }
     return htmlResponse(rendered);
   }
 

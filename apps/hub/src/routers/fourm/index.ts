@@ -41,8 +41,8 @@ const MAIN_ORIGIN_REDIRECT_PREFIXES = [
   "/forum",
   "/lineage",
   "/settings",
-  "/logout",
   "/login",
+  "/auth/start",
   "/register",
   "/how-to",
   "/cli",
@@ -102,8 +102,9 @@ async function renderSubdomainProfile(
         pages: pages.map((item) => ({
           slug: item.slug,
           title: item.title,
-          url: `/page/${item.slug}`,
+          url: `/page/${encodeSlugPath(item.slug)}`,
         })),
+        lineage_url: `${mainOrigin}/lineage#user-${encodeURIComponent(profile.username)}`,
       }),
     );
   }
@@ -167,6 +168,10 @@ async function handleSubdomainRequest(
       return renderSubdomainProfile(ctx, username, mainOrigin);
     }
 
+    if (pathname === "/logout" || pathname === "/logout/") {
+      return redirect302(`${mainOrigin}/`);
+    }
+
     const shortOrFullPage = /^\/(?:page|p)\/(.+)$/.exec(pathname);
     if (shortOrFullPage) {
       const slug = decodeSlugPath(shortOrFullPage[1]!);
@@ -178,7 +183,11 @@ async function handleSubdomainRequest(
     if (userRoot) {
       const target = decodeSegment(userRoot[1]!);
       if (!target) return new Response("Bad path", { status: 400 });
-      if (toFourmSubdomain(target) === userSub) {
+      const targetSub = toFourmSubdomain(target);
+      if (!targetSub) {
+        return redirect302(`${mainOrigin}/u/${encodeURIComponent(target)}`);
+      }
+      if (targetSub === userSub) {
         return redirect302(`${url.origin}/`);
       }
       return redirect302(`${buildFourmUserOrigin(url, target)}/`);
@@ -189,7 +198,13 @@ async function handleSubdomainRequest(
       const target = decodeSegment(userPage[1]!);
       const slug = decodeSlugPath(userPage[2]!);
       if (!target || !slug) return new Response("Bad path", { status: 400 });
-      if (toFourmSubdomain(target) === userSub) {
+      const targetSub = toFourmSubdomain(target);
+      if (!targetSub) {
+        return redirect302(
+          `${mainOrigin}/u/${encodeURIComponent(target)}/page/${encodeSlugPath(slug)}`,
+        );
+      }
+      if (targetSub === userSub) {
         return renderSubdomainPage(ctx, username, slug, mainOrigin);
       }
       return redirect302(
@@ -203,6 +218,15 @@ async function handleSubdomainRequest(
       if (!target) return new Response("Bad path", { status: 400 });
       return redirect302(
         `${mainOrigin}/u/${encodeURIComponent(target)}/guestbook${url.search}`,
+      );
+    }
+
+    const userExport = /^\/u\/([^/]+)\/export\/?$/.exec(pathname);
+    if (userExport) {
+      const target = decodeSegment(userExport[1]!);
+      if (!target) return new Response("Bad path", { status: 400 });
+      return redirect302(
+        `${mainOrigin}/u/${encodeURIComponent(target)}/export${url.search}`,
       );
     }
 
@@ -250,7 +274,11 @@ async function handleSubdomainRequest(
         }
         const pick =
           ring.members[Math.floor(Math.random() * ring.members.length)]!;
-        return redirect302(`${buildFourmUserOrigin(url, pick.username)}/`);
+        return redirect302(
+          toFourmSubdomain(pick.username)
+            ? `${buildFourmUserOrigin(url, pick.username)}/`
+            : `${mainOrigin}/u/${encodeURIComponent(pick.username)}`,
+        );
       }
     }
 
@@ -261,12 +289,18 @@ async function handleSubdomainRequest(
       }
       const pick =
         ring.members[Math.floor(Math.random() * ring.members.length)]!;
-      return redirect302(`${buildFourmUserOrigin(url, pick.username)}/`);
+      return redirect302(
+        toFourmSubdomain(pick.username)
+          ? `${buildFourmUserOrigin(url, pick.username)}/`
+          : `${mainOrigin}/u/${encodeURIComponent(pick.username)}`,
+      );
     }
 
     const uploadsMatch = /^\/uploads\/(.+)$/.exec(pathname);
     if (uploadsMatch) {
-      return serveFourmUpload(ctx, uploadsMatch[1]!);
+      const decodedKey = decodeSlugPath(uploadsMatch[1]!);
+      if (!decodedKey) return new Response("Bad path", { status: 400 });
+      return serveFourmUpload(ctx, decodedKey);
     }
 
     if (pathname === "/feed.xml") {

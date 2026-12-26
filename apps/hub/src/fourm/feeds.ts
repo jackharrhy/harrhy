@@ -51,14 +51,23 @@ function feed(title: string, link: string, description: string, items: Item[]) {
     .join("");
   return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${escape(title)}</title><link>${escape(link)}</link><description>${escape(description)}</description>${entries}</channel></rss>`;
 }
+function encodeSlugPath(slug: string): string {
+  return slug
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
+
 export function pagesFeed(origin: string, rows: Row[], owner?: Row) {
   const base = origin.replace(/\/$/, "");
   return feed(
     owner ? `4orm updates from ${owner.display_name}` : "4orm updates",
-    owner ? `${base}/u/${owner.username}` : base + "/",
+    owner
+      ? `${base}/u/${encodeURIComponent(String(owner.username))}`
+      : base + "/",
     "Recent public page updates",
     rows.map((row) => {
-      const link = `${base}/u/${row.username}/page/${row.slug}`;
+      const link = `${base}/u/${encodeURIComponent(String(row.username))}/page/${encodeSlugPath(String(row.slug))}`;
       return {
         title: owner ? String(row.title) : `${row.display_name}: ${row.title}`,
         link,

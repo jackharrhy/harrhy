@@ -1,9 +1,15 @@
+import { chatMessageHTML } from "../../fourm/chat-html.ts";
 import { counterDocument, counterJSON } from "../../fourm/counter-widget.ts";
 import { wantsJSON } from "../../fourm/http.ts";
 import { playerDocument, playerJSON } from "../../fourm/player-widget.ts";
 import { statusDocument, statusJSON } from "../../fourm/status-widget.ts";
+import {
+  buildFourmUserOrigin,
+  toFourmSubdomain,
+} from "../../fourm/subdomain.ts";
 import { guestbookJSON } from "../../fourm/view-json.ts";
 import { webringDocument, webringJSON } from "../../fourm/webring-widget.ts";
+import { FourmError } from "../../orbs/fourm/store/index.ts";
 import {
   Chat,
   guestbookDocument,
@@ -11,6 +17,7 @@ import {
   renderGuestbookEntriesHtml,
 } from "../../views/fourm.tsx";
 import {
+  htmlFragment,
   htmlResponse,
   type FourmActions,
   type FourmRouterContext,
@@ -23,11 +30,13 @@ export function createSocialActions(
   | "guestbook"
   | "signGuestbook"
   | "deleteGuestbook"
+  | "guestbooks"
   | "universe"
   | "counter"
   | "status"
   | "player"
   | "webring"
+  | "userWebringRandom"
   | "webringRandom"
   | "chat"
   | "postChat"
@@ -37,6 +46,30 @@ export function createSocialActions(
 > {
   const { callOrb, readSession, resolveViewer, redirectToLogin, renderDoc } =
     ctx;
+
+  async function renderUniverse(request: Request) {
+    const [members, viewer] = await Promise.all([
+      callOrb("members", []),
+      resolveViewer(request),
+    ]);
+    return renderDoc(
+      "Guestbooks",
+      viewer,
+      <GuestbookUniverse members={members} />,
+    );
+  }
+
+  async function handleWebringRandom(url: URL) {
+    const ring = await callOrb("webring", [""]);
+    if (!ring.members.length) {
+      return Response.redirect(`${url.origin}/`, 303);
+    }
+    const pick = ring.members[Math.floor(Math.random() * ring.members.length)]!;
+    const dest = toFourmSubdomain(pick.username)
+      ? `${buildFourmUserOrigin(url, pick.username)}/`
+      : `${url.origin}/u/${encodeURIComponent(pick.username)}`;
+    return Response.redirect(dest, 303);
+  }
 
   return {
     async guestbook({ request, params }) {
@@ -57,8 +90,9 @@ export function createSocialActions(
     },
 
     async signGuestbook({ request, url, params }) {
+      const gbUrl = `${url.origin}/u/${encodeURIComponent(params.username)}/guestbook`;
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return redirectToLogin(url, gbUrl, request);
       const form = await request.formData();
       await callOrb(
         "signGuestbook",
@@ -70,7 +104,7 @@ export function createSocialActions(
           callOrb("guestbook", [params.username]),
           resolveViewer(request),
         ]);
-        return htmlResponse(
+        return htmlFragment(
           await renderGuestbookEntriesHtml({
             owner: data.owner,
             entries: data.entries,
@@ -78,36 +112,44 @@ export function createSocialActions(
           }),
         );
       }
-      return Response.redirect(
-        `${url.origin}/u/${encodeURIComponent(params.username)}/guestbook`,
-        303,
-      );
+      return Response.redirect(gbUrl, 303);
     },
 
     async deleteGuestbook({ request, url, params }) {
+      const entryId = Number.parseInt(params.id, 10);
+      if (!Number.isFinite(entryId) || entryId < 1) {
+        throw new FourmError(404, "Entry not found");
+      }
+      const gbUrl = `${url.origin}/u/${encodeURIComponent(params.username)}/guestbook`;
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return redirectToLogin(url, gbUrl, request);
       await callOrb(
         "deleteGuestbook",
-        [session.did, params.username, Number(params.id)],
+        [session.did, params.username, entryId],
         session.did,
       );
-      return Response.redirect(
-        `${url.origin}/u/${encodeURIComponent(params.username)}/guestbook`,
-        303,
-      );
+      if (request.headers.get("HX-Request") === "true") {
+        const [data, viewer] = await Promise.all([
+          callOrb("guestbook", [params.username]),
+          resolveViewer(request),
+        ]);
+        return htmlFragment(
+          await renderGuestbookEntriesHtml({
+            owner: data.owner,
+            entries: data.entries,
+            member: viewer,
+          }),
+        );
+      }
+      return Response.redirect(gbUrl, 303);
+    },
+
+    async guestbooks({ request }) {
+      return renderUniverse(request);
     },
 
     async universe({ request }) {
-      const [members, viewer] = await Promise.all([
-        callOrb("members", []),
-        resolveViewer(request),
-      ]);
-      return renderDoc(
-        "Guestbooks",
-        viewer,
-        <GuestbookUniverse members={members} />,
-      );
+      return renderUniverse(request);
     },
 
     async counter({ request, params }) {
@@ -143,17 +185,12 @@ export function createSocialActions(
       return htmlResponse(webringDocument(ring));
     },
 
+    async userWebringRandom({ url }) {
+      return handleWebringRandom(url);
+    },
+
     async webringRandom({ url }) {
-      const ring = await callOrb("webring", [""]);
-      if (!ring.members.length) {
-        return Response.redirect(`${url.origin}/`, 303);
-      }
-      const pick =
-        ring.members[Math.floor(Math.random() * ring.members.length)]!;
-      return Response.redirect(
-        `${url.origin}/u/${encodeURIComponent(pick.username)}`,
-        303,
-      );
+      return handleWebringRandom(url);
     },
 
     async chat({ request }) {
@@ -170,13 +207,18 @@ export function createSocialActions(
 
     async postChat({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) {
+        return redirectToLogin(url, `${url.origin}/chat`, request);
+      }
       const form = await request.formData();
-      await callOrb(
+      const created = await callOrb(
         "postChatMessage",
         [session.did, String(form.get("message") ?? "")],
         session.did,
       );
+      if (request.headers.get("HX-Request") === "true") {
+        return htmlFragment(chatMessageHTML(created));
+      }
       return Response.redirect(`${url.origin}/chat`, 303);
     },
 
@@ -194,7 +236,9 @@ export function createSocialActions(
       const stream = new ReadableStream({
         start(controller) {
           controller.enqueue(
-            encoder.encode(": connected\n\nevent: presence\ndata: \n\n"),
+            encoder.encode(
+              ": connected\nretry: 30000\n\nevent: presence\ndata: \n\n",
+            ),
           );
           controller.close();
         },

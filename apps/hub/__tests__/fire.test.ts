@@ -6,7 +6,11 @@ import {
   parseNetset,
   parsePathList,
   parseSpamhausNdjson,
+  refreshTripwireFeedPaths,
+  TRIPWIRE_REV_KEY,
+  TRIPWIRE_STORAGE_KEY,
   type FireFeed,
+  type TripwireKvStorage,
 } from "../src/fire/feeds.ts";
 import {
   fireCheck,
@@ -128,6 +132,14 @@ test("compileTripwireMatcher merges upstream feed entries, local splices, and sa
     "server-status",
     ".sql",
     ".bak",
+    ".exe",
+    ".dll",
+    ".bat",
+    "/proc/",
+    "/sys/",
+    "/@fs/",
+    "/@id/",
+    "perl/lib",
     "backup/db.tar",
     "admin",
     "about",
@@ -143,6 +155,10 @@ test("compileTripwireMatcher merges upstream feed entries, local splices, and sa
     "/.dev.vars",
     "/.env.production",
     "/app/.env.local",
+    "/proc/self/environ",
+    "/sys/kernel/debug",
+    "/@fs/etc/passwd",
+    "/perl/lib/site.pm",
   ]) {
     assert.ok(isTripwirePath(p, m), `expected tripwire: ${p}`);
   }
@@ -150,6 +166,13 @@ test("compileTripwireMatcher merges upstream feed entries, local splices, and sa
     "/about",
     "/contact",
     "/admin",
+    "/notes/sys",
+    "/u/alice/page/proc",
+    "/u/id",
+    "/perl/library",
+    "/file/quake/quake.exe",
+    "/media/abc123/client.dll",
+    "/file/doom/run.bat",
     "/robots.txt",
     "/.well-known/security.txt",
     "/humans.txt",
@@ -269,6 +292,11 @@ test("bans extend instead of duplicating, expire on prune, and allow entries win
     null,
     "a repeat ban doesn't change the snapshot",
   );
+  assert.equal(
+    store.listBans(2.9).find((b) => b.ip === "192.0.2.10")?.path,
+    "/.env",
+    "extending an active ban without path preserves original trigger path and tolerates fractional limit",
+  );
   store.ban({ ip: "2001:db8:1:2::5", reason: "manual", ttlMs: 86_400_000 });
   const snap = store.snapshot()!;
   assert.deepEqual(snap.banV4, [0xc000020a]);
@@ -283,7 +311,7 @@ test("bans extend instead of duplicating, expire on prune, and allow entries win
     banHits: [],
   });
   assert.equal(store.listBans().find((b) => b.ip === "192.0.2.10")!.hits, 3);
-  assert.deepEqual(store.status().hits, [
+  assert.deepEqual(store.status(7.5).hits, [
     { day: "2026-12-25", rule: "tripwire", action: "block", count: 5 },
   ]);
 
@@ -297,10 +325,114 @@ test("bans extend instead of duplicating, expire on prune, and allow entries win
   assert.throws(() => store.allow("not-a-cidr"));
 
   advance(2 * 3_600_000);
+  // Even before prune() deletes the expired row, re-banning an expired IP bumps the snapshot and refreshes reason
+  store.setMode("feeds", "block");
+  assert.deepEqual(store.snapshot()!.banV4, []);
+  assert.deepEqual(
+    store.ban({
+      ip: "192.0.2.10",
+      reason: "http-probing-404",
+      path: "/probe",
+      ttlMs: 3_600_000,
+    }),
+    { banned: true },
+  );
+  assert.deepEqual(store.snapshot()!.banV4, [0xc000020a]);
+  assert.equal(
+    store.listBans().find((b) => b.ip === "192.0.2.10")?.reason,
+    "http-probing-404",
+  );
+
+  advance(2 * 3_600_000);
   store.prune();
   assert.deepEqual(store.snapshot()!.banV4, []);
   assert.equal(store.listBans().length, 1);
   assert.equal(store.unban("2001:db8:1:2::abc"), true, "unban matches the /64");
+});
+
+test("refreshTripwireFeedPaths preserves per-feed cache on partial failure and bumps rev only on change", async () => {
+  const kv = new Map<string, unknown>();
+  const storage: TripwireKvStorage = {
+    async get<T>(key: string) {
+      return kv.get(key) as T | undefined;
+    },
+    async put(entries) {
+      for (const [k, v] of Object.entries(entries)) kv.set(k, v);
+    },
+  };
+  const tripFeeds: FireFeed[] = [
+    {
+      id: "owasp",
+      label: "OWASP",
+      urls: ["https://trip.test/owasp"],
+      parse: parsePathList,
+    },
+    {
+      id: "crowdsec",
+      label: "CrowdSec",
+      urls: ["https://trip.test/crowdsec"],
+      parse: parsePathList,
+    },
+  ];
+  const bodies: Record<string, string | number> = {
+    "https://trip.test/owasp": Array.from(
+      { length: 25 },
+      (_, i) => `/secret-${i}.yml`,
+    ).join("\n"),
+    "https://trip.test/crowdsec": Array.from(
+      { length: 22 },
+      (_, i) => `.dump${i}`,
+    ).join("\n"),
+  };
+  const fetchFn = async (url: string) => {
+    const b = bodies[url];
+    return typeof b === "number"
+      ? new Response("err", { status: b })
+      : new Response(b ?? "", { status: b ? 200 : 404 });
+  };
+
+  const r1 = await refreshTripwireFeedPaths(storage, {
+    fetchFn,
+    feeds: tripFeeds,
+  });
+  assert.equal(r1.changed, true);
+  assert.equal(r1.paths.length, 47);
+  assert.equal(kv.get(TRIPWIRE_REV_KEY), 1);
+
+  // Unchanged upstream feeds do not bump fire:tripwire_rev
+  const r2 = await refreshTripwireFeedPaths(storage, {
+    fetchFn,
+    feeds: tripFeeds,
+  });
+  assert.equal(r2.changed, false);
+  assert.equal(kv.get(TRIPWIRE_REV_KEY), 1);
+
+  // Partial failure (CrowdSec 503, OWASP shrunken to 3 lines) preserves all 47 cached paths and keeps rev = 1
+  bodies["https://trip.test/crowdsec"] = 503;
+  bodies["https://trip.test/owasp"] = "/only-one\n/only-two";
+  const r3 = await refreshTripwireFeedPaths(storage, {
+    fetchFn,
+    feeds: tripFeeds,
+  });
+  assert.equal(r3.changed, false);
+  assert.equal(r3.paths.length, 47);
+  assert.match(r3.errors.crowdsec!, /503/);
+  assert.match(r3.errors.owasp!, /only 2 entries/);
+  assert.equal(kv.get(TRIPWIRE_REV_KEY), 1);
+
+  // Genuine addition in OWASP bumps fire:tripwire_rev to 2 (snapshot version = store.version + 2 * 100_000)
+  bodies["https://trip.test/owasp"] = [
+    ...Array.from({ length: 25 }, (_, i) => `/secret-${i}.yml`),
+    "/brand-new-leak.env",
+  ].join("\n");
+  const r4 = await refreshTripwireFeedPaths(storage, {
+    fetchFn,
+    feeds: tripFeeds,
+  });
+  assert.equal(r4.changed, true);
+  assert.equal(r4.paths.length, 48);
+  assert.equal(kv.get(TRIPWIRE_REV_KEY), 2);
+  assert.equal((kv.get(TRIPWIRE_STORAGE_KEY) as string[]).length, 48);
 });
 
 function fakeEnv(
@@ -476,6 +608,64 @@ test("recordNotFoundProbe auto-bans after distinct non-static 404s but ignores s
     rule: "tripwire",
     action: "log",
   });
+
+  // In log mode, an already-banned IP hitting further 404s must not spam duplicate ban() RPCs.
+  for (let i = 1; i <= PROBE_404_THRESHOLD + 2; i++) {
+    recordNotFoundProbe(
+      req("198.51.100.9", `/after-ban-${i}`),
+      404,
+      env,
+      waitUntil,
+    );
+  }
+  await Promise.all(pending.splice(0));
+  assert.equal(calls.length, 1, "no duplicate ban RPC for already-banned IP");
+
+  // Allowlisted IPs (private + custom IPv4/IPv6 allowlist) and trailing-slash duplicates never auto-ban.
+  store.allow("2001:db8:9999::/48", "trusted-v6");
+  resetFireGuard();
+  fireCheck(req("8.8.8.8"), env, waitUntil);
+  await Promise.all(pending.splice(0));
+  calls.length = 0;
+
+  for (let i = 0; i < PROBE_404_THRESHOLD + 4; i++) {
+    recordNotFoundProbe(req("10.0.0.9", `/priv-${i}`), 404, env, waitUntil);
+    recordNotFoundProbe(
+      req("2001:db8:9999:1::5", `/trusted-v6-${i}`),
+      404,
+      env,
+      waitUntil,
+    );
+  }
+  // Trailing slash variants (/dup-1 and /dup-1/) count as 1 distinct path, staying below threshold
+  for (let i = 1; i <= Math.floor(PROBE_404_THRESHOLD / 2); i++) {
+    recordNotFoundProbe(req("198.51.100.44", `/dup-${i}`), 404, env, waitUntil);
+    recordNotFoundProbe(
+      req("198.51.100.44", `/dup-${i}/`),
+      404,
+      env,
+      waitUntil,
+    );
+  }
+  await Promise.all(pending.splice(0));
+  assert.deepEqual(calls, []);
+
+  // IPv6 /64 rotation across distinct host addresses aggregates under the /64 and bans the subnet
+  for (let i = 1; i <= PROBE_404_THRESHOLD; i++) {
+    recordNotFoundProbe(
+      req(`2001:db8:abcd:42::${i.toString(16)}`, `/v6-probe-${i}`),
+      404,
+      env,
+      waitUntil,
+    );
+  }
+  await Promise.all(pending.splice(0));
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]!, /^ban:2001:db8:abcd:42::/);
+  assert.deepEqual(
+    fireCheck(req("2001:db8:abcd:42::ffff", "/"), env, waitUntil),
+    { rule: "tripwire", action: "log" },
+  );
 });
 
 test("lookup over 10k ranges stays well under a microsecond", () => {

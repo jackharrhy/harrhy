@@ -110,7 +110,7 @@ export function mediaFileHref(
   return base;
 }
 
-function filePreviewImageSrc(
+export function filePreviewImageSrc(
   file: Pick<ArtbinFileRow, "id" | "name" | "kind" | "has_preview"> & {
     readonly mime_type?: string;
   },
@@ -131,6 +131,26 @@ function filePreviewImageSrc(
     return mediaFileHref(file);
   }
   return undefined;
+}
+
+export function fileOgImageHref(
+  file: Pick<
+    ArtbinFileRow,
+    "id" | "name" | "kind" | "mime_type" | "has_preview"
+  >,
+): string {
+  if (file.has_preview) {
+    const isMap = file.kind === "map" || /\.bsp$/i.test(file.name);
+    return mediaFileHref(file, isMap ? { thumbnail: true } : { preview: true });
+  }
+  if (isDecodedGameTexture(file)) {
+    return mediaFileHref(file, { decode: true });
+  }
+  const mime = file.mime_type.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (WEB_IMAGE_MIMES.has(mime) && mime !== "image/svg+xml") {
+    return mediaFileHref(file, { thumbnail: true });
+  }
+  return "/og.png";
 }
 
 export function formatFileSize(bytes: number): string {
@@ -313,10 +333,24 @@ export interface ArtbinHeaderProps {
   authOrigin?: string;
 }
 
+function buildLoginHref(requestUrl?: URL | string): string {
+  if (!requestUrl) return "/login";
+  try {
+    const parsed =
+      typeof requestUrl === "string" ? new URL(requestUrl) : requestUrl;
+    const rel = `${parsed.pathname}${parsed.search}`;
+    if (!rel || rel === "/") return "/login";
+    return `/login?returnTo=${encodeURIComponent(rel)}`;
+  } catch {
+    return "/login";
+  }
+}
+
 export function ArtbinHeader(handle: Handle<ArtbinHeaderProps>) {
   return () => {
     const { viewer, requestUrl, authOrigin } = handle.props;
     const isOperator = Boolean(viewer?.isOperator);
+    const loginHref = buildLoginHref(requestUrl);
 
     return (
       <header mix={headerBarStyle}>
@@ -360,7 +394,7 @@ export function ArtbinHeader(handle: Handle<ArtbinHeaderProps>) {
               </form>
             </>
           ) : (
-            <a href="/login" data-rmx-document="" mix={navLinkStyle}>
+            <a href={loginHref} data-rmx-document="" mix={navLinkStyle}>
               login
             </a>
           )}

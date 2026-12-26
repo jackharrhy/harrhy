@@ -1,57 +1,34 @@
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
-import { handleAuthBounceCallback, type PdsSession } from "@harrhy/atproto";
+import {
+  buildClearSessionCookies,
+  handleAuthBounceCallback,
+  type PdsSession,
+} from "@harrhy/atproto";
 import { redirectToAuthBounce } from "@harrhy/orbit/http";
-import { canonicalRouteId, type SitePageRow } from "./site-orb.ts";
+import {
+  canonicalRouteId,
+  validateTeaCmsAssetUpload,
+  type SitePageRow,
+} from "./site-orb.ts";
 
 export type SiteId = string;
 
-export { canonicalRouteId, sanitizeAssetPath } from "./site-orb.ts";
+export {
+  BLOCKED_ASSET_EXTENSIONS,
+  BLOCKED_ASSET_MIME_TYPES,
+  canonicalRouteId,
+  hasBlockedAssetExtension,
+  sanitizeAssetPath,
+  validateTeaCmsAssetUpload,
+} from "./site-orb.ts";
 
-const BLOCKED_ASSET_MIME_TYPES = new Set([
-  "text/html",
-  "application/xhtml+xml",
-  "image/svg+xml",
-  "text/javascript",
-  "application/javascript",
-  "application/x-javascript",
-  "text/xml",
-  "application/xml",
-]);
-
-const BLOCKED_ASSET_EXTENSIONS = new Set([
-  ".html",
-  ".htm",
-  ".xhtml",
-  ".svg",
-  ".js",
-  ".mjs",
-  ".xml",
-]);
-
-export function validateTeaCmsAssetUpload(
-  filename: string,
-  mimeType?: string,
-): { ok: true } | { ok: false; status: number; error: string } {
-  const baseMime = (mimeType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-  if (baseMime && BLOCKED_ASSET_MIME_TYPES.has(baseMime)) {
-    return {
-      ok: false,
-      status: 415,
-      error: `Unsupported or unsafe asset media type: ${baseMime}`,
-    };
+function safeDecodePath(raw: string | undefined): string | null {
+  try {
+    return (raw ?? "").split("/").map(decodeURIComponent).join("/");
+  } catch {
+    return null;
   }
-  const cleanName = filename.trim().toLowerCase();
-  const dot = cleanName.lastIndexOf(".");
-  const ext = dot >= 0 ? cleanName.slice(dot) : "";
-  if (ext && BLOCKED_ASSET_EXTENSIONS.has(ext)) {
-    return {
-      ok: false,
-      status: 415,
-      error: `Unsupported or unsafe asset file extension: ${ext}`,
-    };
-  }
-  return { ok: true };
 }
 
 export interface TeaCmsRouterDeps {
@@ -160,6 +137,7 @@ export interface TeaCmsRouterDeps {
     siteIds: SiteId[];
     pages: SitePageRow[];
     stats: Awaited<ReturnType<TeaCmsRouterDeps["getSiteStats"]>>;
+    origin?: string;
     sitePublicOrigin: string;
     authOrigin: string;
   }): Promise<Response>;
@@ -201,6 +179,11 @@ export interface TeaCmsRouterDeps {
     subpath: string;
   }): Promise<Response>;
   serveDefaultSiteAsset?(request: Request, name: string): Promise<Response>;
+  serveSiteAsset?(
+    siteId: SiteId,
+    request: Request,
+    name: string,
+  ): Promise<Response>;
 }
 
 function resolveKnownSiteId(
@@ -219,8 +202,9 @@ function resolveKnownSiteId(
     : null;
 }
 
-const cmsRoutes = route({
+export const cmsRoutes = route({
   authCallback: get("/_auth/callback"),
+  logout: post("/logout"),
   pluginPublicGet: get("/_plugins/:pluginId/*subpath"),
   legacyAsset: get("/asset/*path"),
   root: get("/"),
@@ -252,6 +236,16 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         return handleAuthBounceCallback(url, deps.getSessionSecret());
       },
 
+      logout({ url }) {
+        const headers = new Headers({
+          Location: `${deps.getAuthOrigin(url)}/`,
+        });
+        for (const cookie of buildClearSessionCookies(url.origin)) {
+          headers.append("Set-Cookie", cookie);
+        }
+        return new Response(null, { status: 303, headers });
+      },
+
       async pluginPublicGet({ request, url, params }) {
         if (!deps.handlePublicPluginRequest) {
           return new Response("Not found", { status: 404 });
@@ -266,14 +260,17 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
       },
 
       async legacyAsset({ request, params }) {
-        if (!deps.serveDefaultSiteAsset) {
+        if (!deps.serveDefaultSiteAsset && !deps.serveSiteAsset) {
           return new Response("Not found", { status: 404 });
         }
-        const name = (params.path ?? "")
-          .split("/")
-          .map(decodeURIComponent)
-          .join("/");
-        return deps.serveDefaultSiteAsset(request, name);
+        const name = safeDecodePath(params.path);
+        if (name === null) return new Response("Bad path", { status: 400 });
+        if (deps.serveDefaultSiteAsset) {
+          return deps.serveDefaultSiteAsset(request, name);
+        }
+        const fallbackSite =
+          deps.defaultSiteId ?? deps.knownSiteIds[0] ?? "jack";
+        return deps.serveSiteAsset!(fallbackSite, request, name);
       },
 
       async root({ request, url }) {
@@ -330,6 +327,7 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
           siteIds,
           pages,
           stats,
+          origin: url.origin,
           sitePublicOrigin: deps.getSitePublicOrigin(url, siteId),
           authOrigin: deps.getAuthOrigin(url),
         });
@@ -419,8 +417,11 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         if (!(await deps.canAccessSite(session, siteId))) {
           return new Response("Forbidden", { status: 403 });
         }
-        const routeId =
-          normalizeRoute(decodeURIComponent(params.path ?? "home")) || "home";
+        const decodedPath = safeDecodePath(params.path ?? "home");
+        if (decodedPath === null) {
+          return new Response("Bad path", { status: 400 });
+        }
+        const routeId = normalizeRoute(decodedPath) || "home";
         const [pages, stats, chrome, siteIds] = await Promise.all([
           deps.listSitePages(siteId),
           deps.getSiteStats(siteId, url.origin),
@@ -620,10 +621,11 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
   return router;
 }
 
-const publicSiteRoutes = route({
+export const publicSiteRoutes = route({
   authCallback: get("/_auth/callback"),
   pluginPublicGet: get("/_plugins/:pluginId/*subpath"),
   pluginPublicPost: post("/_plugins/:pluginId/*subpath"),
+  asset: get("/asset/*path"),
   home: get("/"),
   page: get("/*path"),
 });
@@ -692,13 +694,28 @@ export function createPublicSiteRouter(siteId: SiteId, deps: TeaCmsRouterDeps) {
         });
       },
 
+      async asset({ request, params }) {
+        const name = safeDecodePath(params.path);
+        if (name === null) return new Response("Bad path", { status: 400 });
+        if (deps.serveSiteAsset) {
+          return deps.serveSiteAsset(siteId, request, name);
+        }
+        if (deps.serveDefaultSiteAsset) {
+          return deps.serveDefaultSiteAsset(request, name);
+        }
+        return new Response("Not found", { status: 404 });
+      },
+
       async home({ request, url }) {
         return serve(request, url, "home");
       },
 
       async page({ request, url, params }) {
-        const routeId =
-          normalizeRoute(decodeURIComponent(params.path ?? "home")) || "home";
+        const decodedPath = safeDecodePath(params.path ?? "home");
+        if (decodedPath === null) {
+          return new Response("Bad path", { status: 400 });
+        }
+        const routeId = normalizeRoute(decodedPath) || "home";
         return serve(request, url, routeId);
       },
     },

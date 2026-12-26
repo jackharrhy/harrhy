@@ -1,4 +1,4 @@
-import type { PdsSession } from "@harrhy/atproto";
+import { isSafeRelativeRedirectPath, type PdsSession } from "@harrhy/atproto";
 import { redirectToAuthBounce } from "@harrhy/orbit/http";
 import type {
   EnrichedHarbourEntity,
@@ -13,6 +13,7 @@ import { renderHtml } from "../../views/html.ts";
 import {
   buildMemberDirectory,
   buildViewAsState,
+  capSearchQuery,
   formStr,
   loadManageSnapshot,
   loadViewAsAccountsForSuperadmin,
@@ -21,6 +22,7 @@ import {
   withFlashHeaders,
 } from "./helpers.ts";
 import {
+  HARBOUR_PUBLIC_ORIGIN,
   isManageClient,
   type HarbourActions,
   type HarbourAuthDeps,
@@ -32,9 +34,20 @@ import {
 } from "./types.ts";
 
 export function resolveSafeManageReturnPath(rawReturnTo: string): string {
-  return rawReturnTo.startsWith("/manage") && !rawReturnTo.includes("://")
-    ? rawReturnTo
-    : "/manage";
+  const trimmed = rawReturnTo.trim();
+  if (!isSafeRelativeRedirectPath(trimmed)) return "/manage";
+  try {
+    const parsed = new URL(trimmed, HARBOUR_PUBLIC_ORIGIN);
+    if (
+      parsed.origin === HARBOUR_PUBLIC_ORIGIN &&
+      (parsed.pathname === "/manage" || parsed.pathname.startsWith("/manage/"))
+    ) {
+      return `${parsed.pathname}${parsed.search}`;
+    }
+  } catch {
+    // Fall back to /manage
+  }
+  return "/manage";
 }
 
 /**
@@ -257,7 +270,7 @@ export function createPortalActions(
           portalEntity={portalEntity}
           jobStatusFilter={jobStatusFilter}
           memberFilter={parseMemberFilter(sp.get("filter"))}
-          searchQuery={sp.get("q")?.trim() || undefined}
+          searchQuery={capSearchQuery(sp.get("q"))}
           editId={sp.get("edit")?.trim() || undefined}
           isNew={sp.get("new") === "1"}
           notice={flash.notice}

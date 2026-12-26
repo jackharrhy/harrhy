@@ -1,7 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import type { HubEnv } from "../src/env.ts";
+import { readSessionFromRequest, sealAuthBounce } from "@harrhy/atproto";
+import { OrbValidationError } from "@harrhy/orbit";
+import { checkCsrfOrigin, getCookieDomain, type HubEnv } from "../src/env.ts";
 import { createFourmStore } from "../src/orbs/fourm/store/index.ts";
 import { createFourmRouter } from "../src/routers/fourm/index.ts";
 
@@ -529,7 +531,14 @@ describe("FourmOrb store", () => {
     assert.equal(cliRes.status, 200);
     assert.doesNotMatch(await cliRes.text(), /\/cli\/download\//);
 
-    // Admin delete user
+    // Admin delete user also removes their R2 media objects
+    storedFiles.set("alice_new/leftover.png", new Uint8Array([1, 2, 3]));
+    store.registerMedia("did:plc:member", {
+      storage_path: "alice_new/leftover.png",
+      mime_type: "image/png",
+      size_bytes: 3,
+      alt_text: "",
+    });
     const delRes = await postForm(
       "/admin/users/2/delete",
       { mode: "reparent" },
@@ -537,5 +546,764 @@ describe("FourmOrb store", () => {
     );
     assert.equal(delRes.status, 200);
     assert.equal(store.resolveMemberByDid("did:plc:member"), null);
+    assert.equal(storedFiles.has("alice_new/leftover.png"), false);
+  });
+
+  it("enforces __Host-harrhy_session auth bounce, multi-cookie logout, CSRF origin guard, non-member 403s, and GET next targets", async () => {
+    const secret = "fourm-test-session-secret-123456";
+    const db = new DatabaseSync(":memory:");
+    const store = await createFourmStore(db, {
+      operatorDid: "did:plc:operator",
+    });
+    store.importSnapshot(
+      {
+        users: [
+          {
+            id: 1,
+            did: "did:plc:operator",
+            username: "harrhy",
+            display_name: "Jack",
+            content: "",
+            content_format: "html",
+            avatar_media_id: null,
+            custom_css: "",
+            custom_html: "",
+            layout: "default",
+            guestbook_css: "",
+            guestbook_html: "",
+            counter_css: "",
+            counter_html: "",
+            in_webring: 1,
+            status_emoji: "",
+            status_text: "",
+            status_updated_at: null,
+            status_css: "",
+            status_html: "",
+            player_css: "",
+            player_html: "",
+            forum_signature: "",
+            is_admin: 0, // operatorDid still grants admin UI + permissions
+            has_accepted_trust: 1,
+            notifications_enabled: 1,
+            watch_all_threads: 0,
+            is_disabled: 0,
+            invited_by_user_id: null,
+            invite_id: null,
+            created_at: "2026-01-01 00:00:00",
+            updated_at: "2026-01-01 00:00:00",
+          },
+        ],
+      },
+      true,
+    );
+
+    const env = { NODE_ENV: "production" } as HubEnv;
+    const router = createFourmRouter(store, {
+      readSession: (req) => readSessionFromRequest(req, secret),
+      getSessionSecret: () => secret,
+      getCookieDomain: (url) => getCookieDomain(url, env),
+      getAuthOrigin: () => "https://auth.harrhy.xyz",
+    });
+
+    // operatorDid normalizes is_admin on resolved viewer
+    assert.equal(store.resolveMemberByDid("did:plc:operator")?.is_admin, 1);
+
+    // /login honors safe relative ?next= and blocks protocol-relative //evil
+    const loginNext = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/login?next=/forum"),
+    );
+    assert.equal(loginNext.status, 303);
+    assert.equal(
+      loginNext.headers.get("Location"),
+      "https://auth.harrhy.xyz/bounce?next=https%3A%2F%2F4orm.harrhy.xyz%2Fforum",
+    );
+
+    const loginEvil = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/login?next=//evil.example/pwn"),
+    );
+    assert.equal(loginEvil.status, 303);
+    assert.equal(
+      loginEvil.headers.get("Location"),
+      "https://auth.harrhy.xyz/bounce?next=https%3A%2F%2F4orm.harrhy.xyz%2F",
+    );
+
+    // Unauthenticated POSTs to POST-only routes bounce back to a valid GET page (never a 404 POST path)
+    for (const [postPath, expectedNext] of [
+      [
+        "/admin/cards/randomize-default-colors",
+        "https://4orm.harrhy.xyz/admin",
+      ],
+      ["/settings/profile", "https://4orm.harrhy.xyz/settings"],
+      ["/settings/media/upload", "https://4orm.harrhy.xyz/settings/media"],
+      ["/chat", "https://4orm.harrhy.xyz/chat"],
+      [
+        "/u/harrhy/guestbook/1/delete",
+        "https://4orm.harrhy.xyz/u/harrhy/guestbook",
+      ],
+    ] as const) {
+      const unauthPost = await router.fetch(
+        new Request(`https://4orm.harrhy.xyz${postPath}`, { method: "POST" }),
+      );
+      assert.equal(unauthPost.status, 303);
+      assert.equal(
+        unauthPost.headers.get("Location"),
+        `https://auth.harrhy.xyz/bounce?next=${encodeURIComponent(expectedNext)}`,
+      );
+    }
+
+    // Unauthenticated HTMX POST returns 200 + HX-Redirect instead of cross-origin 303 CORS failure
+    const htmxUnauth = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/settings/profile", {
+        method: "POST",
+        headers: { "HX-Request": "true" },
+      }),
+    );
+    assert.equal(htmxUnauth.status, 200);
+    assert.equal(
+      htmxUnauth.headers.get("HX-Redirect"),
+      "https://auth.harrhy.xyz/bounce?next=https%3A%2F%2F4orm.harrhy.xyz%2Fsettings",
+    );
+
+    // Complete auth bounce -> /_auth/callback sets host-only __Host-harrhy_session
+    const bounceToken = await sealAuthBounce(
+      {
+        did: "did:plc:operator",
+        handle: "jack.harrhy.xyz",
+        accessJwt: "",
+        refreshJwt: "",
+        pdsUrl: "https://harrhy.xyz",
+        isLocal: true,
+      },
+      "https://4orm.harrhy.xyz",
+      secret,
+    );
+    const cbRes = await router.fetch(
+      new Request(
+        `https://4orm.harrhy.xyz/_auth/callback?token=${encodeURIComponent(bounceToken)}&next=/settings`,
+      ),
+    );
+    assert.equal(cbRes.status, 303);
+    assert.equal(cbRes.headers.get("Location"), "/settings");
+    const setCookie = cbRes.headers.get("Set-Cookie") ?? "";
+    assert.match(setCookie, /^__Host-harrhy_session=/);
+    assert.doesNotMatch(setCookie, /Domain=/i);
+    const cookiePair = setCookie.split(";")[0]!;
+
+    // Same-origin POST passes checkCsrfOrigin and succeeds; sibling *.4orm.harrhy.xyz POST is blocked 403
+    const validPost = new Request("https://4orm.harrhy.xyz/settings/css", {
+      method: "POST",
+      headers: {
+        Cookie: cookiePair,
+        Origin: "https://4orm.harrhy.xyz",
+        "HX-Request": "true",
+      },
+      body: new URLSearchParams({ custom_css: "body { color: navy; }" }),
+    });
+    assert.equal(checkCsrfOrigin(validPost), null);
+    assert.equal((await router.fetch(validPost)).status, 200);
+
+    const subdomainCsrfPost = new Request(
+      "https://4orm.harrhy.xyz/admin/cards/randomize-default-colors",
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookiePair,
+          Origin: "https://evil.4orm.harrhy.xyz",
+          "Sec-Fetch-Site": "same-site",
+        },
+      },
+    );
+    assert.equal(checkCsrfOrigin(subdomainCsrfPost)?.status, 403);
+
+    // Authenticated ATProto user who is NOT a 4orm member gets 403 (not 401 or infinite redirect loop)
+    const strangerToken = await sealAuthBounce(
+      {
+        did: "did:plc:notamember",
+        handle: "stranger.bsky.social",
+        accessJwt: "",
+        refreshJwt: "",
+        pdsUrl: "https://bsky.social",
+        isLocal: false,
+      },
+      "https://4orm.harrhy.xyz",
+      secret,
+    );
+    const strangerCb = await router.fetch(
+      new Request(
+        `https://4orm.harrhy.xyz/_auth/callback?token=${encodeURIComponent(strangerToken)}&next=/settings`,
+      ),
+    );
+    const strangerCookie = (strangerCb.headers.get("Set-Cookie") ?? "").split(
+      ";",
+    )[0]!;
+    for (const protectedPath of [
+      "/settings",
+      "/settings/media",
+      "/forum/new",
+      "/admin",
+    ]) {
+      const res = await router.fetch(
+        new Request(`https://4orm.harrhy.xyz${protectedPath}`, {
+          headers: { Cookie: strangerCookie },
+        }),
+      );
+      assert.equal(res.status, 403, `expected 403 on ${protectedPath}`);
+    }
+
+    // POST /logout clears __Host-harrhy_session, host-only harrhy_session, and Domain=harrhy.xyz harrhy_session
+    const logoutRes = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/logout", {
+        method: "POST",
+        headers: { Cookie: cookiePair, Origin: "https://4orm.harrhy.xyz" },
+      }),
+    );
+    assert.equal(logoutRes.status, 303);
+    assert.equal(logoutRes.headers.get("Location"), "/");
+    const cleared = logoutRes.headers.getSetCookie();
+    assert.equal(cleared.length, 3);
+    assert.ok(cleared.some((c) => c.startsWith("__Host-harrhy_session=;")));
+    assert.ok(
+      cleared.some(
+        (c) => c.startsWith("harrhy_session=;") && !c.includes("Domain="),
+      ),
+    );
+    assert.ok(
+      cleared.some(
+        (c) =>
+          c.startsWith("harrhy_session=;") && c.includes("Domain=harrhy.xyz"),
+      ),
+    );
+  });
+
+  it("hardens HTMX swaps, upload types/quota, legacy slugs, case-insensitive lookups, and Orb RPC 4xx errors", async () => {
+    const db = new DatabaseSync(":memory:");
+    const store = await createFourmStore(db, {
+      operatorDid: "did:plc:admin",
+    });
+    store.importSnapshot(
+      {
+        users: [
+          {
+            id: 1,
+            did: "did:plc:admin",
+            username: "Carlosknowsnot",
+            display_name: "Carlos",
+            content: "",
+            content_format: "html",
+            avatar_media_id: null,
+            custom_css: "body{}</style><script>1</script>",
+            custom_html: "",
+            layout: "default",
+            guestbook_css: ".gb{}</style><script>1</script>",
+            guestbook_html: "",
+            counter_css: ".c{}</style><script>1</script>",
+            counter_html: "",
+            in_webring: 1,
+            status_emoji: "🔥",
+            status_text: "up",
+            status_updated_at: null,
+            status_css: ".s{}</style><script>1</script>",
+            status_html: "",
+            player_css: ".p{}</style><script>1</script>",
+            player_html: "",
+            forum_signature: "",
+            is_admin: 1,
+            has_accepted_trust: 1,
+            notifications_enabled: 1,
+            watch_all_threads: 0,
+            is_disabled: 0,
+            invited_by_user_id: null,
+            invite_id: null,
+            created_at: "2026-01-01 00:00:00",
+            updated_at: "2026-01-01 00:00:00",
+          },
+          {
+            id: 2,
+            did: "did:plc:lee",
+            username: "lee_shai",
+            display_name: "Lee",
+            content: "",
+            content_format: "html",
+            avatar_media_id: null,
+            custom_css: "",
+            custom_html: "",
+            layout: "default",
+            guestbook_css: "",
+            guestbook_html: "",
+            counter_css: "",
+            counter_html: "",
+            in_webring: 1,
+            status_emoji: "",
+            status_text: "",
+            status_updated_at: null,
+            status_css: "",
+            status_html: "",
+            player_css: "",
+            player_html: "",
+            forum_signature: "",
+            is_admin: 0,
+            has_accepted_trust: 1,
+            notifications_enabled: 0,
+            watch_all_threads: 0,
+            is_disabled: 0,
+            invited_by_user_id: 1,
+            invite_id: null,
+            created_at: "2026-01-02 00:00:00",
+            updated_at: "2026-01-02 00:00:00",
+          },
+          {
+            id: 3,
+            did: "did:plc:disabled",
+            username: "oldtimer",
+            display_name: "Old Timer",
+            content: "",
+            content_format: "html",
+            avatar_media_id: null,
+            custom_css: "",
+            custom_html: "",
+            layout: "default",
+            guestbook_css: "",
+            guestbook_html: "",
+            counter_css: "",
+            counter_html: "",
+            in_webring: 0,
+            status_emoji: "",
+            status_text: "",
+            status_updated_at: null,
+            status_css: "",
+            status_html: "",
+            player_css: "",
+            player_html: "",
+            forum_signature: "",
+            is_admin: 0,
+            has_accepted_trust: 1,
+            notifications_enabled: 0,
+            watch_all_threads: 0,
+            is_disabled: 0,
+            invited_by_user_id: 1,
+            invite_id: null,
+            created_at: "2026-01-03 00:00:00",
+            updated_at: "2026-01-03 00:00:00",
+          },
+        ],
+        pages: [
+          {
+            id: 1,
+            user_id: 1,
+            slug: "Mr. GM8 strikes again!",
+            title: "Landing Gear",
+            content: "<p>v1</p>",
+            content_format: "html",
+            layout: "simple",
+            is_public: 1,
+            created_at: "2026-01-01 00:00:00",
+            updated_at: "2026-01-01 00:00:00",
+          },
+          {
+            id: 2,
+            user_id: 1,
+            slug: "🜍",
+            title: "Sulfur",
+            content: "<p>alch</p>",
+            content_format: "html",
+            layout: "raw",
+            is_public: 1,
+            created_at: "2026-01-01 00:00:00",
+            updated_at: "2026-01-01 00:00:00",
+          },
+        ],
+        media: [
+          {
+            id: 1,
+            user_id: 1,
+            storage_path: "gump/MingLi.woff",
+            mime_type: "application/font-woff",
+            width: null,
+            height: null,
+            size_bytes: 4,
+            alt_text: "",
+            created_at: "2026-01-01 00:00:00",
+          },
+          {
+            id: 2,
+            user_id: 1,
+            storage_path: "harrhy/legacy.svg",
+            mime_type: "image/svg+xml",
+            width: null,
+            height: null,
+            size_bytes: 11,
+            alt_text: "",
+            created_at: "2026-01-01 00:00:00",
+          },
+        ],
+      },
+      true,
+    );
+
+    const files = new Map<string, { bytes: Uint8Array; type?: string }>([
+      ["gump/MingLi.woff", { bytes: new Uint8Array([1, 2, 3, 4]) }],
+      [
+        "harrhy/legacy.svg",
+        {
+          bytes: new TextEncoder().encode("<svg></svg>"),
+          type: "image/svg+xml",
+        },
+      ],
+    ]);
+    const bucket = {
+      async put(
+        key: string,
+        val: ArrayBuffer,
+        opts?: { httpMetadata?: { contentType?: string } },
+      ) {
+        files.set(key, {
+          bytes: new Uint8Array(val),
+          type: opts?.httpMetadata?.contentType,
+        });
+      },
+      async get(key: string) {
+        const found = files.get(key);
+        if (!found) return null;
+        return {
+          body: found.bytes,
+          writeHttpMetadata(h: Headers) {
+            if (found.type) h.set("Content-Type", found.type);
+          },
+        };
+      },
+      async delete(key: string) {
+        files.delete(key);
+      },
+    } as unknown as HubEnv["FOURM_BUCKET"];
+
+    const router = createFourmRouter(store, {
+      readSession: async (req) => {
+        const who = req.headers.get("X-Actor");
+        if (who === "carlos") {
+          return { did: "did:plc:admin", handle: "carlos.harrhy.xyz" } as never;
+        }
+        if (who === "lee") {
+          return { did: "did:plc:lee", handle: "lee.harrhy.xyz" } as never;
+        }
+        return null;
+      },
+      adminPassword: "secret-admin-bearer",
+      bucket,
+    });
+
+    // 1. Subdomain collision & empty-label username prevention
+    assert.throws(
+      () => store.updateUsername("did:plc:admin", "lee-shai"),
+      /Username already taken/,
+    );
+    assert.throws(
+      () => store.updateUsername("did:plc:admin", "___"),
+      /at least one letter or number/,
+    );
+    const htmxTaken = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/settings/username", {
+        method: "POST",
+        headers: { "X-Actor": "carlos", "HX-Request": "true" },
+        body: new URLSearchParams({ username: "lee-shai" }),
+      }),
+    );
+    assert.equal(htmxTaken.status, 200);
+    assert.match(
+      await htmxTaken.text(),
+      /<span class="error">Username already taken<\/span>/,
+    );
+
+    // 2. Editing legacy space/punctuation/Unicode slugs updates in place without duplicating
+    await router.fetch(
+      new Request("https://4orm.harrhy.xyz/settings/pages", {
+        method: "POST",
+        headers: { "X-Actor": "carlos" },
+        body: new URLSearchParams({
+          slug: "Mr. GM8 strikes again!",
+          title: "Landing Gear Updated",
+          content: "<p>v2</p>",
+          content_format: "html",
+          layout: "simple",
+          is_public: "1",
+        }),
+      }),
+    );
+    await router.fetch(
+      new Request("https://4orm.harrhy.xyz/settings/pages", {
+        method: "POST",
+        headers: { "X-Actor": "carlos" },
+        body: new URLSearchParams({
+          slug: "🜍",
+          title: "Sulfur Updated",
+          content: "<p>alch v2</p>",
+          content_format: "html",
+          layout: "raw",
+          is_public: "1",
+        }),
+      }),
+    );
+    const pagesAfterSave = store.settingsSnapshot("did:plc:admin").pages;
+    assert.equal(pagesAfterSave.length, 2);
+    assert.equal(
+      store.publicPage("carlosknowsnot", "Mr. GM8 strikes again!", null).page
+        .content,
+      "<p>v2</p>",
+    );
+    assert.equal(
+      store.publicPage("carlosknowsnot", "🜍", null).page.content,
+      "<p>alch v2</p>",
+    );
+
+    // 3. RSS feed percent-encodes spaces & Unicode in <link> URLs
+    const feedRes = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/feed.xml"),
+    );
+    const feedXml = await feedRes.text();
+    assert.match(
+      feedXml,
+      /<link>https:\/\/4orm\.harrhy\.xyz\/u\/Carlosknowsnot\/page\/Mr\.%20GM8%20strikes%20again!<\/link>/,
+    );
+    assert.doesNotMatch(feedXml, /<link>[^<]* [^<]*<\/link>/);
+
+    // 4. Case-insensitive /u/carlosknowsnot/guestbook + HTMX sign & delete return clean fragments (no doctype / full-page nesting)
+    const gbGet = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/u/carlosknowsnot/guestbook"),
+    );
+    assert.equal(gbGet.status, 200);
+    const gbHtml = await gbGet.text();
+    assert.ok(!gbHtml.includes("</style><script>"));
+
+    const gbSign = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/u/carlosknowsnot/guestbook", {
+        method: "POST",
+        headers: { "X-Actor": "lee", "HX-Request": "true" },
+        body: new URLSearchParams({ message: "hello carlos!" }),
+      }),
+    );
+    assert.equal(gbSign.status, 200);
+    const gbSignHtml = await gbSign.text();
+    assert.ok(!gbSignHtml.toLowerCase().startsWith("<!doctype"));
+    assert.match(gbSignHtml, /hello carlos!/);
+
+    const entryId = store.guestbook("carlosknowsnot").entries[0]!.id;
+    const gbDel = await router.fetch(
+      new Request(
+        `https://4orm.harrhy.xyz/u/carlosknowsnot/guestbook/${entryId}/delete`,
+        {
+          method: "POST",
+          headers: { "X-Actor": "carlos", "HX-Request": "true" },
+        },
+      ),
+    );
+    assert.equal(gbDel.status, 200);
+    const gbDelHtml = await gbDel.text();
+    assert.ok(!gbDelHtml.includes("<html"));
+    assert.match(gbDelHtml, /no entries yet/);
+
+    // 5. /guestbooks alias & /u/:username/webring/random work
+    assert.equal(
+      (await router.fetch(new Request("https://4orm.harrhy.xyz/guestbooks")))
+        .status,
+      200,
+    );
+    const wrRand = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/u/carlosknowsnot/webring/random"),
+    );
+    assert.equal(wrRand.status, 303);
+    assert.match(
+      wrRand.headers.get("Location") ?? "",
+      /^https:\/\/[a-z0-9-]+\.4orm\.harrhy\.xyz\/$/,
+    );
+
+    // 6. HTMX chat post returns .chat-msg fragment immediately
+    const chatPost = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/chat", {
+        method: "POST",
+        headers: { "X-Actor": "lee", "HX-Request": "true" },
+        body: new URLSearchParams({ message: "live htmx chat!" }),
+      }),
+    );
+    assert.equal(chatPost.status, 200);
+    assert.match(await chatPost.text(), /class="chat-msg"/);
+
+    // 7. Forum HTMX actions use HX-Redirect / empty delete fragment, update reply_count, & quote disabled authors safely
+    const { threadId } = store.createThread("did:plc:disabled", {
+      title: "Legacy Thread",
+      content: "op from soon-disabled user",
+    });
+    const opPostId = store.thread(threadId).posts[0]!.id;
+    store.adminToggleDisabled("did:plc:admin", 3);
+
+    const quoteReply = await router.fetch(
+      new Request(`https://4orm.harrhy.xyz/forum/${threadId}/reply`, {
+        method: "POST",
+        headers: { "X-Actor": "lee", "HX-Request": "true" },
+        body: new URLSearchParams({
+          content: "quoting disabled author",
+          content_format: "bbcode",
+          quoted_post_id: String(opPostId),
+        }),
+      }),
+    );
+    assert.equal(quoteReply.status, 200);
+    assert.equal(
+      quoteReply.headers.get("HX-Redirect"),
+      `https://4orm.harrhy.xyz/forum/${threadId}`,
+    );
+    assert.equal(store.thread(threadId).thread.reply_count, 1);
+
+    const replyPostId = store.thread(threadId).posts[1]!.id;
+    const delPost = await router.fetch(
+      new Request(`https://4orm.harrhy.xyz/forum/posts/${replyPostId}/delete`, {
+        method: "POST",
+        headers: { "X-Actor": "lee", "HX-Request": "true" },
+      }),
+    );
+    assert.equal(delPost.status, 200);
+    assert.equal(await delPost.text(), "");
+    assert.equal(store.thread(threadId).thread.reply_count, 0);
+
+    // Non-numeric IDs & nonexistent watch targets return 404 instead of 500
+    assert.equal(
+      (
+        await router.fetch(
+          new Request("https://4orm.harrhy.xyz/forum/not-a-number/reply", {
+            method: "POST",
+            headers: { "X-Actor": "lee" },
+            body: new URLSearchParams({ content: "hi" }),
+          }),
+        )
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await router.fetch(
+          new Request("https://4orm.harrhy.xyz/forum/999999/watch", {
+            method: "POST",
+            headers: { "X-Actor": "lee" },
+          }),
+        )
+      ).status,
+      404,
+    );
+
+    // 8. Upload active-content rejection + /uploads/* sandbox headers & case-insensitive lookup
+    for (const [badName, badMime] of [
+      ["pwn.html", "text/html"],
+      ["xss.svg", "image/svg+xml"],
+      ["evil.js", "text/javascript"],
+      ["disguised.png", "text/html"],
+    ] as const) {
+      const fd = new FormData();
+      fd.set(
+        "file",
+        new File(["<script>1</script>"], badName, { type: badMime }),
+      );
+      const upRes = await router.fetch(
+        new Request("https://4orm.harrhy.xyz/settings/media/upload", {
+          method: "POST",
+          headers: { "X-Actor": "lee" },
+          body: fd,
+        }),
+      );
+      assert.equal(
+        upRes.status,
+        415,
+        `expected 415 for ${badName} (${badMime})`,
+      );
+    }
+
+    const fontRes = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/uploads/Gump/MingLi.woff"),
+    );
+    assert.equal(fontRes.status, 200);
+    assert.equal(fontRes.headers.get("Content-Type"), "application/font-woff");
+    assert.equal(fontRes.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(
+      fontRes.headers.get("Content-Security-Policy"),
+      "default-src 'none'; sandbox",
+    );
+    assert.equal(fontRes.headers.get("Content-Disposition"), null);
+
+    const svgRes = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/uploads/harrhy/legacy.svg"),
+    );
+    assert.equal(svgRes.status, 200);
+    assert.equal(svgRes.headers.get("Content-Disposition"), "attachment");
+
+    // Literal '%' in uploaded filename works identically on main and subdomain without double-decoding
+    const pctPut = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/api/admin/media/harrhy/100%25.png", {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer secret-admin-bearer",
+          "Content-Type": "image/png",
+        },
+        body: new Uint8Array([137, 80, 78, 71]),
+      }),
+    );
+    assert.equal(pctPut.status, 200);
+    assert.equal(files.has("harrhy/100%.png"), true);
+    assert.equal(
+      (
+        await router.fetch(
+          new Request("https://4orm.harrhy.xyz/uploads/harrhy/100%25.png"),
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await router.fetch(
+          new Request(
+            "https://carlosknowsnot.4orm.harrhy.xyz/uploads/harrhy/100%25.png",
+          ),
+        )
+      ).status,
+      200,
+    );
+
+    // Null byte & bad percent-encoding rejected with 400
+    const badAdminMedia = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/api/admin/media/foo%00bar.png", {
+        method: "PUT",
+        headers: { Authorization: "Bearer secret-admin-bearer" },
+        body: new Uint8Array([1]),
+      }),
+    );
+    assert.equal(badAdminMedia.status, 400);
+
+    const badSubUpload = await router.fetch(
+      new Request("https://carlosknowsnot.4orm.harrhy.xyz/uploads/%E0%A4%A"),
+    );
+    assert.equal(badSubUpload.status, 400);
+
+    // 500 MB per-user storage quota enforced before bucket.put
+    store.registerMedia("did:plc:lee", {
+      storage_path: "lee/existing-huge.bin",
+      mime_type: "application/octet-stream",
+      size_bytes: 500 * 1024 * 1024 - 10,
+      alt_text: "",
+    });
+    const overQuotaFd = new FormData();
+    overQuotaFd.set(
+      "file",
+      new File([new Uint8Array(64)], "overflow.png", { type: "image/png" }),
+    );
+    const overQuotaRes = await router.fetch(
+      new Request("https://4orm.harrhy.xyz/settings/media/upload", {
+        method: "POST",
+        headers: { "X-Actor": "lee" },
+        body: overQuotaFd,
+      }),
+    );
+    assert.equal(overQuotaRes.status, 413);
+
+    // 9. Orb RPC maps 404 FourmError to OrbValidationError (4xx) instead of unhandled 500
+    await assert.rejects(
+      () => store.invokeOrb("thread", { id: 999999 }, null),
+      (err: unknown) => err instanceof OrbValidationError,
+    );
   });
 });

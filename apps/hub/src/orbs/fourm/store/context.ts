@@ -52,6 +52,13 @@ export function createFourmContext(
     return u;
   }
 
+  function isAdminUser(user: FourmUserRow): boolean {
+    return Boolean(
+      user.is_admin ||
+      (options.operatorDid && user.did === options.operatorDid),
+    );
+  }
+
   function resolveMemberByDid(did: string): FourmUserRow | null {
     const clean = did.trim();
     if (!clean) return null;
@@ -60,15 +67,12 @@ export function createFourmContext(
       .from(fourmUsers)
       .where(eq(fourmUsers.did, clean))
       .get();
-    if (found && !found.is_disabled) return found;
+    if (found && !found.is_disabled) {
+      return isAdminUser(found) && !found.is_admin
+        ? { ...found, is_admin: 1 }
+        : found;
+    }
     return null;
-  }
-
-  function isAdminUser(user: FourmUserRow): boolean {
-    return Boolean(
-      user.is_admin ||
-      (options.operatorDid && user.did === options.operatorDid),
-    );
   }
 
   function requireActor(actorDid: string): FourmUserRow {
@@ -84,11 +88,19 @@ export function createFourmContext(
   }
 
   function profileByUsername(username: string): FourmUserRow {
-    const profile = db
-      .select()
-      .from(fourmUsers)
-      .where(eq(fourmUsers.username, username))
-      .get();
+    const clean = username.trim();
+    if (!clean) throw new FourmError(404, "Member not found");
+    const profile =
+      db
+        .select()
+        .from(fourmUsers)
+        .where(eq(fourmUsers.username, clean))
+        .get() ??
+      db
+        .select()
+        .from(fourmUsers)
+        .where(sql`lower(${fourmUsers.username}) = ${clean.toLowerCase()}`)
+        .get();
     if (!profile || profile.is_disabled) {
       throw new FourmError(404, "Member not found");
     }

@@ -1,6 +1,7 @@
 import {
   buildClearSessionCookies,
   handleAuthBounceCallback,
+  isSafeRelativeRedirectPath,
   readSessionFromRequest,
   type PdsSession,
 } from "@harrhy/atproto";
@@ -9,7 +10,7 @@ import { redirectToAuthBounce } from "@harrhy/orbit/http";
 import { redirect } from "remix/response/redirect";
 import { createRouter } from "remix/router";
 import { form, get, post, route } from "remix/routes";
-import { reveal, type HubContext } from "../../context.ts";
+import type { HubContext } from "../../context.ts";
 import {
   buildSubdomainOrigin,
   getArtbinOrbStub,
@@ -94,7 +95,7 @@ import {
 } from "../../views/artbin/index.ts";
 import { renderHtml, shortUsername } from "../../views/html.ts";
 
-const artbinRoutes = route({
+export const artbinRoutes = route({
   home: get("/"),
   folders: form("/folders"),
   folder: form("/folder/*path"),
@@ -252,7 +253,8 @@ const OTHER_FILE_KINDS: readonly ArtbinFileKind[] = [
 const MAX_TEXT_PREVIEW_BYTES = 100 * 1024;
 export const MAX_ZIP_FILES = 2000;
 export const MAX_ZIP_BYTES = 512 * 1024 * 1024;
-const MAX_ARTBIN_UPLOAD_BYTES = 256 * 1024 * 1024;
+export const MAX_ARTBIN_UPLOAD_BYTES = 256 * 1024 * 1024;
+const MULTIPART_OVERHEAD_ALLOWANCE_BYTES = 1024 * 1024;
 
 const ARTBIN_ATTACHMENT_MIMES = new Set([
   "text/html",
@@ -269,9 +271,38 @@ function applyArtbinSandboxHeaders(
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
   const baseMime = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (ARTBIN_ATTACHMENT_MIMES.has(baseMime)) {
+  if (ARTBIN_ATTACHMENT_MIMES.has(baseMime) || baseMime.endsWith("+xml")) {
     headers.set("Content-Disposition", "attachment");
   }
+}
+
+function resolveStoredAssetContentType(
+  file: Pick<ArtbinFileRow, "name" | "mime_type">,
+  objContentType?: string | null,
+): string {
+  const dbMime = file.mime_type?.trim() ?? "";
+  if (dbMime && dbMime.toLowerCase() !== "application/octet-stream") {
+    return dbMime;
+  }
+  const detected = detectMimeType(file.name);
+  if (detected !== "application/octet-stream") {
+    return detected;
+  }
+  return dbMime || objContentType?.trim() || "application/octet-stream";
+}
+
+function exceedsUploadContentLength(request: Request): boolean {
+  const raw = request.headers.get("Content-Length");
+  if (!raw) return false;
+  const parsed = Number(raw);
+  return (
+    Number.isFinite(parsed) &&
+    parsed > MAX_ARTBIN_UPLOAD_BYTES + MULTIPART_OVERHEAD_ALLOWANCE_BYTES
+  );
+}
+
+function maxUploadLimitMessage(): string {
+  return `File exceeds maximum upload size (${Math.round(MAX_ARTBIN_UPLOAD_BYTES / (1024 * 1024))} MB)`;
 }
 
 function parseBrowseView(raw: string | null): BrowseViewMode {
@@ -490,8 +521,7 @@ function wantsJsonResponse(request: Request): boolean {
 
 function sanitizeRelativeReturnTo(raw: string | null): string {
   const trimmed = raw?.trim() ?? "";
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return "/";
-  return trimmed;
+  return isSafeRelativeRedirectPath(trimmed) ? trimmed : "/";
 }
 
 export function createArtbinRouter(
@@ -917,6 +947,9 @@ export function createArtbinRouter(
         if (!detail) return new Response("Folder not found", { status: 404 });
 
         const currentHref = folderHref(detail.folder.slug);
+        if (exceedsUploadContentLength(request)) {
+          return new Response(maxUploadLimitMessage(), { status: 413 });
+        }
         const formData = await request.formData().catch(() => null);
         if (!formData) {
           return redirect(
@@ -1046,6 +1079,21 @@ export function createArtbinRouter(
               return redirect(
                 withQueryMessage(currentHref, {
                   error: "Select at least one file to upload",
+                }),
+                303,
+              );
+            }
+            const totalUploadBytes = entries.reduce(
+              (sum, item) => sum + item.size,
+              0,
+            );
+            if (
+              totalUploadBytes > MAX_ARTBIN_UPLOAD_BYTES ||
+              entries.some((item) => item.size > MAX_ARTBIN_UPLOAD_BYTES)
+            ) {
+              return redirect(
+                withQueryMessage(currentHref, {
+                  error: maxUploadLimitMessage(),
                 }),
                 303,
               );
@@ -1494,11 +1542,22 @@ export function createArtbinRouter(
     }
     const prefix = `${detail.folder.slug}/`;
     const activeBucket = bucket;
+    let streamedBytes = 0;
     async function* generateEntries(): AsyncGenerator<ZipEntry> {
       for (const f of treeFiles) {
         const obj = await activeBucket.get(f.path);
         if (!obj) continue;
+        if (
+          typeof obj.size === "number" &&
+          streamedBytes + obj.size > MAX_ZIP_BYTES
+        ) {
+          throw new Error("Archive exceeds maximum size limit");
+        }
         const bytes = await readBucketObjectBytes(obj);
+        streamedBytes += bytes.byteLength;
+        if (streamedBytes > MAX_ZIP_BYTES) {
+          throw new Error("Archive exceeds maximum size limit");
+        }
         const relName = f.path.startsWith(prefix)
           ? f.path.slice(prefix.length)
           : f.name;
@@ -1531,12 +1590,14 @@ export function createArtbinRouter(
     if (!obj) {
       return new Response("Walkability navmesh not found", { status: 404 });
     }
+    const walkHeaders = new Headers({
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=86400",
+    });
+    applyArtbinSandboxHeaders(walkHeaders, "application/json; charset=utf-8");
     return new Response(obj.body as BodyInit | null, {
       status: 200,
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=86400",
-      },
+      headers: walkHeaders,
     });
   });
 
@@ -1589,6 +1650,11 @@ export function createArtbinRouter(
     if (!png) {
       return new Response("WAD texture not found", { status: 404 });
     }
+    const wadHeaders = new Headers({
+      "Content-Type": "image/png",
+      "Cache-Control": "public, max-age=86400",
+    });
+    applyArtbinSandboxHeaders(wadHeaders, "image/png");
     return new Response(
       png.png.buffer.slice(
         png.png.byteOffset,
@@ -1596,10 +1662,7 @@ export function createArtbinRouter(
       ) as ArrayBuffer,
       {
         status: 200,
-        headers: {
-          "Content-Type": "image/png",
-          "Cache-Control": "public, max-age=86400",
-        },
+        headers: wadHeaders,
       },
     );
   });
@@ -1708,9 +1771,10 @@ export function createArtbinRouter(
     }
     const resolvedContentType =
       derivativeContentType ??
-      (detail.file.mime_type ||
-        obj.httpMetadata?.contentType ||
-        "application/octet-stream");
+      resolveStoredAssetContentType(
+        detail.file,
+        obj.httpMetadata?.contentType ?? headers.get("Content-Type"),
+      );
     headers.set("Content-Type", resolvedContentType);
     applyArtbinSandboxHeaders(headers, resolvedContentType);
     const etagSuffix = derivativeKind ? `-${derivativeKind}` : "";
@@ -1895,7 +1959,7 @@ export function createArtbinRouter(
         });
       },
 
-      async assetContent({ url, params }) {
+      async assetContent({ request, url, params }) {
         if (!bucket) {
           return Response.json(
             { error: "Media storage not configured" },
@@ -1938,17 +2002,15 @@ export function createArtbinRouter(
         if (typeof obj.writeHttpMetadata === "function") {
           obj.writeHttpMetadata(headers);
         }
-        const resolvedContentType =
-          headers.get("Content-Type") ||
-          obj.httpMetadata?.contentType ||
-          detail.file.mime_type ||
-          "application/octet-stream";
-        if (!headers.has("Content-Type")) {
-          headers.set("Content-Type", resolvedContentType);
-        }
+        const resolvedContentType = resolveStoredAssetContentType(
+          detail.file,
+          obj.httpMetadata?.contentType ?? headers.get("Content-Type"),
+        );
+        headers.set("Content-Type", resolvedContentType);
         applyArtbinSandboxHeaders(headers, resolvedContentType);
         const etag =
           obj.httpEtag ||
+          (obj.etag ? `"${obj.etag.replace(/^"+|"+$/g, "")}"` : null) ||
           (detail.file.sha256
             ? `"${detail.file.sha256}"`
             : `"${detail.file.id}"`);
@@ -1958,10 +2020,17 @@ export function createArtbinRouter(
         if (detail.file.sha256) {
           headers.set("X-Artbin-SHA256", detail.file.sha256);
         }
-        return new Response(obj.body as BodyInit | null, {
-          status: 200,
-          headers,
-        });
+        const ifNoneMatch = request.headers.get("If-None-Match");
+        if (ifNoneMatch && ifNoneMatch === etag) {
+          return new Response(null, { status: 304, headers });
+        }
+        return new Response(
+          request.method === "HEAD" ? null : (obj.body as BodyInit | null),
+          {
+            status: 200,
+            headers,
+          },
+        );
       },
 
       async upload({ request }) {
@@ -1975,6 +2044,13 @@ export function createArtbinRouter(
           return Response.json(
             { error: "ARTBIN_BUCKET is not configured" },
             { status: 503 },
+          );
+        }
+
+        if (exceedsUploadContentLength(request)) {
+          return Response.json(
+            { error: maxUploadLimitMessage() },
+            { status: 413 },
           );
         }
 
@@ -2028,6 +2104,20 @@ export function createArtbinRouter(
               error: "At least one file field ('file' or 'files') is required",
             },
             { status: 400 },
+          );
+        }
+
+        const totalUploadBytes = entries.reduce(
+          (sum, item) => sum + item.size,
+          0,
+        );
+        if (
+          totalUploadBytes > MAX_ARTBIN_UPLOAD_BYTES ||
+          entries.some((item) => item.size > MAX_ARTBIN_UPLOAD_BYTES)
+        ) {
+          return Response.json(
+            { error: maxUploadLimitMessage() },
+            { status: 413 },
           );
         }
 
@@ -2098,7 +2188,7 @@ function depsFromHub(hub: HubContext): ArtbinRouterDeps {
   return {
     bucket: hub.env.ARTBIN_BUCKET,
     readSession: (req) => hub.auth.readSession(req),
-    getSessionSecret: () => reveal(hub.secrets.sessionSecret),
+    getSessionSecret: () => getSessionSecret(hub.env),
     getCookieDomain: (url) => hub.auth.getCookieDomain(url),
     getAuthOrigin: (url) => hub.auth.buildSubdomainOrigin(url, "auth"),
     localDomain: hub.config.localDomain,

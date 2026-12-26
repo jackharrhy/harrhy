@@ -45,8 +45,8 @@ export function settingsJSON(
       slug: page.slug,
       title: page.title,
       is_public: Boolean(page.is_public),
-      layout: "default",
-      created_at: null,
+      layout: String(page.layout ?? "default"),
+      created_at: apiDate(page.created_at),
       updated_at: apiDate(page.updated_at),
     })),
     media_items: media.map((item) => ({

@@ -5,7 +5,11 @@ import type {
   OrbManifest,
 } from "@harrhy/orbit";
 import { getOperatorDid, type HubEnv } from "../../env.ts";
-import { TRIPWIRE_FEEDS } from "../../fire/feeds.ts";
+import {
+  refreshTripwireFeedPaths,
+  TRIPWIRE_REV_KEY,
+  TRIPWIRE_STORAGE_KEY,
+} from "../../fire/feeds.ts";
 import type {
   FireBanInput,
   FireLayer,
@@ -14,43 +18,6 @@ import type {
 } from "../../fire/snapshot.ts";
 import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createFireStore, type FireStore } from "./store.ts";
-
-const TRIPWIRE_STORAGE_KEY = "fire:tripwire_paths";
-const TRIPWIRE_REV_KEY = "fire:tripwire_rev";
-
-async function fetchTripwireFeedPaths(
-  storage: DurableObjectStorage,
-): Promise<{ paths: string[]; counts: Record<string, number> }> {
-  const merged = new Set<string>();
-  const counts: Record<string, number> = {};
-  for (const feed of TRIPWIRE_FEEDS) {
-    let count = 0;
-    for (const url of feed.urls) {
-      try {
-        const res = await fetch(url, {
-          headers: { "User-Agent": "harrhy-fire-orb/1.0" },
-          signal: AbortSignal.timeout(10_000),
-        });
-        if (!res.ok) continue;
-        const parsed = feed.parse(await res.text());
-        for (const p of parsed) merged.add(p);
-        count += parsed.length;
-      } catch {
-        // Non-fatal: keep previously cached paths if upstream is unreachable.
-      }
-    }
-    counts[feed.id] = count;
-  }
-  const paths = [...merged];
-  if (paths.length > 0) {
-    const rev = ((await storage.get<number>(TRIPWIRE_REV_KEY)) ?? 0) + 1;
-    await storage.put({
-      [TRIPWIRE_STORAGE_KEY]: paths,
-      [TRIPWIRE_REV_KEY]: rev,
-    });
-  }
-  return { paths, counts };
-}
 
 const schedule = defineSchedule<"FireOrbObject", FireStore>({
   className: "FireOrbObject",
@@ -64,9 +31,12 @@ const schedule = defineSchedule<"FireOrbObject", FireStore>({
         if (f.error)
           log.warn("fire.feed_error", { feed: f.id, error: f.error });
       }
-      const { counts } = await fetchTripwireFeedPaths(storage);
+      const { counts, errors } = await refreshTripwireFeedPaths(storage);
       for (const [id, n] of Object.entries(counts)) {
         log.set({ [`fire.tripwire_feed.${id}`]: n });
+      }
+      for (const [id, error] of Object.entries(errors)) {
+        log.warn("fire.tripwire_feed_error", { feed: id, error });
       }
     },
   },
@@ -152,7 +122,7 @@ export class FireOrbObject extends DurableObject<HubEnv> {
 
   async refreshFeeds() {
     const results = await (await this.armed()).refreshFeeds(true);
-    await fetchTripwireFeedPaths(this.ctx.storage);
+    await refreshTripwireFeedPaths(this.ctx.storage);
     return results;
   }
 
@@ -173,6 +143,11 @@ export class FireOrbObject extends DurableObject<HubEnv> {
     input: unknown,
     principal: OrbInvokePrincipal | null,
   ): Promise<unknown> {
-    return (await this.storePromise).invoke(op, input, principal);
+    const store = await this.armed();
+    const result = await store.invoke(op, input, principal);
+    if (op === "refreshFeeds") {
+      await refreshTripwireFeedPaths(this.ctx.storage);
+    }
+    return result;
   }
 }

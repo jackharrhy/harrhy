@@ -1,4 +1,7 @@
-import { handleAuthBounceCallback } from "@harrhy/atproto";
+import {
+  buildClearSessionCookies,
+  handleAuthBounceCallback,
+} from "@harrhy/atproto";
 import { OrbAuthError } from "@harrhy/orbit";
 import { redirectToAuthBounce } from "@harrhy/orbit/http";
 import { redirect } from "remix/response/redirect";
@@ -60,11 +63,19 @@ function redirectToManage(params: {
 export function createManageActions(
   client: ListsClient,
   auth?: ListsAuthDeps,
-): Pick<ListsActions, "authCallback" | "manage" | "manageAction"> {
+): Pick<ListsActions, "authCallback" | "logout" | "manage" | "manageAction"> {
   return {
     authCallback({ url }) {
       if (!auth) return new Response("Auth not configured", { status: 404 });
       return handleAuthBounceCallback(url, auth.getSessionSecret());
+    },
+
+    logout({ url }) {
+      const headers = new Headers({ Location: "/" });
+      for (const cookie of buildClearSessionCookies(url.origin)) {
+        headers.append("Set-Cookie", cookie);
+      }
+      return new Response(null, { status: 303, headers });
     },
 
     async manage({ request, url }) {

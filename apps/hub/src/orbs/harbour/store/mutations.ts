@@ -13,6 +13,8 @@ import { HARBOUR_OPERATIONS } from "../../harbour-ops.gen.ts";
 import { harbourSchema } from "../../harbour-schema.gen.ts";
 import {
   isCapability,
+  sanitizeOptionalHttpUrl,
+  sanitizeOptionalMediaSrc,
   slugifyCompanyName,
   strOrNull,
   trimStr,
@@ -63,9 +65,13 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
         entity_slug: input.entity_slug,
         entity_name: input.entity_name,
         entity_kind: input.entity_kind,
-        entity_website: strOrNull(input.entity_website),
+        entity_website: sanitizeOptionalHttpUrl(
+          strOrNull(input.entity_website),
+        ),
         entity_description: strOrNull(input.entity_description),
-        entity_logo_r2_key: strOrNull(input.entity_logo_r2_key),
+        entity_logo_r2_key: sanitizeOptionalMediaSrc(
+          strOrNull(input.entity_logo_r2_key),
+        ),
         entity_created_at:
           (existing?.entity_created_at as number | undefined) ?? Date.now(),
       };
@@ -198,9 +204,9 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
         event_title: trimStr(input.event_title),
         event_description: strOrNull(input.event_description),
         event_location: strOrNull(input.event_location),
-        event_url: strOrNull(input.event_url),
-        cover_r2_key: strOrNull(input.cover_r2_key),
-        icon_r2_key: strOrNull(input.icon_r2_key),
+        event_url: sanitizeOptionalHttpUrl(strOrNull(input.event_url)),
+        cover_r2_key: sanitizeOptionalMediaSrc(strOrNull(input.cover_r2_key)),
+        icon_r2_key: sanitizeOptionalMediaSrc(strOrNull(input.icon_r2_key)),
         recurrence_rule: strOrNull(input.recurrence_rule),
         starts_at: input.starts_at,
         ends_at: typeof input.ends_at === "number" ? input.ends_at : null,
@@ -217,8 +223,8 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
         entity_id: strOrNull(input.entity_id),
         news_title: trimStr(input.news_title),
         news_excerpt: strOrNull(input.news_excerpt),
-        news_url: strOrNull(input.news_url),
-        cover_r2_key: strOrNull(input.cover_r2_key),
+        news_url: sanitizeOptionalHttpUrl(strOrNull(input.news_url)),
+        cover_r2_key: sanitizeOptionalMediaSrc(strOrNull(input.cover_r2_key)),
         news_kind: trimStr(input.news_kind) || "announcement",
         published_at:
           typeof input.published_at === "number"

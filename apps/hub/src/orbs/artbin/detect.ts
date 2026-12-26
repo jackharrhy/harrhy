@@ -201,6 +201,9 @@ const EXTENSION_MIME_TYPES: Readonly<Record<string, string>> = {
   midi: "audio/midi",
 
   // Text & config (including id Tech / Source shaders and scripts)
+  html: "text/html",
+  htm: "text/html",
+  xhtml: "application/xhtml+xml",
   cfg: "text/plain",
   txt: "text/plain",
   md: "text/markdown",

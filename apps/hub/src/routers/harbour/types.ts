@@ -23,6 +23,7 @@ import type {
 
 export const HARBOUR_PUBLIC_ORIGIN = "https://siliconharbour.dev";
 export const HARBOUR_MEDIA_PREFIX = "harbour/";
+export const MAX_SEARCH_QUERY_LEN = 120;
 export const ALLOWED_IMAGE_TYPES = new Set([
   "image/webp",
   "image/png",
@@ -34,6 +35,10 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 export const harbourRoutes = route({
   authCallback: get("/_auth/callback"),
+  authLogout: post("/logout"),
+  brandSvg: get("/siliconharbour.svg"),
+  newsIcon: get("/news-icons/*"),
+  techIcon: get("/tech-icons/*"),
   mediaAsset: get("/media/*"),
   manage: get("/manage"),
   manageAction: post("/manage/action"),
@@ -201,6 +206,7 @@ export interface HarbourRouterOptions {
   onMcpTelemetry?: (event: McpTelemetryEvent) => void;
   fetchAnalytics?: (days?: number) => Promise<AnalyticsSummaryData | null>;
   media?: HarbourMediaDeps;
+  fetchStaticAsset?: (request: Request) => Promise<Response>;
 }
 
 export interface HarbourManageSessionTools {

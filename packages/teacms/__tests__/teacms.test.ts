@@ -6,6 +6,7 @@ import { hasRole, OrbAuthError, OrbRuntime } from "@harrhy/orbit";
 import {
   createPublicSiteRouter,
   createTeaCmsRouter,
+  validateTeaCmsAssetUpload,
   type TeaCmsRouterDeps,
 } from "../src/router.ts";
 import {
@@ -250,4 +251,150 @@ test("SiteOrb enforces Lean TEACMS_REBAC_MODEL tuples, demotion revocation, TeaC
   assert.ok(audits && audits.length >= 5);
   assert.ok(audits.some((a) => a.action === "savePage"));
   assert.ok(audits.some((a) => a.action === "upsertMember"));
+});
+
+test("TeaCMS POST /logout clears host-only and legacy cookies, public site router serves /asset/*, and SiteOrb hardens registerAsset/renameAsset", async () => {
+  const deps = makeMockDeps({
+    serveSiteAsset: async (siteId, _req, name) =>
+      new Response(`asset:${siteId}:${name}`, { status: 200 }),
+  });
+  const cms = createTeaCmsRouter(deps);
+
+  const logoutRes = await cms.fetch(
+    new Request("https://teacms.harrhy.xyz/logout", { method: "POST" }),
+  );
+  assert.equal(logoutRes.status, 303);
+  assert.equal(logoutRes.headers.get("Location"), "https://auth.harrhy.xyz/");
+  const cookies = logoutRes.headers.getSetCookie();
+  assert.equal(cookies.length, 3);
+  assert.match(cookies[0]!, /^__Host-harrhy_session=;.*Max-Age=0/);
+  assert.match(cookies[1]!, /^harrhy_session=; Path=\/; HttpOnly;.*Max-Age=0/);
+  assert.match(
+    cookies[2]!,
+    /^harrhy_session=; Path=\/; Domain=harrhy\.xyz;.*Max-Age=0/,
+  );
+
+  // Malformed percent-encoding (both single and double-encoded) never throws URIError 500
+  const singleBadEdit = await cms.fetch(
+    new Request("https://teacms.harrhy.xyz/custom-site/edit/%E0%A4%A"),
+  );
+  assert.equal(singleBadEdit.status, 404);
+  const doubleBadEdit = await cms.fetch(
+    new Request("https://teacms.harrhy.xyz/custom-site/edit/%25E0%25A4%25A"),
+  );
+  assert.equal(doubleBadEdit.status, 400);
+
+  // Public site router serves /asset/* for non-jack sites
+  const pub = createPublicSiteRouter("custom-site", deps);
+  const assetRes = await pub.fetch(
+    new Request("https://custom-site.harrhy.xyz/asset/scores/prelude.png"),
+  );
+  assert.equal(assetRes.status, 200);
+  assert.equal(await assetRes.text(), "asset:custom-site:scores/prelude.png");
+
+  // Extension smuggling before sanitizeAssetPath is blocked
+  for (const smuggled of [
+    "evil.svg/.",
+    "evil.html/..",
+    "evil.js/",
+    "evil.svgz",
+    "evil.cjs",
+  ]) {
+    const check = validateTeaCmsAssetUpload(smuggled, "image/png");
+    assert.equal(check.ok, false, `expected ${smuggled} to be rejected`);
+  }
+
+  // SiteOrb registerAsset blocks negative sizeBytes, active extensions, and R2 key mismatch; renameAsset blocks .svg/.html target
+  const copied: Array<[string, string]> = [];
+  const runtime = new OrbRuntime(new DatabaseSync(":memory:"), SiteOrb, {
+    pollIntervalMs: 0,
+    authorize: (p: SiteOrbPrincipal) => hasRole(p.role, "viewer"),
+  });
+  const owner: SiteOrbPrincipal = {
+    did: "did:plc:owner",
+    handle: "owner.harrhy.xyz",
+    role: "owner",
+  };
+  const siteEnv = {
+    siteId: "jack",
+    assets: {
+      buildLocations: (fromName: string, toName: string) => ({
+        toR2Key: `jack/${toName}`,
+        oldUrl: `/asset/site/jack/${fromName}`,
+        newUrl: `/asset/site/jack/${toName}`,
+      }),
+      copyObject: async (fromKey: string, toKey: string) => {
+        copied.push([fromKey, toKey]);
+        return true;
+      },
+      deleteObject: async () => {},
+      listPickerAssets: async () => [],
+    },
+  };
+
+  await runtime.callMethod(
+    owner,
+    "upsertMember",
+    { did: owner.did, handle: owner.handle, role: "owner" },
+    siteEnv,
+  );
+
+  // Negative sizeBytes quota-bypass rejected
+  await assert.rejects(() =>
+    runtime.callMethod(
+      owner,
+      "registerAsset",
+      {
+        name: "neg.png",
+        mimeType: "image/png",
+        sizeBytes: -5000,
+        r2Key: "jack/neg.png",
+        uploadedAt: "2026-12-26T00:00:00Z",
+      },
+      siteEnv,
+    ),
+  );
+
+  // Arbitrary cross-prefix R2 key injection (_runtime/8mb/...) rejected
+  await assert.rejects(
+    () =>
+      runtime.callMethod(
+        owner,
+        "registerAsset",
+        {
+          name: "stolen.png",
+          mimeType: "image/png",
+          sizeBytes: 100,
+          r2Key: "_runtime/8mb/ffmpeg-core.wasm",
+          uploadedAt: "2026-12-26T00:00:00Z",
+        },
+        siteEnv,
+      ),
+    /Asset storage key mismatch/,
+  );
+
+  // Valid registration succeeds, then renaming to .svg or .html is rejected
+  await runtime.callMethod(
+    owner,
+    "registerAsset",
+    {
+      name: "clean.png",
+      mimeType: "image/png",
+      sizeBytes: 128,
+      r2Key: "jack/clean.png",
+      uploadedAt: "2026-12-26T00:00:00Z",
+    },
+    siteEnv,
+  );
+  await assert.rejects(
+    () =>
+      runtime.callMethod(
+        owner,
+        "renameAsset",
+        { fromName: "clean.png", toName: "xss.svg" },
+        siteEnv,
+      ),
+    /Unsupported or unsafe asset file extension/,
+  );
+  assert.equal(copied.length, 0);
 });

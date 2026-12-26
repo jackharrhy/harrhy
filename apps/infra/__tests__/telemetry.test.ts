@@ -1,16 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import { jsx } from "remix/component/jsx-runtime";
 import { createLogger } from "@harrhy/logger";
 import { createOtlpShipper, recordToOtlpExport } from "@harrhy/logger/otlp";
 import { OrbRuntime } from "@harrhy/orbit";
 import { sealSession } from "@harrhy/atproto/session";
-import { sessionToken, verifyIngest, verifyOperator } from "../src/auth.ts";
-import { buildFireTally } from "../src/fire-tally.ts";
+import {
+  resolveSessionToken,
+  sessionToken,
+  verifyIngest,
+  verifyOperator,
+} from "../src/auth.ts";
+import { buildFireTally, loadFireTally } from "../src/fire-tally.ts";
 import { toAsn } from "../src/geo.ts";
+import { EDGE_HOST } from "../src/hosts.gen.ts";
+import { createTelemetryMcpHandler } from "../src/mcp.ts";
 import { checkInfraCsrfOrigin, createTelemetryRouter } from "../src/router.tsx";
 import { createTelemetryStore, TelemetryOrb } from "../src/store.ts";
 import { parseOtlpLogsPayload } from "../src/otlp.ts";
+import { renderTelemetryHtml } from "../src/views/shell.tsx";
+import { TelemetryFirewallView } from "../src/views/firewall.tsx";
 
 test("parseOtlpLogsPayload decodes @harrhy/logger OTLP ExportLogsServiceRequest payloads", () => {
   const payload = recordToOtlpExport(
@@ -131,6 +141,11 @@ test("TelemetryOrb store ingests OTLP wide events, queries traces, and flushes N
   assert.equal(traceDetail.spans.length, 2);
   assert.ok(traceDetail.spans.some((s) => s.operation === "orb.site.savePage"));
   assert.ok(traceDetail.breakdown.length >= 1);
+
+  // 12-hex CLI trace prefix resolves the full 32-hex trace waterfall
+  const prefixDetail = await store.getTrace(traceId.slice(0, 12));
+  assert.equal(prefixDetail.traceId, traceId);
+  assert.equal(prefixDetail.spans.length, 2);
 
   const degraded = await store.queryEvents({
     outcome: "degraded",
@@ -409,6 +424,40 @@ test("ingest needs the shared token; people need an operator session", async () 
     ),
     "legacy-tok",
   );
+  // Malformed %-encoding in Cookie must not throw URIError 500; blank Bearer falls back cleanly
+  assert.deepEqual(
+    await verifyOperator(
+      new Request(url, {
+        headers: { Cookie: "__Host-harrhy_session=%E0%A4%A" },
+      }),
+      env,
+    ),
+    { ok: false, reason: "signin" },
+  );
+  assert.equal(
+    sessionToken(
+      new Request(url, {
+        headers: {
+          Authorization: "Bearer    ",
+          Cookie: "__Host-harrhy_session=%E0%A4%A; harrhy_session=ok-tok",
+        },
+      }),
+    ),
+    "ok-tok",
+  );
+  // resolveSessionToken skips an expired/corrupt __Host-harrhy_session when legacy harrhy_session is valid
+  const validOwnerToken = await sealed("did:plc:owner");
+  assert.equal(
+    await resolveSessionToken(
+      new Request(url, {
+        headers: {
+          Cookie: `__Host-harrhy_session=stale.invalid; harrhy_session=${encodeURIComponent(validOwnerToken)}`,
+        },
+      }),
+      env,
+    ),
+    validOwnerToken,
+  );
   assert.deepEqual(
     await verifyOperator(tokenReq(await sealed("did:plc:owner")), env),
     { ok: true },
@@ -461,6 +510,37 @@ test("infra router enforces CSRF/CSWSH origin checks and clears host-only sessio
     }),
   );
   assert.equal(cswsh.status, 403);
+
+  // Same-origin /ws upgrade behind Caddy reverse proxy (http:// internal URL + X-Forwarded-Proto: https) is allowed!
+  assert.equal(
+    checkInfraCsrfOrigin(
+      new Request("http://infra.harrhy.xyz/ws?peerId=p1", {
+        method: "GET",
+        headers: {
+          Upgrade: "websocket",
+          "X-Forwarded-Proto": "https",
+          Cookie: cookieHeader,
+          Origin: "https://infra.harrhy.xyz",
+        },
+      }),
+    ),
+    null,
+  );
+  // Sibling subdomain /ws behind Caddy is still blocked
+  assert.equal(
+    checkInfraCsrfOrigin(
+      new Request("http://infra.harrhy.xyz/ws?peerId=p1", {
+        method: "GET",
+        headers: {
+          Upgrade: "websocket",
+          "X-Forwarded-Proto": "https",
+          Cookie: cookieHeader,
+          Origin: "https://4orm.harrhy.xyz",
+        },
+      }),
+    )?.status,
+    403,
+  );
 
   // Bearer token bypasses cookie CSRF guard
   assert.equal(
@@ -576,4 +656,321 @@ test("buildFireTally enriches bans with country, city, and ASN/network rollups",
   assert.equal(tally.bans[0]?.asn, 16509);
   assert.equal(tally.byNetwork.length, 2);
   assert.equal(tally.byCountry.length, 2);
+
+  // Empty bans and zero hits render cleanly without NaN/-Infinity
+  const emptyTally = await buildFireTally(
+    {
+      version: 1,
+      modes: { feeds: "log", tripwire: "block" },
+      feeds: [],
+      active_bans: 0,
+      allow: [],
+      hits: [],
+    },
+    [],
+    7,
+    { asnDbReady: false },
+    now,
+  );
+  assert.equal(emptyTally.totalBlocked, 0);
+  assert.equal(emptyTally.uniqueCountries, 0);
+  assert.equal(emptyTally.uniqueNetworks, 0);
+  assert.deepEqual(emptyTally.bans, []);
+  const emptyHtml = await (
+    await renderTelemetryHtml(
+      jsx(TelemetryFirewallView, { tally: emptyTally, days: 7 }),
+    )
+  ).text();
+  assert.match(emptyHtml, /No active bans right now\./);
+  assert.match(emptyHtml, /ASN DB unavailable/);
+});
+
+test("loadFireTally works with __Host-harrhy_session cookie, IPv6 bans, hub failures, and ASN DB download failure", async () => {
+  const ownerTok = await sealed("did:plc:owner");
+  const cookieReq = new Request(
+    "https://infra.harrhy.xyz/analytics?tab=firewall&days=7",
+    {
+      headers: {
+        Cookie: `__Host-harrhy_session=${encodeURIComponent(ownerTok)}`,
+      },
+    },
+  );
+  const env = {
+    ORBIT_SESSION_SECRET: "s".repeat(32),
+    ORBIT_HUB_OWNER_DID: "did:plc:owner",
+    INFRA_HUB_URL: "https://auth.harrhy.test",
+    TELEMETRY_BUCKET: {
+      head: async () => null,
+      get: async () => null,
+      createMultipartUpload: async () => {
+        throw new Error("R2 offline");
+      },
+    } as unknown as R2Bucket,
+  };
+
+  const realFetch = globalThis.fetch;
+  let seenAuth = "";
+  let mode: "ok" | "hub503" | "malformed" = "ok";
+  const now = Date.UTC(2026, 11, 26, 4, 0, 0);
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = String(input);
+    if (u.startsWith("https://download.db-ip.com/")) {
+      return new Response("upstream unavailable", { status: 503 });
+    }
+    seenAuth = new Headers(init?.headers).get("Authorization") ?? "";
+    if (mode === "hub503") {
+      return Response.json({ error: "FireOrb unavailable" }, { status: 503 });
+    }
+    if (mode === "malformed") {
+      return Response.json({ unexpected: true }, { status: 200 });
+    }
+    if (u.includes("/api/fire/bans")) {
+      return Response.json([
+        {
+          ip: "2001:db8:1:2::99",
+          reason: "http-probing-404",
+          path: "/probe-v6",
+          user_agent: "scanner/1.0",
+          hits: 7,
+          created_at: now - 30_000,
+          expires_at: now + 86_000_000,
+        },
+      ]);
+    }
+    return Response.json({
+      version: 5,
+      modes: { feeds: "block", tripwire: "block" },
+      feeds: [],
+      active_bans: 1,
+      allow: [],
+      hits: [
+        { day: "2026-12-26", rule: "tripwire", action: "block", count: 7 },
+      ],
+    });
+  }) as typeof fetch;
+
+  try {
+    const okRes = await loadFireTally(cookieReq, env as never, 7);
+    assert.equal(seenAuth, `Bearer ${ownerTok}`);
+    assert.equal(okRes.ok, true);
+    if (okRes.ok) {
+      assert.equal(okRes.asnDbReady, false);
+      assert.equal(okRes.bans.length, 1);
+      assert.equal(okRes.bans[0]?.ip, "2001:db8:1:2::99");
+      assert.equal(okRes.byReason[0]?.reason, "http-probing-404");
+    }
+
+    mode = "hub503";
+    const errRes = await loadFireTally(cookieReq, env as never, 7);
+    assert.deepEqual(errRes, { ok: false, error: "FireOrb unavailable" });
+
+    mode = "malformed";
+    const badRes = await loadFireTally(cookieReq, env as never, 7);
+    assert.deepEqual(badRes, {
+      ok: false,
+      error: "unexpected FireOrb payload from hub",
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("Infra router serves /api/traces/:traceId with events+spans, multi-disk auto-brake, and Bearer-authed MCP tools", async () => {
+  const runtime = new OrbRuntime(new DatabaseSync(":memory:"), TelemetryOrb, {
+    pollIntervalMs: 0,
+    authorize: () => true,
+  });
+  const store = createTelemetryStore(runtime, { defaultGear: "cruise" });
+  const traceId = "deadbeefcafebabe0123456789abcdef";
+  const now = Date.now();
+
+  await store.ingestEvents(
+    parseOtlpLogsPayload([
+      {
+        ts: now,
+        service: "hub",
+        environment: "production",
+        "event.kind": "request",
+        operation: "hub.test",
+        outcome: "degraded",
+        trace_id: traceId,
+        span_id: "1111222233334444",
+        duration_ms: 15,
+        "http.status": 404,
+      },
+    ]),
+  );
+
+  // Multi-disk host sample with disk: null and disks: [...] still drives budget.disk and auto_brake
+  await store.ingestHostSample({
+    host: EDGE_HOST,
+    ts: now,
+    intervalS: 30,
+    uptimeS: 3600,
+    cpus: 4,
+    load: [0.2, 0.2, 0.2],
+    cpuPct: 12,
+    mem: {
+      totalB: 8_000_000_000,
+      availableB: 6_000_000_000,
+      swapTotalB: 0,
+      swapUsedB: 0,
+    },
+    disk: null,
+    disks: [
+      { mount: "/", totalB: 100_000_000, usedB: 95_000_000 },
+      { mount: "/mnt/terrabud", totalB: 500_000_000, usedB: 50_000_000 },
+    ],
+    dataDirs: [],
+    net: [],
+    units: [],
+    peers: [],
+    caddyRequests: {},
+  });
+  // Next ingest evaluates applyAutoBrakeIfNeeded against the 95% `/` disk from `disks`
+  const afterDisk = await store.ingestEvents(
+    parseOtlpLogsPayload([
+      {
+        ts: now + 10,
+        service: "hub",
+        environment: "production",
+        "event.kind": "request",
+        operation: "hub.after_disk",
+        outcome: "ok",
+      },
+    ]),
+  );
+  assert.equal(
+    afterDisk.policies.hub?.gear,
+    "shed",
+    "auto-braked from disks[0]",
+  );
+
+  const ownerTok = await sealed("did:plc:owner");
+  const cookieHeader = `__Host-harrhy_session=${encodeURIComponent(ownerTok)}`;
+  const env = {
+    ORBIT_SESSION_SECRET: "s".repeat(32),
+    ORBIT_HUB_OWNER_DID: "did:plc:owner",
+    TELEMETRY_TOKEN: "ingest-secret",
+    INFRA_ORBS: {
+      idFromName: () => "default",
+      get: () => store,
+    },
+  } as never;
+  const router = createTelemetryRouter(env);
+  const mcpHandler = createTelemetryMcpHandler(env);
+  void mcpHandler;
+
+  // /api/traces/:traceId resolves 12-hex prefix and returns both `spans` and CLI-compatible `events`
+  const traceRes = await router.fetch(
+    new Request(`https://infra.harrhy.xyz/api/traces/${traceId.slice(0, 12)}`, {
+      headers: { Authorization: `Bearer ${ownerTok}` },
+    }),
+  );
+  assert.equal(traceRes.status, 200);
+  const traceBody = (await traceRes.json()) as {
+    traceId: string;
+    spans: unknown[];
+    events: unknown[];
+  };
+  assert.equal(traceBody.traceId, traceId);
+  assert.equal(traceBody.spans.length, 1);
+  assert.equal(traceBody.events.length, 1);
+
+  async function mcpCall(
+    body: Record<string, unknown>,
+    token = ownerTok,
+  ): Promise<Record<string, unknown>> {
+    const res = await router.fetch(
+      new Request("https://infra.harrhy.xyz/mcp", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          // Include cross-origin Origin + Cookie to prove Bearer MCP calls bypass cookie CSRF guard
+          Cookie: cookieHeader,
+          Origin: "https://claude.ai",
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    const dataLine = text
+      .split(/\r?\n/)
+      .find((l) => l.startsWith("data:"))
+      ?.slice(5)
+      .trim();
+    return JSON.parse(dataLine ?? text) as Record<string, unknown>;
+  }
+
+  const listRpc = await mcpCall({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/list",
+    params: {},
+  });
+  const tools = (listRpc.result as { tools: Array<{ name: string }> }).tools;
+  assert.deepEqual(
+    tools.map((t) => t.name),
+    [
+      "query_events",
+      "get_trace",
+      "get_analytics",
+      "get_budget",
+      "get_topology",
+      "set_gear",
+    ],
+  );
+
+  // Machine TELEMETRY_TOKEN also authenticates MCP requests
+  const traceRpc = await mcpCall(
+    {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "get_trace",
+        arguments: { traceId: traceId.slice(0, 12) },
+      },
+    },
+    "ingest-secret",
+  );
+  const traceStructured = (
+    traceRpc.result as { structuredContent: { traceId: string } }
+  ).structuredContent;
+  assert.equal(traceStructured.traceId, traceId);
+
+  const queryRpc = await mcpCall({
+    jsonrpc: "2.0",
+    id: 3,
+    method: "tools/call",
+    params: {
+      name: "query_events",
+      arguments: { kind: "request", outcome: "degraded", limit: 5 },
+    },
+  });
+  assert.equal(
+    (queryRpc.result as { structuredContent: { count: number } })
+      .structuredContent.count,
+    1,
+  );
+
+  // Unknown tool and invalid input set isError: true cleanly
+  const unknownRpc = await mcpCall({
+    jsonrpc: "2.0",
+    id: 4,
+    method: "tools/call",
+    params: { name: "nonexistent_tool", arguments: {} },
+  });
+  assert.equal((unknownRpc.result as { isError?: boolean }).isError, true);
+
+  const badGearRpc = await mcpCall({
+    jsonrpc: "2.0",
+    id: 5,
+    method: "tools/call",
+    params: { name: "set_gear", arguments: { service: "   ", gear: "eco" } },
+  });
+  assert.equal((badGearRpc.result as { isError?: boolean }).isError, true);
 });

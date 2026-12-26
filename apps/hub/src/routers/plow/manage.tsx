@@ -35,6 +35,34 @@ const MANAGE_INTENTS: Record<string, PlowOperationName> = {
   revoke: "revokePlowRole",
 };
 
+const ALLOWED_RELATIONS = new Set(["manage_subscribers", "send_campaigns"]);
+
+function isAuthError(err: unknown): boolean {
+  if (err instanceof OrbAuthError) return true;
+  if (err instanceof Error) {
+    return (
+      err.name === "OrbAuthError" ||
+      err.message.startsWith("Forbidden:") ||
+      err.message.startsWith("Unauthorized") ||
+      err.message.startsWith("Authentication required") ||
+      err.message.includes("OrbAuthError")
+    );
+  }
+  return false;
+}
+
+function isSameOriginManagePost(request: Request, url: URL): boolean {
+  const origin = request.headers.get("Origin");
+  if (origin !== null) {
+    return origin === url.origin;
+  }
+  const secFetchSite = request.headers.get("Sec-Fetch-Site")?.toLowerCase();
+  if (secFetchSite) {
+    return secFetchSite === "same-origin" || secFetchSite === "none";
+  }
+  return true;
+}
+
 /** POST-redirect-GET back to the workbench with a notice or error banner. */
 function backToManage(
   key: "notice" | "error",
@@ -88,7 +116,7 @@ async function requireManager(
       ),
     };
   }
-  return { session };
+  return { session, caps };
 }
 
 export interface PlowManageListsDeps {
@@ -151,6 +179,9 @@ export function createManageActions(
     },
 
     async manageAction({ request, url }) {
+      if (!isSameOriginManagePost(request, url)) {
+        return new Response("Cross-origin request blocked", { status: 403 });
+      }
       const gate = await requireManager(client, auth, request, url);
       if (gate.response) return gate.response;
       const form = await request.formData().catch(() => null);
@@ -158,13 +189,28 @@ export function createManageActions(
       const intent = String(form.get("intent") ?? "").trim();
       const op = MANAGE_INTENTS[intent];
       if (!op) return backToManage("error", `Unknown action ${intent}`);
+      if (!gate.caps.isSuperadmin) {
+        return backToManage(
+          "error",
+          "You don't have permission for that",
+          "access",
+        );
+      }
+
+      const rawAccount = String(form.get("did") ?? "").trim();
+      const relation = String(form.get("relation") ?? "").trim();
+      if (!rawAccount) {
+        return backToManage("error", "Account is required", "access");
+      }
+      if (!ALLOWED_RELATIONS.has(relation)) {
+        return backToManage("error", "Invalid role selected", "access");
+      }
 
       try {
-        const rawAccount = String(form.get("did") ?? "").trim();
         const resolvedDid = await resolveAccountInputToDid(rawAccount);
         const input = {
           did: resolvedDid,
-          relation: String(form.get("relation") ?? "").trim(),
+          relation,
         };
         await client.mutate(
           gate.session.did,
@@ -175,10 +221,22 @@ export function createManageActions(
         return backToManage("notice", MANAGE_NOTICES[intent]!, "access");
       } catch (err) {
         warnCurrentLog("plow.manage_failed", err);
-        const message =
-          err instanceof OrbAuthError
-            ? "You don't have permission for that"
-            : formatUserErrorWithRef("Action failed. Please try again.");
+        let message: string;
+        if (
+          err instanceof Error &&
+          err.message.includes("cannot revoke your own")
+        ) {
+          message = "You cannot revoke your own access";
+        } else if (isAuthError(err)) {
+          message = "You don't have permission for that";
+        } else if (
+          err instanceof Error &&
+          err.message.startsWith("Could not resolve account handle ")
+        ) {
+          message = err.message;
+        } else {
+          message = formatUserErrorWithRef("Action failed. Please try again.");
+        }
         return backToManage("error", message.slice(0, 300), "access");
       }
     },

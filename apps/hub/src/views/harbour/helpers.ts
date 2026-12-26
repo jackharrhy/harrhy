@@ -633,14 +633,25 @@ export function packCalendarSpans(
 // URL, Image, News Source & Entity Logo Helpers
 // =============================================================================
 
+function hasControlChars(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export function resolveImageSrc(raw: string | null | undefined): string | null {
   if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || hasControlChars(trimmed)) return null;
+  if (trimmed.startsWith("//")) return null;
   if (
-    raw.startsWith("http://") ||
-    raw.startsWith("https://") ||
-    raw.startsWith("/")
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("/")
   ) {
-    return raw;
+    return trimmed;
   }
   return null;
 }
@@ -660,11 +671,25 @@ export function normalizeExternalHref(
 ): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  // Reject non-HTTP(S) schemes such as javascript:, data:, vbscript:
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return null;
-  return `https://${trimmed}`;
+  if (!trimmed || hasControlChars(trimmed)) return null;
+  let candidate: string;
+  if (/^https?:\/\//i.test(trimmed)) {
+    candidate = trimmed;
+  } else if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) || trimmed.startsWith("//")) {
+    // Reject non-HTTP(S) schemes (javascript:, data:, vbscript:) and protocol-relative //
+    return null;
+  } else {
+    candidate = `https://${trimmed}`;
+  }
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return candidate;
+  } catch {
+    return null;
+  }
 }
 
 export function externalHostname(raw: string | null | undefined): string {

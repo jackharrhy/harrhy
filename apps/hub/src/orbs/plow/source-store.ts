@@ -54,6 +54,7 @@ const PLOW_LIVE_MAX_AGE_MS = 60 * 60_000;
 /** Full UTC days older than this move from SQLite to R2. */
 export const PLOW_HOT_DAYS = 14;
 const MAX_COVERAGE_RANGE_MS = 7 * 86_400_000;
+const MAX_COVERAGE_EPOCH_MS = 8_600_000_000_000_000;
 /** Durable Object SQLite allows at most 100 bound parameters per statement. */
 const SQL_PARAM_BATCH = 90;
 
@@ -117,11 +118,17 @@ export async function createPlowSourceStore(
       }),
       coverage: orbQuery(
         z.object({
-          since: z.number().int().min(0).describe("Start epoch ms"),
+          since: z
+            .number()
+            .int()
+            .min(0)
+            .max(MAX_COVERAGE_EPOCH_MS)
+            .describe("Start epoch ms"),
           until: z
             .number()
             .int()
             .min(0)
+            .max(MAX_COVERAGE_EPOCH_MS)
             .optional()
             .describe("End epoch ms (defaults to now)"),
           bbox: z

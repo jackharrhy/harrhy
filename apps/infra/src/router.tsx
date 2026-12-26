@@ -39,7 +39,7 @@ import {
   TelemetryTraceWaterfallView,
 } from "./views/traces.tsx";
 
-const telemetryRoutes = route({
+export const telemetryRoutes = route({
   healthz: get("/healthz"),
   ws: get("/ws"),
   mcp: "/mcp",
@@ -312,9 +312,23 @@ const INFRA_STATE_CHANGING_METHODS = new Set([
   "DELETE",
 ]);
 
+export function resolveInfraPublicUrl(request: Request): URL {
+  const url = new URL(request.url);
+  const forwardedProto = request.headers
+    .get("X-Forwarded-Proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwardedProto === "https") {
+    url.protocol = "https:";
+    if (url.port === "80" || url.port === "443") url.port = "";
+  }
+  return url;
+}
+
 export function checkInfraCsrfOrigin(
   request: Request,
-  url: URL = new URL(request.url),
+  url: URL = resolveInfraPublicUrl(request),
 ): Response | null {
   const isStateChanging = INFRA_STATE_CHANGING_METHODS.has(
     request.method.toUpperCase(),
@@ -481,7 +495,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         if (!auth.ok) return deniedJson(auth.reason);
         const traceId = decodeURIComponent(params.traceId ?? "");
         const detail = await getInfraOrbStub(env).getTrace(traceId);
-        return Response.json(detail);
+        return Response.json({ ...detail, events: detail.spans });
       },
 
       async apiAnalytics({ request, url }) {
@@ -710,7 +724,9 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             ? inspectOrb<TableRows>(request, env, entry, instance, {
                 kind: "rows",
                 table,
-                offset: Number.isFinite(offset) ? offset : 0,
+                offset: Number.isFinite(offset)
+                  ? Math.max(0, Math.trunc(offset))
+                  : 0,
                 limit: 50,
               })
             : null,

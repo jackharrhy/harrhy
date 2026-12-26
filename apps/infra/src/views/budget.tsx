@@ -76,9 +76,10 @@ export function TelemetryBudgetView(
       ) / 10,
     );
     const disk = budget.disk;
-    const diskPct = disk
-      ? Math.min(100, Math.round((disk.usedB / disk.totalB) * 1000) / 10)
-      : 0;
+    const diskPct =
+      disk && disk.totalB > 0
+        ? Math.min(100, Math.round((disk.usedB / disk.totalB) * 1000) / 10)
+        : 0;
     const knownServices = new Set(budget.policies.map((p) => p.service));
     const canonicalAppServices = CANONICAL_TOPOLOGY_NODES.filter(
       (node) => node.tier === "app" && node.id !== "infra",

@@ -188,6 +188,7 @@ const didSchema = z
 
 const RESERVED_LIST_SLUGS = new Set([
   "manage",
+  "logout",
   "confirm",
   "unsubscribe",
   "api",
@@ -1198,7 +1199,7 @@ export async function createListsStore(
     const cooldownKey = `${list.list_id}:${email}`;
     const lastSentAt = confirmationCooldown.get(cooldownKey);
     if (
-      existing?.state === "pending" &&
+      (existing?.state === "pending" || existing?.state === "unsubscribed") &&
       lastSentAt !== undefined &&
       ts - lastSentAt < CONFIRMATION_COOLDOWN_MS
     ) {
@@ -1206,24 +1207,30 @@ export async function createListsStore(
         status: "check_email" as const,
         subscriptionId: existing.subscription_id,
         subscriberId: subscriber.subscriber_id,
-        state: "pending" as const,
+        state:
+          existing.state === "unsubscribed"
+            ? ("unsubscribed" as const)
+            : ("pending" as const),
       };
     }
 
     const subscriptionId = existing?.subscription_id ?? crypto.randomUUID();
     const confirmToken = randomToken();
     const unsubscribeToken = existing?.unsubscribe_token ?? randomToken();
+    const preserveUnsubscribed = existing?.state === "unsubscribed";
 
     if (existing) {
       db.update(listSubscriptions)
         .set({
-          state: "pending",
+          state: preserveUnsubscribed ? "unsubscribed" : "pending",
           confirm_token: confirmToken,
           unsubscribe_token: unsubscribeToken,
           consent_source: consentSource,
           note,
           metadata_json: metadataJson,
-          unsubscribed_at: null,
+          unsubscribed_at: preserveUnsubscribed
+            ? existing.unsubscribed_at
+            : null,
           updated_at: ts,
         })
         .where(eq(listSubscriptions.subscription_id, subscriptionId))
@@ -1276,7 +1283,9 @@ export async function createListsStore(
       status: "check_email" as const,
       subscriptionId,
       subscriberId: subscriber.subscriber_id,
-      state: "pending" as const,
+      state: preserveUnsubscribed
+        ? ("unsubscribed" as const)
+        : ("pending" as const),
     };
   }
 
@@ -1290,7 +1299,7 @@ export async function createListsStore(
       .from(listSubscriptions)
       .where(eq(listSubscriptions.confirm_token, clean))
       .get();
-    if (!sub || sub.state === "unsubscribed") {
+    if (!sub) {
       return { status: "invalid" as const };
     }
     const list = getList(sub.list_id);
@@ -1934,10 +1943,14 @@ export async function createListsStore(
 
   function revokeAccess(actorDid: string, input: RevokeListsAccessInput) {
     requireSuperadmin(actorDid);
-    const subjectDid = input.subjectDid.trim();
-    if (!subjectDid) {
-      throw new ListsError(400, "Subject DID is required");
+    const parsedDid = didSchema.safeParse(input.subjectDid);
+    if (!parsedDid.success) {
+      throw new ListsError(
+        400,
+        "Enter a valid ATProto DID (did:plc:... or did:web:...)",
+      );
     }
+    const subjectDid = parsedDid.data;
     if (
       input.relation !== "manage_subscribers" &&
       input.relation !== "send_campaigns"

@@ -5,18 +5,10 @@ import {
 } from "../../harbour-job.machine.gen.ts";
 import { harbourSchema } from "../../harbour-schema.gen.ts";
 import {
+  sanitizeOptionalHttpUrl,
   strOrNull,
-  validateOptionalHttpUrl,
   writeHarbourAudit,
 } from "./helpers.ts";
-
-function sanitizeOptionalJobUrl(raw: string | null | undefined): string | null {
-  try {
-    return validateOptionalHttpUrl(raw, "Application URL");
-  } catch {
-    return null;
-  }
-}
 import {
   SYSTEM_ID,
   type HarbourImportRunInput,
@@ -36,19 +28,51 @@ export const upsertImportSourceHook: HarbourOrbHook = {
       entity_id: strOrNull(input.entity_id),
       config_json: input.config_json,
       enabled: typeof input.enabled === "number" ? input.enabled : 1,
-      last_run_at: null,
-      last_status: null,
-      last_error: null,
+      last_run_at:
+        typeof input.last_run_at === "number" &&
+        Number.isFinite(input.last_run_at)
+          ? input.last_run_at
+          : input.last_run_at === null
+            ? null
+            : undefined,
+      last_status:
+        "last_status" in input ? strOrNull(input.last_status) : undefined,
+      last_error:
+        "last_error" in input ? strOrNull(input.last_error) : undefined,
     };
   },
   before(_ctx, input, existing) {
-    if (!existing) return input;
+    if (!existing) {
+      return {
+        source_id: input.source_id,
+        adapter: input.adapter,
+        entity_id: input.entity_id,
+        config_json: input.config_json,
+        enabled: input.enabled,
+        last_run_at:
+          typeof input.last_run_at === "number" ? input.last_run_at : null,
+        last_status: strOrNull(input.last_status),
+        last_error: strOrNull(input.last_error),
+      };
+    }
     return {
       source_id: input.source_id,
       adapter: input.adapter,
       entity_id: input.entity_id,
       config_json: input.config_json,
       enabled: input.enabled,
+      last_run_at:
+        input.last_run_at !== undefined
+          ? input.last_run_at
+          : (existing.last_run_at as number | null),
+      last_status:
+        input.last_status !== undefined
+          ? input.last_status
+          : (existing.last_status as string | null),
+      last_error:
+        input.last_error !== undefined
+          ? input.last_error
+          : (existing.last_error as string | null),
     };
   },
 };
@@ -116,9 +140,9 @@ export const recordImportRunMethod = {
           );
           const incomingUrl =
             item.job_url !== undefined
-              ? sanitizeOptionalJobUrl(item.job_url)
+              ? sanitizeOptionalHttpUrl(item.job_url)
               : undefined;
-          const existingSafeUrl = sanitizeOptionalJobUrl(existingJob.job_url);
+          const existingSafeUrl = sanitizeOptionalHttpUrl(existingJob.job_url);
           ctx.db
             .update(harbourJobs)
             .set({
@@ -154,7 +178,7 @@ export const recordImportRunMethod = {
             job_id: jobId,
             entity_id: item.entity_id,
             job_title: item.job_title.trim(),
-            job_url: sanitizeOptionalJobUrl(item.job_url),
+            job_url: sanitizeOptionalHttpUrl(item.job_url),
             job_description: null,
             job_location: null,
             apply_instructions: null,

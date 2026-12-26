@@ -1,3 +1,4 @@
+import { unsealSession } from "@harrhy/atproto";
 import { currentLog } from "@harrhy/logger";
 import { z } from "@harrhy/orbit";
 import {
@@ -18,7 +19,7 @@ import {
   type EnrichedHarbourJob,
   type EnrichedHarbourNews,
 } from "../../orbs/harbour/store/index.ts";
-import { loadManageSnapshot } from "./helpers.ts";
+import { capSearchQuery, loadManageSnapshot } from "./helpers.ts";
 import {
   HARBOUR_PUBLIC_ORIGIN,
   isManageClient,
@@ -285,7 +286,9 @@ function serializeJobForMcp(job: EnrichedHarbourJob): Record<string, unknown> {
       : undefined,
     workplace_type: job.workplace_type,
     department: job.department,
-    url: job.job_url,
+    url:
+      job.job_url ??
+      `${HARBOUR_PUBLIC_ORIGIN}/jobs/${encodeURIComponent(job.job_id)}`,
     posted_at: isoDate(job.posted_at),
     affiliations: job.affiliations,
   });
@@ -333,7 +336,7 @@ function serializeNewsForMcp(
     kind: item.news_kind,
     published_at: isoDate(item.published_at),
     excerpt: item.news_excerpt,
-    url: item.news_url,
+    url: item.news_url ?? `${HARBOUR_PUBLIC_ORIGIN}/news/${item.news_slug}`,
     entity_name: item.entity_name,
     entity_slug: item.entity_slug,
   });
@@ -396,7 +399,7 @@ function createHarbourMcpHandler(
           | undefined;
 
         if (name === "search_harbour") {
-          const q = optString(args, "q");
+          const q = capSearchQuery(optString(args, "q"));
           if (!q) {
             return mcpJsonResult(
               {
@@ -585,7 +588,7 @@ function createHarbourMcpHandler(
         switch (name) {
           case "list_jobs": {
             const entityArg = optString(args, "entity");
-            const qArg = optString(args, "q");
+            const qArg = capSearchQuery(optString(args, "q"));
             const rows = await client.queryJobs({
               affiliation: optString(args, "affiliation"),
               entitySlug: entityArg,
@@ -608,7 +611,7 @@ function createHarbourMcpHandler(
             break;
           }
           case "list_entities": {
-            const qArg = optString(args, "q");
+            const qArg = capSearchQuery(optString(args, "q"));
             const rows = await client.queryEntities({
               kind: optString(args, "kind"),
               affiliation: optString(args, "affiliation"),
@@ -628,7 +631,7 @@ function createHarbourMcpHandler(
             break;
           }
           case "list_events": {
-            const qArg = optString(args, "q");
+            const qArg = capSearchQuery(optString(args, "q"));
             const upcomingArg = optBoolean(args, "upcoming");
             const rows = await client.queryEvents({
               affiliation: optString(args, "affiliation"),
@@ -702,6 +705,19 @@ function createHarbourMcpHandler(
               switch (name) {
                 case "list_pending_jobs": {
                   const snap = await loadManageSnapshot(client, actorDid);
+                  if (
+                    !snap.capabilities.isSuperadmin &&
+                    !snap.capabilities.canManageJobs &&
+                    snap.capabilities.managedEntityIds.length === 0
+                  ) {
+                    return mcpJsonResult(
+                      {
+                        error:
+                          "Forbidden: moderator or admin access required to list pending jobs.",
+                      },
+                      true,
+                    );
+                  }
                   const lim = Math.min(optNumber(args, "limit") ?? 50, 100);
                   const pending = snap.jobs
                     .filter((j) => j.job_status === "pending")
@@ -714,6 +730,19 @@ function createHarbourMcpHandler(
                 }
                 case "list_audit_log": {
                   const snap = await loadManageSnapshot(client, actorDid);
+                  if (
+                    !snap.capabilities.isSuperadmin &&
+                    snap.capabilities.systemCapabilities.length === 0 &&
+                    snap.capabilities.managedEntityIds.length === 0
+                  ) {
+                    return mcpJsonResult(
+                      {
+                        error:
+                          "Forbidden: moderator or admin access required to view the audit log.",
+                      },
+                      true,
+                    );
+                  }
                   const lim = Math.min(optNumber(args, "limit") ?? 50, 100);
                   const rows = snap.auditLog.slice(0, lim);
                   return mcpJsonResult({ items: rows, count: rows.length });
@@ -893,6 +922,37 @@ function createHarbourMcpHandler(
   );
 }
 
+async function resolveMcpActorDid(
+  request: Request,
+  auth?: HarbourAuthDeps,
+): Promise<string | null> {
+  if (!auth) return null;
+  const rawAuth = request.headers.get("Authorization");
+  if (rawAuth !== null) {
+    // Strictly authenticate from the Bearer token and never fall back to cookies
+    // when an Authorization header is present (checkCsrfOrigin exempts Bearer).
+    if (!/^Bearer\s+/i.test(rawAuth)) return null;
+    const token = rawAuth.replace(/^Bearer\s+/i, "").trim();
+    if (!token) return null;
+    const encoded = encodeURIComponent(token);
+    const synth = new Request(request.url, {
+      headers: {
+        Cookie: `__Host-harrhy_session=${encoded}; harrhy_session=${encoded}`,
+      },
+    });
+    const bearerSession = await auth.getSession(synth);
+    if (bearerSession?.did) return bearerSession.did;
+    const secret = auth.getSessionSecret()?.trim();
+    if (secret) {
+      const unsealed = await unsealSession(token, secret);
+      if (unsealed?.did) return unsealed.did;
+    }
+    return null;
+  }
+  const session = await auth.getSession(request);
+  return session?.did ?? null;
+}
+
 export function createMcpActions(
   client: HarbourClient,
   auth?: HarbourAuthDeps,
@@ -904,12 +964,12 @@ export function createMcpActions(
   );
   return {
     async mcp({ request }) {
-      const session = auth ? await auth.getSession(request) : null;
-      if (session?.did) {
+      const actorDid = await resolveMcpActorDid(request, auth);
+      if (actorDid) {
         const authedHandler = createHarbourMcpHandler(
           client,
           options?.onMcpTelemetry,
-          session.did,
+          actorDid,
         );
         return authedHandler.fetch(request);
       }

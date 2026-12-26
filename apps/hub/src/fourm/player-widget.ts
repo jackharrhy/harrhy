@@ -18,13 +18,19 @@ export function playerJSON(username: string, tracks: Row[]) {
     })),
   };
 }
+function encodeStoragePath(path: string): string {
+  return path
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
 export function playerDocument(owner: Row, tracks: Row[]) {
   const items = tracks
     .map(
       (
         t,
         index,
-      ) => `<li data-src="/uploads/${escape(t.storage_path)}" data-idx="${index}" onclick="playTrack(${index})">
+      ) => `<li data-src="/uploads/${escape(encodeStoragePath(String(t.storage_path)))}" data-idx="${index}" onclick="playTrack(${index})">
 ${escape(t.title || String(t.storage_path).split("/").at(-1))}
 </li>`,
     )
@@ -131,7 +137,7 @@ ${escape(t.title || String(t.storage_path).split("/").at(-1))}
         .empty { color: #666; font-style: italic; }
       }
       
-    ${owner.player_css ?? ""}</style></head><body>
+    ${String(owner.player_css ?? "").replace(/<\/style/gi, "<\\/style")}</style></head><body>
 ${body}
 ${owner.player_html ?? ""}
 </body></html>`;

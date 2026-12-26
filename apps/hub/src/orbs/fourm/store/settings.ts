@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { toFourmSubdomain } from "../../../fourm/subdomain.ts";
 import {
   fourmChatMessages,
   fourmForumPosts,
@@ -22,6 +23,17 @@ import {
   type FourmMediaRow,
 } from "./types.ts";
 
+const ALLOWED_CARD_BORDERS = new Set([
+  "solid",
+  "double",
+  "dashed",
+  "dotted",
+  "outset",
+  "inset",
+  "ridge",
+  "groove",
+]);
+
 function validateUsername(raw: string): string {
   const clean = raw.trim();
   if (!clean || clean.length > 40) {
@@ -29,6 +41,12 @@ function validateUsername(raw: string): string {
   }
   if (!/^[a-zA-Z0-9 _.-]+$/.test(clean) || clean.includes("..")) {
     throw new FourmError(422, "Username contains invalid characters");
+  }
+  if (!toFourmSubdomain(clean)) {
+    throw new FourmError(
+      422,
+      "Username must include at least one letter or number",
+    );
   }
   return clean;
 }
@@ -62,13 +80,33 @@ export function createSettingsMethods(
     return user;
   }
 
+  function assertUsernameAvailable(username: string, excludeUserId: number) {
+    const targetLower = username.toLowerCase();
+    const targetSub = toFourmSubdomain(username);
+    const others = db
+      .select({ id: fourmUsers.id, username: fourmUsers.username })
+      .from(fourmUsers)
+      .all();
+    for (const row of others) {
+      if (row.id === excludeUserId) continue;
+      if (
+        row.username.toLowerCase() === targetLower ||
+        (targetSub && toFourmSubdomain(row.username) === targetSub)
+      ) {
+        throw new FourmError(409, "Username already taken");
+      }
+    }
+  }
+
   function settingsSnapshot(actorDid: string) {
     const user = requireActor(actorDid);
     const pages = db
       .select({
         slug: fourmPages.slug,
         title: fourmPages.title,
+        layout: fourmPages.layout,
         is_public: fourmPages.is_public,
+        created_at: fourmPages.created_at,
         updated_at: fourmPages.updated_at,
       })
       .from(fourmPages)
@@ -194,13 +232,21 @@ export function createSettingsMethods(
   ) {
     const actor = requireActor(actorDid);
     const now = isoNow();
+    const rawAccent = (input.accent_color ?? "").trim();
+    const accentColor = /^#[0-9a-fA-F]{3,8}$/.test(rawAccent)
+      ? rawAccent
+      : "#00ffff";
+    const rawBorder = (input.border_style ?? "").trim().toLowerCase();
+    const borderStyle = ALLOWED_CARD_BORDERS.has(rawBorder)
+      ? rawBorder
+      : "outset";
     const row = {
       user_id: actor.id,
       headline: input.headline.trim().slice(0, 120) || actor.username,
       content: input.content,
       content_format: input.content_format || "html",
-      accent_color: input.accent_color || "#00ffff",
-      border_style: input.border_style || "outset",
+      accent_color: accentColor,
+      border_style: borderStyle,
       card_css: input.card_css ?? "",
       updated_at: now,
     };
@@ -223,23 +269,42 @@ export function createSettingsMethods(
     },
   ) {
     const actor = requireActor(actorDid);
-    const slug = input.slug
-      .trim()
+    const rawSlug = input.slug.trim();
+    const now = isoNow();
+    const directExisting = rawSlug
+      ? db
+          .select()
+          .from(fourmPages)
+          .where(
+            and(eq(fourmPages.user_id, actor.id), eq(fourmPages.slug, rawSlug)),
+          )
+          .get()
+      : undefined;
+    const normalizedSlug = rawSlug
       .toLowerCase()
       .replace(/[^a-z0-9/_-]+/g, "-")
-      .replace(/^\/+|\/+$/g, "")
+      .replace(/\/+/g, "/")
+      .replace(/-+/g, "-")
+      .replace(/^[/-]+|[/-]+$/g, "")
       .slice(0, 80);
-    if (!slug) throw new FourmError(422, "Invalid slug");
-    const now = isoNow();
-    const existing = db
-      .select()
-      .from(fourmPages)
-      .where(and(eq(fourmPages.user_id, actor.id), eq(fourmPages.slug, slug)))
-      .get();
+    const existing =
+      directExisting ??
+      (normalizedSlug
+        ? db
+            .select()
+            .from(fourmPages)
+            .where(
+              and(
+                eq(fourmPages.user_id, actor.id),
+                eq(fourmPages.slug, normalizedSlug),
+              ),
+            )
+            .get()
+        : undefined);
     if (existing) {
       db.update(fourmPages)
         .set({
-          title: input.title.trim().slice(0, 140) || slug,
+          title: input.title.trim().slice(0, 140) || existing.slug,
           content: input.content,
           content_format: input.content_format || existing.content_format,
           layout: input.layout || existing.layout,
@@ -248,8 +313,10 @@ export function createSettingsMethods(
         })
         .where(eq(fourmPages.id, existing.id))
         .run();
-      return { id: existing.id, slug };
+      return { id: existing.id, slug: existing.slug };
     }
+    const slug = normalizedSlug;
+    if (!slug) throw new FourmError(422, "Invalid slug");
     const id = nextIntId(db, fourmPages);
     db.insert(fourmPages)
       .values({
@@ -270,10 +337,26 @@ export function createSettingsMethods(
 
   function deletePage(actorDid: string, slug: string) {
     const actor = requireActor(actorDid);
-    db.delete(fourmPages)
-      .where(and(eq(fourmPages.user_id, actor.id), eq(fourmPages.slug, slug)))
-      .run();
-    return { deleted: slug };
+    const page =
+      db
+        .select({ id: fourmPages.id, slug: fourmPages.slug })
+        .from(fourmPages)
+        .where(and(eq(fourmPages.user_id, actor.id), eq(fourmPages.slug, slug)))
+        .get() ??
+      db
+        .select({ id: fourmPages.id, slug: fourmPages.slug })
+        .from(fourmPages)
+        .where(
+          and(
+            eq(fourmPages.user_id, actor.id),
+            sql`lower(${fourmPages.slug}) = ${slug.toLowerCase()}`,
+          ),
+        )
+        .get();
+    if (page) {
+      db.delete(fourmPages).where(eq(fourmPages.id, page.id)).run();
+    }
+    return { deleted: page?.slug ?? slug };
   }
 
   function registerMedia(
@@ -309,21 +392,22 @@ export function createSettingsMethods(
         .select()
         .from(fourmMedia)
         .where(eq(fourmMedia.storage_path, storagePath))
-        .get() ?? null
+        .get() ??
+      db
+        .select()
+        .from(fourmMedia)
+        .where(
+          sql`lower(${fourmMedia.storage_path}) = ${storagePath.toLowerCase()}`,
+        )
+        .get() ??
+      null
     );
   }
 
   function updateUsername(actorDid: string, rawUsername: string) {
     const actor = requireActor(actorDid);
     const username = validateUsername(rawUsername);
-    const clash = db
-      .select({ id: fourmUsers.id })
-      .from(fourmUsers)
-      .where(sql`lower(${fourmUsers.username}) = ${username.toLowerCase()}`)
-      .get();
-    if (clash && clash.id !== actor.id) {
-      throw new FourmError(409, "Username already taken");
-    }
+    assertUsernameAvailable(username, actor.id);
     db.update(fourmUsers)
       .set({ username, updated_at: isoNow() })
       .where(eq(fourmUsers.id, actor.id))
@@ -333,11 +417,22 @@ export function createSettingsMethods(
 
   function getOwnPage(actorDid: string, slug: string) {
     const actor = requireActor(actorDid);
-    const page = db
-      .select()
-      .from(fourmPages)
-      .where(and(eq(fourmPages.user_id, actor.id), eq(fourmPages.slug, slug)))
-      .get();
+    const page =
+      db
+        .select()
+        .from(fourmPages)
+        .where(and(eq(fourmPages.user_id, actor.id), eq(fourmPages.slug, slug)))
+        .get() ??
+      db
+        .select()
+        .from(fourmPages)
+        .where(
+          and(
+            eq(fourmPages.user_id, actor.id),
+            sql`lower(${fourmPages.slug}) = ${slug.toLowerCase()}`,
+          ),
+        )
+        .get();
     if (!page) throw new FourmError(404, "Page not found");
     return page;
   }
@@ -484,11 +579,18 @@ export function createSettingsMethods(
 
   function exportUserBundle(actorDid: string, username: string) {
     const actor = requireActor(actorDid);
-    const target = db
-      .select()
-      .from(fourmUsers)
-      .where(eq(fourmUsers.username, username))
-      .get();
+    const clean = username.trim();
+    const target =
+      db
+        .select()
+        .from(fourmUsers)
+        .where(eq(fourmUsers.username, clean))
+        .get() ??
+      db
+        .select()
+        .from(fourmUsers)
+        .where(sql`lower(${fourmUsers.username}) = ${clean.toLowerCase()}`)
+        .get();
     if (!target) throw new FourmError(404, "Member not found");
     if (actor.id !== target.id && !isAdminUser(actor)) {
       throw new FourmError(403, "Forbidden");
@@ -625,14 +727,7 @@ export function createSettingsMethods(
     requireAdmin(actorDid);
     const user = findUserRowById(userId);
     const username = validateUsername(input.username);
-    const clash = db
-      .select({ id: fourmUsers.id })
-      .from(fourmUsers)
-      .where(sql`lower(${fourmUsers.username}) = ${username.toLowerCase()}`)
-      .get();
-    if (clash && clash.id !== userId) {
-      throw new FourmError(409, "Username already taken");
-    }
+    assertUsernameAvailable(username, userId);
     const displayName =
       input.display_name !== undefined
         ? input.display_name.trim().slice(0, 80) || username
@@ -719,6 +814,12 @@ export function createSettingsMethods(
     }
 
     const ids = Array.from(toDelete);
+    const deletedMediaPaths = db
+      .select({ storage_path: fourmMedia.storage_path })
+      .from(fourmMedia)
+      .where(inArray(fourmMedia.user_id, ids))
+      .all()
+      .map((m) => m.storage_path);
     db.delete(fourmThreadWatchers)
       .where(inArray(fourmThreadWatchers.user_id, ids))
       .run();
@@ -768,7 +869,7 @@ export function createSettingsMethods(
         .run();
     }
     db.delete(fourmUsers).where(inArray(fourmUsers.id, ids)).run();
-    return { deletedIds: ids };
+    return { deletedIds: ids, deletedMediaPaths };
   }
 
   function importSnapshot(snapshot: FourmImportSnapshot, replace = false) {
@@ -866,6 +967,7 @@ export function createSettingsMethods(
 
   return {
     settingsSnapshot,
+    userStorageStats,
     updateProfile,
     updateUsername,
     saveCard,

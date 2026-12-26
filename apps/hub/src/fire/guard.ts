@@ -196,6 +196,7 @@ export function recordNotFoundProbe(
   if (STATIC_EXT_RE.test(pathname)) return;
   const ip = parseIp(clientAddress(request));
   if (!ip || lookup(m.snap.allow, ip) >= 0) return;
+  if (ip.v === 4 ? m.banV4.has(ip.n) : m.banV6.has(ip.hi)) return;
 
   const key = ipKey(ip);
   const now = Date.now();
@@ -205,7 +206,8 @@ export function recordNotFoundProbe(
     bucket = { paths: new Set(), since: now };
     probes404.set(key, bucket);
   }
-  bucket.paths.add(pathname.toLowerCase());
+  const normalizedPath = pathname.toLowerCase().replace(/\/+$/, "") || "/";
+  bucket.paths.add(normalizedPath);
   if (bucket.paths.size < PROBE_404_THRESHOLD) return;
 
   probes404.delete(key);

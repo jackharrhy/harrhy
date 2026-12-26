@@ -209,7 +209,7 @@ export class PlowOrbObject extends DurableObject<HubEnv> {
     await store.runtime.acceptWebSocket(server, {
       id: crypto.randomUUID(),
       label: "plow-viewer",
-      principal: { did: null },
+      principal: { did: null, readOnly: true },
     });
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -232,7 +232,7 @@ export class PlowSourceOrbObject extends DurableObject<HubEnv> {
         parsePlowSourceHint(this.ctx.id?.name);
       const source = id ? getPlowSource(id) : undefined;
       if (!source) throw new Error(`Unknown plow source: ${id ?? "(unset)"}`);
-      this.storePromise = createPlowSourceStore(
+      const pending = createPlowSourceStore(
         this.ctx.storage.sql as unknown as DurableSqlStorage,
         {
           source,
@@ -243,6 +243,10 @@ export class PlowSourceOrbObject extends DurableObject<HubEnv> {
             getPlowOrbStub(this.env).ingestLive(sourceId, readings, Date.now()),
         },
       );
+      pending.catch(() => {
+        if (this.storePromise === pending) this.storePromise = null;
+      });
+      this.storePromise = pending;
     }
     return this.storePromise;
   }

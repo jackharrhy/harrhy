@@ -340,7 +340,7 @@ function FeedsTab(handle: Handle<PlowManagePageProps>) {
                       <a
                         href={source.homepage}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         style="font-size:0.74rem;color:var(--hui-muted);text-decoration:none"
                       >
                         Upstream map ↗

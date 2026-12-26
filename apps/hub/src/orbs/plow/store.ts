@@ -44,15 +44,22 @@ const PLOW_SYSTEM_ID = "plow";
 export const PLOW_SOURCE_PRINCIPAL_DID = "did:web:plow-source";
 /** Minimum gap between confirmation emails to the same address. */
 const PLOW_CONFIRMATION_COOLDOWN_MS = 5 * 60_000;
+const MAX_CONFIRMATION_LOG_ENTRIES = 10_000;
 
 export type PlowLiveVehicleRow = typeof plowLiveVehicles.$inferSelect;
 type PlowSubscriberRow = typeof plowSubscribers.$inferSelect;
+type PlowPublicSubscriberRow = Omit<
+  PlowSubscriberRow,
+  "confirm_token_hash" | "unsubscribe_token_hash"
+>;
 type PlowCampaignRow = typeof plowCampaigns.$inferSelect;
 type PlowAccessRow = typeof orbitTuples.$inferSelect;
 
 export interface PlowPrincipal {
   /** `null` for anonymous public callers (signup, confirm, unsubscribe, live view). */
   readonly did: string | null;
+  /** True for public WebSocket viewer peers that must not invoke mutations. */
+  readonly readOnly?: boolean;
 }
 
 export interface PlowRequestContext {
@@ -136,6 +143,25 @@ function linkFor(origin: string, path: string, token: string): string {
   return url.toString();
 }
 
+function recordConfirmationSent(
+  log: Map<string, number> | undefined,
+  email: string,
+  now: number,
+): void {
+  if (!log) return;
+  if (!log.has(email) && log.size >= MAX_CONFIRMATION_LOG_ENTRIES) {
+    for (const [key, sentAt] of log) {
+      if (now - sentAt >= PLOW_CONFIRMATION_COOLDOWN_MS) log.delete(key);
+    }
+    while (log.size >= MAX_CONFIRMATION_LOG_ENTRIES) {
+      const oldest = log.keys().next().value;
+      if (oldest === undefined) break;
+      log.delete(oldest);
+    }
+  }
+  log.set(email, now);
+}
+
 async function sendConfirmationFor(
   ctx: PlowCtx,
   row: Pick<PlowSubscriberRow, "subscriber_id" | "email" | "display_name">,
@@ -150,7 +176,7 @@ async function sendConfirmationFor(
     unsubscribeUrl: linkFor(env.origin, "/unsubscribe", unsubscribeToken),
     idempotencyKey: `plow-confirm-${row.subscriber_id}-${confirmToken.slice(0, 12)}`,
   });
-  env.confirmationLog?.set(row.email, env.now());
+  recordConfirmationSent(env.confirmationLog, row.email, env.now());
 }
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
@@ -261,12 +287,16 @@ const PlowOrb = defineOrb({
           asc(plowLiveVehicles.vehicle_id),
         )
         .all(),
-    subscribers: (db): PlowSubscriberRow[] =>
+    subscribers: (db): PlowPublicSubscriberRow[] =>
       db
         .select()
         .from(plowSubscribers)
         .orderBy(desc(plowSubscribers.created_at))
-        .all(),
+        .all()
+        .map(
+          ({ confirm_token_hash: _c, unsubscribe_token_hash: _u, ...rest }) =>
+            rest,
+        ),
     campaigns: (db): PlowCampaignRow[] =>
       db
         .select()
@@ -314,7 +344,24 @@ const PlowOrb = defineOrb({
       }),
       (ctx, input) => {
         const principal = ctx.principal as PlowPrincipal | null;
-        const did = input.did ?? principal?.did ?? null;
+        const callerDid = principal?.did?.trim() || null;
+        if (
+          input.did &&
+          input.did !== callerDid &&
+          (!callerDid ||
+            !ctx.rebac?.check(
+              "did",
+              callerDid,
+              "superadmin",
+              "system",
+              PLOW_SYSTEM_ID,
+            ))
+        ) {
+          throw new OrbAuthError(
+            "Only superadmins can inspect another DID's capabilities",
+          );
+        }
+        const did = input.did ?? callerDid;
         if (!did || !ctx.rebac) {
           return {
             isSuperadmin: false,
@@ -765,10 +812,23 @@ export async function createPlowStore(
     waitUntil: options.waitUntil,
     authorize: (principal: PlowPrincipal, action) => {
       if (action.kind === "connect") return true;
-      const hasDid = Boolean(principal?.did);
-      if (action.kind === "view") return action.name === "live" || hasDid;
+      const did = principal?.did?.trim() || null;
+      const hasDid = Boolean(did);
+      if (action.kind === "view") {
+        if (action.name === "live") return true;
+        if (!did) return false;
+        const caps = capabilities(did);
+        if (action.name === "subscribers") return caps.manageSubscribers;
+        if (action.name === "campaigns")
+          return caps.sendCampaigns || caps.manageSubscribers;
+        if (action.name === "access") return caps.isSuperadmin;
+        return false;
+      }
       if (action.kind === "query") return action.isPublic || hasDid;
-      if (action.kind === "method") return action.isPublic || hasDid;
+      if (action.kind === "method") {
+        if (principal?.readOnly) return false;
+        return action.isPublic || hasDid;
+      }
       return false;
     },
   });
@@ -832,18 +892,15 @@ export async function createPlowStore(
 
   async function manageSnapshot(did: string) {
     const caps = capabilities(did);
-    if (!caps.manageSubscribers && !caps.sendCampaigns) {
+    if (!caps.isSuperadmin && !caps.manageSubscribers && !caps.sendCampaigns) {
       throw new OrbAuthError("Forbidden: no Where the Plow management access");
     }
     const subscribers = caps.manageSubscribers
-      ? ((await runtime.readView("subscribers")) as PlowSubscriberRow[])
+      ? ((await runtime.readView("subscribers")) as PlowPublicSubscriberRow[])
       : [];
     return {
       capabilities: caps,
-      subscribers: subscribers.map(
-        ({ confirm_token_hash: _c, unsubscribe_token_hash: _u, ...rest }) =>
-          rest,
-      ),
+      subscribers,
       campaigns: (await runtime.readView("campaigns")) as PlowCampaignRow[],
       access: caps.isSuperadmin
         ? ((await runtime.readView("access")) as PlowAccessRow[])

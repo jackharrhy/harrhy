@@ -8,11 +8,11 @@ import type {
   EnrichedHarbourJob,
   HarbourManageSnapshot,
 } from "../../orbs/harbour/store/index.ts";
-import { sanitizeAssetPath } from "../../site-adapter.ts";
 import { formatAccountLabel } from "../../views/harbour-manage.tsx";
 import {
   HARBOUR_MEDIA_PREFIX,
   HARBOUR_PUBLIC_ORIGIN,
+  MAX_SEARCH_QUERY_LEN,
   type HarbourAuthDeps,
   type HarbourManageClient,
   type HarbourManageSessionTools,
@@ -22,6 +22,13 @@ import {
   type HarbourViewAsAccounts,
   type HarbourViewAsState,
 } from "./types.ts";
+
+export function capSearchQuery(
+  raw: string | null | undefined,
+): string | undefined {
+  const trimmed = raw?.trim().slice(0, MAX_SEARCH_QUERY_LEN);
+  return trimmed ? trimmed : undefined;
+}
 
 export function extForMime(mime: string): string {
   switch (mime) {
@@ -40,7 +47,31 @@ export function extForMime(mime: string): string {
   }
 }
 
+function hasControlChars(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function sanitizeHarbourAssetPath(raw: string): string {
+  if (hasControlChars(raw)) return "";
+  const parts = raw
+    .replaceAll("\\", "/")
+    .split("/")
+    .map((seg) =>
+      seg
+        .trim()
+        .replace(/[^a-zA-Z0-9._ -]+/g, "-")
+        .replace(/\s+/g, "_"),
+    )
+    .filter((seg) => seg && seg !== "." && seg !== "..");
+  return parts.join("/").slice(0, 180);
+}
+
 export function normalizeHarbourMediaKey(raw: string): string | null {
+  if (hasControlChars(raw)) return null;
   const trimmed = raw.trim().replace(/^\/+/, "");
   const stripped = trimmed.startsWith("media/")
     ? trimmed.slice("media/".length)
@@ -48,7 +79,7 @@ export function normalizeHarbourMediaKey(raw: string): string | null {
   const withoutPrefix = stripped.startsWith(HARBOUR_MEDIA_PREFIX)
     ? stripped.slice(HARBOUR_MEDIA_PREFIX.length)
     : stripped;
-  const safe = sanitizeAssetPath(withoutPrefix);
+  const safe = sanitizeHarbourAssetPath(withoutPrefix);
   if (!safe || safe.includes("..")) return null;
   return `${HARBOUR_MEDIA_PREFIX}${safe}`;
 }
@@ -636,7 +667,14 @@ export function withFlashHeaders(
   return new Response(res.body, { status: res.status, headers });
 }
 
-function isHttpsRequest(request: Request): boolean {
+export function isHttpsRequest(request: Request, url?: URL): boolean {
+  if (url?.protocol === "https:") return true;
+  const forwarded = request.headers
+    .get("X-Forwarded-Proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwarded === "https") return true;
   try {
     return new URL(request.url).protocol === "https:";
   } catch {
@@ -733,7 +771,10 @@ export function createManageSessionTools(
       if (flash.notice) session.flash("notice", flash.notice);
       if (flash.error) session.flash("error", flash.error);
       const saved = await flashStorage.save(session);
-      const headers = new Headers({ Location: location });
+      const headers = new Headers({
+        Location: location,
+        "Cache-Control": "no-store",
+      });
       if (saved) {
         headers.append("Set-Cookie", await flashCookie.serialize(saved));
       }

@@ -6,6 +6,7 @@ import { PLOW_ORIGIN } from "../../env.ts";
 import { ListsError } from "../../orbs/lists/store.ts";
 import { plowLlmsTxt } from "../../plow/api-docs.ts";
 import { plowRoutes } from "../../plow/routes.ts";
+import { checkRateLimit, clientRateLimitKey } from "../../rate-limit.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
   PlowMapPage,
@@ -37,6 +38,7 @@ export function createPublicActions(
   client: PlowClient,
   mcpHandler: { fetch(request: Request): Promise<Response> },
   listsDeps?: PlowPublicListsDeps,
+  options?: { now?: () => number },
 ): Pick<
   PlowActions,
   | "home"
@@ -54,6 +56,7 @@ export function createPublicActions(
   const resolveListsOrigin =
     listsDeps?.resolveListsOrigin ??
     ((url: URL) => brandOrigin("hub:lists", url));
+  const now = options?.now ?? Date.now;
 
   return {
     async home({ url }) {
@@ -86,7 +89,8 @@ export function createPublicActions(
       const form = await request.formData().catch(() => null);
       // Documents go back to the map (POST-redirect-GET), which opens the alerts notice.
       const respond = (status: string, httpStatus = 200) => {
-        if (wantsJson(request)) return jsonResponse({ status }, httpStatus);
+        if (wantsJson(request))
+          return jsonResponse({ status }, httpStatus, "no-store");
         if (httpStatus === 200)
           return redirect(
             plowRoutes.home.href(undefined, {
@@ -106,6 +110,40 @@ export function createPublicActions(
       // Honeypot: real people never fill the hidden "website" field.
       if (String(form.get("website") ?? "").trim())
         return respond("check_email");
+
+      const rl = checkRateLimit(
+        clientRateLimitKey(request, "plow-signup"),
+        10,
+        60_000,
+        now(),
+      );
+      if (!rl.allowed) {
+        if (wantsJson(request)) {
+          return new Response(
+            JSON.stringify({
+              status: "rate_limited",
+              error: "Too many signup requests",
+            }),
+            {
+              status: 429,
+              headers: {
+                "Content-Type": "application/json; charset=utf-8",
+                "Cache-Control": "no-store",
+                "Retry-After": String(rl.retryAfterSec),
+              },
+            },
+          );
+        }
+        const res = await renderHtml(
+          <PlowMessagePage
+            title="Slow down"
+            body="Too many signup attempts right now. Please wait a minute and try again."
+          />,
+          429,
+        );
+        res.headers.set("Retry-After", String(rl.retryAfterSec));
+        return res;
+      }
 
       const rawEmail = String(form.get("email") ?? "");
       const name = String(form.get("name") ?? "").trim() || null;

@@ -34,6 +34,12 @@ const TELEMETRY_MCP_TOOLS = [
         .string()
         .optional()
         .describe("Filter by site_id, e.g. 'jack', 'plow', 'siliconharbour'"),
+      kind: z
+        .string()
+        .optional()
+        .describe(
+          "Filter by event_kind, e.g. 'request', 'pageview', 'vitals', 'span', 'job'",
+        ),
       q: z
         .string()
         .optional()
@@ -61,7 +67,11 @@ const TELEMETRY_MCP_TOOLS = [
       "Fetch the full distributed trace waterfall, child spans, and error notes for a specific trace_id (e.g. from a user-reported Ref ID).",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
     input: z.object({
-      traceId: z.string().min(1).describe("The 32-hex trace_id to inspect"),
+      traceId: z
+        .string()
+        .trim()
+        .min(1)
+        .describe("The 32-hex trace_id (or 8+ hex prefix) to inspect"),
       $mcp_intent: mcpIntentField,
     }),
   }),
@@ -109,7 +119,7 @@ const TELEMETRY_MCP_TOOLS = [
     description:
       "Change a service's telemetry sampling gear ('sneeze', 'cruise', 'eco', or 'shed').",
     input: z.object({
-      service: z.string().min(1).describe("Service name, e.g. 'hub'"),
+      service: z.string().trim().min(1).describe("Service name, e.g. 'hub'"),
       gear: z
         .enum(["sneeze", "cruise", "eco", "shed"])
         .describe("Target telemetry gear"),
@@ -136,56 +146,75 @@ export function createTelemetryMcpHandler(env: TelemetryEnv) {
           string,
           unknown
         >;
-        if (name === "query_events") {
-          const parsed = TELEMETRY_MCP_TOOLS[0].input.parse(rawArgs);
-          const sinceMs = parsed.sinceMinutes
-            ? Date.now() - parsed.sinceMinutes * 60_000
-            : undefined;
-          const events = await stub().queryEvents({
-            service: parsed.service,
-            outcome: parsed.outcome,
-            traceId: parsed.traceId,
-            siteId: parsed.siteId,
-            q: parsed.q,
-            sinceMs,
-            limit: parsed.limit ?? 30,
-          });
-          return mcpJsonResult({ count: events.length, events });
+        try {
+          if (name === "query_events") {
+            const parsed = TELEMETRY_MCP_TOOLS[0].input.parse(rawArgs);
+            const sinceMs = parsed.sinceMinutes
+              ? Date.now() - parsed.sinceMinutes * 60_000
+              : undefined;
+            const events = await stub().queryEvents({
+              service: parsed.service,
+              outcome: parsed.outcome,
+              traceId: parsed.traceId,
+              siteId: parsed.siteId,
+              kind: parsed.kind,
+              q: parsed.q,
+              sinceMs,
+              limit: parsed.limit ?? 30,
+            });
+            return mcpJsonResult({ count: events.length, events });
+          }
+          if (name === "get_trace") {
+            const parsed = TELEMETRY_MCP_TOOLS[1].input.parse(rawArgs);
+            const detail = await stub().getTrace(parsed.traceId);
+            return mcpJsonResult(detail as unknown as Record<string, unknown>);
+          }
+          if (name === "get_analytics") {
+            const parsed = TELEMETRY_MCP_TOOLS[2].input.parse(rawArgs);
+            const data = await stub().getAnalytics({
+              siteId: parsed.siteId ?? "all",
+              days: parsed.days ?? 14,
+            });
+            return mcpJsonResult(data as unknown as Record<string, unknown>);
+          }
+          if (name === "get_budget") {
+            TELEMETRY_MCP_TOOLS[3].input.parse(rawArgs);
+            const budget = await stub().getBudget();
+            return mcpJsonResult(budget as unknown as Record<string, unknown>);
+          }
+          if (name === "get_topology") {
+            const parsed = TELEMETRY_MCP_TOOLS[4].input.parse(rawArgs);
+            const win = parsed.window ?? "1h";
+            const topo = await stub().getTopology({
+              sinceMs: Date.now() - WINDOW_MS[win],
+            });
+            return mcpJsonResult(topo as unknown as Record<string, unknown>);
+          }
+          if (name === "set_gear") {
+            const parsed = TELEMETRY_MCP_TOOLS[5].input.parse(rawArgs);
+            const result = await stub().setSourcePolicy({
+              service: parsed.service,
+              gear: parsed.gear,
+            });
+            return mcpJsonResult(result as unknown as Record<string, unknown>);
+          }
+          return mcpJsonResult(
+            {
+              error: `Unknown tool: ${name}`,
+              available_tools: TELEMETRY_MCP_TOOLS.map(
+                (t) => t.descriptor.name,
+              ),
+            },
+            true,
+          );
+        } catch (error) {
+          return mcpJsonResult(
+            {
+              error: error instanceof Error ? error.message : String(error),
+            },
+            true,
+          );
         }
-        if (name === "get_trace") {
-          const parsed = TELEMETRY_MCP_TOOLS[1].input.parse(rawArgs);
-          const detail = await stub().getTrace(parsed.traceId.trim());
-          return mcpJsonResult(detail as unknown as Record<string, unknown>);
-        }
-        if (name === "get_analytics") {
-          const parsed = TELEMETRY_MCP_TOOLS[2].input.parse(rawArgs);
-          const data = await stub().getAnalytics({
-            siteId: parsed.siteId ?? "all",
-            days: parsed.days ?? 14,
-          });
-          return mcpJsonResult(data as unknown as Record<string, unknown>);
-        }
-        if (name === "get_budget") {
-          const budget = await stub().getBudget();
-          return mcpJsonResult(budget as unknown as Record<string, unknown>);
-        }
-        if (name === "get_topology") {
-          const parsed = TELEMETRY_MCP_TOOLS[4].input.parse(rawArgs);
-          const win = parsed.window ?? "1h";
-          const topo = await stub().getTopology({
-            sinceMs: Date.now() - WINDOW_MS[win],
-          });
-          return mcpJsonResult(topo as unknown as Record<string, unknown>);
-        }
-        if (name === "set_gear") {
-          const parsed = TELEMETRY_MCP_TOOLS[5].input.parse(rawArgs);
-          const result = await stub().setSourcePolicy({
-            service: parsed.service.trim(),
-            gear: parsed.gear,
-          });
-          return mcpJsonResult(result as unknown as Record<string, unknown>);
-        }
-        return mcpJsonResult({ error: `Unknown tool: ${name}` });
       });
       return server;
     },

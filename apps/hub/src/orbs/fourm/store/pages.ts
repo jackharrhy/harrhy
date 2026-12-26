@@ -1,4 +1,4 @@
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import {
   fourmForumPosts,
   fourmForumThreads,
@@ -143,11 +143,24 @@ export function createPagesMethods(ctx: FourmContext) {
     viewerDid: string | null,
   ) {
     const profile = profileByUsername(username);
-    const page = db
-      .select()
-      .from(fourmPages)
-      .where(and(eq(fourmPages.user_id, profile.id), eq(fourmPages.slug, slug)))
-      .get();
+    const page =
+      db
+        .select()
+        .from(fourmPages)
+        .where(
+          and(eq(fourmPages.user_id, profile.id), eq(fourmPages.slug, slug)),
+        )
+        .get() ??
+      db
+        .select()
+        .from(fourmPages)
+        .where(
+          and(
+            eq(fourmPages.user_id, profile.id),
+            sql`lower(${fourmPages.slug}) = ${slug.toLowerCase()}`,
+          ),
+        )
+        .get();
     if (!page) throw new FourmError(404, "Page not found");
     const viewer = viewerDid ? resolveMemberByDid(viewerDid) : null;
     if (

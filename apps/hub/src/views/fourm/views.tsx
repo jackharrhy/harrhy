@@ -27,86 +27,98 @@ export function FourmDocument(
     member: Member | null;
     banner?: Row | null;
     html?: string;
+    mainOrigin?: string;
     children?: RemixNode;
   }>,
 ) {
-  return () => (
-    <html lang="en" mix={shellCanvas}>
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>{handle.props.title}</title>
-        <SocialMeta
-          title={handle.props.title}
-          description={siteBrand("hub:fourm").description}
-          image="/og.png"
-        />
-        <link rel="icon" type="image/png" href="/favicon.png" />
-        <link rel="stylesheet" href="/static/style.css" />
-        <link rel="manifest" href="/static/manifest.json" />
-        <meta name="theme-color" content="#00ccff" />
-      </head>
-      <body
-        class="fourm-shell"
-        data-vapid-key={handle.props.vapidKey ?? ""}
-        data-logged-in={handle.props.member ? "true" : "false"}
-      >
-        <header class="topbar">
-          <a href="/" class="logo">
-            4orm
-          </a>
-          <nav aria-label="Main">
-            <a href="/forum">forum</a>
-            <a href="/chat">chat</a>
-            {handle.props.member ? (
-              <>
-                <a href={`/u/${handle.props.member.username}`}>my page</a>
-                <a href="/settings">settings</a>
-                {handle.props.member.is_admin ? (
-                  <a href="/admin">admin</a>
-                ) : null}
-                <form method="post" action="/logout" class="inline">
-                  <button>logout</button>
-                </form>
-              </>
-            ) : (
-              <>
-                <a href="/login">sign in</a>
-                <a href="/register">register</a>
-              </>
-            )}
-          </nav>
-        </header>
-        {handle.props.banner?.banner_enabled ? (
-          <>
-            <style
-              innerHTML={unsafeHTML(
-                String(handle.props.banner.banner_css ?? ""),
-              )}
-            />
-            <aside
-              class="site-banner"
-              {...bannerAttributes}
-              innerHTML={unsafeHTML(
-                String(handle.props.banner.banner_html ?? ""),
-              )}
-            />
-          </>
-        ) : null}
-        <main
-          class="wrap"
-          innerHTML={
-            handle.props.html === undefined
-              ? undefined
-              : unsafeHTML(handle.props.html)
-          }
+  return () => {
+    const mainHref = (path: string) =>
+      handle.props.mainOrigin ? `${handle.props.mainOrigin}${path}` : path;
+    return (
+      <html lang="en" mix={shellCanvas}>
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <title>{handle.props.title}</title>
+          <SocialMeta
+            title={handle.props.title}
+            description={siteBrand("hub:fourm").description}
+            image="/og.png"
+          />
+          <link rel="icon" type="image/png" href="/favicon.png" />
+          <link rel="stylesheet" href="/static/style.css" />
+          <link rel="manifest" href="/static/manifest.json" />
+          <meta name="theme-color" content="#00ccff" />
+        </head>
+        <body
+          class="fourm-shell"
+          data-vapid-key={handle.props.vapidKey ?? ""}
+          data-logged-in={handle.props.member ? "true" : "false"}
         >
-          {handle.props.children}
-        </main>
-        <script type="module" src="/assets/fourm-client.js" />
-      </body>
-    </html>
-  );
+          <header class="topbar">
+            <a href={mainHref("/")} class="logo">
+              4orm
+            </a>
+            <nav aria-label="Main">
+              <a href={mainHref("/forum")}>forum</a>
+              <a href={mainHref("/chat")}>chat</a>
+              {handle.props.member ? (
+                <>
+                  <a
+                    href={`/u/${encodeURIComponent(handle.props.member.username)}`}
+                  >
+                    my page
+                  </a>
+                  <a href="/settings">settings</a>
+                  {handle.props.member.is_admin ? (
+                    <a href="/admin">admin</a>
+                  ) : null}
+                  <form method="post" action="/logout" class="inline">
+                    <button>logout</button>
+                  </form>
+                </>
+              ) : (
+                <>
+                  <a href={mainHref("/login")}>sign in</a>
+                  <a href={mainHref("/register")}>register</a>
+                </>
+              )}
+            </nav>
+          </header>
+          {handle.props.banner?.banner_enabled ? (
+            <>
+              <style
+                innerHTML={unsafeHTML(
+                  String(handle.props.banner.banner_css ?? "").replace(
+                    /<\/style/gi,
+                    "<\\/style",
+                  ),
+                )}
+              />
+              <aside
+                class="site-banner"
+                {...bannerAttributes}
+                innerHTML={unsafeHTML(
+                  String(handle.props.banner.banner_html ?? ""),
+                )}
+              />
+            </>
+          ) : null}
+          <main
+            class="wrap"
+            innerHTML={
+              handle.props.html === undefined
+                ? undefined
+                : unsafeHTML(handle.props.html)
+            }
+          >
+            {handle.props.children}
+          </main>
+          <script type="module" src="/assets/fourm-client.js" />
+        </body>
+      </html>
+    );
+  };
 }
 export function Forum(
   handle: Handle<{
@@ -149,7 +161,9 @@ export function Forum(
                     <a href={`/forum/${thread.id}`}>{thread.title}</a>
                   </td>
                   <td>
-                    <a href={`/u/${thread.author_username}`}>
+                    <a
+                      href={`/u/${encodeURIComponent(String(thread.author_username))}`}
+                    >
                       {thread.author_display_name || thread.author_username}
                     </a>
                   </td>
@@ -206,7 +220,7 @@ function ThreadHeader(handle: Handle<ThreadProps>) {
         <h1>{thread.title}</h1>
         <p class="muted">
           by{" "}
-          <a href={`/u/${thread.author_username}`}>
+          <a href={`/u/${encodeURIComponent(String(thread.author_username))}`}>
             {thread.author_display_name || thread.author_username}
           </a>
           {" · "}
@@ -281,7 +295,9 @@ function Thread(handle: Handle<ThreadProps>) {
           {posts.map((post) => (
             <div class="forum-post" id={`post-${post.id}`}>
               <div class="forum-post-meta">
-                <a href={`/u/${post.author_username}`}>
+                <a
+                  href={`/u/${encodeURIComponent(String(post.author_username))}`}
+                >
                   <strong>
                     {post.author_display_name || post.author_username}
                   </strong>
@@ -511,7 +527,8 @@ export function Chat(
             method="post"
             action="/chat"
             hx-post="/chat"
-            hx-swap="none"
+            hx-target="#chat-messages"
+            hx-swap="beforeend scroll:bottom"
           >
             <input
               type="text"

@@ -9,14 +9,8 @@ import { isoNow, nextIntId, type FourmContext } from "./context.ts";
 import { FourmError } from "./types.ts";
 
 export function createForumMethods(ctx: FourmContext) {
-  const {
-    db,
-    ensureUserById,
-    resolveMemberByDid,
-    isAdminUser,
-    requireActor,
-    requireAdmin,
-  } = ctx;
+  const { db, resolveMemberByDid, isAdminUser, requireActor, requireAdmin } =
+    ctx;
 
   function forumIndex(page = 1) {
     const current = Math.max(1, page);
@@ -204,7 +198,12 @@ export function createForumMethods(ctx: FourmContext) {
       if (qp && qp.thread_id === threadId) {
         quotedContent = qp.content;
         quotedFormat = qp.content_format;
-        quotedAuthor = ensureUserById(qp.author_id).username;
+        quotedAuthor =
+          db
+            .select({ username: fourmUsers.username })
+            .from(fourmUsers)
+            .where(eq(fourmUsers.id, qp.author_id))
+            .get()?.username ?? "member";
       }
     }
     const now = isoNow();
@@ -333,6 +332,29 @@ export function createForumMethods(ctx: FourmContext) {
       throw new FourmError(403, "Forbidden");
     }
     db.delete(fourmForumPosts).where(eq(fourmForumPosts.id, postId)).run();
+    const remaining = db
+      .select({
+        id: fourmForumPosts.id,
+        author_id: fourmForumPosts.author_id,
+        created_at: fourmForumPosts.created_at,
+      })
+      .from(fourmForumPosts)
+      .where(eq(fourmForumPosts.thread_id, post.thread_id))
+      .orderBy(asc(fourmForumPosts.created_at), asc(fourmForumPosts.id))
+      .all();
+    const latest = remaining.at(-1);
+    db.update(fourmForumThreads)
+      .set({
+        reply_count: Math.max(0, remaining.length - 1),
+        ...(latest
+          ? {
+              last_reply_at: latest.created_at,
+              last_reply_by_id: latest.author_id,
+            }
+          : {}),
+      })
+      .where(eq(fourmForumThreads.id, post.thread_id))
+      .run();
     return { threadId: post.thread_id };
   }
 
@@ -391,6 +413,12 @@ export function createForumMethods(ctx: FourmContext) {
 
   function toggleThreadWatch(actorDid: string, threadId: number) {
     const actor = requireActor(actorDid);
+    const t = db
+      .select({ id: fourmForumThreads.id })
+      .from(fourmForumThreads)
+      .where(eq(fourmForumThreads.id, threadId))
+      .get();
+    if (!t) throw new FourmError(404, "Thread not found");
     const existing = db
       .select()
       .from(fourmThreadWatchers)

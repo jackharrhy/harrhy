@@ -14,11 +14,14 @@ import {
 import {
   escapeHtml,
   htmlFragment,
+  isActiveUploadType,
+  notMemberResponse,
   type FourmActions,
   type FourmRouterContext,
 } from "./helpers.tsx";
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_USER_STORAGE_BYTES = 500 * 1024 * 1024;
 const PUSH_UNCONFIGURED_MSG = "push notifications not configured on this host";
 
 function sanitizeFilename(raw: string): string {
@@ -39,10 +42,7 @@ function settingsFeedback(
 ): Response {
   if (request.headers.get("HX-Request") === "true") {
     const cls = isError ? "error" : "ok";
-    return htmlFragment(
-      `<span class="${cls}">${escapeHtml(message)}</span>`,
-      isError ? 422 : 200,
-    );
+    return htmlFragment(`<span class="${cls}">${escapeHtml(message)}</span>`);
   }
   return Response.redirect(`${url.origin}/settings`, 303);
 }
@@ -86,9 +86,13 @@ export function createSettingsActions(
   const { callOrb, readSession, resolveViewer, redirectToLogin, renderDoc } =
     ctx;
 
+  function loginForSettings(url: URL, request: Request, path = "/settings") {
+    return redirectToLogin(url, `${url.origin}${path}`, request);
+  }
+
   async function savePageHandler(request: Request, url: URL) {
     const session = await readSession(request);
-    if (!session?.did) return redirectToLogin(url);
+    if (!session?.did) return loginForSettings(url, request);
     const form = await request.formData();
     await callOrb(
       "savePage",
@@ -110,6 +114,7 @@ export function createSettingsActions(
 
   async function uploadToBucketAndRegister(
     actorDid: string,
+    userId: number,
     username: string,
     file: File,
     altText = "",
@@ -120,6 +125,13 @@ export function createSettingsActions(
     if (file.size > MAX_UPLOAD_BYTES) {
       throw new FourmError(413, "File exceeds 25 MB limit");
     }
+    if (isActiveUploadType(file.name, file.type)) {
+      throw new FourmError(415, "Unsupported file type");
+    }
+    const stats = await callOrb("userStorageStats", [userId], actorDid);
+    if (stats.total_bytes + file.size > MAX_USER_STORAGE_BYTES) {
+      throw new FourmError(413, "Storage quota (500 MB) exceeded");
+    }
     const safeName = sanitizeFilename(file.name);
     const safeUser = sanitizeFilename(username);
     const storagePath = `${safeUser}/${Date.now()}-${safeName}`;
@@ -128,34 +140,37 @@ export function createSettingsActions(
     await bucket.put(storagePath, bytes, {
       httpMetadata: { contentType },
     });
-    return callOrb(
-      "registerMedia",
-      [
+    try {
+      return await callOrb(
+        "registerMedia",
+        [
+          actorDid,
+          {
+            storage_path: storagePath,
+            mime_type: contentType,
+            size_bytes: bytes.byteLength,
+            alt_text: altText,
+          },
+        ],
         actorDid,
-        {
-          storage_path: storagePath,
-          mime_type: contentType,
-          size_bytes: bytes.byteLength,
-          alt_text: altText,
-        },
-      ],
-      actorDid,
-    );
+      );
+    } catch (err) {
+      await bucket.delete(storagePath).catch(() => {});
+      throw err;
+    }
   }
 
   return {
     async settings({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
-      const [viewer, snap] = await Promise.all([
-        resolveViewer(request),
-        callOrb("settingsSnapshot", [session.did], session.did),
-      ]);
-      if (!viewer) {
-        return new Response("Your account is not a 4orm member yet.", {
-          status: 403,
-        });
-      }
+      if (!session?.did) return redirectToLogin(url, undefined, request);
+      const viewer = await resolveViewer(request);
+      if (!viewer) return notMemberResponse();
+      const snap = await callOrb(
+        "settingsSnapshot",
+        [session.did],
+        session.did,
+      );
       if (wantsJSON(request)) {
         return Response.json(settingsJSON(snap));
       }
@@ -169,13 +184,14 @@ export function createSettingsActions(
           media={snap.media}
           tracks={snap.tracks}
           invites={snap.invites}
+          error={url.searchParams.get("error") ?? undefined}
         />,
       );
     },
 
     async saveSettings({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -198,7 +214,7 @@ export function createSettingsActions(
 
     async saveProfile({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -218,7 +234,7 @@ export function createSettingsActions(
 
     async saveUsername({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       try {
         await callOrb(
@@ -240,7 +256,7 @@ export function createSettingsActions(
 
     async saveCss({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -252,7 +268,7 @@ export function createSettingsActions(
 
     async saveHtml({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -264,7 +280,7 @@ export function createSettingsActions(
 
     async saveCard({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "saveCard",
@@ -286,7 +302,7 @@ export function createSettingsActions(
 
     async saveGuestbook({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -304,7 +320,7 @@ export function createSettingsActions(
 
     async saveCounter({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -322,7 +338,7 @@ export function createSettingsActions(
 
     async saveStatus({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -342,7 +358,7 @@ export function createSettingsActions(
 
     async saveWebring({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -354,7 +370,7 @@ export function createSettingsActions(
 
     async savePlayer({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -372,7 +388,7 @@ export function createSettingsActions(
 
     async saveSignature({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -400,13 +416,13 @@ export function createSettingsActions(
 
     async editPage({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
-      const [viewer, page, snap] = await Promise.all([
-        resolveViewer(request),
+      if (!session?.did) return redirectToLogin(url, undefined, request);
+      const viewer = await resolveViewer(request);
+      if (!viewer) return notMemberResponse();
+      const [page, snap] = await Promise.all([
         callOrb("getOwnPage", [session.did, params.slug], session.did),
         callOrb("settingsSnapshot", [session.did], session.did),
       ]);
-      if (!viewer) return redirectToLogin(url);
       return renderDoc(
         `edit ${page.slug} · 4orm`,
         viewer,
@@ -420,7 +436,7 @@ export function createSettingsActions(
 
     async deletePage({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       await callOrb("deletePage", [session.did, params.slug], session.did);
       if (request.headers.get("HX-Request") === "true") {
         const snap = await callOrb(
@@ -439,7 +455,7 @@ export function createSettingsActions(
 
     async addPlaylistTrack({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       const mediaId = Number.parseInt(String(form.get("media_id") ?? ""), 10);
       if (!Number.isFinite(mediaId)) {
@@ -463,7 +479,7 @@ export function createSettingsActions(
 
     async movePlaylistTrack({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const trackId = Number.parseInt(params.trackId, 10);
       if (!Number.isFinite(trackId)) {
         throw new FourmError(400, "Invalid trackId");
@@ -493,7 +509,7 @@ export function createSettingsActions(
 
     async removePlaylistTrack({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const trackId = Number.parseInt(params.trackId, 10);
       if (!Number.isFinite(trackId)) {
         throw new FourmError(400, "Invalid trackId");
@@ -516,7 +532,7 @@ export function createSettingsActions(
 
     async createInvite({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       const maxUses = Number.parseInt(String(form.get("max_uses") ?? "1"), 10);
       await callOrb(
@@ -539,7 +555,7 @@ export function createSettingsActions(
 
     async updateInvite({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const inviteId = Number.parseInt(params.inviteId, 10);
       if (!Number.isFinite(inviteId)) {
         throw new FourmError(400, "Invalid inviteId");
@@ -568,12 +584,14 @@ export function createSettingsActions(
 
     async mediaLibrary({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
-      const [viewer, snap] = await Promise.all([
-        resolveViewer(request),
-        callOrb("settingsSnapshot", [session.did], session.did),
-      ]);
-      if (!viewer) return redirectToLogin(url);
+      if (!session?.did) return redirectToLogin(url, undefined, request);
+      const viewer = await resolveViewer(request);
+      if (!viewer) return notMemberResponse();
+      const snap = await callOrb(
+        "settingsSnapshot",
+        [session.did],
+        session.did,
+      );
       return renderDoc(
         "media · 4orm",
         viewer,
@@ -583,9 +601,11 @@ export function createSettingsActions(
 
     async uploadMedia({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) {
+        return loginForSettings(url, request, "/settings/media");
+      }
       const viewer = await resolveViewer(request);
-      if (!viewer) return redirectToLogin(url);
+      if (!viewer) return notMemberResponse();
       const form = await request.formData();
       const file = form.get("file");
       if (!(file instanceof File)) {
@@ -593,6 +613,7 @@ export function createSettingsActions(
       }
       await uploadToBucketAndRegister(
         session.did,
+        viewer.id,
         viewer.username,
         file,
         String(form.get("alt_text") ?? ""),
@@ -602,7 +623,9 @@ export function createSettingsActions(
 
     async deleteMedia({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) {
+        return loginForSettings(url, request, "/settings/media");
+      }
       const mediaId = Number.parseInt(params.id, 10);
       if (!Number.isFinite(mediaId)) {
         throw new FourmError(400, "Invalid media id");
@@ -635,6 +658,7 @@ export function createSettingsActions(
       const format = String(form.get("picker_format") ?? "html");
       const created = await uploadToBucketAndRegister(
         session.did,
+        viewer.id,
         viewer.username,
         file,
       );
@@ -657,7 +681,7 @@ export function createSettingsActions(
 
     async saveNotifications({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       const form = await request.formData();
       await callOrb(
         "updateProfile",
@@ -676,7 +700,7 @@ export function createSettingsActions(
 
     async testNotification({ request, url }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return loginForSettings(url, request);
       if (request.headers.get("HX-Request") === "true") {
         return htmlFragment(
           `<span class="muted">${PUSH_UNCONFIGURED_MSG}</span>`,
@@ -710,7 +734,7 @@ export function createSettingsActions(
 
     async exportUser({ request, url, params }) {
       const session = await readSession(request);
-      if (!session?.did) return redirectToLogin(url);
+      if (!session?.did) return redirectToLogin(url, undefined, request);
       const bundle = await callOrb(
         "exportUserBundle",
         [session.did, params.username],

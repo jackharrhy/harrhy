@@ -1,6 +1,6 @@
 import type { InspectQuery } from "@harrhy/orbit/inspect";
 import type { OrbManifest } from "@harrhy/orbit/rpc";
-import { authOrigin, sessionToken } from "./auth.ts";
+import { authOrigin, resolveSessionToken } from "./auth.ts";
 import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
 import type { OrbCatalogEntry } from "./orb-catalog.gen.ts";
 
@@ -28,9 +28,7 @@ async function hubGet<T>(
   path: string,
 ): Promise<InspectResult<T>> {
   const url = new URL(request.url);
-  const token =
-    sessionToken(request) ??
-    (env.NODE_ENV !== "production" ? env.INFRA_DEV_HUB_TOKEN : undefined);
+  const token = await resolveSessionToken(request, env);
   if (!token) return { ok: false, error: "no session to send to the hub" };
   try {
     const res = await fetch(`${hubBase(url, env)}${path}`, {

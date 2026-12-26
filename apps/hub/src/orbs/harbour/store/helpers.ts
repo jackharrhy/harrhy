@@ -47,14 +47,22 @@ export function isCapability(value: string): value is HarbourCapability {
   return (HARBOUR_CAPABILITIES as readonly string[]).includes(value);
 }
 
+function hasControlChars(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export function validateOptionalHttpUrl(
   raw: string | null | undefined,
   label: string,
 ): string | null {
-  const val = strOrNull(raw);
+  const val = trimStr(raw);
   if (!val) return null;
-  if (val.length > 2000) {
-    throw new Error(`${label} is too long.`);
+  if (val.length > 2000 || hasControlChars(val)) {
+    throw new Error(`${label} is invalid or too long.`);
   }
   let parsed: URL;
   try {
@@ -66,6 +74,32 @@ export function validateOptionalHttpUrl(
     throw new Error(`${label} must start with http:// or https://.`);
   }
   return parsed.toString();
+}
+
+export function sanitizeOptionalHttpUrl(
+  raw: string | null | undefined,
+): string | null {
+  try {
+    return validateOptionalHttpUrl(raw, "URL");
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeOptionalMediaSrc(
+  raw: string | null | undefined,
+): string | null {
+  const val = trimStr(raw);
+  if (!val || val.length > 2000 || hasControlChars(val) || val.includes("\\")) {
+    return null;
+  }
+  if (val.startsWith("/")) {
+    if (val.startsWith("//")) return null;
+    const pathOnly = val.split("?")[0] ?? val;
+    if (pathOnly.split("/").some((seg) => seg === "..")) return null;
+    return val;
+  }
+  return sanitizeOptionalHttpUrl(val);
 }
 
 export function loadEntityMaps(db: HarbourOrbDb): {

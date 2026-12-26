@@ -1,6 +1,13 @@
-import { authOrigin, sessionToken } from "./auth.ts";
+import { authOrigin, resolveSessionToken } from "./auth.ts";
 import type { TelemetryEnv } from "./env.ts";
-import { downloadAsnDb, openAsnDb, openGeoDb, toAsn, toPlace } from "./geo.ts";
+import {
+  downloadAsnDb,
+  openAsnDb,
+  openGeoDb,
+  toAsn,
+  toCountryCity,
+} from "./geo.ts";
+import type { Mmdb } from "./mmdb.ts";
 
 interface FireFeedSummary {
   id: string;
@@ -71,6 +78,22 @@ export interface FireTallySnapshot {
 export type FireTallyResult = FireTallySnapshot | { ok: false; error: string };
 
 let asnDownloadAttemptedAt = 0;
+const MMDB_CACHE_TTL_MS = 10 * 60_000;
+const geoDbCache = new WeakMap<R2Bucket, { db: Mmdb; openedAt: number }>();
+const asnDbCache = new WeakMap<R2Bucket, { db: Mmdb; openedAt: number }>();
+
+async function cachedOpenDb(
+  bucket: R2Bucket,
+  cache: WeakMap<R2Bucket, { db: Mmdb; openedAt: number }>,
+  opener: (b: R2Bucket) => Promise<Mmdb | null>,
+): Promise<Mmdb | null> {
+  const now = Date.now();
+  const hit = cache.get(bucket);
+  if (hit && now - hit.openedAt < MMDB_CACHE_TTL_MS) return hit.db;
+  const db = await opener(bucket).catch(() => null);
+  if (db) cache.set(bucket, { db, openedAt: now });
+  return db;
+}
 
 function hubBase(url: URL, env: TelemetryEnv): string {
   return env.INFRA_HUB_URL?.trim() || authOrigin(url, env);
@@ -82,9 +105,7 @@ async function fetchHubFire<T>(
   path: string,
 ): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   const url = new URL(request.url);
-  const token =
-    sessionToken(request) ??
-    (env.NODE_ENV !== "production" ? env.INFRA_DEV_HUB_TOKEN : undefined);
+  const token = await resolveSessionToken(request, env);
   if (!token) return { ok: false, error: "no operator session for hub" };
   try {
     const res = await fetch(`${hubBase(url, env)}${path}`, {
@@ -252,12 +273,20 @@ export async function loadFireTally(
   ]);
   if (!statusRes.ok) return statusRes;
   if (!bansRes.ok) return bansRes;
+  if (
+    !Array.isArray(bansRes.data) ||
+    !statusRes.data ||
+    !Array.isArray(statusRes.data.hits) ||
+    !Array.isArray(statusRes.data.feeds)
+  ) {
+    return { ok: false, error: "unexpected FireOrb payload from hub" };
+  }
 
   const bucket = env.TELEMETRY_BUCKET;
   const [geoDb, initialAsnDb] = bucket
     ? await Promise.all([
-        openGeoDb(bucket).catch(() => null),
-        openAsnDb(bucket).catch(() => null),
+        cachedOpenDb(bucket, geoDbCache, openGeoDb),
+        cachedOpenDb(bucket, asnDbCache, openAsnDb),
       ])
     : [null, null];
 
@@ -268,16 +297,13 @@ export async function loadFireTally(
       () => null,
     );
     if (downloaded) {
-      asnDb = await openAsnDb(bucket).catch(() => null);
+      asnDb = await cachedOpenDb(bucket, asnDbCache, openAsnDb);
     }
   }
 
   return buildFireTally(statusRes.data, bansRes.data, days, {
     geo: geoDb
-      ? async (ip) => {
-          const place = toPlace(await geoDb.lookup(ip).catch(() => null));
-          return place ? { country: place.country, city: place.city } : null;
-        }
+      ? async (ip) => toCountryCity(await geoDb.lookup(ip).catch(() => null))
       : undefined,
     asn: asnDb
       ? async (ip) => toAsn(await asnDb.lookup(ip).catch(() => null))

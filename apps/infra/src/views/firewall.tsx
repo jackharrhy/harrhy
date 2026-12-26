@@ -233,7 +233,7 @@ export function TelemetryFirewallView(
             <span mix={kpiSubStyles}>
               {tally.asnDbReady
                 ? "DB-IP ASN Lite active"
-                : "ASN DB downloading…"}
+                : "ASN DB unavailable"}
             </span>
           </div>
         </div>

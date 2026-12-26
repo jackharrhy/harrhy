@@ -125,7 +125,10 @@ export function AdminUserRow(
                   </button>
                 </form>
               ) : null}
-              <a href={`/u/${u.username}/export`} class="btn-sm">
+              <a
+                href={`/u/${encodeURIComponent(String(u.username))}/export`}
+                class="btn-sm"
+              >
                 export
               </a>
             </div>

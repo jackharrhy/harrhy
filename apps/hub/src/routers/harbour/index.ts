@@ -6,6 +6,7 @@ import {
   buildSubdomainOrigin,
   getHarbourOrbStub,
   getSessionSecret,
+  resolvePublicRequestUrl,
   type HubEnv,
 } from "../../env.ts";
 import { fetchSiteAnalyticsFromTelemetry } from "../../telemetry-enrichment.ts";
@@ -78,6 +79,12 @@ export function handleHarbourRequest(
   const media = env.MEDIA_BUCKET
     ? createR2HarbourMediaDeps(env.MEDIA_BUCKET)
     : undefined;
+  const publicUrl = resolvePublicRequestUrl(request);
+  const routedRequest =
+    publicUrl.href !== request.url &&
+    request.headers.get("Upgrade")?.toLowerCase() !== "websocket"
+      ? new Request(publicUrl.href, request)
+      : request;
 
   return createHarbourRouter(
     getHarbourOrbStub(env),
@@ -92,6 +99,7 @@ export function handleHarbourRequest(
       fetchAnalytics: (days = 14) =>
         fetchSiteAnalyticsFromTelemetry(env, "siliconharbour", days),
       media,
+      fetchStaticAsset: env.ASSETS ? (req) => env.ASSETS.fetch(req) : undefined,
     },
-  ).fetch(request);
+  ).fetch(routedRequest);
 }

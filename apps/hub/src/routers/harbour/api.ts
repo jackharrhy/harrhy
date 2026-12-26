@@ -2,6 +2,7 @@ import { jsonResponse } from "@harrhy/orbit/http";
 import { HARBOUR_OPERATIONS } from "../../orbs/harbour-ops.gen.ts";
 import type { EnrichedHarbourEntity } from "../../orbs/harbour/store/index.ts";
 import {
+  capSearchQuery,
   paginateItems,
   parseBoolParam,
   parsePaginationParams,
@@ -20,7 +21,7 @@ async function listEntitiesResponse(
     kind: sp.get("kind")?.trim() || defaultKind,
     affiliation: resolveAffiliationParam(sp),
     tag: sp.get("tag")?.trim() || undefined,
-    q: sp.get("q")?.trim().slice(0, 120) || undefined,
+    q: capSearchQuery(sp.get("q")),
     limit: 2000,
   });
   const paged = paginateItems(all, page);
@@ -140,7 +141,7 @@ export function createApiActions(
         techBoard: parseBoolParam(sp.get("techBoard")),
         // Public API strictly exposes published jobs so pending/hidden/rejected/blocked never leak.
         status: "published",
-        q: sp.get("q")?.trim().slice(0, 120) || undefined,
+        q: capSearchQuery(sp.get("q")),
         limit: 2000,
       });
       const paged = paginateItems(rawAll, page);
@@ -248,7 +249,8 @@ export function createApiActions(
     async apiEvents({ url }) {
       const sp = url.searchParams;
       const page = parsePaginationParams(sp, 20, 100);
-      const all = await client.queryEvents({
+      const q = capSearchQuery(sp.get("q"))?.toLowerCase();
+      const rawAll = await client.queryEvents({
         affiliation: resolveAffiliationParam(sp),
         entitySlug:
           sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
@@ -256,6 +258,15 @@ export function createApiActions(
         upcomingOnly: parseBoolParam(sp.get("upcoming")),
         limit: 2000,
       });
+      const all = q
+        ? rawAll.filter(
+            (ev) =>
+              ev.event_title.toLowerCase().includes(q) ||
+              (ev.organizer_name ?? "").toLowerCase().includes(q) ||
+              (ev.event_location ?? "").toLowerCase().includes(q) ||
+              (ev.event_description ?? "").toLowerCase().includes(q),
+          )
+        : rawAll;
       const paged = paginateItems(all, page);
       return jsonResponse({
         items: paged.items,
@@ -284,7 +295,8 @@ export function createApiActions(
     async apiNews({ url }) {
       const sp = url.searchParams;
       const page = parsePaginationParams(sp, 20, 100);
-      const all = await client.queryNews({
+      const q = capSearchQuery(sp.get("q"))?.toLowerCase();
+      const rawAll = await client.queryNews({
         affiliation: resolveAffiliationParam(sp),
         entitySlug:
           sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
@@ -292,6 +304,14 @@ export function createApiActions(
         tag: sp.get("tag")?.trim() || undefined,
         limit: 2000,
       });
+      const all = q
+        ? rawAll.filter(
+            (n) =>
+              n.news_title.toLowerCase().includes(q) ||
+              (n.news_excerpt ?? "").toLowerCase().includes(q) ||
+              (n.entity_name ?? "").toLowerCase().includes(q),
+          )
+        : rawAll;
       const paged = paginateItems(all, page);
       return jsonResponse({
         items: paged.items,

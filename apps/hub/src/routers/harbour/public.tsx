@@ -36,8 +36,10 @@ import {
   HarbourStayConnectedPage,
   type HarbourEventsFilterMode,
 } from "../../views/harbour.tsx";
+import { normalizeExternalHref } from "../../views/harbour/helpers.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
+  capSearchQuery,
   escapeXml,
   formatIcsDate,
   formOptStr,
@@ -59,6 +61,48 @@ import {
   type HarbourRouterOptions,
 } from "./types.ts";
 
+async function serveStaticHarbourAsset(
+  request: Request,
+  url: URL,
+  options?: HarbourRouterOptions,
+): Promise<Response> {
+  if (!options?.fetchStaticAsset) {
+    return new Response("Not found", { status: 404 });
+  }
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname);
+  } catch {
+    return new Response("Bad path", { status: 400 });
+  }
+  if (
+    decoded.includes("\0") ||
+    decoded.includes("\\") ||
+    decoded.split("/").some((seg) => seg === "..")
+  ) {
+    return new Response("Bad path", { status: 400 });
+  }
+  return options.fetchStaticAsset(request);
+}
+
+function sanitizeIcsLineValue(raw: string): string {
+  let out = "";
+  let prevSpace = false;
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      if (!prevSpace) {
+        out += " ";
+        prevSpace = true;
+      }
+    } else {
+      out += raw[i]!;
+      prevSpace = false;
+    }
+  }
+  return out.trim();
+}
+
 async function renderDirectoryForKind(
   client: HarbourClient,
   url: URL,
@@ -67,7 +111,7 @@ async function renderDirectoryForKind(
   const sp = url.searchParams;
   const kind = sp.get("kind")?.trim().toLowerCase() || defaultKind;
   const affiliation = resolveAffiliationParam(sp);
-  const q = sp.get("q")?.trim() || undefined;
+  const q = capSearchQuery(sp.get("q"));
 
   const [entities, allEntities, techRelations] = await Promise.all([
     client.queryEntities({
@@ -312,7 +356,7 @@ async function renderNewsListing(
         : sp.get("kind")?.trim() || undefined;
   const affiliation = resolveAffiliationParam(sp);
   const tag = sp.get("tag")?.trim() || undefined;
-  const q = sp.get("q")?.trim() || undefined;
+  const q = capSearchQuery(sp.get("q"));
 
   const [queriedItems, allNews, allEntities] = await Promise.all([
     client.queryNews({
@@ -380,7 +424,9 @@ async function buildAllRssResponse(
       sortAt: ev.starts_at,
       item: {
         title: `[Event] ${ev.event_title}`,
-        link: ev.event_url ?? `${url.origin}/events/${ev.event_slug}`,
+        link:
+          normalizeExternalHref(ev.event_url) ??
+          `${url.origin}/events/${ev.event_slug}`,
         guid: `harbour:event:${ev.event_id}`,
         description: [ev.organizer_name, ev.event_location]
           .filter(Boolean)
@@ -393,7 +439,9 @@ async function buildAllRssResponse(
       sortAt: n.published_at,
       item: {
         title: n.news_title,
-        link: n.news_url ?? `${url.origin}/news/${n.news_slug}`,
+        link:
+          normalizeExternalHref(n.news_url) ??
+          `${url.origin}/news/${n.news_slug}`,
         guid: `harbour:news:${n.news_id}`,
         description: n.news_excerpt ?? n.news_kind,
         pubDate: toRssDate(n.published_at),
@@ -404,7 +452,9 @@ async function buildAllRssResponse(
       sortAt: job.posted_at,
       item: {
         title: `[Job] ${job.job_title} - ${job.entity_name}`,
-        link: job.job_url ?? `${url.origin}/jobs`,
+        link:
+          normalizeExternalHref(job.job_url) ??
+          `${url.origin}/jobs/${encodeURIComponent(job.job_id)}`,
         guid: `harbour:job:${job.job_id}`,
         description: [job.entity_name, job.department, job.workplace_type]
           .filter(Boolean)
@@ -476,6 +526,9 @@ export function createPublicActions(
   options?: HarbourRouterOptions,
 ): Pick<
   HarbourActions,
+  | "brandSvg"
+  | "newsIcon"
+  | "techIcon"
   | "mediaAsset"
   | "home"
   | "jobs"
@@ -508,6 +561,18 @@ export function createPublicActions(
   | "newsRss"
 > {
   return {
+    brandSvg({ request, url }) {
+      return serveStaticHarbourAsset(request, url, options);
+    },
+
+    newsIcon({ request, url }) {
+      return serveStaticHarbourAsset(request, url, options);
+    },
+
+    techIcon({ request, url }) {
+      return serveStaticHarbourAsset(request, url, options);
+    },
+
     async mediaAsset({ url }) {
       if (!options?.media) {
         return new Response("Not found", { status: 404 });
@@ -583,7 +648,7 @@ export function createPublicActions(
 
     async jobs({ url }) {
       const sp = url.searchParams;
-      const q = sp.get("q")?.trim() || undefined;
+      const q = capSearchQuery(sp.get("q"));
       const affiliation = resolveAffiliationParam(sp);
       const rawCompany =
         sp.get("company")?.trim() ||
@@ -611,13 +676,13 @@ export function createPublicActions(
         parsedWorkplaces.length > 0 ? parsedWorkplaces : ALL_WORKPLACES;
 
       const [allPublishedJobs, jobsQueried, allEntities] = await Promise.all([
-        client.queryJobs({ status: "published", limit: 500 }),
+        client.queryJobs({ status: "published", limit: 2000 }),
         client.queryJobs({
           affiliation,
           tag,
           status: "published",
           q,
-          limit: 500,
+          limit: 2000,
         }),
         client.queryEntities({ limit: 2000 }),
       ]);
@@ -789,7 +854,7 @@ export function createPublicActions(
       const rawDate = sp.get("date")?.trim();
       const date =
         rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : undefined;
-      const q = sp.get("q")?.trim() || undefined;
+      const q = capSearchQuery(sp.get("q"));
       const monthParam = sp.get("month")?.trim() || undefined;
       const affiliation = resolveAffiliationParam(sp);
       const tag = sp.get("tag")?.trim() || undefined;
@@ -956,19 +1021,26 @@ export function createPublicActions(
         "VERSION:2.0",
         "PRODID:-//Silicon Harbour//siliconharbour.dev//EN",
         "X-WR-CALNAME:Silicon Harbour Events",
-        ...events.flatMap((ev) => [
-          "BEGIN:VEVENT",
-          `UID:${ev.event_id}@siliconharbour.dev`,
-          `DTSTART:${formatIcsDate(ev.starts_at)}`,
-          `DTEND:${formatIcsDate(ev.ends_at ?? ev.starts_at + 3_600_000)}`,
-          ...(ev.recurrence_rule ? [`RRULE:${ev.recurrence_rule}`] : []),
-          `SUMMARY:${ev.event_title.replace(/[\r\n]+/g, " ")}`,
-          ...(ev.event_location
-            ? [`LOCATION:${ev.event_location.replace(/[\r\n]+/g, " ")}`]
-            : []),
-          ...(ev.event_url ? [`URL:${ev.event_url}`] : []),
-          "END:VEVENT",
-        ]),
+        ...events.flatMap((ev) => {
+          const safeEventUrl = normalizeExternalHref(ev.event_url);
+          return [
+            "BEGIN:VEVENT",
+            `UID:${sanitizeIcsLineValue(ev.event_id)}@siliconharbour.dev`,
+            `DTSTART:${formatIcsDate(ev.starts_at)}`,
+            `DTEND:${formatIcsDate(ev.ends_at ?? ev.starts_at + 3_600_000)}`,
+            ...(ev.recurrence_rule
+              ? [`RRULE:${sanitizeIcsLineValue(ev.recurrence_rule)}`]
+              : []),
+            `SUMMARY:${sanitizeIcsLineValue(ev.event_title)}`,
+            ...(ev.event_location
+              ? [`LOCATION:${sanitizeIcsLineValue(ev.event_location)}`]
+              : []),
+            ...(safeEventUrl
+              ? [`URL:${sanitizeIcsLineValue(safeEventUrl)}`]
+              : []),
+            "END:VEVENT",
+          ];
+        }),
         "END:VCALENDAR",
       ];
       return new Response(lines.join("\r\n"), {
@@ -1095,7 +1167,9 @@ export function createPublicActions(
           },
           items.map((job) => ({
             title: `${job.job_title} - ${job.entity_name}`,
-            link: job.job_url ?? `${url.origin}/jobs/${job.job_id}`,
+            link:
+              normalizeExternalHref(job.job_url) ??
+              `${url.origin}/jobs/${encodeURIComponent(job.job_id)}`,
             guid: `harbour:job:${job.job_id}`,
             description: [job.entity_name, job.department, job.workplace_type]
               .filter(Boolean)
@@ -1128,7 +1202,9 @@ export function createPublicActions(
           },
           items.map((ev) => ({
             title: ev.event_title,
-            link: ev.event_url ?? `${url.origin}/events/${ev.event_slug}`,
+            link:
+              normalizeExternalHref(ev.event_url) ??
+              `${url.origin}/events/${ev.event_slug}`,
             guid: `harbour:event:${ev.event_id}`,
             description: [ev.organizer_name, ev.event_location]
               .filter(Boolean)
@@ -1161,7 +1237,9 @@ export function createPublicActions(
           },
           items.map((n) => ({
             title: n.news_title,
-            link: n.news_url ?? `${url.origin}/news/${n.news_slug}`,
+            link:
+              normalizeExternalHref(n.news_url) ??
+              `${url.origin}/news/${n.news_slug}`,
             guid: `harbour:news:${n.news_id}`,
             description: [n.entity_name, n.news_kind]
               .filter(Boolean)
@@ -1194,7 +1272,9 @@ export function createPublicActions(
           },
           items.map((job) => ({
             title: `${job.job_title} - ${job.entity_name}`,
-            link: job.job_url ?? `${url.origin}/jobs`,
+            link:
+              normalizeExternalHref(job.job_url) ??
+              `${url.origin}/jobs/${encodeURIComponent(job.job_id)}`,
             guid: `harbour:job:${job.job_id}`,
             description: [job.entity_name, job.department, job.workplace_type]
               .filter(Boolean)
@@ -1227,7 +1307,9 @@ export function createPublicActions(
           },
           items.map((ev) => ({
             title: ev.event_title,
-            link: ev.event_url ?? `${url.origin}/events/${ev.event_slug}`,
+            link:
+              normalizeExternalHref(ev.event_url) ??
+              `${url.origin}/events/${ev.event_slug}`,
             guid: `harbour:event:${ev.event_id}`,
             description: [ev.organizer_name, ev.event_location]
               .filter(Boolean)
@@ -1260,7 +1342,9 @@ export function createPublicActions(
           },
           items.map((n) => ({
             title: n.news_title,
-            link: n.news_url ?? `${url.origin}/news/${n.news_slug}`,
+            link:
+              normalizeExternalHref(n.news_url) ??
+              `${url.origin}/news/${n.news_slug}`,
             guid: `harbour:news:${n.news_id}`,
             description: [n.entity_name, n.news_kind]
               .filter(Boolean)

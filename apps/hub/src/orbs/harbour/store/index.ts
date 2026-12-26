@@ -1,5 +1,6 @@
 import {
   defineOrb,
+  OrbAuthError,
   orbQuery,
   OrbRuntime,
   z,
@@ -26,6 +27,19 @@ import {
   SYSTEM_ID,
   type HarbourStoreOptions,
 } from "./types.ts";
+
+function extractPrincipalDid(principal: unknown): string {
+  if (typeof principal === "string") return principal.trim();
+  if (
+    principal &&
+    typeof principal === "object" &&
+    "did" in principal &&
+    typeof (principal as { did?: unknown }).did === "string"
+  ) {
+    return ((principal as { did: string }).did ?? "").trim();
+  }
+  return "";
+}
 
 /**
  * Canonical `HarbourOrb` defined via `@harrhy/orbit`'s `defineOrb(...)`.
@@ -70,7 +84,10 @@ const harbourOrb = defineOrb({
         limit: z.number().int().min(1).max(500).optional().describe("Max rows"),
       }),
       (ctx, input) =>
-        createHarbourQueries(ctx.db, ctx.rebac!).queryEntities(input),
+        createHarbourQueries(ctx.db, ctx.rebac!).queryEntities({
+          ...input,
+          q: input.q?.trim().slice(0, 120) || undefined,
+        }),
       { public: true, description: "Query Silicon Harbour directory entities" },
     ),
     listJobs: orbQuery(
@@ -83,17 +100,60 @@ const harbourOrb = defineOrb({
           .optional()
           .describe("Filter to tech board roles"),
         status: z
-          .enum(["pending", "published", "hidden", "blocked", "all"])
+          .enum([
+            "pending",
+            "published",
+            "hidden",
+            "rejected",
+            "blocked",
+            "archived",
+            "all",
+          ])
           .optional()
           .describe("Job moderation status filter"),
         q: z.string().optional().describe("Substring search query"),
         limit: z.number().int().min(1).max(500).optional().describe("Max rows"),
       }),
-      (ctx, input) =>
-        createHarbourQueries(ctx.db, ctx.rebac!).queryJobs({
+      (ctx, input) => {
+        const queries = createHarbourQueries(ctx.db, ctx.rebac!);
+        const requestedStatus = (input.status ?? "published") as
+          | HarbourJobState
+          | "all";
+        const cappedQ = input.q?.trim().slice(0, 120) || undefined;
+        if (requestedStatus !== "published") {
+          const callerDid = extractPrincipalDid(ctx.principal);
+          if (!callerDid) {
+            throw new OrbAuthError(
+              "Forbidden: authentication required to query non-published jobs",
+            );
+          }
+          const caps = queries.getActorCapabilities(callerDid);
+          if (
+            !caps.isSuperadmin &&
+            !caps.canManageJobs &&
+            caps.managedEntityIds.length === 0
+          ) {
+            throw new OrbAuthError(
+              "Forbidden: job moderation access required to query non-published jobs",
+            );
+          }
+          const rows = queries.queryJobs({
+            ...input,
+            q: cappedQ,
+            status: requestedStatus,
+          });
+          if (caps.isSuperadmin || caps.canManageJobs) {
+            return rows;
+          }
+          const managedSet = new Set(caps.managedEntityIds);
+          return rows.filter((j) => managedSet.has(j.entity_id));
+        }
+        return queries.queryJobs({
           ...input,
-          status: input.status as HarbourJobState | "all" | undefined,
-        }),
+          q: cappedQ,
+          status: "published",
+        });
+      },
       { public: true, description: "Query Silicon Harbour job postings" },
     ),
     listEvents: orbQuery(
@@ -121,7 +181,18 @@ const harbourOrb = defineOrb({
     ),
     listImportSources: orbQuery(
       z.object({}),
-      (ctx) => createHarbourQueries(ctx.db, ctx.rebac!).queryImportSources(),
+      (ctx) => {
+        const callerDid = extractPrincipalDid(ctx.principal);
+        if (!callerDid) {
+          throw new OrbAuthError("Forbidden: authentication required");
+        }
+        const queries = createHarbourQueries(ctx.db, ctx.rebac!);
+        const caps = queries.getActorCapabilities(callerDid);
+        if (!caps.isSuperadmin && !caps.canManageImports) {
+          throw new OrbAuthError("Forbidden: manage_imports access required");
+        }
+        return queries.queryImportSources();
+      },
       { description: "List configured ATS job import sources" },
     ),
     getCapabilities: orbQuery(
@@ -132,12 +203,21 @@ const harbourOrb = defineOrb({
           .describe("Target DID (defaults to caller)"),
       }),
       (ctx, input) => {
-        const principal = ctx.principal as { did?: string } | string | null;
-        const fallbackDid =
-          typeof principal === "string" ? principal : (principal?.did ?? "");
-        return createHarbourQueries(ctx.db, ctx.rebac!).getActorCapabilities(
-          input.actorDid ?? fallbackDid,
-        );
+        const callerDid = extractPrincipalDid(ctx.principal);
+        if (!callerDid) {
+          throw new OrbAuthError("Forbidden: authentication required");
+        }
+        const queries = createHarbourQueries(ctx.db, ctx.rebac!);
+        const targetDid = input.actorDid?.trim() || callerDid;
+        if (targetDid !== callerDid) {
+          const callerCaps = queries.getActorCapabilities(callerDid);
+          if (!callerCaps.isSuperadmin) {
+            throw new OrbAuthError(
+              "Forbidden: only superadmin can inspect another actor's capabilities",
+            );
+          }
+        }
+        return queries.getActorCapabilities(targetDid);
       },
       { description: "Inspect ReBAC capabilities for an actor DID" },
     ),
@@ -154,6 +234,24 @@ export async function createHarbourStore(
 ) {
   const runtime = new OrbRuntime(storage, harbourOrb, {
     aroundCall: options?.aroundCall,
+    authorize: (principal, action) => {
+      if (action.kind === "connect") return true;
+      const hasDid = extractPrincipalDid(principal).length > 0;
+      if (action.kind === "query" || action.kind === "method") {
+        return action.isPublic || hasDid;
+      }
+      if (action.kind === "view") {
+        return (
+          action.name === "entities" ||
+          action.name === "directory" ||
+          action.name === "events" ||
+          action.name === "news" ||
+          action.name === "tags" ||
+          hasDid
+        );
+      }
+      return hasDid;
+    },
   });
   await runtime.ensureMigrated();
   const db = runtime.db;

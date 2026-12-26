@@ -32,7 +32,7 @@ export function counterDocument(owner: Row, totalViews: number) {
         .counter-label { font-size: 12px; }
         .counter-number { font-size: 20px; font-weight: 700; letter-spacing: 1px; }
       }
-      ${owner.counter_css ?? ""}
+      ${String(owner.counter_css ?? "").replace(/<\/style/gi, "<\\/style")}
     </style>
   </head>
   <body>

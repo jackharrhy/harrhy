@@ -6,10 +6,8 @@ export function isVideoFilename(filename: string): boolean {
   return VIDEO_EXTS.has(filename.slice(dot).toLowerCase());
 }
 
-export function encodeProseAssetSrc(raw: string): string {
-  if (/^https?:\/\//i.test(raw)) return raw;
-  const clean = raw.replace(/^\/?asset\//i, "").replace(/^\/+/, "");
-  return `/asset/${clean
+function encodeAssetParts(value: string): string {
+  return value
     .split("/")
     .map((s) => {
       try {
@@ -18,7 +16,24 @@ export function encodeProseAssetSrc(raw: string): string {
         return encodeURIComponent(s);
       }
     })
-    .join("/")}`;
+    .join("/");
+}
+
+export function encodeProseAssetSrc(raw: string, siteId = "jack"): string {
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const trimmed = raw.trim();
+  const siteMatch = /^\/?asset\/site\/([^/]+)\/(.+)$/i.exec(trimmed);
+  if (siteMatch) {
+    const matchedSite = encodeAssetParts(siteMatch[1]!);
+    const rest = encodeAssetParts(siteMatch[2]!.replace(/^\/+/, ""));
+    return `/asset/site/${matchedSite}/${rest}`;
+  }
+  const clean = trimmed.replace(/^\/?asset\//i, "").replace(/^\/+/, "");
+  const encoded = encodeAssetParts(clean);
+  if (siteId && siteId !== "jack") {
+    return `/asset/site/${encodeURIComponent(siteId)}/${encoded}`;
+  }
+  return `/asset/${encoded}`;
 }
 
 export function slugifyWikilinkTarget(rawTarget: string): string {
@@ -66,7 +81,17 @@ export function sanitizeProseLinkHref(raw: string): string | null {
   const cleaned = stripControlChars(raw).trim();
   if (!cleaned) return null;
   if (cleaned.startsWith("#")) return cleaned;
-  if (cleaned.startsWith("/") && !cleaned.startsWith("//")) return cleaned;
+  if (cleaned.startsWith("/")) {
+    if (cleaned.startsWith("//") || cleaned.startsWith("/\\")) return null;
+    try {
+      return new URL(cleaned, "https://example.invalid").origin ===
+        "https://example.invalid"
+        ? cleaned
+        : null;
+    } catch {
+      return null;
+    }
+  }
   try {
     const parsed = new URL(cleaned);
     if (
@@ -80,6 +105,34 @@ export function sanitizeProseLinkHref(raw: string): string | null {
     return null;
   }
   return null;
+}
+
+const ALLOWED_INLINE_STYLE_PROPS = new Set([
+  "color",
+  "font-size",
+  "font-family",
+  "background-color",
+  "letter-spacing",
+  "text-decoration",
+]);
+
+export function sanitizeInlineStyle(raw: string): string {
+  const cleaned = stripControlChars(raw);
+  const parts: string[] = [];
+  for (const decl of cleaned.split(";")) {
+    const idx = decl.indexOf(":");
+    if (idx < 0) continue;
+    const prop = decl.slice(0, idx).trim().toLowerCase();
+    const val = decl.slice(idx + 1).trim();
+    if (!ALLOWED_INLINE_STYLE_PROPS.has(prop) || !val) continue;
+    if (
+      /url\s*\(|expression\s*\(|javascript:|@import|behavior\s*:/i.test(val)
+    ) {
+      continue;
+    }
+    parts.push(`${prop}:${val}`);
+  }
+  return parts.join(";");
 }
 
 export function parseMediaSize(sizeSpec?: string): {
@@ -127,17 +180,20 @@ export function serializeComponentBlock(
 }
 
 function renderInlineMarkdownToHtml(text: string, siteId = "jack"): string {
-  // Tokenize inline code first so we don't parse markdown inside backticks
+  // Tokenize inline code first so we don't parse markdown inside backticks.
+  // Strip NUL bytes first so NUL-framed stash tokens cannot collide with user text.
   const placeholders: string[] = [];
   const stash = (html: string) => {
     const idx = placeholders.length;
     placeholders.push(html);
-    return `@@PROSE_P_${idx}@@`;
+    return `\0PROSE_P_${idx}\0`;
   };
 
-  let out = text.replace(/`([^`]+)`/g, (_, code: string) =>
-    stash(`<code>${escapeHtml(code)}</code>`),
-  );
+  let out = text
+    .replaceAll("\0", "")
+    .replace(/`([^`]+)`/g, (_, code: string) =>
+      stash(`<code>${escapeHtml(code)}</code>`),
+    );
 
   // Wikilinks [[Target|Label]] or [[Target]]
   out = out.replace(/\[\[([^\]]+)\]\]/g, (_, inner: string) => {
@@ -165,8 +221,12 @@ function renderInlineMarkdownToHtml(text: string, siteId = "jack"): string {
   // Preserve safe inline HTML tags (<span style="...">, <em>, <strong>, <a href="...">, <br>)
   out = out.replace(
     /<span\s+style=(["'])([^"']+)\1\s*>/gi,
-    (_, _q: string, style: string) =>
-      stash(`<span style="${escapeHtml(style)}">`),
+    (_, _q: string, style: string) => {
+      const clean = sanitizeInlineStyle(style);
+      return clean
+        ? stash(`<span style="${escapeHtml(clean)}">`)
+        : stash("<span>");
+    },
   );
   out = out.replace(
     /<a\s+href=(["'])([^"']+)\1[^>]*>/gi,
@@ -192,7 +252,7 @@ function renderInlineMarkdownToHtml(text: string, siteId = "jack"): string {
 
   // Restore stashed inline HTML
   return out.replace(
-    /@@PROSE_P_(\d+)@@/g,
+    /\0PROSE_P_(\d+)\0/g,
     (_, n: string) => placeholders[Number(n)] ?? "",
   );
 }
@@ -200,15 +260,16 @@ function renderInlineMarkdownToHtml(text: string, siteId = "jack"): string {
 function renderComponentInnerHtml(
   name: string,
   props: Record<string, string>,
+  siteId = "jack",
 ): string {
   if (name === "Project") {
     const thumb = props.image
-      ? `<img class="prose-project-thumb" src="${escapeHtml(encodeProseAssetSrc(props.image))}" alt="" loading="lazy" />`
+      ? `<img class="prose-project-thumb" src="${escapeHtml(encodeProseAssetSrc(props.image, siteId))}" alt="" loading="lazy" />`
       : "";
     return `${thumb}<div class="prose-project-meta"><div class="prose-project-head"><span class="prose-pill">Project</span><strong>${escapeHtml(props.name || "Untitled project")}</strong></div>${props.description ? `<div class="prose-project-desc">${escapeHtml(props.description)}</div>` : ""}<div class="prose-project-foot">${escapeHtml([props.date, props.link].filter(Boolean).join(" · "))}</div></div><span class="prose-mini-btn">Edit</span>`;
   }
   if (name === "RisoImage") {
-    const src = props.src ? encodeProseAssetSrc(props.src) : "";
+    const src = props.src ? encodeProseAssetSrc(props.src, siteId) : "";
     const thumb = src
       ? `<img class="prose-project-thumb" src="${escapeHtml(src)}" alt="" loading="lazy" />`
       : "";
@@ -247,8 +308,12 @@ function renderComponentInnerHtml(
   return `<span class="prose-pill">${escapeHtml(name)}</span><span class="prose-component-summary">${escapeHtml(summary)}</span><span class="prose-mini-btn">YAML</span>`;
 }
 
-function renderMediaInnerHtml(filename: string, sizeSpec?: string): string {
-  const src = encodeProseAssetSrc(filename);
+function renderMediaInnerHtml(
+  filename: string,
+  sizeSpec?: string,
+  siteId = "jack",
+): string {
+  const src = encodeProseAssetSrc(filename, siteId);
   const { width, height } = parseMediaSize(sizeSpec);
   const styleParts: string[] = [];
   if (width) styleParts.push(`width:${width}px`);
@@ -298,7 +363,7 @@ export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
             ? "prose-component prose-component-project"
             : "prose-component";
         blocks.push(
-          `<div data-prose-component="true" data-name="${escapeHtml(name)}" data-props="${escapeHtml(propsJson)}" class="${cls}">${renderComponentInnerHtml(name, props)}</div>`,
+          `<div data-prose-component="true" data-name="${escapeHtml(name)}" data-props="${escapeHtml(propsJson)}" class="${cls}">${renderComponentInnerHtml(name, props, siteId)}</div>`,
         );
       } else {
         const langAttr = lang ? ` class="language-${escapeHtml(lang)}"` : "";
@@ -315,7 +380,7 @@ export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
       const filename = mediaMatch[1]!.trim();
       const sizeSpec = mediaMatch[2]?.trim() ?? "";
       blocks.push(
-        `<figure data-prose-media="true" data-filename="${escapeHtml(filename)}" data-size="${escapeHtml(sizeSpec)}" class="prose-media">${renderMediaInnerHtml(filename, sizeSpec || undefined)}</figure>`,
+        `<figure data-prose-media="true" data-filename="${escapeHtml(filename)}" data-size="${escapeHtml(sizeSpec)}" class="prose-media">${renderMediaInnerHtml(filename, sizeSpec || undefined, siteId)}</figure>`,
       );
       i++;
       continue;
@@ -414,7 +479,9 @@ export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
         cur.startsWith(">") ||
         /^[-*+]\s+/.test(cur) ||
         /^\d+\.\s+/.test(cur) ||
-        /^<(a|img|link|iframe|div|details|table|section|figure|p)\b/i.test(cur)
+        /^<(a|img|link|iframe|div|details|table|script|style|section|figure|p)\b/i.test(
+          cur,
+        )
       ) {
         break;
       }
@@ -464,10 +531,14 @@ function serializeInlineNodes(nodes: ProseJsonNode[] | undefined): string {
         } else if (mark.type === "italic") {
           text = `_${text}_`;
         } else if (mark.type === "link") {
-          const href = String(mark.attrs?.href ?? "");
-          text = `[${text}](${href})`;
+          const safeHref = sanitizeProseLinkHref(
+            String(mark.attrs?.href ?? ""),
+          );
+          if (safeHref) {
+            text = `[${text}](${safeHref})`;
+          }
         } else if (mark.type === "styledText") {
-          const style = String(mark.attrs?.style ?? "");
+          const style = sanitizeInlineStyle(String(mark.attrs?.style ?? ""));
           if (style) {
             text = `<span style="${style}">${text}</span>`;
           }

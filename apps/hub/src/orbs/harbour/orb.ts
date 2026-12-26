@@ -43,6 +43,8 @@ import {
   type HarbourStore,
 } from "./store/index.ts";
 
+const SYSTEM_HARBOUR_ALARM_DID = "system:harbour-alarm";
+
 export class HarbourOrbObject extends DurableObject<HubEnv> {
   private readonly storePromise: Promise<HarbourStore>;
 
@@ -51,7 +53,10 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     const sql = ctx.storage.sql as unknown as DurableSqlStorage;
     const operatorDid = getOperatorDid(env);
     this.storePromise = createHarbourStore(sql, {
-      bootstrapSuperadminDids: operatorDid ? [operatorDid] : [],
+      bootstrapSuperadminDids: [
+        SYSTEM_HARBOUR_ALARM_DID,
+        ...(operatorDid ? [operatorDid] : []),
+      ],
       aroundCall: (info, next) => {
         const actorDid =
           typeof info.principal === "string"
@@ -245,7 +250,7 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     }
 
     const principal =
-      actorDid || getOperatorDid(this.env) || "system:harbour-alarm";
+      actorDid || getOperatorDid(this.env) || SYSTEM_HARBOUR_ALARM_DID;
     const nowMs = Date.now();
     const backoffKey = `harbour-sched:backoff:${source.source_id}`;
 
@@ -261,6 +266,12 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
 
       const entityId = source.entity_id;
       if (entityId) {
+        const existingJobsById = new Map(
+          store
+            .queryJobs({ status: "all", limit: 2000 })
+            .filter((j) => j.entity_id === entityId)
+            .map((j) => [j.job_id, j]),
+        );
         const allTechs = store.queryEntities({
           kind: "technology",
           limit: 500,
@@ -282,7 +293,18 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
             .replace(/[^a-z0-9-]+/g, "-")
             .slice(0, 48);
           const jobId = `job-${source.source_id.slice(0, 16)}-${safeExt}`;
-          const postedAtMs = job.postedAt ? job.postedAt.getTime() : nowMs;
+          const existingJob = existingJobsById.get(jobId);
+          // Respect HarbourJob terminal blocked / rejected moderation (no-resurrection)
+          if (
+            existingJob &&
+            (existingJob.job_status === "blocked" ||
+              existingJob.job_status === "rejected")
+          ) {
+            continue;
+          }
+          const postedAtMs = job.postedAt
+            ? job.postedAt.getTime()
+            : (existingJob?.posted_at ?? nowMs);
           await store.mutate("upsertJob", principal, {
             job_id: jobId,
             entity_id: entityId,
@@ -292,9 +314,16 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
             job_location: job.location ?? null,
             workplace_type: job.workplaceType ?? null,
             department: job.department ?? null,
-            job_status: "published",
+            ...(existingJob ? {} : { job_status: "published" }),
             posted_at: postedAtMs,
           });
+          if (existingJob?.job_status === "archived") {
+            await store.mutate("moderateJob", principal, {
+              job_id: jobId,
+              event: "scraper_seen",
+              reason: "[scraper] seen active on ATS",
+            });
+          }
 
           // Automatically extract and refresh company technology evidence from the job description
           if (allTechs.length > 0 && job.descriptionText) {

@@ -153,6 +153,7 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
             ? selectedCompanySlugs.join("|")
             : undefined,
         affiliation: props.filters.affiliation,
+        tag: props.filters.tag,
         sort: sortMode === "newest" ? "newest" : undefined,
         technical: showNonTechnical ? "false" : undefined,
         workplace: workplaceParam,
@@ -171,7 +172,7 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
     const toggleWorkplaceHref = (wp: string) => {
       const isOn = selectedWorkplaceSet.has(wp);
       if (isOn && selectedWorkplaces.length <= 1) {
-        return jobFilterUrl({});
+        return jobFilterUrl({ workplace: undefined });
       }
       const next = isOn
         ? selectedWorkplaces.filter((w) => w !== wp)
@@ -187,6 +188,7 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
     const hasActiveFilter = Boolean(
       props.filters.q ||
       props.filters.affiliation ||
+      props.filters.tag ||
       selectedCompanySlugs.length > 0 ||
       workplaceParam ||
       showNonTechnical,
@@ -235,6 +237,9 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
                   name="affiliation"
                   value={props.filters.affiliation}
                 />
+              ) : null}
+              {props.filters.tag ? (
+                <input type="hidden" name="tag" value={props.filters.tag} />
               ) : null}
               {selectedCompanySlugs.length > 0 ? (
                 <input

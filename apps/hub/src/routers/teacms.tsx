@@ -117,9 +117,22 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           };
         }
       }
-      const uploadCheck = validateTeaCmsAssetUpload(file.name, file.type);
-      if (!uploadCheck.ok) {
-        return uploadCheck;
+      const rawCheck = validateTeaCmsAssetUpload(file.name, file.type);
+      if (!rawCheck.ok) {
+        return rawCheck;
+      }
+      const rawPath = folder ? `${folder}/${file.name}` : file.name;
+      const safeName = sanitizeAssetPath(rawPath);
+      if (!safeName) {
+        return {
+          ok: false,
+          status: 400,
+          error: "Invalid asset filename",
+        };
+      }
+      const safeCheck = validateTeaCmsAssetUpload(safeName, file.type);
+      if (!safeCheck.ok) {
+        return safeCheck;
       }
       const stats = await hub.sites.getStorageStats(siteId, "http://localhost");
       if (stats.totalBytes + file.size > stats.quotaBytes) {
@@ -129,8 +142,6 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           error: `Upload (${Math.ceil(file.size / 1024)} KB) exceeds site storage limit (${Math.round(stats.quotaBytes / (1024 * 1024))} MB).`,
         };
       }
-      const rawPath = folder ? `${folder}/${file.name}` : file.name;
-      const safeName = sanitizeAssetPath(rawPath) || "asset";
       const r2Key = hub.media.mediaKey(siteId, safeName);
       const bucket = hub.media.getBucket(siteId);
       const existedBefore =
@@ -316,7 +327,6 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           themeTokens={themeTokens}
           origin={props.origin}
           sitePublicOrigin={props.sitePublicOrigin}
-          authOrigin={props.authOrigin}
           pluginTabs={pluginTabs}
           pluginComponents={pluginComponents}
           pageInspectors={pageInspectors}
@@ -331,12 +341,12 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           user={props.user}
           isOperator={props.isOperator}
           localDomain={props.localDomain}
+          origin={props.origin}
           site={getSiteKit(props.siteId)}
           sites={props.siteIds.map(getSiteKit)}
           allNotes={props.pages.map(sitePageRowToGardenNote)}
           stats={props.stats}
           sitePublicOrigin={props.sitePublicOrigin}
-          authOrigin={props.authOrigin}
           pluginTabs={pluginTabs}
         />,
       );
@@ -471,6 +481,18 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         },
       };
       if (props.request.method === "POST") {
+        if (!deps.isOperator(props.session)) {
+          const access = await hub.sites.checkManagedSpaceAccess(
+            props.siteId,
+            props.session.did,
+          );
+          if (!access.write) {
+            return new Response(
+              "Forbidden: editor role required for plugin actions.",
+              { status: 403 },
+            );
+          }
+        }
         if (!tab.handleAction) {
           return new Response("Method not allowed", { status: 405 });
         }
@@ -503,7 +525,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           allNotes={allNotes}
           stats={stats}
           sitePublicOrigin={props.sitePublicOrigin}
-          authOrigin={props.authOrigin}
+          authOrigin=""
           pluginTabs={pluginTabs}
           pluginKey={`${plugin.id}:${tab.id}`}
           pluginLabel={tab.label}
@@ -548,6 +570,13 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       const staticRes = await hub.media.fetchStaticAsset(request);
       if (staticRes.status !== 404) return staticRes;
       return hub.media.serveR2Asset("jack", name);
+    },
+    async serveSiteAsset(siteId, request, name) {
+      if (siteId === "jack") {
+        const staticRes = await hub.media.fetchStaticAsset(request);
+        if (staticRes.status !== 404) return staticRes;
+      }
+      return hub.media.serveR2Asset(siteId, name);
     },
   };
   return deps;

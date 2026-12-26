@@ -489,23 +489,28 @@ export async function createFireStore(
       expires_at: now + ttl,
     };
     const existed = db
-      .select({ k: fireBans.ip_key })
+      .select({ expires_at: fireBans.expires_at })
       .from(fireBans)
       .where(eq(fireBans.ip_key, row.ip_key))
       .get();
+    const active = Boolean(existed && existed.expires_at >= now);
     db.insert(fireBans)
       .values(row)
       .onConflictDoUpdate({
         target: fireBans.ip_key,
-        set: {
-          expires_at: row.expires_at,
-          path: row.path,
-          user_agent: row.user_agent,
-        },
+        set: active
+          ? {
+              expires_at: row.expires_at,
+              ...(row.path !== null ? { path: row.path } : {}),
+              ...(row.user_agent !== null
+                ? { user_agent: row.user_agent }
+                : {}),
+            }
+          : row,
       })
       .run();
-    if (!existed) bump();
-    return { banned: !existed };
+    if (!active) bump();
+    return { banned: !active };
   }
 
   function unban(ipText: string): boolean {
@@ -521,6 +526,7 @@ export async function createFireStore(
   }
 
   function listBans(limit = 100): FireBanRow[] {
+    const safeLimit = Number.isFinite(limit) ? Math.trunc(limit) : 100;
     return db
       .select({
         ip: fireBans.ip,
@@ -534,7 +540,7 @@ export async function createFireStore(
       .from(fireBans)
       .where(gte(fireBans.expires_at, clock()))
       .orderBy(desc(fireBans.created_at))
-      .limit(Math.min(Math.max(limit, 1), 1000))
+      .limit(Math.min(Math.max(safeLimit, 1), 1000))
       .all();
   }
 
@@ -643,7 +649,10 @@ export async function createFireStore(
   }
 
   function status(days = 7): FireStatus {
-    const since = dayOf(clock() - (days - 1) * 86_400_000);
+    const safeDays = Number.isFinite(days)
+      ? Math.min(Math.max(Math.trunc(days), 1), 365)
+      : 7;
+    const since = dayOf(clock() - (safeDays - 1) * 86_400_000);
     return {
       version,
       modes: modes(),

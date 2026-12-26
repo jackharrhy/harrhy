@@ -206,7 +206,10 @@ export function createSocialMethods(ctx: FourmContext) {
       .where(and(eq(fourmUsers.in_webring, 1), eq(fourmUsers.is_disabled, 0)))
       .orderBy(asc(fourmUsers.created_at), asc(fourmUsers.id))
       .all();
-    const idx = ring.findIndex((m) => m.username === username);
+    const lower = username.trim().toLowerCase();
+    const idx = lower
+      ? ring.findIndex((m) => m.username.toLowerCase() === lower)
+      : -1;
     return {
       members: ring,
       previous: idx < 0 ? null : ring[(idx - 1 + ring.length) % ring.length]!,

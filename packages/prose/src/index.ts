@@ -11,6 +11,7 @@ import {
   parseComponentFence,
   parseMediaSize,
   proseJsonToMarkdown,
+  sanitizeInlineStyle,
   sanitizeProseLinkHref,
   slugifyWikilinkTarget,
   type ProseJsonNode,
@@ -20,77 +21,65 @@ export {
   markdownToProseHtml,
   proseJsonToMarkdown,
   encodeProseAssetSrc,
+  sanitizeInlineStyle,
   sanitizeProseLinkHref,
   slugifyWikilinkTarget,
 } from "./markdown.ts";
 
-const WikilinkNode = Node.create({
-  name: "wikilink",
-  group: "inline",
-  inline: true,
-  atom: true,
+function createWikilinkNode(siteId: string) {
+  return Node.create({
+    name: "wikilink",
+    group: "inline",
+    inline: true,
+    atom: true,
 
-  addAttributes() {
-    return {
-      target: { default: "" },
-      label: { default: "" },
-      href: { default: "#" },
-    };
-  },
+    addAttributes() {
+      return {
+        target: { default: "" },
+        label: { default: "" },
+        href: { default: "#" },
+      };
+    },
 
-  parseHTML() {
-    return [
-      {
-        tag: 'a[data-prose-wikilink="true"]',
-        getAttrs: (el) => {
-          const a = el as HTMLAnchorElement;
-          return {
-            target: a.dataset.target ?? a.textContent ?? "",
-            label: a.dataset.label ?? a.textContent ?? "",
-            href: a.getAttribute("href") ?? "#",
-          };
+    parseHTML() {
+      return [
+        {
+          tag: 'a[data-prose-wikilink="true"]',
+          getAttrs: (el) => {
+            const a = el as HTMLAnchorElement;
+            const target = a.dataset.target ?? a.textContent ?? "";
+            const fallbackHref = `/${encodeURIComponent(siteId)}/edit/${slugifyWikilinkTarget(target) || "home"}`;
+            const rawHref = a.getAttribute("href") ?? "";
+            return {
+              target,
+              label: a.dataset.label ?? a.textContent ?? "",
+              href: sanitizeProseLinkHref(rawHref) ?? fallbackHref,
+            };
+          },
         },
-      },
-    ];
-  },
+      ];
+    },
 
-  renderHTML({ HTMLAttributes }) {
-    const label = String(HTMLAttributes.label || HTMLAttributes.target || "");
-    return [
-      "a",
-      mergeAttributes({
-        "data-prose-wikilink": "true",
-        "data-target": HTMLAttributes.target,
-        "data-label": label,
-        href: HTMLAttributes.href,
-        class: "prose-wikilink",
-      }),
-      label,
-    ];
-  },
-});
-
-const ALLOWED_STYLE_PROPS = new Set([
-  "color",
-  "font-size",
-  "font-family",
-  "background-color",
-  "letter-spacing",
-  "text-decoration",
-]);
-
-function sanitizeInlineStyle(raw: string): string {
-  const parts: string[] = [];
-  for (const decl of raw.split(";")) {
-    const idx = decl.indexOf(":");
-    if (idx < 0) continue;
-    const prop = decl.slice(0, idx).trim().toLowerCase();
-    const val = decl.slice(idx + 1).trim();
-    if (!ALLOWED_STYLE_PROPS.has(prop) || !val) continue;
-    if (/url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
-    parts.push(`${prop}:${val}`);
-  }
-  return parts.join(";");
+    renderHTML({ HTMLAttributes }) {
+      const target = String(HTMLAttributes.target ?? "");
+      const label = String(HTMLAttributes.label || target || "");
+      const fallbackHref = `/${encodeURIComponent(siteId)}/edit/${slugifyWikilinkTarget(target) || "home"}`;
+      const safeHref =
+        sanitizeProseLinkHref(String(HTMLAttributes.href ?? "")) ??
+        fallbackHref;
+      return [
+        "a",
+        mergeAttributes({
+          "data-prose-wikilink": "true",
+          "data-target": target,
+          "data-label": label,
+          href: safeHref,
+          class: "prose-wikilink",
+        }),
+        label,
+      ];
+    },
+  });
 }
 
 const StyledTextMark = Mark.create({
@@ -366,7 +355,7 @@ function createGardenComponentNode(nodeOptions: {
             if (props.image) {
               const img = document.createElement("img");
               img.className = "prose-project-thumb";
-              img.src = encodeProseAssetSrc(props.image);
+              img.src = encodeProseAssetSrc(props.image, nodeOptions.siteId);
               img.alt = "";
               dom.appendChild(img);
             }
@@ -511,240 +500,243 @@ function createGardenComponentNode(nodeOptions: {
   });
 }
 
-const MediaEmbedNode = Node.create({
-  name: "mediaEmbed",
-  group: "block",
-  atom: true,
-  selectable: true,
+function createMediaEmbedNode(siteId: string) {
+  return Node.create({
+    name: "mediaEmbed",
+    group: "block",
+    atom: true,
+    selectable: true,
 
-  addAttributes() {
-    return {
-      filename: { default: "" },
-      size: { default: "" },
-    };
-  },
-
-  parseHTML() {
-    return [
-      {
-        tag: 'figure[data-prose-media="true"]',
-        getAttrs: (el) => {
-          const fig = el as HTMLElement;
-          return {
-            filename: fig.dataset.filename ?? "",
-            size: fig.dataset.size ?? "",
-          };
-        },
-      },
-    ];
-  },
-
-  renderHTML({ HTMLAttributes }) {
-    return [
-      "figure",
-      {
-        "data-prose-media": "true",
-        "data-filename": HTMLAttributes.filename,
-        "data-size": HTMLAttributes.size,
-        class: "prose-media",
-      },
-      String(HTMLAttributes.filename ?? ""),
-    ];
-  },
-
-  addNodeView() {
-    return ({ node, editor, getPos }) => {
-      let currentNode = node;
-      let locked = true;
-      let aspectRatio = 1.5;
-      const dom = document.createElement("figure");
-      dom.className = "prose-media";
-      dom.dataset.proseMedia = "true";
-
-      const commitSize = (nextSize: string) => {
-        const pos = typeof getPos === "function" ? getPos() : undefined;
-        if (typeof pos !== "number") return;
-        const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
-          filename: currentNode.attrs.filename,
-          size: nextSize,
-        });
-        editor.view.dispatch(tr);
-      };
-
-      const render = () => {
-        const filename = String(currentNode.attrs.filename ?? "");
-        const sizeSpec = String(currentNode.attrs.size ?? "");
-        const { width, height } = parseMediaSize(sizeSpec || undefined);
-        const src = encodeProseAssetSrc(filename);
-        dom.replaceChildren();
-
-        const stage = document.createElement("div");
-        stage.className = "prose-media-stage";
-
-        let mediaEl: HTMLImageElement | HTMLVideoElement;
-        if (isVideoFilename(filename)) {
-          const vid = document.createElement("video");
-          vid.src = src;
-          vid.controls = true;
-          vid.playsInline = true;
-          vid.preload = "metadata";
-          vid.addEventListener("loadedmetadata", () => {
-            if (vid.videoWidth && vid.videoHeight) {
-              aspectRatio = vid.videoWidth / vid.videoHeight;
-            }
-          });
-          mediaEl = vid;
-        } else {
-          const img = document.createElement("img");
-          img.src = src;
-          img.alt = filename;
-          img.loading = "lazy";
-          img.addEventListener("load", () => {
-            if (img.naturalWidth && img.naturalHeight) {
-              aspectRatio = img.naturalWidth / img.naturalHeight;
-            }
-          });
-          mediaEl = img;
-        }
-        mediaEl.className = "prose-media-el";
-        if (width) mediaEl.style.width = `${width}px`;
-        if (height) mediaEl.style.height = `${height}px`;
-        stage.appendChild(mediaEl);
-
-        const handle = document.createElement("div");
-        handle.className = "prose-resize-handle";
-        handle.title = "Drag to resize";
-        handle.addEventListener("pointerdown", (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          const startX = ev.clientX;
-          const startW = mediaEl.getBoundingClientRect().width || width || 320;
-          const onMove = (moveEv: PointerEvent) => {
-            const nextW = Math.max(
-              80,
-              Math.min(900, Math.round(startW + (moveEv.clientX - startX))),
-            );
-            mediaEl.style.width = `${nextW}px`;
-            if (!locked && height) {
-              mediaEl.style.height = `${height}px`;
-            } else {
-              mediaEl.style.height = "";
-            }
-          };
-          const onUp = () => {
-            window.removeEventListener("pointermove", onMove);
-            window.removeEventListener("pointerup", onUp);
-            const finalW = Math.max(
-              80,
-              Math.round(mediaEl.getBoundingClientRect().width),
-            );
-            commitSize(
-              locked
-                ? String(finalW)
-                : `${finalW}x${Math.round(finalW / aspectRatio)}`,
-            );
-          };
-          window.addEventListener("pointermove", onMove);
-          window.addEventListener("pointerup", onUp);
-        });
-        stage.appendChild(handle);
-        dom.appendChild(stage);
-
-        const controls = document.createElement("div");
-        controls.className = "prose-media-controls";
-
-        const slider = document.createElement("input");
-        slider.type = "range";
-        slider.min = "80";
-        slider.max = "760";
-        slider.step = "10";
-        slider.value = String(width ?? 360);
-        slider.style.width = "92px";
-        slider.addEventListener("change", () => {
-          commitSize(slider.value);
-        });
-        controls.appendChild(slider);
-
-        const wInput = document.createElement("input");
-        wInput.type = "number";
-        wInput.className = "prose-num";
-        wInput.placeholder = "auto";
-        wInput.value = width ? String(width) : "";
-        wInput.addEventListener("change", () => {
-          const w = Number(wInput.value);
-          if (!w) commitSize("");
-          else
-            commitSize(
-              locked || !hInput.value ? String(w) : `${w}x${hInput.value}`,
-            );
-        });
-        controls.appendChild(wInput);
-
-        const xSpan = document.createElement("span");
-        xSpan.textContent = "×";
-        controls.appendChild(xSpan);
-
-        const hInput = document.createElement("input");
-        hInput.type = "number";
-        hInput.className = "prose-num";
-        hInput.placeholder = "auto";
-        hInput.value = height ? String(height) : "";
-        hInput.disabled = locked;
-        hInput.addEventListener("change", () => {
-          const w =
-            Number(wInput.value) ||
-            Math.round(mediaEl.getBoundingClientRect().width) ||
-            320;
-          const h = Number(hInput.value);
-          commitSize(h ? `${w}x${h}` : String(w));
-        });
-        controls.appendChild(hInput);
-
-        const lockLabel = document.createElement("label");
-        lockLabel.style.display = "inline-flex";
-        lockLabel.style.alignItems = "center";
-        lockLabel.style.gap = "0.2rem";
-        const lockCb = document.createElement("input");
-        lockCb.type = "checkbox";
-        lockCb.checked = locked;
-        lockCb.addEventListener("change", () => {
-          locked = lockCb.checked;
-          hInput.disabled = locked;
-        });
-        lockLabel.appendChild(lockCb);
-        lockLabel.appendChild(document.createTextNode("Lock"));
-        controls.appendChild(lockLabel);
-
-        const resetBtn = document.createElement("button");
-        resetBtn.type = "button";
-        resetBtn.className = "prose-mini-btn";
-        resetBtn.textContent = "Reset";
-        resetBtn.addEventListener("click", () => commitSize(""));
-        controls.appendChild(resetBtn);
-
-        const cap = document.createElement("span");
-        cap.className = "prose-media-caption";
-        cap.textContent = filename;
-        controls.appendChild(cap);
-
-        dom.appendChild(controls);
-      };
-
-      render();
-
+    addAttributes() {
       return {
-        dom,
-        stopEvent: () => true,
-        update(updatedNode) {
-          if (updatedNode.type.name !== "mediaEmbed") return false;
-          currentNode = updatedNode;
-          render();
-          return true;
-        },
+        filename: { default: "" },
+        size: { default: "" },
       };
-    };
-  },
-});
+    },
+
+    parseHTML() {
+      return [
+        {
+          tag: 'figure[data-prose-media="true"]',
+          getAttrs: (el) => {
+            const fig = el as HTMLElement;
+            return {
+              filename: fig.dataset.filename ?? "",
+              size: fig.dataset.size ?? "",
+            };
+          },
+        },
+      ];
+    },
+
+    renderHTML({ HTMLAttributes }) {
+      return [
+        "figure",
+        {
+          "data-prose-media": "true",
+          "data-filename": HTMLAttributes.filename,
+          "data-size": HTMLAttributes.size,
+          class: "prose-media",
+        },
+        String(HTMLAttributes.filename ?? ""),
+      ];
+    },
+
+    addNodeView() {
+      return ({ node, editor, getPos }) => {
+        let currentNode = node;
+        let locked = true;
+        let aspectRatio = 1.5;
+        const dom = document.createElement("figure");
+        dom.className = "prose-media";
+        dom.dataset.proseMedia = "true";
+
+        const commitSize = (nextSize: string) => {
+          const pos = typeof getPos === "function" ? getPos() : undefined;
+          if (typeof pos !== "number") return;
+          const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
+            filename: currentNode.attrs.filename,
+            size: nextSize,
+          });
+          editor.view.dispatch(tr);
+        };
+
+        const render = () => {
+          const filename = String(currentNode.attrs.filename ?? "");
+          const sizeSpec = String(currentNode.attrs.size ?? "");
+          const { width, height } = parseMediaSize(sizeSpec || undefined);
+          const src = encodeProseAssetSrc(filename, siteId);
+          dom.replaceChildren();
+
+          const stage = document.createElement("div");
+          stage.className = "prose-media-stage";
+
+          let mediaEl: HTMLImageElement | HTMLVideoElement;
+          if (isVideoFilename(filename)) {
+            const vid = document.createElement("video");
+            vid.src = src;
+            vid.controls = true;
+            vid.playsInline = true;
+            vid.preload = "metadata";
+            vid.addEventListener("loadedmetadata", () => {
+              if (vid.videoWidth && vid.videoHeight) {
+                aspectRatio = vid.videoWidth / vid.videoHeight;
+              }
+            });
+            mediaEl = vid;
+          } else {
+            const img = document.createElement("img");
+            img.src = src;
+            img.alt = filename;
+            img.loading = "lazy";
+            img.addEventListener("load", () => {
+              if (img.naturalWidth && img.naturalHeight) {
+                aspectRatio = img.naturalWidth / img.naturalHeight;
+              }
+            });
+            mediaEl = img;
+          }
+          mediaEl.className = "prose-media-el";
+          if (width) mediaEl.style.width = `${width}px`;
+          if (height) mediaEl.style.height = `${height}px`;
+          stage.appendChild(mediaEl);
+
+          const handle = document.createElement("div");
+          handle.className = "prose-resize-handle";
+          handle.title = "Drag to resize";
+          handle.addEventListener("pointerdown", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const startX = ev.clientX;
+            const startW =
+              mediaEl.getBoundingClientRect().width || width || 320;
+            const onMove = (moveEv: PointerEvent) => {
+              const nextW = Math.max(
+                80,
+                Math.min(900, Math.round(startW + (moveEv.clientX - startX))),
+              );
+              mediaEl.style.width = `${nextW}px`;
+              if (!locked && height) {
+                mediaEl.style.height = `${height}px`;
+              } else {
+                mediaEl.style.height = "";
+              }
+            };
+            const onUp = () => {
+              window.removeEventListener("pointermove", onMove);
+              window.removeEventListener("pointerup", onUp);
+              const finalW = Math.max(
+                80,
+                Math.round(mediaEl.getBoundingClientRect().width),
+              );
+              commitSize(
+                locked
+                  ? String(finalW)
+                  : `${finalW}x${Math.round(finalW / aspectRatio)}`,
+              );
+            };
+            window.addEventListener("pointermove", onMove);
+            window.addEventListener("pointerup", onUp);
+          });
+          stage.appendChild(handle);
+          dom.appendChild(stage);
+
+          const controls = document.createElement("div");
+          controls.className = "prose-media-controls";
+
+          const slider = document.createElement("input");
+          slider.type = "range";
+          slider.min = "80";
+          slider.max = "760";
+          slider.step = "10";
+          slider.value = String(width ?? 360);
+          slider.style.width = "92px";
+          slider.addEventListener("change", () => {
+            commitSize(slider.value);
+          });
+          controls.appendChild(slider);
+
+          const wInput = document.createElement("input");
+          wInput.type = "number";
+          wInput.className = "prose-num";
+          wInput.placeholder = "auto";
+          wInput.value = width ? String(width) : "";
+          wInput.addEventListener("change", () => {
+            const w = Number(wInput.value);
+            if (!w) commitSize("");
+            else
+              commitSize(
+                locked || !hInput.value ? String(w) : `${w}x${hInput.value}`,
+              );
+          });
+          controls.appendChild(wInput);
+
+          const xSpan = document.createElement("span");
+          xSpan.textContent = "×";
+          controls.appendChild(xSpan);
+
+          const hInput = document.createElement("input");
+          hInput.type = "number";
+          hInput.className = "prose-num";
+          hInput.placeholder = "auto";
+          hInput.value = height ? String(height) : "";
+          hInput.disabled = locked;
+          hInput.addEventListener("change", () => {
+            const w =
+              Number(wInput.value) ||
+              Math.round(mediaEl.getBoundingClientRect().width) ||
+              320;
+            const h = Number(hInput.value);
+            commitSize(h ? `${w}x${h}` : String(w));
+          });
+          controls.appendChild(hInput);
+
+          const lockLabel = document.createElement("label");
+          lockLabel.style.display = "inline-flex";
+          lockLabel.style.alignItems = "center";
+          lockLabel.style.gap = "0.2rem";
+          const lockCb = document.createElement("input");
+          lockCb.type = "checkbox";
+          lockCb.checked = locked;
+          lockCb.addEventListener("change", () => {
+            locked = lockCb.checked;
+            hInput.disabled = locked;
+          });
+          lockLabel.appendChild(lockCb);
+          lockLabel.appendChild(document.createTextNode("Lock"));
+          controls.appendChild(lockLabel);
+
+          const resetBtn = document.createElement("button");
+          resetBtn.type = "button";
+          resetBtn.className = "prose-mini-btn";
+          resetBtn.textContent = "Reset";
+          resetBtn.addEventListener("click", () => commitSize(""));
+          controls.appendChild(resetBtn);
+
+          const cap = document.createElement("span");
+          cap.className = "prose-media-caption";
+          cap.textContent = filename;
+          controls.appendChild(cap);
+
+          dom.appendChild(controls);
+        };
+
+        render();
+
+        return {
+          dom,
+          stopEvent: () => true,
+          update(updatedNode) {
+            if (updatedNode.type.name !== "mediaEmbed") return false;
+            currentNode = updatedNode;
+            render();
+            return true;
+          },
+        };
+      };
+    },
+  });
+}
 
 export interface ProseEditorHandle {
   editor: Editor;
@@ -828,13 +820,17 @@ export function mountProseEditor(options: {
   const extensions = [
     StarterKit.configure({
       heading: { levels: [1, 2, 3, 4] },
+      link: {
+        openOnClick: false,
+        isAllowedUri: (url) => sanitizeProseLinkHref(url) !== null,
+      },
       ...(options.collaboration ? { undoRedo: false } : {}),
     }),
     Placeholder.configure({
       placeholder: options.placeholder ?? "Start writing…",
     }),
     StyledTextMark,
-    WikilinkNode,
+    createWikilinkNode(siteId),
     RawHtmlNode,
     createGardenComponentNode({
       siteId,
@@ -842,7 +838,7 @@ export function mountProseEditor(options: {
       showYamlToggle: options.showYamlToggle,
       onPickAsset: options.onPickAsset,
     }),
-    MediaEmbedNode,
+    createMediaEmbedNode(siteId),
     ...(options.collaboration
       ? [createOrbitYjsExtension(options.collaboration)]
       : []),
@@ -878,8 +874,11 @@ export function mountProseEditor(options: {
             );
             return true;
           }
-          if (link.href) {
-            window.location.href = link.href;
+          const safeHref = sanitizeProseLinkHref(
+            link.getAttribute("href") ?? "",
+          );
+          if (safeHref && safeHref !== "#") {
+            window.location.href = safeHref;
             return true;
           }
         }

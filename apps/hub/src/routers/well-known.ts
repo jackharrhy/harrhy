@@ -366,6 +366,8 @@ export async function serveWellKnown(params: {
   }
 
   if (pathname === "/llms.txt") {
+    // Plow owns its canonical domain-specific /llms.txt (pointing to /api/vehicles, etc.).
+    if (appId === "plow") return null;
     const md = await buildLlmsTxt(url, appId, siteId, brand, hub);
     return textResponse(md, "text/markdown; charset=utf-8", 3600);
   }

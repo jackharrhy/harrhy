@@ -23,10 +23,10 @@ export function webringJSON(username: string, ring: Ring) {
 }
 export function webringDocument(ring: Ring) {
   const previous = ring.previous
-    ? `<a href="/u/${escape(ring.previous.username)}" target="_parent">← ${escape(ring.previous.display_name)}</a>`
+    ? `<a href="/u/${escape(encodeURIComponent(String(ring.previous.username)))}" target="_parent">← ${escape(ring.previous.display_name)}</a>`
     : "";
   const next = ring.next
-    ? `<a href="/u/${escape(ring.next.username)}" target="_parent">${escape(ring.next.display_name)} →</a>`
+    ? `<a href="/u/${escape(encodeURIComponent(String(ring.next.username)))}" target="_parent">${escape(ring.next.display_name)} →</a>`
     : "";
   return `<!doctype html><html><head><meta charset="utf-8"><style>
       body {

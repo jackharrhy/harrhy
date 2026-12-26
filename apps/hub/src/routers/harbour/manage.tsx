@@ -1,4 +1,7 @@
-import { handleAuthBounceCallback } from "@harrhy/atproto";
+import {
+  buildClearSessionCookies,
+  handleAuthBounceCallback,
+} from "@harrhy/atproto";
 import { jsonResponse, redirectToAuthBounce } from "@harrhy/orbit/http";
 import type { AnalyticsSummaryData } from "@harrhy/ui/analytics";
 import { HARBOUR_CAPABILITIES } from "../../orbs/harbour/store/index.ts";
@@ -10,6 +13,7 @@ import {
 import { renderHtml } from "../../views/html.ts";
 import {
   buildJobsCsv,
+  capSearchQuery,
   collectUsedMediaUrls,
   extForMime,
   filterExportJobs,
@@ -19,6 +23,7 @@ import {
   InvalidManageInputError,
   isAuthError,
   isBadRequestError,
+  isHttpsRequest,
   loadManageSnapshot,
   normalizeHarbourMediaKey,
   parseJobStatusFilter,
@@ -34,6 +39,7 @@ import {
 import {
   ALLOWED_IMAGE_TYPES,
   HARBOUR_MEDIA_PREFIX,
+  HARBOUR_PUBLIC_ORIGIN,
   isManageClient,
   MAX_UPLOAD_BYTES,
   type HarbourActions,
@@ -43,6 +49,26 @@ import {
   type HarbourMediaAsset,
   type HarbourRouterOptions,
 } from "./types.ts";
+
+const RASTER_MEDIA_KEY_EXT_RE = /\.(?:webp|png|jpe?g|gif|avif)$/i;
+const FORBIDDEN_UPLOAD_FILENAME_RE =
+  /\.(?:svgz?|x?html?|xml|m?js|cjs|css|php|swf)$/i;
+
+function looksLikeActiveMarkupBytes(buf: ArrayBuffer): boolean {
+  const probe = new Uint8Array(buf, 0, Math.min(buf.byteLength, 256));
+  const head = new TextDecoder("utf-8", { fatal: false })
+    .decode(probe)
+    .trimStart()
+    .toLowerCase();
+  return (
+    head.startsWith("<svg") ||
+    head.startsWith("<?xml") ||
+    head.startsWith("<!doctype") ||
+    head.startsWith("<html") ||
+    head.startsWith("<script") ||
+    head.startsWith("<!--")
+  );
+}
 
 const FRIENDLY_OP_NOTICES: Record<string, string> = {
   moderateJob: "Updated job review status.",
@@ -268,6 +294,7 @@ export function createManageActions(
 ): Pick<
   HarbourActions,
   | "authCallback"
+  | "authLogout"
   | "manage"
   | "manageAction"
   | "manageViewAs"
@@ -282,6 +309,24 @@ export function createManageActions(
         return new Response("Auth not configured", { status: 404 });
       }
       return handleAuthBounceCallback(url, auth.getSessionSecret());
+    },
+
+    async authLogout({ request, url }) {
+      const headers = new Headers({
+        Location: "/",
+        "Cache-Control": "no-store",
+      });
+      for (const cookie of buildClearSessionCookies(url.origin)) {
+        headers.append("Set-Cookie", cookie);
+      }
+      headers.append(
+        "Set-Cookie",
+        await sessionTools.serializeViewAsCookie(
+          "",
+          isHttpsRequest(request, url),
+        ),
+      );
+      return new Response(null, { status: 303, headers });
     },
 
     async manageUpload({ request }) {
@@ -300,12 +345,31 @@ export function createManageActions(
       if (!hasAnyAccess) {
         return jsonResponse({ error: "Forbidden" }, 403);
       }
+      if (capabilities.isSuperadmin) {
+        const activeViewAs = await sessionTools.readViewAsDid(request);
+        if (activeViewAs && activeViewAs !== session.did) {
+          return jsonResponse(
+            { error: "Exit 'View as' preview mode to upload images." },
+            403,
+          );
+        }
+      }
       const form = await request.formData();
       const file = form.get("file");
       if (!(file instanceof File)) {
         return jsonResponse({ error: "Missing file" }, 400);
       }
-      const mime = (file.type || "image/webp").toLowerCase();
+      if (FORBIDDEN_UPLOAD_FILENAME_RE.test(file.name ?? "")) {
+        return jsonResponse(
+          {
+            error:
+              "Unsupported image format. Use WebP, PNG, JPEG, GIF, or AVIF.",
+          },
+          400,
+        );
+      }
+      const rawMime = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
+      const mime = rawMime || "image/webp";
       if (!ALLOWED_IMAGE_TYPES.has(mime)) {
         return jsonResponse(
           {
@@ -329,6 +393,9 @@ export function createManageActions(
           return jsonResponse({ error: "Forbidden" }, 403);
         }
         targetKey = normalizeHarbourMediaKey(replaceKeyRaw);
+        if (!targetKey || !RASTER_MEDIA_KEY_EXT_RE.test(targetKey)) {
+          return jsonResponse({ error: "Invalid replace_key" }, 400);
+        }
       }
       if (!targetKey) {
         const folderRaw = formStr(form, "folder") || "uploads";
@@ -345,6 +412,15 @@ export function createManageActions(
         targetKey = `${HARBOUR_MEDIA_PREFIX}${folder}/${slug}-${suffix}.${extForMime(mime)}`;
       }
       const bytes = await file.arrayBuffer();
+      if (looksLikeActiveMarkupBytes(bytes)) {
+        return jsonResponse(
+          {
+            error:
+              "Unsupported image format. Use WebP, PNG, JPEG, GIF, or AVIF.",
+          },
+          400,
+        );
+      }
       await options.media.put(targetKey, bytes, mime);
       return jsonResponse({
         key: targetKey,
@@ -376,8 +452,10 @@ export function createManageActions(
         return new Response("Invalid URL", { status: 400 });
       }
       if (
-        parsed.protocol !== "https:" ||
-        parsed.hostname !== "siliconharbour.dev"
+        parsed.origin !== HARBOUR_PUBLIC_ORIGIN ||
+        parsed.pathname === "/manage" ||
+        parsed.pathname.startsWith("/manage/") ||
+        parsed.pathname.startsWith("/_auth/")
       ) {
         return new Response("Forbidden origin", { status: 403 });
       }
@@ -405,6 +483,7 @@ export function createManageActions(
         headers: {
           "Content-Type": baseMime,
           "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "default-src 'none'; sandbox",
           "Cache-Control": "private, max-age=300",
         },
       });
@@ -486,7 +565,7 @@ export function createManageActions(
           jobStatusFilter={jobStatusFilter}
           entityKindFilter={sp.get("kind")?.trim() || undefined}
           mediaFilter={sp.get("filter")?.trim() || undefined}
-          searchQuery={sp.get("q")?.trim() || undefined}
+          searchQuery={capSearchQuery(sp.get("q"))}
           editId={sp.get("edit")?.trim() || undefined}
           isNew={sp.get("new") === "1"}
           selectedEntityId={sp.get("entity")?.trim() || undefined}
@@ -527,7 +606,7 @@ export function createManageActions(
       );
       const setCookie = await sessionTools.serializeViewAsCookie(
         asDid,
-        url.protocol === "https:",
+        isHttpsRequest(request, url),
       );
       const targetLocation = asDid ? "/manage" : safeReturnTo;
       return new Response(null, {
@@ -621,12 +700,12 @@ export function createManageActions(
       const status = formStr(form, "status");
       const filter = formStr(form, "filter");
       const kind = formStr(form, "kind");
-      const q = formStr(form, "q");
+      const q = capSearchQuery(formStr(form, "q")) ?? "";
       const entity = formStr(form, "entity");
       const returnPath = resolveSafeManageReturnPath(
         formStr(form, "return_to"),
       );
-      const isHttps = url.protocol === "https:";
+      const isHttps = isHttpsRequest(request, url);
       const activeViewAs = await sessionTools.readViewAsDid(request);
       if (activeViewAs && activeViewAs !== session.did) {
         const realCaps = await client.getActorCapabilities(session.did);

@@ -1,0 +1,191 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  encodeProseAssetSrc,
+  markdownToProseHtml,
+  proseJsonToMarkdown,
+  sanitizeInlineStyle,
+  sanitizeProseLinkHref,
+  slugifyWikilinkTarget,
+  type ProseJsonNode,
+} from "../src/markdown.ts";
+import { renderProseSsrHtml } from "../src/ssr.ts";
+
+test("markdownToProseHtml renders normal Markdown, embeds, links, headings, lists, and code blocks cleanly", () => {
+  const md = [
+    "# Main Title",
+    "",
+    "Paragraph with **bold**, *italic*, `const x = 1`, [safe link](https://harrhy.xyz/about), and [[Garden/My Note|My Note]].",
+    "",
+    "![[score.png|420]]",
+    "",
+    "- First item",
+    "- Second item",
+    "",
+    "1. Step one",
+    "2. Step two",
+    "",
+    "> Quoted thought",
+    "",
+    "---",
+    "",
+    "```ts",
+    'const msg = "<tag>";',
+    "```",
+    "",
+    "```component",
+    "Project",
+    "name: TeaCMS",
+    "image: demo.webp",
+    "description: Collaborative CMS",
+    "```",
+  ].join("\n");
+
+  const jackHtml = markdownToProseHtml(md, "jack");
+  assert.match(jackHtml, /<h1>Main Title<\/h1>/);
+  assert.match(jackHtml, /<strong>bold<\/strong>/);
+  assert.match(jackHtml, /<em>italic<\/em>/);
+  assert.match(jackHtml, /<code>const x = 1<\/code>/);
+  assert.match(
+    jackHtml,
+    /<a href="https:\/\/harrhy\.xyz\/about">safe link<\/a>/,
+  );
+  assert.match(
+    jackHtml,
+    /data-prose-wikilink="true" data-target="Garden\/My Note" data-label="My Note" href="\/jack\/edit\/my-note"/,
+  );
+  assert.match(jackHtml, /src="\/asset\/score\.png"/);
+  assert.match(jackHtml, /style="width:420px"/);
+  assert.match(
+    jackHtml,
+    /<ul><li><p>First item<\/p><\/li><li><p>Second item<\/p><\/li><\/ul>/,
+  );
+  assert.match(
+    jackHtml,
+    /<ol><li><p>Step one<\/p><\/li><li><p>Step two<\/p><\/li><\/ol>/,
+  );
+  assert.match(jackHtml, /<blockquote><p>Quoted thought<\/p><\/blockquote>/);
+  assert.match(jackHtml, /<hr \/>/);
+  assert.match(
+    jackHtml,
+    /<pre><code class="language-ts">const msg = &quot;&lt;tag&gt;&quot;;<\/code><\/pre>/,
+  );
+  assert.match(jackHtml, /src="\/asset\/demo\.webp"/);
+
+  // Non-jack sites resolve bare media filenames to /asset/site/<siteId>/<name>
+  const andrewHtml = markdownToProseHtml("![[score.png|300]]", "andrew");
+  assert.match(andrewHtml, /src="\/asset\/site\/andrew\/score\.png"/);
+  assert.equal(
+    encodeProseAssetSrc("/asset/site/andrew/score.png", "andrew"),
+    "/asset/site/andrew/score.png",
+  );
+  assert.equal(
+    slugifyWikilinkTarget("Garden/Hello & World.md#intro"),
+    "hello-and-world",
+  );
+
+  const ssr = renderProseSsrHtml("# Hello", "luke");
+  assert.equal(
+    ssr,
+    '<div class="ProseMirror" role="textbox" aria-multiline="true"><h1>Hello</h1></div>',
+  );
+});
+
+test("@harrhy/prose blocks unsafe link protocols, /\\ origin confusion, raw <script>, and unsafe inline CSS in SSR and JSON serialization", () => {
+  for (const unsafe of [
+    "javascript:alert(1)",
+    "JaVaScRiPt:alert(1)",
+    "\tjavascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "vbscript:msgbox(1)",
+    "//evil.example/phish",
+    "/\\evil.example/phish",
+    "",
+    "   ",
+  ]) {
+    assert.equal(
+      sanitizeProseLinkHref(unsafe),
+      null,
+      `expected unsafe href "${unsafe}" to be rejected`,
+    );
+  }
+
+  for (const safe of [
+    "https://harrhy.xyz/notes",
+    "http://localhost:4200/test",
+    "mailto:jack@harrhy.xyz",
+    "/about/me",
+    "#footnote-1",
+  ]) {
+    assert.equal(sanitizeProseLinkHref(safe), safe);
+  }
+
+  assert.equal(
+    sanitizeInlineStyle(
+      "color: #da702c; position: fixed; background-color: url(https://evil.example/x); font-size: 1.2rem",
+    ),
+    "color:#da702c;font-size:1.2rem",
+  );
+
+  const hostileMd = [
+    "Literal placeholder @@PROSE_P_0@@ with [safe](https://example.com) and [xss](javascript:alert(1)) and [slash](/\\evil.example).",
+    'Inline tags: <span style="color:red;position:fixed;inset:0;background:url(javascript:alert(1))">styled</span> and <a href="javascript:alert(2)" onclick="alert(3)">inline link</a>.',
+    "Paragraph line followed immediately by script:",
+    "<script>alert('mid-paragraph')</script>",
+    "",
+    "<script>alert('standalone')</script>",
+  ].join("\n");
+
+  const html = markdownToProseHtml(hostileMd, "jack");
+  assert.ok(html.includes("Literal placeholder @@PROSE_P_0@@"));
+  assert.ok(!html.includes("javascript:"));
+  assert.ok(!html.includes("onclick="));
+  assert.ok(!html.includes("/\\evil.example"));
+  assert.ok(!html.includes("position:fixed"));
+  assert.ok(!html.includes("<script>"));
+  assert.ok(
+    html.includes(
+      "&lt;script&gt;alert(&#39;mid-paragraph&#39;)&lt;/script&gt;",
+    ),
+  );
+  assert.ok(
+    html.includes("&lt;script&gt;alert(&#39;standalone&#39;)&lt;/script&gt;"),
+  );
+  assert.ok(html.includes('<span style="color:red">styled</span>'));
+  assert.ok(html.includes("<a>inline link</a>"));
+
+  // proseJsonToMarkdown also strips hostile Yjs/DOM link marks & inline styles
+  const doc: ProseJsonNode = {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          {
+            type: "text",
+            text: "evil",
+            marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }],
+          },
+          { type: "text", text: " " },
+          {
+            type: "text",
+            text: "good",
+            marks: [
+              { type: "link", attrs: { href: "https://harrhy.xyz" } },
+              {
+                type: "styledText",
+                attrs: {
+                  style: "color:blue;position:absolute;background:url(x)",
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  assert.equal(
+    proseJsonToMarkdown(doc),
+    'evil <span style="color:blue">[good](https://harrhy.xyz)</span>',
+  );
+});

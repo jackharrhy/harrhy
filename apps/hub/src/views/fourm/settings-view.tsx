@@ -173,37 +173,51 @@ export function MediaPicker(
     </div>
   );
 }
+function encodeSlugPath(slug: string): string {
+  return slug
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
 export function PagesList(handle: Handle<{ pages: Row[]; username: string }>) {
-  return () => (
-    <ul>
-      {handle.props.pages.length ? (
-        handle.props.pages.map((page) => (
-          <li id={`page-${page.slug}`}>
-            <a href={`/u/${handle.props.username}/page/${page.slug}`}>
-              {page.title}
-            </a>{" "}
-            <span class="muted">({page.is_public ? "public" : "private"})</span>{" "}
-            · <a href={`/settings/pages/${page.slug}/edit`}>edit</a> ·{" "}
-            <form
-              method="post"
-              action={`/settings/pages/${page.slug}/delete`}
-              class="fourm-inline-form"
-              hx-post={`/settings/pages/${page.slug}/delete`}
-              hx-target="#pages-section"
-              hx-swap="innerHTML"
-              hx-confirm={`Delete page '${page.title}'?`}
-            >
-              <button type="submit" class="fourm-button-link">
-                delete
-              </button>
-            </form>
-          </li>
-        ))
-      ) : (
-        <li>no pages yet.</li>
-      )}
-    </ul>
-  );
+  return () => {
+    const encodedUser = encodeURIComponent(handle.props.username);
+    return (
+      <ul>
+        {handle.props.pages.length ? (
+          handle.props.pages.map((page) => {
+            const encodedSlug = encodeSlugPath(String(page.slug));
+            return (
+              <li id={`page-${page.slug}`}>
+                <a href={`/u/${encodedUser}/page/${encodedSlug}`}>
+                  {page.title}
+                </a>{" "}
+                <span class="muted">
+                  ({page.is_public ? "public" : "private"})
+                </span>{" "}
+                · <a href={`/settings/pages/${encodedSlug}/edit`}>edit</a> ·{" "}
+                <form
+                  method="post"
+                  action={`/settings/pages/${encodedSlug}/delete`}
+                  class="fourm-inline-form"
+                  hx-post={`/settings/pages/${encodedSlug}/delete`}
+                  hx-target="#pages-section"
+                  hx-swap="innerHTML"
+                  hx-confirm={`Delete page '${page.title}'?`}
+                >
+                  <button type="submit" class="fourm-button-link">
+                    delete
+                  </button>
+                </form>
+              </li>
+            );
+          })
+        ) : (
+          <li>no pages yet.</li>
+        )}
+      </ul>
+    );
+  };
 }
 export function PlaylistSettings(
   handle: Handle<{ tracks: Row[]; media: Row[] }>,
@@ -337,7 +351,9 @@ export function InvitesSettings(
                       {invite.redeemed_by.map((user: Row, index: number) => (
                         <>
                           {index ? "," : ""}
-                          <a href={`/u/${user.username}`}>
+                          <a
+                            href={`/u/${encodeURIComponent(String(user.username))}`}
+                          >
                             {user.display_name}
                           </a>
                         </>
@@ -375,12 +391,14 @@ export function PageEditor(
 ) {
   return () => {
     const { page, media, username } = handle.props;
+    const encodedUser = encodeURIComponent(username);
+    const encodedSlug = encodeSlugPath(String(page.slug));
     return (
       <>
         <h1>edit page: {page.slug}</h1>
         <p>
           <a href="/settings">← back to settings</a> ·{" "}
-          <a href={`/u/${username}/page/${page.slug}`}>view page →</a>
+          <a href={`/u/${encodedUser}/page/${encodedSlug}`}>view page →</a>
         </p>
         <section class="panel">
           <form method="post" action="/settings/pages" class="stack">
@@ -456,7 +474,9 @@ export function Settings(
       <p>
         <a href="/settings/media">manage media library →</a> ·{" "}
         <a href="/how-to">how-to guide →</a> ·{" "}
-        <a href={`/u/${handle.props.profile.username}/export`}>
+        <a
+          href={`/u/${encodeURIComponent(String(handle.props.profile.username))}/export`}
+        >
           export my site →
         </a>
       </p>
@@ -585,6 +605,7 @@ export function Settings(
                   "groove",
                 ].map((style) => (
                   <option
+                    value={style}
                     selected={
                       style ===
                       String(handle.props.card.border_style ?? "outset")
@@ -657,7 +678,7 @@ export function Settings(
           <p class="muted">
             your guestbook lives at{" "}
             <a
-              href={`/u/${handle.props.profile.username}/guestbook`}
+              href={`/u/${encodeURIComponent(String(handle.props.profile.username))}/guestbook`}
               target="_blank"
             >
               <code>/u/{handle.props.profile.username}/guestbook</code>
@@ -695,7 +716,7 @@ export function Settings(
           <p class="muted">
             your counter lives at{" "}
             <a
-              href={`/u/${handle.props.profile.username}/counter`}
+              href={`/u/${encodeURIComponent(String(handle.props.profile.username))}/counter`}
               target="_blank"
             >
               <code>/u/{handle.props.profile.username}/counter</code>

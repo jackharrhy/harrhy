@@ -122,6 +122,18 @@ async function createTestStore() {
           created_at: "2026-01-01 00:00:00",
           updated_at: "2026-01-01 00:00:00",
         },
+        {
+          id: 4,
+          user_id: 5,
+          slug: "docs/test slug",
+          title: "Nested Space Slug",
+          content: "<p>carlos nested page</p>",
+          content_format: "html",
+          layout: "simple",
+          is_public: 1,
+          created_at: "2026-01-01 00:00:00",
+          updated_at: "2026-01-01 00:00:00",
+        },
       ],
     },
     true,
@@ -390,7 +402,7 @@ describe("4orm subdomain router isolation & compatibility", () => {
       "https://harrhy.4orm.harrhy.xyz/page/about",
     );
 
-    // Main unpublished draft viewed by logged-in owner -> renders 200 on main origin
+    // Draft preview on main origin
     const draftPreview = await router.fetch(
       new Request("https://4orm.harrhy.xyz/u/harrhy/page/secret-draft", {
         headers: { Cookie: "orbit_session=owner" },
@@ -398,5 +410,72 @@ describe("4orm subdomain router isolation & compatibility", () => {
     );
     assert.equal(draftPreview.status, 200);
     assert.match(await draftPreview.text(), /unpublished draft/);
+
+    // Multi-segment slug with spaces ("docs/test slug") & mixed-case username ("Carlosknowsnot")
+    const nestedMainRedir = await router.fetch(
+      new Request(
+        "https://4orm.harrhy.xyz/u/carlosknowsnot/page/docs/test%20slug",
+      ),
+    );
+    assert.equal(nestedMainRedir.status, 302);
+    assert.equal(
+      nestedMainRedir.headers.get("Location"),
+      "https://carlosknowsnot.4orm.harrhy.xyz/page/docs/test%20slug",
+    );
+
+    const nestedSubPage = await router.fetch(
+      new Request(
+        "https://carlosknowsnot.4orm.harrhy.xyz/page/docs/test%20slug",
+      ),
+    );
+    assert.equal(nestedSubPage.status, 200);
+    const nestedSubHtml = await nestedSubPage.text();
+    assert.match(nestedSubHtml, /carlos nested page/);
+    assert.match(nestedSubHtml, /href="https:\/\/4orm\.harrhy\.xyz\/forum"/);
+
+    // Cross-user /u/:target/page/*slug on subdomain redirects preserving multi-segment encoded path
+    const crossSubPage = await router.fetch(
+      new Request(
+        "https://harrhy.4orm.harrhy.xyz/u/Carlosknowsnot/page/docs/test%20slug",
+      ),
+    );
+    assert.equal(crossSubPage.status, 302);
+    assert.equal(
+      crossSubPage.headers.get("Location"),
+      "https://carlosknowsnot.4orm.harrhy.xyz/page/docs/test%20slug",
+    );
+
+    // Case-insensitive widget lookup on subdomain (/u/carlosknowsnot/counter)
+    const carlosCounter = await router.fetch(
+      new Request(
+        "https://carlosknowsnot.4orm.harrhy.xyz/u/carlosknowsnot/counter",
+      ),
+    );
+    assert.equal(carlosCounter.status, 200);
+
+    // Subdomain GET /logout redirects to main origin "/" (not 405 /logout), and /u/:user/export & /auth/start redirect to main
+    const subLogout = await router.fetch(
+      new Request("https://harrhy.4orm.harrhy.xyz/logout"),
+    );
+    assert.equal(subLogout.status, 302);
+    assert.equal(subLogout.headers.get("Location"), "https://4orm.harrhy.xyz/");
+
+    const subExport = await router.fetch(
+      new Request("https://harrhy.4orm.harrhy.xyz/u/the%20denny/export"),
+    );
+    assert.equal(subExport.status, 302);
+    assert.equal(
+      subExport.headers.get("Location"),
+      "https://4orm.harrhy.xyz/u/the%20denny/export",
+    );
+
+    const subAuthStart = await router.fetch(
+      new Request("https://harrhy.4orm.harrhy.xyz/auth/start"),
+    );
+    assert.equal(subAuthStart.status, 302);
+    assert.equal(
+      subAuthStart.headers.get("Location"),
+      "https://4orm.harrhy.xyz/auth/start",
+    );
   });
 });

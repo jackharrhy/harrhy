@@ -3,6 +3,7 @@ import {
   LEGACY_COOKIE_NAME,
   readCookie,
   readSessionFromRequest,
+  unsealSession,
 } from "@harrhy/atproto/session";
 import type { TelemetryEnv } from "./env.ts";
 
@@ -40,6 +41,14 @@ export type OperatorCheck =
   | { ok: true }
   | { ok: false; reason: "signin" | "forbidden" | "misconfigured" };
 
+function safeReadCookie(request: Request, name: string): string | null {
+  try {
+    return readCookie(request, name) || null;
+  } catch {
+    return null;
+  }
+}
+
 /** The signed-in operator, from the session cookie or a CLI session bearer. */
 export async function verifyOperator(
   request: Request,
@@ -58,7 +67,12 @@ export async function verifyOperator(
         },
       })
     : request;
-  const session = await readSessionFromRequest(sessionRequest, secret);
+  let session = null;
+  try {
+    session = await readSessionFromRequest(sessionRequest, secret);
+  } catch {
+    session = null;
+  }
   if (!session) return { ok: false, reason: "signin" };
   if (session.did !== operator) return { ok: false, reason: "forbidden" };
   return { ok: true };
@@ -75,13 +89,43 @@ export function verifyIngest(request: Request, env: TelemetryEnv): boolean {
 /** auth.<domain>, where people sign in. */
 /** The caller's session token (cookie or bearer), to act as them on the hub. */
 export function sessionToken(request: Request): string | null {
-  const auth = request.headers.get("Authorization") ?? "";
-  if (auth.startsWith("Bearer ")) return auth.slice("Bearer ".length).trim();
+  const token = bearer(request);
+  if (token) return token;
   return (
-    readCookie(request, HOST_COOKIE_NAME) ||
-    readCookie(request, LEGACY_COOKIE_NAME) ||
+    safeReadCookie(request, HOST_COOKIE_NAME) ||
+    safeReadCookie(request, LEGACY_COOKIE_NAME) ||
     null
   );
+}
+
+/**
+ * Picks a valid operator session token to forward to the hub, falling back
+ * from a stale `__Host-harrhy_session` cookie to a valid legacy cookie (or
+ * `INFRA_DEV_HUB_TOKEN` in non-production).
+ */
+export async function resolveSessionToken(
+  request: Request,
+  env: TelemetryEnv,
+): Promise<string | null> {
+  const headerToken = bearer(request);
+  if (headerToken) return headerToken;
+
+  const secret = env.ORBIT_SESSION_SECRET?.trim();
+  const candidates = [
+    safeReadCookie(request, HOST_COOKIE_NAME),
+    safeReadCookie(request, LEGACY_COOKIE_NAME),
+  ].filter((c): c is string => Boolean(c));
+
+  if (secret && candidates.length > 0) {
+    for (const candidate of candidates) {
+      if (await unsealSession(candidate, secret)) return candidate;
+    }
+  }
+  if (candidates[0]) return candidates[0];
+  if (env.NODE_ENV?.trim().toLowerCase() !== "production") {
+    return env.INFRA_DEV_HUB_TOKEN?.trim() || null;
+  }
+  return null;
 }
 
 export function authOrigin(url: URL, env: TelemetryEnv): string {

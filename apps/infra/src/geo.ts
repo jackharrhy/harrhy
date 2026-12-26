@@ -48,6 +48,7 @@ async function downloadDbipMmdb(
   for (const m of candidateMonths(now)) {
     const res = await fetchFn(
       `https://download.db-ip.com/free/${filePrefix}-${m}.mmdb.gz`,
+      { signal: AbortSignal.timeout(25_000) },
     );
     if (res.status === 404) {
       await res.body?.cancel();
@@ -152,6 +153,25 @@ export function toAsn(record: unknown): AsnInfo | null {
 }
 
 type Names = { names?: { en?: string } };
+
+/** Country + optional city from a DB-IP City Lite record (even when lat/lng are absent). */
+export function toCountryCity(
+  record: unknown,
+): { country: string; city: string } | null {
+  const r = record as {
+    city?: Names;
+    country?: { iso_code?: string };
+    registered_country?: { iso_code?: string };
+  } | null;
+  const country = (
+    r?.country?.iso_code ??
+    r?.registered_country?.iso_code ??
+    ""
+  ).trim();
+  const city = (r?.city?.names?.en ?? "").trim();
+  if (!country && !city) return null;
+  return { country, city };
+}
 
 /** A DB-IP City Lite record to a Place; null for private or unknown IPs. */
 export function toPlace(record: unknown): Place | null {

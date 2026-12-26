@@ -12,34 +12,45 @@ function GuestbookEntries(
   return () => (
     <>
       {handle.props.entries.length ? (
-        handle.props.entries.map((entry) => (
-          <div class="gb-entry" id={`gb-entry-${entry.id}`}>
-            <p class="gb-meta">
-              <a href={`/u/${entry.username}`} target="_parent">
-                <strong>{entry.display_name}</strong>
-              </a>
-              <span class="gb-date">
-                <LocalTime value={entry.created_at} />
-              </span>
-              {handle.props.member?.id === handle.props.owner.id ? (
-                <form
-                  method="post"
-                  action={`/u/${handle.props.owner.username}/guestbook/${entry.id}/delete`}
-                  class="gb-inline"
-                  hx-post={`/u/${handle.props.owner.username}/guestbook/${entry.id}/delete`}
-                  hx-target="#gb-entries"
-                  hx-swap="innerHTML"
-                  hx-confirm="Delete this entry?"
-                >
-                  <button type="submit" class="gb-delete">
-                    x
-                  </button>
-                </form>
-              ) : null}
-            </p>
-            <p class="gb-message">{entry.message}</p>
-          </div>
-        ))
+        handle.props.entries.map((entry) => {
+          const encodedEntryUser = encodeURIComponent(String(entry.username));
+          const encodedOwner = encodeURIComponent(
+            String(handle.props.owner.username),
+          );
+          const canDelete = Boolean(
+            handle.props.member &&
+            (handle.props.member.id === handle.props.owner.id ||
+              handle.props.member.is_admin),
+          );
+          return (
+            <div class="gb-entry" id={`gb-entry-${entry.id}`}>
+              <p class="gb-meta">
+                <a href={`/u/${encodedEntryUser}`} target="_parent">
+                  <strong>{entry.display_name}</strong>
+                </a>
+                <span class="gb-date">
+                  <LocalTime value={entry.created_at} />
+                </span>
+                {canDelete ? (
+                  <form
+                    method="post"
+                    action={`/u/${encodedOwner}/guestbook/${entry.id}/delete`}
+                    class="gb-inline"
+                    hx-post={`/u/${encodedOwner}/guestbook/${entry.id}/delete`}
+                    hx-target="#gb-entries"
+                    hx-swap="innerHTML"
+                    hx-confirm="Delete this entry?"
+                  >
+                    <button type="submit" class="gb-delete">
+                      x
+                    </button>
+                  </form>
+                ) : null}
+              </p>
+              <p class="gb-message">{entry.message}</p>
+            </div>
+          );
+        })
       ) : (
         <p class="gb-empty">no entries yet. be the first to sign!</p>
       )}
@@ -49,54 +60,59 @@ function GuestbookEntries(
 function Guestbook(
   handle: Handle<{ owner: Row; entries: Row[]; member: Member | null }>,
 ) {
-  return () => (
-    <html>
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{handle.props.owner.display_name}'s guestbook</title>
-        <script type="module" src="/assets/fourm-htmx.js" />
-        <style
-          innerHTML={unsafeHTML(
-            guestbookStyles + String(handle.props.owner.guestbook_css ?? ""),
+  return () => {
+    const encodedOwner = encodeURIComponent(
+      String(handle.props.owner.username),
+    );
+    const safeOwnerCss = String(handle.props.owner.guestbook_css ?? "").replace(
+      /<\/style/gi,
+      "<\\/style",
+    );
+    return (
+      <html>
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>{handle.props.owner.display_name}'s guestbook</title>
+          <script type="module" src="/assets/fourm-htmx.js" />
+          <style innerHTML={unsafeHTML(guestbookStyles + safeOwnerCss)} />
+        </head>
+        <body>
+          <h2>{handle.props.owner.display_name}'s guestbook</h2>
+          {handle.props.member ? (
+            <form
+              class="gb-form"
+              method="post"
+              action={`/u/${encodedOwner}/guestbook`}
+              hx-post={`/u/${encodedOwner}/guestbook`}
+              hx-target="#gb-entries"
+              hx-swap="innerHTML"
+              hx-on--after-request="if(event.detail.successful) this.reset()"
+            >
+              <textarea
+                name="message"
+                rows={3}
+                maxLength={500}
+                placeholder="sign the guestbook..."
+                required
+              />
+              <button type="submit">sign</button>
+            </form>
+          ) : (
+            <p class="gb-signin">
+              <a href="/login" target="_parent">
+                sign in
+              </a>{" "}
+              to leave a message
+            </p>
           )}
-        />
-      </head>
-      <body>
-        <h2>{handle.props.owner.display_name}'s guestbook</h2>
-        {handle.props.member ? (
-          <form
-            class="gb-form"
-            method="post"
-            action={`/u/${handle.props.owner.username}/guestbook`}
-            hx-post={`/u/${handle.props.owner.username}/guestbook`}
-            hx-target="#gb-entries"
-            hx-swap="innerHTML"
-            hx-on--after-request="if(event.detail.successful) this.reset()"
-          >
-            <textarea
-              name="message"
-              rows={3}
-              maxLength={500}
-              placeholder="sign the guestbook..."
-              required
-            />
-            <button type="submit">sign</button>
-          </form>
-        ) : (
-          <p class="gb-signin">
-            <a href="/login" target="_parent">
-              sign in
-            </a>{" "}
-            to leave a message
-          </p>
-        )}
-        <div id="gb-entries">
-          <GuestbookEntries {...handle.props} />
-        </div>
-      </body>
-    </html>
-  );
+          <div id="gb-entries">
+            <GuestbookEntries {...handle.props} />
+          </div>
+        </body>
+      </html>
+    );
+  };
 }
 export async function guestbookDocument(props: {
   owner: Row;
@@ -134,7 +150,7 @@ export function GuestbookUniverse(handle: Handle<{ members: Row[] }>) {
       <ul>
         {handle.props.members.map((m) => (
           <li>
-            <a href={`/u/${m.username}/guestbook`}>
+            <a href={`/u/${encodeURIComponent(String(m.username))}/guestbook`}>
               {m.display_name || m.username}'s guestbook
             </a>
           </li>

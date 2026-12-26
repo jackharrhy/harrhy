@@ -1,5 +1,9 @@
 import { AtprotoAuthExpiredError, type PdsSession } from "@harrhy/atproto";
-import { sanitizeAssetPath, type SiteId } from "@harrhy/teacms";
+import {
+  hasBlockedAssetExtension,
+  sanitizeAssetPath,
+  type SiteId,
+} from "@harrhy/teacms";
 import { parseSiteThemeTokens, type SiteThemeTokens } from "@harrhy/ui/theme";
 import type {
   SiteAssetRow,
@@ -482,6 +486,8 @@ const ACTIVE_ASSET_MIME_TYPES = new Set([
   "text/javascript",
   "application/javascript",
   "application/x-javascript",
+  "text/ecmascript",
+  "application/ecmascript",
 ]);
 
 export async function serveR2SiteAsset(
@@ -492,7 +498,10 @@ export async function serveR2SiteAsset(
   if (
     !name ||
     name.includes("\0") ||
-    name.split("/").some((seg) => seg === "..")
+    name
+      .replaceAll("\\", "/")
+      .split("/")
+      .some((seg) => seg === "..")
   ) {
     return new Response("Bad path", { status: 400 });
   }
@@ -518,7 +527,7 @@ export async function serveR2SiteAsset(
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; sandbox",
   };
-  if (ACTIVE_ASSET_MIME_TYPES.has(baseMime)) {
+  if (ACTIVE_ASSET_MIME_TYPES.has(baseMime) || hasBlockedAssetExtension(name)) {
     headers["Content-Disposition"] = "attachment";
   }
   return new Response(obj.body, {

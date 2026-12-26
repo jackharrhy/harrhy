@@ -32,9 +32,11 @@ import { formatUserErrorWithRef, warnCurrentLog } from "../logging.ts";
 import { clientAddress } from "../telemetry-enrichment.ts";
 
 const AUTH_RATE_WINDOW_MS = 5 * 60_000;
+const MAX_AUTH_RATE_ENTRIES = 4096;
 const AUTH_RATE_LIMITS = {
   login: 20,
   claim: 15,
+  oauth: 20,
 } as const;
 const authRateWindows = new Map<string, { count: number; resetAt: number }>();
 
@@ -43,16 +45,21 @@ function checkAuthRateLimit(
   request: Request,
   nowMs = Date.now(),
 ): Response | null {
-  if (authRateWindows.size > 1000) {
-    for (const [k, v] of authRateWindows) {
-      if (nowMs >= v.resetAt) authRateWindows.delete(k);
-    }
-  }
   const ip = clientAddress(request) || "unknown";
   const key = `${bucket}:${ip}`;
   const limit = AUTH_RATE_LIMITS[bucket];
   const entry = authRateWindows.get(key);
   if (!entry || nowMs >= entry.resetAt) {
+    if (authRateWindows.size >= 1000) {
+      for (const [k, v] of authRateWindows) {
+        if (nowMs >= v.resetAt) authRateWindows.delete(k);
+      }
+      while (authRateWindows.size >= MAX_AUTH_RATE_ENTRIES) {
+        const oldest = authRateWindows.keys().next().value;
+        if (oldest === undefined) break;
+        authRateWindows.delete(oldest);
+      }
+    }
     authRateWindows.set(key, {
       count: 1,
       resetAt: nowMs + AUTH_RATE_WINDOW_MS,
@@ -202,12 +209,13 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     url: URL,
     next: string,
   ): Promise<Response> {
+    const authMode = nextSession.authMode ?? "password";
     currentLog()?.set({
       "actor.did": nextSession.did,
-      "auth.mode": nextSession.authMode ?? "password",
+      "auth.mode": authMode,
     });
     if (
-      nextSession.authMode === "password" &&
+      authMode === "password" &&
       nextSession.accessJwt &&
       nextSession.refreshJwt
     ) {
@@ -323,6 +331,8 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       },
 
       async oauthLogin({ request, url }) {
+        const limited = checkAuthRateLimit("oauth", request);
+        if (limited) return limited;
         const form = await request.formData();
         const rawHandle = String(form.get("handle") ?? "");
         const fallback = deps.getDefaultAfterLoginUrl(url);

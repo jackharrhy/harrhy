@@ -2,22 +2,13 @@ import { brandTileSvg } from "@harrhy/ui/brand-tile";
 import { BRANDS } from "./brand.gen.ts";
 import type { TelemetryEnv } from "./env.ts";
 import { InfraOrbObject } from "./orb.ts";
-import { createTelemetryRouter } from "./router.tsx";
+import { createTelemetryRouter, resolveInfraPublicUrl } from "./router.tsx";
 
 export { InfraOrbObject };
 
 export default {
   async fetch(request: Request, env: TelemetryEnv): Promise<Response> {
-    const url = new URL(request.url);
-    const forwardedProto = request.headers
-      .get("X-Forwarded-Proto")
-      ?.split(",")[0]
-      ?.trim()
-      .toLowerCase();
-    if (forwardedProto === "https") {
-      url.protocol = "https:";
-      if (url.port === "80" || url.port === "443") url.port = "";
-    }
+    const url = resolveInfraPublicUrl(request);
     if (url.pathname.startsWith("/assets/") && env.ASSETS) {
       return env.ASSETS.fetch(request);
     }

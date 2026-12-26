@@ -123,6 +123,86 @@ export function sanitizeAssetPath(raw: string): string {
   return parts.join("/").slice(0, 180);
 }
 
+export const BLOCKED_ASSET_MIME_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "text/javascript",
+  "application/javascript",
+  "application/x-javascript",
+  "text/ecmascript",
+  "application/ecmascript",
+  "text/xml",
+  "application/xml",
+]);
+
+export const BLOCKED_ASSET_EXTENSIONS = new Set([
+  ".html",
+  ".htm",
+  ".xhtml",
+  ".shtml",
+  ".mhtml",
+  ".svg",
+  ".svgz",
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".xml",
+]);
+
+function extractLowerExtension(candidate: string): string {
+  const trimmed = candidate
+    .trim()
+    .toLowerCase()
+    .replace(/[./\\]+$/, "");
+  const leaf = trimmed.slice(
+    Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1,
+  );
+  const dot = leaf.lastIndexOf(".");
+  return dot >= 0 ? leaf.slice(dot) : "";
+}
+
+export function hasBlockedAssetExtension(filename: string): boolean {
+  const rawExt = extractLowerExtension(filename);
+  if (rawExt && BLOCKED_ASSET_EXTENSIONS.has(rawExt)) return true;
+  const sanitized = sanitizeAssetPath(filename);
+  const sanitizedExt = sanitized ? extractLowerExtension(sanitized) : "";
+  return Boolean(sanitizedExt && BLOCKED_ASSET_EXTENSIONS.has(sanitizedExt));
+}
+
+export function validateTeaCmsAssetUpload(
+  filename: string,
+  mimeType?: string,
+): { ok: true } | { ok: false; status: number; error: string } {
+  const baseMime = (mimeType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (baseMime && BLOCKED_ASSET_MIME_TYPES.has(baseMime)) {
+    return {
+      ok: false,
+      status: 415,
+      error: `Unsupported or unsafe asset media type: ${baseMime}`,
+    };
+  }
+  const sanitized = sanitizeAssetPath(filename);
+  if (!sanitized) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Invalid asset filename",
+    };
+  }
+  for (const candidate of [filename, sanitized]) {
+    const ext = extractLowerExtension(candidate);
+    if (ext && BLOCKED_ASSET_EXTENSIONS.has(ext)) {
+      return {
+        ok: false,
+        status: 415,
+        error: `Unsupported or unsafe asset file extension: ${ext}`,
+      };
+    }
+  }
+  return { ok: true };
+}
+
 const SITE_OBJECT_ID = "default";
 const TEACMS_SYSTEM_ID = "teacms";
 type SiteOrbViewName = "pages" | "assets" | "settings" | "members";
@@ -568,16 +648,46 @@ export const SiteOrb = defineOrb({
       z.object({
         name: z.string(),
         mimeType: z.string(),
-        sizeBytes: z.number(),
+        sizeBytes: z.number().int().nonnegative(),
         r2Key: z.string(),
         uploadedAt: z.string(),
       }),
       (ctx, input) => {
+        const cleanName = sanitizeAssetPath(input.name);
+        if (!cleanName) {
+          throw new Error("Invalid asset path");
+        }
+        const check = validateTeaCmsAssetUpload(cleanName, input.mimeType);
+        if (!check.ok) {
+          throw new Error(check.error);
+        }
+        let resolvedR2Key = input.r2Key.trim();
+        if (ctx.env?.assets) {
+          const canonicalKey = ctx.env.assets.buildLocations(
+            cleanName,
+            cleanName,
+          ).toR2Key;
+          if (resolvedR2Key && resolvedR2Key !== canonicalKey) {
+            throw new Error("Asset storage key mismatch");
+          }
+          resolvedR2Key = canonicalKey;
+        } else if (
+          !resolvedR2Key ||
+          resolvedR2Key.includes("\0") ||
+          resolvedR2Key.startsWith("/") ||
+          resolvedR2Key.startsWith("_runtime/") ||
+          resolvedR2Key
+            .replaceAll("\\", "/")
+            .split("/")
+            .some((seg) => seg === "." || seg === "..")
+        ) {
+          throw new Error("Invalid asset storage key");
+        }
         const row: SiteAssetRow = {
-          name: input.name,
+          name: cleanName,
           mime_type: input.mimeType,
           size_bytes: input.sizeBytes,
-          r2_key: input.r2Key,
+          r2_key: resolvedR2Key,
           uploaded_at: input.uploadedAt,
         };
         ctx.db
@@ -644,6 +754,11 @@ export const SiteOrb = defineOrb({
             mimeType: "",
             updatedPages: 0,
           };
+        }
+
+        const check = validateTeaCmsAssetUpload(cleanTo, existing.mime_type);
+        if (!check.ok) {
+          throw new Error(check.error);
         }
 
         const locations = env?.assets

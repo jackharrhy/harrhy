@@ -175,7 +175,9 @@ const bytesToBits = (bytes: number[]) =>
   bytes.flatMap((b) => Array.from({ length: 8 }, (_, i) => (b >> (7 - i)) & 1));
 
 /** IPv4 or IPv6 text to its bits, most significant first; null if not an IP. */
-export function ipBits(ip: string): number[] | null {
+export function ipBits(rawIp: string): number[] | null {
+  let ip = rawIp.trim();
+  if (ip.startsWith("[") && ip.endsWith("]")) ip = ip.slice(1, -1);
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
     const parts = ip.split(".").map(Number);
     return parts.every((p) => p <= 255) ? bytesToBits(parts) : null;
@@ -184,7 +186,9 @@ export function ipBits(ip: string): number[] | null {
   let text = ip.split("%")[0]!;
   const v4 = /(\d{1,3}(?:\.\d{1,3}){3})$/.exec(text);
   if (v4) {
-    const [a, b, c, d] = v4[1]!.split(".").map(Number);
+    const parts = v4[1]!.split(".").map(Number);
+    if (!parts.every((p) => p <= 255)) return null;
+    const [a, b, c, d] = parts;
     text =
       text.slice(0, -v4[1]!.length) +
       `${((a! << 8) | b!).toString(16)}:${((c! << 8) | d!).toString(16)}`;
@@ -197,9 +201,23 @@ export function ipBits(ip: string): number[] | null {
   if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
   const groups = [...head, ...Array<string>(missing).fill("0"), ...tail];
   if (!groups.every((g) => /^[0-9a-f]{1,4}$/i.test(g))) return null;
-  return bytesToBits(
-    groups.flatMap((g) => [parseInt(g, 16) >> 8, parseInt(g, 16) & 255]),
-  );
+  const nums = groups.map((g) => parseInt(g, 16));
+  if (
+    nums[0] === 0 &&
+    nums[1] === 0 &&
+    nums[2] === 0 &&
+    nums[3] === 0 &&
+    nums[4] === 0 &&
+    nums[5] === 0xffff
+  ) {
+    return bytesToBits([
+      nums[6]! >> 8,
+      nums[6]! & 255,
+      nums[7]! >> 8,
+      nums[7]! & 255,
+    ]);
+  }
+  return bytesToBits(nums.flatMap((n) => [n >> 8, n & 255]));
 }
 
 export interface Mmdb {

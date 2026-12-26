@@ -3,8 +3,17 @@ import { renderToString } from "remix/component/server";
 import type { Row } from "../../fourm/types.ts";
 import { content } from "../../fourm/rendering.ts";
 
+function safeCss(raw: unknown): string {
+  return String(raw ?? "").replace(/<\/style/gi, "<\\/style");
+}
+function encodeSlugPath(slug: string): string {
+  return slug
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
 function assets(profile: Row) {
-  return `${profile.custom_css ? `<style>${profile.custom_css}</style>` : ""}${profile.custom_html ?? ""}`;
+  return `${profile.custom_css ? `<style>${safeCss(profile.custom_css)}</style>` : ""}${profile.custom_html ?? ""}`;
 }
 export function rawMemberPage(
   record: Row,
@@ -35,7 +44,8 @@ export function rawMemberPage(
       "\n" +
       html.slice(index);
   }
-  if (profile.custom_css) html += `\n<style>${profile.custom_css}</style>`;
+  if (profile.custom_css)
+    html += `\n<style>${safeCss(profile.custom_css)}</style>`;
   if (profile.custom_html) html += `\n${profile.custom_html}`;
   return html;
 }
@@ -52,14 +62,17 @@ export async function profileBody(
   const rendered = unsafeHTML(
     content(String(profile.content ?? ""), String(profile.content_format)),
   );
-  const profileHref = options.onSubdomain ? "/" : `/u/${profile.username}`;
+  const encodedUser = encodeURIComponent(String(profile.username));
+  const profileHref = options.onSubdomain ? "/" : `/u/${encodedUser}`;
   const lineageHref = options.mainOrigin
-    ? `${options.mainOrigin}/lineage#user-${profile.username}`
-    : `/lineage#user-${profile.username}`;
-  const pageHref = (slug: unknown) =>
-    options.onSubdomain
-      ? `/page/${String(slug)}`
-      : `/u/${String(profile.username)}/page/${String(slug)}`;
+    ? `${options.mainOrigin}/lineage#user-${encodedUser}`
+    : `/lineage#user-${encodedUser}`;
+  const pageHref = (slug: unknown) => {
+    const encodedSlug = encodeSlugPath(String(slug));
+    return options.onSubdomain
+      ? `/page/${encodedSlug}`
+      : `/u/${encodedUser}/page/${encodedSlug}`;
+  };
 
   if (profile.layout === "cssonly") return assets(profile);
   if (profile.layout === "simple")
@@ -117,10 +130,12 @@ export async function pageBody(
   const rendered = unsafeHTML(
     content(String(record.content ?? ""), String(record.content_format)),
   );
-  const profileHref = options.onSubdomain ? "/" : `/u/${profile.username}`;
+  const encodedUser = encodeURIComponent(String(profile.username));
+  const encodedSlug = encodeSlugPath(String(record.slug));
+  const profileHref = options.onSubdomain ? "/" : `/u/${encodedUser}`;
   const pageHref = options.onSubdomain
-    ? `/page/${record.slug}`
-    : `/u/${profile.username}/page/${record.slug}`;
+    ? `/page/${encodedSlug}`
+    : `/u/${encodedUser}/page/${encodedSlug}`;
   if (record.layout === "simple")
     return (
       assets(profile) +

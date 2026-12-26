@@ -74,7 +74,7 @@ export function parsePathList(body: string): string[] {
  *   - CrowdSec `sensitive_data.txt` (~110 backup/dump/secret suffixes & dotfiles)
  * Local site-specific additions & allowlist exclusions splice on top in `tripwire.ts`.
  */
-export const TRIPWIRE_FEEDS: readonly FireFeed[] = [
+const TRIPWIRE_FEEDS: readonly FireFeed[] = [
   {
     id: "owasp_restricted_files",
     label: "OWASP CRS restricted-files",
@@ -110,3 +110,111 @@ export const RESERVED_ALLOW: readonly string[] = [
   "fc00::/7",
   "fe80::/10",
 ];
+
+export const TRIPWIRE_STORAGE_KEY = "fire:tripwire_paths";
+export const TRIPWIRE_REV_KEY = "fire:tripwire_rev";
+const TRIPWIRE_FEED_KEY_PREFIX = "fire:tripwire_feed:";
+const MIN_TRIPWIRE_FEED_ENTRIES = 20;
+const MIN_TRIPWIRE_FEED_RATIO = 0.5;
+
+export interface TripwireKvStorage {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  put(entries: Record<string, unknown>): Promise<unknown>;
+}
+
+/**
+ * Refreshes OWASP + CrowdSec tripwire path feeds with per-feed fallback and
+ * minimum-size guards, bumping `fire:tripwire_rev` only when the merged list
+ * actually changes.
+ */
+export async function refreshTripwireFeedPaths(
+  storage: TripwireKvStorage,
+  options: {
+    fetchFn?: (input: string, init?: RequestInit) => Promise<Response>;
+    feeds?: readonly FireFeed[];
+    minEntries?: number;
+  } = {},
+): Promise<{
+  paths: string[];
+  counts: Record<string, number>;
+  errors: Record<string, string>;
+  changed: boolean;
+}> {
+  const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
+  const feeds = options.feeds ?? TRIPWIRE_FEEDS;
+  const minFloor = options.minEntries ?? MIN_TRIPWIRE_FEED_ENTRIES;
+  const prevCombined =
+    (await storage.get<string[]>(TRIPWIRE_STORAGE_KEY)) ?? [];
+
+  const merged = new Set<string>();
+  const updates: Record<string, unknown> = {};
+  const counts: Record<string, number> = {};
+  const errors: Record<string, string> = {};
+  let anyFeedSucceededOrCached = false;
+
+  for (const feed of feeds) {
+    const feedKey = `${TRIPWIRE_FEED_KEY_PREFIX}${feed.id}`;
+    const prevFeed = (await storage.get<string[]>(feedKey)) ?? [];
+    try {
+      const fetched: string[] = [];
+      for (const url of feed.urls) {
+        const res = await fetchFn(url, {
+          headers: { "User-Agent": "harrhy-fire-orb/1.0" },
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!res.ok) {
+          throw new Error(`${new URL(url).host} responded ${res.status}`);
+        }
+        fetched.push(...feed.parse(await res.text()));
+      }
+      const unique = [...new Set(fetched)];
+      const floor = Math.max(
+        minFloor,
+        Math.floor(prevFeed.length * MIN_TRIPWIRE_FEED_RATIO),
+      );
+      if (unique.length < floor) {
+        throw new Error(`only ${unique.length} entries, expected ${floor}+`);
+      }
+      for (const p of unique) merged.add(p);
+      counts[feed.id] = unique.length;
+      anyFeedSucceededOrCached = true;
+      if (
+        unique.length !== prevFeed.length ||
+        unique.some((p, i) => p !== prevFeed[i])
+      ) {
+        updates[feedKey] = unique;
+      }
+    } catch (err) {
+      errors[feed.id] = (
+        err instanceof Error ? err.message : String(err)
+      ).slice(0, 300);
+      for (const p of prevFeed) merged.add(p);
+      counts[feed.id] = prevFeed.length;
+      if (prevFeed.length > 0) anyFeedSucceededOrCached = true;
+    }
+  }
+
+  // If upgrading from pre-per-feed storage while all upstreams fail, preserve existing combined paths.
+  if (!anyFeedSucceededOrCached && prevCombined.length > 0) {
+    for (const p of prevCombined) merged.add(p);
+  }
+
+  const paths = [...merged];
+  const sameAsBefore =
+    paths.length === prevCombined.length &&
+    paths.every((p, i) => p === prevCombined[i]);
+  let changed = false;
+
+  if (paths.length > 0 && !sameAsBefore) {
+    const rev = ((await storage.get<number>(TRIPWIRE_REV_KEY)) ?? 0) + 1;
+    updates[TRIPWIRE_STORAGE_KEY] = paths;
+    updates[TRIPWIRE_REV_KEY] = rev;
+    changed = true;
+  }
+
+  if (Object.keys(updates).length > 0) {
+    await storage.put(updates);
+  }
+
+  return { paths, counts, errors, changed };
+}

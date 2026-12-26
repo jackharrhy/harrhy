@@ -420,6 +420,15 @@ export function TelemetryShell(handle: Handle<TelemetryShellProps>) {
       ? gearShortLabel(primaryPolicy.gear)
       : "1·SNZ";
     const baseRoute = VIEW_ROUTES[view];
+    const windowHref = (w: TelemetryWindowId) => {
+      if (!props.requestUrl) return `${baseRoute}?window=${w}`;
+      const next = new URL(props.requestUrl.href);
+      next.searchParams.set("window", w);
+      next.searchParams.delete("flash");
+      next.searchParams.delete("since");
+      next.searchParams.delete("until");
+      return `${next.pathname}${next.search}`;
+    };
 
     const sidebar = (
       <aside id="telemetry-sidebar" data-open="false" mix={studioSidebarStyles}>
@@ -768,7 +777,7 @@ export function TelemetryShell(handle: Handle<TelemetryShellProps>) {
                 {(["15m", "1h", "24h", "7d", "14d"] as const).map((w) => (
                   <a
                     key={w}
-                    href={`${baseRoute}?window=${w}`}
+                    href={windowHref(w)}
                     data-active={windowId === w ? "true" : "false"}
                     mix={windowBtnStyles}
                   >

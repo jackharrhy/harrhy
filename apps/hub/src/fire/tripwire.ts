@@ -87,7 +87,7 @@ export function compileTripwireMatcher(
   for (const raw of [...TRIPWIRE_LOCAL_EXTRAS, ...feedEntries]) {
     const entry = raw.trim().toLowerCase().replace(/^\/+/, "");
     if (!entry || entry.length < 3) continue;
-    // Skip overly broad single-word names that could collide with normal blog/garden slugs
+    // Skip overly broad single-word names or binary extensions that collide with normal content/ArtBin archives
     if (
       entry === "admin" ||
       entry === "login" ||
@@ -98,15 +98,28 @@ export function compileTripwireMatcher(
       entry === "logs" ||
       entry === "backup" ||
       entry === "config" ||
+      entry === "proc" ||
+      entry === "sys" ||
       entry === "package.json" ||
-      entry === "composer.json"
+      entry === "composer.json" ||
+      entry === ".exe" ||
+      entry === ".dll" ||
+      entry === ".bat"
     ) {
       continue;
     }
     if (entry.endsWith("/")) {
       prefixSet.add(entry);
       const bare = entry.slice(0, -1);
-      if (bare && !bare.includes("/")) segments.add(bare);
+      if (
+        bare &&
+        !bare.includes("/") &&
+        bare !== "proc" &&
+        bare !== "sys" &&
+        !bare.startsWith("@")
+      ) {
+        segments.add(bare);
+      }
     } else if (entry.includes("/")) {
       prefixSet.add(entry);
     } else if (
@@ -161,7 +174,14 @@ export function isTripwirePath(
   if (!trimmed) return false;
 
   for (const prefix of compiled.prefixes) {
-    if (trimmed === prefix || trimmed.startsWith(prefix)) return true;
+    if (
+      trimmed === prefix ||
+      (prefix.endsWith("/")
+        ? trimmed.startsWith(prefix)
+        : trimmed.startsWith(`${prefix}/`))
+    ) {
+      return true;
+    }
   }
 
   const parts = trimmed.split("/");

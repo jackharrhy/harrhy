@@ -214,7 +214,7 @@ async function dispatchHostApp(
       (await app.renderError?.(status, ctx)) ??
       brandedErrorPage(status, brandIdFor(app.id, siteId));
   }
-  if (app.telemetry && res.status !== 101) {
+  if (app.telemetry && res.status !== 101 && routedRequest.method !== "HEAD") {
     return finalizePublicHtmlResponse(ctx, res, siteId ?? app.id, {
       optOut: app.telemetryOptOut?.(url.pathname) === true,
     });

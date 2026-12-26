@@ -630,9 +630,13 @@ const QUERY_VALUES = [
   "0",
   "-1",
   "1",
+  "1.5",
+  "-3.7",
   "24",
   "999",
   "1e400",
+  "67553994410557440000",
+  "99999999999999999999",
   "NaN",
   "Infinity",
   "2026-12-22T10:00:00Z",
@@ -738,7 +742,7 @@ function randomInit(r: Rng): RequestInit {
 }
 
 const isPublicApi = (pathname: string) =>
-  /^\/api(\/|$)|^\/cameras\/|^\/camera-frames\//.test(pathname);
+  /^\/api(\/|$)|^\/mcp$|^\/cameras\/|^\/camera-frames\//.test(pathname);
 
 test("hundreds of random requests never 500, keep CORS on the API, and serve parseable JSON", async () => {
   const anon = await setup();

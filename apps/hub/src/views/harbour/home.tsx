@@ -317,8 +317,7 @@ export function HarbourHomePage(handle: Handle<HarbourHomeProps>) {
                       <a
                         key={job.job_id}
                         href={
-                          jobHref ||
-                          `/jobs?entity=${encodeURIComponent(job.entity_slug)}`
+                          jobHref || `/jobs/${encodeURIComponent(job.job_id)}`
                         }
                         target={jobHref ? "_blank" : undefined}
                         rel={jobHref ? "noopener noreferrer" : undefined}

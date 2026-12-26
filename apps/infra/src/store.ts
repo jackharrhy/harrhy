@@ -36,6 +36,7 @@ import {
   candidateMonths,
   downloadAsnDb,
   downloadGeoDb,
+  openAsnDb,
   openGeoDb,
   toPlace,
   type Place,
@@ -696,14 +697,25 @@ export function createTelemetryStore<TPrincipal = unknown>(
 
   function edgeDisk(): TelemetryBudgetSnapshot["disk"] {
     const sample = latestHostSample(EDGE_HOST);
-    return sample?.disk ? { ...sample.disk, at: sample.ts } : null;
+    if (!sample) return null;
+    if (sample.disk) return { ...sample.disk, at: sample.ts };
+    const fallback =
+      sample.disks?.find((d) => d.mount === "/") ?? sample.disks?.[0];
+    return fallback
+      ? { totalB: fallback.totalB, usedB: fallback.usedB, at: sample.ts }
+      : null;
   }
 
   /** Shift gears down when the edge host's disk is nearly full. */
   function applyAutoBrakeIfNeeded(now: number): boolean {
     const disk = edgeDisk();
-    if (!disk || (disk.usedB / disk.totalB) * 100 < BRAKE_DISK_PCT)
+    if (
+      !disk ||
+      disk.totalB <= 0 ||
+      (disk.usedB / disk.totalB) * 100 < BRAKE_DISK_PCT
+    ) {
       return false;
+    }
     const rows = db
       .select()
       .from(sourcePolicies)
@@ -999,6 +1011,15 @@ export function createTelemetryStore<TPrincipal = unknown>(
         setMeta("geo_db_month", month);
         db.delete(ipGeo).run();
         geoDb = null;
+      }
+    } else if (
+      options?.geoBucket &&
+      now - getMetaInt("asn_db_attempt_at", 0) > 6 * 60 * 60_000
+    ) {
+      const existingAsn = await openAsnDb(options.geoBucket).catch(() => null);
+      if (!existingAsn) {
+        setMeta("asn_db_attempt_at", now);
+        await downloadAsnDb(options.geoBucket, now).catch(() => null);
       }
     }
     const ips = db
@@ -1375,10 +1396,11 @@ export function createTelemetryStore<TPrincipal = unknown>(
       };
     }
     const lastArchived = getLastArchivedRowid();
-    const rawSpans = db
+    let resolvedTraceId = clean;
+    let rawSpans = db
       .select({ seq: rowidCol, ...getTableColumns(telemetryEvents) })
       .from(telemetryEvents)
-      .where(eq(telemetryEvents.trace_id, clean))
+      .where(eq(telemetryEvents.trace_id, resolvedTraceId))
       .orderBy(
         asc(
           sql`CASE WHEN ${telemetryEvents.start_ms} > 0 THEN ${telemetryEvents.start_ms} ELSE ${telemetryEvents.ts} END`,
@@ -1386,6 +1408,30 @@ export function createTelemetryStore<TPrincipal = unknown>(
         asc(rowidCol),
       )
       .all() as TelemetryEventRow[];
+
+    if (rawSpans.length === 0 && /^[0-9a-f]{8,31}$/.test(clean)) {
+      const prefixHit = db
+        .select({ traceId: telemetryEvents.trace_id })
+        .from(telemetryEvents)
+        .where(like(telemetryEvents.trace_id, `${clean}%`))
+        .orderBy(desc(telemetryEvents.ts), desc(rowidCol))
+        .limit(1)
+        .get();
+      if (prefixHit?.traceId) {
+        resolvedTraceId = prefixHit.traceId;
+        rawSpans = db
+          .select({ seq: rowidCol, ...getTableColumns(telemetryEvents) })
+          .from(telemetryEvents)
+          .where(eq(telemetryEvents.trace_id, resolvedTraceId))
+          .orderBy(
+            asc(
+              sql`CASE WHEN ${telemetryEvents.start_ms} > 0 THEN ${telemetryEvents.start_ms} ELSE ${telemetryEvents.ts} END`,
+            ),
+            asc(rowidCol),
+          )
+          .all() as TelemetryEventRow[];
+      }
+    }
 
     const spans = rawSpans.map((sp) => ({
       ...sp,
@@ -1395,7 +1441,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
 
     if (spans.length === 0) {
       return {
-        traceId: clean,
+        traceId: resolvedTraceId,
         spans: [],
         rootStartMs: 0,
         totalDurationMs: 0,
@@ -1443,7 +1489,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
       .toSorted((a, b) => b.totalMs - a.totalMs);
 
     return {
-      traceId: clean,
+      traceId: resolvedTraceId,
       spans,
       rootStartMs: minStart,
       totalDurationMs,

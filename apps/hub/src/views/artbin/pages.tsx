@@ -29,6 +29,8 @@ import {
   FileGrid,
   fileHref,
   fileKindPlaceholder,
+  fileOgImageHref,
+  filePreviewImageSrc,
   FolderCollagePreview,
   folderDownloadHref,
   folderHref,
@@ -783,6 +785,12 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
     const treeSummary = `${folder.totalFileCount.toLocaleString()} ${folder.totalFileCount === 1 ? "file" : "files"} in folder tree`;
     const eyebrowText = `${folder.slug} · ${treeSummary}`;
 
+    const folderOgImage = folder.preview_path
+      ? folderPreviewHref(folder.slug)
+      : folder.previewFiles.length > 0
+        ? (filePreviewImageSrc(folder.previewFiles[0]!) ?? "/og.png")
+        : "/og.png";
+
     return (
       <ArtbinDocument
         title={`${folder.name} - artbin`}
@@ -790,7 +798,7 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
           folder.description ??
           `${folder.name} (${folder.totalFileCount} files) on artbin.`
         }
-        ogImage={`/folder-preview/${encodeURI(folder.slug)}`}
+        ogImage={folderOgImage}
       >
         <ArtbinHeader
           viewer={viewer}
@@ -1253,11 +1261,7 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
       <ArtbinDocument
         title={`${file.name} - artbin`}
         description={`${file.name} (${file.mime_type}) in artbin.`}
-        ogImage={
-          file.kind === "texture" || file.mime_type.startsWith("image/")
-            ? `/media/${encodeURI(file.path)}?thumbnail=1`
-            : "/og.png"
-        }
+        ogImage={fileOgImageHref(file)}
       >
         <ArtbinHeader
           viewer={viewer}

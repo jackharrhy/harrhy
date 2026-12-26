@@ -82,6 +82,25 @@ async function etagFor(body: string): Promise<string> {
     .join("")}"`;
 }
 
+function matchesIfNoneMatch(request: Request, etag: string | null): boolean {
+  if (!etag) return false;
+  return IfNoneMatch.from(request.headers.get("If-None-Match")).matches(etag);
+}
+
+function notModifiedResponse(headersSource: Headers): Response {
+  const headers = new Headers();
+  for (const name of [
+    "ETag",
+    "Cache-Control",
+    "Content-Type",
+    "Last-Modified",
+  ]) {
+    const value = headersSource.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  return new Response(null, { status: 304, headers });
+}
+
 /** JSON with an ETag so polling clients get cheap 304s. */
 export async function cachedJson(
   request: Request,
@@ -90,12 +109,12 @@ export async function cachedJson(
 ): Promise<Response> {
   const body = JSON.stringify(payload);
   const etag = await etagFor(body);
-  const headers = {
+  const headers = new Headers({
     ETag: etag,
     "Cache-Control": cacheControl,
     "Content-Type": "application/json; charset=utf-8",
-  };
-  if (IfNoneMatch.from(request.headers.get("If-None-Match")).matches(etag)) {
+  });
+  if (matchesIfNoneMatch(request, etag)) {
     return new Response(null, { status: 304, headers });
   }
   return new Response(body, { headers });
@@ -117,16 +136,41 @@ export async function jsonOr502(
 
 /** Edge cache for anonymous GETs when the runtime provides one (Cloudflare `caches.default`). */
 export async function edgeCached(
-  request: Request,
+  cacheKeyRequest: Request,
   build: () => Promise<Response>,
+  clientRequest: Request = cacheKeyRequest,
 ): Promise<Response> {
   const cache = (globalThis as { caches?: { default?: Cache } }).caches
     ?.default;
-  if (!cache) return build();
-  const hit = await cache.match(request);
-  if (hit) return hit;
+  if (!cache) {
+    const res = await build();
+    if (
+      res.status === 200 &&
+      matchesIfNoneMatch(clientRequest, res.headers.get("ETag"))
+    ) {
+      return notModifiedResponse(res.headers);
+    }
+    return res;
+  }
+  const lookupKey = new Request(cacheKeyRequest.url, { method: "GET" });
+  const hit = await cache.match(lookupKey);
+  if (hit) {
+    if (matchesIfNoneMatch(clientRequest, hit.headers.get("ETag"))) {
+      return notModifiedResponse(hit.headers);
+    }
+    return new Response(hit.body, {
+      status: hit.status,
+      statusText: hit.statusText,
+      headers: new Headers(hit.headers),
+    });
+  }
   const res = await build();
-  if (res.status === 200) await cache.put(request, res.clone());
+  if (res.status === 200) {
+    await cache.put(lookupKey, res.clone());
+    if (matchesIfNoneMatch(clientRequest, res.headers.get("ETag"))) {
+      return notModifiedResponse(res.headers);
+    }
+  }
   return res;
 }
 
@@ -142,14 +186,40 @@ export async function roadResponse(
     return jsonResponse({ error: "511 NL is not responding" }, 502, "no-store");
   }
   if (!report)
-    return jsonResponse({ error: "Road conditions are not configured" }, 503);
+    return jsonResponse(
+      { error: "Road conditions are not configured" },
+      503,
+      "no-store",
+    );
   return cachedJson(request, report, "public, max-age=300");
 }
+
+/** Safe upper bound for epoch ms (well inside both `Number.MAX_SAFE_INTEGER` and JS `Date`). */
+const MAX_EPOCH_MS = 8_600_000_000_000_000;
 
 function parseTime(raw: string | null): number | null {
   if (!raw) return null;
   const n = /^\d+$/.test(raw) ? Number(raw) : Date.parse(raw);
-  return Number.isFinite(n) ? n : null;
+  return Number.isFinite(n) && n >= 0 && n <= MAX_EPOCH_MS ? n : null;
+}
+
+/** Parses an integer query param, falling back to `fallback` for missing/NaN/0 and clamping to `[min, max]`. */
+export function clampIntParam(
+  raw: string | null,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (raw === null || raw.trim() === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) {
+    if (n === Infinity) return max;
+    if (n === -Infinity) return min;
+    return fallback;
+  }
+  const truncated = Math.trunc(n);
+  if (truncated === 0) return fallback;
+  return Math.min(Math.max(truncated, min), max);
 }
 
 export function resolveCoverageWindow(
@@ -203,18 +273,37 @@ export async function searchAddress(
     signal: AbortSignal.timeout(8_000),
   });
   if (!res.ok) throw new Error(`Nominatim responded ${res.status}`);
-  const rows = (await res.json()) as {
-    display_name?: string;
-    lat?: string;
-    lon?: string;
-  }[];
-  return rows
-    .map((r) => ({
-      label: (r.display_name ?? "").split(", ").slice(0, 3).join(", "),
-      lat: Number(r.lat),
-      lng: Number(r.lon),
-    }))
-    .filter((r) => r.label && Number.isFinite(r.lat) && Number.isFinite(r.lng));
+  const rows: unknown = await res.json();
+  if (!Array.isArray(rows)) {
+    throw new Error("Unexpected Nominatim response");
+  }
+  return rows.flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const r = raw as {
+      display_name?: unknown;
+      lat?: unknown;
+      lon?: unknown;
+    };
+    const displayName =
+      typeof r.display_name === "string" ? r.display_name : "";
+    const rawLat = typeof r.lat === "string" ? r.lat.trim() : "";
+    const rawLon = typeof r.lon === "string" ? r.lon.trim() : "";
+    if (!rawLat || !rawLon) return [];
+    const label = displayName.split(", ").slice(0, 3).join(", ").trim();
+    const lat = Number(rawLat);
+    const lng = Number(rawLon);
+    if (
+      !label ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lng) > 180 ||
+      (lat === 0 && lng === 0)
+    ) {
+      return [];
+    }
+    return [{ label, lat, lng }];
+  });
 }
 
 export function selectedSources(url: URL): PlowSourceConfig[] {
@@ -240,11 +329,12 @@ export function wantsJson(request: Request): boolean {
   return (request.headers.get("Accept") ?? "").includes("application/json");
 }
 
-/** The JSON API and camera images are open to any origin. */
+/** The JSON API, MCP server, and camera images are open to any origin. */
 export function isPublicApiPath(pathname: string): boolean {
   return (
     pathname === "/api" ||
     pathname.startsWith("/api/") ||
+    pathname === "/mcp" ||
     pathname.startsWith("/cameras/") ||
     pathname.startsWith("/camera-frames/")
   );
