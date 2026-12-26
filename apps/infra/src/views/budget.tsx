@@ -1,3 +1,4 @@
+import { GEAR_SPECS } from "../gears.ts";
 import { EDGE_HOST } from "../hosts.gen.ts";
 import { Badge, Button, Inline, Panel, Stack, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
@@ -54,38 +55,6 @@ const gearBtnStyles = css({
     lineHeight: 1.3,
   },
 });
-
-const GEAR_SPECS: Array<{
-  id: TelemetryGear;
-  num: string;
-  label: string;
-  desc: string;
-}> = [
-  {
-    id: "sneeze",
-    num: "1",
-    label: "Sneeze",
-    desc: "All requests, asset hits, and child spans. For dev and debugging.",
-  },
-  {
-    id: "cruise",
-    num: "2",
-    label: "Cruise",
-    desc: "All errors, slow (>250ms), writes, and pageviews; 5% static assets.",
-  },
-  {
-    id: "eco",
-    num: "3",
-    label: "Eco",
-    desc: "Errors, slow requests, and pageview/vitals analytics. Drops routine 200s.",
-  },
-  {
-    id: "shed",
-    num: "4",
-    label: "Shed",
-    desc: "Budget brake: 5xx errors, analytics rollups, and 1% trace sample.",
-  },
-];
 
 export function TelemetryBudgetView(
   handle: Handle<{ budget: TelemetryBudgetSnapshot }>,

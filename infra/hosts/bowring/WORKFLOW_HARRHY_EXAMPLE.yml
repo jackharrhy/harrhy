@@ -36,7 +36,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           SSH_OPTS="-o StrictHostKeyChecking=accept-new"
-          for app in hub telemetry; do
+          for app in hub infra; do
             ssh $SSH_OPTS jack@bowring "mkdir -p /srv/harrhy/${app}/releases/${SHA}"
             rsync -az --delete -e "ssh $SSH_OPTS" \
               "apps/${app}/dist" "apps/${app}/wrangler.jsonc" \

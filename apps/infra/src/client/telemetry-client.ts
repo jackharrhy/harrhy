@@ -10,6 +10,7 @@ import { effect } from "@harrhy/orbit/signal";
 import { bindDomainSwitcher } from "@harrhy/ui/client";
 import createGlobe, { type Arc, type Marker } from "cobe";
 import { BRANDS } from "../brand.gen.ts";
+import { gearShortLabel as gearShort } from "../gears.ts";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type {
   SourcePolicyRow,
@@ -74,14 +75,6 @@ const TIER_TAG: Record<TelemetryTopologyNode["tier"], string> = {
   storage: "R2",
   external: "EXT",
 };
-
-function gearShort(gear: string): string {
-  if (gear === "sneeze") return "1·SNZ";
-  if (gear === "cruise") return "2·CRS";
-  if (gear === "eco") return "3·ECO";
-  if (gear === "shed") return "4·SHD";
-  return gear.toUpperCase();
-}
 
 function pulseRgb(pulse: TelemetryGeoPulse): [number, number, number] {
   if (pulse.outcome === "error") return [0.94, 0.27, 0.27];

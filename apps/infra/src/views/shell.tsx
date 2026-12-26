@@ -1,3 +1,4 @@
+import { gearShortLabel } from "../gears.ts";
 import { EDGE_HOST } from "../hosts.gen.ts";
 import { Badge, Button, Notice } from "@harrhy/ui/native";
 import {
@@ -83,14 +84,6 @@ export function formatBytes(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   }
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
-
-function gearShortLabel(gear: string): string {
-  if (gear === "sneeze") return "1·SNZ";
-  if (gear === "cruise") return "2·CRS";
-  if (gear === "eco") return "3·ECO";
-  if (gear === "shed") return "4·SHD";
-  return gear.toUpperCase();
 }
 
 export function OutcomeBadge(handle: Handle<{ outcome: string }>) {

@@ -31,9 +31,10 @@ import {
   fireSchema,
   fireSettings,
 } from "../fire-schema.gen.ts";
+import { ORB_SCHEDULES } from "../orb-specs.gen.ts";
 
-/** Spamhaus asks for at most hourly fetches of DROP. */
-const FEED_REFRESH_MS = 60 * 60_000;
+/** Spamhaus asks for at most hourly fetches of DROP (cadence from Lean `Orbs.lean`). */
+const FEED_REFRESH_MS = ORB_SCHEDULES.FireOrbObject.jobs.feeds;
 const HITS_KEEP_DAYS = 90;
 /** A feed that shrinks below this share of its last good read is a bad read. */
 const MIN_FEED_RATIO = 0.5;

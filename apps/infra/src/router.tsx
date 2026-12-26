@@ -6,7 +6,6 @@ import { inspectOrb, inspectOrbOps, listInstances } from "./hub-inspect.ts";
 import { ORB_CATALOG } from "./orb-catalog.gen.ts";
 import { OrbView } from "./views/orb.tsx";
 import { SystemView } from "./views/system.tsx";
-import type { TelemetryGear } from "@harrhy/logger/otlp";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
 import { handleAuthBounceCallback } from "@harrhy/atproto/session";
@@ -16,6 +15,7 @@ import {
   verifyOperator,
   type OperatorCheck,
 } from "./auth.ts";
+import { parseTelemetryGear as parseGear } from "./gears.ts";
 import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
 import { createTelemetryMcpHandler } from "./mcp.ts";
 import { parseOtlpLogsPayload } from "./otlp.ts";
@@ -81,13 +81,6 @@ function deniedJson(
 async function verifyMachineOrOperator(request: Request, env: TelemetryEnv) {
   if (verifyIngest(request, env)) return { ok: true } as const;
   return verifyOperator(request, env);
-}
-
-function parseGear(raw: unknown): TelemetryGear | null {
-  if (raw === "sneeze" || raw === "cruise" || raw === "eco" || raw === "shed") {
-    return raw;
-  }
-  return null;
 }
 
 function buildSimulatedBurst() {
